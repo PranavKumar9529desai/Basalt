@@ -12,15 +12,17 @@ use crate::commands::args::{
     PasteAsset, PasteIsland, PasteLane, PatchBaseArgs, PathArgs, PathsArgs, PlanObsidianImportArgs,
     PluginLeafExtensionsArgs, PluginLeafExtensionsResult, PluginUiPromptResultArgs, PrefixArgs,
     QueryArgs, RecoveryVersionArgs, RenamePathArgs,
-    RunBaseArgs, RunPluginCommandArgs, SaveAttachmentArgs, SaveCalendarArgs, SaveDrawingArgs,
+    RunBaseArgs, RunPluginCommandArgs, SaveAttachmentArgs, SaveCalendarArgs, SaveCanvasArgs,
+    SaveDrawingArgs,
     SaveFileViewStateArgs, SaveKanbanArgs, SaveNamedWorkspaceArgs, SaveNoteArgs,
     SaveNoteWithRevArgs, SaveWorkspaceStateArgs, SearchContentArgs, SearchFilesArgs,
     SerializeDrawingArgs, SetSettingArgs, SetSnippetEnabledArgs, SuccessResult, SuggestArgs,
     TagDeleteArgs, TagNotesArgs, TagRenameArgs, ToggleTaskArgs, WriteDevReportArgs,
 };
+use crate::commands::args::ExpectedRev;
 use crate::{
-    async_ep, bulk_async_ep, bulk_sync_ep, bytes_ep, coded_ep, heavy_ep, heavy_text_ep,
-    heavy_unit_ep, sync_ep, sync_unit_ep,
+    async_ep, bulk_async_ep, bulk_sync_ep, bytes_ep, coded_async_ep, coded_ep, heavy_ep,
+    heavy_text_ep, heavy_unit_ep, sync_ep, sync_unit_ep,
 };
 
 /// Sorted by name; lookup is a binary search.
@@ -237,6 +239,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     heavy_text_ep!("open_canvas", "open_canvas", PathArgs, |st, a| {
         commands::open_canvas(a.path, st)
     }),
+    heavy_ep!("open_canvas_with_rev", PathArgs, commands::OpenNoteResult, |st, a| {
+        commands::open_canvas_with_rev(a.path, st)
+    }),
     heavy_ep!("open_daily_note", OpenDailyNoteArgs, commands::notes::CreateNoteResult, |st, a| {
         commands::open_daily_note(a.parent, a.name, a.content, st)
     }),
@@ -297,9 +302,15 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
             Ok(res)
         }
     }),
+    heavy_ep!("read_drawing_with_rev", PathArgs, commands::drawing::ReadDrawingWithRevResult, |st, a| {
+        commands::read_drawing_with_rev(a.path, st)
+    }),
     heavy_text_ep!("read_file", "read_file", PathArgs, commands::open_note),
     heavy_ep!("read_kanban", PathArgs, basalt_kanban::KanbanBoard, |st, a| {
         commands::read_kanban(a.path, st)
+    }),
+    heavy_ep!("read_kanban_with_rev", PathArgs, commands::kanban::ReadKanbanWithRevResult, |st, a| {
+        commands::read_kanban_with_rev(a.path, st)
     }),
     heavy_ep!("read_template", NameArgs, String, |st, a| {
         commands::read_template(a.name, st)
@@ -352,19 +363,19 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     heavy_ep!("save_calendar", SaveCalendarArgs, (), |st, a| {
         commands::save_calendar(a.path, a.model, st)
     }),
-    heavy_ep!("save_canvas", SaveNoteArgs, (), |st, a| {
-        commands::save_canvas(a.path, a.content, st)
+    heavy_ep!("save_canvas", SaveCanvasArgs, String, |st, a| {
+        commands::save_canvas(a.path, a.content, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
     }),
     heavy_ep!("save_conflict_copy", SaveNoteArgs, commands::SaveConflictCopyResult, commands::save_conflict_copy),
-    async_ep!("save_drawing", SaveDrawingArgs, (), |st, a| {
-        commands::save_drawing(a.path, a.data_json, a.raw_markdown, st)
+    async_ep!("save_drawing", SaveDrawingArgs, String, |st, a| {
+        commands::save_drawing(a.path, a.data_json, a.raw_markdown, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
     }),
     async_ep!("save_file_view_state", SaveFileViewStateArgs, (), |st, a| {
         commands::save_file_view_state(a.path, a.state, st)
     }),
     sync_ep!("save_hotkeys", BookmarksArgs, (), |st, a| commands::save_hotkeys(st, a.data)),
-    heavy_ep!("save_kanban", SaveKanbanArgs, (), |st, a| {
-        commands::save_kanban(a.path, a.board, st)
+    heavy_ep!("save_kanban", SaveKanbanArgs, String, |st, a| {
+        commands::save_kanban(a.path, a.board, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
     }),
     sync_ep!("save_named_workspace", SaveNamedWorkspaceArgs, (), |st, a| {
         commands::save_named_workspace(a.name, a.value, st)
@@ -468,6 +479,7 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "normalize_paste",
     "open_base",
     "open_canvas",
+    "open_canvas_with_rev",
     "open_daily_note",
     "open_note",
     "open_note_bundle",
@@ -482,8 +494,10 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "purge_expired_versions",
     "read_calendar",
     "read_drawing",
+    "read_drawing_with_rev",
     "read_file",
     "read_kanban",
+    "read_kanban_with_rev",
     "read_template",
     "reindex_vault",
     "rename_file",
@@ -529,6 +543,18 @@ pub fn find_bulk(name: &str) -> Option<&'static BulkEndpointSpec> {
 pub static CODED_ENDPOINTS: &[EndpointSpec] = &[
     coded_ep!("get_metadata_bundle", commands::metadata_bundle::MetadataBundleArgs, commands::metadata_bundle::MetadataBundleResult, commands::get_metadata_bundle),
     coded_ep!("save_note_with_rev", SaveNoteWithRevArgs, commands::SaveNoteResult, commands::save_note_with_rev),
+    // Document-leaf CAS saves (canvas/kanban/drawing): the coded twin is
+    // what carries `AppError::Conflict` to the direct transport as the
+    // `conflict` code the document hook branches on.
+    coded_ep!("save_canvas", SaveCanvasArgs, String, |st, a| {
+        commands::save_canvas(a.path, a.content, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
+    }),
+    coded_ep!("save_kanban", SaveKanbanArgs, String, |st, a| {
+        commands::save_kanban(a.path, a.board, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
+    }),
+    coded_async_ep!("save_drawing", SaveDrawingArgs, String, |st, a| {
+        commands::save_drawing(a.path, a.data_json, a.raw_markdown, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
+    }),
 ];
 
 pub fn find_coded(name: &str) -> Option<&'static EndpointSpec> {
@@ -596,6 +622,14 @@ mod tests {
         assert!(find("get_metadata_bundle").is_some());
         assert!(find_bytes("save_attachment_bytes").is_some());
         assert!(find("save_attachment_bytes").is_none());
+        // Document-leaf CAS saves carry coded twins so a revision mismatch
+        // reaches the caller as the `conflict` code, never a string prefix.
+        assert!(find_coded("save_canvas").is_some());
+        assert!(find_coded("save_kanban").is_some());
+        assert!(find_coded("save_drawing").is_some());
+        assert!(find_coded("save_canvas").unwrap().heavy);
+        assert!(find_coded("save_kanban").unwrap().heavy);
+        assert!(!find_coded("save_drawing").unwrap().heavy);
     }
 
     #[test]

@@ -82,9 +82,14 @@ export function useCanvasScene({
     tab,
     debounceMs,
     serialize: () => mapToCanvasDocument(nodesRef.current, edgesRef.current),
-    persist: (doc) =>
+    persist: (doc, cas) =>
       queries
-        .save_canvas({ path: tab.path, content: JSON.stringify(doc) })
+        .save_canvas({
+          path: tab.path,
+          content: JSON.stringify(doc),
+          expected_rev: cas.expectedRev,
+          force: cas.force,
+        })
         .then(expectSuccess),
     readDisk: async () =>
       JSON.parse(

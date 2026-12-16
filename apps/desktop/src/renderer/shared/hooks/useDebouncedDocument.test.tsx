@@ -143,7 +143,10 @@ describe("useDebouncedDocument", () => {
     act(() => unmountDirty());
 
     expect(persist).toHaveBeenCalledTimes(1);
-    expect(persist).toHaveBeenCalledWith({ board: ["dirty"] });
+    expect(persist).toHaveBeenCalledWith(
+      { board: ["dirty"] },
+      { expectedRev: undefined, force: false },
+    );
     // Unload flush clears the tab dot too.
     expect(services.markTabDirty).toHaveBeenLastCalledWith("tab-1", false);
   });
@@ -181,7 +184,10 @@ describe("useDebouncedDocument", () => {
     act(() => unmount());
 
     expect(persist).toHaveBeenCalledTimes(1);
-    expect(persist).toHaveBeenCalledWith({ board: ["pending"] });
+    expect(persist).toHaveBeenCalledWith(
+      { board: ["pending"] },
+      { expectedRev: undefined, force: false },
+    );
   });
 
   it("repoint flushes the outgoing document to ITS path, never the incoming one", async () => {

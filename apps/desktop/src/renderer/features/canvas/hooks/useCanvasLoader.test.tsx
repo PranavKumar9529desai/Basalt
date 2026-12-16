@@ -74,7 +74,9 @@ describe("useCanvasLoader", () => {
       ],
       edges: [],
     });
-    hostCall.mockResolvedValue(payload);
+    hostCall.mockImplementation(async (endpoint) =>
+      endpoint === "open_canvas_with_rev" ? { content: payload, rev: "r1" } : payload,
+    );
 
     let committedCount = 0;
     const fitView = vi.fn();
@@ -134,7 +136,9 @@ describe("useCanvasLoader", () => {
       nodes: [{ id: "n1", type: "text", text: "one", x: 0, y: 0, width: 100, height: 80 }],
       edges: [],
     });
-    hostCall.mockResolvedValue(payload);
+    hostCall.mockImplementation(async (endpoint) =>
+      endpoint === "open_canvas_with_rev" ? { content: payload, rev: "r1" } : payload,
+    );
 
     const fitView = vi.fn();
     const markLoaded = vi.fn();
@@ -195,7 +199,7 @@ describe("useCanvasLoader", () => {
     const pendingB = new Promise<unknown>((resolve) => {
       resolveB = resolve;
     });
-    hostCall.mockResolvedValueOnce(payloadA);
+    hostCall.mockResolvedValueOnce({ content: payloadA, rev: "rA" });
     hostCall.mockImplementationOnce(() => pendingB);
 
     const fitView = vi.fn();
@@ -262,7 +266,7 @@ describe("useCanvasLoader", () => {
     expect(loadedRef.current).toBe(false);
 
     await act(async () => {
-      resolveB(payloadB);
+      resolveB({ content: payloadB, rev: "rB" });
       await new Promise((r) => setTimeout(r, 20));
     });
     expect(loadedRef.current).toBe(true);
@@ -290,8 +294,8 @@ describe("useCanvasLoader", () => {
       ],
       edges: [],
     });
-    hostCall.mockResolvedValueOnce(payloadV1);
-    hostCall.mockResolvedValueOnce(payloadV2);
+    hostCall.mockResolvedValueOnce({ content: payloadV1, rev: "r1" });
+    hostCall.mockResolvedValueOnce({ content: payloadV2, rev: "r2" });
 
     const fitView = vi.fn();
     const markLoaded = vi.fn();

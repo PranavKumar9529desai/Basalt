@@ -4,6 +4,7 @@ import {
   DocumentConflictError,
   isDocumentConflictError,
   useDebouncedDocument,
+  type DocumentCasExpectation,
 } from "../hooks/useDebouncedDocument";
 import { WorkingCopyRegistry } from "../registry/workingCopyRegistry";
 import { installViewServices } from "../services/viewServicesStore";
@@ -71,7 +72,10 @@ describe("useDebouncedDocument", () => {
       vi.advanceTimersByTime(100);
     });
 
-    expect(persist).toHaveBeenCalledWith({ text: "saved" });
+    expect(persist).toHaveBeenCalledWith(
+      { text: "saved" },
+      { expectedRev: undefined, force: false },
+    );
   });
 
   it("discard cancels the queued save and suppresses the unmount flush", () => {
@@ -126,7 +130,10 @@ describe("useDebouncedDocument", () => {
     });
 
     unmount();
-    expect(persist).toHaveBeenCalledWith({ text: "keep me" });
+    expect(persist).toHaveBeenCalledWith(
+      { text: "keep me" },
+      { expectedRev: undefined, force: false },
+    );
   });
 
   it("registry discardPath reaches a dirty debounced copy and clears its dirty flag", () => {
@@ -314,18 +321,140 @@ describe("useDebouncedDocument external-change contract (ADR-0140/44)", () => {
     expect(result.current.hasConflict).toBe(false);
   });
 
-  it("carries the revision check into debounced saves even without an event", async () => {
-    const { result, persist, setDisk } = setupGuarded();
-    act(() => result.current.markLoaded(PATH, { text: "v1" }));
-    setDisk({ text: "v2" });
+  /**
+   * Guarded setup whose persist simulates the Rust CAS: it compares the
+   * expectation the hook sends against the fake disk revision and rejects
+   * with the coded conflict on mismatch, exactly as the write path does.
+   */
+  function setupCasGuarded() {
+    let payload: Doc = { text: "v1" };
+    let disk: Doc = { text: "v1" };
+    let diskRev: string | null = "r1";
+    let revCounter = 1;
+    const persist = vi.fn(
+      async (doc: Doc, cas: DocumentCasExpectation): Promise<string> => {
+        if (!cas.force && cas.expectedRev !== diskRev) {
+          throw Object.assign(new Error("stale write"), { code: "conflict" });
+        }
+        disk = doc;
+        diskRev = `r${++revCounter}`;
+        return diskRev;
+      },
+    );
+    const holder: { markLoaded?: (path: string, doc?: Doc, rev?: string | null) => void } = {};
+    const onExternalReload = vi.fn(async () => {
+      payload = disk;
+      holder.markLoaded?.(PATH, disk, diskRev);
+    });
+    const readDisk = vi.fn(async () => disk);
+    const rendered = renderHook(() =>
+      useDebouncedDocument<Doc>({
+        tab: { id: "tab-cas", path: PATH, title: "board" },
+        debounceMs: 50,
+        serialize: () => payload,
+        persist,
+        readDisk,
+        onExternalReload,
+      }),
+    );
+    holder.markLoaded = rendered.result.current.markLoaded;
+    return {
+      ...rendered,
+      persist,
+      getDisk: () => disk,
+      setDisk: (doc: Doc, rev: string | null) => {
+        disk = doc;
+        diskRev = rev;
+      },
+      setPayload: (doc: Doc) => {
+        payload = doc;
+      },
+    };
+  }
+
+  it("debounced save carries the baseline rev; a moved disk rev surfaces conflict even without an event", async () => {
+    const { result, persist, getDisk, setDisk, setPayload } = setupCasGuarded();
+    act(() => result.current.markLoaded(PATH, { text: "v1" }, "r1"));
+    setPayload({ text: "mine" });
+    // External write lands between load and persist — no event fired, so
+    // only the persist-time CAS can catch it.
+    setDisk({ text: "v2" }, "rX");
     act(() => result.current.triggerSave());
 
     await act(async () => {
       vi.advanceTimersByTime(100);
     });
     await flushMicrotasks();
-    expect(persist).not.toHaveBeenCalled();
+    expect(persist).toHaveBeenCalledWith(
+      { text: "mine" },
+      { expectedRev: "r1", force: false },
+    );
     expect(result.current.hasConflict).toBe(true);
+    // The coded persist failure leaves the external bytes untouched.
+    expect(getDisk()).toEqual({ text: "v2" });
+  });
+
+  it("null baseline sends explicit expected-absent and conflicts when the file appeared", async () => {
+    const { result, persist, getDisk, setDisk } = setupCasGuarded();
+    // Loaded without a captured revision (unknown baseline).
+    act(() => result.current.markLoaded(PATH, { text: "v1" }));
+    setDisk({ text: "appeared" }, "rX");
+
+    await act(async () => {
+      await result.current.saveNow().catch(() => undefined);
+    });
+    // Never "skip the check": the expectation is explicit null, so the
+    // create race conflicts instead of overwriting the appeared file.
+    expect(persist).toHaveBeenCalledWith(
+      { text: "v1" },
+      { expectedRev: null, force: false },
+    );
+    expect(result.current.hasConflict).toBe(true);
+    expect(getDisk()).toEqual({ text: "appeared" });
+  });
+
+  it("chains CAS revisions across saves without false conflicts", async () => {
+    const { result, persist } = setupCasGuarded();
+    act(() => result.current.markLoaded(PATH, { text: "v1" }, "r1"));
+    act(() => result.current.triggerSave());
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    await flushMicrotasks();
+    expect(result.current.hasConflict).toBe(false);
+
+    act(() => result.current.triggerSave());
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    await flushMicrotasks();
+    expect(persist).toHaveBeenLastCalledWith(
+      { text: "v1" },
+      { expectedRev: "r2", force: false },
+    );
+    expect(result.current.hasConflict).toBe(false);
+  });
+
+  it("keep-mine after a CAS conflict saves with force and clears the conflict", async () => {
+    const { result, persist, getDisk, setDisk, setPayload } = setupCasGuarded();
+    act(() => result.current.markLoaded(PATH, { text: "v1" }, "r1"));
+    setPayload({ text: "mine" });
+    setDisk({ text: "v2" }, "rX");
+
+    await act(async () => {
+      await result.current.saveNow().catch(() => undefined);
+    });
+    expect(result.current.hasConflict).toBe(true);
+
+    await act(async () => {
+      await result.current.resolveConflictKeepMine();
+    });
+    expect(persist).toHaveBeenLastCalledWith(
+      { text: "mine" },
+      { expectedRev: "r1", force: true },
+    );
+    expect(getDisk()).toEqual({ text: "mine" });
+    expect(result.current.hasConflict).toBe(false);
   });
 
   it("resolveConflictReload discards local edits and reloads from disk", async () => {

@@ -68,6 +68,7 @@ const TAB = { id: "tab-kanban", path: "board.kanban", title: "board" };
 
 let handler: ((batch: FileChangeBatch) => void) | null = null;
 let diskBoard: KanbanBoard;
+let diskRev: string;
 let saveCalls: unknown[];
 
 function batchFor(path: string): FileChangeBatch {
@@ -102,6 +103,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   handler = null;
   diskBoard = makeBoard("External card");
+  diskRev = "r1";
   saveCalls = [];
   installViewServices({
     markTabDirty: vi.fn(),
@@ -116,9 +118,11 @@ beforeEach(() => {
   hostCall.mockReset();
   hostCall.mockImplementation(async (endpoint, args) => {
     if (endpoint === "read_kanban") return diskBoard;
+    if (endpoint === "read_kanban_with_rev") return { board: diskBoard, rev: diskRev };
     if (endpoint === "save_kanban") {
       saveCalls.push(args);
-      return undefined;
+      diskRev = "r2";
+      return diskRev;
     }
     return undefined;
   });

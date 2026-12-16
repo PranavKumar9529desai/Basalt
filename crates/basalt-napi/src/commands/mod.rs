@@ -82,17 +82,22 @@ pub use bases::{
 };
 pub use folder_view::{patch_folder_view, reset_folder_view, run_folder_view_window};
 pub use calendar::calendar_activity;
-pub use canvas::{canvas_anchor, create_untitled_canvas, open_canvas, save_canvas};
+pub use canvas::{
+    canvas_anchor, create_untitled_canvas, open_canvas, open_canvas_with_rev, save_canvas,
+};
 pub use dailies::open_daily_note;
 pub use drawing::{
-    create_untitled_drawing, parse_drawing, read_drawing, save_drawing, serialize_drawing,
+    create_untitled_drawing, parse_drawing, read_drawing, read_drawing_with_rev, save_drawing,
+    serialize_drawing,
 };
 pub use entry::{classify_entry, resolve_system_open_path};
 pub use event_calendar::{
     create_untitled_calendar, parse_calendar_content, read_calendar, save_calendar,
 };
 pub use fonts::get_system_fonts;
-pub use kanban::{create_untitled_kanban, parse_kanban_content, read_kanban, save_kanban};
+pub use kanban::{
+    create_untitled_kanban, parse_kanban_content, read_kanban, read_kanban_with_rev, save_kanban,
+};
 pub use links::{
     get_outgoing_links, get_outgoing_links_async, get_outgoing_unlinked_mentions,
     get_unlinked_mentions, get_unresolved_links,

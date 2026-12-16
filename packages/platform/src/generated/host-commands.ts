@@ -450,6 +450,11 @@ export const queries = {
       "open_canvas",
       args[0] as Record<string, unknown> | undefined,
     ),
+  open_canvas_with_rev: (...args: RequestArgs<CoreEndpoints["open_canvas_with_rev"]["args"]>) =>
+    sendQuery<CoreEndpoints["open_canvas_with_rev"]["result"]>(
+      "open_canvas_with_rev",
+      args[0] as Record<string, unknown> | undefined,
+    ),
   open_daily_note: (...args: RequestArgs<CoreEndpoints["open_daily_note"]["args"]>) =>
     sendQuery<CoreEndpoints["open_daily_note"]["result"]>(
       "open_daily_note",
@@ -540,6 +545,11 @@ export const queries = {
       "read_drawing",
       args[0] as Record<string, unknown> | undefined,
     ),
+  read_drawing_with_rev: (...args: RequestArgs<CoreEndpoints["read_drawing_with_rev"]["args"]>) =>
+    sendQuery<CoreEndpoints["read_drawing_with_rev"]["result"]>(
+      "read_drawing_with_rev",
+      args[0] as Record<string, unknown> | undefined,
+    ),
   read_file: (...args: RequestArgs<CoreEndpoints["read_file"]["args"]>) =>
     sendQuery<CoreEndpoints["read_file"]["result"]>(
       "read_file",
@@ -548,6 +558,11 @@ export const queries = {
   read_kanban: (...args: RequestArgs<CoreEndpoints["read_kanban"]["args"]>) =>
     sendQuery<CoreEndpoints["read_kanban"]["result"]>(
       "read_kanban",
+      args[0] as Record<string, unknown> | undefined,
+    ),
+  read_kanban_with_rev: (...args: RequestArgs<CoreEndpoints["read_kanban_with_rev"]["args"]>) =>
+    sendQuery<CoreEndpoints["read_kanban_with_rev"]["result"]>(
+      "read_kanban_with_rev",
       args[0] as Record<string, unknown> | undefined,
     ),
   read_template: (...args: RequestArgs<CoreEndpoints["read_template"]["args"]>) =>

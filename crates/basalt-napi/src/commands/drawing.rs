@@ -3,13 +3,15 @@ use std::path::{Path, PathBuf};
 use crate::core::write_choke::WriteState;
 use serde::Serialize;
 
+use super::args::ExpectedRev;
 use super::common::{
-    canonical_vault_path, first_available_untitled_name, index_upsert, index_upsert_on,
+    canonical_vault_path, cas_check, first_available_untitled_name, index_upsert, index_upsert_on,
     register_self_writes, register_self_writes_on, relative_vault_path, resolve_parent_dir,
     resolve_vault_path, rollback_self_write,
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
+use basalt_vault::asset_index::compute_md5;
 use basalt_drawing::{
     create_drawing_file, is_drawing_content, parse_drawing_content, serialize_drawing_content,
     DrawingPayload, EMPTY_DRAWING_JSON,
@@ -77,6 +79,36 @@ pub fn read_drawing_timed(path: String, state: &AppState) -> AppResult<(DrawingP
     Ok((payload, disk_io_us, parse_us))
 }
 
+/// Drawing payload plus the MD5 revision its save CAS compares against.
+#[derive(Debug, Serialize, ts_rs::TS)]
+pub struct ReadDrawingWithRevResult {
+    pub payload: DrawingPayload,
+    pub rev: String,
+}
+
+/// Read a drawing together with the MD5 revision of its disk bytes, in one
+/// read, so the revision always describes the returned payload.
+pub fn read_drawing_with_rev(
+    path: String,
+    state: &AppState,
+) -> AppResult<ReadDrawingWithRevResult> {
+    let abs = resolve_vault_path(&path, &state)?;
+    let bytes = std::fs::read(&abs)
+        .map_err(|e| AppError::Io(format!("failed to read drawing: {e}")))?;
+    let rev = compute_md5(&bytes);
+    let content = String::from_utf8(bytes)
+        .map_err(|e| AppError::Io(format!("failed to read drawing: {e}")))?;
+    if !is_drawing_content(&content) {
+        return Err(AppError::Validation(
+            "not a drawing file (missing the Excalidraw plugin marker)".to_string(),
+        ));
+    }
+    Ok(ReadDrawingWithRevResult {
+        payload: parse_drawing_content(&content),
+        rev,
+    })
+}
+
 /// Write drawing content atomically to disk and synchronize vault cache and search index.
 ///
 /// Runs off the main thread — the drawing autosave fires on a 400ms cadence
@@ -86,13 +118,18 @@ pub async fn save_drawing(
     path: String,
     data_json: String,
     raw_markdown: Option<String>,
+    expected: ExpectedRev,
+    force: bool,
     state: &AppState,
-) -> AppResult<()> {
+) -> AppResult<String> {
     let abs = resolve_vault_path(&path, &state)?;
     let relative_path = relative_vault_path(&abs, &canonical_vault_path(&state)?)?;
     let st = WriteState::from_state(&state)?;
+    // The per-path write lock spans the blocking compare-and-write: acquire
+    // the handle here, lock inside the blocking task.
+    let lock = state.session()?.note_write_lock(&abs);
     tokio::task::spawn_blocking(move || {
-        save_drawing_blocking(abs, relative_path, data_json, raw_markdown, st)
+        save_drawing_blocking(abs, relative_path, data_json, raw_markdown, expected, force, lock, st)
     })
     .await
     .map_err(|e| AppError::Io(format!("drawing save task failed: {e}")))?
@@ -103,17 +140,30 @@ fn save_drawing_blocking(
     relative_path: String,
     data_json: String,
     raw_markdown: Option<String>,
+    expected: ExpectedRev,
+    force: bool,
+    lock: std::sync::Arc<parking_lot::Mutex<()>>,
     st: WriteState,
-) -> AppResult<()> {
+) -> AppResult<String> {
+    let _guard = lock.lock();
     // Never let a drawing scene overwrite a plain note: the guard reads the
     // existing file (extension decides only for new files), so a prose
     // `foo.excalidraw.md` is never clobbered.
-    let existing = match std::fs::read_to_string(&abs) {
-        Ok(text) => Some(text),
+    let existing_bytes = match std::fs::read(&abs) {
+        Ok(bytes) => Some(bytes),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => {
             return Err(AppError::Io(format!("failed to read drawing file: {e}")));
         }
+    };
+    let disk_rev = existing_bytes.as_deref().map(compute_md5);
+    cas_check(disk_rev, &expected, force, &relative_path)?;
+    let existing = match existing_bytes {
+        Some(bytes) => Some(
+            String::from_utf8(bytes)
+                .map_err(|e| AppError::Io(format!("failed to read drawing file: {e}")))?,
+        ),
+        None => None,
     };
     if !may_write_drawing(&abs, existing.as_deref()) {
         return Err(AppError::Validation(
@@ -161,7 +211,7 @@ fn save_drawing_blocking(
     ) {
         eprintln!("[recovery] failed to capture {relative_path}: {error}");
     }
-    Ok(())
+    Ok(compute_md5(content.as_bytes()))
 }
 /// Create a new untitled `.excalidraw.md` file under the given parent directory.
 pub fn create_untitled_drawing(
@@ -220,6 +270,9 @@ mod tests {
             "sketch.excalidraw.md".to_string(),
             scene.to_string(),
             None,
+            ExpectedRev::Blind,
+            false,
+            state.session().unwrap().note_write_lock(&abs),
             WriteState::from_state(&state).unwrap(),
         )
         .expect("blocking save failed");
@@ -242,11 +295,15 @@ mod tests {
     fn test_save_drawing_blocking_rejects_plain_note() {
         let (root, state) = temp_vault();
         let abs = root.join("a.md");
+        let lock = state.session().unwrap().note_write_lock(&abs);
         let err = save_drawing_blocking(
             abs,
             "a.md".to_string(),
             EMPTY_DRAWING_JSON.to_string(),
             None,
+            ExpectedRev::Blind,
+            false,
+            lock,
             WriteState::from_state(&state).unwrap(),
         )
         .expect_err("plain-note overwrite must be rejected");
@@ -299,6 +356,9 @@ mod tests {
             "diagram.excalidraw.md".to_string(),
             EMPTY_DRAWING_JSON.to_string(),
             None,
+            ExpectedRev::Blind,
+            false,
+            state.session().unwrap().note_write_lock(&abs),
             WriteState::from_state(&state).unwrap(),
         )
         .unwrap();
@@ -319,6 +379,9 @@ mod tests {
             "sketch.excalidraw".to_string(),
             EMPTY_DRAWING_JSON.to_string(),
             Some(EMPTY_DRAWING_JSON.to_string()),
+            ExpectedRev::Blind,
+            false,
+            state.session().unwrap().note_write_lock(&raw_abs),
             WriteState::from_state(&state).unwrap(),
         )
         .unwrap();
@@ -330,5 +393,54 @@ mod tests {
                 .as_deref(),
             Some(EMPTY_DRAWING_JSON)
         );
+    }
+
+    #[test]
+    fn save_drawing_blocking_cas_conflicts_on_external_write_and_never_resurrects() {
+        let (root, state) = temp_vault();
+        let abs = root.join("sketch.excalidraw.md");
+        let rel = "sketch.excalidraw.md".to_string();
+        let write = |drawing: &str, expected: ExpectedRev, force: bool, abs: &std::path::Path| {
+            save_drawing_blocking(
+                abs.to_path_buf(),
+                rel.clone(),
+                drawing.to_string(),
+                None,
+                expected,
+                force,
+                state.session().unwrap().note_write_lock(abs),
+                WriteState::from_state(&state).unwrap(),
+            )
+        };
+
+        let rev1 = write(EMPTY_DRAWING_JSON, ExpectedRev::Absent, false, &abs)
+            .expect("expected-absent creates");
+        assert_eq!(rev1, compute_md5(std::fs::read(&abs).unwrap().as_slice()));
+
+        // External write between load and the next save: stale rev conflicts
+        // and the external bytes survive untouched.
+        let external = std::fs::read(&abs).unwrap();
+        let mut external_text = String::from_utf8(external).unwrap();
+        external_text.push_str("\n<!-- external -->\n");
+        std::fs::write(&abs, &external_text).unwrap();
+        let err = write(EMPTY_DRAWING_JSON, ExpectedRev::Rev(rev1.clone()), false, &abs)
+            .expect_err("stale rev must conflict");
+        assert!(matches!(err, AppError::Conflict(_)), "{err}");
+        assert_eq!(std::fs::read_to_string(&abs).unwrap(), external_text);
+
+        let err = write(EMPTY_DRAWING_JSON, ExpectedRev::Absent, false, &abs)
+            .expect_err("expected-absent must conflict when file exists");
+        assert!(matches!(err, AppError::Conflict(_)), "{err}");
+        assert_eq!(std::fs::read_to_string(&abs).unwrap(), external_text);
+
+        std::fs::remove_file(&abs).unwrap();
+        let err = write(EMPTY_DRAWING_JSON, ExpectedRev::Rev(rev1), false, &abs)
+            .expect_err("deleted file must conflict");
+        assert!(matches!(err, AppError::Conflict(_)), "{err}");
+        assert!(!abs.exists());
+
+        write(EMPTY_DRAWING_JSON, ExpectedRev::Rev("deadbeef".to_string()), true, &abs)
+            .expect("forced save recreates");
+        assert!(abs.exists());
     }
 }

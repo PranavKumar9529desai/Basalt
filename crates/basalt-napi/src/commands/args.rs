@@ -56,11 +56,63 @@ pub struct CanvasAnchorArgs {
     pub line: usize,
 }
 
+/// Three-state compare-and-swap expectation for document-leaf saves
+/// (canvas/kanban/drawing): the wire field is absent for legacy blind
+/// writers, `null` for expected-absent, or the MD5 hex of the disk bytes
+/// the caller loaded. The document hook always sends an explicit value;
+/// omission stays blind only for non-hook callers (benchmarks, tests).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExpectedRev {
+    Blind,
+    Absent,
+    Rev(String),
+}
+
+impl ExpectedRev {
+    pub fn from_wire(wire: &Option<Option<String>>) -> Self {
+        match wire {
+            None => Self::Blind,
+            Some(None) => Self::Absent,
+            Some(Some(rev)) => Self::Rev(rev.clone()),
+        }
+    }
+}
+
+/// `Option<Option<T>>` presence: serde's derive maps JSON `null` to the
+/// outer `None`, so a present field must opt into `Some` explicitly (same
+/// idiom as `TagRecordPatch::deserialize_some`).
+fn deserialize_some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
 pub struct SaveKanbanArgs {
     pub path: String,
     pub board: basalt_kanban::KanbanBoard,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub force: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+pub struct SaveCanvasArgs {
+    pub path: String,
+    pub content: String,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub force: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -100,6 +152,12 @@ pub struct SaveDrawingArgs {
     pub data_json: String,
     #[serde(default)]
     pub raw_markdown: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub force: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -736,6 +794,46 @@ mod tests {
             "path": "a.md",
             "content": "hi",
             "unknown": 1
+        }))
+        .unwrap_err();
+        assert!(err.to_string().contains("unknown"), "{err}");
+    }
+
+    #[test]
+    fn document_save_args_parse_three_state_expected_rev() {
+        let blind: SaveCanvasArgs =
+            parse(serde_json::json!({ "path": "a.canvas", "content": "{}" })).unwrap();
+        assert_eq!(ExpectedRev::from_wire(&blind.expected_rev), ExpectedRev::Blind);
+
+        let absent: SaveCanvasArgs = parse(serde_json::json!({
+            "path": "a.canvas", "content": "{}", "expected_rev": null
+        }))
+        .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&absent.expected_rev),
+            ExpectedRev::Absent
+        );
+
+        let rev: SaveCanvasArgs = parse(serde_json::json!({
+            "path": "a.canvas", "content": "{}", "expected_rev": "abc123", "force": false
+        }))
+        .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&rev.expected_rev),
+            ExpectedRev::Rev("abc123".to_string())
+        );
+        assert_eq!(rev.force, Some(false));
+
+        let drawing: SaveDrawingArgs =
+            parse(serde_json::json!({ "path": "a.excalidraw.md", "data_json": "{}" }))
+                .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&drawing.expected_rev),
+            ExpectedRev::Blind
+        );
+
+        let err = parse::<SaveCanvasArgs>(serde_json::json!({
+            "path": "a.canvas", "content": "{}", "unknown": 1
         }))
         .unwrap_err();
         assert!(err.to_string().contains("unknown"), "{err}");

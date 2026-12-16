@@ -397,6 +397,38 @@ macro_rules! coded_ep {
     };
 }
 
+/// Coded endpoint with an async body (the body owns its blocking dispatch,
+/// as `save_drawing` does via `spawn_blocking`, so it stays off the heavy
+/// list): resolves to the coded envelope like [`coded_ep`].
+#[macro_export]
+macro_rules! coded_async_ep {
+    ($name:literal, $args:ty, $res:ty, |$st:ident, $a:ident| $body:expr) => {
+        $crate::ipc::contract::EndpointSpec {
+            name: $name,
+            heavy: false,
+            handler: |$st, payload| {
+                Box::pin(async move {
+                    let $a: $args = match $crate::commands::args::parse(payload) {
+                        Ok(args) => args,
+                        Err(error) => {
+                            return Ok($crate::ipc::contract::validation_envelope(
+                                &error.to_string(),
+                            ));
+                        }
+                    };
+                    let res: $crate::error::AppResult<$res> = $body.await;
+                    Ok($crate::ipc::contract::envelope_for(res))
+                })
+            },
+            export_types: |dir, imports| {
+                $crate::ipc::contract::collect_type_exports::<$args>(dir, imports);
+                $crate::ipc::contract::collect_type_exports::<$res>(dir, imports);
+                (<$args as ts_rs::TS>::name(), <$res as ts_rs::TS>::name())
+            },
+        }
+    };
+}
+
 /// Byte-input endpoint: JSON args plus one raw blob in, coded envelope out.
 #[macro_export]
 macro_rules! bytes_ep {

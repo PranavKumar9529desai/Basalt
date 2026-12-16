@@ -92,14 +92,35 @@ export interface DocumentSaveOptions {
   force?: boolean;
 }
 
+/**
+ * Compare-and-swap expectation handed to `persist` on every save: the Rust
+ * write path compares it against the current on-disk revision inside the
+ * write, so an external edit landing between load and save conflicts
+ * instead of being silently overwritten. `expectedRev` is the MD5 revision
+ * captured at load/last save, `null` for expected-absent (the file did not
+ * exist at baseline), and `undefined` only for leaves with no disk guard
+ * (legacy blind writes). `force` is the keep-mine resolution.
+ */
+export interface DocumentCasExpectation {
+  expectedRev: string | null | undefined;
+  force: boolean;
+}
+
 export interface UseDebouncedDocumentOptions<T> {
   tab: ViewTabInfo;
   /** Debounce window in ms (canvas 500, kanban 450, drawing 400). */
   debounceMs?: number;
   /** Read the current document at save time. */
   serialize: () => T;
-  /** Persist the document. */
-  persist: (payload: T) => Promise<void>;
+  /**
+   * Persist the document under the CAS expectation. Returns the revision
+   * of the written bytes when the endpoint reports one (the next save's
+   * expectation); `void`/`undefined` keeps the current expectation.
+   */
+  persist: (
+    payload: T,
+    cas: DocumentCasExpectation,
+  ) => Promise<string | null | void>;
   /**
    * Fingerprint of a payload, compared disk-vs-baseline for the revision
    * check. Defaults to `stableDocumentFingerprint`.
@@ -107,8 +128,10 @@ export interface UseDebouncedDocumentOptions<T> {
   fingerprint?: (payload: T) => string;
   /**
    * Read the document as currently on disk, in the same payload shape
-   * `serialize` returns. Supplies the revision check before overwrite
-   * saves and tells an own-save echo apart from an external edit.
+   * `serialize` returns. Tells an own-save echo apart from an external
+   * edit and arms the save CAS: the revision compare itself happens
+   * atomically in Rust at persist time against the baseline captured at
+   * load (see `markLoaded`'s rev), never against a probe read here.
    * Without it, clean leaves still reload on external change (when
    * `onExternalReload` is supplied) but saves carry no disk check.
    */
@@ -169,7 +192,13 @@ export function useDebouncedDocument<T>({
   const flushersRef = useRef(
     new Map<
       string,
-      { persist: (doc: T) => Promise<void>; serialize: () => T }
+      {
+        persist: (
+          doc: T,
+          cas: DocumentCasExpectation,
+        ) => Promise<string | null | void>;
+        serialize: () => T;
+      }
     >(),
   );
   flushersRef.current.set(tab.path, { persist, serialize });
@@ -190,6 +219,12 @@ export function useDebouncedDocument<T>({
   const isDirtyRef = useRef(false);
   /** Fingerprint of the payload last loaded from or saved to disk. */
   const baselineFingerprintRef = useRef<string | null>(null);
+  /**
+   * MD5 revision of the disk bytes at load/last save — the CAS expectation
+   * for the next persist. `undefined` = not captured (unknown); guarded
+   * saves send it as explicit expected-absent rather than skipping.
+   */
+  const baselineRevRef = useRef<string | null | undefined>(undefined);
   const conflictRef = useRef(false);
   /** A save is between entry and settle; external events landing in this
    *  window are deferred to the settle recheck below. */
@@ -208,6 +243,18 @@ export function useDebouncedDocument<T>({
       }
     }
     return stableDocumentFingerprint(payload);
+  }, []);
+
+  /**
+   * The CAS expectation for the next persist. Guarded leaves (a disk read
+   * is wired) send an explicit expectation — a captured revision, or
+   * expected-absent when no revision was captured — so the Rust compare
+   * fails closed instead of the save skipping the check. Unguarded leaves
+   * send `undefined` (legacy blind write).
+   */
+  const currentExpectedRev = useCallback((): string | null | undefined => {
+    if (!readDiskRef.current) return undefined;
+    return baselineRevRef.current ?? null;
   }, []);
 
   const cancelPendingSave = useCallback(() => {
@@ -256,48 +303,22 @@ export function useDebouncedDocument<T>({
       const flusher = docPath ? getFlusher(docPath) : undefined;
       const payload = flusher ? flusher.serialize() : serializeRef.current();
 
-      // Revision check before an overwrite save: the disk fingerprint is
-      // compared against the load/save baseline. The Rust save endpoints
-      // carry no expected-revision arg yet (#494), so the check happens
-      // here against a fresh disk read; a mismatch rejects the save with
-      // the coded conflict and leaves the in-memory edits untouched.
-      if (
-        !force &&
-        readDiskRef.current &&
-        baselineFingerprintRef.current !== null &&
-        docPath
-      ) {
-        let diskFingerprint: string | null = null;
-        try {
-          diskFingerprint = computeFingerprint(await readDiskRef.current());
-        } catch (e) {
-          if (isDocumentConflictError(e)) {
-            enterConflict("modified");
-            throw new DocumentConflictError();
-          }
-          // Fail closed: without a successful probe read we cannot tell
-          // "disk still matches the baseline" from "disk moved", so the
-          // write must not land. Keep the document dirty so the next
-          // trigger (or a force keep-mine save) retries instead of having
-          // silently overwritten a possibly-newer disk version.
-          console.error("Failed to probe document before save", e);
-          isDirtyRef.current = true;
-          servicesRef.current?.markTabDirty(tab.id, true);
-          return;
-        }
-        if (docPathRef.current !== docPath) return;
-        if (
-          diskFingerprint !== null &&
-          diskFingerprint !== baselineFingerprintRef.current
-        ) {
-          enterConflict("modified");
-          throw new DocumentConflictError();
-        }
-      }
-
+      // Atomic CAS at persist time: the baseline revision captured at
+      // load/last save travels into the Rust write path, which compares
+      // it against the current on-disk revision under the per-path write
+      // lock and returns the coded conflict on mismatch. An external
+      // write landing between load and this call therefore conflicts
+      // here instead of being silently overwritten, and a deleted file
+      // stays deleted unless force (keep-mine) recreates it.
+      const cas: DocumentCasExpectation = {
+        expectedRev: currentExpectedRev(),
+        force,
+      };
+      let savedRev: string | null | void;
       try {
-        if (flusher) await flusher.persist(payload);
-        else await persistRef.current(payload);
+        savedRev = flusher
+          ? await flusher.persist(payload, cas)
+          : await persistRef.current(payload, cas);
       } catch (e) {
         if (isDocumentConflictError(e)) {
           enterConflict("modified");
@@ -311,6 +332,9 @@ export function useDebouncedDocument<T>({
         return;
       }
 
+      if (typeof savedRev === "string" || savedRev === null) {
+        baselineRevRef.current = savedRev;
+      }
       baselineFingerprintRef.current = computeFingerprint(payload);
       if (force) clearConflictState();
       if (conflictRef.current) return;
@@ -339,6 +363,7 @@ export function useDebouncedDocument<T>({
       getFlusher,
       cancelPendingSave,
       computeFingerprint,
+      currentExpectedRev,
       enterConflict,
       clearConflictState,
     ],
@@ -421,6 +446,7 @@ export function useDebouncedDocument<T>({
     isLoadedRef.current = false;
     isDirtyRef.current = false;
     baselineFingerprintRef.current = null;
+    baselineRevRef.current = undefined;
     clearConflictState();
     setIsLoaded(false);
     servicesRef.current?.markTabDirty(tab.id, false);
@@ -435,13 +461,18 @@ export function useDebouncedDocument<T>({
   /** `loadedPath` is the document the payload was read from — never the path
    *  the view names now (a read outlives the repoint that superseded it).
    *  `baselinePayload`, when supplied, is the disk-shaped payload the
-   *  revision check compares later reads against. */
+   *  revision check compares later reads against. `baselineRev` is the
+   *  MD5 revision of the disk bytes the payload was read from (atomically,
+   *  via the read-with-rev endpoint): the CAS expectation for the next
+   *  save. Omitted means unknown — guarded saves then send explicit
+   *  expected-absent and fail closed if the file exists. */
   const markLoaded = useCallback(
-    (loadedPath: string, baselinePayload?: T) => {
+    (loadedPath: string, baselinePayload?: T, baselineRev?: string | null) => {
       if (loadedPath !== pathRef.current) return;
       docPathRef.current = loadedPath;
       isLoadedRef.current = true;
       isDirtyRef.current = false;
+      baselineRevRef.current = baselineRev;
       setIsLoaded(true);
       if (baselinePayload !== undefined) {
         baselineFingerprintRef.current = computeFingerprint(baselinePayload);
@@ -460,10 +491,14 @@ export function useDebouncedDocument<T>({
     [tab.id, computeFingerprint, clearConflictState],
   );
 
-  /** Re-seed the revision baseline without touching loaded/dirty state. */
+  /** Re-seed the revision baseline without touching loaded/dirty state.
+   *  `rev`, when supplied, replaces the CAS expectation; omitted keeps it
+   *  (a pure in-memory transform such as a view-mode toggle writes no
+   *  bytes, so the captured revision still describes disk). */
   const syncBaseline = useCallback(
-    (payload: T) => {
+    (payload: T, rev?: string | null) => {
       baselineFingerprintRef.current = computeFingerprint(payload);
+      if (rev !== undefined) baselineRevRef.current = rev;
     },
     [computeFingerprint],
   );
@@ -486,9 +521,10 @@ export function useDebouncedDocument<T>({
     }
     await reload();
     // A callback that applied the disk payload via markLoaded already
-    // cleared conflict and dirty state. If it did not, the reload did not
-    // actually resolve anything — keep the conflict/dirty/baseline intact
-    // instead of pretending the edits were discarded.
+    // cleared conflict and dirty state (and re-based baseline rev via
+    // syncBaseline). If it did not, the reload did not actually resolve
+    // anything — keep the conflict/dirty/baseline intact instead of
+    // pretending the edits were discarded.
   }, [cancelPendingSave]);
 
   const handleExternalChange = useCallback(
@@ -539,6 +575,7 @@ export function useDebouncedDocument<T>({
     isLoadedRef.current = false;
     isDirtyRef.current = false;
     baselineFingerprintRef.current = null;
+    baselineRevRef.current = undefined;
     clearConflictState();
     setIsLoaded(false);
   }, [tab.path, clearConflictState]);
@@ -573,9 +610,14 @@ export function useDebouncedDocument<T>({
         flusher &&
         !conflictRef.current
       ) {
-        flusher.persist(flusher.serialize()).catch((e) => {
-          if (!isDocumentConflictError(e)) console.error(e);
-        });
+        flusher
+          .persist(flusher.serialize(), {
+            expectedRev: currentExpectedRev(),
+            force: false,
+          })
+          .catch((e) => {
+            if (!isDocumentConflictError(e)) console.error(e);
+          });
         servicesRef.current?.markTabDirty(tabId, false);
       }
       if (docPath) forgetFlusher(docPath);
@@ -590,6 +632,7 @@ export function useDebouncedDocument<T>({
     getFlusher,
     forgetFlusher,
     cancelPendingSave,
+    currentExpectedRev,
   ]);
 
   useEffect(() => {
@@ -618,17 +661,32 @@ export function useDebouncedDocument<T>({
   };
 }
 
+/** A document read together with the disk revision it was read at. */
+export interface DocumentWithRev<T> {
+  doc: T;
+  rev: string | null;
+}
+
 export interface UseDocumentModelOptions<T> {
   tab: ViewTabInfo;
   debounceMs: number;
   read: () => Promise<T>;
-  persist: (doc: T) => Promise<void>;
+  /**
+   * Atomic read-with-revision used for load and external reload when
+   * supplied: the returned rev seeds the save CAS baseline. Without it
+   * the model loads through `read` and saves send expected-absent.
+   */
+  readWithRev?: () => Promise<DocumentWithRev<T>>;
+  persist: (
+    doc: T,
+    cas: DocumentCasExpectation,
+  ) => Promise<string | null | void>;
   label?: string;
   fingerprint?: (doc: T) => string;
   /**
    * Opt into per-path external reload + conflict guarding: a clean leaf
    * reloads on external edits, a dirty leaf surfaces a conflict, and
-   * overwrite saves carry the disk revision check.
+   * overwrite saves carry the disk revision CAS.
    */
   guardExternalChanges?: boolean;
 }
@@ -637,6 +695,7 @@ export function useDocumentModel<T>({
   tab,
   debounceMs,
   read,
+  readWithRev,
   persist,
   label = "document",
   fingerprint,
@@ -647,7 +706,21 @@ export function useDocumentModel<T>({
 
   const readRef = useRef(read);
   readRef.current = read;
+  const readWithRevRef = useRef(readWithRev);
+  readWithRevRef.current = readWithRev;
   const reloadRef = useRef<(() => Promise<void>) | null>(null);
+
+  const readForLoad = useCallback(async (): Promise<{
+    doc: T;
+    rev?: string | null;
+  }> => {
+    const withRev = readWithRevRef.current;
+    if (withRev) {
+      const loaded = await withRev();
+      return { doc: loaded.doc, rev: loaded.rev };
+    }
+    return { doc: await readRef.current() };
+  }, []);
 
   const {
     isLoaded,
@@ -671,10 +744,10 @@ export function useDocumentModel<T>({
   });
 
   reloadRef.current = async () => {
-    const loaded = await readRef.current();
+    const { doc: loaded, rev } = await readForLoad();
     docRef.current = loaded;
     setDoc(loaded);
-    markLoaded(tab.path, loaded);
+    markLoaded(tab.path, loaded, rev);
   };
 
   const applyMutation = useCallback(
@@ -693,22 +766,25 @@ export function useDocumentModel<T>({
     let cancelled = false;
     void (async () => {
       let loaded: T | undefined;
+      let loadedRev: string | null | undefined;
       try {
-        loaded = await readRef.current();
+        const result = await readForLoad();
         if (cancelled) return;
+        loaded = result.doc;
+        loadedRev = result.rev;
         docRef.current = loaded;
         setDoc(loaded);
       } catch (e) {
         console.error(`Failed to load ${label}`, e);
       }
       if (cancelled) return;
-      if (loaded !== undefined) markLoaded(tab.path, loaded);
+      if (loaded !== undefined) markLoaded(tab.path, loaded, loadedRev);
       else markLoaded(tab.path);
     })();
     return () => {
       cancelled = true;
     };
-  }, [tab.path, markLoaded, label]);
+  }, [tab.path, markLoaded, label, readForLoad]);
 
   return {
     doc,

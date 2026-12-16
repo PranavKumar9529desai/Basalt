@@ -97,20 +97,21 @@ beforeEach(() => {
   } as unknown as ViewServices);
   hostCall.mockReset();
   hostCall.mockImplementation(async (endpoint, args) => {
-    if (endpoint === "read_drawing") {
-      return {
+    if (endpoint === "read_drawing" || endpoint === "read_drawing_with_rev") {
+      const payload = {
         data_json: disk.data_json,
         raw_markdown: disk.raw_markdown,
         text_elements: [],
         created: null,
         updated: null,
       };
+      return endpoint === "read_drawing_with_rev" ? { payload, rev: "r1" } : payload;
     }
     if (endpoint === "save_drawing") {
       const call = args as { data_json: string; raw_markdown: string | null };
       saveCalls.push(call);
       if (call.data_json) disk = { ...disk, data_json: call.data_json };
-      return undefined;
+      return "r2";
     }
     return undefined;
   });

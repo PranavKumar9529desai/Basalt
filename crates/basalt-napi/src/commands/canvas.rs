@@ -2,13 +2,16 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use super::args::ExpectedRev;
 use super::common::{
-    canonical_vault_path, first_available_untitled_name, index_upsert, register_self_writes,
-    relative_vault_path, resolve_parent_dir, resolve_vault_path, rollback_self_write,
+    canonical_vault_path, cas_check, first_available_untitled_name, index_upsert,
+    read_disk_rev, register_self_writes, relative_vault_path, resolve_parent_dir,
+    resolve_vault_path, rollback_self_write,
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use basalt_canvas::CanvasDocument;
+use basalt_vault::asset_index::compute_md5;
 
 #[derive(Serialize, ts_rs::TS)]
 pub struct CreateCanvasResult {
@@ -37,6 +40,22 @@ pub fn open_canvas(path: String, state: &AppState) -> AppResult<String> {
     std::fs::read_to_string(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))
 }
 
+/// Read a .canvas file together with the MD5 revision its save CAS compares
+/// against (`save_canvas`'s `expected_rev`).
+pub fn open_canvas_with_rev(
+    path: String,
+    state: &AppState,
+) -> AppResult<super::files::OpenNoteResult> {
+    let abs = resolve_canvas_path(&path, &state)?;
+    let bytes = std::fs::read(&abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
+    let content = String::from_utf8(bytes.clone())
+        .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
+    Ok(super::files::OpenNoteResult {
+        rev: compute_md5(&bytes),
+        content,
+    })
+}
+
 /// Resolve which canvas card owns a flattened search line.
 ///
 /// The search index stores `extract_text_with_anchors`'s lines in order, and a
@@ -51,14 +70,25 @@ pub fn canvas_anchor(content: String, line: usize) -> Option<String> {
         .and_then(|anchor| anchor.node_id.as_deref().map(str::to_string))
 }
 
-/// Write validated canvas JSON to disk.
-pub fn save_canvas(path: String, content: String, state: &AppState) -> AppResult<()> {
+/// Write validated canvas JSON to disk under the CAS expectation the caller
+/// loaded with, returning the MD5 revision of the written bytes.
+pub fn save_canvas(
+    path: String,
+    content: String,
+    expected: ExpectedRev,
+    force: bool,
+    state: &AppState,
+) -> AppResult<String> {
     let doc: CanvasDocument =
         serde_json::from_str(&content).map_err(|e| AppError::Validation(e.to_string()))?;
     basalt_canvas::validate(&doc).map_err(|e| AppError::Validation(e.to_string()))?;
     let abs = resolve_canvas_path(&path, &state)?;
     let vault_root = canonical_vault_path(&state)?;
     let relative_path = relative_vault_path(&abs, &vault_root)?;
+    let session = state.session()?;
+    let lock = session.note_write_lock(&abs);
+    let _guard = lock.lock();
+    cas_check(read_disk_rev(&abs)?, &expected, force, &relative_path)?;
 
     // 1. Self-write marker BEFORE disk (ADR-063).
     register_self_writes(&state, std::slice::from_ref(&abs));
@@ -69,7 +99,6 @@ pub fn save_canvas(path: String, content: String, state: &AppState) -> AppResult
     }
 
     // 3. Vault cache + search index + VaultDb follow the write.
-    let session = state.session()?;
     let saved_meta = {
         let mut vault = session.vault.write();
         vault.add_note(&relative_path, &content);
@@ -87,7 +116,7 @@ pub fn save_canvas(path: String, content: String, state: &AppState) -> AppResult
     ) {
         eprintln!("[recovery] failed to capture {relative_path}: {error}");
     }
-    Ok(())
+    Ok(compute_md5(content.as_bytes()))
 }
 
 /// Create a new untitled .canvas file under the given parent directory.
@@ -166,7 +195,15 @@ mod tests {
         let body = r#"{"nodes":[],"edges":[]}"#;
         std::fs::write(&canvas_path, "{}").unwrap();
 
-        save_canvas("board.canvas".to_string(), body.to_string(), &state).unwrap();
+        let rev = save_canvas(
+            "board.canvas".to_string(),
+            body.to_string(),
+            ExpectedRev::Blind,
+            false,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(rev, compute_md5(body.as_bytes()));
 
         let db = state.current_workspace_db().unwrap();
         let versions = db.list_recovery_versions("board.canvas").unwrap();
@@ -177,5 +214,78 @@ mod tests {
                 .as_deref(),
             Some(body)
         );
+    }
+
+    #[test]
+    fn save_canvas_cas_conflicts_on_external_write_and_never_resurrects() {
+        let (root, state) = temp_vault();
+        let canvas_path = root.join("board.canvas");
+        let v1 = r#"{"nodes":[],"edges":[]}"#;
+        std::fs::write(&canvas_path, v1).unwrap();
+        let loaded = open_canvas_with_rev("board.canvas".to_string(), &state).unwrap();
+        assert_eq!(loaded.rev, compute_md5(v1.as_bytes()));
+
+        let v2 = "{ \"nodes\": [], \"edges\": [] }";
+        let rev2 = save_canvas(
+            "board.canvas".to_string(),
+            v2.to_string(),
+            ExpectedRev::Rev(loaded.rev.clone()),
+            false,
+            &state,
+        )
+        .expect("matching CAS save");
+        assert_eq!(rev2, compute_md5(v2.as_bytes()));
+
+        // External write between load and the next save: stale rev conflicts
+        // and the external bytes survive untouched.
+        let external = "{\n  \"nodes\": [],\n  \"edges\": []\n}";
+        std::fs::write(&canvas_path, external).unwrap();
+        let err = save_canvas(
+            "board.canvas".to_string(),
+            v1.to_string(),
+            ExpectedRev::Rev(rev2.clone()),
+            false,
+            &state,
+        )
+        .expect_err("stale rev must conflict");
+        assert!(matches!(err, AppError::Conflict(_)), "{err}");
+        assert_eq!(std::fs::read_to_string(&canvas_path).unwrap(), external);
+
+        // Expected-absent against an existing file conflicts too.
+        let err = save_canvas(
+            "board.canvas".to_string(),
+            v1.to_string(),
+            ExpectedRev::Absent,
+            false,
+            &state,
+        )
+        .expect_err("expected-absent must conflict when file exists");
+        assert!(matches!(err, AppError::Conflict(_)), "{err}");
+        assert_eq!(std::fs::read_to_string(&canvas_path).unwrap(), external);
+
+        // Deleted file + stale rev conflicts without resurrecting it; force
+        // (keep-mine) recreates it.
+        std::fs::remove_file(&canvas_path).unwrap();
+        let err = save_canvas(
+            "board.canvas".to_string(),
+            v1.to_string(),
+            ExpectedRev::Rev(rev2),
+            false,
+            &state,
+        )
+        .expect_err("deleted file must conflict");
+        assert!(matches!(err, AppError::Conflict(_)), "{err}");
+        assert!(!canvas_path.exists());
+
+        let forced = save_canvas(
+            "board.canvas".to_string(),
+            v1.to_string(),
+            ExpectedRev::Rev("deadbeef".to_string()),
+            true,
+            &state,
+        )
+        .expect("forced save recreates");
+        assert_eq!(forced, compute_md5(v1.as_bytes()));
+        assert_eq!(std::fs::read_to_string(&canvas_path).unwrap(), v1);
     }
 }

@@ -34,8 +34,20 @@ export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
     label: "kanban board",
     guardExternalChanges: true,
     read: () => queries.read_kanban({ path: tab.path }).then(expectSuccess),
-    persist: (b) =>
-      queries.save_kanban({ path: tab.path, board: b }).then(expectSuccess),
+    readWithRev: () =>
+      queries
+        .read_kanban_with_rev({ path: tab.path })
+        .then(expectSuccess)
+        .then((loaded) => ({ doc: loaded.board, rev: loaded.rev })),
+    persist: (b, cas) =>
+      queries
+        .save_kanban({
+          path: tab.path,
+          board: b,
+          expected_rev: cas.expectedRev,
+          force: cas.force,
+        })
+        .then(expectSuccess),
   });
 
   return {

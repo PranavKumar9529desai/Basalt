@@ -27,7 +27,11 @@ export interface UseCanvasLoaderOptions {
   setNodes: Dispatch<SetStateAction<CanvasXYNode[]>>;
   setEdges: Dispatch<SetStateAction<Edge[]>>;
   loadedRef: MutableRefObject<boolean>;
-  markLoaded: (loadedPath: string, baselinePayload?: CanvasDocument) => void;
+  markLoaded: (
+    loadedPath: string,
+    baselinePayload?: CanvasDocument,
+    baselineRev?: string | null,
+  ) => void;
   /**
    * Registration point for the document kernel's external-reload
    * callback: invoking it re-reads the current path and replaces the
@@ -82,8 +86,8 @@ export function useCanvasLoader({
       path: string,
       options: { announceReady: boolean },
     ): Promise<boolean> => {
-      const json: string = await queries
-        .open_canvas({ path })
+      const { content: json, rev } = await queries
+        .open_canvas_with_rev({ path })
         .then(expectSuccess);
       const doc = runCanvasSpan("JSON.parse", () => JSON.parse(json));
       markCanvasStage("JSON.parse");
@@ -101,7 +105,7 @@ export function useCanvasLoader({
       setNodes(mapped.nodes);
       setEdges(mapped.edges);
       loadedRef.current = true;
-      markLoaded(path, doc);
+      markLoaded(path, doc, rev);
       if (!options.announceReady) return true;
       // A search hit addresses a card by its flattened body line (`canvas_anchor`).
       if (tab.line === undefined) return true;

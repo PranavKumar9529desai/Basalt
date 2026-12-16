@@ -129,12 +129,14 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       dataJson: viewMode === "raw" ? "" : buildSceneJson(),
       rawMarkdown: viewMode === "raw" ? rawMarkdown : null,
     }),
-    persist: ({ dataJson, rawMarkdown: raw }) =>
+    persist: ({ dataJson, rawMarkdown: raw }, cas) =>
       queries
         .save_drawing({
           path: tab.path,
           data_json: dataJson,
           raw_markdown: raw,
+          expected_rev: cas.expectedRev,
+          force: cas.force,
         })
         .then(expectSuccess),
     fingerprint: fingerprintDrawingPayload,
@@ -143,11 +145,14 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
   });
 
   /** Read the drawing from disk and apply it to scene/state. Returns the
-   *  mode-shaped payload for the revision baseline. */
+   *  mode-shaped payload for the revision baseline plus the disk revision
+   *  the save CAS compares against. */
   const loadDrawing = useCallback(
-    async (mode: DrawingViewMode): Promise<DrawingSavePayload> => {
-      const payload = await queries
-        .read_drawing({
+    async (
+      mode: DrawingViewMode,
+    ): Promise<{ shaped: DrawingSavePayload; rev: string }> => {
+      const { payload, rev } = await queries
+        .read_drawing_with_rev({
           path: tab.path,
         })
         .then(expectSuccess);
@@ -175,16 +180,20 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       };
       setInitialData(sceneDataRef.current);
       setRawMarkdownState(payload.raw_markdown);
-      return mode === "raw"
-        ? { dataJson: "", rawMarkdown: payload.raw_markdown }
-        : { dataJson: payload.data_json, rawMarkdown: null };
+      return {
+        shaped:
+          mode === "raw"
+            ? { dataJson: "", rawMarkdown: payload.raw_markdown }
+            : { dataJson: payload.data_json, rawMarkdown: null },
+        rev,
+      };
     },
     [tab.path],
   );
 
   loadDrawingRef.current = async () => {
-    const shaped = await loadDrawing(viewModeRef.current);
-    markLoaded(tab.path, shaped);
+    const { shaped, rev } = await loadDrawing(viewModeRef.current);
+    markLoaded(tab.path, shaped, rev);
     // Excalidraw reads `initialData` on mount; a fresh mount applies the
     // reloaded scene to the live surface.
     setSceneEpoch((epoch) => epoch + 1);
@@ -196,9 +205,9 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
 
     void (async () => {
       try {
-        const shaped = await loadDrawing(viewModeRef.current);
+        const { shaped, rev } = await loadDrawing(viewModeRef.current);
         if (isCancelled) return;
-        markLoaded(tab.path, shaped);
+        markLoaded(tab.path, shaped, rev);
         markDrawingReadyStage("ipcRead", currentDrawingMountScope());
       } catch (err) {
         console.error("Failed to load drawing:", err);
