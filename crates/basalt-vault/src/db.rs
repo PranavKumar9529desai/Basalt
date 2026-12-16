@@ -355,7 +355,7 @@ impl VaultDb {
     pub fn replace_stamps_merging(
         &self,
         stamps: &HashMap<String, crate::indexer::FileStamp>,
-        baseline: &HashMap<String, u64>,
+        baseline: Option<&HashMap<String, u64>>,
     ) -> Result<(), VaultDbError> {
         let write_txn = self.db.begin_write()?;
         {
@@ -374,8 +374,11 @@ impl VaultDb {
                             current_seq.insert(path.to_string(), v.value());
                         }
                     }
-                    let is_protected = |path: &str| {
-                        current_seq.get(path).copied() != baseline.get(path).copied()
+                    let is_protected = |path: &str| match baseline {
+                        Some(baseline) => {
+                            current_seq.get(path).copied() != baseline.get(path).copied()
+                        }
+                        None => false,
                     };
                     let counter = seq_table
                         .get("")?
@@ -985,7 +988,7 @@ mod tests {
         // Boot seeding merges the walk snapshot (a/b as walked, c absent).
         let walk: HashMap<String, crate::indexer::FileStamp> =
             [("a.md".to_string(), a_old), ("b.md".to_string(), b_old)].into_iter().collect();
-        db.replace_stamps_merging(&walk, &baseline).unwrap();
+        db.replace_stamps_merging(&walk, Some(&baseline)).unwrap();
         let stamps = db.get_all_stamps().unwrap();
         assert_eq!(stamps.get("a.md"), Some(&a_new), "post-walk rewrite survives");
         assert_eq!(stamps.get("c.md"), Some(&c_new), "post-walk create is not pruned");
@@ -1038,7 +1041,7 @@ mod tests {
         // The stamp merge keeps the fresh stamp, so the row stays coherent.
         let walk: HashMap<String, crate::indexer::FileStamp> =
             [("a.md".to_string(), walk_stamp)].into_iter().collect();
-        db.replace_stamps_merging(&walk, &baseline).unwrap();
+        db.replace_stamps_merging(&walk, Some(&baseline)).unwrap();
         assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&app_stamp));
     }
 

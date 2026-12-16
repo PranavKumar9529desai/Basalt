@@ -630,7 +630,9 @@ pub fn start_background_mtime_sync(
                 .map(|db| {
                     (
                         db.get_all_stamps().unwrap_or_default(),
-                        db.stamp_seq_baseline().unwrap_or_default(),
+                        // A failed read is no guard at all: `None` runs
+                        // unguarded instead of treating every row as newer.
+                        db.stamp_seq_baseline().ok(),
                     )
                 })
                 .unwrap_or_default();
@@ -889,7 +891,7 @@ pub fn start_background_mtime_sync(
                                 &prepared_for_sync,
                                 &disk_stamps,
                                 &cached_stamps,
-                                &stamp_baseline,
+                                stamp_baseline.as_ref(),
                             )
                         } else {
                             sync_incremental_updates_to_db(
@@ -898,14 +900,14 @@ pub fn start_background_mtime_sync(
                                 &prepared_for_sync,
                                 &disk_mtimes,
                                 &cached_mtimes,
-                                &stamp_baseline,
+                                stamp_baseline.as_ref(),
                             )
                         }
                     };
                     if let Err(e) = sync_result {
                         eprintln!("[vault-db] mtime-sync failed: {e}");
                     } else if let Err(e) =
-                        db.replace_stamps_merging(&disk_stamps, &stamp_baseline)
+                        db.replace_stamps_merging(&disk_stamps, stamp_baseline.as_ref())
                     {
                         eprintln!("[vault-db] stamp merge failed: {e}");
                     }
