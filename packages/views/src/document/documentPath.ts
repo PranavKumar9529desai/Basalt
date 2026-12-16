@@ -43,6 +43,8 @@ export class DocumentPath {
   private readonly debounceMs: number;
   private saveTimer: RunOnceScheduler | null = null;
   private readonly flights = new SingleFlight<void>();
+  /** One coalesced disk probe: concurrent external events share one read. */
+  private probeFlight: Promise<void> | null = null;
   /** Bumped by every mutation, to detect edits landing mid-flight. */
   private revision = 0;
   private pendingExternal: "modified" | "deleted" | null = null;
@@ -218,14 +220,20 @@ export class DocumentPath {
     savedRev: DocumentRev,
     previousFingerprint: string,
   ): Promise<void> {
-    for (const record of this.leases.values()) {
-      if (record === savedBy || record.discarded) continue;
-      // Two leases over one adapter see the same in-memory document.
-      if (record.adapter === savedBy.adapter) continue;
-      if (!this.isAtBaseline(record, previousFingerprint)) {
-        this.enterConflict("modified");
-        return;
-      }
+    const siblings = [...this.leases.values()].filter(
+      (record) =>
+        record !== savedBy &&
+        !record.discarded &&
+        // Two leases over one adapter see the same in-memory document.
+        record.adapter !== savedBy.adapter,
+    );
+    // Pre-scan before applying to anyone so the conflict broadcast precedes
+    // every reload (ADR-0140 decision 44), including an earlier clean sibling.
+    if (siblings.some((record) => !this.isAtBaseline(record, previousFingerprint))) {
+      this.enterConflict("modified");
+      return;
+    }
+    for (const record of siblings) {
       const applied = await record.adapter.apply(payload, savedRev);
       if (applied === false) {
         // The leaf refused the bytes: leaving it saved-clean would hide the loss.
@@ -286,37 +294,58 @@ export class DocumentPath {
    * each lease exactly once.
    */
   private async probeDisk(): Promise<void> {
-    let loaded: { doc: unknown; rev: DocumentRev };
-    try {
-      loaded = await this.probe.load();
-    } catch {
-      return; // Probe failed: no baseline movement, no reload.
-    }
-    if (this.discarded) return;
-    if (this.conflict || this.isDirty()) {
-      this.enterConflict("modified");
-      return;
-    }
-    const fingerprint = this.probe.fingerprint(loaded.doc);
-    if (fingerprint === this.fingerprint) {
-      // Own-save echo or a no-op touch: only the revision moved.
+    if (this.probeFlight) return this.probeFlight;
+    const flight = this.runProbe().finally(() => {
+      if (this.probeFlight === flight) this.probeFlight = null;
+    });
+    this.probeFlight = flight;
+    return flight;
+  }
+
+  private async runProbe(): Promise<void> {
+    // A save, reload or rebase can advance the baseline while the read is in
+    // flight; the loaded bytes then predate it. Re-read against the new
+    // baseline instead of applying stale bytes and rolling `rev` back.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const entryRev = this.rev;
+      const entryFingerprint = this.fingerprint;
+      const adapter = this.probe;
+      let loaded: { doc: unknown; rev: DocumentRev };
+      try {
+        loaded = await adapter.load();
+      } catch {
+        return; // Probe failed: no baseline movement, no reload.
+      }
+      if (this.discarded) return;
+      if (this.rev !== entryRev || this.fingerprint !== entryFingerprint) {
+        continue;
+      }
+      if (this.conflict || this.isDirty()) {
+        this.enterConflict("modified");
+        return;
+      }
+      const fingerprint = adapter.fingerprint(loaded.doc);
+      if (fingerprint === this.fingerprint) {
+        // Own-save echo or a no-op touch: only the revision moved.
+        this.rev = loaded.rev;
+        return;
+      }
+      const refused: LeaseRecord[] = [];
+      for (const record of this.leases.values()) {
+        const applied = await record.adapter.apply(loaded.doc, loaded.rev);
+        if (applied === false) refused.push(record);
+      }
+      if (refused.length > 0) {
+        // Keep the old baseline: a leaf that refused the bytes is not clean.
+        for (const record of refused) record.dirty = true;
+        this.enterConflict("modified");
+        return;
+      }
       this.rev = loaded.rev;
+      this.fingerprint = fingerprint;
+      this.notifyState();
       return;
     }
-    const refused: LeaseRecord[] = [];
-    for (const record of this.leases.values()) {
-      const applied = await record.adapter.apply(loaded.doc, loaded.rev);
-      if (applied === false) refused.push(record);
-    }
-    if (refused.length > 0) {
-      // Keep the old baseline: a leaf that refused the bytes is not clean.
-      for (const record of refused) record.dirty = true;
-      this.enterConflict("modified");
-      return;
-    }
-    this.rev = loaded.rev;
-    this.fingerprint = fingerprint;
-    this.notifyState();
   }
 
   private enterConflict(kind: Exclude<DocumentConflictState, null>): void {

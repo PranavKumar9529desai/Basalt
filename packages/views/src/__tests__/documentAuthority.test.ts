@@ -31,6 +31,7 @@ class FakeAdapter implements LeafAdapter<Doc> {
   states: string[] = [];
   persists: Array<{ doc: Doc; cas: LeafPersistCas }> = [];
   failLoad = false;
+  loadGate: Promise<void> | null = null;
   applyRefuses = false;
   applyAsync = false;
   persistError: unknown = null;
@@ -52,7 +53,11 @@ class FakeAdapter implements LeafAdapter<Doc> {
   load = async (): Promise<{ doc: Doc; rev: DocumentRev }> => {
     this.loads += 1;
     if (this.failLoad) throw new Error("read failed");
-    return { doc: this.disk, rev: this.diskRev };
+    // Snapshot at read time: a gated read returns the bytes it saw, even if
+    // a save rewrites the fake disk before the gate resolves.
+    const snapshot = { doc: this.disk, rev: this.diskRev };
+    if (this.loadGate) await this.loadGate;
+    return snapshot;
   };
   persist = async (doc: Doc, cas: LeafPersistCas): Promise<string> => {
     this.persists.push({ doc, cas });
@@ -95,6 +100,14 @@ async function settle(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
   await Promise.resolve();
+}
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
 }
 
 function batch(path: string, kind: "modified" | "deleted" = "modified") {
@@ -156,6 +169,61 @@ describe("DocumentAuthority", () => {
     expect(b.applies).toEqual([{ doc: { text: "v2" }, rev: "r2" }]);
     expect(a.doc).toEqual({ text: "v2" });
     expect(b.doc).toEqual({ text: "v2" });
+  });
+
+  it("discards a probe read that lost the race to a save", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    const gate = deferred();
+    a.loadGate = gate.promise;
+
+    // The external event starts the probe; its read snapshots pre-save disk.
+    authority.notifyExternal(batch(PATH));
+    await settle();
+    expect(a.loads).toBe(1);
+
+    // The user's save lands while the probe is still awaiting its read.
+    a.doc = { text: "v2" };
+    lease.mutated();
+    await lease.flush();
+    expect(lease.revision()).toBe("r2");
+
+    gate.resolve();
+    await settle();
+
+    // The stale bytes are discarded and the saved baseline survives.
+    expect(a.applies).toEqual([]);
+    expect(a.doc).toEqual({ text: "v2" });
+    expect(lease.revision()).toBe("r2");
+    expect(a.loads).toBe(2);
+  });
+
+  it("broadcasts a sibling conflict before reloading any clean sibling", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "v1" }, "r1");
+    const c = new FakeAdapter({ text: "v1" }, "r1");
+    const leaseA = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    authority.acquire(PATH, "leaf-b", b, { doc: b.doc, rev: "r1" });
+    const leaseC = authority.acquire(PATH, "leaf-c", c, {
+      doc: c.doc,
+      rev: "r1",
+    });
+    leaseC.mutated();
+
+    await leaseA.flush();
+
+    // b is clean and would have been reloaded first; the dirty sibling
+    // surfaces the conflict before anyone receives bytes.
+    expect(b.applies).toEqual([]);
+    expect(b.conflicts).toEqual(["modified"]);
   });
 
   it("suppresses an own-save echo: same revision/fingerprint applies nothing", async () => {
