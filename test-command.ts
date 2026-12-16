@@ -1110,6 +1110,16 @@ export interface DurationSummary {
   readonly selection?: SelectionSummary;
 }
 
+/**
+ * The Rust backend for this run: `BASALT_CARGO` when set, stock `cargo`
+ * otherwise. Unset is the CI and every-other-machine path; there is no PATH
+ * detection and no cargo shim.
+ */
+export function rustBackend(env: NodeJS.ProcessEnv): string {
+  const override = env.BASALT_CARGO?.trim();
+  return override && override.length > 0 ? override : "cargo";
+}
+
 export function rustCommandForCrates(crates: readonly string[]): string {
   return ["cargo", "test", ...crates.flatMap((crate) => ["-p", crate])].join(" ");
 }
@@ -1361,6 +1371,20 @@ export interface RustInvocationOptions {
   readonly mergeExisting?: boolean;
 }
 
+/** Argv for a scoped Rust run: bounded limits, then the selected backend. */
+export function rustInvocationArgs(
+  crates: readonly string[],
+  env: NodeJS.ProcessEnv,
+): string[] {
+  return [
+    join(ROOT, "scripts", "with-limits.sh"),
+    "light",
+    rustBackend(env),
+    "test",
+    ...crates.flatMap((crate) => ["-p", crate]),
+  ];
+}
+
 /** Run Rust suites scoped to the impacted crates under the same bounded limits. */
 export function invokeRustCrates(
   options: RustInvocationOptions,
@@ -1375,7 +1399,7 @@ export function invokeRustCrates(
     command: options.runner ?? "bash",
     args: options.runner
       ? cargoArgs
-      : [join(ROOT, "scripts", "with-limits.sh"), "light", "cargo", ...cargoArgs],
+      : rustInvocationArgs(options.crates, options.env),
     env: options.env,
     timeoutMs: options.timeoutMs,
     logDir: options.logDir,

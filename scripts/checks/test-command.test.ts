@@ -22,6 +22,8 @@ import {
   TIMEOUT_MS_PER_SELECTED_SUITE,
   resolveAffectedSelection,
   resolveTimeoutMs,
+  rustBackend,
+  rustInvocationArgs,
   selectImpactedSuites,
   type ImpactInputs,
 } from "../../test-command";
@@ -86,6 +88,7 @@ function runCli(
     "BASALT_TEST_RUNNER",
     "BASALT_TEST_TIMEOUT_MS",
     "BASALT_DEFER_RUST",
+    "BASALT_CARGO",
   ]) {
     delete env[key];
   }
@@ -315,6 +318,33 @@ describe("run reporting", () => {
       expect(typeof entry.durationMs).toBe("number");
       expect(typeof entry.tests).toBe("number");
     }
+  });
+});
+
+describe("Rust backend selection", () => {
+  it("defaults to stock cargo when BASALT_CARGO is unset, empty or blank", () => {
+    expect(rustBackend({})).toBe("cargo");
+    expect(rustBackend({ BASALT_CARGO: "" })).toBe("cargo");
+    expect(rustBackend({ BASALT_CARGO: "  " })).toBe("cargo");
+  });
+
+  it("honors BASALT_CARGO when it names another executable", () => {
+    expect(rustBackend({ BASALT_CARGO: "forge" })).toBe("forge");
+  });
+
+  it("builds the scoped Rust argv behind with-limits for both backends", () => {
+    const limits = join(ROOT, "scripts", "with-limits.sh");
+    expect(rustInvocationArgs(["basalt-types"], {})).toEqual([
+      limits,
+      "light",
+      "cargo",
+      "test",
+      "-p",
+      "basalt-types",
+    ]);
+    expect(
+      rustInvocationArgs(["basalt-types"], { BASALT_CARGO: "forge" }),
+    ).toEqual([limits, "light", "forge", "test", "-p", "basalt-types"]);
   });
 });
 
