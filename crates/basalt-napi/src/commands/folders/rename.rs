@@ -9,7 +9,7 @@ use crate::error::{AppError, AppResult};
 
 use super::common::{
     canonical_vault_path, ensure_inside_vault, index_remove, index_upsert, register_self_writes,
-    rel_prefix, resolve_rename_target_name, rollback_self_write,
+    rel_prefix, resolve_rename_target_name,
 };
 use super::RenamePathResult;
 use basalt_parser::{rewrite_wikilinks_path, PathRename};
@@ -230,6 +230,8 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
 
     let mut updated_files: Vec<String> = Vec::new();
     let mut rewritten: Vec<(String, String)> = Vec::new();
+    let session = state.session()?;
+    let st = crate::core::write_choke::WriteState::from_session(&session);
     for c in &candidates {
         // A candidate that moved is read/rewritten at its NEW path.
         let disk = descendants
@@ -246,11 +248,20 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
         };
         let next = rewrite_wikilinks_path(&content, &path_rename);
         if next != content {
-            register_self_writes(state, std::slice::from_ref(&disk_fs));
-            if let Err(e) = std::fs::write(&disk_fs, &next) {
-                rollback_self_write(state, &disk_fs);
-                return Err(AppError::Io(format!("failed to update '{disk}': {e}")));
-            }
+            // The rewrite goes through the write lane: per-path lock, atomic
+            // write, vault + search indexes and the VaultDb note+stamp row.
+            let lock = session.note_write_lock(&disk_fs);
+            st.commit(
+                &lock,
+                crate::core::write_lane::CommitRequest::new(
+                    disk_fs.clone(),
+                    crate::core::write_choke::ExpectedRev::Blind,
+                    false,
+                    crate::core::write_lane::IndexPolicy::Note,
+                ),
+                |_existing| Ok(next.clone()),
+            )
+            .map_err(|e| AppError::Io(format!("failed to update '{disk}': {e}")))?;
             updated_files.push(disk.clone());
             rewritten.push((disk, next));
         }

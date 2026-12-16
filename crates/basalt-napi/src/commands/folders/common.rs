@@ -6,7 +6,7 @@ use crate::error::AppResult;
 
 pub(super) use crate::commands::common::{
     canonical_vault_path, ensure_inside_vault, index_remove, index_upsert, register_self_writes,
-    rollback_self_write, validate_name,
+    validate_name,
 };
 
 /// Trim + validate a rename target name (stem or path segment).

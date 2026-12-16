@@ -4,7 +4,6 @@ use basalt_types::frontmatter_bounds;
 use serde::Serialize;
 
 use crate::app_state::AppState;
-use crate::commands::common::{index_upsert_on, register_self_writes_on};
 use crate::error::{AppError, AppResult};
 
 /// Undo keeps the previous bytes in memory; past this the operation simply has
@@ -107,48 +106,25 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
         return Ok(0);
     }
 
-    // 1. Self-write markers BEFORE the disk I/O.
-    let paths: Vec<PathBuf> = changed
-        .iter()
-        .map(|(_, fs_path, _, _)| fs_path.clone())
-        .collect();
-    register_self_writes_on(&session.self_writes, &paths);
-
-    // 2. Disk writes; roll back markers on any failure.
+    // One lane commit per rewritten note: per-path lock, atomic write, vault
+    // + search indexes, and the VaultDb note+stamp transaction.
+    let st = crate::core::write_choke::WriteState::from_session(&session);
     for (path, fs_path, _, content) in &changed {
-        if let Err(e) = std::fs::write(fs_path, content) {
-            for p in &paths {
-                crate::core::write_choke::rollback_self_write_on(&session.self_writes, p);
-            }
-            return Err(AppError::Io(format!("failed to write '{path}': {e}")));
-        }
+        let lock = session.note_write_lock(fs_path);
+        st.commit(
+            &lock,
+            crate::core::write_lane::CommitRequest::new(
+                fs_path.clone(),
+                crate::core::write_choke::ExpectedRev::Blind,
+                false,
+                crate::core::write_lane::IndexPolicy::Note,
+            ),
+            |_existing| Ok(content.clone()),
+        )
+        .map_err(|e| AppError::Io(format!("failed to write '{path}': {e}")))?;
     }
 
-    // 3. Vault cache + search index (same authority as the indexing layer).
-    {
-        let mut vault = session.vault.write();
-        for (path, _, _, content) in &changed {
-            vault.add_note(path, content);
-        }
-        drop(vault);
-        for (path, _, _, content) in &changed {
-            let tags = {
-                let vault = session.vault.read();
-                vault.metadata(path).map(|meta| meta.tags.join(" "))
-            };
-            match tags {
-                Some(tags) => crate::core::write_choke::index_upsert_with_tags_on(
-                    &session.search,
-                    path,
-                    content,
-                    &tags,
-                ),
-                None => index_upsert_on(&session.search, path, content),
-            }
-        }
-    }
-
-    // 4. Undo snapshot: the previous bytes of every rewritten note. Over the
+    // Undo snapshot: the previous bytes of every rewritten note. Over the
     // cap the slot is cleared rather than offering a partial restore.
     let total: usize = changed
         .iter()
@@ -249,36 +225,20 @@ fn undo_tag_rename_impl(state: &AppState) -> AppResult<u64> {
             Err(_) => PathBuf::from(path),
         })
         .collect();
-    register_self_writes_on(&session.self_writes, &paths);
+    let st = crate::core::write_choke::WriteState::from_session(&session);
     for ((path, content), fs_path) in snapshot.entries.iter().zip(&paths) {
-        if let Err(error) = std::fs::write(fs_path, content) {
-            for p in &paths {
-                crate::core::write_choke::rollback_self_write_on(&session.self_writes, p);
-            }
-            return Err(AppError::Io(format!("failed to restore '{path}': {error}")));
-        }
-    }
-    {
-        let mut vault = session.vault.write();
-        for (path, content) in &snapshot.entries {
-            vault.add_note(path, content);
-        }
-        drop(vault);
-        for (path, content) in &snapshot.entries {
-            let tags = {
-                let vault = session.vault.read();
-                vault.metadata(path).map(|meta| meta.tags.join(" "))
-            };
-            match tags {
-                Some(tags) => crate::core::write_choke::index_upsert_with_tags_on(
-                    &session.search,
-                    path,
-                    content,
-                    &tags,
-                ),
-                None => index_upsert_on(&session.search, path, content),
-            }
-        }
+        let lock = session.note_write_lock(fs_path);
+        st.commit(
+            &lock,
+            crate::core::write_lane::CommitRequest::new(
+                fs_path.clone(),
+                crate::core::write_choke::ExpectedRev::Blind,
+                false,
+                crate::core::write_lane::IndexPolicy::Note,
+            ),
+            |_existing| Ok(content.clone()),
+        )
+        .map_err(|error| AppError::Io(format!("failed to restore '{path}': {error}")))?;
     }
     Ok(snapshot.entries.len() as u64)
 }

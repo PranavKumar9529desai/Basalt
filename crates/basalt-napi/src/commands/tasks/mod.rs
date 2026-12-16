@@ -22,10 +22,7 @@ use std::sync::Arc;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use super::common::{
-    atomic_write_file, index_upsert_on, register_self_writes_on, relative_vault_path,
-    resolve_vault_path,
-};
+use super::common::resolve_vault_path;
 
 #[cfg(test)]
 mod router_tests;
@@ -145,8 +142,9 @@ pub async fn toggle_task(
 ) -> AppResult<String> {
     let abs = resolve_task_path(&path, state)?;
     let st = WriteState::from_state(state)?;
+    let lock = state.session()?.note_write_lock(&abs);
     tokio::task::spawn_blocking(move || {
-        toggle_task_blocking(abs, line_number, expected_line, status_sequence, st)
+        toggle_task_blocking(abs, line_number, expected_line, status_sequence, st, lock)
     })
     .await
     .map_err(|e| AppError::Io(format!("task toggle task failed: {e}")))?
@@ -158,6 +156,7 @@ fn toggle_task_blocking(
     expected_line: Option<String>,
     status_sequence: Option<Vec<String>>,
     st: WriteState,
+    lock: Arc<parking_lot::Mutex<()>>,
 ) -> AppResult<String> {
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
@@ -225,7 +224,7 @@ fn toggle_task_blocking(
         }
     }
 
-    write_and_reindex(&abs, &new_content, &st)?;
+    write_and_reindex(&abs, &new_content, &st, &lock)?;
 
     Ok(next.name().to_string())
 }
@@ -242,12 +241,18 @@ fn toggle_task_blocking(
 pub async fn update_task(input: UpdateTaskInput, state: &AppState) -> AppResult<()> {
     let abs = resolve_task_path(&input.path, state)?;
     let st = WriteState::from_state(state)?;
-    tokio::task::spawn_blocking(move || update_task_blocking(abs, input, st))
+    let lock = state.session()?.note_write_lock(&abs);
+    tokio::task::spawn_blocking(move || update_task_blocking(abs, input, st, lock))
         .await
         .map_err(|e| AppError::Io(format!("task update task failed: {e}")))?
 }
 
-fn update_task_blocking(abs: PathBuf, input: UpdateTaskInput, st: WriteState) -> AppResult<()> {
+fn update_task_blocking(
+    abs: PathBuf,
+    input: UpdateTaskInput,
+    st: WriteState,
+    lock: Arc<parking_lot::Mutex<()>>,
+) -> AppResult<()> {
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
 
@@ -303,7 +308,7 @@ fn update_task_blocking(abs: PathBuf, input: UpdateTaskInput, st: WriteState) ->
 
     let new_content = replace_line(&content, input.line_number, &new_line);
 
-    write_and_reindex(&abs, &new_content, &st)?;
+    write_and_reindex(&abs, &new_content, &st, &lock)?;
 
     Ok(())
 }
@@ -425,58 +430,26 @@ fn clearable(input: Option<&str>) -> Option<Option<&str>> {
     }
 }
 
-/// Write content to disk, update vault cache, and re-index.
-fn write_and_reindex(abs: &Path, content: &str, st: &WriteState) -> AppResult<()> {
-    let relative = relative_vault_path(abs, &st.vault_path)?;
-
-    // 1. Register self-write before touching disk (ADR-063).
-    register_self_writes_on(&st.self_writes, std::slice::from_ref(&abs.to_path_buf()));
-
-    // 2. Disk write (atomic temp-file rename); roll back the marker on failure
-    //    so external writes to the same path are not permanently suppressed.
-    if let Err(e) = atomic_write_file(abs, content) {
-        crate::core::write_choke::rollback_self_write_on(&st.self_writes, abs);
-        return Err(AppError::Io(format!("failed to write file: {e}")));
-    }
-
-    // 3. Update vault cache; retain metadata for the VaultDb sync.
-    let saved_meta = {
-        let mut vault = st.vault.write();
-        vault.add_note(&relative, content);
-        vault.metadata(&relative).cloned()
-    };
-
-    // 4. Update search index.
-    match &saved_meta {
-        Some(meta) => crate::core::write_choke::index_upsert_with_tags_on(
-            &st.search,
-            &relative,
-            content,
-            &meta.tags.join(" "),
-        ),
-        None => index_upsert_on(&st.search, &relative, content),
-    }
-
-    // 5. Sync to VaultDb.
-    if let Some(meta) = saved_meta {
-        st.sync_note_to_db(&relative, abs, &meta);
-    }
-
-    st.body_cache.invalidate(&relative);
-
-    // 6. Take a recovery version, like the canonical note writer does.
-    if let Some(db) = st.workspace_db.read().clone() {
-        if let Err(error) = db.capture_version(
-            &relative,
-            content,
-            crate::commands::recovery::REASON_EDITED,
-            crate::commands::recovery::now_ms(),
+/// Write content through the write lane, then drop the cached body.
+fn write_and_reindex(
+    abs: &Path,
+    content: &str,
+    st: &WriteState,
+    lock: &Arc<parking_lot::Mutex<()>>,
+) -> AppResult<()> {
+    let outcome = st.commit(
+        lock,
+        crate::core::write_lane::CommitRequest::new(
+            abs.to_path_buf(),
+            crate::core::write_choke::ExpectedRev::Blind,
             false,
-        ) {
-            eprintln!("[recovery] failed to capture {relative}: {error}");
-        }
-    }
-
+            crate::core::write_lane::IndexPolicy::Note,
+        )
+        .recovery(crate::commands::recovery::REASON_EDITED),
+        |_existing| Ok(content.to_string()),
+    )?;
+    // The body changed under any cached copy: read it fresh next time.
+    st.body_cache.invalidate(&outcome.relative_path);
     Ok(())
 }
 
