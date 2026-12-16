@@ -536,9 +536,10 @@ export function createDirectTransport(
       }
       // Async wrapper: a synchronously throwing adapter becomes a rejected
       // work promise, settled as a coded outcome by settleAfterDeadline.
+      const host = deps.host;
       return settleAfterDeadline<T>(
         command,
-        (async () => deps.host.request(command, args))(),
+        (async () => host.request(command, args))(),
         options,
       );
     }
