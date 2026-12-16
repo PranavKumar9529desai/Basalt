@@ -1,13 +1,11 @@
+export { stableDocumentFingerprint } from "../document/fingerprint";
+
 export {
-  stableDocumentFingerprint,
-  useDebouncedDocument,
   useDocumentModel,
   type DocumentCasExpectation,
-  type DocumentSaveOptions,
   type DocumentWithRev,
-  type UseDebouncedDocumentOptions,
   type UseDocumentModelOptions,
-} from "./useDebouncedDocument";
+} from "./useDocumentModel";
 
 export {
   useDocumentLease,

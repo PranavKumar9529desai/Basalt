@@ -34,7 +34,8 @@ packages/views/
 │   └── useViewServices.ts   # useViewServices() hook (useSyncExternalStore)
 ├── hooks/
 │   ├── useCachedPreview.ts
-│   └── useDebouncedDocument.ts # shared document-leaf persistence policy
+│   ├── useDocumentLease.ts  # mount a leaf document on the authority
+│   └── useDocumentModel.ts  # load/mutate/CAS-save model for simple leaves
 └── index.ts                 # public API barrel (import ONLY from here)
 ```
 
@@ -136,37 +137,24 @@ The shell builds the `ViewServices` bag per vault runtime
 `createAppRuntime`) and hands it to `installViewServices`; identity is stable
 for the runtime's lifetime so views never re-render on keystrokes.
 
-## useDebouncedDocument — shared document-leaf persistence (ADR-028)
+## Document leaves — `useDocumentLease` / `useDocumentModel` (ADR-0140/44)
 
-One deep module owning the load/dirty/debounce/flush invariants every
-document leaf (canvas ADR-028, kanban ADR-042, drawing) used to hand-copy:
+The canonical `DocumentAuthority` owns one state machine per path (shared
+baseline revision, CAS saves, external-change probe, conflict and flush). A
+leaf mounts as a cheap lease over it:
 
-1. **Never save before the first load resolves** — saves are no-ops until
-   the leaf calls `markLoaded()`.
-2. **Debounced trailing save** — `triggerSave()` coalesces mutations into
-   one write `debounceMs` after the last one, and marks the tab dirty
-   immediately (the tab dot appears on edit, not on save).
-3. **Flush on unmount / tab close ONLY if loaded AND dirty** — a clean tab
-   never touches the disk; an unloaded tab never writes a fallback document
-   over a real one.
-4. **`markTabDirty` toggling matches the write state** — dirty on edit,
-   clean only after a successful save.
+- **`useDocumentLease`** is the adapter seam: the leaf supplies
+  `serialize/load/persist/fingerprint/apply`, the authority derives the CAS
+  expectation (a leaf can never express a blind save), and geometry such as
+  the debounce window stays leaf-shaped (canvas 500, kanban 450, drawing 400).
+- **`useDocumentModel`** is the ready-made model for simple documents
+  (calendar, kanban): atomic read-with-revision, `applyMutation`, debounced
+  autosave, unmount flush, and conflict resolvers.
 
-The leaf supplies only the two leaf-shaped callbacks; the policy itself is
-Host-boundary-free — `persist` is the injected seam:
-
-```ts
-const { isLoaded, markLoaded, saveNow, triggerSave } = useDebouncedDocument({
-  tab,
-  debounceMs = 500, // canvas 500, kanban 450, drawing 400
-  serialize: () => /* read leaf refs, not React state */,
-  persist: (payload) => /* the leaf's host invoke */,
-});
-```
-
-Consumers such as `useViewServices` tolerate absent services (isolated unit tests)
-— they skip host subscriptions instead of requiring an install. See
-[ADR-028](../../docs/adr/spatial-views/0028-canvas-and-drawing.md).
+A failed load produces no lease at all, so an empty document can never
+autosave over a real file. Clean leases adopt a sibling's save; leases with
+real edits surface as a conflict instead of overwriting it. See
+[ADR-0140](../../docs/adr/foundations/0140-data-flow-architecture.md).
 
 ## Adding a new panel or leaf
 
@@ -180,12 +168,12 @@ Consumers such as `useViewServices` tolerate absent services (isolated unit test
 
 Values: `ViewRegistry`, `viewRegistry`,
 `getViewServices`, `installViewServices`, `subscribeViewServices`, `useViewServices`,
-`useCachedPreview`, `useDebouncedDocument`, `useDocumentModel`.
+`useCachedPreview`, `useDocumentLease`, `useDocumentModel`.
 
 Types: `ViewDescriptor`, `ResolvedViewDescriptor`, `ViewSide`, `ViewPlacement`,
 `ViewComponent`, `ViewProps`, `ViewTabInfo`,
 `ViewServices`, `PreviewDescriptor`, `PreviewRenderProps`, `RenameResult`,
-`PastedImageData`, `UseDebouncedDocumentOptions`, `UseDocumentModelOptions`.
+`PastedImageData`, `DocumentCasExpectation`, `UseDocumentModelOptions`.
 
 Related ADRs: [011](../../docs/adr/foundations/0011-workbench-registry.md),
 [025](../../docs/adr/ui-layout/0043-workspace-layout.md),

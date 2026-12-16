@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentAuthority } from "../document/authority";
 import {
   DocumentConflictError,
+  isDocumentConflictError,
   type DocumentRev,
   type LeafAdapter,
   type LeafPersistCas,
@@ -30,6 +31,8 @@ class FakeAdapter implements LeafAdapter<Doc> {
   states: string[] = [];
   persists: Array<{ doc: Doc; cas: LeafPersistCas }> = [];
   failLoad = false;
+  applyRefuses = false;
+  persistError: unknown = null;
   persistGate: Promise<void> | null = null;
   onPersist: (() => void) | null = null;
 
@@ -53,6 +56,7 @@ class FakeAdapter implements LeafAdapter<Doc> {
   persist = async (doc: Doc, cas: LeafPersistCas): Promise<string> => {
     this.persists.push({ doc, cas });
     if (this.persistGate) await this.persistGate;
+    if (this.persistError) throw this.persistError;
     if (!cas.force && cas.expected !== this.diskRev) {
       throw Object.assign(new Error("stale write"), { code: "conflict" });
     }
@@ -62,10 +66,11 @@ class FakeAdapter implements LeafAdapter<Doc> {
     return this.diskRev as string;
   };
   apply = (doc: Doc, rev: DocumentRev): boolean => {
+    this.applies.push({ doc, rev });
+    if (this.applyRefuses) return false;
     this.doc = doc;
     this.disk = doc;
     this.diskRev = rev;
-    this.applies.push({ doc, rev });
     return true;
   };
   onConflict = (state: "modified" | "deleted" | null): void => {
@@ -394,6 +399,59 @@ describe("DocumentAuthority", () => {
     expect(lease.state()).toBe("clean");
     expect(a.applies).toEqual([{ doc: { text: "external" }, rev: "rX" }]);
     expect(a.conflicts).toEqual(["modified", null]);
+  });
+
+  it("keeps the conflict when the leaf refuses the reloaded disk bytes", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    a.doc = { text: "mine" };
+    lease.mutated();
+    a.disk = { text: "external" };
+    a.diskRev = "rX";
+    authority.notifyExternal(batch(PATH));
+    await settle();
+    expect(lease.state()).toBe("conflict");
+
+    a.applyRefuses = true;
+    await lease.resolveReload();
+    expect(lease.state()).toBe("conflict");
+    // The baseline did not advance to bytes the leaf refused.
+    expect(lease.revision()).toBe("r1");
+  });
+
+  it("normalizes a coded persist failure into the conflict contract", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    a.doc = { text: "mine" };
+    lease.mutated();
+    a.persistError = Object.assign(new Error("stale write"), {
+      code: "conflict",
+    });
+
+    await expect(lease.flush()).rejects.toBeInstanceOf(DocumentConflictError);
+    expect(lease.state()).toBe("conflict");
+  });
+
+  it("recognizes coded conflict envelopes only, never message text", () => {
+    expect(isDocumentConflictError(new DocumentConflictError())).toBe(true);
+    expect(isDocumentConflictError({ code: "conflict" })).toBe(true);
+    expect(
+      isDocumentConflictError({ failure: { code: "conflict", message: "x" } }),
+    ).toBe(true);
+    expect(
+      isDocumentConflictError({
+        failure: { message: "Error: CONFLICT: note changed on disk" },
+      }),
+    ).toBe(false);
+    expect(isDocumentConflictError(new Error("CONFLICT: stale"))).toBe(false);
   });
 
   it("keep-mine force-saves over a conflict and clears it", async () => {
