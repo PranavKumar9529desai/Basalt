@@ -38,6 +38,7 @@ import { useKeybindingService } from "@workspace/keybindings";
 import {
   getViewEndpoints,
   getViewServices,
+  isDocumentConflictError,
   type ViewServices,
   type ViewTabInfo,
 } from "@workspace/views";
@@ -53,11 +54,7 @@ import {
 } from "../pruneCache";
 import { editFrontmatter, initFrontmatterWasm } from "../frontmatter";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
-import {
-  openExternalUrl,
-  openLinkedNote,
-  resolveMentionRange,
-} from "./linkFetch";
+import { openExternalUrl, openLinkedNote } from "./linkFetch";
 import { focusBodyAt } from "../focusBody";
 import { linkSurfaceConfig } from "./linkSurface";
 import { createDocChangedListener } from "./viewEvents";
@@ -74,7 +71,7 @@ import type {
 import {
   NoteCasTracker,
   findSiblingSavedFingerprint,
-  resolveOpenState,
+  readNotePayload,
   runCasSave,
   runReloadActiveFromDisk,
   runReloadTabContent,
@@ -82,6 +79,8 @@ import {
   type CasSaveContext,
 } from "./saveCas";
 import { invalidateNoteCache } from "../noteIO";
+import { MarkdownDocumentLeases, createCasSaveContext } from "./documentAdapter";
+import { MentionLinkQueue } from "./mentionLinks";
 import {
   useEditorStatusStore,
   useLightboxStore,
@@ -97,15 +96,6 @@ import {
   registerWorkingCopy,
 } from "./paneStatus";
 let anonymousControllerSeq = 0;
-interface PendingMentionLink {
-  line: number;
-  startColumn?: number;
-  endColumn?: number;
-  matchText: string;
-  target: string;
-  resolve: (linked: boolean) => void;
-}
-
 // Install the plugin-extension runtime as soon as the (lazy) editor chunk
 // evaluates — shared/useLeafServices reads it synchronously and is the only
 // consumer (constructor + compartment reconfigure).
@@ -177,6 +167,8 @@ export class EditorController {
    *  is showing it. */
   private dirtyDocs = new Set<string>();
   private saveCas = new NoteCasTracker();
+  /** This pane's leases on the canonical document authority. */
+  private readonly documentLeases: MarkdownDocumentLeases;
   private readonly onConflictChange?: EditorControllerOptions["onConflictChange"];
 
   private caches(): DehydratedCaches<EditorState, EditHistoryMemento> {
@@ -243,7 +235,10 @@ export class EditorController {
    * document while the view still renders the outgoing one.
    */
   private appliedDoc: { tabId: string; docKey: string } | null = null;
-  private pendingMentionLinks = new Map<string, PendingMentionLink[]>();
+  private readonly mentionLinks = new MentionLinkQueue(
+    () => this.view,
+    () => this.appliedDoc?.docKey ?? null,
+  );
   private saveTimer: number | NodeJS.Timeout | undefined;
   /** The document the debounced autosave was armed for (see `scheduleSave`). */
   private pendingSave: { tabId: string; docKey: string } | null = null;
@@ -287,19 +282,49 @@ export class EditorController {
   private readonly workingCopyRegistration: import("@workspace/ui").IDisposable;
   constructor(options: EditorControllerOptions) {
     this.leafId = options.leafId;
+    const anonymousId = ++anonymousControllerSeq;
     // The working-copy registry is the app-wide authority for unsaved changes
     // (ADR-090); this pane contributes its dirty + flush surface.
     this.workingCopyRegistration = registerWorkingCopy(
       getViewServices()?.workingCopies,
       {
       leafId: this.leafId,
-      anonymousId: ++anonymousControllerSeq,
+      anonymousId,
       path: () => this.appliedDoc?.docKey ?? this.currentTab?.path ?? "",
       isDirty: () => this.dirtyDocs.size > 0,
       dirtyPaths: () => this.getDirtyDocPaths(),
     });
     this.io = options.io;
     this.services = options.services;
+    this.documentLeases = new MarkdownDocumentLeases(
+      {
+        io: this.io,
+        sharedAuthority: () =>
+          this.services.documentAuthority ?? getViewServices()?.documentAuthority,
+        currentPath: () => this.currentTab?.path ?? null,
+        appliedPath: () => this.appliedDoc?.docKey ?? null,
+        liveView: () => this.view,
+        cachedState: (path) => this.docs.get(path),
+        cachedText: (path) => this.bodyCache.get(path),
+        cacheState: (path, state) => this.cacheDoc(path, state),
+        setSavedText: (path, text) => this.saveCas.setSavedText(path, text),
+        markDirty: (path) => {
+          this.dirtyDocs.add(path);
+        },
+        clearDirty: (path) => {
+          this.dirtyDocs.delete(path);
+        },
+        projectDirty: (path) => this.projectDirty(path),
+        isDirty: (path) => this.dirtyDocs.has(path),
+        onConflictChange: (conflict) => this.onConflictChange?.(conflict),
+      },
+      options.leafId ?? `editor:${anonymousId}`,
+    );
+    // One external-change subscription for every leased document in this
+    // pane (the authority ref-counts across panes and leaves).
+    if (this.services.onFileChanged) {
+      this.documentLeases.attachExternalSource(this.services.onFileChanged);
+    }
     this.keybindingService = options.keybindingService;
     this.currentTab = options.currentTab;
     this.onDocumentReady = options.onDocumentReady;
@@ -346,7 +371,7 @@ export class EditorController {
 
     const updateListener = createDocChangedListener({
       getCurrentTab: () => this.currentTab,
-      onEdit: (tabId, state, isRemote, changes) => {
+      onEdit: (tabId, state, isRemote, changes, isAuthorityApply) => {
         // Mirror the edited state into the document cache. Saves read from the
         // cache — without this they'd persist the pre-edit document.
         const docKey = this.docKeyForTab(tabId);
@@ -375,7 +400,15 @@ export class EditorController {
           if (!wasDirty && !backToSaved) {
             getEditorControllerRegistry()?.notifyDirty(docKey, this.leafId);
           }
-          if (!backToSaved) {
+        }
+        // A sibling's forwarded edit dirties this pane too; an authority
+        // apply is remote history, not an edit. The authority owns the
+        // debounce and the single-flight write for leased documents; the
+        // registry timer is the fallback for an unleased pane.
+        if (!backToSaved && docKey && (!isRemote || !isAuthorityApply)) {
+          const lease = this.documentLeases.lease(docKey);
+          if (lease) lease.mutated();
+          else if (!isRemote) {
             if (this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
               getEditorControllerRegistry()?.scheduleSave(docKey, this.leafId);
             } else {
@@ -881,8 +914,12 @@ export class EditorController {
   // Undo/edit reconciliation (ADR-0140/28): reproducing the exact saved
   // bytes clears dirty + pending autosave; conflicted docs stay dirty.
   private reconcileDirtyWithSaved(docKey: string, doc: Text): boolean {
-    if (this.saveCas.hasConflict(docKey) || !this.saveCas.matchesSavedDoc(docKey, doc)) return false;
+    if (this.hasConflict(docKey) || !this.saveCas.matchesSavedDoc(docKey, doc)) return false;
     if (this.dirtyDocs.delete(docKey)) {
+      // The authority's own dirty flag clears too, or its debounced save
+      // would still write the document the user just undid back to.
+      const lease = this.documentLeases.lease(docKey);
+      if (lease) lease.rebase(doc.toString(), lease.revision());
       this.projectDirty(docKey);
       if (this.pendingSave?.docKey === docKey) this.cancelScheduledSave(docKey);
       const registry = getEditorControllerRegistry();
@@ -903,13 +940,14 @@ export class EditorController {
     // silent.
     if (this.currentTab?.path === docKey) {
       this.io.setSaveStatus(
-        this.saveCas.hasConflict(docKey)
-          ? "conflict"
-          : dirty
-            ? "unsaved"
-            : "saved",
+        this.hasConflict(docKey) ? "conflict" : dirty ? "unsaved" : "saved",
       );
     }
+  }
+
+  /** True when this pane holds a lease for `path` (external reconcile guard). */
+  hasLease(path: string): boolean {
+    return this.documentLeases.has(path);
   }
 
   activeTab(): ViewTabInfo | null {
@@ -947,86 +985,16 @@ export class EditorController {
     startColumn?: number,
     endColumn?: number,
   ): Promise<boolean> {
-    if (this.appliedDoc?.docKey === path && this.view) {
-      return Promise.resolve(
-        this.replaceMentionInView(
-          path,
-          line,
-          matchText,
-          target,
-          startColumn,
-          endColumn,
-        ),
-      );
-    }
-    const { promise, resolve } = Promise.withResolvers<boolean>();
-    const queued = this.pendingMentionLinks.get(path) ?? [];
-    queued.push({
+    return this.mentionLinks.linkMention(
+      path,
       line,
-      startColumn,
-      endColumn,
       matchText,
       target,
-      resolve,
-    });
-    this.pendingMentionLinks.set(path, queued);
-    return promise;
-  }
-
-  private replaceMentionInView(
-    path: string,
-    line: number,
-    matchText: string,
-    target: string,
-    startColumn?: number,
-    endColumn?: number,
-  ): boolean {
-    const view = this.view;
-    if (
-      !view ||
-      this.appliedDoc?.docKey !== path ||
-      line < 1 ||
-      line > view.state.doc.lines
-    ) {
-      return false;
-    }
-    const sourceLine = view.state.doc.line(line);
-    const range = resolveMentionRange(
-      sourceLine.text,
-      matchText,
       startColumn,
       endColumn,
     );
-    if (!range) return false;
-    const from = sourceLine.from + range[0];
-    const to = sourceLine.from + range[1];
-    view.dispatch({
-      changes: {
-        from,
-        to,
-        insert: `[[${target}|${matchText}]]`,
-      },
-    });
-    return true;
   }
 
-  private applyPendingMentionLinks(path: string): void {
-    const queued = this.pendingMentionLinks.get(path);
-    if (!queued) return;
-    this.pendingMentionLinks.delete(path);
-    for (const edit of queued) {
-      edit.resolve(
-        this.replaceMentionInView(
-          path,
-          edit.line,
-          edit.matchText,
-          edit.target,
-          edit.startColumn,
-          edit.endColumn,
-        ),
-      );
-    }
-  }
   reloadTabContent(path: string) {
     runReloadTabContent(
       this.casSaveContext(),
@@ -1043,6 +1011,7 @@ export class EditorController {
   discardCachedState(tabId: string) {
     const docKey = this.docKeyForTab(tabId);
     if (docKey) {
+      this.documentLeases.discard(docKey);
       this.docs.delete(docKey);
       this.saveCas.delete(docKey);
     }
@@ -1051,6 +1020,7 @@ export class EditorController {
   /** Drop a document's cached state by its own key (unambiguous: a tab id can
    *  have been repointed since the cache entry was written). */
   discardDocument(path: string) {
+    this.documentLeases.discard(path);
     this.docs.delete(path);
     this.saveCas.delete(path);
     invalidateNoteCache(path);
@@ -1127,7 +1097,12 @@ export class EditorController {
 
     const memento = this.historyRing.get(docKey);
     const cached = this.docs.get(docKey) ?? (memento ? this.restoreMemento(docKey, memento) : null);
-    if (cached) {
+    if (cached && !this.documentLeases.has(docKey)) {
+      // A lease is the only authority that may serve cached bytes: after a
+      // destroy/re-attach the baseline is gone, so re-read rather than blind-save.
+      this.docs.delete(docKey);
+    }
+    if (cached && this.documentLeases.has(docKey)) {
       if (memento) this.historyRing.delete(docKey);
       // LRU: keep the active document newest.
       this.docs.delete(docKey);
@@ -1139,7 +1114,7 @@ export class EditorController {
       benchTrace.mark("view.setState done");
       queueDocStats(this.services, this.leafId, () => cached.doc.toString());
       this.applySelectionStats(cached);
-      const conflicted = this.saveCas.hasConflict(docKey);
+      const conflicted = this.hasConflict(docKey);
       this.onConflictChange?.(conflicted);
       this.io.setSaveStatus(
         conflicted ? "conflict" : this.dirtyDocs.has(docKey) ? "unsaved" : "saved",
@@ -1157,19 +1132,20 @@ export class EditorController {
 
     const liveText = getEditorControllerRegistry()?.getLatestDocText(t.path, this.leafId);
     const isLiveDirty = getEditorControllerRegistry()?.isPathDirty(t.path) ?? false;
-    const { readPromise, inheritedConflict } = resolveOpenState(
-      this.io,
-      docKey,
-      this.leafId,
-      this.saveCas,
-      liveText,
-      isLiveDirty,
-      this.onConflictChange,
-    );
+    if (liveText === undefined) this.onConflictChange?.(this.hasConflict(docKey));
+    this.io.setSaveStatus(isLiveDirty ? "unsaved" : "saved");
     try {
       // Boot race: the parse runs synchronously inside EditorState.create
       // (an empty doc parses to null). Awaiting the WASM load first means no
       // frontmatter note ever renders in the dim fallback before its panel.
+      const readPromise =
+        liveText !== undefined
+          ? Promise.resolve({
+              content: liveText,
+              rev: this.documentLeases.lease(docKey)?.revision() ?? undefined,
+              viewState: undefined,
+            })
+          : readNotePayload(this.io, docKey);
       const [diskPayload] = await Promise.all([readPromise, initFrontmatterWasm()]);
       const text = liveText ?? diskPayload.content;
       benchTrace.mark("readFile+wasm done");
@@ -1187,14 +1163,15 @@ export class EditorController {
       ) {
         return;
       }
-      if (diskPayload.rev !== undefined) {
-        this.saveCas.setRev(docKey, diskPayload.rev);
-      }
+      // One lease per open document, seeded with this read. A sibling pane's
+      // existing lease wins the seed, so a dirty document keeps its baseline.
+      this.documentLeases.acquire(docKey, {
+        doc: text,
+        rev: diskPayload.rev ?? null,
+      });
       if (liveText === undefined) {
-        this.saveCas.clearConflict(docKey);
         this.saveCas.setSavedText(docKey, diskPayload.content);
       } else {
-        if (inheritedConflict) this.saveCas.markConflict(docKey);
         const inherited = findSiblingSavedFingerprint(docKey, this.leafId);
         if (inherited !== undefined) this.saveCas.setSavedFingerprint(docKey, inherited);
       }
@@ -1236,9 +1213,7 @@ export class EditorController {
       this.revealSubpathOnce(t);
     } catch (err) {
       if (token !== this.loadToken) return;
-      const pending = this.pendingMentionLinks.get(t.path);
-      this.pendingMentionLinks.delete(t.path);
-      pending?.forEach((edit) => edit.resolve(false));
+      this.mentionLinks.cancel(t.path);
       console.error(`[EditorView] open_file failed for ${t.path}:`, err);
       this.io.setStatus(`Open error: ${String(err)}`);
     }
@@ -1248,6 +1223,8 @@ export class EditorController {
    *  (rename/move). The one place allowed to relabel a cache key. */
   private rekeyDoc(from: string, to: string): void {
     this.docAliases.set(from, to);
+    // The authority owns the per-path entry; this pane's lease follows it.
+    this.documentLeases.rekey(from, to);
     const state = this.docs.get(from);
     if (state) {
       this.docs.delete(from);
@@ -1266,11 +1243,7 @@ export class EditorController {
       this.foldRef.set(to, folds);
     }
     this.propertiesCollapse.rename(from, to);
-    const pending = this.pendingMentionLinks.get(from);
-    if (pending) {
-      this.pendingMentionLinks.delete(from);
-      this.pendingMentionLinks.set(to, pending);
-    }
+    this.mentionLinks.rekey(from, to);
     if (this.appliedDoc?.docKey === from) {
       this.appliedDoc = { ...this.appliedDoc, docKey: to };
     }
@@ -1316,7 +1289,7 @@ export class EditorController {
       this.propertiesCollapse.isCollapsed(t.path),
     );
 
-    this.applyPendingMentionLinks(t.path);
+    this.mentionLinks.apply(t.path);
     this.setTabMode(t.viewMode ?? "edit");
     this.restoreFolds(t.path);
     const memScroll = this.scrollRef.get(t.id);
@@ -1397,43 +1370,54 @@ export class EditorController {
   }
 
   private casSaveContext(): CasSaveContext {
-    return {
+    return createCasSaveContext({
       leafId: this.leafId,
       io: this.io,
-      cas: this.saveCas,
-      getDocTarget: (path) => {
+      tracker: this.saveCas,
+      docTarget: (path) => {
         const showing = this.appliedDoc?.docKey === path;
         const state = (showing ? this.view?.state : undefined) ?? this.docs.get(path);
         if (!state) return null;
         return { showing, isActive: showing && this.currentTab?.path === path, state, view: this.view };
       },
       cacheDoc: (path, state) => this.cacheDoc(path, state),
-      getCachedState: (path) => this.docs.get(path),
+      cachedState: (path) => this.docs.get(path),
       deleteCachedDoc: (path) => this.docs.delete(path),
-      isDirtyPath: (path) => this.dirtyDocs.has(path),
+      isDirty: (path) => this.dirtyDocs.has(path),
       cancelScheduledSave: (path) => this.cancelScheduledSave(path),
       markDirty: (path) => {
         this.dirtyDocs.add(path);
         this.projectDirty(path);
       },
-      clearDirtyAfterResolution: (path, isActive, emitNoteSaved) => {
-        this.dirtyDocs.delete(path);
-        this.projectDirty(path);
-        this.docAliases.delete(path);
-        if (this.pendingSave?.docKey === path) {
-          clearTimeout(this.saveTimer);
-          this.saveTimer = undefined;
-          this.pendingSave = null;
-        }
-        if (this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
-          getEditorControllerRegistry()?.cancelScheduledSave(path);
-        }
-        if (emitNoteSaved) this.services.emitLifecycleEvent?.("workspace:note-saved", { path });
-        if (isActive) this.io.setSaveStatus("saved");
-        getEditorControllerRegistry()?.notifySaved(path);
-      },
+      clearDirtyAfterResolution: (path, isActive, emitNoteSaved) =>
+        this.clearDirtyAfterResolution(path, isActive, emitNoteSaved),
       onConflictChange: this.onConflictChange,
-    };
+      lease: (path) => this.documentLeases.lease(path),
+      takeWritten: (path) => this.documentLeases.takeWritten(path),
+      rebase: (path, doc, rev) => this.documentLeases.lease(path)?.rebase(doc, rev),
+      read: (path) => readNotePayload(this.io, path),
+    });
+  }
+
+  private clearDirtyAfterResolution(
+    path: string,
+    isActive: boolean,
+    emitNoteSaved: boolean,
+  ): void {
+    this.dirtyDocs.delete(path);
+    this.projectDirty(path);
+    this.docAliases.delete(path);
+    if (this.pendingSave?.docKey === path) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = undefined;
+      this.pendingSave = null;
+    }
+    if (this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
+      getEditorControllerRegistry()?.cancelScheduledSave(path);
+    }
+    if (emitNoteSaved) this.services.emitLifecycleEvent?.("workspace:note-saved", { path });
+    if (isActive) this.io.setSaveStatus("saved");
+    getEditorControllerRegistry()?.notifySaved(path);
   }
 
   async executeSave(path: string, options?: { force?: boolean }): Promise<void> {
@@ -1452,17 +1436,25 @@ export class EditorController {
     return docKey ? runSaveConflictCopy(this.casSaveContext(), docKey) : null;
   }
 
-  getBaselineRev = (path: string): string | undefined => this.saveCas.getRev(path);
-  syncBaselineRev = (path: string, rev: string): void => this.saveCas.setRev(path, rev);
+  getBaselineRev = (path: string): string | undefined =>
+    this.documentLeases.lease(path)?.revision() ?? undefined;
+  /** Own-save echo: advance the shared baseline to a verified disk revision. */
+  syncBaselineRev = (path: string, rev: string): void => {
+    const lease = this.documentLeases.lease(path);
+    if (lease) lease.rebase(this.documentLeases.documentText(path) ?? "", rev);
+  };
   getSavedFingerprint = (path: string): string | undefined =>
     this.saveCas.getSavedFingerprint(path);
   syncSavedFingerprint = (path: string, fingerprint: string): void =>
     this.saveCas.setSavedFingerprint(path, fingerprint);
-  hasConflict = (path: string): boolean => this.saveCas.hasConflict(path);
+  hasConflict = (path: string): boolean => {
+    const state = this.documentLeases.state(path);
+    return state === "conflict" || state === "deleted";
+  };
 
   setConflictState(path: string, conflicted: boolean, statusMessage?: string): void {
-    if (conflicted) this.saveCas.markConflict(path);
-    else this.saveCas.clearConflict(path);
+    if (conflicted) this.dirtyDocs.add(path);
+    this.projectDirty(path);
     if (this.currentTab?.path === path) {
       this.onConflictChange?.(conflicted);
       this.io.setSaveStatus(conflicted ? "conflict" : this.dirtyDocs.has(path) ? "unsaved" : "saved");
@@ -1474,6 +1466,13 @@ export class EditorController {
   flushIfDirty(tabId: string) {
     const docKey = this.docKeyForTab(tabId);
     if (!docKey || !this.dirtyDocs.has(docKey)) return;
+    const lease = this.documentLeases.lease(docKey);
+    if (lease) {
+      void lease.flush().catch((error) => {
+        if (!isDocumentConflictError(error)) console.error(error);
+      });
+      return;
+    }
     if (this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
       void getEditorControllerRegistry()?.flushPathIfDirty(docKey, this.leafId);
     } else {
@@ -1614,7 +1613,7 @@ export class EditorController {
       this.extensions,
       (tabId, path) => Boolean(this.view && this.currentTab?.id === tabId && this.currentTab.path === path),
       (tabId, docKey) => { this.appliedDoc = { tabId, docKey }; },
-      (path) => this.applyPendingMentionLinks(path),
+      (path) => this.mentionLinks.apply(path),
       this.onDocumentReady,
     );
   }
@@ -1642,6 +1641,7 @@ export class EditorController {
         // here would discard the only copy of the user's edits.
         if (this.dirtyDocs.has(docKey)) continue;
       }
+      await this.documentLeases.release(docKey);
       this.docs.delete(docKey);
       this.docRev.delete(docKey);
       this.saveCas.delete(docKey);
@@ -1742,15 +1742,14 @@ export class EditorController {
     this.workingCopyRegistration.dispose();
     this.foldPersistScheduler?.cancel();
     this.hoverPopoverManager.dismiss();
-    for (const queued of this.pendingMentionLinks.values()) {
-      queued.forEach((edit) => edit.resolve(false));
-    }
-    this.pendingMentionLinks.clear();
+    this.mentionLinks.cancelAll();
     this.pluginUnsubscribe?.();
     this.settingsUnsubscribe?.();
     this.cancelScheduledSave(this.appliedDoc?.docKey ?? this.currentTab?.path);
     this.statsScheduler.dispose();
     this.selectionStatsScheduler.dispose();
+    // Unmount: every lease flushes under CAS and unregisters.
+    this.documentLeases.dispose();
     this.view?.destroy();
     this.view = this.appliedDoc = null;
   }

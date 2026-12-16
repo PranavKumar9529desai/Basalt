@@ -8,7 +8,7 @@ import {
   type EditorSettings,
 } from "@workspace/editor";
 import { EditorView } from "@codemirror/view";
-import type { ViewServices, ViewTabInfo } from "@workspace/views";
+import { DocumentAuthority, type ViewServices, type ViewTabInfo } from "@workspace/views";
 import { createEndpointTables } from "@workspace/platform";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
@@ -166,6 +166,9 @@ function makeController(
   });
   return { controller, io, services };
 }
+
+/** Split panes share one authority, exactly as the app runtime does. */
+const documentAuthority = new DocumentAuthority();
 
 const tabA: ViewTabInfo = {
   id: "tab-a",
@@ -656,19 +659,22 @@ describe("EditorController", () => {
     const view = new EditorView({ parent });
     controller.setView(view);
     await tick();
-    let resolve!: (s: string) => void;
-    io.saveFile = vi.fn(
-      () =>
-        new Promise<string>((r) => {
-          resolve = r;
-        }),
-    );
+    // One gate for every write: the authority re-runs the save when edits land
+    // mid-flight, so each retry settles with the same linted bytes.
+    let release!: () => void;
+    const gate = new Promise<void>((resolveGate) => {
+      release = resolveGate;
+    });
+    io.saveFile = vi.fn(async () => {
+      await gate;
+      return "linted doc";
+    });
 
     const pending = controller.saveTab(tabA.id);
     // User types while the save is in flight — the linted text must not
     // clobber the newer doc.
     view.dispatch({ changes: { from: 0, insert: "Z" } });
-    resolve("linted doc");
+    release();
     await pending;
 
     expect(view.state.doc.toString()).toBe("Zdisk content");
@@ -1291,19 +1297,23 @@ function makeCasPane(
   ioOverrides: Partial<NoteIO> = {},
   onConflictChange = vi.fn<(conflict: boolean) => void>(),
 ) {
-  const { controller, io, services } = makeController(tab, {
-    readFileWithRev: vi.fn().mockResolvedValue({ content: "disk v1", rev: "rev-1" }),
-    saveFileWithRev: vi.fn().mockImplementation(async (_p, c) => ({
-      content: c,
-      rev: `rev:${c}`,
-    })),
-    saveConflictCopy: vi.fn().mockImplementation(async (p) => ({
-      path: p.replace(/\.md$/, " conflict.md"),
-      name: "a conflict.md",
-      rev: "rev-conflict-copy",
-    })),
-    ...ioOverrides,
-  });
+  const { controller, io, services } = makeController(
+    tab,
+    {
+      readFileWithRev: vi.fn().mockResolvedValue({ content: "disk v1", rev: "rev-1" }),
+      saveFileWithRev: vi.fn().mockImplementation(async (_p, c) => ({
+        content: c,
+        rev: `rev:${c}`,
+      })),
+      saveConflictCopy: vi.fn().mockImplementation(async (p) => ({
+        path: p.replace(/\.md$/, " conflict.md"),
+        name: "a conflict.md",
+        rev: "rev-conflict-copy",
+      })),
+      ...ioOverrides,
+    },
+    { documentAuthority },
+  );
   const casController = new EditorController({
     leafId,
     io,
@@ -1528,11 +1538,18 @@ describe("EditorController per-note CAS and conflict actions", () => {
 
   it("shares baseline rev and conflict resolution across split panes for the same note", async () => {
     editorControllerRegistry.clear();
+    const readFileWithRev = vi
+      .fn()
+      .mockResolvedValueOnce({ content: "disk v1", rev: "rev-1" })
+      .mockResolvedValue({ content: "disk v1 p1", rev: "rev-p1-forced" });
     const saveFileWithRev = vi
       .fn()
       .mockRejectedValueOnce(conflictError())
       .mockResolvedValueOnce({ content: "disk v1 p1", rev: "rev-p1-forced" });
-    const pane1 = makeCasPane("pane-cas-sync-1", tabA, { saveFileWithRev });
+    const pane1 = makeCasPane("pane-cas-sync-1", tabA, {
+      readFileWithRev,
+      saveFileWithRev,
+    });
     let pane2: ReturnType<typeof makeCasPane> | null = null;
     try {
       await vi.waitFor(() => expect(pane1.controller.getAppliedDocPath()).toBe(tabA.path));
@@ -1545,6 +1562,8 @@ describe("EditorController per-note CAS and conflict actions", () => {
       });
       await vi.waitFor(() => expect(pane2!.controller.getAppliedDocPath()).toBe(tabA.path));
 
+      // Both panes mount one shared baseline: pane2 inherits pane1's rev
+      // instead of resetting it from its own (skipped) read.
       expect(pane2.controller.getBaselineRev(tabA.path)).toBe("rev-1");
       expect(pane2.io.readFileWithRev).toHaveBeenCalledTimes(1);
 
@@ -1553,7 +1572,14 @@ describe("EditorController per-note CAS and conflict actions", () => {
       expect(pane2.controller.hasConflict(tabA.path)).toBe(true);
       expect(pane2.onConflictChange).toHaveBeenLastCalledWith(true);
 
+      // Keep-mine advances the one baseline, but the sibling holding unsaved
+      // edits stays conflicted (the authority does not silently clear a dirty
+      // sibling) until it resolves by reloading the new disk bytes.
       await pane1.controller.keepMine(tabA.id);
+      expect(pane2.controller.getBaselineRev(tabA.path)).toBe("rev-p1-forced");
+      expect(pane2.controller.hasConflict(tabA.path)).toBe(true);
+
+      await pane2.controller.reloadActiveFromDisk();
       expect(pane2.controller.hasConflict(tabA.path)).toBe(false);
       expect(pane2.controller.getBaselineRev(tabA.path)).toBe("rev-p1-forced");
       expect(pane2.onConflictChange).toHaveBeenLastCalledWith(false);

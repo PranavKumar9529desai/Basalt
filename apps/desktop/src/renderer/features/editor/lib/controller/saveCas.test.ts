@@ -45,11 +45,36 @@ function makeStubIO(overrides: Partial<NoteIO> = {}): NoteIO {
   };
 }
 
+/** Minimal stand-in for the authority's per-path baseline and conflict state:
+ * the save path is what these tests exercise, not the state machine. */
+function makeAuthorityStub(io: NoteIO) {
+  const baseline = new Map<string, string | null>([["a.md", "rev-1"]]);
+  const conflicts = new Set<string>();
+  return {
+    baseline,
+    conflicts,
+    flushLease: async (path: string, force: boolean, content: string) => {
+      try {
+        const result = await io.saveFileWithRev!(path, content, {
+          expectedRev: baseline.get(path) ?? null,
+          force,
+        });
+        baseline.set(path, result.rev);
+        return { text: result.content, rev: result.rev };
+      } catch (error) {
+        if (isConflict(error)) conflicts.add(path);
+        throw error;
+      }
+    },
+  };
+}
+
 function makeCasCtx(doc: string, io: NoteIO): {
   ctx: CasSaveContext;
   cas: NoteCasTracker;
   stateRef: { current: EditorState };
   dirty: Set<string>;
+  conflicts: Set<string>;
   cancelScheduledSave: ReturnType<typeof vi.fn<(path: string) => void>>;
   clearDirtyAfterResolution: ReturnType<
     typeof vi.fn<(path: string, isActive: boolean, emitNoteSaved: boolean) => void>
@@ -57,7 +82,6 @@ function makeCasCtx(doc: string, io: NoteIO): {
   onConflictChange: ReturnType<typeof vi.fn<(conflict: boolean) => void>>;
 } {
   const cas = new NoteCasTracker();
-  cas.setRev("a.md", "rev-1");
   const stateRef = { current: EditorState.create({ doc }) };
   const dirty = new Set(["a.md"]);
   const cancelScheduledSave = vi.fn<(path: string) => void>();
@@ -67,6 +91,7 @@ function makeCasCtx(doc: string, io: NoteIO): {
     dirty.delete(path);
   });
   const onConflictChange = vi.fn<(conflict: boolean) => void>();
+  const authority = makeAuthorityStub(io);
 
   const ctx: CasSaveContext = {
     leafId: "leaf-pure",
@@ -90,6 +115,19 @@ function makeCasCtx(doc: string, io: NoteIO): {
     },
     clearDirtyAfterResolution,
     onConflictChange,
+    flushLease: async (path, force) => {
+      const target = stateRef.current.doc.toString();
+      const result = await authority.flushLease(path, force, target);
+      return result;
+    },
+    hasConflict: (path) => authority.conflicts.has(path),
+    rebaseLease: (path, _doc, rev) => {
+      authority.baseline.set(path, rev);
+      authority.conflicts.delete(path);
+    },
+    refreshLeaseBaseline: async () => {
+      authority.conflicts.delete("a.md");
+    },
   };
 
   return {
@@ -97,6 +135,7 @@ function makeCasCtx(doc: string, io: NoteIO): {
     cas,
     stateRef,
     dirty,
+    conflicts: authority.conflicts,
     cancelScheduledSave,
     clearDirtyAfterResolution,
     onConflictChange,
@@ -141,24 +180,6 @@ describe("isConflict", () => {
 });
 
 describe("NoteCasTracker", () => {
-  it("tracks baseline revs, conflicts, rekey, and deletion", () => {
-    const tracker = new NoteCasTracker();
-    tracker.setRev("a.md", "rev-1");
-    tracker.markConflict("a.md");
-    expect(tracker.getRev("a.md")).toBe("rev-1");
-    expect(tracker.hasConflict("a.md")).toBe(true);
-
-    tracker.rekey("a.md", "b.md");
-    expect(tracker.getRev("a.md")).toBeUndefined();
-    expect(tracker.hasConflict("a.md")).toBe(false);
-    expect(tracker.getRev("b.md")).toBe("rev-1");
-    expect(tracker.hasConflict("b.md")).toBe(true);
-
-    tracker.delete("b.md");
-    expect(tracker.getRev("b.md")).toBeUndefined();
-    expect(tracker.hasConflict("b.md")).toBe(false);
-  });
-
   it("tracks saved-text fingerprints across set, match, rekey, and deletion", () => {
     const tracker = new NoteCasTracker();
     expect(tracker.matchesSavedText("a.md", "hello")).toBe(false);
@@ -247,7 +268,7 @@ describe("saveCas helpers", () => {
     });
   });
 
-  it("updates rev and mirrors post-lint content into cached state on runCasSave", async () => {
+  it("mirrors post-lint content into cached state on runCasSave", async () => {
     editorControllerRegistry.clear();
     const io = makeStubIO({
       saveFileWithRev: vi.fn().mockResolvedValue({
@@ -255,7 +276,7 @@ describe("saveCas helpers", () => {
         rev: "rev-linted",
       }),
     });
-    const { ctx, cas, stateRef, clearDirtyAfterResolution } = makeCasCtx("unlinted  ", io);
+    const { ctx, stateRef, clearDirtyAfterResolution } = makeCasCtx("unlinted  ", io);
 
     await runCasSave(ctx, "a.md");
 
@@ -263,7 +284,6 @@ describe("saveCas helpers", () => {
       expectedRev: "rev-1",
       force: false,
     });
-    expect(cas.getRev("a.md")).toBe("rev-linted");
     expect(stateRef.current.doc.toString()).toBe("linted");
     expect(clearDirtyAfterResolution).toHaveBeenCalledWith("a.md", true, true);
   });
@@ -371,27 +391,27 @@ describe("saveCas helpers", () => {
         .mockRejectedValueOnce(conflictError())
         .mockRejectedValueOnce(new Error("EACCES: disk full")),
     });
-    const { ctx, cas, dirty, cancelScheduledSave, onConflictChange } = makeCasCtx("mine", io);
+    const { ctx, conflicts, dirty, cancelScheduledSave, onConflictChange } = makeCasCtx("mine", io);
 
     await runCasSave(ctx, "a.md");
-    expect(cas.hasConflict("a.md")).toBe(true);
+    expect(conflicts.has("a.md")).toBe(true);
     expect(dirty.has("a.md")).toBe(true);
     expect(cancelScheduledSave).toHaveBeenCalledWith("a.md");
     expect(onConflictChange).toHaveBeenLastCalledWith(true);
     expect(io.setSaveStatus).toHaveBeenLastCalledWith("conflict");
 
-    cas.clearConflict("a.md");
+    conflicts.delete("a.md");
     await runCasSave(ctx, "a.md");
-    expect(cas.hasConflict("a.md")).toBe(false);
+    expect(conflicts.has("a.md")).toBe(false);
     expect(io.setSaveStatus).toHaveBeenLastCalledWith("unsaved");
     expect(io.setStatus).toHaveBeenLastCalledWith("Save error: Error: EACCES: disk full");
   });
 
-  it("clears conflict without overwriting baseline rev on runSaveConflictCopy", async () => {
+  it("clears conflict on runSaveConflictCopy without touching the baseline", async () => {
     editorControllerRegistry.clear();
     const io = makeStubIO();
-    const { ctx, cas, clearDirtyAfterResolution, onConflictChange } = makeCasCtx("unsaved draft", io);
-    cas.markConflict("a.md");
+    const { ctx, conflicts, clearDirtyAfterResolution, onConflictChange } = makeCasCtx("unsaved draft", io);
+    conflicts.add("a.md");
 
     const result = await runSaveConflictCopy(ctx, "a.md");
 
@@ -400,8 +420,7 @@ describe("saveCas helpers", () => {
       name: "a conflict.md",
       rev: "rev-copy",
     });
-    expect(cas.hasConflict("a.md")).toBe(false);
-    expect(cas.getRev("a.md")).toBe("rev-1");
+    expect(conflicts.has("a.md")).toBe(false);
     expect(clearDirtyAfterResolution).toHaveBeenCalledWith("a.md", true, false);
     expect(onConflictChange).toHaveBeenLastCalledWith(false);
     expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");

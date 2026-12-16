@@ -127,6 +127,10 @@ export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
       const openPaths = servicesRef.current.getOpenTabPaths?.();
       for (const changedPath of batch.paths) {
         if (openPaths && !openPaths.has(changedPath)) continue;
+        // A leased document is reconciled by the authority (probe, adopt or
+        // conflict); dropping its cached state would make the next apply
+        // look refused.
+        if (controller.hasLease?.(changedPath)) continue;
         controller.invalidateDocumentPath(changedPath);
       }
     },
@@ -154,6 +158,11 @@ export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
         requestPreviewRebuild(activeView);
       }
       if (truncated) controller.invalidateDocumentPath(active.path);
+
+      // A leased document is reconciled by the canonical authority (one
+      // shared baseline, conflict broadcast, fail-closed reload); this hook
+      // only keeps the pane's global invalidation above.
+      if (controller.hasLease?.(active.path)) return;
 
       const change =
         batch.changes.find((c) => c.path === active.path) ??
