@@ -5,10 +5,10 @@ use serde::Serialize;
 
 use super::args::ExpectedRev;
 use super::common::{
-    canonical_vault_path, cas_check, first_available_untitled_name, index_upsert, index_upsert_on,
-    register_self_writes, register_self_writes_on, relative_vault_path, resolve_parent_dir,
-    resolve_vault_path, rollback_self_write,
+    canonical_vault_path, first_available_untitled_name, index_upsert, register_self_writes,
+    relative_vault_path, resolve_parent_dir, resolve_vault_path, rollback_self_write,
 };
+use crate::core::write_lane::{CommitRequest, IndexPolicy};
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use basalt_vault::asset_index::compute_md5;
@@ -137,7 +137,7 @@ pub async fn save_drawing(
 
 fn save_drawing_blocking(
     abs: PathBuf,
-    relative_path: String,
+    _relative_path: String,
     data_json: String,
     raw_markdown: Option<String>,
     expected: ExpectedRev,
@@ -145,73 +145,47 @@ fn save_drawing_blocking(
     lock: std::sync::Arc<parking_lot::Mutex<()>>,
     st: WriteState,
 ) -> AppResult<String> {
-    let _guard = lock.lock();
-    // Never let a drawing scene overwrite a plain note: the guard reads the
-    // existing file (extension decides only for new files), so a prose
-    // `foo.excalidraw.md` is never clobbered.
-    let existing_bytes = match std::fs::read(&abs) {
-        Ok(bytes) => Some(bytes),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => {
-            return Err(AppError::Io(format!("failed to read drawing file: {e}")));
-        }
-    };
-    let disk_rev = existing_bytes.as_deref().map(compute_md5);
-    cas_check(disk_rev, &expected, force, &relative_path)?;
-    let existing = match existing_bytes {
-        Some(bytes) => Some(
-            String::from_utf8(bytes)
-                .map_err(|e| AppError::Io(format!("failed to read drawing file: {e}")))?,
-        ),
-        None => None,
-    };
-    if !may_write_drawing(&abs, existing.as_deref()) {
-        return Err(AppError::Validation(
-            "not a drawing file (missing the Excalidraw plugin marker)".to_string(),
+    // The WriteState snapshot was taken before `spawn_blocking`; if the
+    // vault switched in between, fail loudly instead of landing the scene
+    // in the previous vault's session state. This recheck does not widen
+    // the pre-existing snapshot window beyond the blocking queue.
+    if st.session_token.is_stale() {
+        return Err(AppError::Other(
+            "drawing save superseded by vault switch".to_string(),
         ));
     }
-
-    let content = if let Some(raw) = raw_markdown {
-        raw
-    } else {
-        // Obsidian-shell files get a surgical in-place update (only the
-        // `## Drawing` block changes); legacy Basalt hybrids are migrated to
-        // the shell; missing files are created fresh with the full shell.
-        serialize_drawing_content(&data_json, existing.as_deref())
-    };
-
-    register_self_writes_on(&st.self_writes, std::slice::from_ref(&abs));
-    if let Err(e) = atomic_write_file(&abs, &content) {
-        st.self_writes.lock().remove(&abs);
-        return Err(AppError::Io(format!("failed to write drawing file: {e}")));
-    }
-
-    let meta = {
-        let mut vault = st.vault.write();
-        vault.add_note(&relative_path, &content);
-        vault.metadata(&relative_path).cloned()
-    };
-    match &meta {
-        Some(m) => crate::core::write_choke::index_upsert_with_tags_on(
-            &st.search,
-            &relative_path,
-            &content,
-            &m.tags.join(" "),
-        ),
-        None => index_upsert_on(&st.search, &relative_path, &content),
-    }
-    if let Some(m) = meta {
-        st.sync_note_to_db(&relative_path, &abs, &m);
-    }
-    if let Err(error) = crate::commands::recovery::capture_recovery_version_on(
-        &st.workspace_db,
-        &relative_path,
-        &content,
-        crate::commands::recovery::REASON_EDITED,
-    ) {
-        eprintln!("[recovery] failed to capture {relative_path}: {error}");
-    }
-    Ok(compute_md5(content.as_bytes()))
+    let outcome = st.commit(
+        &lock,
+        CommitRequest::new(abs.clone(), expected, force, IndexPolicy::Note)
+            .recovery(crate::commands::recovery::REASON_EDITED)
+            .noun("drawing file"),
+        |existing| {
+            // Never let a drawing scene overwrite a plain note: the guard
+            // reads the lane's existing bytes (extension decides only for
+            // new files), so a prose `foo.excalidraw.md` is never clobbered.
+            let existing_text = match existing {
+                Some(bytes) => Some(
+                    std::str::from_utf8(bytes)
+                        .map_err(|e| AppError::Io(format!("failed to read drawing file: {e}")))?,
+                ),
+                None => None,
+            };
+            if !may_write_drawing(&abs, existing_text) {
+                return Err(AppError::Validation(
+                    "not a drawing file (missing the Excalidraw plugin marker)".to_string(),
+                ));
+            }
+            Ok(if let Some(raw) = raw_markdown {
+                raw
+            } else {
+                // Obsidian-shell files get a surgical in-place update (only
+                // the `## Drawing` block changes); legacy Basalt hybrids are
+                // migrated to the shell; missing files are created fresh.
+                serialize_drawing_content(&data_json, existing_text)
+            })
+        },
+    )?;
+    Ok(outcome.rev)
 }
 /// Create a new untitled `.excalidraw.md` file under the given parent directory.
 pub fn create_untitled_drawing(
@@ -442,5 +416,55 @@ mod tests {
         write(EMPTY_DRAWING_JSON, ExpectedRev::Rev("deadbeef".to_string()), true, &abs)
             .expect("forced save recreates");
         assert!(abs.exists());
+    }
+
+    #[test]
+    fn save_drawing_blocking_through_lane_writes_stamp_and_bumps_and_conflict_is_clean() {
+        let (root, state) = temp_vault();
+        let abs = root.join("lane.excalidraw.md");
+        let rel = "lane.excalidraw.md".to_string();
+        let session = state.session().unwrap();
+        let body_before = session.body_revision();
+        let write = |drawing: &str, expected: ExpectedRev| {
+            save_drawing_blocking(
+                abs.clone(),
+                rel.clone(),
+                drawing.to_string(),
+                None,
+                expected,
+                false,
+                state.session().unwrap().note_write_lock(&abs),
+                WriteState::from_state(&state).unwrap(),
+            )
+        };
+
+        write(EMPTY_DRAWING_JSON, ExpectedRev::Absent).expect("lane create lands");
+        assert_eq!(session.body_revision(), body_before + 1);
+        let stamps = crate::core::write_choke::resolve_or_open_vault_db(
+            &session.vault_db,
+            &root,
+        )
+        .expect("db opens")
+        .get_all_stamps()
+        .unwrap();
+        assert_eq!(
+            stamps.get(&rel),
+            basalt_vault::indexer::file_stamp(&abs).as_ref()
+        );
+
+        let saved = std::fs::read(&abs).unwrap();
+        let err = write(EMPTY_DRAWING_JSON, ExpectedRev::Rev("deadbeef".to_string()))
+            .expect_err("stale rev must conflict");
+        assert!(matches!(err, AppError::Conflict(_)), "{err}");
+        assert_eq!(std::fs::read(&abs).unwrap(), saved);
+        assert_eq!(session.body_revision(), body_before + 1);
+        assert_eq!(
+            crate::core::write_choke::resolve_or_open_vault_db(&session.vault_db, &root)
+                .unwrap()
+                .get_all_stamps()
+                .unwrap()
+                .get(&rel),
+            stamps.get(&rel)
+        );
     }
 }
