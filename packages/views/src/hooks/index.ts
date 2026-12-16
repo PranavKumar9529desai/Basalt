@@ -1,7 +1,4 @@
 export {
-  DOCUMENT_CONFLICT_CODE,
-  DocumentConflictError,
-  isDocumentConflictError,
   stableDocumentFingerprint,
   useDebouncedDocument,
   useDocumentModel,

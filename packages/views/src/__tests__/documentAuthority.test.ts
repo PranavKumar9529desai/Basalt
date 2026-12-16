@@ -1,0 +1,474 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DocumentAuthority } from "../document/authority";
+import {
+  DocumentConflictError,
+  type DocumentRev,
+  type LeafAdapter,
+  type LeafPersistCas,
+} from "../document/types";
+
+interface Doc {
+  text: string;
+}
+
+function fingerprint(doc: Doc): string {
+  return JSON.stringify(doc);
+}
+
+/**
+ * Fake leaf adapter: a live in-memory doc, a fake disk it can read with a
+ * revision, and a persist that enforces the CAS the authority derived.
+ */
+class FakeAdapter implements LeafAdapter<Doc> {
+  doc: Doc;
+  disk: Doc;
+  diskRev: DocumentRev;
+  nextRev = 2;
+  loads = 0;
+  applies: Array<{ doc: Doc; rev: DocumentRev }> = [];
+  conflicts: Array<"modified" | "deleted" | null> = [];
+  states: string[] = [];
+  persists: Array<{ doc: Doc; cas: LeafPersistCas }> = [];
+  failLoad = false;
+  persistGate: Promise<void> | null = null;
+  onPersist: (() => void) | null = null;
+
+  constructor(
+    doc: Doc = { text: "v1" },
+    rev: DocumentRev = "r1",
+    disk: Doc = { text: "v1" },
+  ) {
+    this.doc = doc;
+    this.disk = disk;
+    this.diskRev = rev;
+  }
+
+  serialize = (): Doc => this.doc;
+  fingerprint = fingerprint;
+  load = async (): Promise<{ doc: Doc; rev: DocumentRev }> => {
+    this.loads += 1;
+    if (this.failLoad) throw new Error("read failed");
+    return { doc: this.disk, rev: this.diskRev };
+  };
+  persist = async (doc: Doc, cas: LeafPersistCas): Promise<string> => {
+    this.persists.push({ doc, cas });
+    if (this.persistGate) await this.persistGate;
+    if (!cas.force && cas.expected !== this.diskRev) {
+      throw Object.assign(new Error("stale write"), { code: "conflict" });
+    }
+    this.disk = doc;
+    this.diskRev = `r${this.nextRev++}`;
+    this.onPersist?.();
+    return this.diskRev as string;
+  };
+  apply = (doc: Doc, rev: DocumentRev): void => {
+    this.doc = doc;
+    this.disk = doc;
+    this.diskRev = rev;
+    this.applies.push({ doc, rev });
+  };
+  onConflict = (state: "modified" | "deleted" | null): void => {
+    this.conflicts.push(state);
+  };
+  onStateChange = (state: string): void => {
+    this.states.push(state);
+  };
+}
+
+const PATH = "notes/a.md";
+
+async function settle(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+function batch(path: string, kind: "modified" | "deleted" = "modified") {
+  return {
+    paths: new Set([path]),
+    changes: [{ path, kind, needsTreeRefresh: false }],
+    needsTreeRefresh: false,
+  } as const;
+}
+
+describe("DocumentAuthority", () => {
+  const authorities: DocumentAuthority[] = [];
+
+  function makeAuthority(): DocumentAuthority {
+    const authority = new DocumentAuthority();
+    authorities.push(authority);
+    return authority;
+  }
+
+  afterEach(() => {
+    for (const authority of authorities) authority.dispose();
+    authorities.length = 0;
+    vi.restoreAllMocks();
+  });
+
+  it("shares one baseline across two leases of one path", () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "stale" }, "r-stale");
+    const leaseA = authority.acquire(PATH, "leaf-a", a, { doc: a.doc, rev: "r1" });
+    const leaseB = authority.acquire(PATH, "leaf-b", b, {
+      doc: b.doc,
+      rev: "r-stale",
+    });
+
+    expect(authority.size).toBe(1);
+    expect(leaseA.revision()).toBe("r1");
+    // A misreading second leaf cannot reset the path's CAS expectation.
+    expect(leaseB.revision()).toBe("r1");
+  });
+
+  it("reloads every clean lease from ONE probe read on external change", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "v1" }, "r1");
+    authority.acquire(PATH, "leaf-a", a, { doc: a.doc, rev: "r1" });
+    authority.acquire(PATH, "leaf-b", b, { doc: b.doc, rev: "r1" });
+
+    a.disk = { text: "v2" };
+    a.diskRev = "r2";
+    b.disk = { text: "v2" };
+    b.diskRev = "r2";
+    authority.notifyExternal(batch(PATH));
+    await settle();
+
+    expect(a.loads).toBe(1);
+    expect(b.loads).toBe(0);
+    expect(a.applies).toEqual([{ doc: { text: "v2" }, rev: "r2" }]);
+    expect(b.applies).toEqual([{ doc: { text: "v2" }, rev: "r2" }]);
+    expect(a.doc).toEqual({ text: "v2" });
+    expect(b.doc).toEqual({ text: "v2" });
+  });
+
+  it("suppresses an own-save echo: same revision/fingerprint applies nothing", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    authority.acquire(PATH, "leaf-a", a, { doc: a.doc, rev: "r1" });
+    a.doc = { text: "mine" };
+    const lease = authority.acquire(PATH, "leaf-b", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    lease.mutated();
+    await lease.flush();
+    expect(a.persists).toHaveLength(1);
+    expect(a.persists[0]!.cas).toEqual({ expected: "r1", force: false });
+    const appliesAfterSave = a.applies.length;
+
+    authority.notifyExternal(batch(PATH));
+    await settle();
+
+    expect(a.loads).toBe(1);
+    expect(a.applies).toHaveLength(appliesAfterSave);
+    expect(lease.state()).toBe("clean");
+  });
+
+  it("broadcasts a dirty conflict to every lease before any read", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "v1" }, "r1");
+    const leaseA = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    authority.acquire(PATH, "leaf-b", b, { doc: b.doc, rev: "r1" });
+    leaseA.mutated();
+
+    a.disk = { text: "external" };
+    a.diskRev = "rX";
+    authority.notifyExternal(batch(PATH));
+    await settle();
+
+    expect(a.loads).toBe(0);
+    expect(a.conflicts).toEqual(["modified"]);
+    expect(b.conflicts).toEqual(["modified"]);
+    await expect(leaseA.flush()).rejects.toBeInstanceOf(DocumentConflictError);
+    expect(a.persists).toHaveLength(0);
+  });
+
+  it("never lets a leaf express a blind save: expected rev is derived inside", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    lease.mutated();
+    await lease.flush();
+    expect(a.persists[0]!.cas.expected).toBe("r1");
+    // Saves chain the returned revision as the next expectation.
+    a.doc = { text: "v2" };
+    lease.mutated();
+    await lease.flush();
+    expect(a.persists[1]!.cas.expected).toBe("r2");
+  });
+
+  it("treats a null baseline as expected-absent, never as a skipped check", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "" }, null);
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: null,
+    });
+    a.disk = { text: "appeared" };
+    a.diskRev = "rX";
+    a.doc = { text: "mine" };
+    lease.mutated();
+    await expect(lease.flush()).rejects.toBeInstanceOf(DocumentConflictError);
+    expect(a.persists[0]!.cas.expected).toBeNull();
+    expect(a.disk).toEqual({ text: "appeared" });
+  });
+
+  it("keeps one in-flight save per path and re-dirties edits that land during it", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    let releaseGate: () => void = () => {};
+    a.persistGate = new Promise((resolve) => {
+      releaseGate = resolve;
+    });
+    a.doc = { text: "v2" };
+    lease.mutated();
+    const first = lease.flush();
+    await settle();
+    expect(a.persists).toHaveLength(1);
+
+    a.doc = { text: "v3" };
+    lease.mutated();
+    const second = lease.flush();
+    await settle();
+    // Joined the in-flight write instead of starting a second one.
+    expect(a.persists).toHaveLength(1);
+
+    releaseGate();
+    await first;
+    await second;
+    expect(a.persists).toHaveLength(2);
+    expect(a.persists[1]!.cas.expected).toBe("r2");
+    expect(a.persists[1]!.doc).toEqual({ text: "v3" });
+  });
+
+  it("defers an external event during a save to the settle recheck", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    let releaseGate: () => void = () => {};
+    a.persistGate = new Promise((resolve) => {
+      releaseGate = resolve;
+    });
+    a.doc = { text: "mine" };
+    lease.mutated();
+    const saving = lease.flush();
+    await settle();
+
+    authority.notifyExternal(batch(PATH));
+    // A real external writer lands after our write, before the settle.
+    a.onPersist = () => {
+      a.disk = { text: "external-after" };
+      a.diskRev = "rX";
+    };
+    releaseGate();
+    await saving;
+    await settle();
+
+    expect(a.applies).toEqual([{ doc: { text: "external-after" }, rev: "rX" }]);
+    expect(lease.state()).toBe("clean");
+  });
+
+  it("fails closed on reload: a failed read applies nothing and keeps the conflict", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    a.doc = { text: "mine" };
+    lease.mutated();
+    a.disk = { text: "external" };
+    a.diskRev = "rX";
+    authority.notifyExternal(batch(PATH));
+    await settle();
+    expect(lease.state()).toBe("conflict");
+
+    a.failLoad = true;
+    await lease.resolveReload();
+    expect(lease.state()).toBe("conflict");
+    expect(a.applies).toHaveLength(0);
+    expect(a.conflicts).toEqual(["modified"]);
+
+    a.failLoad = false;
+    await lease.resolveReload();
+    expect(lease.state()).toBe("clean");
+    expect(a.applies).toEqual([{ doc: { text: "external" }, rev: "rX" }]);
+    expect(a.conflicts).toEqual(["modified", null]);
+  });
+
+  it("keep-mine force-saves over a conflict and clears it", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    a.doc = { text: "mine" };
+    lease.mutated();
+    a.disk = { text: "external" };
+    a.diskRev = "rX";
+    authority.notifyExternal(batch(PATH));
+    await settle();
+    expect(lease.state()).toBe("conflict");
+
+    await lease.resolveKeepMine();
+    expect(a.persists[0]!.cas).toEqual({ expected: "r1", force: true });
+    expect(lease.state()).toBe("clean");
+    expect(a.disk).toEqual({ text: "mine" });
+  });
+
+  it("surfaces a deletion as the deleted state and recreates on keep-mine", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    a.doc = { text: "mine" };
+    lease.mutated();
+    authority.notifyExternal(batch(PATH, "deleted"));
+    await settle();
+
+    expect(lease.state()).toBe("deleted");
+    expect(a.conflicts).toEqual(["deleted"]);
+    await lease.resolveKeepMine();
+    expect(a.persists[0]!.cas.force).toBe(true);
+    expect(lease.state()).toBe("clean");
+  });
+
+  it("flushes a dirty lease on release under CAS and unregisters it", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    a.doc = { text: "keep me" };
+    lease.mutated();
+    await lease.release();
+    expect(a.persists).toHaveLength(1);
+    expect(a.persists[0]!.cas).toEqual({ expected: "r1", force: false });
+    expect(authority.size).toBe(0);
+  });
+
+  it("does not write a conflicted document on release", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    a.doc = { text: "mine" };
+    lease.mutated();
+    a.disk = { text: "external" };
+    a.diskRev = "rX";
+    authority.notifyExternal(batch(PATH));
+    await settle();
+    await lease.release();
+    expect(a.persists).toHaveLength(0);
+  });
+
+  it("rekeys a path so baseline, dirty and conflict follow a rename", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    a.doc = { text: "mine" };
+    lease.mutated();
+
+    authority.rekey(PATH, "notes/renamed.md");
+    expect(authority.has(PATH)).toBe(false);
+    expect(authority.has("notes/renamed.md")).toBe(true);
+    expect(lease.path).toBe("notes/renamed.md");
+    expect(lease.revision()).toBe("r1");
+    expect(lease.state()).toBe("dirty");
+
+    await lease.flush();
+    expect(a.persists[0]!.cas.expected).toBe("r1");
+  });
+
+  it("discards a path without writing even if it was dirty", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    a.doc = { text: "doomed" };
+    lease.mutated();
+    expect(authority.discardPath(PATH)).toBe(1);
+    await lease.release();
+    expect(a.persists).toHaveLength(0);
+    expect(lease.state()).toBe("clean");
+  });
+
+  it("open() creates no lease when the load fails", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter();
+    a.failLoad = true;
+    await expect(authority.open(PATH, "leaf-a", a)).rejects.toThrow(
+      "read failed",
+    );
+    expect(authority.size).toBe(0);
+    expect(authority.has(PATH)).toBe(false);
+  });
+
+  it("drains registered flush participants from the one barrier", async () => {
+    const authority = makeAuthority();
+    const drain = vi.fn(async () => ["editor.md"]);
+    authority.addFlushDrain(drain);
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    a.doc = { text: "v2" };
+    lease.mutated();
+
+    const stillDirty = await authority.flushAll();
+    expect(drain).toHaveBeenCalledTimes(1);
+    expect(stillDirty).toEqual(["editor.md"]);
+    expect(a.persists).toHaveLength(1);
+  });
+
+  it("subscribes once for many external-source attachments", () => {
+    const authority = makeAuthority();
+    let subscriptions = 0;
+    let unsubscribes = 0;
+    const subscribe = () => {
+      subscriptions += 1;
+      return () => {
+        unsubscribes += 1;
+      };
+    };
+    const first = authority.attachExternalSource(subscribe);
+    const second = authority.attachExternalSource(subscribe);
+    expect(subscriptions).toBe(1);
+    first.dispose();
+    expect(unsubscribes).toBe(0);
+    second.dispose();
+    expect(unsubscribes).toBe(1);
+  });
+});

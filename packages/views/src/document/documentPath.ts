@@ -1,0 +1,382 @@
+import { RunOnceScheduler, SingleFlight } from "@workspace/utils";
+import {
+  DocumentConflictError,
+  isDocumentConflictError,
+  type DocumentConflictState,
+  type DocumentLease,
+  type DocumentLeaseState,
+  type DocumentRev,
+  type LeafAdapter,
+} from "./types";
+
+/** One leaf registered on a path. */
+export interface LeaseRecord {
+  leafId: string;
+  adapter: LeafAdapter<unknown>;
+  path: DocumentPath;
+  dirty: boolean;
+  discarded: boolean;
+}
+
+function conflictState(
+  path: DocumentPath,
+  lease: LeaseRecord,
+): DocumentLeaseState {
+  if (path.conflict === "deleted") return "deleted";
+  if (path.conflict === "modified") return "conflict";
+  if (lease.dirty) return "dirty";
+  return "clean";
+}
+
+/**
+ * Per-canonical-path document state machine: exactly one baseline revision,
+ * fingerprint, conflict, in-flight save and autosave timer for every leaf
+ * showing the path. Owned by {@link DocumentAuthority}, one instance per path.
+ */
+export class DocumentPath {
+  readonly path: string;
+  rev: DocumentRev;
+  fingerprint: string;
+  conflict: DocumentConflictState = null;
+  readonly leases = new Map<string, LeaseRecord>();
+  private readonly probe: LeafAdapter<unknown>;
+  private readonly debounceMs: number;
+  private saveTimer: RunOnceScheduler | null = null;
+  private readonly flights = new SingleFlight<void>();
+  /** Bumped by every mutation, to detect edits landing mid-flight. */
+  private revision = 0;
+  private pendingExternal: "modified" | "deleted" | null = null;
+  private discarded = false;
+  /** Called once the last lease releases, so the registry can prune. */
+  onEmpty: ((path: DocumentPath) => void) | null = null;
+
+  constructor(
+    path: string,
+    adapter: LeafAdapter<unknown>,
+    seed: { doc: unknown; rev: DocumentRev },
+    debounceMs: number,
+  ) {
+    this.path = path;
+    this.rev = seed.rev;
+    this.fingerprint = adapter.fingerprint(seed.doc);
+    this.probe = adapter;
+    this.debounceMs = debounceMs;
+  }
+
+  get isDiscarded(): boolean {
+    return this.discarded;
+  }
+
+  hasLeases(): boolean {
+    return this.leases.size > 0;
+  }
+
+  stateOf(record: LeaseRecord): DocumentLeaseState {
+    return conflictState(this, record);
+  }
+
+  isDirty(): boolean {
+    if (this.conflict) return true;
+    for (const record of this.leases.values()) {
+      if (record.dirty) return true;
+    }
+    return false;
+  }
+
+  addLease(leafId: string, adapter: LeafAdapter<unknown>): LeaseRecord {
+    const record: LeaseRecord = {
+      leafId,
+      adapter,
+      path: this,
+      dirty: false,
+      discarded: false,
+    };
+    this.leases.set(leafId, record);
+    this.notifyState();
+    return record;
+  }
+
+  makeLease(record: LeaseRecord): DocumentLease {
+    return {
+      get path() {
+        return record.path.path;
+      },
+      leafId: record.leafId,
+      state: () => conflictState(record.path, record),
+      revision: () => record.path.rev,
+      mutated: () => record.path.mutate(record),
+      flush: () => record.path.flush(record, false),
+      resolveKeepMine: () => record.path.flush(record, true),
+      resolveReload: () => record.path.reload(record),
+      release: () => record.path.release(record),
+    };
+  }
+
+  private mutate(record: LeaseRecord): void {
+    if (this.discarded) return;
+    record.dirty = true;
+    this.revision += 1;
+    this.notifyState();
+    if (this.conflict) return;
+    this.saveTimer ??= new RunOnceScheduler(() => {
+      this.saveTimer = null;
+      void this.flushDirty();
+    }, this.debounceMs);
+    this.saveTimer.schedule();
+  }
+
+  private async flush(record: LeaseRecord, force: boolean): Promise<void> {
+    if (this.discarded) return;
+    this.saveTimer?.cancel();
+    await this.save(record, force);
+  }
+
+  /** Save every dirty lease of this path, one write at a time. */
+  async flushDirty(): Promise<void> {
+    for (const record of this.leases.values()) {
+      if (record.discarded || (!record.dirty && !this.conflict)) continue;
+      try {
+        await this.save(record, false);
+      } catch (error) {
+        if (!isDocumentConflictError(error)) {
+          console.error(
+            "[DocumentAuthority] Failed to flush document:",
+            this.path,
+            error,
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * One save per path: the first caller runs, others join the same flight
+   * and then re-check, so mutations landing mid-write re-dirty instead of
+   * being dropped.
+   */
+  private async save(record: LeaseRecord, force: boolean): Promise<void> {
+    for (;;) {
+      if (this.conflict && !force) throw new DocumentConflictError();
+      const payload = record.adapter.serialize();
+      const fingerprint = record.adapter.fingerprint(payload);
+      if (!force && !record.dirty && fingerprint === this.fingerprint) {
+        record.dirty = false;
+        this.notifyState();
+        return;
+      }
+      const revisionAtEntry = this.revision;
+      const expected = this.rev;
+      await this.flights.do(this.path, async () => {
+        let savedRev: string;
+        try {
+          savedRev = await record.adapter.persist(payload, { expected, force });
+        } catch (error) {
+          if (isDocumentConflictError(error)) {
+            this.enterConflict("modified");
+            throw error instanceof DocumentConflictError
+              ? error
+              : new DocumentConflictError(
+                  error instanceof Error ? error.message : undefined,
+                );
+          }
+          throw error;
+        }
+        this.rev = savedRev;
+        this.fingerprint = fingerprint;
+        if (force) this.clearConflict();
+        this.refreshDirty();
+        this.notifyState();
+        await this.settlePendingExternal();
+      });
+      if (this.conflict || this.revision === revisionAtEntry) return;
+      // Edits landed during the flight: loop and write them too.
+    }
+  }
+
+  /** Recompute each lease's dirty flag against the advanced baseline. */
+  private refreshDirty(): void {
+    for (const record of this.leases.values()) {
+      try {
+        record.dirty =
+          record.adapter.fingerprint(record.adapter.serialize()) !==
+          this.fingerprint;
+      } catch {
+        record.dirty = true;
+      }
+    }
+  }
+
+  /** Fan an external change for this path into its leases. */
+  handleExternal(kind: "modified" | "deleted"): void {
+    if (this.discarded) return;
+    if (kind === "deleted") {
+      this.enterConflict("deleted");
+      return;
+    }
+    if (this.flights.isExecuting(this.path)) {
+      // Own-save echo or a real external write during our save: the settle
+      // recheck decides once the write returns, from the advanced baseline.
+      this.pendingExternal = "modified";
+      return;
+    }
+    if (this.conflict || this.isDirty()) {
+      this.enterConflict("modified");
+      return;
+    }
+    void this.probeDisk();
+  }
+
+  /**
+   * Single probe read for a clean path. One read serves every lease: an
+   * identical revision/fingerprint is an own-save echo or a no-op touch;
+   * anything else advances the shared baseline and applies the document to
+   * each lease exactly once.
+   */
+  private async probeDisk(): Promise<void> {
+    let loaded: { doc: unknown; rev: DocumentRev };
+    try {
+      loaded = await this.probe.load();
+    } catch {
+      return; // Probe failed: no baseline movement, no reload.
+    }
+    if (this.discarded) return;
+    if (this.conflict || this.isDirty()) {
+      this.enterConflict("modified");
+      return;
+    }
+    const fingerprint = this.probe.fingerprint(loaded.doc);
+    const contentChanged = fingerprint !== this.fingerprint;
+    this.rev = loaded.rev;
+    this.fingerprint = fingerprint;
+    if (!contentChanged) return;
+    for (const record of this.leases.values()) {
+      record.adapter.apply(loaded.doc, loaded.rev);
+    }
+    this.notifyState();
+  }
+
+  private enterConflict(kind: Exclude<DocumentConflictState, null>): void {
+    const was = this.conflict;
+    this.conflict = kind;
+    this.saveTimer?.cancel();
+    this.saveTimer = null;
+    // Broadcast to every lease BEFORE anything can reload.
+    for (const record of this.leases.values()) {
+      record.adapter.onConflict?.(kind);
+    }
+    if (was !== kind) this.notifyState();
+  }
+
+  private clearConflict(): void {
+    if (!this.conflict) return;
+    this.conflict = null;
+    for (const record of this.leases.values()) {
+      record.adapter.onConflict?.(null);
+    }
+  }
+
+  /** A pending external event is re-decided once our write settles. */
+  private async settlePendingExternal(): Promise<void> {
+    const pending = this.pendingExternal;
+    if (!pending) return;
+    this.pendingExternal = null;
+    if (pending === "deleted") {
+      this.enterConflict("deleted");
+      return;
+    }
+    if (this.isDirty()) {
+      this.enterConflict("modified");
+      return;
+    }
+    await this.probeDisk();
+  }
+
+  /** Fail-closed reload: apply only what a successful read returned. */
+  private async reload(record: LeaseRecord): Promise<void> {
+    if (this.discarded || !this.conflict) return;
+    let loaded: { doc: unknown; rev: DocumentRev };
+    try {
+      loaded = await record.adapter.load();
+    } catch {
+      // No apply happened: conflict, dirty state and baseline stay.
+      return;
+    }
+    if (this.discarded) return;
+    this.rev = loaded.rev;
+    this.fingerprint = record.adapter.fingerprint(loaded.doc);
+    this.pendingExternal = null;
+    this.clearConflict();
+    for (const lease of this.leases.values()) {
+      lease.discarded = false;
+      lease.dirty = false;
+      lease.adapter.apply(loaded.doc, loaded.rev);
+      lease.adapter.onStateChange?.("clean");
+    }
+    this.saveTimer?.cancel();
+    this.saveTimer = null;
+    this.notifyState();
+  }
+
+  private async release(record: LeaseRecord): Promise<void> {
+    const wasDirty = record.dirty && !record.discarded;
+    try {
+      if (wasDirty && !this.conflict && !this.discarded) {
+        await this.save(record, false).catch((error) => {
+          if (!isDocumentConflictError(error)) console.error(error);
+        });
+      }
+    } finally {
+      this.leases.delete(record.leafId);
+      if (this.leases.size === 0) this.onEmpty?.(this);
+    }
+  }
+
+  /** Rename/move in place (no other entry holds the target path). */
+  rename(to: string): void {
+    (this as { path: string }).path = to;
+  }
+
+  /**
+   * Merge into an entry that already exists for the target path. Target
+   * baseline wins (it describes the same file); source conflict and dirty
+   * leases transfer so no edit is lost.
+   */
+  mergeInto(target: DocumentPath): void {
+    for (const record of this.leases.values()) {
+      record.path = target;
+      target.leases.set(record.leafId, record);
+      if (record.dirty) target.revision += 1;
+    }
+    if (this.conflict) target.conflict = this.conflict;
+    this.dispose();
+  }
+
+  /** Fixture deletion: drop edits without writing. Leases stay registered. */
+  discard(): number {
+    this.discarded = true;
+    this.pendingExternal = null;
+    this.saveTimer?.cancel();
+    this.saveTimer = null;
+    this.clearConflict();
+    let count = 0;
+    for (const record of this.leases.values()) {
+      record.discarded = true;
+      record.dirty = false;
+      record.adapter.onStateChange?.("clean");
+      count += 1;
+    }
+    return count;
+  }
+
+  notifyState(): void {
+    for (const record of this.leases.values()) {
+      record.adapter.onStateChange?.(conflictState(this, record));
+    }
+  }
+
+  dispose(): void {
+    this.saveTimer?.cancel();
+    this.saveTimer = null;
+    this.flights.clear();
+  }
+}

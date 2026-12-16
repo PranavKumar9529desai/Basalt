@@ -1,35 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isConflict } from "@workspace/utils";
 
 import { useViewServices } from "../services/useViewServices";
+import {
+  DocumentConflictError,
+  isDocumentConflictError,
+} from "../document/types";
 import type {
   FileChangeBatch,
   ViewServices,
   ViewTabInfo,
 } from "../types/index";
 
-/** Coded error identity for a stale document save (ADR-0140/44). */
-export const DOCUMENT_CONFLICT_CODE = "conflict" as const;
-
-/** Rejection carried by a save whose disk revision moved past the baseline. */
-export class DocumentConflictError extends Error {
-  readonly code: typeof DOCUMENT_CONFLICT_CODE = DOCUMENT_CONFLICT_CODE;
-
-  constructor(message = "Document changed on disk before save") {
-    super(message);
-    this.name = "DocumentConflictError";
-  }
-}
-
-/**
- * True only for the coded conflict contract (ADR-0140 decision 10): the
- * transport error's `code` (or its carried failure's `code`) is
- * `"conflict"`, via the shared `isConflict` predicate in
- * `@workspace/utils`. Message text carries no contract.
- */
-export function isDocumentConflictError(err: unknown): boolean {
-  return err instanceof DocumentConflictError || isConflict(err);
-}
+export {
+  DocumentConflictError,
+  DOCUMENT_CONFLICT_CODE,
+  isDocumentConflictError,
+} from "../document/types";
 
 function stableStringify(
   value: unknown,

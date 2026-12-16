@@ -50,6 +50,23 @@ export {
 } from "./registry/index";
 
 export {
+  DocumentAuthority,
+} from "./document/authority";
+
+export {
+  DocumentConflictError,
+  DOCUMENT_CONFLICT_CODE,
+  isDocumentConflictError,
+  type AcquireOptions,
+  type DocumentConflictState,
+  type DocumentLease,
+  type DocumentLeaseState,
+  type DocumentRev,
+  type LeafAdapter,
+  type LeafPersistCas,
+} from "./document/types";
+
+export {
   getViewEndpoints,
   getViewServices,
   getViewTransport,
@@ -63,9 +80,6 @@ export {
 } from "./services/index";
 
 export {
-  DOCUMENT_CONFLICT_CODE,
-  DocumentConflictError,
-  isDocumentConflictError,
   stableDocumentFingerprint,
   useCachedPreview,
   useDebouncedDocument,
