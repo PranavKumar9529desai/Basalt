@@ -374,9 +374,35 @@ const bandByteCeilings: ReadonlyArray<readonly [string, number]> = [
   ["excalidraw-vendor", 4_300_000], // measured 4,069,636 (pre-cut 3,996,825 + radix/floating) [measured: T26 production renderer build]
 ];
 
-describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
+const rendererDistPresent = existsSync(`${rendererDist}/index.html`);
+const ciRequiresRendererDist = Boolean(process.env.CI);
+
+/** Static-edge targets in one emitted chunk (binding and bare imports). */
+function staticImportEdges(code: string): string[] {
+  const targets: string[] = [];
+  for (const match of code.matchAll(/from"\.\/([^"]+\.js)"/g)) {
+    targets.push(match[1] ?? "");
+  }
+  for (const match of code.matchAll(/(?<![\w.])import"\.\/([^"]+\.js)"/g)) {
+    targets.push(match[1] ?? "");
+  }
+  return targets;
+}
+
+describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
   "emitted renderer boundaries (needs a renderer build)",
   () => {
+    it("is present when CI requires a renderer build", () => {
+      // Fail-not-skip under CI: a missing dist there is a broken pipeline,
+      // not a reason to skip the emitted-boundary assertions.
+      if (ciRequiresRendererDist) {
+        expect(
+          rendererDistPresent,
+          "apps/desktop/dist/renderer build under CI",
+        ).toBe(true);
+      }
+    });
+
     it("emits the preload helper and every hand-tuned bucket", () => {
       const files = readdirSync(`${rendererDist}/assets`).filter((name) =>
         name.endsWith(".js"),
@@ -455,18 +481,6 @@ describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
         expect(entry, "HTML entry script").toBeDefined();
         const entryFile = path.basename(entry ?? "");
 
-        const staticEdges = (code: string): string[] => {
-          const targets: string[] = [];
-          for (const match of code.matchAll(/from"\.\/([^"]+\.js)"/g)) {
-            targets.push(match[1] ?? "");
-          }
-          for (const match of code.matchAll(
-            /(?<![\w.])import"\.\/([^"]+\.js)"/g,
-          )) {
-            targets.push(match[1] ?? "");
-          }
-          return targets;
-        };
         const parent = new Map<string, string | null>([[entryFile, null]]);
         const queue = [entryFile];
         const missing: string[] = [];
@@ -486,7 +500,7 @@ describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
             missing.push(chainOf(current));
             continue;
           }
-          for (const target of staticEdges(readFileSync(filePath, "utf8"))) {
+          for (const target of staticImportEdges(readFileSync(filePath, "utf8"))) {
             if (!parent.has(target)) {
               parent.set(target, current);
               queue.push(target);
@@ -508,6 +522,58 @@ describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
         ).toBeUndefined();
       },
     );
+
+    // Chunk-cycle guard: app-shared evaluates early (the pure barrel band);
+    // a static edge from it into editor-controller closes the packaged TDZ
+    // cycle that crashed boot (#393/#484). BFS its static closure.
+    it("keeps editor-controller out of every app-shared static closure", () => {
+      const assets = `${rendererDist}/assets`;
+      const files = readdirSync(assets).filter((name) => name.endsWith(".js"));
+      const shared = files.filter((name) => name.startsWith("app-shared-"));
+      // Sanity: both bands are emitted, so absence is severance, not a
+      // missing chunk.
+      expect(shared.length, "app-shared chunk emitted").toBeGreaterThan(0);
+      expect(
+        files.some((name) => name.startsWith("editor-controller-")),
+        "editor-controller chunk emitted",
+      ).toBe(true);
+
+      const parent = new Map<string, string | null>(
+        shared.map((file) => [file, null] as const),
+      );
+      const queue = [...shared];
+      const chainOf = (file: string): string => {
+        const chain: string[] = [];
+        let current: string | null = file;
+        while (current) {
+          chain.unshift(current);
+          current = parent.get(current) ?? null;
+        }
+        return chain.join(" <- ");
+      };
+      while (queue.length > 0) {
+        const current = queue.shift() ?? "";
+        const filePath = `${assets}/${current}`;
+        if (!existsSync(filePath)) continue;
+        for (const target of staticImportEdges(
+          readFileSync(filePath, "utf8"),
+        )) {
+          if (!parent.has(target)) {
+            parent.set(target, current);
+            queue.push(target);
+          }
+        }
+      }
+      const offender = [...parent.keys()].find((file) =>
+        /^editor-controller-.*\.js$/.test(file),
+      );
+      expect(
+        offender,
+        offender
+          ? `static chain app-shared -> editor-controller: ${chainOf(offender)}`
+          : "no editor-controller in app-shared static closure",
+      ).toBeUndefined();
+    });
 
     it("ships no dev/bench registration in the production bundle", () => {
       const assets = `${rendererDist}/assets`;
