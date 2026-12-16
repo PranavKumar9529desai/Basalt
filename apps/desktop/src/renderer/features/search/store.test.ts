@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FileMatch, FileResult } from "./types";
 
+import { SupersededQueryError } from "./lib/searchApi";
 import { useSearchStore } from "./store";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
@@ -164,9 +165,51 @@ describe("useSearchStore", () => {
       vi.mocked(hostCall).mockRejectedValue(new Error("boom"));
       await useSearchStore.getState().runSearch("old");
       expect(useSearchStore.getState().isSearchLoading).toBe(false);
+      expect(useSearchStore.getState().searchError).toBe(
+        "Search failed. Try again.",
+      );
       expect(useSearchStore.getState().searchResults).toEqual([
         content("old.md", "Old"),
       ]);
+    });
+
+    it("drops a superseded outcome with the guard still current, settling loading without an error", async () => {
+      vi.mocked(hostCall).mockRejectedValue(
+        new SupersededQueryError("search_content", "superseded elsewhere"),
+      );
+      await useSearchStore.getState().runSearch("needle");
+      expect(useSearchStore.getState().isSearchLoading).toBe(false);
+      expect(useSearchStore.getState().searchError).toBeNull();
+    });
+
+    it("drops a superseded preview outcome with the guard still current, settling loading without an error", async () => {
+      useSearchStore.setState({
+        previewCache: {},
+        previewPath: null,
+        previewText: null,
+        previewError: null,
+      });
+      vi.mocked(hostCall).mockRejectedValue(
+        new SupersededQueryError("open_note", "superseded elsewhere"),
+      );
+      await useSearchStore.getState().loadPreview("a.md");
+      expect(useSearchStore.getState().isPreviewLoading).toBe(false);
+      expect(useSearchStore.getState().previewError).toBeNull();
+    });
+
+    it("still flashes a preview error on a genuine preview failure", async () => {
+      useSearchStore.setState({
+        previewCache: {},
+        previewPath: null,
+        previewText: null,
+        previewError: null,
+      });
+      vi.mocked(hostCall).mockRejectedValue(new Error("boom"));
+      await useSearchStore.getState().loadPreview("a.md");
+      expect(useSearchStore.getState().isPreviewLoading).toBe(false);
+      expect(useSearchStore.getState().previewError).toBe(
+        "Preview unavailable.",
+      );
     });
 
     it("searchSelectNext is a no-op with no results", () => {

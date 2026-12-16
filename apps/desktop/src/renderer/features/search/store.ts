@@ -5,6 +5,7 @@ import {
   openFileForPreview,
   searchContent,
   searchFiles,
+  SupersededQueryError,
 } from "./lib/searchApi";
 import {
   createFreshnessCoalescer,
@@ -120,8 +121,8 @@ interface ChannelConfig<R> {
   onStart: () => Partial<SearchStore>;
   /** Partial applied for a fresh response. */
   onSuccess: (payload: R, q: string) => Partial<SearchStore>;
-  /** Partial applied for a fresh failure. */
-  onError: () => Partial<SearchStore>;
+  /** Fresh failure; superseded settles loading only, with no error. */
+  onError: (superseded: boolean) => Partial<SearchStore>;
   /** Log prefix so a failure still names its channel. */
   label: string;
 }
@@ -152,30 +153,27 @@ function createResultChannel<R>(
       set({ ...config.onSuccess(payload, q), ...selReset });
     } catch (err) {
       if (!guard.isCurrent(seq)) return;
+      // Guard current + superseded: settle loading here, no error flash (stale guard: newer run owns it).
+      if (err instanceof SupersededQueryError) {
+        set(config.onError(true));
+        return;
+      }
       console.error(`${config.label}:`, err);
-      set(config.onError());
+      set(config.onError(false));
     }
   };
 
-  const selectNext = config.selection
-    ? (): void => {
-        const s = get();
-        const total = config.selection!.count(s);
-        if (total === 0) return;
-        const cur = s[config.selection!.field];
-        set({ [config.selection!.field]: (cur + 1) % total });
-      }
-    : null;
-
-  const selectPrev = config.selection
-    ? (): void => {
-        const s = get();
-        const total = config.selection!.count(s);
-        if (total === 0) return;
-        const cur = s[config.selection!.field];
-        set({ [config.selection!.field]: (cur - 1 + total) % total });
-      }
-    : null;
+  const stepSelection = (delta: number): void => {
+    const selection = config.selection;
+    if (!selection) return;
+    const s = get();
+    const total = selection.count(s);
+    if (total === 0) return;
+    const cur = s[selection.field];
+    set({ [selection.field]: (cur + delta + total) % total });
+  };
+  const selectNext = config.selection ? (): void => stepSelection(1) : null;
+  const selectPrev = config.selection ? (): void => stepSelection(-1) : null;
 
   return {
     run,
@@ -227,9 +225,9 @@ export const useSearchStore = create<SearchStore>((set, get) => {
         isSearchLoading: false,
         searchError: null,
       }),
-      onError: () => ({
+      onError: (superseded) => ({
         isSearchLoading: false,
-        searchError: "Search failed. Try again.",
+        searchError: superseded ? null : "Search failed. Try again.",
       }),
       label: "[search] search_content error",
     },
@@ -254,9 +252,9 @@ export const useSearchStore = create<SearchStore>((set, get) => {
         isDockSearchLoading: false,
         dockSearchError: null,
       }),
-      onError: () => ({
+      onError: (superseded) => ({
         isDockSearchLoading: false,
-        dockSearchError: "Search failed. Try again.",
+        dockSearchError: superseded ? null : "Search failed. Try again.",
       }),
       label: "[search] dock search_content error",
     },
@@ -280,9 +278,9 @@ export const useSearchStore = create<SearchStore>((set, get) => {
         switcherResults: results,
         isSwitcherLoading: false,
       }),
-      onError: () => ({
+      onError: (superseded) => ({
         isSwitcherLoading: false,
-        switcherError: "File search failed.",
+        switcherError: superseded ? null : "File search failed.",
       }),
       label: "[search] search_files error",
     },
@@ -392,6 +390,11 @@ export const useSearchStore = create<SearchStore>((set, get) => {
         });
       } catch (err) {
         if (!previewGuard.isCurrent(seq)) return;
+        // Guard current + superseded: settle loading here, no error flash.
+        if (err instanceof SupersededQueryError) {
+          set({ isPreviewLoading: false, previewError: null });
+          return;
+        }
         console.error("[search] preview open_file error:", err);
         set({ isPreviewLoading: false, previewError: "Preview unavailable." });
       }
