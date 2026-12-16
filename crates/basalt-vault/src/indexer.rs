@@ -920,6 +920,7 @@ pub fn sync_incremental_updates_to_db(
     prepared: &[PreparedNote],
     new_mtimes: &HashMap<String, u64>,
     cached_mtimes: &HashMap<String, u64>,
+    stamp_baseline: &HashMap<String, u64>,
 ) -> Result<(), crate::VaultDbError> {
     let upserts: Vec<(&str, u64, &FileMetadata)> = prepared
         .iter()
@@ -937,7 +938,7 @@ pub fn sync_incremental_updates_to_db(
         .filter(|path| !new_mtimes.contains_key(*path))
         .map(String::as_str)
         .collect();
-    db.apply_batch_changes(&upserts, &deletions, Some(vault.frontmatter_pool()))
+    db.apply_batch_changes_guarded(&upserts, &deletions, Some(vault.frontmatter_pool()), Some(stamp_baseline))
 }
 
 /// Exact-stamp form of [`sync_incremental_updates_to_db`]: deletions are
@@ -950,6 +951,7 @@ pub fn sync_incremental_updates_to_db_exact(
     prepared: &[PreparedNote],
     disk_stamps: &HashMap<String, FileStamp>,
     cached_stamps: &HashMap<String, FileStamp>,
+    stamp_baseline: &HashMap<String, u64>,
 ) -> Result<(), crate::VaultDbError> {
     let upserts: Vec<(&str, u64, &FileMetadata)> = prepared
         .iter()
@@ -966,7 +968,7 @@ pub fn sync_incremental_updates_to_db_exact(
         .filter(|path| !disk_stamps.contains_key(*path))
         .map(String::as_str)
         .collect();
-    db.apply_batch_changes(&upserts, &deletions, Some(vault.frontmatter_pool()))
+    db.apply_batch_changes_guarded(&upserts, &deletions, Some(vault.frontmatter_pool()), Some(stamp_baseline))
 }
 
 #[cfg(test)]

@@ -617,6 +617,24 @@ pub fn start_background_mtime_sync(
                     })
                 }
             }
+            // Stamp baseline + cached stamps are captured BEFORE the walk:
+            // the baseline is the sequence snapshot the boot-seeding merge
+            // compares against, so any stamp row a commit writes after this
+            // point (lane save, watcher batch) is provably newer than the
+            // walk snapshot and survives the merge untouched.
+            let (cached_stamps, stamp_baseline) =
+                crate::core::cache::open_vault_db_if_missing(
+                    &vault_db_arc,
+                    Path::new(&vault_path),
+                )
+                .map(|db| {
+                    (
+                        db.get_all_stamps().unwrap_or_default(),
+                        db.stamp_seq_baseline().unwrap_or_default(),
+                    )
+                })
+                .unwrap_or_default();
+
             let shared = Arc::new(std::sync::Mutex::new(Vec::new()));
             let shared_dirs = Arc::new(std::sync::Mutex::new(Vec::new()));
             let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -646,13 +664,6 @@ pub fn start_background_mtime_sync(
                 return;
             }
 
-            let cached_stamps: HashMap<String, FileStamp> =
-                crate::core::cache::open_vault_db_if_missing(
-                    &vault_db_arc,
-                    Path::new(&vault_path),
-                )
-                .and_then(|db| db.get_all_stamps().ok())
-                .unwrap_or_default();
             let use_exact = !cached_stamps.is_empty();
 
             let mut disk_mtimes: HashMap<String, u64> = HashMap::new();
@@ -878,6 +889,7 @@ pub fn start_background_mtime_sync(
                                 &prepared_for_sync,
                                 &disk_stamps,
                                 &cached_stamps,
+                                &stamp_baseline,
                             )
                         } else {
                             sync_incremental_updates_to_db(
@@ -886,13 +898,16 @@ pub fn start_background_mtime_sync(
                                 &prepared_for_sync,
                                 &disk_mtimes,
                                 &cached_mtimes,
+                                &stamp_baseline,
                             )
                         }
                     };
                     if let Err(e) = sync_result {
                         eprintln!("[vault-db] mtime-sync failed: {e}");
-                    } else if let Err(e) = db.replace_stamps(&disk_stamps) {
-                        eprintln!("[vault-db] stamp persist failed: {e}");
+                    } else if let Err(e) =
+                        db.replace_stamps_merging(&disk_stamps, &stamp_baseline)
+                    {
+                        eprintln!("[vault-db] stamp merge failed: {e}");
                     }
                 }
             }
