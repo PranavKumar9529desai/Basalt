@@ -92,6 +92,7 @@ export function resetTestWorkspace(): Workspace {
       // through their registry.
       documentAuthority: {
         flushAll: () => editors.flushAllDirty(),
+        rekey: () => {},
       },
     } as never,
     workspace,

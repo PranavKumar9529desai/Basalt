@@ -227,12 +227,6 @@ export function useDebouncedDocument<T>({
     leaseRef.current?.mutated();
   }, []);
 
-  const syncBaseline = useCallback((payload: T, rev?: string | null) => {
-    const lease = leaseRef.current;
-    if (!lease) return;
-    lease.rebase(payload, rev === undefined ? lease.revision() : rev);
-  }, []);
-
   const resolveConflictKeepMine = useCallback(
     () => leaseRef.current?.resolveKeepMine() ?? Promise.resolve(),
     [],
@@ -298,7 +292,6 @@ export function useDebouncedDocument<T>({
     saveNow,
     triggerSave,
     discard,
-    syncBaseline,
     resolveConflictKeepMine,
     resolveConflictReload,
   };

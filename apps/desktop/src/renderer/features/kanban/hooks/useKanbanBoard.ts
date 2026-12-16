@@ -12,7 +12,7 @@ import { expectSuccess } from "@workspace/platform";
 import type { ViewProps } from "@workspace/views";
 import {
   useDocumentModel,
-  useViewServices,
+  getViewServices,
   getViewEndpoints,
 } from "@workspace/views";
 import type { KanbanBoard } from "../types";
@@ -24,8 +24,9 @@ export interface UseKanbanBoardOptions {
 }
 
 export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
-  const queries =
-    useViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
+  // Resolved lazily: callbacks run long after render.
+  const queriesOf = () =>
+    getViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
   const {
     doc: board,
     isLoaded,
@@ -39,12 +40,12 @@ export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
     debounceMs: SAVE_DEBOUNCE_MS,
     label: "kanban board",
     readWithRev: () =>
-      queries
+      queriesOf()
         .read_kanban_with_rev({ path: tab.path })
         .then(expectSuccess)
         .then((loaded) => ({ doc: loaded.board, rev: loaded.rev })),
     persist: (b, cas) =>
-      queries
+      queriesOf()
         .save_kanban({
           path: tab.path,
           board: b,

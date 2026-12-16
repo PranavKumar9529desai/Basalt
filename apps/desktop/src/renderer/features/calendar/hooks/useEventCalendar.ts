@@ -15,7 +15,7 @@ import { expectSuccess } from "@workspace/platform";
 import type { ViewProps } from "@workspace/views";
 import {
   useDocumentModel,
-  useViewServices,
+  getViewServices,
   getViewEndpoints,
 } from "@workspace/views";
 import type { CalendarModel } from "../types";
@@ -27,8 +27,9 @@ export interface UseEventCalendarOptions {
 }
 
 export function useEventCalendar({ tab }: UseEventCalendarOptions) {
-  const queries =
-    useViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
+  // Resolved lazily: callbacks run long after render.
+  const queriesOf = () =>
+    getViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
   const {
     doc: model,
     isLoaded,
@@ -42,12 +43,12 @@ export function useEventCalendar({ tab }: UseEventCalendarOptions) {
     debounceMs: SAVE_DEBOUNCE_MS,
     label: "calendar",
     readWithRev: () =>
-      queries
+      queriesOf()
         .read_calendar_with_rev({ path: tab.path })
         .then(expectSuccess)
         .then((loaded) => ({ doc: loaded.model, rev: loaded.rev })),
     persist: (m, cas) =>
-      queries
+      queriesOf()
         .save_calendar({
           path: tab.path,
           model: m,

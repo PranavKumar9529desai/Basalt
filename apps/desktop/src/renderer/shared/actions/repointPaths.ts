@@ -20,6 +20,9 @@ export async function repointPaths(
   await runtime?.app.documentAuthority.flushAll();
   const moves = await applyMove();
   getEditorControllerRegistry()?.rekeyPaths(moves);
+  for (const { from, to } of moves) {
+    runtime?.app.documentAuthority.rekey(from, to);
+  }
   if (runtime) repointLeafPaths(runtime.workspace, moves);
   await refreshTree();
 }
