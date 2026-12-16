@@ -54,4 +54,4 @@ types), `agent` (the UI SDK agent bridge re-export).
 - the editor floating toolbar in `packages/editor` (CodeMirror-coordinate selection popover)
 - the virtualized pickers (`palette-shell`, `file-picker`, `searchable-picker`, `command-palette` — virtualization plus domain filtering owned by callers)
 
-**Chunk-gate note.** The per-band byte ceilings in `apps/desktop/vite/chunks.test.ts` run only against an emitted renderer build (`describe.skipIf` when `apps/desktop/dist/renderer/index.html` is absent), so they are post-build gates: run them after `bun run build:renderer`, not in a bare test pass.
+**Chunk-gate note.** The per-band byte ceilings in `apps/desktop/vite/chunks.test.ts` run against an emitted renderer build (`describe.skipIf` when `apps/desktop/dist/renderer/index.html` is absent). CI builds the renderer and runs them on every PR (`.github/workflows/ci.yml`: `bun run build:renderer`, then `bun run test:bounded -- apps/desktop/vite/chunks.test.ts apps/desktop/vite/chunkGraph.test.ts`), so locally run them after `bun run build:renderer`, not in a bare test pass.
