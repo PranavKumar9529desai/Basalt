@@ -101,6 +101,8 @@ export type FilterNode = FilterRuleNode | FilterExprNode | FilterGroupNode;
 export interface SaveBaseResult {
   path: string;
   saved: boolean;
+  /** MD5 of the written bytes: the next patch's CAS expectation. */
+  rev: string;
 }
 
 /** Opaque leaf state persisted through `viewStateRegistry`, not localStorage. */

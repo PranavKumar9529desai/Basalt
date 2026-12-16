@@ -20,6 +20,8 @@ use crate::core::write_lane::{CommitRequest, IndexPolicy};
 pub struct SaveBaseResult {
     pub path: String,
     pub saved: bool,
+    /// MD5 of the written bytes: the revision a chained patch expects next.
+    pub rev: String,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -388,6 +390,7 @@ pub fn save_base(
 ) -> AppResult<SaveBaseResult> {
     basalt_bases::BaseConfig::parse(&content)
         .map_err(|error| AppError::Validation(error.to_string()))?;
+    let rev = basalt_vault::asset_index::compute_md5(content.as_bytes());
 
     let abs = resolve_base_path(&path, &state)?;
     let session = state.session()?;
@@ -403,6 +406,7 @@ pub fn save_base(
     Ok(SaveBaseResult {
         path: outcome.relative_path,
         saved: true,
+        rev,
     })
 }
 

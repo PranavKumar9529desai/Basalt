@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, RefObject } from "react";
 import {
   basename,
@@ -88,10 +88,51 @@ export function useBasesController({
     return () => clearTimeout(timer);
   }, [loading, result]);
 
+  // CAS baseline for config patches: the revision read from the .base file
+  // (open_base_with_rev), advanced by every successful patch's written rev.
+  const saveTarget = controllerSource.saveTarget;
+  const baseRevRef = useRef<string | null>(null);
+  const baseRevFlightRef = useRef<Promise<string | null> | null>(null);
+  const readBaseRev = useCallback((): string | null | Promise<string | null> => {
+    if (baseRevRef.current) return baseRevRef.current;
+    if (!saveTarget || !saveTarget.endsWith(".base")) return null;
+    baseRevFlightRef.current ??= (async () => {
+      try {
+        const { rev } = await getViewEndpoints()
+          .queries.open_base_with_rev({ path: saveTarget })
+          .then(expectSuccess);
+        baseRevRef.current = rev;
+        return rev as string | null;
+      } catch {
+        return null;
+      } finally {
+        baseRevFlightRef.current = null;
+      }
+    })();
+    return baseRevFlightRef.current;
+  }, [saveTarget]);
+  useEffect(() => {
+    baseRevRef.current = null;
+    void readBaseRev();
+  }, [readBaseRev]);
+  const patchCas = useMemo(
+    () => ({
+      expectedRev: readBaseRev,
+      onSavedRev: (rev: string) => {
+        baseRevRef.current = rev;
+      },
+      onPatchFailed: () => {
+        baseRevRef.current = null;
+      },
+    }),
+    [readBaseRev],
+  );
   const { patch, newItem } = useBaseConfigActions(
     controllerSource.saveTarget ?? tab.path,
     view,
     refresh,
+    undefined,
+    patchCas,
   );
   const visibleRows = useMemo(() => result?.rows ?? [], [result]);
   const { openNote, openRow } = useNoteActions();

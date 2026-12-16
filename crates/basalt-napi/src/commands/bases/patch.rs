@@ -70,11 +70,12 @@ pub(super) fn patch_base_and_query(
             Ok(written)
         },
     )?;
+    let written = outcome.content;
     let saved = SaveBaseResult {
         path: outcome.relative_path.clone(),
         saved: true,
+        rev: basalt_vault::asset_index::compute_md5(written.as_bytes()),
     };
-    let written = outcome.content;
 
     let window = if let Ok(session) = state.session() {
         let vault = session.vault.read();

@@ -39,6 +39,8 @@ export interface PatchBaseAndQueryArgs {
   patch: ExtendedBaseConfigPatch;
   count?: number | null;
   search?: string | null;
+  /** Revision the patch expects on disk; omitted keeps the legacy blind write. */
+  expected_rev?: string;
 }
 
 export type PropertyMutationOp =
