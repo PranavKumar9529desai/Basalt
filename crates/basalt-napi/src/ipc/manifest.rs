@@ -374,10 +374,10 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     async_ep!("save_workspace_state", SaveWorkspaceStateArgs, SuccessResult, commands::save_workspace_state),
     async_ep!("search_content", SearchContentArgs, basalt_types::SearchContentResult, |st, a| async move {
         let options = a.options.and_then(|v| serde_json::from_value(v).ok());
-        commands::search_content(st, a.query, a.limit, options).await
+        commands::search_content(st, a.query, a.limit, options, a.channel).await
     }),
     async_ep!("search_files", SearchFilesArgs, Vec<basalt_types::FileResult>, |st, a| {
-        commands::search_files(st, a.query, a.limit)
+        commands::search_files(st, a.query, a.limit, a.channel)
     }),
     heavy_ep!("serialize_drawing", SerializeDrawingArgs, String, |_st, a| {
         Ok::<_, crate::error::AppError>(commands::serialize_drawing(a.data_json, a.existing_markdown))

@@ -209,7 +209,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     set,
     get,
     {
-      fetch: (q) => searchContent(q, 20, get().searchOptions),
+      fetch: (q) => searchContent(q, 20, get().searchOptions, undefined, "overlay"),
       selection: {
         field: "searchSelectedIndex",
         count: (s) => countMatchRows(s.searchResults),
@@ -239,7 +239,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     set,
     get,
     {
-      fetch: (q) => searchContent(q, 100, get().searchOptions),
+      fetch: (q) => searchContent(q, 100, get().searchOptions, undefined, "dock"),
       // No selection for dock search.
       onSkip: () => ({
         dockSearchResults: [],

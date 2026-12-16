@@ -142,7 +142,34 @@ describe("searchContent", () => {
       query: "needle",
       limit: 20,
       options: { wholeWord: true },
+      channel: "overlay",
     });
+  });
+
+  it("forwards the caller's channel and rejects superseded outcomes as droppable", async () => {
+    mockSend.mockResolvedValue({
+      ok: true,
+      value: { totalHits: 0, files: [] },
+    });
+    await searchContent("needle", 100, undefined, undefined, "dock");
+    expect(mockSend).toHaveBeenCalledWith("search_content", {
+      query: "needle",
+      limit: 100,
+      options: undefined,
+      channel: "dock",
+    });
+
+    mockSend.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "stale_generation",
+        endpoint: "search_content",
+        message: "superseded search_content query",
+      },
+    });
+    await expect(
+      searchContent("needle", 100, undefined, undefined, "dock"),
+    ).rejects.toBeInstanceOf(SupersededQueryError);
   });
 
   it("rejects with a coded error on a failed outcome", async () => {

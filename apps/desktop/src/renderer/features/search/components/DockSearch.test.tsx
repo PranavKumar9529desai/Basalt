@@ -208,6 +208,7 @@ describe("DockSearch virtualized results", () => {
       query: "needle",
       limit: 100,
       options: {},
+      channel: "dock",
     });
   });
 

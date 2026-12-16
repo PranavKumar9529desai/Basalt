@@ -306,6 +306,10 @@ pub struct SearchContentArgs {
     #[serde(default)]
     #[ts(type = "unknown")]
     pub options: Option<Value>,
+    /// Search surface owning this query (`overlay`/`dock`/`agent`); tickets
+    /// are per-channel so surfaces never cancel each other (ADR-0140/40).
+    #[serde(default)]
+    pub channel: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -314,6 +318,9 @@ pub struct SearchFilesArgs {
     #[serde(default)]
     pub query: String,
     pub limit: Option<usize>,
+    /// Owning surface (`agent`); per-channel tickets as for content search.
+    #[serde(default)]
+    pub channel: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]

@@ -232,7 +232,7 @@ export async function vaultFixture(args: {
   }
 
   const existing = await queries
-    .search_files({ query: spec.name, limit: 20 })
+    .search_files({ query: spec.name, limit: 20, channel: "agent" })
     .then(expectSuccess)
     .catch(() => []);
   const stale = Array.isArray(existing)

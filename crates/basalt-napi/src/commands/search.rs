@@ -8,30 +8,35 @@ pub async fn search_content(
     query: String,
     limit: Option<usize>,
     options: Option<basalt_types::SearchOptions>,
+    channel: Option<String>,
 ) -> Result<SearchContentResult, AppError> {
     let session = state.session()?;
-    let seq = session.content_search.next();
+    let (seq_arc, seq) = session.content_search_ticket(channel.as_deref());
     let search_arc = std::sync::Arc::clone(&session.search);
-    let session_for_thread = std::sync::Arc::clone(&session);
     let limit = limit.unwrap_or(20);
     let options = options.unwrap_or_default();
 
     tokio::task::spawn_blocking(move || {
-        if session_for_thread.content_search.is_superseded(seq) {
-            return Ok(SearchContentResult {
-                total_hits: 0,
-                files: vec![],
-            });
+        if seq_arc.is_superseded(seq) {
+            return Err(AppError::Superseded(
+                "superseded search_content query".to_string(),
+            ));
         }
-        let search = search_arc.read();
-        let search = search
-            .as_ref()
-            .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
-        Ok(
+        let result = {
+            let search = search_arc.read();
+            let search = search
+                .as_ref()
+                .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
             search.search_content_with_options_and_predicate(&query, limit, options, || {
-                session_for_thread.content_search.is_superseded(seq)
-            }),
-        )
+                seq_arc.is_superseded(seq)
+            })
+        };
+        if seq_arc.is_superseded(seq) {
+            return Err(AppError::Superseded(
+                "superseded search_content query".to_string(),
+            ));
+        }
+        Ok(result)
     })
     .await
     .map_err(|e| AppError::Search(format!("search task join failed: {e}")))?
@@ -42,24 +47,32 @@ pub async fn search_files(
     state: &AppState,
     query: String,
     limit: Option<usize>,
+    channel: Option<String>,
 ) -> Result<Vec<FileResult>, AppError> {
     let session = state.session()?;
-    let seq = session.file_search.next();
+    let (seq_arc, seq) = session.file_search_ticket(channel.as_deref());
     let search_arc = std::sync::Arc::clone(&session.search);
-    let session_for_thread = std::sync::Arc::clone(&session);
     let limit = limit.unwrap_or(10);
 
     tokio::task::spawn_blocking(move || {
-        if session_for_thread.file_search.is_superseded(seq) {
-            return Ok(Vec::new());
+        if seq_arc.is_superseded(seq) {
+            return Err(AppError::Superseded(
+                "superseded search_files query".to_string(),
+            ));
         }
-        let search = search_arc.read();
-        let search = search
-            .as_ref()
-            .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
-        Ok(search.search_files_with_predicate(&query, limit, || {
-            session_for_thread.file_search.is_superseded(seq)
-        }))
+        let result = {
+            let search = search_arc.read();
+            let search = search
+                .as_ref()
+                .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
+            search.search_files_with_predicate(&query, limit, || seq_arc.is_superseded(seq))
+        };
+        if seq_arc.is_superseded(seq) {
+            return Err(AppError::Superseded(
+                "superseded search_files query".to_string(),
+            ));
+        }
+        Ok(result)
     })
     .await
     .map_err(|e| AppError::Search(format!("search task join failed: {e}")))?
@@ -211,6 +224,7 @@ mod tests {
                 "commandtoken".to_string(),
                 None,
                 None,
+                None,
             ))
             .expect("content search");
         assert_eq!(found.total_hits, 1, "query must flush the pending edit");
@@ -232,6 +246,7 @@ mod tests {
                 "secondcommandtoken".to_string(),
                 None,
                 None,
+                None,
             ))
             .expect("content search");
         assert_eq!(found.total_hits, 1);
@@ -239,6 +254,7 @@ mod tests {
             .block_on(search_content(
                 &state,
                 "commandtoken".to_string(),
+                None,
                 None,
                 None,
             ))

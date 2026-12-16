@@ -47,6 +47,24 @@ impl CancelSeq {
     }
 }
 
+/// Take the next ticket on the named channel's sequence (absent/empty channel
+/// is the shared `default` channel, for wire payloads predating channels).
+fn channel_ticket(
+    channels: &Mutex<HashMap<String, Arc<CancelSeq>>>,
+    channel: Option<&str>,
+) -> (Arc<CancelSeq>, u64) {
+    let key = match channel {
+        Some(name) if !name.trim().is_empty() => name.trim().to_string(),
+        _ => "default".to_string(),
+    };
+    let seq = {
+        let mut guard = channels.lock();
+        Arc::clone(guard.entry(key).or_default())
+    };
+    let ticket = seq.next();
+    (seq, ticket)
+}
+
 pub struct VaultSession {
     pub token: GenerationToken,
     pub path: PathBuf,
@@ -58,8 +76,8 @@ pub struct VaultSession {
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub is_cancelled: Arc<AtomicBool>,
     pub indexing_source: basalt_types::GenerationSource,
-    pub file_search: CancelSeq,
-    pub content_search: CancelSeq,
+    pub file_search: Mutex<HashMap<String, Arc<CancelSeq>>>,
+    pub content_search: Mutex<HashMap<String, Arc<CancelSeq>>>,
     pub unlinked_search: CancelSeq,
     pub graph_tree_revision: std::sync::atomic::AtomicU64,
     /// Absolute revision for `vault://batch-file-changed` (ADR-107).
@@ -103,8 +121,8 @@ impl VaultSession {
             self_writes: Arc::new(Mutex::new(HashSet::new())),
             is_cancelled: Arc::new(AtomicBool::new(false)),
             indexing_source: basalt_types::GenerationSource::new(0),
-            file_search: CancelSeq::default(),
-            content_search: CancelSeq::default(),
+            file_search: Mutex::new(HashMap::new()),
+            content_search: Mutex::new(HashMap::new()),
             unlinked_search: CancelSeq::default(),
             graph_tree_revision: std::sync::atomic::AtomicU64::new(0),
             data_revision,
@@ -124,6 +142,18 @@ impl VaultSession {
                 .build(),
             note_write_locks: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Per-channel content-search ticket (ADR-0140 decision 40): a query on
+    /// one surface (overlay, dock, agent) must never supersede another
+    /// surface's in-flight query.
+    pub fn content_search_ticket(&self, channel: Option<&str>) -> (Arc<CancelSeq>, u64) {
+        channel_ticket(&self.content_search, channel)
+    }
+
+    /// Per-channel file-search ticket; same isolation as content search.
+    pub fn file_search_ticket(&self, channel: Option<&str>) -> (Arc<CancelSeq>, u64) {
+        channel_ticket(&self.file_search, channel)
     }
 
     pub(crate) fn note_write_lock(&self, canonical_path: &Path) -> Arc<Mutex<()>> {
@@ -294,6 +324,31 @@ mod tests {
             session.cached_graph_snapshot(session.graph_snapshot_revision(&changed_vault)),
             None
         );
+    }
+
+    #[test]
+    fn search_tickets_are_per_channel() {
+        let session = VaultSession::new(
+            PathBuf::from("/vault"),
+            basalt_types::GenerationSource::new(0).token(),
+        );
+        let (overlay_seq, overlay_ticket) = session.content_search_ticket(Some("overlay"));
+        let (dock_seq, _dock_ticket) = session.content_search_ticket(Some("dock"));
+        assert!(
+            !overlay_seq.is_superseded(overlay_ticket),
+            "a dock query must not supersede an in-flight overlay query"
+        );
+        let (_next_seq, next_ticket) = session.content_search_ticket(Some("overlay"));
+        assert!(
+            overlay_seq.is_superseded(overlay_ticket),
+            "a newer overlay query supersedes the previous overlay ticket"
+        );
+        assert!(!dock_seq.is_superseded(_dock_ticket));
+        let _ = next_ticket;
+        // Absent/empty channels share the default sequence.
+        let (default_seq, default_ticket) = session.content_search_ticket(None);
+        let (_again_seq, _again_ticket) = session.content_search_ticket(Some(""));
+        assert!(default_seq.is_superseded(default_ticket));
     }
 
     #[test]

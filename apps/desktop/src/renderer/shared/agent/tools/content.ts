@@ -14,12 +14,6 @@ import { clampList, clampText, sliceLines } from "../output";
 const MAX_SEARCH_ROWS = 200;
 const encoder = new TextEncoder();
 
-function delay(ms: number): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  setTimeout(resolve, ms);
-  return promise;
-}
-
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(text));
   return [...new Uint8Array(digest)]
@@ -73,6 +67,7 @@ async function fetchFileRows(
     .search_files({
       query,
       limit,
+      channel: "agent",
     })
     .then(expectSuccess);
   return Array.isArray(rows) ? rows : [];
@@ -86,14 +81,10 @@ export async function search(args: {
   if (query.length === 0) throw new Error("search requires a non-empty query");
   const limit = Math.min(Math.max(args.limit ?? 20, 1), MAX_SEARCH_ROWS);
 
-  // `search_files` shares a cancellation sequence with the quick switcher, so a
-  // concurrent UI search can cancel this one and return zero rows. One retry
-  // separates "no match" from "cancelled" before reporting zero.
-  let rows = await fetchFileRows(query, limit);
-  if (rows.length === 0) {
-    await delay(80);
-    rows = await fetchFileRows(query, limit);
-  }
+  // Per-channel tickets (ADR-0140/40): a UI search cannot supersede this
+  // agent query, and a superseded one rejects coded instead of returning
+  // a false zero — no retry needed to tell those apart.
+  const rows = await fetchFileRows(query, limit);
 
   // The index also returns highlight byte-offsets; an agent cannot use them.
   const projected = rows.map((row) => ({
@@ -116,11 +107,17 @@ export async function searchContent(args: {
   if (args.query.length === 0)
     throw new Error("search_content requires a non-empty query");
   const limit = Math.min(Math.max(args.limit ?? 20, 1), MAX_SEARCH_ROWS);
-  const result = await runContentSearch(args.query, limit, {
-    wholeWord: args.wholeWord,
-    caseSensitive: args.caseSensitive,
-    regex: args.regex,
-  });
+  const result = await runContentSearch(
+    args.query,
+    limit,
+    {
+      wholeWord: args.wholeWord,
+      caseSensitive: args.caseSensitive,
+      regex: args.regex,
+    },
+    undefined,
+    "agent",
+  );
   const files = Array.isArray(result.files) ? result.files : [];
   // Line text and highlights are for the modal; the probe needs identity,
   // ranking, and how many lines matched.

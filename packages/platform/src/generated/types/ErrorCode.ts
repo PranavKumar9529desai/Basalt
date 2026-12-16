@@ -7,4 +7,4 @@
  * transport carries the code in its envelope instead of matching on the
  * human-readable message.
  */
-export type ErrorCode = "conflict" | "no_vault" | "lock_poisoned" | "validation" | "query" | "search" | "plugins" | "io" | "workspace" | "internal" | "unknown_command";
+export type ErrorCode = "conflict" | "no_vault" | "lock_poisoned" | "validation" | "query" | "search" | "plugins" | "io" | "workspace" | "internal" | "unknown_command" | "stale_generation";

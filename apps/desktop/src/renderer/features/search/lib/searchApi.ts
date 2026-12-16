@@ -51,17 +51,22 @@ function unwrap<T>(outcome: TransportOutcome<T>, endpoint: string): T {
   throw new Error(`${endpoint} failed (${code}): ${message}`);
 }
 
+/** Owning surface of a content query; Rust tickets are per-channel
+ * (ADR-0140 decision 40), so surfaces never supersede each other. */
+export type SearchContentChannel = "overlay" | "dock" | "agent";
+
 /** Full-text tantivy search for the search modal. */
 export const searchContent = async (
   query: string,
   limit: number,
   options?: SearchOptions,
   transport?: DirectTransport,
+  channel: SearchContentChannel = "overlay",
 ): Promise<SearchContentResult> => {
   const result = unwrap(
     await (transport ?? getDirectTransport()).send<SearchContentResult>(
       "search_content",
-      { query, limit, options },
+      { query, limit, options, channel },
     ),
     "search_content",
   );

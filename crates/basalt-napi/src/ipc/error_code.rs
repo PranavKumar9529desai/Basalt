@@ -25,6 +25,7 @@ pub enum ErrorCode {
     Workspace,
     Internal,
     UnknownCommand,
+    StaleGeneration,
 }
 
 /// One coded command failure: machine code plus human message.
@@ -52,6 +53,10 @@ impl CodedError {
             AppError::Plugins(_) => Self::plain(ErrorCode::Plugins, err),
             AppError::Io(_) => Self::plain(ErrorCode::Io, err),
             AppError::Workspace(_) => Self::plain(ErrorCode::Workspace, err),
+            AppError::Superseded(inner) => Self {
+                code: ErrorCode::StaleGeneration,
+                message: inner.clone(),
+            },
             AppError::Other(_) => Self::plain(ErrorCode::Internal, err),
         }
     }
@@ -62,7 +67,9 @@ impl CodedError {
         // napi error strings arrive prefixed (`GenericFailure, …`); the
         // returned message is cleaned of that prefix.
         let message = message.strip_prefix("GenericFailure, ").unwrap_or(message);
-        let code = if message.starts_with("Unknown command") {
+        let code = if message.starts_with("stale_generation") {
+            ErrorCode::StaleGeneration
+        } else if message.starts_with("Unknown command") {
             ErrorCode::UnknownCommand
         } else if message.starts_with("no vault configured") {
             ErrorCode::NoVault
@@ -139,6 +146,14 @@ mod coded_error_tests {
             CodedError::of(&AppError::Other("boom".into())).code,
             ErrorCode::Internal
         );
+    }
+
+    #[test]
+    fn superseded_maps_to_stale_generation_in_both_routes() {
+        let coded = CodedError::of(&AppError::Superseded("superseded query".into()));
+        assert_eq!(coded.code, ErrorCode::StaleGeneration);
+        let legacy = CodedError::of_message("stale_generation: superseded query");
+        assert_eq!(legacy.code, ErrorCode::StaleGeneration);
     }
 
     #[test]

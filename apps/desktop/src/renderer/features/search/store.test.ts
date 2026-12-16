@@ -148,6 +148,7 @@ describe("useSearchStore", () => {
         query: "needle",
         limit: 20,
         options: {},
+        channel: "overlay",
       });
       expect(useSearchStore.getState().searchResults).toEqual([
         content("a.md", "A"),
@@ -334,6 +335,7 @@ describe("useSearchStore", () => {
         query: "needle",
         limit: 100,
         options: {},
+        channel: "dock",
       });
       expect(useSearchStore.getState().dockSearchResults).toEqual([
         content("a.md", "A"),
