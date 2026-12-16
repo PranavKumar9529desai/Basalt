@@ -445,6 +445,11 @@ export const queries = {
       "open_base",
       args[0] as Record<string, unknown> | undefined,
     ),
+  open_base_with_rev: (...args: RequestArgs<CoreEndpoints["open_base_with_rev"]["args"]>) =>
+    sendQuery<CoreEndpoints["open_base_with_rev"]["result"]>(
+      "open_base_with_rev",
+      args[0] as Record<string, unknown> | undefined,
+    ),
   open_canvas: (...args: RequestArgs<CoreEndpoints["open_canvas"]["args"]>) =>
     sendQuery<CoreEndpoints["open_canvas"]["result"]>(
       "open_canvas",
@@ -538,6 +543,11 @@ export const queries = {
   read_calendar: (...args: RequestArgs<CoreEndpoints["read_calendar"]["args"]>) =>
     sendQuery<CoreEndpoints["read_calendar"]["result"]>(
       "read_calendar",
+      args[0] as Record<string, unknown> | undefined,
+    ),
+  read_calendar_with_rev: (...args: RequestArgs<CoreEndpoints["read_calendar_with_rev"]["args"]>) =>
+    sendQuery<CoreEndpoints["read_calendar_with_rev"]["result"]>(
+      "read_calendar_with_rev",
       args[0] as Record<string, unknown> | undefined,
     ),
   read_drawing: (...args: RequestArgs<CoreEndpoints["read_drawing"]["args"]>) =>
