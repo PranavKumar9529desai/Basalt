@@ -10,11 +10,11 @@ use serde::{Deserialize, Serialize};
 use super::resolve_base_path;
 use crate::commands::args::{deserialize_some, ExpectedRev};
 use crate::commands::common::{
-    atomic_write_file, canonical_vault_path, cas_check, index_upsert, read_disk_rev,
-    register_self_writes, relative_vault_path, resolve_vault_path, rollback_self_write,
-    rollback_self_writes,
+    atomic_write_file, canonical_vault_path, index_upsert, register_self_writes,
+    relative_vault_path, resolve_vault_path, rollback_self_write, rollback_self_writes,
 };
 use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{CommitRequest, IndexPolicy};
 
 #[derive(Debug, Serialize, ts_rs::TS)]
 pub struct SaveBaseResult {
@@ -390,14 +390,20 @@ pub fn save_base(
         .map_err(|error| AppError::Validation(error.to_string()))?;
 
     let abs = resolve_base_path(&path, &state)?;
-    let vault_root = canonical_vault_path(&state)?;
-    let relative_path = relative_vault_path(&abs, &vault_root)?;
     let session = state.session()?;
     let lock = session.note_write_lock(&abs);
-    let _guard = lock.lock();
-    let disk_rev = read_disk_rev(&abs)?;
-    cas_check(disk_rev, &expected, force, &relative_path)?;
-    save_base_locked(&abs, &relative_path, &content, state)
+    let st = WriteState::from_session(&session);
+    let outcome = st.commit(
+        &lock,
+        CommitRequest::new(abs, expected, force, IndexPolicy::AssetOnly)
+            .recovery(crate::commands::recovery::REASON_EDITED)
+            .noun("base file"),
+        |_existing| Ok(content),
+    )?;
+    Ok(SaveBaseResult {
+        path: outcome.relative_path,
+        saved: true,
+    })
 }
 
 /// The write leg of [`save_base`], for callers that already hold the
@@ -475,6 +481,8 @@ mod tests {
         let yaml = "views:\n  - name: Grid\n    type: table\n";
         std::fs::write(root.join("tasks.base"), yaml).unwrap();
 
+        let session = state.session().unwrap();
+        let body_before = session.body_revision();
         save_base(
             "tasks.base".to_string(),
             yaml.to_string(),
@@ -483,6 +491,19 @@ mod tests {
             &state,
         )
         .unwrap();
+        // Lane asset-only leg: stamp row + body bump, no note row.
+        assert_eq!(session.body_revision(), body_before + 1);
+        let stamps = crate::core::write_choke::resolve_or_open_vault_db(
+            &session.vault_db,
+            &root,
+        )
+        .expect("db opens")
+        .get_all_stamps()
+        .unwrap();
+        assert_eq!(
+            stamps.get("tasks.base"),
+            basalt_vault::indexer::file_stamp(&root.join("tasks.base")).as_ref()
+        );
 
         let db = state.current_workspace_db().unwrap();
         let versions = db.list_recovery_versions("tasks.base").unwrap();
