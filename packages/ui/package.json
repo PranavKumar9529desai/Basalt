@@ -37,6 +37,7 @@
     "./components/*": "./src/components/*.tsx",
     "./lib/*": "./src/lib/*.ts",
     "./test/*": "./src/test/*",
+    "./test/setup": "./src/test/setup.ts",
     "./styles/globals.css": "./src/styles/globals.css",
     "./styles/typography.css": "./src/styles/typography.css",
     "./styles/editor.css": "./src/styles/editor.css",
