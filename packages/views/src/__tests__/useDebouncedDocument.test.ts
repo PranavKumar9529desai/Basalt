@@ -617,7 +617,7 @@ describe("useDebouncedDocument external-change contract (ADR-0140/44)", () => {
     expect(payload).toEqual({ text: "external-after" });
   });
 
-  it("fails closed when the pre-save probe read fails non-conflict: no overwrite, stays dirty", async () => {
+  it("CAS: baseline revision travels to persist instead of a JS probe read", async () => {
     const markTabDirty = vi.fn();
     installViewServices({
       markTabDirty,
@@ -631,7 +631,7 @@ describe("useDebouncedDocument external-change contract (ADR-0140/44)", () => {
     } as unknown as ViewServices);
     const payload: Doc = { text: "mine" };
     const disk: Doc = { text: "v1" };
-    const persist = vi.fn().mockResolvedValue(undefined);
+    const persist = vi.fn().mockResolvedValue("rev-v2");
     const readDisk = vi.fn(async () => disk);
     const { result } = renderHook(() =>
       useDebouncedDocument<Doc>({
@@ -642,32 +642,22 @@ describe("useDebouncedDocument external-change contract (ADR-0140/44)", () => {
         readDisk,
       }),
     );
-    act(() => result.current.markLoaded(PATH, { text: "v1" }));
+    act(() => result.current.markLoaded(PATH, { text: "v1" }, "rev-v1"));
     markTabDirty.mockClear();
-    const errorSpy = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+    readDisk.mockClear();
     readDisk.mockRejectedValueOnce(new Error("io read failed"));
 
     await act(async () => {
       await result.current.saveNow();
     });
 
-    // Fail closed: the write did not land over a possibly-newer disk
-    // version, the failure is not dressed up as a conflict, and the
-    // document is still dirty for a retry.
-    expect(persist).not.toHaveBeenCalled();
-    expect(result.current.hasConflict).toBe(false);
-    expect(markTabDirty).toHaveBeenCalledWith("tab-probe", true);
-
-    // The baseline survived: with the probe healthy again the same save
-    // lands against the matching disk version.
-    await act(async () => {
-      await result.current.saveNow();
-    });
+    expect(readDisk).not.toHaveBeenCalled();
     expect(persist).toHaveBeenCalledTimes(1);
-    expect(persist).toHaveBeenCalledWith(payload);
-    errorSpy.mockRestore();
+    expect(persist).toHaveBeenCalledWith(payload, {
+      expectedRev: "rev-v1",
+      force: false,
+    });
+    expect(result.current.hasConflict).toBe(false);
   });
 
   it("reload without a callback keeps conflict and dirty instead of pretending to resolve", async () => {
@@ -717,7 +707,10 @@ describe("useDebouncedDocument external-change contract (ADR-0140/44)", () => {
       await result.current.resolveConflictKeepMine();
     });
     expect(persist).toHaveBeenCalledTimes(1);
-    expect(persist).toHaveBeenCalledWith({ text: "mine" });
+    expect(persist).toHaveBeenCalledWith({ text: "mine" }, {
+      expectedRev: null,
+      force: true,
+    });
     expect(result.current.hasConflict).toBe(false);
   });
 
