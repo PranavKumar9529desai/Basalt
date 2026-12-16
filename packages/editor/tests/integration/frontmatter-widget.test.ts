@@ -113,7 +113,8 @@ describe("frontmatter widget — live-preview pipeline", () => {
     const view = new EditorView({ state });
     try {
       const el = widget!.toDOM(view);
-      expect(el.classList.contains("cm-frontmatter-properties")).toBe(true);
+      // The kernel owns the measured frame; the panel is its content child.
+      expect(el.querySelector(".cm-frontmatter-properties")).not.toBeNull();
       expect(
         (el.querySelector(".cm-fm-key") as HTMLInputElement | null)?.value,
       ).toBe("title");
