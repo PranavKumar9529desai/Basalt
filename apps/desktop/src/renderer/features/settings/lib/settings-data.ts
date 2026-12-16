@@ -2,7 +2,7 @@ import {
   normalizePasteMediaFetch,
   type PasteMediaFetchMode,
 } from "@workspace/views";
-import { expectSuccess, queries, spellcheck } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 
@@ -217,6 +217,11 @@ const DEFAULTS = {
   enabledPlugins: {} as Record<string, boolean>,
 };
 
+/** Canonical defaults snapshot for the boot seeder: bootstrapSession spreads
+ *  it under the persisted boot payload so absent keys reset to defaults on
+ *  every boot/vault switch instead of leaking the previous vault's values. */
+export const SETTINGS_DEFAULTS: Readonly<Record<string, unknown>> = DEFAULTS;
+
 type SettingsKey = keyof typeof DEFAULTS;
 type SettingsValues = typeof DEFAULTS;
 
@@ -299,20 +304,23 @@ export const useSettingsStore = create<SettingsStore>()(
 
 /** Project one `settings:changed` payload into the store values. */
 function applySettingsChanged(key: string, value: unknown): void {
-  const next =
-    key === "pasteMediaFetch"
-      ? normalizePasteMediaFetch(value)
-      : value === undefined && key in DEFAULTS
-        ? DEFAULTS[key as SettingsKey]
-        : value;
-  useSettingsStore.setState((state) => {
-    if (next === undefined) {
+  // An `undefined` payload is the owner's rollback for an unset key
+  // (SettingsClient deletes the key, then emits `undefined`): the store
+  // deletes too rather than projecting DEFAULTS back in — that projection
+  // left the store holding a value the owner did not have.
+  if (value === undefined) {
+    useSettingsStore.setState((state) => {
       const values = { ...state.values };
       delete values[key];
       return { values };
-    }
-    return { values: { ...state.values, [key]: next } };
-  });
+    });
+    return;
+  }
+  const next =
+    key === "pasteMediaFetch" ? normalizePasteMediaFetch(value) : value;
+  useSettingsStore.setState((state) => ({
+    values: { ...state.values, [key]: next },
+  }));
 }
 
 /**
@@ -390,33 +398,6 @@ export type StringSettingKey = {
   [K in SettingsKey]: SettingsValues[K] extends string ? K : never;
 }[SettingsKey];
 
-/**
- * Initialize from the Rust boot result (`DEFAULTS ⊕ app ⊕ vault`, vault
- * wins). Bound: applied to the owner only; the projection follows its
- * events. Unbound: seeds the pre-bind projection for first paint; bind
- * later replaces it with the owner's snapshot from the same payload.
- */
-export function initSettings(
-  global: Record<string, unknown> | undefined,
-  vault?: Record<string, unknown> | undefined,
-) {
-  const merged = { ...DEFAULTS, ...global, ...vault };
-  merged.pasteMediaFetch = normalizePasteMediaFetch(merged.pasteMediaFetch);
-  if (boundClient) {
-    boundClient.applyAll(merged);
-  } else {
-    useSettingsStore.setState({ values: merged });
-  }
-  const platform = spellcheck.platform();
-  if (platform === "win32" || platform === "linux") {
-    const langs = Array.isArray(merged.spellcheckLanguages)
-      ? merged.spellcheckLanguages.filter(
-          (l): l is string => typeof l === "string",
-        )
-      : [];
-    void spellcheck.setLanguages(langs);
-  }
-}
 /**
  * Merge settings committed by a backend import: bound, to the owner only
  * (no persist — already committed); unbound, into the pre-bind projection.

@@ -38,7 +38,7 @@ export function AppearanceEffects() {
   const zoomLevel = useSetting("zoomLevel");
   // useLayoutEffect (not useEffect): these CSS custom-property writes must
   // land BEFORE the browser paints. Settings hydrate pre-paint (Boot.tsx
-  // initSettings in useLayoutEffect), so a useEffect here would leave the
+  // bootstrapSession in useLayoutEffect), so a useEffect here would leave the
   // first frame rendering with the default look — one-frame flash.
   useLayoutEffect(() => {
     const style = document.documentElement.style;

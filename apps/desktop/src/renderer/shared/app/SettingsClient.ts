@@ -85,12 +85,4 @@ export class SettingsClient {
       throw err;
     }
   }
-
-  /**
-   * Current merged values. Seeded at construction and kept current by
-   * `set()`; the generated contract carries no standalone settings query.
-   */
-  async refresh(): Promise<Record<string, unknown>> {
-    return this.getAll();
-  }
 }

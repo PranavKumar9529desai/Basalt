@@ -257,13 +257,12 @@ describe("App clients", () => {
     ]);
   });
 
-  it("refreshes from local values without a boot query; applyAll applies a boot payload", async () => {
-    await expect(app.settings.refresh()).resolves.toEqual({ theme: "dark" });
-    expect(transport.callsTo("boot")).toHaveLength(0);
+  it("applyAll applies a boot payload locally without a boot query or persist", async () => {
+    expect(app.settings.getAll()).toEqual({ theme: "dark" });
 
     app.settings.applyAll({ theme: "light", fileSortOrder: "name-desc" });
 
-    await expect(app.settings.refresh()).resolves.toEqual({
+    expect(app.settings.getAll()).toEqual({
       theme: "light",
       fileSortOrder: "name-desc",
     });

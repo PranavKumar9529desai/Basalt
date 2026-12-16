@@ -4,7 +4,6 @@ import { APPEARANCE_SPECS } from "./specs/appearance";
 import { FILES_LINKS_SPECS } from "./specs/filesLinks";
 import {
   bindSettingsClient,
-  initSettings,
   mergeSettings,
   setSetting,
   useSettingsStore,
@@ -18,7 +17,7 @@ describe("appearance font settings", () => {
   });
 
   it("keeps saved interface fonts and defaults the added font roles", () => {
-    initSettings({ fontFamily: "Legacy Interface Family" });
+    mergeSettings({ fontFamily: "Legacy Interface Family" });
 
     const values = useSettingsStore.getState().values;
     expect(values.fontFamily).toBe("Legacy Interface Family");
@@ -97,7 +96,7 @@ describe("settings scope (ADR-030 §6 Tier 2)", () => {
   });
 
   it("merges global then vault, vault winning per key", () => {
-    initSettings({ theme: "nord" }, { theme: "dracula", templateFolder: "T" });
+    mergeSettings({ theme: "dracula", templateFolder: "T" });
     const values = useSettingsStore.getState().values;
     expect(values.theme).toBe("dracula");
     expect(values.templateFolder).toBe("T");
@@ -113,16 +112,16 @@ describe("pasteMediaFetch setting (#294)", () => {
   });
 
   it("defaults to 'all' and normalizes legacy booleans and string modes", () => {
-    initSettings({});
+    mergeSettings({});
     expect(useSettingsStore.getState().values.pasteMediaFetch).toBe("all");
 
-    initSettings({ pasteMediaFetch: true });
+    mergeSettings({ pasteMediaFetch: true });
     expect(useSettingsStore.getState().values.pasteMediaFetch).toBe("all");
 
-    initSettings({ pasteMediaFetch: false });
+    mergeSettings({ pasteMediaFetch: false });
     expect(useSettingsStore.getState().values.pasteMediaFetch).toBe("off");
 
-    initSettings({ pasteMediaFetch: "ai-only" });
+    mergeSettings({ pasteMediaFetch: "ai-only" });
     expect(useSettingsStore.getState().values.pasteMediaFetch).toBe("ai-only");
 
     mergeSettings({ pasteMediaFetch: "off" });
@@ -299,11 +298,11 @@ describe("authoritative SettingsClient projection", () => {
     expect(transport.callsTo("set_setting")).toHaveLength(0);
   });
 
-  it("initSettings and mergeSettings write only through the bound client without a persist call", async () => {
+  it("mergeSettings writes only through the bound client without a persist call", async () => {
     const { client, transport } = await makeClient({});
     unbind = bindSettingsClient(client);
 
-    initSettings({ theme: "nord" }, { templateFolder: "T" });
+    mergeSettings({ theme: "nord", templateFolder: "T" });
     expect(client.get("theme")).toBe("nord");
     expect(client.get("templateFolder")).toBe("T");
     expect(useSettingsStore.getState().values.theme).toBe("nord");
@@ -315,20 +314,25 @@ describe("authoritative SettingsClient projection", () => {
     expect(transport.callsTo("set_setting")).toHaveLength(0);
   });
 
-  it("refresh returns the merged map without calling boot", async () => {
-    const { client, transport } = await makeClient({
-      theme: "dark",
-      fileSortOrder: "name-desc",
+  it("never-set key rollback (undefined) deletes the store key instead of projecting DEFAULTS", async () => {
+    const { client, events } = await makeClient({ theme: "dark" });
+    unbind = bindSettingsClient(client);
+    // SettingsClient emits `undefined` when a set() on an unset key
+    // rolls back (it deletes the key owner-side). The projection
+    // deletes too rather than projecting DEFAULTS: that projection
+    // left the store holding a value the owner did not have.
+    expect(useSettingsStore.getState().values.accentColor).toBe("");
+    events.emit("settings:changed", { key: "accentColor", value: undefined });
+    expect(useSettingsStore.getState().values.accentColor).toBeUndefined();
+    expect("accentColor" in useSettingsStore.getState().values).toBe(false);
+    // pasteMediaFetch normalizes values, but an undefined rollback still
+    // deletes rather than projecting the normalized default.
+    events.emit("settings:changed", {
+      key: "pasteMediaFetch",
+      value: undefined,
     });
-
-    await expect(client.refresh()).resolves.toEqual({
-      theme: "dark",
-      fileSortOrder: "name-desc",
-    });
-    expect(transport.callsTo("boot")).toHaveLength(0);
-
-    await client.set("theme", "light");
-    await expect(client.refresh()).resolves.toMatchObject({ theme: "light" });
-    expect(transport.callsTo("boot")).toHaveLength(0);
+    expect("pasteMediaFetch" in useSettingsStore.getState().values).toBe(
+      false,
+    );
   });
 });

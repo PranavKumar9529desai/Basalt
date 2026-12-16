@@ -1,5 +1,5 @@
 // lib/registrations is NOT imported here: this barrel is on the boot-critical
-// path (initSettings, useSetting, AppearanceEffects), and the registrations
+// path (mergeSettings, useSetting, AppearanceEffects), and the registrations
 // pull every settings section (Hotkeys, Plugins, …) into the entry chunk.
 // Boot idle-prefetches it after first paint; Overlays lazy-imports
 // SettingsModal directly. lib/commands is small (two commandService
@@ -23,8 +23,8 @@ export {
 export {
   bindSettingsClient,
   getSetting,
+  SETTINGS_DEFAULTS,
   useSettingsStore,
-  initSettings,
   mergeSettings,
   resetSettings,
   setSetting,

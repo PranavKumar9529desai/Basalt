@@ -1,7 +1,12 @@
 import { clearMermaidCache } from "@workspace/editor";
 import { DisposableStore } from "@workspace/utils";
 import { type BootResult, useVaultTreeStore } from "../../features/vault";
-import { initSettings, applyThemeBundle } from "../../features/settings";
+import { spellcheck } from "@workspace/platform";
+import {
+  mergeSettings,
+  SETTINGS_DEFAULTS,
+  applyThemeBundle,
+} from "../../features/settings";
 import { initWorkspacePins } from "../../features/editor";
 import { useRecentsStore } from "../../features/workspace";
 import { useTemplateRecentsStore } from "../../features/templates";
@@ -111,9 +116,26 @@ export function bootstrapSession(boot: BootResult): void {
   disposeSessionRuntime();
   clearMermaidCache();
 
-  // 1. Settings state (theme, font, user prefs)
+  // 1. Settings state (theme, font, user prefs): boot payload merged
+  // app ⊕ vault (vault wins) through the bound owner (or the pre-bind
+  // projection); the startup spellcheck-language apply lives here, on the
+  // real boot path, rather than in a settings-data wrapper.
   hydrateStep("settings", () => {
-    initSettings(boot.settings, boot.vault_settings);
+    const merged = {
+      ...SETTINGS_DEFAULTS,
+      ...boot.settings,
+      ...boot.vault_settings,
+    };
+    mergeSettings(merged);
+    const platform = spellcheck.platform();
+    if (platform === "win32" || platform === "linux") {
+      const langs = Array.isArray(merged.spellcheckLanguages)
+        ? merged.spellcheckLanguages.filter(
+            (l): l is string => typeof l === "string",
+          )
+        : [];
+      void spellcheck.setLanguages(langs);
+    }
   });
 
   // 2. Recent files: seed the LRU from the persisted snapshot and normalize
