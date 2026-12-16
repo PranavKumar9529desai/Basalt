@@ -50,13 +50,6 @@ export interface LeafVisibilityLike {
   onVisibilityChange?: (listener: () => void) => () => void;
 }
 
-/** Change-batch fields the assets pull reads. Structurally compatible with
- *  the shared `VaultChangeBatchView`. */
-export interface AssetsChangeBatch {
-  truncated: boolean;
-  needsAssetsRefresh: boolean;
-}
-
 /** Structural slice of the `App` hub the Assets view pulls through. Rows
  *  come back in the `get_assets` wire shape and are mapped by the feature. */
 export interface AssetsAppLike {
@@ -66,8 +59,8 @@ export interface AssetsAppLike {
   };
   events: {
     on(
-      topic: "vault:changed",
-      listener: (batch: AssetsChangeBatch) => void,
+      topic: "vault:assets-changed",
+      listener: (payload: unknown) => void,
     ): () => void;
     on(topic: "vault:reset", listener: (payload: unknown) => void): () => void;
     on(

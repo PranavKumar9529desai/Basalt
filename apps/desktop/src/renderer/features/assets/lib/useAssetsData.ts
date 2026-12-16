@@ -147,9 +147,9 @@ export function useAssetsData(
       pull();
     };
     const offs = [
-      app.events.on("vault:changed", (batch) => {
-        if (batch.truncated || batch.needsAssetsRefresh) markStale(false);
-      }),
+      // Ingress already gates this event on `needsAssetsRefresh`/truncated
+      // (eventIngress), so no batch re-check belongs here.
+      app.events.on("vault:assets-changed", () => markStale(false)),
       app.events.on("vault:reset", () => markStale(true)),
       app.events.on("vault:revalidated", () => markStale(false)),
       app.events.on("vault:indexing-complete", () => markStale(false)),
