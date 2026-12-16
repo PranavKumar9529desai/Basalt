@@ -191,6 +191,62 @@ describe("imperative workspace + LeafPortalHost", () => {
     expect(leaf("leaf-a").contentEl.querySelector(".probe-view")).not.toBeNull();
   });
 
+  it("owns the pane-body DOM contract and recomputes data-state-key on state change", async () => {
+    await makeHarness(roundTripSnapshot());
+    const leafA = leaf("leaf-a");
+    const paneBody = leafA.contentEl.querySelector<HTMLElement>(
+      "[data-basalt-pane-body]",
+    );
+    if (!paneBody) throw new Error("pane-body div missing");
+    expect(paneBody.dataset.paneId).toBe("pane-a");
+    expect(paneBody.className).toContain("relative");
+    expect(paneBody.className).toContain("flex-1");
+    const outer = paneBody.parentElement;
+    if (!outer) throw new Error("pane-body outer div missing");
+    expect(outer.className).toContain("flex");
+    expect(outer.className).toContain("h-full");
+    const initialKey = outer.dataset.stateKey ?? "";
+    expect(initialKey).toContain("markdown|");
+    expect(paneBody.querySelector(".probe-view")).not.toBeNull();
+
+    act(() => leafA.setViewState({ state: { path: "renamed.md" } }));
+    expect(outer.dataset.stateKey).not.toBe(initialKey);
+    expect(outer.dataset.stateKey).toContain("markdown|");
+  });
+
+  it("renders a fragment-rooted view inside the pane-body div", async () => {
+    function FragmentView({ leaf: fragmentLeaf }: { leaf: WorkspaceLeaf }) {
+      return <>{fragmentLeaf.getTitle()}</>;
+    }
+    const workspace = new Workspace();
+    const host = document.createElement("div");
+    const portalHost = document.createElement("div");
+    document.body.append(host, portalHost);
+    workspace.attachTo(host);
+    const tabs = workspace.getLeaf().parent as WorkspaceTabs;
+    const leafA = workspace.createLeaf("markdown", { path: "frag.md" });
+    tabs.insertChild(leafA);
+    const app = {
+      views: {
+        get: (type: string) =>
+          type === "markdown" ? { component: FragmentView } : undefined,
+      },
+    };
+    const root = createRoot(portalHost);
+    await act(async () => {
+      root.render(<LeafPortalHost workspace={workspace} app={app} />);
+    });
+    const paneBody = leafA.contentEl.querySelector("[data-basalt-pane-body]");
+    expect(paneBody).not.toBeNull();
+    expect(paneBody?.textContent).toContain("frag");
+    await act(async () => {
+      root.unmount();
+    });
+    workspace.dispose();
+    host.remove();
+    portalHost.remove();
+  });
+
   it("reparents a leaf main -> left -> right -> main with no remount and scroll preserved", async () => {
     const { workspace, stats } = await makeHarness(roundTripSnapshot());
     const leafA = leaf("leaf-a");

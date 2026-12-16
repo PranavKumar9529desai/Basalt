@@ -3,13 +3,12 @@ import type { IDisposable } from "@workspace/utils";
 import type { ViewProps } from "@workspace/views";
 import type { WorkspaceLeaf } from "../features/workspace";
 import type { App, ViewDescriptorInput } from "../shared/app";
-import { leafTabInfo, paneIdOfLeaf } from "../shared/actions/workspaceLeaves";
+import { leafTabInfo } from "../shared/actions/workspaceLeaves";
 import { registerBuiltinViews } from "./registrations";
 
 interface LegacyLeafProps {
   leaf: WorkspaceLeaf;
   app: unknown;
-  stateKey?: string;
 }
 
 /**
@@ -17,42 +16,27 @@ interface LegacyLeafProps {
  * plugin) component was written against: the tab record is projected from
  * live leaf state, and the leaf itself rides along so shell views can read
  * `leaf.pinned` / `leaf.isVisible()` / `leaf.isInSidedock()` directly.
+ *
+ * Pure props projection only — the pane-body DOM contract (flex outer div,
+ * `data-state-key`, `[data-basalt-pane-body][data-pane-id]`) is owned by
+ * `LeafPortalHost`, which re-renders this wrapper when `contentKey`
+ * (view type + state version) changes, so `leafTabInfo(leaf)` stays fresh
+ * after `leaf.setViewState()` mutates `leaf.state` in place. Non-stacked
+ * panes mount every leaf at once, so the controller key the editor
+ * registers under is the leaf id, not the shared pane id — keying by pane
+ * let two Markdown tabs in one pane clobber each other.
  */
 function legacyLeafWrapper(
   Component: ComponentType<ViewProps>,
 ): ComponentType<LegacyLeafProps> {
-  return function LegacyLeaf({ leaf, app, stateKey }: LegacyLeafProps) {
+  return function LegacyLeaf({ leaf, app }: LegacyLeafProps) {
     "use no memo";
-    const paneId = paneIdOfLeaf(leaf);
-    // The pane-body contract the legacy shell gave every view: a flex column
-    // filling the leaf, so fragment-rooted views (the editor) size correctly.
-    // Non-stacked panes mount every leaf at once, so the controller key the
-    // editor registers under is the leaf id, not the shared pane id —
-    // keying by pane let two Markdown tabs in one pane clobber each other.
-    // Read `stateKey` into the DOM attribute so React Compiler tracks
-    // `leaf.stateVersion` changes and recomputes `leafTabInfo(leaf)` when
-    // `leaf.setViewState()` mutates `leaf.state` in place.
-    return createElement(
-      "div",
-      {
-        className: "flex h-full min-h-0 flex-col",
-        "data-state-key": stateKey,
-      },
-      createElement(
-        "div",
-        {
-          className: "relative flex min-h-0 flex-1 flex-col",
-          "data-basalt-pane-body": "",
-          "data-pane-id": paneId,
-        },
-        createElement(Component, {
-          tab: leafTabInfo(leaf),
-          paneId: leaf.id,
-          leaf,
-          app,
-        } as ViewProps),
-      ),
-    );
+    return createElement(Component, {
+      tab: leafTabInfo(leaf),
+      paneId: leaf.id,
+      leaf,
+      app,
+    } as ViewProps);
   };
 }
 

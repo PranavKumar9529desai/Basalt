@@ -178,15 +178,11 @@ describe("createAppRuntime", () => {
     });
     const component = runtime.app.views.get("test-view")?.component as (
       props: Record<string, unknown>,
-    ) => {
-      props: {
-        children: { props: { children: { props: Record<string, unknown> } } };
-      };
-    };
+    ) => { props: Record<string, unknown> };
     expect(typeof component).toBe("function");
 
     const element = component({ leaf, app: runtime.app });
-    const inner = element.props.children.props.children.props;
+    const inner = element.props;
     const tab = inner.tab as {
       id: string;
       path: string;

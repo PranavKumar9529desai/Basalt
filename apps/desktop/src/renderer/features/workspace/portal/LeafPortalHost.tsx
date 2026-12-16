@@ -120,23 +120,31 @@ const LeafPortalContent = memo(
     const content = renderLeaf ? (
       renderLeaf(leaf)
     ) : (
-      <LeafViewFromRegistry
-        app={app}
-        leaf={leaf}
-        contentKey={contentKey}
-        viewType={leaf.viewType}
-      />
+      <LeafViewFromRegistry app={app} leaf={leaf} viewType={leaf.viewType} />
     );
+    // The pane-body DOM contract (formerly the legacy leaf wrapper's): a
+    // flex column filling the leaf around a relative pane-body div, so
+    // fragment-rooted views size correctly. `data-state-key` carries
+    // `contentKey` (view type + state version) so React tracks
+    // `leaf.stateVersion` changes here and re-renders the projection.
     return (
-      <Suspense
-        fallback={
-          <div className="workspace-view-loading sat-type-compact">
-            Loading…
-          </div>
-        }
-      >
-        {content}
-      </Suspense>
+      <div className="flex h-full min-h-0 flex-col" data-state-key={contentKey}>
+        <div
+          className="relative flex min-h-0 flex-1 flex-col"
+          data-basalt-pane-body=""
+          data-pane-id={leaf.parent?.id ?? ""}
+        >
+          <Suspense
+            fallback={
+              <div className="workspace-view-loading sat-type-compact">
+                Loading…
+              </div>
+            }
+          >
+            {content}
+          </Suspense>
+        </div>
+      </div>
     );
   },
   (previous, next) =>
@@ -149,8 +157,7 @@ const LeafPortalContent = memo(
 function LeafViewFromRegistry({
   app,
   leaf,
-  contentKey,
-}: LeafViewProps & { contentKey: string; viewType: string }) {
+}: LeafViewProps & { viewType: string }) {
   "use no memo";
   const Component = resolveLeafComponent(app, leaf);
   if (!Component) {
@@ -160,10 +167,10 @@ function LeafViewFromRegistry({
       </div>
     );
   }
-  return createElement(
-    Component as ComponentType<LeafViewProps & { stateKey?: string }>,
-    { leaf, app, stateKey: contentKey },
-  );
+  return createElement(Component as ComponentType<LeafViewProps>, {
+    leaf,
+    app,
+  });
 }
 
 interface LeafHeaderPortalProps {
