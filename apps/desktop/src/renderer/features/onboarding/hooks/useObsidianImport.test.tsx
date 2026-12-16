@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installViewServices, type ViewServices } from "@workspace/views";
 
 import { useOnboardingStore } from "../store";
 import { useObsidianImport } from "./useObsidianImport";
@@ -45,6 +46,9 @@ const pendingStatus = {
 describe("useObsidianImport", () => {
   beforeEach(() => {
     vi.mocked(hostCall).mockReset().mockResolvedValue(pendingStatus);
+    installViewServices({
+      endpoints: { queries: mockQueries(), hostCommands: {}, bulk: {} },
+    } as unknown as ViewServices);
     useOnboardingStore.setState({
       status: null,
       force: false,
@@ -53,6 +57,8 @@ describe("useObsidianImport", () => {
       dontAskAgain: false,
     });
   });
+
+  afterEach(() => installViewServices(null));
 
   it("waits for initial indexing to settle before planning", async () => {
     const onApplied = vi.fn();
