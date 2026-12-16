@@ -42,6 +42,8 @@ export interface MarkdownDocumentSurface {
   setSavedText(path: string, text: string): void;
   markDirty(path: string): void;
   clearDirty(path: string): void;
+  noteSaved(path: string): void;
+  cancelScheduledSave(path: string): void;
   projectDirty(path: string): void;
   isDirty(path: string): boolean;
   onConflictChange?(conflict: boolean): void;
@@ -58,7 +60,11 @@ export class MarkdownLeafAdapter implements LeafAdapter<string> {
   private readonly host: MarkdownDocumentLeases;
   /** Exact bytes the last persist committed: save-time linting can rewrite
    *  the sent text, and the editor mirrors these back after the flush. */
-  private written: { text: string; rev: DocumentRev } | null = null;
+  private written: {
+    text: string;
+    rev: DocumentRev;
+    sent: string;
+  } | null = null;
 
   constructor(io: NoteIO, path: string, host: MarkdownDocumentLeases) {
     this.io = io;
@@ -84,9 +90,10 @@ export class MarkdownLeafAdapter implements LeafAdapter<string> {
       expectedRev: cas.expected,
       force: cas.force,
     });
-    const text = typeof result.content === "string" ? result.content : doc;
-    const rev = result.rev ?? cas.expected;
-    this.written = { text, rev };
+    const text =
+      typeof result?.content === "string" ? result.content : doc;
+    const rev = result?.rev ?? cas.expected;
+    this.written = { text, rev, sent: doc };
     return rev;
   }
 
@@ -109,7 +116,11 @@ export class MarkdownLeafAdapter implements LeafAdapter<string> {
   }
 
   /** Take the bytes committed by the last persist, once. */
-  takeWritten(): { text: string; rev: DocumentRev } | null {
+  takeWritten(): {
+    text: string;
+    rev: DocumentRev;
+    sent: string;
+  } | null {
     const written = this.written;
     this.written = null;
     return written;
@@ -299,6 +310,28 @@ export class MarkdownDocumentLeases {
   }
 
   handleState(path: string, state: DocumentLeaseState): void {
+    if (state === "clean") {
+      // Finalize the write here as well as in the explicit save flow: an
+      // authority-debounced autosave has no runCasSave around it. The adapter
+      // that persisted holds the exact written bytes (save-time linting).
+      const written = this.adapters.get(path)?.takeWritten();
+      if (written) {
+        const current = this.documentText(path);
+        this.surface.setSavedText(path, written.text);
+        if (current !== written.sent && current !== written.text) {
+          // Edits landed while the write was in flight: the newer text wins.
+          this.surface.markDirty(path);
+          this.surface.projectDirty(path);
+          return;
+        }
+        this.applyDocument(path, written.text, written.rev);
+        this.surface.clearDirty(path);
+        this.surface.projectDirty(path);
+        this.surface.cancelScheduledSave(path);
+        this.surface.noteSaved(path);
+        return;
+      }
+    }
     // Keep the pane's dirty projection in step with the authority, but only
     // dispatch chrome when the verdict actually flips: the edit listener has
     // already marked a fresh edit dirty before `mutated()` reaches us.

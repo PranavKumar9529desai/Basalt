@@ -314,6 +314,8 @@ export class EditorController {
         clearDirty: (path) => {
           this.dirtyDocs.delete(path);
         },
+        noteSaved: (path) => this.services.emitLifecycleEvent?.("workspace:note-saved", { path }),
+        cancelScheduledSave: (path) => this.cancelScheduledSave(path),
         projectDirty: (path) => this.projectDirty(path),
         isDirty: (path) => this.dirtyDocs.has(path),
         onConflictChange: (conflict) => this.onConflictChange?.(conflict),
@@ -1163,8 +1165,7 @@ export class EditorController {
       ) {
         return;
       }
-      // One lease per open document, seeded with this read. A sibling pane's
-      // existing lease wins the seed, so a dirty document keeps its baseline.
+      // One lease per open document; a sibling pane's existing lease wins.
       this.documentLeases.acquire(docKey, {
         doc: text,
         rev: diskPayload.rev ?? null,

@@ -665,9 +665,11 @@ describe("EditorController", () => {
     const gate = new Promise<void>((resolveGate) => {
       release = resolveGate;
     });
-    io.saveFile = vi.fn(async () => {
+    io.saveFile = vi.fn(async (_path: string, content: string) => {
       await gate;
-      return "linted doc";
+      // The authority retries when edits land mid-flight; lint each attempt
+      // from its own bytes so a retry cannot resurrect an older document.
+      return content.trimEnd();
     });
 
     const pending = controller.saveTab(tabA.id);
