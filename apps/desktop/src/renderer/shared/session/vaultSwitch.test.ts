@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { advanceGeneration } from "@workspace/platform";
 import {
   EditorControllerRegistry,
   setEditorControllerRegistryForTest,
@@ -43,11 +42,18 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
+const advanceMock = vi.hoisted(() => vi.fn(() => 1));
+
 vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
   return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    advanceGeneration: vi.fn(() => 1),
-    queries: mockQueries(),
+    ...actual,
+    createBrowserTransport: () => ({ advanceGeneration: advanceMock }),
+    createEndpointTables: () => ({
+      queries: mockQueries(),
+      hostCommands: {},
+      bulk: {},
+    }),
   };
 });
 
@@ -234,7 +240,7 @@ describe("switchVaultOrchestrated", () => {
 
   it("advances the generation before the session swap", async () => {
     const order: string[] = [];
-    vi.mocked(advanceGeneration).mockImplementation(() => {
+    advanceMock.mockImplementation(() => {
       order.push("advance");
       return 2;
     });
@@ -253,7 +259,7 @@ describe("switchVaultOrchestrated", () => {
 
   it("drains dirty documents before advancing the generation (no spurious stale_generation abort)", async () => {
     const order: string[] = [];
-    vi.mocked(advanceGeneration).mockImplementation(() => {
+    advanceMock.mockImplementation(() => {
       order.push("advance");
       return 2;
     });

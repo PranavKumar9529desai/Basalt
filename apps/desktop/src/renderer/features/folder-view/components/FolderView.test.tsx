@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 import type { FolderViewEntry, FolderViewResult, FolderViewState } from "../types";
 import { FolderView } from "./FolderView";
 
@@ -43,8 +44,18 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     },
     trashPaths: (paths: string[]) =>
       trashPathsMock(paths).then(() => ({ success: true })),
-    queries: {
-      ...original.queries,
+    createEndpointTables: (transport: never) => ({
+      ...original.createEndpointTables(transport),
+      hostCommands: {
+        ...original.createEndpointTables(transport).hostCommands,
+        host_trash_paths: (args: { paths: string[] }) =>
+          trashPathsMock(args.paths).then(() => ({
+            ok: true,
+            value: { success: true },
+          })),
+      },
+      queries: {
+        ...original.createEndpointTables(transport).queries,
       run_folder_view_window: (args: unknown) =>
         runMock(args).then((value: unknown) => ({ ok: true, value })),
       patch_folder_view: (args: unknown) =>
@@ -59,7 +70,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
         renameNoteMock(args).then(() => ({ ok: true, value: {} })),
       duplicate_file: (args: unknown) =>
         duplicateFileMock(args).then((value: unknown) => ({ ok: true, value })),
-    },
+      },
+    }),
   };
 });
 
@@ -198,6 +210,7 @@ describe("FolderView (folder:// leaf)", () => {
     showNotice.mockReset();
     revealFolder.mockReset();
     installViewServices({
+      endpoints: createEndpointTables({} as never),
       openNote,
       refreshVaultTree,
       showNotice,

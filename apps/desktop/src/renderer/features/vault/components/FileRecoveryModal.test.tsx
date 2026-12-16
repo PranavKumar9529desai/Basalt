@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { FakePlatform } from "@workspace/platform/test-utils";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 
 import type { RecoveryVersion } from "../types";
 import { FileRecoveryModal } from "./FileRecoveryModal";
@@ -18,21 +20,25 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   platformHost.platform = platform;
   return {
     ...original,
-    queries: platform.queries,
     suggestFiles: async (
-      args: Parameters<typeof original.suggestFiles>[0],
+      _endpoints: Parameters<typeof original.suggestFiles>[0],
+      args: Parameters<typeof original.suggestFiles>[1],
     ) => {
       const value = await platform.invoke("suggest", {
         ...args,
       });
       return value as Awaited<ReturnType<typeof original.suggestFiles>>;
     },
-    clipboard: {
-      ...original.clipboard,
+    createEndpointTables: (transport: never) => ({
+      ...original.createEndpointTables(transport),
+      queries: platform.queries,
+    }),
+    createClipboard: () => ({
+      ...original.createClipboard(original.createEndpointTables({} as never)),
       writeText: async (text: string) => {
         platformHost.clipboardWrites.push(text);
       },
-    },
+    }),
   };
 });
 
@@ -51,6 +57,10 @@ const version: RecoveryVersion = {
 };
 
 function seedFakeVault(restoreSucceeds: boolean, path = "notes/a.md") {
+  installViewServices({
+    endpoints: createEndpointTables({} as never),
+    directTransport: {} as never,
+  } as unknown as ViewServices);
   const platform = fakePlatform();
   platform.reset();
   platformHost.clipboardWrites.length = 0;

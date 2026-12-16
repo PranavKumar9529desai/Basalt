@@ -5,20 +5,32 @@ import type { CreateNoteResult } from "../types";
 import { useVaultExplorerStore } from "../store/explorer";
 import { useVaultMutations } from "./useVaultMutations";
 
+const dialogMock = vi.hoisted(() => vi.fn());
+
 vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
   return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    hostCommands: { open_vault_dialog: vi.fn() },
-    queries: mockQueries(),
-    trashPaths: (paths: string[]) =>
-      hostCall("host_trash_paths", { paths }).then(() => ({ success: true })),
+    ...actual,
+    createEndpointTables: () => ({
+      queries: mockQueries(),
+      hostCommands: {
+        open_vault_dialog: dialogMock,
+        host_trash_paths: (args: { paths: string[] }) =>
+          hostCall("host_trash_paths", args).then((value: unknown) => ({
+            ok: true,
+            value,
+          })),
+      },
+      bulk: {},
+    }),
   };
 });
 vi.mock("@tanstack/react-router", () => ({
   useRouter: vi.fn(),
 }));
 
-import { hostCommands } from "@workspace/platform";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 import { useRouter } from "@tanstack/react-router";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
@@ -45,6 +57,9 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
 const useRouterMock = useRouter as unknown as () => { invalidate: () => void };
 
 function setup() {
+  installViewServices({
+    endpoints: createEndpointTables({} as never),
+  } as unknown as ViewServices);
   const invalidate = vi.fn();
   vi.mocked(useRouterMock).mockReturnValue({ invalidate });
   const onSwitchVault = vi.fn().mockResolvedValue(true);
@@ -285,12 +300,12 @@ describe("useVaultMutations", () => {
   describe("pickAndSetVault", () => {
     it("delegates the chosen path to onSwitchVault", async () => {
       const { result, onSwitchVault } = setup();
-      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+      dialogMock.mockResolvedValueOnce({
         ok: true,
         value: "/vault",
       });
       await act(async () => result.current.pickAndSetVault());
-      expect(hostCommands.open_vault_dialog).toHaveBeenCalledWith();
+      expect(dialogMock).toHaveBeenCalledWith();
       expect(onSwitchVault).toHaveBeenCalledWith("/vault");
       expect(result.current.isIndexing).toBe(false);
       expect(result.current.status).toBe(null);
@@ -298,18 +313,18 @@ describe("useVaultMutations", () => {
 
     it("bails out when the dialog returns null (no switch)", async () => {
       const { result, onSwitchVault } = setup();
-      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValue({
+      dialogMock.mockResolvedValue({
         ok: true,
         value: null,
       });
       await act(async () => result.current.pickAndSetVault());
-      expect(hostCommands.open_vault_dialog).toHaveBeenCalledTimes(1);
+      expect(dialogMock).toHaveBeenCalledTimes(1);
       expect(onSwitchVault).not.toHaveBeenCalled();
     });
 
     it("records an error status when the switch throws", async () => {
       vi.mocked(useRouterMock).mockReturnValue({ invalidate: vi.fn() });
-      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+      dialogMock.mockResolvedValueOnce({
         ok: true,
         value: "/vault",
       });
@@ -404,7 +419,7 @@ describe("useVaultMutations", () => {
   describe("pickVaultParent", () => {
     it("opens dialog with specific title", async () => {
       const { result } = setup();
-      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+      dialogMock.mockResolvedValueOnce({
         ok: true,
         value: "/chosen/folder",
       });
@@ -414,7 +429,7 @@ describe("useVaultMutations", () => {
         path = await result.current.pickVaultParent();
       });
 
-      expect(hostCommands.open_vault_dialog).toHaveBeenCalledWith({
+      expect(dialogMock).toHaveBeenCalledWith({
         title: "Choose location for new vault",
       });
       expect(path).toBe("/chosen/folder");
@@ -422,7 +437,7 @@ describe("useVaultMutations", () => {
 
     it("surfaces a failed dialog instead of returning null", async () => {
       const { result } = setup();
-      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+      dialogMock.mockResolvedValueOnce({
         ok: false,
         error: {
           code: "internal",

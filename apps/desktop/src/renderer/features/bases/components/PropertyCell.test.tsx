@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BaseColumn, BaseRow } from "../types";
 import { PropertyCell, type PropertyCellProps } from "./PropertyCell";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 
 const autocompleteTagsMock = vi.fn();
 
@@ -9,10 +11,13 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   const original = await importOriginal<typeof import("@workspace/platform")>();
   return {
     ...original,
-    queries: {
-      ...original.queries,
+    createEndpointTables: (transport: never) => ({
+      ...original.createEndpointTables(transport),
+      queries: {
+        ...original.createEndpointTables(transport).queries,
       autocomplete_tags: (args: unknown) => autocompleteTagsMock(args),
-    },
+      },
+    }),
   };
 });
 
@@ -22,6 +27,9 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  installViewServices({
+    endpoints: createEndpointTables({} as never),
+  } as unknown as ViewServices);
   autocompleteTagsMock.mockReset();
 });
 

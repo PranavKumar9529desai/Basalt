@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hostCommands } from "@workspace/platform";
 import {
   createVaultPaletteStep,
   listVaultsSortedByRecents,
@@ -32,12 +31,18 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
+const dialogMock = vi.hoisted(() => vi.fn());
+
 vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
   return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    advanceGeneration: vi.fn(() => 1),
-    hostCommands: { open_vault_dialog: vi.fn() },
-    queries: mockQueries(),
+    ...actual,
+    createBrowserTransport: () => ({ advanceGeneration: () => 1 }),
+    createEndpointTables: () => ({
+      queries: mockQueries(),
+      hostCommands: { open_vault_dialog: dialogMock },
+      bulk: {},
+    }),
   };
 });
 
@@ -92,7 +97,7 @@ describe("vaultPaletteStep", () => {
 
   describe("pickAndSetVault", () => {
     it("opens dialog and sets chosen vault", async () => {
-      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+      dialogMock.mockResolvedValueOnce({
         ok: true,
         value: "/chosen/vault",
       });
@@ -100,7 +105,7 @@ describe("vaultPaletteStep", () => {
 
       const ok = await pickAndSetVault();
       expect(ok).toBe(true);
-      expect(hostCommands.open_vault_dialog).toHaveBeenCalledWith();
+      expect(dialogMock).toHaveBeenCalledWith();
       expect(hostCall).toHaveBeenCalledWith("set_vault", {
         path: "/chosen/vault",
       });
@@ -108,7 +113,7 @@ describe("vaultPaletteStep", () => {
     });
 
     it("returns false if user cancels dialog", async () => {
-      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+      dialogMock.mockResolvedValueOnce({
         ok: true,
         value: null,
       });
@@ -118,7 +123,7 @@ describe("vaultPaletteStep", () => {
     });
 
     it("surfaces a failed dialog instead of returning false", async () => {
-      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+      dialogMock.mockResolvedValueOnce({
         ok: false,
         error: {
           code: "internal",

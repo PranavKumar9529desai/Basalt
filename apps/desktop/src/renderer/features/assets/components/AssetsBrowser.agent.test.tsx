@@ -64,11 +64,14 @@ vi.mock("@workspace/platform", async (importOriginal) => {
       pendingCount: 0,
       droppedFrames: 0,
     }),
-    queries: {
-      ...original.queries,
+    createEndpointTables: (transport: never) => ({
+      ...original.createEndpointTables(transport),
+      queries: {
+        ...original.createEndpointTables(transport).queries,
       get_assets: wrap(fetchAssetsMock),
       get_asset_audit: wrap(fetchAssetAuditMock),
-    },
+      },
+    }),
   };
 });
 
@@ -116,10 +119,36 @@ afterEach(() => {
   approved = true;
 });
 
+function fakeTransport() {
+  return {
+    send: async (command: string) => {
+      if (command === "get_assets") return { ok: true, value: await fetchAssetsMock() };
+      if (command === "get_asset_audit") {
+        return { ok: true, value: await fetchAssetAuditMock() };
+      }
+      throw new Error(`unexpected direct command in test: ${command}`);
+    },
+    sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+    sendBytes: async () => ({ ok: true, value: undefined }),
+    attachPort: () => {},
+    shutdown: () => {},
+    advanceGeneration: () => 0,
+    adoptGeneration: () => {},
+    snapshotGeneration: () => 0,
+    pendingCount: 0,
+    droppedFrames: 0,
+  } as unknown as import("@workspace/platform").DirectTransport;
+}
+
+const fakeApp = {
+  directTransport: fakeTransport(),
+  events: { on: () => () => {} },
+};
+
 describe("AssetsBrowser agent snapshot", () => {
   it("gates Clean up with the exact orphan/duplicate sentence, refusing then approving", async () => {
     seedAudit(2, 1);
-    render(<AssetsBrowser onOpen={vi.fn()} />);
+    render(<AssetsBrowser onOpen={vi.fn()} app={fakeApp as never} />);
 
     expect(await screen.findByRole("button", { name: "Clean up" })).toBeTruthy();
     expect(await screen.findByText("cat.png")).toBeTruthy();
@@ -159,7 +188,7 @@ describe("AssetsBrowser agent snapshot", () => {
 
   it("leaves the zero-issues Reorganize branch ungated", async () => {
     seedAudit(0, 0);
-    render(<AssetsBrowser onOpen={vi.fn()} />);
+    render(<AssetsBrowser onOpen={vi.fn()} app={fakeApp as never} />);
 
     expect(await screen.findByRole("button", { name: "Reorganize" })).toBeTruthy();
 

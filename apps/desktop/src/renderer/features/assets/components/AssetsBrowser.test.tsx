@@ -55,11 +55,14 @@ vi.mock("@workspace/platform", async (importOriginal) => {
       pendingCount: 0,
       droppedFrames: 0,
     }),
-    queries: {
-      ...original.queries,
+    createEndpointTables: (transport: never) => ({
+      ...original.createEndpointTables(transport),
+      queries: {
+        ...original.createEndpointTables(transport).queries,
       get_assets: wrap(getAssetsCall),
       get_asset_audit: wrap(getAuditCall),
-    },
+      },
+    }),
   };
 });
 
@@ -84,6 +87,34 @@ beforeAll(() => {
   });
 });
 
+function fakeTransport() {
+  return {
+    send: async (command: string) => {
+      if (command === "get_assets") return { ok: true, value: await getAssetsCall() };
+      if (command === "get_asset_audit") {
+        return { ok: true, value: await getAuditCall() };
+      }
+      throw new Error(`unexpected direct command in test: ${command}`);
+    },
+    sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+    sendBytes: async () => ({ ok: true, value: undefined }),
+    attachPort: () => {},
+    shutdown: () => {},
+    advanceGeneration: () => 0,
+    adoptGeneration: () => {},
+    snapshotGeneration: () => 0,
+    pendingCount: 0,
+    droppedFrames: 0,
+  } as unknown as import("@workspace/platform").DirectTransport;
+}
+
+function fakeAppWithTransport() {
+  return {
+    directTransport: fakeTransport(),
+    events: { on: () => () => {} },
+  };
+}
+
 describe("AssetsBrowser search field", () => {
   beforeEach(() => {
     const assets = [
@@ -101,7 +132,7 @@ describe("AssetsBrowser search field", () => {
   });
 
   it("names the filter field and narrows rows as the user types", async () => {
-    render(<AssetsBrowser onOpen={vi.fn()} />);
+    render(<AssetsBrowser onOpen={vi.fn()} app={fakeAppWithTransport() as never} />);
 
     expect(await screen.findByText("cat.png")).toBeTruthy();
     expect(screen.getByText("dog.png")).toBeTruthy();
@@ -146,6 +177,7 @@ describe("AssetsBrowser search field", () => {
     getAuditCall.mockReset().mockImplementation(() => fetchAssetAuditMock());
     const fakeApp = {
       events,
+      directTransport: fakeTransport(),
     };
 
     render(<AssetsBrowser onOpen={vi.fn()} app={fakeApp as never} />);
@@ -153,7 +185,7 @@ describe("AssetsBrowser search field", () => {
 
     act(() => {
       events.emit("vault:reset", {
-        epoch: 1,
+        ingressEpoch: 1,
         generation: null,
         reason: "test",
       });
@@ -169,7 +201,7 @@ describe("AssetsBrowser search field", () => {
   });
 
   it("renders no clear affordance on the asset filter", async () => {
-    render(<AssetsBrowser onOpen={vi.fn()} />);
+    render(<AssetsBrowser onOpen={vi.fn()} app={fakeAppWithTransport() as never} />);
 
     expect(await screen.findByText("cat.png")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Filter assets"), {

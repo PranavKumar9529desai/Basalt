@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it, vi } from "vitest";
-import { NoteIoError } from "../noteIO";
+import { TransportCallError } from "@workspace/platform";
 import {
   EditorControllerRegistry,
   setEditorControllerRegistryForTest,
@@ -104,7 +104,7 @@ function makeCasCtx(doc: string, io: NoteIO): {
 }
 
 const conflictError = () =>
-  new NoteIoError({ code: "conflict", endpoint: "save_note_with_rev", message: "note changed on disk" });
+  new TransportCallError({ code: "conflict", endpoint: "save_note_with_rev", message: "note changed on disk" });
 
 describe("isConflictError", () => {
   it("detects conflicts by code across transport error shapes, never by message text", () => {

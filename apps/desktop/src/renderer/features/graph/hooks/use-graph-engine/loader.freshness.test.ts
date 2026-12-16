@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bulk } from "@workspace/platform";
+
+const { getGraph } = vi.hoisted(() => ({ getGraph: vi.fn() }));
 import type { EngineContext } from "./context";
 import { initLoader } from "./loader";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 
-vi.mock("@workspace/platform", () => ({
-  bulk: { get_graph: vi.fn() },
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
+  return {
+    ...actual,
+    createEndpointTables: () => ({
+      bulk: { get_graph: getGraph },
+      queries: {},
+      hostCommands: {},
+    }),
+  };
+});
 
 const fixture = vi.hoisted(() => ({
   nodeCount: 2,
@@ -37,7 +48,6 @@ vi.mock("../../lib/graphData", () => ({
   }),
 }));
 
-const getGraph = vi.mocked(bulk.get_graph);
 
 class FakeWorker {
   onmessage: unknown = null;
@@ -124,6 +134,9 @@ function ok(value: Uint8Array) {
 
 describe("initLoader freshness + measured engine choice (#496)", () => {
   beforeEach(() => {
+    installViewServices({
+      endpoints: createEndpointTables({} as never),
+    } as unknown as ViewServices);
     getGraph.mockReset();
     FakeWorker.instances = [];
     fixture.nodeCount = 2;

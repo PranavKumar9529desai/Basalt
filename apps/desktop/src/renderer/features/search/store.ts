@@ -135,9 +135,14 @@ function createResultChannel<R>(
   config: ChannelConfig<R>,
 ): ResultChannel {
   const guard = config.guarded === false ? null : createSeqGuard();
+  // Reset fence for unguarded channels: invalidate (reset/reopen) bumps
+  // the epoch so a response landing after the reset is dropped, while
+  // overlapping runs still settle through Rust ticket supersession.
+  let resetEpoch = 0;
 
   const run = async (query: string): Promise<void> => {
     const seq = guard?.next();
+    const epochAtStart = resetEpoch;
     const q = query.trim();
     const minLen = config.minQueryLength ?? 2;
     if (q.length < minLen) {
@@ -149,10 +154,12 @@ function createResultChannel<R>(
     set(config.onStart());
     try {
       const payload = await config.fetch(q);
+      if (epochAtStart !== resetEpoch) return;
       if (guard && seq !== undefined && !guard.isCurrent(seq)) return;
       const selReset = config.selection ? { [config.selection.field]: 0 } : {};
       set({ ...config.onSuccess(payload, q), ...selReset });
     } catch (err) {
+      if (epochAtStart !== resetEpoch) return;
       if (guard && seq !== undefined && !guard.isCurrent(seq)) return;
       // Current + superseded: settle loading here, no error flash.
       if (err instanceof SupersededQueryError) {
@@ -178,7 +185,10 @@ function createResultChannel<R>(
 
   return {
     run,
-    invalidate: () => guard?.next(),
+    invalidate: () => {
+      resetEpoch += 1;
+      guard?.next();
+    },
     selectNext,
     selectPrev,
   };

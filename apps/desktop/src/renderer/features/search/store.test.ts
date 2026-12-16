@@ -5,6 +5,7 @@ import type { FileMatch, FileResult } from "./types";
 
 import { SupersededQueryError } from "./lib/searchApi";
 import { useSearchStore } from "./store";
+import { installViewServices, type ViewServices } from "@workspace/views";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -100,6 +101,29 @@ const initial = {
 
 describe("useSearchStore", () => {
   beforeEach(() => {
+    installViewServices({
+      directTransport: {
+        send: async (endpoint: string, args?: Record<string, unknown>) => ({
+          ok: true,
+          value: await hostCall(endpoint, args),
+        }),
+        sendBinary: async (endpoint: string, args?: Record<string, unknown>) => ({
+          ok: true,
+          value: await hostCall(endpoint, args),
+        }),
+        sendBytes: async (endpoint: string, args?: Record<string, unknown>) => ({
+          ok: true,
+          value: await hostCall(endpoint, args),
+        }),
+        attachPort: () => undefined,
+        shutdown: () => undefined,
+        advanceGeneration: () => 0,
+        adoptGeneration: () => {},
+        snapshotGeneration: () => 0,
+        pendingCount: 0,
+        droppedFrames: 0,
+      } as unknown as import("@workspace/platform").DirectTransport,
+    } as unknown as ViewServices);
     useSearchStore.setState(initial);
     vi.mocked(hostCall).mockReset();
     vi.spyOn(console, "error").mockImplementation(() => {});

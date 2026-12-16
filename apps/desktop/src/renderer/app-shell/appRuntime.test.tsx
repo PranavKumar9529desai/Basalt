@@ -417,7 +417,7 @@ describe("createAppRuntime", () => {
       ] as never);
 
       runtime.app.events.emit("vault:reset", {
-        epoch: 1,
+        ingressEpoch: 1,
         generation: null,
         reason: "test",
       });

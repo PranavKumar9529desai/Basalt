@@ -135,17 +135,17 @@ export async function switchVaultOrchestrated(
       if (outcome === "failed") {
         throw new Error("workspace snapshot was not persisted");
       }
-      runtime.app.resetIngressEpoch?.("vault-switch");
+      runtime.app?.resetIngressEpoch?.("vault-switch");
     }
 
     // Drain complete and no old-vault writes outstanding: now advance the
     // generation so late old-generation replies/replies to the swap itself
     // are fenced, then swap the session.
     const transport =
-      runtime?.app.directTransport ?? getOrCreateBootTransport();
+      runtime?.app?.directTransport ?? getOrCreateBootTransport();
     transport.advanceGeneration();
     store.setStatus("Loading vault cache…");
-    const endpoints = runtime?.app.endpoints ?? getBootEndpoints();
+    const endpoints = runtime?.app?.endpoints ?? getBootEndpoints();
     const boot = await endpoints.queries
       .set_vault({ path: targetPath })
       .then(expectSuccess);

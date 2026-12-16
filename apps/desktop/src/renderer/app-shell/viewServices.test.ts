@@ -269,7 +269,7 @@ describe("viewServices - indexing gate", () => {
       phase: "indexing",
     });
     expect(services.isIndexing?.()).toBe(true);
-    events.emit("vault:reset", { epoch: 2, generation: null, reason: "stage" });
+    events.emit("vault:reset", { ingressEpoch: 2, generation: null, reason: "stage" });
     expect(services.isIndexing?.()).toBe(false);
     expect(settled).toHaveBeenCalledTimes(2);
   });
@@ -389,7 +389,7 @@ describe("viewServices - external-only file changes and bundle disposal", () => 
     events.emit("vault:structure-changed", batchView("a.md"));
     expect(seen).toEqual(["any", "links", "links"]);
 
-    events.emit("vault:reset", { epoch: 1, generation: null, reason: "test" });
+    events.emit("vault:reset", { ingressEpoch: 1, generation: null, reason: "test" });
     expect(seen).toEqual(["any", "links", "links", "any", "links"]);
 
     offAny();

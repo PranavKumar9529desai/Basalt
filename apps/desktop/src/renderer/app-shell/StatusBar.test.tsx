@@ -131,7 +131,7 @@ describe("<StatusBar />", () => {
 
     act(() => {
       app.events.emit("vault:reset", {
-        epoch: 2,
+        ingressEpoch: 2,
         generation: null,
         reason: "test",
       });

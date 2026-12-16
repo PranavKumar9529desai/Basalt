@@ -61,6 +61,7 @@ describe("createEventIngress typed classification", () => {
     events = new EventBus();
     store = new DisposableStore();
     ingress = createEventIngress({
+      transport,
       getRevision: async () => {
         const outcome = await transport.send("get_vault_revision");
         if (!outcome.ok) throw new Error(outcome.error.message);
@@ -147,7 +148,7 @@ describe("createEventIngress typed classification", () => {
         reason: "stale-generation",
         terminal: false,
         droppedEvents: 1,
-        epoch: 0,
+        ingressEpoch: 0,
         generation: 2,
       },
       {
@@ -155,7 +156,7 @@ describe("createEventIngress typed classification", () => {
         reason: "stale-revision",
         terminal: false,
         droppedEvents: 2,
-        epoch: 0,
+        ingressEpoch: 0,
         generation: 2,
       },
     ]);
@@ -183,7 +184,7 @@ describe("createEventIngress typed classification", () => {
     });
     expect(complete).toEqual([{ total: 4, duration_ms: 9, generation: 3 }]);
 
-    ingress.resetEpoch("vault-switch");
+    ingress.resetIngressEpoch("vault-switch");
     transport.emit("vault://indexing-progress", {
       total: 4,
       indexed: 3,
@@ -199,23 +200,23 @@ describe("createEventIngress typed classification", () => {
         reason: "generation-mismatch",
         terminal: false,
         droppedEvents: 1,
-        epoch: 0,
+        ingressEpoch: 0,
         generation: 3,
       },
       {
         topic: "vault://indexing-progress",
-        reason: "stale-epoch",
+        reason: "stale-ingress-epoch",
         terminal: false,
         droppedEvents: 2,
-        epoch: 1,
+        ingressEpoch: 1,
         generation: null,
       },
       {
         topic: "vault://indexing-complete",
-        reason: "stale-epoch",
+        reason: "stale-ingress-epoch",
         terminal: true,
         droppedEvents: 3,
-        epoch: 1,
+        ingressEpoch: 1,
         generation: null,
       },
     ]);
@@ -261,10 +262,10 @@ describe("createApp dropped terminal indexing-complete", () => {
     expect(dropped).toEqual([
       {
         topic: "vault://indexing-complete",
-        reason: "stale-epoch",
+        reason: "stale-ingress-epoch",
         terminal: true,
         droppedEvents: 1,
-        epoch: 1,
+        ingressEpoch: 1,
         generation: null,
       },
     ]);

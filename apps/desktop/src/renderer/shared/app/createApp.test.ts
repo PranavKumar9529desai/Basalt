@@ -88,7 +88,7 @@ describe("createApp", () => {
     expect(app.workspace).toBeUndefined();
     expect(app.keymap).toBeUndefined();
     expect(app.vault).toBeDefined();
-    expect(app.metadata).toBeDefined();
+    expect(app.endpoints).toBeDefined();
     expect(app.views).toBeDefined();
     expect(app.settings).toBeDefined();
     expect(app.plugins).toBeDefined();
@@ -319,7 +319,7 @@ describe("createApp", () => {
 
     expect(changed).toEqual([51, 11]);
     expect(resets).toEqual([
-      { epoch: 1, generation: null, reason: "core-respawn" },
+      { ingressEpoch: 1, generation: null, reason: "core-respawn" },
     ]);
   });
 
@@ -344,7 +344,7 @@ describe("createApp", () => {
 
     expect(changed).toEqual([7, 3]);
     expect(resets).toEqual([
-      { epoch: 1, generation: 1, reason: "focus-reconcile" },
+      { ingressEpoch: 1, generation: 1, reason: "focus-reconcile" },
     ]);
   });
 
@@ -390,7 +390,7 @@ describe("createApp", () => {
 
     expect(revalidated).toEqual([]);
     expect(resets).toEqual([
-      { epoch: 1, generation: null, reason: "vault-switch" },
+      { ingressEpoch: 1, generation: null, reason: "vault-switch" },
     ]);
 
     // The discarded pull clears the in-flight slot for the next check.

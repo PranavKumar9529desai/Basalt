@@ -1,6 +1,5 @@
 import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
-import { clipboard } from "@workspace/platform";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,19 +34,32 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
+const clipboardWriteMock = vi.hoisted(() => vi.fn());
+
 vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
   return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    bulk: {
-      get_vault_tree: vi
-        .fn()
-        .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
-      get_graph: vi
-        .fn()
-        .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
-    },
-    clipboard: { writeText: vi.fn() },
-    queries: mockQueries(),
+    ...actual,
+    createClipboard: () => ({
+      writeText: clipboardWriteMock,
+      readText: async () => "",
+      readPayload: async () => ({ html: null, plain: "", sourceUrl: null, formats: [], truncated: false }),
+      writeHtml: async () => {},
+      readImage: async () => null,
+      writeImage: async () => {},
+    }),
+    createEndpointTables: () => ({
+      queries: mockQueries(),
+      hostCommands: {},
+      bulk: {
+        get_vault_tree: vi
+          .fn()
+          .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
+        get_graph: vi
+          .fn()
+          .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
+      },
+    }),
   };
 });
 
@@ -232,14 +244,14 @@ describe("vault file commands", () => {
 
     expect(commandService.execute("file:copy-path")).toBe(true);
     await vi.waitFor(() =>
-      expect(clipboard.writeText).toHaveBeenCalledWith(
+      expect(clipboardWriteMock).toHaveBeenCalledWith(
         "/vault/projects/Alpha.md",
       ),
     );
 
     expect(commandService.execute("file:copy-relative-path")).toBe(true);
     await vi.waitFor(() =>
-      expect(clipboard.writeText).toHaveBeenCalledWith(ACTIVE_NOTE),
+      expect(clipboardWriteMock).toHaveBeenCalledWith(ACTIVE_NOTE),
     );
   });
 });

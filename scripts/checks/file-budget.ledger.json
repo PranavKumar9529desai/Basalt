@@ -1,4 +1,5 @@
 {
   "/features/editor/lib/controller/controller.ts": 1757,
-  "/features/graph/lib/interactions.ts": 610
+  "/features/graph/lib/interactions.ts": 610,
+  "/features/search/store.ts": 510
 }

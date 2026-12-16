@@ -1,13 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bulk } from "@workspace/platform";
+
+const { getGraph } = vi.hoisted(() => ({ getGraph: vi.fn() }));
 import type { EngineContext } from "./context";
 import { initLoader } from "./loader";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 
-vi.mock("@workspace/platform", () => ({
-  bulk: { get_graph: vi.fn() },
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
+  return {
+    ...actual,
+    createEndpointTables: () => ({
+      bulk: { get_graph: getGraph },
+      queries: {},
+      hostCommands: {},
+    }),
+  };
+});
 
-const getGraph = vi.mocked(bulk.get_graph);
 
 function deferredOutcome() {
   return Promise.withResolvers<{
@@ -92,6 +102,9 @@ describe("initLoader", () => {
   let errorSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    installViewServices({
+      endpoints: createEndpointTables({} as never),
+    } as unknown as ViewServices);
     getGraph.mockReset();
     errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   });

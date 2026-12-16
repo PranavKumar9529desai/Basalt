@@ -9,6 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "@workspace/ui/components/ui/button";
 import { installViewServices, type ViewServices } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 import type {
   NotePropertyMutation,
   PropertyUndoPayload,
@@ -29,10 +30,13 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   const original = await importOriginal<typeof import("@workspace/platform")>();
   return {
     ...original,
-    queries: {
-      ...original.queries,
+    createEndpointTables: (transport: never) => ({
+      ...original.createEndpointTables(transport),
+      queries: {
+        ...original.createEndpointTables(transport).queries,
       autocomplete_tags: (args: unknown) => autocompleteTagsMock(args),
-    },
+      },
+    }),
   };
 });
 
@@ -130,6 +134,9 @@ function renderBar(
   rows: BaseRow[] = makeRows(),
 ) {
   const harness: Harness = { applyCalls: [], notices: [], cleared: 0 };
+  installViewServices({
+    endpoints: createEndpointTables({} as never),
+  } as unknown as ViewServices);
   render(
     <BulkEditBar
       selectedRowKeys={selectedRowKeys}
@@ -333,6 +340,7 @@ describe("BulkEditBar typed operations", () => {
 describe("BulkEditBar undo integration", () => {
   it("reverts a mixed mark-done batch with one undo step", async () => {
     installViewServices({
+      endpoints: createEndpointTables({} as never),
       getOpenTabPaths: () => new Set<string>(),
       flushNoteIfDirty: vi.fn().mockResolvedValue(undefined),
       reloadNote: vi.fn(),
@@ -444,6 +452,7 @@ describe("BulkEditBar undo integration", () => {
 
   it("renders the skip report in one call and undoes only the applied row", async () => {
     installViewServices({
+      endpoints: createEndpointTables({} as never),
       getOpenTabPaths: () => new Set<string>(),
       flushNoteIfDirty: vi.fn().mockResolvedValue(undefined),
       reloadNote: vi.fn(),
@@ -550,6 +559,7 @@ describe("BulkEditBar undo integration", () => {
 
   it("shifts multiple due dates in one transport call as one undo step", async () => {
     installViewServices({
+      endpoints: createEndpointTables({} as never),
       getOpenTabPaths: () => new Set<string>(),
       flushNoteIfDirty: vi.fn().mockResolvedValue(undefined),
       reloadNote: vi.fn(),

@@ -62,9 +62,13 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     queries: mockQueries(),
   };
 });
-vi.mock("@workspace/views", () => ({
-  useViewServices: () => ({ openNote: openNoteMock }),
-}));
+vi.mock("@workspace/views", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/views")>();
+  return {
+    ...actual,
+    useViewServices: () => ({ openNote: openNoteMock }),
+  };
+});
 
 const { getTagCountsMock, openNoteMock, tagsState, tagEventHandlers } =
   vi.hoisted(() => ({
@@ -89,21 +93,63 @@ function emitTagEvent(topic: string, payload: unknown) {
 
 import { resetTagRecords } from "../lib/tagRecords";
 import type { TagCountsAppLike } from "../types";
+import { installViewServices, type ViewServices } from "@workspace/views";
 
-/** Structural App hub fake: counts ride the direct transport (platform mock); records pull through `app.metadata`. */
+/** Structural App hub fake: counts ride the direct transport; records/hygiene ride the endpoint tables. */
 const fakeApp: TagCountsAppLike = {
-  metadata: {
-    getTagRecords: async () => Object.values(tagsState.records),
-    getTagHygiene: async () => {
-      const value = (await hostCall("get_tag_hygiene")) as {
-        tags?: number;
-        singletons?: number;
-      } | null;
-      return value && typeof value.tags === "number"
-        ? value
-        : { tags: tagsState.counts?.length ?? 0, singletons: 0 };
+  directTransport: {
+    send: async (command: string, args?: Record<string, unknown>) => {
+      if (command === "get_tag_counts") {
+        return { ok: true, value: await getTagCountsMock(args) };
+      }
+      return { ok: true, value: await hostCall(command, args) };
     },
-  },
+    sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+    sendBytes: async () => ({ ok: true, value: undefined }),
+    attachPort: () => {},
+    shutdown: () => {},
+    advanceGeneration: () => 0,
+    adoptGeneration: () => {},
+    snapshotGeneration: () => 0,
+    pendingCount: 0,
+    droppedFrames: 0,
+  } as unknown as TagCountsAppLike["directTransport"],
+  endpoints: {
+    queries: new Proxy(
+      {},
+      {
+        get(_target, endpoint: string) {
+          if (endpoint === "get_tag_records") {
+            return async () => ({
+              ok: true,
+              value: Object.values(tagsState.records),
+            });
+          }
+          if (endpoint === "get_tag_hygiene") {
+            return async () => ({
+              ok: true,
+              value: await (async () => {
+                const value = (await hostCall("get_tag_hygiene")) as {
+                  tags?: number;
+                  singletons?: number;
+                } | null;
+                return value && typeof value.tags === "number"
+                  ? value
+                  : { tags: tagsState.counts?.length ?? 0, singletons: 0 };
+              })(),
+            });
+          }
+          return (...args: unknown[]) =>
+            hostCall(endpoint, ...args).then((value: unknown) => ({
+              ok: true,
+              value,
+            }));
+        },
+      },
+    ),
+    hostCommands: {},
+    bulk: {},
+  } as unknown as TagCountsAppLike["endpoints"],
   events: {
     on: (topic: string, listener: (payload: never) => void) => {
       let set = tagEventHandlers.get(topic);
@@ -141,6 +187,9 @@ const tag = (tag: string, count: number, recursive = count): TagEntry => ({
 
 describe("TagsView", () => {
   beforeEach(() => {
+    installViewServices({
+      endpoints: fakeApp.endpoints,
+    } as unknown as ViewServices);
     vi.mocked(hostCall).mockReset();
     vi.mocked(hostCall).mockResolvedValue([]);
     tagsState.counts = null;
@@ -564,7 +613,7 @@ describe("TagsView", () => {
     // Hard reset bumps the epoch and (after the debounce) pulls fresh rows.
     act(() => {
       emitTagEvent("vault:reset", {
-        epoch: 1,
+        ingressEpoch: 1,
         generation: null,
         reason: "test",
       });

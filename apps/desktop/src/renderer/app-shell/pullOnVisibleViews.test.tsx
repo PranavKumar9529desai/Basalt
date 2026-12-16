@@ -51,16 +51,22 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/platform")>();
   return {
     ...actual,
-    queries: new Proxy(actual.queries, {
-      get(target, prop: string) {
-        if (prop === "get_asset_audit") return auditMock;
-        if (prop === "get_untagged_notes") {
-          return async () => ({ ok: true, value: [] });
-        }
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    }),
+    createEndpointTables: (transport: Parameters<typeof actual.createEndpointTables>[0]) => {
+      const tables = actual.createEndpointTables(transport);
+      return {
+        ...tables,
+        queries: new Proxy(tables.queries, {
+          get(target, prop: string) {
+            if (prop === "get_asset_audit") return auditMock;
+            if (prop === "get_untagged_notes") {
+              return async () => ({ ok: true, value: [] });
+            }
+            const value = Reflect.get(target, prop);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        }),
+      };
+    },
   };
 });
 

@@ -13,46 +13,66 @@ const materializePasteAssetsMock = vi.hoisted(() => vi.fn().mockResolvedValue([]
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/platform")>();
-  const fakeSend = async (command: string, args?: Record<string, unknown>) => {
-    const fn = (queryMocks as Record<string, ((a?: unknown) => Promise<unknown>) | undefined>)[command];
-    if (!fn) {
-      return { ok: false, error: { code: "unknown_command", endpoint: command, message: `unknown command: ${command}` } };
-    }
-    return fn(args);
-  };
   return {
     ...actual,
     materializePasteAssets: materializePasteAssetsMock,
-    // Default note-IO transport is the platform singleton; route it to the
-    // same query mocks the CAS wrapper tests seed.
-    getDirectTransport: () => ({
-      send: fakeSend,
-      sendBinary: fakeSend,
-      sendBytes: fakeSend,
-      attachPort: () => {},
-      shutdown: () => {},
-      pendingCount: 0,
-      droppedFrames: 0,
-    }),
-    queries: {
-      ...actual.queries,
-      ...queryMocks,
-    },
+    // Note IO receives its transports explicitly (fakeTransport below for
+    // the query-mock describes; a real loopback transport for the
+    // direct-port describe) — no platform singleton remains.
   };
 });
 
-import { createDirectTransport } from "@workspace/platform";
+import {
+  TransportCallError,
+  createDirectTransport,
+  createEndpointTables,
+  type DirectTransport,
+} from "@workspace/platform";
 import { answerDirectRequest, type DirectCoreSurface } from "@workspace/platform/direct-wire";
 import { isConflictError } from "./controller/saveCas";
 import type { AssetEmbedChange } from "./noteIO";
 import {
-  NoteIoError,
   assetEmbedChanges,
   createNoteIO,
   invalidateNoteCache,
   readNoteWithRev,
   replaceIslandSentinels,
 } from "./noteIO";
+
+const fakeSend = async (command: string, args?: Record<string, unknown>) => {
+  const fn = (
+    queryMocks as Record<
+      string,
+      ((a?: unknown) => Promise<unknown>) | undefined
+    >
+  )[command];
+  if (!fn) {
+    return {
+      ok: false,
+      error: {
+        code: "unknown_command",
+        endpoint: command,
+        message: `unknown command: ${command}`,
+      },
+    };
+  }
+  return fn(args);
+};
+
+const fakeTransport = {
+  send: fakeSend,
+  sendBinary: fakeSend,
+  sendBytes: fakeSend,
+  attachPort: () => {},
+  shutdown: () => {},
+  advanceGeneration: () => 0,
+  adoptGeneration: () => {},
+  snapshotGeneration: () => 0,
+  pendingCount: 0,
+  droppedFrames: 0,
+} as unknown as DirectTransport;
+
+const fakeEndpoints = createEndpointTables(fakeTransport);
 
 /** Left-to-right application, so assertions compare document text, not offsets. */
 function apply(doc: string, changes: AssetEmbedChange[]): string {
@@ -145,13 +165,13 @@ describe("noteIO CAS wrappers", () => {
       value: { content: "hello", rev: "abc", viewState: null },
     });
 
-    await expect(readNoteWithRev("view://graph")).resolves.toEqual({
+    await expect(readNoteWithRev("view://graph", fakeTransport)).resolves.toEqual({
       content: "",
       rev: "",
     });
     expect(queryMocks.open_note_bundle).not.toHaveBeenCalled();
 
-    await expect(readNoteWithRev("notes/a.md")).resolves.toEqual({
+    await expect(readNoteWithRev("notes/a.md", fakeTransport)).resolves.toEqual({
       content: "hello",
       rev: "abc",
     });
@@ -159,7 +179,7 @@ describe("noteIO CAS wrappers", () => {
   });
 
   it("invalidates reads only after the write resolves, never pairing stale content with the fresh rev", async () => {
-    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn() });
+    const io = createNoteIO({ transport: fakeTransport, endpoints: fakeEndpoints, setStatus: vi.fn(), setSaveStatus: vi.fn() });
 
     // First read flight: stays pending across the write.
     const stale = Promise.withResolvers<{
@@ -179,14 +199,14 @@ describe("noteIO CAS wrappers", () => {
     }>();
     queryMocks.save_note_with_rev.mockReturnValue(saveDone.promise);
 
-    const earlyRead = readNoteWithRev("notes/a.md");
+    const earlyRead = readNoteWithRev("notes/a.md", fakeTransport);
     const saving = io.saveFileWithRev!("notes/a.md", "v2", {
       expectedRev: "rev-1",
     });
 
     // While the write is still in flight there has been no invalidation
     // yet: a second read joins the same single flight (one bundle call).
-    const midWriteRead = readNoteWithRev("notes/a.md");
+    const midWriteRead = readNoteWithRev("notes/a.md", fakeTransport);
     expect(queryMocks.open_note_bundle).toHaveBeenCalledTimes(1);
 
     // The write resolves (committing rev-2) and only THEN invalidates.
@@ -195,7 +215,7 @@ describe("noteIO CAS wrappers", () => {
 
     // A reconcile read now does not join the pre-write flight: it issues a
     // fresh bundle read and pairs v2 content with rev-2.
-    await expect(readNoteWithRev("notes/a.md")).resolves.toEqual({
+    await expect(readNoteWithRev("notes/a.md", fakeTransport)).resolves.toEqual({
       content: "v2",
       rev: "rev-2",
     });
@@ -218,6 +238,8 @@ describe("noteIO CAS wrappers", () => {
   it("passes expected_rev and force to save_note_with_rev and refreshes tree on saveConflictCopy", async () => {
     const refreshTree = vi.fn().mockResolvedValue(undefined);
     const io = createNoteIO({
+      transport: fakeTransport,
+      endpoints: fakeEndpoints,
       setStatus: vi.fn(),
       setSaveStatus: vi.fn(),
       refreshTree,
@@ -256,8 +278,8 @@ describe("noteIO CAS wrappers", () => {
     expect(refreshTree).toHaveBeenCalledTimes(1);
   });
 
-  it("surfaces a CAS conflict by code through the default singleton transport, never as internal", async () => {
-    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn() });
+  it("surfaces a CAS conflict by code through the injected transport, never as internal", async () => {
+    const io = createNoteIO({ transport: fakeTransport, endpoints: fakeEndpoints, setStatus: vi.fn(), setSaveStatus: vi.fn() });
     queryMocks.save_note_with_rev.mockResolvedValue({
       ok: false,
       error: {
@@ -271,8 +293,8 @@ describe("noteIO CAS wrappers", () => {
       .saveFileWithRev!("notes/a.md", "draft", { expectedRev: "rev-1" })
       .then(() => null, (cause: unknown) => cause);
 
-    expect(err).toBeInstanceOf(NoteIoError);
-    expect((err as NoteIoError).code).toBe("conflict");
+    expect(err).toBeInstanceOf(TransportCallError);
+    expect((err as TransportCallError).code).toBe("conflict");
     expect(isConflictError(err)).toBe(true);
   });
 });
@@ -303,6 +325,8 @@ describe("noteIO pasteMediaFetch policy gating (#294)", () => {
     "gates materializePasteAssets for pasteMediaFetch=$policy",
     async ({ policy, expectedCalls }) => {
       const io = createNoteIO({
+        transport: fakeTransport,
+        endpoints: fakeEndpoints,
         setStatus: vi.fn(),
         setSaveStatus: vi.fn(),
         getPastePolicy: () => ({ pasteMediaFetch: policy }),
@@ -371,7 +395,7 @@ describe("noteIO over the direct port", () => {
   it("round-trips open/save over direct frames and surfaces CAS conflict by code", async () => {
     const surface = new FakeNoteSurface();
     const transport = createDirectTransport({ port: new LoopbackPort(surface) });
-    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn(), transport });
+    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn(), transport, endpoints: createEndpointTables(transport) });
 
     await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({ content: "v1", rev: "rev-1" });
     const saved = await io.saveFileWithRev!("notes/a.md", "v2", { expectedRev: "rev-1" });
@@ -381,9 +405,9 @@ describe("noteIO over the direct port", () => {
     const err: unknown = await io
       .saveFileWithRev!("notes/a.md", "v3-stale", { expectedRev: "rev-1" })
       .then(() => null, (cause: unknown) => cause);
-    expect(err).toBeInstanceOf(NoteIoError);
-    expect((err as NoteIoError).code).toBe("conflict");
-    expect((err as NoteIoError).message).not.toContain("CONFLICT:");
+    expect(err).toBeInstanceOf(TransportCallError);
+    expect((err as TransportCallError).code).toBe("conflict");
+    expect((err as TransportCallError).message).not.toContain("CONFLICT:");
     expect(isConflictError(err)).toBe(true);
     expect(surface.coded).toEqual([
       "open_note_bundle",
@@ -400,6 +424,7 @@ describe("noteIO over the direct port", () => {
       setStatus: vi.fn(),
       setSaveStatus: vi.fn(),
       transport,
+      endpoints: createEndpointTables(transport),
       getActiveNote: () => ({ path: "notes/a.md", name: "a.md" }),
     });
 

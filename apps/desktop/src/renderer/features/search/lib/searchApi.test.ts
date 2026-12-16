@@ -13,17 +13,18 @@ const { mockSend } = vi.hoisted(() => ({
   mockSend: vi.fn(),
 }));
 
-vi.mock("@workspace/platform", () => ({
-  getDirectTransport: () => ({
-    send: mockSend,
-    sendBinary: vi.fn(async () => ({ ok: true, value: new Uint8Array() })),
-    sendBytes: vi.fn(async () => ({ ok: true, value: undefined })),
-    attachPort: () => {},
-    shutdown: () => {},
-    pendingCount: 0,
-    droppedFrames: 0,
-  }),
-}));
+const fakeTransport = {
+  send: mockSend,
+  sendBinary: vi.fn(async () => ({ ok: true, value: new Uint8Array() })),
+  sendBytes: vi.fn(async () => ({ ok: true, value: undefined })),
+  attachPort: () => {},
+  shutdown: () => {},
+  advanceGeneration: () => 0,
+  adoptGeneration: () => {},
+  snapshotGeneration: () => 0,
+  pendingCount: 0,
+  droppedFrames: 0,
+} as unknown as import("@workspace/platform").DirectTransport;
 
 function result(path: string): FileResult {
   return { path, title: path, score: 0, indices: [] };
@@ -99,7 +100,7 @@ describe("searchFiles", () => {
         },
       ],
     });
-    const results = await searchFiles("board", 20);
+    const results = await searchFiles("board", 20, fakeTransport);
     expect(results[0]).toMatchObject({ path: "board.md", leafKind: "kanban" });
     expect(results[1].leafKind ?? null).toBeNull();
     expect(mockSend).toHaveBeenCalledWith("suggest", {
@@ -118,7 +119,7 @@ describe("searchFiles", () => {
         message: "superseded query",
       },
     });
-    await expect(searchFiles("board", 20)).rejects.toBeInstanceOf(
+    await expect(searchFiles("board", 20, fakeTransport)).rejects.toBeInstanceOf(
       SupersededQueryError,
     );
   });
@@ -135,7 +136,7 @@ describe("searchContent", () => {
         ],
       },
     });
-    const result = await searchContent("needle", 20, { wholeWord: true });
+    const result = await searchContent("needle", 20, { wholeWord: true }, fakeTransport);
     expect(result.totalHits).toBe(1);
     expect(result.files[0].leafKind).toBeNull();
     expect(mockSend).toHaveBeenCalledWith("search_content", {
@@ -151,7 +152,7 @@ describe("searchContent", () => {
       ok: true,
       value: { totalHits: 0, files: [] },
     });
-    await searchContent("needle", 100, undefined, undefined, "dock");
+    await searchContent("needle", 100, undefined, fakeTransport, "dock");
     expect(mockSend).toHaveBeenCalledWith("search_content", {
       query: "needle",
       limit: 100,
@@ -168,7 +169,7 @@ describe("searchContent", () => {
       },
     });
     await expect(
-      searchContent("needle", 100, undefined, undefined, "dock"),
+      searchContent("needle", 100, undefined, fakeTransport, "dock"),
     ).rejects.toBeInstanceOf(SupersededQueryError);
 
     mockSend.mockResolvedValue({
@@ -180,7 +181,7 @@ describe("searchContent", () => {
       },
     });
     await expect(
-      searchContent("needle", 100, undefined, undefined, "dock"),
+      searchContent("needle", 100, undefined, fakeTransport, "dock"),
     ).rejects.toBeInstanceOf(SupersededQueryError);
   });
 
@@ -193,7 +194,9 @@ describe("searchContent", () => {
         message: "stale generation: expected 2, received 1",
       },
     });
-    const err = await searchContent("needle", 20).catch((e: unknown) => e);
+    const err = await searchContent("needle", 20, undefined, fakeTransport).catch(
+      (e: unknown) => e,
+    );
     expect(err).toBeInstanceOf(Error);
     expect(err).not.toBeInstanceOf(SupersededQueryError);
     expect((err as Error).message).toContain("stale_generation");
@@ -208,7 +211,9 @@ describe("searchContent", () => {
         message: "search index not ready",
       },
     });
-    await expect(searchContent("needle", 20)).rejects.toThrow(
+    await expect(
+      searchContent("needle", 20, undefined, fakeTransport),
+    ).rejects.toThrow(
       /search index not ready/,
     );
   });
@@ -217,7 +222,7 @@ describe("searchContent", () => {
 describe("openFileForPreview", () => {
   it("returns the note text from open_note", async () => {
     mockSend.mockResolvedValue({ ok: true, value: "# Note" });
-    await expect(openFileForPreview("a.md")).resolves.toBe("# Note");
+    await expect(openFileForPreview("a.md", fakeTransport)).resolves.toBe("# Note");
     expect(mockSend).toHaveBeenCalledWith("open_note", { path: "a.md" });
   });
 });

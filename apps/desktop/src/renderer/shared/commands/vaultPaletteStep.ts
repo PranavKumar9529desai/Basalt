@@ -14,7 +14,7 @@ export async function listVaultsSortedByRecents(): Promise<
   VaultRegistryEntry[]
 > {
   try {
-    const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+    const endpoints = getAppRuntime()?.app?.endpoints ?? getBootEndpoints();
     const list = (await endpoints.queries.list_vaults().then(expectSuccess)).map(
       (vault) => ({
         ...vault,
@@ -35,7 +35,7 @@ export async function switchVault(path: string): Promise<boolean> {
 }
 
 export async function pickAndSetVault(): Promise<boolean> {
-  const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  const endpoints = getAppRuntime()?.app?.endpoints ?? getBootEndpoints();
   const chosen = expectSuccess(await endpoints.hostCommands.open_vault_dialog());
   if (!chosen) return false;
   return switchVault(chosen);

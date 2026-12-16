@@ -9,13 +9,14 @@ import {
 } from "@workspace/editor";
 import { EditorView } from "@codemirror/view";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
 import { NoteCasTracker } from "./saveCas";
-import { NoteIoError } from "../noteIO";
+import { TransportCallError } from "@workspace/platform";
 
 const conflictError = () =>
-  new NoteIoError({
+  new TransportCallError({
     code: "conflict",
     endpoint: "save_note_with_rev",
     message: "note changed on disk before save: /v/a.md",
@@ -102,6 +103,18 @@ function makeFakeView(doc = ""): {
 
 function makeStubServices(overrides: Partial<ViewServices> = {}): ViewServices {
   return {
+    endpoints: createEndpointTables({
+      send: async () => ({ ok: true, value: undefined }),
+      sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+      sendBytes: async () => ({ ok: true, value: undefined }),
+      attachPort: () => {},
+      shutdown: () => {},
+      advanceGeneration: () => 0,
+      adoptGeneration: () => {},
+      snapshotGeneration: () => 0,
+      pendingCount: 0,
+      droppedFrames: 0,
+    } as never),
     openNote: vi.fn(),
     markTabDirty: vi.fn(),
     findLinkTarget: vi.fn(),
