@@ -46,19 +46,18 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
 /// in Rust, so the transport still surfaces codes — never prefixes.
 /// Never returns `Err`: unknown commands and panics become envelopes too.
 pub async fn route_invoke_coded(cmd: &str, payload: Value) -> Value {
-    use basalt_types::CodedError;
-
     use crate::ipc::contract::{err_envelope, ok_envelope};
+    use crate::ipc::error_code::coded_error_of_message;
     if let Some(spec) = crate::ipc::manifest::find_coded(cmd) {
         crate::ipc_stats::record_call(&payload, false);
         return match run_handler(spec, payload).await {
             Ok(value) => value,
-            Err(error) => err_envelope(&CodedError::of_message(&error.to_string())),
+            Err(error) => err_envelope(&coded_error_of_message(&error.to_string())),
         };
     }
     match route_invoke(cmd, payload).await {
         Ok(value) => ok_envelope(value),
-        Err(error) => err_envelope(&CodedError::of_message(&error.to_string())),
+        Err(error) => err_envelope(&coded_error_of_message(&error.to_string())),
     }
 }
 

@@ -1,11 +1,10 @@
 import { create } from "zustand";
 import { getViewTransport } from "@workspace/views";
-import { createSeqGuard } from "@workspace/utils";
+import { createSeqGuard, isSuperseded } from "@workspace/utils";
 import {
   openFileForPreview,
   searchContent,
   searchFiles,
-  SupersededQueryError,
 } from "./lib/searchApi";
 import {
   createFreshnessCoalescer,
@@ -139,9 +138,10 @@ function createResultChannel<R>(
   // the epoch so a response landing after the reset is dropped, while
   // overlapping runs still settle through Rust ticket supersession.
   let resetEpoch = 0;
+  let latestRun = 0;
 
   const run = async (query: string): Promise<void> => {
-    const seq = guard?.next();
+    const runId = ++latestRun; const seq = guard?.next();
     const epochAtStart = resetEpoch;
     const q = query.trim();
     const minLen = config.minQueryLength ?? 2;
@@ -160,9 +160,9 @@ function createResultChannel<R>(
       set({ ...config.onSuccess(payload, q), ...selReset });
     } catch (err) {
       if (epochAtStart !== resetEpoch) return;
-      if (guard && seq !== undefined && !guard.isCurrent(seq)) return;
+      if (runId !== latestRun || (guard && seq !== undefined && !guard.isCurrent(seq))) return;
       // Current + superseded: settle loading here, no error flash.
-      if (err instanceof SupersededQueryError) {
+      if (isSuperseded(err)) {
         set(config.onError(true));
         return;
       }
@@ -402,7 +402,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
       } catch (err) {
         if (!previewGuard.isCurrent(seq)) return;
         // Guard current + superseded: settle loading here, no error flash.
-        if (err instanceof SupersededQueryError) {
+        if (isSuperseded(err)) {
           set({ isPreviewLoading: false, previewError: null });
           return;
         }

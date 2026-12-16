@@ -36,69 +36,9 @@ pub struct CodedError {
     pub message: String,
 }
 
-impl CodedError {
-    /// Fallback for legacy handlers that only surface an error string:
-    /// recover the code without the TS side ever matching on prefixes.
-    pub fn of_message(message: &str) -> Self {
-        // napi error strings arrive prefixed (`GenericFailure, …`); the
-        // returned message is cleaned of that prefix.
-        let message = message.strip_prefix("GenericFailure, ").unwrap_or(message);
-        let code = if message.starts_with("superseded") {
-            ErrorCode::Superseded
-        } else if message.starts_with("Unknown command") {
-            ErrorCode::UnknownCommand
-        } else if message.starts_with("no vault configured") {
-            ErrorCode::NoVault
-        } else if message.contains("lock poisoned") {
-            ErrorCode::LockPoisoned
-        } else {
-            ErrorCode::Internal
-        };
-        Self {
-            code,
-            message: message.to_string(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn superseded_error_message_maps_to_superseded_code() {
-        let coded = CodedError::of_message("superseded search_content query");
-        assert_eq!(coded.code, ErrorCode::Superseded);
-        let prefixed = CodedError::of_message("GenericFailure, superseded query");
-        assert_eq!(prefixed.code, ErrorCode::Superseded);
-        assert_eq!(prefixed.message, "superseded query");
-    }
-
-    #[test]
-    fn stale_generation_message_never_maps_to_a_core_code() {
-        // `stale_generation:` is the transport-local frame fence, not a
-        // command failure: the core fallback must not revive it as
-        // supersession (or any other core code).
-        let coded = CodedError::of_message("stale_generation: superseded query");
-        assert_eq!(coded.code, ErrorCode::Internal);
-    }
-
-    #[test]
-    fn legacy_messages_map_to_their_codes() {
-        assert_eq!(
-            CodedError::of_message("Unknown command: boot").code,
-            ErrorCode::UnknownCommand
-        );
-        assert_eq!(
-            CodedError::of_message("no vault configured").code,
-            ErrorCode::NoVault
-        );
-        assert_eq!(
-            CodedError::of_message("index lock poisoned").code,
-            ErrorCode::LockPoisoned
-        );
-        assert_eq!(CodedError::of_message("boom").code, ErrorCode::Internal);
-    }
 
     #[test]
     fn superseded_serializes_to_the_superseded_wire_code() {

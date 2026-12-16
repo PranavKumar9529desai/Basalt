@@ -43,6 +43,27 @@ fn plain(code: ErrorCode, err: &AppError) -> CodedError {
     }
 }
 
+/// Fallback for legacy handlers that only surface an error string.
+///
+/// Only structural routing failures are recoverable from text. A message
+/// prefix does not decide `superseded`/`aborted`: a real failure could be
+/// dropped as cancelled. Everything else falls back to `Internal`.
+pub fn coded_error_of_message(message: &str) -> CodedError {
+    // napi error strings arrive prefixed (`GenericFailure, …`).
+    let message = message.strip_prefix("GenericFailure, ").unwrap_or(message);
+    let code = if message.starts_with("Unknown command") {
+        ErrorCode::UnknownCommand
+    } else if message.starts_with("no vault configured") {
+        ErrorCode::NoVault
+    } else {
+        ErrorCode::Internal
+    };
+    CodedError {
+        code,
+        message: message.to_string(),
+    }
+}
+
 /// Success envelope for the coded routes: `{ ok: true, value }`.
 pub fn ok_envelope(value: Value) -> Value {
     serde_json::json!({ "ok": true, "value": value })
@@ -100,15 +121,44 @@ mod coded_error_tests {
     }
 
     #[test]
-    fn superseded_maps_to_superseded_code_in_both_routes() {
+    fn superseded_maps_to_superseded_code_from_the_typed_variant() {
         let coded = coded_error_of(&AppError::Superseded("superseded query".into()));
         assert_eq!(coded.code, ErrorCode::Superseded);
         assert_eq!(coded.message, "superseded query");
-        // Legacy string route: the variant's Display now carries no
-        // prefix, and the fallback maps that form to the same code.
-        let legacy =
-            CodedError::of_message(&AppError::Superseded("superseded query".into()).to_string());
-        assert_eq!(legacy.code, ErrorCode::Superseded);
+    }
+
+    #[test]
+    fn message_fallback_never_recovers_superseded() {
+        // Text cannot prove cancellation: a real failure must not be dropped.
+        assert_eq!(
+            coded_error_of_message("superseded query").code,
+            ErrorCode::Internal
+        );
+        assert_eq!(
+            coded_error_of_message("GenericFailure, superseded query").code,
+            ErrorCode::Internal
+        );
+        assert_eq!(
+            coded_error_of_message("stale_generation: superseded query").code,
+            ErrorCode::Internal
+        );
+    }
+
+    #[test]
+    fn message_fallback_recovers_only_structural_failures() {
+        assert_eq!(
+            coded_error_of_message("Unknown command: boot").code,
+            ErrorCode::UnknownCommand
+        );
+        assert_eq!(
+            coded_error_of_message("no vault configured").code,
+            ErrorCode::NoVault
+        );
+        assert_eq!(
+            coded_error_of_message("index lock poisoned").code,
+            ErrorCode::Internal
+        );
+        assert_eq!(coded_error_of_message("boom").code, ErrorCode::Internal);
     }
 
     #[test]

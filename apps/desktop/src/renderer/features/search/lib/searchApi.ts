@@ -32,6 +32,7 @@ export const canCreateSwitcher = (
  * by then, so the caller's per-channel sequence guard discards it.
  */
 export class SupersededQueryError extends Error {
+  readonly code = "superseded" as const;
   readonly endpoint: string;
 
   constructor(endpoint: string, message: string) {
