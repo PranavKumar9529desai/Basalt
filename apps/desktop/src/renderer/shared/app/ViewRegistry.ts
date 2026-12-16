@@ -170,7 +170,7 @@ export class ViewRegistry {
     }
     candidates.sort(
       (a, b) =>
-        b.rank - b.rank ||
+        b.rank - a.rank ||
         b.len - a.len ||
         (a.type < b.type ? -1 : a.type > b.type ? 1 : 0),
     );

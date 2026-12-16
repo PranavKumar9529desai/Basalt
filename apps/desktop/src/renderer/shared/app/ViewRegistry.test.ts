@@ -80,6 +80,144 @@ describe("ViewRegistry", () => {
     expect(registry.viewTypeForPath("image.png")).toBeNull();
   });
 
+  it("filters views by side and placement", () => {
+    const registry = new ViewRegistry();
+    registry.register({ type: "file-explorer", placement: "dock", side: "left" });
+    registry.register({ type: "backlinks", placement: "dock", side: "right" });
+    registry.register({
+      type: "markdown",
+      placement: "pane",
+      extensions: [".md"],
+      dataMode: "text",
+    });
+    registry.register({
+      type: "calendar",
+      placement: "both",
+      side: "right",
+      extensions: [".calendar.md"],
+      dataMode: "text",
+    });
+
+    expect(registry.getBySide("left").map((v) => v.type)).toEqual([
+      "file-explorer",
+    ]);
+    expect(registry.getBySide("right").map((v) => v.type)).toEqual([
+      "backlinks",
+      "calendar",
+    ]);
+    expect(registry.getByPlacement("pane").map((v) => v.type)).toEqual([
+      "markdown",
+      "calendar",
+    ]);
+    expect(registry.getByPlacement("dock").map((v) => v.type)).toEqual([
+      "file-explorer",
+      "backlinks",
+      "calendar",
+    ]);
+  });
+
+  it("unregisters all views for a specific plugin on disable", () => {
+    const registry = new ViewRegistry();
+    registry.register({ type: "plugin-a-view1", pluginId: "plugin-a" });
+    registry.register({ type: "plugin-a-view2", pluginId: "plugin-a" });
+    registry.register({ type: "plugin-b-view", pluginId: "plugin-b" });
+
+    registry.unregisterPluginViews("plugin-a");
+
+    expect(registry.get("plugin-a-view1")).toBeUndefined();
+    expect(registry.get("plugin-a-view2")).toBeUndefined();
+    expect(registry.get("plugin-b-view")).toBeDefined();
+  });
+
+  it("routes binary content to a binary-mode view and everything else to the OS", () => {
+    const registry = new ViewRegistry();
+    registry.register({
+      type: "asset",
+      extensions: [".png"],
+      dataMode: "binary",
+    });
+    registry.register({
+      type: "markdown",
+      extensions: [".md"],
+      dataMode: "text",
+    });
+
+    expect(registry.resolve("photo.png", { document: null, content: "binary" })).toEqual({
+      kind: "view",
+      type: "asset",
+    });
+    expect(registry.resolve("note.json", { document: null, content: "text" })).toEqual({
+      kind: "system",
+    });
+    expect(registry.resolve("x.md", { document: null, content: "binary" })).toEqual({
+      kind: "system",
+    });
+  });
+
+  it("ranks association over plugin default over core builtin", () => {
+    const registry = new ViewRegistry();
+    registry.register({
+      type: "markdown",
+      extensions: [".md"],
+      dataMode: "text",
+    });
+    registry.register({
+      type: "plugin-md",
+      extensions: [".md"],
+      dataMode: "text",
+      priority: "default",
+      pluginId: "com.example.md",
+    });
+    registry.register({ type: "other" });
+
+    // A plugin pane view at "default" priority beats the builtin on the
+    // same extension even though "markdown" sorts first alphabetically.
+    expect(registry.resolve("x.md", { document: null, content: "text" })).toEqual({
+      kind: "view",
+      type: "plugin-md",
+    });
+    expect(
+      registry.resolve("x.md", { document: null, content: "text" }, { "*.md": "other" }),
+    ).toEqual({ kind: "view", type: "other" });
+  });
+
+  it("collects normalized plugin leaf extensions only", () => {
+    const registry = new ViewRegistry();
+    registry.register({
+      type: "core-md",
+      extensions: [".md"],
+      dataMode: "text",
+    });
+    registry.register({
+      type: "plugin-sketch",
+      extensions: [".Tldraw", " drawio "],
+      dataMode: "text",
+      pluginId: "com.example.sketch",
+    });
+    registry.register({
+      type: "plugin-panel",
+      pluginId: "com.example.sketch",
+    });
+
+    expect(registry.pluginLeafExtensions()).toEqual(["drawio", "tldraw"]);
+
+    registry.unregister("plugin-sketch");
+    expect(registry.pluginLeafExtensions()).toEqual([]);
+  });
+
+  it("ignores an association whose view is not registered", () => {
+    const registry = new ViewRegistry();
+    registry.register({
+      type: "markdown",
+      extensions: [".md"],
+      dataMode: "text",
+    });
+
+    expect(
+      registry.resolve("x.md", { document: null, content: "text" }, { "x.md": "ghost" }),
+    ).toEqual({ kind: "view", type: "markdown" });
+  });
+
   it("notifies subscribers and clears everything on dispose", () => {
     const registry = new ViewRegistry();
     const seen: string[] = [];
