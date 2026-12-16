@@ -406,47 +406,6 @@ pub fn save_base(
     })
 }
 
-/// The write leg of [`save_base`], for callers that already hold the
-/// per-path write lock and have checked the revision against the bytes
-/// they read (base patch read-modify-write). Asset-only commit: no
-/// search-index upsert, `.base` files are not searchable.
-pub(super) fn save_base_locked(
-    abs: &Path,
-    relative_path: &str,
-    content: &str,
-    state: &AppState,
-) -> AppResult<SaveBaseResult> {
-    basalt_bases::BaseConfig::parse(content)
-        .map_err(|error| AppError::Validation(error.to_string()))?;
-
-    let vault_root = canonical_vault_path(state)?;
-    let abs_buf = abs.to_path_buf();
-    register_self_writes(state, std::slice::from_ref(&abs_buf));
-    if let Err(error) = atomic_write_file(abs, content) {
-        rollback_self_write(state, abs);
-        return Err(AppError::Io(format!("failed to write base file: {error}")));
-    }
-
-    if let Some(info) = basalt_vault::build_asset_info(abs, &vault_root) {
-        let session = state.session()?;
-        session.vault.write().upsert_asset(info);
-    }
-
-    if let Err(error) = crate::commands::recovery::capture_recovery_version(
-        state,
-        relative_path,
-        content,
-        crate::commands::recovery::REASON_EDITED,
-    ) {
-        eprintln!("[recovery] failed to capture {relative_path}: {error}");
-    }
-
-    Ok(SaveBaseResult {
-        path: relative_path.to_string(),
-        saved: true,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
