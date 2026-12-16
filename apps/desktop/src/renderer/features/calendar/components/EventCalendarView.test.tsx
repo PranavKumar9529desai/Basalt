@@ -6,6 +6,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEndpointTables } from "@workspace/platform";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
 import type { CalendarModel } from "../types";
 
@@ -15,20 +17,31 @@ const mocks = vi.hoisted(() => ({
   save_calendar: vi.fn(),
 }));
 
-vi.mock("@workspace/platform", () => ({
-  expectSuccess: <T,>(r: { ok: true; data: T } | { ok: false; error: string }) => {
-    if (r && typeof r === "object" && "ok" in r) {
-      if (!r.ok) throw new Error(r.error);
-      return r.data;
-    }
-    return r;
-  },
-  queries: {
-    read_calendar: mocks.read_calendar,
-    read_calendar_with_rev: mocks.read_calendar_with_rev,
-    save_calendar: mocks.save_calendar,
-  },
-}));
+function fakeEndpoints() {
+  return createEndpointTables({
+    send: async (command: string, args?: unknown) => {
+      switch (command) {
+        case "read_calendar":
+          return { ok: true, value: await mocks.read_calendar(args) };
+        case "read_calendar_with_rev":
+          return { ok: true, value: await mocks.read_calendar_with_rev(args) };
+        case "save_calendar":
+          return { ok: true, value: await mocks.save_calendar(args) };
+        default:
+          return { ok: true, value: undefined };
+      }
+    },
+    sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+    sendBytes: async () => ({ ok: true, value: undefined }),
+    attachPort: () => {},
+    shutdown: () => {},
+    advanceGeneration: () => 0,
+    adoptGeneration: () => {},
+    snapshotGeneration: () => 0,
+    pendingCount: 0,
+    droppedFrames: 0,
+  } as never);
+}
 
 vi.mock("@fullcalendar/react", () => ({
   default: function MockFullCalendar(props: {
@@ -99,12 +112,17 @@ const TAB = {
 describe("EventCalendarView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.read_calendar.mockResolvedValue({ ok: true, data: sampleModel() });
+    installViewServices({
+      endpoints: fakeEndpoints(),
+      markTabDirty: vi.fn(),
+      showNotice: vi.fn(),
+    } as unknown as ViewServices);
+    mocks.read_calendar.mockResolvedValue(sampleModel());
     mocks.read_calendar_with_rev.mockResolvedValue({
-      ok: true,
-      data: { model: sampleModel(), rev: "rev-1" },
+      model: sampleModel(),
+      rev: "rev-1",
     });
-    mocks.save_calendar.mockResolvedValue({ ok: true, data: "rev-2" });
+    mocks.save_calendar.mockResolvedValue("rev-2");
   });
 
   afterEach(() => {
