@@ -52,7 +52,8 @@ describe("vaultPaletteStep", () => {
     invalidateRouteMock.mockClear();
     resetTestWorkspace();
     setAppRuntime({
-      app: undefined as never,
+      // The switch drains through the authority before swapping the session.
+      app: { documentAuthority: { flushAll: async () => [] } } as never,
       workspace: getTestWorkspace(),
       vaultPath: "/vault",
       invalidateRoute: invalidateRouteMock,
