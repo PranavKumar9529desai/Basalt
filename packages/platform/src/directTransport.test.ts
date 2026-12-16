@@ -590,6 +590,29 @@ describe("direct transport deadlines and shutdown", () => {
     }
   });
 
+  it("passes the core superseded wire code through unchanged", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+
+    const pending = transport.send("search_content", {}, { timeoutMs: 0 });
+    const frame = decodeDirectFrame(port.sent[0]);
+    port.onmessage?.({
+      data: encodeDirectError(
+        frame.requestId,
+        frame.generation,
+        "superseded",
+        "superseded search_content query",
+      ),
+    });
+
+    const outcome = await pending;
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.error.code).toBe("superseded");
+      expect(outcome.error.message).toBe("superseded search_content query");
+    }
+  });
+
   it("counts a frame for an unknown request id as dropped without disturbing pending work", async () => {
     const port = new ManualPort();
     const transport = createDirectTransport({ port });

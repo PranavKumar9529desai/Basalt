@@ -175,6 +175,7 @@ export {
   type RequestArgs,
   type SendOptions,
   type TransportErrorCode,
+  type TransportLocalCode,
   type TransportOutcome,
 } from "./directTransport";
 export {

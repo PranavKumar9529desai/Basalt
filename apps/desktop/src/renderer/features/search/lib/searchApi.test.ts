@@ -109,13 +109,13 @@ describe("searchFiles", () => {
     });
   });
 
-  it("rejects with the superseded sentinel on a stale-generation outcome", async () => {
+  it("rejects with the superseded sentinel on a superseded outcome", async () => {
     mockSend.mockResolvedValue({
       ok: false,
       error: {
-        code: "stale_generation",
+        code: "superseded",
         endpoint: "suggest",
-        message: "stale generation",
+        message: "superseded query",
       },
     });
     await expect(searchFiles("board", 20)).rejects.toBeInstanceOf(
@@ -162,7 +162,7 @@ describe("searchContent", () => {
     mockSend.mockResolvedValue({
       ok: false,
       error: {
-        code: "stale_generation",
+        code: "superseded",
         endpoint: "search_content",
         message: "superseded search_content query",
       },
@@ -170,6 +170,33 @@ describe("searchContent", () => {
     await expect(
       searchContent("needle", 100, undefined, undefined, "dock"),
     ).rejects.toBeInstanceOf(SupersededQueryError);
+
+    mockSend.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "aborted",
+        endpoint: "search_content",
+        message: "request aborted",
+      },
+    });
+    await expect(
+      searchContent("needle", 100, undefined, undefined, "dock"),
+    ).rejects.toBeInstanceOf(SupersededQueryError);
+  });
+
+  it("does not map a stale_generation frame fence to superseded", async () => {
+    mockSend.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "stale_generation",
+        endpoint: "search_content",
+        message: "stale generation: expected 2, received 1",
+      },
+    });
+    const err = await searchContent("needle", 20).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(SupersededQueryError);
+    expect((err as Error).message).toContain("stale_generation");
   });
 
   it("rejects with a coded error on a failed outcome", async () => {

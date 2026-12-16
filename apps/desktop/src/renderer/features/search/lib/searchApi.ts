@@ -5,7 +5,7 @@ import {
   type TransportOutcome,
 } from "@workspace/platform";
 import { basename, stemOf } from "@workspace/ui";
-import { isMarkdownPath } from "@workspace/utils";
+import { hasErrorCode, isMarkdownPath, isSuperseded } from "@workspace/utils";
 
 import type { FileResult, SearchContentResult, SearchOptions } from "../types";
 
@@ -45,7 +45,10 @@ export class SupersededQueryError extends Error {
 function unwrap<T>(outcome: TransportOutcome<T>, endpoint: string): T {
   if (outcome.ok) return outcome.value;
   const { code, message } = outcome.error;
-  if (code === "stale_generation" || code === "aborted") {
+  // Core `superseded` (ticket cancellation) and transport-local
+  // `aborted` are droppable; `stale_generation` is the frame fence and
+  // falls through as its own coded error.
+  if (isSuperseded(outcome.error) || hasErrorCode(outcome.error, "aborted")) {
     throw new SupersededQueryError(endpoint, message);
   }
   throw new Error(`${endpoint} failed (${code}): ${message}`);

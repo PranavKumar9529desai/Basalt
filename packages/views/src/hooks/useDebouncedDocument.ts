@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isConflict } from "@workspace/utils";
+
 import { useViewServices } from "../services/useViewServices";
 import type {
   FileChangeBatch,
@@ -22,25 +24,11 @@ export class DocumentConflictError extends Error {
 /**
  * True only for the coded conflict contract (ADR-0140 decision 10): the
  * transport error's `code` (or its carried failure's `code`) is
- * `"conflict"`. Message text carries no contract.
+ * `"conflict"`, via the shared `isConflict` predicate in
+ * `@workspace/utils`. Message text carries no contract.
  */
 export function isDocumentConflictError(err: unknown): boolean {
-  if (err instanceof DocumentConflictError) return true;
-  if (typeof err === "object" && err !== null) {
-    const shaped = err as Record<string, unknown>;
-    if (shaped.code === DOCUMENT_CONFLICT_CODE) return true;
-    const failure = shaped.failure;
-    if (typeof failure === "object" && failure !== null) {
-      const f = failure as Record<string, unknown>;
-      if (f.code === DOCUMENT_CONFLICT_CODE) return true;
-    }
-    const error = shaped.error;
-    if (typeof error === "object" && error !== null) {
-      const e = error as Record<string, unknown>;
-      if (e.code === DOCUMENT_CONFLICT_CODE) return true;
-    }
-  }
-  return false;
+  return err instanceof DocumentConflictError || isConflict(err);
 }
 
 function stableStringify(

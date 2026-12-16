@@ -72,6 +72,8 @@ export { Emitter, type Event } from "./event";
 
 export { isObjectRecord } from "./guards";
 
+export { hasErrorCode, isConflict, isSuperseded } from "./errorCode";
+
 export { isMacUserAgent } from "./platform";
 
 export {
