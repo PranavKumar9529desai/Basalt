@@ -288,6 +288,80 @@ describe("useSearchStore", () => {
       expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(1);
       expect(useSearchStore.getState().previewText).toBe("# Note Content");
     });
+
+    it("renders the preview for two consecutive selections", async () => {
+      vi.mocked(hostCall)
+        .mockResolvedValueOnce("# A")
+        .mockResolvedValueOnce("# B");
+      await useSearchStore.getState().loadPreview("a.md");
+      expect(useSearchStore.getState().previewText).toBe("# A");
+      await useSearchStore.getState().loadPreview("b.md");
+      expect(useSearchStore.getState().previewText).toBe("# B");
+      expect(useSearchStore.getState().isPreviewLoading).toBe(false);
+    });
+
+    it("re-arms the selected match when the guard is invalidated mid-load", async () => {
+      let resolveCall: (value: unknown) => void = () => {};
+      vi.mocked(hostCall)
+        .mockImplementationOnce(
+          () =>
+            new Promise<unknown>((resolve) => {
+              resolveCall = resolve;
+            }),
+        )
+        .mockResolvedValueOnce("# A");
+      useSearchStore.setState({
+        isSearchOpen: true,
+        searchResults: [content("a.md", "A")],
+        searchSelectedIndex: 0,
+        previewPath: null,
+        previewText: null,
+        previewCache: {},
+      });
+
+      const load = useSearchStore.getState().loadPreview("a.md");
+      // A vault/open event advances the guard while open_note is in flight,
+      // then the same match is selected again by the incoming results.
+      useSearchStore.getState().openSearch();
+      useSearchStore.setState({
+        searchResults: [content("a.md", "A")],
+        searchSelectedIndex: 0,
+      });
+      resolveCall("# A");
+      await load;
+
+      await vi.waitFor(() =>
+        expect(useSearchStore.getState().previewText).toBe("# A"),
+      );
+      expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(2);
+      expect(useSearchStore.getState().isPreviewLoading).toBe(false);
+    });
+
+    it("does not retry a superseded preview once the modal is closed", async () => {
+      let resolveCall: (value: unknown) => void = () => {};
+      vi.mocked(hostCall).mockImplementationOnce(
+        () =>
+          new Promise<unknown>((resolve) => {
+            resolveCall = resolve;
+          }),
+      );
+      useSearchStore.setState({
+        isSearchOpen: true,
+        searchResults: [content("a.md", "A")],
+        previewPath: null,
+        previewText: null,
+        previewCache: {},
+      });
+
+      const load = useSearchStore.getState().loadPreview("a.md");
+      useSearchStore.getState().closeSearch();
+      resolveCall("# A");
+      await load;
+
+      expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(1);
+      expect(useSearchStore.getState().isPreviewLoading).toBe(false);
+      expect(useSearchStore.getState().previewText).toBeNull();
+    });
   });
 
   describe("quick switcher", () => {

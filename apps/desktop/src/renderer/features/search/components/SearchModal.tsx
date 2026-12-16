@@ -115,12 +115,19 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
   const loadPreviewRef = useRef(loadPreview);
   loadPreviewRef.current = loadPreview;
   const previewSchedulerRef = useRef<RunOnceScheduler | null>(null);
-  if (!previewSchedulerRef.current) {
-    previewSchedulerRef.current = new RunOnceScheduler(() => {
+  // StrictMode re-runs effects: the unmount cleanup disposes the scheduler,
+  // so the next mount builds a fresh one instead of scheduling on a disposed
+  // instance (whose schedule is a silent no-op).
+  const previewScheduler = (): RunOnceScheduler => {
+    const existing = previewSchedulerRef.current;
+    if (existing && !existing.isDisposed) return existing;
+    const scheduler = new RunOnceScheduler(() => {
       const pending = pendingPreviewPathRef.current;
       if (pending) void loadPreviewRef.current(pending);
     }, 70);
-  }
+    previewSchedulerRef.current = scheduler;
+    return scheduler;
+  };
   useEffect(() => () => previewSchedulerRef.current?.dispose(), []);
 
   useEffect(() => {
@@ -137,10 +144,11 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
     }
 
     pendingPreviewPathRef.current = targetPath;
-    previewSchedulerRef.current?.schedule();
+    const scheduler = previewScheduler();
+    scheduler.schedule();
 
     return () => {
-      previewSchedulerRef.current?.cancel();
+      scheduler.cancel();
     };
   }, [selectedMatch?.file.path, previewPath, previewText, loadPreview]);
 

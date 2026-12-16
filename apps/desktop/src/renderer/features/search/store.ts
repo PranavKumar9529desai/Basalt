@@ -12,6 +12,7 @@ import {
   type FreshnessFlush,
 } from "./lib/freshness";
 import { countMatchRows } from "./lib/resultRows";
+import { createPreviewLoader } from "./lib/previewLoader";
 import type {
   FileMatch,
   FileResult,
@@ -78,8 +79,6 @@ interface SearchStore {
   /** Clear vault-scoped search state and invalidate in-flight channels. */
   reset: () => void;
 }
-
-const PREVIEW_CACHE_MAX = 50;
 
 /** Trailing debounce for batch-driven search/preview refresh. */
 export const SEARCH_FRESHNESS_DEBOUNCE_MS = 250;
@@ -297,8 +296,10 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     },
   );
 
-  // Preview channel — not a "result channel" per the review, but needs a seq guard.
-  const previewGuard = createSeqGuard();
+  // Preview channel: its own seq guard and settle/retry bookkeeping.
+  const preview = createPreviewLoader(get, set, (path) =>
+    openFileForPreview(path, searchTransport()),
+  );
 
   // Freshness flush (coalescing in lib/freshness): evict, reload preview,
   // re-run active channels. Body-only edits set no flags — active = relevant.
@@ -338,17 +339,17 @@ export const useSearchStore = create<SearchStore>((set, get) => {
 
     openSearch: () => {
       searchChannel.invalidate();
-      previewGuard.next();
+      preview.invalidate();
       set(resetModalState(""));
     },
     closeSearch: () => {
       searchChannel.invalidate();
-      previewGuard.next();
+      preview.invalidate();
       set({ isSearchOpen: false, isPreviewLoading: false });
     },
     openSearchWithQuery: async (query) => {
       searchChannel.invalidate();
-      previewGuard.next();
+      preview.invalidate();
       // Same reset openSearch performs, but keeping the caller's query instead
       // of clearing it — tag-click prefills must survive the open.
       set(resetModalState(query));
@@ -363,53 +364,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     searchSelectNext: () => searchChannel.selectNext?.(),
     searchSelectPrev: () => searchChannel.selectPrev?.(),
 
-    loadPreview: async (path) => {
-      const { previewCache } = get();
-      const cached = previewCache[path];
-      if (cached !== undefined) {
-        set({
-          previewPath: path,
-          previewText: cached,
-          isPreviewLoading: false,
-          previewError: null,
-        });
-        return;
-      }
-      const seq = previewGuard.next();
-      set({
-        isPreviewLoading: true,
-        previewError: null,
-      });
-      try {
-        const text = await openFileForPreview(path, searchTransport());
-        if (!previewGuard.isCurrent(seq)) return;
-        set((s) => {
-          const keys = Object.keys(s.previewCache);
-          const nextCache =
-            keys.length >= PREVIEW_CACHE_MAX
-              ? Object.fromEntries(
-                  keys.slice(1).map((k) => [k, s.previewCache[k]]),
-                )
-              : { ...s.previewCache };
-          nextCache[path] = text;
-          return {
-            previewCache: nextCache,
-            previewPath: path,
-            previewText: text,
-            isPreviewLoading: false,
-          };
-        });
-      } catch (err) {
-        if (!previewGuard.isCurrent(seq)) return;
-        // Guard current + superseded: settle loading here, no error flash.
-        if (isSuperseded(err)) {
-          set({ isPreviewLoading: false, previewError: null });
-          return;
-        }
-        console.error("[search] preview open_file error:", err);
-        set({ isPreviewLoading: false, previewError: "Preview unavailable." });
-      }
-    },
+    loadPreview: (path) => preview.load(path),
 
     applyVaultBatch: (batch) => freshness.apply(batch),
 
@@ -479,7 +434,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
       searchChannel.invalidate();
       dockChannel.invalidate();
       switcherChannel.invalidate();
-      previewGuard.next();
+      preview.invalidate();
       freshness.cancel();
       set({
         isSearchOpen: false,
