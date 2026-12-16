@@ -21,4 +21,4 @@ If the concept you need isn't in the glossary, that's a signal: either you're in
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
-> _Contradicts ADR-107 (vault-derived reads go through owner stores fed by `AppEventBridge`), but worth reopening because…_
+> _Contradicts ADR-0140 dec.7 (views subscribe to exactly the event that names their data and pull on read through the hub), but worth reopening because…_

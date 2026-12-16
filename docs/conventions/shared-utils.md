@@ -51,27 +51,37 @@ if (isCanvasPath(path)) { ... }
 if (isDrawingPath(path)) { ... }
 ```
 
-### 13.3 Tab Lifecycle & Orphan Self-Healing
+### 13.3 Leaf Lifecycle (ADR-0139 §2.1–§2.2, §2.8)
 
-A tab present in `tabs` that no pane's `tabGroup` references in the split layout tree is an **orphan**. Calling `activateTab` on an orphan silently no-ops, stranding the user ("nothing opens").
+Leaves are owned by the imperative `Workspace` tree in `features/workspace/`
+(`core/Workspace.ts` coordinator; leaf lifecycle operations in
+`core/workspaceLayout.ts`); there is no tab store. React leaf views mount
+through `LeafPortalHost` keyed by `leaf.id`, so a move reparents DOM instead
+of remounting.
 
-- `openTab` attaches every new tab to a leaf; it never looks up an existing tab by path (duplicates are legal).
-- `navigateActiveTab` resolves its target leaf and only considers tabs that group actually references; an existing same-path tab is activated, never reattached from `tabs`.
-- `openView` is the one path-deduped open: when it finds a matching view tab that no leaf references, it drops that record before attaching a fresh tab.
-- **Batch transient updates in one state transaction:** when reconciling incoming note overrides (`line`, `focusOnOpen`, `renameOnOpen`, `viewType`) onto an existing tab, perform a single atomic `set()` update rather than serial `set()` calls.
+- Open, activate, move, split, and close go through the public `Workspace`
+  API; other surfaces never construct tree nodes or mutate children directly
+  (`basalt/no-workspace-tree-mutation-outside-core` enforces this in lint).
+- Every open attaches a new leaf; looking a leaf up must resolve through the
+  tree (pane → its tabs), never through a side registry of detached tabs.
+  The same path may be open in several leaves — duplicates are legal.
+- **Batch transient updates in one state transaction:** when reconciling
+  incoming note overrides (`line`, `focusOnOpen`, `renameOnOpen`, `viewType`)
+  onto an existing leaf, perform a single atomic state update rather than
+  serial calls.
 
 ### 13.4 Registry-First Leaf Capabilities (ADR-011)
 
 Chrome capabilities (such as `canRename`, `canToggleMode`) MUST be declared on the `ViewDescriptor` (`packages/views/src/types/descriptor.ts`) in the `viewRegistry.register` entry in `app-shell/registrations.ts` and read by UI chrome from the resolved descriptor.
 
 ```tsx
-// ❌ WRONG — hardcoding leaf types in Shell.tsx or LeafHeader.tsx
+// ❌ WRONG — hardcoding leaf types in workspace chrome
 canRename={leaf.type === "canvas" || leaf.type === "drawing" || leaf.type === "kanban"}
 canToggleMode={leaf.type === "markdown"}
 
-// ✅ CORRECT — capability flag on ViewDescriptor
-canRename={Boolean(leaf.canRename)}
-canToggleMode={Boolean(leaf.canToggleMode)}
+// ✅ CORRECT — capability flag on the resolved ViewDescriptor
+canRename={Boolean(descriptor?.canRename)}
+canToggleMode={Boolean(descriptor?.canToggleMode)}
 ```
 
 ### 13.5 Command Registry Authority (packages/commands)
@@ -81,27 +91,39 @@ canToggleMode={Boolean(leaf.canToggleMode)}
 - 🚫 Never declare a keybinding without registering its target command ID in `commands.json` and `icons.ts`; the default keybinding belongs on the command declaration.
 - 🚫 Never use inline metadata in `commandService.register()` to bypass `commands.json`. If a command exists, declare it in `commands.json`.
 
-### 13.6 Vault-Derived Read State (ADR-107)
+### 13.6 Vault-Derived Read State (ADR-0139 §2.6, ADR-0140)
 
-Vault-derived data lives in one owner store per family, fed by
-`AppEventBridge` from the single `vault://batch-file-changed` batch:
+Vault-derived data is **pull-on-read**, not mirrored: a visible view reads from
+the hub on mount and re-pulls when the typed event that names its family
+fires. There is no owner-store layer and no `AppEventBridge`; the single
+renderer ingress is `shared/app/eventIngress.ts`, and the topics are the keys
+of `AppEventMap` (`shared/app/types.ts`).
 
-- `features/vault/store/index.ts` (`useVaultTreeStore`, tree), `features/tags/vaultTagsStore.ts` (`useVaultTagsStore`, tags),
-  `shared/stores/backlinksStore.ts` (`useBacklinksStore`, backlinks; rendered by `features/vault/components/BacklinksView.tsx` via `app-shell/views/Backlinks.tsx` — there is no `features/backlinks/store`), `shared/stores/outgoingLinksStore.ts` (outgoing links), `features/assets/store.ts` (`useAssetsStore`, assets). Wired in `shared/events/vaultOwners.ts`.
-- An owner exposes an apply/reset pair (tree/assets: `applyVaultChanges`/`reset`; tags/backlinks/outgoing: `apply`/`reset`, plus `ensure`/`load` where applicable), adapted in `shared/events/vaultOwners.ts`, with one coalesced refresh. It captures an epoch before an await and discards a stale result.
-- The bridge rejects a batch from another generation; `vault::stage` owns the
-  generation and resets every store once.
+- The ingress consumes the one wire batch (`vault://batch-file-changed`),
+  fences it by generation/revision/epoch, and re-emits typed topics:
+  `vault:changed`, `vault:external-changed`, `vault:structure-changed`,
+  `vault:links-changed`, `vault:assets-changed`, plus lifecycle topics
+  (`vault:reset`, `vault:stage`, `vault:indexing-progress`,
+  `vault:indexing-complete`, `vault:revalidated`, `vault:event-dropped`).
+- Subscribe to **exactly** the topic your data needs (ADR-0140 dec.7), and
+  treat `vault:reset` as the hard invalidate. The ingress already dropped
+  stale generations; a hook re-deriving generation fencing is redundant.
+- Hidden and collapsed views issue no reads: mark stale, pull once on reveal.
 
 ```ts
 // ❌ WRONG — one-shot snapshot; the pane goes stale on every save
 const [tags, setTags] = useState(null);
 useEffect(() => {
-  void invoke("get_tag_counts").then(setTags);
+  void endpoints.queries.get_tag_counts().then(setTags);
 }, []);
 
-// ✅ CORRECT — render the Tags store; the bridge applies batches
-const tags = useVaultTagsStore((s) => s.counts);
+// ✅ CORRECT — pull on mount, re-pull on the event that names this family
+useEffect(() => {
+  void pull();
+  return app.events.on("vault:links-changed", () => markStale());
+}, [app, pull]);
 ```
 
-A view never calls a derived read endpoint directly. `basalt/no-direct-vault-reads`
-owns the endpoint-to-owner map and catches new direct calls in lint.
+A view never reaches past the hub for a derived read. Lint owns the
+endpoint-to-owner map (`basalt/no-direct-vault-reads`) and the raw-listener
+ban (`basalt/no-raw-vault-listeners`); both catch new direct calls in lint.

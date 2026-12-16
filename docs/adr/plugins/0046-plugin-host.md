@@ -38,7 +38,7 @@ Plugins describe editor extensions as declarative JSON specs; the host reconstru
 4. Settings section rendering is declarative: a `SETTING_SPECS` map describes type/label/description/section and the generic `SettingsFields` component renders rows.
 5. Rust file mutation goes through `commands/common.rs` — the single write contract (`resolve_parent_dir` + `write_markdown_note` wrapping register-self-write → write → vault cache → search index).
 
-**First-party core plugins:** a core plugin is a self-contained domain contributing to any subset of surfaces — `commands.json` metadata + `commandService.registerCommand("x:action")`, ribbon item, `SETTING_SPECS` section under group `core-plugins`, flat `x*` keys in `DEFAULTS`/`config.json`, `viewRegistry`/`leafRegistry` entries, a per-plugin Rust command dir. The shell and shared layer are the only importers of feature code; features never import the shell or upstream layers.
+**First-party core plugins:** a core plugin is a self-contained domain contributing to any subset of surfaces — `commands.json` metadata + `commandService.registerCommand("x:action")`, ribbon item, `SETTING_SPECS` section under group `core-plugins`, flat `x*` keys in `DEFAULTS`/`config.json`, `ViewDescriptor` entries on the hub's `app.views` registry, a per-plugin Rust command dir. The shell and shared layer are the only importers of feature code; features never import the shell or upstream layers.
 
 **Invariants:**
 - Host and guest are generated from one WIT file; version mismatches fail at instantiation, not at runtime. API additions are new `basalt:plugin@0.x.y` versions with a deprecation window; the host accepts a window of versions.

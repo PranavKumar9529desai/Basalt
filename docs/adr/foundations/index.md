@@ -7,8 +7,7 @@
 | [0030](0030-settings-system.md) | Registry + declarative settings, Obsidian layout parity, three persistence tiers |
 | [0041](0041-clipboard-service.md) | One shared clipboard service, MIME-dispatched paste, one undo step, main-process reads |
 | [0044](0044-leaf-kind-resolution.md) | One Rust classifier, index-time `leaf_kind`, frontend consumes indexed truth |
-| [0088](0088-dataflow.md) | Unified transactional workspace store, micro-selectors, canonical path authority, two-tier durability |
-| [0090](0090-workspace-lifecycle.md) | Tab lifecycle, dual-phase commands, modal scopes, lifecycle disposables and the working-copy flush barrier |
+| [0090](0090-workspace-lifecycle.md) | Imperative workspace lifecycle, dual-phase commands, modal scopes, lifecycle disposables and the working-copy flush barrier |
 | [0091](0091-electron-migration.md) | Electron + napi-rs core, addon outside ASAR, bounded event queue, isolated Rayon pool |
 | [0092](0092-agent-tool-layer.md) | Dev-only descriptor tool registry over CDP; tools delegate to domain objects |
 | [0115](0115-glyph-registry.md) | One in-repo glyph registry, semantic names in command metadata, no vendor icon imports |

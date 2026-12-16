@@ -45,7 +45,7 @@ export { useVaultTree } from "./hooks/useVaultTree";
 
 // ✅ shared/ wires features together
 import { useVaultController } from "../features/vault";
-import { useTabsStore } from "../features/tabs";
+import { TagsView } from "../features/tags";
 ```
 
 A feature may import **types only** from another feature's `types.ts`, never
@@ -87,23 +87,27 @@ are plain functions over bounding rects.
 Each workspace class keeps its own file under `core/` (`item.ts`, `parent.ts`,
 `split.ts`, `root.ts`, `sidedock.ts`, `tabs.ts`, `leaf.ts`, `ribbon.ts`,
 `workspace.ts`), so `max-file-lines` stays green without a ledger entry; the
-only compatibility module is `persistence/migrateV3.ts`.
+only compatibility module is `persistence/migrateV3ToV4.ts`.
 
 ## App hub and pull-on-read (ADR-0139)
 
 ```ts
-// ✅ read on mount, refresh on the event that names your data
-const app = useApp();
+// ✅ pull on mount, refresh on the event that names your data
+const app = getAppRuntime()?.app; // or passed as a prop from the shell
 useEffect(() => {
-  void load();
-  return app.events.on("vault:file-changed", (batch) => {
-    if (batch.changes.some(touchesMyFamily)) void load();
-  });
-}, [app, path]);
+  if (!app) return;
+  const reload = () =>
+    void loadTagRecords(() =>
+      app.endpoints.queries.get_tag_records().then(expectSuccess),
+    );
+  reload();
+  const off = app.events.on("vault:reset", reload);
+  return () => off();
+}, [app]);
 
-// ❌ mirror store fed by the event bridge — a second copy that drifts
+// ❌ mirror store fed by an event bridge — a second copy that drifts
 useEffect(() => {
-  useBacklinksStore.getState().set(app.metadata.backlinks(path));
+  setBacklinks(app.metadata.backlinks(path));
 }, [path, revision]);
 ```
 

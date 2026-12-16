@@ -7,17 +7,17 @@ Plugin contributions split by operational nature: heavy executable code goes int
 
 ## 1. Code registries vs reactive store slices
 
-`viewRegistry` and `commandService` are module-level registries mapping an id to executable JS/React components or callbacks, evaluated at registration time. Ribbon items, status-bar widgets and modals are fast-updating transient data held as Zustand slices in `usePluginsStore`, with instant React reactivity. No separate `RibbonRegistry`/`StatusBarRegistry`/`ModalRegistry` classes — that would be shallow abstraction sprawl with duplicate `Map` wrappers.
+`app.views` (`ViewRegistry`) and `commandService` are hub registries mapping an id to executable JS/React components or callbacks, evaluated at registration time. Ribbon items, status-bar widgets and modals are fast-updating transient data held as Zustand slices in `usePluginsStore`, with instant React reactivity. No separate `RibbonRegistry`/`StatusBarRegistry`/`ModalRegistry` classes — that would be shallow abstraction sprawl with duplicate `Map` wrappers.
 
 ## 2. Shared orchestrator and event broker
 
-`shared/pluginBridge.ts` owns all cross-feature wiring between `features/plugins`, `features/tabs`, `viewRegistry` and `commandService`:
+`shared/session/pluginBridge.tsx` (`startPluginBridge`) owns all cross-feature wiring between `features/plugins`, the `App` hub's `app.views`/`app.commands` and `commandService`:
 
-- On boot or vault switch it loads the `list_plugins()` snapshot and registers declared commands and dock views before layout rendering.
-- It subscribes once to host IPC (`plugin://notice`, `plugin://registry/*`, `plugin://modal`, `plugin://event`, `plugin://editor/extension`) and routes payloads to store slices, registries or the event bus.
+- On boot or vault switch it loads the `list_plugins()` snapshot and applies contributions through `ContributionHost` (declared commands, dock views and dynamic leaves registered on `app.views`) before layout rendering.
+- It subscribes once to host IPC (`plugin://notice`, `plugin://registry/*`, `plugin://modal`, `plugin://event`, `plugin://editor/extension`) and routes payloads to registries, the event bus or transient store slices.
 - Disabling/uninstalling a plugin unregisters its commands, views, ribbon icons, status widgets and CM6 compartment specs in one unified pass.
 
-`pluginEventBus` is a typed in-memory emitter; `AppEventsPort` emits `plugin://event` over host IPC and `usePluginBridge` dispatches into it. Webview→host core events (`workspace:active-note-changed`, `workspace:note-saved`, `editor:selection-changed`) invoke `dispatch_plugin_event`, routing to `PluginHost::dispatch_event` on a blocking task. Concrete ports: `AppMetadataPort` backed by `basalt_vault::Vault` (frontmatter, tags, backlinks, outgoing links from the in-memory snapshot) and `AppSearchPort` backed by `basalt_search::SearchState` (Tantivy BM25 ranked snippets); `vault`, `metadata`, `search`, `storage`, `net`, `events` and `ui` all have real adapters, no `Noop` stubs.
+`pluginEventBus` is a typed in-memory emitter; `AppEventsPort` emits `plugin://event` over host IPC and the bridge dispatches into it. Webview→host core events (`workspace:active-note-changed`, `workspace:note-saved`, `editor:selection-changed`) invoke `dispatch_plugin_event`, routing to `PluginHost::dispatch_event` on a blocking task. Concrete ports: `AppMetadataPort` backed by `basalt_vault::Vault` (frontmatter, tags, backlinks, outgoing links from the in-memory snapshot) and `AppSearchPort` backed by `basalt_search::SearchState` (Tantivy BM25 ranked snippets); `vault`, `metadata`, `search`, `storage`, `net`, `events` and `ui` all have real adapters, no `Noop` stubs.
 
 **Invariants:** the host enforces event namespacing — core namespaces (`vault:`, `workspace:`, `tabs:`, `settings:`) may be subscribed to but never emitted under; a plugin must emit under its own id prefix. Subscriptions live in the plugin's lifecycle record and are dropped on deinit; no persistence, no replay. Late events are never delivered after deinit.
 
@@ -40,7 +40,7 @@ A plugin's contribution to a note is a pure function of (fence body, declared se
 **Invariants:**
 - The host records `registered_leaves` in the plugin's `PluginRecord`, dispatches `plugin://registry/leaf` with `{ plugin_id, leaf_type, name, extensions, icon }`, and includes `leaves: Vec<PluginLeafSpec>` in `PluginSnapshot` so warm loads and vault switches register leaves before tabs render.
 - Disabling/deinitializing a plugin unregisters its leaves and extension associations in one pass. Built-in leaves are backward compatible and work identically.
-- `LeafRegistry` stores `LeafDescriptor`s and matches extensions by longest suffix. `PluginLeafHost` is the standard container: it fetches content via `vault.read-note`/`read_binary_file`, emits `${pluginId}:leaf-mounted` and `${pluginId}:leaf-data`, listens for save/dirty events and embeds reload/split/close controls. First-class JS/React modules may register directly with `leafRegistry.register(...)`.
+- Dynamic plugin leaves register as `ViewDescriptor`s on the hub's `app.views` `ViewRegistry` (ADR-0139 §2.3); `extensions` match by longest suffix. `PluginLeafHost` is the standard container: it fetches content via `vault.read-note`/`read_binary_file`, emits `${pluginId}:leaf-mounted` and `${pluginId}:leaf-data`, listens for save/dirty events and embeds reload/split/close controls. First-class JS/React modules register directly with `app.views.register(...)`.
 - `ui::open-leaf` is ownership-gated (added in the 0.2.0 world bump): a plugin may open only leaves it registered itself.
 
 ## 5. Declarative CM6 extension reconstructor
