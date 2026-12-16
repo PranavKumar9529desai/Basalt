@@ -389,6 +389,55 @@ describe("DocumentAuthority", () => {
     expect(b.doc).toEqual({ text: "b-edit" });
   });
 
+  it("adopts a save into a dirty sibling that carries the same edit", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "v1" }, "r1");
+    const leaseA = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    const leaseB = authority.acquire(PATH, "leaf-b", b, {
+      doc: b.doc,
+      rev: "r1",
+    });
+
+    // A split pane received the same broadcast edit: both leases are dirty
+    // over identical bytes, so A's save has no reason to conflict B.
+    a.doc = { text: "shared" };
+    leaseA.mutated();
+    b.doc = { text: "shared" };
+    leaseB.mutated();
+    await leaseA.flush();
+
+    expect(leaseB.state()).toBe("clean");
+    expect(b.doc).toEqual({ text: "shared" });
+  });
+
+  it("does not adopt an off-baseline sibling on a forced keep-mine save", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "v1" }, "r1");
+    const leaseA = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    const leaseB = authority.acquire(PATH, "leaf-b", b, {
+      doc: b.doc,
+      rev: "r1",
+    });
+
+    a.doc = { text: "mine" };
+    leaseA.mutated();
+    b.doc = { text: "mine" };
+    leaseB.mutated();
+    await leaseA.resolveKeepMine();
+
+    // A forced resolution overrides the disk on purpose: the sibling keeps its
+    // conflict until it reloads, even though its bytes match the save.
+    expect(leaseB.state()).toBe("conflict");
+  });
+
   it("rebases a clean sibling before later edits so its save keeps the earlier one", async () => {
     const authority = makeAuthority();
     const a = new FakeAdapter({ text: "v1" }, "r1");

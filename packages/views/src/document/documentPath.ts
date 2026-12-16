@@ -195,10 +195,17 @@ export class DocumentPath {
         this.fingerprint = fingerprint;
         if (force) this.clearConflict();
         // Every lease shares this baseline but keeps its own in-memory doc:
-        // a clean sibling adopts the written bytes, an edited sibling surfaces
-        // as a conflict, so no next CAS write passes against the new revision
-        // and silently drops this save.
-        await this.adoptSaved(record, payload, savedRev, previousFingerprint);
+        // a sibling at the baseline adopts the written bytes, a sibling holding
+        // the same edit adopts them as a no-op, and a diverging sibling
+        // surfaces as a conflict, so no next CAS write passes against the new
+        // revision and silently drops this save.
+        await this.adoptSaved(
+          record,
+          payload,
+          savedRev,
+          previousFingerprint,
+          force,
+        );
         this.refreshDirty();
         this.notifyState();
         await this.settlePendingExternal();
@@ -210,15 +217,17 @@ export class DocumentPath {
 
   /**
    * Fan a successful write out to the sibling leases of this path. A sibling
-   * still holding the pre-save baseline is clean: apply the saved document so
-   * its next save cannot resurrect stale bytes. A sibling holding real edits
-   * is based on the old revision: conflict instead of overwriting this save.
+   * still holding the pre-save baseline adopts the saved document so its next
+   * save cannot resurrect stale bytes; a sibling already carrying the same
+   * bytes takes them as a no-op; a diverging sibling is based on the old
+   * revision, so it conflicts instead of being overwritten by this save.
    */
   private async adoptSaved(
     savedBy: LeaseRecord,
     payload: unknown,
     savedRev: DocumentRev,
     previousFingerprint: string,
+    force: boolean,
   ): Promise<void> {
     const siblings = [...this.leases.values()].filter(
       (record) =>
@@ -229,7 +238,7 @@ export class DocumentPath {
     );
     // Pre-scan before applying to anyone so the conflict broadcast precedes
     // every reload (ADR-0140 decision 44), including an earlier clean sibling.
-    if (siblings.some((record) => !this.isAtBaseline(record, previousFingerprint))) {
+    if (siblings.some((record) => !this.canAdopt(record, previousFingerprint, force))) {
       this.enterConflict("modified");
       return;
     }
@@ -244,11 +253,25 @@ export class DocumentPath {
     }
   }
 
-  /** True when a lease still holds exactly the pre-save baseline content. */
-  private isAtBaseline(record: LeaseRecord, fingerprint: string): boolean {
-    if (record.dirty) return false;
+  /**
+   * Losslessness test for adopting the saved bytes into a sibling. A clean
+   * sibling at the pre-save baseline (or already holding the saved bytes)
+   * qualifies. A non-forced save also qualifies a sibling carrying exactly the
+   * bytes it committed: a split pane received the same broadcast edit, so its
+   * dirty flag alone is not evidence of divergent edits. A forced keep-mine
+   * resolution qualifies only baseline siblings, leaving the conflict the user
+   * is resolving visible to the others.
+   */
+  private canAdopt(
+    record: LeaseRecord,
+    previousFingerprint: string,
+    force: boolean,
+  ): boolean {
     try {
-      return record.adapter.fingerprint(record.adapter.serialize()) === fingerprint;
+      const fingerprint = record.adapter.fingerprint(record.adapter.serialize());
+      if (fingerprint === previousFingerprint) return !record.dirty;
+      if (force) return false;
+      return fingerprint === this.fingerprint;
     } catch {
       return false;
     }
