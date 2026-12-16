@@ -1,5 +1,3 @@
-import type { ComponentType } from "react";
-
 export type PreviewVariant = "full" | "compact";
 export type PreviewFit = "contain" | "cover" | "page" | "fill";
 export type PreviewAlign = "center" | "top";
@@ -19,9 +17,4 @@ export interface PreviewRenderProps {
   matchLine?: number;
   matchText?: string;
   rawContent?: string;
-}
-
-export interface PreviewDescriptor {
-  type: string;
-  component: ComponentType<PreviewRenderProps>;
 }

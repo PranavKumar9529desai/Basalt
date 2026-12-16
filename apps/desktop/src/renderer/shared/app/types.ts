@@ -140,14 +140,11 @@ export interface NoteOutline {
   blocks: string[];
 }
 
-/** Where a view opens by default. */
-export type ViewDefaultLocation = "main" | "left" | "right";
-
 /**
  * Unified view registration accepted by `app.views.register` — the canonical
  * `@workspace/views` descriptor shape (glyph string, optional preview
  * component, extension/data-mode contract, chrome/placement flags), with
- * app-side `title`/`defaultLocation` aliases resolved at registration.
+ * app-side `title` alias resolved at registration.
  * `navigation` decides whether focusing the leaf takes the active note
  * target; it defaults from the view type when omitted.
  */
@@ -164,7 +161,6 @@ export interface ViewDescriptorInput {
   /** Optional rich preview component, rendered by `DocumentPreview`. */
   preview?: ComponentType<PreviewRenderProps>;
   navigation?: boolean;
-  defaultLocation?: ViewDefaultLocation;
   placement?: "dock" | "pane" | "both";
   side?: "left" | "right";
   extensions?: string[];

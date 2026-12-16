@@ -207,14 +207,6 @@ export class DocumentAuthority {
     return count;
   }
 
-  /** Flush, then reset every path (vault switch / runtime teardown). */
-  async reset(): Promise<string[]> {
-    const verdict = await this.flushAll();
-    for (const entry of this.entries.values()) entry.dispose();
-    this.entries.clear();
-    return verdict;
-  }
-
   dispose(): void {
     this.disposed = true;
     for (const entry of this.entries.values()) entry.dispose();

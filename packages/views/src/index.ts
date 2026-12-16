@@ -12,7 +12,6 @@ export type {
   FileChangeItem,
   PastedImageData,
   PreviewAlign,
-  PreviewDescriptor,
   PreviewFit,
   PreviewPadding,
   PreviewRenderProps,

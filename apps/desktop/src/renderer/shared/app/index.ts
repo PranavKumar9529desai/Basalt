@@ -28,7 +28,6 @@ export type {
   VaultResetPayload,
   VaultRevalidatedPayload,
   VaultRevisionPayload,
-  ViewDefaultLocation,
   ViewDescriptor,
   ViewDescriptorInput,
 } from "./types";
