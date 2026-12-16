@@ -5,6 +5,7 @@ import {
   defineCommands,
   type CommandDeclarationServices,
 } from "@workspace/commands";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import { useTemplateRecentsStore } from "../store";
 import { templateCommandDeclarations } from "./commands";
 
@@ -35,15 +36,11 @@ const testCommandServices: CommandDeclarationServices = {
   keybindings: { register: () => ({ dispose: () => {} }) },
 };
 
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
-  };
-});
-
 describe("templates command palette step", () => {
   beforeEach(() => {
+    installViewServices({
+      endpoints: { queries: mockQueries() },
+    } as unknown as ViewServices);
     useTemplateRecentsStore.getState().clearRecents();
     vi.clearAllMocks();
     defineCommands(templateCommandDeclarations(), testCommandServices);

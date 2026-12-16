@@ -24,6 +24,7 @@ const { vaultPathRef } = vi.hoisted(() => ({
 
 vi.mock("@workspace/views", () => ({
   getViewServices: () => ({ vaultPath: vaultPathRef.current }),
+  getViewTransport: () => ({}),
 }));
 
 const file = (id: string, path: string, title?: string): BookmarkItem => ({

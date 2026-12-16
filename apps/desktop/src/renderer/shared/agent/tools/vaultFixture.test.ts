@@ -10,13 +10,18 @@ const mocks = vi.hoisted(() => ({
   trashPaths: vi.fn(),
 }));
 
+vi.mock("../../session/bootTransport", () => ({
+  getSharedEndpoints: () => ({
+    queries: {
+      create_folder: mocks.createFolder,
+      search_files: mocks.searchFiles,
+      create_note: mocks.createNote,
+      save_note: mocks.saveNote,
+    },
+  }),
+}));
+
 vi.mock("@workspace/platform", () => ({
-  queries: {
-    create_folder: mocks.createFolder,
-    search_files: mocks.searchFiles,
-    create_note: mocks.createNote,
-    save_note: mocks.saveNote,
-  },
   trashPaths: mocks.trashPaths,
   expectSuccess: (outcome: {
     ok: boolean;

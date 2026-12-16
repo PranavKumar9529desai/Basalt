@@ -6,14 +6,18 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("@workspace/views", () => ({
+  getViewEndpoints: () => ({}),
+}));
+
 vi.mock("@workspace/platform", () => ({
-  spellcheck: {
+  createSpellcheck: () => ({
     getLanguages: async () => ({
       available: ["en-US", "de-DE"],
       active: ["en-US"],
     }),
     setLanguages: async (next: string[]) => next,
-  },
+  }),
 }));
 
 import { createAgent } from "@workspace/ui/components/ui/agent";

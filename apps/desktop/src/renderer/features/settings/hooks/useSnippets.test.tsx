@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import { useSnippets } from "./useSnippets";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
@@ -23,14 +24,14 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
-  };
-});
-
 describe("useSnippets", () => {
+  beforeEach(() => {
+    installViewServices({
+      endpoints: { queries: mockQueries() },
+    } as unknown as ViewServices);
+  });
+
+
   it("fetches snippet list on mount", async () => {
     vi.mocked(hostCall).mockResolvedValueOnce([
       { id: "cards.css", name: "cards", enabled: true, mtime: 123 },

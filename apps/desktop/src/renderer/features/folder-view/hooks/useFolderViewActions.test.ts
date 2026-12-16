@@ -41,6 +41,19 @@ for (const [name, value] of Object.entries({
 
 const { sendMock } = vi.hoisted(() => ({ sendMock: vi.fn() }));
 
+vi.mock("@workspace/views", () => ({
+  useViewServices: () => undefined,
+  getViewEndpoints: () => ({
+    queries: {
+      create_untitled_note: (args: Record<string, unknown>) =>
+        sendMock("create_untitled_note", args).then((value: unknown) => ({
+          ok: true,
+          value,
+        })),
+    },
+  }),
+}));
+
 vi.mock("@workspace/platform", () => ({
   sendDirectCommand: (command: string, args?: Record<string, unknown>) =>
     sendMock(command, args),

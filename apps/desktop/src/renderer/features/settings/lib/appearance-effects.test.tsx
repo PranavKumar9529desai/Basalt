@@ -5,6 +5,7 @@ import { AppearanceEffects } from "./appearance-effects";
 import { attachEditorWheelZoom } from "./editorWheelZoom";
 import { useSettingsStore } from "./settings-data";
 import { resetZoomIndicatorForTest, showZoomIndicator } from "../store";
+import { installViewServices, type ViewServices } from "@workspace/views";
 
 const FONT_KEYS = [
   "--sat-font-sans",
@@ -21,6 +22,14 @@ function setFontValues(values: Record<string, string>) {
 }
 
 describe("AppearanceEffects font roles", () => {
+  beforeEach(() => {
+    installViewServices({
+      endpoints: {
+        queries: { set_setting: vi.fn(async () => ({ ok: true, value: undefined })) },
+      },
+    } as unknown as ViewServices);
+  });
+
   afterEach(() => {
     useSettingsStore.setState({ values: originalValues });
     for (const property of FONT_KEYS) {
