@@ -25,6 +25,7 @@ pub fn open_base(path: String, state: &AppState) -> AppResult<String> {
 
 /// Read a `.base` file together with the MD5 revision of its disk bytes, in
 /// one read, so the revision always describes the returned source.
+#[must_use]
 pub fn open_base_with_rev(path: String, state: &AppState) -> AppResult<OpenBaseWithRevResult> {
     let abs = resolve_base_path(&path, &state)?;
     let bytes = std::fs::read(&abs)

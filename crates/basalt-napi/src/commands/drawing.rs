@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::args::ExpectedRev;
 use super::common::{
-    canonical_vault_path, first_available_untitled_name, relative_vault_path, resolve_parent_dir,
+    canonical_vault_path, first_available_untitled_name, resolve_parent_dir,
     resolve_vault_path,
 };
 use crate::core::write_lane::{CommitRequest, IndexPolicy};
@@ -117,13 +117,12 @@ pub async fn save_drawing(
     state: &AppState,
 ) -> AppResult<String> {
     let abs = resolve_vault_path(&path, &state)?;
-    let relative_path = relative_vault_path(&abs, &canonical_vault_path(&state)?)?;
     let st = WriteState::from_state(&state)?;
     // The per-path write lock spans the blocking compare-and-write: acquire
     // the handle here, lock inside the blocking task.
     let lock = state.session()?.note_write_lock(&abs);
     tokio::task::spawn_blocking(move || {
-        save_drawing_blocking(abs, relative_path, data_json, raw_markdown, expected, force, lock, st)
+        save_drawing_blocking(abs, data_json, raw_markdown, expected, force, lock, st)
     })
     .await
     .map_err(|e| AppError::Io(format!("drawing save task failed: {e}")))?
@@ -131,7 +130,6 @@ pub async fn save_drawing(
 
 fn save_drawing_blocking(
     abs: PathBuf,
-    _relative_path: String,
     data_json: String,
     raw_markdown: Option<String>,
     expected: ExpectedRev,
@@ -226,7 +224,6 @@ mod tests {
 
         save_drawing_blocking(
             abs.clone(),
-            "sketch.excalidraw.md".to_string(),
             scene.to_string(),
             None,
             ExpectedRev::Blind,
@@ -257,7 +254,6 @@ mod tests {
         let lock = state.session().unwrap().note_write_lock(&abs);
         let err = save_drawing_blocking(
             abs,
-            "a.md".to_string(),
             EMPTY_DRAWING_JSON.to_string(),
             None,
             ExpectedRev::Blind,
@@ -312,7 +308,6 @@ mod tests {
         let abs = root.join("diagram.excalidraw.md");
         save_drawing_blocking(
             abs.clone(),
-            "diagram.excalidraw.md".to_string(),
             EMPTY_DRAWING_JSON.to_string(),
             None,
             ExpectedRev::Blind,
@@ -335,7 +330,6 @@ mod tests {
         let raw_abs = root.join("sketch.excalidraw");
         save_drawing_blocking(
             raw_abs.clone(),
-            "sketch.excalidraw".to_string(),
             EMPTY_DRAWING_JSON.to_string(),
             Some(EMPTY_DRAWING_JSON.to_string()),
             ExpectedRev::Blind,
@@ -358,11 +352,9 @@ mod tests {
     fn save_drawing_blocking_cas_conflicts_on_external_write_and_never_resurrects() {
         let (root, state) = temp_vault();
         let abs = root.join("sketch.excalidraw.md");
-        let rel = "sketch.excalidraw.md".to_string();
         let write = |drawing: &str, expected: ExpectedRev, force: bool, abs: &std::path::Path| {
             save_drawing_blocking(
                 abs.to_path_buf(),
-                rel.clone(),
                 drawing.to_string(),
                 None,
                 expected,
@@ -413,7 +405,6 @@ mod tests {
         let write = |drawing: &str, expected: ExpectedRev| {
             save_drawing_blocking(
                 abs.clone(),
-                rel.clone(),
                 drawing.to_string(),
                 None,
                 expected,

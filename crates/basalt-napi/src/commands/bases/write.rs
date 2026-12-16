@@ -381,6 +381,7 @@ pub fn mutate_base_properties(
 /// The write follows the ADR-063 choke point: self-write marker, atomic disk
 /// write with rollback on failure, then asset-index refresh. No search-index
 /// write: `.base` files are not searchable.
+#[must_use]
 pub fn save_base(
     path: String,
     content: String,
@@ -390,7 +391,6 @@ pub fn save_base(
 ) -> AppResult<SaveBaseResult> {
     basalt_bases::BaseConfig::parse(&content)
         .map_err(|error| AppError::Validation(error.to_string()))?;
-    let rev = basalt_vault::asset_index::compute_md5(content.as_bytes());
 
     let abs = resolve_base_path(&path, &state)?;
     let session = state.session()?;
@@ -406,7 +406,7 @@ pub fn save_base(
     Ok(SaveBaseResult {
         path: outcome.relative_path,
         saved: true,
-        rev,
+        rev: outcome.rev,
     })
 }
 

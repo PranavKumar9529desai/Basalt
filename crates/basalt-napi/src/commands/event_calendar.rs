@@ -67,6 +67,7 @@ fn read_calendar_impl(path: &str, state: &AppState) -> AppResult<CalendarModel> 
 
 /// Read a calendar together with the MD5 revision of its disk bytes, in one
 /// read, so the revision always describes the returned model.
+#[must_use]
 pub fn read_calendar_with_rev(
     path: String,
     state: &AppState,
@@ -87,6 +88,7 @@ pub fn read_calendar_with_rev(
 /// CAS expectation the caller loaded with, synchronizing vault cache and
 /// search index. Never lets a calendar overwrite a plain note. Returns the
 /// MD5 revision of the written bytes.
+#[must_use]
 pub fn save_calendar(
     path: String,
     model: CalendarModel,

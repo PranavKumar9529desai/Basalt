@@ -329,6 +329,7 @@ impl VaultDb {
     /// the transaction that last touched its stamp row), taken by a boot
     /// walk *before* it walks so [`Self::replace_stamps_merging`] can tell
     /// rows written after the walk began from untouched rows.
+    #[must_use]
     pub fn stamp_seq_baseline(&self) -> Result<HashMap<String, u64>, VaultDbError> {
         let read_txn = self.db.begin_read()?;
         let table = read_txn.open_table(FILE_STAMP_SEQ_TABLE)?;
@@ -352,6 +353,7 @@ impl VaultDb {
     /// concurrent commit either lands before this transaction (and is seen
     /// and preserved) or after it (and overwrites \u2014 newest wins). No
     /// in-memory registry is needed for the invariant.
+    #[must_use]
     pub fn replace_stamps_merging(
         &self,
         stamps: &HashMap<String, crate::indexer::FileStamp>,
@@ -425,6 +427,7 @@ impl VaultDb {
     /// transaction; `stamp: None` leaves any existing row untouched. The
     /// row's sequence bumps in the same transaction, so a concurrent boot
     /// merge protects it.
+    #[must_use]
     pub fn set_stamp(
         &self,
         path: &str,
@@ -610,6 +613,7 @@ impl VaultDb {
     /// is logged inside the transaction and never fails the note write;
     /// `stamp: None` (file gone before the stamp read) leaves any existing
     /// stamp row untouched.
+    #[must_use]
     pub fn upsert_note_with_stamp(
         &self,
         path: &str,
@@ -638,6 +642,7 @@ impl VaultDb {
         self.apply_batch_changes(&[], paths, None)
     }
     /// Atomically insert, update, and delete notes with optional creation times (exactly 1 fsync).
+    #[must_use]
     pub fn apply_batch_changes_with_ctimes(
         &self,
         upserts: &[(&str, u64, Option<u64>, &FileMetadata)],
@@ -665,6 +670,7 @@ impl VaultDb {
     /// fail the save or batch it rides on. Deletions remove the stamp row
     /// alongside the note rows; `replace_stamps` remains the boot-seeding
     /// whole-table path.
+    #[must_use]
     pub fn apply_batch_changes_with_ctimes_and_stamps(
         &self,
         upserts: &[(
@@ -686,6 +692,7 @@ impl VaultDb {
     /// row was rewritten after the walk began and the walk's stale view
     /// must not prune it. Decided inside this transaction against the live
     /// sequence table, so it is atomic with the writes it guards.
+    #[must_use]
     pub fn apply_batch_changes_with_ctimes_and_stamps_guarded(
         &self,
         upserts: &[(
@@ -855,6 +862,7 @@ impl VaultDb {
     }
 
     /// Atomically insert, update, and delete notes in a single ACID transaction (exactly 1 fsync).
+    #[must_use]
     pub fn apply_batch_changes(
         &self,
         upserts: &[(&str, u64, &FileMetadata)],
@@ -872,6 +880,7 @@ impl VaultDb {
     /// whose stamp sequence moved since `stamp_baseline` are skipped
     /// inside the transaction (see
     /// [`Self::apply_batch_changes_with_ctimes_and_stamps_guarded`]).
+    #[must_use]
     pub fn apply_batch_changes_guarded(
         &self,
         upserts: &[(&str, u64, &FileMetadata)],

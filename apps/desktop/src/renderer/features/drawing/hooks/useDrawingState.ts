@@ -90,7 +90,6 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
 
   const sceneDataRef = useRef<SceneSnapshot>(EMPTY_SCENE);
 
-
   /** Build the scene JSON payload for save/serialize calls. */
   const buildSceneJson = useCallback((): string => {
     const cleanElements = sceneDataRef.current.elements.filter(
