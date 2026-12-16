@@ -57,6 +57,14 @@ REMAPS="--remap-path-prefix=$SANDBOX=/workspace"
 if [ -n "${HOME:-}" ]; then
   REMAPS="$REMAPS --remap-path-prefix=$HOME/.cargo=/cargo"
 fi
+# std source paths differ by machine: with the rust-src component installed
+# rustc embeds the real toolchain path, while a bare toolchain embeds the
+# canonical /rustc/<commit>/ path. Remap to that canonical form so the
+# committed artifact is reproducible wherever it is rebuilt.
+RUST_SRC="$(rustc --print sysroot)/lib/rustlib/src/rust"
+if [ -d "$RUST_SRC" ]; then
+  REMAPS="$REMAPS --remap-path-prefix=$RUST_SRC=/rustc/$(rustc -vV | sed -n 's/^commit-hash: //p')"
+fi
 # RUSTFLAGS in the environment replaces config rustflags, so the crate's
 # SIMD128 flag is restated here alongside the remaps.
 export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+simd128 $REMAPS"
