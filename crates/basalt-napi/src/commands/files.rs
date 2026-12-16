@@ -14,10 +14,12 @@ use crate::error::{AppError, AppResult};
 
 use super::args::ExpectedRev;
 use super::common::{
-    canonical_vault_path, cas_check, ensure_inside_vault, index_upsert, read_disk_rev,
-    register_self_write, register_self_writes, relative_vault_path, resolve_md_path,
-    resolve_vault_path, rollback_self_write,
+    canonical_vault_path, ensure_inside_vault, index_upsert, register_self_write,
+    register_self_writes, relative_vault_path, resolve_md_path, resolve_vault_path,
+    rollback_self_write,
 };
+use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{CommitRequest, IndexPolicy};
 use basalt_vault::linter::{lint_note, LintOptions};
 
 /// Result of duplicating a vault file (`<stem> copy[.<ext>]` or `copy N`).
@@ -319,43 +321,57 @@ pub fn save_note_with_rev(
     let relative_path = relative_vault_path(&abs, &vault_root)?;
     let session = state.session()?;
     let lock = session.note_write_lock(&abs);
-    let _guard = lock.lock();
 
-    if args.force != Some(true) {
-        // The note wire is two-state (null == expected-absent); map it onto
-        // the shared three-state check without changing the wire, and keep
-        // the note-specific conflict wording (the shared check's generic
-        // "document …" reasons are reworded below).
-        let expected = match &args.expected_rev {
-            Some(rev) => ExpectedRev::Rev(rev.clone()),
-            None => ExpectedRev::Absent,
-        };
-        let disk_rev = read_disk_rev(&abs)?;
-        if let Err(error) = cas_check(disk_rev.clone(), &expected, false, &relative_path) {
+    // Lint stays adapter-side: the post-lint bytes are what the lane
+    // persists, and the lane returns the revision of those persisted bytes
+    // (post-lint rev continuity for the next CAS save).
+    let opts = lint_options_from_state(state);
+    let written = lint_note(&args.content, &opts).into_owned();
+
+    // The note wire is two-state (null == expected-absent); map it onto the
+    // shared three-state expectation without changing the wire.
+    let expected = match &args.expected_rev {
+        Some(rev) => ExpectedRev::Rev(rev.clone()),
+        None => ExpectedRev::Absent,
+    };
+    let st = WriteState::from_session(&session);
+    let mut req = CommitRequest::new(
+        abs.clone(),
+        expected,
+        args.force == Some(true),
+        IndexPolicy::Note,
+    )
+    .recovery(super::recovery::REASON_EDITED);
+    req.touch_timestamps = true;
+    req.cache_body = true;
+    let outcome = st.commit(&lock, req, |_existing| Ok(written.clone()));
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(AppError::Conflict(_)) => {
+            // Preserve the conflict cache invalidation: the cached body may
+            // now disagree with disk, so drop it (and bump body revision,
+            // as `invalidate_cached_note` always has on this path).
             session.invalidate_cached_note(&relative_path);
-            return Err(match error {
-                AppError::Conflict(_) => {
-                    let reason = match (args.expected_rev.is_some(), disk_rev.is_some()) {
-                        (true, false) => {
-                            format!("note was deleted on disk before save: {relative_path}")
-                        }
-                        (false, true) => format!(
-                            "note already exists on disk without matching revision: {relative_path}"
-                        ),
-                        _ => format!("note changed on disk before save: {relative_path}"),
-                    };
-                    AppError::Conflict(reason)
+            // Keep the note-specific conflict wording; file existence after
+            // the refused commit reconstructs which case fired.
+            let expected_present = args.expected_rev.is_some();
+            let disk_present = abs.exists();
+            let reason = match (expected_present, disk_present) {
+                (true, false) => {
+                    format!("note was deleted on disk before save: {relative_path}")
                 }
-                other => other,
-            });
+                (false, true) => format!(
+                    "note already exists on disk without matching revision: {relative_path}"
+                ),
+                _ => format!("note changed on disk before save: {relative_path}"),
+            };
+            return Err(AppError::Conflict(reason));
         }
-    }
-
-    let written = write_note_locked(&abs, &args.content, state, Some(super::recovery::REASON_EDITED))?;
-    let rev = compute_md5(written.as_bytes());
+        Err(other) => return Err(other),
+    };
     Ok(SaveNoteResult {
-        content: written,
-        rev,
+        content: outcome.content,
+        rev: outcome.rev,
     })
 }
 
