@@ -3,6 +3,8 @@ import { EditorView } from "@codemirror/view";
 import { commandService } from "@workspace/commands";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEndpointTables } from "@workspace/platform";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import { getEditorControllerRegistry } from "../../features/editor";
 import { getSetting } from "../../features/settings";
 import { resetTestWorkspace, unregisterTestEditor } from "./testUtils";
@@ -34,6 +36,19 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
     queries: mockQueries(),
+    createBrowserTransport: () =>
+      ({
+        send: async () => ({ ok: true, value: undefined }),
+        sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+        sendBytes: async () => ({ ok: true, value: undefined }),
+        attachPort: () => {},
+        shutdown: () => {},
+        advanceGeneration: () => 0,
+        adoptGeneration: () => {},
+        snapshotGeneration: () => 0,
+        pendingCount: 0,
+        droppedFrames: 0,
+      }) as never,
   };
 });
 
@@ -48,6 +63,23 @@ describe("editor navigation and insertion commands", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    installViewServices({
+      endpoints: createEndpointTables({
+        send: async (command: string, args?: unknown) => ({
+          ok: true as const,
+          value: await hostCall(command, args),
+        }),
+        sendBinary: async () => ({ ok: true as const, value: new Uint8Array() }),
+        sendBytes: async () => ({ ok: true as const, value: undefined }),
+        attachPort: () => {},
+        shutdown: () => {},
+        advanceGeneration: () => 0,
+        adoptGeneration: () => {},
+        snapshotGeneration: () => 0,
+        pendingCount: 0,
+        droppedFrames: 0,
+      } as never),
+    } as unknown as ViewServices);
     declareForTest(editorNavInsertCommandDeclarations());
     view = mountActiveEditor("# Alpha\n\ntext\n## Beta section\nmore", LEAF_ID);
   });

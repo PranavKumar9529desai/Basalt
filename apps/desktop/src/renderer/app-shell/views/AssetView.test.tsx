@@ -29,6 +29,8 @@ vi.mock("@workspace/views", () => ({
 
 vi.mock("@workspace/platform", () => ({
   mintWidget: mocks.mintWidget,
+  createBrowserTransport: () => ({}),
+  createEndpointTables: () => ({}),
 }));
 
 vi.mock("../../features/editor", () => ({
@@ -140,7 +142,10 @@ describe("HtmlWidgetView chrome", () => {
     expect(pre.textContent).toBe(raw);
     expect(pre.querySelector("img")).toBeNull();
     expect(pre.querySelector("script")).toBeNull();
-    expect(mocks.prefetchNote).toHaveBeenCalledWith("widgets/card.html");
+    expect(mocks.prefetchNote).toHaveBeenCalledWith(
+      "widgets/card.html",
+      expect.anything(),
+    );
     expect(container.querySelector("iframe")).toBeNull();
   });
 
