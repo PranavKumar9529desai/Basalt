@@ -44,6 +44,7 @@ import { getSetting, setSetting, useSettingsStore } from "../features/settings";
 import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { refreshVaultTree, useVaultTreeStore } from "../features/vault";
 import { openInSystem } from "../shared/actions/openEntry";
+import { repointPaths } from "../shared/actions/repointPaths";
 import {
   findLinkTarget,
   openNote,
@@ -217,6 +218,7 @@ export function createViewServices(
       setSetting("mermaidVaultTrust", true);
     },
     refreshVaultTree: () => refreshVaultTree(),
+    runPathMove: (applyMove) => repointPaths(applyMove, refreshVaultTree),
     onIndexingSettled: (cb) => {
       const vault = app.vault;
       if (!vault?.subscribeIndexing || !vault.indexingSnapshot) return () => {};

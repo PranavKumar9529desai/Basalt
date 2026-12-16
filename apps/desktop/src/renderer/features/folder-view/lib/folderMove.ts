@@ -1,5 +1,9 @@
 import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints } from "@workspace/views";
+import {
+  getViewEndpoints,
+  type PathMove,
+  type ViewServices,
+} from "@workspace/views";
 import type { SearchablePickerOption } from "@workspace/ui/components/searchable-picker";
 import { basename, joinPath, normalizePath } from "@workspace/utils";
 import type { FolderPathRow } from "../types";
@@ -68,11 +72,21 @@ export function folderMoveOptions(folders: readonly FolderPathRow[]): Searchable
 export async function moveEntriesToFolder(
   sourcePaths: readonly string[],
   targetFolderPath: string,
+  runPathMove: ViewServices["runPathMove"],
 ): Promise<boolean> {
   const movable = filterMovablePaths(sourcePaths, targetFolderPath);
   if (movable.length === 0) return false;
-  await getViewEndpoints().queries
-    .move_paths({ source_paths: movable, destination_rel_path: targetFolderPath || null })
-    .then(expectSuccess);
+  const moves = movable.map((path) => ({
+    from: path,
+    to: normalizePath(joinPath(targetFolderPath, basename(path))),
+  }));
+  const applyMove = async (): Promise<PathMove[]> => {
+    await getViewEndpoints().queries
+      .move_paths({ source_paths: movable, destination_rel_path: targetFolderPath || null })
+      .then(expectSuccess);
+    return moves;
+  };
+  if (runPathMove) await runPathMove(applyMove);
+  else await applyMove();
   return true;
 }

@@ -4,6 +4,7 @@ import {
   getViewEndpoints,
 } from "@workspace/views";
 import { useRouter } from "@tanstack/react-router";
+import { basename, joinPath, normalizePath } from "@workspace/utils";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 import { useCallback, useMemo, useState } from "react";
 import { useDeleteFlow } from "../lib/deleteFlow";
@@ -85,7 +86,9 @@ export interface UseVaultMutationsOptions {
 export function useVaultMutations({
   onSwitchVault,
 }: UseVaultMutationsOptions): UseVaultMutationsReturn {
-  const endpoints = useViewServices().endpoints ?? getViewEndpoints();
+  const viewServices = useViewServices();
+  const endpoints = viewServices.endpoints ?? getViewEndpoints();
+  const runPathMove = viewServices.runPathMove;
   const router = useRouter();
   const ghostNode = useVaultExplorerStore((s) => s.ghostNode);
   const setGhostNode = useVaultExplorerStore((s) => s.setGhostNode);
@@ -317,12 +320,25 @@ export function useVaultMutations({
       setIsLoading(true);
       setError(null);
       try {
-        await endpoints.queries
-          .move_paths({
-            source_paths: sourcePaths,
-            destination_rel_path: destinationPath ?? null,
-          })
-          .then(expectSuccess);
+        const moves = sourcePaths.map((source) => ({
+          from: source,
+          to: normalizePath(
+            destinationPath
+              ? joinPath(destinationPath, basename(source))
+              : basename(source),
+          ),
+        }));
+        const applyMove = async () => {
+          await endpoints.queries
+            .move_paths({
+              source_paths: sourcePaths,
+              destination_rel_path: destinationPath ?? null,
+            })
+            .then(expectSuccess);
+          return moves;
+        };
+        if (runPathMove) await runPathMove(applyMove);
+        else await applyMove();
         return true;
       } catch (err) {
         setError(String(err));
@@ -331,7 +347,7 @@ export function useVaultMutations({
         setIsLoading(false);
       }
     },
-    [endpoints],
+    [endpoints, runPathMove],
   );
 
   // Published into the vault workspace port: stable identity keeps dock views asleep.

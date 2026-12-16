@@ -7,8 +7,10 @@ import { expectSuccess } from "@workspace/platform";
 import {
   basename,
   basenameWithoutMd,
+  dirname,
   isBasePath,
   isMarkdownPath,
+  joinPath,
 } from "@workspace/utils";
 import {
   useViewServices,
@@ -205,10 +207,13 @@ export function useFolderEntrySelection({
   const moveToFolder = useCallback(
     async (sourcePaths: string[], folderPath: string) => {
       try {
-        const moved = await moveEntriesToFolder(sourcePaths, folderPath);
+        const moved = await moveEntriesToFolder(
+          sourcePaths,
+          folderPath,
+          services.runPathMove,
+        );
         clear();
         if (!moved) return;
-        await services.refreshVaultTree?.();
         await refresh();
       } catch (error) {
         onError(String(error));
@@ -339,12 +344,19 @@ export function useFolderEntrySelection({
             .rename_note({ path: entry.path, new_name: next })
             .then(expectSuccess);
         }
+        await services.refreshVaultTree?.();
       } else {
-        await (services.endpoints ?? getViewEndpoints()).queries
-          .rename_path({ path: entry.path, new_name: next })
-          .then(expectSuccess);
+        const from = entry.path;
+        const to = joinPath(dirname(from), next);
+        const applyMove = async () => {
+          await (services.endpoints ?? getViewEndpoints()).queries
+            .rename_path({ path: from, new_name: next })
+            .then(expectSuccess);
+          return [{ from, to }];
+        };
+        if (services.runPathMove) await services.runPathMove(applyMove);
+        else await applyMove();
       }
-      await services.refreshVaultTree?.();
       await refresh();
     } catch (error) {
       onError(String(error));

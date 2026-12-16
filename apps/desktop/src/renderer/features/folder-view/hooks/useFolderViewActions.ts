@@ -139,9 +139,12 @@ export function useFolderViewActions(
 
   const moveToFolder = useCallback(
     async (sourcePath: string, targetFolderPath: string) => {
-      const moved = await moveEntriesToFolder([sourcePath], targetFolderPath);
+      const moved = await moveEntriesToFolder(
+        [sourcePath],
+        targetFolderPath,
+        services.runPathMove,
+      );
       if (!moved) return;
-      await services.refreshVaultTree?.();
       await refresh();
     },
     [refresh, services],

@@ -276,16 +276,20 @@ export function useBasesController({
           joinPath(action.folderValue, basename(action.path)),
         );
         if (destination === normalizePath(action.path)) return;
-        void (services.endpoints ?? getViewEndpoints()).queries
-          .move_paths({
-            source_paths: [action.path],
-            destination_rel_path: action.folderValue || null,
-          })
-          .then(expectSuccess)
-          .then(async () => {
-            await services.refreshVaultTree?.();
-            await refresh();
-          })
+        const applyMove = async () => {
+          await (services.endpoints ?? getViewEndpoints()).queries
+            .move_paths({
+              source_paths: [action.path],
+              destination_rel_path: action.folderValue || null,
+            })
+            .then(expectSuccess);
+          return [{ from: action.path, to: destination }];
+        };
+        const moved = services.runPathMove
+          ? services.runPathMove(applyMove)
+          : applyMove();
+        void moved
+          .then(refresh)
           .catch((err: unknown) => setNotice(String(err)));
         return;
       }

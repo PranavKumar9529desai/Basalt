@@ -14,6 +14,12 @@ import type { EntryFacts } from "./entry";
 import type { ViewStateRegistry } from "../registry/viewStateRegistry";
 import type { WorkingCopyRegistry } from "../registry/workingCopyRegistry";
 import type { DocumentAuthority } from "../document/authority";
+/** One file/folder move on disk: the old path and where it landed. */
+export interface PathMove {
+  from: string;
+  to: string;
+}
+
 export interface FileChangeItem {
   path: string;
   oldPath?: string;
@@ -194,6 +200,11 @@ export interface ViewServices {
    *  emit `vault://file-changed`, so the surface that wrote them must refresh
    *  the tree itself or `findLinkTarget` stays behind the disk. */
   refreshVaultTree?: () => Promise<void>;
+  /** Run a disk move/rename through the one repoint protocol: flush dirty
+   *  documents, apply the move, re-key authorities and leaves, refresh the
+   *  tree. Features route disk moves through this, not through
+   *  `move_paths`/`rename_path` directly. */
+  runPathMove?: (applyMove: () => Promise<PathMove[]>) => Promise<void>;
   /** Read an image from the OS clipboard. */
   readPasteImage?: () => Promise<PastedImageData | null>;
   /** Reconstruct current active plugin CM6 extensions. */

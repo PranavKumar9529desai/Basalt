@@ -1,11 +1,9 @@
+import type { PathMove } from "@workspace/views";
 import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "./appRuntimeRef";
 import { repointLeafPaths } from "./workspaceLeaves";
 
-export interface PathMove {
-  from: string;
-  to: string;
-}
+export type { PathMove };
 
 /**
  * The single move/rename protocol: flush dirty buffers, perform the disk move,

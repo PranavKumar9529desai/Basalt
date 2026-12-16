@@ -28,6 +28,7 @@ export type {
   ViewProps,
   OpenNoteOptions,
   PastePolicy,
+  PathMove,
   PickerServices,
   ViewServices,
   ViewSide,

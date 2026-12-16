@@ -1,7 +1,13 @@
 import { expectSuccess } from "@workspace/platform";
 import { getViewEndpoints } from "@workspace/views";
-import { basename, basenameWithoutMd, isMarkdownPath } from "@workspace/utils";
-import type { ViewServices } from "@workspace/views";
+import {
+  basename,
+  basenameWithoutMd,
+  isMarkdownPath,
+  joinPath,
+  normalizePath,
+} from "@workspace/utils";
+import type { PathMove, ViewServices } from "@workspace/views";
 
 const MAX_NAME_ATTEMPTS = 50;
 
@@ -10,7 +16,15 @@ function isNameCollision(error: unknown): boolean {
 }
 
 /** Move an imported attachment into `targetFolder`, suffixing the name on collision. */
-async function moveAttachmentIntoFolder(sourcePath: string, targetFolder: string): Promise<void> {
+async function moveAttachmentIntoFolder(
+  sourcePath: string,
+  targetFolder: string,
+  runPathMove: ViewServices["runPathMove"],
+): Promise<void> {
+  const run = async (applyMove: () => Promise<PathMove[]>) => {
+    if (runPathMove) await runPathMove(applyMove);
+    else await applyMove();
+  };
   let currentPath = sourcePath;
   const name = basename(sourcePath);
   const dot = name.lastIndexOf(".");
@@ -19,20 +33,33 @@ async function moveAttachmentIntoFolder(sourcePath: string, targetFolder: string
 
   for (let attempt = 0; attempt < MAX_NAME_ATTEMPTS; attempt += 1) {
     try {
-      await getViewEndpoints().queries
-        .move_paths({
-          source_paths: [currentPath],
-          destination_rel_path: targetFolder,
-        })
-        .then(expectSuccess);
+      await run(async () => {
+        await getViewEndpoints().queries
+          .move_paths({
+            source_paths: [currentPath],
+            destination_rel_path: targetFolder,
+          })
+          .then(expectSuccess);
+        return [
+          {
+            from: currentPath,
+            to: normalizePath(joinPath(targetFolder, basename(currentPath))),
+          },
+        ];
+      });
       return;
     } catch (error) {
       if (!isNameCollision(error)) throw error;
       const nextName = `${stem}-${attempt + 1}${extension}`;
-      await getViewEndpoints().queries
-        .rename_path({ path: currentPath, new_name: nextName })
-        .then(expectSuccess);
-      currentPath = currentPath.replace(/[^/]+$/, nextName);
+      const from = currentPath;
+      const to = currentPath.replace(/[^/]+$/, nextName);
+      await run(async () => {
+        await getViewEndpoints().queries
+          .rename_path({ path: from, new_name: nextName })
+          .then(expectSuccess);
+        return [{ from, to }];
+      });
+      currentPath = to;
     }
   }
   throw new Error(`could not find a free name for ${name}`);
@@ -50,7 +77,7 @@ export async function importDroppedFiles(
   files: readonly File[],
   targetFolder: string,
   refresh: () => Promise<void>,
-  services?: Pick<ViewServices, "refreshVaultTree">,
+  services?: Pick<ViewServices, "refreshVaultTree" | "runPathMove">,
 ): Promise<void> {
   const errors: string[] = [];
 
@@ -78,7 +105,11 @@ export async function importDroppedFiles(
         })
         .then(expectSuccess);
       if (targetFolder && !saved.path.startsWith(`${targetFolder}/`)) {
-        await moveAttachmentIntoFolder(saved.path, targetFolder);
+        await moveAttachmentIntoFolder(
+          saved.path,
+          targetFolder,
+          services?.runPathMove,
+        );
       }
     } catch (error) {
       errors.push(`${file.name}: ${String(error)}`);

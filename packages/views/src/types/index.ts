@@ -17,6 +17,7 @@ export type {
 export type {
   FileChangeBatch,
   FileChangeItem,
+  PathMove,
   ViewLinkTarget,
   OpenNoteOptions,
   PastePolicy,
