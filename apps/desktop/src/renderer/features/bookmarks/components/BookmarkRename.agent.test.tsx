@@ -6,6 +6,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import { expectChromeLess } from "../../../test/test-utils";
 import * as bookmarkService from "../lib/bookmarkService";
 import * as persistence from "../lib/persistence";
@@ -63,11 +64,18 @@ describe("BookmarkRename agent snapshot", () => {
       groupItem,
     ]);
     vi.mocked(persistence.saveBookmarksToBackend).mockResolvedValue(undefined);
+    // Persistence is mocked, but the service still resolves its transport
+    // before calling it.
+    installViewServices({
+      directTransport: { send: vi.fn() } as never,
+      vaultPath: null,
+    } as unknown as ViewServices);
     bookmarkService.resetBookmarks();
   });
 
   afterEach(() => {
     cleanup();
+    installViewServices(null);
   });
 
   it("renders chrome-less bookmark rename inputs (no border, ring or fill)", async () => {

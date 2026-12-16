@@ -38,7 +38,12 @@ function group(
 }
 
 function installVault(vaultPath: string) {
-  installViewServices({ vaultPath } as unknown as ViewServices);
+  installViewServices({
+    vaultPath,
+    // Persistence is mocked here, but the service still resolves its
+    // transport before calling it.
+    directTransport: { send: vi.fn() } as never,
+  } as unknown as ViewServices);
 }
 
 function renderPanel(items: BookmarkItem[], app?: BookmarksAppLike) {

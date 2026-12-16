@@ -3,32 +3,23 @@ import {
   defineCommands,
   type CommandDeclarationServices,
 } from "@workspace/commands";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DirectTransport } from "@workspace/platform";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as bookmarkService from "./bookmarkService";
 import { useBookmarksStore } from "../store";
 import { getBookmarksSnapshot } from "./bookmarkService";
 import { bookmarkGroupCommandDeclarations } from "./commands";
 
-const { hostCall, mockQueries } = vi.hoisted(() => {
+const { hostCall, transport } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
   >(async () => []);
-  return {
-    hostCall,
-    mockQueries: () =>
-      new Proxy(
-        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-        {
-          get(_target, endpoint: string) {
-            return (...args: unknown[]) =>
-              hostCall(endpoint, ...args).then((value) => ({
-                ok: true,
-                value,
-              }));
-          },
-        },
-      ),
-  };
+  const transport = {
+    send: (endpoint: string, args?: Record<string, unknown>) =>
+      hostCall(endpoint, args).then((value) => ({ ok: true, value })),
+  } as unknown as DirectTransport;
+  return { hostCall, transport };
 });
 
 const testCommandServices: CommandDeclarationServices = {
@@ -36,20 +27,21 @@ const testCommandServices: CommandDeclarationServices = {
   keybindings: { register: () => ({ dispose: () => {} }) },
 };
 
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
-  };
-});
-
 describe("bookmark group commands", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(hostCall).mockResolvedValue([]);
+    installViewServices({
+      directTransport: transport,
+      vaultPath: null,
+    } as unknown as ViewServices);
     bookmarkService.resetBookmarks();
     useBookmarksStore.getState().reset();
     defineCommands(bookmarkGroupCommandDeclarations(), testCommandServices);
+  });
+
+  afterEach(() => {
+    installViewServices(null);
   });
 
   it("bookmarks:create-group adds a group and persists it to the backend", async () => {

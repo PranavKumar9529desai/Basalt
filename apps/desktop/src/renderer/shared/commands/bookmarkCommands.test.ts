@@ -2,6 +2,7 @@ import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import {
   addBookmark,
   getBookmarksSnapshot,
@@ -118,6 +119,13 @@ describe("bookmark grouping commands", () => {
       return undefined as never;
     });
     resetEmptyTestWorkspace();
+    // Bookmark persistence resolves its transport from the installed view
+    // services; the backend itself is mocked below, so a stub transport is
+    // enough to keep the service's load/mutate path alive.
+    installViewServices({
+      directTransport: {} as never,
+      vaultPath: null,
+    } as unknown as ViewServices);
     // `openNote` routes through `app.views`; give the test runtime a
     // registry with a markdown view so bookmark opens land in a tab.
     const views = new ViewRegistry();
@@ -127,7 +135,15 @@ describe("bookmark grouping commands", () => {
       extensions: [".md"],
       dataMode: "text",
     });
-    (getAppRuntime()!.app as { views?: unknown }).views = views;
+    const runtimeApp = getAppRuntime()!.app as {
+      views?: unknown;
+      endpoints?: unknown;
+    };
+    runtimeApp.views = views;
+    // Path classification resolves through the app's endpoint tables when a
+    // runtime is registered; bind them to the mocked host so opening a
+    // bookmark routes to the registered view instead of the OS.
+    runtimeApp.endpoints = { queries: mockQueries() };
     resetBookmarks();
     await seedBookmarks([]);
     useSearchStore.setState({
