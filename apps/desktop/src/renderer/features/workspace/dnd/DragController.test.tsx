@@ -463,6 +463,24 @@ describe("DragController pointer behaviour", () => {
     expect(stats.unmounts.get("leaf-a") ?? 0).toBe(0);
   });
 
+  it("splits a sole-tab pane from its own edge and prunes the empty source", async () => {
+    const { workspace, stats } = await makeHarness();
+    const paneB = tabsById("pane-main-b");
+    const sole = paneB.leaves[0]!;
+
+    beginDrag(sole.id, 900, 18);
+    moveTo(900, 790);
+    expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
+    expect(document.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
+    upAt(900, 790);
+
+    expect(paneB.leaves.length).toBe(0);
+    expect(workspace.getAllLeaves().filter((item) => item.id === sole.id)).toHaveLength(1);
+    expect(workspace.rootSplit.children.length).toBeGreaterThanOrEqual(2);
+    expect(stats.mounts.get(sole.id)).toBe(1);
+    expect(stats.unmounts.get(sole.id) ?? 0).toBe(0);
+  });
+
   it("follows the pointer with a drag ghost naming the tab", async () => {
     await makeHarness();
     beginDrag("leaf-a", 350, 18);

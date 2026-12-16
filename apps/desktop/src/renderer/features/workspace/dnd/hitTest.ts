@@ -292,7 +292,7 @@ function parsePoint(args: readonly unknown[]): { x: number; y: number } | null {
 }
 
 export interface HitTestOptions {
-  /** Dragged leaf; over its sole-tab pane every target is hidden (Obsidian parity). */
+  /** Dragged leaf; over its sole-tab pane the centre tab target is hidden. */
   sourceLeaf?: WorkspaceLeaf | null;
   /**
    * Rects cached at drag start (see `captureHitTestSnapshot`). When given,
@@ -456,12 +456,6 @@ export function hitTest(
     const inHeader = validRect(headerRect) && rectContains(headerRect, x, y);
     const inBody = validRect(bodyRect) && rectContains(bodyRect, x, y);
 
-    const isSingleTabSelf =
-      options?.sourceLeaf != null &&
-      options.sourceLeaf.parent === pane.tabs &&
-      pane.tabs.leaves.length <= 1;
-    if (isSingleTabSelf) return null;
-
     const direction = resolveDropDirection(containerRect, x, y, {
       stacked: pane.stacked,
       inHeader,
@@ -471,6 +465,13 @@ export function hitTest(
     if (direction !== "center") {
       return splitTarget(pane.tabs, pane.side, direction, containerRect);
     }
+    // A sole tab has nowhere to reorder to inside its own pane, but an edge
+    // split is still meaningful: only the centre target is suppressed.
+    const isSingleTabSelf =
+      options?.sourceLeaf != null &&
+      options.sourceLeaf.parent === pane.tabs &&
+      pane.tabs.leaves.length <= 1;
+    if (isSingleTabSelf) continue;
     if (pane.stacked) {
       const track = inBody || !validRect(headerRect) ? bodyRect : headerRect;
       return stackedTabTarget(pane.tabs, pane.side, track, x, y, pane.tabRects(), rawBodyRect);

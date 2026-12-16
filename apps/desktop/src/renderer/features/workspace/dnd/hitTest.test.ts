@@ -345,6 +345,15 @@ describe("hitTest over bounding rects", () => {
     expect(other?.tabs).toBe(paneB);
   });
 
+  it("still previews an edge split over the sole leaf's own pane", () => {
+    const { workspace, paneB } = makeStandardFake();
+    const soleLeaf = paneB.leaves[0]!;
+    expect(hitTest(workspace, 900, 790, { sourceLeaf: soleLeaf })?.direction).toBe("bottom");
+    expect(hitTest(workspace, 900, 5, { sourceLeaf: soleLeaf })?.direction).toBe("top");
+    expect(hitTest(workspace, 1180, 400, { sourceLeaf: soleLeaf })?.direction).toBe("right");
+    expect(hitTest(workspace, 770, 400, { sourceLeaf: soleLeaf })?.direction).toBe("left");
+  });
+
   it("hides the sole leaf's own stacked spine", () => {
     const stacked = makeTabs(
       "pane-stack-sole",
