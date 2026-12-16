@@ -47,14 +47,16 @@ impl CancelSeq {
     }
 }
 
-/// Take the next ticket on the named channel's sequence (absent/empty channel
-/// is the shared `default` channel, for wire payloads predating channels).
+/// Take the next ticket on the named channel's sequence. Only the known
+/// search surfaces get their own sequence; anything else (absent, empty, or
+/// unrecognized — e.g. wire payloads predating channels) shares `default`,
+/// which also bounds the channel map to the four entries below.
 fn channel_ticket(
     channels: &Mutex<HashMap<String, Arc<CancelSeq>>>,
     channel: Option<&str>,
 ) -> (Arc<CancelSeq>, u64) {
-    let key = match channel {
-        Some(name) if !name.trim().is_empty() => name.trim().to_string(),
+    let key = match channel.map(str::trim) {
+        Some(name @ ("overlay" | "dock" | "agent")) => name.to_string(),
         _ => "default".to_string(),
     };
     let seq = {
@@ -345,10 +347,14 @@ mod tests {
         );
         assert!(!dock_seq.is_superseded(_dock_ticket));
         let _ = next_ticket;
-        // Absent/empty channels share the default sequence.
+        // Absent/empty/unknown channels share the default sequence.
         let (default_seq, default_ticket) = session.content_search_ticket(None);
         let (_again_seq, _again_ticket) = session.content_search_ticket(Some(""));
         assert!(default_seq.is_superseded(default_ticket));
+        let (unknown_seq, unknown_ticket) = session.content_search_ticket(Some("bogus"));
+        let (_next_default_seq, _next_default_ticket) =
+            session.content_search_ticket(None);
+        assert!(unknown_seq.is_superseded(unknown_ticket));
     }
 
     #[test]

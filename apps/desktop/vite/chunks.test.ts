@@ -375,7 +375,11 @@ const bandByteCeilings: ReadonlyArray<readonly [string, number]> = [
 ];
 
 const rendererDistPresent = existsSync(`${rendererDist}/index.html`);
-const ciRequiresRendererDist = Boolean(process.env.CI);
+const ciRequiresRendererDist =
+  process.env.CI !== undefined &&
+  process.env.CI !== "" &&
+  process.env.CI !== "false" &&
+  process.env.CI !== "0";
 
 /** Static-edge targets in one emitted chunk (binding and bare imports). */
 function staticImportEdges(code: string): string[] {

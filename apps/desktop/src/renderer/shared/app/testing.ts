@@ -101,18 +101,17 @@ export function createFakeTransport(): FakeTransport {
         resultPromise = Promise.reject(cause);
       }
       const signal = options?.signal;
+      let onAbort: (() => void) | null = null;
       const value = signal
         ? await Promise.race([
             resultPromise,
             new Promise<typeof ABORTED>((resolveAbort) => {
-              signal.addEventListener(
-                "abort",
-                () => resolveAbort(ABORTED),
-                { once: true },
-              );
+              onAbort = () => resolveAbort(ABORTED);
+              signal.addEventListener("abort", onAbort, { once: true });
             }),
           ])
         : await resultPromise;
+      if (signal && onAbort) signal.removeEventListener("abort", onAbort);
       if (value === ABORTED || signal?.aborted) {
         return {
           ok: false,

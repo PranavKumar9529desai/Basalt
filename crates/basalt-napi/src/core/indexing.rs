@@ -80,9 +80,9 @@ enum MtimeSyncPlan {
 /// a change.
 fn stamp_is_stale(
     cached_stamp: Option<&FileStamp>,
+    disk_stamp: &FileStamp,
     disk_mtime_secs: u64,
     cached_mtime_secs: u64,
-    disk_stamp: &FileStamp,
 ) -> bool {
     match cached_stamp {
         Some(cached) => cached != disk_stamp,
@@ -668,9 +668,9 @@ pub fn start_background_mtime_sync(
                     // edit moving mtime backwards is still a change.
                     let stale = stamp_is_stale(
                         cached_stamps.get(path_str),
+                        stamp,
                         *current_mtime,
                         cached_mtime,
-                        stamp,
                     );
                     if stale || (cached_mtime == 0 && !is_note) {
                         stale_paths.push(path_str.clone());
@@ -949,7 +949,7 @@ mod tests {
     #[test]
     fn matching_stamp_takes_early_return_plan() {
         let cached = stamp(1_700_000_000_000_000_000, 42);
-        assert!(!stamp_is_stale(Some(&cached), 1_700_000_000, 1_700_000_000, &cached));
+        assert!(!stamp_is_stale(Some(&cached), &cached, 1_700_000_000, 1_700_000_000));
         assert_eq!(
             mtime_sync_plan(
                 /* use_exact */ true,
@@ -967,8 +967,8 @@ mod tests {
         // No cached stamp row for the path: seconds compare decides, and a
         // matching mtime is not stale — but the vault has no stamps table
         // yet (use_exact=false), so the pass must seed+sync, not return early.
-        assert!(!stamp_is_stale(None, 1_700_000_000, 1_700_000_000, &stamp(1, 1)));
-        assert!(stamp_is_stale(None, 1_700_000_001, 1_700_000_000, &stamp(1, 1)));
+        assert!(!stamp_is_stale(None, &stamp(1, 1), 1_700_000_000, 1_700_000_000));
+        assert!(stamp_is_stale(None, &stamp(1, 1), 1_700_000_001, 1_700_000_000));
         assert_eq!(
             mtime_sync_plan(
                 /* use_exact */ false,
@@ -984,8 +984,8 @@ mod tests {
     #[test]
     fn differing_stamp_is_stale_and_blocks_early_return() {
         let cached = stamp(100, 10);
-        assert!(stamp_is_stale(Some(&cached), 0, 0, &stamp(200, 10)));
-        assert!(stamp_is_stale(Some(&cached), 0, 0, &stamp(100, 11)));
+        assert!(stamp_is_stale(Some(&cached), &stamp(200, 10), 0, 0));
+        assert!(stamp_is_stale(Some(&cached), &stamp(100, 11), 0, 0));
         assert_eq!(
             mtime_sync_plan(true, false, false, false, true),
             MtimeSyncPlan::SeedAndSync
