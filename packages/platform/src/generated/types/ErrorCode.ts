@@ -3,8 +3,9 @@
 /**
  * Stable wire codes for command failures (ADR-0140 decision 10).
  *
- * Defined once here and generated to TS (`ErrorCode.ts`); the direct
- * transport carries the code in its envelope instead of matching on the
- * human-readable message.
+ * `Superseded` is the dedicated code for ticket-based search
+ * cancellation (decision 40). The transport-local `stale_generation`
+ * frame-fence code is deliberately not a core code: it names a reply
+ * fenced by generation in the transport, never a command failure.
  */
-export type ErrorCode = "conflict" | "no_vault" | "lock_poisoned" | "validation" | "query" | "search" | "plugins" | "io" | "workspace" | "internal" | "unknown_command" | "stale_generation";
+export type ErrorCode = "conflict" | "no_vault" | "lock_poisoned" | "validation" | "query" | "search" | "plugins" | "io" | "workspace" | "internal" | "unknown_command" | "superseded";

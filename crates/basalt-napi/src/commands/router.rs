@@ -46,7 +46,9 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
 /// in Rust, so the transport still surfaces codes — never prefixes.
 /// Never returns `Err`: unknown commands and panics become envelopes too.
 pub async fn route_invoke_coded(cmd: &str, payload: Value) -> Value {
-    use crate::ipc::contract::{err_envelope, ok_envelope, CodedError};
+    use basalt_types::CodedError;
+
+    use crate::ipc::contract::{err_envelope, ok_envelope};
     if let Some(spec) = crate::ipc::manifest::find_coded(cmd) {
         crate::ipc_stats::record_call(&payload, false);
         return match run_handler(spec, payload).await {
@@ -62,7 +64,9 @@ pub async fn route_invoke_coded(cmd: &str, payload: Value) -> Value {
 
 /// Coded byte-input route: JSON args plus one raw blob, envelope out.
 pub async fn route_invoke_bytes_coded(cmd: &str, payload: Value, bytes: Vec<u8>) -> Value {
-    use crate::ipc::contract::{err_envelope, CodedError, ErrorCode};
+    use basalt_types::{CodedError, ErrorCode};
+
+    use crate::ipc::contract::err_envelope;
     crate::ipc_stats::record_call(&payload, false);
     let Some(spec) = crate::ipc::manifest::find_bytes(cmd) else {
         return err_envelope(&CodedError {

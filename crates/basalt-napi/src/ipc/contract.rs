@@ -4,9 +4,8 @@ use std::path::Path;
 use futures::future::BoxFuture;
 use serde_json::Value;
 
-pub use super::error_code::{
-    envelope_for, err_envelope, ok_envelope, validation_envelope, CodedError, ErrorCode,
-};
+pub use super::error_code::{envelope_for, err_envelope, ok_envelope, validation_envelope};
+use basalt_types::{CodedError, ErrorCode};
 
 pub type Handler = for<'a> fn(&'a crate::AppState, Value) -> BoxFuture<'a, napi::Result<Value>>;
 

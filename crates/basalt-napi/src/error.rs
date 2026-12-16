@@ -44,11 +44,10 @@ pub enum AppError {
     #[error("{0}")]
     Conflict(String),
     /// A search query was superseded by a newer query on the same channel
-    /// (ADR-0140 decision 40). The `stale_generation:` prefix is the wire
-    /// sentinel the coded-route fallback maps to the `stale_generation`
-    /// error code, so the renderer drops it instead of committing an
-    /// empty result.
-    #[error("stale_generation: {0}")]
+    /// (ADR-0140 decision 40). The coded route maps this variant to the
+    /// dedicated `superseded` error code, so the renderer drops it
+    /// instead of committing an empty result.
+    #[error("{0}")]
     Superseded(String),
     /// Any other operational failure carrying a human-readable message.
     #[error("{0}")]

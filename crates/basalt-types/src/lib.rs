@@ -3,6 +3,7 @@ pub mod asset_format;
 pub mod asset_sniff;
 pub mod change;
 pub mod entry;
+pub mod error_code;
 pub mod frontmatter;
 pub mod frontmatter_bounds;
 pub mod generation;
@@ -22,6 +23,7 @@ pub use asset_format::{
 pub use asset_sniff::{infer_ext_from_data, infer_ext_from_name};
 pub use change::{VaultChange, VaultChangeBatch, VaultChangeKind, VaultChangeOrigin};
 pub use entry::{sniff_content, ContentKind, EntryFacts, SNIFF_BYTES};
+pub use error_code::{CodedError, ErrorCode};
 pub use generation::{GenerationKeyed, GenerationSource, GenerationToken, StaleGenerationError};
 pub use leaf_kind::DocumentKind;
 
