@@ -26,7 +26,8 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
 vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
+    // The reset writes through the shared boot endpoint tables.
+    createEndpointTables: () => ({ queries: mockQueries() }),
   };
 });
 
