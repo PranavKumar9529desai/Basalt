@@ -120,10 +120,14 @@ class ManualPort implements DirectPortLike {
 
 class FakeHost implements HostAdapterLike {
   readonly calls: Array<[string, unknown]> = [];
+  throwSync = false;
 
-  async request(endpoint: string, args?: Record<string, unknown>): Promise<unknown> {
+  request(endpoint: string, args?: Record<string, unknown>): Promise<unknown> {
     this.calls.push([endpoint, args]);
-    return { endpoint, args };
+    if (this.throwSync) {
+      throw new Error("host exploded synchronously");
+    }
+    return Promise.resolve({ endpoint, args });
   }
 }
 
@@ -473,6 +477,133 @@ describe("direct transport deadlines and shutdown", () => {
       ok: false,
       error: { code: "stale_generation", endpoint: "boot" },
     });
+  });
+
+  it("settles a bogus-kind frame as invalid_frame instead of hanging to the deadline", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+
+    const pending = transport.send("boot", {}, { timeoutMs: 0 });
+    const frame = decodeDirectFrame(port.sent[0]);
+    const bogus = encodeDirectResponse(frame.requestId, frame.generation, {});
+    bogus[5] = 99;
+    port.onmessage?.({ data: bogus });
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_frame", endpoint: "boot" },
+    });
+    expect(transport.pendingCount).toBe(0);
+    expect(transport.droppedFrames).toBe(0);
+  });
+
+  it("settles a corrupt frame from a stale generation as stale_generation", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+
+    const pending = transport.send("boot", {}, { timeoutMs: 0 });
+    const frame = decodeDirectFrame(port.sent[0]);
+    port.onmessage?.({
+      data: encodeDirectFrame(
+        DirectFrameKind.Response,
+        frame.requestId,
+        frame.generation + 9,
+        new TextEncoder().encode("{not json"),
+      ),
+    });
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "stale_generation", endpoint: "boot" },
+    });
+    expect(transport.pendingCount).toBe(0);
+  });
+
+  it("settles a synchronously throwing host adapter as a coded outcome, never a rejection", async () => {
+    const host = new FakeHost();
+    host.throwSync = true;
+    const transport = createDirectTransport({ host });
+    const hostCommand = hostCommandEndpoints[0] as string;
+
+    const outcome = await transport.send(hostCommand, {}, { timeoutMs: 0 });
+
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.error.code).toBe("internal");
+      expect(outcome.error.endpoint).toBe(hostCommand);
+      expect(outcome.error.message).toContain("host exploded synchronously");
+    }
+  });
+
+  it("bounds a queued request by one absolute deadline from entry", async () => {
+    vi.useFakeTimers();
+    try {
+      const transport = createDirectTransport({ queueUntilPort: true });
+      const pending = transport.send("boot", {}, { timeoutMs: 1000 });
+      let settled = false;
+      void pending.then(() => {
+        settled = true;
+      });
+
+      await vi.advanceTimersByTimeAsync(600);
+      const port = new ManualPort();
+      transport.attachPort(port);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(port.sent).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(399);
+      expect(settled).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(pending).resolves.toMatchObject({
+        ok: false,
+        error: { code: "timeout", endpoint: "boot" },
+      });
+      expect(settled).toBe(true);
+      expect(transport.pendingCount).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("collapses an unknown wire error code to internal, preserving the raw code", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+
+    const pending = transport.send("boot", {}, { timeoutMs: 0 });
+    const frame = decodeDirectFrame(port.sent[0]);
+    port.onmessage?.({
+      data: encodeDirectError(
+        frame.requestId,
+        frame.generation,
+        "bogus_code_xyz",
+        "weird failure",
+      ),
+    });
+
+    const outcome = await pending;
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.error.code).toBe("internal");
+      expect(outcome.error.message).toContain("bogus_code_xyz");
+      expect(outcome.error.message).toContain("weird failure");
+    }
+  });
+
+  it("counts a frame for an unknown request id as dropped without disturbing pending work", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+
+    const pending = transport.send("boot", {}, { timeoutMs: 0 });
+    port.onmessage?.({
+      data: encodeDirectResponse(9999, snapshotGeneration(), {}),
+    });
+
+    expect(transport.droppedFrames).toBe(1);
+    expect(transport.pendingCount).toBe(1);
+
+    port.replyLast({ booted: true });
+    await expect(pending).resolves.toEqual({ ok: true, value: { booted: true } });
   });
 });
 

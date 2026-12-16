@@ -157,6 +157,47 @@ const hostNames: ReadonlySet<string> = new Set<string>(hostCommandEndpoints);
 const queryNames: ReadonlySet<string> = new Set<string>(queryEndpoints);
 const bulkNames: ReadonlySet<string> = new Set<string>(bulkEndpoints);
 
+/** Every code a wire error frame may legitimately carry (contract + local). */
+const KNOWN_TRANSPORT_CODES: ReadonlySet<string> = new Set<TransportErrorCode>([
+  "conflict",
+  "no_vault",
+  "lock_poisoned",
+  "validation",
+  "query",
+  "search",
+  "plugins",
+  "io",
+  "workspace",
+  "internal",
+  "unknown_command",
+  "stale_generation",
+  "timeout",
+  "aborted",
+  "shutdown",
+  "transport_unavailable",
+  "invalid_frame",
+  "core_restarted",
+]);
+
+/**
+ * Validate a wire error payload: known codes pass through, anything else
+ * collapses to `internal` with the raw code preserved in the message.
+ */
+function normalizeWireError(
+  rawCode: unknown,
+  rawMessage: unknown,
+): { code: TransportErrorCode; message: string } {
+  const message =
+    typeof rawMessage === "string" && rawMessage ? rawMessage : "command failed";
+  if (typeof rawCode !== "string" || !rawCode) {
+    return { code: "internal", message };
+  }
+  if (KNOWN_TRANSPORT_CODES.has(rawCode)) {
+    return { code: rawCode as TransportErrorCode, message };
+  }
+  return { code: "internal", message: `${message} (unknown code: ${rawCode})` };
+}
+
 /** Byte-input commands served by the coded byte route in Rust. */
 export const BYTE_COMMANDS: ReadonlySet<string> = new Set([
   "save_attachment_bytes",
@@ -260,6 +301,7 @@ export function createDirectTransport(
   function waitForPort(
     endpoint: string,
     options?: SendOptions,
+    remainingMs?: number,
   ): Promise<TransportOutcome<never> | null> {
     return new Promise((resolve) => {
       let finished = false;
@@ -276,17 +318,18 @@ export function createDirectTransport(
       const onAbort = (): void =>
         finish(failure("aborted", endpoint, "request aborted"));
       const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-      if (timeoutMs > 0) {
+      const waitMs = remainingMs ?? timeoutMs;
+      if (waitMs > 0) {
         timer = setTimeout(
           () =>
             finish(
               failure(
                 "timeout",
                 endpoint,
-                `timed out after ${timeoutMs}ms waiting for core port`,
+                `timed out after ${waitMs}ms waiting for core port`,
               ),
             ),
-          timeoutMs,
+          waitMs,
         );
       }
       if (options?.signal?.aborted) {
@@ -306,18 +349,28 @@ export function createDirectTransport(
       // A corrupt frame whose header still names a pending request settles
       // that caller with the coded decode error instead of hanging it until
       // its deadline; headerless junk has no caller to settle and is dropped.
-      const requestId =
+      const salvaged =
         error instanceof DirectFrameError
-          ? error.requestId
-          : salvageFrameHeader(event.data).requestId;
-      const entry = requestId ? pending.get(requestId) : undefined;
+          ? { requestId: error.requestId, generation: error.generation }
+          : salvageFrameHeader(event.data);
+      const entry = salvaged.requestId
+        ? pending.get(salvaged.requestId)
+        : undefined;
       if (entry) {
+        const currentGeneration = snapshotGeneration();
+        const stale =
+          salvaged.generation !== entry.generation ||
+          salvaged.generation !== currentGeneration;
         settle(
-          requestId,
+          salvaged.requestId,
           failure(
-            "invalid_frame",
+            stale ? "stale_generation" : "invalid_frame",
             entry.endpoint,
-            error instanceof Error ? error.message : "direct frame undecodable",
+            stale
+              ? `stale generation: expected ${currentGeneration}, received ${salvaged.generation}`
+              : error instanceof Error
+                ? error.message
+                : "direct frame undecodable",
           ),
         );
       } else {
@@ -326,7 +379,10 @@ export function createDirectTransport(
       return;
     }
     const entry = pending.get(frame.requestId);
-    if (!entry) return;
+    if (!entry) {
+      dropped++;
+      return;
+    }
     const currentGeneration = snapshotGeneration();
     if (frame.generation !== currentGeneration) {
       settle(
@@ -344,24 +400,22 @@ export function createDirectTransport(
         code?: unknown;
         message?: unknown;
       } | null;
-      const code =
-        typeof payload?.code === "string" && payload.code
-          ? (payload.code as TransportErrorCode)
-          : "internal";
-      settle(
-        frame.requestId,
-        failure(
-          code,
-          entry.endpoint,
-          typeof payload?.message === "string"
-            ? payload.message
-            : "command failed",
-        ),
+      const { code, message } = normalizeWireError(
+        payload?.code,
+        payload?.message,
       );
+      settle(frame.requestId, failure(code, entry.endpoint, message));
       return;
     }
     if (frame.kind !== DirectFrameKind.Response) {
-      dropped++;
+      settle(
+        frame.requestId,
+        failure(
+          "invalid_frame",
+          entry.endpoint,
+          `unexpected frame kind: ${frame.kind}`,
+        ),
+      );
       return;
     }
     settle(frame.requestId, {
@@ -467,6 +521,11 @@ export function createDirectTransport(
     if (options?.signal?.aborted) {
       return failure("aborted", command, "request aborted");
     }
+    // One absolute deadline from entry: queue wait and pending wait share it.
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : null;
+    const remainingMs = (): number =>
+      deadline === null ? timeoutMs : Math.max(0, deadline - Date.now());
     if (hostNames.has(command)) {
       if (!deps.host) {
         return failure(
@@ -475,9 +534,11 @@ export function createDirectTransport(
           `no host adapter for '${command}'`,
         );
       }
+      // Async wrapper: a synchronously throwing adapter becomes a rejected
+      // work promise, settled as a coded outcome by settleAfterDeadline.
       return settleAfterDeadline<T>(
         command,
-        deps.host.request(command, args),
+        (async () => deps.host.request(command, args))(),
         options,
       );
     }
@@ -489,11 +550,14 @@ export function createDirectTransport(
       return failure("unknown_command", command, `unknown command: ${command}`);
     }
     if (!port && deps.queueUntilPort) {
-      const queued = await waitForPort(command, options);
+      const queued = await waitForPort(command, options, remainingMs());
       if (queued) return queued;
       if (closed) return failure("shutdown", command, "transport shut down");
       if (options?.signal?.aborted) {
         return failure("aborted", command, "request aborted");
+      }
+      if (deadline !== null && Date.now() >= deadline) {
+        return failure("timeout", command, `timed out after ${timeoutMs}ms`);
       }
     }
     if (!port) {
@@ -505,8 +569,11 @@ export function createDirectTransport(
     }
     const generation = snapshotGeneration();
     const requestId = nextRequestId++;
-    const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     return new Promise<TransportOutcome<T>>((resolve) => {
+      if (deadline !== null && remainingMs() <= 0) {
+        resolve(failure("timeout", command, `timed out after ${timeoutMs}ms`));
+        return;
+      }
       const entry: PendingRequest = {
         endpoint: command,
         generation,
@@ -523,14 +590,14 @@ export function createDirectTransport(
           once: true,
         });
       }
-      if (timeoutMs > 0) {
+      if (deadline !== null) {
         entry.timer = setTimeout(
           () =>
             settle(
               requestId,
               failure("timeout", command, `timed out after ${timeoutMs}ms`),
             ),
-          timeoutMs,
+          remainingMs(),
         );
       }
       pending.set(requestId, entry);

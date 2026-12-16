@@ -272,12 +272,12 @@ describe("hub clients over the direct port", () => {
 
   it("surfaces coded failures as DirectCallError, not strings", async () => {
     const { surface, vault, metadata } = makeClients();
-    surface.setError("read_file", "not_found", "no such note");
+    surface.setError("read_file", "io", "no such note");
     surface.setError("get_tag_records", "io", "index unreadable");
 
     const read = vault.readFile("missing.md");
     await expect(read).rejects.toBeInstanceOf(DirectCallError);
-    await expect(read).rejects.toMatchObject({ code: "not_found" });
+    await expect(read).rejects.toMatchObject({ code: "io" });
     await expect(metadata.getTagRecords()).rejects.toMatchObject({
       code: "io",
       endpoint: "get_tag_records",
