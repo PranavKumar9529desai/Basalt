@@ -210,6 +210,34 @@ describe("EventCalendarView", () => {
     });
   });
 
+  it("surfaces a save conflict and resolves it with keep-mine", async () => {
+    mocks.save_calendar.mockRejectedValueOnce(
+      Object.assign(new Error("stale write"), { code: "conflict" }),
+    );
+    render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
+    await screen.findByText("Design sync");
+
+    fireEvent.click(screen.getByText("Pick day"));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Conflicted event" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    // The autosave hit the stale-revision conflict: the banner offers a way
+    // out instead of silently stopping.
+    await screen.findByText(/File changed externally/);
+    fireEvent.click(screen.getByRole("button", { name: "Keep mine" }));
+
+    await waitFor(() =>
+      expect(mocks.save_calendar).toHaveBeenLastCalledWith(
+        expect.objectContaining({ force: true, expected_rev: "rev-1" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/File changed externally/)).toBeNull(),
+    );
+  });
+
   it("scopes keyboard shortcuts away from outside focus, contenteditable, and dialogs", async () => {
     render(
       <div>

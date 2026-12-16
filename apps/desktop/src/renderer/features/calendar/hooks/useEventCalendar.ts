@@ -8,7 +8,8 @@
  * `useDocumentModel` (packages/views); this hook supplies only the
  * calendar-shaped commands and renames the doc to `model` for its callers.
  * Conflict surfacing is the shared document kernel's (`hasConflict` state
- * plus its generic notice via view services); this leaf adds no UI of its own.
+ * plus its generic notice via view services); the view renders the shared
+ * conflict banner over the keep-mine/reload resolvers returned here.
  */
 
 import { expectSuccess } from "@workspace/platform";
