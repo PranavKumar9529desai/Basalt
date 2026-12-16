@@ -1525,7 +1525,7 @@ export class EditorController {
       }
     }
     const doc = this.appliedDoc?.docKey === path ? this.view?.state.doc : this.docs.get(path)?.doc;
-    if (!doc || !this.reconcileDirtyWithSaved(path, doc)) {
+    if (doc && this.documentLeases.has(path) && !this.reconcileDirtyWithSaved(path, doc)) {
       this.dirtyDocs.add(path);
       this.projectDirty(path);
     }

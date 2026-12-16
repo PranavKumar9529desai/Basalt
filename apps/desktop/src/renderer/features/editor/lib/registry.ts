@@ -317,6 +317,8 @@ export class EditorControllerRegistry {
   notifyDirty(path: string, excludeLeafId?: string): void {
     this.controllers.forEach((controller, leafId) => {
       if (leafId === excludeLeafId) return;
+      // Only a lease holder can be settled clean again by the authority.
+      if (!controller.hasLease(path)) return;
       controller.markPathDirty?.(path);
     });
   }

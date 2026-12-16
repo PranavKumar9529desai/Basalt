@@ -154,10 +154,12 @@ describe("editorControllerRegistry", () => {
     const a = {
       markPathSaved: vi.fn(),
       markPathDirty: vi.fn(),
+      hasLease: () => true,
     } as unknown as EditorController;
     const b = {
       markPathSaved: vi.fn(),
       markPathDirty: vi.fn(),
+      hasLease: () => true,
     } as unknown as EditorController;
 
     editorControllerRegistry.register("pane-a", a);

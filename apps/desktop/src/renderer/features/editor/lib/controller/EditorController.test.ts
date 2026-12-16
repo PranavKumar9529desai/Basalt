@@ -1797,4 +1797,39 @@ describe("dirty settling after authority saves", () => {
       vi.useRealTimers();
     }
   });
+
+  it("a pane that does not hold the document never reports it dirty", async () => {
+    vi.useFakeTimers();
+    editorControllerRegistry.clear();
+    const pane1 = makeCasPane("pane-owner-1", tabA);
+    const pane2 = makeCasPane("pane-other-2", tabB);
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(pane1.controller.getAppliedDocPath()).toBe(tabA.path);
+      expect(pane2.controller.getAppliedDocPath()).toBe(tabB.path);
+
+      pane1.view.dispatch({
+        changes: { from: pane1.view.state.doc.length, insert: " edit" },
+      });
+      expect(pane1.controller.isDirty(tabA.id)).toBe(true);
+      // The other pane has no lease or cached copy of a.md: it does not carry
+      // a dirty flag only the authority can clear.
+      expect(pane2.controller.getDirtyDocPaths()).toEqual([]);
+      expect(editorControllerRegistry.isPathDirty(tabA.path)).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+
+      expect(pane1.io.saveFileWithRev).toHaveBeenCalled();
+      expect(pane1.controller.getDirtyDocPaths()).toEqual([]);
+      expect(pane2.controller.getDirtyDocPaths()).toEqual([]);
+      expect(editorControllerRegistry.isPathDirty(tabA.path)).toBe(false);
+    } finally {
+      pane1.controller.destroy();
+      pane1.parent.remove();
+      pane2.controller.destroy();
+      pane2.parent.remove();
+      editorControllerRegistry.clear();
+      vi.useRealTimers();
+    }
+  });
 });
