@@ -496,6 +496,84 @@ fn watcher_session_is_current(session: &VaultSession, vault_path: &str) -> bool 
     session.path == wanted
 }
 
+/// Spawn one resync pass for a lane run that has already been claimed
+/// (by `PendingLane::kick` or by a pending rerun in `finish`).
+///
+/// The lane stays running across the handoff into the mtime-sync thread:
+/// `start_background_mtime_sync` only spawns that thread and returns, so
+/// finishing the lane here would idle it (and allow a concurrent pass)
+/// while the walk is still running. Instead the completion callback is
+/// invoked by the mtime thread's completion guard when its work actually
+/// ends, and `finish` runs there — a notify error that arrived mid-pass
+/// has marked the lane pending, so exactly one rerun spawns from the
+/// guard drop. On every non-handed-off path (stale session, no handoff,
+/// panic before handoff) the settled-guarded callback settles the lane
+/// exactly once from this thread. Returns false only when the spawn
+/// itself failed (already logged); the caller clears the lane.
+fn spawn_resync_thread(lane: Arc<PendingLane>, session: Arc<VaultSession>, path: String) -> bool {
+    let settled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let finish_once: Arc<dyn Fn() + Send + Sync> = {
+        let lane = Arc::clone(&lane);
+        let session = Arc::clone(&session);
+        let path = path.clone();
+        let settled = Arc::clone(&settled);
+        Arc::new(move || {
+            if settled.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            if lane.finish()
+                && !spawn_resync_thread(Arc::clone(&lane), Arc::clone(&session), path.clone())
+            {
+                lane.clear();
+            }
+        })
+    };
+
+    let thread_session = Arc::clone(&session);
+    let spawned = std::thread::Builder::new()
+        .name("watcher-resync".to_string())
+        .spawn(move || {
+            let mut handed_off = false;
+            let work = std::panic::AssertUnwindSafe(|| {
+                if !watcher_session_is_current(&thread_session, &path) {
+                    return;
+                }
+                let write_state =
+                    crate::core::write_choke::WriteState::from_session(&thread_session);
+                let cached_mtimes = crate::core::write_choke::resolve_or_open_vault_db(
+                    &write_state.vault_db,
+                    &write_state.vault_path,
+                )
+                .and_then(|db| db.get_all_mtimes().ok())
+                .unwrap_or_default();
+                handed_off = crate::core::indexing::start_background_mtime_sync(
+                    &thread_session,
+                    path.clone(),
+                    cached_mtimes,
+                    thread_session.token.clone(),
+                    Some(Arc::clone(&finish_once)),
+                );
+            });
+            if std::panic::catch_unwind(work).is_err() {
+                eprintln!("[watcher] resync panicked; continuing");
+            }
+            if !handed_off {
+                // No mtime thread owns the settle callback (stale session,
+                // early return, or a panic before handoff): settle the lane
+                // here. The settled guard makes this a no-op when the callee
+                // already invoked it on its failure paths.
+                finish_once();
+            }
+        });
+    match spawned {
+        Ok(_) => true,
+        Err(error) => {
+            eprintln!("[watcher] failed to spawn resync: {error}");
+            false
+        }
+    }
+}
+
 pub fn start_watcher_for_session(
     session: &Arc<VaultSession>,
     state: &AppState,
@@ -523,10 +601,12 @@ pub fn start_watcher_for_session(
 
     // Notify backend errors mean events were missed (ADR-0140 §18): run
     // the existing mtime-reconcile path against disk instead of silently
-    // desyncing. Single-flighted like the folder refresh below.
+    // desyncing. Pending-lane single-flighted like the folder refresh
+    // below: an error arriving mid-pass queues exactly one rerun, which
+    // re-reads the cached mtimes at its own start.
     let resync_session = Arc::clone(session);
     let resync_path = vault_path_owned.clone();
-    let resync_active = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let resync_lane = Arc::new(PendingLane::new());
 
     let watcher = VaultWatcher::watch(
         Path::new(vault_path),
@@ -574,54 +654,14 @@ pub fn start_watcher_for_session(
             }
         },
         move || {
-            if resync_active.swap(true, Ordering::SeqCst) {
-                return;
-            }
-            let session = Arc::clone(&resync_session);
-            let done = Arc::clone(&resync_active);
-            let path = resync_path.clone();
-            let spawned = std::thread::Builder::new()
-                .name("watcher-resync".to_string())
-                .spawn(move || {
-                    // The throttle guard lives in the mtime thread, which
-                    // clears it when its work ends. `start_background_mtime_sync`
-                    // returns as soon as it spawns that thread, so clearing
-                    // `done` here (the old code) dropped the guard microseconds
-                    // into a full scan and let concurrent scans pile up.
-                    let mut handed_off = false;
-                    let work = std::panic::AssertUnwindSafe(|| {
-                        if !watcher_session_is_current(&session, &path) {
-                            return;
-                        }
-                        let write_state =
-                            crate::core::write_choke::WriteState::from_session(&session);
-                        let cached_mtimes = crate::core::write_choke::resolve_or_open_vault_db(
-                            &write_state.vault_db,
-                            &write_state.vault_path,
-                        )
-                        .and_then(|db| db.get_all_mtimes().ok())
-                        .unwrap_or_default();
-                        handed_off = crate::core::indexing::start_background_mtime_sync(
-                            &session,
-                            path.clone(),
-                            cached_mtimes,
-                            session.token.clone(),
-                            Some(Arc::clone(&done)),
-                        );
-                    });
-                    if std::panic::catch_unwind(work).is_err() {
-                        eprintln!("[watcher] resync panicked; continuing");
-                    }
-                    if !handed_off {
-                        // No mtime thread owns the guard (stale session,
-                        // early return, or a panic before handoff): clear it
-                        // here so a stuck `true` cannot disable resyncs.
-                        done.store(false, Ordering::SeqCst);
-                    }
-                });
-            if let Err(error) = spawned {
-                eprintln!("[watcher] failed to spawn resync: {error}");
-                resync_active.store(false, Ordering::SeqCst);
+            if resync_lane.kick()
+                && !spawn_resync_thread(
+                    Arc::clone(&resync_lane),
+                    Arc::clone(&resync_session),
+                    resync_path.clone(),
+                )
+            {
+                resync_lane.clear();
             }
         },
     )

@@ -466,28 +466,30 @@ pub fn start_fused_indexing(
 /// this worker checks for any changes that occurred while the app was closed.
 /// If no files were modified, it exits in milliseconds with zero disk writes.
 ///
-/// `completion`, when supplied, is the caller's throttle guard (the watcher
-/// resync flag): ownership transfers to the mtime thread, which clears it
+/// `completion`, when supplied, is the caller's settle callback (the watcher
+/// resync lane): ownership transfers to the mtime thread, which invokes it
 /// when the work actually ends — not when this function returns after
-/// spawning. Returns true when ownership transferred; on every other path
-/// (stale token, spawn failure) the flag is cleared here and false is
-/// returned, so the caller must not clear it again while work is running.
+/// spawning. It is invoked exactly once: by the mtime thread's completion
+/// guard on the handed-off path, or synchronously here on every other path
+/// (stale token, spawn failure). Returns true when ownership transferred
+/// (the callback has not run yet); the caller must not invoke it again
+/// while work is running when handed off.
 pub fn start_background_mtime_sync(
     session: &Arc<VaultSession>,
     vault_path: String,
     cached_mtimes: HashMap<String, u64>,
     token: GenerationToken,
-    completion: Option<Arc<AtomicBool>>,
+    completion: Option<Arc<dyn Fn() + Send + Sync>>,
 ) -> bool {
-    fn clear_completion(completion: &Option<Arc<AtomicBool>>) {
-        if let Some(flag) = completion {
-            flag.store(false, Ordering::SeqCst);
+    fn invoke_completion(completion: &Option<Arc<dyn Fn() + Send + Sync>>) {
+        if let Some(callback) = completion {
+            callback();
         }
     }
 
     if token.is_stale() || session.is_cancelled.load(Ordering::Relaxed) || session.token.is_stale()
     {
-        clear_completion(&completion);
+        invoke_completion(&completion);
         return false;
     }
 
@@ -498,10 +500,10 @@ pub fn start_background_mtime_sync(
     let is_cancelled = Arc::clone(&session.is_cancelled);
     let session_token = session.token.clone();
 
-    struct CompletionGuard(Option<Arc<AtomicBool>>);
+    struct CompletionGuard(Option<Arc<dyn Fn() + Send + Sync>>);
     impl Drop for CompletionGuard {
         fn drop(&mut self) {
-            clear_completion(&self.0);
+            invoke_completion(&self.0);
         }
     }
 
@@ -932,7 +934,7 @@ pub fn start_background_mtime_sync(
         Ok(_join) => true,
         Err(error) => {
             eprintln!("[mtime-sync] failed to spawn mtime sync thread: {error}");
-            clear_completion(&completion_flag);
+            invoke_completion(&completion_flag);
             false
         }
     }
