@@ -11,6 +11,7 @@ import type { CalendarModel } from "../types";
 
 const mocks = vi.hoisted(() => ({
   read_calendar: vi.fn(),
+  read_calendar_with_rev: vi.fn(),
   save_calendar: vi.fn(),
 }));
 
@@ -24,6 +25,7 @@ vi.mock("@workspace/platform", () => ({
   },
   queries: {
     read_calendar: mocks.read_calendar,
+    read_calendar_with_rev: mocks.read_calendar_with_rev,
     save_calendar: mocks.save_calendar,
   },
 }));
@@ -98,7 +100,11 @@ describe("EventCalendarView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.read_calendar.mockResolvedValue({ ok: true, data: sampleModel() });
-    mocks.save_calendar.mockResolvedValue({ ok: true, data: undefined });
+    mocks.read_calendar_with_rev.mockResolvedValue({
+      ok: true,
+      data: { model: sampleModel(), rev: "rev-1" },
+    });
+    mocks.save_calendar.mockResolvedValue({ ok: true, data: "rev-2" });
   });
 
   afterEach(() => {
@@ -134,6 +140,12 @@ describe("EventCalendarView", () => {
       () => expect(mocks.save_calendar).toHaveBeenCalled(),
       { timeout: 1500 },
     );
+    // The save carries the revision captured at load (read-with-rev CAS).
+    expect(mocks.save_calendar.mock.calls[0]?.[0]).toMatchObject({
+      path: TAB.path,
+      expected_rev: "rev-1",
+      force: false,
+    });
     const createdModel = mocks.save_calendar.mock.calls.at(-1)?.[0].model;
     const created = createdModel.events.find(
       (e: { title: string }) => e.title === "Release prep",
