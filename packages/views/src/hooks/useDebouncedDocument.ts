@@ -275,8 +275,15 @@ export function useDebouncedDocument<T>({
             enterConflict("modified");
             throw new DocumentConflictError();
           }
-          // A failed probe read falls through to the write; the external
-          // event path still guards the dirty case.
+          // Fail closed: without a successful probe read we cannot tell
+          // "disk still matches the baseline" from "disk moved", so the
+          // write must not land. Keep the document dirty so the next
+          // trigger (or a force keep-mine save) retries instead of having
+          // silently overwritten a possibly-newer disk version.
+          console.error("Failed to probe document before save", e);
+          isDirtyRef.current = true;
+          servicesRef.current?.markTabDirty(tab.id, true);
+          return;
         }
         if (docPathRef.current !== docPath) return;
         if (
@@ -469,23 +476,20 @@ export function useDebouncedDocument<T>({
   const resolveConflictReload = useCallback(async () => {
     cancelPendingSave();
     const reload = onExternalReloadRef.current;
-    if (reload) {
-      await reload();
-      // The reload discarded the in-memory edits; a callback that applied
-      // them via markLoaded already cleared conflict and dirty state.
-      if (conflictRef.current) {
-        clearConflictState();
-        baselineFingerprintRef.current = null;
-        isDirtyRef.current = false;
-        servicesRef.current?.markTabDirty(tab.id, false);
-      }
+    if (!reload) {
+      // Fail closed: with no reload callback nothing has discarded the
+      // in-memory edits or re-based the document on disk, so resolving
+      // would silently drop the conflict (and the edits) while nulling
+      // the baseline the revision check needs. Keep conflict, dirty
+      // state and baseline untouched; keep-mine remains available.
       return;
     }
-    clearConflictState();
-    baselineFingerprintRef.current = null;
-    isDirtyRef.current = false;
-    servicesRef.current?.markTabDirty(tab.id, false);
-  }, [tab.id, cancelPendingSave, clearConflictState]);
+    await reload();
+    // A callback that applied the disk payload via markLoaded already
+    // cleared conflict and dirty state. If it did not, the reload did not
+    // actually resolve anything — keep the conflict/dirty/baseline intact
+    // instead of pretending the edits were discarded.
+  }, [cancelPendingSave]);
 
   const handleExternalChange = useCallback(
     async (batch: FileChangeBatch) => {

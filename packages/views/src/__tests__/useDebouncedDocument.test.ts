@@ -488,6 +488,143 @@ describe("useDebouncedDocument external-change contract (ADR-0140/44)", () => {
     expect(payload).toEqual({ text: "external-after" });
   });
 
+  it("fails closed when the pre-save probe read fails non-conflict: no overwrite, stays dirty", async () => {
+    const markTabDirty = vi.fn();
+    installViewServices({
+      markTabDirty,
+      showNotice,
+      onFileChanged: (h: (batch: FileChangeBatch) => void) => {
+        handler = h;
+        return () => {
+          handler = null;
+        };
+      },
+    } as unknown as ViewServices);
+    const payload: Doc = { text: "mine" };
+    const disk: Doc = { text: "v1" };
+    const persist = vi.fn().mockResolvedValue(undefined);
+    const readDisk = vi.fn(async () => disk);
+    const { result } = renderHook(() =>
+      useDebouncedDocument<Doc>({
+        tab: { id: "tab-probe", path: PATH, title: "board" },
+        debounceMs: 50,
+        serialize: () => payload,
+        persist,
+        readDisk,
+      }),
+    );
+    act(() => result.current.markLoaded(PATH, { text: "v1" }));
+    markTabDirty.mockClear();
+    const errorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    readDisk.mockRejectedValueOnce(new Error("io read failed"));
+
+    await act(async () => {
+      await result.current.saveNow();
+    });
+
+    // Fail closed: the write did not land over a possibly-newer disk
+    // version, the failure is not dressed up as a conflict, and the
+    // document is still dirty for a retry.
+    expect(persist).not.toHaveBeenCalled();
+    expect(result.current.hasConflict).toBe(false);
+    expect(markTabDirty).toHaveBeenCalledWith("tab-probe", true);
+
+    // The baseline survived: with the probe healthy again the same save
+    // lands against the matching disk version.
+    await act(async () => {
+      await result.current.saveNow();
+    });
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(persist).toHaveBeenCalledWith(payload);
+    errorSpy.mockRestore();
+  });
+
+  it("reload without a callback keeps conflict and dirty instead of pretending to resolve", async () => {
+    const markTabDirty = vi.fn();
+    installViewServices({
+      markTabDirty,
+      showNotice,
+      onFileChanged: (h: (batch: FileChangeBatch) => void) => {
+        handler = h;
+        return () => {
+          handler = null;
+        };
+      },
+    } as unknown as ViewServices);
+    let payload: Doc = { text: "v1" };
+    let disk: Doc = { text: "v1" };
+    const persist = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() =>
+      useDebouncedDocument<Doc>({
+        tab: { id: "tab-reload-none", path: PATH, title: "board" },
+        debounceMs: 50,
+        serialize: () => payload,
+        persist,
+        readDisk: async () => disk,
+        // No onExternalReload: there is no way to discard edits onto disk.
+      }),
+    );
+    act(() => result.current.markLoaded(PATH, { text: "v1" }));
+    payload = { text: "mine" };
+    act(() => result.current.triggerSave());
+    disk = { text: "v2" };
+    await fireExternal(batchFor(PATH));
+    expect(result.current.hasConflict).toBe(true);
+    markTabDirty.mockClear();
+
+    await act(async () => {
+      await result.current.resolveConflictReload();
+    });
+    await flushMicrotasks();
+
+    expect(result.current.hasConflict).toBe(true);
+    expect(markTabDirty).not.toHaveBeenCalledWith("tab-reload-none", false);
+    expect(persist).not.toHaveBeenCalled();
+
+    // The edits are still there to keep: keep-mine force-saves them.
+    await act(async () => {
+      await result.current.resolveConflictKeepMine();
+    });
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(persist).toHaveBeenCalledWith({ text: "mine" });
+    expect(result.current.hasConflict).toBe(false);
+  });
+
+  it("reload whose callback never marks loaded keeps the conflict", async () => {
+    let payload: Doc = { text: "v1" };
+    let disk: Doc = { text: "v1" };
+    const persist = vi.fn().mockResolvedValue(undefined);
+    const onExternalReload = vi.fn(async () => {
+      // Applies nothing: no markLoaded, so nothing resolved.
+    });
+    const { result } = renderHook(() =>
+      useDebouncedDocument<Doc>({
+        tab: { id: "tab-reload-noop", path: PATH, title: "board" },
+        debounceMs: 50,
+        serialize: () => payload,
+        persist,
+        readDisk: async () => disk,
+        onExternalReload,
+      }),
+    );
+    act(() => result.current.markLoaded(PATH, { text: "v1" }));
+    payload = { text: "mine" };
+    act(() => result.current.triggerSave());
+    disk = { text: "v2" };
+    await fireExternal(batchFor(PATH));
+    expect(result.current.hasConflict).toBe(true);
+
+    await act(async () => {
+      await result.current.resolveConflictReload();
+    });
+
+    expect(onExternalReload).toHaveBeenCalledTimes(1);
+    expect(result.current.hasConflict).toBe(true);
+    expect(persist).not.toHaveBeenCalled();
+  });
+
   it("isDocumentConflictError recognizes coded envelopes only, never message text", () => {
     expect(isDocumentConflictError(new DocumentConflictError())).toBe(true);
     expect(isDocumentConflictError({ code: "conflict" })).toBe(true);
