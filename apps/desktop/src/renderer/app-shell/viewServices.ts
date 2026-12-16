@@ -182,6 +182,7 @@ export function createViewServices(
   const services: ViewServices = {
     endpoints: app.endpoints,
     directTransport: app.directTransport,
+    documentAuthority: app.documentAuthority,
     get vaultPath(): string | null {
       return vaultPath;
     },

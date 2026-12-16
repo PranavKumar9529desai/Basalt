@@ -61,11 +61,12 @@ class FakeAdapter implements LeafAdapter<Doc> {
     this.onPersist?.();
     return this.diskRev as string;
   };
-  apply = (doc: Doc, rev: DocumentRev): void => {
+  apply = (doc: Doc, rev: DocumentRev): boolean => {
     this.doc = doc;
     this.disk = doc;
     this.diskRev = rev;
     this.applies.push({ doc, rev });
+    return true;
   };
   onConflict = (state: "modified" | "deleted" | null): void => {
     this.conflicts.push(state);

@@ -41,8 +41,6 @@ export function useEventCalendar({ tab }: UseEventCalendarOptions) {
     tab,
     debounceMs: SAVE_DEBOUNCE_MS,
     label: "calendar",
-    guardExternalChanges: true,
-    read: () => queries.read_calendar({ path: tab.path }).then(expectSuccess),
     readWithRev: () =>
       queries
         .read_calendar_with_rev({ path: tab.path })

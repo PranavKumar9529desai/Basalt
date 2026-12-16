@@ -1,5 +1,9 @@
 import { DisposableStore } from "@workspace/utils";
-import { ViewStateRegistry, WorkingCopyRegistry } from "@workspace/views";
+import {
+  DocumentAuthority,
+  ViewStateRegistry,
+  WorkingCopyRegistry,
+} from "@workspace/views";
 import type { App } from "./App";
 import { EventBus } from "./EventBus";
 import { createEventIngress } from "./eventIngress";
@@ -60,10 +64,12 @@ export function createApp(options: CreateAppOptions): App {
   const store = new DisposableStore();
   const events = new EventBus();
   const views = new ViewRegistry();
+  const documentAuthority = new DocumentAuthority();
   const workingCopies = new WorkingCopyRegistry();
   const viewStates = new ViewStateRegistry();
 
   store.add(() => views.dispose());
+  store.add(() => documentAuthority.dispose());
   store.add(() => workingCopies.clear());
   store.add(() => viewStates.clear());
 
@@ -103,6 +109,7 @@ export function createApp(options: CreateAppOptions): App {
     keymap: options.keymap,
     editorControllers: options.editorControllers,
     views,
+    documentAuthority,
     workingCopies,
     viewStates,
     settings: new SettingsClient(

@@ -1,4 +1,8 @@
-import type { ViewStateRegistry, WorkingCopyRegistry } from "@workspace/views";
+import type {
+  DocumentAuthority,
+  ViewStateRegistry,
+  WorkingCopyRegistry,
+} from "@workspace/views";
 import type {
   DirectTransport,
   EndpointTables,
@@ -31,6 +35,8 @@ export interface App {
   readonly endpoints: EndpointTables;
   readonly vault: VaultClient;
   readonly views: ViewRegistry;
+  /** Canonical document authority for every open document path. */
+  readonly documentAuthority: DocumentAuthority;
   readonly workingCopies: WorkingCopyRegistry;
   readonly viewStates: ViewStateRegistry;
   readonly settings: SettingsClient;

@@ -108,6 +108,8 @@ export class DocumentPath {
       flush: () => record.path.flush(record, false),
       resolveKeepMine: () => record.path.flush(record, true),
       resolveReload: () => record.path.reload(record),
+      rebase: (doc: unknown, rev: DocumentRev) =>
+        record.path.rebase(record, doc, rev),
       release: () => record.path.release(record),
     };
   }
@@ -159,15 +161,10 @@ export class DocumentPath {
       if (this.conflict && !force) throw new DocumentConflictError();
       const payload = record.adapter.serialize();
       const fingerprint = record.adapter.fingerprint(payload);
-      if (!force && !record.dirty && fingerprint === this.fingerprint) {
-        record.dirty = false;
-        this.notifyState();
-        return;
-      }
       const revisionAtEntry = this.revision;
       const expected = this.rev;
       await this.flights.do(this.path, async () => {
-        let savedRev: string;
+        let savedRev: DocumentRev;
         try {
           savedRev = await record.adapter.persist(payload, { expected, force });
         } catch (error) {
@@ -260,11 +257,12 @@ export class DocumentPath {
     this.conflict = kind;
     this.saveTimer?.cancel();
     this.saveTimer = null;
+    if (was === kind) return;
     // Broadcast to every lease BEFORE anything can reload.
     for (const record of this.leases.values()) {
       record.adapter.onConflict?.(kind);
     }
-    if (was !== kind) this.notifyState();
+    this.notifyState();
   }
 
   private clearConflict(): void {
@@ -302,6 +300,11 @@ export class DocumentPath {
       return;
     }
     if (this.discarded) return;
+    const applied = await record.adapter.apply(loaded.doc, loaded.rev);
+    if (!applied) {
+      // The leaf did not take the disk bytes: keep conflict and baseline.
+      return;
+    }
     this.rev = loaded.rev;
     this.fingerprint = record.adapter.fingerprint(loaded.doc);
     this.pendingExternal = null;
@@ -309,11 +312,20 @@ export class DocumentPath {
     for (const lease of this.leases.values()) {
       lease.discarded = false;
       lease.dirty = false;
-      lease.adapter.apply(loaded.doc, loaded.rev);
+      if (lease !== record) await lease.adapter.apply(loaded.doc, loaded.rev);
       lease.adapter.onStateChange?.("clean");
     }
     this.saveTimer?.cancel();
     this.saveTimer = null;
+    this.notifyState();
+  }
+
+  /** Refresh the shared baseline from a verified leaf read (markLoaded). */
+  rebase(record: LeaseRecord, doc: unknown, rev: DocumentRev): void {
+    this.rev = rev;
+    this.fingerprint = record.adapter.fingerprint(doc);
+    this.clearConflict();
+    this.refreshDirty();
     this.notifyState();
   }
 

@@ -38,8 +38,6 @@ export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
     tab,
     debounceMs: SAVE_DEBOUNCE_MS,
     label: "kanban board",
-    guardExternalChanges: true,
-    read: () => queries.read_kanban({ path: tab.path }).then(expectSuccess),
     readWithRev: () =>
       queries
         .read_kanban_with_rev({ path: tab.path })

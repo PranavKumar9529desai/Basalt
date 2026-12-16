@@ -1,65 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useViewServices } from "../services/useViewServices";
-import {
-  DocumentConflictError,
-  isDocumentConflictError,
-} from "../document/types";
+import { DocumentAuthority } from "../document/authority";
+import { stableDocumentFingerprint } from "../document/fingerprint";
 import type {
-  FileChangeBatch,
-  ViewServices,
-  ViewTabInfo,
-} from "../types/index";
+  DocumentLease,
+  DocumentRev,
+  LeafAdapter,
+} from "../document/types";
+import type { ViewServices, ViewTabInfo } from "../types/index";
 
 export {
   DocumentConflictError,
   DOCUMENT_CONFLICT_CODE,
   isDocumentConflictError,
 } from "../document/types";
-
-function stableStringify(
-  value: unknown,
-  ancestors: Set<object>,
-): string | undefined {
-  if (value === undefined) return undefined;
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value) ?? String(value);
-  }
-  if (ancestors.has(value)) return '"[circular]"';
-  ancestors.add(value);
-  try {
-    if (Array.isArray(value)) {
-      return `[${value
-        .map((item) => stableStringify(item, ancestors) ?? "null")
-        .join(",")}]`;
-    }
-    const record = value as Record<string, unknown>;
-    const keys = Object.keys(record)
-      .filter((key) => record[key] !== undefined)
-      .sort();
-    return `{${keys
-      .map(
-        (key) =>
-          `${JSON.stringify(key)}:${stableStringify(record[key], ancestors)}`,
-      )
-      .join(",")}}`;
-  } finally {
-    ancestors.delete(value);
-  }
-}
-
-/**
- * Key-order-insensitive JSON fingerprint of a payload. Disk reads and
- * in-memory serializations reach the same fingerprint for the same
- * document even when object key order or `undefined` fields differ.
- */
-export function stableDocumentFingerprint(value: unknown): string {
-  try {
-    return stableStringify(value, new Set()) ?? "undefined";
-  } catch {
-    return String(value);
-  }
-}
+export { stableDocumentFingerprint } from "../document/fingerprint";
 
 export interface DocumentSaveOptions {
   /** Skip the revision check and conflict gate (keep-mine resolution). */
@@ -67,13 +23,9 @@ export interface DocumentSaveOptions {
 }
 
 /**
- * Compare-and-swap expectation handed to `persist` on every save: the Rust
- * write path compares it against the current on-disk revision inside the
- * write, so an external edit landing between load and save conflicts
- * instead of being silently overwritten. `expectedRev` is the MD5 revision
- * captured at load/last save, `null` for expected-absent (the file did not
- * exist at baseline), and `undefined` only for leaves with no disk guard
- * (legacy blind writes). `force` is the keep-mine resolution.
+ * Compare-and-swap expectation handed to `persist`: the revision captured at
+ * load/last save (`null` = expected absent), compared inside the Rust write
+ * under the per-path lock. `force` is the keep-mine resolution.
  */
 export interface DocumentCasExpectation {
   expectedRev: string | null | undefined;
@@ -86,40 +38,48 @@ export interface UseDebouncedDocumentOptions<T> {
   debounceMs?: number;
   /** Read the current document at save time. */
   serialize: () => T;
-  /**
-   * Persist the document under the CAS expectation. Returns the revision
-   * of the written bytes when the endpoint reports one (the next save's
-   * expectation); `void`/`undefined` keeps the current expectation.
-   */
+  /** Persist under the CAS expectation; the written revision chains on. */
   persist: (
     payload: T,
     cas: DocumentCasExpectation,
   ) => Promise<string | null | void>;
-  /**
-   * Fingerprint of a payload, compared disk-vs-baseline for the revision
-   * check. Defaults to `stableDocumentFingerprint`.
-   */
+  /** Fingerprint of a payload; defaults to stable JSON hashing. */
   fingerprint?: (payload: T) => string;
-  /**
-   * Read the document as currently on disk, in the same payload shape
-   * `serialize` returns. Tells an own-save echo apart from an external
-   * edit and arms the save CAS: the revision compare itself happens
-   * atomically in Rust at persist time against the baseline captured at
-   * load (see `markLoaded`'s rev), never against a probe read here.
-   * Without it, clean leaves still reload on external change (when
-   * `onExternalReload` is supplied) but saves carry no disk check.
-   */
+  /** Read the document as currently on disk (probe read for clean reloads). */
   readDisk?: () => Promise<T>;
-  /**
-   * Reload a clean leaf after an external edit. The callback applies the
-   * new document to the leaf state and calls `markLoaded(path, payload)`.
-   */
+  /** Apply an external reload to leaf state (normally via `markLoaded`). */
   onExternalReload?: () => void | Promise<void>;
   /** Notified when conflict state flips. */
   onConflictChange?: (conflicted: boolean) => void;
 }
 
-type TimerHandle = ReturnType<typeof setTimeout>;
+/** Read the view services without requiring a provider (isolated tests). */
+function readServices(): ViewServices | null {
+  try {
+    return useViewServices();
+  } catch {
+    return null;
+  }
+}
+
+/** Hub-owned authority when services provide one; a per-hook one otherwise. */
+function useDocumentAuthority(services: ViewServices | null): DocumentAuthority {
+  const holder = useRef<{ authority: DocumentAuthority; owned: boolean } | null>(
+    null,
+  );
+  if (!holder.current) {
+    holder.current = services?.documentAuthority
+      ? { authority: services.documentAuthority, owned: false }
+      : { authority: new DocumentAuthority(), owned: true };
+  }
+  const owned = holder.current.owned;
+  const authority = holder.current.authority;
+  useEffect(() => {
+    if (!owned) return;
+    return () => authority.dispose();
+  }, [authority, owned]);
+  return authority;
+}
 
 export function useDebouncedDocument<T>({
   tab,
@@ -131,14 +91,10 @@ export function useDebouncedDocument<T>({
   onExternalReload,
   onConflictChange,
 }: UseDebouncedDocumentOptions<T>) {
-  let services: ViewServices | null = null;
-  try {
-    services = useViewServices();
-  } catch {
-    // Services may be omitted in isolated unit tests
-  }
+  const services = readServices();
   const servicesRef = useRef(services);
   servicesRef.current = services;
+  const authority = useDocumentAuthority(services);
 
   const serializeRef = useRef(serialize);
   serializeRef.current = serialize;
@@ -157,12 +113,8 @@ export function useDebouncedDocument<T>({
   const pathRef = useRef(tab.path);
   pathRef.current = tab.path;
   /** Path of the document the loaded payload belongs to. A repoint flushes
-   *  THIS document through ITS OWN persist closure — flushing the outgoing
-   *  payload through the incoming path's closure writes one document's bytes
-   *  over another's file. */
+   *  THIS document through ITS OWN persist closure. */
   const docPathRef = useRef<string | null>(null);
-  /** Per-document persist/serialize pair, captured at the render where the
-   *  view named that document. */
   const flushersRef = useRef(
     new Map<
       string,
@@ -177,33 +129,10 @@ export function useDebouncedDocument<T>({
   );
   flushersRef.current.set(tab.path, { persist, serialize });
 
-  // Read through getters: a cleanup reads the document loaded at flush time.
-  const getDocPath = useCallback(() => docPathRef.current, []);
-  const getFlusher = useCallback(
-    (docPath: string) => flushersRef.current.get(docPath),
-    [],
-  );
-  const forgetFlusher = useCallback(
-    (docPath: string) => flushersRef.current.delete(docPath),
-    [],
-  );
-
-  const saveTimeoutRef = useRef<TimerHandle | null>(null);
+  const leaseRef = useRef<DocumentLease | null>(null);
+  /** Set when `markLoaded` actually re-based the lease during an apply. */
+  const appliedRef = useRef(false);
   const isLoadedRef = useRef(false);
-  const isDirtyRef = useRef(false);
-  /** Fingerprint of the payload last loaded from or saved to disk. */
-  const baselineFingerprintRef = useRef<string | null>(null);
-  /**
-   * MD5 revision of the disk bytes at load/last save — the CAS expectation
-   * for the next persist. `undefined` = not captured (unknown); guarded
-   * saves send it as explicit expected-absent rather than skipping.
-   */
-  const baselineRevRef = useRef<string | null | undefined>(undefined);
-  const conflictRef = useRef(false);
-  /** A save is between entry and settle; external events landing in this
-   *  window are deferred to the settle recheck below. */
-  const saveInFlightRef = useRef(false);
-  const externalDuringSaveRef = useRef(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasConflict, setHasConflict] = useState(false);
 
@@ -219,395 +148,161 @@ export function useDebouncedDocument<T>({
     return stableDocumentFingerprint(payload);
   }, []);
 
-  /**
-   * The CAS expectation for the next persist. Guarded leaves (a disk read
-   * is wired) send an explicit expectation — a captured revision, or
-   * expected-absent when no revision was captured — so the Rust compare
-   * fails closed instead of the save skipping the check. Unguarded leaves
-   * send `undefined` (legacy blind write).
-   */
-  const currentExpectedRev = useCallback((): string | null | undefined => {
-    if (!readDiskRef.current) return undefined;
-    return baselineRevRef.current ?? null;
-  }, []);
-
-  const cancelPendingSave = useCallback(() => {
-    if (saveTimeoutRef.current !== null) {
-      clearTimeout(saveTimeoutRef.current);
-      saveTimeoutRef.current = null;
-    }
-  }, []);
-
-  const clearConflictState = useCallback(() => {
-    const wasConflicted = conflictRef.current;
-    conflictRef.current = false;
-    setHasConflict(false);
-    if (wasConflicted) onConflictChangeRef.current?.(false);
-  }, []);
-
-  const enterConflict = useCallback(
-    (reason: "modified" | "deleted") => {
-      cancelPendingSave();
-      const wasConflicted = conflictRef.current;
-      conflictRef.current = true;
-      setHasConflict(true);
-      isDirtyRef.current = true;
-      servicesRef.current?.markTabDirty(tab.id, true);
-      if (!wasConflicted) {
-        onConflictChangeRef.current?.(true);
-        servicesRef.current?.showNotice?.(
-          reason === "deleted"
-            ? "File deleted on disk — your edits are kept. Resolve the conflict to save or reload."
-            : "File changed on disk — your edits are kept. Resolve the conflict to save or reload.",
-        );
-      }
-    },
-    [tab.id, cancelPendingSave],
-  );
-
-  const runSaveNow = useCallback(
-    async (options?: DocumentSaveOptions): Promise<void> => {
-      if (!isLoadedRef.current) return;
-      cancelPendingSave();
-      const force = options?.force === true;
-      if (conflictRef.current && !force) {
-        throw new DocumentConflictError();
-      }
-      const docPath = getDocPath();
-      const flusher = docPath ? getFlusher(docPath) : undefined;
-      const payload = flusher ? flusher.serialize() : serializeRef.current();
-
-      // Atomic CAS at persist time: the baseline revision captured at
-      // load/last save travels into the Rust write path, which compares
-      // it against the current on-disk revision under the per-path write
-      // lock and returns the coded conflict on mismatch. An external
-      // write landing between load and this call therefore conflicts
-      // here instead of being silently overwritten, and a deleted file
-      // stays deleted unless force (keep-mine) recreates it.
-      const cas: DocumentCasExpectation = {
-        expectedRev: currentExpectedRev(),
-        force,
-      };
-      let savedRev: string | null | void;
-      try {
-        savedRev = flusher
-          ? await flusher.persist(payload, cas)
-          : await persistRef.current(payload, cas);
-      } catch (e) {
-        if (isDocumentConflictError(e)) {
-          enterConflict("modified");
-          throw e instanceof DocumentConflictError
-            ? e
-            : new DocumentConflictError(
-                e instanceof Error ? e.message : undefined,
-              );
+  const createAdapter = useCallback(
+    (docPath: string): LeafAdapter<T> => ({
+      serialize: () =>
+        flushersRef.current.get(docPath)?.serialize() ??
+        serializeRef.current(),
+      load: async () => {
+        const read = readDiskRef.current;
+        const doc = read ? await read() : serializeRef.current();
+        // The revision is only used for the probe's echo compare; the
+        // baseline advances from the leaf's own verified read on apply.
+        return { doc, rev: leaseRef.current?.revision() ?? null };
+      },
+      persist: async (doc, cas) => {
+        const flusher = flushersRef.current.get(docPath);
+        const expectation: DocumentCasExpectation = {
+          expectedRev: cas.expected,
+          force: cas.force,
+        };
+        const saved = await (flusher
+          ? flusher.persist(doc, expectation)
+          : persistRef.current(doc, expectation));
+        if (typeof saved === "string" || saved === null) return saved;
+        // Legacy endpoints without a revision reply keep the baseline.
+        return leaseRef.current?.revision() ?? null;
+      },
+      fingerprint: computeFingerprint,
+      apply: async () => {
+        appliedRef.current = false;
+        await onExternalReloadRef.current?.();
+        return appliedRef.current;
+      },
+      onConflict: (state) => {
+        const conflicted = state !== null;
+        setHasConflict(conflicted);
+        onConflictChangeRef.current?.(conflicted);
+        if (conflicted) {
+          servicesRef.current?.showNotice?.(
+            state === "deleted"
+              ? "File deleted on disk — your edits are kept. Resolve the conflict to save or reload."
+              : "File changed on disk — your edits are kept. Resolve the conflict to save or reload.",
+          );
         }
-        console.error("Failed to save document", e);
-        return;
-      }
-
-      if (typeof savedRev === "string" || savedRev === null) {
-        baselineRevRef.current = savedRev;
-      }
-      baselineFingerprintRef.current = computeFingerprint(payload);
-      if (force) clearConflictState();
-      if (conflictRef.current) return;
-      if (docPathRef.current !== docPath) return;
-      // Edits landing during the write differ from what was sent; keep the
-      // document dirty for the next triggerSave instead of clearing it.
-      let settled = true;
-      try {
-        settled =
-          computeFingerprint(serializeRef.current()) ===
-          baselineFingerprintRef.current;
-      } catch {
-        settled = true;
-      }
-      if (settled) {
-        isDirtyRef.current = false;
-        servicesRef.current?.markTabDirty(tab.id, false);
-      } else {
-        isDirtyRef.current = true;
-        servicesRef.current?.markTabDirty(tab.id, true);
-      }
-    },
-    [
-      tab.id,
-      getDocPath,
-      getFlusher,
-      cancelPendingSave,
-      computeFingerprint,
-      currentExpectedRev,
-      enterConflict,
-      clearConflictState,
-    ],
+      },
+      onStateChange: (state) => {
+        servicesRef.current?.markTabDirty(tab.id, state !== "clean");
+        setHasConflict(state === "conflict" || state === "deleted");
+      },
+    }),
+    [computeFingerprint, tab.id],
   );
 
-  /**
-   * Save entry point. The watcher echo of our own write can land while
-   * the write is still in flight (dirty by definition at that point);
-   * deferring the external decision to settle lets the baseline compare
-   * tell the echo apart from a genuine external edit in the same window.
-   */
-  const saveNow = useCallback(
-    async (options?: DocumentSaveOptions): Promise<void> => {
-      const docPathAtEntry = getDocPath();
-      saveInFlightRef.current = true;
-      try {
-        await runSaveNow(options);
-      } finally {
-        const deferred = externalDuringSaveRef.current;
-        externalDuringSaveRef.current = false;
-        saveInFlightRef.current = false;
-        if (
-          deferred &&
-          isLoadedRef.current &&
-          !conflictRef.current &&
-          docPathRef.current === docPathAtEntry
-        ) {
-          if (isDirtyRef.current) {
-            enterConflict("modified");
-          } else if (
-            readDiskRef.current &&
-            baselineFingerprintRef.current !== null
-          ) {
-            try {
-              const diskFingerprint = computeFingerprint(
-                await readDiskRef.current(),
-              );
-              if (
-                diskFingerprint !== baselineFingerprintRef.current &&
-                isLoadedRef.current &&
-                docPathRef.current === docPathAtEntry
-              ) {
-                if (isDirtyRef.current) enterConflict("modified");
-                else await onExternalReloadRef.current?.();
-              }
-            } catch {
-              // The probe read failed; leave settled state untouched.
-            }
-          } else if (!isDirtyRef.current) {
-            await onExternalReloadRef.current?.();
-          }
-        }
-      }
-    },
-    [runSaveNow, getDocPath, computeFingerprint, enterConflict],
-  );
-
-  const triggerSave = useCallback(() => {
-    if (!isLoadedRef.current) return;
-    isDirtyRef.current = true;
-    servicesRef.current?.markTabDirty(tab.id, true);
-    if (conflictRef.current) return;
-
-    cancelPendingSave();
-    saveTimeoutRef.current = setTimeout(() => {
-      saveTimeoutRef.current = null;
-      // Conflict rejections are already surfaced by saveNow itself.
-      void saveNow().catch(() => undefined);
-    }, debounceMs);
-  }, [saveNow, tab.id, debounceMs, cancelPendingSave]);
-
-  /** Fixture teardown: drop the pending write and dirty state in one step. The
-   *  unmount flush guard reads the same refs, so it sees a clean document and
-   *  leaves a deleted path untouched while real documents keep their flush. */
-  const discard = useCallback(() => {
-    cancelPendingSave();
-    const docPath = getDocPath();
-    if (docPath) forgetFlusher(docPath);
-    docPathRef.current = null;
-    isLoadedRef.current = false;
-    isDirtyRef.current = false;
-    baselineFingerprintRef.current = null;
-    baselineRevRef.current = undefined;
-    clearConflictState();
-    setIsLoaded(false);
-    servicesRef.current?.markTabDirty(tab.id, false);
-  }, [
-    tab.id,
-    getDocPath,
-    forgetFlusher,
-    cancelPendingSave,
-    clearConflictState,
-  ]);
-
-  /** `loadedPath` is the document the payload was read from — never the path
-   *  the view names now (a read outlives the repoint that superseded it).
-   *  `baselinePayload`, when supplied, is the disk-shaped payload the
-   *  revision check compares later reads against. `baselineRev` is the
-   *  MD5 revision of the disk bytes the payload was read from (atomically,
-   *  via the read-with-rev endpoint): the CAS expectation for the next
-   *  save. Omitted means unknown — guarded saves then send explicit
-   *  expected-absent and fail closed if the file exists. */
   const markLoaded = useCallback(
     (loadedPath: string, baselinePayload?: T, baselineRev?: string | null) => {
       if (loadedPath !== pathRef.current) return;
       docPathRef.current = loadedPath;
       isLoadedRef.current = true;
-      isDirtyRef.current = false;
-      baselineRevRef.current = baselineRev;
       setIsLoaded(true);
-      if (baselinePayload !== undefined) {
-        baselineFingerprintRef.current = computeFingerprint(baselinePayload);
-      } else {
-        try {
-          baselineFingerprintRef.current = computeFingerprint(
-            serializeRef.current(),
-          );
-        } catch {
-          baselineFingerprintRef.current = null;
-        }
+      const doc =
+        baselinePayload !== undefined
+          ? baselinePayload
+          : serializeRef.current();
+      const rev: DocumentRev = baselineRev ?? null;
+      const existing = leaseRef.current;
+      if (existing) {
+        // Same document (or a reload of it): refresh the shared baseline
+        // from this verified read instead of opening a second lease.
+        existing.rebase(doc, rev);
+        appliedRef.current = true;
+        return;
       }
-      clearConflictState();
-      servicesRef.current?.markTabDirty(tab.id, false);
+      const adapter = createAdapter(loadedPath);
+      const lease = authority.acquire(
+        loadedPath,
+        tab.id,
+        adapter,
+        { doc, rev },
+        { debounceMs },
+      );
+      leaseRef.current = lease;
+      appliedRef.current = true;
+      const state = lease.state();
+      if (state === "conflict") adapter.onConflict?.("modified");
+      else if (state === "deleted") adapter.onConflict?.("deleted");
+      servicesRef.current?.markTabDirty(tab.id, state !== "clean");
     },
-    [tab.id, computeFingerprint, clearConflictState],
+    [authority, createAdapter, debounceMs, tab.id],
   );
 
-  /** Re-seed the revision baseline without touching loaded/dirty state.
-   *  `rev`, when supplied, replaces the CAS expectation; omitted keeps it
-   *  (a pure in-memory transform such as a view-mode toggle writes no
-   *  bytes, so the captured revision still describes disk). */
-  const syncBaseline = useCallback(
-    (payload: T, rev?: string | null) => {
-      baselineFingerprintRef.current = computeFingerprint(payload);
-      if (rev !== undefined) baselineRevRef.current = rev;
+  const saveNow = useCallback(
+    async (options?: DocumentSaveOptions): Promise<void> => {
+      const lease = leaseRef.current;
+      if (!lease || !isLoadedRef.current) return;
+      if (options?.force) await lease.resolveKeepMine();
+      else await lease.flush();
     },
-    [computeFingerprint],
+    [],
   );
+
+  const triggerSave = useCallback(() => {
+    if (!isLoadedRef.current) return;
+    leaseRef.current?.mutated();
+  }, []);
+
+  const syncBaseline = useCallback((payload: T, rev?: string | null) => {
+    const lease = leaseRef.current;
+    if (!lease) return;
+    lease.rebase(payload, rev === undefined ? lease.revision() : rev);
+  }, []);
 
   const resolveConflictKeepMine = useCallback(
-    () => saveNow({ force: true }),
-    [saveNow],
+    () => leaseRef.current?.resolveKeepMine() ?? Promise.resolve(),
+    [],
   );
 
-  const resolveConflictReload = useCallback(async () => {
-    cancelPendingSave();
-    const reload = onExternalReloadRef.current;
-    if (!reload) {
-      // Fail closed: with no reload callback nothing has discarded the
-      // in-memory edits or re-based the document on disk, so resolving
-      // would silently drop the conflict (and the edits) while nulling
-      // the baseline the revision check needs. Keep conflict, dirty
-      // state and baseline untouched; keep-mine remains available.
-      return;
+  const resolveConflictReload = useCallback(
+    () => leaseRef.current?.resolveReload() ?? Promise.resolve(),
+    [],
+  );
+
+  const discard = useCallback(() => {
+    const docPath = docPathRef.current;
+    if (docPath) {
+      authority.discardPath(docPath);
+      flushersRef.current.delete(docPath);
     }
-    await reload();
-    // A callback that applied the disk payload via markLoaded already
-    // cleared conflict and dirty state (and re-based baseline rev via
-    // syncBaseline). If it did not, the reload did not actually resolve
-    // anything — keep the conflict/dirty/baseline intact instead of
-    // pretending the edits were discarded.
-  }, [cancelPendingSave]);
-
-  const handleExternalChange = useCallback(
-    async (batch: FileChangeBatch) => {
-      if (!isLoadedRef.current) return;
-      const myPath = docPathRef.current ?? pathRef.current;
-      const truncated = batch.truncated === true;
-      const change = batch.changes.find((c) => c.path === myPath);
-      if (!truncated && !change && !batch.paths.has(myPath)) return;
-      const kind = change?.kind ?? "modified";
-
-      if (kind === "deleted") {
-        enterConflict("deleted");
-        return;
-      }
-      if (saveInFlightRef.current) {
-        externalDuringSaveRef.current = true;
-        return;
-      }
-      if (isDirtyRef.current || conflictRef.current) {
-        enterConflict("modified");
-        return;
-      }
-      // Clean leaf: an own-save echo or a no-op touch reads back identical
-      // to the baseline and leaves the leaf alone; a real external edit
-      // differs and reloads the leaf in place.
-      const readDisk = readDiskRef.current;
-      if (readDisk && baselineFingerprintRef.current !== null) {
-        let diskFingerprint: string;
-        try {
-          diskFingerprint = computeFingerprint(await readDisk());
-        } catch {
-          return;
-        }
-        if (diskFingerprint === baselineFingerprintRef.current) return;
-        if (!isLoadedRef.current || docPathRef.current !== myPath) return;
-        if (isDirtyRef.current || conflictRef.current) {
-          enterConflict("modified");
-          return;
-        }
-      }
-      await onExternalReloadRef.current?.();
-    },
-    [computeFingerprint, enterConflict],
-  );
-
-  useEffect(() => {
+    leaseRef.current = null;
+    docPathRef.current = null;
     isLoadedRef.current = false;
-    isDirtyRef.current = false;
-    baselineFingerprintRef.current = null;
-    baselineRevRef.current = undefined;
-    clearConflictState();
     setIsLoaded(false);
-  }, [tab.path, clearConflictState]);
+    setHasConflict(false);
+    servicesRef.current?.markTabDirty(tab.id, false);
+    onConflictChangeRef.current?.(false);
+  }, [authority, tab.id]);
 
-  // Per-path external-change subscription (ADR-0140/44), active only for
-  // leaves that wired a disk read or a reload callback. The shell maps
-  // `onFileChanged` onto the ingress batch stream; relevance (path match,
-  // dirty state, disk fingerprint) is decided here.
+  // One external subscription per authority, ref-counted across leaves.
   useEffect(() => {
-    const onFileChanged = servicesRef.current?.onFileChanged;
-    if (!onFileChanged) return;
-    if (!readDiskRef.current && !onExternalReloadRef.current) return;
-    const unsubscribe = onFileChanged((batch) => {
-      void handleExternalChange(batch).catch((e) => {
-        console.error("Failed to handle external document change", e);
-      });
-    });
-    return () => unsubscribe();
-  }, [tab.id, tab.path, services, handleExternalChange]);
+    const subscribe = servicesRef.current?.onFileChanged;
+    if (!subscribe) return;
+    const handle = authority.attachExternalSource(subscribe);
+    return () => handle.dispose();
+  }, [authority, services, tab.id]);
 
+  // Path change/unmount: flush this document under CAS through its own
+  // closure, then unregister the lease.
   useEffect(() => {
-    const tabId = tab.id;
     return () => {
-      cancelPendingSave();
-      const docPath = getDocPath();
-      const flusher = docPath ? getFlusher(docPath) : undefined;
-      // A conflicted document's bytes stay off disk: the external version
-      // on disk wins over a blind flush of the losing edits.
-      if (
-        isLoadedRef.current &&
-        isDirtyRef.current &&
-        flusher &&
-        !conflictRef.current
-      ) {
-        flusher
-          .persist(flusher.serialize(), {
-            expectedRev: currentExpectedRev(),
-            force: false,
-          })
-          .catch((e) => {
-            if (!isDocumentConflictError(e)) console.error(e);
-          });
-        servicesRef.current?.markTabDirty(tabId, false);
-      }
-      if (docPath) forgetFlusher(docPath);
+      const lease = leaseRef.current;
+      leaseRef.current = null;
       docPathRef.current = null;
       isLoadedRef.current = false;
-      isDirtyRef.current = false;
+      void lease?.release().catch((error) => {
+        console.error("Failed to flush document on release", error);
+      });
     };
-  }, [
-    tab.id,
-    tab.path,
-    getDocPath,
-    getFlusher,
-    forgetFlusher,
-    cancelPendingSave,
-    currentExpectedRev,
-  ]);
+  }, [tab.path]);
 
   useEffect(() => {
     const registry = servicesRef.current?.workingCopies;
@@ -615,7 +310,11 @@ export function useDebouncedDocument<T>({
     const registration = registry.register({
       id: tab.id,
       path: tab.path,
-      isDirty: () => isLoadedRef.current && isDirtyRef.current,
+      isDirty: () =>
+        isLoadedRef.current &&
+        (leaseRef.current?.state() === "dirty" ||
+          leaseRef.current?.state() === "conflict" ||
+          leaseRef.current?.state() === "deleted"),
       flush: saveNow,
       discard,
     });
@@ -644,57 +343,35 @@ export interface DocumentWithRev<T> {
 export interface UseDocumentModelOptions<T> {
   tab: ViewTabInfo;
   debounceMs: number;
-  read: () => Promise<T>;
-  /**
-   * Atomic read-with-revision used for load and external reload when
-   * supplied: the returned rev seeds the save CAS baseline. Without it
-   * the model loads through `read` and saves send expected-absent.
-   */
-  readWithRev?: () => Promise<DocumentWithRev<T>>;
+  /** Atomic read-with-revision: the revision seeds the save CAS baseline. */
+  readWithRev: () => Promise<DocumentWithRev<T>>;
   persist: (
     doc: T,
     cas: DocumentCasExpectation,
   ) => Promise<string | null | void>;
   label?: string;
   fingerprint?: (doc: T) => string;
-  /**
-   * Opt into per-path external reload + conflict guarding: a clean leaf
-   * reloads on external edits, a dirty leaf surfaces a conflict, and
-   * overwrite saves carry the disk revision CAS.
-   */
-  guardExternalChanges?: boolean;
 }
 
+/**
+ * Leaf document model: load with revision, mutate, debounce, CAS-save and
+ * unmount-flush through the canonical authority. A failed load produces no
+ * lease at all (never a clean-looking empty document).
+ */
 export function useDocumentModel<T>({
   tab,
   debounceMs,
-  read,
   readWithRev,
   persist,
   label = "document",
   fingerprint,
-  guardExternalChanges = false,
 }: UseDocumentModelOptions<T>) {
   const [doc, setDoc] = useState<T | null>(null);
   const docRef = useRef<T | null>(null);
 
-  const readRef = useRef(read);
-  readRef.current = read;
   const readWithRevRef = useRef(readWithRev);
   readWithRevRef.current = readWithRev;
   const reloadRef = useRef<(() => Promise<void>) | null>(null);
-
-  const readForLoad = useCallback(async (): Promise<{
-    doc: T;
-    rev?: string | null;
-  }> => {
-    const withRev = readWithRevRef.current;
-    if (withRev) {
-      const loaded = await withRev();
-      return { doc: loaded.doc, rev: loaded.rev };
-    }
-    return { doc: await readRef.current() };
-  }, []);
 
   const {
     isLoaded,
@@ -711,14 +388,12 @@ export function useDocumentModel<T>({
     serialize: () => docRef.current as T,
     persist,
     fingerprint,
-    readDisk: guardExternalChanges ? () => readRef.current() : undefined,
-    onExternalReload: guardExternalChanges
-      ? () => reloadRef.current?.()
-      : undefined,
+    readDisk: () => readWithRevRef.current().then((loaded) => loaded.doc),
+    onExternalReload: () => reloadRef.current?.(),
   });
 
   reloadRef.current = async () => {
-    const { doc: loaded, rev } = await readForLoad();
+    const { doc: loaded, rev } = await readWithRevRef.current();
     docRef.current = loaded;
     setDoc(loaded);
     markLoaded(tab.path, loaded, rev);
@@ -739,26 +414,22 @@ export function useDocumentModel<T>({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      let loaded: T | undefined;
-      let loadedRev: string | null | undefined;
       try {
-        const result = await readForLoad();
+        const { doc: loaded, rev } = await readWithRevRef.current();
         if (cancelled) return;
-        loaded = result.doc;
-        loadedRev = result.rev;
         docRef.current = loaded;
         setDoc(loaded);
+        markLoaded(tab.path, loaded, rev);
       } catch (e) {
+        // Load failure means no lease: the leaf stays unloaded and can
+        // never autosave an empty document over the file on disk.
         console.error(`Failed to load ${label}`, e);
       }
-      if (cancelled) return;
-      if (loaded !== undefined) markLoaded(tab.path, loaded, loadedRev);
-      else markLoaded(tab.path);
     })();
     return () => {
       cancelled = true;
     };
-  }, [tab.path, markLoaded, label, readForLoad]);
+  }, [tab.path, markLoaded, label]);
 
   return {
     doc,

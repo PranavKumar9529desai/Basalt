@@ -35,11 +35,15 @@ export interface LeafAdapter<T> {
   /** Read the document currently on disk together with its revision. */
   load(): Promise<{ doc: T; rev: DocumentRev }>;
   /** Persist under the CAS expectation; resolves with the written revision. */
-  persist(doc: T, cas: LeafPersistCas): Promise<string>;
+  persist(doc: T, cas: LeafPersistCas): Promise<DocumentRev>;
   /** Fingerprint used to tell an own-save echo from a real external edit. */
   fingerprint(doc: T): string;
-  /** Apply an externally read document to the leaf's live state. */
-  apply(doc: T, rev: DocumentRev): void;
+  /**
+   * Apply an externally read document to the leaf's live state. Returns
+   * whether the leaf actually applied it: conflict reload is fail-closed on
+   * a false/absent verdict.
+   */
+  apply(doc: T, rev: DocumentRev): boolean | void | Promise<boolean | void>;
   /** UI only: conflict state flipped for this path. */
   onConflict?(state: Exclude<DocumentConflictState, null> | null): void;
   /** UI only: lease state changed (dirty dot, status line). */
@@ -64,6 +68,8 @@ export interface DocumentLease {
    * Fail-closed: a failed read applies nothing and keeps the conflict.
    */
   resolveReload(): Promise<void>;
+  /** Refresh the shared baseline from a verified leaf read. */
+  rebase(doc: unknown, rev: DocumentRev): void;
   /** Unmount: flush under CAS (unless conflicted/discarded) then unregister. */
   release(): Promise<void>;
 }

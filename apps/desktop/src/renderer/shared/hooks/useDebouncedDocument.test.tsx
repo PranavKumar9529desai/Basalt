@@ -140,12 +140,14 @@ describe("useDebouncedDocument", () => {
     );
     act(() => dirty.current.markLoaded(TAB.path));
     act(() => dirty.current.triggerSave());
-    act(() => unmountDirty());
+    await act(async () => {
+      unmountDirty();
+    });
 
     expect(persist).toHaveBeenCalledTimes(1);
     expect(persist).toHaveBeenCalledWith(
       { board: ["dirty"] },
-      { expectedRev: undefined, force: false },
+      { expectedRev: null, force: false },
     );
     // Unload flush clears the tab dot too.
     expect(services.markTabDirty).toHaveBeenLastCalledWith("tab-1", false);
@@ -186,7 +188,7 @@ describe("useDebouncedDocument", () => {
     expect(persist).toHaveBeenCalledTimes(1);
     expect(persist).toHaveBeenCalledWith(
       { board: ["pending"] },
-      { expectedRev: undefined, force: false },
+      { expectedRev: null, force: false },
     );
   });
 

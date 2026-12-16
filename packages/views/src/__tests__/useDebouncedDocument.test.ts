@@ -74,7 +74,7 @@ describe("useDebouncedDocument", () => {
 
     expect(persist).toHaveBeenCalledWith(
       { text: "saved" },
-      { expectedRev: undefined, force: false },
+      { expectedRev: null, force: false },
     );
   });
 
@@ -132,7 +132,7 @@ describe("useDebouncedDocument", () => {
     unmount();
     expect(persist).toHaveBeenCalledWith(
       { text: "keep me" },
-      { expectedRev: undefined, force: false },
+      { expectedRev: null, force: false },
     );
   });
 

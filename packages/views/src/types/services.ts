@@ -13,6 +13,7 @@ import type { ResolvedViewDescriptor } from "./descriptor";
 import type { EntryFacts } from "./entry";
 import type { ViewStateRegistry } from "../registry/viewStateRegistry";
 import type { WorkingCopyRegistry } from "../registry/workingCopyRegistry";
+import type { DocumentAuthority } from "../document/authority";
 export interface FileChangeItem {
   path: string;
   oldPath?: string;
@@ -203,6 +204,8 @@ export interface ViewServices {
   emitLifecycleEvent?: (eventName: string, payload: unknown) => void;
   /** Show a transient workbench toast notification. */
   showNotice?: (message: string, timeoutMs?: number) => void;
+  /** Canonical document authority owned by the host App (ADR-0140/44). */
+  documentAuthority?: DocumentAuthority;
   /** Working-copy registry owned by the host App. */
   workingCopies?: WorkingCopyRegistry;
   /** View-state registry owned by the host App. */
