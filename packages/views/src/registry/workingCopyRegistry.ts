@@ -3,7 +3,7 @@ import type { IDisposable } from "@workspace/ui";
 /**
  * A WorkingCopy represents any open document surface in the workspace
  * (Markdown, Canvas, Kanban, Drawing, Calendar) that holds live in-memory state
- * and can be queried for dirty status and explicitly flushed to disk.
+ * and can be queried for dirty status or discarded on fixture teardown.
  *
  * Adapted from VS Code's `IWorkingCopy` architecture.
  */
@@ -14,7 +14,7 @@ export interface WorkingCopy {
   readonly path: string;
   /** Returns true if the working copy has unsaved in-memory edits. */
   isDirty(): boolean;
-  /** Immediately persists unsaved in-memory edits to disk. */
+  /** Persists unsaved in-memory edits (editor tabs still drain here). */
   flush(): Promise<void>;
   /** Drops unsaved edits without writing them. Implemented by debounced
    *  working copies so a deleted benchmark fixture cannot take a phantom save. */
@@ -22,14 +22,9 @@ export interface WorkingCopy {
 }
 
 /**
- * WorkingCopyRegistry coordinates the lifecycle and atomic flush barrier
- * across all document types.
- *
- * Solves the data-loss-on-quit bug:
- * When the window closes (`app://request-close`), `flushBeforeQuit` awaits
- * `workingCopyRegistry.flushAllDirty()`, guaranteeing that pending debounced
- * edits in Canvas, Drawing, Kanban, and Calendar are completely written to disk
- * before the webview process terminates.
+ * WorkingCopyRegistry tracks open document surfaces for fixture teardown
+ * (`discardPath`) and dirty queries. The flush barrier now belongs to
+ * `DocumentAuthority`, which owns every open document's dirty state.
  */
 export class WorkingCopyRegistry {
   private _copies = new Map<string, WorkingCopy>();
@@ -69,45 +64,6 @@ export class WorkingCopyRegistry {
       }
     }
     return false;
-  }
-
-  /**
-   * Flushes all currently dirty working copies concurrently and returns paths
-   * still dirty afterwards. Promise.allSettled keeps one failed write from
-   * preventing the others; the caller decides whether it is safe to close.
-   */
-  async flushAllDirty(): Promise<string[]> {
-    const dirty = Array.from(this._copies.values()).filter((c) => c.isDirty());
-    if (dirty.length === 0) return [];
-
-    const results = await Promise.allSettled(dirty.map((c) => c.flush()));
-    const failed = new Set<string>();
-    results.forEach((res, index) => {
-      if (res.status === "rejected") {
-        const copy = dirty[index];
-        if (copy) failed.add(copy.path);
-        console.error(
-          "[WorkingCopyRegistry] Failed to flush working copy:",
-          res.reason,
-        );
-      }
-    });
-    for (const copy of dirty) {
-      if (copy.isDirty()) failed.add(copy.path);
-    }
-    return [...failed];
-  }
-
-  /**
-   * Flushes a specific working copy by path if dirty.
-   */
-  async flushPath(path: string): Promise<void> {
-    const matching = Array.from(this._copies.values()).filter(
-      (c) => c.path === path && c.isDirty(),
-    );
-    if (matching.length === 0) return;
-
-    await Promise.allSettled(matching.map((c) => c.flush()));
   }
 
   /**

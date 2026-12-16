@@ -240,6 +240,13 @@ export function createAppRuntime(
     initialSettings: options.initialSettings,
     editorControllers,
   });
+  // Editor tabs are still owned by their registry; the authority's single
+  // barrier drains them so quit/vault-switch call one flush.
+  disposables.add(
+    app.documentAuthority.addFlushDrain(() =>
+      editorControllers.flushAllDirty(),
+    ),
+  );
   disposables.add(bindPluginHostClient(app.plugins));
 
   let workspaceRef: Workspace | null = null;

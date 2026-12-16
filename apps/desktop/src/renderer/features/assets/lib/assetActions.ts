@@ -10,7 +10,7 @@ import { cleanupAssets, reorganizeAssets } from "./assetIPC";
 export async function runAssetCleanup(onChanged: () => void): Promise<void> {
   try {
     const failedPaths =
-      (await getViewServices()?.workingCopies?.flushAllDirty()) ?? [];
+      (await getViewServices()?.documentAuthority?.flushAll()) ?? [];
     if (failedPaths.length > 0) {
       console.error(
         "[assets] cleanup aborted; failed to flush dirty working copies:",

@@ -16,11 +16,10 @@ export async function repointPaths(
   applyMove: () => Promise<PathMove[]>,
   refreshTree: () => Promise<void>,
 ): Promise<void> {
-  const editors = getEditorControllerRegistry();
-  await editors?.flushAllDirty();
-  const moves = await applyMove();
-  editors?.rekeyPaths(moves);
   const runtime = getAppRuntime();
+  await runtime?.app.documentAuthority.flushAll();
+  const moves = await applyMove();
+  getEditorControllerRegistry()?.rekeyPaths(moves);
   if (runtime) repointLeafPaths(runtime.workspace, moves);
   await refreshTree();
 }

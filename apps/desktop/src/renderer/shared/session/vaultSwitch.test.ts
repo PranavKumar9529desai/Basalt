@@ -16,10 +16,10 @@ const flushMock = vi.fn<
     "clean" | "written" | "failed"
   >
 >(async () => "clean");
-import { WorkingCopyRegistry } from "@workspace/views";
+import { DocumentAuthority } from "@workspace/views";
 
 const editorControllerRegistry = new EditorControllerRegistry();
-const workingCopyRegistry = new WorkingCopyRegistry();
+let documentAuthority: DocumentAuthority;
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -63,11 +63,15 @@ describe("switchVaultOrchestrated", () => {
     takePendingBoot();
     flushMock.mockReset().mockResolvedValue("clean");
     resetTestWorkspace();
+    editorControllerRegistry.clear();
     setEditorControllerRegistryForTest(editorControllerRegistry);
+    documentAuthority = new DocumentAuthority();
+    // One barrier: the authority drains editor tabs through their registry.
+    documentAuthority.addFlushDrain(() => editorControllerRegistry.flushAllDirty());
     setAppRuntime({
       app: {
         editorControllers: editorControllerRegistry,
-        workingCopies: workingCopyRegistry,
+        documentAuthority,
       } as never,
       workspace: getTestWorkspace(),
       vaultPath: "/vault",
@@ -88,12 +92,6 @@ describe("switchVaultOrchestrated", () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockImplementation(
       async () => {
         callOrder.push("flushAllDirty");
-        return [];
-      },
-    );
-    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockImplementation(
-      async () => {
-        callOrder.push("flushWorkingCopies");
         return [];
       },
     );
@@ -124,11 +122,7 @@ describe("switchVaultOrchestrated", () => {
     expect(takePendingBoot()?.vault_path).toBe("/new/vault");
     expect(takePendingBoot()).toBeNull();
     expect(callOrder).toContain("flushAllDirty");
-    expect(callOrder).toContain("flushWorkingCopies");
     expect(callOrder.indexOf("flushAllDirty")).toBeLessThan(
-      callOrder.indexOf("flushWorkspace"),
-    );
-    expect(callOrder.indexOf("flushWorkingCopies")).toBeLessThan(
       callOrder.indexOf("flushWorkspace"),
     );
     expect(callOrder).toContain("set_vault");
@@ -206,7 +200,6 @@ describe("switchVaultOrchestrated", () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([
       "notes/a.md",
     ]);
-    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([]);
 
     const ok = await switchVaultOrchestrated("/new/vault", vi.fn());
 
@@ -217,9 +210,7 @@ describe("switchVaultOrchestrated", () => {
 
   it("never swaps the session when a working copy still reports dirty", async () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
-    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([
-      "canvas.canvas",
-    ]);
+    vi.spyOn(documentAuthority, "flushAll").mockResolvedValue(["canvas.canvas"]);
 
     const ok = await switchVaultOrchestrated("/new/vault", vi.fn());
 
@@ -229,7 +220,6 @@ describe("switchVaultOrchestrated", () => {
 
   it("never swaps the session when the workspace flush verdict is failed", async () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
-    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([]);
     flushMock.mockResolvedValue("failed");
 
     const ok = await switchVaultOrchestrated("/new/vault", vi.fn());
@@ -249,7 +239,6 @@ describe("switchVaultOrchestrated", () => {
       return {} as never;
     });
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
-    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([]);
     flushMock.mockResolvedValue("clean");
 
     await switchVaultOrchestrated("/new/vault", async () => {});
@@ -269,12 +258,6 @@ describe("switchVaultOrchestrated", () => {
         return [];
       },
     );
-    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockImplementation(
-      async () => {
-        order.push("flushWorkingCopies");
-        return [];
-      },
-    );
     flushMock.mockImplementation(async () => {
       order.push("flushWorkspace");
       return "clean";
@@ -288,9 +271,6 @@ describe("switchVaultOrchestrated", () => {
 
     expect(ok).toBe(true);
     expect(order.indexOf("flushEditors")).toBeLessThan(order.indexOf("advance"));
-    expect(order.indexOf("flushWorkingCopies")).toBeLessThan(
-      order.indexOf("advance"),
-    );
     expect(order.indexOf("flushWorkspace")).toBeLessThan(order.indexOf("advance"));
     expect(order.indexOf("advance")).toBeLessThan(order.indexOf("set_vault"));
   });
@@ -299,7 +279,6 @@ describe("switchVaultOrchestrated", () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty")
       .mockResolvedValueOnce(["notes/a.md"])
       .mockResolvedValue([]);
-    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([]);
     flushMock.mockResolvedValue("clean");
     vi.mocked(hostCall).mockResolvedValue({
       vault_path: "/new/vault",
@@ -315,7 +294,6 @@ describe("switchVaultOrchestrated", () => {
 
   it("ignores a second switch while one is in flight", async () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
-    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([]);
     flushMock.mockResolvedValue("clean");
     const gate = Promise.withResolvers<unknown>();
     vi.mocked(hostCall).mockImplementation(() => gate.promise as never);

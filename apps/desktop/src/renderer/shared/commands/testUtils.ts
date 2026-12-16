@@ -86,7 +86,14 @@ export function resetTestWorkspace(): Workspace {
   });
   trackClosedLeaves(workspace);
   setAppRuntime({
-    app: { editorControllers: editors } as never,
+    app: {
+      editorControllers: editors,
+      // Mirrors the production wiring: one barrier drains editor tabs
+      // through their registry.
+      documentAuthority: {
+        flushAll: () => editors.flushAllDirty(),
+      },
+    } as never,
     workspace,
     vaultPath: "/vault",
     flush: async () => "clean",

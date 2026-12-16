@@ -39,12 +39,11 @@ export async function flushBeforeQuit(): Promise<void> {
   const runtime = getAppRuntime();
 
   const work = (async (): Promise<Omit<Extract<FlushOutcome, { kind: "done" }>, "kind">> => {
-    const editors = getEditorControllerRegistry();
-    const [editorDirty, workingCopiesDirty] = await Promise.all([
-      editors?.flushAllDirty() ?? Promise.resolve([]),
-      runtime?.app?.workingCopies?.flushAllDirty() ?? Promise.resolve([]),
-    ]);
-    const stillDirty = [...(editorDirty ?? []), ...(workingCopiesDirty ?? [])];
+    // One barrier: the authority drains every open document and the
+    // editor tabs still registered in their own controller registry.
+    const stillDirty = runtime
+      ? await runtime.app.documentAuthority.flushAll()
+      : [];
     // The imperative runtime owns the snapshot write. The quit barrier
     // passes `forceHarvest` so live view states persist even when the
     // layout geometry is clean.

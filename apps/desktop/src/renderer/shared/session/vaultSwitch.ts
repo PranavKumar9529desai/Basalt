@@ -101,25 +101,22 @@ export async function switchVaultOrchestrated(
 
     store.setStatus("Saving workspace…");
     const runtime = getAppRuntime();
-    const editors = getEditorControllerRegistry();
-    const [editorDirty, workingCopiesDirty] = await Promise.all([
-      editors?.flushAllDirty() ?? Promise.resolve([]),
-      runtime?.app?.workingCopies?.flushAllDirty() ?? Promise.resolve([]),
-    ]);
-    // Both registries return what is STILL dirty after their writes (a
-    // failed save leaves its document dirty without throwing). Switching
-    // anyway would silently discard that writing in the old vault, so a
-    // non-empty verdict aborts the switch before the session swaps.
-    let stillDirty = [...(editorDirty ?? []), ...(workingCopiesDirty ?? [])];
+    // One barrier: the authority drains every open document and the editor
+    // tabs still registered in their own controller registry. It returns
+    // what is STILL dirty after the writes (a failed save leaves its
+    // document dirty without throwing). Switching anyway would silently
+    // discard that writing in the old vault, so a non-empty verdict aborts
+    // before the session swaps.
+    let stillDirty = runtime
+      ? await runtime.app.documentAuthority.flushAll()
+      : [];
     if (stillDirty.length > 0) {
       // One re-check drain: a save that was in flight when the switch began
       // (or its follow-up retry) can settle between the first verdict and
       // here. Only paths a second drain still cannot land block the switch.
-      const [editorAgain, workingCopiesAgain] = await Promise.all([
-        editors?.flushAllDirty() ?? Promise.resolve([]),
-        runtime?.app?.workingCopies?.flushAllDirty() ?? Promise.resolve([]),
-      ]);
-      stillDirty = [...editorAgain, ...workingCopiesAgain];
+      stillDirty = runtime
+        ? await runtime.app.documentAuthority.flushAll()
+        : [];
     }
     if (stillDirty.length > 0) {
       throw new Error(
