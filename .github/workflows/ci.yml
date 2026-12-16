@@ -1,8 +1,9 @@
 name: CI
 
 # Non-release events only: `v*` tag pushes and release dispatch belong to
-# release.yml. CI runs lint and type-check; the full test suite is run locally
-# via `bun run verify:release` before tagging, and `pre-push` runs `test:affected`.
+# release.yml. CI runs lint, type-check, and the chunk-graph gate (renderer
+# build + bounded chunk tests); the full test suite is run locally via
+# `bun run verify:release` before tagging, and `pre-push` runs `test:affected`.
 on:
   push:
     branches:
@@ -36,6 +37,12 @@ jobs:
       - name: Type-check
         working-directory: apps/desktop
         run: bun run typecheck
+
+      - name: Build renderer (chunk gate input)
+        run: bun run build:renderer
+
+      - name: Chunk graph gate
+        run: bun run test:bounded -- apps/desktop/vite/chunks.test.ts apps/desktop/vite/chunkGraph.test.ts
 
       - name: Test (serial full suite, manual dispatch only)
         if: github.event_name == 'workflow_dispatch'
