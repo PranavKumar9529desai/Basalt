@@ -27,10 +27,20 @@ const { mockQueries, invalidateMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
   return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    ...actual,
     listen: vi.fn(() => Promise.resolve(() => {})),
     queries: mockQueries(),
+    // The vault switch resolves endpoint tables from the boot transport
+    // instead of the singleton query surface: keep the real tables but route
+    // their queries through the same host-call mock.
+    createEndpointTables: (
+      transport: Parameters<typeof actual.createEndpointTables>[0],
+    ) => ({
+      ...actual.createEndpointTables(transport),
+      queries: mockQueries(),
+    }),
   };
 });
 vi.mock("@tanstack/react-router", async () => {
