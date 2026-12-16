@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 describe("suggestFiles transport seam", () => {
   async function withBridge() {
     vi.resetModules();
-    const invoke = vi.fn(async () => []);
+    const invoke = vi.fn(async (..._args: unknown[]) => [] as unknown[]);
     vi.stubGlobal("window", {
       basalt: { invoke, listen: () => () => {} },
       addEventListener: () => {},
