@@ -1,10 +1,11 @@
 /*
- * Unified pointer drag chrome (ADR-0139, ADR-0140 decision 23). Geometry
- * arrives from inline styles written by the overlay; this sheet paints the
- * shield, the morphing drop box and the skeleton fake-target with sat
- * tokens only. Transitions are limited to transform/opacity so a move
- * never animates layout properties; the fake-target is a lightweight
- * skeleton (header bar + body block), never a clone of the real pane.
+ * Unified pointer drag chrome (ADR-0139). Geometry arrives from inline
+ * styles written by the overlay; this sheet paints the shield, the morphing
+ * drop box and the fake-target clone with sat tokens only. The fake-target
+ * container recreates the pane's ancestor class chain (`.workspace` →
+ * `.mod-root` / `.mod-sidedock` → `.workspace-split`) so descendant rules
+ * style the clone exactly like the real pane; only the clone itself paints
+ * and positions. Geometry (transform, width, height) is the only thing transitioned.
  */
 
 .workspace-drag-shield {
@@ -16,64 +17,100 @@
   touch-action: none;
 }
 
-.workspace-drop-overlay {
+/*
+ * Overlay, fake-target container and clone share one geometry scheme
+ * (Obsidian's): pinned at the origin, positioned with `transform`, sized
+ * with width/height, and morphed between targets by one 100 ms transition.
+ */
+.workspace-drop-overlay,
+.workspace-fake-target-overlay.workspace-fake-target-overlay {
   position: fixed;
-  z-index: 100;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
   box-sizing: border-box;
-  border: 1px solid var(--sat-accent-primary);
-  border-radius: var(--sat-radius-sm);
-  background-color: color-mix(
-    in srgb,
-    var(--sat-accent-primary) 18%,
-    transparent
-  );
-  box-shadow: var(--sat-shadow-md);
+  transform: translate(0);
+  will-change: transform, width, height;
   pointer-events: none;
   transition:
     transform 100ms ease-in-out,
-    opacity 100ms ease-in-out;
+    width 100ms ease-in-out,
+    height 100ms ease-in-out;
+}
+
+.workspace-drop-overlay {
+  z-index: 100;
+}
+
+/* The painted box is a pseudo-element inset 3px so adjacent zones and the
+   pane edge stay visible around it. */
+.workspace-drop-overlay::before {
+  content: " ";
+  position: absolute;
+  inset: 0;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  margin: auto;
+  border-radius: var(--sat-radius-md);
+  background-color: var(--sat-accent-primary);
+  opacity: 0.5;
+}
+
+.workspace-drop-overlay.mod-pill::before {
+  content: none;
 }
 
 .workspace-drop-overlay.mod-pill {
   border-radius: var(--sat-radius-pill);
   background-color: var(--sat-accent-primary);
-  box-shadow: none;
 }
 
-.workspace-fake-target-overlay.workspace-fake-target-overlay {
+/* Ancestor-chain wrapper: carries geometry, never paints. It positions with
+   left/top and must never get `transform` or `will-change: transform`: that
+   would make it the containing block of the fixed clone and offset the clone
+   by the wrapper's own translation a second time. */
+.workspace-fake-target-container.workspace-fake-target-container {
   position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
   z-index: 95;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+  pointer-events: none;
+  transition:
+    left 100ms ease-in-out,
+    top 100ms ease-in-out,
+    width 100ms ease-in-out,
+    height 100ms ease-in-out;
+}
+
+/* The clone of the real pane: its own tab header and leaf content stay
+   visible beside the drop zone. `contain: strict` keeps the per-frame
+   width/height transition from relayouting the editor subtree. */
+.workspace-fake-target-overlay.workspace-fake-target-overlay {
+  z-index: 95;
   overflow: hidden;
+  contain: strict;
   border: 1px solid var(--sat-layout-border);
   border-radius: var(--sat-radius-md);
   background-color: var(--sat-surface-1);
   color: var(--sat-text-primary);
   box-shadow: var(--sat-shadow-md);
-  pointer-events: none;
-  transition:
-    transform 100ms ease-in-out,
-    opacity 100ms ease-in-out;
 }
 
-.workspace-fake-target-skeleton-header {
-  flex: 0 0 auto;
-  height: var(--sat-chrome-header-height);
-  background-color: var(--sat-surface-2);
-  border-bottom: 1px solid var(--sat-layout-border);
-}
-
+/* Stand-in for an iframe inside the clone (frames cannot be cloned). */
 .workspace-fake-target-placeholder {
-  flex: 1 1 auto;
-  min-height: 0;
+  width: 100%;
+  height: 100%;
   background-color: var(--sat-surface-3);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .workspace-drop-overlay,
-  .workspace-fake-target-overlay {
+  .workspace-fake-target-container.workspace-fake-target-container,
+  .workspace-fake-target-overlay.workspace-fake-target-overlay {
     transition: none;
   }
 }

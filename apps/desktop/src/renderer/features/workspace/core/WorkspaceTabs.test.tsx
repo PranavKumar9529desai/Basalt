@@ -571,7 +571,7 @@ describe("stacked spine layout", () => {
 });
 
 describe("drop overlay fake target", () => {
-  it("shows a skeleton target without cloning the pane and lands on the complement rect", () => {
+  it("shows a clone of the pane with its content and lands on the complement rect", () => {
     const tabs = new WorkspaceTabs({ id: "pane-fake" });
     const leaf = makeLeaf("leaf-fake");
     tabs.insertChild(leaf);
@@ -598,9 +598,10 @@ describe("drop overlay fake target", () => {
 
     const fake = overlay.fakeTargetEl;
     expect(fake).not.toBeNull();
+    expect(fake?.classList.contains("workspace-tabs")).toBe(true);
     expect(fake?.querySelector("iframe")).toBeNull();
     expect(fake?.querySelector(".workspace-fake-target-placeholder")).not.toBeNull();
-    expect(fake?.style.left).toBe("50px");
+    expect(fake?.style.transform).toBe("translate(50px, 0px)");
     expect(fake?.style.width).toBe("100px");
     expect(tabs.containerEl.style.opacity).toBe("0");
 

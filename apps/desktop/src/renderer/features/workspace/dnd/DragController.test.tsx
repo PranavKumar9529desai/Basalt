@@ -350,14 +350,12 @@ describe("DragController pointer behaviour", () => {
     moveTo(150, 790);
     expect(overlayEl()).toBe(centreOverlay);
     expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
-    // Skeleton fake-target: a lightweight placeholder box, not a clone of
-    // the pane subtree (no tabs chrome, no leaf content inside it).
+    // Fake-target is a clone of the pane: the real content stays visible
+    // beside the drop zone instead of being replaced by a flat block.
     const fake = document.querySelector(".workspace-fake-target-overlay");
     expect(fake).not.toBeNull();
-    expect(fake?.querySelector(".workspace-tabs")).toBeNull();
-    expect(fake?.querySelector(".probe-view")).toBeNull();
-    expect(fake?.querySelector(".workspace-fake-target-placeholder")).not.toBeNull();
-    expect(fake?.querySelectorAll("*").length).toBe(2);
+    expect(fake?.classList.contains("workspace-tabs")).toBe(true);
+    expect(fake?.querySelector(".probe-view")).not.toBeNull();
     expect(dockTabs.containerEl.style.opacity).toBe("0");
 
     upAt(150, 790);
@@ -430,11 +428,13 @@ describe("DragController pointer behaviour", () => {
     expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
     const fake = document.querySelector(".workspace-fake-target-overlay") as HTMLElement;
     expect(fake).not.toBeNull();
-    expect(fake.querySelector(".workspace-tabs")).toBeNull();
-    expect(fake.querySelector(".probe-view")).toBeNull();
-    // Skeleton sits on the complement rect (pane minus the bottom wedge).
-    expect(fake.style.left).toBe("750px");
-    expect(fake.style.top).toBe("0px");
+    expect(fake.classList.contains("workspace-tabs")).toBe(true);
+    expect(fake.querySelector(".probe-view")).not.toBeNull();
+    // The clone sits on the complement rect (pane minus the bottom wedge).
+    expect(fake.style.transform).toBe("translate(750px, 0px)");
+    const fakeBox = document.querySelector(".workspace-fake-target-container") as HTMLElement;
+    expect(fakeBox.style.left).toBe("750px");
+    expect(fakeBox.style.transform).toBe("");
     expect(paneB.containerEl.style.opacity).toBe("0");
     upAt(900, 790);
     expect(splitSpy).toHaveBeenCalledTimes(1);
@@ -638,7 +638,7 @@ describe("DragController pointer behaviour", () => {
     expect(tabsById("pane-main-b").leaves.map((item) => item.id)).toContain("leaf-a");
   });
 
-  it("reuses one skeleton element across split targets and restores pane opacity", async () => {
+  it("keeps one clone while hovering the same pane and restores pane opacity", async () => {
     await makeHarness();
     const paneA = tabsById("pane-main-a");
     const paneB = tabsById("pane-main-b");
@@ -649,9 +649,13 @@ describe("DragController pointer behaviour", () => {
     expect(first).not.toBeNull();
     expect(paneB.containerEl.style.opacity).toBe("0");
 
+    moveTo(850, 790);
+    expect(document.querySelector(".workspace-fake-target-overlay")).toBe(first);
+
     moveTo(500, 790);
     const second = document.querySelector(".workspace-fake-target-overlay");
-    expect(second).toBe(first);
+    expect(second).not.toBe(first);
+    expect(document.querySelectorAll(".workspace-fake-target-overlay")).toHaveLength(1);
     expect(paneB.containerEl.style.opacity).toBe("");
     expect(paneA.containerEl.style.opacity).toBe("0");
 
@@ -714,7 +718,7 @@ describe("DragController pointer behaviour", () => {
     beginDrag("leaf-a", 350, 18);
     moveTo(900, 400);
     // Unstacked pill rides the header track (header y=0, pill at +6).
-    expect(overlayEl()?.style.top).toBe("6px");
+    expect(overlayEl()?.style.transform).toMatch(/, 6px\)$/);
 
     const versionBefore = workspace.getChangeVersion();
     stubRect(leaf("leaf-c").tabHeaderEl, { x: 754, y: 40, width: 120, height: 28 });
@@ -728,7 +732,7 @@ describe("DragController pointer behaviour", () => {
 
     moveTo(900, 400);
     // Stacked pill rides the body track (body y=36, pill at +6).
-    expect(overlayEl()?.style.top).toBe("42px");
+    expect(overlayEl()?.style.transform).toMatch(/, 42px\)$/);
     upAt(900, 400);
     expect(tabsById("pane-main-b").leaves.map((item) => item.id)).toContain("leaf-a");
   });
