@@ -45,8 +45,12 @@ vi.mock("@workspace/benchmarks", async (importOriginal) => ({
 vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
-    hostCommands: { host_bench_session: benchSessionMock },
-    queries: mockQueries(),
+    // The bench host resolves its session command through the shared
+    // endpoint tables.
+    createEndpointTables: () => ({
+      hostCommands: { host_bench_session: benchSessionMock },
+      queries: mockQueries(),
+    }),
   };
 });
 vi.mock("../benchmarks/services", () => ({
