@@ -12,10 +12,11 @@ use serde::Serialize;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
+use super::args::ExpectedRev;
 use super::common::{
-    canonical_vault_path, ensure_inside_vault, index_upsert, register_self_write,
-    register_self_writes, relative_vault_path, resolve_md_path, resolve_vault_path,
-    rollback_self_write,
+    canonical_vault_path, cas_check, ensure_inside_vault, index_upsert, read_disk_rev,
+    register_self_write, register_self_writes, relative_vault_path, resolve_md_path,
+    resolve_vault_path, rollback_self_write,
 };
 use basalt_vault::linter::{lint_note, LintOptions};
 
@@ -321,21 +322,32 @@ pub fn save_note_with_rev(
     let _guard = lock.lock();
 
     if args.force != Some(true) {
-        let disk_rev = match std::fs::read(&abs) {
-            Ok(bytes) => Some(compute_md5(&bytes)),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-            Err(err) => return Err(AppError::Io(format!("failed to read file: {err}"))),
+        // The note wire is two-state (null == expected-absent); map it onto
+        // the shared three-state check without changing the wire, and keep
+        // the note-specific conflict wording (the shared check's generic
+        // "document …" reasons are reworded below).
+        let expected = match &args.expected_rev {
+            Some(rev) => ExpectedRev::Rev(rev.clone()),
+            None => ExpectedRev::Absent,
         };
-        if args.expected_rev.as_deref() != disk_rev.as_deref() {
+        let disk_rev = read_disk_rev(&abs)?;
+        if let Err(error) = cas_check(disk_rev.clone(), &expected, false, &relative_path) {
             session.invalidate_cached_note(&relative_path);
-            let reason = match (args.expected_rev.is_some(), disk_rev.is_some()) {
-                (true, false) => format!("note was deleted on disk before save: {relative_path}"),
-                (false, true) => format!(
-                    "note already exists on disk without matching revision: {relative_path}"
-                ),
-                _ => format!("note changed on disk before save: {relative_path}"),
-            };
-            return Err(AppError::Conflict(reason));
+            return Err(match error {
+                AppError::Conflict(_) => {
+                    let reason = match (args.expected_rev.is_some(), disk_rev.is_some()) {
+                        (true, false) => {
+                            format!("note was deleted on disk before save: {relative_path}")
+                        }
+                        (false, true) => format!(
+                            "note already exists on disk without matching revision: {relative_path}"
+                        ),
+                        _ => format!("note changed on disk before save: {relative_path}"),
+                    };
+                    AppError::Conflict(reason)
+                }
+                other => other,
+            });
         }
     }
 
