@@ -93,7 +93,6 @@ import type { TagCountsAppLike } from "../types";
 /** Structural App hub fake: counts ride the direct transport (platform mock); records pull through `app.metadata`. */
 const fakeApp: TagCountsAppLike = {
   metadata: {
-    getTagCounts: () => getTagCountsMock(),
     getTagRecords: async () => Object.values(tagsState.records),
     getTagHygiene: async () => {
       const value = (await hostCall("get_tag_hygiene")) as {

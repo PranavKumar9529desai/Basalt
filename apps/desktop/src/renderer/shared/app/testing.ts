@@ -1,4 +1,12 @@
-import type { DirectTransport } from "@workspace/platform";
+import {
+  BYTE_COMMANDS,
+  bulkEndpoints,
+  hostCommandEndpoints,
+  queryEndpoints,
+  type DirectTransport,
+  type SendOptions,
+  type TransportOutcome,
+} from "@workspace/platform";
 
 export interface FakeTransportCall {
   endpoint: string;
@@ -12,11 +20,28 @@ type ListenFn = <T>(
   handler: (payload: T) => void,
 ) => Promise<() => void>;
 
+/** Commands the real transport would route; anything else is unknown. */
+const knownCommands: ReadonlySet<string> = new Set<string>([
+  ...queryEndpoints,
+  ...bulkEndpoints,
+  ...hostCommandEndpoints,
+  ...BYTE_COMMANDS,
+]);
+
+const ABORTED = Symbol("fake-transport-aborted");
+
 /**
  * In-memory `DirectTransport` for tests: records every call as plain
  * state, answers from per-endpoint results as coded outcomes, and
  * delivers emitted events to the listeners the hub registered through
- * `listen`. Not re-exported from the barrel.
+ * `listen`. Fidelity notes (mirroring the real transport, no overbuild):
+ * unknown commands settle `unknown_command` instead of succeeding with
+ * `undefined`; an `AbortSignal` settles `aborted` (pre-aborted or
+ * mid-flight); a throwing result function settles `internal`. A known
+ * command with no stubbed result resolves `undefined` — stubs are the
+ * test's job. `pendingCount` tracks in-flight sends; `droppedFrames`
+ * stays 0 because the fake has no port frames to drop. Not re-exported
+ * from the barrel.
  */
 export interface FakeTransport extends DirectTransport {
   readonly calls: FakeTransportCall[];
@@ -33,6 +58,7 @@ export function createFakeTransport(): FakeTransport {
   const listeners = new Map<string, Set<Listener>>();
   const results = new Map<string, unknown>();
   const calls: FakeTransportCall[] = [];
+  let inFlight = 0;
 
   const resolve = (endpoint: string, args?: Record<string, unknown>) => {
     const result = results.get(endpoint);
@@ -41,9 +67,71 @@ export function createFakeTransport(): FakeTransport {
       : result;
   };
 
-  const send = async (endpoint: string, args?: Record<string, unknown>) => {
+  const dispatch = async (
+    endpoint: string,
+    args?: Record<string, unknown>,
+    options?: SendOptions,
+  ): Promise<TransportOutcome<never>> => {
     calls.push({ endpoint, args });
-    return { ok: true as const, value: (await resolve(endpoint, args)) as never };
+    if (options?.signal?.aborted) {
+      return {
+        ok: false,
+        error: { code: "aborted", endpoint, message: "request aborted" },
+      };
+    }
+    if (!knownCommands.has(endpoint)) {
+      return {
+        ok: false,
+        error: {
+          code: "unknown_command",
+          endpoint,
+          message: `unknown command: ${endpoint}`,
+        },
+      };
+    }
+    inFlight++;
+    try {
+      // Invoke the stub synchronously (as the old fake did): gated-result
+      // tests assign their resolver inside the result function and call it
+      // right after send() returns.
+      let resultPromise: Promise<unknown>;
+      try {
+        resultPromise = Promise.resolve(resolve(endpoint, args));
+      } catch (cause) {
+        resultPromise = Promise.reject(cause);
+      }
+      const signal = options?.signal;
+      const value = signal
+        ? await Promise.race([
+            resultPromise,
+            new Promise<typeof ABORTED>((resolveAbort) => {
+              signal.addEventListener(
+                "abort",
+                () => resolveAbort(ABORTED),
+                { once: true },
+              );
+            }),
+          ])
+        : await resultPromise;
+      if (value === ABORTED || signal?.aborted) {
+        return {
+          ok: false,
+          error: { code: "aborted", endpoint, message: "request aborted" },
+        };
+      }
+      return { ok: true, value: value as never };
+    } catch (cause) {
+      return {
+        ok: false,
+        error: {
+          code: "internal",
+          endpoint,
+          message: cause instanceof Error ? cause.message : String(cause),
+        },
+      };
+    } finally {
+      inFlight--;
+    }
   };
 
   const listen: ListenFn = (topic, handler) => {
@@ -62,13 +150,24 @@ export function createFakeTransport(): FakeTransport {
   return {
     calls,
     listen,
-    send,
-    sendBinary: send,
-    sendBytes: send,
+    send: ((endpoint: string, args?: Record<string, unknown>, options?: SendOptions) =>
+      dispatch(endpoint, args, options)) as FakeTransport["send"],
+    sendBinary: ((endpoint: string, args?: Record<string, unknown>, options?: SendOptions) =>
+      dispatch(endpoint, args, options)) as FakeTransport["sendBinary"],
+    sendBytes: ((
+      endpoint: string,
+      args: Record<string, unknown>,
+      _bytes: Uint8Array,
+      options?: SendOptions,
+    ) => dispatch(endpoint, args, options)) as FakeTransport["sendBytes"],
     attachPort: () => undefined,
     shutdown: () => undefined,
-    pendingCount: 0,
-    droppedFrames: 0,
+    get pendingCount() {
+      return inFlight;
+    },
+    get droppedFrames() {
+      return 0;
+    },
     setResult(endpoint, result) {
       results.set(endpoint, result);
     },

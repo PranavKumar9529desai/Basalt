@@ -83,14 +83,13 @@ describe("createApp", () => {
 
   it("constructs the full hub around the injected transport", () => {
     expect(app.directTransport).toBe(transport);
-    // One ingress focus listener, five vault client feeds, and one plugin host reset feed.
-    expect(app.events.listenerCount()).toBe(7);
+    // One ingress focus listener, four vault client feeds, and one plugin host reset feed.
+    expect(app.events.listenerCount()).toBe(6);
     expect(app.workspace).toBeUndefined();
     expect(app.keymap).toBeUndefined();
     expect(app.vault).toBeDefined();
     expect(app.metadata).toBeDefined();
     expect(app.views).toBeDefined();
-    expect(app.commands).toBeDefined();
     expect(app.settings).toBeDefined();
     expect(app.plugins).toBeDefined();
     expect(transport.listenerCount()).toBe(5);
@@ -119,7 +118,6 @@ describe("createApp", () => {
     const seen: string[] = [];
     app.events.on("vault:changed", () => seen.push("changed"));
     app.views.register({ type: "markdown" });
-    app.commands.register({ id: "app:test", handler: () => 1 });
 
     app.dispose();
     app.dispose();
@@ -129,7 +127,6 @@ describe("createApp", () => {
     expect(visibilityTarget.count()).toBe(0);
     expect(app.events.listenerCount()).toBe(0);
     expect(app.views.getAll()).toEqual([]);
-    expect(app.commands.list()).toEqual([]);
 
     transport.emit("vault://batch-file-changed", makeBatch());
     focusTarget.dispatch("focus");

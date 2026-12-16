@@ -221,20 +221,16 @@ describe("hub clients over the direct port", () => {
     ]);
   });
 
-  it("serves outline, headings, frontmatter, and backlinks from one bundle pull", async () => {
+  it("serves backlinks from one bundle pull", async () => {
     const { surface, metadata } = makeClients();
     surface.setResult("get_metadata_bundle", BUNDLE);
 
-    const [outline, headings, frontmatter, backlinks] = await Promise.all([
-      metadata.getOutline("notes/a.md"),
-      metadata.getHeadings("notes/a.md"),
-      metadata.getFrontmatter("notes/a.md"),
+    const [bundle, backlinks] = await Promise.all([
+      metadata.getBundle("notes/a.md"),
       metadata.getBacklinks("notes/a.md"),
     ]);
 
-    expect(outline).toEqual(BUNDLE.outline);
-    expect(headings).toEqual(["Title"]);
-    expect(frontmatter).toEqual(BUNDLE.frontmatter);
+    expect(bundle).toEqual(BUNDLE);
     expect(backlinks).toEqual(BUNDLE.backlinks);
     expect(surface.callsTo("get_metadata_bundle")).toEqual([
       ["get_metadata_bundle", { path: "notes/a.md" }],
@@ -252,12 +248,8 @@ describe("hub clients over the direct port", () => {
     surface.setResult("get_outgoing_links", [{ rawTarget: "b" }]);
     surface.setResult("get_unlinked_mentions", [{ path: "notes/b.md" }]);
     surface.setResult("get_outgoing_unlinked_mentions", [{ line: 1 }]);
-    surface.setResult("get_unresolved_links", { b: { "notes/a.md": 1 } });
-    surface.setResult("get_tag_counts", [{ tag: "x", count: 1, recursive: 2 }]);
     surface.setResult("get_tag_records", [{ key: "x", pinned: true }]);
-    surface.setResult("get_tag_notes", ["notes/a.md"]);
     surface.setResult("get_tag_hygiene", { tags: 3, singletons: 1, untagged: 4 });
-    surface.setResult("get_assets", [{ path: "img.png" }]);
 
     await expect(metadata.getOutgoingLinks("notes/a.md")).resolves.toEqual([
       { rawTarget: "b" },
@@ -268,38 +260,27 @@ describe("hub clients over the direct port", () => {
     await expect(
       metadata.getOutgoingUnlinkedMentions("notes/a.md"),
     ).resolves.toEqual([{ line: 1 }]);
-    await expect(metadata.getUnresolvedLinks()).resolves.toEqual({
-      b: { "notes/a.md": 1 },
-    });
-    await expect(metadata.getTagCounts()).resolves.toEqual([
-      { tag: "x", count: 1, recursive: 2 },
-    ]);
     await expect(metadata.getTagRecords()).resolves.toEqual([
       { key: "x", pinned: true },
     ]);
-    await expect(metadata.getTagNotes("x")).resolves.toEqual(["notes/a.md"]);
     await expect(metadata.getTagHygiene()).resolves.toEqual({
       tags: 3,
       singletons: 1,
       untagged: 4,
     });
-    await expect(metadata.getAssets()).resolves.toEqual([{ path: "img.png" }]);
-    expect(surface.callsTo("get_tag_notes")).toEqual([
-      ["get_tag_notes", { tag: "x", include_descendants: true }],
-    ]);
   });
 
   it("surfaces coded failures as DirectCallError, not strings", async () => {
     const { surface, vault, metadata } = makeClients();
     surface.setError("read_file", "not_found", "no such note");
-    surface.setError("get_tag_counts", "io", "index unreadable");
+    surface.setError("get_tag_records", "io", "index unreadable");
 
     const read = vault.readFile("missing.md");
     await expect(read).rejects.toBeInstanceOf(DirectCallError);
     await expect(read).rejects.toMatchObject({ code: "not_found" });
-    await expect(metadata.getTagCounts()).rejects.toMatchObject({
+    await expect(metadata.getTagRecords()).rejects.toMatchObject({
       code: "io",
-      endpoint: "get_tag_counts",
+      endpoint: "get_tag_records",
     });
   });
 

@@ -144,11 +144,22 @@ export function materializePasteAssets(
 
 export { bulk, hostCommands, queries } from "./generated/host-commands";
 export {
+  bulkEndpoints,
+  hostCommandEndpoints,
+  queryEndpoints,
+} from "./generated/endpoint-table";
+export type { RenameNoteResult } from "./generated/types/RenameNoteResult";
+export type { RenamePathResult } from "./generated/types/RenamePathResult";
+export {
   advanceGeneration,
   adoptGeneration,
   snapshotGeneration,
 } from "./generation";
-export { expectSuccess, TransportCallError } from "./directTransport";
+export {
+  BYTE_COMMANDS,
+  expectSuccess,
+  TransportCallError,
+} from "./directTransport";
 export type { ClipboardPayload } from "./hostEndpoints";
 export {
   createDirectTransport,

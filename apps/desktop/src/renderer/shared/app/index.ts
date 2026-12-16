@@ -1,6 +1,5 @@
 export type { App } from "./App";
 export { createApp, type CreateAppOptions } from "./createApp";
-export { CommandService, type ResolvedCommand } from "./CommandService";
 export { EventBus } from "./EventBus";
 export {
   createEventIngress,
@@ -17,7 +16,8 @@ export type {
   AppEventMap,
   AppEventTopic,
   BootStagePayload,
-  CommandDefinition,
+  EditorControllerLike,
+  EditorControllersLike,
   FocusTargetLike,
   IndexingCompletePayload,
   IndexingProgressPayload,

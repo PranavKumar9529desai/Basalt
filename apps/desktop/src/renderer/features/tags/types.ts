@@ -1,6 +1,5 @@
 import type {
   DirectTransport,
-  TagCount,
   TagHygiene,
   TagRecord as GeneratedTagRecord,
 } from "@workspace/platform";
@@ -46,7 +45,8 @@ export interface TagCountsChangeBatch {
 export interface TagCountsAppLike {
   directTransport?: DirectTransport;
   metadata: {
-    getTagCounts(): Promise<TagCount[]>;
+    // Tag counts pull through `directTransport` (`useTagCounts`); the
+    // records/hygiene reads ride the metadata client.
     getTagRecords(): Promise<GeneratedTagRecord[]>;
     getTagHygiene(): Promise<TagHygiene>;
   };

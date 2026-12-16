@@ -1,3 +1,4 @@
+import type { EditorView } from "@codemirror/view";
 import type { VaultChangeBatch } from "@workspace/platform";
 
 /** A change batch plus the path set derived from its changes. */
@@ -183,15 +184,18 @@ export interface ViewDescriptor extends ViewDescriptorInput {
   navigation: boolean;
 }
 
-/** One invocable command on `app.commands`. */
-export interface CommandDefinition {
-  id: string;
-  title?: string;
-  name?: string;
-  category?: string;
-  icon?: string;
-  available?: () => boolean;
-  handler?: (...args: unknown[]) => unknown;
-  run?: (...args: unknown[]) => unknown;
-  action?: (...args: unknown[]) => unknown;
+/** One editor controller, structurally: the slice viewServices reads. */
+export interface EditorControllerLike {
+  getView?: () => EditorView | null;
+}
+
+/**
+ * Tiny structural slice of the editor controller registry consumed through
+ * the hub (`app.editorControllers`, attached by the wiring layer). The real
+ * `EditorControllerRegistry` satisfies it without casts at call sites.
+ */
+export interface EditorControllersLike {
+  reloadPath(path: string): void;
+  flushPathIfDirty(path: string): Promise<void>;
+  forEach(fn: (controller: EditorControllerLike) => void): void;
 }

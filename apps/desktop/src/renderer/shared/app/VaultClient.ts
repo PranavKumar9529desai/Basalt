@@ -1,11 +1,13 @@
 import type {
   CodedTransportError,
   DirectTransport,
+  RenameNoteResult,
+  RenamePathResult,
   Suggestion,
   TransportErrorCode,
   TransportOutcome,
 } from "@workspace/platform";
-import { basename, isMarkdownPath } from "@workspace/utils";
+import { basename } from "@workspace/utils";
 import type { EventBus } from "./EventBus";
 import type {
   IndexingProgressPayload,
@@ -78,20 +80,8 @@ export interface VaultSessionInfo {
   bootReady?: boolean;
 }
 
-/** Wire result of `rename_note` (the platform barrel does not re-export it). */
-export interface RenameNoteResult {
-  path: string;
-  name: string;
-  updated_files: string[];
-}
-
-/** Wire result of `rename_path` (the platform barrel does not re-export it). */
-export interface RenamePathResult {
-  path: string;
-  name: string;
-  moved: Array<[string, string]>;
-  updated_files: string[];
-}
+/** Wire results of `rename_note`/`rename_path`: the generated platform types. */
+export type { RenameNoteResult, RenamePathResult } from "@workspace/platform";
 
 /**
  * Vault access on the hub: pull-on-read transport calls, plus the
@@ -113,8 +103,6 @@ export class VaultClient {
   };
   private settledForCurrentRun = false;
   private readonly indexingListeners = new Set<() => void>();
-  private readonly filePaths = new Set<string>();
-  private readonly markdownPaths = new Set<string>();
   private readonly unsubscribe: Array<() => void> = [];
   private readonly treeFlights = new Map<string, Promise<Uint8Array>>();
   private revisionFlight: Promise<VaultRevisionPayload> | null = null;
@@ -185,21 +173,6 @@ export class VaultClient {
           });
         }
       }),
-      events.on("vault:changed", (batch) => {
-        if (batch.truncated) {
-          this.filePaths.clear();
-          this.markdownPaths.clear();
-          return;
-        }
-        for (const change of batch.changes) {
-          if (change.oldPath) this.removePath(change.oldPath);
-          if (change.kind === "removed") {
-            this.removePath(change.path);
-          } else {
-            this.addPath(change.path);
-          }
-        }
-      }),
       events.on("vault:reset", () => {
         this.settledForCurrentRun = false;
         // A reset bumps settleEpoch: surfaces that deferred work during
@@ -209,8 +182,6 @@ export class VaultClient {
           progress: null,
           settleEpoch: this.snapshot.settleEpoch + 1,
         });
-        this.filePaths.clear();
-        this.markdownPaths.clear();
       }),
       events.on("vault:stage", (payload) => {
         if (payload.stage === "ready") this.sessionBootReady = true;
@@ -260,30 +231,6 @@ export class VaultClient {
     return () => {
       this.indexingListeners.delete(listener);
     };
-  }
-
-  private addPath(path: string): void {
-    this.filePaths.add(path);
-    if (isMarkdownPath(path)) this.markdownPaths.add(path);
-  }
-
-  private removePath(path: string): void {
-    this.filePaths.delete(path);
-    this.markdownPaths.delete(path);
-  }
-
-  /**
-   * File paths seen in accepted `vault:changed` batches for the current
-   * vault epoch. A truncated batch clears the sets (its change list is
-   * capped), so a re-derive through the tree pull repopulates them.
-   */
-  listFilePaths(): string[] {
-    return [...this.filePaths];
-  }
-
-  /** Markdown subset of {@link listFilePaths}. */
-  getMarkdownFiles(): string[] {
-    return [...this.markdownPaths];
   }
 
   /** Active vault root, as seeded by the wiring layer; null pre-boot. */
@@ -386,29 +333,12 @@ export class VaultClient {
     return flight;
   }
 
-  /** Alias for {@link getTreeBytes}: the tree is the note listing. */
-  getTree(sortOrder?: VaultTreeSortOrder): Promise<Uint8Array> {
-    return this.getTreeBytes(sortOrder);
-  }
-
-  listNotes(sortOrder?: VaultTreeSortOrder): Promise<Uint8Array> {
-    return this.getTreeBytes(sortOrder);
-  }
-
   readFile(path: string): Promise<string> {
     return this.call<string>("read_file", { path });
   }
 
   writeFile(path: string, content: string): Promise<string> {
     return this.call<string>("save_note", { path, content });
-  }
-
-  writeNote(path: string, content: string): Promise<string> {
-    return this.writeFile(path, content);
-  }
-
-  saveNote(path: string, content: string): Promise<string> {
-    return this.writeFile(path, content);
   }
 
   /** Rename a path, repointing links the way the core does for notes. */
@@ -426,20 +356,12 @@ export class VaultClient {
     });
   }
 
-  rename(path: string, newName: string): Promise<RenamePathResult> {
-    return this.renamePath(path, newName);
-  }
-
   /**
    * Delete via OS trash (host command owns the plan). The direct transport
    * routes host commands to its host adapter.
    */
   trashPaths(paths: string[]): Promise<{ success: boolean }> {
     return this.call<{ success: boolean }>("host_trash_paths", { paths });
-  }
-
-  deletePaths(paths: string[]): Promise<{ success: boolean }> {
-    return this.trashPaths(paths);
   }
 
   /** Create a note from its display name and parent folder (`CreateEntryArgs`). */

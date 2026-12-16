@@ -21,77 +21,6 @@ describe("App clients", () => {
     app.dispose();
   });
 
-  it("tracks file paths incrementally from vault change batches", () => {
-    const change = (
-      path: string,
-      kind: string,
-      oldPath: string | null = null,
-    ) => ({
-      path,
-      oldPath,
-      kind,
-      mtime: null,
-      tagsChanged: false,
-      linksChanged: false,
-      assetsChanged: false,
-      structural: kind !== "modified",
-    });
-    const batch = (revision: number, changes: unknown[], truncated = false) =>
-      ({
-        generation: 1,
-        revision,
-        origin: "external",
-        changes,
-        truncated,
-        needsTreeRefresh: true,
-        needsLinkRefresh: false,
-        needsAssetsRefresh: false,
-      }) as const;
-
-    transport.emit(
-      "vault://batch-file-changed",
-      batch(1, [
-        change("notes/a.md", "created"),
-        change("assets/logo.png", "created"),
-        change("notes/b.canvas", "created"),
-      ]),
-    );
-    expect(app.vault.listFilePaths()).toEqual([
-      "notes/a.md",
-      "assets/logo.png",
-      "notes/b.canvas",
-    ]);
-    expect(app.vault.getMarkdownFiles()).toEqual(["notes/a.md"]);
-
-    transport.emit(
-      "vault://batch-file-changed",
-      batch(2, [
-        change("notes/a2.md", "modified", "notes/a.md"),
-        change("assets/logo.png", "removed"),
-      ]),
-    );
-    expect(app.vault.listFilePaths()).toEqual(["notes/b.canvas", "notes/a2.md"]);
-    expect(app.vault.getMarkdownFiles()).toEqual(["notes/a2.md"]);
-
-    app.resetIngressEpoch("vault-switch");
-    expect(app.vault.listFilePaths()).toEqual([]);
-    expect(app.vault.getMarkdownFiles()).toEqual([]);
-
-    transport.emit(
-      "vault://batch-file-changed",
-      batch(1, [change("notes/c.md", "created")]),
-    );
-    expect(app.vault.listFilePaths()).toEqual(["notes/c.md"]);
-
-    // A truncated batch clears the sets instead of patching from a capped list.
-    transport.emit(
-      "vault://batch-file-changed",
-      batch(2, [change("notes/d.md", "created")], true),
-    );
-    expect(app.vault.listFilePaths()).toEqual([]);
-    expect(app.vault.getMarkdownFiles()).toEqual([]);
-  });
-
   it("exposes session and indexing state tracked from app.events", () => {
     expect(app.vault.vaultPath).toBeNull();
     expect(app.vault.vaultName).toBeNull();
@@ -293,40 +222,38 @@ describe("App clients", () => {
     });
   });
 
-  it("registers, executes, and unregisters commands", async () => {
-    const ran: unknown[] = [];
-    const handle = app.commands.register({
-      id: "app:echo",
-      name: "Echo",
-      handler: (...args: unknown[]) => {
-        ran.push(args);
-        return "done";
-      },
+  it("fake transport rejects unknown commands with a coded outcome", async () => {
+    await expect(transport.send("definitely_not_a_command", {})).resolves.toMatchObject({
+      ok: false,
+      error: { code: "unknown_command", endpoint: "definitely_not_a_command" },
     });
-    app.commands.register("app:hidden", () => {
-      ran.push("hidden");
+    // A known command with no stub still resolves (stubbing is the test's job).
+    await expect(transport.send("get_vault_revision", {})).resolves.toMatchObject({
+      ok: true,
     });
-    app.commands.unregister("app:hidden");
+  });
 
-    await expect(app.commands.execute("app:echo", 1, 2)).resolves.toBe("done");
-    await expect(app.commands.execute("app:hidden")).resolves.toBeUndefined();
-    await expect(app.commands.execute("app:missing")).resolves.toBeUndefined();
-    expect(ran).toEqual([[1, 2]]);
-    expect(
-      app.commands.list().map((command) => [command.id, command.title]),
-    ).toEqual([["app:echo", "Echo"]]);
+  it("fake transport honors AbortSignal and reports honest pending counts", async () => {
+    const gate = Promise.withResolvers<unknown>();
+    transport.setResult("get_vault_revision", () => gate.promise);
 
-    handle.dispose();
-    expect(app.commands.has("app:echo")).toBe(false);
-
-    app.commands.register({
-      id: "app:gated",
-      available: () => false,
-      handler: () => {
-        ran.push("gated");
-      },
+    const controller = new AbortController();
+    const pending = transport.send("get_vault_revision", {}, {
+      signal: controller.signal,
     });
-    await expect(app.commands.execute("app:gated")).resolves.toBeUndefined();
-    expect(ran).toEqual([[1, 2]]);
+    expect(transport.pendingCount).toBe(1);
+    controller.abort();
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "aborted", endpoint: "get_vault_revision" },
+    });
+    expect(transport.pendingCount).toBe(0);
+
+    const pre = new AbortController();
+    pre.abort();
+    await expect(
+      transport.send("get_vault_revision", {}, { signal: pre.signal }),
+    ).resolves.toMatchObject({ ok: false, error: { code: "aborted" } });
+    gate.resolve({ generation: 1, revision: 1 });
   });
 });

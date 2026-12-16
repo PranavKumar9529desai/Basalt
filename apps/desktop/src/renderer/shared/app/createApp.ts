@@ -1,7 +1,6 @@
 import { DisposableStore } from "@workspace/utils";
 import { ViewStateRegistry, WorkingCopyRegistry } from "@workspace/views";
 import type { App } from "./App";
-import { CommandService } from "./CommandService";
 import { EventBus } from "./EventBus";
 import { createEventIngress } from "./eventIngress";
 import { MetadataClient } from "./MetadataClient";
@@ -9,7 +8,7 @@ import { PluginHostClient } from "./PluginHostClient";
 import { SettingsClient } from "./SettingsClient";
 import { getDirectTransport, type DirectTransport } from "@workspace/platform";
 import type { IngressListen } from "./eventIngress";
-import type { FocusTargetLike } from "./types";
+import type { EditorControllersLike, FocusTargetLike } from "./types";
 import { VaultClient } from "./VaultClient";
 import { ViewRegistry } from "./ViewRegistry";
 
@@ -34,7 +33,7 @@ export interface CreateAppOptions {
   /** Keymap service slot, filled by the wiring layer. */
   keymap?: unknown;
   /** Editor controller registry slot, filled by the wiring layer. */
-  editorControllers?: unknown;
+  editorControllers?: EditorControllersLike;
 }
 
 function defaultFocusTarget(): FocusTargetLike | null {
@@ -60,12 +59,10 @@ export function createApp(options: CreateAppOptions): App {
   const views = new ViewRegistry();
   const workingCopies = new WorkingCopyRegistry();
   const viewStates = new ViewStateRegistry();
-  const commands = new CommandService();
 
   store.add(() => views.dispose());
   store.add(() => workingCopies.clear());
   store.add(() => viewStates.clear());
-  store.add(() => commands.dispose());
 
   const directTransport = options.directTransport ?? getDirectTransport();
   const vault = new VaultClient(directTransport, events);
@@ -103,7 +100,6 @@ export function createApp(options: CreateAppOptions): App {
     views,
     workingCopies,
     viewStates,
-    commands,
     settings: new SettingsClient(
       directTransport,
       events,

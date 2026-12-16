@@ -23,11 +23,7 @@ import {
   filterAssets,
   type AssetFilter,
 } from "../features/assets";
-import {
-  type EditorControllerRegistry,
-  pluginRuntime,
-  type ExtensionSpec,
-} from "../features/editor";
+import { pluginRuntime, type ExtensionSpec } from "../features/editor";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { pluginEventBus } from "../features/plugins/lib/pluginEventBus";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
@@ -371,10 +367,7 @@ export function createViewServices(
     classifyEntry: (path) =>
       queries.classify_entry({ path }).then(expectSuccess),
     onToggleTask: async (path: string, line: number, expectedLine?: string) => {
-      const editors = app.editorControllers as
-        | EditorControllerRegistry
-        | undefined;
-      await editors?.flushPathIfDirty(path);
+      await app.editorControllers?.flushPathIfDirty(path);
       const configuredSequence = getSetting("tasksStatusSequence")
         .split(",")
         .map((status) => status.trim())
@@ -390,12 +383,9 @@ export function createViewServices(
         expectedLine,
       );
       if (next) {
-        const editors = app.editorControllers as
-          | EditorControllerRegistry
-          | undefined;
-        editors?.reloadPath(path);
+        app.editorControllers?.reloadPath(path);
         const { invalidateBlockWidgets } = await import("@workspace/editor");
-        editors?.forEach((controller) => {
+        app.editorControllers?.forEach((controller) => {
           const view = controller.getView?.();
           if (view) invalidateBlockWidgets(view);
         });
@@ -404,13 +394,9 @@ export function createViewServices(
     },
     onEditTask: editTaskRow,
     flushNoteIfDirty: (path) =>
-      (
-        app.editorControllers as EditorControllerRegistry | undefined
-      )?.flushPathIfDirty(path) ?? Promise.resolve(),
+      app.editorControllers?.flushPathIfDirty(path) ?? Promise.resolve(),
     reloadNote: (path) => {
-      (
-        app.editorControllers as EditorControllerRegistry | undefined
-      )?.reloadPath(path);
+      app.editorControllers?.reloadPath(path);
     },
     getPluginExtensions: () => {
       const rt = pluginRuntime();
