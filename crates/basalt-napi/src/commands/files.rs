@@ -401,7 +401,10 @@ pub fn save_conflict_copy(
 
     let (candidate_name, dst_abs) = next_sibling_copy_path(parent, file_name, "conflict", ".md")?;
     ensure_inside_vault(&dst_abs, &vault_root)?;
-    let dst_rel = commit_note_bytes(&dst_abs, &args.content, state, None)?;
+    // The src lock above serializes sibling-name choice; the lane takes the
+    // destination's own lock for the write itself.
+    let dst_lock = session.note_write_lock(&dst_abs);
+    let dst_rel = commit_note_bytes(&dst_abs, &args.content, state, None, &dst_lock)?;
     let rev = compute_md5(args.content.as_bytes());
     Ok(SaveConflictCopyResult {
         path: dst_rel,
@@ -444,13 +447,12 @@ fn write_note_resolved(
     abs: PathBuf,
     content: &str,
     state: &AppState,
-    recovery_reason: Option<&str>,
+    recovery_reason: Option<&'static str>,
 ) -> AppResult<String> {
     let vault_root = canonical_vault_path(state)?;
     let key = canonical_lock_key(&abs, &vault_root)?;
     let lock = state.note_write_lock(&key)?;
-    let _guard = lock.lock();
-    write_note_locked(&key, content, state, recovery_reason)
+    write_note_locked(&key, content, state, recovery_reason, &lock)
 }
 
 fn lint_options_from_state(state: &AppState) -> LintOptions {
@@ -465,81 +467,42 @@ fn lint_options_from_state(state: &AppState) -> LintOptions {
     }
 }
 
+/// Legacy blind note write (`save_note`/`write_file`, recovery restore):
+/// lint adapter-side, then an explicit Blind lane commit — behavior
+/// unchanged (no revision check), now through the one lane tail.
 fn write_note_locked(
     abs: &Path,
     content: &str,
     state: &AppState,
-    recovery_reason: Option<&str>,
+    recovery_reason: Option<&'static str>,
+    lock: &std::sync::Arc<parking_lot::Mutex<()>>,
 ) -> AppResult<String> {
     let opts = lint_options_from_state(state);
-    let written = lint_note(content, &opts);
-    commit_note_bytes(abs, written.as_ref(), state, recovery_reason)?;
-    Ok(written.into_owned())
+    let written = lint_note(content, &opts).into_owned();
+    commit_note_bytes(abs, &written, state, recovery_reason, lock)?;
+    Ok(written)
 }
 
 fn commit_note_bytes(
     abs: &Path,
     content: &str,
     state: &AppState,
-    recovery_reason: Option<&str>,
+    recovery_reason: Option<&'static str>,
+    lock: &std::sync::Arc<parking_lot::Mutex<()>>,
 ) -> AppResult<String> {
-    let vault_root = canonical_vault_path(state)?;
-    let relative_path = relative_vault_path(abs, &vault_root)?;
-    if !abs.parent().is_some_and(Path::exists) {
-        let created_parents = super::common::missing_restore_parents(abs, &vault_root)?;
-        if !created_parents.is_empty() {
-            register_self_writes(state, &created_parents);
-            for parent in &created_parents {
-                std::fs::create_dir_all(parent).map_err(|error| {
-                    AppError::Io(format!("failed to create note folder: {error}"))
-                })?;
-            }
-        }
-    }
-
-    register_self_write(state, abs);
-
-    // Autosave path: write via a temp file in the same directory and rename.
-    // `std::fs::write` truncates in place, so a crash or ENOSPC mid-write
-    // would leave the note empty or half-written.
-    let write_result = super::common::atomic_write_file(abs, content);
     let session = state.session()?;
-    if let Err(error) = write_result {
-        rollback_self_write(state, abs);
-        return Err(AppError::Io(format!("failed to write file: {error}")));
-    }
-
-    let saved_meta = {
-        let mut vault = session.vault.write();
-        vault.add_note(&relative_path, content);
-        // Tree payloads carry mtime/ctime (the Modified sort reads them), so a
-        // self-write updates them here; the watcher event for this path is
-        // suppressed by the self-write marker.
-        let (mtime, ctime) = basalt_vault::tree::path_timestamps(abs);
-        vault.set_timestamps(&relative_path, mtime, ctime);
-        vault.metadata(&relative_path).cloned()
-    };
-
-    index_upsert(state, &relative_path, content);
-    if let Some(meta) = saved_meta {
-        state.sync_note_to_db(&relative_path, abs, &meta);
-    }
+    let st = WriteState::from_session(&session);
+    let content_owned = content.to_string();
+    let mut req = CommitRequest::new(abs.to_path_buf(), ExpectedRev::Blind, false, IndexPolicy::Note);
     if let Some(reason) = recovery_reason {
-        if let Some(error) = crate::commands::recovery::capture_recovery_version(
-            state,
-            &relative_path,
-            content,
-            reason,
-        )
-        .err()
-        {
-            eprintln!("[recovery] failed to capture {relative_path}: {error}");
-        }
+        req = req.recovery(reason);
     }
-    session.cache_note(relative_path.clone(), content);
-    session.bump_body_revision();
-
-    Ok(relative_path)
+    // Tree payloads carry mtime/ctime and this twin caches the body, as
+    // before; the lane also registers missing parent folders itself.
+    req.touch_timestamps = true;
+    req.cache_body = true;
+    let outcome = st.commit(&lock, req, |_existing| Ok(content_owned))?;
+    Ok(outcome.relative_path)
 }
 
 #[cfg(test)]
