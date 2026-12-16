@@ -660,6 +660,10 @@ _Avoid_: graph walk of the filesystem, slice-level paging
 The split revision triple — note, link and asset revisions — keying tree and graph snapshot caches; distinct from `generation` (liveness) and the batch revision (delivery order).
 _Avoid_: graph version, generation
 
+**document revision**:
+The MD5 hex digest of a document's on-disk bytes at load or last save — returned by a successful save and sent back as the expected revision the next save compares under the per-path write lock; distinct from `generation` (session liveness), the batch revision (delivery order) and `vault graph revision` (cache keys).
+_Avoid_: file version, etag
+
 **file watcher**:
 The recursive watcher that debounces bursts into one batch callback, skipping dot and `node_modules` paths.
 _Avoid_: debounce, coalescing as standalone terms
