@@ -1,6 +1,4 @@
 import { commandService } from "@workspace/commands";
-import { basaltMarkSvg } from "@workspace/ui/components/brand";
-import { glyphSvg, obsidianIconSvg } from "@workspace/ui/components/icons";
 import { DisposableStore } from "@workspace/utils";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts outside the boot graph
 import {
@@ -58,73 +56,73 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
   const coreTopItems: WorkspaceRibbonItem[] = [
     {
       id: "new-note",
-      iconSvg: obsidianIconSvg("file-plus", 16, 2),
+      icon: { kind: "obsidian", name: "file-plus" },
       label: "New note",
       onClick: () => void commandService.execute("app:new-file"),
     },
     {
       id: "backlinks",
-      iconSvg: obsidianIconSvg("links-coming-in", 16, 2),
+      icon: { kind: "obsidian", name: "links-coming-in" },
       label: "Backlinks",
       onClick: () => toggleRightDockView(workspace, "backlinks"),
     },
     {
       id: "tags",
-      iconSvg: obsidianIconSvg("tags", 16, 2),
+      icon: { kind: "obsidian", name: "tags" },
       label: "Tags",
       onClick: () => toggleRightDockView(workspace, "tags"),
     },
     {
       id: "search",
-      iconSvg: obsidianIconSvg("search", 16, 2),
+      icon: { kind: "obsidian", name: "search" },
       label: "Search",
       onClick: () => void commandService.execute("search:open"),
     },
     {
       id: "canvas",
-      iconSvg: obsidianIconSvg("layout-dashboard", 16, 2),
+      icon: { kind: "obsidian", name: "layout-dashboard" },
       label: "New canvas",
       onClick: () => void commandService.execute("app:new-canvas"),
     },
     {
       id: "graph",
-      iconSvg: obsidianIconSvg("git-fork", 16, 2),
+      icon: { kind: "obsidian", name: "git-fork" },
       label: "Open graph view",
       onClick: () => void commandService.execute("graph:open"),
     },
     {
       id: "templates",
-      iconSvg: obsidianIconSvg("book-template", 16, 2),
+      icon: { kind: "obsidian", name: "book-template" },
       label: "Insert template",
       onClick: () => void commandService.execute("templates:insert"),
     },
     {
       id: "dailies",
-      iconSvg: obsidianIconSvg("calendar-check", 16, 2),
+      icon: { kind: "obsidian", name: "calendar-check" },
       label: "Open today's daily note",
       onClick: () => void commandService.execute("dailies:open-today"),
     },
     {
       id: "daily-calendar",
-      iconSvg: obsidianIconSvg("calendar-days", 16, 2),
+      icon: { kind: "obsidian", name: "calendar-days" },
       label: "Open calendar",
       onClick: () => toggleRightDockView(workspace, "daily-calendar"),
     },
     {
       id: "drawing",
-      iconSvg: glyphSvg("pencil", 16, 2),
+      icon: { kind: "glyph", name: "pencil" },
       label: "New drawing",
       onClick: () => void commandService.execute("app:new-drawing"),
     },
     {
       id: "board",
-      iconSvg: glyphSvg("layout-kanban", 16, 2),
+      icon: { kind: "glyph", name: "layout-kanban" },
       label: "New board",
       onClick: () => void commandService.execute("kanban:create-board"),
     },
     {
       id: "new-calendar",
-      iconSvg: glyphSvg("calendar-plus", 16, 2),
+      icon: { kind: "glyph", name: "calendar-plus" },
       label: "New calendar",
       onClick: () => void commandService.execute("calendar:new"),
     },
@@ -133,13 +131,13 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
   const bottomItems: WorkspaceRibbonItem[] = [
     {
       id: "brand",
-      iconSvg: basaltMarkSvg(20),
+      icon: { kind: "brand" },
       label: "Basalt",
       onClick: () => void commandService.execute("app:open-settings"),
     },
     {
       id: "settings",
-      iconSvg: obsidianIconSvg("settings", 16, 2),
+      icon: { kind: "obsidian", name: "settings" },
       label: "Settings",
       onClick: () => void commandService.execute("app:open-settings"),
     },
@@ -149,7 +147,7 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
     const items: WorkspaceRibbonItem[] =
       getPluginRegistrySnapshot().ribbonItems.map((item) => ({
         id: `plugin-${item.pluginId}-${item.commandId}`,
-        iconSvg: glyphSvg("plug", 16, 2),
+        icon: { kind: "glyph", name: "plug" },
         label: item.tooltip || item.commandId,
         onClick: () => void commandService.execute(item.commandId),
       }));

@@ -10,6 +10,7 @@ export { WorkspaceLeaf, type SetViewStateOptions, type WorkspaceLeafOptions } fr
 export {
   WorkspaceRibbon,
   type RibbonButtonOptions,
+  type RibbonItemIcon,
   type RibbonItemRegistration,
   type WorkspaceRibbonItem,
 } from "./core/WorkspaceRibbon";

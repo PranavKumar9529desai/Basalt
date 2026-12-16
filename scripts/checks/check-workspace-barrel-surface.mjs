@@ -55,6 +55,7 @@ export const WORKSPACE_BARREL_TYPE_EXPORTS = [
   "SetViewStateOptions",
   "WorkspaceLeafOptions",
   "RibbonButtonOptions",
+  "RibbonItemIcon",
   "RibbonItemRegistration",
   "WorkspaceRibbonItem",
   "GetLeafOptions",

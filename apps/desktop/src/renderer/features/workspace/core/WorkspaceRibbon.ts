@@ -1,4 +1,11 @@
-import { dockToggleSvg } from "@workspace/ui/components/icons";
+import { basaltMarkSvg } from "@workspace/ui/components/brand";
+import {
+  dockToggleSvg,
+  glyphSvg,
+  obsidianIconSvg,
+  type GlyphName,
+  type ObsidianGlyphName,
+} from "@workspace/ui/components/icons";
 import { DisposableStore } from "@workspace/utils";
 import { createDomElement } from "./WorkspaceItem";
 
@@ -51,13 +58,33 @@ export interface RibbonButtonOptions {
   id?: string;
   ariaLabel: string;
   text: string;
-  iconSvg?: string;
   onClick: () => void;
+}
+
+/**
+ * Ribbon icon identity: a glyph id resolved to SVG by the ribbon itself.
+ * Raw SVG strings stay out of the item API (callers are the shell's own
+ * glyph helpers), and plugin items carry the fixed `plug` glyph id.
+ */
+export type RibbonItemIcon =
+  | { kind: "glyph"; name: GlyphName }
+  | { kind: "obsidian"; name: ObsidianGlyphName }
+  | { kind: "brand" };
+
+function ribbonIconSvg(icon: RibbonItemIcon): string {
+  switch (icon.kind) {
+    case "glyph":
+      return glyphSvg(icon.name, 16, 2);
+    case "obsidian":
+      return obsidianIconSvg(icon.name, 16, 2);
+    case "brand":
+      return basaltMarkSvg(20);
+  }
 }
 
 export interface WorkspaceRibbonItem {
   id: string;
-  iconSvg: string;
+  icon: RibbonItemIcon;
   label: string;
   onClick: () => void;
   /** Ribbon section: header actions (default) or the bottom settings group. */
@@ -185,8 +212,7 @@ export class WorkspaceRibbon {
   addButton(options: RibbonButtonOptions): HTMLButtonElement {
     const button = this.createActionButton({
       id: options.id ?? `custom-${this.topEl.children.length}`,
-      iconSvg: options.iconSvg ?? "",
-      text: options.iconSvg ? undefined : options.text,
+      text: options.text,
       label: options.ariaLabel,
       onClick: options.onClick,
       store: this.topStore,
@@ -233,7 +259,7 @@ export class WorkspaceRibbon {
     const buttons = items.map((item) =>
       this.createActionButton({
         id: item.id,
-        iconSvg: item.iconSvg,
+        icon: item.icon,
         label: item.label,
         onClick: item.onClick,
         store: targetStore,
@@ -245,7 +271,7 @@ export class WorkspaceRibbon {
 
   private createActionButton(options: {
     id: string;
-    iconSvg: string;
+    icon?: RibbonItemIcon;
     text?: string;
     label: string;
     onClick: () => void;
@@ -256,7 +282,7 @@ export class WorkspaceRibbon {
       "workspace-ribbon-button basalt-no-drag-region sat-type-label",
       options.text,
     );
-    if (options.iconSvg) button.innerHTML = options.iconSvg;
+    if (options.icon) button.innerHTML = ribbonIconSvg(options.icon);
     button.type = "button";
     button.dataset.ribbonItemId = options.id;
     button.setAttribute("aria-label", options.label);
