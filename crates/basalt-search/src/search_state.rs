@@ -15,8 +15,6 @@ use basalt_types::{
 
 type Result<T, E = SearchError> = std::result::Result<T, E>;
 
-/// Monotonic query sequence token for cooperative search preemption (ADR-069).
-pub type SearchSeq = u64;
 /// How long the index may hold uncommitted in-memory updates before the
 /// idle flusher writes them to disk. Commits create a new tantivy segment
 /// and fsync — they must never run per autosave. Queries do not wait for
@@ -76,10 +74,6 @@ pub struct SearchState {
     /// Serializes commits so a concurrent query waits for an in-flight
     /// flush to land instead of searching the pre-commit snapshot.
     commit_lock: Mutex<()>,
-    /// Monotonically increasing file search sequence for Quick Switcher preemption (ADR-069).
-    file_search_seq: std::sync::atomic::AtomicU64,
-    /// Monotonically increasing content search sequence for Full-Text preemption (ADR-069).
-    content_search_seq: std::sync::atomic::AtomicU64,
 }
 
 /// The single place a file is turned into (indexed body, leaf kind) for
@@ -239,8 +233,6 @@ impl SearchState {
             pending: AtomicBool::new(false),
             last_change: Mutex::new(None),
             commit_lock: Mutex::new(()),
-            file_search_seq: std::sync::atomic::AtomicU64::new(0),
-            content_search_seq: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
@@ -340,34 +332,6 @@ impl SearchState {
         }
     }
 
-    /// Monotonically claim the next file search sequence counter.
-    pub fn next_file_search_seq(&self) -> SearchSeq {
-        self.file_search_seq
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-            + 1
-    }
-
-    /// Check whether this file search sequence is obsolete (a newer query started).
-    pub fn is_file_search_superseded(&self, seq: SearchSeq) -> bool {
-        self.file_search_seq
-            .load(std::sync::atomic::Ordering::Relaxed)
-            > seq
-    }
-
-    /// Monotonically claim the next content search sequence counter.
-    pub fn next_content_search_seq(&self) -> SearchSeq {
-        self.content_search_seq
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-            + 1
-    }
-
-    /// Check whether this content search sequence is obsolete (a newer query started).
-    pub fn is_content_search_superseded(&self, seq: SearchSeq) -> bool {
-        self.content_search_seq
-            .load(std::sync::atomic::Ordering::Relaxed)
-            > seq
-    }
-
     /// BM25 full-text search. Builds line-level matches for the preview pane from
     /// the stored `body` field (no filesystem reads). Results retain canonical
     /// vault-relative paths, plus `total_hits` — the total number of matching documents,
@@ -380,20 +344,7 @@ impl SearchState {
         limit: usize,
         opts: basalt_types::SearchOptions,
     ) -> SearchContentResult {
-        self.search_content_with_options_and_seq(query, limit, opts, SearchSeq::MAX)
-    }
-
-    /// BM25 full-text search with cooperative sequence preemption (ADR-069).
-    pub fn search_content_with_options_and_seq(
-        &self,
-        query: &str,
-        limit: usize,
-        opts: basalt_types::SearchOptions,
-        seq: SearchSeq,
-    ) -> SearchContentResult {
-        self.search_content_with_options_and_predicate(query, limit, opts, || {
-            self.is_content_search_superseded(seq)
-        })
+        self.search_content_with_options_and_predicate(query, limit, opts, || false)
     }
 
     /// BM25 full-text search with arbitrary cooperative preemption predicate.
@@ -451,16 +402,6 @@ impl SearchState {
     /// and vault-relative. Takes `&self` via thread-local matchers (ADR-069).
     pub fn search_files(&self, query: &str, limit: usize) -> Vec<FileResult> {
         self.nucleo.search(query, limit)
-    }
-
-    /// Fuzzy file-name search via Nucleo with cooperative sequence preemption (ADR-069).
-    pub fn search_files_with_seq(
-        &self,
-        query: &str,
-        limit: usize,
-        seq: SearchSeq,
-    ) -> Vec<FileResult> {
-        self.search_files_with_predicate(query, limit, || self.is_file_search_superseded(seq))
     }
 
     /// Fuzzy file-name search via Nucleo with arbitrary cooperative preemption predicate.
@@ -878,28 +819,6 @@ mod tests {
         assert_eq!(results.files.len(), 1);
         assert_eq!(results.files[0].path, drawing_path);
         assert_eq!(results.files[0].leaf_kind, Some(DocumentKind::Drawing));
-    }
-
-    #[test]
-    fn test_sequence_preemption_on_search_state() {
-        let dir = tempdir().unwrap();
-        let vault = Vault::new();
-        let state =
-            SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
-
-        let seq1 = state.next_file_search_seq();
-        assert_eq!(seq1, 1);
-        assert!(!state.is_file_search_superseded(seq1));
-
-        let seq2 = state.next_file_search_seq();
-        assert_eq!(seq2, 2);
-        // seq1 is now superseded by seq2
-        assert!(state.is_file_search_superseded(seq1));
-        assert!(!state.is_file_search_superseded(seq2));
-
-        // Obsolete query aborts early
-        let results = state.search_files_with_seq("anything", 10, seq1);
-        assert!(results.is_empty());
     }
 
     #[test]
