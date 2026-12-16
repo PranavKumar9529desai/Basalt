@@ -520,6 +520,12 @@ pub fn start_watcher_for_session(
             let spawned = std::thread::Builder::new()
                 .name("watcher-resync".to_string())
                 .spawn(move || {
+                    // The throttle guard lives in the mtime thread, which
+                    // clears it when its work ends. `start_background_mtime_sync`
+                    // returns as soon as it spawns that thread, so clearing
+                    // `done` here (the old code) dropped the guard microseconds
+                    // into a full scan and let concurrent scans pile up.
+                    let mut handed_off = false;
                     let work = std::panic::AssertUnwindSafe(|| {
                         if !watcher_session_is_current(&session, &path) {
                             return;
@@ -532,17 +538,23 @@ pub fn start_watcher_for_session(
                         )
                         .and_then(|db| db.get_all_mtimes().ok())
                         .unwrap_or_default();
-                        crate::core::indexing::start_background_mtime_sync(
+                        handed_off = crate::core::indexing::start_background_mtime_sync(
                             &session,
                             path.clone(),
                             cached_mtimes,
                             session.token.clone(),
+                            Some(Arc::clone(&done)),
                         );
                     });
                     if std::panic::catch_unwind(work).is_err() {
                         eprintln!("[watcher] resync panicked; continuing");
                     }
-                    done.store(false, Ordering::SeqCst);
+                    if !handed_off {
+                        // No mtime thread owns the guard (stale session,
+                        // early return, or a panic before handoff): clear it
+                        // here so a stuck `true` cannot disable resyncs.
+                        done.store(false, Ordering::SeqCst);
+                    }
                 });
             if let Err(error) = spawned {
                 eprintln!("[watcher] failed to spawn resync: {error}");

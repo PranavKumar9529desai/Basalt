@@ -61,6 +61,51 @@ pub(crate) fn ensure_search_installed(
     true
 }
 
+/// What a background mtime pass should do once it has walked the vault and
+/// classified every file (the stamp gate, ADR-0140/16).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MtimeSyncPlan {
+    /// Exact stamps exist for the vault and every file matches them, nothing
+    /// was deleted, tantivy is current and assets are in sync — the pass is
+    /// done (bar a dirs-changed republish) with zero disk writes.
+    EarlyReturn,
+    /// Anything else, including the first exact-stamp boot (no cached stamps
+    /// at all): reconcile, then seed/persist the stamps table so the next
+    /// pass can take the early return.
+    SeedAndSync,
+}
+
+/// Per-file staleness: exact-stamp compare when a cached stamp exists,
+/// otherwise seconds inequality — an edit moving mtime backwards is still
+/// a change.
+fn stamp_is_stale(
+    cached_stamp: Option<&FileStamp>,
+    disk_mtime_secs: u64,
+    cached_mtime_secs: u64,
+    disk_stamp: &FileStamp,
+) -> bool {
+    match cached_stamp {
+        Some(cached) => cached != disk_stamp,
+        None => disk_mtime_secs != cached_mtime_secs,
+    }
+}
+
+/// The stamp gate as a pure plan: identical inputs always take the same
+/// branch, and the match/absent cases are unit-tested directly.
+fn mtime_sync_plan(
+    use_exact: bool,
+    stale_paths_empty: bool,
+    has_deletions: bool,
+    needs_tantivy_reindex: bool,
+    assets_synced: bool,
+) -> MtimeSyncPlan {
+    if use_exact && stale_paths_empty && !has_deletions && !needs_tantivy_reindex && assets_synced {
+        MtimeSyncPlan::EarlyReturn
+    } else {
+        MtimeSyncPlan::SeedAndSync
+    }
+}
+
 /// Feed `paths` into the installed tantivy index — THE batch loop. The fused
 /// indexer and the mtime-sync tail used to each carry a near-identical copy
 /// (parse batch → tantivy upsert → commit every COMMIT_INTERVAL_DOCS → 5 ms
@@ -420,15 +465,30 @@ pub fn start_fused_indexing(
 /// Called after a Mode-1 warm boot. Since the cached vault is already loaded in <20ms,
 /// this worker checks for any changes that occurred while the app was closed.
 /// If no files were modified, it exits in milliseconds with zero disk writes.
+///
+/// `completion`, when supplied, is the caller's throttle guard (the watcher
+/// resync flag): ownership transfers to the mtime thread, which clears it
+/// when the work actually ends — not when this function returns after
+/// spawning. Returns true when ownership transferred; on every other path
+/// (stale token, spawn failure) the flag is cleared here and false is
+/// returned, so the caller must not clear it again while work is running.
 pub fn start_background_mtime_sync(
     session: &Arc<VaultSession>,
     vault_path: String,
     cached_mtimes: HashMap<String, u64>,
     token: GenerationToken,
-) {
+    completion: Option<Arc<AtomicBool>>,
+) -> bool {
+    fn clear_completion(completion: &Option<Arc<AtomicBool>>) {
+        if let Some(flag) = completion {
+            flag.store(false, Ordering::SeqCst);
+        }
+    }
+
     if token.is_stale() || session.is_cancelled.load(Ordering::Relaxed) || session.token.is_stale()
     {
-        return;
+        clear_completion(&completion);
+        return false;
     }
 
     let vault_arc = Arc::clone(&session.vault);
@@ -438,9 +498,18 @@ pub fn start_background_mtime_sync(
     let is_cancelled = Arc::clone(&session.is_cancelled);
     let session_token = session.token.clone();
 
-    std::thread::Builder::new()
+    struct CompletionGuard(Option<Arc<AtomicBool>>);
+    impl Drop for CompletionGuard {
+        fn drop(&mut self) {
+            clear_completion(&self.0);
+        }
+    }
+
+    let completion_flag = completion.clone();
+    match std::thread::Builder::new()
         .name("mtime-sync".to_string())
         .spawn(move || {
+            let _completion_guard = CompletionGuard(completion);
             if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale()
             {
                 return;
@@ -597,10 +666,12 @@ pub fn start_background_mtime_sync(
                     // Exact-stamp compare when a cached stamp exists
                     // (ADR-0140/16); otherwise seconds inequality — an
                     // edit moving mtime backwards is still a change.
-                    let stale = match cached_stamps.get(path_str) {
-                        Some(cached) => cached != stamp,
-                        None => *current_mtime != cached_mtime,
-                    };
+                    let stale = stamp_is_stale(
+                        cached_stamps.get(path_str),
+                        *current_mtime,
+                        cached_mtime,
+                        stamp,
+                    );
                     if stale || (cached_mtime == 0 && !is_note) {
                         stale_paths.push(path_str.clone());
                     }
@@ -663,11 +734,13 @@ pub fn start_background_mtime_sync(
                 let vault_guard = vault_arc.read();
                 assets_in_sync(&vault_guard, &disk_files)
             };
-            if stale_paths.is_empty()
-                && !has_deletions
-                && !needs_tantivy_reindex
-                && assets_synced
-                && use_exact
+            if mtime_sync_plan(
+                use_exact,
+                stale_paths.is_empty(),
+                has_deletions,
+                needs_tantivy_reindex,
+                assets_synced,
+            ) == MtimeSyncPlan::EarlyReturn
             {
                 if dirs_changed
                     && !is_cancelled.load(Ordering::Relaxed)
@@ -855,6 +928,79 @@ pub fn start_background_mtime_sync(
                     },
                 );
             }
-        })
-        .expect("failed to spawn mtime sync thread");
+        }) {
+        Ok(_join) => true,
+        Err(error) => {
+            eprintln!("[mtime-sync] failed to spawn mtime sync thread: {error}");
+            clear_completion(&completion_flag);
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stamp(mtime_ns: u64, size: u64) -> FileStamp {
+        FileStamp { mtime_ns, size }
+    }
+
+    #[test]
+    fn matching_stamp_takes_early_return_plan() {
+        let cached = stamp(1_700_000_000_000_000_000, 42);
+        assert!(!stamp_is_stale(Some(&cached), 1_700_000_000, 1_700_000_000, &cached));
+        assert_eq!(
+            mtime_sync_plan(
+                /* use_exact */ true,
+                /* stale_paths_empty */ true,
+                /* has_deletions */ false,
+                /* needs_tantivy_reindex */ false,
+                /* assets_synced */ true,
+            ),
+            MtimeSyncPlan::EarlyReturn
+        );
+    }
+
+    #[test]
+    fn absent_stamps_seed_and_sync_even_when_mtimes_match() {
+        // No cached stamp row for the path: seconds compare decides, and a
+        // matching mtime is not stale — but the vault has no stamps table
+        // yet (use_exact=false), so the pass must seed+sync, not return early.
+        assert!(!stamp_is_stale(None, 1_700_000_000, 1_700_000_000, &stamp(1, 1)));
+        assert!(stamp_is_stale(None, 1_700_000_001, 1_700_000_000, &stamp(1, 1)));
+        assert_eq!(
+            mtime_sync_plan(
+                /* use_exact */ false,
+                /* stale_paths_empty */ true,
+                /* has_deletions */ false,
+                /* needs_tantivy_reindex */ false,
+                /* assets_synced */ true,
+            ),
+            MtimeSyncPlan::SeedAndSync
+        );
+    }
+
+    #[test]
+    fn differing_stamp_is_stale_and_blocks_early_return() {
+        let cached = stamp(100, 10);
+        assert!(stamp_is_stale(Some(&cached), 0, 0, &stamp(200, 10)));
+        assert!(stamp_is_stale(Some(&cached), 0, 0, &stamp(100, 11)));
+        assert_eq!(
+            mtime_sync_plan(true, false, false, false, true),
+            MtimeSyncPlan::SeedAndSync
+        );
+        assert_eq!(
+            mtime_sync_plan(true, true, true, false, true),
+            MtimeSyncPlan::SeedAndSync
+        );
+        assert_eq!(
+            mtime_sync_plan(true, true, false, true, true),
+            MtimeSyncPlan::SeedAndSync
+        );
+        assert_eq!(
+            mtime_sync_plan(true, true, false, false, false),
+            MtimeSyncPlan::SeedAndSync
+        );
+    }
 }
