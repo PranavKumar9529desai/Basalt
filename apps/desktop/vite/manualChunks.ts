@@ -25,10 +25,12 @@ const rules: readonly ChunkRule[] = [
   // being co-hosted inside a fat vendor chunk on the boot critical path.
   { name: "vite-preload", test: "vite/preload-helper", priority: 100 },
   // Early IPC must fire as its own module script, before the entry's React
-  // graph is evaluated. Keep it out of the shared entry chunk.
+  // graph is evaluated. Keep it out of the shared entry chunk. The boot
+  // transport lives in this chunk too: earlyIpc imports it and it imports
+  // platform, so pinning it elsewhere would close a static cycle.
   {
     name: "early-ipc",
-    test: /[\\/]renderer[\\/]earlyIpc\.ts$|[\\/]packages[\\/]platform[\\/]src[\\/]/,
+    test: /[\\/]renderer[\\/]earlyIpc\.ts$|[\\/]shared[\\/]session[\\/]bootTransport\.ts$|[\\/]packages[\\/]platform[\\/]src[\\/]/,
   },
   // EditorController was hoisted into the entry by Rollup; keep the engine and
   // its eagerly-used language tables in their own bucket.
