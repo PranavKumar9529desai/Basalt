@@ -89,7 +89,10 @@ export function staticImportTargets(code: string): string[] {
   return targets;
 }
 
-export function parseEmittedGraph(assetsDir: string, html: string): EmittedGraph {
+export function parseEmittedGraph(
+  assetsDir: string,
+  html: string,
+): EmittedGraph {
   const entryMatch = html.match(ENTRY_SCRIPT)?.[1];
   if (!entryMatch) {
     throw new Error("emitted graph: HTML entry script not found");
@@ -113,9 +116,7 @@ export function parseEmittedGraph(assetsDir: string, html: string): EmittedGraph
  * singletons included; a cycle is a component of size > 1 or a self-loop.
  * Components and their members are sorted for deterministic output.
  */
-export function stronglyConnectedComponents(
-  graph: EmittedGraph,
-): string[][] {
+export function stronglyConnectedComponents(graph: EmittedGraph): string[][] {
   const index = new Map<string, number>();
   const low = new Map<string, number>();
   const onStack = new Set<string>();
@@ -156,10 +157,7 @@ export function stronglyConnectedComponents(
         frames.pop();
         const parent = frames[frames.length - 1]?.node;
         if (parent !== undefined) {
-          low.set(
-            parent,
-            Math.min(low.get(parent) ?? 0, low.get(node) ?? 0),
-          );
+          low.set(parent, Math.min(low.get(parent) ?? 0, low.get(node) ?? 0));
         }
         if (low.get(node) === index.get(node)) {
           const component: string[] = [];
@@ -187,9 +185,7 @@ function isCyclic(graph: EmittedGraph, component: string[]): boolean {
 export function normalizedCyclicSccs(graph: EmittedGraph): string[][] {
   return stronglyConnectedComponents(graph)
     .filter((component) => isCyclic(graph, component))
-    .map((component) =>
-      [...new Set(component.map(normalizeChunkName))].sort(),
-    )
+    .map((component) => [...new Set(component.map(normalizeChunkName))].sort())
     .sort((a, b) => a.join("\n").localeCompare(b.join("\n")));
 }
 
@@ -200,7 +196,10 @@ interface ClosureWalk {
   missingChains: string[];
 }
 
-function chainOf(parent: ReadonlyMap<string, string | null>, file: string): string {
+function chainOf(
+  parent: ReadonlyMap<string, string | null>,
+  file: string,
+): string {
   const chain: string[] = [];
   let current: string | null = file;
   while (current) {
@@ -321,9 +320,7 @@ export function checkChunkGraph(
   }
 
   for (const [band, ceiling] of policy.bandCeilings) {
-    const bandFiles = graph.files.filter((file) =>
-      file.startsWith(`${band}-`),
-    );
+    const bandFiles = graph.files.filter((file) => file.startsWith(`${band}-`));
     const total = bandFiles.reduce(
       (sum, file) => sum + (graph.sizes.get(file) ?? 0),
       0,
@@ -337,9 +334,7 @@ export function checkChunkGraph(
     }
   }
 
-  const baseline = policy.sccBaseline.map(
-    (members) => new Set(members),
-  );
+  const baseline = policy.sccBaseline.map((members) => new Set(members));
   const accounted = new Set<number>();
   for (const members of normalizedCyclicSccs(graph)) {
     const current = new Set(members);
@@ -348,13 +343,15 @@ export function checkChunkGraph(
       accounted.add(exact);
       continue;
     }
-    const shrunkFrom = baseline.findIndex((set) => isStrictSubset(current, set));
+    const shrunkFrom = baseline.findIndex((set) =>
+      isStrictSubset(current, set),
+    );
     if (shrunkFrom >= 0) {
       accounted.add(shrunkFrom);
       diagnostics.push({
         severity: "hint",
         kind: "scc-shrunk",
-        message: `chunk cycle shrunk vs baseline ${formatMembers([...baseline[shrunkFrom] ?? []].sort())}: now ${formatMembers(members)}`,
+        message: `chunk cycle shrunk vs baseline ${formatMembers([...(baseline[shrunkFrom] ?? [])].sort())}: now ${formatMembers(members)}`,
         members,
       });
       continue;
@@ -365,7 +362,7 @@ export function checkChunkGraph(
       diagnostics.push({
         severity: "error",
         kind: "scc-grown",
-        message: `chunk cycle grew vs baseline ${formatMembers([...baseline[grewFrom] ?? []].sort())}: now ${formatMembers(members)}`,
+        message: `chunk cycle grew vs baseline ${formatMembers([...(baseline[grewFrom] ?? [])].sort())}: now ${formatMembers(members)}`,
         members,
       });
       continue;

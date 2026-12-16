@@ -1,11 +1,18 @@
 // @vitest-environment node
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Plugin, UserConfig } from "vite";
 import configExport from "../vite.config";
+import {
+  checkChunkGraph,
+  parseEmittedGraph,
+  type ChunkGraphDiagnostic,
+  type ChunkGraphPolicy,
+  type EmittedGraph,
+} from "./chunkGraph";
 import { chunkGroups } from "./manualChunks";
 
 const require = createRequire(import.meta.url);
@@ -381,21 +388,49 @@ const ciRequiresRendererDist =
   process.env.CI !== "false" &&
   process.env.CI !== "0";
 
-/** Static-edge targets in one emitted chunk (binding and bare imports). */
-function staticImportEdges(code: string): string[] {
-  const targets: string[] = [];
-  for (const match of code.matchAll(/from"\.\/([^"]+\.js)"/g)) {
-    targets.push(match[1] ?? "");
-  }
-  for (const match of code.matchAll(/(?<![\w.])import"\.\/([^"]+\.js)"/g)) {
-    targets.push(match[1] ?? "");
-  }
-  return targets;
+// Chunk-cycle baseline (normalized member sets), cut from a fresh
+// production renderer build. Regenerate after `bun run build:renderer`
+// with `bun apps/desktop/vite/gen-chunk-baseline.ts`; member-name
+// normalization is defined in ./chunkGraph.
+const sccBaseline: string[][] = (
+  JSON.parse(
+    readFileSync(
+      path.resolve(process.cwd(), "apps/desktop/vite/chunkSccBaseline.json"),
+      "utf8",
+    ),
+  ) as { sccs: string[][] }
+).sccs;
+
+const chunkPolicy: ChunkGraphPolicy = {
+  entryForbiddenPrefixes: ["xyflow-vendor-", "ui-popup-", "ui-list-"],
+  forbiddenPairs: [["app-shared-", "editor-controller-"]],
+  bandCeilings: bandByteCeilings,
+  entryByteCeiling,
+  sccBaseline,
+};
+
+let emittedGraph: EmittedGraph | undefined;
+let emittedDiagnostics: ChunkGraphDiagnostic[] = [];
+
+function errorsOfKind(
+  kind: ChunkGraphDiagnostic["kind"],
+): ChunkGraphDiagnostic[] {
+  return emittedDiagnostics.filter(
+    (diagnostic) =>
+      diagnostic.severity === "error" && diagnostic.kind === kind,
+  );
 }
 
 describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
   "emitted renderer boundaries (needs a renderer build)",
   () => {
+    beforeAll(() => {
+      if (!rendererDistPresent) return;
+      const html = readFileSync(`${rendererDist}/index.html`, "utf8");
+      emittedGraph = parseEmittedGraph(`${rendererDist}/assets`, html);
+      emittedDiagnostics = checkChunkGraph(emittedGraph, chunkPolicy);
+    });
+
     it("is present when CI requires a renderer build", () => {
       // Fail-not-skip under CI: a missing dist there is a broken pipeline,
       // not a reason to skip the emitted-boundary assertions.
@@ -408,9 +443,7 @@ describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
     });
 
     it("emits the preload helper and every hand-tuned bucket", () => {
-      const files = readdirSync(`${rendererDist}/assets`).filter((name) =>
-        name.endsWith(".js"),
-      );
+      const files = emittedGraph?.files ?? [];
       for (const bucket of namedBuckets) {
         expect(
           files.some((name) => name.startsWith(`${bucket}-`)),
@@ -420,22 +453,20 @@ describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
     });
 
     it("keeps the entry chunk at or below the baseline ceiling", () => {
-      const html = readFileSync(`${rendererDist}/index.html`, "utf8");
-      const entry = html.match(/src="\.\/(assets\/index-[A-Za-z0-9_-]+\.js)"/)?.[1];
-      expect(entry, "HTML entry script").toBeDefined();
-      expect(statSync(`${rendererDist}/${entry ?? ""}`).size).toBeLessThanOrEqual(
-        entryByteCeiling,
-      );
+      expect(emittedGraph?.entry, "HTML entry script").toBeDefined();
+      expect(
+        emittedGraph?.sizes.get(emittedGraph.entry) ?? 0,
+      ).toBeLessThanOrEqual(entryByteCeiling);
     });
 
     it.each(bandByteCeilings)(
       "keeps the %s band at or below its ceiling",
       (band, ceiling) => {
-        const files = readdirSync(`${rendererDist}/assets`).filter(
-          (name) => name.startsWith(`${band}-`) && name.endsWith(".js"),
+        const files = (emittedGraph?.files ?? []).filter((name) =>
+          name.startsWith(`${band}-`),
         );
         const total = files.reduce(
-          (sum, name) => sum + statSync(`${rendererDist}/assets/${name}`).size,
+          (sum, name) => sum + (emittedGraph?.sizes.get(name) ?? 0),
           0,
         );
         expect(total, `${band} band (${files.join(", ")})`).toBeLessThanOrEqual(
@@ -460,14 +491,14 @@ describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
       expect(code).not.toMatch(/from"\.\/(?:ui-popup|ui-list)-/);
     });
 
-    // Transitive static closure (spec §4.6): lazy bands must stay out of the
+    // Transitive static closure (spec §4.6): lazy bands stay out of the
     // entry graph even through intermediate chunks. Dynamic import() and
-    // __vite__mapDeps references are not static edges.
-    it.each(["xyflow-vendor-", "ui-popup-"])(
+    // __vite__mapDeps references are not static edges. The policy checker
+    // BFS-walks the parsed graph and reports the entry-reachable chain.
+    it.each(chunkPolicy.entryForbiddenPrefixes)(
       "keeps %s out of the entry static closure",
       (prefix) => {
-        const assets = `${rendererDist}/assets`;
-        const files = readdirSync(assets);
+        const files = emittedGraph?.files ?? [];
         // Sanity: the band is emitted at all, so its absence from the
         // closure is severance, not a missing chunk.
         expect(
@@ -479,60 +510,35 @@ describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
         const html = readFileSync(`${rendererDist}/index.html`, "utf8");
         expect(html).not.toContain("xyflow-vendor-");
         expect(html).not.toContain("ui-popup-");
-        const entry = html.match(
-          /src="\.\/(assets\/index-[A-Za-z0-9_-]+\.js)"/,
-        )?.[1];
-        expect(entry, "HTML entry script").toBeDefined();
-        const entryFile = path.basename(entry ?? "");
-
-        const parent = new Map<string, string | null>([[entryFile, null]]);
-        const queue = [entryFile];
-        const missing: string[] = [];
-        const chainOf = (file: string): string => {
-          const chain: string[] = [];
-          let current: string | null = file;
-          while (current) {
-            chain.unshift(current);
-            current = parent.get(current) ?? null;
-          }
-          return chain.join(" <- ");
-        };
-        while (queue.length > 0) {
-          const current = queue.shift() ?? "";
-          const filePath = `${assets}/${current}`;
-          if (!existsSync(filePath)) {
-            missing.push(chainOf(current));
-            continue;
-          }
-          for (const target of staticImportEdges(readFileSync(filePath, "utf8"))) {
-            if (!parent.has(target)) {
-              parent.set(target, current);
-              queue.push(target);
-            }
-          }
-        }
-        expect(missing, `missing static targets: ${missing.join("; ")}`).toEqual(
-          [],
-        );
-        const offender = [...parent.keys()].find((file) =>
-          new RegExp("^(xyflow-vendor|ui-popup)-.*\\.js$").test(file) &&
-          file.startsWith(prefix),
+        expect(emittedGraph?.entry, "HTML entry script").toBeDefined();
+        const offender = errorsOfKind("entry-forbidden").find(
+          (diagnostic) =>
+            diagnostic.chain !== undefined &&
+            diagnostic.message.startsWith(`static chain to ${prefix}:`),
         );
         expect(
           offender,
-          offender
-            ? `static chain to ${prefix}: ${chainOf(offender)}`
-            : `no ${prefix} in static closure`,
+          offender?.message ?? `no ${prefix} in static closure`,
         ).toBeUndefined();
       },
     );
 
+    it("has no missing static targets in the entry closure", () => {
+      const missing = errorsOfKind("missing-target");
+      expect(
+        missing,
+        missing.length > 0
+          ? `missing static targets: ${missing.map((diagnostic) => diagnostic.chain).join("; ")}`
+          : "no missing static targets",
+      ).toEqual([]);
+    });
+
     // Chunk-cycle guard: app-shared evaluates early (the pure barrel band);
     // a static edge from it into editor-controller closes the packaged TDZ
-    // cycle that crashed boot (#393/#484). BFS its static closure.
+    // cycle that crashed boot (#393/#484). The policy checker BFS-walks
+    // every app-shared closure and reports the chain.
     it("keeps editor-controller out of every app-shared static closure", () => {
-      const assets = `${rendererDist}/assets`;
-      const files = readdirSync(assets).filter((name) => name.endsWith(".js"));
+      const files = emittedGraph?.files ?? [];
       const shared = files.filter((name) => name.startsWith("app-shared-"));
       // Sanity: both bands are emitted, so absence is severance, not a
       // missing chunk.
@@ -541,47 +547,42 @@ describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
         files.some((name) => name.startsWith("editor-controller-")),
         "editor-controller chunk emitted",
       ).toBe(true);
-
-      const parent = new Map<string, string | null>(
-        shared.map((file) => [file, null] as const),
-      );
-      const queue = [...shared];
-      const chainOf = (file: string): string => {
-        const chain: string[] = [];
-        let current: string | null = file;
-        while (current) {
-          chain.unshift(current);
-          current = parent.get(current) ?? null;
-        }
-        return chain.join(" <- ");
-      };
-      while (queue.length > 0) {
-        const current = queue.shift() ?? "";
-        const filePath = `${assets}/${current}`;
-        if (!existsSync(filePath)) continue;
-        for (const target of staticImportEdges(
-          readFileSync(filePath, "utf8"),
-        )) {
-          if (!parent.has(target)) {
-            parent.set(target, current);
-            queue.push(target);
-          }
-        }
-      }
-      const offender = [...parent.keys()].find((file) =>
-        /^editor-controller-.*\.js$/.test(file),
-      );
+      const offender = errorsOfKind("forbidden-pair")[0];
       expect(
         offender,
-        offender
-          ? `static chain app-shared -> editor-controller: ${chainOf(offender)}`
-          : "no editor-controller in app-shared static closure",
+        offender?.message ??
+          "no editor-controller in app-shared static closure",
       ).toBeUndefined();
+    });
+
+    // Cycle ratchet: the emitted SCC set matches the committed baseline
+    // cut from a fresh build. New or grown cycles fail here; shrunk
+    // cycles surface as hints in the umbrella assertion below.
+    it("keeps emitted chunk cycles within the SCC baseline", () => {
+      const failed = emittedDiagnostics.filter(
+        (diagnostic) =>
+          diagnostic.severity === "error" &&
+          (diagnostic.kind === "scc-new" || diagnostic.kind === "scc-grown"),
+      );
+      expect(
+        failed,
+        failed.map((diagnostic) => diagnostic.message).join("; "),
+      ).toEqual([]);
+    });
+
+    it("passes the full chunk graph policy", () => {
+      const errors = emittedDiagnostics.filter(
+        (diagnostic) => diagnostic.severity === "error",
+      );
+      expect(
+        errors,
+        errors.map((diagnostic) => diagnostic.message).join("; "),
+      ).toEqual([]);
     });
 
     it("ships no dev/bench registration in the production bundle", () => {
       const assets = `${rendererDist}/assets`;
-      const files = readdirSync(assets).filter((name) => name.endsWith(".js"));
+      const files = emittedGraph?.files ?? [];
       for (const file of files) {
         const code = readFileSync(`${assets}/${file}`, "utf8");
         expect(code, `${file} react probe`).not.toContain("__basaltCommitCount");
