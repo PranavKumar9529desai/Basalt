@@ -81,7 +81,7 @@ impl ExpectedRev {
 /// `Option<Option<T>>` presence: serde's derive maps JSON `null` to the
 /// outer `None`, so a present field must opt into `Some` explicitly (same
 /// idiom as `TagRecordPatch::deserialize_some`).
-fn deserialize_some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+pub(crate) fn deserialize_some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: serde::Deserialize<'de>,
@@ -105,6 +105,20 @@ pub struct SaveKanbanArgs {
 #[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
 pub struct SaveCanvasArgs {
+    pub path: String,
+    pub content: String,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub force: Option<bool>,
+}
+
+/// Save a `.base` document (raw YAML source) under an optional CAS expectation.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+pub struct SaveBaseArgs {
     pub path: String,
     pub content: String,
     #[serde(default, deserialize_with = "deserialize_some")]
@@ -664,6 +678,9 @@ pub struct CreateBaseItemArgs {
 pub struct PatchBaseArgs {
     pub path: String,
     pub patch: basalt_bases::BaseConfigPatch,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -869,6 +886,22 @@ mod tests {
         assert_eq!(
             ExpectedRev::from_wire(&calendar_absent.expected_rev),
             ExpectedRev::Absent
+        );
+
+        let base_blind: SaveBaseArgs =
+            parse(serde_json::json!({ "path": "a.base", "content": "views: []\n" })).unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&base_blind.expected_rev),
+            ExpectedRev::Blind
+        );
+
+        let base_patch: PatchBaseArgs = parse(serde_json::json!({
+            "path": "a.base", "patch": {}, "expected_rev": "abc123"
+        }))
+        .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&base_patch.expected_rev),
+            ExpectedRev::Rev("abc123".to_string())
         );
 
         let err = parse::<SaveCanvasArgs>(serde_json::json!({

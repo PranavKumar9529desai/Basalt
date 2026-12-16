@@ -77,7 +77,7 @@ pub use assets::{
     save_attachment,
 };
 pub use bases::{
-    create_base, create_base_item, open_base, patch_base, run_base, save_base,
+    create_base, create_base_item, open_base, open_base_with_rev, patch_base, run_base, save_base,
     CreateBaseItemResult, CreateBaseResult, SaveBaseResult,
 };
 pub use folder_view::{patch_folder_view, reset_folder_view, run_folder_view_window};

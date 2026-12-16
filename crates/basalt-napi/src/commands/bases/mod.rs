@@ -15,7 +15,7 @@ mod tests;
 
 pub use create::{create_base, CreateBaseResult};
 pub use new_item::{create_base_item, CreateBaseItemResult};
-pub use open::open_base;
+pub use open::{open_base, open_base_with_rev, OpenBaseWithRevResult};
 pub use patch::patch_base;
 pub use query::{run_base, run_base_window};
 pub use write::{
@@ -31,9 +31,10 @@ pub fn patch_base_and_query(
     patch: basalt_bases::BaseConfigPatch,
     count: Option<usize>,
     search: Option<String>,
+    expected: crate::commands::args::ExpectedRev,
     state: &AppState,
 ) -> AppResult<PatchBaseAndQueryResult> {
-    let (saved, result) = patch::patch_base_and_query(path, patch, count, search, state)?;
+    let (saved, result) = patch::patch_base_and_query(path, patch, count, search, expected, state)?;
     Ok(PatchBaseAndQueryResult { saved, result })
 }
 

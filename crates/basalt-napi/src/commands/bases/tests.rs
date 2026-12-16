@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::commands::args::ExpectedRev;
 use crate::{app_state::AppState, core::session::VaultSession};
 
 fn temp_vault() -> (std::path::PathBuf, AppState) {
@@ -38,7 +39,8 @@ fn temp_vault_create_open_save_query_flow() {
 
     // Unknown keys and comments survive a save untouched.
     let edited = "# keep me\nfutureKey: yes\nviews:\n  - name: Table\n    type: table\n";
-    save_base(created.path.clone(), edited.to_string(), &state).expect("save");
+    save_base(created.path.clone(), edited.to_string(), ExpectedRev::Blind, false, &state)
+        .expect("save");
     assert_eq!(
         std::fs::read_to_string(root.join("Untitled.base")).unwrap(),
         edited
@@ -77,7 +79,14 @@ fn create_base_defaults_to_cards_layout() {
 #[test]
 fn save_base_rejects_invalid_yaml_without_writing() {
     let (_root, state) = temp_vault();
-    let err = save_base("bad.base".to_string(), "views: [oops".to_string(), &state).unwrap_err();
+    let err = save_base(
+        "bad.base".to_string(),
+        "views: [oops".to_string(),
+        ExpectedRev::Blind,
+        false,
+        &state,
+    )
+    .unwrap_err();
     assert!(matches!(err, AppError::Validation(_)));
 }
 
@@ -149,7 +158,7 @@ fn patch_base_writes_through_the_asset_choke_point() {
         r#"{"limit":1,"sort":[{"property":"file.name","direction":"DESC"}],"order":["status"]}"#,
     )
     .unwrap();
-    let saved = patch_base(created.path.clone(), patch, &state).unwrap();
+    let saved = patch_base(created.path.clone(), patch, ExpectedRev::Blind, &state).unwrap();
     assert!(saved.saved);
     let source = std::fs::read_to_string(root.join("Untitled.base")).unwrap();
     assert!(source.contains("limit: 1"));
@@ -169,7 +178,8 @@ fn create_base_item_applies_filter_derived_frontmatter() {
     let (root, state) = temp_vault();
     let created = create_base(None, &state).unwrap();
     let source = "views:\n  - name: Table\n    type: table\n    filters:\n      and:\n        - 'status == \"done\"'\n        - 'file.hasProperty(\"priority\")'\n";
-    save_base(created.path.clone(), source.to_string(), &state).unwrap();
+    save_base(created.path.clone(), source.to_string(), ExpectedRev::Blind, false, &state)
+        .unwrap();
 
     let item = create_base_item(created.path.clone(), None, &state).unwrap();
     assert!(
@@ -248,7 +258,14 @@ fn patch_base_refreshes_session_cache_and_returns_updated_initial_window() {
     )
     .unwrap();
     let (saved, window) =
-        patch::patch_base_and_query(created.path.clone(), patch, Some(50), None, &state)
+        patch::patch_base_and_query(
+            created.path.clone(),
+            patch,
+            Some(50),
+            None,
+            ExpectedRev::Blind,
+            &state,
+        )
             .expect("patch_base_and_query");
     assert!(saved.saved);
     let result = window.expect("refreshed initial window");
@@ -1006,4 +1023,151 @@ fn manifest_registers_run_base_window_patch_base_and_query_and_mutate_base_prope
         .expect("mutate_base_properties");
     assert_eq!(mut_res["applied"], 1);
     assert_eq!(mut_res["skipped"], serde_json::json!([]));
+}
+
+#[test]
+fn save_base_cas_matrix_stale_absent_force_and_blind() {
+    let (root, state) = temp_vault();
+    let created = create_base(None, &state).expect("create");
+    let abs = root.join("Untitled.base");
+
+    let loaded = open_base_with_rev(created.path.clone(), &state).expect("open with rev");
+    assert_eq!(loaded.content, DEFAULT_BASE);
+    assert_eq!(
+        loaded.rev,
+        basalt_vault::asset_index::compute_md5(DEFAULT_BASE.as_bytes())
+    );
+
+    // Stale rev conflicts; bytes unchanged.
+    let edited = "views:\n  - name: Table\n    type: table\n";
+    let err = save_base(
+        created.path.clone(),
+        edited.to_string(),
+        ExpectedRev::Rev("deadbeef".to_string()),
+        false,
+        &state,
+    )
+    .unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), DEFAULT_BASE);
+
+    // Expected-absent on an existing file conflicts too.
+    let err = save_base(
+        created.path.clone(),
+        edited.to_string(),
+        ExpectedRev::Absent,
+        false,
+        &state,
+    )
+    .unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), DEFAULT_BASE);
+
+    // Fresh rev lands.
+    save_base(
+        created.path.clone(),
+        edited.to_string(),
+        ExpectedRev::Rev(loaded.rev.clone()),
+        false,
+        &state,
+    )
+    .expect("matching CAS save");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), edited);
+
+    // Force overwrites regardless of expected rev.
+    let forced = "views:\n  - name: Forced\n    type: cards\n";
+    save_base(
+        created.path.clone(),
+        forced.to_string(),
+        ExpectedRev::Rev("deadbeef".to_string()),
+        true,
+        &state,
+    )
+    .expect("forced save");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), forced);
+
+    // Deleted file: a rev expectation conflicts instead of resurrecting;
+    // expected-absent recreates.
+    let current = open_base_with_rev(created.path.clone(), &state).expect("reopen");
+    std::fs::remove_file(&abs).unwrap();
+    let err = save_base(
+        created.path.clone(),
+        edited.to_string(),
+        ExpectedRev::Rev(current.rev),
+        false,
+        &state,
+    )
+    .unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert!(!abs.exists());
+    save_base(
+        created.path.clone(),
+        edited.to_string(),
+        ExpectedRev::Absent,
+        false,
+        &state,
+    )
+    .expect("expected-absent creates");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), edited);
+
+    // Legacy blind save still lands unconditionally.
+    save_base(
+        created.path.clone(),
+        forced.to_string(),
+        ExpectedRev::Blind,
+        false,
+        &state,
+    )
+    .expect("blind save");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), forced);
+}
+
+#[test]
+fn patch_base_cas_stale_conflicts_fresh_lands_and_blind_preserves_legacy() {
+    let (root, state) = temp_vault();
+    let created = create_base(None, &state).expect("create");
+    let abs = root.join("Untitled.base");
+    let loaded = open_base_with_rev(created.path.clone(), &state).expect("open with rev");
+
+    let patch = |limit: u64| -> basalt_bases::BaseConfigPatch {
+        serde_json::from_str(&format!(r#"{{"limit":{limit}}}"#)).unwrap()
+    };
+
+    // External edit moves disk past the caller's rev: patch conflicts and
+    // the external bytes survive untouched.
+    let external = "# external\nviews:\n  - name: Default view\n    type: cards\n";
+    std::fs::write(&abs, external).unwrap();
+    let err = patch_base(
+        created.path.clone(),
+        patch(1),
+        ExpectedRev::Rev(loaded.rev.clone()),
+        &state,
+    )
+    .unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), external);
+
+    // Expected-absent also conflicts on the existing file.
+    let err = patch_base(created.path.clone(), patch(1), ExpectedRev::Absent, &state).unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), external);
+
+    // Fresh rev (read after the external edit) lands.
+    let fresh = open_base_with_rev(created.path.clone(), &state).expect("fresh rev");
+    patch_base(
+        created.path.clone(),
+        patch(1),
+        ExpectedRev::Rev(fresh.rev),
+        &state,
+    )
+    .expect("fresh patch");
+    let source = std::fs::read_to_string(&abs).unwrap();
+    assert!(source.contains("limit: 1"), "{source}");
+
+    // Legacy blind patch (omitted expected_rev on the wire) still lands.
+    patch_base(created.path.clone(), patch(2), ExpectedRev::Blind, &state)
+        .expect("blind patch");
+    assert!(std::fs::read_to_string(&abs)
+        .unwrap()
+        .contains("limit: 2"));
 }

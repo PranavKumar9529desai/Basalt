@@ -12,7 +12,8 @@ use crate::commands::args::{
     PasteAsset, PasteIsland, PasteLane, PatchBaseArgs, PathArgs, PathsArgs, PlanObsidianImportArgs,
     PluginLeafExtensionsArgs, PluginLeafExtensionsResult, PluginUiPromptResultArgs, PrefixArgs,
     QueryArgs, RecoveryVersionArgs, RenamePathArgs,
-    RunBaseArgs, RunPluginCommandArgs, SaveAttachmentArgs, SaveCalendarArgs, SaveCanvasArgs,
+    RunBaseArgs, RunPluginCommandArgs, SaveAttachmentArgs, SaveBaseArgs, SaveCalendarArgs,
+    SaveCanvasArgs,
     SaveDrawingArgs,
     SaveFileViewStateArgs, SaveKanbanArgs, SaveNamedWorkspaceArgs, SaveNoteArgs,
     SaveNoteWithRevArgs, SaveWorkspaceStateArgs, SearchContentArgs, SearchFilesArgs,
@@ -236,6 +237,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         })
     }),
     heavy_ep!("open_base", PathArgs, String, |st, a| commands::open_base(a.path, st)),
+    heavy_ep!("open_base_with_rev", PathArgs, commands::bases::OpenBaseWithRevResult, |st, a| {
+        commands::open_base_with_rev(a.path, st)
+    }),
     heavy_text_ep!("open_canvas", "open_canvas", PathArgs, |st, a| {
         commands::open_canvas(a.path, st)
     }),
@@ -259,10 +263,10 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::parse_kanban_content(a.content)
     }),
     heavy_ep!("patch_base", PatchBaseArgs, commands::bases::SaveBaseResult, |st, a| {
-        commands::patch_base(a.path, a.patch, st)
+        commands::patch_base(a.path, a.patch, ExpectedRev::from_wire(&a.expected_rev), st)
     }),
     heavy_ep!("patch_base_and_query", commands::bases::PatchBaseAndQueryArgs, commands::bases::PatchBaseAndQueryResult, |st, a| {
-        commands::bases::patch_base_and_query(a.path, a.patch, a.count, a.search, st)
+        commands::bases::patch_base_and_query(a.path, a.patch, a.count, a.search, ExpectedRev::from_wire(&a.expected_rev), st)
     }),
     heavy_ep!("patch_folder_view", commands::folder_view::PatchFolderViewArgs, basalt_folder_view::FolderViewResult, |st, a| {
         commands::patch_folder_view(a, st)
@@ -359,8 +363,8 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     heavy_ep!("save_attachment", SaveAttachmentArgs, commands::assets::SaveAttachmentResult, |st, a| {
         commands::save_attachment(a.name, a.data, a.note_path, st)
     }),
-    heavy_ep!("save_base", SaveNoteArgs, commands::bases::SaveBaseResult, |st, a| {
-        commands::save_base(a.path, a.content, st)
+    heavy_ep!("save_base", SaveBaseArgs, commands::bases::SaveBaseResult, |st, a| {
+        commands::save_base(a.path, a.content, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
     }),
     sync_ep!("save_bookmarks", BookmarksArgs, (), |st, a| commands::save_bookmarks(st, a.data)),
     heavy_ep!("save_calendar", SaveCalendarArgs, String, |st, a| {
@@ -481,6 +485,7 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "mutate_base_properties",
     "normalize_paste",
     "open_base",
+    "open_base_with_rev",
     "open_canvas",
     "open_canvas_with_rev",
     "open_daily_note",
@@ -559,6 +564,17 @@ pub static CODED_ENDPOINTS: &[EndpointSpec] = &[
     coded_ep!("save_calendar", SaveCalendarArgs, String, |st, a| {
         commands::save_calendar(a.path, a.model, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
     }),
+    // Base writes: the coded twin carries a revision mismatch as the
+    // `conflict` code, like the document-leaf saves above.
+    coded_ep!("save_base", SaveBaseArgs, commands::bases::SaveBaseResult, |st, a| {
+        commands::save_base(a.path, a.content, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
+    }),
+    coded_ep!("patch_base", PatchBaseArgs, commands::bases::SaveBaseResult, |st, a| {
+        commands::patch_base(a.path, a.patch, ExpectedRev::from_wire(&a.expected_rev), st)
+    }),
+    coded_ep!("patch_base_and_query", commands::bases::PatchBaseAndQueryArgs, commands::bases::PatchBaseAndQueryResult, |st, a| {
+        commands::bases::patch_base_and_query(a.path, a.patch, a.count, a.search, ExpectedRev::from_wire(&a.expected_rev), st)
+    }),
     coded_async_ep!("save_drawing", SaveDrawingArgs, String, |st, a| {
         commands::save_drawing(a.path, a.data_json, a.raw_markdown, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
     }),
@@ -635,10 +651,16 @@ mod tests {
         assert!(find_coded("save_kanban").is_some());
         assert!(find_coded("save_drawing").is_some());
         assert!(find_coded("save_calendar").is_some());
+        assert!(find_coded("save_base").is_some());
+        assert!(find_coded("patch_base").is_some());
+        assert!(find_coded("patch_base_and_query").is_some());
         assert!(find("read_calendar_with_rev").is_some());
+        assert!(find("open_base_with_rev").is_some());
         assert!(find_coded("save_canvas").unwrap().heavy);
         assert!(find_coded("save_kanban").unwrap().heavy);
         assert!(find_coded("save_calendar").unwrap().heavy);
+        assert!(find_coded("save_base").unwrap().heavy);
+        assert!(find_coded("patch_base").unwrap().heavy);
         assert!(!find_coded("save_drawing").unwrap().heavy);
     }
 

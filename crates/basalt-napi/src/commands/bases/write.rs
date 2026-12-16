@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::{
     app_state::AppState,
@@ -8,9 +8,11 @@ use crate::{
 use serde::{Deserialize, Serialize};
 
 use super::resolve_base_path;
+use crate::commands::args::{deserialize_some, ExpectedRev};
 use crate::commands::common::{
-    atomic_write_file, canonical_vault_path, index_upsert, register_self_writes,
-    relative_vault_path, resolve_vault_path, rollback_self_write, rollback_self_writes,
+    atomic_write_file, canonical_vault_path, cas_check, index_upsert, read_disk_rev,
+    register_self_writes, relative_vault_path, resolve_vault_path, rollback_self_write,
+    rollback_self_writes,
 };
 use crate::core::write_choke::WriteState;
 
@@ -45,6 +47,9 @@ pub struct PatchBaseAndQueryArgs {
     #[ts(optional = nullable)]
     #[serde(default)]
     pub search: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
 }
 
 #[derive(Debug, Serialize, ts_rs::TS)]
@@ -374,36 +379,64 @@ pub fn mutate_base_properties(
 /// The write follows the ADR-063 choke point: self-write marker, atomic disk
 /// write with rollback on failure, then asset-index refresh. No search-index
 /// write: `.base` files are not searchable.
-pub fn save_base(path: String, content: String, state: &AppState) -> AppResult<SaveBaseResult> {
+pub fn save_base(
+    path: String,
+    content: String,
+    expected: ExpectedRev,
+    force: bool,
+    state: &AppState,
+) -> AppResult<SaveBaseResult> {
     basalt_bases::BaseConfig::parse(&content)
         .map_err(|error| AppError::Validation(error.to_string()))?;
 
     let abs = resolve_base_path(&path, &state)?;
     let vault_root = canonical_vault_path(&state)?;
     let relative_path = relative_vault_path(&abs, &vault_root)?;
+    let session = state.session()?;
+    let lock = session.note_write_lock(&abs);
+    let _guard = lock.lock();
+    let disk_rev = read_disk_rev(&abs)?;
+    cas_check(disk_rev, &expected, force, &relative_path)?;
+    save_base_locked(&abs, &relative_path, &content, state)
+}
 
-    register_self_writes(&state, std::slice::from_ref(&abs));
-    if let Err(error) = atomic_write_file(&abs, &content) {
-        rollback_self_write(&state, &abs);
+/// The write leg of [`save_base`], for callers that already hold the
+/// per-path write lock and have checked the revision against the bytes
+/// they read (base patch read-modify-write). Asset-only commit: no
+/// search-index upsert, `.base` files are not searchable.
+pub(super) fn save_base_locked(
+    abs: &Path,
+    relative_path: &str,
+    content: &str,
+    state: &AppState,
+) -> AppResult<SaveBaseResult> {
+    basalt_bases::BaseConfig::parse(content)
+        .map_err(|error| AppError::Validation(error.to_string()))?;
+
+    let vault_root = canonical_vault_path(state)?;
+    let abs_buf = abs.to_path_buf();
+    register_self_writes(state, std::slice::from_ref(&abs_buf));
+    if let Err(error) = atomic_write_file(abs, content) {
+        rollback_self_write(state, abs);
         return Err(AppError::Io(format!("failed to write base file: {error}")));
     }
 
-    if let Some(info) = basalt_vault::build_asset_info(&abs, &vault_root) {
+    if let Some(info) = basalt_vault::build_asset_info(abs, &vault_root) {
         let session = state.session()?;
         session.vault.write().upsert_asset(info);
     }
 
     if let Err(error) = crate::commands::recovery::capture_recovery_version(
         state,
-        &relative_path,
-        &content,
+        relative_path,
+        content,
         crate::commands::recovery::REASON_EDITED,
     ) {
         eprintln!("[recovery] failed to capture {relative_path}: {error}");
     }
 
     Ok(SaveBaseResult {
-        path: relative_path,
+        path: relative_path.to_string(),
         saved: true,
     })
 }
@@ -442,7 +475,14 @@ mod tests {
         let yaml = "views:\n  - name: Grid\n    type: table\n";
         std::fs::write(root.join("tasks.base"), yaml).unwrap();
 
-        save_base("tasks.base".to_string(), yaml.to_string(), &state).unwrap();
+        save_base(
+            "tasks.base".to_string(),
+            yaml.to_string(),
+            ExpectedRev::Blind,
+            false,
+            &state,
+        )
+        .unwrap();
 
         let db = state.current_workspace_db().unwrap();
         let versions = db.list_recovery_versions("tasks.base").unwrap();
