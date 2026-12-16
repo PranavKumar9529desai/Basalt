@@ -1,5 +1,6 @@
 import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
+import { createEndpointTables } from "@workspace/platform";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -27,6 +28,18 @@ function makeStubServices(
   overrides: Partial<ViewServices> = {},
 ): ViewServices {
   return {
+    endpoints: createEndpointTables({
+      send: async () => ({ ok: true, value: undefined }),
+      sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+      sendBytes: async () => ({ ok: true, value: undefined }),
+      attachPort: () => {},
+      shutdown: () => {},
+      advanceGeneration: () => 0,
+      adoptGeneration: () => {},
+      snapshotGeneration: () => 0,
+      pendingCount: 0,
+      droppedFrames: 0,
+    } as never),
     openNote: vi.fn(),
     markTabDirty: vi.fn((tabId, isDirty) => {
       if (isDirty) dirtyTabs.add(tabId);
