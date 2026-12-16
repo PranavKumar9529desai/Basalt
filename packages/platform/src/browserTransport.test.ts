@@ -1,12 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DirectPortLike } from "./directTransport";
-import { TransportCallError } from "./directTransport";
-import {
-  attachDirectTransportPort,
-  getDirectTransport,
-  sendDirectCommand,
-} from "./singleton";
+import { expectSuccess, TransportCallError } from "./directTransport";
+import { createBrowserTransport } from "./browserTransport";
+import { createEndpointTables } from "./generated/host-commands";
 import {
   answerDirectRequest,
   type DirectCoreSurface,
@@ -89,18 +86,28 @@ afterEach(() => {
   vi.resetModules();
 });
 
-describe("platform direct transport singleton", () => {
-  it("is one instance for every caller", () => {
-    expect(getDirectTransport()).toBe(getDirectTransport());
+describe("platform browser transport factory", () => {
+  it("creates independent instances with independent generations", () => {
+    const first = createBrowserTransport();
+    const second = createBrowserTransport();
+    expect(first).not.toBe(second);
+    first.advanceGeneration();
+    expect(first.snapshotGeneration()).toBe(1);
+    expect(second.snapshotGeneration()).toBe(0);
+    first.shutdown();
+    second.shutdown();
   });
 
   it("resolves a typed result over an attached loopback port", async () => {
     const surface = new FakeSurface();
-    attachDirectTransportPort(new LoopbackPort(surface));
+    const transport = createBrowserTransport();
+    transport.attachPort(new LoopbackPort(surface));
 
-    const content = await sendDirectCommand<string>("open_note", {
-      path: "notes/a.md",
-    });
+    const content = await expectSuccess(
+      await createEndpointTables(transport).queries.open_note({
+        path: "notes/a.md",
+      }),
+    );
 
     expect(content).toBe("# Hello\n");
     expect(surface.coded).toEqual([["open_note", { path: "notes/a.md" }]]);
@@ -108,16 +115,20 @@ describe("platform direct transport singleton", () => {
 
   it("surfaces a CAS conflict by code end-to-end, never as internal", async () => {
     const surface = new FakeSurface();
-    attachDirectTransportPort(new LoopbackPort(surface));
+    const transport = createBrowserTransport();
+    transport.attachPort(new LoopbackPort(surface));
 
-    const failure = await sendDirectCommand("save_note_with_rev", {
-      path: "notes/a.md",
-      content: "draft",
-      expected_rev: "stale",
-    }).then(
-      () => null,
-      (error: unknown) => error,
-    );
+    const failure = await createEndpointTables(transport)
+      .queries.save_note_with_rev({
+        path: "notes/a.md",
+        content: "draft",
+        expected_rev: "stale",
+      })
+      .then(expectSuccess)
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
 
     expect(failure).toBeInstanceOf(TransportCallError);
     const coded = failure as TransportCallError;
@@ -131,12 +142,16 @@ describe("platform direct transport singleton", () => {
 
   it("rejects an unknown command by code without reaching the port", async () => {
     const surface = new FakeSurface();
-    attachDirectTransportPort(new LoopbackPort(surface));
+    const transport = createBrowserTransport();
+    transport.attachPort(new LoopbackPort(surface));
 
-    const failure = await sendDirectCommand("not_a_real_command", {}).then(
-      () => null,
-      (error: unknown) => error,
-    );
+    const failure = await transport
+      .send("not_a_real_command", {})
+      .then(expectSuccess)
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
 
     expect(failure).toBeInstanceOf(TransportCallError);
     expect((failure as TransportCallError).code).toBe("unknown_command");
@@ -145,7 +160,8 @@ describe("platform direct transport singleton", () => {
 
   it("routes host commands through the preload bridge, never the port", async () => {
     const surface = new FakeSurface();
-    attachDirectTransportPort(new LoopbackPort(surface));
+    const transport = createBrowserTransport();
+    transport.attachPort(new LoopbackPort(surface));
     const hostCalls: Array<[string, unknown]> = [];
     Object.defineProperty(globalThis, "window", {
       value: {
@@ -162,9 +178,10 @@ describe("platform direct transport singleton", () => {
       writable: true,
     });
 
-    const result = await sendDirectCommand<{ success: boolean }>(
-      "host_trash_paths",
-      { paths: ["notes/a.md"] },
+    const result = await expectSuccess(
+      await createEndpointTables(transport).hostCommands.host_trash_paths({
+        paths: ["notes/a.md"],
+      }),
     );
 
     expect(result).toEqual({ success: true });
@@ -175,8 +192,6 @@ describe("platform direct transport singleton", () => {
   });
 
   it("queues boot sends until the transferred port arrives", async () => {
-    vi.resetModules();
-    const fresh = await import("./singleton");
     const surface = new FakeSurface();
     const windowListeners = new Map<string, Set<(event: never) => void>>();
     const posted: Array<[string, string]> = [];
@@ -196,9 +211,10 @@ describe("platform direct transport singleton", () => {
       writable: true,
     });
 
-    const pending = fresh.sendDirectCommand<string>("open_note", {
-      path: "notes/a.md",
-    });
+    const transport = createBrowserTransport();
+    const pending = createEndpointTables(transport)
+      .queries.open_note({ path: "notes/a.md" })
+      .then(expectSuccess);
     expect(posted).toEqual([["basalt:core-ready", "*"]]);
 
     const port = new FakeMessagePort(surface);

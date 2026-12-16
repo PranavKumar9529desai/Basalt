@@ -9,7 +9,6 @@ import {
   type DirectPortLike,
   type HostAdapterLike,
 } from "./directTransport";
-import { advanceGeneration, snapshotGeneration } from "./generation";
 import {
   answerDirectRequest,
   decodeDirectFrame,
@@ -37,7 +36,10 @@ class FakeSurface implements DirectCoreSurface {
   readonly binary: Array<[string, Record<string, unknown>]> = [];
   receivedBytes: Uint8Array | null = null;
 
-  async invokeCoded(command: string, args: Record<string, unknown>): Promise<unknown> {
+  async invokeCoded(
+    command: string,
+    args: Record<string, unknown>,
+  ): Promise<unknown> {
     this.coded.push([command, args]);
     if (command === "save_note_with_rev" && args.expected_rev === "stale") {
       return {
@@ -149,22 +151,30 @@ describe("direct transport routing", () => {
         expect(outcome.value).toMatchObject({ command });
       }
     }
-    expect(surface.coded.map(([command]) => command)).toEqual([...queryEndpoints]);
+    expect(surface.coded.map(([command]) => command)).toEqual([
+      ...queryEndpoints,
+    ]);
     expect(host.calls).toEqual([]);
   });
 
   it("serves every bulk command as raw bytes over the direct port", async () => {
     const surface = new FakeSurface();
-    const transport = createDirectTransport({ port: new LoopbackPort(surface) });
+    const transport = createDirectTransport({
+      port: new LoopbackPort(surface),
+    });
 
     for (const command of bulkEndpoints) {
       const outcome = await transport.sendBinary(command, { probe: command });
       expect(outcome.ok, command).toBe(true);
       if (outcome.ok) {
-        expect(new TextDecoder().decode(outcome.value)).toBe(`bytes:${command}`);
+        expect(new TextDecoder().decode(outcome.value)).toBe(
+          `bytes:${command}`,
+        );
       }
     }
-    expect(surface.binary.map(([command]) => command)).toEqual([...bulkEndpoints]);
+    expect(surface.binary.map(([command]) => command)).toEqual([
+      ...bulkEndpoints,
+    ]);
   });
 
   it("serves every host command through the host adapter, never the port", async () => {
@@ -179,13 +189,17 @@ describe("direct transport routing", () => {
       const outcome = await transport.send(command, { probe: command });
       expect(outcome.ok, command).toBe(true);
     }
-    expect(host.calls.map(([command]) => command)).toEqual([...hostCommandEndpoints]);
+    expect(host.calls.map(([command]) => command)).toEqual([
+      ...hostCommandEndpoints,
+    ]);
     expect(surface.coded).toEqual([]);
   });
 
   it("rejects an unknown command locally with a code", async () => {
     const surface = new FakeSurface();
-    const transport = createDirectTransport({ port: new LoopbackPort(surface) });
+    const transport = createDirectTransport({
+      port: new LoopbackPort(surface),
+    });
 
     const outcome = await transport.send("definitely_not_a_command", {});
 
@@ -223,7 +237,9 @@ describe("direct transport routing", () => {
       port: new LoopbackPort(new FakeSurface()),
     });
 
-    const outcome = await transport.send("get_metadata_bundle", { path: "b.md" });
+    const outcome = await transport.send("get_metadata_bundle", {
+      path: "b.md",
+    });
 
     expect(outcome.ok).toBe(true);
     if (outcome.ok) {
@@ -239,7 +255,9 @@ describe("direct transport routing", () => {
 
   it("moves attachment bytes raw in both directions of the seam", async () => {
     const surface = new FakeSurface();
-    const transport = createDirectTransport({ port: new LoopbackPort(surface) });
+    const transport = createDirectTransport({
+      port: new LoopbackPort(surface),
+    });
     const bytes = new Uint8Array([0, 1, 255, 254, 10]);
 
     const outcome = await transport.sendBytes(
@@ -257,7 +275,9 @@ describe("direct transport routing", () => {
 
   it("routes an empty attachment through the byte route", async () => {
     const surface = new FakeSurface();
-    const transport = createDirectTransport({ port: new LoopbackPort(surface) });
+    const transport = createDirectTransport({
+      port: new LoopbackPort(surface),
+    });
 
     const outcome = await transport.sendBytes(
       "save_attachment_bytes",
@@ -354,7 +374,7 @@ describe("direct transport deadlines and shutdown", () => {
   it("rejects prior pending work with core_restarted when the port is replaced", async () => {
     const first = new ManualPort();
     const transport = createDirectTransport({ port: first });
-    const generationAtDispatch = snapshotGeneration();
+    const generationAtDispatch = transport.snapshotGeneration();
 
     const pending = transport.send("boot", {}, { timeoutMs: 0 });
     const replacement = new ManualPort();
@@ -364,7 +384,7 @@ describe("direct transport deadlines and shutdown", () => {
       ok: false,
       error: { code: "core_restarted", endpoint: "boot" },
     });
-    expect(snapshotGeneration()).toBe(generationAtDispatch + 1);
+    expect(transport.snapshotGeneration()).toBe(generationAtDispatch + 1);
     expect(first.onmessage).toBeNull();
     expect(transport.pendingCount).toBe(0);
 
@@ -379,7 +399,7 @@ describe("direct transport deadlines and shutdown", () => {
 
     const pending = transport.send("boot", {}, { timeoutMs: 0 });
     const frame = decodeDirectFrame(port.sent[0]);
-    advanceGeneration();
+    transport.advanceGeneration();
     port.onmessage?.({
       data: encodeDirectResponse(frame.requestId, frame.generation, {}),
     });
@@ -413,14 +433,19 @@ describe("direct transport deadlines and shutdown", () => {
     await vi.waitFor(() => expect(port.sent).toHaveLength(1));
 
     port.replyLast({ booted: true });
-    await expect(pending).resolves.toEqual({ ok: true, value: { booted: true } });
+    await expect(pending).resolves.toEqual({
+      ok: true,
+      value: { booted: true },
+    });
     expect(transport.pendingCount).toBe(0);
   });
 
   it("times out a queued send that never gets a port", async () => {
     const transport = createDirectTransport({ queueUntilPort: true });
 
-    await expect(transport.send("boot", {}, { timeoutMs: 25 })).resolves.toMatchObject({
+    await expect(
+      transport.send("boot", {}, { timeoutMs: 25 }),
+    ).resolves.toMatchObject({
       ok: false,
       error: { code: "timeout", endpoint: "boot" },
     });
@@ -437,7 +462,10 @@ describe("direct transport deadlines and shutdown", () => {
     expect(transport.pendingCount).toBe(1);
 
     port.replyLast({ booted: true });
-    await expect(pending).resolves.toEqual({ ok: true, value: { booted: true } });
+    await expect(pending).resolves.toEqual({
+      ok: true,
+      value: { booted: true },
+    });
   });
 
   it("settles the pending caller when a corrupt frame still carries its header", async () => {
@@ -619,14 +647,17 @@ describe("direct transport deadlines and shutdown", () => {
 
     const pending = transport.send("boot", {}, { timeoutMs: 0 });
     port.onmessage?.({
-      data: encodeDirectResponse(9999, snapshotGeneration(), {}),
+      data: encodeDirectResponse(9999, transport.snapshotGeneration(), {}),
     });
 
     expect(transport.droppedFrames).toBe(1);
     expect(transport.pendingCount).toBe(1);
 
     port.replyLast({ booted: true });
-    await expect(pending).resolves.toEqual({ ok: true, value: { booted: true } });
+    await expect(pending).resolves.toEqual({
+      ok: true,
+      value: { booted: true },
+    });
   });
 });
 
@@ -712,7 +743,12 @@ describe("direct frame answering", () => {
     const pending = transport.send("boot", {}, { timeoutMs: 0 });
     const frame = decodeDirectFrame(port.sent[0]);
     port.onmessage?.({
-      data: encodeDirectError(frame.requestId, frame.generation, "internal", "boom"),
+      data: encodeDirectError(
+        frame.requestId,
+        frame.generation,
+        "internal",
+        "boom",
+      ),
     });
     await expect(pending).resolves.toMatchObject({
       ok: false,

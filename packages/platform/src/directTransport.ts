@@ -12,11 +12,14 @@
  * failures arrive as Rust `ErrorCode`s (generated from the contract);
  * transport-local failures (timeout, abort, shutdown, stale generation,
  * unknown command, unavailable port) use the local codes below. Pending
- * requests settle on `shutdown()` or when the port closes. The process-wide
- * singleton (`./singleton`) additionally queues port-bound sends until the
- * first core port attaches, so boot-time callers are not exposed to the transfer race.
+ * requests settle on `shutdown()` or when the port closes. The generation
+ * counter is private per transport instance: `advanceGeneration`,
+ * `adoptGeneration`, and `snapshotGeneration` are instance methods, so two
+ * transports (the browser one and a test fake) fence independently.
+ * `createBrowserTransport` (`./browserTransport`) additionally queues
+ * port-bound sends until the first core port attaches, so boot-time
+ * callers are not exposed to the transfer race.
  */
-import { advanceGeneration, snapshotGeneration } from "./generation";
 import { emitIpcTiming, hasIpcTimingListener } from "./ipcTiming";
 import type { ErrorCode } from "./generated/types/ErrorCode";
 import {
@@ -141,6 +144,16 @@ export interface DirectTransport {
   ): Promise<TransportOutcome<T>>;
   attachPort(port: DirectPortLike): void;
   shutdown(): void;
+  /** Bump this instance's generation; returns the new value. */
+  advanceGeneration(): number;
+  /**
+   * Adopt a generation reported by the core. Monotonic within the
+   * instance: values at or below the current counter are ignored, so an
+   * out-of-order event cannot roll the fence back.
+   */
+  adoptGeneration(generation: number): void;
+  /** Current generation of this instance (0 before any adoption). */
+  snapshotGeneration(): number;
   readonly pendingCount: number;
   readonly droppedFrames: number;
 }
@@ -151,8 +164,8 @@ export interface DirectTransportDeps {
   /**
    * Queue port-bound sends until the first port attaches (bounded by each
    * request's deadline/abort) instead of failing `transport_unavailable`.
-   * The process singleton enables this so boot callers are not exposed to the
-   * core-port transfer; ad-hoc transports keep fail-fast behaviour.
+   * The browser transport enables this so boot callers are not exposed to
+   * the core-port transfer; ad-hoc transports keep fail-fast behaviour.
    */
   readonly queueUntilPort?: boolean;
 }
@@ -193,7 +206,9 @@ function normalizeWireError(
   rawMessage: unknown,
 ): { code: TransportErrorCode; message: string } {
   const message =
-    typeof rawMessage === "string" && rawMessage ? rawMessage : "command failed";
+    typeof rawMessage === "string" && rawMessage
+      ? rawMessage
+      : "command failed";
   if (typeof rawCode !== "string" || !rawCode) {
     return { code: "internal", message };
   }
@@ -224,6 +239,7 @@ export function createDirectTransport(
   let port: DirectPortLike | null = deps.port ?? null;
   let closed = false;
   let dropped = 0;
+  let generation = 0;
   let nextRequestId = 1;
   const pending = new Map<number, PendingRequest>();
   const hostPending = new Set<{
@@ -262,6 +278,15 @@ export function createDirectTransport(
       timed(command, dispatch(command, args, bytes, options, false)),
     attachPort: (next) => attach(next),
     shutdown: () => shutdownAll("transport shut down"),
+    advanceGeneration: () => {
+      generation += 1;
+      return generation;
+    },
+    adoptGeneration: (next) => {
+      if (!Number.isFinite(next) || next <= generation) return;
+      generation = next;
+    },
+    snapshotGeneration: () => generation,
     get pendingCount() {
       return pending.size + hostPending.size + portWaiters.size;
     },
@@ -362,7 +387,7 @@ export function createDirectTransport(
         ? pending.get(salvaged.requestId)
         : undefined;
       if (entry) {
-        const currentGeneration = snapshotGeneration();
+        const currentGeneration = generation;
         const stale =
           salvaged.generation !== entry.generation ||
           salvaged.generation !== currentGeneration;
@@ -388,7 +413,7 @@ export function createDirectTransport(
       dropped++;
       return;
     }
-    const currentGeneration = snapshotGeneration();
+    const currentGeneration = generation;
     if (frame.generation !== currentGeneration) {
       settle(
         frame.requestId,
@@ -437,7 +462,7 @@ export function createDirectTransport(
       for (const [id, entry] of pending) {
         settle(id, failure("core_restarted", entry.endpoint, "core restarted"));
       }
-      advanceGeneration();
+      generation += 1;
     }
     port = next;
     port.onmessage = onPortMessage;
@@ -573,7 +598,7 @@ export function createDirectTransport(
         `no core port for '${command}'`,
       );
     }
-    const generation = snapshotGeneration();
+    const generationAtDispatch = generation;
     const requestId = nextRequestId++;
     return new Promise<TransportOutcome<T>>((resolve) => {
       if (deadline !== null && remainingMs() <= 0) {
@@ -582,7 +607,7 @@ export function createDirectTransport(
       }
       const entry: PendingRequest = {
         endpoint: command,
-        generation,
+        generation: generationAtDispatch,
         binary,
         resolve: resolve as (outcome: TransportOutcome<never>) => void,
         timer: null,
@@ -609,7 +634,13 @@ export function createDirectTransport(
       pending.set(requestId, entry);
       try {
         port?.postMessage(
-          encodeDirectRequest(requestId, command, args, generation, bytes),
+          encodeDirectRequest(
+            requestId,
+            command,
+            args,
+            generationAtDispatch,
+            bytes,
+          ),
         );
       } catch (cause) {
         settle(

@@ -8,10 +8,12 @@
  * to browser APIs when no host is present (tests, web preview).
  *
  * Capability groups:
- * - `queries` / `bulk` / `hostCommands` — generated typed endpoint methods.
+ * - `createEndpointTables(transport)` — generated typed endpoint methods
+ *   (`queries` / `bulk` / `hostCommands`) bound to one transport; the hub
+ *   owns the single set on `app.endpoints`.
  * - `listen` — push events (Rust core).
  * - `openUrl` / `openPath` — OS shell escape hatches.
- * - `clipboard` — text, HTML and image read/write.
+ * - `createClipboard` — text, HTML and image read/write.
  * - `getCurrentWindow` — window chrome (caption buttons, focus).
  */
 import {
@@ -19,8 +21,7 @@ import {
   type PlatformBridge,
   type UnlistenFn,
 } from "./bridge";
-import { adoptGenerationFromPayload } from "./generation";
-import { hostCommands, queries } from "./generated/host-commands";
+import type { EndpointTables } from "./generated/host-commands";
 import type { Suggestion } from "./generated/types/Suggestion";
 import type { ClipboardPayload } from "./hostEndpoints";
 import { expectSuccess, TransportCallError } from "./directTransport";
@@ -69,16 +70,19 @@ export function getPlatform(): PlatformBridge {
  * The one transport for the unified suggester (quick switcher, `[[…]]`
  * completion, canvas pickers). Callers pick their ranking mode and result cap.
  */
-export function suggestFiles({
-  query,
-  mode,
-  limit,
-}: {
-  query: string;
-  mode: "open" | "link";
-  limit: number;
-}): Promise<Suggestion[]> {
-  return queries.suggest({ query, mode, limit }).then(expectSuccess);
+export function suggestFiles(
+  endpoints: EndpointTables,
+  {
+    query,
+    mode,
+    limit,
+  }: {
+    query: string;
+    mode: "open" | "link";
+    limit: number;
+  },
+): Promise<Suggestion[]> {
+  return endpoints.queries.suggest({ query, mode, limit }).then(expectSuccess);
 }
 
 /** One image the paste plan references, before materialization. */
@@ -113,10 +117,11 @@ export interface PasteArtifact {
  * pipeline and return the embed target.
  */
 export function materializePasteArtifact(
+  endpoints: EndpointTables,
   notePath: string | null,
   artifact: PasteArtifact,
 ): Promise<{ path: string; name: string }> {
-  return queries
+  return endpoints.queries
     .materialize_paste_artifact({
       note_path: notePath,
       extension: artifact.extension,
@@ -126,10 +131,11 @@ export function materializePasteArtifact(
 }
 
 export function materializePasteAssets(
+  endpoints: EndpointTables,
   notePath: string | null | undefined,
   assets: PasteAsset[],
 ): Promise<MaterializedPasteAsset[]> {
-  return queries
+  return endpoints.queries
     .materialize_paste_assets({
       note_path: notePath ?? null,
       assets: assets.map(({ url, alt }) => ({ url, alt: alt ?? null })),
@@ -144,7 +150,10 @@ export function materializePasteAssets(
     );
 }
 
-export { bulk, hostCommands, queries } from "./generated/host-commands";
+export {
+  createEndpointTables,
+  type EndpointTables,
+} from "./generated/host-commands";
 export {
   bulkEndpoints,
   hostCommandEndpoints,
@@ -152,11 +161,6 @@ export {
 } from "./generated/endpoint-table";
 export type { RenameNoteResult } from "./generated/types/RenameNoteResult";
 export type { RenamePathResult } from "./generated/types/RenamePathResult";
-export {
-  advanceGeneration,
-  adoptGeneration,
-  snapshotGeneration,
-} from "./generation";
 export {
   BYTE_COMMANDS,
   expectSuccess,
@@ -179,26 +183,23 @@ export {
   type TransportOutcome,
 } from "./directTransport";
 export {
-  attachDirectTransportPort,
-  getDirectTransport,
-  sendDirectCommand,
-} from "./singleton";
+  createBrowserTransport,
+  type BrowserTransportDeps,
+} from "./browserTransport";
 
 /**
  * Subscribe to a host event. The handler receives the payload, not an envelope.
  *
- * An event that names the core's vault generation (`vault::stage`,
- * `vault://batch-file-changed`) advances the transport's generation, so a bulk
- * response still in flight for the superseded generation is refused.
+ * Generation adoption lives at the hub ingress (`eventIngress`), which
+ * calls `transport.adoptGeneration` for the generation-carrying topics;
+ * this raw subscription stays adoption-free so a stray listener cannot
+ * move the transport fence.
  */
 export function listen<T = unknown>(
   event: string,
   handler: (payload: T) => void,
 ): Promise<UnlistenFn> {
-  return bridge.listen<T>(event, (payload) => {
-    adoptGenerationFromPayload(payload);
-    handler(payload);
-  });
+  return bridge.listen<T>(event, handler);
 }
 
 /**
@@ -219,25 +220,34 @@ export function convertFileSrc(filePath: string, protocol = "asset"): string {
   return `${protocol}://localhost/${encoded}`;
 }
 
-export async function openUrl(url: string): Promise<void> {
+export async function openUrl(
+  endpoints: EndpointTables,
+  url: string,
+): Promise<void> {
   if (bridge.runtime === "electron") {
-    expectSuccess(await hostCommands.host_open_url({ url }));
+    expectSuccess(await endpoints.hostCommands.host_open_url({ url }));
     return;
   }
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
-export async function openPath(path: string): Promise<void> {
+export async function openPath(
+  endpoints: EndpointTables,
+  path: string,
+): Promise<void> {
   if (bridge.runtime === "electron") {
-    expectSuccess(await hostCommands.host_open_path({ path }));
+    expectSuccess(await endpoints.hostCommands.host_open_path({ path }));
     return;
   }
   window.open(`file://${path}`, "_blank", "noopener,noreferrer");
 }
 
 /** Move one or more vault-relative or absolute paths to the OS Trash. */
-export function trashPaths(paths: string[]): Promise<{ success: boolean }> {
-  return hostCommands.host_trash_paths({ paths }).then(expectSuccess);
+export function trashPaths(
+  endpoints: EndpointTables,
+  paths: string[],
+): Promise<{ success: boolean }> {
+  return endpoints.hostCommands.host_trash_paths({ paths }).then(expectSuccess);
 }
 
 /**
@@ -248,10 +258,13 @@ export function trashPaths(paths: string[]): Promise<{ success: boolean }> {
  * vault by returning `null`. There is deliberately no `asset://` fallback —
  * that origin is privileged and unsandboxed (ADR-104).
  */
-export async function mintWidget(relativePath: string): Promise<string | null> {
+export async function mintWidget(
+  endpoints: EndpointTables,
+  relativePath: string,
+): Promise<string | null> {
   if (bridge.runtime !== "electron") return null;
   return expectSuccess(
-    await hostCommands.host_widget_mint({ path: relativePath }),
+    await endpoints.hostCommands.host_widget_mint({ path: relativePath }),
   );
 }
 
@@ -305,126 +318,135 @@ const PREFERRED_WEB_IMAGE_MIMES = [
   "image/svg+xml",
 ] as const;
 
-export const clipboard = {
-  /**
-   * One read of every text flavour, for the paste normalizer.
-   *
-   * Rejects when the host call itself fails, so the caller can fall back to
-   * {@link clipboard.readText} instead of mistaking a broken bridge for an
-   * empty clipboard.
-   */
-  async readPayload(): Promise<ClipboardPayload> {
-    if (bridge.runtime === "electron") {
-      return expectSuccess(await hostCommands.host_clipboard_read_payload());
-    }
-    const payload: ClipboardPayload = {
-      html: null,
-      plain: "",
-      sourceUrl: null,
-      formats: [],
-      truncated: false,
-    };
-    try {
-      const items = await navigator.clipboard.read();
-      payload.formats = [...new Set(items.flatMap((item) => item.types))];
-      const plainItem = items.find((item) => item.types.includes("text/plain"));
-      if (plainItem)
-        payload.plain = await (await plainItem.getType("text/plain")).text();
-      const htmlItem = items.find((item) => item.types.includes("text/html"));
-      if (htmlItem)
-        payload.html = await (await htmlItem.getType("text/html")).text();
-    } catch {
-      // Permission denied: no flavours is a valid answer on the web path.
-    }
-    return payload;
-  },
-
-  async readText(): Promise<string> {
-    if (bridge.runtime === "electron") {
-      return expectSuccess(await hostCommands.host_clipboard_read_text());
-    }
-    try {
-      return await navigator.clipboard.readText();
-    } catch {
-      return "";
-    }
-  },
-
-  async writeText(text: string): Promise<void> {
-    if (bridge.runtime === "electron") {
-      expectSuccess(await hostCommands.host_clipboard_write_text({ text }));
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Permission denied; best-effort.
-    }
-  },
-
-  async writeHtml(html: string, fallbackText: string): Promise<void> {
-    if (bridge.runtime === "electron") {
-      expectSuccess(
-        await hostCommands.host_clipboard_write_html({
-          html,
-          fallback: fallbackText,
-        }),
-      );
-      return;
-    }
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "text/html": new Blob([html], { type: "text/html" }),
-          "text/plain": new Blob([fallbackText], { type: "text/plain" }),
-        }),
-      ]);
-    } catch {
-      await this.writeText(fallbackText);
-    }
-  },
-
-  async readImage(): Promise<ClipboardImage | null> {
-    if (bridge.runtime === "electron") {
-      const raw = expectSuccess(await hostCommands.host_clipboard_read_image());
-      if (!raw) return null;
-      return {
-        data: fromBase64(raw.data),
-        mime: raw.mime,
+export function createClipboard(endpoints: EndpointTables) {
+  const { hostCommands } = endpoints;
+  return {
+    /**
+     * One read of every text flavour, for the paste normalizer.
+     *
+     * Rejects when the host call itself fails, so the caller can fall back to
+     * `readText` instead of mistaking a broken bridge for an
+     * empty clipboard.
+     */
+    async readPayload(): Promise<ClipboardPayload> {
+      if (bridge.runtime === "electron") {
+        return expectSuccess(await hostCommands.host_clipboard_read_payload());
+      }
+      const payload: ClipboardPayload = {
+        html: null,
+        plain: "",
+        sourceUrl: null,
+        formats: [],
+        truncated: false,
       };
-    }
-    try {
-      const items = await navigator.clipboard.read();
-      for (const item of items) {
-        const mime =
-          PREFERRED_WEB_IMAGE_MIMES.find((t) => item.types.includes(t)) ??
-          item.types.find((t) => t.startsWith("image/"));
-        if (!mime) continue;
-        const blob = await item.getType(mime);
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        if (bytes.length === 0) continue;
+      try {
+        const items = await navigator.clipboard.read();
+        payload.formats = [...new Set(items.flatMap((item) => item.types))];
+        const plainItem = items.find((item) =>
+          item.types.includes("text/plain"),
+        );
+        if (plainItem)
+          payload.plain = await (await plainItem.getType("text/plain")).text();
+        const htmlItem = items.find((item) => item.types.includes("text/html"));
+        if (htmlItem)
+          payload.html = await (await htmlItem.getType("text/html")).text();
+      } catch {
+        // Permission denied: no flavours is a valid answer on the web path.
+      }
+      return payload;
+    },
+
+    async readText(): Promise<string> {
+      if (bridge.runtime === "electron") {
+        return expectSuccess(await hostCommands.host_clipboard_read_text());
+      }
+      try {
+        return await navigator.clipboard.readText();
+      } catch {
+        return "";
+      }
+    },
+
+    async writeText(text: string): Promise<void> {
+      if (bridge.runtime === "electron") {
+        expectSuccess(await hostCommands.host_clipboard_write_text({ text }));
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        // Permission denied; best-effort.
+      }
+    },
+
+    async writeHtml(html: string, fallbackText: string): Promise<void> {
+      if (bridge.runtime === "electron") {
+        expectSuccess(
+          await hostCommands.host_clipboard_write_html({
+            html,
+            fallback: fallbackText,
+          }),
+        );
+        return;
+      }
+      try {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": new Blob([html], { type: "text/html" }),
+            "text/plain": new Blob([fallbackText], { type: "text/plain" }),
+          }),
+        ]);
+      } catch {
+        await endpoints.hostCommands.host_clipboard_write_text({
+          text: fallbackText,
+        });
+      }
+    },
+
+    async readImage(): Promise<ClipboardImage | null> {
+      if (bridge.runtime === "electron") {
+        const raw = expectSuccess(
+          await hostCommands.host_clipboard_read_image(),
+        );
+        if (!raw) return null;
         return {
-          data: bytes,
-          mime,
+          data: fromBase64(raw.data),
+          mime: raw.mime,
         };
       }
-      return null;
-    } catch {
-      return null;
-    }
-  },
+      try {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const mime =
+            PREFERRED_WEB_IMAGE_MIMES.find((t) => item.types.includes(t)) ??
+            item.types.find((t) => t.startsWith("image/"));
+          if (!mime) continue;
+          const blob = await item.getType(mime);
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          if (bytes.length === 0) continue;
+          return {
+            data: bytes,
+            mime,
+          };
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    },
 
-  async writeImage(data: Uint8Array | ArrayBuffer): Promise<void> {
-    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-    if (bridge.runtime === "electron") {
-      expectSuccess(
-        await hostCommands.host_clipboard_write_image({
-          data: toBase64(bytes),
-        }),
-      );
-    }
-  },
-};
+    async writeImage(data: Uint8Array | ArrayBuffer): Promise<void> {
+      const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+      if (bridge.runtime === "electron") {
+        expectSuccess(
+          await hostCommands.host_clipboard_write_image({
+            data: toBase64(bytes),
+          }),
+        );
+      }
+    },
+  };
+}
 
 export interface PlatformWindow {
   show(): Promise<void>;
@@ -438,9 +460,9 @@ export interface PlatformWindow {
 }
 
 /** Window chrome for the single workspace window. */
-export function getCurrentWindow(): PlatformWindow {
+export function getCurrentWindow(endpoints: EndpointTables): PlatformWindow {
   const action = async (name: string): Promise<void> => {
-    expectSuccess(await hostCommands.host_window({ action: name }));
+    expectSuccess(await endpoints.hostCommands.host_window({ action: name }));
   };
 
   return {
@@ -451,7 +473,7 @@ export function getCurrentWindow(): PlatformWindow {
     close: () => action("close"),
     isMaximized: async () => {
       const value = expectSuccess(
-        await hostCommands.host_window({ action: "is_maximized" }),
+        await endpoints.hostCommands.host_window({ action: "is_maximized" }),
       );
       if (typeof value !== "boolean")
         throw new TransportCallError({
@@ -476,35 +498,40 @@ export interface SpellcheckLanguagesInfo {
   platform: string;
 }
 
-export const spellcheck = {
-  platform(): string {
-    return window.basalt?.platform ?? "web";
-  },
-  isWordMisspelled(word: string): boolean {
-    if (!word) return false;
-    return window.basalt?.isWordMisspelled?.(word) ?? false;
-  },
-  getWordSuggestions(word: string): string[] {
-    if (!word) return [];
-    return window.basalt?.getWordSuggestions?.(word) ?? [];
-  },
-  async addWord(word: string): Promise<boolean> {
-    if (bridge.runtime !== "electron" || !word.trim()) return false;
-    return expectSuccess(await hostCommands.host_spellcheck_add_word({ word }));
-  },
-  async getLanguages(): Promise<SpellcheckLanguagesInfo> {
-    if (bridge.runtime !== "electron") {
-      return { available: [], active: [], platform: "web" };
-    }
-    return expectSuccess(await hostCommands.host_spellcheck_get_languages());
-  },
-  async setLanguages(languages: string[]): Promise<string[]> {
-    if (bridge.runtime !== "electron") return [];
-    return expectSuccess(
-      await hostCommands.host_spellcheck_set_languages({ languages }),
-    );
-  },
-};
+export function createSpellcheck(endpoints: EndpointTables) {
+  const { hostCommands } = endpoints;
+  return {
+    platform(): string {
+      return window.basalt?.platform ?? "web";
+    },
+    isWordMisspelled(word: string): boolean {
+      if (!word) return false;
+      return window.basalt?.isWordMisspelled?.(word) ?? false;
+    },
+    getWordSuggestions(word: string): string[] {
+      if (!word) return [];
+      return window.basalt?.getWordSuggestions?.(word) ?? [];
+    },
+    async addWord(word: string): Promise<boolean> {
+      if (bridge.runtime !== "electron" || !word.trim()) return false;
+      return expectSuccess(
+        await hostCommands.host_spellcheck_add_word({ word }),
+      );
+    },
+    async getLanguages(): Promise<SpellcheckLanguagesInfo> {
+      if (bridge.runtime !== "electron") {
+        return { available: [], active: [], platform: "web" };
+      }
+      return expectSuccess(await hostCommands.host_spellcheck_get_languages());
+    },
+    async setLanguages(languages: string[]): Promise<string[]> {
+      if (bridge.runtime !== "electron") return [];
+      return expectSuccess(
+        await hostCommands.host_spellcheck_set_languages({ languages }),
+      );
+    },
+  };
+}
 
 export const appZoom = {
   setFactor(factor: number): void {
