@@ -5,12 +5,10 @@
 use serde::Serialize;
 
 use super::args::ExpectedRev;
-use super::common::atomic_write_file;
-use super::common::{
-    canonical_vault_path, cas_check, index_upsert, register_self_writes, relative_vault_path,
-    resolve_parent_dir, resolve_vault_path, rollback_self_write, write_markdown_note,
-};
+use super::common::{resolve_parent_dir, resolve_vault_path, write_markdown_note};
 use crate::app_state::AppState;
+use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{CommitRequest, IndexPolicy};
 use crate::error::{AppError, AppResult};
 use basalt_calendar::{
     is_calendar_content, parse_calendar, preserve_unknown_lines, serialize_calendar,
@@ -107,73 +105,41 @@ fn save_calendar_impl(
     state: &AppState,
 ) -> AppResult<String> {
     let abs = resolve_vault_path(path, state)?;
-    let vault_root = canonical_vault_path(state)?;
-    let relative_path = relative_vault_path(&abs, &vault_root)?;
     let session = state.session()?;
     let lock = session.note_write_lock(&abs);
-    let _guard = lock.lock();
-
-    // Single disk read shared by the CAS compare and the marker /
-    // unknown-lines guards below, all under the per-path write lock.
-    let existing_bytes = match std::fs::read(&abs) {
-        Ok(bytes) => Some(bytes),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-        Err(err) => {
-            return Err(AppError::Io(format!("failed to read calendar: {err}")));
-        }
-    };
-    let disk_rev = existing_bytes.as_deref().map(compute_md5);
-    cas_check(disk_rev, expected, force, &relative_path)?;
-    let existing = existing_bytes
-        .as_deref()
-        .and_then(|bytes| std::str::from_utf8(bytes).ok());
-    let allowed = existing.map(is_calendar_content).unwrap_or(true);
-    if !allowed {
-        return Err(AppError::Validation(
-            "not a calendar (missing the calendar-plugin marker)".to_string(),
-        ));
-    }
-    if !model.has_calendar_marker() {
-        return Err(AppError::Validation(
-            "refusing to save a non-calendar model over a calendar note".to_string(),
-        ));
-    }
-    validate_calendar_model(&model)
-        .map_err(|e| AppError::Validation(format!("invalid calendar model: {e}")))?;
-
-    // `raw_lines` never crosses IPC; re-attach from disk so leaf edits can't
-    // drop ATTENDEE/RRULE.
-    if let Some(prev) = existing {
-        preserve_unknown_lines(&mut model, prev);
-    }
-    let content = serialize_calendar(&model);
-
-    register_self_writes(state, std::slice::from_ref(&abs));
-    if let Err(e) = atomic_write_file(&abs, &content) {
-        rollback_self_write(state, &abs);
-        return Err(AppError::Io(format!("failed to write calendar: {e}")));
-    }
-
-    let meta = {
-        let mut vault = session.vault.write();
-        vault.add_note(&relative_path, &content);
-        vault.metadata(&relative_path).cloned()
-    };
-    index_upsert(state, &relative_path, &content);
-    if let Some(m) = meta {
-        state.sync_note_to_db(&relative_path, &abs, &m);
-    }
-    if let Some(error) = crate::commands::recovery::capture_recovery_version(
-        state,
-        &relative_path,
-        &content,
-        crate::commands::recovery::REASON_EDITED,
-    )
-    .err()
-    {
-        eprintln!("[recovery] failed to capture {relative_path}: {error}");
-    }
-    Ok(compute_md5(content.as_bytes()))
+    let st = WriteState::from_session(&session);
+    // The lane's single disk read is shared by the CAS compare and the
+    // marker / unknown-lines guards in `prepare`, all under the per-path
+    // write lock.
+    let outcome = st.commit(
+        &lock,
+        CommitRequest::new(abs, expected.clone(), force, IndexPolicy::Note)
+            .recovery(crate::commands::recovery::REASON_EDITED)
+            .noun("calendar"),
+        move |existing| {
+            let existing_text = existing.and_then(|bytes| std::str::from_utf8(bytes).ok());
+            if !existing_text.map(is_calendar_content).unwrap_or(true) {
+                return Err(AppError::Validation(
+                    "not a calendar (missing the calendar-plugin marker)".to_string(),
+                ));
+            }
+            if !model.has_calendar_marker() {
+                return Err(AppError::Validation(
+                    "refusing to save a non-calendar model over a calendar note".to_string(),
+                ));
+            }
+            validate_calendar_model(&model)
+                .map_err(|e| AppError::Validation(format!("invalid calendar model: {e}")))?;
+            // `raw_lines` never crosses IPC; re-attach from the lane's read
+            // of the previous bytes so leaf edits can't drop ATTENDEE/RRULE.
+            let mut model = model;
+            if let Some(prev) = existing_text {
+                preserve_unknown_lines(&mut model, prev);
+            }
+            Ok(serialize_calendar(&model))
+        },
+    )?;
+    Ok(outcome.rev)
 }
 
 /// Create a new untitled calendar (`Untitled.md`, `Untitled 1.md`, …) under
@@ -315,6 +281,8 @@ mod tests {
 
         let mut mine = loaded.model.clone();
         mine.events[0].title = "Mine".to_string();
+        let session = state.session().unwrap();
+        let body_before = session.body_revision();
         let rev1 = save_calendar_impl(
             "events.md",
             mine.clone(),
@@ -324,6 +292,19 @@ mod tests {
         )
         .expect("matching CAS save");
         assert_eq!(rev1, compute_md5(std::fs::read(&abs).unwrap().as_slice()));
+        // Lane contract: stamp row + body-revision bump on the save.
+        assert_eq!(session.body_revision(), body_before + 1);
+        let stamps_after_save = crate::core::write_choke::resolve_or_open_vault_db(
+            &session.vault_db,
+            &root,
+        )
+        .expect("db opens")
+        .get_all_stamps()
+        .unwrap();
+        assert_eq!(
+            stamps_after_save.get("events.md"),
+            basalt_vault::indexer::file_stamp(&abs).as_ref()
+        );
 
         // External write between load and save: stale rev conflicts and the
         // external bytes survive untouched.
@@ -338,6 +319,16 @@ mod tests {
         .expect_err("stale rev must conflict");
         assert!(matches!(err, AppError::Conflict(_)), "{err}");
         assert_eq!(std::fs::read_to_string(&abs).unwrap(), CAL);
+        // Conflict leaves stamp row and body revision untouched.
+        assert_eq!(session.body_revision(), body_before + 1);
+        assert_eq!(
+            crate::core::write_choke::resolve_or_open_vault_db(&session.vault_db, &root)
+                .unwrap()
+                .get_all_stamps()
+                .unwrap()
+                .get("events.md"),
+            stamps_after_save.get("events.md")
+        );
 
         let err = save_calendar_impl(
             "events.md",
