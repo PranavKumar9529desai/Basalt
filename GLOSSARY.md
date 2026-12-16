@@ -87,7 +87,7 @@ The one `LeafPortalHost` React component that mounts every leaf view into `leaf.
 _Avoid_: per-pane React root, pane portal registry
 
 **canonical document authority**:
-The principle that dirty state, title and disk synchronization are keyed by canonical path, keeping cloned tabs consistent.
+The principle that dirty state, title and disk synchronization are keyed by canonical path, keeping cloned tabs consistent. At runtime `DocumentAuthority` owns one `DocumentPath` state machine per canonical path — the single baseline revision and fingerprint, conflict state, one in-flight save and autosave timer shared by every lease of that path — plus the path registry, the one external-change subscription and the one quit/vault-switch flush barrier (spec #510).
 
 **ribbon**:
 The far-left quick-access bar; its sidedock toggles double as drop targets for collapsed docks.
@@ -240,7 +240,7 @@ The host's authoritative in-memory repository — string arena, link and tag gra
 _Avoid_: cache, metadata_cache
 
 **write choke point**:
-The mandatory four-step contract for every backend note or asset write: register a self-write marker, do disk I/O, update the `vault index` and search state, then roll back the marker on failure.
+The mandatory contract for every backend note or asset write: register a self-write marker, do disk I/O, update the `vault index` and search state, then roll back the marker on failure. Its one implementation of the tail is the write lane (`WriteState::commit`): per-path lock, one disk read shared by the CAS compare and the adapter's shape guard, atomic temp-file rename, index and `VaultDb` updates with the `file stamp` in the same transaction, `body revision` bump and recovery capture.
 _Avoid_: write-behind cache, ad-hoc `fs::write`
 
 ## Asset model
@@ -354,7 +354,7 @@ The cold-path indexer that parses each file once and feeds all derived structure
 _Avoid_: full index, reindex
 
 **mtime sync**:
-The background reconciliation pass, seeded with mtimes stored in redb, that reparses only files changed while the app was closed and reconciles search and assets.
+The background reconciliation pass, seeded with the `file stamp`s stored in redb, that reparses only files changed while the app was closed and reconciles search and assets. Each file's current stamp is compared with the cached one by `!=`, never second-granularity mtime `>`.
 _Avoid_: file watcher, stale-while-revalidate
 
 **onboarding**:
@@ -667,6 +667,18 @@ _Avoid_: graph version, generation
 **document revision**:
 The MD5 hex digest of a document's on-disk bytes at load or last save — returned by a successful save and sent back as the expected revision the next save compares under the per-path write lock; distinct from `generation` (session liveness), the batch revision (delivery order) and `vault graph revision` (cache keys).
 _Avoid_: file version, etag
+
+**per-note revision**:
+The `Vault` counter bumped by every mutation of one note's metadata (add, replace, remove); Bases fingerprints rows on it and syncs only the changed notes instead of hashing counts or rebuilding all rows (ADR-0140 §15).
+_Avoid_: note version, content hash
+
+**body revision**:
+The session-wide counter bumped once per committed body write; revision-keyed backlink and outgoing-link caches include it so a write invalidates them. Distinct from `document revision` (per-file MD5) and `per-note revision` (metadata counter).
+_Avoid_: content version, edit counter
+
+**file stamp**:
+The exact on-disk identity of a file for staleness checks: `(mtime_ns, size)` from the filesystem metadata, stored in `VaultDb` alongside the note row in the same transaction that writes the note. Compared with `!=`, never second-granularity `>` (ADR-0140 §16).
+_Avoid_: mtime cache, file version
 
 **file watcher**:
 The recursive watcher that debounces bursts into one batch callback, skipping dot and `node_modules` paths.
