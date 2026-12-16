@@ -28,12 +28,6 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
-  };
-});
 vi.mock("../../features/settings", () => ({
   getSetting: () => ({}),
 }));
@@ -42,7 +36,7 @@ const noop = () => null;
 
 function registerCoreViews() {
   setAppRuntime({
-    app: { views: viewRegistry } as never,
+    app: { views: viewRegistry, endpoints: { queries: mockQueries() } } as never,
     workspace: undefined as never,
     vaultPath: "/vault",
     flush: async () => "clean",
