@@ -32,6 +32,7 @@ class FakeAdapter implements LeafAdapter<Doc> {
   persists: Array<{ doc: Doc; cas: LeafPersistCas }> = [];
   failLoad = false;
   applyRefuses = false;
+  applyAsync = false;
   persistError: unknown = null;
   persistGate: Promise<void> | null = null;
   onPersist: (() => void) | null = null;
@@ -65,14 +66,18 @@ class FakeAdapter implements LeafAdapter<Doc> {
     this.onPersist?.();
     return this.diskRev as string;
   };
-  apply = (doc: Doc, rev: DocumentRev): boolean => {
+  apply = (doc: Doc, rev: DocumentRev): boolean | Promise<boolean> => {
     this.applies.push({ doc, rev });
+    if (!this.applyAsync) return this.commitApply(doc, rev);
+    return Promise.resolve().then(() => this.commitApply(doc, rev));
+  };
+  private commitApply(doc: Doc, rev: DocumentRev): boolean {
     if (this.applyRefuses) return false;
     this.doc = doc;
     this.disk = doc;
     this.diskRev = rev;
     return true;
-  };
+  }
   onConflict = (state: "modified" | "deleted" | null): void => {
     this.conflicts.push(state);
   };
@@ -560,6 +565,158 @@ describe("DocumentAuthority", () => {
     await lease.release();
     expect(a.persists).toHaveLength(0);
     expect(lease.state()).toBe("clean");
+  });
+
+  it("keeps a refusing sibling dirty and the conflict open on reload", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "v1" }, "r1");
+    const leaseA = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    authority.acquire(PATH, "leaf-b", b, { doc: b.doc, rev: "r1" });
+    a.doc = { text: "mine" };
+    leaseA.mutated();
+    a.disk = { text: "external" };
+    a.diskRev = "rX";
+    b.disk = { text: "external" };
+    b.diskRev = "rX";
+    authority.notifyExternal(batch(PATH));
+    await settle();
+    expect(leaseA.state()).toBe("conflict");
+
+    b.applyAsync = true;
+    b.applyRefuses = true;
+    await leaseA.resolveReload();
+    // A sibling refusal is not a clean reload.
+    expect(leaseA.state()).toBe("conflict");
+    expect(leaseA.revision()).toBe("r1");
+
+    b.applyRefuses = false;
+    await leaseA.resolveReload();
+    expect(leaseA.state()).toBe("clean");
+    expect(leaseA.revision()).toBe("rX");
+  });
+
+  it("conflicts a sibling whose async apply refuses adopted bytes", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "v1" }, "r1");
+    const leaseA = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    const leaseB = authority.acquire(PATH, "leaf-b", b, {
+      doc: b.doc,
+      rev: "r1",
+    });
+    b.applyAsync = true;
+    b.applyRefuses = true;
+
+    a.doc = { text: "a-edit" };
+    leaseA.mutated();
+    await leaseA.flush();
+
+    expect(b.applies).toEqual([{ doc: { text: "a-edit" }, rev: "r2" }]);
+    expect(leaseB.state()).toBe("conflict");
+    expect(b.doc).toEqual({ text: "v1" });
+  });
+
+  it("conflicts a lease that refuses the probed disk bytes", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "v1" }, "r1");
+    authority.acquire(PATH, "leaf-a", a, { doc: a.doc, rev: "r1" });
+    const leaseB = authority.acquire(PATH, "leaf-b", b, {
+      doc: b.doc,
+      rev: "r1",
+    });
+    a.disk = { text: "v2" };
+    a.diskRev = "r2";
+    b.disk = { text: "v2" };
+    b.diskRev = "r2";
+    b.applyAsync = true;
+    b.applyRefuses = true;
+
+    authority.notifyExternal(batch(PATH));
+    await settle();
+
+    expect(b.applies).toEqual([{ doc: { text: "v2" }, rev: "r2" }]);
+    expect(leaseB.state()).toBe("conflict");
+    expect(leaseB.revision()).toBe("r1");
+  });
+
+  it("does not unregister a lease reacquired under the same leaf id", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    let releaseGate: () => void = () => {};
+    a.persistGate = new Promise((resolve) => {
+      releaseGate = resolve;
+    });
+    a.doc = { text: "dirty" };
+    lease.mutated();
+    const releasing = lease.release();
+    await settle();
+
+    const reacquired = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    releaseGate();
+    await releasing;
+
+    expect(authority.has(PATH)).toBe(true);
+    expect(authority.size).toBe(1);
+    expect(reacquired.revision()).toBe("r2");
+  });
+
+  it("re-arms autosave for dirty leases merged into an existing path", async () => {
+    const authority = makeAuthority();
+    const t = new FakeAdapter({ text: "v1" }, "r1");
+    const s = new FakeAdapter({ text: "v1" }, "r1");
+    authority.acquire("notes/b.md", "leaf-b", t, {
+      doc: t.doc,
+      rev: "r1",
+    }, { debounceMs: 5 });
+    const source = authority.acquire(PATH, "leaf-a", s, {
+      doc: s.doc,
+      rev: "r1",
+    }, { debounceMs: 5 });
+    s.doc = { text: "edited" };
+    source.mutated();
+
+    authority.rekey(PATH, "notes/b.md");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(s.persists).toHaveLength(1);
+    expect(s.persists[0]!.doc).toEqual({ text: "edited" });
+  });
+
+  it("routes a merged conflict through the target's onConflict", async () => {
+    const authority = makeAuthority();
+    const t = new FakeAdapter({ text: "v1" }, "r1");
+    const s = new FakeAdapter({ text: "v1" }, "r1");
+    authority.acquire("notes/b.md", "leaf-b", t, { doc: t.doc, rev: "r1" });
+    const source = authority.acquire(PATH, "leaf-a", s, {
+      doc: s.doc,
+      rev: "r1",
+    });
+    s.doc = { text: "mine" };
+    source.mutated();
+    s.disk = { text: "external" };
+    s.diskRev = "rX";
+    authority.notifyExternal(batch(PATH));
+    await settle();
+    expect(source.state()).toBe("conflict");
+
+    authority.rekey(PATH, "notes/b.md");
+
+    expect(t.conflicts).toEqual(["modified"]);
   });
 
   it("open() creates no lease when the load fails", async () => {

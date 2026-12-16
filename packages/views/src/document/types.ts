@@ -39,9 +39,9 @@ export interface LeafAdapter<T> {
   /** Fingerprint used to tell an own-save echo from a real external edit. */
   fingerprint(doc: T): string;
   /**
-   * Apply an externally read document to the leaf's live state. Returns
-   * whether the leaf actually applied it: conflict reload is fail-closed on
-   * a false/absent verdict.
+   * Apply an externally read document to the leaf's live state. A `false`
+   * verdict is a refusal (conflict reload stays fail-closed); `void` means
+   * applied without a verdict.
    */
   apply(doc: T, rev: DocumentRev): boolean | void | Promise<boolean | void>;
   /** UI only: conflict state flipped for this path. */

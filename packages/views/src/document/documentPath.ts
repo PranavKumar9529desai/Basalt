@@ -39,7 +39,7 @@ export class DocumentPath {
   fingerprint: string;
   conflict: DocumentConflictState = null;
   readonly leases = new Map<string, LeaseRecord>();
-  private readonly probe: LeafAdapter<unknown>;
+  private readonly seedAdapter: LeafAdapter<unknown>;
   private readonly debounceMs: number;
   private saveTimer: RunOnceScheduler | null = null;
   private readonly flights = new SingleFlight<void>();
@@ -59,8 +59,14 @@ export class DocumentPath {
     this.path = path;
     this.rev = seed.rev;
     this.fingerprint = adapter.fingerprint(seed.doc);
-    this.probe = adapter;
+    this.seedAdapter = adapter;
     this.debounceMs = debounceMs;
+  }
+
+  /** Probe with a live lease's adapter, not the first one ever acquired. */
+  private get probe(): LeafAdapter<unknown> {
+    for (const record of this.leases.values()) return record.adapter;
+    return this.seedAdapter;
   }
 
   get isDiscarded(): boolean {
@@ -120,6 +126,10 @@ export class DocumentPath {
     this.revision += 1;
     this.notifyState();
     if (this.conflict) return;
+    this.armSaveTimer();
+  }
+
+  private armSaveTimer(): void {
     this.saveTimer ??= new RunOnceScheduler(() => {
       this.saveTimer = null;
       void this.flushDirty();
@@ -186,7 +196,7 @@ export class DocumentPath {
         // a clean sibling adopts the written bytes, an edited sibling surfaces
         // as a conflict, so no next CAS write passes against the new revision
         // and silently drops this save.
-        this.adoptSaved(record, payload, savedRev, previousFingerprint);
+        await this.adoptSaved(record, payload, savedRev, previousFingerprint);
         this.refreshDirty();
         this.notifyState();
         await this.settlePendingExternal();
@@ -202,12 +212,12 @@ export class DocumentPath {
    * its next save cannot resurrect stale bytes. A sibling holding real edits
    * is based on the old revision: conflict instead of overwriting this save.
    */
-  private adoptSaved(
+  private async adoptSaved(
     savedBy: LeaseRecord,
     payload: unknown,
     savedRev: DocumentRev,
     previousFingerprint: string,
-  ): void {
+  ): Promise<void> {
     for (const record of this.leases.values()) {
       if (record === savedBy || record.discarded) continue;
       // Two leases over one adapter see the same in-memory document.
@@ -216,7 +226,7 @@ export class DocumentPath {
         this.enterConflict("modified");
         return;
       }
-      const applied = record.adapter.apply(payload, savedRev);
+      const applied = await record.adapter.apply(payload, savedRev);
       if (applied === false) {
         // The leaf refused the bytes: leaving it saved-clean would hide the loss.
         record.dirty = true;
@@ -288,13 +298,24 @@ export class DocumentPath {
       return;
     }
     const fingerprint = this.probe.fingerprint(loaded.doc);
-    const contentChanged = fingerprint !== this.fingerprint;
+    if (fingerprint === this.fingerprint) {
+      // Own-save echo or a no-op touch: only the revision moved.
+      this.rev = loaded.rev;
+      return;
+    }
+    const refused: LeaseRecord[] = [];
+    for (const record of this.leases.values()) {
+      const applied = await record.adapter.apply(loaded.doc, loaded.rev);
+      if (applied === false) refused.push(record);
+    }
+    if (refused.length > 0) {
+      // Keep the old baseline: a leaf that refused the bytes is not clean.
+      for (const record of refused) record.dirty = true;
+      this.enterConflict("modified");
+      return;
+    }
     this.rev = loaded.rev;
     this.fingerprint = fingerprint;
-    if (!contentChanged) return;
-    for (const record of this.leases.values()) {
-      record.adapter.apply(loaded.doc, loaded.rev);
-    }
     this.notifyState();
   }
 
@@ -347,8 +368,21 @@ export class DocumentPath {
     }
     if (this.discarded) return;
     const applied = await record.adapter.apply(loaded.doc, loaded.rev);
-    if (!applied) {
+    if (applied === false) {
       // The leaf did not take the disk bytes: keep conflict and baseline.
+      return;
+    }
+    // Apply to siblings before committing: one refusal keeps that lease
+    // dirty and the conflict open instead of reporting a clean reload.
+    const refused: LeaseRecord[] = [];
+    for (const lease of this.leases.values()) {
+      if (lease === record) continue;
+      const verdict = await lease.adapter.apply(loaded.doc, loaded.rev);
+      if (verdict === false) refused.push(lease);
+    }
+    if (refused.length > 0) {
+      for (const lease of refused) lease.dirty = true;
+      this.enterConflict("modified");
       return;
     }
     this.rev = loaded.rev;
@@ -358,8 +392,6 @@ export class DocumentPath {
     for (const lease of this.leases.values()) {
       lease.discarded = false;
       lease.dirty = false;
-      if (lease !== record) await lease.adapter.apply(loaded.doc, loaded.rev);
-      lease.adapter.onStateChange?.("clean");
     }
     this.saveTimer?.cancel();
     this.saveTimer = null;
@@ -384,7 +416,11 @@ export class DocumentPath {
         });
       }
     } finally {
-      this.leases.delete(record.leafId);
+      // Only unregister the record we released: the same leafId may have
+      // been reacquired while this release was flushing.
+      if (this.leases.get(record.leafId) === record) {
+        this.leases.delete(record.leafId);
+      }
       if (this.leases.size === 0) this.onEmpty?.(this);
     }
   }
@@ -400,12 +436,21 @@ export class DocumentPath {
    * leases transfer so no edit is lost.
    */
   mergeInto(target: DocumentPath): void {
+    let transferredDirty = false;
     for (const record of this.leases.values()) {
       record.path = target;
       target.leases.set(record.leafId, record);
-      if (record.dirty) target.revision += 1;
+      if (record.dirty) {
+        target.revision += 1;
+        transferredDirty = true;
+      }
     }
-    if (this.conflict) target.conflict = this.conflict;
+    if (this.conflict) {
+      // Route through enterConflict so the target's leaves get onConflict.
+      target.enterConflict(this.conflict);
+    } else if (transferredDirty && !target.conflict) {
+      target.armSaveTimer();
+    }
     this.dispose();
   }
 
