@@ -18,6 +18,7 @@ export { WorkspaceLeaf, type SetViewStateOptions, type WorkspaceLeafOptions } fr
 export {
   WorkspaceRibbon,
   type RibbonButtonOptions,
+  type RibbonItemIcon,
   type RibbonItemRegistration,
   type WorkspaceRibbonItem,
 } from "./core/WorkspaceRibbon";
@@ -50,10 +51,10 @@ describe("check-workspace-barrel-surface", () => {
     expect(checkBarrelSurface(CURRENT_BARREL, "index.ts")).toEqual([]);
   });
 
-  it("parses all 36 curated exports from the current barrel", () => {
+  it("parses all 37 curated exports from the current barrel", () => {
     const { names, starExports } = parseBarrelExports(CURRENT_BARREL);
     expect(starExports).toEqual([]);
-    expect(names).toHaveLength(36);
+    expect(names).toHaveLength(37);
     expect(new Set(names)).toEqual(WORKSPACE_BARREL_ALLOWLIST);
   });
 
