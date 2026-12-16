@@ -304,7 +304,7 @@ describe("PluginHostClient", () => {
     expect(client.errorCode).toBe("conflict");
 
     await expect(client.list()).rejects.toMatchObject({
-      name: "PluginTransportError",
+      name: "TransportCallError",
       code: "not_found",
       endpoint: "list_plugins",
     });
