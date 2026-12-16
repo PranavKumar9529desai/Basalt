@@ -414,7 +414,10 @@ export function createDirectTransport(
       return;
     }
     const currentGeneration = generation;
-    if (frame.generation !== currentGeneration) {
+    if (
+      frame.generation !== entry.generation ||
+      frame.generation !== currentGeneration
+    ) {
       settle(
         frame.requestId,
         failure(

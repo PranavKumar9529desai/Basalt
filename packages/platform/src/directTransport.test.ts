@@ -410,6 +410,25 @@ describe("direct transport deadlines and shutdown", () => {
     });
   });
 
+  it("rejects a current-generation reply to an old-generation request", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+
+    const pending = transport.send("boot", {}, { timeoutMs: 0 });
+    const frame = decodeDirectFrame(port.sent[0]);
+    transport.advanceGeneration();
+    const current = transport.snapshotGeneration();
+    expect(current).not.toBe(frame.generation);
+    port.onmessage?.({
+      data: encodeDirectResponse(frame.requestId, current, {}),
+    });
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "stale_generation", endpoint: "boot" },
+    });
+  });
+
   it("settles pending requests when the port closes", async () => {
     const port = new ManualPort();
     const transport = createDirectTransport({ port });
