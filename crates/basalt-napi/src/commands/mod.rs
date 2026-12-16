@@ -92,7 +92,8 @@ pub use drawing::{
 };
 pub use entry::{classify_entry, resolve_system_open_path};
 pub use event_calendar::{
-    create_untitled_calendar, parse_calendar_content, read_calendar, save_calendar,
+    create_untitled_calendar, parse_calendar_content, read_calendar, read_calendar_with_rev,
+    save_calendar,
 };
 pub use fonts::get_system_fonts;
 pub use kanban::{

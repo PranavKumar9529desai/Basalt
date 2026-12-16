@@ -120,6 +120,12 @@ pub struct SaveCanvasArgs {
 pub struct SaveCalendarArgs {
     pub path: String,
     pub model: basalt_calendar::CalendarModel,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub force: Option<bool>,
 }
 
 fn default_date_format() -> String {
@@ -830,6 +836,39 @@ mod tests {
         assert_eq!(
             ExpectedRev::from_wire(&drawing.expected_rev),
             ExpectedRev::Blind
+        );
+
+        let calendar_blind: SaveCalendarArgs = parse(serde_json::json!({
+            "path": "a.md",
+            "model": {
+                "frontmatter": "---\ncalendar-plugin: calendar\n---\n",
+                "events": [],
+                "shell_lines": [],
+                "prefix": "",
+                "suffix": ""
+            }
+        }))
+        .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&calendar_blind.expected_rev),
+            ExpectedRev::Blind
+        );
+
+        let calendar_absent: SaveCalendarArgs = parse(serde_json::json!({
+            "path": "a.md",
+            "expected_rev": null,
+            "model": {
+                "frontmatter": "---\ncalendar-plugin: calendar\n---\n",
+                "events": [],
+                "shell_lines": [],
+                "prefix": "",
+                "suffix": ""
+            }
+        }))
+        .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&calendar_absent.expected_rev),
+            ExpectedRev::Absent
         );
 
         let err = parse::<SaveCanvasArgs>(serde_json::json!({

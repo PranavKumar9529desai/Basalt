@@ -283,6 +283,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     heavy_ep!("read_calendar", PathArgs, basalt_calendar::CalendarModel, |st, a| {
         commands::read_calendar(a.path, st)
     }),
+    heavy_ep!("read_calendar_with_rev", PathArgs, commands::event_calendar::ReadCalendarWithRevResult, |st, a| {
+        commands::read_calendar_with_rev(a.path, st)
+    }),
     heavy_ep!("read_drawing", PathArgs, basalt_drawing::DrawingPayload, |st, a| {
         if !crate::ipc::trace::is_enabled() {
             commands::read_drawing(a.path, st)
@@ -360,8 +363,8 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::save_base(a.path, a.content, st)
     }),
     sync_ep!("save_bookmarks", BookmarksArgs, (), |st, a| commands::save_bookmarks(st, a.data)),
-    heavy_ep!("save_calendar", SaveCalendarArgs, (), |st, a| {
-        commands::save_calendar(a.path, a.model, st)
+    heavy_ep!("save_calendar", SaveCalendarArgs, String, |st, a| {
+        commands::save_calendar(a.path, a.model, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
     }),
     heavy_ep!("save_canvas", SaveCanvasArgs, String, |st, a| {
         commands::save_canvas(a.path, a.content, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
@@ -493,6 +496,7 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "plan_tag_rename",
     "purge_expired_versions",
     "read_calendar",
+    "read_calendar_with_rev",
     "read_drawing",
     "read_drawing_with_rev",
     "read_file",
@@ -543,7 +547,7 @@ pub fn find_bulk(name: &str) -> Option<&'static BulkEndpointSpec> {
 pub static CODED_ENDPOINTS: &[EndpointSpec] = &[
     coded_ep!("get_metadata_bundle", commands::metadata_bundle::MetadataBundleArgs, commands::metadata_bundle::MetadataBundleResult, commands::get_metadata_bundle),
     coded_ep!("save_note_with_rev", SaveNoteWithRevArgs, commands::SaveNoteResult, commands::save_note_with_rev),
-    // Document-leaf CAS saves (canvas/kanban/drawing): the coded twin is
+    // Document-leaf CAS saves (canvas/kanban/drawing/calendar): the coded twin is
     // what carries `AppError::Conflict` to the direct transport as the
     // `conflict` code the document hook branches on.
     coded_ep!("save_canvas", SaveCanvasArgs, String, |st, a| {
@@ -551,6 +555,9 @@ pub static CODED_ENDPOINTS: &[EndpointSpec] = &[
     }),
     coded_ep!("save_kanban", SaveKanbanArgs, String, |st, a| {
         commands::save_kanban(a.path, a.board, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
+    }),
+    coded_ep!("save_calendar", SaveCalendarArgs, String, |st, a| {
+        commands::save_calendar(a.path, a.model, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
     }),
     coded_async_ep!("save_drawing", SaveDrawingArgs, String, |st, a| {
         commands::save_drawing(a.path, a.data_json, a.raw_markdown, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
@@ -627,8 +634,11 @@ mod tests {
         assert!(find_coded("save_canvas").is_some());
         assert!(find_coded("save_kanban").is_some());
         assert!(find_coded("save_drawing").is_some());
+        assert!(find_coded("save_calendar").is_some());
+        assert!(find("read_calendar_with_rev").is_some());
         assert!(find_coded("save_canvas").unwrap().heavy);
         assert!(find_coded("save_kanban").unwrap().heavy);
+        assert!(find_coded("save_calendar").unwrap().heavy);
         assert!(!find_coded("save_drawing").unwrap().heavy);
     }
 

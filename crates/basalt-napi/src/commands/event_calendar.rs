@@ -4,10 +4,11 @@
 
 use serde::Serialize;
 
+use super::args::ExpectedRev;
 use super::common::atomic_write_file;
 use super::common::{
-    canonical_vault_path, index_upsert, register_self_writes, resolve_parent_dir,
-    resolve_vault_path, rollback_self_write, write_markdown_note,
+    canonical_vault_path, cas_check, index_upsert, register_self_writes, relative_vault_path,
+    resolve_parent_dir, resolve_vault_path, rollback_self_write, write_markdown_note,
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -15,7 +16,7 @@ use basalt_calendar::{
     is_calendar_content, parse_calendar, preserve_unknown_lines, serialize_calendar,
     validate_calendar_model, CalendarError, CalendarModel,
 };
-use basalt_types::VaultPath;
+use basalt_vault::asset_index::compute_md5;
 
 impl From<CalendarError> for AppError {
     fn from(err: CalendarError) -> Self {
@@ -36,6 +37,13 @@ impl From<CalendarError> for AppError {
 /// come from the same parser as the leaf, with no second file read.
 pub fn parse_calendar_content(content: String) -> AppResult<CalendarModel> {
     parse_calendar(&content).map_err(Into::into)
+}
+
+/// Calendar model plus the MD5 revision its save CAS compares against.
+#[derive(Debug, Serialize, ts_rs::TS)]
+pub struct ReadCalendarWithRevResult {
+    pub model: CalendarModel,
+    pub rev: String,
 }
 
 #[derive(Serialize, ts_rs::TS)]
@@ -59,18 +67,67 @@ fn read_calendar_impl(path: &str, state: &AppState) -> AppResult<CalendarModel> 
     Ok(parse_calendar(&content)?)
 }
 
-/// Serialize the calendar model and write it atomically to disk,
-/// synchronizing vault cache and search index. Never lets a calendar
-/// overwrite a plain note.
-pub fn save_calendar(path: String, model: CalendarModel, state: &AppState) -> AppResult<()> {
-    save_calendar_impl(&path, model, state)
+/// Read a calendar together with the MD5 revision of its disk bytes, in one
+/// read, so the revision always describes the returned model.
+pub fn read_calendar_with_rev(
+    path: String,
+    state: &AppState,
+) -> AppResult<ReadCalendarWithRevResult> {
+    let abs = resolve_vault_path(&path, state)?;
+    let bytes = std::fs::read(&abs)
+        .map_err(|e| AppError::Io(format!("failed to read calendar: {e}")))?;
+    let rev = compute_md5(&bytes);
+    let content = String::from_utf8(bytes)
+        .map_err(|e| AppError::Io(format!("failed to read calendar: {e}")))?;
+    Ok(ReadCalendarWithRevResult {
+        model: parse_calendar(&content)?,
+        rev,
+    })
 }
 
-fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) -> AppResult<()> {
-    let abs = resolve_vault_path(path, state)?;
+/// Serialize the calendar model and write it atomically to disk under the
+/// CAS expectation the caller loaded with, synchronizing vault cache and
+/// search index. Never lets a calendar overwrite a plain note. Returns the
+/// MD5 revision of the written bytes.
+pub fn save_calendar(
+    path: String,
+    model: CalendarModel,
+    expected: ExpectedRev,
+    force: bool,
+    state: &AppState,
+) -> AppResult<String> {
+    save_calendar_impl(&path, model, &expected, force, state)
+}
 
-    let existing = std::fs::read_to_string(&abs).ok();
-    let allowed = existing.as_deref().map(is_calendar_content).unwrap_or(true);
+fn save_calendar_impl(
+    path: &str,
+    mut model: CalendarModel,
+    expected: &ExpectedRev,
+    force: bool,
+    state: &AppState,
+) -> AppResult<String> {
+    let abs = resolve_vault_path(path, state)?;
+    let vault_root = canonical_vault_path(state)?;
+    let relative_path = relative_vault_path(&abs, &vault_root)?;
+    let session = state.session()?;
+    let lock = session.note_write_lock(&abs);
+    let _guard = lock.lock();
+
+    // Single disk read shared by the CAS compare and the marker /
+    // unknown-lines guards below, all under the per-path write lock.
+    let existing_bytes = match std::fs::read(&abs) {
+        Ok(bytes) => Some(bytes),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => {
+            return Err(AppError::Io(format!("failed to read calendar: {err}")));
+        }
+    };
+    let disk_rev = existing_bytes.as_deref().map(compute_md5);
+    cas_check(disk_rev, expected, force, &relative_path)?;
+    let existing = existing_bytes
+        .as_deref()
+        .and_then(|bytes| std::str::from_utf8(bytes).ok());
+    let allowed = existing.map(is_calendar_content).unwrap_or(true);
     if !allowed {
         return Err(AppError::Validation(
             "not a calendar (missing the calendar-plugin marker)".to_string(),
@@ -86,7 +143,7 @@ fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) ->
 
     // `raw_lines` never crosses IPC; re-attach from disk so leaf edits can't
     // drop ATTENDEE/RRULE.
-    if let Some(prev) = existing.as_deref() {
+    if let Some(prev) = existing {
         preserve_unknown_lines(&mut model, prev);
     }
     let content = serialize_calendar(&model);
@@ -97,14 +154,6 @@ fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) ->
         return Err(AppError::Io(format!("failed to write calendar: {e}")));
     }
 
-    let vault_root = canonical_vault_path(state)?;
-    let relative_path = match VaultPath::new(path) {
-        Ok(v) => v.into_inner(),
-        Err(_) => VaultPath::from_fs_path(&vault_root, &abs)
-            .map(|v| v.into_inner())
-            .unwrap_or_else(|_| path.to_string()),
-    };
-    let session = state.session()?;
     let meta = {
         let mut vault = session.vault.write();
         vault.add_note(&relative_path, &content);
@@ -124,7 +173,7 @@ fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) ->
     {
         eprintln!("[recovery] failed to capture {relative_path}: {error}");
     }
-    Ok(())
+    Ok(compute_md5(content.as_bytes()))
 }
 
 /// Create a new untitled calendar (`Untitled.md`, `Untitled 1.md`, …) under
@@ -201,7 +250,8 @@ mod tests {
         std::fs::write(&abs, "# Just a note\n").unwrap();
         let model = parse_calendar(CAL).unwrap();
         let rel = abs.to_string_lossy().to_string();
-        let err = save_calendar_impl(&rel, model, &state).expect_err("must refuse");
+        let err = save_calendar_impl(&rel, model, &ExpectedRev::Blind, false, &state)
+            .expect_err("must refuse");
         assert!(matches!(err, AppError::Validation(_)));
     }
 
@@ -213,7 +263,8 @@ mod tests {
         let mut model = parse_calendar(CAL).unwrap();
         model.frontmatter = Some("---\ncssclass: note\n---\n".to_string());
         let rel = abs.to_string_lossy().to_string();
-        let err = save_calendar_impl(&rel, model, &state).expect_err("must refuse");
+        let err = save_calendar_impl(&rel, model, &ExpectedRev::Blind, false, &state)
+            .expect_err("must refuse");
         assert!(matches!(err, AppError::Validation(_)));
     }
     #[test]
@@ -237,7 +288,8 @@ mod tests {
 
         let mut model = read_calendar_impl("events.md", &state).unwrap();
         model.events[0].start = "2026-09-26T15:45".to_string();
-        save_calendar_impl("events.md", model.clone(), &state).unwrap();
+        save_calendar_impl("events.md", model.clone(), &ExpectedRev::Blind, false, &state)
+            .unwrap();
 
         let saved = std::fs::read_to_string(&abs).unwrap();
         assert!(saved.contains("DTSTART:20260926T154500"));
@@ -246,7 +298,82 @@ mod tests {
         assert!(saved.contains("BEGIN:VALARM"));
 
         model.events[0].start = "bad".to_string();
-        let err = save_calendar_impl("events.md", model, &state).expect_err("must reject");
+        let err = save_calendar_impl("events.md", model, &ExpectedRev::Blind, false, &state)
+            .expect_err("must reject");
         assert!(matches!(err, AppError::Validation(_)));
+    }
+
+    #[test]
+    fn read_with_rev_and_save_cas_conflict_on_stale_and_absent_and_force_overwrites() {
+        let (root, state) = temp_vault();
+        let abs = root.join("events.md");
+        std::fs::write(&abs, CAL).unwrap();
+
+        let loaded = read_calendar_with_rev("events.md".to_string(), &state).unwrap();
+        assert_eq!(loaded.rev, compute_md5(CAL.as_bytes()));
+        assert_eq!(loaded.model.events[0].title, "Team sync");
+
+        let mut mine = loaded.model.clone();
+        mine.events[0].title = "Mine".to_string();
+        let rev1 = save_calendar_impl(
+            "events.md",
+            mine.clone(),
+            &ExpectedRev::Rev(loaded.rev.clone()),
+            false,
+            &state,
+        )
+        .expect("matching CAS save");
+        assert_eq!(rev1, compute_md5(std::fs::read(&abs).unwrap().as_slice()));
+
+        // External write between load and save: stale rev conflicts and the
+        // external bytes survive untouched.
+        std::fs::write(&abs, CAL).unwrap();
+        let err = save_calendar_impl(
+            "events.md",
+            mine.clone(),
+            &ExpectedRev::Rev(rev1.clone()),
+            false,
+            &state,
+        )
+        .expect_err("stale rev must conflict");
+        assert!(matches!(err, AppError::Conflict(_)), "{err}");
+        assert_eq!(std::fs::read_to_string(&abs).unwrap(), CAL);
+
+        let err = save_calendar_impl(
+            "events.md",
+            mine.clone(),
+            &ExpectedRev::Absent,
+            false,
+            &state,
+        )
+        .expect_err("expected-absent must conflict when file exists");
+        assert!(matches!(err, AppError::Conflict(_)), "{err}");
+        assert_eq!(std::fs::read_to_string(&abs).unwrap(), CAL);
+
+        save_calendar_impl(
+            "events.md",
+            mine.clone(),
+            &ExpectedRev::Rev("deadbeef".to_string()),
+            true,
+            &state,
+        )
+        .expect("forced save overwrites");
+        assert!(std::fs::read_to_string(&abs).unwrap().contains("Mine"));
+
+        std::fs::remove_file(&abs).unwrap();
+        let err = save_calendar_impl(
+            "events.md",
+            mine.clone(),
+            &ExpectedRev::Rev(rev1),
+            false,
+            &state,
+        )
+        .expect_err("deleted file must conflict");
+        assert!(matches!(err, AppError::Conflict(_)), "{err}");
+        assert!(!abs.exists());
+
+        save_calendar_impl("events.md", mine, &ExpectedRev::Absent, false, &state)
+            .expect("expected-absent creates a missing file");
+        assert!(abs.exists());
     }
 }
