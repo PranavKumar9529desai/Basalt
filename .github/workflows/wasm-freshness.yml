@@ -68,6 +68,13 @@ jobs:
       - name: Rebuild and hash-compare the committed artifact
         run: WASM_GATE_FORCE=1 bash scripts/build/check-frontmatter-wasm.sh
 
+      - name: Upload rebuilt artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontmatter-wasm-rebuilt
+          path: apps/desktop/src/renderer/features/editor/components/frontmatter.wasm
+
   graph-artifact:
     name: Graph WASM artifact freshness
     runs-on: ubuntu-latest
