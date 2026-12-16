@@ -24,7 +24,9 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
 vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
+    // The report reads the shared boot endpoint tables; build them from a
+    // stub transport so every query routes through `hostCall`.
+    createEndpointTables: () => ({ queries: mockQueries() }),
   };
 });
 

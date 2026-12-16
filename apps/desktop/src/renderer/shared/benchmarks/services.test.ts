@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getAppRuntime } from "../actions/appRuntimeRef";
 import {
   getTestWorkspace,
   openTabForTest,
@@ -37,23 +38,35 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
     setIpcTimingListener: vi.fn(),
-    hostCommands: { get_process_metrics: processMetricsMock },
-    queries: mockQueries(),
-    trashPaths: (paths: string[]) =>
-      hostCall("host_trash_paths", { paths }).then(() => ({ success: true })),
+    // Bench services reach every host command through the shared endpoint
+    // tables; build them from the stub transport so the calls stay visible.
+    createEndpointTables: () => ({
+      queries: mockQueries(),
+      hostCommands: {
+        get_process_metrics: processMetricsMock,
+        host_trash_paths: (args: { paths: string[] }) =>
+          hostCall("host_trash_paths", args).then((value) => ({
+            ok: true,
+            value,
+          })),
+      },
+    }),
   };
 });
-
-vi.mock("@workspace/views", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@workspace/views")>()),
-  workingCopyRegistry: { discardPath: discardPathMock },
-}));
 
 vi.mock("../actions/openEntry", () => ({
   routeEntry: async () => ({ kind: "view", type: "markdown" }),
 }));
 
 const order: string[] = [];
+
+/** Fresh workspace plus the hub's working-copy registry the bench uses. */
+function resetBenchWorkspace(): void {
+  resetTestWorkspace();
+  (
+    getAppRuntime()!.app as { workingCopies: { discardPath: unknown } }
+  ).workingCopies = { discardPath: discardPathMock };
+}
 
 beforeEach(() => {
   files.clear();
@@ -157,7 +170,7 @@ describe("benchServices.writeReport", () => {
 describe("bench pane isolation", () => {
   it("opens fixtures beside an empty anchor, never cloning or reopening a user tab", async () => {
     const { benchServices, disposeBenchPane } = await import("./services");
-    resetTestWorkspace();
+    resetBenchWorkspace();
     const userTab = openTabForTest({
       path: "projects/Real.md",
       title: "Real",
@@ -212,7 +225,7 @@ describe("bench pane isolation", () => {
 
   it("recovers when the restored active pane id is stale", async () => {
     const { benchServices, disposeBenchPane } = await import("./services");
-    resetTestWorkspace();
+    resetBenchWorkspace();
     // No active leaf (stale restored focus): the bench pane anchors on
     // the first real leaf instead of failing the whole suite.
     getTestWorkspace().setActiveLeaf(null);
@@ -237,7 +250,7 @@ describe("bench pane isolation", () => {
 
   it("discards working copies when closing a stored benchmark tab", async () => {
     const { benchServices, disposeBenchPane } = await import("./services");
-    resetTestWorkspace();
+    resetBenchWorkspace();
 
     try {
       const tabId = await benchServices.openStored(
@@ -258,7 +271,7 @@ describe("bench pane isolation", () => {
 
   it("discards dirty fixture working copies before closing the tab or deleting the file", async () => {
     const { benchServices, disposeBenchPane } = await import("./services");
-    resetTestWorkspace();
+    resetBenchWorkspace();
 
     try {
       const path = await benchServices.openFixtureTab(
