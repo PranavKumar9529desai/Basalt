@@ -178,15 +178,61 @@ export class DocumentPath {
           }
           throw error;
         }
+        const previousFingerprint = this.fingerprint;
         this.rev = savedRev;
         this.fingerprint = fingerprint;
         if (force) this.clearConflict();
+        // Every lease shares this baseline but keeps its own in-memory doc:
+        // a clean sibling adopts the written bytes, an edited sibling surfaces
+        // as a conflict, so no next CAS write passes against the new revision
+        // and silently drops this save.
+        this.adoptSaved(record, payload, savedRev, previousFingerprint);
         this.refreshDirty();
         this.notifyState();
         await this.settlePendingExternal();
       });
       if (this.conflict || this.revision === revisionAtEntry) return;
       // Edits landed during the flight: loop and write them too.
+    }
+  }
+
+  /**
+   * Fan a successful write out to the sibling leases of this path. A sibling
+   * still holding the pre-save baseline is clean: apply the saved document so
+   * its next save cannot resurrect stale bytes. A sibling holding real edits
+   * is based on the old revision: conflict instead of overwriting this save.
+   */
+  private adoptSaved(
+    savedBy: LeaseRecord,
+    payload: unknown,
+    savedRev: DocumentRev,
+    previousFingerprint: string,
+  ): void {
+    for (const record of this.leases.values()) {
+      if (record === savedBy || record.discarded) continue;
+      // Two leases over one adapter see the same in-memory document.
+      if (record.adapter === savedBy.adapter) continue;
+      if (!this.isAtBaseline(record, previousFingerprint)) {
+        this.enterConflict("modified");
+        return;
+      }
+      const applied = record.adapter.apply(payload, savedRev);
+      if (applied === false) {
+        // The leaf refused the bytes: leaving it saved-clean would hide the loss.
+        record.dirty = true;
+        this.enterConflict("modified");
+        return;
+      }
+    }
+  }
+
+  /** True when a lease still holds exactly the pre-save baseline content. */
+  private isAtBaseline(record: LeaseRecord, fingerprint: string): boolean {
+    if (record.dirty) return false;
+    try {
+      return record.adapter.fingerprint(record.adapter.serialize()) === fingerprint;
+    } catch {
+      return false;
     }
   }
 

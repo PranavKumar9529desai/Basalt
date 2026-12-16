@@ -259,6 +259,85 @@ describe("DocumentAuthority", () => {
     expect(a.persists[1]!.doc).toEqual({ text: "v3" });
   });
 
+  it("adopts a save into a clean sibling so release never writes stale bytes", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "v1" }, "r1");
+    const leaseA = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    const leaseB = authority.acquire(PATH, "leaf-b", b, {
+      doc: b.doc,
+      rev: "r1",
+    });
+
+    a.doc = { text: "a-edit" };
+    leaseA.mutated();
+    await leaseA.flush();
+
+    // The clean sibling now holds the written document at the new revision.
+    expect(b.doc).toEqual({ text: "a-edit" });
+    expect(b.applies).toEqual([{ doc: { text: "a-edit" }, rev: "r2" }]);
+
+    await leaseB.release();
+    expect(b.persists).toHaveLength(0);
+    expect(leaseB.state()).toBe("clean");
+  });
+
+  it("conflicts a sibling with real edits instead of letting it overwrite a save", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "v1" }, "r1");
+    const leaseA = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    const leaseB = authority.acquire(PATH, "leaf-b", b, {
+      doc: b.doc,
+      rev: "r1",
+    });
+
+    b.doc = { text: "b-edit" };
+    leaseB.mutated();
+    a.doc = { text: "a-edit" };
+    leaseA.mutated();
+    await leaseA.flush();
+
+    expect(leaseB.state()).toBe("conflict");
+    await expect(leaseB.flush()).rejects.toBeInstanceOf(DocumentConflictError);
+    // The stale-but-edited sibling does not write over the save.
+    expect(b.persists).toHaveLength(0);
+    expect(b.doc).toEqual({ text: "b-edit" });
+  });
+
+  it("rebases a clean sibling before later edits so its save keeps the earlier one", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const b = new FakeAdapter({ text: "v1" }, "r1");
+    const leaseA = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    const leaseB = authority.acquire(PATH, "leaf-b", b, {
+      doc: b.doc,
+      rev: "r1",
+    });
+
+    a.doc = { text: "a-edit" };
+    leaseA.mutated();
+    await leaseA.flush();
+
+    // The user now edits the sibling: the edit is based on A's saved bytes.
+    b.doc = { text: `${b.doc.text}+b-edit` };
+    leaseB.mutated();
+    await leaseB.flush();
+
+    expect(b.persists).toHaveLength(1);
+    expect(b.persists[0]!.doc).toEqual({ text: "a-edit+b-edit" });
+    expect(b.persists[0]!.cas.expected).toBe("r2");
+  });
+
   it("defers an external event during a save to the settle recheck", async () => {
     const authority = makeAuthority();
     const a = new FakeAdapter({ text: "v1" }, "r1");
