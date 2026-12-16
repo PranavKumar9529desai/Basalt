@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  createDebouncer,
   folderPathFromUri,
   isFolderUri,
   useDebouncedValue,
@@ -429,14 +430,14 @@ export function useFolderView(folderUri: string) {
   useEffect(() => {
     const onVaultChanged = getViewServices()?.onVaultChanged;
     if (!onVaultChanged) return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const off = onVaultChanged(() => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => void latestRefresh.current(), 250);
-    });
+    const debouncer = createDebouncer(
+      () => void latestRefresh.current(),
+      250,
+    );
+    const off = onVaultChanged(() => debouncer.schedule());
     return () => {
-      if (timer) clearTimeout(timer);
       off();
+      debouncer.dispose();
     };
   }, []);
 
