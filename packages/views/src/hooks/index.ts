@@ -10,6 +10,12 @@ export {
 } from "./useDebouncedDocument";
 
 export {
+  useDocumentLease,
+  type DocumentLeaseHandle,
+  type UseDocumentLeaseOptions,
+} from "./useDocumentLease";
+
+export {
   useCachedPreview,
   type CachedPreviewOptions,
   type CachedPreviewResult,

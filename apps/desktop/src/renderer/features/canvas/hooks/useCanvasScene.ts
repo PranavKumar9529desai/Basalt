@@ -19,12 +19,6 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import type { ViewTabInfo } from "@workspace/views";
-import { expectSuccess } from "@workspace/platform";
-import {
-  getViewEndpoints,
-  useDebouncedDocument,
-  useViewServices,
-} from "@workspace/views";
 import { createGhostHandlers } from "../lib/connections";
 import { createNodeCreators } from "../lib/createNodes";
 import { createCanvasClipboard, routeExternalContent } from "../lib/clipboard";
@@ -34,14 +28,13 @@ import {
   syncDimensions,
   withExplicitSize,
 } from "../lib/nodeChanges";
-import { mapToCanvasDocument } from "../lib/mapper";
 import type { CanvasXYNode } from "../lib/mapper";
 import { resolveCanvasNodeSize } from "../lib/bezier";
 import { EMPTY_GUIDELINES, type GuidelinesState } from "../lib/guidelines";
 import { kindByDocumentType, type CanvasNodeType } from "../lib/nodeKinds";
 import type { CanvasScene, SaveMode, SceneCore } from "../lib/scene";
 import { registerCanvasFileDrop } from "../lib/canvasDrop";
-import { useCanvasLoader } from "./useCanvasLoader";
+import { useCanvasDocument } from "./useCanvasDocument";
 
 export interface UseCanvasSceneOptions {
   tab: ViewTabInfo;
@@ -56,8 +49,6 @@ export function useCanvasScene({
   reactFlowInstance,
   debounceMs = 500,
 }: UseCanvasSceneOptions): CanvasScene {
-  const queries =
-    useViewServices().endpoints?.queries ?? getViewEndpoints().queries;
   // state + refs (refs are the source of truth for factories)
   const [nodes, setNodes] = useState<CanvasXYNode[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
@@ -73,36 +64,18 @@ export function useCanvasScene({
   const loadedRef = useRef(false);
   const sceneRef = useRef<CanvasScene | null>(null);
 
-  // persistence kernel (ADR-038: load gate + debounced saves). The loader
-  // registers its reload path here so the kernel's clean-external reload
-  // and revision check share the initial-load read/map/apply flow.
-  const canvasReloadRef = useRef<(() => Promise<void>) | null>(null);
-  const {
-    markLoaded,
-    saveNow,
-    triggerSave,
-    hasConflict,
-    resolveConflictKeepMine,
-    resolveConflictReload,
-  } = useDebouncedDocument({
-    tab,
-    debounceMs,
-    serialize: () => mapToCanvasDocument(nodesRef.current, edgesRef.current),
-    persist: (doc, cas) =>
-      queries
-        .save_canvas({
-          path: tab.path,
-          content: JSON.stringify(doc),
-          expected_rev: cas.expectedRev,
-          force: cas.force,
-        })
-        .then(expectSuccess),
-    readDisk: async () =>
-      JSON.parse(
-        await queries.open_canvas({ path: tab.path }).then(expectSuccess),
-      ) as ReturnType<typeof mapToCanvasDocument>,
-    onExternalReload: () => canvasReloadRef.current?.(),
-  });
+  const { hasConflict, mutated, flush, resolveKeepMine, resolveReload } =
+    useCanvasDocument({
+      tab,
+      reactFlowInstance,
+      nodes,
+      nodesRef,
+      edgesRef,
+      setNodes,
+      setEdges,
+      loadedRef,
+      debounceMs,
+    });
 
   // THE funnel: only writer of refs + state, save via SaveMode
   const apply = useCallback(
@@ -132,28 +105,15 @@ export function useCanvasScene({
         setEdges(next);
       }
       if (save === "now") {
-        // Conflict rejections are surfaced by the kernel (notice + state);
+        // Conflict rejections are surfaced by the lease (notice + state);
         // an immediate verb has no caller awaiting the outcome.
-        void saveNow().catch(() => undefined);
+        void flush().catch(() => undefined);
       } else if (save === "debounced") {
-        triggerSave();
+        mutated();
       }
     },
-    [saveNow, triggerSave],
+    [flush, mutated],
   );
-
-  useCanvasLoader({
-    tab,
-    reactFlowInstance,
-    nodes,
-    nodesRef,
-    edgesRef,
-    setNodes,
-    setEdges,
-    loadedRef,
-    markLoaded,
-    reloadRef: canvasReloadRef,
-  });
 
   // read verbs
   const selectionCount = useCallback(
@@ -413,10 +373,10 @@ export function useCanvasScene({
       updateNodeData,
       deleteSelection,
       groupSelection,
-      saveNow,
+      saveNow: flush,
       hasConflict,
-      resolveConflictKeepMine,
-      resolveConflictReload,
+      resolveConflictKeepMine: resolveKeepMine,
+      resolveConflictReload: resolveReload,
     }),
     [
       reactFlowInstance,
@@ -431,10 +391,10 @@ export function useCanvasScene({
       updateNodeData,
       deleteSelection,
       groupSelection,
-      saveNow,
+      flush,
       hasConflict,
-      resolveConflictKeepMine,
-      resolveConflictReload,
+      resolveKeepMine,
+      resolveReload,
     ],
   );
 
@@ -482,10 +442,10 @@ export function useCanvasScene({
     updateNodeData,
     deleteSelection,
     groupSelection,
-    saveNow,
+    saveNow: flush,
     hasConflict,
-    resolveConflictKeepMine,
-    resolveConflictReload,
+    resolveConflictKeepMine: resolveKeepMine,
+    resolveConflictReload: resolveReload,
     onNodesChange,
     onEdgesChange,
     connect,

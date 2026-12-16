@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { expectSuccess } from "@workspace/platform";
 import {
   currentDrawingMountScope,
   markDrawingReadyStage,
-  runDrawingSpan,
 } from "../lib/benchHook";
 import {
   stableDocumentFingerprint,
-  useDebouncedDocument,
-  type ViewTabInfo,
+  useDocumentLease,
+  getViewServices,
   getViewEndpoints,
+  type LeafAdapter,
+  type ViewTabInfo,
 } from "@workspace/views";
 import type {
   DrawingViewMode,
@@ -33,6 +34,13 @@ const EMPTY_SCENE: SceneSnapshot = {
   appState: {},
   files: {},
 };
+
+const SAVE_DEBOUNCE_MS = 400;
+
+/** Endpoint tables resolved lazily: callbacks run long after render. */
+function queriesOf() {
+  return getViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
+}
 
 /** The hybrid save payload: raw-markdown mode writes text, canvas mode writes JSON. */
 interface DrawingSavePayload {
@@ -62,12 +70,10 @@ export function fingerprintDrawingPayload(payload: DrawingSavePayload): string {
 }
 
 /**
- * Drawing load + autosave — the `useCanvasPersistence` policy (ADR-028) in
- * `useDebouncedDocument`; this hook supplies the drawing-shaped callbacks:
- * the viewMode-conditional payload and the scene-aware load with fallback.
- * External edits reload a clean leaf (remounting the Excalidraw surface via
- * `sceneEpoch`), surface a conflict on a dirty leaf, and revision-check
- * overwrite saves (ADR-0140/44).
+ * Drawing load + autosave as a canonical-authority lease: the adapter owns
+ * the viewMode-conditional payload, the scene-aware load/apply and the
+ * revision-checked save; the authority owns baseline, conflict, debounce and
+ * the single external subscription (ADR-0140/44).
  */
 export function useDrawingState({ tab }: UseDrawingStateOptions) {
   const [viewMode, setViewMode] = useState<DrawingViewMode>("canvas");
@@ -78,9 +84,12 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
 
   const viewModeRef = useRef(viewMode);
   viewModeRef.current = viewMode;
-  const loadDrawingRef = useRef<(() => Promise<void>) | null>(null);
+  const rawMarkdownRef = useRef(rawMarkdown);
+  rawMarkdownRef.current = rawMarkdown;
+  const appliedOnceRef = useRef(false);
 
   const sceneDataRef = useRef<SceneSnapshot>(EMPTY_SCENE);
+
 
   /** Build the scene JSON payload for save/serialize calls. */
   const buildSceneJson = useCallback((): string => {
@@ -100,141 +109,80 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     });
   }, []);
 
-  /** Disk payload shaped the way the given mode serializes, for the
-   *  kernel's revision check and its own-save echo suppression. */
-  const readDiskPayload = useCallback(
-    async (mode: DrawingViewMode): Promise<DrawingSavePayload> => {
-      const payload = await getViewEndpoints().queries
-        .read_drawing({ path: tab.path })
-        .then(expectSuccess);
-      return mode === "raw"
-        ? { dataJson: "", rawMarkdown: payload.raw_markdown }
-        : { dataJson: payload.data_json, rawMarkdown: null };
-    },
-    [tab.path],
+  /** Apply a mode-shaped payload to the live scene state. */
+  const applyPayload = useCallback((payload: DrawingSavePayload): boolean => {
+    let scene: Partial<ExcalidrawSceneData>;
+    try {
+      scene = payload.dataJson
+        ? (JSON.parse(payload.dataJson) as Partial<ExcalidrawSceneData>)
+        : (JSON.parse(makeEmptySceneJson()) as Partial<ExcalidrawSceneData>);
+    } catch {
+      scene = EMPTY_SCENE;
+    }
+    sceneDataRef.current = {
+      elements: (scene.elements || []).filter((e) => !e.isDeleted),
+      appState: { ...scene.appState, viewBackgroundColor: CANVAS_BG },
+      files: scene.files || {},
+    };
+    setInitialData(sceneDataRef.current);
+    setRawMarkdownState(payload.rawMarkdown ?? "");
+    if (appliedOnceRef.current) {
+      // Excalidraw reads `initialData` on mount; a fresh mount applies the
+      // reloaded scene to the live surface.
+      setSceneEpoch((epoch) => epoch + 1);
+    }
+    appliedOnceRef.current = true;
+    markDrawingReadyStage("ipcRead", currentDrawingMountScope());
+    return true;
+  }, []);
+
+  const adapter = useMemo<LeafAdapter<DrawingSavePayload>>(
+    () => ({
+      serialize: () => ({
+        dataJson: viewModeRef.current === "raw" ? "" : buildSceneJson(),
+        rawMarkdown:
+          viewModeRef.current === "raw" ? rawMarkdownRef.current : null,
+      }),
+      load: async () => {
+        const { payload, rev } = await queriesOf()
+          .read_drawing_with_rev({ path: tab.path })
+          .then(expectSuccess);
+        return {
+          doc:
+            viewModeRef.current === "raw"
+              ? { dataJson: "", rawMarkdown: payload.raw_markdown }
+              : { dataJson: payload.data_json, rawMarkdown: null },
+          rev,
+        };
+      },
+      persist: (doc, cas) =>
+        queriesOf()
+          .save_drawing({
+            path: tab.path,
+            data_json: doc.dataJson,
+            raw_markdown: doc.rawMarkdown,
+            expected_rev: cas.expected,
+            force: cas.force,
+          })
+          .then(expectSuccess),
+      fingerprint: fingerprintDrawingPayload,
+      apply: (doc) => applyPayload(doc),
+    }),
+    [applyPayload, buildSceneJson, tab.path],
   );
 
   const {
     isLoaded,
     hasConflict,
-    markLoaded,
-    saveNow,
-    triggerSave,
-    syncBaseline,
-    resolveConflictKeepMine,
-    resolveConflictReload,
-  } = useDebouncedDocument<DrawingSavePayload>({
+    mutated,
+    flush,
+    resolveKeepMine,
+    resolveReload,
+  } = useDocumentLease<DrawingSavePayload>({
     tab,
-    debounceMs: 400,
-    serialize: () => ({
-      dataJson: viewMode === "raw" ? "" : buildSceneJson(),
-      rawMarkdown: viewMode === "raw" ? rawMarkdown : null,
-    }),
-    persist: ({ dataJson, rawMarkdown: raw }, cas) =>
-      getViewEndpoints().queries
-        .save_drawing({
-          path: tab.path,
-          data_json: dataJson,
-          raw_markdown: raw,
-          expected_rev: cas.expectedRev,
-          force: cas.force,
-        })
-        .then(expectSuccess),
-    fingerprint: fingerprintDrawingPayload,
-    readDisk: () => readDiskPayload(viewModeRef.current),
-    onExternalReload: () => loadDrawingRef.current?.(),
+    debounceMs: SAVE_DEBOUNCE_MS,
+    adapter,
   });
-
-  /** Read the drawing from disk and apply it to scene/state. Returns the
-   *  mode-shaped payload for the revision baseline plus the disk revision
-   *  the save CAS compares against. */
-  const loadDrawing = useCallback(
-    async (
-      mode: DrawingViewMode,
-    ): Promise<{ shaped: DrawingSavePayload; rev: string }> => {
-      const { payload, rev } = await getViewEndpoints().queries
-        .read_drawing_with_rev({
-          path: tab.path,
-        })
-        .then(expectSuccess);
-
-      let scene: Partial<ExcalidrawSceneData>;
-      try {
-        scene = runDrawingSpan("JSON.parse", () =>
-          JSON.parse(payload.data_json),
-        );
-      } catch {
-        try {
-          scene = JSON.parse(makeEmptySceneJson());
-        } catch {
-          scene = EMPTY_SCENE;
-        }
-      }
-
-      sceneDataRef.current = {
-        elements: (scene.elements || []).filter((e) => !e.isDeleted),
-        appState: {
-          ...scene.appState,
-          viewBackgroundColor: CANVAS_BG,
-        },
-        files: scene.files || {},
-      };
-      setInitialData(sceneDataRef.current);
-      setRawMarkdownState(payload.raw_markdown);
-      return {
-        shaped:
-          mode === "raw"
-            ? { dataJson: "", rawMarkdown: payload.raw_markdown }
-            : { dataJson: payload.data_json, rawMarkdown: null },
-        rev,
-      };
-    },
-    [tab.path],
-  );
-
-  loadDrawingRef.current = async () => {
-    const { shaped, rev } = await loadDrawing(viewModeRef.current);
-    markLoaded(tab.path, shaped, rev);
-    // Excalidraw reads `initialData` on mount; a fresh mount applies the
-    // reloaded scene to the live surface.
-    setSceneEpoch((epoch) => epoch + 1);
-  };
-
-  /** Load drawing on mount or path change. */
-  useEffect(() => {
-    let isCancelled = false;
-
-    void (async () => {
-      try {
-        const { shaped, rev } = await loadDrawing(viewModeRef.current);
-        if (isCancelled) return;
-        markLoaded(tab.path, shaped, rev);
-        markDrawingReadyStage("ipcRead", currentDrawingMountScope());
-      } catch (err) {
-        console.error("Failed to load drawing:", err);
-        if (isCancelled) return;
-        let empty: Partial<ExcalidrawSceneData>;
-        try {
-          empty = JSON.parse(makeEmptySceneJson());
-        } catch {
-          empty = EMPTY_SCENE;
-        }
-        sceneDataRef.current = {
-          elements: (empty.elements || []).filter((e) => !e.isDeleted),
-          appState: empty.appState || {},
-          files: empty.files || {},
-        };
-        setInitialData(sceneDataRef.current);
-        setRawMarkdownState("");
-        markLoaded(tab.path, { dataJson: makeEmptySceneJson(), rawMarkdown: null });
-        markDrawingReadyStage("ipcRead", currentDrawingMountScope());
-      }
-    })();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [tab.path, markLoaded, loadDrawing]);
 
   /** Handle scene mutation from Excalidraw onChange. */
   const onSceneChange = useCallback(
@@ -250,73 +198,61 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       };
       const dirty = isSceneDirty(sceneDataRef.current, next);
       sceneDataRef.current = next;
-      if (dirty) triggerSave();
+      if (dirty) mutated();
     },
-    [triggerSave],
+    [mutated],
   );
 
   /** Handle raw markdown edits. */
   const setRawMarkdown = useCallback(
     (newMarkdown: string) => {
+      rawMarkdownRef.current = newMarkdown;
       setRawMarkdownState(newMarkdown);
-      triggerSave();
+      mutated();
     },
-    [triggerSave],
+    [mutated],
   );
 
-  /** Toggle between Canvas mode and Raw Markdown mode. The fingerprint
-   *  domain differs per mode, so the revision baseline re-seeds from a
-   *  fresh disk read in the incoming mode's shape. */
+  /**
+   * Toggle between canvas and raw-markdown mode. No baseline reseed: the
+   * shared revision still describes disk, and the fingerprint domain only
+   * changes which echo compare runs until the next save.
+   */
   const toggleViewMode = useCallback(async () => {
     if (viewMode === "canvas") {
-      // Canvas → raw: ask Rust to serialize the scene into the hybrid format.
       try {
-        const generated = await getViewEndpoints().queries
+        const generated = await queriesOf()
           .serialize_drawing({
             data_json: buildSceneJson(),
-            existing_markdown: rawMarkdown,
+            existing_markdown: rawMarkdownRef.current,
           })
           .then(expectSuccess);
+        rawMarkdownRef.current = generated;
         setRawMarkdownState(generated);
         setViewMode("raw");
-        try {
-          syncBaseline(await readDiskPayload("raw"));
-        } catch {
-          // Baseline stays in the old mode's domain; the next save's
-          // revision check surfaces a mismatch as a conflict.
-        }
       } catch (err) {
         console.error("Failed to serialize drawing markdown:", err);
       }
     } else {
-      // Raw → canvas: ask Rust to parse the markdown back into a scene.
       try {
-        const parsed = await getViewEndpoints().queries
-          .parse_drawing({
-            content: rawMarkdown,
-          })
+        const parsed = await queriesOf()
+          .parse_drawing({ content: rawMarkdownRef.current })
           .then(expectSuccess);
         const scene = JSON.parse(
           parsed.data_json,
         ) as Partial<ExcalidrawSceneData>;
-        const elements = (scene.elements || []).filter((e) => !e.isDeleted);
         sceneDataRef.current = {
-          elements,
+          elements: (scene.elements || []).filter((e) => !e.isDeleted),
           appState: scene.appState || {},
           files: scene.files || {},
         };
         setInitialData(sceneDataRef.current);
         setViewMode("canvas");
-        try {
-          syncBaseline(await readDiskPayload("canvas"));
-        } catch {
-          // Same fallback as the canvas → raw direction.
-        }
       } catch (err) {
         console.error("Failed to parse drawing data from raw markdown:", err);
       }
     }
-  }, [viewMode, rawMarkdown, buildSceneJson, readDiskPayload, syncBaseline]);
+  }, [viewMode, buildSceneJson]);
 
   return {
     isLoaded,
@@ -328,9 +264,9 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     sceneDataRef,
     onSceneChange,
     setRawMarkdown,
-    saveNow,
+    saveNow: flush,
     toggleViewMode,
-    resolveConflictKeepMine,
-    resolveConflictReload,
+    resolveConflictKeepMine: resolveKeepMine,
+    resolveConflictReload: resolveReload,
   };
 }

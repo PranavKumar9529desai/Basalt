@@ -83,15 +83,18 @@ export {
   stableDocumentFingerprint,
   useCachedPreview,
   useDebouncedDocument,
+  useDocumentLease,
   useDocumentModel,
   useParsedPreview,
   type DocumentCasExpectation,
+  type DocumentLeaseHandle,
   type DocumentSaveOptions,
   type DocumentWithRev,
   type ParsedPreviewState,
   type CachedPreviewOptions,
   type CachedPreviewResult,
   type UseDebouncedDocumentOptions,
+  type UseDocumentLeaseOptions,
   type UseDocumentModelOptions,
 } from "./hooks/index";
 

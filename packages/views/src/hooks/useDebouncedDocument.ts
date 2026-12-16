@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { useViewServices } from "../services/useViewServices";
-import { DocumentAuthority } from "../document/authority";
+import {
+  readViewServices,
+  useDocumentAuthority,
+  useExternalSource,
+} from "./authorityContext";
 import { stableDocumentFingerprint } from "../document/fingerprint";
 import type {
   DocumentLease,
   DocumentRev,
   LeafAdapter,
 } from "../document/types";
-import type { ViewServices, ViewTabInfo } from "../types/index";
+import { useDocumentLease } from "./useDocumentLease";
+import type { ViewTabInfo } from "../types/index";
 
 export {
   DocumentConflictError,
@@ -53,34 +57,6 @@ export interface UseDebouncedDocumentOptions<T> {
   onConflictChange?: (conflicted: boolean) => void;
 }
 
-/** Read the view services without requiring a provider (isolated tests). */
-function readServices(): ViewServices | null {
-  try {
-    return useViewServices();
-  } catch {
-    return null;
-  }
-}
-
-/** Hub-owned authority when services provide one; a per-hook one otherwise. */
-function useDocumentAuthority(services: ViewServices | null): DocumentAuthority {
-  const holder = useRef<{ authority: DocumentAuthority; owned: boolean } | null>(
-    null,
-  );
-  if (!holder.current) {
-    holder.current = services?.documentAuthority
-      ? { authority: services.documentAuthority, owned: false }
-      : { authority: new DocumentAuthority(), owned: true };
-  }
-  const owned = holder.current.owned;
-  const authority = holder.current.authority;
-  useEffect(() => {
-    if (!owned) return;
-    return () => authority.dispose();
-  }, [authority, owned]);
-  return authority;
-}
-
 export function useDebouncedDocument<T>({
   tab,
   debounceMs = 500,
@@ -91,7 +67,7 @@ export function useDebouncedDocument<T>({
   onExternalReload,
   onConflictChange,
 }: UseDebouncedDocumentOptions<T>) {
-  const services = readServices();
+  const services = readViewServices();
   const servicesRef = useRef(services);
   servicesRef.current = services;
   const authority = useDocumentAuthority(services);
@@ -282,13 +258,7 @@ export function useDebouncedDocument<T>({
     onConflictChangeRef.current?.(false);
   }, [authority, tab.id]);
 
-  // One external subscription per authority, ref-counted across leaves.
-  useEffect(() => {
-    const subscribe = servicesRef.current?.onFileChanged;
-    if (!subscribe) return;
-    const handle = authority.attachExternalSource(subscribe);
-    return () => handle.dispose();
-  }, [authority, services, tab.id]);
+  useExternalSource(authority, services);
 
   // Path change/unmount: flush this document under CAS through its own
   // closure, then unregister the lease.
@@ -368,36 +338,63 @@ export function useDocumentModel<T>({
 }: UseDocumentModelOptions<T>) {
   const [doc, setDoc] = useState<T | null>(null);
   const docRef = useRef<T | null>(null);
-
   const readWithRevRef = useRef(readWithRev);
   readWithRevRef.current = readWithRev;
-  const reloadRef = useRef<(() => Promise<void>) | null>(null);
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
+  const fingerprintRef = useRef(fingerprint);
+  fingerprintRef.current = fingerprint;
+
+  const adapter = useMemo<LeafAdapter<T>>(
+    () => ({
+      serialize: () => docRef.current as T,
+      load: async () => {
+        try {
+          return await readWithRevRef.current();
+        } catch (error) {
+          console.error(`Failed to load ${label}`, error);
+          throw error;
+        }
+      },
+      persist: async (payload, cas) => {
+        const result = await persistRef.current(payload, {
+          expectedRev: cas.expected,
+          force: cas.force,
+        });
+        // Endpoints without a revision reply keep the expectation.
+        return typeof result === "string" || result === null
+          ? result
+          : cas.expected;
+      },
+      fingerprint: (payload) => {
+        const custom = fingerprintRef.current;
+        if (custom) {
+          try {
+            return custom(payload);
+          } catch {
+            return stableDocumentFingerprint(payload);
+          }
+        }
+        return stableDocumentFingerprint(payload);
+      },
+      apply: (loaded) => {
+        docRef.current = loaded;
+        setDoc(loaded);
+        return true;
+      },
+    }),
+    [label],
+  );
 
   const {
     isLoaded,
     hasConflict,
-    markLoaded,
-    saveNow,
-    triggerSave,
+    mutated,
+    flush,
+    resolveKeepMine,
+    resolveReload,
     discard,
-    resolveConflictKeepMine,
-    resolveConflictReload,
-  } = useDebouncedDocument<T>({
-    tab,
-    debounceMs,
-    serialize: () => docRef.current as T,
-    persist,
-    fingerprint,
-    readDisk: () => readWithRevRef.current().then((loaded) => loaded.doc),
-    onExternalReload: () => reloadRef.current?.(),
-  });
-
-  reloadRef.current = async () => {
-    const { doc: loaded, rev } = await readWithRevRef.current();
-    docRef.current = loaded;
-    setDoc(loaded);
-    markLoaded(tab.path, loaded, rev);
-  };
+  } = useDocumentLease<T>({ tab, debounceMs, adapter });
 
   const applyMutation = useCallback(
     (mutate: (doc: T) => T) => {
@@ -406,39 +403,19 @@ export function useDocumentModel<T>({
       const next = mutate(prev);
       docRef.current = next;
       setDoc(next);
-      triggerSave();
+      mutated();
     },
-    [triggerSave],
+    [mutated],
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const { doc: loaded, rev } = await readWithRevRef.current();
-        if (cancelled) return;
-        docRef.current = loaded;
-        setDoc(loaded);
-        markLoaded(tab.path, loaded, rev);
-      } catch (e) {
-        // Load failure means no lease: the leaf stays unloaded and can
-        // never autosave an empty document over the file on disk.
-        console.error(`Failed to load ${label}`, e);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [tab.path, markLoaded, label]);
 
   return {
     doc,
     isLoaded,
     hasConflict,
     applyMutation,
-    saveNow,
+    saveNow: flush,
     discard,
-    resolveConflictKeepMine,
-    resolveConflictReload,
+    resolveConflictKeepMine: resolveKeepMine,
+    resolveConflictReload: resolveReload,
   };
 }
