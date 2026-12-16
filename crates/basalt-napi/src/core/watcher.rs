@@ -376,18 +376,28 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
         );
         if let Some(db) = &db_opt {
             let vault = ctx.write_state.vault.read();
-            let batch_tuples: Vec<(&str, u64, Option<u64>, &FileMetadata)> = prepared_notes
+            let batch_tuples: Vec<(
+                &str,
+                u64,
+                Option<u64>,
+                Option<basalt_vault::indexer::FileStamp>,
+                &FileMetadata,
+            )> = prepared_notes
                 .iter()
                 .filter_map(|note| {
                     let meta = vault.metadata(&note.path)?;
+                    let abs = ctx.write_state.vault_path.join(&note.path);
                     let (mtime, ctime) = if let Some((m, c)) = vault.get_timestamps(&note.path) {
                         (m.unwrap_or(0), c)
                     } else {
-                        let abs = ctx.write_state.vault_path.join(&note.path);
                         let (m, c) = basalt_vault::tree::path_timestamps(&abs);
                         (m.unwrap_or(0), c)
                     };
-                    Some((note.path.as_str(), mtime, ctime, meta))
+                    // Exact stamp from disk, written in the same transaction
+                    // as the note rows (watcher-observed writes stamp
+                    // identically to app saves).
+                    let stamp = basalt_vault::indexer::file_stamp(&abs);
+                    Some((note.path.as_str(), mtime, ctime, stamp, meta))
                 })
                 .collect();
             let refs: Vec<&str> = classified
@@ -396,7 +406,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 .filter(|p| live_removals.contains(p.as_str()))
                 .map(String::as_str)
                 .collect();
-            if let Err(e) = db.apply_batch_changes_with_ctimes(
+            if let Err(e) = db.apply_batch_changes_with_ctimes_and_stamps(
                 &batch_tuples,
                 &refs,
                 Some(vault.frontmatter_pool()),
@@ -1034,6 +1044,37 @@ mod tests {
         assert!(
             session.vault.read().metadata("note.md").is_some(),
             "the live note survives"
+        );
+    }
+
+    /// A watcher-observed external edit commits its exact stamp row in the
+    /// same VaultDb transaction as the note upsert, so the warm-boot gate
+    /// is exact for externally written files too.
+    #[test]
+    fn watcher_batch_writes_file_stamp_rows() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        let (session, ctx) = watcher_ctx(&state);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+
+        std::fs::write(root.join("note.md"), "# externally edited").unwrap();
+        runtime.block_on(async {
+            apply_watcher_batch(&ctx, &[(std::path::PathBuf::from("note.md"), true)]);
+        });
+
+        let db = crate::core::write_choke::resolve_or_open_vault_db(&session.vault_db, &root)
+            .expect("vault db opens");
+        assert!(
+            db.get_note_metadata("note.md").unwrap().is_some(),
+            "the note row is committed"
+        );
+        let stamps = db.get_all_stamps().unwrap();
+        assert_eq!(
+            stamps.get("note.md"),
+            basalt_vault::indexer::file_stamp(&root.join("note.md")).as_ref(),
+            "the stamp row matches the externally written file exactly"
         );
     }
 }

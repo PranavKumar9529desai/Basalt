@@ -468,6 +468,26 @@ impl VaultDb {
         self.apply_batch_changes(&[(path, mtime, meta)], &[], pool)
     }
 
+    /// [`Self::upsert_note`] plus the file's exact stamp, written to
+    /// `FILE_STAMPS_TABLE` in the same transaction. A stamp-write failure
+    /// is logged inside the transaction and never fails the note write;
+    /// `stamp: None` (file gone before the stamp read) leaves any existing
+    /// stamp row untouched.
+    pub fn upsert_note_with_stamp(
+        &self,
+        path: &str,
+        mtime: u64,
+        stamp: Option<crate::indexer::FileStamp>,
+        meta: &FileMetadata,
+        pool: Option<&FrontmatterPool>,
+    ) -> Result<(), VaultDbError> {
+        self.apply_batch_changes_with_ctimes_and_stamps(
+            &[(path, mtime, None, stamp, meta)],
+            &[],
+            pool,
+        )
+    }
+
     /// Atomically insert or update multiple notes in a single ACID transaction.
     pub fn batch_upsert_notes(
         &self,
@@ -484,6 +504,39 @@ impl VaultDb {
     pub fn apply_batch_changes_with_ctimes(
         &self,
         upserts: &[(&str, u64, Option<u64>, &FileMetadata)],
+        deletions: &[&str],
+        pool: Option<&FrontmatterPool>,
+    ) -> Result<(), VaultDbError> {
+        let expanded: Vec<(
+            &str,
+            u64,
+            Option<u64>,
+            Option<crate::indexer::FileStamp>,
+            &FileMetadata,
+        )> = upserts
+            .iter()
+            .map(|&(p, m, c, meta)| (p, m, c, None, meta))
+            .collect();
+        self.apply_batch_changes_with_ctimes_and_stamps(&expanded, deletions, pool)
+    }
+
+    /// [`Self::apply_batch_changes_with_ctimes`] with an optional exact
+    /// `FileStamp` per upsert, written to `FILE_STAMPS_TABLE` in the SAME
+    /// transaction as the note rows. The stamp is cache bookkeeping riding
+    /// on a completed disk write: an open/insert/delete failure on the
+    /// stamps table is logged and skipped, never propagated, so it cannot
+    /// fail the save or batch it rides on. Deletions remove the stamp row
+    /// alongside the note rows; `replace_stamps` remains the boot-seeding
+    /// whole-table path.
+    pub fn apply_batch_changes_with_ctimes_and_stamps(
+        &self,
+        upserts: &[(
+            &str,
+            u64,
+            Option<u64>,
+            Option<crate::indexer::FileStamp>,
+            &FileMetadata,
+        )],
         deletions: &[&str],
         pool: Option<&FrontmatterPool>,
     ) -> Result<(), VaultDbError> {
@@ -505,19 +558,48 @@ impl VaultDb {
             }
             let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
 
-            for &(path, mtime, ctime, meta) in upserts {
+            // Opened lazily: batches without stamps or deletions never touch
+            // the table, and a failure here degrades to "no stamp rows this
+            // transaction" instead of failing the note writes.
+            let stamps_requested =
+                !deletions.is_empty() || upserts.iter().any(|upsert| upsert.3.is_some());
+            let mut stamps_table = if stamps_requested {
+                match write_txn.open_table(FILE_STAMPS_TABLE) {
+                    Ok(table) => Some(table),
+                    Err(e) => {
+                        eprintln!("[vault-db] stamp table open failed: {e}");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+
+            for &(path, mtime, ctime, stamp, meta) in upserts {
                 mtimes_table.insert(path, mtime)?;
                 if let Some(c) = ctime {
                     ctimes_table.insert(path, c)?;
                 }
                 let meta_bytes = bincode::serialize(meta)?;
                 meta_table.insert(path, meta_bytes.as_slice())?;
+                if let Some(stamp) = stamp {
+                    if let Some(table) = &mut stamps_table {
+                        if let Err(e) = table.insert(path, (stamp.mtime_ns, stamp.size)) {
+                            eprintln!("[vault-db] stamp write failed for {path}: {e}");
+                        }
+                    }
+                }
             }
 
             for &path in deletions {
                 mtimes_table.remove(path)?;
                 ctimes_table.remove(path)?;
                 meta_table.remove(path)?;
+                if let Some(table) = &mut stamps_table {
+                    if let Err(e) = table.remove(path) {
+                        eprintln!("[vault-db] stamp delete failed for {path}: {e}");
+                    }
+                }
             }
         }
         write_txn.commit()?;
@@ -570,6 +652,44 @@ mod tests {
         next.insert("a.md".to_string(), crate::indexer::FileStamp { mtime_ns: 124, size: 46 });
         db.replace_stamps(&next).unwrap();
         assert_eq!(db.get_all_stamps().unwrap(), next);
+    }
+
+    #[test]
+    fn stamp_leg_writes_rows_with_the_note_and_prunes_on_delete() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let meta = FileMetadata::new();
+        let stamp_a = crate::indexer::FileStamp { mtime_ns: 111, size: 5 };
+
+        // The stamp rides the same transaction as the note row.
+        db.upsert_note_with_stamp("a.md", 10, Some(stamp_a), &meta, None)
+            .unwrap();
+        assert_eq!(db.get_mtime("a.md").unwrap(), Some(10));
+        assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&stamp_a));
+
+        // `stamp: None` saves the note without clobbering the existing row.
+        db.upsert_note_with_stamp("a.md", 11, None, &meta, None)
+            .unwrap();
+        assert_eq!(db.get_mtime("a.md").unwrap(), Some(11));
+        assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&stamp_a));
+
+        // Batch form: b.md stamped, a.md deleted — its stamp row goes too.
+        let stamp_b = crate::indexer::FileStamp { mtime_ns: 222, size: 6 };
+        db.apply_batch_changes_with_ctimes_and_stamps(
+            &[("b.md", 20, None, Some(stamp_b), &meta)],
+            &["a.md"],
+            None,
+        )
+        .unwrap();
+        let stamps = db.get_all_stamps().unwrap();
+        assert_eq!(stamps.get("b.md"), Some(&stamp_b));
+        assert!(!stamps.contains_key("a.md"), "deleted path keeps no stamp row");
+        assert_eq!(db.get_mtime("a.md").unwrap(), None);
+
+        // The stamp-less entry points leave stamp rows untouched.
+        db.apply_batch_changes_with_ctimes(&[("b.md", 21, None, &meta)], &[], None)
+            .unwrap();
+        assert_eq!(db.get_all_stamps().unwrap().get("b.md"), Some(&stamp_b));
     }
 
     #[test]

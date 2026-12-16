@@ -93,7 +93,12 @@ pub(crate) fn sync_note_to_vault_db(
         let key = basalt_types::VaultPath::from_fs_path(vault_path, abs)
             .map(|v| v.into_inner())
             .unwrap_or_else(|_| path_str.to_string());
-        if let Err(e) = db.upsert_note(&key, mtime, meta, Some(pool)) {
+        // Stamp the just-written file in the same transaction as the note
+        // row, so the warm-boot freshness gate is exact for app saves too.
+        // `file_stamp` reads the bytes just written; a vanished file yields
+        // `None` and the note still saves without a stamp row.
+        let stamp = basalt_vault::indexer::file_stamp(abs);
+        if let Err(e) = db.upsert_note_with_stamp(&key, mtime, stamp, meta, Some(pool)) {
             eprintln!("[vault-db] incremental note save failed: {e}");
         }
     }
@@ -159,5 +164,38 @@ pub(crate) fn index_remove_on(search: &Arc<RwLock<Option<SearchState>>>, path: &
     if let Some(search) = guard.as_mut() {
         let _ = search.remove_document(path);
         let _ = search.flush_if_due();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An app save (`sync_note_to_db`, the shared tail of every note-shaped
+    /// save endpoint) must persist the exact file stamp alongside the note
+    /// row, so the warm-boot gate compares `(mtime_ns, size)` for files the
+    /// app itself wrote instead of falling back to seconds.
+    #[test]
+    fn sync_note_to_db_writes_the_file_stamp_row() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        let session = state.session().unwrap();
+        let write_state = WriteState::from_session(&session);
+
+        let abs = root.join("a.md");
+        let meta = basalt_types::FileMetadata::new();
+        write_state.sync_note_to_db("a.md", &abs, &meta);
+
+        let db = resolve_or_open_vault_db(&write_state.vault_db, &write_state.vault_path)
+            .expect("vault db opens");
+        assert!(
+            db.get_note_metadata("a.md").unwrap().is_some(),
+            "the note row is written"
+        );
+        let stamps = db.get_all_stamps().unwrap();
+        assert_eq!(
+            stamps.get("a.md"),
+            basalt_vault::indexer::file_stamp(&abs).as_ref(),
+            "the stamp row matches the just-written file exactly"
+        );
     }
 }

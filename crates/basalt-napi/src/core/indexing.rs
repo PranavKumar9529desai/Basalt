@@ -1005,4 +1005,45 @@ mod tests {
             MtimeSyncPlan::SeedAndSync
         );
     }
+
+    /// The save-stamp seam end to end: a stamp row written by a save (the
+    /// `sync_note_to_db` leg) round-trips through VaultDb and compares
+    /// equal against the file on disk, so the next warm pass classifies
+    /// the file fresh on the exact path instead of falling back to the
+    /// seconds compare reserved for stamp-less rows.
+    #[test]
+    fn stamp_written_by_a_save_takes_the_exact_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let abs = dir.path().join("note.md");
+        std::fs::write(&abs, "# saved by the app").unwrap();
+
+        let db = basalt_vault::VaultDb::open_or_create(&dir.path().join("vault.redb")).unwrap();
+        let stamp = basalt_vault::indexer::file_stamp(&abs).expect("stamp for saved file");
+        db.upsert_note_with_stamp(
+            "note.md",
+            stamp.mtime_ns / 1_000_000_000,
+            Some(stamp),
+            &basalt_types::FileMetadata::new(),
+            None,
+        )
+        .unwrap();
+
+        let cached = db.get_all_stamps().unwrap();
+        let on_disk = basalt_vault::indexer::file_stamp(&abs).unwrap();
+        let cached_mtime = db.get_mtime("note.md").unwrap().unwrap();
+        assert!(
+            !stamp_is_stale(
+                cached.get("note.md"),
+                &on_disk,
+                on_disk.mtime_ns / 1_000_000_000,
+                cached_mtime,
+            ),
+            "the saved file is fresh against its stamp row"
+        );
+        assert_eq!(
+            mtime_sync_plan(!cached.is_empty(), true, false, false, true),
+            MtimeSyncPlan::EarlyReturn,
+            "with the stamp row present the plan is the exact early return"
+        );
+    }
 }
