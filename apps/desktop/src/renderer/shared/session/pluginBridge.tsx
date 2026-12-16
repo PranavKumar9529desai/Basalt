@@ -103,21 +103,21 @@ function paneView(pluginId: string, leaf: ContributionLeaf): ViewDescriptor {
     priority: "default",
     dataMode: "text",
     component: ((props: ViewProps) =>
-      props.tab && props.paneId ? (
+      props.tab && props.leafId ? (
         uiDir ? (
           <PluginIframeLeaf
             leafType={leafType}
             pluginId={pluginId}
             uiDir={uiDir}
             tab={props.tab}
-            paneId={props.paneId}
+            leafId={props.leafId}
           />
         ) : (
           <PluginLeafHost
             leafType={leafType}
             pluginId={pluginId}
             tab={props.tab}
-            paneId={props.paneId}
+            leafId={props.leafId}
           />
         )
       ) : null) as never,

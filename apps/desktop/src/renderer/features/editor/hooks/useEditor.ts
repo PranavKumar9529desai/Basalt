@@ -62,7 +62,7 @@ function mergePendingBatches(
  * update listener and all per-tab caches; this hook only observes tab-level
  * events (switch, close, blur, unmount, external file change).
  */
-export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
+export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
   const services = useViewServices();
   const io = useNoteIO(
     services.getPastePolicy,
@@ -88,7 +88,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   const controllerRef = useRef<EditorController | null>(null);
   if (!controllerRef.current) {
     const options: EditorControllerOptions = {
-      paneId,
+      leafId,
       io,
       services,
       keybindingService,
@@ -114,9 +114,9 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   const pendingGlobalInvalidationRef = useRef(false);
   const lifecycleRef = useRef({ disposed: false });
 
-  const isPaneActiveNow = useCallback(
-    () => servicesRef.current.isActiveEditorPane?.(paneId) ?? true,
-    [paneId, servicesRef],
+  const isLeafActiveNow = useCallback(
+    () => servicesRef.current.isActiveEditorLeaf?.(leafId) ?? true,
+    [leafId, servicesRef],
   );
 
   // Targeted per-path cache drops are cheap and keep this pane's cached
@@ -220,7 +220,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   // Pending refs are drained synchronously so a second trigger (workspace
   // change + tab layout effect) cannot double-run the same catch-up.
   const flushPendingExternal = useCallback(async (): Promise<void> => {
-    if (lifecycleRef.current.disposed || !isPaneActiveNow()) return;
+    if (lifecycleRef.current.disposed || !isLeafActiveNow()) return;
     const pendingBatch = pendingExternalRef.current;
     pendingExternalRef.current = null;
     const pendingGlobal = pendingGlobalInvalidationRef.current;
@@ -236,17 +236,17 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
         requestPreviewRebuild(activeView);
       }
     }
-  }, [isPaneActiveNow, reconcileExternalBatch, viewRef]);
+  }, [isLeafActiveNow, reconcileExternalBatch, viewRef]);
 
-  // Register this pane's controller in the global registry for the app's
-  // lifetime of the pane. Global commands/actions resolve the active pane's
-  // controller at EXECUTION time from here — never capture a per-pane
-  // controller in a closure registered elsewhere. Unregister is keyed by
-  // paneId, so an unmounting pane can only ever remove its own entry.
+  // Register this leaf's controller in the global registry for the leaf's
+  // lifetime. Global commands/actions resolve the active leaf's controller
+  // at EXECUTION time from here — never capture a per-leaf controller in a
+  // closure registered elsewhere. Unregister is keyed by leafId, so an
+  // unmounting leaf can only ever remove its own entry.
   useEffect(() => {
-    const sub = getEditorControllerRegistry()?.register(paneId, controller);
+    const sub = getEditorControllerRegistry()?.register(leafId, controller);
     return () => sub?.dispose();
-  }, [paneId, controller]);
+  }, [leafId, controller]);
 
   // Tab changes: capture the outgoing tab's scroll, flush its unsaved
   // edits, then show the new tab (cached state or disk read).
@@ -295,7 +295,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     return subscribe(() => {
       // Inactive leaves defer the rebuild to activation (one coalesced
       // catch-up) instead of refetching data-backed widgets per tree flip.
-      if (!isPaneActiveNow()) {
+      if (!isLeafActiveNow()) {
         pendingGlobalInvalidationRef.current = true;
         return;
       }
@@ -304,7 +304,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       invalidateBlockWidgets(activeView);
       requestPreviewRebuild(activeView);
     });
-  }, [servicesRef, viewRef, isPaneActiveNow]);
+  }, [servicesRef, viewRef, isLeafActiveNow]);
 
   // Indexing completion: the kernel defers every data-backed widget's fetch
   // while `isIndexing` is true (it would query a half-built index), and the
@@ -317,7 +317,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     const subscribe = servicesRef.current.onIndexingSettled;
     if (!subscribe) return;
     return subscribe(() => {
-      if (!isPaneActiveNow()) {
+      if (!isLeafActiveNow()) {
         pendingGlobalInvalidationRef.current = true;
         return;
       }
@@ -325,7 +325,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       if (!activeView) return;
       invalidateBlockWidgets(activeView);
     });
-  }, [servicesRef, viewRef, isPaneActiveNow]);
+  }, [servicesRef, viewRef, isLeafActiveNow]);
 
   // Theme / diagram-appearance changes cannot reach a widget through the
   // editor state (the theme is read from the DOM at build time), so the app
@@ -382,7 +382,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       const truncated = batch.truncated === true;
       if (!truncated && !batch.paths.has(active.path)) return;
 
-      if (!isPaneActiveNow()) {
+      if (!isLeafActiveNow()) {
         pendingExternalRef.current = mergePendingBatches(
           pendingExternalRef.current,
           batch,
@@ -399,7 +399,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     servicesRef,
     tabRef,
     invalidateCachedPaths,
-    isPaneActiveNow,
+    isLeafActiveNow,
     reconcileExternalBatch,
   ]);
 

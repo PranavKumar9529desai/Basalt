@@ -141,7 +141,7 @@ function resultFor(args: { search?: string | null; offset?: number; count?: numb
 function renderView() {
   return render(
     <FolderView
-      paneId="pane-1"
+      leafId="leaf-1"
       tab={{ id: "tab-1", path: "folder://projects", title: "projects", viewType: "folder" }}
     />,
   );

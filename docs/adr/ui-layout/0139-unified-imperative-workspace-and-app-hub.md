@@ -61,7 +61,7 @@ Existing React views (Markdown editor, File Explorer, Graph, Canvas, Bases, Back
 createPortal(<LeafView leaf={leaf} />, leaf.contentEl, leaf.id)
 ```
 
-A move, split or dock transfer reparents `leaf.containerEl` directly in the DOM while snapshotting and restoring scroll positions of scrollable descendants through a `WeakMap<HTMLElement, { top: number; left: number }>`. `leaf.id` and `leaf.contentEl` are stable, so React never unmounts the view. `DockTabContext` is deleted: views read `leaf.pinned`, `leaf.isVisible()` and `leaf.isInSidedock()` from the leaf instance passed by the host, subscribing through `leaf.events` when they need change notification.
+A move, split or dock transfer reparents `leaf.containerEl` directly in the DOM while snapshotting and restoring scroll positions of scrollable descendants through a `WeakMap<HTMLElement, { top: number; left: number }>`. `leaf.id` and `leaf.contentEl` are stable, so React never unmounts the view. The host owns the pane-body DOM contract (`[data-basalt-pane-body][data-pane-id]`, `data-state-key`) around every view. Mount props name the leaf (`leafId` = `leaf.id`) and, where the host provides it, the hosting pane (`paneId` = the `WorkspaceTabs` container id, glossary-correct) plus `pane`/`tab`/`app`; editor, canvas, and plugin stacks key registrations by `leafId` only. `DockTabContext` is deleted: views read `leaf.pinned`, `leaf.isVisible()` and `leaf.isInSidedock()` from the leaf instance passed by the host, subscribing through `leaf.events` when they need change notification.
 
 ### 2.3 One `ViewDescriptor` registry
 

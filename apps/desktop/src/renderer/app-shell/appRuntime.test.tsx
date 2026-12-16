@@ -195,7 +195,8 @@ describe("createAppRuntime", () => {
     expect(tab.viewType).toBe("test-view");
     // Controllers key by leaf id: non-stacked panes mount every tab at once,
     // so the shared pane id would clobber sibling editors.
-    expect(inner.paneId).toBe(leaf.id);
+    expect(inner.leafId).toBe(leaf.id);
+    expect(inner.paneId).toBe(leaf.parent?.id);
     expect(inner.leaf).toBe(leaf);
   });
 

@@ -25,7 +25,7 @@ export interface ContextMenuProps {
   menuState: ContextMenuState | null;
   onMenuStateChange: (state: ContextMenuState | null) => void;
   view?: EditorView | null;
-  paneId?: string;
+  leafId?: string;
 }
 
 const ICON_SLOT =

@@ -3,7 +3,11 @@ import type { IDisposable } from "@workspace/utils";
 import type { ViewProps } from "@workspace/views";
 import type { WorkspaceLeaf } from "../features/workspace";
 import type { App, ViewDescriptorInput } from "../shared/app";
-import { leafTabInfo } from "../shared/actions/workspaceLeaves";
+import {
+  leafTabInfo,
+  paneIdOfLeaf,
+  tabsOfLeaf,
+} from "../shared/actions/workspaceLeaves";
 import { registerBuiltinViews } from "./registrations";
 
 interface LegacyLeafProps {
@@ -33,7 +37,9 @@ function legacyLeafWrapper(
     "use no memo";
     return createElement(Component, {
       tab: leafTabInfo(leaf),
-      paneId: leaf.id,
+      leafId: leaf.id,
+      paneId: paneIdOfLeaf(leaf),
+      pane: tabsOfLeaf(leaf),
       leaf,
       app,
     } as ViewProps);

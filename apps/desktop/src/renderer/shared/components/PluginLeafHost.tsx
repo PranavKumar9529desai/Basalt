@@ -19,7 +19,7 @@ export interface PluginLeafHostProps extends ViewProps {
  */
 export function PluginLeafHost({
   tab,
-  paneId,
+  leafId,
   leafType,
   pluginId,
 }: PluginLeafHostProps) {
@@ -68,7 +68,7 @@ export function PluginLeafHost({
           </Badge>
         </div>
         <span className="sat-type-micro text-[var(--sat-text-muted)]">
-          Pane {paneId}
+          Leaf {leafId}
         </span>
       </div>
 

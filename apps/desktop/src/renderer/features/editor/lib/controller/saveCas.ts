@@ -42,7 +42,7 @@ export async function readNotePayload(io: NoteIO, path: string): Promise<{ conte
 export function resolveOpenState(
   io: NoteIO,
   docKey: string,
-  paneId: string | undefined,
+  leafId: string | undefined,
   cas: NoteCasTracker,
   liveText: string | undefined,
   isLiveDirty: boolean,
@@ -52,9 +52,9 @@ export function resolveOpenState(
   inheritedConflict: boolean;
 } {
   const inheritedRev =
-    liveText !== undefined ? findSiblingBaselineRev(docKey, paneId) : undefined;
+    liveText !== undefined ? findSiblingBaselineRev(docKey, leafId) : undefined;
   const inheritedConflict =
-    liveText !== undefined ? findSiblingConflict(docKey, paneId) : false;
+    liveText !== undefined ? findSiblingConflict(docKey, leafId) : false;
   const initialConflict =
     liveText !== undefined ? inheritedConflict || cas.hasConflict(docKey) : false;
   onConflictChange?.(initialConflict);
@@ -192,40 +192,40 @@ export class NoteCasTracker {
   }
 }
 
-function siblingControllers(excludePaneId?: string): EditorController[] {
+function siblingControllers(excludeLeafId?: string): EditorController[] {
   const controllers: EditorController[] = [];
-  getEditorControllerRegistry()?.forEach((controller, paneId) => {
-    if (paneId !== excludePaneId) controllers.push(controller);
+  getEditorControllerRegistry()?.forEach((controller, leafId) => {
+    if (leafId !== excludeLeafId) controllers.push(controller);
   });
   return controllers;
 }
 
-export function findSiblingBaselineRev(path: string, excludePaneId?: string): string | undefined {
-  return siblingControllers(excludePaneId)
+export function findSiblingBaselineRev(path: string, excludeLeafId?: string): string | undefined {
+  return siblingControllers(excludeLeafId)
     .map((c) => c.getBaselineRev?.(path))
     .find((v) => v !== undefined);
 }
 
-export function findSiblingConflict(path: string, excludePaneId?: string): boolean {
-  return siblingControllers(excludePaneId).some((c) => c.hasConflict?.(path) === true);
+export function findSiblingConflict(path: string, excludeLeafId?: string): boolean {
+  return siblingControllers(excludeLeafId).some((c) => c.hasConflict?.(path) === true);
 }
 
-export function broadcastBaselineRev(path: string, rev: string, excludePaneId?: string): void {
-  siblingControllers(excludePaneId).forEach((c) => c.syncBaselineRev?.(path, rev));
+export function broadcastBaselineRev(path: string, rev: string, excludeLeafId?: string): void {
+  siblingControllers(excludeLeafId).forEach((c) => c.syncBaselineRev?.(path, rev));
 }
 
-export function findSiblingSavedFingerprint(path: string, excludePaneId?: string): string | undefined {
-  return siblingControllers(excludePaneId)
+export function findSiblingSavedFingerprint(path: string, excludeLeafId?: string): string | undefined {
+  return siblingControllers(excludeLeafId)
     .map((c) => c.getSavedFingerprint?.(path))
     .find((v) => v !== undefined);
 }
 
-export function broadcastSavedFingerprint(path: string, fingerprint: string, excludePaneId?: string): void {
-  siblingControllers(excludePaneId).forEach((c) => c.syncSavedFingerprint?.(path, fingerprint));
+export function broadcastSavedFingerprint(path: string, fingerprint: string, excludeLeafId?: string): void {
+  siblingControllers(excludeLeafId).forEach((c) => c.syncSavedFingerprint?.(path, fingerprint));
 }
 
-export function broadcastConflictState(path: string, conflicted: boolean, excludePaneId?: string): void {
-  siblingControllers(excludePaneId).forEach((c) => c.setConflictState?.(path, conflicted));
+export function broadcastConflictState(path: string, conflicted: boolean, excludeLeafId?: string): void {
+  siblingControllers(excludeLeafId).forEach((c) => c.setConflictState?.(path, conflicted));
 }
 
 export interface CasDocTarget {
@@ -236,7 +236,7 @@ export interface CasDocTarget {
 }
 
 export interface CasSaveContext {
-  paneId?: string;
+  leafId?: string;
   io: NoteIO;
   cas: NoteCasTracker;
   getDocTarget: (path: string) => CasDocTarget | null;
@@ -268,7 +268,7 @@ export async function runCasSave(
   const sent = state.doc.toString();
   if (isActive) ctx.io.setSaveStatus("saving");
   const expectedRev =
-    ctx.cas.getRev(path) ?? findSiblingBaselineRev(path, ctx.paneId) ?? null;
+    ctx.cas.getRev(path) ?? findSiblingBaselineRev(path, ctx.leafId) ?? null;
 
   try {
     const result = await saveNotePayload(ctx.io, path, sent, {
@@ -280,12 +280,12 @@ export async function runCasSave(
     );
     if (result.rev !== undefined) {
       ctx.cas.setRev(path, result.rev);
-      broadcastBaselineRev(path, result.rev, ctx.paneId);
+      broadcastBaselineRev(path, result.rev, ctx.leafId);
     }
     const wasConflicted = ctx.cas.hasConflict(path);
     if (wasConflicted) {
       ctx.cas.clearConflict(path);
-      broadcastConflictState(path, false, ctx.paneId);
+      broadcastConflictState(path, false, ctx.leafId);
       if (isActive) {
         ctx.onConflictChange?.(false);
         ctx.io.setStatus(null);
@@ -298,7 +298,7 @@ export async function runCasSave(
     ctx.cas.setSavedText(path, typeof written === "string" ? written : sent);
     const savedFingerprint = ctx.cas.getSavedFingerprint(path);
     if (savedFingerprint !== undefined) {
-      broadcastSavedFingerprint(path, savedFingerprint, ctx.paneId);
+      broadcastSavedFingerprint(path, savedFingerprint, ctx.leafId);
     }
     if (typeof written === "string" && written !== sent) {
       if (isActive && view && !docChangedDuringSave) {
@@ -345,7 +345,7 @@ export async function runCasSave(
   } catch (err) {
     if (isConflictError(err)) {
       ctx.cas.markConflict(path);
-      broadcastConflictState(path, true, ctx.paneId);
+      broadcastConflictState(path, true, ctx.leafId);
       ctx.markDirty(path);
       ctx.cancelScheduledSave(path);
       if (isActive) {
@@ -376,7 +376,7 @@ export async function runSaveConflictCopy(
   try {
     const saved = await ctx.io.saveConflictCopy(path, content);
     ctx.cas.clearConflict(path);
-    broadcastConflictState(path, false, ctx.paneId);
+    broadcastConflictState(path, false, ctx.leafId);
     ctx.cancelScheduledSave(path);
     ctx.clearDirtyAfterResolution(path, isActive, false);
     if (isActive) {
@@ -414,15 +414,15 @@ export async function runReloadActiveFromDisk(
     setAppliedDoc(tab.id, tab.path);
     if (rev !== undefined) {
       ctx.cas.setRev(tab.path, rev);
-      broadcastBaselineRev(tab.path, rev, ctx.paneId);
+      broadcastBaselineRev(tab.path, rev, ctx.leafId);
     }
     ctx.cas.setSavedText(tab.path, text);
     const reloadedFingerprint = ctx.cas.getSavedFingerprint(tab.path);
     if (reloadedFingerprint !== undefined) {
-      broadcastSavedFingerprint(tab.path, reloadedFingerprint, ctx.paneId);
+      broadcastSavedFingerprint(tab.path, reloadedFingerprint, ctx.leafId);
     }
     ctx.cas.clearConflict(tab.path);
-    broadcastConflictState(tab.path, false, ctx.paneId);
+    broadcastConflictState(tab.path, false, ctx.leafId);
     applyPendingMentionLinks(tab.path);
     onDocumentReady?.();
     ctx.clearDirtyAfterResolution(tab.path, true, false);
@@ -452,12 +452,12 @@ export function runReloadTabContent(
         if (!liveView || !isAppliedPath(path)) return;
         if (rev !== undefined) {
           ctx.cas.setRev(path, rev);
-          broadcastBaselineRev(path, rev, ctx.paneId);
+          broadcastBaselineRev(path, rev, ctx.leafId);
         }
         ctx.cas.setSavedText(path, text);
         const reloadedFingerprint = ctx.cas.getSavedFingerprint(path);
         if (reloadedFingerprint !== undefined) {
-          broadcastSavedFingerprint(path, reloadedFingerprint, ctx.paneId);
+          broadcastSavedFingerprint(path, reloadedFingerprint, ctx.leafId);
         }
         setConflictState(path, false);
         if (liveView.state.doc.toString() !== text) {

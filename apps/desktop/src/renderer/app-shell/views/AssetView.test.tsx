@@ -53,7 +53,7 @@ describe("AssetView routing", () => {
 
   it("mounts an html tab as a sandboxed widget frame and never asks for asset://", async () => {
     mocks.mintWidget.mockResolvedValue("widget://opaque-id/index.html");
-    const { container } = render(<AssetView tab={TAB} paneId="pane-1" />);
+    const { container } = render(<AssetView tab={TAB} leafId="leaf-1" />);
 
     const frame = await waitFor(() => {
       const el = container.querySelector("iframe");
@@ -73,7 +73,7 @@ describe("AssetView routing", () => {
     const { container } = render(
       <AssetView
         tab={{ id: "tab-2", path: "pics/photo.png", title: "photo" }}
-        paneId="pane-1"
+        leafId="leaf-1"
       />,
     );
 

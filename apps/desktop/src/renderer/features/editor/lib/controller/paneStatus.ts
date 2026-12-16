@@ -28,18 +28,18 @@ function requestDocumentStats(text: string, done: (stats: { words: number; chara
 }
 
 /** The focused pane owns status/selection writes; background panes stay quiet. */
-export function paneIsActive(
+export function leafIsActive(
   services: ViewServices,
-  paneId: string | undefined,
+  leafId: string | undefined,
 ): boolean {
-  return services.isActiveEditorPane?.(paneId) ?? true;
+  return services.isActiveEditorLeaf?.(leafId) ?? true;
 }
 
 /** Register this pane's dirty/flush surface with the app-wide working-copy registry. */
 export function registerWorkingCopy(
   registry: WorkingCopyRegistry | undefined,
   options: {
-    paneId?: string;
+    leafId?: string;
     anonymousId: number;
     path: () => string;
     isDirty: () => boolean;
@@ -48,8 +48,8 @@ export function registerWorkingCopy(
 ): IDisposable {
   if (!registry) return { dispose: () => {} };
   return registry.register({
-    id: options.paneId
-      ? `editor:${options.paneId}`
+    id: options.leafId
+      ? `editor:${options.leafId}`
       : `editor:anonymous:${options.anonymousId}`,
     get path() {
       return options.path();
@@ -61,7 +61,7 @@ export function registerWorkingCopy(
       await Promise.all(
         options
           .dirtyPaths()
-          .map((path) => editors.savePath(path, options.paneId)),
+          .map((path) => editors.savePath(path, options.leafId)),
       );
     },
   });
@@ -72,9 +72,9 @@ export function publishSelectionStats(
   state: EditorState,
   liveState: EditorState | undefined,
   services: ViewServices,
-  paneId: string | undefined,
+  leafId: string | undefined,
 ): void {
-  if (liveState !== state || !paneIsActive(services, paneId)) return;
+  if (liveState !== state || !leafIsActive(services, leafId)) return;
   const sel = state.selection.main;
   useEditorStatusStore
     .getState()
@@ -88,15 +88,15 @@ export function publishSelectionStats(
 /** Queue the idle document-count refresh for the focused pane. */
 export function queueDocStats(
   services: ViewServices,
-  paneId: string | undefined,
+  leafId: string | undefined,
   textOrGetter: string | (() => string),
 ): void {
   const update = () => {
-    if (!paneIsActive(services, paneId)) return;
+    if (!leafIsActive(services, leafId)) return;
     const text =
       typeof textOrGetter === "function" ? textOrGetter() : textOrGetter;
     requestDocumentStats(text, (stats) => {
-      if (paneIsActive(services, paneId)) useEditorStatusStore.getState().setDocStats(stats);
+      if (leafIsActive(services, leafId)) useEditorStatusStore.getState().setDocStats(stats);
     });
   };
   if (statsDebounceTimer) clearTimeout(statsDebounceTimer);
@@ -107,10 +107,10 @@ export function queueDocStats(
 export function publishStatusStats(
   state: EditorState,
   services: ViewServices,
-  paneId: string | undefined,
+  leafId: string | undefined,
   applySelection: (state: EditorState) => void,
 ): void {
-  if (!paneIsActive(services, paneId)) return;
-  queueDocStats(services, paneId, () => state.doc.toString());
+  if (!leafIsActive(services, leafId)) return;
+  queueDocStats(services, leafId, () => state.doc.toString());
   applySelection(state);
 }

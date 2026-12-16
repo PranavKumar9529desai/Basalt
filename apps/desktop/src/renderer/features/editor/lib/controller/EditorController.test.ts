@@ -143,7 +143,7 @@ function makeController(
   } as unknown as EditorControllerOptions["keybindingService"];
 
   const controller = new EditorController({
-    paneId: "pane-test",
+    leafId: "leaf-test",
     io,
     services,
     keybindingService,
@@ -1214,7 +1214,7 @@ describe("EditorController", () => {
           readFile: vi.fn().mockResolvedValue("hello world"),
         },
         {
-          isActiveEditorPane: (paneId) => paneId === "pane-test",
+          isActiveEditorLeaf: (leafId) => leafId === "leaf-test",
         },
       );
       const parent = document.createElement("div");
@@ -1273,7 +1273,7 @@ describe("EditorController", () => {
 });
 
 function makeCasPane(
-  paneId: string,
+  leafId: string,
   tab: ViewTabInfo,
   ioOverrides: Partial<NoteIO> = {},
   onConflictChange = vi.fn<(conflict: boolean) => void>(),
@@ -1292,7 +1292,7 @@ function makeCasPane(
     ...ioOverrides,
   });
   const casController = new EditorController({
-    paneId,
+    leafId,
     io,
     services,
     keybindingService: {
@@ -1306,7 +1306,7 @@ function makeCasPane(
     onConflictChange,
   });
   controller.destroy();
-  editorControllerRegistry.register(paneId, casController);
+  editorControllerRegistry.register(leafId, casController);
 
   const parent = document.createElement("div");
   document.body.appendChild(parent);

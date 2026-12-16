@@ -45,7 +45,7 @@ function makeStubServices(
 }
 
 function createPaneController(
-  paneId: string,
+  leafId: string,
   tab: ViewTabInfo,
   io: NoteIO,
   dirtyTabs: Set<string>,
@@ -62,7 +62,7 @@ function createPaneController(
   } as unknown as EditorControllerOptions["keybindingService"];
 
   const options: EditorControllerOptions = {
-    paneId,
+    leafId,
     io,
     services,
     keybindingService,
@@ -72,7 +72,7 @@ function createPaneController(
   };
 
   const controller = new EditorController(options);
-  editorControllerRegistry.register(paneId, controller);
+  editorControllerRegistry.register(leafId, controller);
 
   const parent = document.createElement("div");
   document.body.appendChild(parent);

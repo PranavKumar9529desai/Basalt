@@ -53,7 +53,7 @@ import {
 } from "../shared/actions/workspaceActions";
 import {
   getActiveNote,
-  isActiveEditorPane,
+  isActiveEditorLeaf,
 } from "../shared/hooks/useActiveNote";
 import { clipboardService } from "../shared/services/clipboardService";
 
@@ -208,7 +208,7 @@ export function createViewServices(
         cb(next);
       });
     },
-    isActiveEditorPane,
+    isActiveEditorLeaf,
     isIndexing: () => app.vault?.isIndexing ?? false,
     isMermaidTrusted: () => getSetting("mermaidVaultTrust"),
     trustMermaidVault: () => {

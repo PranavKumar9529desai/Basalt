@@ -25,31 +25,31 @@ export class EditorControllerRegistry {
   private saveTimers = new Map<string, TimerHandle>();
   private inFlightSaves = new Map<string, Promise<void>>();
 
-  register(paneId: string, controller: EditorController): IDisposable {
-    this.controllers.set(paneId, controller);
+  register(leafId: string, controller: EditorController): IDisposable {
+    this.controllers.set(leafId, controller);
     this.emit();
     return {
-      dispose: () => this.unregister(paneId),
+      dispose: () => this.unregister(leafId),
     };
   }
 
-  unregister(paneId: string): void {
-    this.controllers.delete(paneId);
+  unregister(leafId: string): void {
+    this.controllers.delete(leafId);
     this.emit();
   }
 
-  get(paneId: string): EditorController | undefined {
-    return this.controllers.get(paneId);
+  get(leafId: string): EditorController | undefined {
+    return this.controllers.get(leafId);
   }
 
-  has(paneId: string): boolean {
-    return this.controllers.has(paneId);
+  has(leafId: string): boolean {
+    return this.controllers.has(leafId);
   }
 
   /** Visit every registered controller (e.g. resolve the editor under a
    *  screen point at drop time). */
-  forEach(fn: (controller: EditorController, paneId: string) => void): void {
-    this.controllers.forEach((controller, paneId) => fn(controller, paneId));
+  forEach(fn: (controller: EditorController, leafId: string) => void): void {
+    this.controllers.forEach((controller, leafId) => fn(controller, leafId));
   }
 
   /**
@@ -78,9 +78,9 @@ export class EditorControllerRegistry {
    * Forward document changes (tr.changes) to all sibling views displaying
    * or caching the same canonical path (ADR-016).
    */
-  broadcastChanges(path: string, changes: ChangeSet, excludePaneId?: string): void {
-    this.controllers.forEach((controller, paneId) => {
-      if (paneId === excludePaneId) return;
+  broadcastChanges(path: string, changes: ChangeSet, excludeLeafId?: string): void {
+    this.controllers.forEach((controller, leafId) => {
+      if (leafId === excludeLeafId) return;
       controller.applyRemoteChanges?.(path, changes);
     });
   }
@@ -89,9 +89,9 @@ export class EditorControllerRegistry {
    * Retrieve the live in-memory doc text across any registered pane for `path`.
    * Prevents cold mount stale disk reads when another pane has uncommitted edits.
    */
-  getLatestDocText(path: string, excludePaneId?: string): string | undefined {
-    for (const [paneId, controller] of this.controllers.entries()) {
-      if (paneId === excludePaneId) continue;
+  getLatestDocText(path: string, excludeLeafId?: string): string | undefined {
+    for (const [leafId, controller] of this.controllers.entries()) {
+      if (leafId === excludeLeafId) continue;
       const text = controller.getLoadedDocTextForPath?.(path);
       if (text !== undefined) return text;
     }
@@ -112,13 +112,13 @@ export class EditorControllerRegistry {
    * Coordinated single-flight autosave timer per canonical path (ADR-016).
    * Resets debounce on every keystroke across any pane viewing `path`.
    */
-  scheduleSave(path: string, sourcePaneId?: string): void {
+  scheduleSave(path: string, sourceLeafId?: string): void {
     clearTimeout(this.saveTimers.get(path));
     this.saveTimers.set(
       path,
       setTimeout(() => {
         this.saveTimers.delete(path);
-        void this.savePath(path, sourcePaneId);
+        void this.savePath(path, sourceLeafId);
       }, AUTOSAVE_DEBOUNCE_MS),
     );
   }
@@ -167,7 +167,7 @@ export class EditorControllerRegistry {
    * Execute a single in-flight disk save for `path`. Coalesces simultaneous
    * requests and queues a follow-up save if edits arrive mid-flight.
    */
-  savePath(path: string, sourcePaneId?: string): Promise<void> {
+  savePath(path: string, sourceLeafId?: string): Promise<void> {
     this.cancelScheduledSave(path);
     const inFlight = this.inFlightSaves.get(path);
     if (inFlight) {
@@ -186,8 +186,8 @@ export class EditorControllerRegistry {
     }
 
     // 2. Prefer source pane if it is actively displaying this path
-    if (!targetController && sourcePaneId) {
-      const source = this.controllers.get(sourcePaneId);
+    if (!targetController && sourceLeafId) {
+      const source = this.controllers.get(sourceLeafId);
       if (source && docPathOf(source) === path) {
         targetController = source;
       }
@@ -241,7 +241,7 @@ export class EditorControllerRegistry {
         const currentKey = targetController.resolveDocKey?.(path) ?? path;
         const currentRevision = targetController.getDocRevision?.(currentKey) ?? 0;
         if (currentRevision !== revision && this.isPathDirty(currentKey)) {
-          void this.savePath(currentKey, sourcePaneId);
+          void this.savePath(currentKey, sourceLeafId);
         }
       }
     })();
@@ -294,13 +294,13 @@ export class EditorControllerRegistry {
   /**
    * Save immediately if any pane is dirty for `path` (blur/unmount guard).
    */
-  flushPathIfDirty(path: string, sourcePaneId?: string): Promise<void> {
+  flushPathIfDirty(path: string, sourceLeafId?: string): Promise<void> {
     if (
       this.isPathDirty(path) ||
       this.saveTimers.has(path) ||
       this.inFlightSaves.has(path)
     ) {
-      return this.savePath(path, sourcePaneId);
+      return this.savePath(path, sourceLeafId);
     }
     return Promise.resolve();
   }
@@ -314,9 +314,9 @@ export class EditorControllerRegistry {
     });
   }
 
-  notifyDirty(path: string, excludePaneId?: string): void {
-    this.controllers.forEach((controller, paneId) => {
-      if (paneId === excludePaneId) return;
+  notifyDirty(path: string, excludeLeafId?: string): void {
+    this.controllers.forEach((controller, leafId) => {
+      if (leafId === excludeLeafId) return;
       controller.markPathDirty?.(path);
     });
   }

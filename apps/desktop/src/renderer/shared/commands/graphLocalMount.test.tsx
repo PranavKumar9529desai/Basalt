@@ -117,7 +117,7 @@ describe("Graph local-root intent", () => {
     });
 
     const { unmount } = render(
-      <Graph tab={activeTab ?? GRAPH_TAB} paneId="graph-pane" />,
+      <Graph tab={activeTab ?? GRAPH_TAB} leafId="leaf-graph" />,
     );
     await waitFor(() =>
       expect(services.setTabViewState).not.toHaveBeenCalled(),

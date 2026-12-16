@@ -63,7 +63,7 @@ vi.mock("@workspace/views", () => ({
     getPastePolicy: () => undefined,
     refreshVaultTree: async () => {},
     isIndexing: () => false,
-    isActiveEditorPane: () => harness.paneActive,
+    isActiveEditorLeaf: () => harness.paneActive,
     getOpenTabPaths: () =>
       harness.openPaths ?? new Set(["a.md", "b.md"]),
     onTabStructureChanged: (cb: NoArgsHandler) => {

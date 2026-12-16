@@ -43,10 +43,19 @@ export interface ViewTabInfo {
 export interface ViewProps {
   tab: ViewTabInfo;
   /**
-   * Id of the view's pane — lets views register per-pane singletons
-   * against this pane's lifecycle.
+   * Id of the leaf hosting this view — lets views register per-leaf
+   * singletons (editor controllers, canvas drop targets) against this
+   * leaf's lifecycle. Non-stacked panes mount every leaf at once, so the
+   * leaf id, not the shared pane id, is the registration key.
    */
-  paneId: string;
+  leafId: string;
+  /**
+   * Id of the pane container (`WorkspaceTabs` id) hosting the leaf, where
+   * the host provides it. Glossary-correct `paneId`: the pane, not the leaf.
+   */
+  paneId?: string;
+  /** The pane container hosting the leaf, where the host provides it. */
+  pane?: { id: string } | null;
 }
 
 /** Result of a view-initiated note rename (inline title commit). */

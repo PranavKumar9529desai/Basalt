@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import { leafPath, leafTitle, paneIdOfLeaf } from "../actions/workspaceLeaves";
+import { leafPath, leafTitle } from "../actions/workspaceLeaves";
 
 /** The note the focused pane's active leaf displays. */
 export interface ActiveNote {
@@ -58,14 +58,12 @@ export function getActiveNote(): ActiveNote | null {
 }
 
 /**
- * True when `paneId` names the leaf holding focus. Editors now register by
- * leaf id (non-stacked panes mount every tab at once), so the leaf id is the
- * primary key; the shared pane id still matches for legacy callers.
+ * True when `leafId` names the leaf holding focus. Editors register by
+ * leaf id (non-stacked panes mount every tab at once), so the leaf id is
+ * the only key.
  */
-export function isActiveEditorPane(paneId?: string): boolean {
-  if (!paneId) return false;
+export function isActiveEditorLeaf(leafId?: string): boolean {
+  if (!leafId) return false;
   const active = getAppRuntime()?.workspace.activeLeaf;
-  return active
-    ? active.id === paneId || paneIdOfLeaf(active) === paneId
-    : false;
+  return active ? active.id === leafId : false;
 }

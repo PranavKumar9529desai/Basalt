@@ -15,11 +15,7 @@ import {
 } from "../../features/editor";
 import type { EditorController } from "../../features/editor";
 import { getAppRuntime } from "./appRuntimeRef";
-import {
-  leafToTabModel,
-  paneIdOfLeaf,
-  type LeafTabModel,
-} from "./workspaceLeaves";
+import { leafToTabModel, type LeafTabModel } from "./workspaceLeaves";
 
 /** The controller of the currently active leaf, or null when it isn't an
  *  editor leaf (or isn't mounted yet). Controllers register by leaf id (see
@@ -30,9 +26,7 @@ export function resolveActiveController(): EditorController | null {
   const active = getAppRuntime()?.workspace.activeLeaf;
   const editors = getEditorControllerRegistry();
   if (!active || !editors) return null;
-  return (
-    editors.get(active.id) ?? editors.get(paneIdOfLeaf(active)) ?? null
-  );
+  return editors.get(active.id) ?? null;
 }
 
 /** The active pane's active tab projection, or null when no leaf is active. */

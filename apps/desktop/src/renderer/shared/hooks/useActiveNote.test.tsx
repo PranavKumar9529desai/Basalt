@@ -9,7 +9,7 @@ import { paneIdOfLeaf } from "../actions/workspaceLeaves";
 import {
   getActiveNote,
   useActiveNote,
-  isActiveEditorPane,
+  isActiveEditorLeaf,
 } from "./useActiveNote";
 
 describe("useActiveNote", () => {
@@ -54,11 +54,11 @@ describe("useActiveNote", () => {
     expect(getActiveNote()).toEqual({ path: "docs/hello.md", name: "hello" });
   });
 
-  it("reports whether a pane is focused", () => {
+  it("reports whether a leaf is focused", () => {
     const active = getTestWorkspace().activeLeaf!;
-    const paneId = paneIdOfLeaf(active);
-    expect(isActiveEditorPane(paneId)).toBe(true);
-    expect(isActiveEditorPane("other-pane")).toBe(false);
-    expect(isActiveEditorPane()).toBe(false);
+    expect(isActiveEditorLeaf(active.id)).toBe(true);
+    // The pane id is not a leaf key: dual-key matching is deleted.
+    expect(isActiveEditorLeaf(paneIdOfLeaf(active))).toBe(false);
+    expect(isActiveEditorLeaf()).toBe(false);
   });
 });

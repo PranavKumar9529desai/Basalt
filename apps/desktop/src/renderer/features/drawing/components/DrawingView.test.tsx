@@ -52,7 +52,7 @@ describe("<DrawingView /> viewport restoration", () => {
       },
     };
 
-    render(<DrawingView tab={tab} paneId="pane-1" />);
+    render(<DrawingView tab={tab} leafId="leaf-1" />);
 
     await waitFor(() => {
       expect(holder.initialData).not.toBeNull();

@@ -112,7 +112,7 @@ describe("EventCalendarView", () => {
   });
 
   it("transitions from loading to loaded without Rules-of-Hooks crashes", async () => {
-    render(<EventCalendarView tab={TAB} paneId="pane-1" />);
+    render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
     expect(screen.getByText("Loading calendar…")).toBeTruthy();
 
     await screen.findByText("Design sync");
@@ -120,7 +120,7 @@ describe("EventCalendarView", () => {
   });
 
   it("creates, edits, toggles done, filters, and deletes events with persisted saves", async () => {
-    render(<EventCalendarView tab={TAB} paneId="pane-1" />);
+    render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
     await screen.findByText("Design sync");
 
     // Create with color, priority, location
@@ -199,7 +199,7 @@ describe("EventCalendarView", () => {
         <div contentEditable suppressContentEditableWarning>
           Editor
         </div>
-        <EventCalendarView tab={TAB} paneId="pane-1" />
+        <EventCalendarView tab={TAB} leafId="leaf-1" />
       </div>,
     );
     await screen.findByText("Design sync");

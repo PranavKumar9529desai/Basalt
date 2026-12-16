@@ -41,14 +41,14 @@ import { useCanvasLoader } from "./useCanvasLoader";
 
 export interface UseCanvasSceneOptions {
   tab: ViewTabInfo;
-  paneId: string;
+  leafId: string;
   reactFlowInstance: ReactFlowInstance;
   debounceMs?: number;
 }
 
 export function useCanvasScene({
   tab,
-  paneId,
+  leafId,
   reactFlowInstance,
   debounceMs = 500,
 }: UseCanvasSceneOptions): CanvasScene {
@@ -443,14 +443,14 @@ export function useCanvasScene({
   useEffect(() => {
     const dom = containerRef.current;
     if (!dom) return;
-    return registerCanvasFileDrop(paneId, dom, ({ x, y, filePath }) => {
+    return registerCanvasFileDrop(leafId, dom, ({ x, y, filePath }) => {
       void routeExternalContent([{ kind: "path", path: filePath }], {
         scene: core,
         tab,
         at: reactFlowInstance.screenToFlowPosition({ x, y }),
       });
     });
-  }, [paneId, reactFlowInstance, tab, core]);
+  }, [leafId, reactFlowInstance, tab, core]);
 
   const clipboard = useMemo(
     () => createCanvasClipboard({ sceneRef, tab }),

@@ -38,9 +38,9 @@ const edgeTypes = {
 
 const nodeTypes = assembleNodeTypes();
 
-function CanvasFlow({ tab, paneId }: ViewProps) {
+function CanvasFlow({ tab, leafId }: ViewProps) {
   const reactFlowInstance = useReactFlow();
-  const scene = useCanvasScene({ tab, paneId, reactFlowInstance });
+  const scene = useCanvasScene({ tab, leafId, reactFlowInstance });
   useCanvasKeyboard({ scene, containerRef: scene.containerRef });
   const routedEdges = useMemo(
     () => withCanvasRoutingObstacles(scene.nodes, scene.edges),
@@ -246,10 +246,10 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
   );
 }
 
-export function CanvasView({ tab, paneId }: ViewProps) {
+export function CanvasView({ tab, leafId }: ViewProps) {
   return (
     <ReactFlowProvider>
-      <CanvasFlow tab={tab} paneId={paneId} />
+      <CanvasFlow tab={tab} leafId={leafId} />
     </ReactFlowProvider>
   );
 }

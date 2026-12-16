@@ -16,7 +16,7 @@ import {
 import { Workspace } from "../../features/workspace";
 import type { FlatTreeNode } from "../../features/vault";
 import { clearAppRuntime, setAppRuntime } from "../actions/appRuntimeRef";
-import { leafPath, paneIdOfLeaf } from "../actions/workspaceLeaves";
+import { leafPath } from "../actions/workspaceLeaves";
 import { trackClosedLeaves } from "../actions/closedLeaves";
 
 export const DEFAULT_ACTIVE_NOTE = "projects/Alpha.md";
@@ -125,8 +125,8 @@ export function clearTestWorkspace(): void {
   testWorkspace = null;
 }
 
-/** Mount a CodeMirror view registered as the active editor for `paneId`. */
-export function mountActiveEditor(doc: string, paneId: string): EditorView {
+/** Mount a CodeMirror view registered as the active editor for `leafId`. */
+export function mountActiveEditor(doc: string, leafId: string): EditorView {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
   const view = new EditorView({
@@ -140,46 +140,30 @@ export function mountActiveEditor(doc: string, paneId: string): EditorView {
     EditorControllerRegistry["register"]
   >[1];
   const workspace = getTestWorkspace();
-  const activePaneId = workspace.activeLeaf
-    ? paneIdOfLeaf(workspace.activeLeaf)
-    : paneId;
   const editors = getEditorControllerRegistry()!;
-  editors.register(activePaneId, fakeController);
-  if (paneId !== activePaneId) {
-    editors.register(paneId, fakeController);
-  }
-  if (workspace.activeLeaf) {
-    editors.register(workspace.activeLeaf.id, fakeController);
-  }
+  editors.register(workspace.activeLeaf?.id ?? leafId, fakeController);
   return view;
 }
 
 /**
- * Register a fake editor controller under its alias, the real pane key, and
- * the active leaf id (the key `resolveActiveController` reads first).
+ * Register a fake editor controller under the active leaf id (the only key
+ * `resolveActiveController` reads), or under `leafId` with no active leaf.
  */
 export function registerTestEditor(
-  paneId: string,
+  leafId: string,
   controller: Parameters<EditorControllerRegistry["register"]>[1],
 ): void {
   const editors = getEditorControllerRegistry()!;
-  editors.register(paneId, controller);
   const active = getTestWorkspace().activeLeaf;
-  if (active) {
-    editors.register(paneIdOfLeaf(active), controller);
-    editors.register(active.id, controller);
-  }
+  editors.register(active ? active.id : leafId, controller);
 }
 
-/** Unregister the fake active editor under its alias, pane, and leaf keys. */
-export function unregisterTestEditor(paneId: string): void {
+/** Unregister the fake active editor under the active leaf id. */
+export function unregisterTestEditor(leafId: string): void {
   const editors = getEditorControllerRegistry();
-  editors?.unregister?.(paneId);
+  editors?.unregister?.(leafId);
   const active = getTestWorkspace().activeLeaf;
-  if (active) {
-    editors?.unregister?.(paneIdOfLeaf(active));
-    editors?.unregister?.(active.id);
-  }
+  if (active) editors?.unregister?.(active.id);
 }
 
 export function note(path: string): FlatTreeNode {

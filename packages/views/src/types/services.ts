@@ -117,8 +117,8 @@ export interface ViewServices {
   onActiveNoteChanged?: (
     cb: (note: { path: string; name: string } | null) => void,
   ) => () => void;
-  /** True when the pane currently holds focus (editor event gating). */
-  isActiveEditorPane?: (paneId: string | undefined) => boolean;
+  /** True when the leaf currently holds focus (editor event gating). */
+  isActiveEditorLeaf?: (leafId: string | undefined) => boolean;
   /** Absolute vault root, or null before a vault is open. Scopes per-vault caches. */
   vaultPath: string | null;
   /** True while the vault index is still being built. Data-backed surfaces

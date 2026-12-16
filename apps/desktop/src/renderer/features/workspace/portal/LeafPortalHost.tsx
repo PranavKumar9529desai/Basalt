@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import type { Workspace } from "../core/Workspace";
 import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
+import { WorkspaceTabs } from "../core/WorkspaceTabs";
 
 /** Structural subset of the App hub this host needs (ADR-0139 §2.6). */
 export interface LeafPortalAppLike {
@@ -30,6 +31,12 @@ export interface LeafPortalAppLike {
 export interface LeafViewProps {
   leaf: WorkspaceLeaf;
   app: LeafPortalAppLike;
+  /** Id of the leaf hosting this view (`leaf.id`). */
+  leafId: string;
+  /** Id of the hosting pane container (`WorkspaceTabs` id, glossary-correct pane). */
+  paneId: string;
+  /** The hosting pane container, or null when the leaf's parent is not a pane. */
+  pane: WorkspaceTabs | null;
 }
 
 export interface LeafPortalHostProps {
@@ -157,7 +164,7 @@ const LeafPortalContent = memo(
 function LeafViewFromRegistry({
   app,
   leaf,
-}: LeafViewProps & { viewType: string }) {
+}: Pick<LeafViewProps, "app" | "leaf"> & { viewType: string }) {
   "use no memo";
   const Component = resolveLeafComponent(app, leaf);
   if (!Component) {
@@ -170,6 +177,9 @@ function LeafViewFromRegistry({
   return createElement(Component as ComponentType<LeafViewProps>, {
     leaf,
     app,
+    leafId: leaf.id,
+    paneId: leaf.parent?.id ?? "",
+    pane: leaf.parent instanceof WorkspaceTabs ? leaf.parent : null,
   });
 }
 

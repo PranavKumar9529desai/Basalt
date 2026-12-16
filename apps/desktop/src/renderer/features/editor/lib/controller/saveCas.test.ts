@@ -69,7 +69,7 @@ function makeCasCtx(doc: string, io: NoteIO): {
   const onConflictChange = vi.fn<(conflict: boolean) => void>();
 
   const ctx: CasSaveContext = {
-    paneId: "pane-pure",
+    leafId: "leaf-pure",
     io,
     cas,
     getDocTarget: () => ({
