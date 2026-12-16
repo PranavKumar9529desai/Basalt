@@ -1,3 +1,4 @@
+import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
 import { createDomElement } from "../core/WorkspaceItem";
 import {
   type DropRect,
@@ -25,26 +26,8 @@ function applyRect(el: HTMLElement, rect: DropRect): void {
   if (style.height !== height) style.height = height;
 }
 
-/**
- * The ancestor-chain wrapper is positioned with `left/top` rather than
- * `transform`: a transformed element becomes the containing block of its
- * `position: fixed` descendants, which would offset the clone by the
- * wrapper's own translation a second time. The wrapper holds no content flow
- * (the clone is out of flow), so animating its box is cheap.
- */
-function applyBox(el: HTMLElement, rect: DropRect): void {
-  const style = el.style;
-  const left = `${rect.x}px`;
-  const top = `${rect.y}px`;
-  const width = `${rect.width}px`;
-  const height = `${rect.height}px`;
-  if (style.left !== left) style.left = left;
-  if (style.top !== top) style.top = top;
-  if (style.width !== width) style.width = width;
-  if (style.height !== height) style.height = height;
-}
-
 const ENTRANCE_MS = 100;
+const GHOST_TITLE_MAX = 60;
 
 /**
  * The pane's full rect: the drop zone and its complement tile the pane, so
@@ -66,30 +49,23 @@ function unionRect(a: DropRect, b: DropRect): DropRect {
  * Uses the Web Animations API so no forced reflow is needed to give a CSS
  * transition a starting style; a no-op where WAAPI is unavailable (tests).
  */
-function animateFrom(
-  el: HTMLElement,
-  from: DropRect,
-  to: DropRect,
-  mode: "transform" | "box",
-): void {
+function animateFrom(el: HTMLElement, from: DropRect, to: DropRect): void {
   if (typeof el.animate !== "function") return;
-  const frame = (r: DropRect): Keyframe =>
-    mode === "transform"
-      ? {
-          transform: `translate(${r.x}px, ${r.y}px)`,
-          width: `${r.width}px`,
-          height: `${r.height}px`,
-        }
-      : {
-          left: `${r.x}px`,
-          top: `${r.y}px`,
-          width: `${r.width}px`,
-          height: `${r.height}px`,
-        };
+  const frame = (r: DropRect): Keyframe => ({
+    transform: `translate(${r.x}px, ${r.y}px)`,
+    width: `${r.width}px`,
+    height: `${r.height}px`,
+  });
   el.animate([frame(from), frame(to)], {
     duration: ENTRANCE_MS,
     easing: "ease-in-out",
   });
+}
+
+function truncateTitle(title: string): string {
+  return title.length > GHOST_TITLE_MAX
+    ? `${title.slice(0, GHOST_TITLE_MAX - 1)}…`
+    : title;
 }
 
 function targetKey(target: DropTarget): string {
@@ -191,6 +167,8 @@ export class DropOverlay {
   fakeTargetEl: HTMLElement | null = null;
   /** Ancestor-chain wrapper around `fakeTargetEl` while it is shown. */
   fakeTargetContainerEl: HTMLElement | null = null;
+  /** Cursor-following chip naming the dragged tab (Obsidian's drag ghost). */
+  ghostEl: HTMLElement | null = null;
 
   private hiddenPaneEl: HTMLElement | null = null;
   private hiddenOpacity = "";
@@ -214,6 +192,41 @@ export class DropOverlay {
 
   showShield(): void {
     if (!this.shieldEl.isConnected) this.host.append(this.shieldEl);
+  }
+
+  /**
+   * Create the drag chip once per gesture and follow the pointer with a
+   * transform-only write (no layout on move).
+   */
+  showGhost(leaf: WorkspaceLeaf, x: number, y: number): void {
+    if (!this.ghostEl) {
+      const ghost = createDomElement("div", "workspace-drag-ghost");
+      ghost.setAttribute("aria-hidden", "true");
+      const icon = createDomElement("span", "workspace-drag-ghost-icon");
+      const tabIcon = leaf.tabHeaderEl.querySelector(
+        ".workspace-tab-header-inner-icon",
+      );
+      if (tabIcon) icon.innerHTML = tabIcon.innerHTML;
+      const title = createDomElement(
+        "span",
+        "workspace-drag-ghost-title sat-type-compact",
+      );
+      title.textContent = truncateTitle(leaf.getTitle());
+      ghost.append(icon, title);
+      this.ghostEl = ghost;
+    }
+    if (!this.ghostEl.isConnected) this.host.append(this.ghostEl);
+    this.moveGhost(x, y);
+  }
+
+  moveGhost(x: number, y: number): void {
+    if (!this.ghostEl) return;
+    this.ghostEl.style.transform = `translate(${x + 12}px, ${y + 14}px)`;
+  }
+
+  hideGhost(): void {
+    this.ghostEl?.remove();
+    this.ghostEl = null;
   }
 
   setTarget(target: DropTarget | null): void {
@@ -246,6 +259,7 @@ export class DropOverlay {
 
   clear(): void {
     this.hideTarget();
+    this.hideGhost();
     this.shieldEl.remove();
   }
 
@@ -266,12 +280,12 @@ export class DropOverlay {
       this.hiddenPaneEl === paneEl
     ) {
       applyRect(this.fakeTargetEl, complement);
-      applyBox(this.fakeTargetContainerEl, complement);
       return;
     }
     this.clearFakeTarget();
     const clone = paneEl.cloneNode(true) as HTMLElement;
     clone.classList.add("workspace-fake-target-overlay");
+    clone.classList.toggle("is-in-sidebar", target.side !== "main");
     clone.setAttribute("aria-hidden", "true");
     clone
       .querySelectorAll("[id]")
@@ -294,13 +308,11 @@ export class DropOverlay {
     const { root, mount } = buildFakeTargetContainer(paneEl, target.side);
     mount.append(clone);
     applyRect(clone, complement);
-    applyBox(root, complement);
     this.host.append(root);
     // Shrink from the full pane into the complement: the pane appears to
     // make room for the incoming tab instead of popping into place.
     const paneRect = unionRect(target.overlayRect, complement);
-    animateFrom(clone, paneRect, complement, "transform");
-    animateFrom(root, paneRect, complement, "box");
+    animateFrom(clone, paneRect, complement);
     this.fakeTargetEl = clone;
     this.fakeTargetContainerEl = root;
   }

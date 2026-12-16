@@ -66,10 +66,11 @@
   background-color: var(--sat-accent-primary);
 }
 
-/* Ancestor-chain wrapper: carries geometry, never paints. It positions with
-   left/top and must never get `transform` or `will-change: transform`: that
-   would make it the containing block of the fixed clone and offset the clone
-   by the wrapper's own translation a second time. */
+/* Ancestor-chain wrapper: a static anchor for the fixed clone. It carries no
+   geometry of its own (the clone is positioned against the viewport) and
+   must never get `transform` or `will-change: transform`: that would make it
+   the containing block of the fixed clone and offset the clone by the
+   wrapper's own translation a second time. */
 .workspace-fake-target-container.workspace-fake-target-container {
   position: fixed;
   left: 0;
@@ -77,13 +78,7 @@
   width: 0;
   height: 0;
   z-index: 95;
-  box-sizing: border-box;
   pointer-events: none;
-  transition:
-    left 100ms ease-in-out,
-    top 100ms ease-in-out,
-    width 100ms ease-in-out,
-    height 100ms ease-in-out;
 }
 
 /* The clone of the real pane: its own tab header and leaf content stay
@@ -107,9 +102,69 @@
   background-color: var(--sat-surface-3);
 }
 
+/* A dock pane is narrow: its clone shows the pane's content without the
+   editor chrome that would not fit. */
+.workspace-fake-target-overlay.is-in-sidebar .view-header,
+.workspace-fake-target-overlay.is-in-sidebar .workspace-tab-header-inner-close-button {
+  display: none;
+}
+
+.workspace-fake-target-overlay .view-content {
+  background-color: transparent;
+}
+
+/* Cursor-following chip naming the dragged tab. Transform-only movement
+   keeps it off the layout path. */
+.workspace-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 300px;
+  padding: 4px 8px;
+  border: 1px solid var(--sat-layout-border);
+  border-radius: var(--sat-radius-sm);
+  background-color: var(--sat-surface-2);
+  color: var(--sat-text-primary);
+  box-shadow: var(--sat-shadow-md);
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.workspace-drag-ghost-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.workspace-drag-ghost-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Global drag state (Obsidian's `body.is-grabbing`): the cursor, a frozen
+   text selection, inert embeds and no tooltips while a tab is in flight. */
+body.is-grabbing {
+  cursor: grabbing;
+  user-select: none;
+}
+
+body.is-grabbing iframe:not(.is-controlled),
+body.is-grabbing webview {
+  pointer-events: none;
+}
+
+body.is-grabbing [role="tooltip"],
+body.is-grabbing [data-slot="tooltip-content"] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .workspace-drop-overlay,
-  .workspace-fake-target-container.workspace-fake-target-container,
   .workspace-fake-target-overlay.workspace-fake-target-overlay {
     transition: none;
   }

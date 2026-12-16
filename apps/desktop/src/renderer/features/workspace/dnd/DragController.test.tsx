@@ -164,7 +164,8 @@ afterEach(() => {
   current.persistence.dispose();
   current.host.remove();
   current.portalHostEl.remove();
-  document.querySelectorAll(".workspace-drag-shield, .workspace-drop-overlay, .workspace-fake-target-overlay").forEach((el) => el.remove());
+  document.querySelectorAll(".workspace-drag-shield, .workspace-drop-overlay, .workspace-fake-target-overlay, .workspace-fake-target-container, .workspace-drag-ghost").forEach((el) => el.remove());
+  document.body.classList.remove("is-grabbing");
 });
 
 function leaf(id: string): WorkspaceLeaf {
@@ -253,6 +254,14 @@ function stubStandardLayout(): void {
 
 function firePointer(target: EventTarget, type: string, x: number, y: number): void {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+  act(() => {
+    target.dispatchEvent(event);
+  });
+}
+
+function fireTouchPointer(target: EventTarget, type: string, x: number, y: number): void {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+  Object.defineProperty(event, "pointerType", { value: "touch" });
   act(() => {
     target.dispatchEvent(event);
   });
@@ -429,11 +438,12 @@ describe("DragController pointer behaviour", () => {
     const fake = document.querySelector(".workspace-fake-target-overlay") as HTMLElement;
     expect(fake).not.toBeNull();
     expect(fake.classList.contains("workspace-tabs")).toBe(true);
+    expect(fake.classList.contains("is-in-sidebar")).toBe(false);
     expect(fake.querySelector(".probe-view")).not.toBeNull();
     // The clone sits on the complement rect (pane minus the bottom wedge).
     expect(fake.style.transform).toBe("translate(750px, 0px)");
     const fakeBox = document.querySelector(".workspace-fake-target-container") as HTMLElement;
-    expect(fakeBox.style.left).toBe("750px");
+    expect(fakeBox.style.left).toBe("");
     expect(fakeBox.style.transform).toBe("");
     expect(paneB.containerEl.style.opacity).toBe("0");
     upAt(900, 790);
@@ -451,6 +461,65 @@ describe("DragController pointer behaviour", () => {
     expect(workspace.rootSplit.children.length).toBeGreaterThanOrEqual(2);
     expect(stats.mounts.get("leaf-a")).toBe(1);
     expect(stats.unmounts.get("leaf-a") ?? 0).toBe(0);
+  });
+
+  it("follows the pointer with a drag ghost naming the tab", async () => {
+    await makeHarness();
+    beginDrag("leaf-a", 350, 18);
+    moveTo(400, 100);
+    const ghost = document.querySelector(".workspace-drag-ghost") as HTMLElement;
+    expect(ghost).not.toBeNull();
+    expect(ghost.textContent).toContain(leaf("leaf-a").getTitle());
+    expect(ghost.style.transform).toBe("translate(412px, 114px)");
+    expect(document.body.classList.contains("is-grabbing")).toBe(true);
+    upAt(400, 100);
+    expect(document.querySelector(".workspace-drag-ghost")).toBeNull();
+    expect(document.body.classList.contains("is-grabbing")).toBe(false);
+  });
+
+  it("starts a touch drag only after a long press", async () => {
+    await makeHarness();
+    stubStandardLayout();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireTouchPointer(leaf("leaf-a").tabHeaderEl, "pointerdown", 350, 18);
+      act(() => {
+        vi.advanceTimersByTime(249);
+      });
+      expect(document.querySelector(".workspace-drag-shield")).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(document.querySelector(".workspace-drag-shield")).not.toBeNull();
+      expect(document.body.classList.contains("is-grabbing")).toBe(true);
+      moveTo(900, 790);
+      expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
+      upAt(900, 790);
+      expect(document.querySelector(".workspace-drag-shield")).toBeNull();
+      expect(document.body.classList.contains("is-grabbing")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("treats a touch that moves before the long press as a scroll", async () => {
+    await makeHarness();
+    stubStandardLayout();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireTouchPointer(leaf("leaf-a").tabHeaderEl, "pointerdown", 350, 18);
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      moveTo(360, 18);
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+      expect(document.querySelector(".workspace-drag-shield")).toBeNull();
+      expect(document.body.classList.contains("is-grabbing")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("aborts cleanly on Escape and on pointercancel, restoring opacity and layout", async () => {
@@ -475,6 +544,9 @@ describe("DragController pointer behaviour", () => {
     beginDrag("leaf-a", 350, 18);
     moveTo(150, 790);
     expect(paneLeft.containerEl.style.opacity).toBe("0");
+    expect(
+      document.querySelector(".workspace-fake-target-overlay")?.classList.contains("is-in-sidebar"),
+    ).toBe(true);
     firePointer(window, "pointercancel", 150, 790);
     expect(document.querySelector(".workspace-drag-shield")).toBeNull();
     expect(overlayEl()).toBeNull();

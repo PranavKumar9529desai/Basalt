@@ -1,13 +1,12 @@
 import { DisposableStore } from "@workspace/utils";
 import type { Workspace } from "../core/Workspace";
 import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
-import type { WorkspaceSidedock } from "../core/WorkspaceSidedock";
 import { WorkspaceTabs } from "../core/WorkspaceTabs";
+import { commitDrop } from "./dropCommit";
 import { DropOverlay } from "./dropOverlay";
 import {
   captureHitTestSnapshot,
   hitTest,
-  type DropSide,
   type DropTarget,
   type HitTestSnapshot,
 } from "./hitTest";
@@ -18,6 +17,8 @@ export interface DragControllerOptions {
 }
 
 export const DEFAULT_DRAG_THRESHOLD = 5;
+/** Hold time before a touch becomes a tab drag (Obsidian's long press). */
+export const TOUCH_LONG_PRESS_MS = 250;
 
 /** Structural/class/style mutations under the workspace container. */
 const LAYOUT_MUTATION_OPTIONS: MutationObserverInit = {
@@ -71,6 +72,7 @@ export class DragController {
   private frame = 0;
   private framePending = false;
   private latestMove: { x: number; y: number } | null = null;
+  private touchTimer: number | null = null;
   private bound = false;
   private disposed = false;
 
@@ -195,6 +197,7 @@ export class DragController {
       sourceEl,
     };
     this.target = null;
+    if (event.pointerType === "touch") this.armTouchLongPress();
     const gesture = new DisposableStore();
     this.gestureStore = gesture;
     gesture.addEventListener(window, "pointermove", (moveEvent) =>
@@ -290,9 +293,43 @@ export class DragController {
     }
   }
 
+  /**
+   * Touch has no hover cue, so a drag starts only after a hold: a finger
+   * that moves first is scrolling, not dragging. Once the hold completes,
+   * a non-passive touchmove guard keeps the page still for the rest of the
+   * gesture, since `touch-action` was negotiated at gesture start.
+   */
+  private armTouchLongPress(): void {
+    this.clearTouchTimer();
+    const pending = this.pending;
+    if (!pending) return;
+    this.touchTimer = window.setTimeout(() => {
+      this.touchTimer = null;
+      if (this.pending !== pending || this.dragging || this.disposed) return;
+      this.pending = null;
+      this.activate(pending);
+      navigator.vibrate?.(200);
+      const guard = (touch: TouchEvent): void => {
+        if (touch.cancelable) touch.preventDefault();
+      };
+      document.addEventListener("touchmove", guard, { passive: false });
+      this.gestureStore?.add(() =>
+        document.removeEventListener("touchmove", guard),
+      );
+    }, TOUCH_LONG_PRESS_MS);
+  }
+
+  private clearTouchTimer(): void {
+    if (this.touchTimer === null) return;
+    window.clearTimeout(this.touchTimer);
+    this.touchTimer = null;
+  }
+
   private activate(pending: PendingDrag): void {
     this.dragging = { leaf: pending.leaf, pointerId: pending.pointerId };
     this.overlay.showShield();
+    this.overlay.showGhost(pending.leaf, pending.startX, pending.startY);
+    document.body.classList.add("is-grabbing");
     this.snapshot = captureHitTestSnapshot(this.workspace);
     this.snapshotStale = false;
     // Scroll (capture-phase, nested scrollers included) and resize move
@@ -336,6 +373,7 @@ export class DragController {
   private processLatestMove(): void {
     const move = this.latestMove;
     if (!move || !this.dragging || this.disposed) return;
+    this.overlay.moveGhost(move.x, move.y);
     this.target = hitTest(this.workspace, move.x, move.y, {
       sourceLeaf: this.dragging.leaf,
       snapshot: this.currentSnapshot(),
@@ -372,6 +410,12 @@ export class DragController {
       const dx = event.clientX - this.pending.startX;
       const dy = event.clientY - this.pending.startY;
       if (Math.hypot(dx, dy) < this.threshold) return;
+      if (this.touchTimer !== null) {
+        // A touch that moves before the hold completes is a scroll.
+        this.endGesture();
+        this.pending = null;
+        return;
+      }
       const pending = this.pending;
       this.pending = null;
       this.activate(pending);
@@ -402,91 +446,16 @@ export class DragController {
     this.dragging = null;
     this.pending = null;
     this.target = null;
-    if (target) this.commitDrop(leaf, target);
+    if (target) commitDrop(this.workspace, leaf, target);
   }
 
   private endGesture(): void {
     this.cancelFrame();
+    this.clearTouchTimer();
     this.snapshot = null;
     this.snapshotStale = false;
     this.gestureStore?.dispose();
     this.gestureStore = null;
-  }
-
-  private adjustedIndex(
-    leaf: WorkspaceLeaf,
-    tabs: WorkspaceTabs,
-    index: number | null,
-  ): number | undefined {
-    if (index === null) return undefined;
-    const sourceTabs =
-      leaf.parent instanceof WorkspaceTabs ? leaf.parent : null;
-    if (sourceTabs !== tabs) return index;
-    const sourceIndex = tabs.leaves.indexOf(leaf);
-    return sourceIndex !== -1 && sourceIndex < index ? index - 1 : index;
-  }
-
-  private expandSide(side: DropSide): void {
-    if (side === "left") this.workspace.leftSplit.expand();
-    else if (side === "right") this.workspace.rightSplit.expand();
-  }
-
-  private dockForSide(side: "left" | "right"): WorkspaceSidedock {
-    return side === "left"
-      ? this.workspace.leftSplit
-      : this.workspace.rightSplit;
-  }
-
-  private commitDock(leaf: WorkspaceLeaf, target: DropTarget): void {
-    if (target.side !== "left" && target.side !== "right") return;
-    if (target.tabs) {
-      const dock = this.dockForSide(target.side);
-      dock.expand();
-      const index = this.adjustedIndex(leaf, target.tabs, target.insertIndex);
-      this.workspace.moveLeaf(leaf, target.tabs, index);
-      dock.expand();
-    } else {
-      // Empty dock: core mints the pane and expands the dock itself.
-      this.workspace.moveLeafToSide(leaf, target.side);
-    }
-    this.workspace.setActiveLeaf(leaf, { focus: false });
-  }
-
-  private commitTab(leaf: WorkspaceLeaf, target: DropTarget): void {
-    const tabs = target.tabs;
-    if (!tabs) return;
-    this.expandSide(target.side);
-    const index = this.adjustedIndex(leaf, tabs, target.insertIndex);
-    this.workspace.moveLeaf(leaf, tabs, index);
-    this.expandSide(target.side);
-    this.workspace.setActiveLeaf(leaf, { focus: false });
-  }
-
-  private commitSplit(leaf: WorkspaceLeaf, target: DropTarget): void {
-    const tabs = target.tabs;
-    if (!tabs || target.direction === "center") return;
-    if (
-      target.side !== "main" &&
-      (target.direction === "left" || target.direction === "right")
-    ) {
-      this.commitTab(leaf, { ...target, kind: "tab", direction: "center" });
-      return;
-    }
-    const needed =
-      target.direction === "top" || target.direction === "bottom"
-        ? "vertical"
-        : "horizontal";
-    const before = target.direction === "top" || target.direction === "left";
-    // Core owns the new pane, the wrap/reuse decision and scroll
-    // preservation; this controller only names the target and direction.
-    this.workspace.splitLeafAt(tabs, leaf, needed, before);
-    this.expandSide(target.side);
-    this.workspace.setActiveLeaf(leaf, { focus: false });
-  }
-
-  private commitDrop(leaf: WorkspaceLeaf, target: DropTarget): void {
-    if (target.kind === "dock") this.commitDock(leaf, target);
-    else if (target.kind === "split") this.commitSplit(leaf, target);
-    else this.commitTab(leaf, target);
+    document.body.classList.remove("is-grabbing");
   }
 }
