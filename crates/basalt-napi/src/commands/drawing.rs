@@ -5,8 +5,8 @@ use serde::Serialize;
 
 use super::args::ExpectedRev;
 use super::common::{
-    canonical_vault_path, first_available_untitled_name, index_upsert, register_self_writes,
-    relative_vault_path, resolve_parent_dir, resolve_vault_path, rollback_self_write,
+    canonical_vault_path, first_available_untitled_name, relative_vault_path, resolve_parent_dir,
+    resolve_vault_path,
 };
 use crate::core::write_lane::{CommitRequest, IndexPolicy};
 use crate::app_state::AppState;
@@ -17,12 +17,6 @@ use basalt_drawing::{
     DrawingPayload, EMPTY_DRAWING_JSON,
 };
 use basalt_types::is_drawing_path;
-
-/// Atomically write content to disk via a temporary file in the same directory,
-/// preventing file corruption or partial writes.
-fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
-    super::common::atomic_write_file(path, content)
-}
 
 #[derive(Serialize, ts_rs::TS)]
 pub struct CreateDrawingResult {
@@ -201,29 +195,20 @@ pub fn create_untitled_drawing(
 
     let file_path = parent_dir.join(format!("{name}.excalidraw.md"));
 
-    if !parent_dir.exists() {
-        std::fs::create_dir_all(&parent_dir)
-            .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
-    }
-
-    let content = create_drawing_file(EMPTY_DRAWING_JSON);
-
-    register_self_writes(&state, std::slice::from_ref(&file_path));
-    if let Err(e) = atomic_write_file(&file_path, &content) {
-        rollback_self_write(&state, &file_path);
-        return Err(AppError::Io(format!("failed to write file: {e}")));
-    }
-
-    let abs_path = basalt_types::path_utils::canonicalize(&file_path)
-        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
-    let relative_path = relative_vault_path(&abs_path, &vault_root)?;
-
+    // Through the lane like every save — untitled drawings previously
+    // skipped both the db sync and recovery capture.
     let session = state.session()?;
-    session.vault.write().add_note(&relative_path, &content);
-    index_upsert(&state, &relative_path, &content);
+    let lock = session.note_write_lock(&file_path);
+    let st = WriteState::from_session(&session);
+    let outcome = st.commit(
+        &lock,
+        CommitRequest::new(file_path, ExpectedRev::Absent, false, IndexPolicy::Note)
+            .recovery(crate::commands::recovery::REASON_EDITED),
+        |_existing| Ok(create_drawing_file(EMPTY_DRAWING_JSON)),
+    )?;
 
     Ok(CreateDrawingResult {
-        path: relative_path,
+        path: outcome.relative_path,
         name,
     })
 }

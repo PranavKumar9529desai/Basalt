@@ -374,7 +374,7 @@ pub(super) fn write_markdown_note(
     content: &str,
 ) -> AppResult<(String, String)> {
     let vault_root = canonical_vault_path(state)?;
-    let (target_dir, file_path, file_name) =
+    let (_target_dir, file_path, file_name) =
         basalt_types::path_utils::resolve_creation_path(parent_dir, None, name, false)?;
 
     if file_path.exists() {
@@ -383,31 +383,27 @@ pub(super) fn write_markdown_note(
 
     ensure_inside_vault(&file_path, &vault_root)?;
 
-    if !target_dir.exists() {
-        std::fs::create_dir_all(&target_dir)
-            .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
-    }
-
-    // Choke point: marker BEFORE the write so the watcher stays silent.
-    register_self_writes(state, std::slice::from_ref(&file_path));
-
-    if let Err(e) = std::fs::write(&file_path, content) {
-        if let Ok(session) = state.session() {
-            session.self_writes.lock().remove(&file_path);
-        }
-        return Err(AppError::Io(format!("failed to write file: {e}")));
-    }
-
-    let abs_path = basalt_types::path_utils::canonicalize(&file_path)
-        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
-    let relative = relative_vault_path(&abs_path, &vault_root)?;
-
+    // Through the write lane like every save (ExpectedAbsent closes the
+    // exists-check race): atomic write, vault+search indexes, vault-db row
+    // with its stamp, body bump. No recovery capture — creation flows keep
+    // their previous no-capture behavior via this helper.
     let session = state.session()?;
-    session.vault.write().add_note(&relative, content);
-    index_upsert(state, &relative, content);
+    let lock = session.note_write_lock(&file_path);
+    let st = crate::core::write_choke::WriteState::from_session(&session);
+    let content = content.to_string();
+    let outcome = st.commit(
+        &lock,
+        crate::core::write_lane::CommitRequest::new(
+            file_path,
+            crate::core::write_choke::ExpectedRev::Absent,
+            false,
+            crate::core::write_lane::IndexPolicy::Note,
+        ),
+        |_existing| Ok(content),
+    )?;
 
     let clean_name = file_name.trim_end_matches(".md").to_string();
-    Ok((relative, clean_name))
+    Ok((outcome.relative_path, clean_name))
 }
 
 #[cfg(test)]

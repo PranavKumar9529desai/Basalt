@@ -1,16 +1,15 @@
-use std::path::PathBuf;
-
 use crate::{
     app_state::AppState,
-    error::{AppError, AppResult},
+    error::AppResult,
 };
 use serde::Serialize;
 
 use super::DEFAULT_BASE;
 use crate::commands::common::{
-    atomic_write_file, canonical_vault_path, first_available_untitled_name, register_self_writes,
-    relative_vault_path, resolve_parent_dir, rollback_self_write,
+    canonical_vault_path, first_available_untitled_name, resolve_parent_dir,
 };
+use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{CommitRequest, IndexPolicy};
 
 #[derive(Serialize, ts_rs::TS)]
 pub struct CreateBaseResult {
@@ -19,34 +18,35 @@ pub struct CreateBaseResult {
     pub name: String,
 }
 
-/// Create a new untitled `.base` with a single default cards view.
+/// Create a new untitled `.base` with a single default cards view, through
+/// the write lane's asset-only leg (recovery capture included, like
+/// `save_base`).
 pub fn create_base(parent: Option<String>, state: &AppState) -> AppResult<CreateBaseResult> {
-    let vault_root = canonical_vault_path(&state)?;
+    let vault_root = canonical_vault_path(state)?;
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
     let name = first_available_untitled_name(&parent_dir, |dir, name| {
         Ok(dir.join(format!("{name}.base")).exists())
     })?;
     let file_path = parent_dir.join(format!("{name}.base"));
 
-    if !parent_dir.exists() {
-        std::fs::create_dir_all(&parent_dir)
-            .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
-    }
+    let session = state.session()?;
+    let lock = session.note_write_lock(&file_path);
+    let st = WriteState::from_session(&session);
+    let outcome = st.commit(
+        &lock,
+        CommitRequest::new(
+            file_path,
+            crate::core::write_choke::ExpectedRev::Absent,
+            false,
+            IndexPolicy::AssetOnly,
+        )
+        .recovery(crate::commands::recovery::REASON_EDITED)
+        .noun("base file"),
+        |_existing| Ok(DEFAULT_BASE.to_string()),
+    )?;
 
-    register_self_writes(&state, std::slice::from_ref(&file_path));
-    if let Err(error) = atomic_write_file(&file_path, DEFAULT_BASE) {
-        rollback_self_write(&state, &file_path);
-        return Err(AppError::Io(format!("failed to write base file: {error}")));
-    }
-
-    let abs_path: PathBuf = basalt_types::path_utils::canonicalize(&file_path)
-        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
-    let path = relative_vault_path(&abs_path, &vault_root)?;
-
-    if let Some(info) = basalt_vault::build_asset_info(&abs_path, &vault_root) {
-        let session = state.session()?;
-        session.vault.write().upsert_asset(info);
-    }
-
-    Ok(CreateBaseResult { path, name })
+    Ok(CreateBaseResult {
+        path: outcome.relative_path,
+        name,
+    })
 }

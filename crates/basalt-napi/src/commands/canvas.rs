@@ -4,8 +4,7 @@ use serde::Serialize;
 
 use super::args::ExpectedRev;
 use super::common::{
-    canonical_vault_path, first_available_untitled_name, index_upsert, register_self_writes,
-    relative_vault_path, resolve_parent_dir, resolve_vault_path, rollback_self_write,
+    canonical_vault_path, first_available_untitled_name, resolve_parent_dir, resolve_vault_path,
 };
 use crate::app_state::AppState;
 use crate::core::write_choke::WriteState;
@@ -113,36 +112,20 @@ pub fn create_untitled_canvas(
 
     let file_path = parent_dir.join(format!("{name}.canvas"));
 
-    if !parent_dir.exists() {
-        std::fs::create_dir_all(&parent_dir)
-            .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
-    }
-
-    let content = "{}".to_string();
-
-    register_self_writes(&state, std::slice::from_ref(&file_path));
-    if let Err(e) = std::fs::write(&file_path, &content) {
-        rollback_self_write(&state, &file_path);
-        return Err(AppError::Io(format!("failed to write file: {e}")));
-    }
-
-    let abs_path = basalt_types::path_utils::canonicalize(&file_path)
-        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
-    let relative_path = relative_vault_path(&abs_path, &vault_root)?;
-
+    // Through the lane like every save: atomic write, db+stamp, body bump
+    // and (newly uniform) recovery capture for untitled canvases.
     let session = state.session()?;
-    let saved_meta = {
-        let mut vault = session.vault.write();
-        vault.add_note(&relative_path, &content);
-        vault.metadata(&relative_path).cloned()
-    };
-    index_upsert(&state, &relative_path, &content);
-    if let Some(meta) = saved_meta {
-        state.sync_note_to_db(&relative_path, &abs_path, &meta);
-    }
+    let lock = session.note_write_lock(&file_path);
+    let st = WriteState::from_session(&session);
+    let outcome = st.commit(
+        &lock,
+        CommitRequest::new(file_path, ExpectedRev::Absent, false, IndexPolicy::Note)
+            .recovery(crate::commands::recovery::REASON_EDITED),
+        |_existing| Ok("{}".to_string()),
+    )?;
 
     Ok(CreateCanvasResult {
-        path: relative_path,
+        path: outcome.relative_path,
         name,
     })
 }
