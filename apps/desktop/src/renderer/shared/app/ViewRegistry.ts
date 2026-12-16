@@ -47,8 +47,6 @@ function resolve(input: ViewDescriptorInput): ViewDescriptor {
     ...input,
     title,
     name: title,
-    glyph:
-      input.glyph ?? (typeof input.icon === "string" ? input.icon : undefined),
     navigation: input.navigation ?? defaultNavigationFor(input.type),
   };
 }
@@ -208,12 +206,7 @@ export class ViewRegistry {
 
   /** Canonical glyph name registered for this view type. */
   getIcon(type: string): string | undefined {
-    const descriptor = this.views.get(type);
-    if (!descriptor) return undefined;
-    return (
-      descriptor.glyph ??
-      (typeof descriptor.icon === "string" ? descriptor.icon : undefined)
-    );
+    return this.views.get(type)?.glyph;
   }
 
   /** Resolved title registered for this view type. */

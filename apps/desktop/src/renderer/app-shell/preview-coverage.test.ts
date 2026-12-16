@@ -7,7 +7,6 @@ import {
   clearDocumentPreviewCache,
   getViewServices,
   installViewServices,
-  previewRegistry,
   type DocumentKind,
   type PreviewVariant,
   type ViewServices,
@@ -69,7 +68,7 @@ describe("document preview coverage", () => {
     registerBuiltinViews((view) => views.register(view));
     for (const kind of previewKinds) {
       expect(
-        previewRegistry.get(kind),
+        views.get(kind)?.preview,
         `${kind} has no preview — it would render the raw file as markdown`,
       ).toBeDefined();
       expect(views.get(kind), `${kind} leaf is not registered`).toBeDefined();
@@ -83,9 +82,12 @@ describe("document preview coverage", () => {
         const hit = Object.values(SAMPLE_DOCS).find((d) => d.path === path);
         return hit?.rawContent ?? "# Hello";
       });
+      const views = new ViewRegistry();
+      registerBuiltinViews((view) => views.register(view));
       installViewServices({
         readPreviewText,
         resolveAsset: (p: string) => `asset://localhost/${p}`,
+        views,
       } as unknown as ViewServices);
 
       for (const kind of previewKinds) {

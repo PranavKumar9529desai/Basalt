@@ -5,6 +5,7 @@ import type {
 } from "@workspace/editor";
 import type { LeafMode } from "@workspace/utils";
 import type { PastedImageData, RenameResult } from "./view-props";
+import type { ResolvedViewDescriptor } from "./descriptor";
 import type { EntryFacts } from "./entry";
 import type { ViewStateRegistry } from "../registry/viewStateRegistry";
 import type { WorkingCopyRegistry } from "../registry/workingCopyRegistry";
@@ -196,7 +197,9 @@ export interface ViewServices {
   viewStates?: ViewStateRegistry;
   /** View descriptor registry owned by the host App. */
   views?: {
-    get(type: string): { icon?: unknown } | undefined;
+    get(
+      type: string,
+    ): Pick<ResolvedViewDescriptor, "glyph" | "preview"> | undefined;
     viewTypeForPath(path: string): string | null;
   };
 }

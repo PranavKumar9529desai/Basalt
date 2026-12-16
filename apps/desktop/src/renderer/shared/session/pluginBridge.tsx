@@ -1,4 +1,3 @@
-import { resolveIcon } from "@workspace/ui/components/icons";
 import { DisposableStore, type IDisposable } from "@workspace/utils";
 import { listen } from "@workspace/platform";
 import { type CommandDeclaration, type CommandId } from "@workspace/commands";
@@ -86,7 +85,7 @@ function dockView(pluginId: string, dock: ContributionDock): ViewDescriptor {
     type: viewId,
     name: title,
     side: "right",
-    icon: resolveIcon("plug")!,
+    glyph: "plug",
     component: () => (
       <PluginViewHost viewId={viewId} title={title} pluginId={pluginId} />
     ),

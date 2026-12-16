@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { Icon, resolveIcon } from "@workspace/ui/components/icons";
 import { getViewServices } from "@workspace/views";
 import type { BookmarkItem } from "../types";
@@ -22,9 +23,8 @@ export function BookmarkIcon({
   }
   const views = getViewServices()?.views;
   const viewType = views?.viewTypeForPath(item.path);
-  const ViewIcon = viewType
-    ? ((views?.get(viewType)?.icon as typeof FILE_TEXT_ICON | undefined) ??
-      FILE_TEXT_ICON)
+  const viewIcon = viewType
+    ? (resolveIcon(views?.get(viewType)?.glyph) ?? FILE_TEXT_ICON)
     : FILE_TEXT_ICON;
-  return <ViewIcon className={className} size={14} stroke={1.5} />;
+  return createElement(viewIcon, { className, size: 14, stroke: 1.5 });
 }

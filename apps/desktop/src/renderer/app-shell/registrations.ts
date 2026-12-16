@@ -1,20 +1,7 @@
 import { createElement, lazy, useLayoutEffect } from "react";
 import { ttiMark } from "./tti";
 import { ASSET_VIEW_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/ui";
-import {
-  resolveIcon,
-  BacklinksViewIcon,
-  CalendarViewIcon,
-  CanvasViewIcon,
-  FilesViewIcon,
-  GraphViewIcon,
-  OutgoingLinksViewIcon,
-  TagsViewIcon,
-} from "@workspace/ui/components/icons";
-import {
-  previewRegistry,
-  type ViewProps,
-} from "@workspace/views";
+import type { ViewProps } from "@workspace/views";
 import type { ViewDescriptorInput } from "../shared/app";
 
 import { FileExplorerView } from "./views/FileExplorer";
@@ -167,7 +154,6 @@ export function registerBuiltinViews(
     type: "editor-lens",
     glyph: "gauge",
     name: "EditorLens",
-    icon: resolveIcon("gauge")!,
     placement: "both",
     side: "right",
     component: EditorLensView,
@@ -179,7 +165,6 @@ export function registerBuiltinViews(
   type: "file-explorer",
   glyph: "files",
   name: "Files",
-  icon: FilesViewIcon,
   placement: "both",
   side: "left",
   component: FileExplorerView,
@@ -189,7 +174,6 @@ export function registerBuiltinViews(
   type: "search",
   glyph: "search",
   name: "Search",
-  icon: resolveIcon("search")!,
   placement: "both",
   side: "left",
   component: SearchView,
@@ -199,7 +183,6 @@ export function registerBuiltinViews(
   type: "bookmarks",
   glyph: "bookmark",
   name: "Bookmarks",
-  icon: resolveIcon("bookmark")!,
   placement: "both",
   side: "left",
   component: BookmarksView,
@@ -209,7 +192,6 @@ export function registerBuiltinViews(
   type: "recent-files",
   glyph: "clock",
   name: "Recent files",
-  icon: resolveIcon("clock")!,
   placement: "both",
   side: "left",
   component: RecentFilesView,
@@ -219,7 +201,6 @@ export function registerBuiltinViews(
   type: "backlinks",
   glyph: "links-coming-in",
   name: "Backlinks",
-  icon: BacklinksViewIcon,
   placement: "both",
   side: "right",
   component: Backlinks,
@@ -229,7 +210,6 @@ export function registerBuiltinViews(
   type: "outgoing-links",
   glyph: "links-going-out",
   name: "Outgoing links",
-  icon: OutgoingLinksViewIcon,
   placement: "both",
   side: "right",
   component: OutgoingLinks,
@@ -239,7 +219,6 @@ export function registerBuiltinViews(
   type: "tags",
   glyph: "tags",
   name: "Tags",
-  icon: TagsViewIcon,
   placement: "both",
   side: "right",
   component: Tags,
@@ -249,7 +228,6 @@ export function registerBuiltinViews(
   type: "assets",
   glyph: "paperclip",
   name: "Assets",
-  icon: resolveIcon("paperclip")!,
   placement: "both",
   side: "right",
   component: AssetsView,
@@ -269,7 +247,6 @@ export function registerBuiltinViews(
   type: "markdown",
   glyph: "file-text",
   name: "Markdown",
-  icon: resolveIcon("file-text")!,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.markdown],
   dataMode: "text",
@@ -282,7 +259,6 @@ export function registerBuiltinViews(
   type: "graph",
   glyph: "git-fork",
   name: "Graph",
-  icon: GraphViewIcon,
   placement: "both",
   component: Graph,
 });
@@ -291,11 +267,11 @@ export function registerBuiltinViews(
   type: "canvas",
   glyph: "layout-dashboard",
   name: "Canvas",
-  icon: CanvasViewIcon,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.canvas],
   dataMode: "text",
   component: Canvas,
+  preview: CanvasPreview,
   canRename: true,
 });
 
@@ -303,11 +279,11 @@ export function registerBuiltinViews(
   type: "drawing",
   glyph: "pencil",
   name: "Drawing",
-  icon: resolveIcon("pencil")!,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.drawing],
   dataMode: "text",
   component: Drawing,
+  preview: DrawingPreview,
   canRename: true,
 });
 
@@ -315,7 +291,6 @@ export function registerBuiltinViews(
   type: "asset",
   glyph: "photo",
   name: "Asset",
-  icon: resolveIcon("photo")!,
   placement: "pane",
   extensions: [...ASSET_VIEW_EXTENSIONS],
   dataMode: "binary",
@@ -329,7 +304,6 @@ export function registerBuiltinViews(
   type: "folder",
   glyph: "folder",
   name: "Folder",
-  icon: resolveIcon("folder")!,
   placement: "pane",
   component: FolderView,
 });
@@ -338,7 +312,6 @@ export function registerBuiltinViews(
   type: "base",
   glyph: "table",
   name: "Base",
-  icon: resolveIcon("table")!,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.bases],
   dataMode: "text",
@@ -350,11 +323,11 @@ export function registerBuiltinViews(
   type: "kanban",
   glyph: "kanban",
   name: "Kanban",
-  icon: resolveIcon("layout-kanban")!,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.kanban],
   dataMode: "text",
   component: Kanban,
+  preview: KanbanPreview,
   canRename: true,
 });
 
@@ -362,7 +335,6 @@ export function registerBuiltinViews(
   type: "daily-calendar",
   glyph: "calendar-days",
   name: "Calendar",
-  icon: CalendarViewIcon,
   placement: "dock",
   side: "right",
   component: CalendarView,
@@ -372,33 +344,17 @@ export function registerBuiltinViews(
   type: "calendar",
   glyph: "calendar-days",
   name: "Calendar",
-  icon: CalendarViewIcon,
   placement: "pane",
   extensions: [...LEAF_EXTENSIONS.calendar],
   dataMode: "text",
     component: EventCalendar,
+    preview: CalendarPreview,
     canRename: true,
   });
 }
-// Rich previews for the search modal. Every document kind declares one: a
-// missing entry silently degrades to raw markdown, which is how calendar notes
-// used to render.
-previewRegistry.register({
-  type: "drawing",
-  component: DrawingPreview,
-});
-previewRegistry.register({
-  type: "kanban",
-  component: KanbanPreview,
-});
-previewRegistry.register({
-  type: "canvas",
-  component: CanvasPreview,
-});
-previewRegistry.register({
-  type: "calendar",
-  component: CalendarPreview,
-});
+// Rich previews ride each document descriptor above (`preview:`): every
+// document kind declares one, because a missing entry silently degrades to
+// raw markdown, which is how calendar notes used to render.
 
 if (typeof window !== "undefined") {
   setTimeout(() => {

@@ -1,4 +1,3 @@
-export { PreviewRegistry, previewRegistry } from "./preview-registry";
 export {
   WorkingCopyRegistry,
   type WorkingCopy,

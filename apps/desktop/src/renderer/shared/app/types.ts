@@ -1,5 +1,7 @@
+import type { ComponentType } from "react";
 import type { EditorView } from "@codemirror/view";
 import type { VaultChangeBatch } from "@workspace/platform";
+import type { PreviewRenderProps } from "@workspace/views";
 
 /** A change batch plus the path set derived from its changes. */
 export interface VaultChangeBatchView extends VaultChangeBatch {
@@ -142,7 +144,10 @@ export interface NoteOutline {
 export type ViewDefaultLocation = "main" | "left" | "right";
 
 /**
- * Unified view registration accepted by `app.views.register`.
+ * Unified view registration accepted by `app.views.register` — the canonical
+ * `@workspace/views` descriptor shape (glyph string, optional preview
+ * component, extension/data-mode contract, chrome/placement flags), with
+ * app-side `title`/`defaultLocation` aliases resolved at registration.
  * `navigation` decides whether focusing the leaf takes the active note
  * target; it defaults from the view type when omitted.
  */
@@ -155,11 +160,9 @@ export interface ViewDescriptorInput {
    * `@workspace/ui/components/icons`), read by tab chrome and view menus.
    */
   glyph?: string;
-  /** Renderable icon component kept for legacy `ViewServices` consumers. */
-  icon?: unknown;
   component?: unknown;
-  factory?: unknown;
-  renderer?: unknown;
+  /** Optional rich preview component, rendered by `DocumentPreview`. */
+  preview?: ComponentType<PreviewRenderProps>;
   navigation?: boolean;
   defaultLocation?: ViewDefaultLocation;
   placement?: "dock" | "pane" | "both";

@@ -6,14 +6,14 @@ import { LeafIcon } from "./LeafIcon";
 
 const registeredViews = new Map<
   string,
-  { type: string; name: string; extensions: string[]; icon?: unknown }
+  { type: string; name: string; extensions: string[]; glyph?: string }
 >();
 const viewRegistry = {
   register(view: {
     type: string;
     name: string;
     extensions: string[];
-    icon?: unknown;
+    glyph?: string;
     dataMode?: string;
     component?: unknown;
   }) {

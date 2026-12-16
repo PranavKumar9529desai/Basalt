@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createElement, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { resolveIcon } from "@workspace/ui/components/icons";
 import { UnstyledButton } from "@workspace/ui/components/ui/button";
@@ -74,9 +74,8 @@ export function NoteCard({
   const views = getViewServices()?.views;
   const viewType =
     row.leaf_kind ?? views?.viewTypeForPath(row.path) ?? "markdown";
-  const CardIcon =
-    (views?.get(viewType)?.icon as typeof DEFAULT_NOTE_ICON | undefined) ??
-    DEFAULT_NOTE_ICON;
+  const cardIcon =
+    resolveIcon(views?.get(viewType)?.glyph) ?? DEFAULT_NOTE_ICON;
 
   const modifiedLabel = formatListCell(row.cells["file.mtime"]);
 
@@ -167,11 +166,12 @@ export function NoteCard({
         onClick={(event) => onOpen(row.path, event)}
       >
         <span className="flex w-full shrink-0 items-start gap-1.5 px-3 pb-1 pt-2.5">
-          <CardIcon
-            className="mt-0.5 size-3.5 shrink-0 text-[var(--sat-text-muted)]"
-            size={14}
-            aria-hidden="true"
-          />
+          {createElement(cardIcon, {
+            className:
+              "mt-0.5 size-3.5 shrink-0 text-[var(--sat-text-muted)]",
+            size: 14,
+            "aria-hidden": "true",
+          })}
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 whitespace-normal sat-type-body font-bold leading-snug text-[var(--sat-text-primary)]">
               {title}

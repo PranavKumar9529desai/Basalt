@@ -62,7 +62,7 @@ _Avoid_: panel, sidebar tab, dock-only view
 
 **view descriptor**:
 The single registration record on `app.views`: stable `type`, `component`, extension contract, chrome flags (`canRename`, `canToggleMode`, `canPin`, `closable`, `defaultOpen`, `keepAlive`) and `navigation: boolean` — false for tool views (File Explorer, Backlinks, Outgoing Links, Outline, Calendar, Bookmarks, Tags, Search), which never take the active note target or `Escape` focus. Replaces the former leaf-registry / dock-view split.
-_Avoid_: leafRegistry, placement, dock view registration
+_Avoid_: leafRegistry, dock view registration (the descriptor's `placement`/`side`/`dockable` fields are live registration facts, not a separate dock registry)
 
 **sash**:
 The divider between workspace regions — either an interactive resize handle on a split or side dock, or a static chrome boundary (ribbon edge, tab strip rule, active-tab outline, status bar).
@@ -820,7 +820,7 @@ The sizing and alignment container inside a `document preview` that fits arbitra
 _Avoid_: scaled frame, preview wrapper, preview box
 
 **preview adapter**:
-A leaf-registered component in `previewRegistry` (`DrawingPreview`, `KanbanPreview`, `CanvasPreview`, `CalendarPreview`) that renders a domain-specific `document preview` for both `compact` and `full` variants inside `DocumentPreview`.
+The optional `preview` component on a view descriptor (`DrawingPreview`, `KanbanPreview`, `CanvasPreview`, `CalendarPreview`) that renders a domain-specific `document preview` for both `compact` and `full` variants inside `DocumentPreview`.
 _Avoid_: card renderer, thumbnail widget
 
 **export**:

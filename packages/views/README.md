@@ -6,7 +6,7 @@ Registries and services that let the shell render its workbench from
 The package exports:
 
 - **viewRegistry** — single authoritative registry for side-dock panels and central editor panes (`placement: "dock" | "pane" | "both"`)
-- **previewRegistry** — registry for search/switcher modal card previews
+- **descriptor `preview`** — optional rich preview component for search/switcher modal card previews, carried on the view descriptor itself
 - **ViewServices** — `installViewServices` / `useViewServices`, the decoupled seam through which views read workbench state without importing feature stores
 - **PickerServices** — `installPickerServices` / `usePickerServices`, the shell-installed candidate sources for file pickers
 
@@ -24,7 +24,6 @@ deterministic.
 packages/views/
 ├── registry/
 │   ├── view-registry.ts     # ViewRegistry + viewRegistry singleton
-│   └── preview-registry.ts  # PreviewRegistry + previewRegistry singleton
 ├── types/
 │   ├── descriptor.ts        # ViewDescriptor, ViewSide, ViewPlacement, ...
 │   ├── preview.ts           # PreviewDescriptor, PreviewRenderProps, ...
@@ -50,7 +49,7 @@ import { viewRegistry } from "@workspace/views";
 viewRegistry.register({
   type: "file-explorer",
   name: "Files",
-  icon: IconFolder,
+  glyph: "folder",
   placement: "both",
   side: "left",
   component: FileExplorerView,
@@ -60,7 +59,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "markdown",
   name: "Markdown",
-  icon: IconFileText,
+  glyph: "file-text",
   placement: "both",
   extensions: [".md", ".markdown"],
   component: MarkdownLeaf,
@@ -73,7 +72,8 @@ viewRegistry.register({
 
 - `type`: unique stable id (e.g. `"file-explorer"`, `"markdown"`, `"canvas"`, `"drawing"`).
 - `name`: human-readable title shown in tab switchers, tooltips, and headers.
-- `icon`: optional `ViewIconType` (`ComponentType<{ size?, stroke?, className? }>`).
+- `glyph`: optional canonical glyph name (string) resolved by `@workspace/ui`'s `resolveIcon`.
+- `preview`: optional rich preview component (`ComponentType<PreviewRenderProps>`) for search/switcher previews.
 - `placement`: `"dock" | "pane" | "both"` (defaults to `"both"`).
 - `side`: `"left" | "right"` (default side if mounted in a dock).
 - `extensions`: file extensions handled by this view in the editor pane (e.g. `[".md", ".markdown"]`, `[".canvas"]`).
@@ -178,11 +178,11 @@ Consumers such as `useViewServices` tolerate absent services (isolated unit test
 
 ## Barrel exports (`src/index.ts`)
 
-Values: `ViewRegistry`, `viewRegistry`, `PreviewRegistry`, `previewRegistry`,
+Values: `ViewRegistry`, `viewRegistry`,
 `getViewServices`, `installViewServices`, `subscribeViewServices`, `useViewServices`,
 `useCachedPreview`, `useDebouncedDocument`, `useDocumentModel`.
 
-Types: `ViewDescriptor`, `ViewSide`, `ViewPlacement`, `ViewIconType`,
+Types: `ViewDescriptor`, `ResolvedViewDescriptor`, `ViewSide`, `ViewPlacement`,
 `ViewComponent`, `ViewProps`, `ViewTabInfo`,
 `ViewServices`, `PreviewDescriptor`, `PreviewRenderProps`, `RenameResult`,
 `PastedImageData`, `UseDebouncedDocumentOptions`, `UseDocumentModelOptions`.

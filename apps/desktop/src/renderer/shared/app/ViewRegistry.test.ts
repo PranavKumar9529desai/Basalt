@@ -43,14 +43,15 @@ describe("ViewRegistry", () => {
     expect(registry.getTitle("missing")).toBeUndefined();
   });
 
-  it("resolves canonical glyphs and legacy string icons", () => {
+  it("resolves canonical glyphs only", () => {
     const registry = new ViewRegistry();
     registry.register({ type: "folder", glyph: "folder" });
-    registry.register({ type: "search", icon: "search" });
-    registry.register({ type: "canvas", icon: () => null });
+    registry.register({ type: "search", glyph: "search" });
+    registry.register({ type: "canvas", component: () => null });
 
     expect(registry.getIcon("folder")).toBe("folder");
     expect(registry.getIcon("search")).toBe("search");
+    expect(registry.get("search")?.glyph).toBe("search");
     expect(registry.getIcon("canvas")).toBeUndefined();
     expect(registry.getIcon("missing")).toBeUndefined();
   });

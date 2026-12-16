@@ -3,10 +3,11 @@ import { ViewRegistry } from "../shared/app/ViewRegistry";
 import { registerBuiltinViews } from "./registrations";
 
 describe("New tab chrome", () => {
-  it("registers the New tab view without an icon", () => {
+  it("registers the New tab view with its canonical glyph", () => {
     const views = new ViewRegistry();
     registerBuiltinViews((view) => views.register(view));
     expect(views.get("empty")?.name).toBe("New tab");
-    expect(views.get("empty")?.icon).toBeUndefined();
+    expect(views.get("empty")?.glyph).toBe("file-text");
+    expect(views.getIcon("empty")).toBe("file-text");
   });
 });

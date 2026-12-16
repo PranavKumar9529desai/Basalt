@@ -19,9 +19,9 @@ export type {
   PreviewSize,
   PreviewVariant,
   RenameResult,
+  ResolvedViewDescriptor,
   ViewComponent,
   ViewDescriptor,
-  ViewIconType,
   ViewLinkTarget,
   ViewPlacement,
   ViewPriority,
@@ -43,8 +43,6 @@ export {
 } from "./types/index";
 
 export {
-  PreviewRegistry,
-  previewRegistry,
   WorkingCopyRegistry,
   type WorkingCopy,
   ViewStateRegistry,

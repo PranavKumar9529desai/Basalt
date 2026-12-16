@@ -1,6 +1,6 @@
 import { resolveIcon } from "@workspace/ui/components/icons";
 import { extensionOf } from "@workspace/utils";
-import { memo } from "react";
+import { createElement, memo } from "react";
 import { getViewServices } from "@workspace/views";
 
 export interface LeafIconProps {
@@ -59,17 +59,13 @@ export const LeafIcon = memo(function LeafIcon({
   const viewType =
     explicitKind ?? views?.viewTypeForPath(path) ?? leafKind ?? "markdown";
   const descriptor = views?.get(viewType);
-  const Icon =
-    documentIcon ??
-    (descriptor?.icon as typeof FILE_TEXT_ICON | undefined) ??
-    FILE_TEXT_ICON;
+  const icon =
+    documentIcon ?? resolveIcon(descriptor?.glyph) ?? FILE_TEXT_ICON;
 
-  return (
-    <Icon
-      className={className}
-      size={size}
-      stroke={stroke}
-      aria-hidden="true"
-    />
-  );
+  return createElement(icon, {
+    className,
+    size,
+    stroke,
+    "aria-hidden": "true",
+  });
 });

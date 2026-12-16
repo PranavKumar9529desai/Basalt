@@ -1,7 +1,7 @@
 export type {
+  ResolvedViewDescriptor,
   ViewComponent,
   ViewDescriptor,
-  ViewIconType,
   ViewPlacement,
   ViewPriority,
   ViewSide,
