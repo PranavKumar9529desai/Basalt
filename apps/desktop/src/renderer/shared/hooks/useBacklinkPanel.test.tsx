@@ -47,7 +47,15 @@ const fakeEvents = {
 };
 
 const fakeApp = {
-  metadata: { getBacklinks: getBacklinksMock },
+  endpoints: {
+    queries: {
+      get_metadata_bundle: ({ path }: { path: string }) =>
+        getBacklinksMock(path).then((backlinks) => ({
+          ok: true,
+          value: { backlinks },
+        })),
+    },
+  },
   events: fakeEvents,
 };
 

@@ -54,9 +54,13 @@ const fakeEvents = {
 };
 
 const fakeApp = {
-  metadata: {
-    getOutgoingLinks: getOutgoingLinksMock,
-    getOutgoingUnlinkedMentions: getOutgoingUnlinkedMock,
+  endpoints: {
+    queries: {
+      get_outgoing_links: ({ path }: { path: string }) =>
+        getOutgoingLinksMock(path).then((value) => ({ ok: true, value })),
+      get_outgoing_unlinked_mentions: ({ path }: { path: string }) =>
+        getOutgoingUnlinkedMock(path).then((value) => ({ ok: true, value })),
+    },
   },
   events: fakeEvents,
 };

@@ -13,18 +13,22 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     await importOriginal<typeof import("@workspace/platform")>();
   return {
     ...actual,
-    queries: new Proxy(
-      {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-      {
-        get(_target, endpoint: string) {
-          return (...args: unknown[]) =>
-            hostCall(endpoint, ...args).then((value) => ({
-              ok: true,
-              value,
-            }));
+    // useCalendar pulls from the shared boot endpoint tables; building them
+    // from a stub transport keeps every query routed through `hostCall`.
+    createEndpointTables: () => ({
+      queries: new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
         },
-      },
-    ),
+      ),
+    }),
   };
 });
 

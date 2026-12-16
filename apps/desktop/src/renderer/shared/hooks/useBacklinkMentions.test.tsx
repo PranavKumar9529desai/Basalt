@@ -22,13 +22,18 @@ const source = {
 };
 const targetPath = "folder/Target.md";
 
-function fakeApp(getUnlinkedMentions: ReturnType<typeof vi.fn>): PanelAppLike {
+function fakeApp(
+  getUnlinkedMentions: (path: string) => Promise<BacklinkEntry[]>,
+): PanelAppLike {
   return {
-    metadata: {
-      getBacklinks: vi.fn(),
-      getUnlinkedMentions,
-      getOutgoingLinks: vi.fn(),
-      getOutgoingUnlinkedMentions: vi.fn(),
+    endpoints: {
+      queries: {
+        get_unlinked_mentions: ({ path }: { path: string }) =>
+          getUnlinkedMentions(path).then((value: BacklinkEntry[]) => ({
+            ok: true,
+            value,
+          })),
+      },
     },
     events: { on: () => () => {} },
   } as unknown as PanelAppLike;
