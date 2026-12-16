@@ -17,6 +17,29 @@ use parking_lot::{Mutex, RwLock};
 use crate::app_state::AppState;
 use crate::core::session::VaultSession;
 
+/// Three-state compare-and-swap expectation for document saves: the wire
+/// field is absent for legacy blind writers, `null` for expected-absent, or
+/// the MD5 hex of the disk bytes the caller loaded. The document hook always
+/// sends an explicit value; omission stays blind only for non-hook callers
+/// (benchmarks, tests). Owned here because the write lane
+/// ([`super::write_lane`]) is the consumer; `commands::args` re-exports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExpectedRev {
+    Blind,
+    Absent,
+    Rev(String),
+}
+
+impl ExpectedRev {
+    pub fn from_wire(wire: &Option<Option<String>>) -> Self {
+        match wire {
+            None => Self::Blind,
+            Some(None) => Self::Absent,
+            Some(Some(rev)) => Self::Rev(rev.clone()),
+        }
+    }
+}
+
 /// Owned handles for write operations — lets write commands run off the
 /// WebView's main thread inside `spawn_blocking` (ADR-038) while keeping
 /// the canonical contract compiler-enforced.
@@ -31,6 +54,11 @@ pub(crate) struct WriteState {
     pub(crate) body_cache: moka::sync::Cache<String, std::sync::Arc<str>>,
     pub(crate) body_revision: Arc<std::sync::atomic::AtomicU64>,
     pub(crate) vault_path: PathBuf,
+    /// Session generation token at snapshot time. Off-thread writers
+    /// (drawing `spawn_blocking`) recheck it before committing so a vault
+    /// switch between snapshot and write fails loudly instead of landing
+    /// in the previous vault's session state.
+    pub(crate) session_token: basalt_types::GenerationToken,
 }
 
 impl WriteState {
@@ -44,6 +72,7 @@ impl WriteState {
             body_cache: session.body_cache.clone(),
             body_revision: Arc::clone(&session.body_revision),
             vault_path: session.path.clone(),
+            session_token: session.token.clone(),
         }
     }
 

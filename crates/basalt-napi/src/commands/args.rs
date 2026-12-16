@@ -56,27 +56,9 @@ pub struct CanvasAnchorArgs {
     pub line: usize,
 }
 
-/// Three-state compare-and-swap expectation for document-leaf saves
-/// (canvas/kanban/drawing): the wire field is absent for legacy blind
-/// writers, `null` for expected-absent, or the MD5 hex of the disk bytes
-/// the caller loaded. The document hook always sends an explicit value;
-/// omission stays blind only for non-hook callers (benchmarks, tests).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ExpectedRev {
-    Blind,
-    Absent,
-    Rev(String),
-}
-
-impl ExpectedRev {
-    pub fn from_wire(wire: &Option<Option<String>>) -> Self {
-        match wire {
-            None => Self::Blind,
-            Some(None) => Self::Absent,
-            Some(Some(rev)) => Self::Rev(rev.clone()),
-        }
-    }
-}
+/// Three-state CAS expectation, owned by the write lane
+/// (`core::write_choke`); re-exported so `commands::*` keeps one spelling.
+pub use crate::core::write_choke::ExpectedRev;
 
 /// `Option<Option<T>>` presence: serde's derive maps JSON `null` to the
 /// outer `None`, so a present field must opt into `Some` explicitly (same

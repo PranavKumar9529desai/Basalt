@@ -14,9 +14,6 @@ use std::path::{Path, PathBuf};
 
 use basalt_types::VaultPath;
 
-use basalt_vault::asset_index::compute_md5;
-
-use super::args::ExpectedRev;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
@@ -417,72 +414,10 @@ pub(super) fn write_markdown_note(
 #[path = "common_tests.rs"]
 pub(crate) mod tests;
 
-/// Atomically write content to disk: temp file in the same directory, then
-/// rename over the target. `std::fs::write` truncates in place, so a crash or
-/// ENOSPC mid-write leaves the file empty or half-written.
-///
-/// The temp file inherits the target's permissions when it exists — a fresh
-/// `NamedTempFile` is 0600 on Unix, and persisting it over a note would silently
-/// tighten (or on Windows alter) the ACLs of a file the user chose.
-pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    if !parent.exists() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    if let Ok(existing) = std::fs::metadata(path) {
-        temp.as_file().set_permissions(existing.permissions())?;
-    }
-    temp.write_all(content.as_bytes())?;
-    temp.as_file().sync_data()?;
-    temp.persist(path).map_err(|e| e.error)?;
-    Ok(())
-}
-
-/// Compare a document-leaf save's expected revision against the current
-/// on-disk MD5 inside the write path (the caller holds the per-path write
-/// lock), returning the coded `conflict` error on mismatch — no overwrite,
-/// no resurrection of a deleted file. `force` is the keep-mine resolution
-/// and skips the compare. Callers that already read the existing bytes pass
-/// them via `existing` to avoid a second read.
-pub(crate) fn cas_check(
-    disk_rev: Option<String>,
-    expected: &ExpectedRev,
-    force: bool,
-    relative_path: &str,
-) -> AppResult<()> {
-    if force || matches!(expected, ExpectedRev::Blind) {
-        return Ok(());
-    }
-    let expected_rev: Option<&str> = match expected {
-        ExpectedRev::Blind => None,
-        ExpectedRev::Absent => None,
-        ExpectedRev::Rev(rev) => Some(rev.as_str()),
-    };
-    if expected_rev == disk_rev.as_deref() {
-        return Ok(());
-    }
-    let reason = match (expected, disk_rev.is_some()) {
-        (ExpectedRev::Rev(_), false) => {
-            format!("document was deleted on disk before save: {relative_path}")
-        }
-        (ExpectedRev::Absent, true) => {
-            format!("document appeared on disk before save: {relative_path}")
-        }
-        _ => format!("document changed on disk before save: {relative_path}"),
-    };
-    Err(AppError::Conflict(reason))
-}
-
-/// Read a file's bytes (missing file is `None`) for a CAS compare.
-pub(crate) fn read_disk_rev(abs: &Path) -> AppResult<Option<String>> {
-    match std::fs::read(abs) {
-        Ok(bytes) => Ok(Some(compute_md5(&bytes))),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(AppError::Io(format!("failed to read file: {err}"))),
-    }
-}
+/// The atomic write + CAS primitives live in the write lane
+/// (`core::write_lane`); re-exported so existing `common::` call sites keep
+/// one spelling while the lane owns the only implementation.
+pub(crate) use crate::core::write_lane::{atomic_write_file, cas_check, read_disk_rev};
 
 pub(crate) fn missing_restore_parents(file: &Path, vault_root: &Path) -> AppResult<Vec<PathBuf>> {
     let parent = file

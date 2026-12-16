@@ -4,11 +4,12 @@ use serde::Serialize;
 
 use super::args::ExpectedRev;
 use super::common::{
-    canonical_vault_path, cas_check, first_available_untitled_name, index_upsert,
-    read_disk_rev, register_self_writes, relative_vault_path, resolve_parent_dir,
-    resolve_vault_path, rollback_self_write,
+    canonical_vault_path, first_available_untitled_name, index_upsert, register_self_writes,
+    relative_vault_path, resolve_parent_dir, resolve_vault_path, rollback_self_write,
 };
 use crate::app_state::AppState;
+use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{CommitRequest, IndexPolicy};
 use crate::error::{AppError, AppResult};
 use basalt_canvas::CanvasDocument;
 use basalt_vault::asset_index::compute_md5;
@@ -71,7 +72,10 @@ pub fn canvas_anchor(content: String, line: usize) -> Option<String> {
 }
 
 /// Write validated canvas JSON to disk under the CAS expectation the caller
-/// loaded with, returning the MD5 revision of the written bytes.
+/// loaded with, returning the MD5 revision of the written bytes. Adapter
+/// only: parse/validate here, the write lane owns lock, CAS, the atomic
+/// write (canvas previously truncated in place with `std::fs::write`),
+/// indexes, stamp, body revision and recovery capture.
 pub fn save_canvas(
     path: String,
     content: String,
@@ -83,40 +87,16 @@ pub fn save_canvas(
         serde_json::from_str(&content).map_err(|e| AppError::Validation(e.to_string()))?;
     basalt_canvas::validate(&doc).map_err(|e| AppError::Validation(e.to_string()))?;
     let abs = resolve_canvas_path(&path, &state)?;
-    let vault_root = canonical_vault_path(&state)?;
-    let relative_path = relative_vault_path(&abs, &vault_root)?;
     let session = state.session()?;
     let lock = session.note_write_lock(&abs);
-    let _guard = lock.lock();
-    cas_check(read_disk_rev(&abs)?, &expected, force, &relative_path)?;
-
-    // 1. Self-write marker BEFORE disk (ADR-063).
-    register_self_writes(&state, std::slice::from_ref(&abs));
-    // 2. Disk write; roll back the marker on failure.
-    if let Err(e) = std::fs::write(&abs, &content) {
-        rollback_self_write(&state, &abs);
-        return Err(AppError::Io(format!("failed to write file: {e}")));
-    }
-
-    // 3. Vault cache + search index + VaultDb follow the write.
-    let saved_meta = {
-        let mut vault = session.vault.write();
-        vault.add_note(&relative_path, &content);
-        vault.metadata(&relative_path).cloned()
-    };
-    index_upsert(&state, &relative_path, &content);
-    if let Some(meta) = saved_meta {
-        state.sync_note_to_db(&relative_path, &abs, &meta);
-    }
-    if let Err(error) = crate::commands::recovery::capture_recovery_version(
-        state,
-        &relative_path,
-        &content,
-        crate::commands::recovery::REASON_EDITED,
-    ) {
-        eprintln!("[recovery] failed to capture {relative_path}: {error}");
-    }
-    Ok(compute_md5(content.as_bytes()))
+    let st = WriteState::from_session(&session);
+    let outcome = st.commit(
+        &lock,
+        CommitRequest::new(abs, expected, force, IndexPolicy::Note)
+            .recovery(crate::commands::recovery::REASON_EDITED),
+        |_existing| Ok(content),
+    )?;
+    Ok(outcome.rev)
 }
 
 /// Create a new untitled .canvas file under the given parent directory.

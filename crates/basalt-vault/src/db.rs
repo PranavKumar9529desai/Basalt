@@ -317,6 +317,26 @@ impl VaultDb {
         Ok(())
     }
 
+    /// Write one file's exact stamp row (asset-shaped writes that carry no
+    /// note metadata, e.g. `.base` saves through the write lane). One
+    /// transaction; `stamp: None` leaves any existing row untouched.
+    pub fn set_stamp(
+        &self,
+        path: &str,
+        stamp: Option<crate::indexer::FileStamp>,
+    ) -> Result<(), VaultDbError> {
+        let Some(stamp) = stamp else {
+            return Ok(());
+        };
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(FILE_STAMPS_TABLE)?;
+            table.insert(path, (stamp.mtime_ns, stamp.size))?;
+        }
+        write_txn.commit()?;
+        Ok(())
+    }
+
     /// Read creation timestamp (seconds since Unix epoch) for a note, if recorded.
     pub fn get_ctime(&self, path: &str) -> Result<Option<u64>, VaultDbError> {
         let read_txn = self.db.begin_read()?;
