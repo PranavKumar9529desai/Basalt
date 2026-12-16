@@ -1,3 +1,4 @@
+import type { DirectTransport, EndpointTables } from "@workspace/platform";
 /** One row of `get_tag_counts` (mirrors the Rust `TagCount`). */
 export interface TagEntry {
   /** Canonical tag key (no leading `#`). */
@@ -16,3 +17,55 @@ export interface TagRecord {
   description?: string | null;
   pinned?: boolean;
 }
+
+/**
+ * Structural slice of a workspace leaf (ADR-0139 §2.2). Declared here
+ * because features may not import `shared/` (basalt/no-upward-layer-imports);
+ * the shell supplies the real leaf plus a visibility-change subscription.
+ */
+export interface LeafVisibilityLike {
+  isVisible(): boolean;
+  onVisibilityChange?: (listener: () => void) => () => void;
+}
+
+/** Change-batch fields the tags pull reads. Structurally compatible with
+ *  the shared `VaultChangeBatchView`. */
+export interface TagCountsChangeBatch {
+  generation: number;
+  truncated: boolean;
+  needsLinkRefresh: boolean;
+  needsTreeRefresh?: boolean;
+}
+
+/** Structural slice of the `App` hub the Tags view pulls through. */
+export interface TagCountsAppLike {
+  directTransport?: DirectTransport;
+  // Tag counts pull through `directTransport` (`useTagCounts`); the
+  // records/hygiene reads ride the generated endpoint tables.
+  endpoints: EndpointTables;
+  events: {
+    on(
+      topic: "vault:changed",
+      listener: (batch: TagCountsChangeBatch) => void,
+    ): () => void;
+    on(
+      topic: "vault:links-changed",
+      listener: (batch: TagCountsChangeBatch) => void,
+    ): () => void;
+    on(
+      topic: "vault:structure-changed",
+      listener: (batch: TagCountsChangeBatch) => void,
+    ): () => void;
+    on(topic: "vault:reset", listener: (payload: unknown) => void): () => void;
+    on(
+      topic: "vault:revalidated",
+      listener: (payload: unknown) => void,
+    ): () => void;
+    on(
+      topic: "vault:indexing-complete",
+      listener: (payload: unknown) => void,
+    ): () => void;
+  };
+}
+
+export type TagCountsLeafLike = LeafVisibilityLike;

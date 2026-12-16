@@ -99,14 +99,11 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     top: "12px",
     right: "24px",
   },
-  // The kernel wraps a widget claimed by a callout in `.cm-block-shell`; the
-  // shell — not the widget root — owns the card background, border, and inset,
-  // so the widget keeps its own layout (the table's add-strip gutters no
-  // longer cancel the callout inset).
-  ".cm-block-shell": {
-    display: "block",
-    boxSizing: "border-box",
-  },
+  // A widget claimed by a callout carries `.cm-block-shell` on the kernel
+  // frame itself; the shell — not the widget root — owns the card background,
+  // border, and inset, so the widget keeps its own layout (the table's
+  // add-strip gutters no longer cancel the callout inset). The frame theme owns
+  // `display: flow-root` and border-box sizing; this rule only paints.
   ".cm-block-shell.cm-callout-shell": {
     backgroundColor: "var(--callout-under-bg, var(--callout-bg, var(--sat-callout-note-bg)))",
     paddingLeft: "24px",

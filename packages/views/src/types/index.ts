@@ -1,7 +1,7 @@
 export type {
+  ResolvedViewDescriptor,
   ViewComponent,
   ViewDescriptor,
-  ViewIconType,
   ViewPlacement,
   ViewPriority,
   ViewSide,
@@ -17,6 +17,7 @@ export type {
 export type {
   FileChangeBatch,
   FileChangeItem,
+  PathMove,
   ViewLinkTarget,
   OpenNoteOptions,
   PastePolicy,
@@ -26,7 +27,6 @@ export type {
 export type { PickerServices } from "./pickerServices";
 export type {
   PreviewAlign,
-  PreviewDescriptor,
   PreviewFit,
   PreviewPadding,
   PreviewRenderProps,

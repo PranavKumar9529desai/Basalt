@@ -6,7 +6,11 @@
  */
 
 import { memo, useEffect, useRef, useState } from "react";
-import { viewStateRegistry, type ViewProps } from "@workspace/views";
+import {
+  DocumentConflictBanner,
+  getViewServices,
+  type ViewProps,
+} from "@workspace/views";
 import { useKanbanBoard } from "../hooks/useKanbanBoard";
 import {
   addCard,
@@ -28,7 +32,14 @@ import { Board } from "./Board";
 import { KanbanSettings } from "./KanbanSettings";
 
 export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
-  const { board, isLoaded, applyMutation } = useKanbanBoard({ tab });
+  const {
+    board,
+    isLoaded,
+    hasConflict,
+    applyMutation,
+    resolveConflictKeepMine,
+    resolveConflictReload,
+  } = useKanbanBoard({ tab });
   const laneWidth = useBoardPrefsStore((s) => s.laneWidth);
   const newCardPosition = useBoardPrefsStore((s) => s.newCardPosition);
   const hideDates = useBoardPrefsStore((s) => s.hideDates);
@@ -40,7 +51,7 @@ export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
   const boardContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    return viewStateRegistry.register(tab.id, {
+    return getViewServices()?.viewStates?.register(tab.id, {
       getViewState: () => {
         const left = boardContainerRef.current?.scrollLeft ?? 0;
         return {
@@ -133,6 +144,12 @@ export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-[var(--sat-surface-1)]">
+      {hasConflict && (
+        <DocumentConflictBanner
+          onKeepMine={resolveConflictKeepMine}
+          onReload={resolveConflictReload}
+        />
+      )}
       <div className="min-h-0 flex-1">
         <Board
           board={board}

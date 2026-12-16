@@ -14,7 +14,8 @@
 
 import type { ComponentType } from "react";
 import type { NodeProps, NodeTypes, XYPosition } from "@xyflow/react";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import type { CanvasNode } from "../types";
 import type { CanvasXYNode } from "./mapper";
 import type { ExternalContent, IntakeContext } from "./clipboard";
@@ -438,7 +439,7 @@ async function saveImage(
   notePath: string,
 ): Promise<string | null> {
   try {
-    const res = await queries
+    const res = await getViewEndpoints().queries
       .save_attachment({
         name,
         data: Array.from(bytes),
@@ -457,7 +458,7 @@ async function copyUri(
   notePath: string,
 ): Promise<SaveAttachmentResult | null> {
   try {
-    return await queries
+    return await getViewEndpoints().queries
       .copy_attachment_from_path({
         source_path: fileUriToPath(uri),
         note_path: notePath,

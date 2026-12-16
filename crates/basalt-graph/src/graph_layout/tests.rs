@@ -331,6 +331,90 @@ fn shape_stats(graph: &ForceGraph) -> (usize, f32, f32, f32, f32) {
 }
 
 #[test]
+fn budgeted_step_is_identical_to_full_step() {
+    // ADR-0140 §30: tick-splitting must not change physics — alpha decays
+    // once per completed step and every phase runs in the same order.
+    let g = synthetic_graph(400, 3);
+    let lg = LayoutGraph::from_note_graph(&g);
+    let mut whole = ForceGraph::new(&lg, GraphParams::default());
+    let mut ticked = ForceGraph::new(&lg, GraphParams::default());
+    whole.step();
+    let mut ticks = 0usize;
+    while !ticked.step_budgeted(7) {
+        ticks += 1;
+        assert!(ticks < 100_000, "budgeted step never completed");
+    }
+    assert!(
+        ticks > 10,
+        "tiny budget should split across many ticks ({ticks})"
+    );
+    assert_eq!(
+        whole.positions(),
+        ticked.positions(),
+        "ticked positions diverged"
+    );
+    assert_eq!(
+        whole.alpha(),
+        ticked.alpha(),
+        "alpha must decay once per step"
+    );
+    assert!(!ticked.in_step());
+}
+
+#[test]
+fn budgeted_step_makes_progress_and_reports_incomplete() {
+    let g = synthetic_graph(120, 2);
+    let lg = LayoutGraph::from_note_graph(&g);
+    let mut graph = ForceGraph::new(&lg, GraphParams::default());
+    assert!(!graph.in_step());
+    assert!(
+        !graph.step_budgeted(1),
+        "1-item budget cannot finish a 120-node step"
+    );
+    assert!(graph.in_step());
+    let mut guard = 0;
+    while !graph.step_budgeted(3) {
+        guard += 1;
+        assert!(guard < 100_000);
+    }
+    assert!(!graph.in_step());
+}
+
+#[test]
+fn non_finite_state_recovers_without_rebuild() {
+    // ADR-0140 §33: poisoned native state sanitizes on the next step and
+    // the layout keeps evolving instead of staying NaN forever.
+    let g = synthetic_graph(60, 2);
+    let lg = LayoutGraph::from_note_graph(&g);
+    let mut graph = ForceGraph::new(&lg, GraphParams::default());
+    graph.set_position(0, f32::NAN, f32::INFINITY);
+    graph.unpin();
+    for _ in 0..20 {
+        graph.step();
+    }
+    for &p in graph.positions() {
+        assert!(
+            p.is_finite(),
+            "position stayed non-finite after recovery: {p}"
+        );
+    }
+    assert!(graph.avg_speed().is_finite());
+}
+
+#[test]
+fn no_barnes_hut_drops_in_normal_layout() {
+    let g = synthetic_graph(2000, 3);
+    let lg = LayoutGraph::from_note_graph(&g);
+    let mut graph = ForceGraph::new(&lg, GraphParams::default());
+    for _ in 0..10 {
+        graph.step();
+    }
+    assert_eq!(graph.bh_drops(), 0, "subtrees dropped at the stack bound");
+    graph.reset_bh_drops();
+    assert_eq!(graph.bh_drops(), 0);
+}
+
+#[test]
 fn layout_shape_stats_are_finite_and_bounded() {
     let g = synthetic_graph(300, 3);
     let lg = LayoutGraph::from_note_graph(&g);

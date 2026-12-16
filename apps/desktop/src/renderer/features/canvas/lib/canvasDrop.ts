@@ -8,7 +8,7 @@
  * hit-tests the drop point against the registered panes and routes the drop
  * to the one under the cursor.
  *
- * Keyed by paneId with keyed unregister so closing one canvas can never clear
+ * Keyed by leafId with keyed unregister so closing one canvas can never clear
  * another's registration.
  */
 
@@ -30,13 +30,13 @@ const registrations = new Map<string, Registration>();
 
 /** Register a canvas pane as a file-drop target. Returns the unregister fn. */
 export function registerCanvasFileDrop(
-  paneId: string,
+  leafId: string,
   dom: HTMLElement,
   handler: CanvasFileDropHandler,
 ): () => void {
-  registrations.set(paneId, { dom, handler });
+  registrations.set(leafId, { dom, handler });
   return () => {
-    registrations.delete(paneId);
+    registrations.delete(leafId);
   };
 }
 

@@ -33,7 +33,7 @@ export function targetIndexForSlots(
   slots.forEach((slot, index) => {
     if (pointer >= midpoint(slot)) raw = index;
   });
-  if (raw === currentTarget) return raw;
+  if (raw === currentTarget || currentTarget < 0 || currentTarget >= slots.length) return raw;
   if (raw > currentTarget) {
     return pointer >= midpoint(slots[raw]!) + hysteresisPx ? raw : currentTarget;
   }

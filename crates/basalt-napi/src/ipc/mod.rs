@@ -5,5 +5,6 @@
 //! handler — no giant `match`, and the manifest is what codegen reads.
 
 pub mod contract;
+pub mod error_code;
 pub mod manifest;
 pub mod trace;

@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hostCommands } from "@workspace/platform";
 import {
   createVaultPaletteStep,
   listVaultsSortedByRecents,
   pickAndSetVault,
   switchVault,
 } from "./vaultPaletteStep";
-import { invalidateRouter } from "../services/routerInvalidator";
+import { setAppRuntime } from "../actions/appRuntimeRef";
+import { getTestWorkspace, resetTestWorkspace } from "./testUtils";
+
+const invalidateRouteMock = vi.fn(async () => {});
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -29,22 +31,35 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
+const dialogMock = vi.hoisted(() => vi.fn());
+
 vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
   return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    advanceGeneration: vi.fn(() => 1),
-    hostCommands: { open_vault_dialog: vi.fn() },
-    queries: mockQueries(),
+    ...actual,
+    createBrowserTransport: () => ({ advanceGeneration: () => 1 }),
+    createEndpointTables: () => ({
+      queries: mockQueries(),
+      hostCommands: { open_vault_dialog: dialogMock },
+      bulk: {},
+    }),
   };
 });
-
-vi.mock("../services/routerInvalidator", () => ({
-  invalidateRouter: vi.fn(),
-}));
 
 describe("vaultPaletteStep", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    invalidateRouteMock.mockClear();
+    resetTestWorkspace();
+    setAppRuntime({
+      // The switch drains through the authority before swapping the session.
+      app: { documentAuthority: { flushAll: async () => [] } } as never,
+      workspace: getTestWorkspace(),
+      vaultPath: "/vault",
+      invalidateRoute: invalidateRouteMock,
+      flush: async () => "clean",
+      dispose: () => {},
+    });
   });
 
   describe("listVaultsSortedByRecents", () => {
@@ -77,13 +92,13 @@ describe("vaultPaletteStep", () => {
       expect(hostCall).toHaveBeenCalledWith("set_vault", {
         path: "/path/to/vault",
       });
-      expect(invalidateRouter).toHaveBeenCalledTimes(1);
+      expect(invalidateRouteMock).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("pickAndSetVault", () => {
     it("opens dialog and sets chosen vault", async () => {
-      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+      dialogMock.mockResolvedValueOnce({
         ok: true,
         value: "/chosen/vault",
       });
@@ -91,38 +106,38 @@ describe("vaultPaletteStep", () => {
 
       const ok = await pickAndSetVault();
       expect(ok).toBe(true);
-      expect(hostCommands.open_vault_dialog).toHaveBeenCalledWith();
+      expect(dialogMock).toHaveBeenCalledWith();
       expect(hostCall).toHaveBeenCalledWith("set_vault", {
         path: "/chosen/vault",
       });
-      expect(invalidateRouter).toHaveBeenCalledTimes(1);
+      expect(invalidateRouteMock).toHaveBeenCalledTimes(1);
     });
 
     it("returns false if user cancels dialog", async () => {
-      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+      dialogMock.mockResolvedValueOnce({
         ok: true,
         value: null,
       });
       const ok = await pickAndSetVault();
       expect(ok).toBe(false);
-      expect(invalidateRouter).not.toHaveBeenCalled();
+      expect(invalidateRouteMock).not.toHaveBeenCalled();
     });
 
     it("surfaces a failed dialog instead of returning false", async () => {
-      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+      dialogMock.mockResolvedValueOnce({
         ok: false,
         error: {
-          code: "request_failed",
+          code: "internal",
           endpoint: "open_vault_dialog",
           message: "dialog exploded",
         },
       });
 
       await expect(pickAndSetVault()).rejects.toMatchObject({
-        name: "SendError",
+        name: "TransportCallError",
         failure: { endpoint: "open_vault_dialog" },
       });
-      expect(invalidateRouter).not.toHaveBeenCalled();
+      expect(invalidateRouteMock).not.toHaveBeenCalled();
     });
   });
 

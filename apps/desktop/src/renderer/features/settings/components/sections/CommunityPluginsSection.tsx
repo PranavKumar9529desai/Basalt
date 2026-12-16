@@ -12,16 +12,12 @@ import { SettingItem } from "../layout/SettingItem";
 function StatusBadge({ status }: { status: PluginStatus }) {
   if (status.kind === "loaded") {
     return (
-      <Badge className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-[var(--sat-state-success)]">
-        Loaded
-      </Badge>
+      <Badge variant="success">Loaded</Badge>
     );
   }
   if (status.kind === "failed") {
     return (
-      <Badge className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-[var(--sat-state-danger)]">
-        Failed
-      </Badge>
+      <Badge variant="danger">Failed</Badge>
     );
   }
   return (

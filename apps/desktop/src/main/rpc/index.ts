@@ -1,39 +1,27 @@
-import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { handleHostCommand, isHostCommand } from './hostAdapter';
-import { coreHost } from '../coreHost';
+import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { handleHostCommand, isHostCommand } from "./hostAdapter";
 
-const VAULT_BEARING_COMMANDS: Record<string, true> = {
-  boot: true,
-  set_vault: true,
-  open_vault: true,
-};
-
-export function setupRpcRouter(getMainWindow: () => BrowserWindow | null): void {
+/**
+ * Renderer RPC router: host commands only (#508). Rust domain commands no
+ * longer pass through main — the renderer talks to the core directly over
+ * the transferred core port. Main-internal core calls (vault switch,
+ * trash planning) use the supervisor channel in `coreHost`, not this hop.
+ */
+export function setupRpcRouter(
+  getMainWindow: () => BrowserWindow | null,
+): void {
   ipcMain.handle(
-    'basalt:rpc',
-    async (_event: IpcMainInvokeEvent, { cmd, args }: { cmd: string; args?: unknown }) => {
-      const window = getMainWindow();
-
-      // Host-specific operations (dialogs, window chrome, shell opener)
-      if (isHostCommand(cmd)) {
-        return handleHostCommand(cmd, args, window);
+    "basalt:rpc",
+    async (
+      _event: IpcMainInvokeEvent,
+      { cmd, args }: { cmd: string; args?: unknown },
+    ) => {
+      if (!isHostCommand(cmd)) {
+        throw new Error(
+          `unknown host command: ${cmd} (domain commands use the core port)`,
+        );
       }
-
-      // Domain operations run in the core process.
-      const result = await coreHost.call(cmd, args ?? {});
-      if (VAULT_BEARING_COMMANDS[cmd]) {
-        const vaultPath = (result as { vault_path?: unknown } | null)?.vault_path;
-        if (typeof vaultPath === 'string') coreHost.activeVaultPath = vaultPath;
-      }
-      return result;
+      return handleHostCommand(cmd, args, getMainWindow());
     },
-  );
-
-  // Boot seed only. The inline bootstrap in index.html runs before the app
-  // bundle (and therefore the core port handshake) exists.
-  ipcMain.handle(
-    'basalt:rpc_binary',
-    async (_event: IpcMainInvokeEvent, { cmd, args }: { cmd: string; args?: unknown }) =>
-      coreHost.callBinary(cmd, args ?? {}),
   );
 }

@@ -144,8 +144,8 @@ fn rename_note_impl(
         return Err(AppError::Io(format!("failed to rename: {e}")));
     }
     if let Some(db) = state.current_workspace_db() {
-        if let Err(error) = db.migrate_folder_base_move(&old_rel, &new_rel, false) {
-            eprintln!("[folder_base] failed to migrate note rename {old_rel} -> {new_rel}: {error}");
+        if let Err(error) = db.migrate_folder_view_move(&old_rel, &new_rel, false) {
+            eprintln!("[folder_view] failed to migrate note rename {old_rel} -> {new_rel}: {error}");
         }
         if let Err(error) = db.migrate_recovery_paths(&[(old_rel.clone(), new_rel.clone())]) {
             eprintln!("[recovery] failed to migrate note rename {old_rel} -> {new_rel}: {error}");

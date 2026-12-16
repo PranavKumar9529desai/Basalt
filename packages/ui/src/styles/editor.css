@@ -113,6 +113,271 @@
   padding-bottom: 0.1rem;
 }
 
+/* ==== prose-scope:start ==== */
+/*
+ * ONE owner for rendered note prose — the content recipe.
+ *
+ * A root opts in by carrying .sat-prose when it renders authored note prose as
+ * native DOM. A root that renders query results, controls, a diagram, a foreign
+ * document or a canvas owns its own widget theme instead.
+ *
+ * Precedence: every selector here is wrapped in :where(), so each rule has zero
+ * specificity. A widget's chrome rule — an ordinary class selector — wins by
+ * cascade order. Never answer a losing content rule with !important or extra
+ * specificity: move the property here, or to the widget's chrome.
+ *
+ * Do not add a native-element rule outside this section. The guard test in
+ * packages/editor/tests/guard/prose-scope.test.ts fails the build when you do.
+ */
+
+:where(.sat-prose) {
+  color: var(--sat-text-primary);
+  font-family: var(--sat-font-prose, var(--sat-font-sans));
+  font-size: 1em;
+  line-height: var(--sat-editor-line-height, 1.6);
+  box-sizing: border-box;
+}
+
+:where(.sat-prose *),
+:where(.sat-prose *::before),
+:where(.sat-prose *::after) {
+  box-sizing: border-box;
+}
+
+:where(.sat-prose > :first-child) {
+  margin-top: 0;
+}
+:where(.sat-prose > :last-child) {
+  margin-bottom: 0;
+}
+
+/* Headings — the values below are declaration-parity tested against
+   .cm-line.cm-live-heading-N above. Change both, never one. */
+:where(.sat-prose) :where(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--sat-text-primary);
+  margin: 1.4em 0 0.55em;
+}
+:where(.sat-prose) :where(h1) {
+  font-size: var(--sat-editor-h1-size, 1.618em);
+  font-weight: var(--sat-editor-h1-weight, 700);
+  line-height: var(--sat-editor-h1-line-height, 1.2);
+  color: var(--sat-editor-heading1, var(--sat-text-primary));
+  letter-spacing: var(--sat-editor-h1-letter-spacing, -0.02em);
+}
+:where(.sat-prose) :where(h2) {
+  font-size: var(--sat-editor-h2-size, 1.462em);
+  font-weight: var(--sat-editor-h2-weight, 600);
+  line-height: var(--sat-editor-h2-line-height, 1.2);
+  color: var(--sat-editor-heading2, var(--sat-text-primary));
+  letter-spacing: var(--sat-editor-h2-letter-spacing, -0.015em);
+}
+:where(.sat-prose) :where(h3) {
+  font-size: var(--sat-editor-h3-size, 1.318em);
+  font-weight: var(--sat-editor-h3-weight, 600);
+  line-height: var(--sat-editor-h3-line-height, 1.3);
+  color: var(--sat-editor-heading3, var(--sat-text-primary));
+  letter-spacing: var(--sat-editor-h3-letter-spacing, -0.01em);
+}
+:where(.sat-prose) :where(h4) {
+  font-size: var(--sat-editor-h4-size, 1.188em);
+  font-weight: var(--sat-editor-h4-weight, 600);
+  line-height: var(--sat-editor-h4-line-height, 1.4);
+  color: var(--sat-editor-heading4, var(--sat-text-primary));
+  letter-spacing: var(--sat-editor-h4-letter-spacing, 0);
+}
+:where(.sat-prose) :where(h5) {
+  font-size: var(--sat-editor-h5-size, 1.076em);
+  font-weight: var(--sat-editor-h5-weight, 600);
+  line-height: var(--sat-editor-h5-line-height, 1.4);
+  color: var(--sat-editor-heading5, var(--sat-text-primary));
+  letter-spacing: var(--sat-editor-h5-letter-spacing, 0);
+}
+:where(.sat-prose) :where(h6) {
+  font-size: var(--sat-editor-h6-size, 1em);
+  font-weight: var(--sat-editor-h6-weight, 600);
+  line-height: var(--sat-editor-h6-line-height, 1.5);
+  color: var(--sat-editor-heading6, var(--sat-text-primary));
+  letter-spacing: var(--sat-editor-h6-letter-spacing, 0);
+}
+
+:where(.sat-prose) :where(p) {
+  margin: 0.9em 0;
+}
+:where(.sat-prose) :where(strong) {
+  font-weight: 700;
+}
+:where(.sat-prose) :where(em) {
+  font-style: italic;
+}
+:where(.sat-prose) :where(del) {
+  text-decoration: line-through;
+}
+:where(.sat-prose) :where(ins) {
+  text-decoration: underline;
+}
+:where(.sat-prose) :where(mark) {
+  background-color: color-mix(
+    in srgb,
+    var(--sat-accent-primary) 25%,
+    transparent
+  );
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 0.1rem;
+}
+:where(.sat-prose) :where(sub, sup) {
+  font-size: 0.75em;
+}
+
+:where(.sat-prose) :where(a) {
+  color: var(--sat-accent-primary);
+  text-decoration: underline;
+  text-decoration-color: color-mix(
+    in srgb,
+    var(--sat-accent-primary) 35%,
+    transparent
+  );
+  text-underline-offset: 2px;
+}
+:where(.sat-prose) :where(a:hover) {
+  text-decoration-color: var(--sat-accent-primary);
+}
+
+:where(.sat-prose) :where(ul, ol) {
+  margin: 0.9em 0;
+  padding-left: 1.6em;
+}
+:where(.sat-prose) :where(li) {
+  margin: 0.2em 0;
+}
+:where(.sat-prose) :where(li > ul, li > ol) {
+  margin: 0.15em 0;
+}
+
+:where(.sat-prose) :where(blockquote) {
+  margin: 0.9em 0;
+  padding-left: 1em;
+  border-left: 3px solid
+    var(--sat-editor-blockquote-border, var(--sat-accent-primary));
+  color: var(--sat-editor-blockquote-text, var(--sat-text-muted));
+}
+
+/* Code — the surface values mirror the reading code card so one recipe serves
+   raw HTML pre blocks, the card, and a future excerpt. */
+:where(.sat-prose) :where(code) {
+  background-color: var(--sat-editor-inline-bg, var(--sat-surface-2));
+  border-radius: var(--sat-radius-sm, 4px);
+  font-family: var(--sat-font-mono, ui-monospace, monospace);
+  font-size: 0.9em;
+  padding: 0.12em 0.35em;
+}
+:where(.sat-prose) :where(pre) {
+  margin: 0.9em 0;
+  padding: var(--sat-editor-code-card-padding-block, 12px)
+    var(--sat-editor-code-card-padding-inline, 16px);
+  overflow-x: auto;
+  background-color: var(--code-background, var(--sat-editor-code-bg, var(--sat-surface-2)));
+  color: var(--code-normal, var(--sat-editor-code-fg, var(--sat-text-primary)));
+  border: var(--code-border-width, var(--sat-editor-code-border-width, 0px)) solid
+    var(--code-border-color, var(--sat-editor-code-border-color, transparent));
+  border-radius: var(--code-radius, var(--sat-editor-code-radius, var(--sat-radius-sm, 4px)));
+  font-family: var(--sat-font-mono, ui-monospace, monospace);
+  font-size: var(--code-size, var(--sat-editor-code-font-size, 0.875em));
+  line-height: var(--sat-editor-code-line-height, 1.5);
+  white-space: var(--code-white-space, var(--sat-editor-code-card-white-space, pre-wrap));
+  tab-size: 4;
+}
+:where(.sat-prose) :where(pre code) {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Table — canonical grid, aligned with Obsidian: content-sized width, 6ch
+   minimum column, tabular digits, zebra on even body rows. */
+:where(.sat-prose) :where(table) {
+  width: fit-content;
+  max-width: none;
+  border-collapse: collapse;
+  margin: 0.25rem 0;
+  font-family: inherit;
+  font-size: inherit;
+}
+:where(.sat-prose) :where(th) {
+  font-weight: 700;
+  text-align: left;
+  padding: 4px 8px;
+  border: 1px solid var(--sat-table-border, var(--sat-layout-border));
+  color: var(--sat-table-header-color, var(--sat-text-primary));
+  min-width: 6ch;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+:where(.sat-prose) :where(td) {
+  padding: 4px 8px;
+  border: 1px solid var(--sat-table-border, var(--sat-layout-border));
+  vertical-align: top;
+  min-width: 6ch;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+:where(.sat-prose) :where(th code, td code) {
+  font-family: var(--sat-font-mono, ui-monospace, monospace);
+  font-size: 0.9em;
+}
+:where(.sat-prose) :where(tbody) :where(tr:nth-child(even)) :where(td) {
+  background: var(--sat-surface-2);
+}
+:where(.sat-prose) :where(td img, td video, th img, th video) {
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: var(--sat-radius-md, 6px);
+  vertical-align: middle;
+}
+:where(.sat-prose) :where(caption) {
+  caption-side: bottom;
+  color: var(--sat-text-muted);
+  padding-top: 0.4em;
+}
+
+:where(.sat-prose) :where(img, video) {
+  max-width: 100%;
+  border-radius: var(--sat-radius-md, 6px);
+}
+:where(.sat-prose) :where(figure) {
+  margin: 0.9em 0;
+}
+:where(.sat-prose) :where(figcaption) {
+  color: var(--sat-text-muted);
+  font-size: 0.85em;
+  padding-top: 0.3em;
+}
+
+:where(.sat-prose) :where(hr) {
+  border: 0;
+  border-top: 1px solid var(--sat-layout-divider);
+  margin: 1.5em 0;
+}
+:where(.sat-prose) :where(details) {
+  margin: 0.9em 0;
+}
+:where(.sat-prose) :where(summary) {
+  cursor: pointer;
+  font-weight: 600;
+}
+:where(.sat-prose) :where(abbr) {
+  text-decoration: underline dotted;
+  cursor: help;
+}
+/* ==== prose-scope:end ==== */
+
 /* Syntax markers on the active line — muted so they recede behind content */
 .cm-live-block-mark {
   color: var(--sat-text-muted);
@@ -180,70 +445,70 @@
  * Defaults below are a One Dark Pro inspired palette.
  */
 
-.cm-line.cm-live-code .sat-syntax-keyword {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-keyword {
   color: var(--sat-syntax-keyword, #c678dd);
 }
-.cm-line.cm-live-code .sat-syntax-string {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-string {
   color: var(--sat-syntax-string, #98c379);
 }
-.cm-line.cm-live-code .sat-syntax-number {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-number {
   color: var(--sat-syntax-number, #d19a66);
 }
-.cm-line.cm-live-code .sat-syntax-comment {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-comment {
   color: var(--sat-syntax-comment, #5c6370);
   font-style: italic;
 }
-.cm-line.cm-live-code .sat-syntax-function {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-function {
   color: var(--sat-syntax-function, #61afef);
 }
-.cm-line.cm-live-code .sat-syntax-type {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-type {
   color: var(--sat-syntax-type, #e5c07b);
 }
-.cm-line.cm-live-code .sat-syntax-variable {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-variable {
   color: var(--sat-syntax-variable, #e06c75);
 }
-.cm-line.cm-live-code .sat-syntax-atom {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-atom {
   color: var(--sat-syntax-atom, #d19a66);
 }
-.cm-line.cm-live-code .sat-syntax-operator {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-operator {
   color: var(--sat-syntax-operator, #abb2bf);
 }
-.cm-line.cm-live-code .sat-syntax-property {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-property {
   color: var(--sat-syntax-property, #e06c75);
 }
-.cm-line.cm-live-code .sat-syntax-tag {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-tag {
   color: var(--sat-syntax-tag, #e06c75);
 }
-.cm-line.cm-live-code .sat-syntax-attribute {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-attribute {
   color: var(--sat-syntax-attribute, #d19a66);
 }
-.cm-line.cm-live-code .sat-syntax-punctuation {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-punctuation {
   color: var(--sat-syntax-punctuation, #abb2bf);
 }
-.cm-line.cm-live-code .sat-syntax-regexp {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-regexp {
   color: var(--sat-syntax-regexp, #98c379);
 }
-.cm-line.cm-live-code .sat-syntax-doc {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-doc {
   color: var(--sat-syntax-doc, #5c6370);
   font-style: italic;
 }
-.cm-line.cm-live-code .sat-syntax-macro {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-macro {
   color: var(--sat-syntax-macro, #c678dd);
 }
-.cm-line.cm-live-code .sat-syntax-meta {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-meta {
   color: var(--sat-syntax-meta, #5c6370);
 }
-.cm-line.cm-live-code .sat-syntax-link {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-link {
   color: var(--sat-syntax-link, #61afef);
   text-decoration: underline;
 }
-.cm-line.cm-live-code .sat-syntax-changed {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-changed {
   color: var(--sat-syntax-changed, #e5c07b);
 }
-.cm-line.cm-live-code .sat-syntax-deleted {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-deleted {
   color: var(--sat-syntax-deleted, #e06c75);
 }
-.cm-line.cm-live-code .sat-syntax-inserted {
+:is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-inserted {
   color: var(--sat-syntax-inserted, #98c379);
 }
 

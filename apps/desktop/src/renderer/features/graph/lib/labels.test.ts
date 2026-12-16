@@ -1,5 +1,11 @@
 import { describe, expect, it, vi, type Mock } from "vitest";
-import { drawOverlayLabels, labelText, wrapLabel } from "./labels";
+import {
+  drawOverlayLabels,
+  LABEL_MAX_DRAW_PER_FRAME,
+  LABEL_MAX_WRAP_PER_FRAME,
+  labelText,
+  wrapLabel,
+} from "./labels";
 
 /** Canvas stub whose drawing calls stay typed as mocks, so assertions can read
  *  `.mock.calls` without casting at every use. */
@@ -160,5 +166,54 @@ describe("drawOverlayLabels", () => {
     expect(ctx.fillText.mock.calls.map((call) => call[0]).join(" ")).toBe(
       "a very long note name that cannot fit on one single line",
     );
+  });
+
+  it("bounds labels drawn per frame, focused label first", () => {
+    const ctx = makeContext();
+    const n = 5000;
+    const positions = new Float32Array(n * 2);
+    const map = Array.from({ length: n }, (_, i) => i);
+    const paths = Array.from({ length: n }, (_, i) => `note-${i}.md`);
+    const isTag = Array.from({ length: n }, () => false);
+
+    drawOverlayLabels(ctx, {
+      ...base,
+      positions,
+      count: n,
+      map,
+      paths,
+      isTag,
+      hoverIndex: 4999,
+      neighbors: [0, 1, 2],
+      maxLabelsPerFrame: 100,
+    });
+
+    expect(ctx.fillText.mock.calls.length).toBeLessThanOrEqual(100);
+    // The focused label is prioritized ahead of grid order.
+    expect(ctx.fillText.mock.calls[0][0]).toBe("note-4999");
+  });
+
+  it("bounds fresh wrap measurements per frame", () => {
+    const ctx = makeContext();
+    const n = 1000;
+    const positions = new Float32Array(n * 2).map(() => 20);
+    const map = Array.from({ length: n }, (_, i) => i);
+    // Short names: wrapLabel measures exactly once per label when it fits,
+    // so measureText calls count the wraps actually performed this frame.
+    const paths = Array.from({ length: n }, (_, i) => `n${i}.md`);
+    const isTag = Array.from({ length: n }, () => false);
+
+    drawOverlayLabels(ctx, {
+      ...base,
+      positions,
+      count: n,
+      map,
+      paths,
+      isTag,
+    });
+
+    expect(ctx.fillText.mock.calls.length).toBe(n);
+    expect(ctx.measureText.mock.calls.length).toBe(LABEL_MAX_WRAP_PER_FRAME);
+    expect(LABEL_MAX_DRAW_PER_FRAME).toBeGreaterThan(0);
   });
 });

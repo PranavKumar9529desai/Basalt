@@ -6,7 +6,7 @@
 
 ---
 
-## 1. Dual-Engine Architecture (GPU Primary; CPU Reference Above 10k)
+## 1. Dual-Engine Architecture (Measured Choice: GPU-First, WASM Fallback)
 
 The graph layout computation has two engines designed as a runtime fallback pair:
 
@@ -26,11 +26,14 @@ flowchart TD
    - `FRAG_SIM_INTEGRATE` descends the hierarchy depth-first per body, accepting a cell as one point mass when `size² < θ²·d²` (θ = 0.9) and refining into its four children otherwise, so every other body is visited exactly once. Springs come from the CSR neighbour list; the 120 u pairwise separation term is an additive field (linear kernel ⇒ exact sum), scaled by the cooling alpha.
    - Bounds are reduced **on the GPU** every step. Do not reintroduce a host-side bounding box: the CPU mirror is throttled to label/drag cadence, and at 25k nodes positions are sampled from VRAM, so a host bbox is never refreshed.
 2. **CPU reference: `graph_sim.wasm` (Rust WASM Worker)**:
-   - The worker runs the reference Barnes-Hut quadtree and d3-force laws on a background CPU thread.
-   - The loader uses it when float textures are unsupported **or the full graph exceeds 10,000 nodes**. The parallel GPU link step diverges at 25k; the CPU reference is stable and is the parity engine.
+   - The worker runs the reference Barnes-Hut quadtree and d3-force laws on a background CPU thread, driving the phase-split `graph_step_budgeted` protocol (#491) in time-compensated ~8 ms slices — frames post only when a step completes, so ticked physics is bit-identical to whole-step physics.
    - Positions are uploaded via `renderer.setPositions(positions)` to `this.buffers.positionsTex`.
 
-🚫 **NEVER** remove the GPU path, globally prefer the worker, or delete the worker fallback. The loader's >10k-node stability guard is the one measured exception.
+**Engine choice is measured, not a node-count cutoff** (`lib/engineChoice.ts`, ADR-0140 decision 30). The reference figure [derived] is a ~140 ms GPU step at 25k nodes on an integrated GPU (≈0.0056 ms/node, blocking the main thread for its full duration; single-machine local timing from #496, no paired scorecard). The loader predicts the GPU step from that coefficient against the 16.7 ms frame budget; near the budget it runs one timed probe step on the user's own GPU and falls back to the worker only when the measured step busts the budget. Decisively over budget (the 25k reference case) it goes straight to the budgeted worker. The explicit `basalt_graph_engine` override still wins both ways.
+
+🚫 **NEVER** remove the GPU path, globally prefer the worker, or delete the worker fallback. The measured step budget in `engineChoice.ts` is the one sanctioned selector.
+
+**Runtime gating** (`hooks/use-graph-engine/visibility.ts`, decision 31): leaf visibility (IntersectionObserver + document visibility) gates the sim pump, worker ticks (`pause`/`resume` messages), and repaint — a hidden leaf schedules no rAF frames and the worker stops ticking. Vault refreshes for a hidden leaf defer to the next visible transition (pull-on-visible). Unchanged snapshots short-circuit before decode (`lib/snapshotFreshness.ts`, decision 50): no adjacency rebuild, reseed, or re-cool. Labels enforce per-frame draw/wrap budgets in `lib/labels.ts` (focused + neighbours first). WebGL context loss is recovered in place by the draw loop (`scene.ts` `restoreRendererResources` + `GraphRenderer.rebuildResources()`): GL resources and the GPU sim are rebuilt from the last frame without a leaf remount.
 
 ---
 

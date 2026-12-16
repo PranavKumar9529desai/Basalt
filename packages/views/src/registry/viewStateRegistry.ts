@@ -60,5 +60,3 @@ export class ViewStateRegistry {
     this._providers.clear();
   }
 }
-
-export const viewStateRegistry = new ViewStateRegistry();

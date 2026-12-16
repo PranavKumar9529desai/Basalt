@@ -1,19 +1,20 @@
 import { basename } from "@workspace/ui";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { RecoveryToast } from "@workspace/ui/components/recovery-toast";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { OpenNoteOptions } from "@workspace/views";
-import type { PreviewDeps } from "../features/search";
-import { useSearchStore } from "../features/search";
+import type { PreviewDeps, SearchEventsLike } from "../features/search/types";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining search store only; the barrel re-exports DockSearch/SearchModal into the boot graph
+import { useSearchStore } from "../features/search/store";
 import {
   useSettingsModalStore,
   useLiveThemePreviewStore,
+  ZoomIndicatorPill,
 } from "../features/settings";
 import { useExportStore } from "../features/export";
 import { useTemplatePickerStore } from "../features/templates";
 import { useTaskModalStore } from "../features/tasks";
 import {
-  editorControllerRegistry,
+  getEditorControllerRegistry,
   getComposerStep,
   getPendingPasteAs,
   subscribeComposerStep,
@@ -21,20 +22,18 @@ import {
   useLightboxStore,
   visiblePasteWarnings,
 } from "../features/editor";
-import {
-  PluginModalDialog,
-  PluginNoticeContainer,
-  PluginPromptDialog,
-} from "../features/plugins";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2b): import the defining plugins store only; the barrel re-exports the lazy dialogs below
+import { usePluginsStore } from "../features/plugins/store";
 import {
   IndexingProgressToast,
-  useIndexingStore,
+  useIndexingSnapshot,
   useVaultExplorerStore,
   useVaultModalStore,
+  type IndexingSnapshotSource,
 } from "../features/vault";
 import { ObsidianImportPrompt } from "../features/onboarding";
 import { mergeSettings, useSetting } from "../features/settings";
-import { useRecentsStore } from "../features/tabs";
+import { useRecentsStore } from "../features/workspace";
 import { CommunityPluginProvider } from "../shared";
 import { clipboardService } from "../shared/services/clipboardService";
 import { openInSystem } from "../shared/actions/openEntry";
@@ -44,11 +43,11 @@ import {
 } from "../shared/actions/workspaceActions";
 // Overlay modals are lazy (ADR-043 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
-// the startup bundle. Chunks load from disk in ~1ms on first open; we also
-// idle-prefetch them after boot so even that latency disappears.
+// the startup bundle. Chunks load from disk in ~1ms on first open, with no
+// idle prefetch (that would re-download them into the boot graph).
 //
 // IMPORTANT: import the COMPONENT module directly, not the feature barrel.
-// Each barrel is also statically imported by boot code (store/initSettings/
+// Each barrel is also statically imported by boot code (store/mergeSettings/
 // setTaskContext), and a dynamic import of an entry-resident module forces
 // ALL of its re-exports into the entry chunk — which is how search UI,
 // SettingsModal sections and the preview CodeMirror graph used to ride in.
@@ -112,7 +111,26 @@ const ImageLightbox = lazy(() =>
     default: m.ImageLightbox,
   })),
 );
-
+const DeleteConfirmDialog = lazy(() =>
+  import("@workspace/ui/components/confirm-dialog").then((m) => ({
+    default: m.ConfirmDialog,
+  })),
+);
+const PluginModalDialog = lazy(() =>
+  import("../features/plugins/components/PluginModalDialog").then((m) => ({
+    default: m.PluginModalDialog,
+  })),
+);
+const PluginPromptDialog = lazy(() =>
+  import("../features/plugins/components/PluginPromptDialog").then((m) => ({
+    default: m.PluginPromptDialog,
+  })),
+);
+const PluginNoticeContainer = lazy(() =>
+  import("../features/plugins/components/PluginNoticeContainer").then((m) => ({
+    default: m.PluginNoticeContainer,
+  })),
+);
 
 interface TaskModalProps {
   getActivePath: () => string | null;
@@ -127,6 +145,7 @@ interface OverlaysProps {
   previewDeps: PreviewDeps;
   taskModal: TaskModalProps;
   vaultPath?: string;
+  app?: { events: SearchEventsLike; vault?: IndexingSnapshotSource | null } | null;
 }
 
 export function Overlays({
@@ -135,6 +154,7 @@ export function Overlays({
   previewDeps,
   taskModal,
   vaultPath,
+  app,
 }: OverlaysProps) {
   const isSearchOpen = useSearchStore((s) => s.isSearchOpen);
   const isSwitcherOpen = useSearchStore((s) => s.isSwitcherOpen);
@@ -157,7 +177,9 @@ export function Overlays({
   const lightboxIndex = useLightboxStore((s) => s.activeIndex);
   const setLightboxIndex = useLightboxStore((s) => s.setActiveIndex);
   const closeLightbox = useLightboxStore((s) => s.closeLightbox);
-
+  const hasPluginModal = usePluginsStore((s) => s.activeModal !== null);
+  const hasPluginPrompt = usePluginsStore((s) => s.pendingPrompt !== null);
+  const hasPluginNotices = usePluginsStore((s) => s.notices.length > 0);
 
   useEffect(() => {
     return subscribePasteAsPicker(() => {
@@ -187,14 +209,10 @@ export function Overlays({
   const setDeleteConfirmOpen = useVaultExplorerStore(
     (s) => s.setDeleteConfirmOpen,
   );
-  const pendingDeletePaths = useVaultExplorerStore(
-    (s) => s.pendingDeletePaths,
-  );
+  const pendingDeletePaths = useVaultExplorerStore((s) => s.pendingDeletePaths);
   const pendingDeleteName = useVaultExplorerStore((s) => s.pendingDeleteName);
-  const isDeleting = useVaultExplorerStore((s) => s.isDeleting);
-  const indexingSettled = useIndexingStore(
-    (state) => !state.isIndexing || state.isComplete,
-  );
+  const indexingSnapshot = useIndexingSnapshot(app?.vault);
+  const indexingSettled = !indexingSnapshot.isIndexing;
   const isFileRecoveryOpen = useVaultModalStore((s) => s.isRecoveryOpen);
   const fileRecoveryPath = useVaultModalStore((s) => s.recoveryPath);
   const closeFileRecovery = useCallback((open: boolean) => {
@@ -202,7 +220,7 @@ export function Overlays({
   }, []);
   const [recoveredPath, setRecoveredPath] = useState<string | null>(null);
   const handleRecoveryRestored = useCallback((path: string) => {
-    editorControllerRegistry.reloadPath(path);
+    getEditorControllerRegistry()?.reloadPath(path);
     void refreshTree();
     setRecoveredPath(path);
   }, []);
@@ -213,29 +231,29 @@ export function Overlays({
   }, [recoveredPath]);
   return (
     <>
-      <ConfirmDialog
-        open={isDeleteConfirmOpen}
-        onOpenChange={setDeleteConfirmOpen}
-        title={
-          pendingDeletePaths.length > 1
-            ? "Delete selected items"
-            : "Delete note"
-        }
-        description={
-          pendingDeletePaths.length > 1
-            ? `Permanently delete ${pendingDeletePaths.length} selected items? This cannot be undone.`
-            : `Permanently delete "${pendingDeleteName}"? This cannot be undone.`
-        }
-        confirmLabel="Delete"
-        variant="destructive"
-        onConfirm={() => void confirmDeleteEntries()}
-        isLoading={isDeleting}
-      />
-
       <Suspense fallback={null}>
+        {isDeleteConfirmOpen && (
+          <DeleteConfirmDialog
+            open={isDeleteConfirmOpen}
+            onOpenChange={setDeleteConfirmOpen}
+            title={
+              pendingDeletePaths.length > 1
+                ? "Delete selected items"
+                : "Delete note"
+            }
+            description={
+              pendingDeletePaths.length > 1
+                ? `Permanently delete ${pendingDeletePaths.length} selected items? This cannot be undone.`
+                : `Permanently delete "${pendingDeleteName}"? This cannot be undone.`
+            }
+            confirmLabel="Delete"
+            variant="destructive"
+            onConfirm={confirmDeleteEntries}
+          />
+        )}
         <CommandPalette />
         {isSearchOpen && (
-          <SearchModal onOpen={onSearchOpen} previewDeps={previewDeps} />
+          <SearchModal onOpen={onSearchOpen} previewDeps={previewDeps} app={app} />
         )}
         {isSwitcherOpen && (
           <QuickSwitcher
@@ -282,9 +300,13 @@ export function Overlays({
             }}
           />
         )}
+        {hasPluginNotices && <PluginNoticeContainer />}
+        {hasPluginModal && <PluginModalDialog />}
+        {hasPluginPrompt && <PluginPromptDialog />}
       </Suspense>
 
-      <IndexingProgressToast />
+      <IndexingProgressToast vault={app?.vault} />
+      <ZoomIndicatorPill />
       {recoveredPath && (
         <RecoveryToast
           fileName={basename(recoveredPath)}
@@ -302,9 +324,6 @@ export function Overlays({
         indexingSettled={indexingSettled}
         onApplied={(report) => mergeSettings(report.applied)}
       />
-      <PluginNoticeContainer />
-      <PluginModalDialog />
-      <PluginPromptDialog />
     </>
   );
 }

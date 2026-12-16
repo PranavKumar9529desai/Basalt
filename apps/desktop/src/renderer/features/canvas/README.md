@@ -152,8 +152,9 @@ features/canvas/
 ### 1. The Persistence Guard Rules (`isLoadedRef` & `isDirtyRef`)
 
 Canvas documents are loaded asynchronously over the host bridge (`invoke("open_canvas")`).
-The guards live in **`useDebouncedDocument`** (`packages/views/src/useDebouncedDocument.ts`)
-and are reached through `useCanvasScene` — canvas does not re-implement them.
+The guards live in the **document authority** (`packages/views/src/document/`)
+behind **`useDocumentLease`** (`packages/views/src/hooks/useDocumentLease.ts`)
+and are reached through `useCanvasDocument` — canvas does not re-implement them.
 
 - **Rule A (`isLoadedRef`)**: NEVER save or flush state before `open_canvas` has resolved and loaded the existing nodes. Otherwise, initial empty arrays (`[]`) will overwrite and wipe the user's `.canvas` file!
 - **Rule B (`isDirtyRef`)**: NEVER flush on unmount/tab close unless `isDirtyRef.current === true`. Unconditionally flushing on unmount causes race conditions during tab transitions and destroys content.

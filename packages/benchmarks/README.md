@@ -169,7 +169,7 @@ effect — covered by the package's unit tests against pure fakes.
   covers the extension-isolation variant the kernel has no entry for.
 - **Services** — `apps/desktop/src/renderer/shared/benchmarks/services.ts` provides
   `benchServices`, the only host-touching seam (fixture create/save via
-  vault IPC, tab open/close via `useTabsStore`, view routing via
+  vault IPC, tab open/close via the imperative workspace, view routing via
   `routeEntry`).
 - **Commands** — `dev:bench:<id>` per entry + `dev:bench:all` palette
   commands (`packages/commands`), registered under

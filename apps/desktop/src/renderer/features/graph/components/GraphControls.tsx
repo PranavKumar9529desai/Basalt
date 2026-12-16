@@ -2,10 +2,11 @@ import { Icon } from "@workspace/ui/components/icons";
 import type { FC } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
+import { Label } from "@workspace/ui/components/ui/label";
 import { Slider } from "@workspace/ui/components/ui/slider";
 import { Switch } from "@workspace/ui/components/ui/switch";
 import {
-  AccordionRoot,
+  Accordion,
   AccordionItem,
   AccordionHeader,
   AccordionTrigger,
@@ -25,7 +26,7 @@ function ToggleRow({
   onChange: () => void;
 }) {
   return (
-    <label className="flex items-center gap-2 py-1.5 sat-type-compact text-[var(--sat-text-primary)]">
+    <Label className="flex items-center gap-2 py-1.5 sat-type-compact font-normal text-[var(--sat-text-primary)]">
       <Switch.Root
         checked={checked}
         onCheckedChange={onChange}
@@ -35,7 +36,7 @@ function ToggleRow({
         <Switch.Thumb className="size-3 translate-x-[3px] bg-[var(--sat-text-muted)] transition-transform data-[checked]:translate-x-[15px] data-[checked]:bg-[var(--sat-text-inverse)]" />
       </Switch.Root>
       <span>{label}</span>
-    </label>
+    </Label>
   );
 }
 
@@ -66,14 +67,8 @@ function SliderRow({
         value={[value]}
         onValueChange={([next]) => onChange(next ?? min)}
         className="flex-1"
-      >
-        <Slider.Control>
-          <Slider.Track>
-            <Slider.Indicator />
-            <Slider.Thumb aria-label={label} />
-          </Slider.Track>
-        </Slider.Control>
-      </Slider.Root>
+        thumbLabel={label}
+      />
       <span className="w-8 text-right tabular-nums text-[var(--sat-text-muted)]">
         {format ? format(value) : value}
       </span>
@@ -121,7 +116,6 @@ function ColorGroupRow({
           e.dataTransfer.effectAllowed = "move";
         }}
         className="cursor-grab text-[var(--sat-text-muted)] active:cursor-grabbing"
-        aria-label="Drag to reorder"
       >
         <Icon name="grip-vertical" className="size-3" />
       </span>
@@ -130,10 +124,11 @@ function ColorGroupRow({
         value={group.color.startsWith("#") ? group.color.slice(0, 7) : "#888888"}
         onChange={(e) => onChange({ ...group, color: e.target.value })}
         className="size-5 shrink-0 cursor-pointer rounded border border-[var(--sat-layout-border)] bg-transparent p-0"
-        aria-label="Color"
+        aria-label={`Color for group ${index + 1}`}
       />
       <Input
         value={group.query}
+        aria-label={`Filter for color group ${index + 1}`}
         onChange={(e) => onChange({ ...group, query: e.target.value })}
         placeholder="tag:work  -path:archive"
         className="h-6 flex-1 sat-type-compact"
@@ -141,8 +136,13 @@ function ColorGroupRow({
       <Button
         variant="ghost"
         size="icon-xs"
+        data-agent-confirm={
+          group.query
+            ? `Deletes the color group for "${group.query}"`
+            : "Deletes this empty color group"
+        }
         onClick={onRemove}
-        aria-label="Remove group"
+        aria-label={`Remove color group ${index + 1}`}
       >
         <Icon name="trash" className="size-3" />
       </Button>
@@ -206,7 +206,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
   };
   return (
     <div className="absolute top-12 right-3 z-40 w-60 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/95 backdrop-blur-sm shadow-[var(--sat-shadow-md)]">
-      <AccordionRoot defaultValue={["filters", "display"]}>
+      <Accordion defaultValue={["filters", "display"]}>
         {/* ── Filters ── */}
         <AccordionItem value="filters">
           <AccordionHeader>
@@ -214,6 +214,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
           </AccordionHeader>
           <AccordionPanel>
             <Input
+              aria-label="Search files"
               placeholder="Search files…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -237,14 +238,8 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
                     value={[localDepth]}
                     onValueChange={([next]) => setLocalDepth(next ?? 1)}
                     className="flex-1"
-                  >
-                    <Slider.Control>
-                      <Slider.Track>
-                        <Slider.Indicator />
-                        <Slider.Thumb aria-label="Depth" />
-                      </Slider.Track>
-                    </Slider.Control>
-                  </Slider.Root>
+                    thumbLabel="Depth"
+                  />
                   <span className="w-6 text-right tabular-nums">{localDepth}</span>
                 </div>
                 <ToggleRow label="Forelinks" checked={localForelinks} onChange={() => setLocalForelinks(!localForelinks)} />
@@ -390,7 +385,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
           </AccordionPanel>
         </AccordionItem>
 
-      </AccordionRoot>
+      </Accordion>
     </div>
   );
 };

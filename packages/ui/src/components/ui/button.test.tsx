@@ -9,16 +9,47 @@ describe("Button", () => {
     const button = screen.getByRole("button", { name: "Save" });
     expect(button.getAttribute("data-slot")).toBe("button");
     expect(button.getAttribute("type")).toBe("button");
-    expect(button.className).toContain("bg-primary");
-    expect(button.className).toContain("text-primary-foreground");
+    expect(button.className).toContain("bg-[var(--sat-accent-primary)]");
+    expect(button.className).toContain("text-[var(--sat-text-inverse)]");
     expect(button.className).toContain("h-[30px]");
   });
 
-  it("renders the sat-primary variant contract", () => {
-    render(<Button variant="sat-primary">Save</Button>);
-    const button = screen.getByRole("button", { name: "Save" });
-    expect(button.className).toContain("bg-[var(--sat-accent-primary)]");
+  it("renders the canonical ghost variant with the sat-ghost visual", () => {
+    render(<Button variant="ghost">Ghost</Button>);
+    const button = screen.getByRole("button", { name: "Ghost" });
+    expect(button.className).toContain("text-[var(--sat-text-secondary)]");
+    expect(button.className).toContain("hover:text-[var(--sat-text-primary)]");
+    expect(button.className).toContain("hover:bg-transparent");
+    expect(button.className).not.toContain("hover:bg-[var(--sat-surface-3)]");
+  });
+
+  it("renders the canonical destructive variant as a solid danger fill", () => {
+    render(<Button variant="destructive">Delete</Button>);
+    const button = screen.getByRole("button", { name: "Delete" });
+    expect(button.className).toContain("bg-[var(--sat-state-danger)]");
     expect(button.className).toContain("text-[var(--sat-text-inverse)]");
+    expect(button.className).toContain("hover:opacity-90");
+    expect(button.className).not.toContain("bg-[var(--sat-state-danger)]/10");
+  });
+
+  it("no longer exposes the legacy sat/link variants", () => {
+    const classesFor = (variant: string) => {
+      const { container, unmount } = render(
+        <Button variant={variant as never}>Probe</Button>,
+      );
+      const className = container.querySelector("button")?.className;
+      unmount();
+      return className;
+    };
+    const unregistered = classesFor("__unregistered__");
+    for (const variant of [
+      "sat-primary",
+      "sat-ghost",
+      "sat-destructive",
+      "link",
+    ]) {
+      expect(classesFor(variant)).toBe(unregistered);
+    }
   });
 
   it("renders icon size classes", () => {
@@ -73,7 +104,7 @@ describe("Button", () => {
     expect(link.getAttribute("href")).toBe("#details");
     expect(link.getAttribute("data-slot")).toBe("button");
     expect(link.getAttribute("type")).toBeNull();
-    expect(link.className).toContain("bg-primary");
+    expect(link.className).toContain("bg-[var(--sat-accent-primary)]");
     fireEvent.click(link);
     expect(onClick).toHaveBeenCalledTimes(1);
   });

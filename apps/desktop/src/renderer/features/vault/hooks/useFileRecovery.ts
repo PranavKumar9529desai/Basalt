@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import { useRecoveryFiles } from "./useRecoveryFiles";
 import { useRecoveryPreview } from "./useRecoveryPreview";
 import { useRecoveryTimeline } from "./useRecoveryTimeline";
@@ -50,7 +51,7 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
     setIsRestoring(true);
     setRestoreError(null);
     try {
-      await queries
+      await getViewEndpoints().queries
         .restore_recovery_version({
           path: selectedPath,
           timestamp: selectedTimestamp,

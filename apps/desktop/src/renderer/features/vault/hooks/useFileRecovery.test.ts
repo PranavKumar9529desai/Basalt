@@ -1,20 +1,16 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 
 vi.mock("@workspace/platform", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@workspace/platform")>();
   return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    suggestFiles: (args: {
-      query: string;
-      mode: "open" | "link";
-      limit: number;
-    }) =>
-      hostCall("suggest", {
-        query: args.query,
-        mode: args.mode,
-        limit: args.limit,
-      }),
-    queries: mockQueries(),
+    ...original,
+    createEndpointTables: (transport: never) => ({
+      ...original.createEndpointTables(transport),
+      queries: mockQueries(),
+    }),
   };
 });
 
@@ -82,6 +78,10 @@ function setup(initialPath: string | null = "notes/a.md") {
 describe("useFileRecovery", () => {
   beforeEach(() => {
     hostCall.mockReset();
+    installViewServices({
+      endpoints: createEndpointTables({} as never),
+      directTransport: {} as never,
+    } as unknown as ViewServices);
   });
 
   it("flushes pending edits, lists files, and loads the newest version", async () => {

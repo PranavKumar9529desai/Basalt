@@ -19,12 +19,19 @@ serde_json = "1"
 opt-level = "z"
 lto = true
 
-# Size-oriented profile used by scripts/build/build-frontmatter-wasm.sh. Separate
-# from `release` so the root workspace's `release` profile (and its `unwind`
-# panic strategy for the N-API addon) is never changed by a WASM size tweak.
+# Profile used by scripts/build/build-frontmatter-wasm.sh. Separate from
+# `release` so the root workspace's `release` profile (and its `unwind`
+# panic strategy for the N-API addon) is never changed by a WASM tweak.
+#
+# Opt-level chosen by measurement (ADR-0140 decision 34): A/B over a
+# 25,000-document parse pass — alloc→write→parse per document, interleaved
+# rounds, median of two runs on a loaded machine — opt-level 3 was ~1.8x
+# faster than "z" (2.9–3.2s vs 5.4–5.8s per pass). After the Binaryen passes
+# the artifacts are 292,212 B (O3) vs 236,409 B ("z"). Parsing sits on
+# the keystroke path, so the latency win outweighs ~56 KB of size.
 [profile.wasm]
 inherits = "release"
-opt-level = "z"
+opt-level = 3
 codegen-units = 1
 lto = "fat"
 strip = true

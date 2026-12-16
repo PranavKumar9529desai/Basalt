@@ -1,5 +1,9 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
-import { viewStateRegistry, type ViewProps } from "@workspace/views";
+import {
+  DocumentConflictBanner,
+  getViewServices,
+  type ViewProps,
+} from "@workspace/views";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useDrawingState } from "../hooks/useDrawingState";
 import { DrawingHeaderActions } from "./DrawingHeaderActions";
@@ -49,6 +53,8 @@ function viewportFromViewState(viewState: unknown): DrawingViewportState | null 
 export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
   const {
     isLoaded,
+    hasConflict,
+    sceneEpoch,
     viewMode,
     initialData,
     rawMarkdown,
@@ -56,6 +62,8 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
     onSceneChange,
     setRawMarkdown,
     toggleViewMode,
+    resolveConflictKeepMine,
+    resolveConflictReload,
   } = useDrawingState({ tab });
 
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
@@ -98,7 +106,7 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
   }, []);
 
   useEffect(() => {
-    return viewStateRegistry.register(tab.id, {
+    return getViewServices()?.viewStates?.register(tab.id, {
       getViewState: () => {
         const appState = apiRef.current?.getAppState();
         if (!appState) return null;
@@ -182,6 +190,12 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
 
   return (
     <div className="relative flex flex-1 h-full w-full min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--sat-surface-1)]">
+      {hasConflict && (
+        <DocumentConflictBanner
+          onKeepMine={resolveConflictKeepMine}
+          onReload={resolveConflictReload}
+        />
+      )}
       <DrawingHeaderActions
         viewMode={viewMode}
         onToggleViewMode={toggleViewMode}
@@ -200,7 +214,7 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
           }
         >
           <ExcalidrawWrapper
-            key={tab.id}
+            key={`${tab.id}:${sceneEpoch ?? 0}`}
             initialData={initialDataWithViewport}
             onChange={onSceneChange}
             onApiReady={handleApiReady}

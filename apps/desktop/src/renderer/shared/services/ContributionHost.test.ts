@@ -6,7 +6,7 @@ import {
 } from "@workspace/commands";
 import { KeybindingService } from "@workspace/keybindings";
 import type { ViewDescriptor } from "@workspace/views";
-import { ViewRegistry } from "@workspace/views";
+import { ViewRegistry } from "../app/ViewRegistry";
 import { describe, expect, it, vi } from "vitest";
 import {
   ContributionCollisionError,

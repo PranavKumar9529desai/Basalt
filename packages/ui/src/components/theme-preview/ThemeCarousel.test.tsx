@@ -17,10 +17,10 @@ const mockThemes: ThemeMeta[] = [
     description: "Bright light theme",
   },
   {
-    id: "dracula",
-    label: "Dracula",
+    id: "monokai",
+    label: "Monokai",
     mode: "dark",
-    description: "Classic purple",
+    description: "Classic warm palette",
   },
 ];
 

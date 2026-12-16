@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import type { VaultRegistryEntry } from "../types";
 
 export function useVaultSwitcher(
@@ -12,7 +13,7 @@ export function useVaultSwitcher(
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    queries
+    getViewEndpoints().queries
       .list_vaults()
       .then(expectSuccess)
       .then((list) => {

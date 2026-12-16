@@ -249,6 +249,7 @@ function generateCss(emitted: Dict, themes: ThemeBuild[]): string {
   lines.push("  --input: var(--sat-layout-border);");
   lines.push("  --ring: var(--sat-accent-fill);");
   lines.push("  --radius: var(--sat-radius-md);");
+  lines.push("  --sat-control-thumb-bg: #ffffff;");
   lines.push("}");
   // Before the per-theme blocks: on equal specificity the later theme override
   // must win, and a token that is itself an alias would otherwise be reset to

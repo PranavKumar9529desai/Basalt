@@ -1,4 +1,6 @@
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
+import { appZoom } from "@workspace/platform";
+import { attachEditorWheelZoom } from "./editorWheelZoom";
 import { useSetting } from "./settings-data";
 
 /**
@@ -32,10 +34,11 @@ export function AppearanceEffects() {
   const textFontFamily = useSetting("textFontFamily");
   const monospaceFontFamily = useSetting("monospaceFontFamily");
   const fontSize = useSetting("fontSize");
+  const editorFontSize = useSetting("editorFontSize");
   const zoomLevel = useSetting("zoomLevel");
   // useLayoutEffect (not useEffect): these CSS custom-property writes must
   // land BEFORE the browser paints. Settings hydrate pre-paint (Boot.tsx
-  // initSettings in useLayoutEffect), so a useEffect here would leave the
+  // bootstrapSession in useLayoutEffect), so a useEffect here would leave the
   // first frame rendering with the default look — one-frame flash.
   useLayoutEffect(() => {
     const style = document.documentElement.style;
@@ -76,10 +79,21 @@ export function AppearanceEffects() {
     document.documentElement.style.fontSize = `${(16 * fontSize) / 14}px`;
   }, [fontSize]);
 
-  // Interface zoom: CSS `zoom` on <html> (supported by Chromium).
+  // Editor font size: drives `--sat-editor-font-size` in CodeMirror.
   useLayoutEffect(() => {
-    document.documentElement.style.setProperty("zoom", String(zoomLevel / 100));
+    document.documentElement.style.setProperty(
+      "--sat-editor-font-size",
+      `${editorFontSize}px`,
+    );
+  }, [editorFontSize]);
+
+  // Interface zoom: Electron webFrame zoom factor (100% -> 1.0).
+  useLayoutEffect(() => {
+    appZoom.setFactor(zoomLevel / 100);
   }, [zoomLevel]);
+
+  // Editor-only Ctrl/Cmd + MouseWheel font-size zoom.
+  useEffect(() => attachEditorWheelZoom(window), []);
 
   return null;
 }

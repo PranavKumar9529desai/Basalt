@@ -1,35 +1,69 @@
-import { useMemo } from "react";
-import { selectActiveTab, useTabsStore, type TabModel } from "../../features/tabs";
+import { useMemo, useSyncExternalStore } from "react";
+import { getAppRuntime } from "../actions/appRuntimeRef";
+import { leafPath, leafTitle } from "../actions/workspaceLeaves";
 
-/** The note the focused pane's active tab displays. */
+/** The note the focused pane's active leaf displays. */
 export interface ActiveNote {
   path: string;
   name: string;
 }
 
-function toActiveNote(tab: TabModel | null): ActiveNote | null {
-  if (!tab || tab.path.startsWith("view://") || tab.path.startsWith("folder://")) {
+function activeNavigationLeafPath(): { path: string; name: string } | null {
+  const runtime = getAppRuntime();
+  if (!runtime) return null;
+  const leaf =
+    runtime.workspace.mostRecentNavigationLeaf ?? runtime.workspace.activeLeaf;
+  if (!leaf || !runtime.workspace.isNavigationView(leaf.viewType)) return null;
+  const path = leafPath(leaf);
+  if (!path || path.startsWith("view://") || path.startsWith("folder://")) {
     return null;
   }
-  return { path: tab.path, name: tab.title };
+  return { path, name: leafTitle(leaf) };
+}
+
+function snapshotKey(enabled: boolean): string {
+  if (!enabled) return "";
+  const note = activeNavigationLeafPath();
+  return note ? JSON.stringify([note.path, note.name]) : "";
 }
 
 /**
- * The active note, derived from the tabs store — the single owner of which
- * pane and tab are active. Returns null when no tab is open.
+ * The active note: the most recent navigation leaf of the imperative
+ * workspace. Subscribing to the workspace keeps dock tool views silent while
+ * they are hidden and collapsed.
  */
 export function useActiveNote(enabled = true): ActiveNote | null {
-  const tab = useTabsStore((s) => (enabled ? selectActiveTab(s) : null));
-  return useMemo(() => toActiveNote(tab), [tab]);
+  const subscribe = useMemo(
+    () => (onStoreChange: () => void) => {
+      const runtime = getAppRuntime();
+      return runtime ? runtime.workspace.subscribe(onStoreChange) : () => {};
+    },
+    [],
+  );
+  const key = useSyncExternalStore(
+    subscribe,
+    () => snapshotKey(enabled),
+    () => snapshotKey(enabled),
+  );
+  return useMemo(() => {
+    if (!key) return null;
+    const [path, name] = JSON.parse(key) as [string, string];
+    return path ? { path, name: name ?? path } : null;
+  }, [key]);
 }
 
 /** Imperative read of the same value for callbacks outside render. */
 export function getActiveNote(): ActiveNote | null {
-  return toActiveNote(selectActiveTab(useTabsStore.getState()));
+  return activeNavigationLeafPath();
 }
 
-/** True when `paneId` is the pane holding focus. */
-export function isActiveEditorPane(paneId?: string): boolean {
-  if (!paneId) return false;
-  return useTabsStore.getState().activePaneId === paneId;
+/**
+ * True when `leafId` names the leaf holding focus. Editors register by
+ * leaf id (non-stacked panes mount every tab at once), so the leaf id is
+ * the only key.
+ */
+export function isActiveEditorLeaf(leafId?: string): boolean {
+  if (!leafId) return false;
+  const active = getAppRuntime()?.workspace.activeLeaf;
+  return active ? active.id === leafId : false;
 }

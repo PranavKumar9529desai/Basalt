@@ -1,15 +1,25 @@
 import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 
-import { resolveIcon } from "@workspace/ui/components/icons";
-import { viewRegistry } from "@workspace/views";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import {
-  useBookmarksStore,
+  addBookmark,
+  getBookmarksSnapshot,
+  isPathBookmarked,
+  loadBookmarks,
+  resetBookmarks,
   type BookmarkGroupItem,
+  type BookmarkItem,
 } from "../../features/bookmarks";
+import { ViewRegistry } from "../app/ViewRegistry";
+import { getAppRuntime } from "../actions/appRuntimeRef";
 import { useSearchStore } from "../../features/search";
-import { useTabsStore } from "../../features/tabs";
+import {
+  getTestWorkspace,
+  openTabForTest,
+  resetEmptyTestWorkspace,
+} from "./testUtils";
 import { bookmarksCommandDeclarations } from "./bookmarkCommands";
 
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -41,27 +51,44 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-viewRegistry.register({
-  type: "markdown",
-  name: "Note",
-  icon: resolveIcon("note"),
-  placement: "both",
-  side: "left",
-  component: () => null,
-  extensions: [".md"],
-  dataMode: "text",
-});
-viewRegistry.register({
-  type: "file-explorer",
-  name: "Files",
-  placement: "both",
-  side: "left",
-  component: () => null,
-  defaultOpen: false,
+// Bookmark mutations pull through the persistence seam on every write, so
+// the fake backend lives there: saves capture the item tree (ids intact)
+// and loads hand back the last saved tree.
+const backend = vi.hoisted(() => ({
+  items: [] as unknown[],
+  saves: [] as unknown[][],
+}));
+
+vi.mock("../../features/bookmarks/lib/persistence", async (importOriginal) => {
+  const original =
+    await importOriginal<
+      typeof import("../../features/bookmarks/lib/persistence")
+    >();
+  return {
+    ...original,
+    loadBookmarksFromBackend: async () =>
+      JSON.parse(JSON.stringify(backend.items)),
+    saveBookmarksToBackend: async (items: unknown[]) => {
+      backend.items = JSON.parse(JSON.stringify(items));
+      backend.saves.push(JSON.parse(JSON.stringify(items)));
+    },
+  };
 });
 
 function group(id: string, title: string): BookmarkGroupItem {
   return { id, type: "group", title, ctime: 1, items: [] };
+}
+
+// Pull-on-read bookmarks: the service loads from the backend on every
+// mutation, so tests seed the backend and load through the store instead
+// of writing store items directly.
+function cloneJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+async function seedBookmarks(items: BookmarkItem[]): Promise<void> {
+  backend.items = cloneJson(items);
+  await loadBookmarks();
 }
 
 async function pickGroup(
@@ -81,16 +108,44 @@ async function pickGroup(
 }
 
 describe("bookmark grouping commands", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    backend.items = [];
+    backend.saves = [];
     vi.mocked(hostCall).mockImplementation(async (command) => {
       if (command === "classify_entry") {
         return { document: null, content: "text" } as never;
       }
       return undefined as never;
     });
-    useTabsStore.getState().reset();
-    useBookmarksStore.setState({ items: [], collapsedGroups: {} });
+    resetEmptyTestWorkspace();
+    // Bookmark persistence resolves its transport from the installed view
+    // services; the backend itself is mocked below, so a stub transport is
+    // enough to keep the service's load/mutate path alive.
+    installViewServices({
+      directTransport: {} as never,
+      vaultPath: null,
+    } as unknown as ViewServices);
+    // `openNote` routes through `app.views`; give the test runtime a
+    // registry with a markdown view so bookmark opens land in a tab.
+    const views = new ViewRegistry();
+    views.register({
+      type: "markdown",
+      name: "Markdown",
+      extensions: [".md"],
+      dataMode: "text",
+    });
+    const runtimeApp = getAppRuntime()!.app as {
+      views?: unknown;
+      endpoints?: unknown;
+    };
+    runtimeApp.views = views;
+    // Path classification resolves through the app's endpoint tables when a
+    // runtime is registered; bind them to the mocked host so opening a
+    // bookmark routes to the registered view instead of the OS.
+    runtimeApp.endpoints = { queries: mockQueries() };
+    resetBookmarks();
+    await seedBookmarks([]);
     useSearchStore.setState({
       searchQuery: "",
       dockSearchQuery: "",
@@ -104,7 +159,7 @@ describe("bookmark grouping commands", () => {
     expect(commandService.isAvailable("bookmarks:bookmark-folder")).toBe(false);
     expect(commandService.isAvailable("bookmarks:remove-active")).toBe(false);
 
-    useTabsStore.getState().openTab({
+    openTabForTest({
       path: "Projects/Roadmap.md",
       title: "Roadmap",
       viewType: "markdown",
@@ -116,39 +171,36 @@ describe("bookmark grouping commands", () => {
   });
 
   it("bookmarks the active note into the chosen group with a custom title", async () => {
-    useTabsStore.getState().openTab({
+    openTabForTest({
       path: "Projects/Roadmap.md",
       title: "Roadmap",
       viewType: "markdown",
     });
-    useBookmarksStore.setState({ items: [group("g1", "Work")] });
+    await seedBookmarks([group("g1", "Work")]);
 
     await pickGroup("bookmarks:bookmark-active", "Work");
 
-    const work = useBookmarksStore.getState().items[0];
-    expect(work?.type).toBe("group");
-    if (work?.type === "group") {
-      expect(work.items).toHaveLength(1);
-      expect(work.items[0]).toMatchObject({
-        type: "file",
-        path: "Projects/Roadmap.md",
-        title: "My custom title",
-      });
-    }
-    expect(hostCall).toHaveBeenCalledWith(
-      "save_bookmarks",
-      expect.objectContaining({
-        data: expect.objectContaining({
-          items: expect.arrayContaining([
-            expect.objectContaining({ type: "group", title: "Work" }),
-          ]),
-        }),
-      }),
+    await vi.waitFor(() => {
+      const work = getBookmarksSnapshot()[0];
+      expect(work?.type).toBe("group");
+      if (work?.type === "group") {
+        expect(work.items).toHaveLength(1);
+        expect(work.items[0]).toMatchObject({
+          type: "file",
+          path: "Projects/Roadmap.md",
+          title: "My custom title",
+        });
+      }
+    });
+    expect(backend.saves.at(-1)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "group", title: "Work" }),
+      ]),
     );
   });
 
   it("creates a target group in place and files the active note into it with a custom title", async () => {
-    useTabsStore.getState().openTab({
+    openTabForTest({
       path: "Projects/Roadmap.md",
       title: "Roadmap",
       viewType: "markdown",
@@ -168,50 +220,54 @@ describe("bookmark grouping commands", () => {
     const confirm = (await titleStep!.loadItems())[0]!;
     await confirm.onSelect("Roadmap note");
 
-    const work = useBookmarksStore
-      .getState()
-      .items.find((item) => item.type === "group" && item.title === "Work");
-    expect(work?.type).toBe("group");
-    if (work?.type === "group") {
-      expect(work.items).toHaveLength(1);
-      expect(work.items[0]).toMatchObject({
-        type: "file",
-        path: "Projects/Roadmap.md",
-        title: "Roadmap note",
-      });
-    }
+    await vi.waitFor(() => {
+      const work = getBookmarksSnapshot().find(
+        (item) => item.type === "group" && item.title === "Work",
+      );
+      expect(work?.type).toBe("group");
+      if (work?.type === "group") {
+        expect(work.items).toHaveLength(1);
+        expect(work.items[0]).toMatchObject({
+          type: "file",
+          path: "Projects/Roadmap.md",
+          title: "Roadmap note",
+        });
+      }
+    });
   });
 
   it("bookmarks the active note's folder and active search at the root with default titles", async () => {
-    useTabsStore.getState().openTab({
+    openTabForTest({
       path: "Projects/Roadmap.md",
       title: "Roadmap",
       viewType: "markdown",
     });
     await pickGroup("bookmarks:bookmark-folder", "Bookmarks root", "");
-    expect(useBookmarksStore.getState().items[0]).toMatchObject({
-      type: "folder",
-      path: "Projects",
+    await vi.waitFor(() => {
+      expect(getBookmarksSnapshot()[0]).toMatchObject({
+        type: "folder",
+        path: "Projects",
+      });
     });
-    expect(useBookmarksStore.getState().items[0]?.title).toBeUndefined();
+    expect(getBookmarksSnapshot()[0]?.title).toBeUndefined();
 
-    useTabsStore.getState().reset();
+    resetEmptyTestWorkspace();
     useSearchStore.setState({ searchQuery: "tag:#todo" });
     await pickGroup("bookmarks:bookmark-search", "Bookmarks root", "");
-    expect(useBookmarksStore.getState().items[1]).toMatchObject({
-      type: "search",
-      query: "tag:#todo",
+    await vi.waitFor(() => {
+      expect(getBookmarksSnapshot()[1]).toMatchObject({
+        type: "search",
+        query: "tag:#todo",
+      });
     });
   });
 
   it("opens a bookmarked note, search and folder through the palette picker", async () => {
-    useBookmarksStore.setState({
-      items: [
-        { id: "f1", type: "file", path: "Roadmap.md", ctime: 1 },
-        { id: "s1", type: "search", query: "tag:#todo", ctime: 2 },
-        { id: "d1", type: "folder", path: "Projects", ctime: 3 },
-      ],
-    });
+    await seedBookmarks([
+      { id: "f1", type: "file", path: "Roadmap.md", ctime: 1 },
+      { id: "s1", type: "search", query: "tag:#todo", ctime: 2 },
+      { id: "d1", type: "folder", path: "Projects", ctime: 3 },
+    ]);
 
     const step = commandService.getPaletteStep("bookmarks:open");
     expect(step).toBeDefined();
@@ -219,10 +275,9 @@ describe("bookmark grouping commands", () => {
 
     await options.find((option) => option.id === "f1")!.onSelect("");
     await vi.waitFor(() => {
-      const state = useTabsStore.getState();
-      const active = Object.values(state.tabs).find(
-        (tab) => tab.path === "Roadmap.md",
-      );
+      const active = getTestWorkspace()
+        .getAllLeaves()
+        .find((leaf) => leaf.state.path === "Roadmap.md");
       expect(active).toBeDefined();
     });
 
@@ -231,32 +286,28 @@ describe("bookmark grouping commands", () => {
     expect(useSearchStore.getState().isSearchOpen).toBe(true);
 
     await options.find((option) => option.id === "d1")!.onSelect("");
-    expect(useTabsStore.getState().docks.left?.collapsed).toBe(false);
+    expect(getTestWorkspace().leftSplit.collapsed).toBe(false);
   });
 
   it("removes only the bookmark for the active note", async () => {
-    const tabId = useTabsStore.getState().openTab({
+    const tabId = openTabForTest({
       path: "Roadmap.md",
       title: "Roadmap",
       viewType: "markdown",
     });
     expect(commandService.execute("bookmarks:remove-active")).toBe(false);
 
-    await useBookmarksStore
-      .getState()
-      .addBookmark({ type: "file", path: "Roadmap.md" });
-    await useBookmarksStore
-      .getState()
-      .addBookmark({ type: "file", path: "Other.md" });
+    await addBookmark({ type: "file", path: "Roadmap.md" });
+    await addBookmark({ type: "file", path: "Other.md" });
 
     expect(commandService.execute("bookmarks:remove-active")).toBe(true);
-    const paths = useBookmarksStore
-      .getState()
-      .items.map((item) => ("path" in item ? item.path : ""));
-    expect(paths).toEqual(["Other.md"]);
-    expect(useBookmarksStore.getState().isPathBookmarked("Roadmap.md")).toBe(
-      false,
-    );
+    await vi.waitFor(() => {
+      const paths = getBookmarksSnapshot().map((item) =>
+        "path" in item ? item.path : "",
+      );
+      expect(paths).toEqual(["Other.md"]);
+    });
+    expect(isPathBookmarked("Roadmap.md")).toBe(false);
     expect(tabId).toBeTruthy();
   });
 });

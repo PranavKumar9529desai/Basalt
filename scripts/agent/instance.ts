@@ -201,6 +201,44 @@ export function resolveActiveInstance(
   return { marker: null };
 }
 
+export interface AgentPortResolutionInput {
+  port: number;
+  explicitPort?: number;
+  envPort?: number;
+  marker: DevInstanceMarker | null;
+  worktree: string;
+  explicitInstanceId?: string;
+  defaultPort: number;
+}
+
+/**
+ * How the CDP port was resolved, in doctor's voice: one source line, plus the
+ * checked marker location when resolution fell back to the default port. The
+ * priority mirrors `resolveAgentPort` in session.ts (explicit, env, marker,
+ * default) so the report names the same source the connection used.
+ */
+export function agentPortResolutionLines(input: AgentPortResolutionInput): string[] {
+  if (input.explicitPort) {
+    return [`source        explicit --port ${input.port}`];
+  }
+  if (input.envPort) {
+    return [`source        BASALT_CDP_PORT env (${input.port})`];
+  }
+  if (input.marker) {
+    const pid = input.marker.electronPid ?? input.marker.wrapperPid;
+    return [
+      `source        marker instance "${input.marker.id}" (port ${input.marker.cdpPort}, pid ${pid})`,
+    ];
+  }
+  const checked = input.explicitInstanceId
+    ? getDevInstanceMarkerPath(input.worktree, input.explicitInstanceId)
+    : `${getInstancesDir(input.worktree)}/`;
+  return [
+    `source        default port ${input.defaultPort} fallback (no marker instance resolved)`,
+    `marker        checked ${checked} — none resolved`,
+  ];
+}
+
 export async function isPortAvailable(port: number, host = "127.0.0.1"): Promise<boolean> {
   return new Promise((resolve) => {
     const server = net.createServer();

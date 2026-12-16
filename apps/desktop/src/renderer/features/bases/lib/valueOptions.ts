@@ -1,4 +1,5 @@
-import { expectSuccess, queries, type TypedValue } from "@workspace/platform";
+import { expectSuccess, type TypedValue } from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import { TASK_SIGNIFIER_SCHEMA } from "@workspace/editor/task-signifier-schema";
 import { formatCell, listItemsFromCell } from "./formatCell";
 import { pathFromRowId, rowKey } from "./rowIdentity";
@@ -92,7 +93,7 @@ let vaultTagLookupWarned = false;
 /** Vault tag autocomplete for a settled prefix; failures yield no suggestions. */
 export async function fetchVaultTagValues(prefix: string): Promise<string[]> {
   try {
-    const tags = await queries
+    const tags = await getViewEndpoints().queries
       .autocomplete_tags({ prefix: cleanTagValue(prefix) })
       .then(expectSuccess);
     return Array.isArray(tags) ? tags.map((tag) => String(tag)) : [];
@@ -185,10 +186,18 @@ export function deriveValueOptions({
     for (const value of Array.from(observed).sort()) push(value);
   }
 
+  // Suggestions serve closed, short value sets only. `description` is task-line
+  // prose, and any set containing a long value is prose-shaped too; those
+  // cells edit as plain text. Larger short-value sets are capped below
+  // instead of dropping suggestions entirely.
+  const proseLike =
+    !listLike &&
+    (propertyId === "description" ||
+      ordered.some((value) => value.length > 32));
   return {
     editorKind: listLike ? "list" : "text",
     freeText: true,
-    values: toOptions(ordered.slice(0, cap)),
+    values: proseLike ? [] : toOptions(ordered.slice(0, cap)),
   };
 }
 

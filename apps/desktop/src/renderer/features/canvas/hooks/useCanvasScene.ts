@@ -19,8 +19,6 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import type { ViewTabInfo } from "@workspace/views";
-import { expectSuccess, queries } from "@workspace/platform";
-import { useDebouncedDocument } from "@workspace/views";
 import { createGhostHandlers } from "../lib/connections";
 import { createNodeCreators } from "../lib/createNodes";
 import { createCanvasClipboard, routeExternalContent } from "../lib/clipboard";
@@ -30,25 +28,24 @@ import {
   syncDimensions,
   withExplicitSize,
 } from "../lib/nodeChanges";
-import { mapToCanvasDocument } from "../lib/mapper";
 import type { CanvasXYNode } from "../lib/mapper";
 import { resolveCanvasNodeSize } from "../lib/bezier";
 import { EMPTY_GUIDELINES, type GuidelinesState } from "../lib/guidelines";
 import { kindByDocumentType, type CanvasNodeType } from "../lib/nodeKinds";
 import type { CanvasScene, SaveMode, SceneCore } from "../lib/scene";
 import { registerCanvasFileDrop } from "../lib/canvasDrop";
-import { useCanvasLoader } from "./useCanvasLoader";
+import { useCanvasDocument } from "./useCanvasDocument";
 
 export interface UseCanvasSceneOptions {
   tab: ViewTabInfo;
-  paneId: string;
+  leafId: string;
   reactFlowInstance: ReactFlowInstance;
   debounceMs?: number;
 }
 
 export function useCanvasScene({
   tab,
-  paneId,
+  leafId,
   reactFlowInstance,
   debounceMs = 500,
 }: UseCanvasSceneOptions): CanvasScene {
@@ -67,16 +64,18 @@ export function useCanvasScene({
   const loadedRef = useRef(false);
   const sceneRef = useRef<CanvasScene | null>(null);
 
-  // persistence kernel (ADR-038: load gate + debounced saves)
-  const { markLoaded, saveNow, triggerSave } = useDebouncedDocument({
-    tab,
-    debounceMs,
-    serialize: () => mapToCanvasDocument(nodesRef.current, edgesRef.current),
-    persist: (doc) =>
-      queries
-        .save_canvas({ path: tab.path, content: JSON.stringify(doc) })
-        .then(expectSuccess),
-  });
+  const { hasConflict, mutated, flush, resolveKeepMine, resolveReload } =
+    useCanvasDocument({
+      tab,
+      reactFlowInstance,
+      nodes,
+      nodesRef,
+      edgesRef,
+      setNodes,
+      setEdges,
+      loadedRef,
+      debounceMs,
+    });
 
   // THE funnel: only writer of refs + state, save via SaveMode
   const apply = useCallback(
@@ -106,25 +105,15 @@ export function useCanvasScene({
         setEdges(next);
       }
       if (save === "now") {
-        void saveNow();
+        // Conflict rejections are surfaced by the lease (notice + state);
+        // an immediate verb has no caller awaiting the outcome.
+        void flush().catch(() => undefined);
       } else if (save === "debounced") {
-        triggerSave();
+        mutated();
       }
     },
-    [saveNow, triggerSave],
+    [flush, mutated],
   );
-
-  useCanvasLoader({
-    tab,
-    reactFlowInstance,
-    nodes,
-    nodesRef,
-    edgesRef,
-    setNodes,
-    setEdges,
-    loadedRef,
-    markLoaded,
-  });
 
   // read verbs
   const selectionCount = useCallback(
@@ -384,7 +373,10 @@ export function useCanvasScene({
       updateNodeData,
       deleteSelection,
       groupSelection,
-      saveNow,
+      saveNow: flush,
+      hasConflict,
+      resolveConflictKeepMine: resolveKeepMine,
+      resolveConflictReload: resolveReload,
     }),
     [
       reactFlowInstance,
@@ -399,7 +391,10 @@ export function useCanvasScene({
       updateNodeData,
       deleteSelection,
       groupSelection,
-      saveNow,
+      flush,
+      hasConflict,
+      resolveKeepMine,
+      resolveReload,
     ],
   );
 
@@ -414,14 +409,14 @@ export function useCanvasScene({
   useEffect(() => {
     const dom = containerRef.current;
     if (!dom) return;
-    return registerCanvasFileDrop(paneId, dom, ({ x, y, filePath }) => {
+    return registerCanvasFileDrop(leafId, dom, ({ x, y, filePath }) => {
       void routeExternalContent([{ kind: "path", path: filePath }], {
         scene: core,
         tab,
         at: reactFlowInstance.screenToFlowPosition({ x, y }),
       });
     });
-  }, [paneId, reactFlowInstance, tab, core]);
+  }, [leafId, reactFlowInstance, tab, core]);
 
   const clipboard = useMemo(
     () => createCanvasClipboard({ sceneRef, tab }),
@@ -447,7 +442,10 @@ export function useCanvasScene({
     updateNodeData,
     deleteSelection,
     groupSelection,
-    saveNow,
+    saveNow: flush,
+    hasConflict,
+    resolveConflictKeepMine: resolveKeepMine,
+    resolveConflictReload: resolveReload,
     onNodesChange,
     onEdgesChange,
     connect,

@@ -1,19 +1,16 @@
 import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
-import { clipboard, hostCommands, SendError } from "@workspace/platform";
-import { viewRegistry } from "@workspace/views";
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
-import { useTabsStore } from "../../features/tabs";
+import { TransportCallError, createEndpointTables } from "@workspace/platform";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { ViewRegistry } from "../app/ViewRegistry";
+import { getAppRuntime } from "../actions/appRuntimeRef";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useVaultTreeStore } from "../../features/vault";
-import { appEventBridge } from "../events";
+import {
+  clearTestWorkspace,
+  openTabForTest,
+  resetEmptyTestWorkspace,
+} from "./testUtils";
 import { vaultAdvancedCommandDeclarations } from "./vaultAdvancedCommands";
 import { activePath, note, openActiveNote } from "./testUtils";
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -38,23 +35,35 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
+const revealMock = vi.hoisted(() => vi.fn());
+const openPathMock = vi.hoisted(() => vi.fn());
+const clipboardWriteMock = vi.hoisted(() => vi.fn());
+
 vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
   return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    bulk: {
-      get_vault_tree: vi
-        .fn()
-        .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
-      get_graph: vi
-        .fn()
-        .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
-    },
-    clipboard: { writeText: vi.fn() },
-    hostCommands: {
-      host_reveal_in_folder: vi.fn(),
-      host_open_path: vi.fn(),
-    },
-    queries: mockQueries(),
+    ...actual,
+    createClipboard: () => ({
+      writeText: clipboardWriteMock,
+      readText: async () => "",
+      readPayload: async () => ({ html: null, plain: "", sourceUrl: null, formats: [], truncated: false }),
+      writeHtml: async () => {},
+      readImage: async () => null,
+      writeImage: async () => {},
+    }),
+    createBrowserTransport: () => ({}),
+    createEndpointTables: () => ({
+      queries: mockQueries(),
+      hostCommands: {
+        host_reveal_in_folder: revealMock,
+        host_open_path: openPathMock,
+        open_in_system: vi.fn(async () => ({ ok: true, value: undefined })),
+      },
+      bulk: {
+        get_vault_tree: vi.fn().mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
+        get_graph: vi.fn().mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
+      },
+    }),
   };
 });
 
@@ -71,29 +80,45 @@ const activeNoteCommands = [
 ];
 
 describe("vault advanced commands", () => {
-  beforeAll(() => {
-    viewRegistry.register({
-      type: "markdown",
-      name: "Markdown",
-      component: () => null,
-      extensions: [".md"],
-      dataMode: "text",
-    });
-  });
-
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(hostCommands.host_reveal_in_folder).mockResolvedValue({
+    installViewServices({
+      endpoints: createEndpointTables({} as never),
+    } as unknown as ViewServices);
+    const runtime = getAppRuntime();
+    if (runtime) {
+      const views = new ViewRegistry();
+      views.register({
+        type: "markdown",
+        name: "Markdown",
+        component: () => null,
+        extensions: [".md"],
+        dataMode: "text",
+      });
+      (runtime.app as { views: ViewRegistry }).views = views;
+    }
+    revealMock.mockResolvedValue({
       ok: true,
       value: undefined,
     });
-    vi.mocked(hostCommands.host_open_path).mockResolvedValue({
+    openPathMock.mockResolvedValue({
       ok: true,
       value: undefined,
     });
-    useTabsStore.getState().reset();
+    resetEmptyTestWorkspace();
+    const freshRuntime = getAppRuntime();
+    if (freshRuntime) {
+      const views = new ViewRegistry();
+      views.register({
+        type: "markdown",
+        name: "Markdown",
+        component: () => null,
+        extensions: [".md"],
+        dataMode: "text",
+      });
+      (freshRuntime.app as { views: ViewRegistry }).views = views;
+    }
     useVaultTreeStore.getState().reset();
-    appEventBridge.setSession("/vault");
     useVaultTreeStore.getState().setTreeNodes(NOTE_PATHS.map(note));
     vi.mocked(hostCall).mockImplementation(async (cmd: string) => {
       if (cmd === "classify_entry") {
@@ -108,7 +133,7 @@ describe("vault advanced commands", () => {
   });
 
   afterEach(() => {
-    appEventBridge.setSession(null);
+    clearTestWorkspace();
   });
 
   it("hides active-note commands until a note is open", () => {
@@ -164,7 +189,7 @@ describe("vault advanced commands", () => {
   });
 
   it("file:duplicate does not duplicate a non-note active tab", async () => {
-    useTabsStore.getState().openTab({
+    openTabForTest({
       path: "assets/photo.png",
       title: "photo.png",
       viewType: "image",
@@ -182,7 +207,7 @@ describe("vault advanced commands", () => {
 
     expect(commandService.execute("file:reveal-in-system")).toBe(true);
     await vi.waitFor(() =>
-      expect(hostCommands.host_reveal_in_folder).toHaveBeenCalledWith({
+      expect(revealMock).toHaveBeenCalledWith({
         path: "/vault/projects/Alpha.md",
       }),
     );
@@ -193,7 +218,7 @@ describe("vault advanced commands", () => {
 
     expect(commandService.execute("file:open-in-default-app")).toBe(true);
     await vi.waitFor(() =>
-      expect(hostCommands.host_open_path).toHaveBeenCalledWith({
+      expect(openPathMock).toHaveBeenCalledWith({
         path: "/vault/projects/Alpha.md",
       }),
     );
@@ -201,10 +226,10 @@ describe("vault advanced commands", () => {
 
   it("reports a failed reveal as a typed failure", async () => {
     openActiveNote();
-    vi.mocked(hostCommands.host_reveal_in_folder).mockResolvedValueOnce({
+    revealMock.mockResolvedValueOnce({
       ok: false,
       error: {
-        code: "request_failed",
+        code: "internal",
         endpoint: "host_reveal_in_folder",
         message: "reveal exploded",
       },
@@ -214,7 +239,7 @@ describe("vault advanced commands", () => {
       expect(commandService.execute("file:reveal-in-system")).toBe(true);
       await vi.waitFor(() =>
         expect(
-          error.mock.calls.some((call) => call[1] instanceof SendError),
+          error.mock.calls.some((call) => call[1] instanceof TransportCallError),
         ).toBe(true),
       );
     } finally {
@@ -232,7 +257,7 @@ describe("vault advanced commands", () => {
 
     expect(commandService.execute("file:copy-basalt-uri")).toBe(true);
     await vi.waitFor(() =>
-      expect(clipboard.writeText).toHaveBeenCalledWith(
+      expect(clipboardWriteMock).toHaveBeenCalledWith(
         "basalt://note/projects/Alpha.md",
       ),
     );

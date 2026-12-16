@@ -8,7 +8,6 @@ import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
 import { frontmatterBlockWidgetGroup } from "./block-widgets/frontmatter-block";
-import { ensureTypographyStyle } from "./block-widgets/html-block";
 import { codeCardSpec, CODE_CARD_THEME } from "./block-widgets/code-card-widget";
 import { blockWidgetSpecsFacet } from "./block-widgets/registry";
 import { readingLinkHandler } from "./preview/links";
@@ -74,13 +73,14 @@ interface ReadingSurfaceConfig {
   setFrontmatterCollapsed?: EditorConfig["setFrontmatterCollapsed"];
   openImageLightbox?: EditorConfig["openImageLightbox"];
   isIndexing?: EditorConfig["isIndexing"];
+  isMermaidTrusted?: EditorConfig["isMermaidTrusted"];
+  trustMermaidVault?: EditorConfig["trustMermaidVault"];
   /** Miniature card thumbnail preset: forces non-interactive reading mode and
    *  stubs heavy async blocks (DQL, tasks, Mermaid) as static placeholders. */
   thumbnail?: boolean;
 }
 
 function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
-  ensureTypographyStyle();
   return [
     TASK_CHECKBOX_THEME,
     taskListPlugin,
@@ -97,6 +97,8 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
       getDrawingSvg: config.getDrawingSvg,
       resolveLinkTargetKind: config.resolveLinkTargetKind,
       isIndexing: config.isIndexing,
+      isMermaidTrusted: config.isMermaidTrusted,
+      trustMermaidVault: config.trustMermaidVault,
       stubAsyncBlocks: config.thumbnail,
     }),
     // Reading view renders a fenced block as a padded `<pre>` card (Obsidian's

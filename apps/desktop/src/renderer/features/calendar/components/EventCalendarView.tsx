@@ -21,7 +21,11 @@ import type {
 } from "@fullcalendar/core";
 import listPlugin from "@fullcalendar/list";
 import timeGridPlugin from "@fullcalendar/timegrid";
-import { useViewServices, type ViewProps } from "@workspace/views";
+import {
+  DocumentConflictBanner,
+  useViewServices,
+  type ViewProps,
+} from "@workspace/views";
 import { useEventCalendar } from "../hooks/useEventCalendar";
 import {
   createEventFromDraft,
@@ -68,7 +72,14 @@ export const EventCalendarView = memo(function EventCalendarView({
     // Services may be omitted in isolated unit tests.
   }
 
-  const { model, isLoaded, applyMutation } = useEventCalendar({ tab });
+  const {
+    model,
+    isLoaded,
+    hasConflict,
+    applyMutation,
+    resolveConflictKeepMine,
+    resolveConflictReload,
+  } = useEventCalendar({ tab });
   const [leafEl, setLeafEl] = useState<HTMLDivElement | null>(null);
   const apiRef = useRef<CalendarApi | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -216,6 +227,12 @@ export const EventCalendarView = memo(function EventCalendarView({
       ref={setLeafEl}
       tabIndex={-1}
     >
+      {hasConflict && (
+        <DocumentConflictBanner
+          onKeepMine={resolveConflictKeepMine}
+          onReload={resolveConflictReload}
+        />
+      )}
       <EventCalendarHeader
         periodTitle={periodTitle}
         view={view}

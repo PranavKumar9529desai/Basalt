@@ -1,0 +1,60 @@
+/** Unified workspace layout snapshot, version 4 (ADR-0139 §2.5). */
+
+export const WORKSPACE_SNAPSHOT_VERSION = 4 as const;
+
+/** Width a sidedock falls back to when a persisted width is absent. */
+export const DEFAULT_SIDEDOCK_WIDTH = 300;
+
+export type SerializedWorkspaceLeaf = {
+  id: string;
+  type: "leaf";
+  pinned?: boolean;
+  state: {
+    type: string;
+    state: Record<string, unknown>;
+  };
+};
+
+export type SerializedWorkspaceTabs = {
+  id: string;
+  type: "tabs";
+  dimension?: number;
+  currentTab: number;
+  stacked?: boolean;
+  children: SerializedWorkspaceLeaf[];
+};
+
+export type SerializedWorkspaceSplit = {
+  id: string;
+  type: "split";
+  direction: "horizontal" | "vertical";
+  dimension?: number;
+  children: SerializedWorkspaceNode[];
+};
+
+export type SerializedWorkspaceNode =
+  | SerializedWorkspaceSplit
+  | SerializedWorkspaceTabs;
+
+export type SerializedSidedock = {
+  id: string;
+  type: "split";
+  direction: "vertical";
+  collapsed: boolean;
+  width: number;
+  children: SerializedWorkspaceNode[];
+};
+
+export type WorkspaceVaultTree = {
+  expandedPaths: string[];
+  sortOrder?: string;
+};
+
+export type WorkspaceSnapshotV4 = {
+  version: typeof WORKSPACE_SNAPSHOT_VERSION;
+  main: SerializedWorkspaceNode;
+  left: SerializedSidedock;
+  right: SerializedSidedock;
+  active: string | null;
+  vaultTree?: WorkspaceVaultTree;
+};

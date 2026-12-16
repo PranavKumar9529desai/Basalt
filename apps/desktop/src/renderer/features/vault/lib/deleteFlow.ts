@@ -1,4 +1,7 @@
-import { trashPaths } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import { useCallback, useState } from "react";
 import { useVaultExplorerStore } from "../store/explorer";
 
@@ -40,8 +43,12 @@ export function useDeleteFlow({
   setIsLoading,
   setError,
 }: DeleteFlowCallbacks): DeleteFlowState {
-  const isDeleteConfirmOpen = useVaultExplorerStore((s) => s.isDeleteConfirmOpen);
-  const setDeleteConfirmOpen = useVaultExplorerStore((s) => s.setDeleteConfirmOpen);
+  const isDeleteConfirmOpen = useVaultExplorerStore(
+    (s) => s.isDeleteConfirmOpen,
+  );
+  const setDeleteConfirmOpen = useVaultExplorerStore(
+    (s) => s.setDeleteConfirmOpen,
+  );
   const pendingDeletePaths = useVaultExplorerStore((s) => s.pendingDeletePaths);
   const pendingDeleteName = useVaultExplorerStore((s) => s.pendingDeleteName);
   const requestDeleteStore = useVaultExplorerStore((s) => s.requestDelete);
@@ -89,7 +96,9 @@ export function useDeleteFlow({
     setIsLoading(true);
     setError(null);
     try {
-      await trashPaths(paths);
+      await getViewEndpoints()
+        .hostCommands.host_trash_paths({ paths })
+        .then(expectSuccess);
       return true;
     } catch (err) {
       setError(String(err));
@@ -100,7 +109,13 @@ export function useDeleteFlow({
       setPendingDeletePath(null);
       setIsLoading(false);
     }
-  }, [pendingDeletePath, pendingDeletePaths, setIsLoading, setError, clearDeleteConfirm]);
+  }, [
+    pendingDeletePath,
+    pendingDeletePaths,
+    setIsLoading,
+    setError,
+    clearDeleteConfirm,
+  ]);
 
   return {
     isDeleteConfirmOpen,

@@ -4,7 +4,8 @@ import {
   type CommandPaletteOption,
   type CommandPaletteStep,
 } from "@workspace/commands";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getSharedEndpoints } from "../session/bootTransport";
 import { basename, dirname, type LeafMode } from "@workspace/ui";
 import { joinPath } from "@workspace/utils";
 import { resolveIcon } from "@workspace/ui/components/icons";
@@ -37,7 +38,7 @@ async function createNote(mode: LeafMode): Promise<void> {
   await withActiveNote(
     "[vaultFileCommands] create_untitled_note failed:",
     async (note) => {
-      const result = await queries
+      const result = await getSharedEndpoints().queries
         .create_untitled_note({
           parent: dirname(note.path) || null,
         })
@@ -56,7 +57,7 @@ async function createFolder(): Promise<void> {
     useVaultTreeStore.getState().treeIndex.isKnownPath(at(candidate)),
   );
   try {
-    await queries
+    await getSharedEndpoints().queries
       .create_folder({ name, parent: parent || null })
       .then(expectSuccess);
     await refreshVaultTree();
@@ -74,7 +75,7 @@ async function moveActiveNote(destination: string): Promise<void> {
       const to = joinPath(destination, basename(source));
       if (to === source) return;
       await repointPaths(async () => {
-        await queries
+        await getSharedEndpoints().queries
           .move_paths({
             source_paths: [source],
             destination_rel_path: destination || null,

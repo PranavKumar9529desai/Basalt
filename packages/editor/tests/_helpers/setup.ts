@@ -29,6 +29,12 @@ if (typeof globalThis.requestIdleCallback !== "function") {
   };
 }
 
+// jsdom lacks Range layout; CodeMirror's measure pass calls getClientRects
+// on ranges when measuring widget text (composer tests stub this locally).
+if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+}
+
 if (typeof globalThis.cancelIdleCallback !== "function") {
   (
     globalThis as unknown as { cancelIdleCallback: unknown }

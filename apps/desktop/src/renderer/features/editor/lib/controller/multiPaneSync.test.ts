@@ -1,10 +1,17 @@
 import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
-import type { ViewServices, ViewTabInfo } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
+import { DocumentAuthority, type ViewServices, type ViewTabInfo } from "@workspace/views";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { editorControllerRegistry } from "../registry";
+import {
+  EditorControllerRegistry,
+  setEditorControllerRegistryForTest,
+} from "../registry";
 import { EditorController } from "./controller";
 import type { EditorControllerOptions, NoteIO } from "./types";
+
+const editorControllerRegistry = new EditorControllerRegistry();
+let documentAuthority: DocumentAuthority;
 
 // Mock WASM loader so showTab resolves in node/jsdom
 vi.mock("../../frontmatter", () => ({
@@ -22,6 +29,18 @@ function makeStubServices(
   overrides: Partial<ViewServices> = {},
 ): ViewServices {
   return {
+    endpoints: createEndpointTables({
+      send: async () => ({ ok: true, value: undefined }),
+      sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+      sendBytes: async () => ({ ok: true, value: undefined }),
+      attachPort: () => {},
+      shutdown: () => {},
+      advanceGeneration: () => 0,
+      adoptGeneration: () => {},
+      snapshotGeneration: () => 0,
+      pendingCount: 0,
+      droppedFrames: 0,
+    } as never),
     openNote: vi.fn(),
     markTabDirty: vi.fn((tabId, isDirty) => {
       if (isDirty) dirtyTabs.add(tabId);
@@ -35,15 +54,17 @@ function makeStubServices(
     onTabStructureChanged: () => () => {},
     renameNote: vi.fn(),
     emitLifecycleEvent: vi.fn(),
+    documentAuthority,
     ...overrides,
   } as ViewServices;
 }
 
 function createPaneController(
-  paneId: string,
+  leafId: string,
   tab: ViewTabInfo,
   io: NoteIO,
   dirtyTabs: Set<string>,
+  registerInRegistry = true,
 ): {
   controller: EditorController;
   parent: HTMLElement;
@@ -57,7 +78,7 @@ function createPaneController(
   } as unknown as EditorControllerOptions["keybindingService"];
 
   const options: EditorControllerOptions = {
-    paneId,
+    leafId,
     io,
     services,
     keybindingService,
@@ -67,7 +88,7 @@ function createPaneController(
   };
 
   const controller = new EditorController(options);
-  editorControllerRegistry.register(paneId, controller);
+  if (registerInRegistry) editorControllerRegistry.register(leafId, controller);
 
   const parent = document.createElement("div");
   document.body.appendChild(parent);
@@ -95,7 +116,9 @@ describe("Multi-Pane Document Synchronization (ADR-016)", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    setEditorControllerRegistryForTest(editorControllerRegistry);
     editorControllerRegistry.clear();
+    documentAuthority = new DocumentAuthority();
     dirtyTabs = new Set<string>();
     io = {
       readFile: vi.fn().mockResolvedValue("Initial text"),
@@ -112,6 +135,8 @@ describe("Multi-Pane Document Synchronization (ADR-016)", () => {
 
   afterEach(() => {
     editorControllerRegistry.clear();
+    setEditorControllerRegistryForTest(null);
+    documentAuthority.dispose();
     document.body.innerHTML = "";
     vi.useRealTimers();
   });
@@ -213,6 +238,95 @@ describe("Multi-Pane Document Synchronization (ADR-016)", () => {
 
     pane1.controller.destroy();
     pane2.controller.destroy();
+  });
+
+  it("shares one baseline: a clean sibling adopts, a dirty sibling conflicts, quit flushes through the authority", async () => {
+    let disk = "Initial text";
+    let revNum = 1;
+    const revOf = () => `r${revNum}`;
+    io.readFileWithRev = vi.fn(async () => ({ content: disk, rev: revOf() }));
+    io.saveFileWithRev = vi.fn(
+      async (
+        _path: string,
+        content: string,
+        options?: { expectedRev?: string | null; force?: boolean },
+      ) => {
+        if (!options?.force && (options?.expectedRev ?? null) !== revOf()) {
+          throw Object.assign(new Error("stale write"), { code: "conflict" });
+        }
+        disk = content;
+        revNum += 1;
+        return { content, rev: revOf() };
+      },
+    );
+
+    const paneA = createPaneController("pane-auth-a", tab1, io, dirtyTabs);
+    // Not registered: this sibling holds its own CM state, so it does not
+    // receive pane A's live change broadcasts and stays CLEAN while A edits.
+    const paneB = createPaneController("pane-auth-b", tab2, io, dirtyTabs, false);
+    await flushTicks();
+    expect(paneA.controller.getBaselineRev(notePath)).toBe("r1");
+    expect(paneB.controller.getBaselineRev(notePath)).toBe("r1");
+
+    // A saves; the clean sibling adopts the written bytes on the shared path.
+    paneA.view.dispatch({
+      changes: { from: paneA.view.state.doc.length, insert: " A1" },
+    });
+    await paneA.controller.saveTab(tab1.id);
+    expect(io.saveFileWithRev).toHaveBeenLastCalledWith(
+      notePath,
+      "Initial text A1",
+      { expectedRev: "r1", force: false },
+    );
+    expect(paneB.view.state.doc.toString()).toBe("Initial text A1");
+    expect(paneB.controller.getBaselineRev(notePath)).toBe("r2");
+
+    // B edits, A saves again: the dirty sibling conflicts BEFORE any reload.
+    paneB.view.dispatch({
+      changes: { from: paneB.view.state.doc.length, insert: " B1" },
+    });
+    paneA.view.dispatch({
+      changes: { from: paneA.view.state.doc.length, insert: " A2" },
+    });
+    await paneA.controller.saveTab(tab1.id);
+    expect(paneB.view.state.doc.toString()).toBe("Initial text A1 B1");
+    expect(paneB.controller.hasConflict(notePath)).toBe(true);
+    expect(paneA.controller.getBaselineRev(notePath)).toBe("r3");
+
+    paneA.controller.destroy();
+    paneA.parent.remove();
+    paneB.controller.destroy();
+    paneB.parent.remove();
+  });
+
+  it("quit flushes a dirty editor through the one authority barrier", async () => {
+    let disk = "Initial text";
+    let revNum = 1;
+    io.readFileWithRev = vi.fn(async () => ({ content: disk, rev: `r${revNum}` }));
+    io.saveFileWithRev = vi.fn(async (_path: string, content: string) => {
+      disk = content;
+      revNum += 1;
+      return { content, rev: `r${revNum}` };
+    });
+
+    const pane = createPaneController("pane-quit", tab1, io, dirtyTabs);
+    await flushTicks();
+    pane.view.dispatch({
+      changes: { from: pane.view.state.doc.length, insert: " edit" },
+    });
+    expect(pane.controller.getDirtyDocPaths()).toEqual([notePath]);
+
+    const stillDirty = await documentAuthority.flushAll();
+
+    expect(stillDirty).toEqual([]);
+    expect(io.saveFileWithRev).toHaveBeenLastCalledWith(
+      notePath,
+      "Initial text edit",
+      { expectedRev: "r1", force: false },
+    );
+    expect(disk).toBe("Initial text edit");
+    pane.controller.destroy();
+    pane.parent.remove();
   });
 
   it("preserves dirty state and queues follow-up write when typing occurs during in-flight save", async () => {

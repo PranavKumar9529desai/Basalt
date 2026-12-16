@@ -2,14 +2,16 @@
 //!
 //! Holds the task *grammar* — checkbox-char ↔ status, priority emoji ↔
 //! level, the status cycle, signifier parsing, lossless line
-//! serialization, and urgency scoring. Pure compute: depends only on
-//! `basalt-types`. Query execution over vault metadata lives in
+//! serialization, and urgency scoring. Pure compute: depends on
+//! `basalt-types` and on `basalt-parser` for the canonical task-checkbox
+//! recognizer (ADR-0140 decision 38) shared with the fused scanner and
+//! search extraction. Query execution over vault metadata lives in
 //! `basalt-tables` (`task_query`), which depends on this crate for the
 //! grammar. The ADR-012 fused scanner stays in `basalt-parser` (it scans
 //! whole files during indexing).
 //!
-//! Dependency chain: `basalt-tables → basalt-task → basalt-types`. No
-//! cycles.
+//! Dependency chain: `basalt-tables → basalt-task → basalt-parser →
+//! basalt-types`. No cycles.
 
 pub mod line;
 pub mod recurrence;

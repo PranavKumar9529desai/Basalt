@@ -3,11 +3,15 @@
  * Step 6). The dispatch itself lives in `shared/workspaceActions.openNote`: facts → route →
  * registered view in a tab, or the OS default handler. Nothing defaults to markdown.
  */
-import { expectSuccess, hostCommands, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getBootEndpoints } from "../session/bootTransport";
 import { isNotePath } from "@workspace/ui";
 import { isFolderUri } from "@workspace/utils";
-import { viewRegistry, type EntryFacts, type Route } from "@workspace/views";
-import { findVaultNode, type FlatTreeNode } from "../../features/vault";
+import type { EntryFacts, Route } from "@workspace/views";
+import { getAppRuntime } from "./appRuntimeRef";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining vault module only; the barrel re-exports dialogs that pull ui-popup into the boot graph
+import { findVaultNode } from "../../features/vault/lib/findNode";
+import type { FlatTreeNode } from "../../features/vault/types";
 import { getSetting } from "../../features/settings";
 
 function lookupTreeNode(
@@ -29,7 +33,8 @@ export async function entryFactsFor(
   if (node?.leafKind && isNotePath(path)) {
     return { document: node.leafKind, content: "text" };
   }
-  return queries.classify_entry({ path }).then(expectSuccess);
+  const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  return endpoints.queries.classify_entry({ path }).then(expectSuccess);
 }
 
 /** Facts → registry route. `view://<type>` and `folder://<path>` route directly. */
@@ -41,12 +46,16 @@ export async function routeEntry(
     return { kind: "view", type: path.slice("view://".length) };
   }
   if (isFolderUri(path) || lookupTreeNode(path, treeNodes)?.kind === "folder") {
-    return { kind: "view", type: "base" };
+    return { kind: "view", type: "folder" };
   }
   const facts = await entryFactsFor(path, treeNodes);
-  return viewRegistry.resolve(path, facts, getSetting("fileAssociations"));
+  const views = getAppRuntime()?.app.views;
+  return views
+    ? views.resolve(path, facts, getSetting("fileAssociations"))
+    : { kind: "system" };
 }
 /** Hands a non-document file to the OS default handler (backend refuses executables). */
 export async function openInSystem(path: string): Promise<void> {
-  expectSuccess(await hostCommands.open_in_system({ path }));
+  const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  expectSuccess(await endpoints.hostCommands.open_in_system({ path }));
 }

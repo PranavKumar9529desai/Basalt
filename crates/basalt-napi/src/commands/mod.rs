@@ -12,11 +12,13 @@ pub mod drawing;
 pub mod entry;
 pub mod event_calendar;
 pub mod files;
+pub mod folder_view;
 pub mod folders;
 pub mod fonts;
 pub mod hotkeys;
 pub mod kanban;
 pub mod links;
+pub mod metadata_bundle;
 pub mod notes;
 pub mod onboarding;
 pub mod paste;
@@ -75,31 +77,43 @@ pub use assets::{
     save_attachment,
 };
 pub use bases::{
-    create_base, create_base_item, open_base, patch_base, patch_folder_base, reset_folder_base,
-    run_base, save_base, save_folder_as_base, CreateBaseItemResult, CreateBaseResult,
-    SaveBaseResult,
+    create_base, create_base_item, open_base, open_base_with_rev, patch_base, run_base, save_base,
+    CreateBaseItemResult, CreateBaseResult, SaveBaseResult,
 };
+pub use folder_view::{patch_folder_view, reset_folder_view, run_folder_view_window};
 pub use calendar::calendar_activity;
-pub use canvas::{canvas_anchor, create_untitled_canvas, open_canvas, save_canvas};
+pub use canvas::{
+    canvas_anchor, create_untitled_canvas, open_canvas, open_canvas_with_rev, save_canvas,
+};
 pub use dailies::open_daily_note;
 pub use drawing::{
-    create_untitled_drawing, parse_drawing, read_drawing, save_drawing, serialize_drawing,
+    create_untitled_drawing, parse_drawing, read_drawing, read_drawing_with_rev, save_drawing,
+    serialize_drawing,
 };
 pub use entry::{classify_entry, resolve_system_open_path};
 pub use event_calendar::{
-    create_untitled_calendar, parse_calendar_content, read_calendar, save_calendar,
+    create_untitled_calendar, parse_calendar_content, read_calendar, read_calendar_with_rev,
+    save_calendar,
 };
 pub use fonts::get_system_fonts;
-pub use kanban::{create_untitled_kanban, parse_kanban_content, read_kanban, save_kanban};
+pub use kanban::{
+    create_untitled_kanban, parse_kanban_content, read_kanban, read_kanban_with_rev, save_kanban,
+};
 pub use links::{
     get_outgoing_links, get_outgoing_links_async, get_outgoing_unlinked_mentions,
     get_unlinked_mentions, get_unresolved_links,
+};
+pub use metadata_bundle::{
+    get_metadata_bundle, save_attachment_bytes, MetadataBundleArgs, MetadataBundleResult,
+    NoteHeading, NoteOutline, SaveAttachmentBytesArgs,
 };
 pub use recovery::{
     diff_recovery_versions, flush_recovery_snapshots, get_recovery_version, list_recovery_files,
     list_recovery_versions, purge_expired_versions, restore_recovery_version,
 };
-pub use router::{cached_binary, route_invoke, route_invoke_binary};
+pub use router::{
+    cached_binary, route_invoke, route_invoke_binary, route_invoke_bytes_coded, route_invoke_coded,
+};
 pub use search::{search_content, search_files, set_plugin_leaf_extensions, suggest};
 pub use settings::{list_snippets, set_setting, set_snippet_enabled};
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};

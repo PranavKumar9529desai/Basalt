@@ -1,5 +1,5 @@
 import { attachScrollHeader } from "@workspace/editor";
-import { viewStateRegistry, type ViewProps } from "@workspace/views";
+import { type ViewProps } from "@workspace/views";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { InlineTitle } from "./InlineTitle";
@@ -23,7 +23,7 @@ import { useRenameSignalStore } from "../store";
  * handled by reconfiguring a Compartment in the controller — scroll position
  * and undo history survive the transition natively.
  */
-export function EditorView({ tab, paneId }: ViewProps) {
+export function EditorView({ tab, leafId }: ViewProps) {
   const {
     controller,
     io,
@@ -36,7 +36,7 @@ export function EditorView({ tab, paneId }: ViewProps) {
     handleKeepMine,
     handleDiscard,
     handleSaveConflictCopy,
-  } = useEditor(tab, paneId);
+  } = useEditor(tab, leafId);
 
   // The title host lives inside CodeMirror's scroller (attachScrollHeader), so
   // it exists only after the view mounts. Holding it in state lets a portal
@@ -48,10 +48,10 @@ export function EditorView({ tab, paneId }: ViewProps) {
   );
 
   useEffect(() => {
-    return viewStateRegistry.register(tab.id, {
+    return services.viewStates?.register(tab.id, {
       getViewState: () => controller.captureCurrentViewState(),
     }).dispose;
-  }, [controller, tab.id]);
+  }, [controller, services.viewStates, tab.id]);
 
   useEffect(() => {
     if (!view) return;
@@ -102,7 +102,7 @@ export function EditorView({ tab, paneId }: ViewProps) {
         menuState={menuState}
         onMenuStateChange={setMenuState}
         view={view}
-        paneId={paneId}
+        leafId={leafId}
       />
     </>
   );

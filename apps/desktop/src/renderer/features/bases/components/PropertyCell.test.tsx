@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BaseColumn, BaseRow } from "../types";
 import { PropertyCell, type PropertyCellProps } from "./PropertyCell";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 
 const autocompleteTagsMock = vi.fn();
 
@@ -9,10 +11,13 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   const original = await importOriginal<typeof import("@workspace/platform")>();
   return {
     ...original,
-    queries: {
-      ...original.queries,
+    createEndpointTables: (transport: never) => ({
+      ...original.createEndpointTables(transport),
+      queries: {
+        ...original.createEndpointTables(transport).queries,
       autocomplete_tags: (args: unknown) => autocompleteTagsMock(args),
-    },
+      },
+    }),
   };
 });
 
@@ -22,11 +27,14 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  installViewServices({
+    endpoints: createEndpointTables({} as never),
+  } as unknown as ViewServices);
   autocompleteTagsMock.mockReset();
 });
 
-const DUE_COLUMN: BaseColumn = { id: "due", name: "Due", kind: "date" };
-const TAGS_COLUMN: BaseColumn = { id: "file.tags", name: "Tags", kind: "list" };
+const DUE_COLUMN: BaseColumn = { id: "due", name: "Due", kind: "date", editable: true };
+const TAGS_COLUMN: BaseColumn = { id: "file.tags", name: "Tags", kind: "list", editable: true };
 
 function renderEditing(
   column: BaseColumn,
@@ -116,7 +124,7 @@ describe("PropertyCell due-date presets", () => {
 
   it("offers no presets for a non-task date property", async () => {
     renderEditing(
-      { id: "publish", name: "Publish", kind: "date" },
+      { id: "publish", name: "Publish", kind: "date", editable: true },
       { cells: { publish: { type: "date", value: "2026-01-10" } } },
     );
     expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
@@ -146,25 +154,18 @@ describe("PropertyCell vault tag suggestions", () => {
       },
     );
 
-    const input = screen.getByLabelText("Add to Tags");
-    await waitFor(
-      () => {
-        const listId = input.getAttribute("list");
-        const values = listId
-          ? [...document.querySelectorAll(`datalist#${listId} option`)].map((option) =>
-              option.getAttribute("value"),
-            )
-          : [];
-        expect(values).toEqual(["vault-only", "home"]);
-      },
-      { timeout: 5_000 },
-    );
+    await waitFor(() => {
+      const values = screen
+        .queryAllByRole("option")
+        .map((option) => (option.textContent ?? "").trim());
+      expect(values).toEqual(["vault-only", "home"]);
+    });
     expect(autocompleteTagsMock).toHaveBeenCalled();
   });
 
   it("falls back to visible-row values when the vault lookup fails", async () => {
     autocompleteTagsMock.mockRejectedValue(new Error("host unavailable"));
-    const { container } = render(
+    render(
       <PropertyCell
         value={{
           type: "list",
@@ -183,17 +184,15 @@ describe("PropertyCell vault tag suggestions", () => {
       />,
     );
 
-    const input = screen.getByLabelText("Add to Tags");
     await waitFor(() => {
       expect(autocompleteTagsMock).toHaveBeenCalled();
     });
-    const listId = input.getAttribute("list");
-    const values = listId
-      ? [...container.querySelectorAll(`datalist#${CSS.escape(listId)} option`)].map(
-          (option) => option.getAttribute("value"),
-        )
-      : [];
-    expect(values).toEqual(["home"]);
+    await waitFor(() => {
+      const values = screen
+        .queryAllByRole("option")
+        .map((option) => (option.textContent ?? "").trim());
+      expect(values).toEqual(["home"]);
+    });
   });
 
   it("logs a failed vault tag lookup once and falls back to no suggestions", async () => {
@@ -216,7 +215,7 @@ describe("PropertyCell vault tag suggestions", () => {
 });
 
 describe("PropertyCell select Tab", () => {
-  const STATUS_COLUMN: BaseColumn = { id: "status", name: "Status", kind: "text" };
+  const STATUS_COLUMN: BaseColumn = { id: "status", name: "Status", kind: "text", editable: true };
   const selectOptions: PropertyCellProps["valueOptions"] = {
     editorKind: "select",
     freeText: false,
@@ -288,5 +287,34 @@ describe("PropertyCell select Tab", () => {
       value: { type: "text", value: "todo" },
     });
     expect(onTabMove).toHaveBeenCalledWith(-1);
+  });
+
+  it("commits a mouse-picked option without letting the click reach ancestors", async () => {
+    const onMutate = vi.fn().mockResolvedValue(undefined);
+    const rowClick = vi.fn();
+    render(
+      // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test row stand-in captures bubbled clicks
+      <div onClick={rowClick}>
+        <PropertyCell
+          value={{ type: "text", value: "todo" }}
+          column={STATUS_COLUMN}
+          rowPath="notes/task.md"
+          editing
+          editable
+          onMutate={onMutate}
+          valueOptions={selectOptions}
+        />
+      </div>,
+    );
+
+    const done = await screen.findByRole("option", { name: "done" });
+    fireEvent.click(done);
+    await waitFor(() => {
+      expect(onMutate).toHaveBeenCalledWith({
+        op: "set",
+        value: { type: "text", value: "done" },
+      });
+    });
+    expect(rowClick).not.toHaveBeenCalled();
   });
 });

@@ -7,7 +7,12 @@
  * notes never subscribes to anything, and cannot re-render when unrelated
  * workspace state changes.
  */
-import { expectSuccess, queries, trashPaths } from "@workspace/platform";
+import { expectSuccess, trashPaths } from "@workspace/platform";
+import {
+  getBootEndpoints,
+  getOrCreateBootTransport,
+  getSharedEndpoints,
+} from "../session/bootTransport";
 import { basename, isMarkdownPath, label } from "@workspace/ui";
 import {
   dirname,
@@ -18,17 +23,23 @@ import {
   segmentsOf,
 } from "@workspace/utils";
 import type { OpenNoteOptions, RenameResult } from "@workspace/views";
-import {
-  refreshVaultTree,
-  useVaultExplorerStore,
-  useVaultTreeStore,
-  type CreateNoteResult,
-} from "../../features/vault";
-import { useTabsStore, type LeafViewState } from "../../features/tabs";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault modules only; the barrel re-exports dialogs that pull ui-popup into the boot graph
+import { refreshVaultTree } from "../../features/vault/lib/refreshTree";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault store only; the barrel re-exports dialogs that pull ui-popup into the boot graph
+import { useVaultExplorerStore } from "../../features/vault/store/explorer";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault store only; the barrel re-exports dialogs that pull ui-popup into the boot graph
+import { useVaultTreeStore } from "../../features/vault/store";
+import type { CreateNoteResult } from "../../features/vault/types";
 import { openInSystem, routeEntry } from "./openEntry";
-import { editorControllerRegistry, prefetchNote } from "../../features/editor";
+import {
+  getEditorControllerRegistry,
+  prefetchNote,
+} from "../../features/editor";
 import { resolveActiveTab } from "./activeEditor";
+import { nextDocEpoch } from "./leafHistoryNav";
 import { repointPaths, type PathMove } from "./repointPaths";
+import { getAppRuntime } from "./appRuntimeRef";
+import { leafPath, openDockView } from "./workspaceLeaves";
 
 /**
  * Monotonic intent counter: only the newest in-place open may repoint a tab
@@ -64,7 +75,7 @@ export async function openNote(
       : path;
   const isFolder = isFolderUri(targetPath);
   if (!isFolder && !targetPath.startsWith("view://")) {
-    void prefetchNote(targetPath).catch(() => {});
+    void prefetchNote(targetPath, getOrCreateBootTransport()).catch(() => {});
   }
   const route = await routeEntry(targetPath, treeIndex.byPath);
   if (route.kind === "system") {
@@ -72,12 +83,19 @@ export async function openNote(
     return null;
   }
 
-  const tabs = useTabsStore.getState();
   const title = label(targetPath);
   // The tab flag is a projection of the editor's dirty cache, which this
   // layer owns; the tabs feature cannot read editor state.
-  const isDirty = isFolder ? false : editorControllerRegistry.isPathDirty(targetPath);
-  const existingTab = Object.values(tabs.tabs).find((t) => t.path === targetPath);
+  const isDirty = isFolder
+    ? false
+    : (getEditorControllerRegistry()?.isPathDirty(targetPath) ?? false);
+  const runtimeForState = getAppRuntime();
+  const existingViewState = runtimeForState?.workspace
+    .getAllLeaves()
+    .find((leaf) => leafPath(leaf) === targetPath)?.state.viewState;
+  const existingTab = existingViewState
+    ? { viewState: existingViewState }
+    : undefined;
   const knownLeafKind = treeIndex.byPath.get(targetPath)?.leafKind;
   // Only markdown loads via `open_note_bundle` (which returns viewState);
   // canvas, drawing, kanban, and base still need `get_file_view_state`.
@@ -93,7 +111,7 @@ export async function openNote(
     !isFolder
   ) {
     try {
-      const raw = await queries
+      const raw = await getSharedEndpoints().queries
         .get_file_view_state({ path: targetPath })
         .then(expectSuccess);
       const parsed: unknown = raw ? JSON.parse(raw) : null;
@@ -103,36 +121,71 @@ export async function openNote(
         "type" in parsed &&
         typeof (parsed as { type: unknown }).type === "string"
       ) {
-        viewState = parsed as LeafViewState;
+        viewState = parsed as Record<string, unknown>;
       }
     } catch {
       // Fallback: no view state
     }
   }
 
-  const input = {
-    path: targetPath,
-    title,
-    line,
-    subpath,
-    focusOnOpen: !isFolder,
-    viewType: route.type,
-    viewState,
-    isDirty,
-    renameOnOpen,
-  };
-  const tabId =
-    mode === "current" && requestId !== latestOpenRequest
-      ? null
-      : mode === "tab"
-        ? tabs.openTab(input)
-        : mode === "split"
-          ? tabs.openInNewPane(input)
-          : sourceTabId
-            ? tabs.navigateTab(sourceTabId, input)
-            : tabs.navigateActiveTab(input);
-  if (tabId) tabs.setTabTitle(tabId, title);
-  return tabId;
+  const runtime = getAppRuntime();
+  if (runtime) {
+    if (mode === "current" && requestId !== latestOpenRequest) return null;
+    const workspace = runtime.workspace;
+    const state: Record<string, unknown> = {
+      path: targetPath,
+      title,
+      docEpoch: nextDocEpoch(),
+      ...(line !== undefined ? { line } : {}),
+      ...(subpath !== undefined ? { subpath } : {}),
+      ...(viewState !== undefined ? { viewState } : {}),
+      focusOnOpen: !isFolder,
+      ...(renameOnOpen ? { renameOnOpen } : {}),
+    };
+    const reuseLeaf = (
+      leaf: typeof workspace.activeLeaf,
+    ): typeof workspace.activeLeaf => {
+      if (!leaf) return null;
+      leaf.setViewState({ type: route.type, state });
+      leaf.setTitle(title);
+      workspace.revealLeaf(leaf);
+      return leaf;
+    };
+    let leaf: NonNullable<typeof workspace.activeLeaf> | null = null;
+    if (mode === "split") {
+      leaf = workspace.getLeaf({
+        viewType: route.type,
+        state,
+        split: true,
+        direction: "horizontal",
+      });
+    } else if (mode === "tab") {
+      leaf = workspace.getLeaf({ viewType: route.type, state, newTab: true });
+    } else if (sourceTabId) {
+      const source = workspace.getLeafById(sourceTabId);
+      leaf =
+        source && !source.pinned
+          ? reuseLeaf(source)
+          : workspace.getLeaf({ viewType: route.type, state, newTab: true });
+    } else {
+      const candidate = [
+        workspace.activeLeaf,
+        workspace.mostRecentNavigationLeaf,
+      ].find(
+        (candidateLeaf) =>
+          candidateLeaf &&
+          !candidateLeaf.pinned &&
+          workspace.isNavigationView(candidateLeaf.viewType),
+      );
+      leaf = candidate
+        ? reuseLeaf(candidate)
+        : workspace.getLeaf({ viewType: route.type, state, newTab: true });
+    }
+    leaf?.setTitle(title);
+    return leaf?.id ?? null;
+  }
+
+  return null;
 }
 /** Resolve a wikilink target (note or folder) against the current tree in O(1). */
 export function findLinkTarget(name: string, sourcePath?: string) {
@@ -146,9 +199,11 @@ export function revealFolder(relPath: string): void {
   const parent = dirname(relPath);
   if (parent) useVaultTreeStore.getState().openFolder(parent);
   useVaultExplorerStore.getState().selectOne(relPath);
-  useTabsStore
-    .getState()
-    .dockOpenView("left", "file-explorer", { expand: true });
+  const runtime = getAppRuntime();
+  if (runtime) {
+    openDockView(runtime.workspace, "left", "file-explorer");
+    return;
+  }
 }
 
 export type UntitledLeafKind =
@@ -184,10 +239,12 @@ function resolveSelectedParentFolder(): string | undefined {
   return undefined;
 }
 
-export async function createUntitledLeaf(kind: UntitledLeafKind): Promise<void> {
+export async function createUntitledLeaf(
+  kind: UntitledLeafKind,
+): Promise<void> {
   const parent = resolveSelectedParentFolder();
   const endpoint = UNTITLED_ENDPOINTS[kind];
-  const created = await queries[endpoint]({ parent: parent ?? null }).then(
+  const created = await getSharedEndpoints().queries[endpoint]({ parent: parent ?? null }).then(
     expectSuccess,
   );
   if (!created) return;
@@ -234,8 +291,12 @@ export async function renameEntry(
   const isNote = !target.isFolder && isMarkdownPath(target.name);
   const result = await renameAndRepoint(target.path, () =>
     isNote
-      ? queries.rename_note({ path: target.path, new_name: newName }).then(expectSuccess)
-      : queries.rename_path({ path: target.path, new_name: newName }).then(expectSuccess),
+      ? getSharedEndpoints().queries
+          .rename_note({ path: target.path, new_name: newName })
+          .then(expectSuccess)
+      : getSharedEndpoints().queries
+          .rename_path({ path: target.path, new_name: newName })
+          .then(expectSuccess),
   );
   if (result.ok && target.isFolder) {
     useVaultTreeStore.getState().openFolder(result.path);
@@ -248,7 +309,9 @@ export async function renameTabNote(
   newName: string,
 ): Promise<RenameResult> {
   return renameAndRepoint(tab.path, () =>
-    queries.rename_note({ path: tab.path, new_name: newName }).then(expectSuccess),
+    getSharedEndpoints().queries
+      .rename_note({ path: tab.path, new_name: newName })
+      .then(expectSuccess),
   );
 }
 
@@ -257,10 +320,15 @@ export async function moveEntries(
   destinationPath: string,
 ): Promise<boolean> {
   const moves: PathMove[] = [];
-  for (const tab of Object.values(useTabsStore.getState().tabs)) {
+  const runtime = getAppRuntime();
+  const openPaths = runtime
+    ? runtime.workspace.getAllLeaves().map((leaf) => leafPath(leaf))
+    : [];
+  for (const tabPath of openPaths) {
+    if (!tabPath) continue;
     const source = sourcePaths.find((path) => {
       const from = segmentsOf(path);
-      const tabSegments = segmentsOf(tab.path);
+      const tabSegments = segmentsOf(tabPath);
       return (
         from.length > 0 &&
         from.length <= tabSegments.length &&
@@ -269,16 +337,16 @@ export async function moveEntries(
     });
     if (!source) continue;
     const suffix =
-      segmentsOf(tab.path).slice(segmentsOf(source).length).join("/") ||
+      segmentsOf(tabPath).slice(segmentsOf(source).length).join("/") ||
       basename(source);
     moves.push({
-      from: tab.path,
+      from: tabPath,
       to: joinPath(destinationPath, suffix),
     });
   }
   let moved = false;
   await repointPaths(async () => {
-    await queries
+    await getSharedEndpoints().queries
       .move_paths({
         source_paths: sourcePaths,
         destination_rel_path: destinationPath || null,
@@ -323,17 +391,23 @@ export async function confirmDeleteEntries(): Promise<boolean> {
   if (paths.length === 0) return false;
   explorer.setIsDeleting(true);
   try {
-    await trashPaths(paths);
+    await trashPaths(getBootEndpoints(), paths);
     await refreshVaultTree();
-    const state = useTabsStore.getState();
-    for (const tab of Object.values(state.tabs)) {
-      const tabPath = isFolderUri(tab.path)
-        ? folderPathFromUri(tab.path)
-        : tab.path;
-      if (
-        paths.some((p) => tabPath === p || tabPath.startsWith(`${p}/`))
-      ) {
-        state.closeTab(tab.id, { force: true });
+    const runtime = getAppRuntime();
+    if (runtime) {
+      for (const leaf of runtime.workspace.getAllLeaves()) {
+        const rawPath = leafPath(leaf);
+        const leafFilePath = isFolderUri(rawPath)
+          ? folderPathFromUri(rawPath)
+          : rawPath;
+        if (
+          leafFilePath &&
+          paths.some(
+            (p) => leafFilePath === p || leafFilePath.startsWith(`${p}/`),
+          )
+        ) {
+          runtime.workspace.closeLeaf(leaf);
+        }
       }
     }
     return true;
@@ -360,7 +434,7 @@ export async function createNoteFromQuery(name: string): Promise<boolean> {
   const fileName = isMarkdownPath(query) ? query : `${query}.md`;
   let result: CreateNoteResult | null = null;
   try {
-    result = await queries
+    result = await getSharedEndpoints().queries
       .create_note({
         name: fileName,
         parent: null,

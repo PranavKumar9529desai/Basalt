@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Fast pre-commit gate: staged files only, exits 0 at once when nothing is staged.
+#
+# Scope: oxlint over staged TS/TSX/JS/MJS files, the comment-norm ledger, and
+# the context-doc budget. Typecheck and tests stay in pre-push (and CI); the
+# full lint suite also runs there. The two check scripts scan fixed roots and
+# take no path arguments, so they run as-is; everything here stays fast.
+set -uo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT" || exit 1
+
+# Staged paths, NUL-delimited; renames report the new path, deletes excluded.
+staged=()
+while IFS= read -r -d '' file; do
+  staged+=("$file")
+done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+
+if [ "${#staged[@]}" -eq 0 ]; then
+  exit 0
+fi
+
+fail=0
+
+# oxlint over staged script files that still exist on disk.
+lint_files=()
+for file in "${staged[@]}"; do
+  case "$file" in
+  *.ts | *.tsx | *.js | *.mjs)
+    if [ -f "$file" ]; then lint_files+=("$file"); fi
+    ;;
+  esac
+done
+if [ "${#lint_files[@]}" -gt 0 ]; then
+  echo "== pre-commit: oxlint (staged) =="
+  if [ -x "node_modules/.bin/oxlint" ]; then
+    node_modules/.bin/oxlint "${lint_files[@]}" || fail=1
+  else
+    bunx oxlint "${lint_files[@]}" || fail=1
+  fi
+fi
+
+echo "== pre-commit: comment norms =="
+node scripts/checks/check-comment-norms.mjs || fail=1
+
+echo "== pre-commit: context docs =="
+node scripts/checks/check-context-docs.mjs || fail=1
+
+exit "$fail"

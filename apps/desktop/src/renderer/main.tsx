@@ -1,5 +1,8 @@
-import { expectSuccess, queries } from "@workspace/platform";
-import { getCurrentWindow } from "@workspace/platform";
+import {
+  createEndpointTables,
+  expectSuccess,
+} from "@workspace/platform";
+import { getOrCreateBootTransport } from "./shared/session/bootTransport";
 import {
   createHashHistory,
   createRouter,
@@ -16,27 +19,15 @@ import "@workspace/ui/styles/sash.css";
 import { startThemeSync } from "./shared/session/themeSync";
 import { AppearanceEffects } from "./features/settings";
 import { ttiMark } from "./app-shell/tti";
-import { appEventBridge } from "./shared/events";
 
 // TTI: first executable mark. Note: ES module imports hoist above this, so
 // bundle-eval cost before this line is not captured — acceptable; the
 // webview navigation start remains the frontend clock's zero.
 ttiMark("js_entry");
-// Show the main window once the dark inline splash has painted. The window is
-// created `visible: false`, so the native white first frame never reaches the
-// screen (Electron's `show:false` → `ready-to-show` pattern; a custom
-// `backgroundColor` alone is not reliable for this).
-// A second launch of the app focuses this window instead of dying in the
-// single-instance lock (Rust: core/single_instance.rs). A compositor that
-// refuses an activate request still gets the window back on screen.
-const currentWindow = getCurrentWindow();
-void currentWindow.show();
-
-void appEventBridge.init(null);
-appEventBridge.subscribe("app:focus", () => {
-  void currentWindow.show();
-  void currentWindow.setFocus();
-});
+// The window is created hidden and revealed by the main process on
+// ready-to-show via showInactive, so dev HMR reloads here never request
+// activation from the compositor. A second launch focuses this window
+// instead of dying in the single-instance lock (Rust: core/single_instance.rs).
 
 // The visible "Loading Basalt…" splash covers everything before the first
 // React paint — including bundle fetch+eval, which this log quantifies
@@ -49,12 +40,13 @@ const basaltStart = window.__basaltStart ?? performance.now();
 // In release builds BASALT_DEV_CONSOLE
 // is unset and the console call is a no-op on the Rust side.
 if (import.meta.env.DEV) {
+  const devEndpoints = createEndpointTables(getOrCreateBootTransport());
   for (const level of ["log", "info", "warn", "error"] as const) {
     const orig = console[level];
     console[level] = (...args: unknown[]) => {
       orig(...args);
       try {
-        void queries
+        void devEndpoints.queries
           .dev_console({
             msg: args
               .map((a) => (typeof a === "string" ? a : JSON.stringify(a)))
@@ -86,10 +78,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
 }
 
 import { routeTree } from "./routeTree.gen";
-import {
-  registerRouterInvalidator,
-  isInitialMountComplete,
-} from "./shared/services/routerInvalidator";
+import { isInitialMountComplete } from "./shared/actions/appRuntimeRef";
 
 // Packaged builds load the renderer from a `file://` URL, where the pathname is
 // `/…/app.asar/dist/renderer/index.html` and browser history can never match
@@ -100,7 +89,6 @@ const router = createRouter({
   routeTree,
   history: createHashHistory(),
 });
-registerRouterInvalidator(() => router.invalidate());
 
 let routerTransitionFn: ((fn: () => void) => void) | null = null;
 Object.defineProperty(router, "startTransition", {

@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { viewRegistry } from "@workspace/views";
-import { useTabsStore } from "../../features/tabs";
+import { ViewRegistry } from "../app/ViewRegistry";
+import { getAppRuntime } from "./appRuntimeRef";
 import { useVaultTreeStore } from "../../features/vault";
 import { reconcileRestoredTabs } from "../session/reconcileRestoredTabs";
+import {
+  getTestWorkspace,
+  resetEmptyTestWorkspace,
+} from "../commands/testUtils";
+import { leafTitle } from "./workspaceLeaves";
 import { openNote } from "./workspaceActions";
 
 vi.mock("@workspace/platform", async (importOriginal) => {
@@ -19,21 +24,45 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-vi.mock("../../features/editor", () => ({
-  editorControllerRegistry: { isPathDirty: () => false },
-  prefetchNote: vi.fn(async () => {}),
-}));
+vi.mock("../../features/editor", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../features/editor")>();
+  return {
+    ...actual,
+    getEditorControllerRegistry: () => ({ isPathDirty: () => false }),
+    prefetchNote: vi.fn(async () => {}),
+  };
+});
 
 const noop = () => null;
 
 describe("workspaceActions folder:// navigation", () => {
   beforeEach(() => {
-    useTabsStore.getState().reset();
+    resetEmptyTestWorkspace();
     useVaultTreeStore.getState().setTreeNodes([
-      { kind: "folder", name: "projects", path: "projects", depth: 0, childCount: 1 },
-      { kind: "folder", name: "v1.0", path: "projects/v1.0", depth: 1, childCount: 0 },
-      { kind: "file", name: "alpha.md", path: "projects/alpha.md", depth: 1, childCount: 0 },
+      {
+        kind: "folder",
+        name: "projects",
+        path: "projects",
+        depth: 0,
+        childCount: 1,
+      },
+      {
+        kind: "folder",
+        name: "v1.0",
+        path: "projects/v1.0",
+        depth: 1,
+        childCount: 0,
+      },
+      {
+        kind: "file",
+        name: "alpha.md",
+        path: "projects/alpha.md",
+        depth: 1,
+        childCount: 0,
+      },
     ]);
+    const viewRegistry = new ViewRegistry();
+    (getAppRuntime()!.app as { views: ViewRegistry }).views = viewRegistry;
     viewRegistry.register({
       type: "base",
       name: "Base",
@@ -51,23 +80,21 @@ describe("workspaceActions folder:// navigation", () => {
     });
   });
 
-  it("opens folder:// in a base tab, navigates subfolders in-place with history, and opens new tab on mode=tab", async () => {
+  it("opens folder:// in a folder tab, navigates subfolders in-place with history, and opens new tab on mode=tab", async () => {
     const tabId = await openNote("folder://projects");
     expect(tabId).toBeTruthy();
-    expect(useTabsStore.getState().tabs[tabId!]).toMatchObject({
-      path: "folder://projects",
-      title: "projects",
-      viewType: "base",
-    });
+    const leaf = getTestWorkspace().getLeafById(tabId!);
+    expect(leaf?.state.path).toBe("folder://projects");
+    expect(leafTitle(leaf!)).toBe("projects");
+    expect(leaf?.viewType).toBe("folder");
 
     // Open subfolder in a new tab first to ensure sourceTabId still navigates in-place
     const secondTabId = await openNote("projects/v1.0", { mode: "tab" });
     expect(secondTabId).not.toBe(tabId);
-    expect(useTabsStore.getState().tabs[secondTabId!]).toMatchObject({
-      path: "folder://projects/v1.0",
-      title: "v1.0",
-      viewType: "base",
-    });
+    const second = getTestWorkspace().getLeafById(secondTabId!);
+    expect(second?.state.path).toBe("folder://projects/v1.0");
+    expect(leafTitle(second!)).toBe("v1.0");
+    expect(second?.viewType).toBe("folder");
 
     // In-place drill-down from the first tab stays in tabId and appends history
     const sameId = await openNote("folder://projects/v1.0", {
@@ -75,10 +102,10 @@ describe("workspaceActions folder:// navigation", () => {
       sourceTabId: tabId!,
     });
     expect(sameId).toBe(tabId);
-    const updated = useTabsStore.getState().tabs[tabId!];
-    expect(updated.path).toBe("folder://projects/v1.0");
-    expect(updated.title).toBe("v1.0");
-    expect(updated.history?.map((e) => e.path)).toEqual([
+    const updated = getTestWorkspace().getLeafById(tabId!);
+    expect(updated?.state.path).toBe("folder://projects/v1.0");
+    expect(leafTitle(updated!)).toBe("v1.0");
+    expect(updated?.history.serialize().entries.map((e) => e.path)).toEqual([
       "view://empty",
       "folder://projects",
       "folder://projects/v1.0",
@@ -86,20 +113,21 @@ describe("workspaceActions folder:// navigation", () => {
   });
 
   it("reconcileRestoredTabs keeps existing folder:// tabs and prunes deleted folders", () => {
-    const kept = useTabsStore.getState().openTab({
-      path: "folder://projects",
-      title: "projects",
-      viewType: "base",
+    const workspace = getTestWorkspace();
+    const kept = workspace.getLeaf({
+      viewType: "folder",
+      state: { path: "folder://projects", title: "projects" },
+      newTab: true,
     });
-    const gone = useTabsStore.getState().openTab({
-      path: "folder://deleted",
-      title: "deleted",
-      viewType: "base",
+    const gone = workspace.getLeaf({
+      viewType: "folder",
+      state: { path: "folder://deleted", title: "deleted" },
+      newTab: true,
     });
 
     reconcileRestoredTabs(useVaultTreeStore.getState().treeNodes);
 
-    expect(useTabsStore.getState().tabs[kept]).toBeDefined();
-    expect(useTabsStore.getState().tabs[gone]).toBeUndefined();
+    expect(workspace.getLeafById(kept.id)).not.toBeNull();
+    expect(workspace.getLeafById(gone.id)).toBeNull();
   });
 });

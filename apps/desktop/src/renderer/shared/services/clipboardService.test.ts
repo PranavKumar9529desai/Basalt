@@ -12,7 +12,11 @@ const platformClipboard = {
 };
 
 vi.mock("@workspace/platform", () => ({
-  clipboard: platformClipboard,
+  createClipboard: () => platformClipboard,
+}));
+
+vi.mock("../session/bootTransport", () => ({
+  getSharedEndpoints: () => ({}),
 }));
 
 describe("clipboardService OS reads stay off the permission-gated web API", () => {

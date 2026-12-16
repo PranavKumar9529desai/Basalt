@@ -1,31 +1,21 @@
-import { useState, type MouseEvent as ReactMouseEvent } from "react";
-import { commandService } from "@workspace/commands";
+import { useState } from "react";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
+import { Toggle } from "@workspace/ui/components/ui/toggle";
 import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
-import { Input } from "@workspace/ui/components/ui/input";
-import { folderPathFromUri, isFolderUri } from "@workspace/utils";
-import { useViewServices } from "@workspace/views";
 import { useNoteActions } from "../hooks/useNoteActions";
 import { exportCsv } from "../lib/table";
 import type {
-  BaseLayoutId,
   BaseResult,
   ExtendedBaseConfigPatch,
 } from "../types";
 import { FilterBuilderPopover } from "./FilterBuilderPopover";
-import { FolderBreadcrumbs } from "./FolderBreadcrumbs";
-import {
-  FolderSelectionControls,
-  type FolderToolbarSelection,
-} from "./FolderSelectionControls";
 import type { BaseSort } from "./ListBody.helpers";
 import { PropertiesPickerPopover } from "./PropertiesPickerPopover";
 import { GroupPopover, SortPopover } from "./SortGroupPopover";
@@ -41,20 +31,8 @@ export interface BasesToolbarProps {
   patch: (change: ExtendedBaseConfigPatch) => Promise<void>;
   newItem: () => Promise<{ matched: boolean; partial: boolean }>;
   activeViewType?: string;
-  onLayoutChange?: (viewType: BaseLayoutId) => void;
   activeSort?: BaseSort[];
-  onSortChange?: (sort: BaseSort[]) => void;
-  foldersFirst?: boolean;
-  onToggleFoldersFirst?: () => void;
-  onResetToDefault?: () => Promise<void> | void;
-  onSaveAsBase?: () => Promise<void> | void;
-  onNavigateFolder?: (folderUri: string, event?: ReactMouseEvent) => void;
-  onCreateNote?: () => Promise<unknown> | void;
-  onCreateFolder?: (name: string) => Promise<unknown> | void;
   onRefresh?: () => Promise<void> | void;
-  canGoBack?: boolean;
-  canGoForward?: boolean;
-  selection?: FolderToolbarSelection;
 }
 
 export function BasesToolbar({
@@ -67,38 +45,15 @@ export function BasesToolbar({
   patch,
   newItem,
   activeViewType,
-  onLayoutChange,
   activeSort,
-  onSortChange,
-  foldersFirst = true,
-  onToggleFoldersFirst,
-  onResetToDefault,
-  onSaveAsBase,
-  onNavigateFolder,
-  onCreateNote,
-  onCreateFolder,
   onRefresh,
-  canGoBack,
-  canGoForward,
-  selection,
 }: BasesToolbarProps) {
-  const services = useViewServices();
   const { openNote } = useNoteActions();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [creatingFolder, setCreatingFolder] = useState(false);
-  const [folderName, setFolderName] = useState("");
-  const [newMenuOpen, setNewMenuOpen] = useState(false);
 
-  const isFolder = Boolean(path && isFolderUri(path));
-  const isVirtualFolder = isFolder && !result?.backing_base_path;
-  const folderPath = isFolder && path ? folderPathFromUri(path) : "";
   const effectiveViewType = activeViewType ?? result?.view_type ?? "cards";
   const effectiveSort = activeSort ?? result?.view_state.sort ?? [];
   const sourcePath = result?.backing_base_path ?? path;
-
-  if (selection && selection.selectedPaths.length > 0) {
-    return <FolderSelectionControls selection={selection} />;
-  }
 
   const countLabel = result
     ? result.truncated || search.trim().length > 0
@@ -120,63 +75,13 @@ export function BasesToolbar({
       .catch((error: unknown) => onNotice(String(error)));
   };
 
-  const handleCreateFolderSubmit = () => {
-    const trimmed = folderName.trim();
-    if (!trimmed) return;
-    setCreatingFolder(false);
-    setNewMenuOpen(false);
-    setFolderName("");
-    void Promise.resolve(onCreateFolder?.(trimmed)).catch((err: unknown) =>
-      onNotice(String(err)),
-    );
-  };
-
   return (
     <div className="shrink-0">
-      <div
-        data-folder-toolbar={isFolder ? "true" : undefined}
-        className="flex h-9 items-center gap-1.5 px-3"
-      >
-        {isFolder && (
-          <div className="flex min-w-0 items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Back"
-              disabled={canGoBack !== true}
-              onClick={() => void commandService.execute("tabs:navigate-back")}
-            >
-              <Icon name="chevron-left" size={14} />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Forward"
-              disabled={canGoForward !== true}
-              onClick={() =>
-                void commandService.execute("tabs:navigate-forward")
-              }
-            >
-              <Icon name="chevron-right" size={14} />
-            </Button>
-            <FolderBreadcrumbs
-              folderPath={folderPath}
-              onNavigate={onNavigateFolder ?? (() => {})}
-            />
-          </div>
-        )}
-
+      <div className="flex h-9 items-center gap-1.5 px-3">
         <ViewConfigPopover
           result={result}
-          isFolder={isFolder}
-          isVirtualFolder={isVirtualFolder}
           activeViewType={effectiveViewType}
-          foldersFirst={foldersFirst}
           onView={onView}
-          onLayoutChange={onLayoutChange}
-          onToggleFoldersFirst={onToggleFoldersFirst}
           patch={patch}
           onNotice={onNotice}
         />
@@ -196,10 +101,6 @@ export function BasesToolbar({
           <SortPopover
             result={result}
             activeSort={effectiveSort}
-            isFolder={isFolder}
-            foldersFirst={foldersFirst}
-            onSortChange={onSortChange}
-            onToggleFoldersFirst={onToggleFoldersFirst}
             patch={patch}
             onNotice={onNotice}
           />
@@ -210,13 +111,11 @@ export function BasesToolbar({
             onNotice={onNotice}
           />
 
-          <Button
-            type="button"
-            variant={searchOpen || search.length > 0 ? "secondary" : "ghost"}
+          <Toggle
             size="icon-xs"
+            pressed={searchOpen || search.length > 0}
             aria-label="Search this view"
-            aria-pressed={searchOpen || search.length > 0}
-            onClick={() => {
+            onPressedChange={() => {
               if (searchOpen && !search) {
                 setSearchOpen(false);
               } else {
@@ -225,90 +124,19 @@ export function BasesToolbar({
             }}
           >
             <Icon name="search" size={14} />
-          </Button>
+          </Toggle>
 
-          {isFolder ? (
-            <DropdownMenu
-              open={newMenuOpen}
-              onOpenChange={(nextOpen) => {
-                setNewMenuOpen(nextOpen);
-                if (!nextOpen) {
-                  setCreatingFolder(false);
-                  setFolderName("");
-                }
-              }}
-            >
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="xs"
-                    aria-label="New item"
-                    className="gap-1 px-2.5 font-medium"
-                  >
-                    <Icon name="plus" size={12} />
-                    <span>New</span>
-                  </Button>
-                }
-              />
-              <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuItem
-                  onClick={() => {
-                    setNewMenuOpen(false);
-                    void Promise.resolve(onCreateNote?.()).catch((err: unknown) =>
-                      onNotice(String(err)),
-                    );
-                  }}
-                >
-                  <Icon name="new-file" size={14} />
-                  <span>New note</span>
-                </DropdownMenuItem>
-                {creatingFolder ? (
-                  <div className="flex items-center gap-1 px-1.5 py-1">
-                    <Input
-                      aria-label="Folder name"
-                      placeholder="Folder name"
-                      value={folderName}
-                      onChange={(event) => setFolderName(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") handleCreateFolderSubmit();
-                        if (event.key === "Escape") setCreatingFolder(false);
-                      }}
-                      className="h-7 flex-1 sat-type-compact"
-                    />
-                    <Button
-                      type="button"
-                      variant="default"
-                      size="xs"
-                      onClick={handleCreateFolderSubmit}
-                    >
-                      Create
-                    </Button>
-                  </div>
-                ) : (
-                  <DropdownMenuItem
-                    closeOnSelect={false}
-                    onClick={() => setCreatingFolder(true)}
-                  >
-                    <Icon name="folder-plus" size={14} />
-                    <span>New folder</span>
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              className="gap-1 px-2.5 font-medium"
-              onClick={handleNewItem}
-            >
-              <Icon name="plus" size={12} />
-              <span>New</span>
-            </Button>
-          )}
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            aria-label="New"
+            className="gap-1 px-2.5 font-medium"
+            onClick={handleNewItem}
+          >
+            <Icon name="plus" size={12} />
+            <span>New</span>
+          </Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -341,44 +169,10 @@ export function BasesToolbar({
               >
                 Export CSV
               </DropdownMenuItem>
-              {!isVirtualFolder && sourcePath && !isFolderUri(sourcePath) && (
+              {sourcePath && (
                 <DropdownMenuItem onClick={() => openNote(sourcePath)}>
                   Open source
                 </DropdownMenuItem>
-              )}
-              {isFolder && (
-                <DropdownMenuItem
-                  onClick={() => void services.revealFolder?.(folderPath)}
-                >
-                  Reveal in file explorer
-                </DropdownMenuItem>
-              )}
-              {isVirtualFolder && (
-                <>
-                  <DropdownMenuSeparator />
-                  {onSaveAsBase && (
-                    <DropdownMenuItem
-                      onClick={() =>
-                        void Promise.resolve(onSaveAsBase()).catch(
-                          (err: unknown) => onNotice(String(err)),
-                        )
-                      }
-                    >
-                      Save as .base
-                    </DropdownMenuItem>
-                  )}
-                  {onResetToDefault && (
-                    <DropdownMenuItem
-                      onClick={() =>
-                        void Promise.resolve(onResetToDefault()).catch(
-                          (err: unknown) => onNotice(String(err)),
-                        )
-                      }
-                    >
-                      Reset to default
-                    </DropdownMenuItem>
-                  )}
-                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -393,11 +187,9 @@ export function BasesToolbar({
             value={search}
             showClear
             onChange={(event) => onSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                onSearch("");
-                setSearchOpen(false);
-              }
+            onEscape={() => {
+              onSearch("");
+              setSearchOpen(false);
             }}
             onClear={() => {
               onSearch("");

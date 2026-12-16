@@ -1,7 +1,11 @@
-import { Transaction, type ChangeSet, type EditorState, type Extension } from "@codemirror/state";
+import { Annotation, Transaction, type ChangeSet, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { editorBenchmarkState } from "@workspace/editor/benchmark-state";
 import type { ViewTabInfo } from "@workspace/views";
+
+/** Marks a transaction dispatched by the document authority (disk adoption,
+ *  reload): remote for history, but not a sibling edit that dirties the doc. */
+export const authorityDocumentApply = Annotation.define<boolean>();
 
 /**
  * Subscribes the controller to CM document-update events and funnels them to
@@ -16,6 +20,7 @@ export function createDocChangedListener(config: {
     state: EditorState,
     isRemote: boolean,
     changes: ChangeSet,
+    isAuthorityApply: boolean,
   ) => void;
   onSelectionChange?: (state: EditorState) => void;
 }): Extension {
@@ -30,6 +35,9 @@ export function createDocChangedListener(config: {
     const isRemote = u.transactions.some((tr) =>
       Boolean(tr.annotation(Transaction.remote)),
     );
-    config.onEdit(t.id, u.state, isRemote, u.changes);
+    const isAuthorityApply = u.transactions.some((tr) =>
+      Boolean(tr.annotation(authorityDocumentApply)),
+    );
+    config.onEdit(t.id, u.state, isRemote, u.changes, isAuthorityApply);
   });
 }

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { expectSuccess, queries, suggestFiles } from "@workspace/platform";
+import { expectSuccess, suggestFiles } from "@workspace/platform";
+import {
+  useViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 import { errorMessage, mergeRecoveryFiles } from "../lib/recovery";
 import type { RecoveryListStatus } from "../types";
 
@@ -12,7 +16,7 @@ const FILE_LIMIT = 10_000;
  * this uses the shared suggest transport with the same arguments.
  */
 async function queryVault(query: string): Promise<string[]> {
-  const suggestions = await suggestFiles({
+  const suggestions = await suggestFiles(getViewEndpoints(), {
     query,
     mode: "open",
     limit: FILE_LIMIT,
@@ -41,6 +45,8 @@ export function useRecoveryFiles(
   open: boolean,
   initialPath?: string | null,
 ): RecoveryFiles {
+  const queries =
+    useViewServices().endpoints?.queries ?? getViewEndpoints().queries;
   const [files, setFiles] = useState<string[]>([]);
   const [status, setStatus] = useState<RecoveryListStatus>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -88,7 +94,7 @@ export function useRecoveryFiles(
         setStatus("error");
         setError(errorMessage(caught));
       });
-  }, [open, initialPath, nonce]);
+  }, [open, initialPath, nonce, queries]);
 
   const setQuery = useCallback((value: string) => {
     setQueryState(value);

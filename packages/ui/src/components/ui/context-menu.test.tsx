@@ -75,7 +75,37 @@ describe("ContextMenu", () => {
       hidden: true,
     });
     expect(destructive.hasAttribute("data-agent-confirm")).toBe(true);
-    expect(destructive.getAttribute("data-agent-confirm")).toBeTruthy();
+    expect(destructive.getAttribute("data-agent-confirm")).toBe(
+      "Destructive action",
+    );
+  });
+
+  it("lets an explicit data-agent-confirm win over the destructive default", async () => {
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger>
+          <div>Bookmark area</div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem
+            variant="destructive"
+            data-agent-confirm={`Removes the "Note" bookmark`}
+          >
+            Remove bookmark
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    );
+
+    fireEvent.contextMenu(screen.getByText("Bookmark area"));
+
+    const item = screen.getByRole("menuitem", {
+      name: "Remove bookmark",
+      hidden: true,
+    });
+    expect(item.getAttribute("data-agent-confirm")).toBe(
+      'Removes the "Note" bookmark',
+    );
   });
 
   it("opens from the focused trigger through the event browsers dispatch for Shift+F10", async () => {
@@ -203,8 +233,9 @@ describe("ContextMenu", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
 
     await expectMenuClosed();
-    expect(onOpenChange).toHaveBeenCalledWith(false, {
-      reason: "escape-key",
-    });
+    expect(onOpenChange).toHaveBeenCalledWith(
+      false,
+      expect.objectContaining({ reason: "escape-key" }),
+    );
   });
 });

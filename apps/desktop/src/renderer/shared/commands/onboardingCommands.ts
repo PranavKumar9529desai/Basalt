@@ -2,7 +2,8 @@ import {
   commandDeclaration,
   type CommandDeclaration,
 } from "@workspace/commands";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getSharedEndpoints } from "../session/bootTransport";
 import { resetSettings } from "../../features/settings";
 import { requestObsidianImport } from "../../features/onboarding";
 
@@ -18,11 +19,11 @@ export function onboardingCommandDeclarations(): CommandDeclaration[] {
       available: () => true,
       action: async () => {
         try {
-          const status = await queries
+          const status = await getSharedEndpoints().queries
             .plan_obsidian_import({ force: false })
             .then(expectSuccess);
           if (status.state !== "applied") return;
-          const report = await queries
+          const report = await getSharedEndpoints().queries
             .revert_obsidian_import({ expected_generation: status.generation })
             .then(expectSuccess);
           resetSettings(report.removed);

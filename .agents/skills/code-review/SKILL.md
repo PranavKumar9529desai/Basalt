@@ -35,7 +35,7 @@ Look for the originating spec, in this order:
 
 Search the repo for every file that documents how code should be written. When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list.
 
-When the diff makes a performance claim, `docs/conventions/review-standards.md` is the single source of truth for the four review rules — full paired scorecard, evidence tags on causal and design claims, termination proof for bounded work, and A/B comparison before environmental attribution. It must be on the standards-source list and pasted into the Standards sub-agent prompt in full. Its rules are never duplicated into the always-loaded `AGENTS.md`.
+When the diff makes a performance claim, `docs/conventions/review-standards.md` is the single source of truth for the six review rules — full paired scorecard, evidence tags on causal and design claims, termination proof for bounded work, A/B comparison before environmental attribution, consumer suites for primitive and shared-module changes, and harness/docs claims matching execution. It must be on the standards-source list and pasted into the Standards sub-agent prompt in full. Its rules are never duplicated into the always-loaded `AGENTS.md`.
 
 On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
 

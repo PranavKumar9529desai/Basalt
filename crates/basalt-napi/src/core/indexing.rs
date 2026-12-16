@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 
 use crate::cache::search_index_dir;
 use crate::core::session::VaultSession;
-use basalt_types::{is_searchable_path, mtime_secs, VaultPath};
+use basalt_types::{is_searchable_path, VaultPath};
+use basalt_vault::indexer::FileStamp;
 use basalt_vault::{
-    assets_in_sync, prepare_note_batch, reconcile_assets, sync_incremental_updates_to_db,
-    PreparedNote,
+    apply_incremental_updates_exact, assets_in_sync, prepare_note_batch, reconcile_assets,
+    sync_incremental_updates_to_db, sync_incremental_updates_to_db_exact, PreparedNote,
 };
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
@@ -58,6 +59,51 @@ pub(crate) fn ensure_search_installed(
         }
     }
     true
+}
+
+/// What a background mtime pass should do once it has walked the vault and
+/// classified every file (the stamp gate, ADR-0140/16).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MtimeSyncPlan {
+    /// Exact stamps exist for the vault and every file matches them, nothing
+    /// was deleted, tantivy is current and assets are in sync — the pass is
+    /// done (bar a dirs-changed republish) with zero disk writes.
+    EarlyReturn,
+    /// Anything else, including the first exact-stamp boot (no cached stamps
+    /// at all): reconcile, then seed/persist the stamps table so the next
+    /// pass can take the early return.
+    SeedAndSync,
+}
+
+/// Per-file staleness: exact-stamp compare when a cached stamp exists,
+/// otherwise seconds inequality — an edit moving mtime backwards is still
+/// a change.
+fn stamp_is_stale(
+    cached_stamp: Option<&FileStamp>,
+    disk_stamp: &FileStamp,
+    disk_mtime_secs: u64,
+    cached_mtime_secs: u64,
+) -> bool {
+    match cached_stamp {
+        Some(cached) => cached != disk_stamp,
+        None => disk_mtime_secs != cached_mtime_secs,
+    }
+}
+
+/// The stamp gate as a pure plan: identical inputs always take the same
+/// branch, and the match/absent cases are unit-tested directly.
+fn mtime_sync_plan(
+    use_exact: bool,
+    stale_paths_empty: bool,
+    has_deletions: bool,
+    needs_tantivy_reindex: bool,
+    assets_synced: bool,
+) -> MtimeSyncPlan {
+    if use_exact && stale_paths_empty && !has_deletions && !needs_tantivy_reindex && assets_synced {
+        MtimeSyncPlan::EarlyReturn
+    } else {
+        MtimeSyncPlan::SeedAndSync
+    }
 }
 
 /// Feed `paths` into the installed tantivy index — THE batch loop. The fused
@@ -115,12 +161,13 @@ pub(crate) fn feed_tantivy<F>(
                 let mut search_guard = search_slot.write();
                 if let Some(search) = &mut *search_guard {
                     for note in &prepared_batch {
-                        let _ = search.update_document_tantivy_only(
+                        let _ = search.update(
                             &note.path,
-                            &note.title,
-                            &note.content,
-                            &note.tags,
-                            note.leaf_kind,
+                            basalt_search::SearchUpdate::Prepared {
+                                body: &note.content,
+                                kind: note.leaf_kind,
+                                tags: &note.tags,
+                            },
                         );
                     }
                     docs_since_commit += prepared_batch.len();
@@ -418,15 +465,32 @@ pub fn start_fused_indexing(
 /// Called after a Mode-1 warm boot. Since the cached vault is already loaded in <20ms,
 /// this worker checks for any changes that occurred while the app was closed.
 /// If no files were modified, it exits in milliseconds with zero disk writes.
+///
+/// `completion`, when supplied, is the caller's settle callback (the watcher
+/// resync lane): ownership transfers to the mtime thread, which invokes it
+/// when the work actually ends — not when this function returns after
+/// spawning. It is invoked exactly once: by the mtime thread's completion
+/// guard on the handed-off path, or synchronously here on every other path
+/// (stale token, spawn failure). Returns true when ownership transferred
+/// (the callback has not run yet); the caller must not invoke it again
+/// while work is running when handed off.
 pub fn start_background_mtime_sync(
     session: &Arc<VaultSession>,
     vault_path: String,
     cached_mtimes: HashMap<String, u64>,
     token: GenerationToken,
-) {
+    completion: Option<Arc<dyn Fn() + Send + Sync>>,
+) -> bool {
+    fn invoke_completion(completion: &Option<Arc<dyn Fn() + Send + Sync>>) {
+        if let Some(callback) = completion {
+            callback();
+        }
+    }
+
     if token.is_stale() || session.is_cancelled.load(Ordering::Relaxed) || session.token.is_stale()
     {
-        return;
+        invoke_completion(&completion);
+        return false;
     }
 
     let vault_arc = Arc::clone(&session.vault);
@@ -436,9 +500,18 @@ pub fn start_background_mtime_sync(
     let is_cancelled = Arc::clone(&session.is_cancelled);
     let session_token = session.token.clone();
 
-    std::thread::Builder::new()
+    struct CompletionGuard(Option<Arc<dyn Fn() + Send + Sync>>);
+    impl Drop for CompletionGuard {
+        fn drop(&mut self) {
+            invoke_completion(&self.0);
+        }
+    }
+
+    let completion_flag = completion.clone();
+    match std::thread::Builder::new()
         .name("mtime-sync".to_string())
         .spawn(move || {
+            let _completion_guard = CompletionGuard(completion);
             if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale()
             {
                 return;
@@ -457,9 +530,9 @@ pub fn start_background_mtime_sync(
             // Parallel mtime check (build_parallel): this walk is the dominant
             // cost of the warm background lane and used to be serial.
             struct MtimeCollector {
-                local: Vec<(String, u64)>,
+                local: Vec<(String, u64, FileStamp)>,
                 local_dirs: Vec<String>,
-                shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
+                shared: Arc<std::sync::Mutex<Vec<(String, u64, FileStamp)>>>,
                 shared_dirs: Arc<std::sync::Mutex<Vec<String>>>,
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
                 is_cancelled: Arc<std::sync::atomic::AtomicBool>,
@@ -500,8 +573,10 @@ pub fn start_background_mtime_sync(
                                 .or_else(|_| VaultPath::from_fs_path(&self.vault_root, path))
                                 .ok();
                             if let Some(vp) = vault_path {
-                                let current_mtime = mtime_secs(path).unwrap_or(0);
-                                self.local.push((vp.into_inner(), current_mtime));
+                                let stamp = basalt_vault::indexer::file_stamp(path)
+                                    .unwrap_or(FileStamp { mtime_ns: 0, size: 0 });
+                                let current_mtime = stamp.mtime_ns / 1_000_000_000;
+                                self.local.push((vp.into_inner(), current_mtime, stamp));
                             }
                         } else if entry.depth() > 0 && entry.file_type().is_some_and(|ft| ft.is_dir()) {
                             let path = entry.path();
@@ -517,7 +592,7 @@ pub fn start_background_mtime_sync(
                 }
             }
             struct MtimeBuilder {
-                shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
+                shared: Arc<std::sync::Mutex<Vec<(String, u64, FileStamp)>>>,
                 shared_dirs: Arc<std::sync::Mutex<Vec<String>>>,
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
                 is_cancelled: Arc<std::sync::atomic::AtomicBool>,
@@ -542,6 +617,26 @@ pub fn start_background_mtime_sync(
                     })
                 }
             }
+            // Stamp baseline + cached stamps are captured BEFORE the walk:
+            // the baseline is the sequence snapshot the boot-seeding merge
+            // compares against, so any stamp row a commit writes after this
+            // point (lane save, watcher batch) is provably newer than the
+            // walk snapshot and survives the merge untouched.
+            let (cached_stamps, stamp_baseline) =
+                crate::core::cache::open_vault_db_if_missing(
+                    &vault_db_arc,
+                    Path::new(&vault_path),
+                )
+                .map(|db| {
+                    (
+                        db.get_all_stamps().unwrap_or_default(),
+                        // A failed read is no guard at all: `None` runs
+                        // unguarded instead of treating every row as newer.
+                        db.stamp_seq_baseline().ok(),
+                    )
+                })
+                .unwrap_or_default();
+
             let shared = Arc::new(std::sync::Mutex::new(Vec::new()));
             let shared_dirs = Arc::new(std::sync::Mutex::new(Vec::new()));
             let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -571,19 +666,32 @@ pub fn start_background_mtime_sync(
                 return;
             }
 
+            let use_exact = !cached_stamps.is_empty();
+
             let mut disk_mtimes: HashMap<String, u64> = HashMap::new();
+            let mut disk_stamps: HashMap<String, FileStamp> = HashMap::new();
             let mut disk_files: std::collections::HashSet<String> =
                 std::collections::HashSet::new();
             let mut stale_paths: Vec<String> = Vec::new();
             {
                 let collected = shared.lock().unwrap_or_else(|e| e.into_inner());
-                for (path_str, current_mtime) in collected.iter() {
+                for (path_str, current_mtime, stamp) in collected.iter() {
                     let cached_mtime = cached_mtimes.get(path_str).copied().unwrap_or(0);
                     let is_note = is_searchable_path(Path::new(path_str));
-                    if *current_mtime > cached_mtime || (cached_mtime == 0 && !is_note) {
+                    // Exact-stamp compare when a cached stamp exists
+                    // (ADR-0140/16); otherwise seconds inequality — an
+                    // edit moving mtime backwards is still a change.
+                    let stale = stamp_is_stale(
+                        cached_stamps.get(path_str),
+                        stamp,
+                        *current_mtime,
+                        cached_mtime,
+                    );
+                    if stale || (cached_mtime == 0 && !is_note) {
                         stale_paths.push(path_str.clone());
                     }
                     disk_mtimes.insert(path_str.clone(), *current_mtime);
+                    disk_stamps.insert(path_str.clone(), *stamp);
                     disk_files.insert(path_str.clone());
                 }
             }
@@ -641,7 +749,14 @@ pub fn start_background_mtime_sync(
                 let vault_guard = vault_arc.read();
                 assets_in_sync(&vault_guard, &disk_files)
             };
-            if stale_paths.is_empty() && !has_deletions && !needs_tantivy_reindex && assets_synced {
+            if mtime_sync_plan(
+                use_exact,
+                stale_paths.is_empty(),
+                has_deletions,
+                needs_tantivy_reindex,
+                assets_synced,
+            ) == MtimeSyncPlan::EarlyReturn
+            {
                 if dirs_changed
                     && !is_cancelled.load(Ordering::Relaxed)
                     && token.is_current()
@@ -694,12 +809,20 @@ pub fn start_background_mtime_sync(
 
                 // Acquire write lock only for the instantaneous in-memory graph mutation (<1ms)
                 let mut vault_guard = vault_arc.write();
-                basalt_vault::apply_incremental_updates(
-                    &mut vault_guard,
-                    &mut prepared,
-                    &disk_mtimes,
-                    &cached_mtimes,
-                );
+                if use_exact {
+                    apply_incremental_updates_exact(
+                        &mut vault_guard,
+                        &mut prepared,
+                        &disk_stamps,
+                    );
+                } else {
+                    basalt_vault::apply_incremental_updates(
+                        &mut vault_guard,
+                        &mut prepared,
+                        &disk_mtimes,
+                        &cached_mtimes,
+                    );
+                }
                 let (added, removed) =
                     reconcile_assets(&mut vault_guard, Path::new(&vault_path), &disk_files);
                 assets_changed = !added.is_empty() || !removed.is_empty();
@@ -747,8 +870,9 @@ pub fn start_background_mtime_sync(
                 );
             }
 
-            // Sync updates to VaultDb (ADR-052)
-            if (!stale_paths.is_empty() || has_deletions)
+            // Sync updates to VaultDb (ADR-052). Runs also on the first
+            // exact-stamp boot (empty stamps table) to seed the stamps.
+            if (!stale_paths.is_empty() || has_deletions || !use_exact)
                 && !is_cancelled.load(Ordering::Relaxed)
                 && token.is_current()
                 && session_token.is_current()
@@ -758,15 +882,34 @@ pub fn start_background_mtime_sync(
                     Path::new(&vault_path),
                 );
                 if let Some(db) = db_opt {
-                    let vault_guard = vault_arc.read();
-                    if let Err(e) = sync_incremental_updates_to_db(
-                        &db,
-                        &vault_guard,
-                        &prepared_for_sync,
-                        &disk_mtimes,
-                        &cached_mtimes,
-                    ) {
+                    let sync_result = {
+                        let vault_guard = vault_arc.read();
+                        if use_exact {
+                            sync_incremental_updates_to_db_exact(
+                                &db,
+                                &vault_guard,
+                                &prepared_for_sync,
+                                &disk_stamps,
+                                &cached_stamps,
+                                stamp_baseline.as_ref(),
+                            )
+                        } else {
+                            sync_incremental_updates_to_db(
+                                &db,
+                                &vault_guard,
+                                &prepared_for_sync,
+                                &disk_mtimes,
+                                &cached_mtimes,
+                                stamp_baseline.as_ref(),
+                            )
+                        }
+                    };
+                    if let Err(e) = sync_result {
                         eprintln!("[vault-db] mtime-sync failed: {e}");
+                    } else if let Err(e) =
+                        db.replace_stamps_merging(&disk_stamps, stamp_baseline.as_ref())
+                    {
+                        eprintln!("[vault-db] stamp merge failed: {e}");
                     }
                 }
             }
@@ -804,6 +947,120 @@ pub fn start_background_mtime_sync(
                     },
                 );
             }
-        })
-        .expect("failed to spawn mtime sync thread");
+        }) {
+        Ok(_join) => true,
+        Err(error) => {
+            eprintln!("[mtime-sync] failed to spawn mtime sync thread: {error}");
+            invoke_completion(&completion_flag);
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stamp(mtime_ns: u64, size: u64) -> FileStamp {
+        FileStamp { mtime_ns, size }
+    }
+
+    #[test]
+    fn matching_stamp_takes_early_return_plan() {
+        let cached = stamp(1_700_000_000_000_000_000, 42);
+        assert!(!stamp_is_stale(Some(&cached), &cached, 1_700_000_000, 1_700_000_000));
+        assert_eq!(
+            mtime_sync_plan(
+                /* use_exact */ true,
+                /* stale_paths_empty */ true,
+                /* has_deletions */ false,
+                /* needs_tantivy_reindex */ false,
+                /* assets_synced */ true,
+            ),
+            MtimeSyncPlan::EarlyReturn
+        );
+    }
+
+    #[test]
+    fn absent_stamps_seed_and_sync_even_when_mtimes_match() {
+        // No cached stamp row for the path: seconds compare decides, and a
+        // matching mtime is not stale — but the vault has no stamps table
+        // yet (use_exact=false), so the pass must seed+sync, not return early.
+        assert!(!stamp_is_stale(None, &stamp(1, 1), 1_700_000_000, 1_700_000_000));
+        assert!(stamp_is_stale(None, &stamp(1, 1), 1_700_000_001, 1_700_000_000));
+        assert_eq!(
+            mtime_sync_plan(
+                /* use_exact */ false,
+                /* stale_paths_empty */ true,
+                /* has_deletions */ false,
+                /* needs_tantivy_reindex */ false,
+                /* assets_synced */ true,
+            ),
+            MtimeSyncPlan::SeedAndSync
+        );
+    }
+
+    #[test]
+    fn differing_stamp_is_stale_and_blocks_early_return() {
+        let cached = stamp(100, 10);
+        assert!(stamp_is_stale(Some(&cached), &stamp(200, 10), 0, 0));
+        assert!(stamp_is_stale(Some(&cached), &stamp(100, 11), 0, 0));
+        assert_eq!(
+            mtime_sync_plan(true, false, false, false, true),
+            MtimeSyncPlan::SeedAndSync
+        );
+        assert_eq!(
+            mtime_sync_plan(true, true, true, false, true),
+            MtimeSyncPlan::SeedAndSync
+        );
+        assert_eq!(
+            mtime_sync_plan(true, true, false, true, true),
+            MtimeSyncPlan::SeedAndSync
+        );
+        assert_eq!(
+            mtime_sync_plan(true, true, false, false, false),
+            MtimeSyncPlan::SeedAndSync
+        );
+    }
+
+    /// The save-stamp seam end to end: a stamp row written by a save (the
+    /// `sync_note_to_db` leg) round-trips through VaultDb and compares
+    /// equal against the file on disk, so the next warm pass classifies
+    /// the file fresh on the exact path instead of falling back to the
+    /// seconds compare reserved for stamp-less rows.
+    #[test]
+    fn stamp_written_by_a_save_takes_the_exact_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let abs = dir.path().join("note.md");
+        std::fs::write(&abs, "# saved by the app").unwrap();
+
+        let db = basalt_vault::VaultDb::open_or_create(&dir.path().join("vault.redb")).unwrap();
+        let stamp = basalt_vault::indexer::file_stamp(&abs).expect("stamp for saved file");
+        db.upsert_note_with_stamp(
+            "note.md",
+            stamp.mtime_ns / 1_000_000_000,
+            Some(stamp),
+            &basalt_types::FileMetadata::new(),
+            None,
+        )
+        .unwrap();
+
+        let cached = db.get_all_stamps().unwrap();
+        let on_disk = basalt_vault::indexer::file_stamp(&abs).unwrap();
+        let cached_mtime = db.get_mtime("note.md").unwrap().unwrap();
+        assert!(
+            !stamp_is_stale(
+                cached.get("note.md"),
+                &on_disk,
+                on_disk.mtime_ns / 1_000_000_000,
+                cached_mtime,
+            ),
+            "the saved file is fresh against its stamp row"
+        );
+        assert_eq!(
+            mtime_sync_plan(!cached.is_empty(), true, false, false, true),
+            MtimeSyncPlan::EarlyReturn,
+            "with the stamp row present the plan is the exact early return"
+        );
+    }
 }

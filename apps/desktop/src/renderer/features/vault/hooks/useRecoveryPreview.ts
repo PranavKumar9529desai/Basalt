@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import { errorMessage } from "../lib/recovery";
 import type {
   RecoveryDiff,
@@ -45,7 +46,7 @@ export function useRecoveryPreview(
     }
     let cancelled = false;
     setPreview({ status: "loading" });
-    void queries
+    void getViewEndpoints().queries
       .get_recovery_version({
         path: selectedPath,
         timestamp: selectedTimestamp,
@@ -76,7 +77,7 @@ export function useRecoveryPreview(
     }
     let cancelled = false;
     setDiff({ status: "loading" });
-    void queries
+    void getViewEndpoints().queries
       .diff_recovery_versions({
         path: selectedPath,
         older_timestamp: previousVersion?.timestamp ?? null,

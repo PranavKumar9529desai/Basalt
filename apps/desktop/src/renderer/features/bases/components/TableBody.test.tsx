@@ -24,8 +24,8 @@ function mockEditor(rows: BaseRow[]) {
 describe("TableBody column alignment and interactions", () => {
   it("gives the header and a data row identical grid geometry", () => {
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "created_at", name: "created_at", kind: "date" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "created_at", name: "created_at", kind: "date", editable: true },
     ];
     const virtualizer = {
       getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
@@ -48,12 +48,71 @@ describe("TableBody column alignment and interactions", () => {
     expect(row.style.padding).toBe("0px");
   });
 
+  it("paints every column and row boundary from the shared sash, never layout-border opacity", () => {
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
+    ];
+    const virtualizer = {
+      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
+      getTotalSize: () => 28,
+    };
+    const { container } = render(
+      <TableBody
+        items={[{ kind: "row", key: "row-0", row: { path: "a.md", cells: {}, group: null } }]}
+        virtualizer={virtualizer as never}
+        columns={columns}
+        gridTemplateColumns="180px 140px"
+        onRowClick={() => {}}
+      />,
+    );
+
+    // Header cells (2) + body cells (2) carry the static sash end border;
+    // the header bar and the row carry the sash bottom border.
+    expect(container.querySelectorAll(".sat-sash-border-end")).toHaveLength(4);
+    expect(container.querySelectorAll(".sat-sash-border-bottom")).toHaveLength(2);
+    expect(container.querySelectorAll('[class*="sat-layout-border"]')).toHaveLength(0);
+  });
+
+  it("resizes a column in 10px keyboard steps through the sash separator", () => {
+    const onResizeColumn = vi.fn();
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
+    ];
+    const virtualizer = {
+      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
+      getTotalSize: () => 28,
+    };
+    const { container } = render(
+      <TableBody
+        items={[{ kind: "row", key: "row-0", row: { path: "a.md", cells: {}, group: null } }]}
+        virtualizer={virtualizer as never}
+        columns={columns}
+        gridTemplateColumns="200px 140px"
+        onRowClick={() => {}}
+        onResizeColumn={onResizeColumn}
+      />,
+    );
+
+    const headerCell = container.querySelector('[data-reflow-key="file.name"]') as HTMLElement;
+    headerCell.getBoundingClientRect = () =>
+      ({ width: 200, height: 28, left: 0, top: 0, right: 200, bottom: 28, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const sash = screen.getByRole("separator", { name: "Resize File name" });
+    sash.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(onResizeColumn).toHaveBeenCalledWith("file.name", 210);
+    sash.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true }),
+    );
+    expect(onResizeColumn).toHaveBeenCalledWith("file.name", 150);
+  });
+
   it("opens note on clickable file.name link and sorts on column header click", () => {
     const onOpenPath = vi.fn();
     const onSortColumn = vi.fn();
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const row: BaseRow = {
       path: "notes/alpha.md",
@@ -90,9 +149,9 @@ describe("TableBody column alignment and interactions", () => {
 
   it("toggles checkbox cells and commits inline text edits via the editor", async () => {
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "done", name: "Done", kind: "bool" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "done", name: "Done", kind: "bool", editable: true },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const row: BaseRow = {
       path: "notes/task.md",
@@ -148,8 +207,8 @@ describe("TableBody column alignment and interactions", () => {
 
     try {
       const columns: BaseResult["columns"] = [
-        { id: "file.name", name: "File name", kind: "text" },
-        { id: "status", name: "Status", kind: "text" },
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
       ];
       const rows: BaseRow[] = [
         {
@@ -211,11 +270,74 @@ describe("TableBody column alignment and interactions", () => {
     }
   });
 
+  it("clears the sparse row past an unloaded gap, not the dense row at that index", async () => {
+    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
+    const origOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, value: 400 });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 800 });
+
+    try {
+      const columns: BaseResult["columns"] = [
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
+      ];
+      const rowA: BaseRow = {
+        path: "notes/a.md",
+        cells: {
+          "file.name": { type: "text", value: "a" },
+          status: { type: "text", value: "draft-a" },
+        },
+        group: null,
+      };
+      const rowC: BaseRow = {
+        path: "notes/c.md",
+        cells: {
+          "file.name": { type: "text", value: "c" },
+          status: { type: "text", value: "draft-c" },
+        },
+        group: null,
+      };
+      const editor = mockEditor([rowA, rowC]);
+
+      render(
+        <BaseTableGrid
+          rows={[rowA, rowC]}
+          sparseRows={[rowA, undefined, rowC]}
+          totalCount={3}
+          groups={[]}
+          columns={columns}
+          gridTemplateColumns="180px 140px"
+          onRowClick={() => {}}
+          editor={editor}
+          onRefresh={async () => {}}
+        />,
+      );
+
+      const grid = screen.getByRole("grid", { name: "Base results" });
+      const sparseStatus = screen.getByText("draft-c").closest("[data-cell='status']")!;
+      fireEvent.click(sparseStatus);
+      fireEvent.keyDown(grid, { key: "Backspace" });
+      await waitFor(() => {
+        expect(editor.mutate).toHaveBeenCalledWith([
+          { path: "notes/c.md", rowId: "notes/c.md", property: "status", op: { op: "clear" } },
+        ]);
+      });
+    } finally {
+      if (origOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
+      }
+      if (origOffsetWidth) {
+        Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetWidth);
+      }
+    }
+  });
+
   it("drops a row on a group header by typed value, not group identity", () => {
     const onDropToGroup = vi.fn();
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const row: BaseRow = {
       path: "notes/a.md",
@@ -287,8 +409,8 @@ describe("TableBody column alignment and interactions", () => {
 
   it("opens a closed canonical picker for task-row status instead of a text input", async () => {
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const row: BaseRow = {
       path: "notes/t.md",
@@ -338,10 +460,10 @@ describe("TableBody column alignment and interactions", () => {
     });
   });
 
-  it("keeps free-text entry with datalist options for file-row status", () => {
+  it("keeps free-text entry with suggestion options for file-row status", async () => {
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const rows: BaseRow[] = [
       {
@@ -369,7 +491,7 @@ describe("TableBody column alignment and interactions", () => {
 
     const editor = mockEditor(rows);
 
-    const { container } = render(
+    render(
       <TableBody
         items={rows.map((row, index) => ({
           kind: "row" as const,
@@ -387,20 +509,22 @@ describe("TableBody column alignment and interactions", () => {
 
     const input = screen.getByRole("combobox", { name: "Edit Status" }) as HTMLInputElement;
     expect(input.value).toBe("blocked");
-    const listId = input.getAttribute("list");
-    expect(listId).toBeTruthy();
-    const options = [...container.querySelectorAll(`datalist#${listId} option`)].map(
-      (option) => option.getAttribute("value"),
-    );
-    expect(options).toContain("blocked");
-    expect(options).toContain("todo");
-    expect(options).toContain("doing");
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    await waitFor(() => {
+      const options = screen
+        .queryAllByRole("option", { hidden: true })
+        .map((option) => (option.textContent ?? "").trim());
+      expect(options).toContain("blocked");
+      expect(options).toContain("todo");
+      expect(options).toContain("doing");
+    });
   });
 
   it("offers no editor for task-internal columns", () => {
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "section", name: "Section", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "section", name: "Section", kind: "text", editable: false },
     ];
     const row: BaseRow = {
       path: "notes/t.md",
@@ -443,8 +567,8 @@ describe("TableBody column alignment and interactions", () => {
 
     try {
         const columns: BaseResult["columns"] = [
-        { id: "file.name", name: "File name", kind: "text" },
-        { id: "status", name: "Status", kind: "text" },
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
       ];
       const rows: BaseRow[] = [
         {
@@ -527,8 +651,8 @@ describe("TableBody column alignment and interactions", () => {
 
     try {
         const columns: BaseResult["columns"] = [
-        { id: "file.name", name: "File name", kind: "text" },
-        { id: "status", name: "Status", kind: "text" },
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
       ];
       const rows: BaseRow[] = [
         {
@@ -588,6 +712,223 @@ describe("TableBody column alignment and interactions", () => {
       }
       if (origOffsetWidth) {
         Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetWidth);
+      }
+    }
+  });
+
+  it("prefetches the full selection so clear covers a previously unloaded row", async () => {
+    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
+    const origOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetHeight",
+    );
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetWidth",
+    );
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      value: 400,
+    });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      value: 800,
+    });
+
+    try {
+      const columns: BaseResult["columns"] = [
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
+      ];
+      const makeStatusRow = (path: string, value: string): BaseRow => ({
+        path,
+        cells: {
+          "file.name": { type: "text", value: path },
+          status: { type: "text", value },
+        },
+        group: null,
+      });
+      const rowA = makeStatusRow("notes/a.md", "draft-a");
+      const rowM = makeStatusRow("notes/m.md", "draft-m");
+      const rowC = makeStatusRow("notes/c.md", "draft-c");
+      const editor = mockEditor([rowA, rowC]);
+      const ensureRange = vi.fn(async () => ({
+        complete: true,
+        missingRanges: [] as Array<[number, number]>,
+        sparseRows: [rowA, rowM, rowC] as Array<BaseRow | undefined>,
+        totalCount: 3,
+      }));
+
+      render(
+        <BaseTableGrid
+          rows={[rowA, rowC]}
+          sparseRows={[rowA, undefined, rowC]}
+          totalCount={3}
+          groups={[]}
+          columns={columns}
+          gridTemplateColumns="180px 140px"
+          onRowClick={() => {}}
+          editor={editor}
+          onRefresh={async () => {}}
+          ensureRange={ensureRange}
+        />,
+      );
+
+      const grid = screen.getByRole("grid", { name: "Base results" });
+      const firstStatus = screen
+        .getByText("draft-a")
+        .closest("[data-cell='status']")!;
+      const lastStatus = screen
+        .getByText("draft-c")
+        .closest("[data-cell='status']")!;
+      // The middle row renders as a placeholder until its page loads.
+      expect(
+        document.querySelector("[data-table-row-placeholder='1']"),
+      ).not.toBeNull();
+      fireEvent.click(firstStatus);
+      fireEvent.click(lastStatus, { shiftKey: true });
+      fireEvent.keyDown(grid, { key: "Backspace" });
+
+      await waitFor(() => {
+        expect(editor.mutate).toHaveBeenCalledWith([
+          {
+            path: "notes/a.md",
+            rowId: "notes/a.md",
+            property: "status",
+            op: { op: "clear" },
+          },
+          {
+            path: "notes/m.md",
+            rowId: "notes/m.md",
+            property: "status",
+            op: { op: "clear" },
+          },
+          {
+            path: "notes/c.md",
+            rowId: "notes/c.md",
+            property: "status",
+            op: { op: "clear" },
+          },
+        ]);
+      });
+      expect(ensureRange).toHaveBeenCalledWith(0, 2);
+    } finally {
+      if (origOffsetHeight) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetHeight",
+          origOffsetHeight,
+        );
+      }
+      if (origOffsetWidth) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetWidth",
+          origOffsetWidth,
+        );
+      }
+    }
+  });
+
+  it("keeps the draft and its row identity when a refresh reorders rows mid-edit", async () => {
+    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
+    const origOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetHeight",
+    );
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetWidth",
+    );
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      value: 400,
+    });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      value: 800,
+    });
+
+    try {
+      const columns: BaseResult["columns"] = [
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
+      ];
+      const rowA: BaseRow = {
+        path: "notes/a.md",
+        cells: {
+          "file.name": { type: "text", value: "a" },
+          status: { type: "text", value: "draft" },
+        },
+        group: null,
+      };
+      const rowB: BaseRow = {
+        path: "notes/b.md",
+        cells: {
+          "file.name": { type: "text", value: "b" },
+          status: { type: "text", value: "review" },
+        },
+        group: null,
+      };
+      const editor = mockEditor([rowA, rowB]);
+      const gridProps = {
+        columns,
+        groups: [] as BaseResult["groups"],
+        gridTemplateColumns: "180px 140px",
+        onRowClick: () => {},
+        editor,
+        onRefresh: async () => {},
+      };
+
+      const { rerender } = render(
+        <BaseTableGrid {...gridProps} rows={[rowA, rowB]} />,
+      );
+
+      const firstStatus = screen
+        .getByText("draft")
+        .closest("[data-cell='status']")!;
+      fireEvent.click(firstStatus);
+      fireEvent.keyDown(firstStatus, { key: "F2" });
+      const input = screen.getByRole("combobox", {
+        name: "Edit Status",
+      }) as HTMLInputElement;
+      fireEvent.change(input, { target: { value: "draftX" } });
+
+      // Refresh swap: B first, A second, with A's stored value changed
+      // externally. The editor belongs to A's rowKey, so the draft stays.
+      const rowARefreshed: BaseRow = {
+        ...rowA,
+        cells: { ...rowA.cells, status: { type: "text", value: "external-A" } },
+      };
+      rerender(<BaseTableGrid {...gridProps} rows={[rowB, rowARefreshed]} />);
+
+      const inputAfter = screen.getByRole("combobox", {
+        name: "Edit Status",
+      }) as HTMLInputElement;
+      expect(inputAfter.value).toBe("draftX");
+
+      fireEvent.keyDown(inputAfter, { key: "Enter" });
+      await waitFor(() => {
+        expect(editor.apply).toHaveBeenCalledWith({
+          propertyId: "status",
+          rowKeys: ["notes/a.md"],
+          edit: { kind: "set", value: { type: "text", value: "draftX" } },
+        });
+      });
+    } finally {
+      if (origOffsetHeight) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetHeight",
+          origOffsetHeight,
+        );
+      }
+      if (origOffsetWidth) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetWidth",
+          origOffsetWidth,
+        );
       }
     }
   });

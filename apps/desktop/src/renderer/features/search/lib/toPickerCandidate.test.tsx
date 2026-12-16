@@ -3,7 +3,10 @@ import { isValidElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
 import type { FileResult } from "../types";
-import { toPickerCandidate } from "./toPickerCandidate";
+import {
+  toPickerCandidate,
+  toPickerCandidateForPath,
+} from "./toPickerCandidate";
 
 function result(overrides: Partial<FileResult>): FileResult {
   return {
@@ -110,6 +113,38 @@ describe("toPickerCandidate", () => {
   it("renders a leading icon for every row kind", () => {
     for (const path of ["a.md", "a.base", "a.canvas", "a.pdf", "a.tldraw"]) {
       const candidate = toPickerCandidate(result({ path }));
+      const { container, unmount } = render(<>{candidate.leading}</>);
+      expect(container.querySelector("svg"), path).toBeInTheDocument();
+      unmount();
+    }
+  });
+});
+
+describe("toPickerCandidateForPath", () => {
+  it("gives a nested Markdown recent a stem title, folder subtitle, and icon", () => {
+    const candidate = toPickerCandidateForPath("notes/daily.md");
+    expect(candidate.id).toBe("notes/daily.md");
+    expect(candidate.title).toBe("daily");
+    expect(candidate.subtitle).toBe("notes");
+    const { container } = render(<>{candidate.leading}</>);
+    expect(container.querySelector("svg")).toBeInTheDocument();
+  });
+
+  it("gives a root Markdown recent no folder subtitle", () => {
+    expect(toPickerCandidateForPath("daily.md").subtitle).toBe("");
+  });
+
+  it("keeps the extension in a non-Markdown recent's title", () => {
+    expect(toPickerCandidateForPath("Projects.base").title).toBe(
+      "Projects.base",
+    );
+    expect(toPickerCandidateForPath("paper.pdf").title).toBe("paper.pdf");
+    expect(toPickerCandidateForPath("spec.docx").title).toBe("spec.docx");
+  });
+
+  it("renders a leading icon for every recent kind", () => {
+    for (const path of ["a.md", "a.base", "a.pdf", "a.docx"]) {
+      const candidate = toPickerCandidateForPath(path);
       const { container, unmount } = render(<>{candidate.leading}</>);
       expect(container.querySelector("svg"), path).toBeInTheDocument();
       unmount();

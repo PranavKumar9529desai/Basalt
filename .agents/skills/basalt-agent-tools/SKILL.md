@@ -39,6 +39,36 @@ bun run agent:witness --out /tmp/basalt-witness --seconds 5   # video for review
 `doctor` exit codes: `0` usable, `1` tool/registry failure, `2` environment not
 ready (no app, no CDP, release build with no registry).
 
+## Session recovery
+
+**Recovery** runs first after any server restart or cancellation notice, before
+spawning or editing: re-establish where things actually stand.
+
+- `git worktree list`, then `git status` in the main checkout and in each
+  linked worktree.
+- `git branch --contains <sha>` for any SHA a cancelled agent reported.
+- `pwd` and `git branch --show-current` in the session shell — the shell's
+  working directory drifts between checkouts across a restart.
+
+Trust branch state over a cancelled subagent's report: a cancelled agent can
+keep working and recreate its worktree and branch. Diff any recreated branch
+against `origin/main` (`git diff origin/main...<branch>`) before trusting or
+discarding it — a deliberate deletion from a review round can reappear this
+way, double-committed on top of merged main.
+
+Confirm the resolved instance names your worktree before probing: `bun run
+agent:doctor` prints a source line (`source marker instance "<id>" ...`); a
+marker-first launch writes that marker before readiness, so a warming
+instance still resolves by marker while its registry loads. The marker-named
+instance is the probe target.
+
+Shell safety, in short:
+
+- Every shell call carries an explicit `workdir`; read each test summary's
+  checkout path back and confirm it names the intended checkout.
+- Kill processes by the PID number taken from `ps`/`ss` output. A `pkill -f`
+  pattern that appears in your own command line matches your own shell.
+
 ## Prefer script mode for a verification
 
 One `agent:call` is one question and one payload in your context. A verification is

@@ -53,6 +53,16 @@ pub struct LocalGraph {
 const META_VERSION_TABLE: TableDefinition<&str, u32> = TableDefinition::new("meta_version");
 const MTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("mtimes");
 const CTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("ctimes");
+const FILE_STAMPS_TABLE: TableDefinition<&str, (u64, u64)> =
+    TableDefinition::new("file_stamps");
+/// Per-path write sequence for stamp rows (plus the `""` counter key): every
+/// transaction that inserts/removes a stamp row bumps the counter and
+/// records it per path, so a boot-seeding merge can tell rows written after
+/// its walk began (`seq != baseline`) from untouched rows \u2014 in the same
+/// write transaction that decides, which redb's write serialization makes
+/// race-free without any in-memory registry.
+const FILE_STAMP_SEQ_TABLE: TableDefinition<&str, u64> =
+    TableDefinition::new("file_stamp_seq");
 const FRONTMATTER_POOL_TABLE: TableDefinition<u32, &str> = TableDefinition::new("frontmatter_pool");
 const NOTES_METADATA_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("notes_metadata");
 #[derive(Debug, Error)]
@@ -272,6 +282,181 @@ impl VaultDb {
         Ok(map)
     }
 
+    /// Read all persisted exact file stamps `(mtime_ns, size)` per path.
+    pub fn get_all_stamps(
+        &self,
+    ) -> Result<HashMap<String, crate::indexer::FileStamp>, VaultDbError> {
+        let read_txn = self.db.begin_read()?;
+        let table = read_txn.open_table(FILE_STAMPS_TABLE)?;
+        let mut map = HashMap::new();
+        for item in table.iter()? {
+            let (k, v) = item?;
+            let (mtime_ns, size) = v.value();
+            map.insert(
+                k.value().to_string(),
+                crate::indexer::FileStamp { mtime_ns, size },
+            );
+        }
+        Ok(map)
+    }
+
+    /// Replace the persisted exact stamps with `stamps` (one transaction).
+    pub fn replace_stamps(
+        &self,
+        stamps: &HashMap<String, crate::indexer::FileStamp>,
+    ) -> Result<(), VaultDbError> {
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(FILE_STAMPS_TABLE)?;
+            let existing: Vec<String> = table
+                .iter()?
+                .map(|item| item.map(|(k, _)| k.value().to_string()))
+                .collect::<Result<Vec<_>, _>>()?;
+            for path in existing {
+                if !stamps.contains_key(&path) {
+                    table.remove(path.as_str())?;
+                }
+            }
+            for (path, stamp) in stamps {
+                table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
+            }
+        }
+        write_txn.commit()?;
+        Ok(())
+    }
+
+    /// Snapshot of the stamp-write sequence map (path \u2192 counter value of
+    /// the transaction that last touched its stamp row), taken by a boot
+    /// walk *before* it walks so [`Self::replace_stamps_merging`] can tell
+    /// rows written after the walk began from untouched rows.
+    #[must_use]
+    pub fn stamp_seq_baseline(&self) -> Result<HashMap<String, u64>, VaultDbError> {
+        let read_txn = self.db.begin_read()?;
+        let table = read_txn.open_table(FILE_STAMP_SEQ_TABLE)?;
+        let mut map = HashMap::new();
+        for item in table.iter()? {
+            let (k, v) = item?;
+            let path = k.value();
+            if !path.is_empty() {
+                map.insert(path.to_string(), v.value());
+            }
+        }
+        Ok(map)
+    }
+
+    /// Boot-seeding stamp replacement that merges instead of clobbering:
+    /// rows (or deletions) whose sequence differs from `baseline` were
+    /// written after the walk began and are preserved exactly; every other
+    /// row is replaced/pruned from `stamps` as in [`Self::replace_stamps`].
+    /// The decision and the install happen in one write transaction, and
+    /// every stamp writer bumps the sequence in its own transaction, so a
+    /// concurrent commit either lands before this transaction (and is seen
+    /// and preserved) or after it (and overwrites \u2014 newest wins). No
+    /// in-memory registry is needed for the invariant.
+    #[must_use]
+    pub fn replace_stamps_merging(
+        &self,
+        stamps: &HashMap<String, crate::indexer::FileStamp>,
+        baseline: Option<&HashMap<String, u64>>,
+    ) -> Result<(), VaultDbError> {
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(FILE_STAMPS_TABLE)?;
+            match write_txn.open_table(FILE_STAMP_SEQ_TABLE) {
+                Ok(mut seq_table) => {
+                    let current: Vec<String> = table
+                        .iter()?
+                        .map(|item| item.map(|(k, _)| k.value().to_string()))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let mut current_seq: HashMap<String, u64> = HashMap::new();
+                    for item in seq_table.iter()? {
+                        let (k, v) = item?;
+                        let path = k.value();
+                        if !path.is_empty() {
+                            current_seq.insert(path.to_string(), v.value());
+                        }
+                    }
+                    let is_protected = |path: &str| match baseline {
+                        Some(baseline) => {
+                            current_seq.get(path).copied() != baseline.get(path).copied()
+                        }
+                        None => false,
+                    };
+                    let counter = seq_table
+                        .get("")?
+                        .map(|v| v.value())
+                        .unwrap_or(0)
+                        .saturating_add(1);
+                    seq_table.insert("", counter)?;
+                    for path in current {
+                        if !is_protected(&path) && !stamps.contains_key(&path) {
+                            table.remove(path.as_str())?;
+                            seq_table.remove(path.as_str())?;
+                        }
+                    }
+                    for (path, stamp) in stamps {
+                        if !is_protected(path) {
+                            table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
+                            seq_table.insert(path.as_str(), counter)?;
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("[vault-db] stamp seq table open failed, plain replace: {e}");
+                    let existing: Vec<String> = table
+                        .iter()?
+                        .map(|item| item.map(|(k, _)| k.value().to_string()))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    for path in existing {
+                        if !stamps.contains_key(&path) {
+                            table.remove(path.as_str())?;
+                        }
+                    }
+                    for (path, stamp) in stamps {
+                        table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
+                    }
+                }
+            }
+        }
+        write_txn.commit()?;
+        Ok(())
+    }
+
+    /// Write one file's exact stamp row (asset-shaped writes that carry no
+    /// note metadata, e.g. `.base` saves through the write lane). One
+    /// transaction; `stamp: None` leaves any existing row untouched. The
+    /// row's sequence bumps in the same transaction, so a concurrent boot
+    /// merge protects it.
+    #[must_use]
+    pub fn set_stamp(
+        &self,
+        path: &str,
+        stamp: Option<crate::indexer::FileStamp>,
+    ) -> Result<(), VaultDbError> {
+        let Some(stamp) = stamp else {
+            return Ok(());
+        };
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(FILE_STAMPS_TABLE)?;
+            table.insert(path, (stamp.mtime_ns, stamp.size))?;
+            match write_txn.open_table(FILE_STAMP_SEQ_TABLE) {
+                Ok(mut seq_table) => {
+                    let counter = seq_table
+                        .get("")?
+                        .map(|v| v.value())
+                        .unwrap_or(0)
+                        .saturating_add(1);
+                    seq_table.insert("", counter)?;
+                    seq_table.insert(path, counter)?;
+                }
+                Err(e) => eprintln!("[vault-db] stamp seq write failed for {path}: {e}"),
+            }
+        }
+        write_txn.commit()?;
+        Ok(())
+    }
+
     /// Read creation timestamp (seconds since Unix epoch) for a note, if recorded.
     pub fn get_ctime(&self, path: &str) -> Result<Option<u64>, VaultDbError> {
         let read_txn = self.db.begin_read()?;
@@ -423,6 +608,27 @@ impl VaultDb {
         self.apply_batch_changes(&[(path, mtime, meta)], &[], pool)
     }
 
+    /// [`Self::upsert_note`] plus the file's exact stamp, written to
+    /// `FILE_STAMPS_TABLE` in the same transaction. A stamp-write failure
+    /// is logged inside the transaction and never fails the note write;
+    /// `stamp: None` (file gone before the stamp read) leaves any existing
+    /// stamp row untouched.
+    #[must_use]
+    pub fn upsert_note_with_stamp(
+        &self,
+        path: &str,
+        mtime: u64,
+        stamp: Option<crate::indexer::FileStamp>,
+        meta: &FileMetadata,
+        pool: Option<&FrontmatterPool>,
+    ) -> Result<(), VaultDbError> {
+        self.apply_batch_changes_with_ctimes_and_stamps(
+            &[(path, mtime, None, stamp, meta)],
+            &[],
+            pool,
+        )
+    }
+
     /// Atomically insert or update multiple notes in a single ACID transaction.
     pub fn batch_upsert_notes(
         &self,
@@ -436,11 +642,69 @@ impl VaultDb {
         self.apply_batch_changes(&[], paths, None)
     }
     /// Atomically insert, update, and delete notes with optional creation times (exactly 1 fsync).
+    #[must_use]
     pub fn apply_batch_changes_with_ctimes(
         &self,
         upserts: &[(&str, u64, Option<u64>, &FileMetadata)],
         deletions: &[&str],
         pool: Option<&FrontmatterPool>,
+    ) -> Result<(), VaultDbError> {
+        let expanded: Vec<(
+            &str,
+            u64,
+            Option<u64>,
+            Option<crate::indexer::FileStamp>,
+            &FileMetadata,
+        )> = upserts
+            .iter()
+            .map(|&(p, m, c, meta)| (p, m, c, None, meta))
+            .collect();
+        self.apply_batch_changes_with_ctimes_and_stamps(&expanded, deletions, pool)
+    }
+
+    /// [`Self::apply_batch_changes_with_ctimes`] with an optional exact
+    /// `FileStamp` per upsert, written to `FILE_STAMPS_TABLE` in the SAME
+    /// transaction as the note rows. The stamp is cache bookkeeping riding
+    /// on a completed disk write: an open/insert/delete failure on the
+    /// stamps table is logged and skipped, never propagated, so it cannot
+    /// fail the save or batch it rides on. Deletions remove the stamp row
+    /// alongside the note rows; `replace_stamps` remains the boot-seeding
+    /// whole-table path.
+    #[must_use]
+    pub fn apply_batch_changes_with_ctimes_and_stamps(
+        &self,
+        upserts: &[(
+            &str,
+            u64,
+            Option<u64>,
+            Option<crate::indexer::FileStamp>,
+            &FileMetadata,
+        )],
+        deletions: &[&str],
+        pool: Option<&FrontmatterPool>,
+    ) -> Result<(), VaultDbError> {
+        self.apply_batch_changes_with_ctimes_and_stamps_guarded(upserts, deletions, pool, None)
+    }
+
+    /// Guarded batch form: when `stamp_baseline` is given (a boot walk's
+    /// pre-walk sequence snapshot), deletions naming a path whose stamp
+    /// sequence has moved since the baseline are skipped entirely \u2014 the
+    /// row was rewritten after the walk began and the walk's stale view
+    /// must not prune it. Decided inside this transaction against the live
+    /// sequence table, so it is atomic with the writes it guards.
+    #[must_use]
+    pub fn apply_batch_changes_with_ctimes_and_stamps_guarded(
+        &self,
+        upserts: &[(
+            &str,
+            u64,
+            Option<u64>,
+            Option<crate::indexer::FileStamp>,
+            &FileMetadata,
+        )],
+        deletions: &[&str],
+        pool: Option<&FrontmatterPool>,
+        stamp_baseline: Option<&HashMap<String, u64>>,
     ) -> Result<(), VaultDbError> {
         if upserts.is_empty() && deletions.is_empty() && pool.is_none() {
             return Ok(());
@@ -460,19 +724,136 @@ impl VaultDb {
             }
             let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
 
-            for &(path, mtime, ctime, meta) in upserts {
+            // Opened lazily: batches without stamps or deletions never touch
+            // the table, and a failure here degrades to "no stamp rows this
+            // transaction" instead of failing the note writes.
+            let stamps_requested =
+                !deletions.is_empty() || upserts.iter().any(|upsert| upsert.3.is_some());
+            let mut stamps_table = if stamps_requested {
+                match write_txn.open_table(FILE_STAMPS_TABLE) {
+                    Ok(table) => Some(table),
+                    Err(e) => {
+                        eprintln!("[vault-db] stamp table open failed: {e}");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+
+            // Stamp-write sequence table: opened when this transaction
+            // touches stamp rows or must guard deletions against a boot
+            // baseline. Successful stamp inserts/deletes below bump it.
+            let seq_requested = stamps_requested || stamp_baseline.is_some();
+            let mut seq_table = if seq_requested {
+                match write_txn.open_table(FILE_STAMP_SEQ_TABLE) {
+                    Ok(table) => Some(table),
+                    Err(e) => {
+                        eprintln!("[vault-db] stamp seq table open failed: {e}");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            let stamp_counter: Option<u64> = match seq_table.as_mut() {
+                Some(table) => {
+                    // Copy the counter value out first: holding the access
+                    // guard across the insert would conflict with the
+                    // mutable borrow.
+                    let current: Option<u64> = match table.get("") {
+                        Ok(existing) => Some(existing.map(|v| v.value()).unwrap_or(0)),
+                        Err(e) => {
+                            eprintln!("[vault-db] stamp seq counter read failed: {e}");
+                            None
+                        }
+                    };
+                    current.and_then(|cur| {
+                        let counter = cur.saturating_add(1);
+                        match table.insert("", counter) {
+                            Ok(_) => Some(counter),
+                            Err(e) => {
+                                eprintln!("[vault-db] stamp seq counter failed: {e}");
+                                None
+                            }
+                        }
+                    })
+                }
+                None => None,
+            };
+
+            for &(path, mtime, ctime, stamp, meta) in upserts {
+                // Same boot-seeding guard as deletions: a path whose stamp
+                // sequence moved since the walk's baseline was rewritten
+                // after the walk began, so the walk's stale view skips every
+                // table. Writing it would pair old metadata with a fresh
+                // stamp and hide the staleness from the next boot.
+                if let Some(baseline) = stamp_baseline {
+                    let current_seq = match &seq_table {
+                        Some(table) => match table.get(path) {
+                            Ok(existing) => existing.map(|v| v.value()),
+                            Err(_) => None,
+                        },
+                        None => None,
+                    };
+                    if current_seq != baseline.get(path).copied() {
+                        continue;
+                    }
+                }
                 mtimes_table.insert(path, mtime)?;
                 if let Some(c) = ctime {
                     ctimes_table.insert(path, c)?;
                 }
                 let meta_bytes = bincode::serialize(meta)?;
                 meta_table.insert(path, meta_bytes.as_slice())?;
+                if let Some(stamp) = stamp {
+                    if let Some(table) = &mut stamps_table {
+                        if let Err(e) = table.insert(path, (stamp.mtime_ns, stamp.size)) {
+                            eprintln!("[vault-db] stamp write failed for {path}: {e}");
+                        } else if let (Some(seq), Some(counter)) =
+                            (&mut seq_table, stamp_counter)
+                        {
+                            if let Err(e) = seq.insert(path, counter) {
+                                eprintln!("[vault-db] stamp seq write failed for {path}: {e}");
+                            }
+                        }
+                    }
+                }
             }
 
             for &path in deletions {
+                // Boot-seeding guard: a path whose stamp sequence moved
+                // since the walk's baseline was rewritten after the walk
+                // began \u2014 skip the deletion entirely (all tables), decided
+                // here inside the transaction against the live sequence.
+                if let Some(baseline) = stamp_baseline {
+                    let current_seq = match &seq_table {
+                        Some(table) => match table.get(path) {
+                            Ok(existing) => existing.map(|v| v.value()),
+                            Err(_) => None,
+                        },
+                        None => None,
+                    };
+                    if current_seq != baseline.get(path).copied() {
+                        continue;
+                    }
+                }
                 mtimes_table.remove(path)?;
                 ctimes_table.remove(path)?;
                 meta_table.remove(path)?;
+                if let Some(table) = &mut stamps_table {
+                    if let Err(e) = table.remove(path) {
+                        eprintln!("[vault-db] stamp delete failed for {path}: {e}");
+                    }
+                }
+                // Tombstone sequence: records "deleted in this transaction"
+                // so a boot merge never resurrects the row from its walk
+                // snapshot.
+                if let (Some(seq), Some(counter)) = (&mut seq_table, stamp_counter) {
+                    if let Err(e) = seq.insert(path, counter) {
+                        eprintln!("[vault-db] stamp seq write failed for {path}: {e}");
+                    }
+                }
             }
         }
         write_txn.commit()?;
@@ -481,6 +862,7 @@ impl VaultDb {
     }
 
     /// Atomically insert, update, and delete notes in a single ACID transaction (exactly 1 fsync).
+    #[must_use]
     pub fn apply_batch_changes(
         &self,
         upserts: &[(&str, u64, &FileMetadata)],
@@ -493,6 +875,36 @@ impl VaultDb {
             .collect();
         self.apply_batch_changes_with_ctimes(&expanded, deletions, pool)
     }
+
+    /// Guarded form of [`Self::apply_batch_changes`]: deletions of paths
+    /// whose stamp sequence moved since `stamp_baseline` are skipped
+    /// inside the transaction (see
+    /// [`Self::apply_batch_changes_with_ctimes_and_stamps_guarded`]).
+    #[must_use]
+    pub fn apply_batch_changes_guarded(
+        &self,
+        upserts: &[(&str, u64, &FileMetadata)],
+        deletions: &[&str],
+        pool: Option<&FrontmatterPool>,
+        stamp_baseline: Option<&HashMap<String, u64>>,
+    ) -> Result<(), VaultDbError> {
+        let expanded: Vec<(
+            &str,
+            u64,
+            Option<u64>,
+            Option<crate::indexer::FileStamp>,
+            &FileMetadata,
+        )> = upserts
+            .iter()
+            .map(|&(p, m, meta)| (p, m, None, None, meta))
+            .collect();
+        self.apply_batch_changes_with_ctimes_and_stamps_guarded(
+            &expanded,
+            deletions,
+            pool,
+            stamp_baseline,
+        )
+    }
 }
 
 #[cfg(test)]
@@ -500,6 +912,147 @@ mod tests {
     use super::*;
     use basalt_types::DocumentKind;
     use tempfile::NamedTempFile;
+
+    #[test]
+    fn file_stamps_round_trip_and_replace_prunes() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let mut stamps = HashMap::new();
+        stamps.insert(
+            "a.md".to_string(),
+            crate::indexer::FileStamp { mtime_ns: 123, size: 45 },
+        );
+        stamps.insert(
+            "b.png".to_string(),
+            crate::indexer::FileStamp { mtime_ns: 999, size: 7 },
+        );
+        db.replace_stamps(&stamps).unwrap();
+        assert_eq!(db.get_all_stamps().unwrap(), stamps);
+
+        // Reopen (warm boot) and replace with a pruned set.
+        drop(db);
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        assert_eq!(db.get_all_stamps().unwrap(), stamps);
+        let mut next = HashMap::new();
+        next.insert("a.md".to_string(), crate::indexer::FileStamp { mtime_ns: 124, size: 46 });
+        db.replace_stamps(&next).unwrap();
+        assert_eq!(db.get_all_stamps().unwrap(), next);
+    }
+
+    #[test]
+    fn stamp_leg_writes_rows_with_the_note_and_prunes_on_delete() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let meta = FileMetadata::new();
+        let stamp_a = crate::indexer::FileStamp { mtime_ns: 111, size: 5 };
+
+        // The stamp rides the same transaction as the note row.
+        db.upsert_note_with_stamp("a.md", 10, Some(stamp_a), &meta, None)
+            .unwrap();
+        assert_eq!(db.get_mtime("a.md").unwrap(), Some(10));
+        assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&stamp_a));
+
+        // `stamp: None` saves the note without clobbering the existing row.
+        db.upsert_note_with_stamp("a.md", 11, None, &meta, None)
+            .unwrap();
+        assert_eq!(db.get_mtime("a.md").unwrap(), Some(11));
+        assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&stamp_a));
+
+        // Batch form: b.md stamped, a.md deleted — its stamp row goes too.
+        let stamp_b = crate::indexer::FileStamp { mtime_ns: 222, size: 6 };
+        db.apply_batch_changes_with_ctimes_and_stamps(
+            &[("b.md", 20, None, Some(stamp_b), &meta)],
+            &["a.md"],
+            None,
+        )
+        .unwrap();
+        let stamps = db.get_all_stamps().unwrap();
+        assert_eq!(stamps.get("b.md"), Some(&stamp_b));
+        assert!(!stamps.contains_key("a.md"), "deleted path keeps no stamp row");
+        assert_eq!(db.get_mtime("a.md").unwrap(), None);
+
+        // The stamp-less entry points leave stamp rows untouched.
+        db.apply_batch_changes_with_ctimes(&[("b.md", 21, None, &meta)], &[], None)
+            .unwrap();
+        assert_eq!(db.get_all_stamps().unwrap().get("b.md"), Some(&stamp_b));
+    }
+
+    #[test]
+    fn stamp_merge_preserves_rows_written_after_baseline() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let meta = FileMetadata::new();
+        let stamp = |mtime_ns, size| crate::indexer::FileStamp { mtime_ns, size };
+        let (a_old, b_old) = (stamp(100, 1), stamp(200, 2));
+        db.upsert_note_with_stamp("a.md", 10, Some(a_old), &meta, None).unwrap();
+        db.upsert_note_with_stamp("b.md", 10, Some(b_old), &meta, None).unwrap();
+        // Walk begins: baseline snapshot.
+        let baseline = db.stamp_seq_baseline().unwrap();
+        assert_eq!(baseline.len(), 2);
+        // Commits land after the walk: a rewritten, c created, b deleted.
+        let (a_new, c_new) = (stamp(300, 3), stamp(400, 4));
+        db.upsert_note_with_stamp("a.md", 11, Some(a_new), &meta, None).unwrap();
+        db.upsert_note_with_stamp("c.md", 10, Some(c_new), &meta, None).unwrap();
+        db.apply_batch_changes(&[], &["b.md"], None).unwrap();
+        // Boot seeding merges the walk snapshot (a/b as walked, c absent).
+        let walk: HashMap<String, crate::indexer::FileStamp> =
+            [("a.md".to_string(), a_old), ("b.md".to_string(), b_old)].into_iter().collect();
+        db.replace_stamps_merging(&walk, Some(&baseline)).unwrap();
+        let stamps = db.get_all_stamps().unwrap();
+        assert_eq!(stamps.get("a.md"), Some(&a_new), "post-walk rewrite survives");
+        assert_eq!(stamps.get("c.md"), Some(&c_new), "post-walk create is not pruned");
+        assert!(!stamps.contains_key("b.md"), "post-walk delete is not resurrected");
+    }
+
+    #[test]
+    fn guarded_batch_deletion_skips_post_baseline_rows() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let meta = FileMetadata::new();
+        let stamp = |mtime_ns, size| crate::indexer::FileStamp { mtime_ns, size };
+        db.upsert_note_with_stamp("a.md", 10, Some(stamp(100, 1)), &meta, None).unwrap();
+        db.upsert_note_with_stamp("b.md", 10, Some(stamp(200, 2)), &meta, None).unwrap();
+        let baseline = db.stamp_seq_baseline().unwrap();
+        let a_new = stamp(300, 3);
+        db.upsert_note_with_stamp("a.md", 11, Some(a_new), &meta, None).unwrap();
+        // Boot sync tries to delete both from its stale walk view.
+        db.apply_batch_changes_guarded(&[], &["a.md", "b.md"], None, Some(&baseline)).unwrap();
+        assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&a_new));
+        assert!(db.get_note_metadata("a.md").unwrap().is_some(), "protected row intact");
+        assert!(db.get_note_metadata("b.md").unwrap().is_none(), "unprotected row deleted");
+        assert!(!db.get_all_stamps().unwrap().contains_key("b.md"));
+    }
+
+    #[test]
+    fn guarded_batch_upsert_skips_post_baseline_rows() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let stamp = |mtime_ns, size| crate::indexer::FileStamp { mtime_ns, size };
+        let mut walk_meta = FileMetadata::new();
+        walk_meta.links.push("Walk.md".into());
+        let mut app_meta = FileMetadata::new();
+        app_meta.links.push("App.md".into());
+        let (walk_stamp, app_stamp) = (stamp(100, 1), stamp(300, 3));
+        db.upsert_note_with_stamp("a.md", 10, Some(walk_stamp), &walk_meta, None)
+            .unwrap();
+        // Walk begins: baseline snapshot of the stamp sequence.
+        let baseline = db.stamp_seq_baseline().unwrap();
+        // An app save lands after the walk began: new bytes, new stamp.
+        db.upsert_note_with_stamp("a.md", 30, Some(app_stamp), &app_meta, None)
+            .unwrap();
+        // The boot sync then lands its stale walk view for the same path.
+        db.apply_batch_changes_guarded(&[("a.md", 10, &walk_meta)], &[], None, Some(&baseline))
+            .unwrap();
+        // The note row keeps the app save, not the walk's old metadata.
+        let meta = db.get_note_metadata("a.md").unwrap().unwrap();
+        assert_eq!(meta.links, app_meta.links, "stale walk metadata must not win");
+        assert_eq!(db.get_mtime("a.md").unwrap(), Some(30));
+        // The stamp merge keeps the fresh stamp, so the row stays coherent.
+        let walk: HashMap<String, crate::indexer::FileStamp> =
+            [("a.md".to_string(), walk_stamp)].into_iter().collect();
+        db.replace_stamps_merging(&walk, Some(&baseline)).unwrap();
+        assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&app_stamp));
+    }
 
     #[test]
     fn old_version_cache_is_recreated() {

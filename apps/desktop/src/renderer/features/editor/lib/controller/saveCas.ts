@@ -2,183 +2,148 @@ import {
   EditorState,
   Transaction,
   type Extension,
+  type Text,
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import type { ViewTabInfo } from "@workspace/views";
+import type { DocumentRev, ViewTabInfo } from "@workspace/views";
+import { isConflict } from "@workspace/utils";
 import { invalidateNoteCache } from "../noteIO";
-import { editorControllerRegistry } from "../registry";
+import { getEditorControllerRegistry } from "../registry";
+import type { EditorController } from "./controller";
 import type {
   NoteIO,
   SaveConflictCopyResult,
   SaveNoteOptions,
 } from "./types";
 
-export const CONFLICT_ERROR_PREFIX = "CONFLICT:";
-
-export function isConflictError(err: unknown): boolean {
-  if (typeof err === "object" && err !== null && "failure" in err) {
-    const { failure } = err;
-    if (
-      typeof failure === "object" &&
-      failure !== null &&
-      "message" in failure &&
-      typeof failure.message === "string" &&
-      failure.message.includes(CONFLICT_ERROR_PREFIX)
-    ) {
-      return true;
-    }
-  }
-  const message = err instanceof Error ? err.message : String(err);
-  return message.includes(CONFLICT_ERROR_PREFIX);
-}
-
-export async function readNotePayload(
-  io: NoteIO,
-  path: string,
-): Promise<{ content: string; rev?: string; viewState?: unknown }> {
-  if (io.readFileWithRev) {
-    return io.readFileWithRev(path);
-  }
+export async function readNotePayload(io: NoteIO, path: string): Promise<{ content: string; rev?: string; viewState?: unknown }> {
+  if (io.readFileWithRev) return io.readFileWithRev(path);
   return { content: await io.readFile(path), rev: undefined };
 }
 
-export function resolveOpenState(
-  io: NoteIO,
-  docKey: string,
-  paneId: string | undefined,
-  cas: NoteCasTracker,
-  liveText: string | undefined,
-  isLiveDirty: boolean,
-  onConflictChange?: (conflict: boolean) => void,
-): {
-  readPromise: Promise<{ content: string; rev?: string; viewState?: unknown }>;
-  inheritedConflict: boolean;
-} {
-  const inheritedRev =
-    liveText !== undefined ? findSiblingBaselineRev(docKey, paneId) : undefined;
-  const inheritedConflict =
-    liveText !== undefined ? findSiblingConflict(docKey, paneId) : false;
-  const initialConflict =
-    liveText !== undefined ? inheritedConflict || cas.hasConflict(docKey) : false;
-  onConflictChange?.(initialConflict);
-  io.setSaveStatus(
-    initialConflict ? "conflict" : isLiveDirty ? "unsaved" : "saved",
-  );
-  return {
-    readPromise:
-      liveText !== undefined
-        ? Promise.resolve({ content: liveText, rev: inheritedRev })
-        : readNotePayload(io, docKey),
-    inheritedConflict,
-  };
-}
-
-export async function saveNotePayload(
-  io: NoteIO,
-  path: string,
-  content: string,
-  options?: SaveNoteOptions,
-): Promise<{ content?: string; rev?: string }> {
-  if (io.saveFileWithRev) {
-    return io.saveFileWithRev(path, content, options);
-  }
+export async function saveNotePayload(io: NoteIO, path: string, content: string, options?: SaveNoteOptions): Promise<{ content?: string; rev?: string }> {
+  if (io.saveFileWithRev) return io.saveFileWithRev(path, content, options);
   const written = await io.saveFile(path, content);
-  return {
-    content: typeof written === "string" ? written : undefined,
-    rev: undefined,
-  };
+  return { content: typeof written === "string" ? written : undefined, rev: undefined };
 }
 
-/** Tracks per-note CAS baseline revisions and active conflict markers. */
+function fnv1aHex(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+/** Bounded head/mid/tail sample fingerprint of a text of `length`. */
+function sampledFingerprint(
+  length: number,
+  slice: (from: number, to: number) => string,
+): string {
+  if (length <= 128) return fnv1aHex(slice(0, length));
+  const mid = Math.floor(length / 2) - 32;
+  return fnv1aHex(slice(0, 64) + slice(mid, mid + 64) + slice(length - 64, length));
+}
+
+function parseFingerprint(fingerprint: string): {
+  length: number;
+  hash: string;
+  sample: string | undefined;
+} | null {
+  const [len, hash, sample] = fingerprint.split(":");
+  const length = Number(len);
+  if (hash === undefined || !Number.isInteger(length) || length < 0) return null;
+  return { length, hash, sample };
+}
+
+/** Fingerprint of the exact text last committed to disk (length + FNV-1a
+ * hash + bounded sample hash). Editing back to these bytes matches disk
+ * again: dirty clears and the redundant write is skipped (ADR-0140/28). */
+export function savedTextFingerprint(text: string): string {
+  const sample = sampledFingerprint(text.length, (f, t) => text.slice(f, t));
+  return `${text.length}:${fnv1aHex(text)}:${sample}`;
+}
+
+/** Saved-text fingerprints per note: the undo-to-saved reconciliation
+ * baseline (ADR-0140/28). Baseline revisions and conflict markers live on the
+ * canonical document authority, not here. */
 export class NoteCasTracker {
-  private baselineRevs = new Map<string, string>();
-  private conflictedPaths = new Set<string>();
+  private savedFingerprints = new Map<string, string>();
 
-  getRev(path: string): string | undefined {
-    return this.baselineRevs.get(path);
+  getSavedFingerprint(path: string): string | undefined { return this.savedFingerprints.get(path); }
+  setSavedFingerprint(path: string, fingerprint: string): void { this.savedFingerprints.set(path, fingerprint); }
+
+  /** Record `text` as the bytes now on disk for `path`. */
+  setSavedText(path: string, text: string): void {
+    this.savedFingerprints.set(path, savedTextFingerprint(text));
   }
 
-  setRev(path: string, rev: string): void {
-    this.baselineRevs.set(path, rev);
+  /** Length of the text last committed to disk, if a fingerprint is held. */
+  getSavedLength(path: string): number | undefined {
+    const saved = this.savedFingerprints.get(path);
+    return saved === undefined ? undefined : parseFingerprint(saved)?.length;
   }
 
-  clearRev(path: string): void {
-    this.baselineRevs.delete(path);
+  /** True when `text` is byte-identical to the last text committed to disk. */
+  matchesSavedText(path: string, text: string): boolean {
+    const saved = this.savedFingerprints.get(path);
+    if (saved === undefined) return false;
+    const parsed = parseFingerprint(saved);
+    // Length pre-reject: a different length gives a different fingerprint,
+    // so the O(N) hash is skipped entirely.
+    if (!parsed || parsed.length !== text.length) return false;
+    return fnv1aHex(text) === parsed.hash;
   }
 
-  hasConflict(path: string): boolean {
-    return this.conflictedPaths.has(path);
-  }
-
-  markConflict(path: string): void {
-    this.conflictedPaths.add(path);
-  }
-
-  clearConflict(path: string): void {
-    this.conflictedPaths.delete(path);
+  /** Doc-side match for the edit hot path (ADR-0140/26): length + bounded
+   * sample reject without materializing the doc; full hash only confirms. */
+  matchesSavedDoc(path: string, doc: Text): boolean {
+    const saved = this.savedFingerprints.get(path);
+    if (saved === undefined) return false;
+    const parsed = parseFingerprint(saved);
+    if (!parsed || doc.length !== parsed.length) return false;
+    if (
+      parsed.sample !== undefined &&
+      sampledFingerprint(doc.length, (f, t) => doc.sliceString(f, t)) !==
+        parsed.sample
+    ) {
+      return false;
+    }
+    return fnv1aHex(doc.toString()) === parsed.hash;
   }
 
   rekey(from: string, to: string): void {
-    const rev = this.baselineRevs.get(from);
-    if (rev !== undefined) {
-      this.baselineRevs.delete(from);
-      this.baselineRevs.set(to, rev);
-    }
-    if (this.conflictedPaths.delete(from)) {
-      this.conflictedPaths.add(to);
+    const fingerprint = this.savedFingerprints.get(from);
+    if (fingerprint !== undefined) {
+      this.savedFingerprints.delete(from);
+      this.savedFingerprints.set(to, fingerprint);
     }
   }
 
   delete(path: string): void {
-    this.baselineRevs.delete(path);
-    this.conflictedPaths.delete(path);
+    this.savedFingerprints.delete(path);
   }
 }
 
-export function findSiblingBaselineRev(
-  path: string,
-  excludePaneId?: string,
-): string | undefined {
-  let found: string | undefined;
-  editorControllerRegistry.forEach((controller, paneId) => {
-    if (found !== undefined || paneId === excludePaneId) return;
-    found = controller.getBaselineRev?.(path);
+function siblingControllers(excludeLeafId?: string): EditorController[] {
+  const controllers: EditorController[] = [];
+  getEditorControllerRegistry()?.forEach((controller, leafId) => {
+    if (leafId !== excludeLeafId) controllers.push(controller);
   });
-  return found;
+  return controllers;
 }
 
-export function findSiblingConflict(
-  path: string,
-  excludePaneId?: string,
-): boolean {
-  let conflicted = false;
-  editorControllerRegistry.forEach((controller, paneId) => {
-    if (conflicted || paneId === excludePaneId) return;
-    if (controller.hasConflict?.(path)) conflicted = true;
-  });
-  return conflicted;
+/** Saved-text fingerprint of a sibling pane: undo reconciliation is an
+ * editor detail, so it still travels between panes of one document. */
+export function findSiblingSavedFingerprint(path: string, excludeLeafId?: string): string | undefined {
+  return siblingControllers(excludeLeafId)
+    .map((c) => c.getSavedFingerprint?.(path))
+    .find((v) => v !== undefined);
 }
 
-export function broadcastBaselineRev(
-  path: string,
-  rev: string,
-  excludePaneId?: string,
-): void {
-  editorControllerRegistry.forEach((controller, paneId) => {
-    if (paneId === excludePaneId) return;
-    controller.syncBaselineRev?.(path, rev);
-  });
-}
-
-export function broadcastConflictState(
-  path: string,
-  conflicted: boolean,
-  excludePaneId?: string,
-): void {
-  editorControllerRegistry.forEach((controller, paneId) => {
-    if (paneId === excludePaneId) return;
-    controller.setConflictState?.(path, conflicted);
-  });
+export function broadcastSavedFingerprint(path: string, fingerprint: string, excludeLeafId?: string): void {
+  siblingControllers(excludeLeafId).forEach((c) => c.syncSavedFingerprint?.(path, fingerprint));
 }
 
 export interface CasDocTarget {
@@ -189,8 +154,9 @@ export interface CasDocTarget {
 }
 
 export interface CasSaveContext {
-  paneId?: string;
+  leafId?: string;
   io: NoteIO;
+  /** Saved-text fingerprints for undo reconciliation (authority owns CAS). */
   cas: NoteCasTracker;
   getDocTarget: (path: string) => CasDocTarget | null;
   cacheDoc: (path: string, state: EditorState) => void;
@@ -205,6 +171,19 @@ export interface CasSaveContext {
     emitNoteSaved: boolean,
   ) => void;
   onConflictChange?: (conflict: boolean) => void;
+  /** Flush the document's authority lease (CAS derived there) and return the
+   *  exact bytes it committed. Null when this pane holds no lease. */
+  flushLease: (
+    path: string,
+    force: boolean,
+  ) => Promise<{ text: string; rev: DocumentRev } | null>;
+  /** Authority conflict state for a path. */
+  hasConflict: (path: string) => boolean;
+  /** Re-seed the authority baseline from verified disk bytes (reload paths). */
+  rebaseLease: (path: string, doc: string, rev: DocumentRev) => void;
+  /** Re-read disk and reset the lease baseline without touching the editor
+   *  (a conflict copy leaves the on-disk document unchanged). */
+  refreshLeaseBaseline: (path: string) => Promise<void>;
 }
 
 export async function runCasSave(
@@ -219,34 +198,29 @@ export async function runCasSave(
   if (showing && view) ctx.cacheDoc(path, view.state);
 
   const sent = state.doc.toString();
+  const wasConflicted = ctx.hasConflict(path);
   if (isActive) ctx.io.setSaveStatus("saving");
-  const expectedRev =
-    ctx.cas.getRev(path) ?? findSiblingBaselineRev(path, ctx.paneId) ?? null;
 
   try {
-    const result = await saveNotePayload(ctx.io, path, sent, {
-      expectedRev,
-      force: options?.force === true,
-    });
+    const result = await ctx.flushLease(path, options?.force === true);
+    if (!result) return;
+    const written = result.text;
     const docChangedDuringSave = Boolean(
       isActive && view && view.state.doc.toString() !== sent,
     );
-    if (result.rev !== undefined) {
-      ctx.cas.setRev(path, result.rev);
-      broadcastBaselineRev(path, result.rev, ctx.paneId);
-    }
-    const wasConflicted = ctx.cas.hasConflict(path);
-    if (wasConflicted) {
-      ctx.cas.clearConflict(path);
-      broadcastConflictState(path, false, ctx.paneId);
-      if (isActive) {
-        ctx.onConflictChange?.(false);
-        ctx.io.setStatus(null);
-      }
+    if (wasConflicted && isActive) {
+      ctx.onConflictChange?.(false);
+      ctx.io.setStatus(null);
     }
 
-    const written = result.content;
-    if (typeof written === "string" && written !== sent) {
+    // Disk now holds the written (or sent) text: seed the saved fingerprint
+    // BEFORE the written-text dispatch, so its listener reconciles anew.
+    ctx.cas.setSavedText(path, written);
+    const savedFingerprint = ctx.cas.getSavedFingerprint(path);
+    if (savedFingerprint !== undefined) {
+      broadcastSavedFingerprint(path, savedFingerprint, ctx.leafId);
+    }
+    if (written !== sent) {
       if (isActive && view && !docChangedDuringSave) {
         view.dispatch({
           changes: {
@@ -274,20 +248,24 @@ export async function runCasSave(
       }
     }
 
-    const expectedCleanDoc = typeof written === "string" ? written : sent;
+    const currentText = (
+      isActive && view ? view.state : ctx.getCachedState(path)
+    )?.doc.toString();
     const hasConcurrentEdits =
-      docChangedDuringSave ||
-      Boolean(isActive && view && view.state.doc.toString() !== expectedCleanDoc);
+      currentText !== undefined &&
+      currentText !== written &&
+      !ctx.cas.matchesSavedText(path, currentText);
 
     if (!hasConcurrentEdits) {
       ctx.clearDirtyAfterResolution(path, isActive, true);
-    } else if (isActive) {
-      ctx.io.setSaveStatus("unsaved");
+    } else {
+      // Concurrent edits landed mid-write (undo-to-saved cleared dirty
+      // against the old fingerprint): disk differs, so re-dirty at doc level.
+      ctx.markDirty(path);
+      if (isActive) ctx.io.setSaveStatus("unsaved");
     }
   } catch (err) {
-    if (isConflictError(err)) {
-      ctx.cas.markConflict(path);
-      broadcastConflictState(path, true, ctx.paneId);
+    if (isConflict(err)) {
       ctx.markDirty(path);
       ctx.cancelScheduledSave(path);
       if (isActive) {
@@ -317,8 +295,9 @@ export async function runSaveConflictCopy(
 
   try {
     const saved = await ctx.io.saveConflictCopy(path, content);
-    ctx.cas.clearConflict(path);
-    broadcastConflictState(path, false, ctx.paneId);
+    // The copy did not touch the open document: reset the lease baseline to
+    // the unchanged disk bytes so the conflict clears without discarding edits.
+    await ctx.refreshLeaseBaseline(path);
     ctx.cancelScheduledSave(path);
     ctx.clearDirtyAfterResolution(path, isActive, false);
     if (isActive) {
@@ -354,12 +333,8 @@ export async function runReloadActiveFromDisk(
     ctx.cacheDoc(tab.path, state);
     view.setState(state);
     setAppliedDoc(tab.id, tab.path);
-    if (rev !== undefined) {
-      ctx.cas.setRev(tab.path, rev);
-      broadcastBaselineRev(tab.path, rev, ctx.paneId);
-    }
-    ctx.cas.clearConflict(tab.path);
-    broadcastConflictState(tab.path, false, ctx.paneId);
+    ctx.rebaseLease(tab.path, text, rev ?? null);
+    ctx.cas.setSavedText(tab.path, text);
     applyPendingMentionLinks(tab.path);
     onDocumentReady?.();
     ctx.clearDirtyAfterResolution(tab.path, true, false);
@@ -387,10 +362,8 @@ export function runReloadTabContent(
       .then(({ content: text, rev }) => {
         const liveView = getView();
         if (!liveView || !isAppliedPath(path)) return;
-        if (rev !== undefined) {
-          ctx.cas.setRev(path, rev);
-          broadcastBaselineRev(path, rev, ctx.paneId);
-        }
+        ctx.rebaseLease(path, text, rev ?? null);
+        ctx.cas.setSavedText(path, text);
         setConflictState(path, false);
         if (liveView.state.doc.toString() !== text) {
           liveView.dispatch({
@@ -412,6 +385,5 @@ export function runReloadTabContent(
   }
   if (!ctx.isDirtyPath(path)) {
     ctx.deleteCachedDoc(path);
-    ctx.cas.clearRev(path);
   }
 }

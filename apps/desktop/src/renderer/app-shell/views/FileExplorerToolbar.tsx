@@ -7,26 +7,34 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   setSetting,
   useSetting,
   type FileSortOrder,
 } from "../../features/settings";
-import { SORT_OPTIONS, useVaultExplorerStore, useVaultTreeStore } from "../../features/vault";
+import type { Workspace } from "../../features/workspace";
+import {
+  SORT_OPTIONS,
+  useVaultExplorerStore,
+  useVaultTreeStore,
+} from "../../features/vault";
 import {
   createUntitledLeaf,
   revealFolder,
 } from "../../shared/actions/workspaceActions";
 import { getActiveNote } from "../../shared/hooks/useActiveNote";
-import { selectActiveTab, useTabsStore } from "../../features/tabs";
+import { leafPath } from "../../shared/actions/workspaceLeaves";
 
 export interface FileExplorerToolbarProps {
   onNewFolder?: () => void;
+  /** Explicit workspace prop; the explorer view receives it from the hub. */
+  workspace?: Workspace;
 }
 
 export function FileExplorerToolbar({
   onNewFolder,
+  workspace,
 }: FileExplorerToolbarProps = {}) {
   const isAnyFolderOpen = useVaultTreeStore((s) => s.openFolders.size > 0);
   const expandAll = useCallback(() => {
@@ -42,9 +50,7 @@ export function FileExplorerToolbar({
   const currentSortOrder = (useSetting("fileSortOrder") ??
     "name-asc") as FileSortOrder;
   const autoReveal = useSetting("autoRevealActiveFile") ?? false;
-  const leftDockCollapsed = useTabsStore(
-    (s) => s.docks.left?.collapsed ?? false,
-  );
+  const [leftDockCollapsed, setLeftDockCollapsed] = useState(false);
 
   const revealActiveFile = useCallback(() => {
     const path = getActiveNote()?.path;
@@ -53,8 +59,16 @@ export function FileExplorerToolbar({
   }, []);
 
   useEffect(() => {
-    if (!autoReveal || leftDockCollapsed) return;
-    let lastPath = selectActiveTab(useTabsStore.getState())?.path ?? null;
+    if (!workspace) return;
+    setLeftDockCollapsed(workspace.leftSplit.collapsed);
+    return workspace.subscribe(() => {
+      setLeftDockCollapsed(workspace.leftSplit.collapsed);
+    });
+  }, [workspace]);
+
+  useEffect(() => {
+    if (!autoReveal || leftDockCollapsed || !workspace) return;
+    let lastPath = workspace.activeLeaf ? leafPath(workspace.activeLeaf) : null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const schedule = () => {
       if (timer !== null) clearTimeout(timer);
@@ -64,8 +78,9 @@ export function FileExplorerToolbar({
       }, 0);
     };
     schedule();
-    const unsub = useTabsStore.subscribe((state) => {
-      const nextPath = selectActiveTab(state)?.path ?? null;
+    const unsub = workspace.subscribe(() => {
+      const active = workspace.activeLeaf;
+      const nextPath = active ? leafPath(active) : null;
       if (nextPath === lastPath) return;
       lastPath = nextPath;
       if (nextPath) schedule();
@@ -74,7 +89,7 @@ export function FileExplorerToolbar({
       unsub();
       if (timer !== null) clearTimeout(timer);
     };
-  }, [autoReveal, leftDockCollapsed, revealActiveFile]);
+  }, [autoReveal, leftDockCollapsed, revealActiveFile, workspace]);
 
   const handleNewFolder = useCallback(() => {
     if (onNewFolder) {
@@ -111,9 +126,7 @@ export function FileExplorerToolbar({
           label="Change sort order"
           className="h-6 w-7"
           icon={<Icon name="arrows-sort" size={16} stroke={2} />}
-          composeTrigger={(trigger) => (
-            <DropdownMenuTrigger render={trigger} />
-          )}
+          composeTrigger={(trigger) => <DropdownMenuTrigger render={trigger} />}
         />
         <DropdownMenuContent align="center" side="bottom" className="min-w-52">
           <DropdownMenuRadioGroup
@@ -133,17 +146,14 @@ export function FileExplorerToolbar({
 
       <ToolbarIconButton
         className="h-6 w-7"
-        label={
-          autoReveal
-            ? "Auto-reveal active file (on)"
-            : "Auto-reveal active file"
-        }
+        label="Auto-reveal active file"
         icon={<Icon name="focus2" size={16} stroke={2} />}
         onClick={() => {
           revealActiveFile();
           setSetting("autoRevealActiveFile", !autoReveal);
         }}
         active={autoReveal}
+        pressed={autoReveal}
       />
 
       <ToolbarIconButton

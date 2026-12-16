@@ -14,6 +14,10 @@ vi.mock("@workspace/platform", () => ({
   getCurrentWindow: () => mockWin,
 }));
 
+vi.mock("../shared/session/bootTransport", () => ({
+  getSharedEndpoints: () => ({}),
+}));
+
 describe("WindowControls (app-shell)", () => {
   const originalUserAgent = navigator.userAgent;
 

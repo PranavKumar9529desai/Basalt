@@ -3,9 +3,12 @@
  * registry concise.
  */
 import { commandService } from "@workspace/commands";
-import { classifyFileType, getActiveCanvas } from "../../../features/canvas";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining nodeKinds module only; the canvas barrel pulls CanvasView and xyflow into the entry graph
+import { classifyFileType } from "../../../features/canvas/lib/nodeKinds";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the leaf commands module only; the feature barrel pulls the heavy leaf view into the entry graph
+import { getActiveCanvas } from "../../../features/canvas/lib/commands";
 import { graphBenchHandle } from "../../../features/graph";
-import { useTabsStore } from "../../../features/tabs";
+import { getAppRuntime } from "../../actions/appRuntimeRef";
 
 const CANVAS_FILE_SAMPLE = 10;
 
@@ -13,10 +16,11 @@ export async function graphOpen(): Promise<unknown> {
   if (!commandService.execute("graph:open")) {
     throw new Error("graph:open is unavailable");
   }
-  const state = useTabsStore.getState();
-  const tabId = Object.keys(state.tabs).find(
-    (id) => state.tabs[id]?.viewType === "graph",
-  );
+  const workspace = getAppRuntime()?.workspace;
+  const graphLeaves = workspace?.getLeavesOfType("graph") ?? [];
+  const tabId =
+    graphLeaves.find((leaf) => leaf === workspace?.activeLeaf)?.id ??
+    graphLeaves[0]?.id;
   return { tabId: tabId ?? "", viewType: "graph" };
 }
 

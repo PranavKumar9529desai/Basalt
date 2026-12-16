@@ -1,19 +1,21 @@
 import { resolveIcon } from "@workspace/ui/components/icons";
 import { createElement } from "react";
-import { expectSuccess, hostCommands, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getBootEndpoints } from "../session/bootTransport";
 import type {
   CommandPaletteOption,
   CommandPaletteStep,
 } from "@workspace/commands";
 import type { VaultRegistryEntry } from "../../features/vault";
-import { appEventBridge } from "../events";
+import { getAppRuntime } from "../actions/appRuntimeRef";
 import { switchVaultOrchestrated } from "../session";
 
 export async function listVaultsSortedByRecents(): Promise<
   VaultRegistryEntry[]
 > {
   try {
-    const list = (await queries.list_vaults().then(expectSuccess)).map(
+    const endpoints = getAppRuntime()?.app?.endpoints ?? getBootEndpoints();
+    const list = (await endpoints.queries.list_vaults().then(expectSuccess)).map(
       (vault) => ({
         ...vault,
         last_opened: Number(vault.last_opened),
@@ -33,7 +35,8 @@ export async function switchVault(path: string): Promise<boolean> {
 }
 
 export async function pickAndSetVault(): Promise<boolean> {
-  const chosen = expectSuccess(await hostCommands.open_vault_dialog());
+  const endpoints = getAppRuntime()?.app?.endpoints ?? getBootEndpoints();
+  const chosen = expectSuccess(await endpoints.hostCommands.open_vault_dialog());
   if (!chosen) return false;
   return switchVault(chosen);
 }
@@ -46,7 +49,7 @@ export function createVaultPaletteStep(): CommandPaletteStep {
     emptyText: "No vaults found.",
     loadItems: async () => {
       const vaults = await listVaultsSortedByRecents();
-      const activeVaultPath = appEventBridge.sessionVaultPath;
+      const activeVaultPath = getAppRuntime()?.vaultPath ?? null;
       const options: CommandPaletteOption[] = vaults.map((vault) => ({
         id: vault.id || vault.path,
         name: vault.name,

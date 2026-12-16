@@ -132,6 +132,56 @@ fn indented_and_blockquote_tasks_parse() {
 }
 
 #[test]
+fn recognizer_agrees_with_fused_scanner() {
+    // The line-level recognizer is the scanner's core: for every line they
+    // must agree on task-vs-not and on status (both directions).
+    let corpus = [
+        ("- [ ] alpha", Some(TaskStatus::Todo)),
+        ("* [x] alpha", Some(TaskStatus::Done)),
+        ("1. [ ] alpha", Some(TaskStatus::Todo)),
+        ("12. [X] alpha", Some(TaskStatus::Done)),
+        ("  - [/] alpha", Some(TaskStatus::InProgress)),
+        ("\t- [?] alpha", Some(TaskStatus::OnHold)),
+        ("> - [-] alpha", Some(TaskStatus::Cancelled)),
+        (">> - [z] alpha", Some(TaskStatus::Todo)),
+        ("- [ ]", Some(TaskStatus::Todo)),
+        ("- [x]alpha", Some(TaskStatus::Done)),
+        ("+ [ ] alpha", None),
+        ("1) [ ] alpha", None),
+        ("foo - [ ] alpha", None),
+        ("[ ] alpha", None),
+        ("- alpha", None),
+        ("-- [ ] alpha", None),
+        ("-  [ ] alpha", None),
+        ("- [] alpha", None),
+        ("- [xy] alpha", None),
+        ("- [\u{00e9}] alpha", None),
+    ];
+    for (line, expected) in corpus {
+        let recognized = crate::recognize_task_line(line).map(|c| c.status);
+        assert_eq!(recognized, expected, "recognizer diverged for {line:?}");
+        let scanned = extract_metadata(line).tasks;
+        assert_eq!(
+            scanned.len(),
+            usize::from(expected.is_some()),
+            "fused scanner diverged for {line:?}"
+        );
+        if let (Some(status), Some(task)) = (expected, scanned.first()) {
+            assert_eq!(task.status, status, "status diverged for {line:?}");
+        }
+    }
+}
+
+#[test]
+fn recognizer_reports_indent_and_content_offsets() {
+    let line = "> - [ ] quoted";
+    let checkbox = crate::recognize_task_line(line).unwrap();
+    assert_eq!(&line[checkbox.indent], "> ");
+    assert_eq!(checkbox.status, TaskStatus::Todo);
+    assert_eq!(&line[checkbox.content_start..], " quoted");
+}
+
+#[test]
 fn non_task_lines_are_ignored() {
     let input =
         "- plain item\nfoo - [ ] inline dash\n[x] bare checkbox\n* emphasis\n1. plain numbered";

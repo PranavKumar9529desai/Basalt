@@ -1,0 +1,1076 @@
+/*
+ * Imperative workspace chrome (ADR-0139). The shell owns geometry in DOM
+ * styles; this sheet only paints it. Root vs. sidedock presentation is pure
+ * descendant scoping: `.mod-root` panes get full tab titles and headers,
+ * `.mod-sidedock` panes get icon-only tabs, no view header, compact spacing.
+ * Colours and type come from `--sat-*` tokens and `sat-type-*` roles only.
+ */
+
+.workspace-layout {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background-color: var(--sat-surface-0);
+  color: var(--sat-text-primary);
+}
+
+.workspace-ribbon.mod-left {
+  flex: 0 0 var(--sat-chrome-ribbon-width);
+  width: var(--sat-chrome-ribbon-width);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--sat-surface-2);
+  user-select: none;
+}
+
+.workspace-ribbon-header {
+  height: var(--sat-chrome-header-height);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--sat-sash-idle);
+}
+
+.workspace-ribbon-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  border-inline-end: 1px solid var(--sat-sash-idle);
+}
+
+.workspace-ribbon-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 0 var(--sat-spacing-xs);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.workspace-ribbon-top::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-ribbon-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  margin-bottom: 12px;
+  padding: 0 var(--sat-spacing-xs);
+}
+
+.workspace-ribbon-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 24px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--sat-radius-sm, 4px);
+  background-color: transparent;
+  color: var(--sat-text-muted);
+  cursor: pointer;
+  transition: background-color var(--sat-motion-fast) ease, color var(--sat-motion-fast) ease;
+}
+
+.workspace-ribbon-button:hover {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.workspace-ribbon-button.mod-active {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.workspace-ribbon-button:focus-visible,
+.workspace-dock-toggle:focus-visible {
+  outline: var(--sat-focus-width) solid var(--sat-control-focus-ring);
+  outline-offset: 1px;
+}
+
+.workspace-ribbon-brand-mark {
+  opacity: 0.8;
+  transition: opacity var(--sat-motion-fast) ease;
+}
+
+.workspace-ribbon-button:hover .workspace-ribbon-brand-mark {
+  opacity: 1;
+}
+
+.workspace-dock-toggle.mod-right {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 28px;
+  margin-inline-start: 2px;
+  border: 0;
+  border-radius: var(--sat-radius-sm, 4px);
+  background-color: transparent;
+  color: var(--sat-text-muted);
+  cursor: pointer;
+  transition: background-color var(--sat-motion-fast) ease, color var(--sat-motion-fast) ease;
+}
+
+.workspace-dock-toggle.mod-right:hover {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.workspace-dock-toggle-bar {
+  transition: width var(--sat-motion-fast) ease;
+}
+
+.workspace-split {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-split.mod-horizontal {
+  flex-direction: row;
+}
+
+.workspace-split.mod-vertical {
+  flex-direction: column;
+}
+
+.workspace-split > * {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Split children share the axis through flex-grow; `dimension` is written
+   straight to the child's flexGrow and null falls back to the CSS share. */
+.workspace-split > .workspace-split,
+.workspace-split > .workspace-tabs {
+  position: relative;
+  flex: 1 0 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-split.mod-root {
+  flex: 1 1 auto;
+}
+
+.workspace-split.mod-sidedock {
+  flex: 0 0 auto;
+  background-color: var(--sat-surface-1);
+  overflow: hidden;
+  transition:
+    flex-basis var(--sat-motion-fast) var(--sat-motion-ease-out),
+    width var(--sat-motion-fast) var(--sat-motion-ease-out);
+}
+
+.workspace-split.mod-sidedock.mod-collapsed {
+  flex-basis: 0 !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  visibility: hidden;
+  pointer-events: none;
+  contain: layout paint;
+}
+
+/* Sash drags write geometry every frame (ADR-0140 decision 57): suspend
+   the sidedock size transition and the sash-line transition while a sash
+   is held, so panes track the pointer instead of lagging behind it. The
+   sidedock's own sash drag takes no pointer capture
+   (`WorkspaceSidedock.beginOuterDrag` tracks window pointermove/up), so
+   its `:active` suspension lasts only while the pointer stays over the
+   handle; the drag itself continues regardless. */
+.workspace-split.mod-sidedock:has(> .workspace-leaf-resize-handle:active) {
+  transition: none;
+}
+
+.workspace-leaf-resize-handle:active::after {
+  transition: none;
+}
+
+/* Owned trailing-boundary sash. Every item carries one; the parent split
+   places it on the child's inner edge for its axis (Basalt: horizontal =
+   row/X drag, vertical = column/Y drag). Absolute positioning keeps the
+   handle at zero flex footprint. */
+.workspace-leaf-resize-handle {
+  position: absolute;
+  z-index: 25;
+  display: block;
+  flex: 0 0 0;
+  box-sizing: border-box;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background-color: transparent;
+  overflow: visible;
+  touch-action: none;
+}
+
+.workspace-leaf-resize-handle::after {
+  content: "";
+  position: absolute;
+  background-color: var(--sat-sash-idle);
+  pointer-events: none;
+  transition:
+    background-color var(--sat-motion-fast) ease,
+    width var(--sat-motion-fast) ease,
+    height var(--sat-motion-fast) ease;
+}
+
+.workspace-split.mod-horizontal
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle {
+  inset-inline-end: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.workspace-split.mod-horizontal
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle::after {
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--sat-sash-line-width);
+}
+
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle {
+  inset-block-end: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 6px;
+  cursor: row-resize;
+}
+
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle::after {
+  inset-inline: 0;
+  inset-block-end: 0;
+  height: var(--sat-sash-line-width);
+}
+
+.workspace-split.mod-horizontal
+  > :is(.workspace-split, .workspace-tabs):last-child
+  > .workspace-leaf-resize-handle,
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs):last-child
+  > .workspace-leaf-resize-handle,
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs):has(
+    + .workspace-sidedock-vault-profile
+  )
+  > .workspace-leaf-resize-handle {
+  display: none;
+}
+
+.workspace-split.mod-left-split > .workspace-leaf-resize-handle {
+  inset-inline-end: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.workspace-split.mod-left-split > .workspace-leaf-resize-handle::after {
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--sat-sash-line-width);
+}
+
+.workspace-split.mod-right-split > .workspace-leaf-resize-handle {
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.workspace-split.mod-right-split > .workspace-leaf-resize-handle::after {
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--sat-sash-line-width);
+}
+
+.workspace-split.mod-horizontal
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle:hover::after,
+.workspace-split.mod-left-split > .workspace-leaf-resize-handle:hover::after,
+.workspace-split.mod-right-split > .workspace-leaf-resize-handle:hover::after {
+  width: var(--sat-sash-grab-width);
+  background-color: var(--sat-sash-hover);
+}
+
+.workspace-split.mod-horizontal
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle:active::after,
+.workspace-split.mod-left-split > .workspace-leaf-resize-handle:active::after,
+.workspace-split.mod-right-split > .workspace-leaf-resize-handle:active::after {
+  width: var(--sat-sash-grab-width);
+  background-color: var(--sat-sash-active);
+}
+
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle:hover::after {
+  height: var(--sat-sash-grab-width);
+  background-color: var(--sat-sash-hover);
+}
+
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle:active::after {
+  height: var(--sat-sash-grab-width);
+  background-color: var(--sat-sash-active);
+}
+
+.workspace-split.mod-root > .workspace-leaf-resize-handle,
+.workspace-leaf > .workspace-leaf-resize-handle {
+  display: none;
+}
+
+.workspace-split.mod-sidedock.mod-collapsed > .workspace-leaf-resize-handle {
+  display: none;
+}
+
+.workspace-tabs {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Tab strip — Obsidian 1.14.4 geometry. The leaf owns every
+   `.workspace-tab-header`; the pane only reconciles the nodes. */
+
+.workspace-tab-header-container {
+  position: relative;
+  flex: 0 0 auto;
+  height: var(--sat-chrome-header-height);
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  padding: 0 var(--sat-tab-curve);
+  overflow: clip;
+  overflow-clip-margin: 20px;
+  background-color: var(--sat-surface-2);
+  border-bottom: 1px solid var(--sat-sash-idle);
+}
+
+.workspace-tab-header-container-inner {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: calc(100% + 1px);
+  margin-bottom: -1px;
+  padding-inline: var(--sat-tab-curve) 0;
+  margin-inline: calc(var(--sat-tab-curve) * -1) 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.workspace-tab-header:last-child {
+  margin-inline-end: var(--sat-tab-curve);
+}
+
+.workspace-tabs.mod-top
+  > .workspace-tab-header-container
+  > .workspace-tab-header-spacer {
+  -webkit-app-region: drag;
+}
+
+.workspace-tab-header-new-tab[hidden],
+.workspace-tab-overflow-button[hidden] {
+  display: none;
+}
+
+.workspace-tab-header-container-inner::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-tab-header-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 6px;
+  border-radius: var(--sat-radius-sm);
+}
+
+.workspace-tab-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: var(--sat-tab-width);
+  flex: 1 1 var(--sat-tab-width);
+  min-width: 36px;
+  max-width: var(--sat-tab-max-width);
+  height: var(--sat-chrome-tab-height);
+  margin-bottom: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--sat-tab-curve) var(--sat-tab-curve) 0 0;
+  background-color: transparent;
+  color: var(--sat-text-muted);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.workspace-tab-header[hidden] {
+  display: none !important;
+}
+
+.workspace-tab-header:not(.is-active) {
+  padding: 2px 4px 4px;
+}
+
+.workspace-tab-header.is-active {
+  z-index: 20;
+  background-color: var(--sat-editor-background);
+  color: var(--sat-text-primary);
+  /* Top and sides only: the tab opens into the pane, so no bottom ring. */
+  box-shadow:
+    0 -1px 0 0 var(--sat-sash-idle),
+    -1px 0 0 0 var(--sat-sash-idle),
+    1px 0 0 0 var(--sat-sash-idle);
+}
+
+.workspace-tab-header:not(.is-active):hover {
+  z-index: 10;
+  color: var(--sat-text-primary);
+}
+
+.workspace-tab-header:not(.is-active):hover .workspace-tab-header-inner {
+  background-color: var(--sat-surface-3);
+}
+
+/* Concave corner fillets: a 2 x curve circle clipped to its lower-inner
+   quarter so only the concave bottom transition shows. */
+.workspace-tab-header.is-active::before,
+.workspace-tab-header.is-active::after {
+  position: absolute;
+  bottom: 0;
+  width: calc(var(--sat-tab-curve) * 2);
+  height: calc(var(--sat-tab-curve) * 2);
+  border-radius: 100%;
+  content: "";
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px var(--sat-sash-idle),
+    0 0 0 calc(var(--sat-tab-curve) * 4) var(--sat-editor-background);
+}
+
+.workspace-tab-header.is-active::before {
+  left: calc(var(--sat-tab-curve) * -2);
+  clip-path: inset(50% calc(var(--sat-tab-curve) * -1) 0 50%);
+}
+
+.workspace-tab-header.is-active::after {
+  right: calc(var(--sat-tab-curve) * -2);
+  clip-path: inset(50% 50% 0 calc(var(--sat-tab-curve) * -1));
+}
+
+/* Idle divider at the tab's trailing edge; hidden beside active/hovered tabs
+   and on the trailing tab so no bar collides with the active outline or +. */
+.workspace-tab-header:not(.is-active)::after {
+  position: absolute;
+  inset-inline-end: -0.5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 1em;
+  content: "";
+  background-color: color-mix(in srgb, var(--sat-sash-idle) 55%, transparent);
+  pointer-events: none;
+}
+
+.workspace-tab-header:not(.is-active).is-before-active::after,
+.workspace-tab-header:not(.is-active):last-child::after,
+.workspace-tab-header:not(.is-active):hover::after,
+.workspace-tab-header:not(.is-active):has(+ .workspace-tab-header.is-active)::after,
+.workspace-tab-header:not(.is-active):has(+ .workspace-tab-header:not(.is-active):hover)::after {
+  opacity: 0;
+}
+
+.workspace-tab-header:focus-visible,
+.workspace-tab-header-inner-close-button:focus-visible,
+.workspace-tab-header-new-tab:focus-visible,
+.workspace-tab-overflow-button:focus-visible,
+.workspace-tab-overflow-item:focus-visible {
+  outline: var(--sat-focus-width) solid var(--sat-control-focus-ring);
+  outline-offset: 1px;
+}
+
+.workspace-tab-header-inner-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  opacity: 0.78;
+}
+
+.workspace-tab-header-inner-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-tab-header-status-container {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: var(--sat-accent-primary);
+}
+
+.workspace-tab-header-status-container[hidden],
+.workspace-tab-pin-mark[hidden] {
+  display: none;
+}
+
+.workspace-tab-header-inner-close-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sat-radius-sm);
+  background-color: transparent;
+  color: var(--sat-text-muted);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.workspace-tab-header.is-active .workspace-tab-header-inner-close-button,
+.workspace-tab-header:hover .workspace-tab-header-inner-close-button,
+.workspace-tab-header:focus-within .workspace-tab-header-inner-close-button {
+  opacity: 1;
+}
+
+.workspace-tab-header-inner-close-button:hover {
+  background-color: var(--sat-surface-4);
+  color: var(--sat-text-primary);
+}
+
+.workspace-tab-header-new-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-end;
+  width: 28px;
+  height: 28px;
+  margin-inline: 8px 4px;
+  margin-bottom: 3px;
+  border: 0;
+  border-radius: var(--sat-radius-sm);
+  background-color: transparent;
+  color: var(--sat-text-muted);
+  cursor: pointer;
+}
+
+.workspace-tab-header-new-tab:hover {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.workspace-tab-header-spacer {
+  flex: 1 1 0;
+  min-width: 8px;
+  align-self: stretch;
+}
+
+.workspace-tab-overflow-button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-end;
+  gap: 3px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  margin-inline-start: 4px;
+  margin-bottom: 5px;
+  border: 0;
+  border-radius: var(--sat-radius-sm);
+  background-color: transparent;
+  color: var(--sat-text-muted);
+  cursor: pointer;
+}
+
+.workspace-tab-overflow-badge {
+  color: var(--sat-accent-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-tab-overflow-button:hover {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.workspace-tab-overflow-menu {
+  position: absolute;
+  /* Inline `top` (anchored to the overflow button) overrides this fallback. */
+  top: var(--sat-chrome-tab-height);
+  inset-inline-end: var(--sat-spacing-xs);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: var(--sat-spacing-xs);
+  border: 1px solid var(--sat-layout-border);
+  border-radius: var(--sat-radius-md);
+  background-color: var(--sat-surface-2);
+  box-shadow: var(--sat-shadow-md);
+}
+
+.workspace-tab-overflow-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px var(--sat-spacing-xs);
+  border: 0;
+  border-radius: var(--sat-radius-sm);
+  background-color: transparent;
+  color: var(--sat-text-secondary);
+  cursor: pointer;
+  text-align: start;
+}
+
+.workspace-tab-overflow-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--sat-text-muted);
+}
+
+.workspace-tab-overflow-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-tab-overflow-item:hover,
+.workspace-tab-overflow-item.mod-active {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.workspace-tab-overflow-separator {
+  border-top: 1px solid var(--sat-layout-border-light);
+  margin-block: var(--sat-spacing-xs);
+}
+
+.workspace-tab-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.workspace-leaf {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background-color: var(--sat-editor-background);
+  color: var(--sat-text-primary);
+  outline: none;
+  contain: strict;
+}
+
+.workspace-leaf[hidden] {
+  display: none !important;
+}
+
+/* Non-stacked panes keep every leaf mounted; only the active one paints. */
+.workspace-tabs:not(.mod-stacked)
+  .workspace-tab-container
+  > .workspace-leaf:not(.mod-active) {
+  display: none;
+}
+
+@keyframes workspace-tab-enter {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.mod-root .workspace-leaf.mod-active {
+  animation: workspace-tab-enter 200ms var(--sat-motion-ease-out);
+}
+
+.view-header {
+  position: relative;
+  flex: 0 0 auto;
+  height: var(--sat-chrome-header-height);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-bottom: 1px solid transparent;
+  background-color: var(--sat-editor-background);
+  color: var(--sat-text-primary);
+}
+
+.view-header:has([data-basalt-leaf-header]) {
+  padding: 0;
+}
+
+.view-header-fallback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.view-header:has([data-basalt-leaf-header]) .view-header-fallback {
+  display: none;
+}
+
+.workspace-leaf[data-view-type="empty"] .view-header,
+.workspace-leaf[data-path^="folder://"] .view-header {
+  display: none;
+}
+
+.view-header-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+
+.view-header-close-button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: var(--sat-radius-sm);
+  background-color: transparent;
+  color: var(--sat-text-faint);
+  cursor: pointer;
+}
+
+.view-header-close-button:hover {
+  background-color: var(--sat-surface-2);
+  color: var(--sat-text-primary);
+}
+
+.view-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+
+/* Sidedock adaptation is pure CSS scoping: icon-only tabs, no title, close,
+   status/pin mark, new-tab, or view header. Overflow visibility is JS-driven. */
+.mod-sidedock .view-header,
+.mod-sidedock .workspace-tab-header-new-tab,
+.mod-sidedock .workspace-tab-header-inner-title,
+.mod-sidedock .workspace-tab-header-status-container,
+.mod-sidedock .workspace-tab-header-inner-close-button {
+  display: none;
+}
+
+.workspace-sidedock-vault-profile {
+  flex: 0 0 auto;
+  margin-top: auto;
+}
+
+.mod-sidedock .workspace-tab-header-container {
+  height: var(--sat-chrome-header-height);
+  align-items: center;
+  padding: 0 8px;
+  gap: 2px;
+  overflow: hidden;
+  background-color: var(--sat-surface-2);
+  border-bottom-color: var(--sat-sash-idle);
+}
+
+.mod-sidedock .workspace-tab-header-container-inner {
+  flex: 0 0 auto;
+  align-items: center;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  gap: 2px;
+  overflow: visible;
+}
+
+.mod-sidedock .workspace-tab-header {
+  flex: 0 0 auto;
+  justify-content: center;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  max-width: none;
+  margin-bottom: 0;
+  padding: 0;
+  border-radius: var(--sat-radius-sm);
+  color: var(--sat-text-muted);
+}
+
+.mod-sidedock .workspace-tab-header:not(.is-active) {
+  padding: 0;
+}
+
+.mod-sidedock .workspace-tab-header::before,
+.mod-sidedock .workspace-tab-header::after,
+.mod-sidedock .workspace-tab-header:not(.is-active)::after {
+  display: none;
+  content: none;
+}
+
+.mod-sidedock .workspace-tab-header:hover {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.mod-sidedock .workspace-tab-header:not(.is-active):hover .workspace-tab-header-inner {
+  background-color: transparent;
+}
+
+.mod-sidedock .workspace-tab-header.mod-active,
+.mod-sidedock .workspace-tab-header.is-active {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+  box-shadow: none;
+}
+
+.mod-sidedock .workspace-tab-header-inner {
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+}
+
+.mod-sidedock .workspace-tab-header-inner-icon {
+  display: inline-flex;
+}
+
+/* Main-area markdown tabs are title-only; dock tabs keep the glyph
+   (icon-only there, title hidden above). */
+.mod-root .workspace-tab-header[data-type="markdown"] .workspace-tab-header-inner-icon {
+  display: none;
+}
+
+.mod-sidedock .workspace-leaf {
+  background-color: var(--sat-surface-1);
+}
+
+.workspace-tabs.mod-caption-inset:not(.mod-stacked) > .workspace-tab-header-container {
+  padding-inline-end: calc(var(--sat-chrome-caption-gutter) + 8px);
+}
+
+[data-platform="macos"] .workspace-tabs.mod-caption-inset:not(.mod-stacked) > .workspace-tab-header-container {
+  padding-inline-end: 8px;
+}
+
+/* Stacked panes: the leaf's own tab header becomes a sticky vertical spine
+   inside the horizontal track. No proxy elements; the same node moves. */
+.workspace-tabs.mod-stacked
+  > .workspace-tab-header-container
+  > .workspace-tab-header-container-inner {
+  display: none;
+}
+
+.workspace-tabs.mod-stacked.mod-caption-inset > .workspace-tab-header-container {
+  padding-inline-end: calc(var(--sat-chrome-caption-gutter) + 8px);
+}
+
+[data-platform="macos"] .workspace-tabs.mod-stacked.mod-caption-inset > .workspace-tab-header-container {
+  padding-inline-end: 8px;
+}
+
+.workspace-tabs.mod-stacked > .workspace-tab-container {
+  flex-direction: row;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.workspace-tabs.mod-stacked > .workspace-tab-container::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  width: var(--sat-tab-stacked-header-width);
+  min-width: var(--sat-tab-stacked-header-width);
+  max-width: var(--sat-tab-stacked-header-width);
+  height: 100%;
+  margin-bottom: 0;
+  padding: 10px 4px;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--sat-editor-background);
+  border-inline-end: 1px solid var(--sat-layout-border);
+  box-shadow:
+    -1px 0 0 0 var(--sat-layout-border),
+    var(--sat-tab-stacked-shadow);
+  color: var(--sat-text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine::before,
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine::after,
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine:not(.is-active)::after {
+  display: none;
+  content: none;
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine.is-active {
+  z-index: 20;
+  color: var(--sat-text-primary);
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine:hover {
+  color: var(--sat-text-primary);
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine:not(.is-active):hover
+  .workspace-tab-header-inner {
+  background-color: transparent;
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
+  .workspace-tab-header-inner {
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
+  .workspace-tab-header-inner-close-button {
+  order: -1;
+  opacity: 1;
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
+  .workspace-tab-header-inner-icon {
+  margin-top: 4px;
+  color: var(--sat-text-muted);
+  cursor: grab;
+  padding: 2px;
+  border-radius: 4px;
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
+  .workspace-tab-header-inner-icon:hover {
+  background-color: var(--sat-surface-4);
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
+  .workspace-tab-header-inner-icon:active {
+  cursor: grabbing;
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
+  .workspace-tab-header-inner-title {
+  flex: 1 1 0;
+  min-height: 0;
+  writing-mode: vertical-lr;
+  text-orientation: mixed;
+  text-align: start;
+}
+
+.workspace-tabs.mod-stacked .workspace-leaf {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  width: var(--sat-tab-stacked-pane-width);
+  max-width: var(--sat-tab-stacked-pane-width);
+  height: 100%;
+  flex: 0 0 auto;
+  box-shadow: var(--sat-tab-stacked-shadow);
+  contain: strict;
+}
+
+.workspace-tabs.mod-stacked .workspace-leaf.is-hidden {
+  pointer-events: none;
+}
+
+.workspace-tabs.mod-stacked .workspace-leaf.is-hidden > * {
+  display: none;
+}
+
+.workspace-view-unavailable,
+.workspace-view-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--sat-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-split.mod-sidedock {
+    transition: none;
+  }
+
+  .mod-root .workspace-leaf.mod-active {
+    animation: none;
+  }
+}

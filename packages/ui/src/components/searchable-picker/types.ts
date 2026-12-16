@@ -16,7 +16,7 @@ export interface SearchablePickerOption {
   icon?: IconName;
   keywords?: string;
   description?: string;
-  trailingLabel?: string;
+  trailing?: ReactNode;
   disabled?: boolean;
   /** Shows a `>` drill-down button; triggers `subView` or `onDrillDown`. */
   hasSubView?: boolean;
@@ -52,11 +52,15 @@ export interface SearchablePickerProps {
   activeLabel?: string;
   inactiveLabel?: string;
   onReorderActive?: (nextOrder: readonly string[]) => void;
+  /** Content rendered between the search field and the list. */
+  beforeList?: ReactNode;
   /** Imperative drill-down callback when an option has `hasSubView` without an inline `subView`. */
   onDrillDown?: (option: SearchablePickerOption) => void;
   footerActions?: readonly SearchablePickerFooterAction[];
   emptyMessage?: string;
   searchPlaceholder?: string;
+  /** Accessible name for the search field; defaults to the label derived from the search placeholder. */
+  searchLabel?: string;
   listLabel?: string;
   /** Minimum option count before showing the search input (defaults to 0, showing the input for any list). */
   filterThreshold?: number;

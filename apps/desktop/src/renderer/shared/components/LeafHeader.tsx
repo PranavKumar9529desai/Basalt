@@ -1,53 +1,39 @@
-import { commandService } from "@workspace/commands";
+import { useMemo, useRef, useState } from "react";
 import { segmentsOf, stemOf } from "@workspace/ui";
-import { folderPathFromUri, isFolderUri } from "@workspace/utils";
+import { BookOpenIcon, Icon, PenLineIcon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@workspace/ui/components/ui/tooltip";
-import { Icon, BookOpenIcon, PenLineIcon } from "@workspace/ui/components/icons";
-import { ViewHeader } from "@workspace/ui/components/view-header";
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
 } from "@workspace/ui/components/ui/context-menu";
-import { cn } from "@workspace/ui/lib/utils";
 import {
-  viewRegistry,
-  type ViewTabInfo,
-  type RenameResult,
-} from "@workspace/views";
-import { LeafHeaderTitle } from "./LeafHeaderTitle";
-import { useCallback, useMemo, useRef, useState } from "react";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
+import { cn } from "@workspace/ui/lib/utils";
+import { basename, folderPathFromUri, isFolderUri } from "@workspace/utils";
+import type { RenameResult } from "@workspace/views";
 import { useRenameSignalStore } from "../../features/editor";
-import { findLeaf, findLeafByTab, useProjectedTab, useTabsStore, type TabId } from "../../features/tabs";
-/**
- * Per-leaf chrome row above the leaf content — the ⋮ overflow menu every
- * workbench pane gets (Obsidian's tab header actions). Generic by design:
- * it reads no leaf internals, only the structural tab record, so it works
- * for markdown, canvas, drawing, kanban, and graph leaves.
- *
- * The centered title is the rename surface for file-backed leaves (Obsidian
- * parity: click title or F2 → edit, Enter commits, Esc cancels). Markdown
- * leaves keep their own InlineTitle too; the F2 signal is shared, and the
- * markdown leaf owns it — this header stays display-only for markdown so a
- * single F2 never opens two editors.
- *
- * This chrome is separate from the editor scroll container, so its
- * re-renders and clicks never touch the typing hot path.
- */
-export function LeafHeader({
-  tab,
-  canRename,
-  canToggleMode = true,
-  renameNote,
-  onRevealFolder,
-}: {
-  tab: ViewTabInfo;
+import {
+  type Workspace,
+  type WorkspaceLeaf,
+  WorkspaceSplit,
+} from "../../features/workspace";
+import { navigateLeafToHistoryIndex } from "../actions/leafHistoryNav";
+import {
+  leafTabInfo,
+  tabsOfLeaf,
+} from "../actions/workspaceLeaves";
+import { LeafHeaderTitle } from "./LeafHeaderTitle";
+
+export interface LeafHeaderProps {
+  leaf: WorkspaceLeaf;
+  workspace: Workspace;
+  headerKey?: string;
+  viewName?: string;
   canRename: boolean;
   canToggleMode?: boolean;
   renameNote?: (
@@ -55,69 +41,94 @@ export function LeafHeader({
     newName: string,
   ) => Promise<RenameResult>;
   onRevealFolder?: (relPath: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
+}
+
+function historyEntryLabel(entry: Record<string, unknown>, fallback: string): {
+  title: string;
+  path: string;
+} {
+  const path = typeof entry.path === "string" ? entry.path : "";
+  const title =
+    typeof entry.title === "string" && entry.title.length > 0
+      ? entry.title
+      : path
+        ? (stemOf(basename(path)) || path)
+        : fallback;
+  return { title, path };
+}
+
+/**
+ * Per-leaf `.view-header` bar portalled into `leaf.viewHeaderEl`: back/forward
+ * history controls + context menus, folder breadcrumbs & inline rename title,
+ * reading/edit toggle, and `⋮` pane/leaf actions menu.
+ */
+export function LeafHeader({
+  leaf,
+  workspace,
+  headerKey,
+  viewName,
+  canRename,
+  canToggleMode = false,
+  renameNote,
+  onRevealFolder,
+}: LeafHeaderProps) {
+  "use no memo";
+  const [menuOpen, setMenuOpen] = useState(false);
   const [backMenuOpen, setBackMenuOpen] = useState(false);
   const [forwardMenuOpen, setForwardMenuOpen] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
   const backBtnRef = useRef<HTMLButtonElement>(null);
   const forwardBtnRef = useRef<HTMLButtonElement>(null);
 
-  // Pin, viewMode & history state read reactively from the live tab (ADR-088)
-  const liveTab = useProjectedTab(tab.id as TabId);
-  const isPinned = liveTab?.isPinned ?? false;
-  const viewMode = liveTab?.viewMode ?? "edit";
-  const clearRenameOnOpen = useTabsStore((s) => s.clearRenameOnOpen);
-  const isActive = useTabsStore(
-    useCallback(
-      (s) => findLeaf(s.root, s.activePaneId)?.tabGroup.activeTabId === tab.id,
-      [tab.id],
-    ),
-  );
-  const hasMultiplePanes = useTabsStore(
-    (s) => (s.root.type === "split" ? s.root.children.length > 1 : false),
-  );
+  const tab = leafTabInfo(leaf);
+  const isPinned = leaf.pinned;
+  const viewMode = leaf.state.viewMode === "reading" ? "reading" : "edit";
+  const isActive = workspace.activeLeaf === leaf;
+  const hasMultiplePanes =
+    workspace.rootSplit.children.length > 1 ||
+    workspace.rootSplit.children.some((child) => child instanceof WorkspaceSplit);
 
-  const history = liveTab?.history ?? [];
-  const historyIndex = liveTab?.historyIndex ?? 0;
-  const canGoBack = historyIndex > 0;
-  const canGoForward = historyIndex < history.length - 1;
-
-  const previousEntries = history
-    .slice(0, historyIndex)
-    .map((entry, idx) => ({ entry, actualIndex: idx }))
+  const snap = leaf.history.serialize();
+  const canGoBack = snap.index > 0;
+  const canGoForward = snap.index >= 0 && snap.index < snap.entries.length - 1;
+  const previousEntries = snap.entries
+    .slice(0, Math.max(0, snap.index))
+    .map((entry, actualIndex) => ({
+      actualIndex,
+      ...historyEntryLabel(entry, tab.title),
+    }))
     .reverse();
+  const forwardEntries = snap.entries
+    .slice(snap.index + 1)
+    .map((entry, idx) => ({
+      actualIndex: snap.index + 1 + idx,
+      ...historyEntryLabel(entry, tab.title),
+    }));
 
-  const forwardEntries = history
-    .slice(historyIndex + 1)
-    .map((entry, idx) => ({ entry, actualIndex: historyIndex + 1 + idx }));
-
-  // Parse breadcrumbs (parent folders) and note name stem
   const { breadcrumbs, nameStem, displayTitle } = useMemo(() => {
-    if (tab.path === "view://graph") {
-      return { breadcrumbs: [], nameStem: "Graph view", displayTitle: "Graph view" };
+    if (leaf.viewType === "graph" || tab.path === "view://graph") {
+      return {
+        breadcrumbs: [],
+        nameStem: "Graph view",
+        displayTitle: "Graph view",
+      };
     }
-    if (tab.path.startsWith("view://")) {
-      const viewType = tab.path.slice("view://".length);
-      const reg = viewRegistry.get(viewType);
-      const name = reg?.name ?? tab.title ?? viewType;
+    if (!tab.path || tab.path.startsWith("view://")) {
+      const name = viewName ?? tab.title ?? leaf.viewType;
       return { breadcrumbs: [], nameStem: name, displayTitle: name };
     }
     if (isFolderUri(tab.path)) {
       const segments = segmentsOf(folderPathFromUri(tab.path));
-      if (segments.length === 0) {
-        return { breadcrumbs: [], nameStem: "Vault", displayTitle: "Vault" };
-      }
       const folderSegments = segments.slice(0, -1);
       const crumbs = folderSegments.map((seg, idx) => ({
         name: seg,
         path: folderSegments.slice(0, idx + 1).join("/"),
       }));
-      const folderName = segments[segments.length - 1] ?? "";
+      const folderName = segments[segments.length - 1] ?? "Vault";
       return {
         breadcrumbs: crumbs,
         nameStem: folderName,
-        displayTitle: segments.join(" / "),
+        displayTitle: segments.join(" / ") || "Vault",
       };
     }
     const segments = segmentsOf(tab.path);
@@ -140,32 +151,27 @@ export function LeafHeader({
       nameStem: stem,
       displayTitle: fullDisplay,
     };
-  }, [tab.path, tab.title]);
-  const close = () => setOpen(false);
+  }, [leaf.viewType, tab.path, tab.title, viewName]);
 
   const copyText = (text: string) => {
     void navigator.clipboard?.writeText(text);
-    close();
+    setMenuOpen(false);
   };
 
   const handleModeClick = () => {
-    commandService.execute("editor:toggle-view-mode");
-  };
-
-  const handleBackClick = () => {
-    if (canGoBack) {
-      useTabsStore.getState().navigateBack(tab.id);
-    }
-  };
-
-  const handleForwardClick = () => {
-    if (canGoForward) {
-      useTabsStore.getState().navigateForward(tab.id);
-    }
+    const nextMode = viewMode === "reading" ? "edit" : "reading";
+    leaf.setViewState(
+      { state: { ...leaf.state, viewMode: nextMode } },
+      { pushHistory: false },
+    );
   };
 
   return (
-    <ViewHeader>
+    <div
+      data-basalt-leaf-header=""
+      data-header-key={headerKey}
+      className="flex h-full w-full items-center gap-2 px-3 text-[var(--sat-text-primary)]"
+    >
       <div className="flex shrink-0 items-center gap-1">
         <ContextMenu open={backMenuOpen} onOpenChange={setBackMenuOpen}>
           <Tooltip>
@@ -178,7 +184,9 @@ export function LeafHeader({
                   size="icon-xs"
                   aria-label="Back"
                   disabled={!canGoBack}
-                  onClick={handleBackClick}
+                  onClick={() => {
+                    if (canGoBack) navigateLeafToHistoryIndex(leaf, snap.index - 1);
+                  }}
                   onContextMenu={(e) => {
                     if (previousEntries.length > 0) {
                       e.preventDefault();
@@ -188,7 +196,7 @@ export function LeafHeader({
                   }}
                   className={cn(
                     "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-                    !canGoBack && "opacity-40 pointer-events-none",
+                    !canGoBack && "pointer-events-none opacity-40",
                   )}
                 >
                   <Icon name="chevron-left" size={14} />
@@ -198,7 +206,7 @@ export function LeafHeader({
             <TooltipContent side="bottom">
               <span>
                 {canGoBack
-                  ? `Back (${history[historyIndex - 1]?.title ?? "Previous note"})`
+                  ? `Back (${previousEntries[0]?.title ?? "Previous note"})`
                   : "Back"}
               </span>
             </TooltipContent>
@@ -208,30 +216,31 @@ export function LeafHeader({
               anchor={backBtnRef.current ?? undefined}
               side="bottom"
               align="start"
-              className="p-1 max-w-xs"
+              className="max-w-xs p-1"
             >
-              {previousEntries.map(({ entry, actualIndex }) => (
+              {previousEntries.map((entry) => (
                 <ContextMenuItem
-                  key={`${entry.path}-${actualIndex}`}
+                  key={`${entry.path}-${entry.actualIndex}`}
                   onClick={() => {
-                    useTabsStore
-                      .getState()
-                      .navigateToHistoryIndex(tab.id, actualIndex);
+                    navigateLeafToHistoryIndex(leaf, entry.actualIndex);
                     setBackMenuOpen(false);
                   }}
                   className="flex flex-col items-start gap-0.5"
                 >
-                  <span className="font-medium sat-type-compact truncate max-w-full">
+                  <span className="max-w-full truncate sat-type-compact font-medium">
                     {entry.title}
                   </span>
-                  <span className="sat-type-micro text-[var(--sat-text-muted)] truncate max-w-full">
-                    {entry.path}
-                  </span>
+                  {entry.path && (
+                    <span className="max-w-full truncate sat-type-micro text-[var(--sat-text-muted)]">
+                      {entry.path}
+                    </span>
+                  )}
                 </ContextMenuItem>
               ))}
             </ContextMenuContent>
           )}
         </ContextMenu>
+
         <ContextMenu open={forwardMenuOpen} onOpenChange={setForwardMenuOpen}>
           <Tooltip>
             <TooltipTrigger
@@ -243,7 +252,9 @@ export function LeafHeader({
                   size="icon-xs"
                   aria-label="Forward"
                   disabled={!canGoForward}
-                  onClick={handleForwardClick}
+                  onClick={() => {
+                    if (canGoForward) navigateLeafToHistoryIndex(leaf, snap.index + 1);
+                  }}
                   onContextMenu={(e) => {
                     if (forwardEntries.length > 0) {
                       e.preventDefault();
@@ -253,7 +264,7 @@ export function LeafHeader({
                   }}
                   className={cn(
                     "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-                    !canGoForward && "opacity-40 pointer-events-none",
+                    !canGoForward && "pointer-events-none opacity-40",
                   )}
                 >
                   <Icon name="chevron-right" size={14} />
@@ -263,7 +274,7 @@ export function LeafHeader({
             <TooltipContent side="bottom">
               <span>
                 {canGoForward
-                  ? `Forward (${history[historyIndex + 1]?.title ?? "Next note"})`
+                  ? `Forward (${forwardEntries[0]?.title ?? "Next note"})`
                   : "Forward"}
               </span>
             </TooltipContent>
@@ -273,25 +284,25 @@ export function LeafHeader({
               anchor={forwardBtnRef.current ?? undefined}
               side="bottom"
               align="start"
-              className="p-1 max-w-xs"
+              className="max-w-xs p-1"
             >
-              {forwardEntries.map(({ entry, actualIndex }) => (
+              {forwardEntries.map((entry) => (
                 <ContextMenuItem
-                  key={`${entry.path}-${actualIndex}`}
+                  key={`${entry.path}-${entry.actualIndex}`}
                   onClick={() => {
-                    useTabsStore
-                      .getState()
-                      .navigateToHistoryIndex(tab.id, actualIndex);
+                    navigateLeafToHistoryIndex(leaf, entry.actualIndex);
                     setForwardMenuOpen(false);
                   }}
                   className="flex flex-col items-start gap-0.5"
                 >
-                  <span className="font-medium sat-type-compact truncate max-w-full">
+                  <span className="max-w-full truncate sat-type-compact font-medium">
                     {entry.title}
                   </span>
-                  <span className="sat-type-micro text-[var(--sat-text-muted)] truncate max-w-full">
-                    {entry.path}
-                  </span>
+                  {entry.path && (
+                    <span className="max-w-full truncate sat-type-micro text-[var(--sat-text-muted)]">
+                      {entry.path}
+                    </span>
+                  )}
                 </ContextMenuItem>
               ))}
             </ContextMenuContent>
@@ -308,11 +319,18 @@ export function LeafHeader({
           breadcrumbs={breadcrumbs}
           nameStem={nameStem}
           displayTitle={displayTitle}
-          canEdit={canRename && !!renameNote}
+          canEdit={canRename && Boolean(renameNote)}
           isActive={isActive}
           renameNote={renameNote}
           onRevealFolder={onRevealFolder}
-          onConsumeRenameOnOpen={clearRenameOnOpen}
+          onConsumeRenameOnOpen={() => {
+            if (leaf.state.renameOnOpen) {
+              leaf.setViewState(
+                { state: { ...leaf.state, renameOnOpen: false } },
+                { pushHistory: false },
+              );
+            }
+          }}
         />
       </div>
 
@@ -325,9 +343,7 @@ export function LeafHeader({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={
-                    viewMode === "reading" ? "Edit note" : "Reading view"
-                  }
+                  aria-label={viewMode === "reading" ? "Edit note" : "Reading view"}
                   onClick={handleModeClick}
                   className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
                 >
@@ -349,24 +365,24 @@ export function LeafHeader({
           </Tooltip>
         )}
 
-        <ContextMenu open={open} onOpenChange={setOpen}>
+        <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <Button
-            ref={buttonRef}
+            ref={menuBtnRef}
             type="button"
             variant="ghost"
             size="icon-xs"
             aria-label="View actions"
             onClick={(e) => {
               e.stopPropagation();
-              setOpen(true);
+              setMenuOpen(true);
             }}
             className="text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] focus-visible:bg-[var(--sat-surface-3)]"
           >
             <Icon name="dots-vertical" size={14} />
           </Button>
-          {open && (
+          {menuOpen && (
             <ContextMenuContent
-              anchor={buttonRef.current ?? undefined}
+              anchor={menuBtnRef.current ?? undefined}
               side="bottom"
               align="end"
               className="p-1"
@@ -374,8 +390,8 @@ export function LeafHeader({
               {canRename && (
                 <ContextMenuItem
                   onClick={() => {
-                    useRenameSignalStore.getState().request(tab.id);
-                    close();
+                    useRenameSignalStore.getState().request(leaf.id);
+                    setMenuOpen(false);
                   }}
                 >
                   <span className="inline-flex min-w-4 items-center justify-center">
@@ -387,8 +403,8 @@ export function LeafHeader({
 
               <ContextMenuItem
                 onClick={() => {
-                  useTabsStore.getState().togglePinTab(tab.id);
-                  close();
+                  leaf.togglePinned();
+                  setMenuOpen(false);
                 }}
               >
                 <span className="inline-flex min-w-4 items-center justify-center">
@@ -397,7 +413,7 @@ export function LeafHeader({
                 {isPinned ? "Unpin" : "Pin tab"}
               </ContextMenuItem>
 
-              {canRename && (
+              {canRename && tab.path && (
                 <>
                   <ContextMenuSeparator />
                   <ContextMenuItem onClick={() => copyText(tab.path)}>
@@ -407,9 +423,7 @@ export function LeafHeader({
                     Copy path
                   </ContextMenuItem>
                   <ContextMenuItem
-                    onClick={() =>
-                      copyText(`[${displayTitle}](${tab.path})`)
-                    }
+                    onClick={() => copyText(`[${displayTitle}](${tab.path})`)}
                   >
                     <span className="inline-flex min-w-4 items-center justify-center">
                       <Icon name="link" size={14} />
@@ -422,8 +436,8 @@ export function LeafHeader({
               <ContextMenuSeparator />
               <ContextMenuItem
                 onClick={() => {
-                  useTabsStore.getState().closeTab(tab.id, { force: true });
-                  close();
+                  workspace.closeLeaf(leaf);
+                  setMenuOpen(false);
                 }}
               >
                 <span className="inline-flex min-w-4 items-center justify-center">
@@ -434,14 +448,13 @@ export function LeafHeader({
               {hasMultiplePanes && (
                 <ContextMenuItem
                   onClick={() => {
-                    const leaf = findLeafByTab(
-                      useTabsStore.getState().root,
-                      tab.id,
-                    );
-                    if (leaf) {
-                      useTabsStore.getState().closePane(leaf.id);
+                    const pane = tabsOfLeaf(leaf);
+                    if (pane) {
+                      for (const candidate of pane.leaves.slice()) {
+                        workspace.closeLeaf(candidate);
+                      }
                     }
-                    close();
+                    setMenuOpen(false);
                   }}
                 >
                   <span className="inline-flex min-w-4 items-center justify-center">
@@ -454,6 +467,6 @@ export function LeafHeader({
           )}
         </ContextMenu>
       </div>
-    </ViewHeader>
+    </div>
   );
 }

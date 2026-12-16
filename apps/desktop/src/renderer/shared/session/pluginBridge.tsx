@@ -1,44 +1,67 @@
-import { resolveIcon } from "@workspace/ui/components/icons";
 import { DisposableStore, type IDisposable } from "@workspace/utils";
 import { listen } from "@workspace/platform";
+import { type CommandDeclaration, type CommandId } from "@workspace/commands";
 import {
-  type CommandDeclaration,
-  type CommandId,
-} from "@workspace/commands";
-import {
-  viewRegistry,
   type ViewDescriptor,
   type ViewProps,
 } from "@workspace/views";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { PluginViewHost } from "../../features/plugins/components/PluginViewHost";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { pluginEventBus } from "../../features/plugins/lib/pluginEventBus";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { usePluginsStore } from "../../features/plugins/store";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import {
-  PluginViewHost,
-  usePluginsStore,
-  type PluginCommandRegistration,
-  type PluginEditorExtensionRegistration,
-  type PluginEventMessage,
-  type PluginLeafRegistration,
-  type PluginModalPayload,
-  type PluginNoticePayload,
-  type PluginOpenLeafPayload,
-  type PluginPromptPayload,
-  type PluginRibbonRegistration,
-  type PluginStatusBarRegistration,
-  type PluginViewRegistration,
-  pluginEventBus,
-} from "../../features/plugins";
-import { useTabsStore } from "../../features/tabs";
+  planPluginReconcile,
+  sameCommandRegistration,
+  sameEditorExtensionRegistration,
+  sameLeafRegistration,
+  sameRibbonRegistration,
+  sameStatusBarRegistration,
+  sameViewRegistration,
+  type ContributionDock,
+  type ContributionLeaf,
+  type DynamicContributions,
+  type PluginContributions,
+} from "../../features/plugins/lib/reconcile";
+import type {
+  PluginCommandRegistration,
+  PluginEditorExtensionRegistration,
+  PluginEventMessage,
+  PluginInfo,
+  PluginLeafRegistration,
+  PluginModalPayload,
+  PluginNoticePayload,
+  PluginOpenLeafPayload,
+  PluginPromptPayload,
+  PluginRibbonRegistration,
+  PluginStatusBarRegistration,
+  PluginViewRegistration,
+} from "../../features/plugins/types";
+import type { PluginHostClient } from "../app/PluginHostClient";
+import { getAppRuntime } from "../actions/appRuntimeRef";
+
+function openPluginDockView(viewId: string, title: string): void {
+  const workspace = getAppRuntime()?.workspace;
+  if (!workspace) return;
+  // Reuse the existing leaf for this viewId; only newly-appeared docks open.
+  if (workspace.getLeavesOfType(viewId).length > 0) return;
+  const wasCollapsed = workspace.rightSplit.collapsed;
+  const leaf = workspace.getLeaf({
+    viewType: viewId,
+    state: { title },
+    newTab: true,
+  });
+  workspace.moveLeafToSide(leaf, "right");
+  if (wasCollapsed) workspace.rightSplit.collapse();
+}
 import { PluginIframeLeaf } from "../components/PluginIframeLeaf";
 import { PluginLeafHost } from "../components/PluginLeafHost";
 import {
   contributionHost,
   pluginOwner,
 } from "../services/contributionHostInstance";
-
-interface DynamicContributions {
-  commands: PluginCommandRegistration[];
-  views: PluginViewRegistration[];
-  leaves: PluginLeafRegistration[];
-}
 
 function commandDeclarationFor(
   id: string,
@@ -56,21 +79,21 @@ function commandDeclarationFor(
   };
 }
 
-function dockView(registration: PluginViewRegistration): ViewDescriptor {
-  const { pluginId, viewId, title } = registration;
+function dockView(pluginId: string, dock: ContributionDock): ViewDescriptor {
+  const { viewId, title } = dock;
   return {
     type: viewId,
     name: title,
     side: "right",
-    icon: resolveIcon("plug")!,
+    glyph: "plug",
     component: () => (
       <PluginViewHost viewId={viewId} title={title} pluginId={pluginId} />
     ),
   };
 }
 
-function paneView(registration: PluginLeafRegistration): ViewDescriptor {
-  const { pluginId, leafType, name, extensions, uiDir } = registration;
+function paneView(pluginId: string, leaf: ContributionLeaf): ViewDescriptor {
+  const { leafType, name, extensions, uiDir } = leaf;
   return {
     type: leafType,
     name,
@@ -80,48 +103,90 @@ function paneView(registration: PluginLeafRegistration): ViewDescriptor {
     priority: "default",
     dataMode: "text",
     component: ((props: ViewProps) =>
-      props.tab && props.paneId ? (
+      props.tab && props.leafId ? (
         uiDir ? (
           <PluginIframeLeaf
             leafType={leafType}
             pluginId={pluginId}
             uiDir={uiDir}
             tab={props.tab}
-            paneId={props.paneId}
+            leafId={props.leafId}
           />
         ) : (
           <PluginLeafHost
             leafType={leafType}
             pluginId={pluginId}
             tab={props.tab}
-            paneId={props.paneId}
+            leafId={props.leafId}
           />
         )
       ) : null) as never,
   };
 }
 
-export function startPluginBridge(): IDisposable {
+const EMPTY_PLUGINS: PluginInfo[] = [];
+
+function asPluginList(value: unknown): PluginInfo[] {
+  return Array.isArray(value) ? (value as PluginInfo[]) : EMPTY_PLUGINS;
+}
+
+function sameIdSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every((id) => b.has(id));
+}
+
+/** Structural `App` / `PluginHostClient` slice the bridge syncs through. */
+export type PluginBridgeSource =
+  | { plugins: PluginHostClient }
+  | PluginHostClient;
+
+function resolvePluginClient(
+  source?: PluginBridgeSource | null,
+): PluginHostClient | null {
+  if (source) {
+    if ("registry" in source) return source as PluginHostClient;
+    return (source as { plugins: PluginHostClient }).plugins ?? null;
+  }
+  return getAppRuntime()?.app.plugins ?? null;
+}
+
+/**
+ * Bridges plugin-host events into hub and store state. `App.plugins` holds
+ * the canonical registry snapshot; ribbon/status/extension pushes land there,
+ * and only ephemeral notices/modals/prompts land in `usePluginsStore`.
+ * Reconciliation keys off the client revision counter (plus a dynamic epoch)
+ * and diffs per plugin: unchanged plugins keep their registration and dock
+ * leaf, only new/changed plugins re-apply, only new docks open.
+ */
+export function startPluginBridge(source?: PluginBridgeSource | null): IDisposable {
+  const client = resolvePluginClient(source);
   const store = new DisposableStore();
   let dynamic: DynamicContributions = {
     commands: [],
     views: [],
     leaves: [],
   };
-  let activeRegistrations: IDisposable[] = [];
+  const applied = new Map<string, PluginContributions>();
+  const registrations = new Map<string, IDisposable>();
   let tickTimer: number | null = null;
+  let lastRevision = -1;
+  let lastDynamicEpoch = -1;
+  let dynamicEpoch = 0;
+  let lastCleanupIds: Set<string> | null = null;
+
+  const currentPlugins = (): PluginInfo[] =>
+    client ? asPluginList(client.plugins) : [];
 
   const disposeRegistrations = () => {
-    for (const reg of activeRegistrations) {
+    for (const reg of registrations.values()) {
       reg.dispose();
     }
-    activeRegistrations = [];
+    registrations.clear();
   };
 
   const syncTickTimer = () => {
-    const hasLoadedPlugins = usePluginsStore
-      .getState()
-      .plugins.some((p) => p.status.kind === "loaded");
+    const hasLoadedPlugins = currentPlugins().some(
+      (p) => p.status.kind === "loaded",
+    );
     if (hasLoadedPlugins && tickTimer === null) {
       tickTimer = window.setInterval(() => {
         pluginEventBus.emit("tick:second", "");
@@ -133,80 +198,64 @@ export function startPluginBridge(): IDisposable {
   };
 
   const reconcileContributions = () => {
-    disposeRegistrations();
-    const { plugins, cleanupInactivePlugins } = usePluginsStore.getState();
-    const { dockOpenView } = useTabsStore.getState();
+    const revision = client?.revision ?? -1;
+    if (revision === lastRevision && dynamicEpoch === lastDynamicEpoch) return;
+    const plugins = currentPlugins();
+    const plan = planPluginReconcile(applied, plugins, dynamic);
 
-    activeRegistrations = plugins.map((plugin) => {
-      if (plugin.status.kind !== "loaded") return { dispose: () => {} };
-
-      const commands: CommandDeclaration[] = [
-        ...plugin.commands.map((command) =>
-          commandDeclarationFor(
-            command.command_id,
-            `${plugin.name}: ${command.title || (command.command_id.split(":").pop() ?? command.command_id)}`,
-            plugin.name,
-            command.icon,
-          ),
-        ),
-        ...dynamic.commands
-          .filter((command) => command.pluginId === plugin.id)
-          .map((command) =>
+    for (const pluginId of plan.dispose) {
+      registrations.get(pluginId)?.dispose();
+      registrations.delete(pluginId);
+      applied.delete(pluginId);
+    }
+    for (const entry of plan.apply) {
+      const { pluginId, contributions } = entry;
+      try {
+        const registration = contributionHost.apply(pluginOwner(pluginId), {
+          commands: contributions.commands.map((command) =>
             commandDeclarationFor(
-              command.commandId,
-              command.title,
-              command.pluginId || "Plugins",
+              command.id,
+              command.name,
+              command.category,
               command.icon,
             ),
           ),
-      ];
-      const dockRegistrations = [
-        ...plugin.views.map((view) => ({
-          pluginId: plugin.id,
-          viewId: view.view_id,
-          title: view.title,
-          icon: view.icon,
-        })),
-        ...dynamic.views.filter((view) => view.pluginId === plugin.id),
-      ];
-      const leafRegistrations = [
-        ...(plugin.leaves ?? []).map((leaf) => ({
-          pluginId: plugin.id,
-          leafType: leaf.leaf_type,
-          name: leaf.name,
-          extensions: leaf.extensions,
-          icon: leaf.icon,
-          uiDir: leaf.ui_dir,
-        })),
-        ...dynamic.leaves.filter((leaf) => leaf.pluginId === plugin.id),
-      ];
-
-      try {
-        const registration = contributionHost.apply(pluginOwner(plugin.id), {
-          commands,
           views: [
-            ...dockRegistrations.map(dockView),
-            ...leafRegistrations.map(paneView),
+            ...contributions.docks.map((dock) => dockView(pluginId, dock)),
+            ...contributions.leaves.map((leaf) => paneView(pluginId, leaf)),
           ],
         });
-        for (const dock of dockRegistrations) {
-          dockOpenView("right", dock.viewId, { expand: false });
-        }
-        return registration;
+        registrations.set(pluginId, registration);
+        applied.set(pluginId, contributions);
       } catch (error) {
-        console.error(`[plugins] contribution rejected for ${plugin.id}`, error);
-        return { dispose: () => {} };
+        // Keep the previous applied state so the next change retries.
+        console.error(
+          `[plugins] contribution rejected for ${pluginId}`,
+          error,
+        );
       }
-    });
+    }
+    for (const dock of plan.newDocks) {
+      if (applied.has(dock.pluginId)) {
+        openPluginDockView(dock.viewId, dock.title);
+      }
+    }
 
-    cleanupInactivePlugins(
-      new Set(
-        plugins
-          .filter((plugin) => plugin.status.kind === "loaded")
-          .map((plugin) => plugin.id),
-      ),
+    const loadedIds = new Set(
+      plugins
+        .filter((plugin) => plugin.status.kind === "loaded")
+        .map((plugin) => plugin.id),
     );
+    if (
+      client &&
+      (lastCleanupIds === null || !sameIdSet(lastCleanupIds, loadedIds))
+    ) {
+      lastCleanupIds = loadedIds;
+      client.cleanupInactivePlugins(loadedIds);
+    }
     syncTickTimer();
+    lastRevision = client?.revision ?? -1;
+    lastDynamicEpoch = dynamicEpoch;
   };
 
   store.add({
@@ -219,19 +268,22 @@ export function startPluginBridge(): IDisposable {
     },
   });
 
-  let prevPlugins = usePluginsStore.getState().plugins;
-  store.add({
-    dispose: usePluginsStore.subscribe((state) => {
-      if (state.plugins === prevPlugins) return;
-      prevPlugins = state.plugins;
-      reconcileContributions();
-    }),
-  });
+  if (client) {
+    store.add({
+      dispose: client.subscribe(() => {
+        reconcileContributions();
+      }),
+    });
+  }
 
   store.add(
     listen<PluginCommandRegistration>(
       "plugin://registry/command",
       (payload) => {
+        const existing = dynamic.commands.find(
+          (command) => command.commandId === payload.commandId,
+        );
+        if (existing && sameCommandRegistration(existing, payload)) return;
         dynamic = {
           ...dynamic,
           commands: [
@@ -241,6 +293,7 @@ export function startPluginBridge(): IDisposable {
             payload,
           ],
         };
+        dynamicEpoch += 1;
         reconcileContributions();
       },
     ),
@@ -248,6 +301,10 @@ export function startPluginBridge(): IDisposable {
 
   store.add(
     listen<PluginViewRegistration>("plugin://registry/view", (payload) => {
+      const existing = dynamic.views.find(
+        (view) => view.viewId === payload.viewId,
+      );
+      if (existing && sameViewRegistration(existing, payload)) return;
       dynamic = {
         ...dynamic,
         views: [
@@ -255,26 +312,41 @@ export function startPluginBridge(): IDisposable {
           payload,
         ],
       };
+      dynamicEpoch += 1;
       reconcileContributions();
     }),
   );
 
   store.add(
     listen<PluginLeafRegistration>("plugin://registry/leaf", (payload) => {
+      const existing = dynamic.leaves.find(
+        (leaf) => leaf.leafType === payload.leafType,
+      );
+      if (existing && sameLeafRegistration(existing, payload)) return;
       dynamic = {
         ...dynamic,
         leaves: [
-          ...dynamic.leaves.filter((leaf) => leaf.leafType !== payload.leafType),
+          ...dynamic.leaves.filter(
+            (leaf) => leaf.leafType !== payload.leafType,
+          ),
           payload,
         ],
       };
+      dynamicEpoch += 1;
       reconcileContributions();
     }),
   );
 
   store.add(
     listen<PluginRibbonRegistration>("plugin://registry/ribbon", (payload) => {
-      usePluginsStore.getState().addRibbonItem(payload);
+      if (!client) return;
+      const existing = client.registry.ribbonItems.find(
+        (item) =>
+          item.pluginId === payload.pluginId &&
+          item.commandId === payload.commandId,
+      );
+      if (existing && sameRibbonRegistration(existing, payload)) return;
+      client.addRibbonItem(payload);
     }),
   );
 
@@ -282,7 +354,10 @@ export function startPluginBridge(): IDisposable {
     listen<PluginStatusBarRegistration>(
       "plugin://registry/status-bar",
       (payload) => {
-        usePluginsStore.getState().setStatusBarItem(payload);
+        if (!client) return;
+        const existing = client.registry.statusBarItems[payload.pluginId];
+        if (existing && sameStatusBarRegistration(existing, payload)) return;
+        client.setStatusBarItem(payload);
       },
     ),
   );
@@ -302,12 +377,16 @@ export function startPluginBridge(): IDisposable {
   store.add(
     listen<PluginOpenLeafPayload>("plugin://ui/open-leaf", (payload) => {
       const leafType = payload.leafType;
-      if (!viewRegistry.get(leafType)) {
+      const runtime = getAppRuntime();
+      const view = runtime?.app.views.get(leafType);
+      if (!view) {
         console.warn(`[plugins] open-leaf for unregistered leaf ${leafType}`);
         return;
       }
-      useTabsStore.getState().openView(leafType, {
-        title: viewRegistry.get(leafType)?.name ?? leafType,
+      runtime?.workspace.getLeaf({
+        viewType: leafType,
+        state: { title: view.name ?? leafType },
+        newTab: true,
       });
     }),
   );
@@ -322,7 +401,15 @@ export function startPluginBridge(): IDisposable {
     listen<PluginEditorExtensionRegistration>(
       "plugin://editor/extension",
       (payload) => {
-        usePluginsStore.getState().addEditorExtension(payload);
+        if (!client) return;
+        if (
+          client.registry.editorExtensions.some((entry) =>
+            sameEditorExtensionRegistration(entry, payload),
+          )
+        ) {
+          return;
+        }
+        client.addEditorExtension(payload);
       },
     ),
   );
@@ -334,7 +421,9 @@ export function startPluginBridge(): IDisposable {
   );
 
   reconcileContributions();
-  void usePluginsStore.getState().loadPlugins();
+  if (client) {
+    void client.loadPlugins();
+  }
 
   return store;
 }

@@ -6,6 +6,7 @@ import {
   type MutateBasePropertiesResult,
   type NotePropertyMutation,
   type PropertyMutationOp,
+  type PropertyMutationSkip,
   type PropertyMutationSkipCode,
   type PropertyUndoPayload,
 } from "../lib/commands";
@@ -17,7 +18,6 @@ import {
   recordUndoEntries,
   reloadAffectedOpenTabs,
 } from "../lib/propertyMutator";
-import { isMutableProperty } from "../lib/formatCell";
 import { pathFromRowId, rowKey } from "../lib/rowIdentity";
 import {
   deriveValueOptions,
@@ -30,6 +30,8 @@ import type { BaseCellValue, BaseRow } from "../types";
 export interface UsePropertyEditorOptions {
   containerRef?: RefObject<HTMLElement | null>;
   rows?: readonly BaseRow[];
+  /** Catalog-editable property ids; when present, edits outside this set are refused. */
+  editablePropertyIds?: ReadonlySet<string>;
   onRefresh?: () => Promise<void>;
   onNotice?: (message: string | null) => void;
 }
@@ -125,6 +127,7 @@ function editToOp(edit: PropertyEdit): PropertyMutationOp {
 export function usePropertyEditor({
   containerRef,
   rows,
+  editablePropertyIds,
   onRefresh,
   onNotice,
 }: UsePropertyEditorOptions = {}): PropertyEditorActions {
@@ -133,6 +136,8 @@ export function usePropertyEditor({
   const redoStackRef = useRef<PropertyUndoPayload[][]>([]);
   const latestRowsRef = useRef<readonly BaseRow[] | undefined>(rows);
   latestRowsRef.current = rows;
+  const latestEditableRef = useRef<ReadonlySet<string> | undefined>(editablePropertyIds);
+  latestEditableRef.current = editablePropertyIds;
   const optionsCacheRef = useRef<{
     rows: readonly BaseRow[] | undefined;
     cache: Map<string, ValueOptions>;
@@ -210,7 +215,8 @@ export function usePropertyEditor({
         mutation: NotePropertyMutation;
       }> = [];
       const rowsSnapshot = latestRowsRef.current;
-      const readOnly = !isMutableProperty(propertyId);
+      const editableIds = latestEditableRef.current;
+      const readOnly = editableIds ? !editableIds.has(propertyId) : false;
 
       const seenKeys = new Set<string>();
       for (const { rowKey: key, edit } of requestedEdits) {
@@ -313,18 +319,37 @@ export function usePropertyEditor({
       mutations: NotePropertyMutation[],
     ): Promise<MutateBasePropertiesResult | null> => {
       if (mutations.length === 0) return null;
+      const editableIds = latestEditableRef.current;
+      const refused: PropertyMutationSkip[] = [];
+      const allowed =
+        editableIds === undefined
+          ? mutations
+          : mutations.filter((mutation) => {
+              if (editableIds.has(mutation.property)) return true;
+              refused.push({
+                path: mutation.path,
+                rowId: mutation.rowId ?? mutation.path,
+                property: mutation.property,
+                code: "readOnlyProperty",
+                message: `Property "${mutation.property}" is read-only and cannot be edited.`,
+              });
+              return false;
+            });
+      if (allowed.length === 0) {
+        if (refused.length > 0) onNotice?.(`${refused.length} skipped (read-only property).`);
+        return refused.length
+          ? { applied: 0, undoEntries: [], bodyTagsReadOnly: [], skipped: refused }
+          : null;
+      }
       setIsMutating(true);
       try {
-        const result = await executeBatch(mutations);
-        if (result.skipped.length > 0) {
-          const reasons = [
-            ...new Set(
-              result.skipped.map((skip) => propertyRefusalReason(skip.code)),
-            ),
-          ].join(", ");
-          onNotice?.(`${result.skipped.length} skipped (${reasons}).`);
+        const result = await executeBatch(allowed);
+        const skipped = [...refused, ...result.skipped];
+        if (skipped.length > 0) {
+          const reasons = [...new Set(skipped.map((skip) => propertyRefusalReason(skip.code)))].join(", ");
+          onNotice?.(`${skipped.length} skipped (${reasons}).`);
         }
-        return result;
+        return skipped.length === refused.length ? result : { ...result, skipped };
       } catch (err) {
         onNotice?.(err instanceof Error ? err.message : String(err));
         return null;

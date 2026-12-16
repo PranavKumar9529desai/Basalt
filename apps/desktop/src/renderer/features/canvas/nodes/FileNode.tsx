@@ -1,8 +1,10 @@
 import { memo, useEffect, useState, useMemo } from "react";
 import { NodeResizer, type NodeProps } from "@xyflow/react";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
 
-import { useViewServices, type ViewServices } from "@workspace/views";
+import { useViewServices, type ViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 
 import type { CanvasXYNode } from "../lib/mapper";
 import { resolveCanvasColor } from "../lib/colors";
@@ -54,7 +56,7 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
     let isMounted = true;
     const targetPath = resolvedNote?.path || filePath;
 
-    queries
+    getViewEndpoints().queries
       .open_note({ path: targetPath })
       .then(expectSuccess)
       .then((content) => {

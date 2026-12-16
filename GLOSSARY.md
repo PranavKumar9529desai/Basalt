@@ -11,17 +11,31 @@ Definitions here describe concepts, not code. Reserved-vocabulary rules live in
 [`docs/conventions/`](./docs/conventions/), and architectural decisions in
 [`docs/adr/`](./docs/adr/).
 
+Only the `sidebar` and `strip` _Avoid_ lines are lint-enforced (`no-sidebar-vocabulary`, `no-strip-vocabulary`); every other _Avoid_ line below is guidance.
+
 ## Workspace model
 
 **workspace**:
-The top-level desktop container governing the outer grid: ribbon, side docks and split tree. The status bar is a floating overlay on the workspace, not a grid row. Distinct from `WorkspaceDb`, the authoritative store of its persisted state.
+The top-level desktop container governing one recursive, imperative layout tree: ribbon, left and right sidedocks, the main workspace area, and every leaf inside them. The status bar is a floating overlay on the workspace, not a grid row. Distinct from `WorkspaceDb`, the authoritative store of its persisted state, and from the `App` hub that owns it.
+
+**app hub**:
+The single headless `App` object owning frontend services and their disposal — `app.events`, `app.transport`, `app.vault`, `app.metadata`, `app.workspace`, `app.views`, `app.commands`, `app.keymap`, `app.settings`. It is a plain object, never a React context, and replaces the former singletons (`workspaceRuntime`, `AppEventBridge`, `workbenchServices`, `workspacePersistence`, `viewStateRegistry`, …).
+_Avoid_: app context, service locator, global singleton
+
+**pull-on-read**:
+The data rule that a visible view reads `app.vault` / `app.metadata` when it mounts and when a targeted invalidation event names its data, instead of duplicating Rust state into a renderer store. Hidden and collapsed views fetch nothing.
+_Avoid_: mirror store, eager cache, fetch-all
+
+**push invalidation**:
+The data rule that Rust remains the single writer and pushes targeted change events (file modify/rename/delete, index update, active-leaf change) which the `App` hub fans out to subscribers; no renderer store owns vault truth.
+_Avoid_: polling, renderer-owned vault cache
 
 **split**:
-A container dividing screen space along a horizontal or vertical axis with a sash.
+A `WorkspaceSplit` container dividing its children along one axis with an imperative sash; recursive in `main`, `left` and `right`.
 
 **pane**:
-A tab container in the split-layout tree — the geometry node that holds a set of tabs.
-_Avoid_: group, panel
+A `WorkspaceTabs` container in the layout tree — the geometry node that holds an ordered set of leaves. Panes live in the main area and inside either sidedock.
+_Avoid_: group, panel, tab group (as a container name)
 
 **tab strip**:
 The container within a pane that holds its ordered tabs and the active-tab pointer.
@@ -39,54 +53,68 @@ The popover at the right end of a tab strip that lists every open tab in the pan
 _Avoid_: tab switcher, tab list, dropdown, "show all tabs"
 
 **leaf**:
-An individual view host within a pane, rendering the active view component — Markdown, Canvas, Graph or Kanban.
-_Avoid_: editor type, content kind (a separate text-versus-binary classification)
+A `WorkspaceLeaf`: one view host — its tab header plus content container — rendering one `view descriptor` component in any pane of `main`, `left` or `right`. The leaf owns `viewType`, `state`, `pinned`, `history` and its `contentEl`; a move reparents that DOM without remounting the view.
+_Avoid_: editor type, content kind (a separate text-versus-binary classification), tab content
 
 **view**:
-A side-dock panel, in the VS Code sense, distinct from a leaf.
-_Avoid_: panel, sidebar tab
+A registered surface — one `view descriptor` on `app.views`; a leaf renders a view, and the same view may appear in the main area and in either sidedock.
+_Avoid_: panel, sidebar tab, dock-only view
+
+**view descriptor**:
+The single registration record on `app.views`: stable `type`, `component`, extension contract, chrome flags (`canRename`, `canToggleMode`, `canPin`, `closable`, `defaultOpen`, `keepAlive`) and `navigation: boolean` — false for tool views (File Explorer, Backlinks, Outgoing Links, Outline, Calendar, Bookmarks, Tags, Search), which never take the active note target or `Escape` focus. Replaces the former leaf-registry / dock-view split.
+_Avoid_: leafRegistry, dock view registration (the descriptor's `placement`/`side`/`dockable` fields are live registration facts, not a separate dock registry)
 
 **sash**:
 The divider between workspace regions — either an interactive resize handle on a split or side dock, or a static chrome boundary (ribbon edge, tab strip rule, active-tab outline, status bar).
 
 **self-healing normalizer**:
-The invariant process that prunes dead branches, unwraps single-child splits and keeps partition fractions summing to one.
+The invariant process that prunes empty panes, unwraps single-child splits and keeps partition fractions summing to one across `main`, `left` and `right`.
 
 **drag shield**:
-The transparent full-viewport veil used during pointer drags to stop sandboxed iframes and editors stealing pointer capture.
+The transparent full-viewport veil the workspace `DragController` mounts for the duration of a pointer drag, stopping sandboxed iframes and editors from stealing pointer capture.
+_Avoid_: drag mask, pointer blocker
+
+**drop overlay**:
+The single fixed-position overlay the `DragController` morphs between a narrow tab-insertion pill and a split-zone highlight box, so the destination is always visible before release.
+_Avoid_: drop indicator, drop ghost
+
+**fake target**:
+The clone of a destination pane that the `DragController` slides into the post-split complement rectangle while the real pane is hidden, previewing the resulting geometry.
+_Avoid_: split preview, drag preview pane
+
+**leaf portal host**:
+The one `LeafPortalHost` React component that mounts every leaf view into `leaf.contentEl` with `createPortal(<LeafView leaf={leaf} />, …)`, keyed by stable `leaf.id`. It is the only React host of the workspace shell; moving a leaf reparents DOM instead of React.
+_Avoid_: per-pane React root, pane portal registry
 
 **canonical document authority**:
-The principle that dirty state, title and disk synchronization are keyed by canonical path, keeping cloned tabs consistent.
+The principle that dirty state, title and disk synchronization are keyed by canonical path, keeping cloned tabs consistent. At runtime `DocumentAuthority` owns one `DocumentPath` state machine per canonical path — the single baseline revision and fingerprint, conflict state, one in-flight save and autosave timer shared by every lease of that path — plus the path registry, the one external-change subscription and the one quit/vault-switch flush barrier (spec #510).
 
 **ribbon**:
-The far-left quick-access bar.
+The far-left quick-access bar; its sidedock toggles double as drop targets for collapsed docks.
 
-**dock**:
-A collapsible side-panel host. Its content surface is the only concept permitted to carry the "panel" suffix.
-_Avoid_: sidebar, side panel
-
-**dock group**:
-A named cluster of views hosted by a dock.
+**sidedock**:
+A `WorkspaceSidedock` — the collapsible left or right host (short form: dock), itself a recursive vertical layout tree of panes and splits with a pointer width. Its content surface is the only concept permitted to carry the "panel" suffix.
+_Avoid_: sidebar, side panel, dock group
 
 **header band**:
 The top row of the workspace grid.
 
 **active note**:
-The note open in the focused tab.
+The note open in the most recently focused navigation leaf (`Workspace.mostRecentNavigationLeaf`) — a leaf whose view descriptor declares `navigation: true`. Tool views never become the active note.
 
 ## Layout & rendering model
 
 **layout tree**:
-The recursive split-and-leaf geometry tree whose root and active pane id are the single source of truth for workspace geometry.
-_Avoid_: partition tree, flat pane
+The recursive, imperative `Workspace` tree — `WorkspaceSplit` / `WorkspaceRoot` / `WorkspaceSidedock` / `WorkspaceTabs` / `WorkspaceLeaf` — whose `main`, `left` and `right` roots are all first-class and whose DOM is the geometry authority. The active leaf id lives on the `Workspace`.
+_Avoid_: partition tree, flat pane, dock groups
 
 **serialized layout tree**:
-The persistence form of the layout tree: split and leaf nodes with branded ids, orientation or tab group, children and size fractions, validated before hydration.
+The persistence form of the layout tree: typed split / tabs / leaf nodes with stable ids, direction, optional dimension, `currentTab`, `stacked`, `pinned` and `{ type, state }`, validated before hydration.
 _Avoid_: layout snapshot, serialized split tree
 
 **workspace snapshot**:
-The versioned envelope carrying the serialized layout tree, tabs, active pane, docks and tree UI state — `TabsWorkspaceSnapshot` in the renderer, the typed `WorkspaceSnapshot` in `WorkspaceDb`.
-_Avoid_: session state, workspace.json as live state
+The versioned envelope persisted in `WorkspaceDb` — v4 `{ version: 4, main, left, right, active, vaultTree? }`, with a one-way v3→v4 migration on boot. The only persisted workspace geometry.
+_Avoid_: session state, workspace.json as live state, layout snapshot
 
 **flat tree node**:
 One row of the pre-order, pre-annotated vault tree built by Rust and decoded once in the renderer; the only tree shape the file tree consumes.
@@ -94,11 +122,13 @@ _Avoid_: nodeMap, mappedNodes, virtual tree
 
 **windowed projection**:
 The bounded slice of flat tree nodes left after open-folder and depth filtering, handed to the virtualizer as the visible rows. Distinct from the editor's `preview window`, which bounds syntax-tree decoration work.
+(code: `visibleNodes`, fed by `filterVisibleTreeNodes`, in `features/vault/store/index.ts`)
 _Avoid_: filtered tree, expanded tree
 
 **windowed stack tabs**:
-A tab-group mode that mounts full editors only for the active leaf and its two neighbours, representing the rest with CSS spine proxies.
-_Avoid_: stacked group, horizontal carousel
+A pane mode (`WorkspaceTabs.stacked`) that mounts full leaf views only for the active leaf and its two neighbours, representing the rest with CSS spine proxies.
+(code: `stacked` on `WorkspaceTabs`, projected by the imperative tab strip)
+_Avoid_: stacked group, horizontal carousel, sliding group
 
 **reflow**:
 The brief, single-beat motion of a keyed list's surviving entries from their previous slots to new slots when the ordered key sequence changes. Filtering, opening, closing and reordering are triggers of reflow, not separate motion concepts.
@@ -189,10 +219,15 @@ _Avoid_: absolute path on the wire, hand-parsed path
 The canonical spelling table, with a precedence rank, that decides which wikilink forms name which file; shared by the renderer, resolver and rename rewriter.
 _Avoid_: normalized link, per-surface resolution rules
 
+**bookmark**:
+A saved shortcut to a file, folder, search, heading, or a group of bookmarks, persisted with the vault (`.basalt/bookmarks.json`).
+(code: `BookmarkItem` in `features/bookmarks/types.ts`)
+_Avoid_: favourite
+
 ## Storage model
 
 **WorkspaceDb**:
-The authoritative redb store for live per-vault state — layout, tabs, active pane, docks, settings and tag records — persisted at `.basalt/workspace.redb` as one typed `workspace snapshot`.
+The authoritative redb store for live per-vault state — the v4 `workspace snapshot` (`main`/`left`/`right`/`active`, vault-tree UI), settings and tag records — persisted at `.basalt/workspace.redb`.
 _Avoid_: workspace.json as a live store, workspace cache
 
 **VaultDb**:
@@ -201,10 +236,11 @@ _Avoid_: BSLT bincode dump, authoritative vault database
 
 **vault index**:
 The host's authoritative in-memory repository — string arena, link and tag graph, and asset index — hydrated from `VaultDb` on warm boot or rebuilt from disk on cold boot.
+(code: `struct Vault` in `crates/basalt-vault/src/vault.rs`)
 _Avoid_: cache, metadata_cache
 
 **write choke point**:
-The mandatory four-step contract for every backend note or asset write: register a self-write marker, do disk I/O, update the `vault index` and search state, then roll back the marker on failure.
+The mandatory contract for every backend note or asset write: register a self-write marker, do disk I/O, update the `vault index` and search state, then roll back the marker on failure. Its one implementation of the tail is the write lane (`WriteState::commit`): per-path lock, one disk read shared by the CAS compare and the adapter's shape guard, atomic temp-file rename, index and `VaultDb` updates with the `file stamp` in the same transaction, `body revision` bump and recovery capture.
 _Avoid_: write-behind cache, ad-hoc `fs::write`
 
 ## Asset model
@@ -263,9 +299,13 @@ _Avoid_: OS command, main-process command
 The privileged, unsandboxed `asset://` scheme registered by the host so the renderer can load vault media; paths use a `localhost` authority sentinel and per-segment encoding.
 _Avoid_: file:// URL for vault media, widget:// URL
 
-**AppEventBridge**:
-The single renderer ingress for host events: all channels installed before `listen()` resolves, early batches buffered and replayed, stale generations dropped, and one revisioned batch dispatched once to each registered owner; components never install raw vault listeners.
-_Avoid_: event bus, second bus, raw `vault://batch-file-changed` listener
+**app events**:
+The `App` hub's single renderer ingress for host events (`app.events`): all channels installed before subscription resolves, early batches buffered and replayed, stale generations dropped, and one revisioned batch dispatched once to each subscriber; components never install raw vault listeners. Supersedes the `AppEventBridge` module, deleted in the same cutover (ADR-0139). Generation adoption is local to this ingress: the batch and boot-stage handlers call `transport.adoptGeneration` for the generation-carrying topics, and the raw platform `listen` adopts nothing.
+_Avoid_: event bus, second bus, raw `vault://batch-file-changed` listener, AppEventBridge
+
+**ingress epoch**:
+The ingress reset counter carried as `ingressEpoch` on `vault:reset` and `vault:event-dropped` payloads. It bumps on vault switch, core respawn, and generation change so late events from the superseded vault fence at ingress; the `stale-ingress-epoch` drop reason names that fence. Distinct from `generation`, the core's session stamp the transport fences frames by.
+_Avoid_: generation, version (for this counter)
 
 **ChangePublisher**:
 The session-owned coalescer that turns committed mutations and watcher batches into one revisioned `VaultChangeBatch`, dropping batches from stale generations.
@@ -314,8 +354,12 @@ The cold-path indexer that parses each file once and feeds all derived structure
 _Avoid_: full index, reindex
 
 **mtime sync**:
-The background reconciliation pass, seeded with mtimes stored in redb, that reparses only files changed while the app was closed and reconciles search and assets.
+The background reconciliation pass, seeded with the `file stamp`s stored in redb, that reparses only files changed while the app was closed and reconciles search and assets. Each file's current stamp is compared with the cached one by `!=`, never second-granularity mtime `>`.
 _Avoid_: file watcher, stale-while-revalidate
+
+**onboarding**:
+The first-run import of supported Obsidian vault settings: a plan is built and shown for confirmation, then applied, dismissed, or skipped.
+(code: `plan_import` in `crates/basalt-onboarding`; `features/onboarding`)
 
 ## Tag model
 
@@ -372,6 +416,14 @@ A note whose frontmatter declares it a board.
 **daily note**:
 A dated note opened from the `daily-note calendar` or by command.
 
+**periodic note**:
+A dated note for a recurring period — weekly, monthly, quarterly, or yearly, with next/previous navigation — opened by the `periodic:` commands. Distinct from the single `daily note`.
+(code: `periodic:` commands in `commands.json`; `features/templates/periodic`)
+
+**template**:
+A reusable note body (with optional frontmatter) inserted into a note, expanding `{{title}}`, `{{date}}`, and `{{time}}` variables.
+(code: `features/templates`, `TemplateContext`/`SplitTemplate` in `features/templates/types.ts`)
+
 **daily-note calendar**:
 The right-dock mini-calendar view (`daily-calendar`) that surfaces daily-note activity and opens daily or weekly notes. Distinct from the `calendar leaf`.
 _Avoid_: full calendar, event calendar
@@ -417,7 +469,8 @@ A vault asset in the Bases YAML format declaring views, filters and formulas; it
 _Avoid_: base document, Obsidian base, base token
 
 **base leaf**:
-The leaf that renders a base file or a `folder base`, showing one `base view` at a time.
+The leaf that renders a `base file`, showing one `base view` at a time.
+(code: no `BaseLeaf` symbol — `BasesView` in `features/bases/components/BasesView.tsx`, registered as a view)
 _Avoid_: folder leaf, base panel
 
 **base view**:
@@ -504,12 +557,16 @@ _Avoid_: title property, primary column
 The per-view bag of layout options (`cardSize`, `image`, `imageFit`, `imageAspectRatio`, `rowHeight`, `columnSize`) and unrecognised keys kept verbatim so a base file round-trips settings the typed config does not consume.
 _Avoid_: view config, metadata bag
 
-**folder base**:
-A folder-scoped source mode of the unified `base leaf` showing a single folder's immediate notes, assets and subfolders — defaulting to `cards` ("Card view") — with per-folder customizations persisted in `WorkspaceDb` rather than auto-writing `.base` files into the vault.
-_Avoid_: folder leaf, folder page, folder view, Grid
+**folder view**:
+The dedicated folder-browsing surface and peer Rust crate (`basalt-folder-view`) showing a single folder's immediate notes, assets, and subfolders in `cards` (default) or `list` layout, with per-folder state (`FolderViewState`) persisted machine-local in `WorkspaceDb` rather than writing `.base` files into the vault.
+_Avoid_: folder base, folder page, Grid
+
+**folder leaf**:
+The leaf that renders a `folder view` for a `folder://` path (registered view type `"folder"` in `features/folder-view`).
+_Avoid_: folder base, folder page, Grid
 
 **manual order**:
-A per-base custom row sequence persisted by row key — vault path for file rows, path-and-line for task rows — placing tracked rows first in stored order and appending untracked rows at the end, uniformly across file and task row sources.
+A per-folder custom entry sequence keyed by vault-relative path, placing tracked entries first in stored order and appending untracked entries at the end — a `folder view`-only concept, no longer shared with Bases or task row sources.
 _Avoid_: custom order, pinned order, child-name order
 
 ## Knowledge model
@@ -574,11 +631,13 @@ The session-owned engine pairing the `full-text index` with the `quick-switcher 
 _Avoid_: search engine as a synonym for Tantivy alone
 
 **text extractor**:
-The single stage that projects any vault leaf—built-in or plugin—into verbatim text units tagged with their `search anchor`, used identically by boot and watcher indexing.
+The single stage that projects a supported built-in leaf (markdown text, or PDF/Office bytes) into verbatim text units tagged with their `search anchor`, used identically by boot and watcher indexing. Plugin leaves are not projected by it.
+(code: `project()` / `Extraction` in `crates/basalt-doc-text/src/project.rs`)
 _Avoid_: document projector, per-kind body preparer
 
 **query matcher**:
 The single text-matching ruleset shared between the `full-text index`, backend snippet highlighting, and live cross-leaf highlighting, supporting both search-query and exact-phrase modes with UTF-16 ranges.
+(code: `struct Matcher` in `crates/basalt-matcher/src/lib.rs`)
 _Avoid_: snippet matcher, fuzzy highlight fallback
 
 **search anchor**:
@@ -604,6 +663,22 @@ _Avoid_: graph walk of the filesystem, slice-level paging
 **vault graph revision**:
 The split revision triple — note, link and asset revisions — keying tree and graph snapshot caches; distinct from `generation` (liveness) and the batch revision (delivery order).
 _Avoid_: graph version, generation
+
+**document revision**:
+The MD5 hex digest of a document's on-disk bytes at load or last save — returned by a successful save and sent back as the expected revision the next save compares under the per-path write lock; distinct from `generation` (session liveness), the batch revision (delivery order) and `vault graph revision` (cache keys).
+_Avoid_: file version, etag
+
+**per-note revision**:
+The `Vault` counter bumped by every mutation of one note's metadata (add, replace, remove); Bases fingerprints rows on it and syncs only the changed notes instead of hashing counts or rebuilding all rows (ADR-0140 §15).
+_Avoid_: note version, content hash
+
+**body revision**:
+The session-wide counter bumped once per committed body write; revision-keyed backlink and outgoing-link caches include it so a write invalidates them. Distinct from `document revision` (per-file MD5) and `per-note revision` (metadata counter).
+_Avoid_: content version, edit counter
+
+**file stamp**:
+The exact on-disk identity of a file for staleness checks: `(mtime_ns, size)` from the filesystem metadata, stored in `VaultDb` alongside the note row in the same transaction that writes the note. Compared with `!=`, never second-granularity `>` (ADR-0140 §16).
+_Avoid_: mtime cache, file version
 
 **file watcher**:
 The recursive watcher that debounces bursts into one batch callback, skipping dot and `node_modules` paths.
@@ -683,8 +758,8 @@ _Avoid_: editor header, title bar
 
 ## Markdown syntax
 
-WYSIWYM :
-what you write is what you mean - obsidian way of showing live ui decoration while editing using cursor position 
+**WYSIWYM**:
+What you write is what you mean: live decoration of raw markdown syntax in the editor, revealed or concealed based on cursor position (see `mark hiding` and `syntax reveal`).
 
 **delimiter mark**:
 A syntax node representing a delimiter token — `WikiLinkMark`, `EmbedMark`, `HighlightMark`, `InlineMathMark` — that pairs an enclosing construct and is concealed off the active line.
@@ -741,15 +816,19 @@ The surface where the caret never reveals raw syntax; the same view and grammar 
 _Avoid_: read-only view, preview pane (the search surface is a `search preview`)
 
 **source mode**:
-The reserved render mode in which the preview engine emits no decorations and only code syntax highlighting colours raw markdown.
+The per-tab render mode (toggled via `setSourceMode` in the editor controller) in which the preview engine emits no decorations and only code syntax highlighting colours raw markdown; reading mode always wins over it.
+(code: `setSourceMode` in `features/editor/lib/controller/controller.ts`)
 _Avoid_: raw mode
+
+**search preview**:
+The preview shown for search hits: a `document preview` in its `full` variant, with match context. Not a separate implementation.
 
 **document preview**:
 The single read-only preview surface for any vault entry — registered document views (drawing, canvas, kanban, calendar), markdown, inline images, or typed asset badges — rendered in either the `full` or `compact` `preview variant`.
 _Avoid_: card preview, search preview (as a separate implementation)
 
 **preview variant**:
-The presentation mode of a `document preview`: `full` for scrollable inspection with match context (such as search), or `compact` for miniature grid tiles (such as folder base cards).
+The presentation mode of a `document preview`: `full` for scrollable inspection with match context (such as search), or `compact` for miniature grid tiles (such as folder view cards).
 _Avoid_: preview mode, thumbnail, pane preview
 
 **preview frame**:
@@ -757,8 +836,12 @@ The sizing and alignment container inside a `document preview` that fits arbitra
 _Avoid_: scaled frame, preview wrapper, preview box
 
 **preview adapter**:
-A leaf-registered component in `previewRegistry` (`DrawingPreview`, `KanbanPreview`, `CanvasPreview`, `CalendarPreview`) that renders a domain-specific `document preview` for both `compact` and `full` variants inside `DocumentPreview`.
+The optional `preview` component on a view descriptor (`DrawingPreview`, `KanbanPreview`, `CanvasPreview`, `CalendarPreview`) that renders a domain-specific `document preview` for both `compact` and `full` variants inside `DocumentPreview`.
 _Avoid_: card renderer, thumbnail widget
+
+**export**:
+Rendering the active markdown note to PDF through the export dialog, with page size/orientation and content options (theme, properties, images, tables, code blocks).
+(code: `export:note` command and `ExportOptions` in `features/export`)
 
 **inline mark**:
 A styled span over rendered content — strong, emphasis, inline code, wikilink, tag or footnote — that leaves the source bytes in the DOM; distinct from a `delimiter mark`, which is a tree node.
@@ -788,8 +871,20 @@ _Avoid_: widget input, widget props
 A second copy of the same widget mounted below a block while the caret reveals its raw source, so rendered output stays visible during editing.
 _Avoid_: live preview, inline preview, ghost
 
+**content recipe**:
+The single declaration set for rendered note prose — headings, text, marks, links, lists, quotes, code, the table grid, media and rules — kept in the marked `prose-scope` section of `packages/ui/src/styles/editor.css`; every selector is zero-specificity and reads `--sat-*` tokens.
+_Avoid_: typography sheet, prose styles, HTML typography CSS
+
+**content scope**:
+The `.sat-prose` class a root carries to declare that its subtree is authored note prose rendered as native DOM, binding it to the `content recipe`; opt-in, not a skin for a particular widget.
+_Avoid_: prose mode, markdown class, typography root
+
+**widget chrome**:
+Everything a block widget styles that is not prose content — container geometry, gutters, add/copy/source controls, tooltips, focus rings and pointer affordances — declared in its own base theme over its own classes rather than over bare native elements.
+_Avoid_: widget theme (bare), widget skin
+
 **root-geometry invariant**:
-The rule that a block-widget root carries no vertical margin, because CM6 measures border boxes and untracked margins make clicks land a line low; enforced by lint and a dev probe.
+The rule that the kernel's measured frame (`.cm-block-frame`, with any container shell classes on the same element) carries no vertical margin, because CM6 measures border boxes and untracked margins make clicks land a line low; widget content inside the frame may use margin or padding for rhythm, since the frame measures it with the content; documented in the editor README and reported by a dev-only probe, with no static lint rule.
 _Avoid_: padding convention, CSS convention
 
 **callout fold**:
@@ -915,6 +1010,10 @@ _Avoid_: waiver, exception list, baseline (bare)
 **plugin**:
 A sandboxed component that contributes to the same registries as first-party features.
 _Avoid_: extension, addon, add-on
+
+**settings registry**:
+The dynamic registry of settings sections; sections register and unregister by string id, so enabling a plugin adds its settings tab and disabling it removes the tab.
+(code: `settingsRegistry` in `features/settings/lib/registry.ts`)
 
 **plugin host**:
 The runtime that discovers, loads and unloads plugins.

@@ -1,6 +1,6 @@
 # Leaf kind resolution
 
-- Status: accepted
+- Status: accepted — amended by [ADR-0139](../ui-layout/0139-unified-imperative-workspace-and-app-hub.md) §2.3: `ViewDescriptor` resolution moves onto `app.views`; classifier order, index-time materialization and the wire contract below stand unchanged.
 
 A single Rust classifier (`classify_leaf`) decides what document surface a file opens as. Its result is materialized into `FileMetadata.leaf_kind` at index time and rides in the tree and graph payloads; the frontend consumes that value and never re-derives it when one is present. The two former authorities (frontend longest-extension short-circuit and backend `resolve_note_kind`) are merged — the `.excalidraw.md` data-loss divergence (a plain markdown file opened as a drawing and rewritten into an Excalidraw shell) is dead, and renamed drawings/boards/calendar notes classify correctly everywhere. Graph and tree opens pay zero classification IPC when the kind is indexed.
 

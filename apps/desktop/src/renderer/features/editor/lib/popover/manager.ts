@@ -27,6 +27,8 @@ export interface HoverPopoverDeps {
   resolveAsset?: (path: string) => string | null;
   getDrawingSvg?: (path: string) => Promise<string | null>;
   parseFrontmatter?: EditorConfig["parseFrontmatter"];
+  isMermaidTrusted?: EditorConfig["isMermaidTrusted"];
+  trustMermaidVault?: EditorConfig["trustMermaidVault"];
   runQuery?: EditorConfig["runQuery"];
   runTasksQuery?: EditorConfig["runTasksQuery"];
   keybindingService?: KeybindingService;
@@ -253,7 +255,6 @@ export class HoverPopoverManager {
     openBtn.type = "button";
     openBtn.className = "cm-wikilink-preview-open";
     openBtn.setAttribute("aria-label", "Open note");
-    openBtn.title = "Open note";
 
     const openIconSvg = document.createElementNS(
       "http://www.w3.org/2000/svg",
@@ -324,12 +325,14 @@ export class HoverPopoverManager {
     measureSize = false,
   ): void {
     popoverEl.addEventListener("mouseover", (e) => {
-      if (e.relatedTarget && popoverEl.contains(e.relatedTarget as Node)) return;
+      if (e.relatedTarget && popoverEl.contains(e.relatedTarget as Node))
+        return;
       this.onPopover = true;
       this.clearGraceTimer();
     });
     popoverEl.addEventListener("mouseout", (e) => {
-      if (e.relatedTarget && popoverEl.contains(e.relatedTarget as Node)) return;
+      if (e.relatedTarget && popoverEl.contains(e.relatedTarget as Node))
+        return;
       this.onPopover = false;
       this.startGraceTimer();
     });
@@ -352,7 +355,11 @@ export class HoverPopoverManager {
       this.scope = scope;
     }
 
-    this.windowListeners.addEventListener(window, "blur", this.handleWindowBlur);
+    this.windowListeners.addEventListener(
+      window,
+      "blur",
+      this.handleWindowBlur,
+    );
     this.windowListeners.addEventListener(
       window,
       "pointerdown",
@@ -388,6 +395,8 @@ export class HoverPopoverManager {
             this.deps.findLinkTarget(target)?.type ?? "unresolved",
           getDrawingSvg: this.deps.getDrawingSvg,
           parseFrontmatter: this.deps.parseFrontmatter,
+          isMermaidTrusted: this.deps.isMermaidTrusted,
+          trustMermaidVault: this.deps.trustMermaidVault,
         }),
         EditorState.readOnly.of(true),
         EditorView.editable.of(false),

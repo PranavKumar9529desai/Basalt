@@ -8,4 +8,9 @@ tags: number,
 /**
  * Tags used by exactly one note — the churn signal a taxonomy should see.
  */
-singletons: number, };
+singletons: number, 
+/**
+ * Notes carrying no tag — counted here so the footer never transfers
+ * the full untagged path list just to render the number.
+ */
+untagged: number, };

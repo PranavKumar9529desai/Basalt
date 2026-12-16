@@ -91,11 +91,17 @@ describe("Calendar", () => {
       />,
     );
     fireEvent.click(dayCell(container, "2026-12-05"));
-    expect(onValueChange).toHaveBeenCalledWith("2026-12-05");
+    expect(onValueChange).toHaveBeenCalledWith(
+      "2026-12-05",
+      expect.objectContaining({ reason: "item-press" }),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Next month" }));
     expect(screen.getByText(/January 2027/)).toBeTruthy();
-    expect(onMonthChange).toHaveBeenCalledWith("2027-01");
+    expect(onMonthChange).toHaveBeenCalledWith(
+      "2027-01",
+      expect.objectContaining({ reason: "next-press" }),
+    );
   });
 
   it("range mode reports [start, end] once both ends are picked", () => {
@@ -113,7 +119,10 @@ describe("Calendar", () => {
     expect(onValueChange).not.toHaveBeenCalled();
     fireEvent.click(dayCell(container, "2026-12-06"));
     expect(onValueChange).toHaveBeenCalledTimes(1);
-    expect(onValueChange).toHaveBeenCalledWith(["2026-12-03", "2026-12-06"]);
+    expect(onValueChange).toHaveBeenCalledWith(
+      ["2026-12-03", "2026-12-06"],
+      expect.objectContaining({ reason: "item-press" }),
+    );
   });
 
   it("Monday-start week select reports the ISO week start and number", () => {
@@ -182,9 +191,9 @@ describe("Calendar", () => {
     );
     fireEvent.click(dayCell(container, "2026-12-10"));
     fireEvent.click(dayCell(container, "2026-12-03"));
-    expect(onValueChange).toHaveBeenLastCalledWith([
-      "2026-12-03",
-      "2026-12-10",
-    ]);
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      ["2026-12-03", "2026-12-10"],
+      expect.objectContaining({ reason: "item-press" }),
+    );
   });
 });

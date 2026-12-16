@@ -1,17 +1,102 @@
 use futures::FutureExt;
 use serde_json::Value;
 
-pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
-    crate::ipc_stats::record_call(&payload, false);
-    let spec = crate::ipc::manifest::find(cmd)
-        .ok_or_else(|| napi::Error::from_reason(format!("Unknown command: {cmd}")))?;
-    let st = crate::get_state();
+/// Run one endpoint handler. Heavy bodies (manifest audit) execute on
+/// tokio's blocking pool — polled to completion on a blocking thread —
+/// never inline on an async worker; light handlers keep the catch-unwind
+/// poll on the current task. `get_state()` is `&'static`, which is what
+/// the blocking closure requires.
+async fn run_handler(
+    spec: &'static crate::ipc::contract::EndpointSpec,
+    payload: Value,
+) -> napi::Result<Value> {
+    let st: &'static crate::AppState = crate::get_state();
+    if spec.heavy {
+        let handler = spec.handler;
+        return match tokio::task::spawn_blocking(move || {
+            futures::executor::block_on(handler(st, payload))
+        })
+        .await
+        {
+            Ok(result) => result,
+            Err(join) => Err(napi::Error::from_reason(panic_message(join.into_panic()))),
+        };
+    }
     let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload))
         .catch_unwind()
         .await;
     match outcome {
         Ok(result) => result,
         Err(panic) => Err(napi::Error::from_reason(panic_message(panic))),
+    }
+}
+
+pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
+    crate::ipc_stats::record_call(&payload, false);
+    let spec = crate::ipc::manifest::find(cmd)
+        .ok_or_else(|| napi::Error::from_reason(format!("Unknown command: {cmd}")))?;
+    run_handler(spec, payload).await
+}
+
+/// Coded route for the direct transport (ADR-0140 decisions 9–10).
+///
+/// Endpoints with a coded twin answer their own `{ ok, value|error }`
+/// envelope from the typed `AppError` variant; legacy endpoints fall back
+/// to the ordinary route and their error string is mapped to a code here,
+/// in Rust, so the transport still surfaces codes — never prefixes.
+/// Never returns `Err`: unknown commands and panics become envelopes too.
+pub async fn route_invoke_coded(cmd: &str, payload: Value) -> Value {
+    use crate::ipc::contract::{err_envelope, ok_envelope};
+    use crate::ipc::error_code::coded_error_of_message;
+    if let Some(spec) = crate::ipc::manifest::find_coded(cmd) {
+        crate::ipc_stats::record_call(&payload, false);
+        return match run_handler(spec, payload).await {
+            Ok(value) => value,
+            Err(error) => err_envelope(&coded_error_of_message(&error.to_string())),
+        };
+    }
+    match route_invoke(cmd, payload).await {
+        Ok(value) => ok_envelope(value),
+        Err(error) => err_envelope(&coded_error_of_message(&error.to_string())),
+    }
+}
+
+/// Coded byte-input route: JSON args plus one raw blob, envelope out.
+pub async fn route_invoke_bytes_coded(cmd: &str, payload: Value, bytes: Vec<u8>) -> Value {
+    use basalt_types::{CodedError, ErrorCode};
+
+    use crate::ipc::contract::err_envelope;
+    crate::ipc_stats::record_call(&payload, false);
+    let Some(spec) = crate::ipc::manifest::find_bytes(cmd) else {
+        return err_envelope(&CodedError {
+            code: ErrorCode::UnknownCommand,
+            message: format!("Unknown command: {cmd}"),
+        });
+    };
+    let st: &'static crate::AppState = crate::get_state();
+    if spec.heavy {
+        let handler = spec.handler;
+        return match tokio::task::spawn_blocking(move || {
+            futures::executor::block_on(handler(st, payload, bytes))
+        })
+        .await
+        {
+            Ok(value) => value,
+            Err(join) => err_envelope(&CodedError {
+                code: ErrorCode::Internal,
+                message: panic_message(join.into_panic()),
+            }),
+        };
+    }
+    let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload, bytes))
+        .catch_unwind()
+        .await;
+    match outcome {
+        Ok(value) => value,
+        Err(panic) => err_envelope(&CodedError {
+            code: ErrorCode::Internal,
+            message: panic_message(panic),
+        }),
     }
 }
 
@@ -29,7 +114,18 @@ pub async fn route_invoke_binary(cmd: &str, payload: Value) -> napi::Result<std:
     crate::ipc_stats::record_call(&payload, true);
     let spec = crate::ipc::manifest::find_bulk(cmd)
         .ok_or_else(|| napi::Error::from_reason(format!("Unknown binary command: {cmd}")))?;
-    let st = crate::get_state();
+    let st: &'static crate::AppState = crate::get_state();
+    if spec.heavy {
+        let handler = spec.handler;
+        return match tokio::task::spawn_blocking(move || {
+            futures::executor::block_on(handler(st, payload))
+        })
+        .await
+        {
+            Ok(result) => result,
+            Err(join) => Err(napi::Error::from_reason(panic_message(join.into_panic()))),
+        };
+    }
     let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload))
         .catch_unwind()
         .await;
@@ -139,6 +235,73 @@ mod seam_tests {
         assert!(err.to_string().contains("content"), "{err}");
     }
 
+    #[test]
+    fn route_invoke_coded_surfaces_conflict_as_a_code() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = SessionReset::new();
+        let (_root, state) = crate::commands::common::tests::temp_vault();
+        *crate::get_state().session.write() = state.session.read().clone();
+        let rt = runtime();
+        let envelope = rt.block_on(route_invoke_coded(
+            "save_note_with_rev",
+            serde_json::json!({
+                "path": "a.md",
+                "content": "stale writer\n",
+                "expected_rev": "00000000000000000000000000000000"
+            }),
+        ));
+        assert_eq!(envelope["ok"], serde_json::json!(false), "{envelope}");
+        assert_eq!(
+            envelope["error"]["code"],
+            serde_json::json!("conflict"),
+            "{envelope}"
+        );
+        let message = envelope["error"]["message"].as_str().unwrap();
+        assert!(!message.starts_with("CONFLICT:"), "{message}");
+    }
+
+    #[test]
+    fn route_invoke_coded_unknown_command_is_an_envelope_not_a_throw() {
+        let rt = runtime();
+        let envelope = rt.block_on(route_invoke_coded("no_such_command", serde_json::json!({})));
+        assert_eq!(envelope["ok"], serde_json::json!(false), "{envelope}");
+        assert_eq!(
+            envelope["error"]["code"],
+            serde_json::json!("unknown_command"),
+            "{envelope}"
+        );
+    }
+
+    #[test]
+    fn route_invoke_coded_serves_the_metadata_bundle() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = SessionReset::new();
+        let (_root, state) = crate::commands::common::tests::temp_vault();
+        *crate::get_state().session.write() = state.session.read().clone();
+        let rt = runtime();
+        let envelope = rt.block_on(route_invoke_coded(
+            "get_metadata_bundle",
+            serde_json::json!({ "path": "b.md" }),
+        ));
+        assert_eq!(envelope["ok"], serde_json::json!(true), "{envelope}");
+        let backlinks = envelope["value"]["backlinks"]
+            .as_array()
+            .expect("backlinks");
+        assert!(
+            backlinks
+                .iter()
+                .any(|row| row["path"].as_str().is_some_and(|p| p.ends_with("a.md"))),
+            "a.md links [[b]] so it must backlink b.md: {envelope}"
+        );
+        assert!(envelope["value"]["rev"]
+            .as_str()
+            .is_some_and(|r| !r.is_empty()));
+    }
+
     struct SessionReset(Option<std::sync::Arc<crate::core::session::VaultSession>>);
 
     impl SessionReset {
@@ -165,7 +328,7 @@ mod seam_tests {
         std::fs::write(vault.join("held.md"), "# Held\n\nheldterm needle\n").unwrap();
         let index_dir = dir.path().join("index");
         {
-            let mut first =
+            let first =
                 basalt_search::tantivy::index::TantivyIndex::open_or_create(&index_dir).unwrap();
             first
                 .update_document(

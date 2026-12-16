@@ -52,17 +52,9 @@ export function SettingSlider({
         step={step}
         disabled={disabled}
         className="flex-1"
-      >
-        <Slider.Control>
-          <Slider.Track>
-            <Slider.Indicator />
-            <Slider.Thumb
-              aria-label={ariaLabel}
-              aria-labelledby={ariaLabelledBy ?? itemLabelledBy}
-            />
-          </Slider.Track>
-        </Slider.Control>
-      </Slider.Root>
+        thumbLabel={ariaLabel}
+        thumbLabelledBy={ariaLabelledBy ?? itemLabelledBy}
+      />
       <span className="w-8 text-right sat-type-compact font-mono text-[var(--sat-text-muted)] shrink-0">
         {value}
         {unit}

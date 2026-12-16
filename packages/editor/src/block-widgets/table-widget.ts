@@ -138,7 +138,7 @@ export const tableBlockSpec: BlockWidgetSpec = {
 
     const model = tableModel(source);
     const wrapper = document.createElement("div");
-    wrapper.className = "cm-table-block";
+    wrapper.className = "cm-table-block sat-prose";
     if (!model) return { el: wrapper };
 
     let activeSource = source;

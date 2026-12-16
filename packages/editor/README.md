@@ -507,7 +507,7 @@ The live-preview and input engine incorporates three key performance pillars:
 - **AST Leaf Fast-Exits & Static Singletons:** `walk.ts` skips leaf nodes (`Text`, `CodeText`) to eliminate redundant child checks, while static widgets (`horizontalRuleWidget`, `codeFooterWidget`) reuse cached singletons.
 - **Layout Containment & Height Estimation:** Heavy block widgets specify explicit `estimatedHeight` and are styled with CSS `contain: layout style` to prevent line measurement reflow loops and scroll-anchor jumps.
 
-### Block widget geometry — no vertical margins, ever
+### Block widget geometry — the kernel frame is measured
 
 CodeMirror builds its `HeightMap` from each measured child's
 `getBoundingClientRect().height` (`measureVisibleLineHeights`) — the **border
@@ -519,25 +519,34 @@ read positions through that map:
   `heightOracle.textHeight / 2` (≈9px at the default 16px face) and looks the
   result up in the map.
 
-A vertical `margin` on the element a block widget returns adds real layout space
-that the map does not know about, so every line below the widget is shifted in
-map coordinates. The symptoms are exact: **a click must land above the line to
-put the caret on it**, and **arrow keys skip one or two lines**, cumulatively
-per widget (one callout used to cost 30px ≈ 1.2 lines; three of them above the
-caret ≈ 3.5 lines). The bug has shipped twice — 2026-10-15 `cea7a46c` fixed six
-widget types, then the callout/plugin-block themes reintroduced it — which is
-why it is now machine-checked.
+A vertical `margin` on the measured element adds real layout space that the map
+does not know about, so every line below the widget is shifted in map
+coordinates. The symptoms are exact: **a click must land above the line to put
+the caret on it**, and **arrow keys skip one or two lines**, cumulatively per
+widget (one callout used to cost 30px ≈ 1.2 lines; three of them above the
+caret ≈ 3.5 lines). The bug shipped twice — 2026-10-15 `cea7a46c` fixed six
+widget types, then the callout/plugin-block themes reintroduced it.
 
-Rules:
+The kernel therefore owns the measured element. `mount()` returns widget
+**content**; the controller wraps it in one `.cm-block-frame`
+(`block-widgets/frame-theme.ts` — `display: flow-root`, `margin: 0`, no
+padding), and that frame is the element CodeMirror measures. A container shell
+(a callout claiming the widget) adds its classes to the frame itself, so the
+shell's paint and inset ride on the measured element while the content keeps
+its own layout.
 
-1. **Never** put `margin-top`/`margin-bottom`/`margin` with a vertical component
-   on `.cm-line` or on the root element a block widget returns
-   (`mount().el`). Vertical rhythm on the root is **padding**.
+Rules for widget authors:
+
+1. Return content from `mount().el`. Vertical rhythm on the content root —
+   margin or padding — sits inside the frame and is included in the measured
+   height; the frame's `flow-root` formatting context contains child margins.
 2. If the gap must stay visually transparent (a painted box with a background or
-   border), wrap the painted element in a root that carries the padding:
+   border), put the rhythm padding on a content-root wrapper around the painted
+   element:
 
    ```ts
-   // mount() — the root is what CM6 measures (block-widgets/plugin-block-widget.ts)
+   // mount() — the root is content inside the kernel frame
+   // (block-widgets/plugin-block-widget.ts)
    const root = document.createElement("div");
    root.className = "cm-plugin-block-root"; // { padding: 0.5rem 0 }
    const box = document.createElement("div");
@@ -546,9 +555,10 @@ Rules:
    return { el: root };
    ```
 
-3. Margins on elements *inside* a measured box are harmless (`getBoundingClientRect`
-   of the root includes their layout). Each one needs an allowlist entry with a
-   reason in `oxlint-plugins/basalt-architecture.mjs`.
+3. Keep the measured geometry margin-free: no vertical margin on
+   `.cm-block-frame`, on `.cm-block-shell` (the same element when a container
+   claims the widget), or on `.cm-line`. Widget themes own their content box;
+   the frame presents zero margin to the height map.
 4. Padding on a `.cm-line` is measured, so clicks stay correct. It does change
    arrow travel: during an upward move `posAtCoords` treats the text-less top of
    a line as padding and hops over that line. A line is skipped when
@@ -556,28 +566,53 @@ Rules:
    i.e. only lines much taller than their text are affected. Prefer
    `line-height` over large vertical padding for line rhythm.
 
-Enforced by `basalt/no-vertical-margin-in-editor-theme` (fails `bun run lint`;
-its margin parser and allowlist have unit tests in
-`tests/guard/theme-margin-rule.test.ts`) and, at runtime, by
-`warnOnBlockRootVerticalMargin` in `block-widgets/root-geometry.ts` (dev-only:
-catches inline styles and third-party plugin specs the static rule cannot see).
+This contract is documented here and in the widget contract
+(`block-widgets/contract.ts`), and reported at runtime by
+`warnOnBlockFrameVerticalMargin` in `block-widgets/root-geometry.ts` (dev-only:
+a frame margin from a plain stylesheet, an inline style, or a third-party
+plugin spec logs a console error naming the spec). The error fallback a widget
+controller mounts when a spec fails gets the same frame; its styling lives in a
+scoped base theme rather than in code-block typography. Editor-facing plain CSS
+scopes its selectors with `.cm-editor`, matching the specificity of injected
+styles.
 
-The same rule applies to the fallback a widget controller mounts when a spec
-fails: it is the measured root on that path, so it carries padding and no
-vertical margin, and its styling lives in a scoped base theme rather than in
-code-block typography. Editor-facing plain CSS scopes its selectors with
-`.cm-editor`, matching the specificity of injected styles.
-
-The lint guard walks theme objects, their spread-built parts and plain CSS
-strings; the runtime probe covers dynamic styles and third-party specs.
 Remaining blind spots: a `WidgetType` used directly (not through the
-block-widget kernel) never reaches the runtime probe, and production builds
+block-widget kernel) does not reach the runtime probe, and production builds
 drop the runtime probe.
+### Content scope — prose vs chrome
 
-The `EditorExtensionGroups` decomposition feeds the isolation benchmark
-(`perf/benchmark.ts`): the ADR-012 gate is p95 ≤ 4 ms @ 100 KB full stack;
-ADR-012 targets p95 ≤ 2 ms. In-viewport 100 KB typing measures at **2.50 ms mean / 3.30 ms p95**.
-`perf/watchdog.ts` is the dev main-thread watchdog.
+A widget that renders authored note prose as native DOM opts its root into the
+shared content recipe by adding `sat-prose` (ADR-0137):
+
+```ts
+const root = document.createElement("div");
+root.className = "cm-code-card sat-prose";
+```
+
+The recipe is the marked `prose-scope` section of
+`packages/ui/src/styles/editor.css`: headings, paragraphs, marks, links, lists,
+quotes, inline code, `pre`, the table grid, media and rules, all reading
+`--sat-*` tokens. Every selector is wrapped in `:where()`, so the recipe has
+zero specificity and a widget's own class rule wins by cascade order instead of
+by a selector arms race.
+
+- **Opt in** when the root renders the note body as native DOM. The sanitized
+  HTML block, the Markdown table and the reading code card do.
+- **Own your theme** when the root renders query results or computed rows
+  (DQL, tasks), controls, a diagram or foreign document (Mermaid, KaTeX, an
+  HTML widget iframe, a drawing, a canvas), or an error fallback.
+- **Chrome only** for an opted-in widget: container scroll and padding, add
+  strips, copy and source controls, tooltips, focus rings and pointer
+  affordances, addressed through the widget's own classes. A widget theme does
+  not restyle a bare `pre`, `td` or `h1`; the property either belongs in the
+  recipe or is a stated difference on the widget's own element.
+- The painted box sits inside the kernel frame, which keeps the geometry
+  rule above. The code card is `div.cm-code-card.sat-prose` inside its frame
+  (zero frame margin) wrapping the `pre` the recipe paints.
+
+`tests/guard/prose-scope.test.ts` enforces the shape of the section, the
+absence of native-element rules outside it, and heading parity with
+`.cm-line.cm-live-heading-N`.
 
 ---
 

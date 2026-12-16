@@ -3,12 +3,7 @@ import { subscribeWithSelector } from "zustand/middleware";
 import { RunOnceScheduler, segmentsOf } from "@workspace/utils";
 import { VaultTreeIndex } from "../lib/treeIndex";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
-import type {
-  FileSortOrder,
-  FlatTreeNode,
-  IndexingCompletePayload,
-  IndexingProgressPayload,
-} from "../types";
+import type { FileSortOrder, FlatTreeNode } from "../types";
 
 /**
  * The batch fields the tree reads. Structurally compatible with the shared
@@ -39,78 +34,6 @@ export const useVaultModalStore = create<VaultModalState>()((set) => ({
   openRecovery: (path = null) =>
     set({ isRecoveryOpen: true, recoveryPath: path }),
   closeRecovery: () => set({ isRecoveryOpen: false, recoveryPath: null }),
-}));
-
-export interface IndexingState {
-  isIndexing: boolean;
-  isComplete: boolean;
-  total: number;
-  indexed: number;
-  percentage: number;
-  setProgress: (payload: IndexingProgressPayload) => void;
-  setComplete: (payload: IndexingCompletePayload) => void;
-  dismiss: () => void;
-  reset: () => void;
-}
-
-const dismissScheduler = new RunOnceScheduler(() => {
-  useIndexingStore.setState({ isIndexing: false, isComplete: false });
-}, 1500);
-
-export const useIndexingStore = create<IndexingState>((set, get) => ({
-  isIndexing: false,
-  isComplete: false,
-  total: 0,
-  indexed: 0,
-  percentage: 0,
-  setProgress: (p) => {
-    if (p.total > 0) {
-      const isComplete = p.indexed >= p.total || p.percentage >= 100;
-      if (isComplete) {
-        dismissScheduler.schedule();
-      } else {
-        dismissScheduler.cancel();
-      }
-      set({
-        isIndexing: true,
-        isComplete,
-        total: p.total,
-        indexed: p.indexed,
-        percentage: p.percentage,
-      });
-    }
-  },
-  setComplete: (payload) => {
-    const { total } = get();
-    dismissScheduler.schedule();
-    set({
-      // The index is usable the moment completion lands — `isIndexing` is the
-      // gate every data-backed block widget reads before fetching. Keep the
-      // toast up (`isComplete`) for its dismissal window, but never keep the
-      // gate closed for it.
-      isIndexing: false,
-      isComplete: true,
-      percentage: 100,
-      total: payload.total > 0 ? payload.total : total,
-      indexed: payload.total > 0 ? payload.total : total,
-    });
-  },
-
-  dismiss: () => {
-    dismissScheduler.cancel();
-    set({ isIndexing: false, isComplete: false });
-  },
-
-  reset: () => {
-    dismissScheduler.cancel();
-    set({
-      isIndexing: false,
-      isComplete: false,
-      total: 0,
-      indexed: 0,
-      percentage: 0,
-    });
-  },
 }));
 
 export interface VaultTreeState {
@@ -239,28 +162,24 @@ export const useVaultTreeStore = create<VaultTreeState>()(
     }
     if (!patches) return;
 
+    // Patch the held node objects in place. visibleNodes entries reference
+    // these same objects, so the batch lands on the projection with the
+    // visible array identity intact — no filterVisibleTreeNodes rebuild.
     const nodes = get().treeNodes;
-    let next: FlatTreeNode[] | null = null;
+    let touched = false;
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i]!;
       const mtime = patches.get(node.path);
       if (mtime === undefined || node.mtime === mtime) continue;
-      // Copy only the touched node; every other row keeps its identity so
-      // memoized rows keep their identity.
-      next ??= nodes.slice();
-      next[i] = { ...node, mtime };
+      node.mtime = mtime;
+      touched = true;
     }
-    if (next) {
-      set((state) => ({
-        treeNodes: next,
-        visibleNodes: filterVisibleTreeNodes(next, state.openFolders),
-      }));
-      if (
-        activeSortOrder.startsWith("mtime-") ||
-        activeSortOrder.startsWith("ctime-")
-      ) {
-        treeRefreshScheduler.schedule();
-      }
+    if (!touched) return;
+    if (
+      activeSortOrder.startsWith("mtime-") ||
+      activeSortOrder.startsWith("ctime-")
+    ) {
+      treeRefreshScheduler.schedule();
     }
   },
 
@@ -273,12 +192,14 @@ export const useVaultTreeStore = create<VaultTreeState>()(
     });
   },
 
-  resetTree: () =>
+  resetTree: () => {
+    treeRefreshScheduler.cancel();
     set({
       treeNodes: [],
       treeIndex: VaultTreeIndex.empty(),
       visibleNodes: [],
       openFolders: new Set(),
-    }),
+    });
+  },
   })),
 );

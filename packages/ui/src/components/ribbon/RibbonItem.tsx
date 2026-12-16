@@ -26,10 +26,11 @@ export const RibbonItem: FC<RibbonItemProps> = ({
   return (
     <ToolbarIconButton
       label={label}
-      variant="sat-ghost"
+      variant="ghost"
       tooltipSide="right"
       tooltipSideOffset={8}
       active={isActive}
+      aria-current={isActive ? "true" : undefined}
       onClick={() => onClick?.(id)}
       className={cn(
         "basalt-no-drag-region relative mx-auto flex h-6 w-7 items-center justify-center rounded-[var(--sat-radius-sm,4px)]",

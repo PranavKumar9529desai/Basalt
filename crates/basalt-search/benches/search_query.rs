@@ -39,7 +39,7 @@ fn generate_doc(index: usize, total: usize) -> (String, String, String, String) 
 }
 
 fn populate_index(dir: &std::path::Path, count: usize) -> TantivyIndex {
-    let mut index = TantivyIndex::open_or_create(dir).expect("open_or_create");
+    let index = TantivyIndex::open_or_create(dir).expect("open_or_create");
     for i in 0..count {
         let (path, title, body, tags) = generate_doc(i, count);
         index

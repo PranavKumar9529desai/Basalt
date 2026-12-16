@@ -8,30 +8,35 @@ pub async fn search_content(
     query: String,
     limit: Option<usize>,
     options: Option<basalt_types::SearchOptions>,
+    channel: Option<String>,
 ) -> Result<SearchContentResult, AppError> {
     let session = state.session()?;
-    let seq = session.content_search.next();
+    let (seq_arc, seq) = session.content_search_ticket(channel.as_deref());
     let search_arc = std::sync::Arc::clone(&session.search);
-    let session_for_thread = std::sync::Arc::clone(&session);
     let limit = limit.unwrap_or(20);
     let options = options.unwrap_or_default();
 
     tokio::task::spawn_blocking(move || {
-        if session_for_thread.content_search.is_superseded(seq) {
-            return Ok(SearchContentResult {
-                total_hits: 0,
-                files: vec![],
-            });
+        if seq_arc.is_superseded(seq) {
+            return Err(AppError::Superseded(
+                "superseded search_content query".to_string(),
+            ));
         }
-        let search = search_arc.read();
-        let search = search
-            .as_ref()
-            .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
-        Ok(
+        let result = {
+            let search = search_arc.read();
+            let search = search
+                .as_ref()
+                .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
             search.search_content_with_options_and_predicate(&query, limit, options, || {
-                session_for_thread.content_search.is_superseded(seq)
-            }),
-        )
+                seq_arc.is_superseded(seq)
+            })
+        };
+        if seq_arc.is_superseded(seq) {
+            return Err(AppError::Superseded(
+                "superseded search_content query".to_string(),
+            ));
+        }
+        Ok(result)
     })
     .await
     .map_err(|e| AppError::Search(format!("search task join failed: {e}")))?
@@ -42,24 +47,32 @@ pub async fn search_files(
     state: &AppState,
     query: String,
     limit: Option<usize>,
+    channel: Option<String>,
 ) -> Result<Vec<FileResult>, AppError> {
     let session = state.session()?;
-    let seq = session.file_search.next();
+    let (seq_arc, seq) = session.file_search_ticket(channel.as_deref());
     let search_arc = std::sync::Arc::clone(&session.search);
-    let session_for_thread = std::sync::Arc::clone(&session);
     let limit = limit.unwrap_or(10);
 
     tokio::task::spawn_blocking(move || {
-        if session_for_thread.file_search.is_superseded(seq) {
-            return Ok(Vec::new());
+        if seq_arc.is_superseded(seq) {
+            return Err(AppError::Superseded(
+                "superseded search_files query".to_string(),
+            ));
         }
-        let search = search_arc.read();
-        let search = search
-            .as_ref()
-            .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
-        Ok(search.search_files_with_predicate(&query, limit, || {
-            session_for_thread.file_search.is_superseded(seq)
-        }))
+        let result = {
+            let search = search_arc.read();
+            let search = search
+                .as_ref()
+                .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
+            search.search_files_with_predicate(&query, limit, || seq_arc.is_superseded(seq))
+        };
+        if seq_arc.is_superseded(seq) {
+            return Err(AppError::Superseded(
+                "superseded search_files query".to_string(),
+            ));
+        }
+        Ok(result)
     })
     .await
     .map_err(|e| AppError::Search(format!("search task join failed: {e}")))?
@@ -180,6 +193,75 @@ mod tests {
         .expect("suggest")
     }
 
+    /// Flush-on-query through the command path (ADR-0140 §13): the query
+    /// runs under the session read lock, yet an edit applied just before
+    /// it (no commit) must be found — flushing is interior to
+    /// `SearchState`, not a caller obligation to take the write lock.
+    #[test]
+    fn content_query_finds_uncommitted_edit_under_read_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = AppState::default();
+        let session = Arc::new(VaultSession::new(
+            dir.path().to_path_buf(),
+            state.generation_token(),
+        ));
+        let mut search =
+            basalt_search::SearchState::open_fast(&dir.path().join("index"), dir.path(), vec![])
+                .unwrap();
+        search
+            .update("note.md", basalt_search::SearchUpdate::Raw { content: "alpha commandtoken", tags: "" })
+            .unwrap();
+        *session.search.write() = Some(search);
+        *state.session.write() = Some(session);
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let found = runtime
+            .block_on(search_content(
+                &state,
+                "commandtoken".to_string(),
+                None,
+                None,
+                None,
+            ))
+            .expect("content search");
+        assert_eq!(found.total_hits, 1, "query must flush the pending edit");
+        assert_eq!(found.files[0].path, "note.md");
+
+        // A second edit lands and is likewise visible without any commit.
+        {
+            let session = state.session().unwrap();
+            let mut guard = session.search.write();
+            guard
+                .as_mut()
+                .unwrap()
+                .update("note.md", basalt_search::SearchUpdate::Raw { content: "alpha secondcommandtoken", tags: "" })
+                .unwrap();
+        }
+        let found = runtime
+            .block_on(search_content(
+                &state,
+                "secondcommandtoken".to_string(),
+                None,
+                None,
+                None,
+            ))
+            .expect("content search");
+        assert_eq!(found.total_hits, 1);
+        let stale = runtime
+            .block_on(search_content(
+                &state,
+                "commandtoken".to_string(),
+                None,
+                None,
+                None,
+            ))
+            .expect("content search");
+        assert_eq!(stale.total_hits, 0, "replaced content must not answer");
+    }
+
     #[test]
     fn base_mutation_invalidates_cached_suggest_index() {
         let state = state_with_vault();
@@ -251,12 +333,18 @@ mod tests {
         // Identical (normalized) set: no bump.
         let again =
             set_plugin_leaf_extensions(&state, vec!["tldraw".to_string()]).expect("endpoint sync");
-        assert_eq!(again.revision, first.revision, "unchanged set keeps revision");
+        assert_eq!(
+            again.revision, first.revision,
+            "unchanged set keeps revision"
+        );
 
         // Unregister/disable: empty set clears, bumps once, files disappear.
         let cleared = set_plugin_leaf_extensions(&state, vec![]).expect("endpoint sync");
         assert_eq!(cleared.revision, first.revision + 1);
-        assert_eq!(state.plugin_leaf_extensions(), (Vec::new(), cleared.revision));
+        assert_eq!(
+            state.plugin_leaf_extensions(),
+            (Vec::new(), cleared.revision)
+        );
         assert!(
             open_query(&state, "sketch").is_empty(),
             "unregistering the last plugin leaf removes its files"

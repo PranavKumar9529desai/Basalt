@@ -1,18 +1,26 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { useEffect, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
 import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
-import { Input } from "@workspace/ui/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
+import { SearchInput } from "@workspace/ui/components/ui/search-input";
+import {
+  Tabs,
+  TabsIndicator,
+  TabsList,
+  TabsTrigger,
+} from "@workspace/ui/components/ui/tabs";
+import { Toggle } from "@workspace/ui/components/ui/toggle";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
-import { useAssetsStore, useFilteredAssets, useAssetsActions } from "../store";
-import type { AssetFilter } from "../types";
+import { runAssetCleanup, runAssetReorganize } from "../lib/assetActions";
+import { filterAssets } from "../lib/filterAssets";
+import { useAssetsData } from "../lib/useAssetsData";
+import type { AssetFilter, AssetsAppLike, AssetsLeafLike } from "../types";
 import { AssetRow } from "./AssetRow";
 
 const FILTER_TABS: { key: AssetFilter; label: string }[] = [
@@ -26,23 +34,48 @@ const FILTER_TABS: { key: AssetFilter; label: string }[] = [
 
 const ROW_HEIGHT = 26;
 
-export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
-  const filter = useAssetsStore((s) => s.filter);
-  const search = useAssetsStore((s) => s.search);
-  const showDuplicatesOnly = useAssetsStore((s) => s.showDuplicatesOnly);
-  const showOrphansOnly = useAssetsStore((s) => s.showOrphansOnly);
-  const loading = useAssetsStore((s) => s.loading);
-  const auditReport = useAssetsStore((s) => s.auditReport);
+export interface AssetsBrowserProps {
+  onOpen: (path: string) => void;
+  /** App hub slice supplied by the shell wrapper (ADR-0139 pull-on-read). */
+  app?: AssetsAppLike | null;
+  leaf?: AssetsLeafLike | null;
+}
 
-  const { setFilter, setSearch, setShowDuplicatesOnly, setShowOrphansOnly } =
-    useAssetsStore.getState();
-  const { refresh, runCleanup, runReorganize } = useAssetsActions();
-  const filteredAssets = useFilteredAssets();
+export function AssetsBrowser({ onOpen, app, leaf }: AssetsBrowserProps) {
+  // Filter/search presentation is per-leaf local state; the asset rows pull
+  // from the hub only while this leaf is visible (see useAssetsData).
+  const [filter, setFilter] = useState<AssetFilter>("all");
+  const [search, setSearch] = useState("");
+  const [showDuplicatesOnly, setShowDuplicatesOnly] = useState(false);
+  const [showOrphansOnly, setShowOrphansOnly] = useState(false);
+
+  const {
+    assets,
+    auditReport,
+    loading,
+    refresh,
+  } = useAssetsData(app, leaf, app?.directTransport);
+  const filteredAssets = useMemo(
+    () =>
+      filterAssets(
+        assets,
+        filter,
+        search,
+        showDuplicatesOnly,
+        showOrphansOnly,
+      ),
+    [assets, filter, search, showDuplicatesOnly, showOrphansOnly],
+  );
   const parentRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const handleOpen = useCallback((path: string) => onOpen(path), [onOpen]);
+  const runCleanup = useCallback(
+    () => void runAssetCleanup(refresh),
+    [refresh],
+  );
+  const runReorganize = useCallback(
+    () => void runAssetReorganize(refresh),
+    [refresh],
+  );
 
   const rowVirtualizer = useVirtualizer({
     count: filteredAssets.length,
@@ -95,6 +128,11 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
                   type="button"
                   variant={hasIssues ? "ghost" : "outline"}
                   size="xs"
+                  data-agent-confirm={
+                    hasIssues
+                      ? `Deletes ${orphans} orphaned asset(s) and consolidates ${duplicates} duplicate(s)`
+                      : undefined
+                  }
                   onClick={hasIssues ? runCleanup : runReorganize}
                   className={
                     hasIssues
@@ -115,26 +153,17 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
         </div>
       </div>
 
-      <Tabs
-        value={filter}
-        onValueChange={(v) => {
-          if (v !== null) setFilter(v);
-        }}
-      >
+      <Tabs value={filter} onValueChange={setFilter}>
         <TabsList
           variant="line"
           className="h-7 w-full shrink-0 justify-start gap-3 overflow-x-auto rounded-none border-b border-[var(--sat-layout-border)] px-2 group-data-[orientation=horizontal]/tabs:h-7"
         >
+          <TabsIndicator className="top-auto bottom-0 h-0.5 rounded-none bg-[var(--sat-accent-primary)] shadow-none" />
           {FILTER_TABS.map((tab) => (
             <TabsTrigger
               key={tab.key}
               value={tab.key}
               className="h-7 flex-none rounded-none border-x-0 border-t-0 border-b-2 border-transparent px-0 sat-type-compact font-normal text-[var(--sat-text-muted)] data-[selected]:font-medium data-[selected]:text-[var(--sat-text-primary)]"
-              style={
-                filter === tab.key
-                  ? { borderBottomColor: "var(--sat-accent-primary)" }
-                  : undefined
-              }
             >
               {tab.label}
             </TabsTrigger>
@@ -143,33 +172,25 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
       </Tabs>
 
       <div className="flex shrink-0 items-center gap-1.5 px-2 py-1.5">
-        <div className="relative flex min-w-0 flex-1 items-center">
-          <Icon name="search"
-            size={12}
-            className="pointer-events-none absolute left-2 text-[var(--sat-text-muted)]"
-          />
-          <Input
-            type="text"
-            placeholder="Filter assets…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            className="h-7 w-full rounded-[var(--sat-radius-sm)] border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] py-0 pl-6 pr-2 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus:border-[var(--sat-accent-primary)] focus:outline-hidden"
-          />
-        </div>
+        <SearchInput
+          aria-label="Filter assets"
+          placeholder="Filter assets…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          containerClassName="min-w-0 flex-1"
+        />
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button
-                type="button"
-                variant="ghost"
+              <Toggle
                 size="icon-sm"
-                onClick={() => setShowOrphansOnly(!showOrphansOnly)}
+                pressed={showOrphansOnly}
+                onPressedChange={() => setShowOrphansOnly(!showOrphansOnly)}
                 aria-label="Show only orphaned assets"
-                aria-pressed={showOrphansOnly}
                 className={toggleClass(showOrphansOnly, "sat-state-warning")}
               >
                 <Icon name="tag" size={14} />
-              </Button>
+              </Toggle>
             }
           />
           <TooltipContent>Show only orphaned assets</TooltipContent>
@@ -177,17 +198,15 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button
-                type="button"
-                variant="ghost"
+              <Toggle
                 size="icon-sm"
-                onClick={() => setShowDuplicatesOnly(!showDuplicatesOnly)}
+                pressed={showDuplicatesOnly}
+                onPressedChange={() => setShowDuplicatesOnly(!showDuplicatesOnly)}
                 aria-label="Show only duplicates"
-                aria-pressed={showDuplicatesOnly}
                 className={toggleClass(showDuplicatesOnly, "sat-state-danger")}
               >
                 <Icon name="copy" size={14} />
-              </Button>
+              </Toggle>
             }
           />
           <TooltipContent>Show only duplicates</TooltipContent>
@@ -227,7 +246,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
                     height: virtualRow.size,
                   }}
                 >
-                  <AssetRow asset={asset} onOpen={onOpen} />
+                  <AssetRow asset={asset} onOpen={handleOpen} />
                 </div>
               );
             })}

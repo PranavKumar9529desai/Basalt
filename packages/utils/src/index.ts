@@ -72,6 +72,8 @@ export { Emitter, type Event } from "./event";
 
 export { isObjectRecord } from "./guards";
 
+export { hasErrorCode, isConflict, isSuperseded } from "./errorCode";
+
 export { isMacUserAgent } from "./platform";
 
 export {
@@ -90,7 +92,14 @@ export {
   type ListNavigationKeyEvent,
 } from "./useListKeyboardNav";
 
-export { RunOnceScheduler, type TimeoutHandle } from "./scheduler";
+export {
+  createDebouncer,
+  createSeqGuard,
+  RunOnceScheduler,
+  type Debouncer,
+  type SeqGuard,
+  type TimeoutHandle,
+} from "./scheduler";
 
 export { SingleFlight } from "./singleFlight";
 
@@ -100,3 +109,7 @@ export {
   CancellationTokenSource,
   type CancellationToken,
 } from "./cancellation";
+
+export { SparsePagedWindow } from "./sparsePagedWindow";
+
+export { useDebouncedValue } from "./useDebouncedValue";

@@ -5,6 +5,7 @@
 
 use basalt_types::DocumentKind;
 use basalt_types::TagPattern;
+use basalt_types::TaskStatus;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ScopeKind {
@@ -313,25 +314,18 @@ fn heading_level(line: &str) -> Option<usize> {
 }
 
 fn task_text(line: &str) -> Option<(TaskState, &str)> {
-    let trimmed = line.trim_start();
-    let marker = trimmed
-        .strip_prefix("- ")
-        .or_else(|| trimmed.strip_prefix("* "))
-        .or_else(|| trimmed.strip_prefix("+ "))
-        .or_else(|| {
-            let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
-            let rest = trimmed.get(digits..)?;
-            (digits > 0)
-                .then(|| rest.strip_prefix(". ").or_else(|| rest.strip_prefix(") ")))
-                .flatten()
-        })?;
-    let checkbox = marker.get(..3)?;
-    let state = match checkbox {
-        "[ ]" => TaskState::Todo,
-        "[x]" | "[X]" => TaskState::Done,
-        _ => return None,
+    // The canonical recognizer lives in basalt-parser (ADR-0140 decision
+    // 38): `task:` matches exactly the lines the parser/task crate
+    // recognize as tasks — same markers, same indent/block-quote rules,
+    // same status chars. The todo/done split mirrors the `TaskData`
+    // groupings (`is_todo` / `is_done`): open statuses are todo, closed
+    // statuses (done, cancelled) are done.
+    let checkbox = basalt_parser::recognize_task_line(line)?;
+    let state = match checkbox.status {
+        TaskStatus::Todo | TaskStatus::InProgress | TaskStatus::OnHold => TaskState::Todo,
+        TaskStatus::Done | TaskStatus::Cancelled | TaskStatus::NonTask => TaskState::Done,
     };
-    let text = marker.get(3..)?.trim_start();
+    let text = line.get(checkbox.content_start..)?.trim_start();
     Some((state, text))
 }
 
@@ -405,6 +399,77 @@ mod tests {
         assert!(!parsed.matches("- [x] closed item", false, false));
         assert!(parsed.matches("1. [ ] numbered task", false, false));
         assert!(!parsed.matches("```md\n- [ ] hidden task\n```", false, false));
+    }
+
+    #[test]
+    fn task_scope_agrees_with_parser_and_task_crate_both_directions() {
+        // ADR-0140 decision 38: `task:` matches exactly the lines the
+        // parser/task crate recognize as tasks. Both oracles must agree
+        // with search on every corpus line, accepted or rejected, and the
+        // todo/done split must follow the parser task's status grouping
+        // (`TaskData::is_todo` / `is_done`).
+        use basalt_types::TaskStatus as CanonicalStatus;
+
+        let corpus = [
+            "- [ ] alpha",
+            "* [x] alpha",
+            "1. [ ] alpha",
+            "12. [X] alpha",
+            "  - [/] alpha",
+            "\t- [?] alpha",
+            "> - [-] alpha",
+            ">> - [z] alpha",
+            "- [ ]",
+            "- [x]alpha",
+            "  10. [ ] alpha",
+            "+ [ ] alpha",
+            "1) [ ] alpha",
+            "foo - [ ] alpha",
+            "[ ] alpha",
+            "- alpha",
+            "1. alpha",
+            "-- [ ] alpha",
+            "-  [ ] alpha",
+            "1.  [ ] alpha",
+            "- [] alpha",
+            "- [xy] alpha",
+            "- [\u{00e9}] alpha",
+        ];
+        let any = ParsedQuery::parse("task:");
+        let todo = ParsedQuery::parse("task-todo:");
+        let done = ParsedQuery::parse("task-done:");
+        for line in corpus {
+            let parser_tasks = basalt_parser::extract_metadata(line).tasks;
+            let parser_task = parser_tasks.first();
+            let task_crate_task = basalt_task::parse_task_line(line);
+            assert_eq!(
+                parser_task.map(|t| t.status),
+                task_crate_task.map(|t| t.status),
+                "parser and task crate diverged for {line:?}"
+            );
+            assert_eq!(
+                any.matches(line, false, false),
+                parser_task.is_some(),
+                "task: diverged from parser for {line:?}"
+            );
+            let (want_todo, want_done) = match parser_task.map(|t| t.status) {
+                Some(
+                    CanonicalStatus::Todo | CanonicalStatus::InProgress | CanonicalStatus::OnHold,
+                ) => (true, false),
+                Some(_) => (false, true),
+                None => (false, false),
+            };
+            assert_eq!(
+                todo.matches(line, false, false),
+                want_todo,
+                "task-todo: diverged for {line:?}"
+            );
+            assert_eq!(
+                done.matches(line, false, false),
+                want_done,
+                "task-done: diverged for {line:?}"
+            );
+        }
     }
 
     #[test]

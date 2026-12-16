@@ -1,4 +1,4 @@
-import { Button } from "@workspace/ui/components/ui/button";
+import { Toggle, ToggleGroup } from "@workspace/ui/components/ui/toggle";
 import {
   Tooltip,
   TooltipContent,
@@ -11,7 +11,6 @@ import type { SearchOptions } from "../types";
 interface SearchOptionToggleProps {
   option: keyof SearchOptions;
   active: boolean;
-  onToggle: (key: keyof SearchOptions) => void;
   label: string;
   tip: string;
   children: React.ReactNode;
@@ -21,7 +20,6 @@ interface SearchOptionToggleProps {
 function SearchOptionToggle({
   option,
   active,
-  onToggle,
   label,
   tip,
   children,
@@ -30,22 +28,18 @@ function SearchOptionToggle({
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => onToggle(option)}
+          <Toggle
+            value={option}
             aria-label={label}
-            aria-pressed={active}
             className={cn(
-              "h-6 w-6 sat-type-label font-semibold hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]",
+              "h-6 w-6 rounded-[var(--sat-radius-sm)] border-0 bg-transparent sat-type-label font-semibold hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] data-[pressed]:border-transparent data-[pressed]:bg-[var(--sat-surface-2)] data-[pressed]:text-[var(--sat-accent-primary)]",
               active
-                ? "bg-[var(--sat-surface-2)] text-[var(--sat-accent-primary)]"
+                ? "text-[var(--sat-accent-primary)]"
                 : "text-[var(--sat-text-muted)]",
             )}
           >
             {children}
-          </Button>
+          </Toggle>
         }
       />
       <TooltipContent side="bottom">{tip}</TooltipContent>
@@ -58,40 +52,66 @@ interface SearchOptionTogglesProps {
   toggleSearchOption: (key: keyof SearchOptions) => void;
 }
 
+const SEARCH_OPTIONS: {
+  option: keyof SearchOptions;
+  label: string;
+  tip: string;
+  glyph: string;
+}[] = [
+  {
+    option: "caseSensitive",
+    label: "Match case",
+    tip: "Match case (Aa)",
+    glyph: "Aa",
+  },
+  {
+    option: "wholeWord",
+    label: "Match whole word",
+    tip: "Match whole word",
+    glyph: "W",
+  },
+  {
+    option: "regex",
+    label: "Use regular expression",
+    tip: "Use regular expression (.*)",
+    glyph: ".*",
+  },
+];
+
 /** Aa / whole-word / regex toggles shared by modal + dock (one copy). */
 export function SearchOptionToggles({
   searchOptions,
   toggleSearchOption,
 }: SearchOptionTogglesProps) {
+  const active = SEARCH_OPTIONS.filter(
+    ({ option }) => !!searchOptions[option],
+  ).map(({ option }) => option);
+
   return (
-    <div className="flex shrink-0 items-center gap-0.5">
-      <SearchOptionToggle
-        option="caseSensitive"
-        active={!!searchOptions.caseSensitive}
-        onToggle={toggleSearchOption}
-        label="Match case"
-        tip="Match case (Aa)"
-      >
-        Aa
-      </SearchOptionToggle>
-      <SearchOptionToggle
-        option="wholeWord"
-        active={!!searchOptions.wholeWord}
-        onToggle={toggleSearchOption}
-        label="Match whole word"
-        tip="Match whole word"
-      >
-        W
-      </SearchOptionToggle>
-      <SearchOptionToggle
-        option="regex"
-        active={!!searchOptions.regex}
-        onToggle={toggleSearchOption}
-        label="Use regular expression"
-        tip="Use regular expression (.*)"
-      >
-        .*
-      </SearchOptionToggle>
-    </div>
+    <ToggleGroup
+      name="Search options"
+      multiple
+      value={active}
+      onValueChange={(next) => {
+        for (const { option } of SEARCH_OPTIONS) {
+          if (active.includes(option) !== next.includes(option)) {
+            toggleSearchOption(option);
+          }
+        }
+      }}
+      className="shrink-0 gap-0.5"
+    >
+      {SEARCH_OPTIONS.map(({ option, label, tip, glyph }) => (
+        <SearchOptionToggle
+          key={option}
+          option={option}
+          active={!!searchOptions[option]}
+          label={label}
+          tip={tip}
+        >
+          {glyph}
+        </SearchOptionToggle>
+      ))}
+    </ToggleGroup>
   );
 }

@@ -145,7 +145,7 @@ function FilterGroupEditor({
         )}
       </div>
 
-      {group.items.map((node) => {
+      {group.items.map((node, nodeIndex) => {
         if (node.kind === "group") {
           return (
             <FilterGroupEditor
@@ -168,7 +168,7 @@ function FilterGroupEditor({
             <div key={node.id} className="flex flex-col gap-0.5">
               <div className="flex items-center gap-1">
                 <Input
-                  aria-label="Filter expression"
+                  aria-label={`Filter expression ${nodeIndex + 1}`}
                   value={node.expression}
                   placeholder='status == "done"'
                   onChange={(event) => {
@@ -184,7 +184,7 @@ function FilterGroupEditor({
                   type="button"
                   variant="secondary"
                   size="icon-xs"
-                  aria-label="Switch to structured rule"
+                  aria-label={`Switch filter expression ${nodeIndex + 1} to structured rule`}
                   onClick={() =>
                     onChange(updateFilterNode(rootGroup, node.id, () => parseFilterLeaf(node.expression)), false)
                   }
@@ -195,7 +195,11 @@ function FilterGroupEditor({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  aria-label="Remove filter"
+                  aria-label={
+                    node.expression.trim()
+                      ? `Remove filter expression "${node.expression}"`
+                      : `Remove filter expression ${nodeIndex + 1}`
+                  }
                   onClick={() => onChange(updateFilterNode(rootGroup, node.id, () => null), false)}
                 >
                   <Icon name="close" size={12} />
@@ -222,10 +226,12 @@ function FilterGroupEditor({
                   </Button>
                 }
               />
-              <PopoverContent align="start" className="p-1.5">
+              <PopoverContent align="start" className="p-0">
                 <SearchablePicker
+                  className="py-1.5"
                   options={catalogPickerOptions(result)}
                   selectedId={node.property}
+                  searchLabel="Filter properties"
                   searchPlaceholder="Property…"
                   listLabel="Filter properties"
                   onSelect={(opt) => {
@@ -297,7 +303,7 @@ function FilterGroupEditor({
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label="Toggle expression mode"
+              aria-label={`Toggle expression mode for filter ${nodeIndex + 1}`}
               onClick={() =>
                 onChange(
                   updateFilterNode(rootGroup, node.id, () => ({
@@ -315,7 +321,7 @@ function FilterGroupEditor({
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label="Remove filter"
+              aria-label={`Remove filter ${node.property} ${node.operator}`}
               onClick={() => onChange(updateFilterNode(rootGroup, node.id, () => null), false)}
             >
               <Icon name="close" size={12} />

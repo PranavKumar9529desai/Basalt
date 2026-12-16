@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+/**
+ * UI contract check — the source-level half of the boundary guardrails
+ * (spec §7.5). Two contracts:
+ *
+ * 1. Deleted modules stay deleted. `PaneFilterInput` and the whole
+ *    `filterable-picker/` directory were replaced by `SearchInput` /
+ *    `SearchablePicker`; their paths must never reappear.
+ * 2. `InputClearButton` has exactly one job and a small set of consumers.
+ *    Every import of it must live in an allowlisted module
+ *    (`search-input`, `PaletteShell`, `input`), so a new search field cannot
+ *    clone the clear affordance instead of using `SearchInput`.
+ *
+ *   node scripts/checks/check-ui-contract.mjs [--root <dir>]
+ */
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const DEFAULT_ROOT = path.resolve(import.meta.dirname, "../..");
+
+/** Repo-relative paths that a completed deletion must leave absent. */
+export const DELETED_MODULES = [
+  "packages/ui/src/components/pane-filter-input.tsx",
+  "packages/ui/src/components/filterable-picker",
+];
+
+/** Modules allowed to import InputClearButton (basename, no extension). */
+export const INPUT_CLEAR_ALLOWLIST = new Set(["search-input", "PaletteShell", "input"]);
+
+const SOURCE_ROOTS = ["apps/desktop/src", "packages/ui/src"];
+const SKIP_DIRS = new Set(["node_modules", "dist", "dist-bench", "dist-packages", "target", ".git"]);
+const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
+
+/**
+ * Statements that bind or forward InputClearButton, including multi-line ones:
+ * a direct import, a named re-export, and a star re-export of the clear
+ * button module (which forwards every export without naming it).
+ */
+const INPUT_CLEAR_BINDINGS = [
+  /import\s+(?:[^;]*?\bInputClearButton\b[^;]*?)\s+from\s+["']([^"']+)["']/g,
+  /export\s+(?:type\s+)?\{[^}]*?\bInputClearButton\b[^}]*?\}\s+from\s+["']([^"']+)["']/g,
+  /export\s+\*\s+(?:as\s+\w+\s+)?from\s+["']([^"']*input-clear-button(?:\.(?:ts|tsx|js|jsx|mts|cts))?)["']/g,
+];
+
+function walk(dir) {
+  const out = [];
+  let entries;
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const entry of entries) {
+    if (SKIP_DIRS.has(entry)) continue;
+    const full = path.join(dir, entry);
+    if (statSync(full).isDirectory()) out.push(...walk(full));
+    else if (SOURCE_EXTENSIONS.has(path.extname(full))) out.push(full);
+  }
+  return out;
+}
+
+/** Deleted modules are checked by path, file or whole directory. */
+export function checkDeletedModules(root) {
+  const problems = [];
+  for (const rel of DELETED_MODULES) {
+    if (existsSync(path.join(root, rel))) {
+      problems.push(`DELETED_MODULE_STILL_EXISTS: ${rel} still present`);
+    }
+  }
+  return problems;
+}
+
+/** Every InputClearButton import must come from an allowlisted module. */
+export function checkInputClearImporters(root) {
+  const problems = [];
+  for (const sourceRoot of SOURCE_ROOTS) {
+    for (const file of walk(path.join(root, sourceRoot))) {
+      // A module's own test imports it relatively; that is not a consumer.
+      if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
+      const contents = readFileSync(file, "utf8");
+      for (const pattern of INPUT_CLEAR_BINDINGS) {
+        for (const match of contents.matchAll(pattern)) {
+          const importer = path.basename(file, path.extname(file));
+          if (!INPUT_CLEAR_ALLOWLIST.has(importer)) {
+            problems.push(
+              `INPUT_CLEAR_NON_ALLOWLIST: ${path.relative(root, file)} imports or re-exports InputClearButton from "${match[1]}" (allowlist: ${[...INPUT_CLEAR_ALLOWLIST].join(", ")})`,
+            );
+          }
+        }
+      }
+    }
+  }
+  return problems;
+}
+
+export function checkUiContract(root) {
+  return [...checkDeletedModules(root), ...checkInputClearImporters(root)];
+}
+
+function main(argv) {
+  let root = DEFAULT_ROOT;
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] !== "--root") continue;
+    const value = argv[i + 1];
+    if (value === undefined) {
+      console.error("check-ui-contract: --root needs a directory");
+      return 2;
+    }
+    root = path.resolve(value);
+    i += 1;
+  }
+
+  const problems = checkUiContract(root);
+  if (problems.length > 0) {
+    for (const problem of problems) console.error(`check-ui-contract: ${problem}`);
+    return 1;
+  }
+  console.log(
+    `check-ui-contract: OK (${DELETED_MODULES.length} deleted modules absent, InputClearButton importers allowlisted)`,
+  );
+  return 0;
+}
+
+const isMain =
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) process.exit(main(process.argv.slice(2)));

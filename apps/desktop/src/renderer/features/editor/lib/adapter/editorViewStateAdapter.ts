@@ -6,7 +6,17 @@ import {
   foldEffectsFor,
   type FoldInfo,
 } from "@workspace/editor";
-import type { MarkdownTabViewState } from "../../../tabs/types";
+/** Serialized markdown leaf view state (scroll/cursor/folds), persisted per file. */
+export interface MarkdownTabViewState {
+  type: "markdown";
+  version?: 2;
+  scroll: { top: number; anchorLine: number; anchorOffset: number };
+  selection: { anchor: number; head: number };
+  folds?: FoldInfo;
+  propertiesCollapsed?: boolean;
+  mode?: "edit" | "reading";
+  sourceMode?: boolean;
+}
 
 const scrollRestoreTokens = new WeakMap<EditorView, number>();
 const lastKnownScrollTop = new WeakMap<EditorView, number>();

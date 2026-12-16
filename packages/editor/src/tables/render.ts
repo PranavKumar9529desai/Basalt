@@ -200,7 +200,6 @@ export function buildTableElement(
   const tbody = document.createElement("tbody");
   for (let r = 0; r < body.length; r++) {
     const bodyTr = document.createElement("tr");
-    if (r % 2 === 1) bodyTr.className = "cm-table-row-alt";
 
     for (let c = 0; c < headers.length; c++) {
       const td = document.createElement("td");

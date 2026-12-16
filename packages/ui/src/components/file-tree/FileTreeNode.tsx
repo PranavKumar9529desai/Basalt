@@ -19,7 +19,6 @@ import {
 } from "./icons";
 import { InlineEditInput } from "./InlineEditInput";
 import type { FileNode } from "./types";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
 /** Pixels of indentation per depth level (Obsidian --nav-item-children-margin-start). */
 const INDENT_PX = 12;
@@ -139,47 +138,42 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
 
     return (
       <div style={rowStyle} className="px-2">
-        <Tooltip disabled={isEditing}>
-          <TooltipTrigger
-            render={
-              <div
-                className={cn(
-                  "group flex h-[24px] my-[1px] items-center w-full text-left sat-type-body cursor-pointer select-none outline-hidden",
-                  // Avoid transform transitions causing subpixel antialiasing weirdness:
-                  "transform-gpu transition-colors duration-75",
-                  "rounded-[var(--sat-radius-md)] px-1.5",
-                  isEditing
-                    ? "bg-[var(--sat-surface-2)] font-normal"
-                    : isSelected
-                      ? "bg-[color-mix(in_srgb,var(--sat-accent-primary)_15%,var(--sat-surface-2))] text-[var(--sat-text-primary)] font-normal"
-                      : "font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
-                  isCut ? "opacity-60" : "",
-                )}
-                role="treeitem"
-                aria-label={label}
-                aria-selected={isSelected}
-                aria-expanded={isFolder ? isOpen : undefined}
-                data-leaf-kind={leafKind}
-                onClick={handleClick}
-                onAuxClick={(e) => {
-                  if (e.button !== 1) return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onAuxClick?.(node, e);
-                }}
-                onContextMenu={handleContextMenu}
-                onPointerDown={handlePointerDown}
-                onKeyDown={(e) => {
-                  if (isEditing) return;
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleClick(e);
-                  }
-                }}
-                tabIndex={isEditing ? -1 : 0}
-              />
+        <div
+          className={cn(
+            "group flex h-[24px] my-[1px] items-center w-full text-left sat-type-body cursor-pointer select-none outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]",
+            // Avoid transform transitions causing subpixel antialiasing weirdness:
+            "transform-gpu transition-colors duration-75",
+            "rounded-[var(--sat-radius-md)] px-1.5",
+            isEditing
+              ? "bg-[var(--sat-surface-2)] font-normal"
+              : isSelected
+                ? "bg-[color-mix(in_srgb,var(--sat-accent-primary)_15%,var(--sat-surface-2))] text-[var(--sat-text-primary)] font-normal"
+                : "font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
+            isCut ? "opacity-60" : "",
+          )}
+          role="treeitem"
+          aria-label={label}
+          aria-selected={isSelected}
+          aria-expanded={isFolder ? isOpen : undefined}
+          data-leaf-kind={leafKind}
+          onClick={handleClick}
+          onAuxClick={(e) => {
+            if (e.button !== 1) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onAuxClick?.(node, e);
+          }}
+          onContextMenu={handleContextMenu}
+          onPointerDown={handlePointerDown}
+          onKeyDown={(e) => {
+            if (isEditing) return;
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              handleClick(e);
             }
-          >
+          }}
+          tabIndex={isEditing ? -1 : 0}
+        >
             {/* Indentation guide lines */}
             <div
               className="relative flex h-full shrink-0"
@@ -199,10 +193,13 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
                 100ms ease-in-out }`, rotating to 90deg when expanded. */}
             <span className="w-4 flex items-center justify-center shrink-0">
               {isFolder && (
+                // eslint-disable-next-line basalt/no-raw-button-in-apps -- Virtualized-row adjunct: the 16px chevron is part of the row hit target, not a standalone control
                 <button
                   type="button"
                   tabIndex={-1}
-                  aria-label={isOpen ? `Collapse ${displayName}` : `Expand ${displayName}`}
+                  aria-label={
+                    isOpen ? `Collapse ${displayName}` : `Expand ${displayName}`
+                  }
                   data-folder-chevron=""
                   onClick={(e) => {
                     if (isEditing) return;
@@ -255,13 +252,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
                 {displayName}
               </span>
             )}
-          </TooltipTrigger>
-          {/* Full path tooltip — suppressed while renaming so it never
-              covers the inline input. */}
-          <TooltipContent side="right" sideOffset={8}>
-            <span className="sat-type-compact">{label}</span>
-          </TooltipContent>
-        </Tooltip>
+        </div>
       </div>
     );
   },

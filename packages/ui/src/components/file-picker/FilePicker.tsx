@@ -6,7 +6,10 @@ import {
   PaletteVirtualList,
 } from "@workspace/ui/components/palette-shell";
 import { Button } from "@workspace/ui/components/ui/button";
-import { label } from "@workspace/utils";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/ui/segmented-control";
 import {
   useEffect,
   useMemo,
@@ -49,24 +52,9 @@ export function FilePicker({
     return () => clearTimeout(timer);
   }, [open]);
 
-  // Recents are prioritised only while the query is empty; ranked results stay
-  // untouched as soon as the caller starts typing.
-  const displayResults = useMemo(() => {
-    const recents = source.recents;
-    if (state.query.trim() || !recents || recents.length === 0)
-      return state.results;
-    const byId = new Map(
-      state.results.map((candidate) => [candidate.id, candidate]),
-    );
-    const recentIds = new Set(recents);
-    return [
-      ...recents.map(
-        (path): PickerCandidate =>
-          byId.get(path) ?? { id: path, title: label(path), subtitle: "" },
-      ),
-      ...state.results.filter((candidate) => !recentIds.has(candidate.id)),
-    ];
-  }, [state.query, state.results, source.recents]);
+  // Callers supply the exact row list (the switcher merges its recents
+  // upstream); the picker renders it untouched.
+  const displayResults = state.results;
 
   // The caller owns canonical create detection (`source.canCreate`): a
   // same-stem non-Markdown row (e.g. `Projects.base`) does not suppress
@@ -152,20 +140,21 @@ export function FilePicker({
       />
 
       {source.kinds && source.kinds.length > 0 && (
-        <div className="flex items-center gap-1 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/40 px-4 py-1.5 sat-type-compact select-none">
-          {source.kinds.map((kind) => (
-            <Button
-              key={kind}
-              type="button"
-              variant={source.kind === kind ? "sat-primary" : "ghost"}
-              size="sm"
-              aria-pressed={source.kind === kind}
-              className="h-6 rounded px-2 py-0.5 sat-type-compact capitalize"
-              onClick={() => source.onKindChange?.(kind)}
-            >
-              {kind}
-            </Button>
-          ))}
+        <div className="flex items-center border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/40 px-4 py-1.5 select-none">
+          <SegmentedControl
+            name="file-picker-kind"
+            aria-label="File kind"
+            size="sm"
+            value={source.kind ?? null}
+            onValueChange={(next) => source.onKindChange?.(next)}
+            className="rounded-[var(--sat-radius-sm)]"
+          >
+            {source.kinds.map((kind) => (
+              <SegmentedControlItem key={kind} value={kind} className="capitalize">
+                {kind}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
         </div>
       )}
 
@@ -184,8 +173,8 @@ export function FilePicker({
         emptyText={state.query ? source.emptyLabel : "No files found"}
         maxHeight={360}
         estimateSize={46}
-        // The empty query shows recents from a different source; the first
-        // character swaps that source and lands as a plain layout change.
+        // The empty query shows a caller-merged list; the first character
+        // swaps to ranked results and lands as a plain layout change.
         reflowEnabled={state.query.trim().length > 0}
         onSelect={() => {}}
         renderItem={(candidate, isSelected, optionId) => (

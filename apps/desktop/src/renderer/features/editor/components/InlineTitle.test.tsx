@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { DEFAULT_EDITOR_SETTINGS, type EditorSettings } from "@workspace/editor";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { InlineTitle } from "./InlineTitle";
+import { expectChromeLess } from "../../../test/test-utils";
 
 function makeServices(overrides: Partial<ViewServices> = {}): ViewServices {
   return {
@@ -50,6 +51,7 @@ describe("InlineTitle", () => {
 
     const input = screen.getByRole("textbox");
     expect(input).toBeDefined();
+    expectChromeLess(input);
     expect((input as HTMLInputElement).value).toBe("Note");
     expect((input as HTMLInputElement).selectionStart).toBe(0);
     expect((input as HTMLInputElement).selectionEnd).toBe(4);

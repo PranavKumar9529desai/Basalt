@@ -38,6 +38,11 @@ describe("targetIndexForSlots", () => {
     }
   });
 
+  it("clamps an out-of-range current target to the raw slot", () => {
+    expect(targetIndexForSlots(slots, 260, 99)).toBe(2);
+    expect(targetIndexForSlots(slots, 10, -3)).toBe(0);
+  });
+
   it("accepts jumps past the margin in one move", () => {
     expect(targetIndexForSlots(slots, 290, 0)).toBe(2);
     expect(targetIndexForSlots(slots, 10, 2)).toBe(0);

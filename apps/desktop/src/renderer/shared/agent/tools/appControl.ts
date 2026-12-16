@@ -2,17 +2,21 @@
  * App-control tools: `search_modal`, `quick_switcher`, `command_palette`, `command_execute`, and `ui_state`.
  */
 import { commandService } from "@workspace/commands";
-import { useCommandPaletteStore, useLightboxStore } from "../../../features/editor";
+import {
+  useCommandPaletteStore,
+  useLightboxStore,
+} from "../../../features/editor";
 import { useExportStore } from "../../../features/export";
 import { useSearchStore } from "../../../features/search";
 import {
   useLiveThemePreviewStore,
   useSettingsModalStore,
 } from "../../../features/settings";
-import { useTabsStore } from "../../../features/tabs";
 import { useTaskModalStore } from "../../../features/tasks";
 import { useTemplatePickerStore } from "../../../features/templates";
 import { useVaultModalStore } from "../../../features/vault";
+import { getAppRuntime } from "../../actions/appRuntimeRef";
+import { sidedockOfLeaf } from "../../actions/workspaceLeaves";
 
 export async function searchModal(args: {
   open?: boolean;
@@ -31,7 +35,10 @@ export async function searchModal(args: {
     } else if (!store.isSearchOpen) {
       store.openSearch();
     }
-    if (typeof args.selectedIndex === "number" && Number.isFinite(args.selectedIndex)) {
+    if (
+      typeof args.selectedIndex === "number" &&
+      Number.isFinite(args.selectedIndex)
+    ) {
       const results = useSearchStore.getState().searchResults;
       const totalRows = results.reduce((acc, f) => acc + f.matches.length, 0);
       const target =
@@ -119,17 +126,23 @@ export function commandExecute(args: {
   };
 }
 
-function dockSnapshot(
-  dock: ReturnType<typeof useTabsStore.getState>["docks"]["left"],
-) {
-  const activeTabId = dock?.groups[0]?.activeTabId;
+function dockSnapshot(side: "left" | "right") {
+  const runtime = getAppRuntime();
+  if (!runtime) return { open: false, width: 0, activeView: null };
+  const sidedock =
+    side === "left"
+      ? runtime.workspace.leftSplit
+      : runtime.workspace.rightSplit;
+  const active = runtime.workspace.activeLeaf;
   const activeView =
-    activeTabId && dock?.tabs[activeTabId]
-      ? dock.tabs[activeTabId].viewType
-      : null;
+    active && sidedockOfLeaf(active) === sidedock
+      ? active.viewType
+      : (runtime.workspace
+          .getAllLeaves()
+          .find((leaf) => sidedockOfLeaf(leaf) === sidedock)?.viewType ?? null);
   return {
-    open: !(dock?.collapsed ?? true),
-    width: dock?.width ?? 0,
+    open: !sidedock.collapsed,
+    width: sidedock.width,
     activeView,
   };
 }
@@ -144,7 +157,6 @@ export function uiState(): unknown {
   const themePicker = useLiveThemePreviewStore.getState();
   const lightbox = useLightboxStore.getState();
   const vaultModal = useVaultModalStore.getState();
-  const docks = useTabsStore.getState().docks;
   const focused =
     document.activeElement instanceof HTMLElement &&
     document.activeElement !== document.body
@@ -187,8 +199,8 @@ export function uiState(): unknown {
       path: vaultModal.recoveryPath,
     },
     docks: {
-      left: dockSnapshot(docks.left),
-      right: dockSnapshot(docks.right),
+      left: dockSnapshot("left"),
+      right: dockSnapshot("right"),
     },
     contextMenuOpen: document.querySelector('[role="menu"]') !== null,
     openDialogCount: document.querySelectorAll('[role="dialog"]').length,

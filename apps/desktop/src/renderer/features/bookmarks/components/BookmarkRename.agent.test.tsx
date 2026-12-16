@@ -1,0 +1,201 @@
+/**
+ * Agent snapshot seam for bookmark rename editors: agent setValue + press
+ * of the sr-only submit commits the trimmed title for both a bookmark item
+ * and a group, Escape cancels, and blur still commits for humans.
+ */
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAgent } from "@workspace/ui/components/ui/agent";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { expectChromeLess } from "../../../test/test-utils";
+import * as bookmarkService from "../lib/bookmarkService";
+import * as persistence from "../lib/persistence";
+import type { BookmarkItem } from "../types";
+import { BookmarkItemRow } from "./BookmarkItemRow";
+import { BookmarkTree } from "./BookmarkTree";
+
+vi.mock("../lib/persistence", () => ({
+  loadBookmarksFromBackend: vi.fn().mockResolvedValue([]),
+  saveBookmarksToBackend: vi.fn().mockResolvedValue(undefined),
+}));
+
+const agent = createAgent();
+
+const fileItem: BookmarkItem = {
+  id: "b1",
+  type: "file",
+  path: "notes/a.md",
+  title: "Old bookmark",
+  ctime: 1,
+};
+
+const groupItem: BookmarkItem = {
+  id: "g1",
+  type: "group",
+  title: "Work group",
+  ctime: 1,
+  items: [],
+};
+
+function savedTitles(): string[] {
+  const calls = vi.mocked(persistence.saveBookmarksToBackend).mock.calls;
+  const items = calls.at(-1)?.[0] ?? [];
+  const titles: string[] = [];
+  const visit = (nodes: BookmarkItem[]) => {
+    for (const node of nodes) {
+      if (node.title) titles.push(node.title);
+      if (node.type === "group") visit(node.items);
+    }
+  };
+  visit(items);
+  return titles;
+}
+
+async function openRename(title: string) {
+  fireEvent.contextMenu(screen.getByText(title));
+  fireEvent.click(await screen.findByText("Rename"));
+}
+
+describe("BookmarkRename agent snapshot", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([
+      fileItem,
+      groupItem,
+    ]);
+    vi.mocked(persistence.saveBookmarksToBackend).mockResolvedValue(undefined);
+    // Persistence is mocked, but the service still resolves its transport
+    // before calling it.
+    installViewServices({
+      directTransport: { send: vi.fn() } as never,
+      vaultPath: null,
+    } as unknown as ViewServices);
+    bookmarkService.resetBookmarks();
+  });
+
+  afterEach(() => {
+    cleanup();
+    installViewServices(null);
+  });
+
+  it("renders chrome-less bookmark rename inputs (no border, ring or fill)", async () => {
+    const { unmount } = render(
+      <BookmarkItemRow item={fileItem} onOpen={vi.fn()} />,
+    );
+    await openRename("Old bookmark");
+    expectChromeLess(screen.getByLabelText('Rename bookmark "Old bookmark"'));
+    unmount();
+
+    render(
+      <BookmarkTree
+        items={[groupItem]}
+        onOpen={vi.fn()}
+        collisionKeys={new Set()}
+      />,
+    );
+    await openRename("Work group");
+    expectChromeLess(screen.getByLabelText('Rename group "Work group"'));
+  });
+
+  it("commits a bookmark rename via agent setValue + press", async () => {
+    render(<BookmarkItemRow item={fileItem} onOpen={vi.fn()} />);
+    await openRename("Old bookmark");
+
+    const input = agent
+      .snapshot()
+      .find((item) => item.label === 'Rename bookmark "Old bookmark"');
+    expect(input).toBeTruthy();
+    const submit = agent
+      .snapshot()
+      .find(
+        (item) =>
+          item.label === 'Confirm rename of bookmark "Old bookmark"' &&
+          !item.offPage,
+      );
+    expect(submit).toBeTruthy();
+    expect(submit!.actions).toContain("press");
+
+    const set = await agent.act({
+      steps: [
+        { ref: input!.ref, action: "setValue", args: ["  New bookmark  "] },
+      ],
+    });
+    expect(set.ok).toBe(true);
+    const pressed = await agent.act({
+      steps: [{ ref: submit!.ref, action: "press" }],
+    });
+    expect(pressed.ok).toBe(true);
+
+    await vi.waitFor(() => {
+      expect(savedTitles()).toContain("New bookmark");
+    });
+  });
+
+  it("commits a group rename via agent setValue + press", async () => {
+    render(
+      <BookmarkTree
+        items={[groupItem]}
+        onOpen={vi.fn()}
+        collisionKeys={new Set()}
+      />,
+    );
+    await openRename("Work group");
+
+    const input = agent
+      .snapshot()
+      .find((item) => item.label === 'Rename group "Work group"');
+    expect(input).toBeTruthy();
+    const submit = agent
+      .snapshot()
+      .find(
+        (item) =>
+          item.label === 'Confirm rename of group "Work group"' &&
+          !item.offPage,
+      );
+    expect(submit).toBeTruthy();
+
+    await agent.act({
+      steps: [{ ref: input!.ref, action: "setValue", args: ["  Projects  "] }],
+    });
+    const pressed = await agent.act({
+      steps: [{ ref: submit!.ref, action: "press" }],
+    });
+    expect(pressed.ok).toBe(true);
+
+    await vi.waitFor(() => {
+      expect(savedTitles()).toContain("Projects");
+    });
+  });
+
+  it("Escape cancels a bookmark rename without committing", async () => {
+    render(<BookmarkItemRow item={fileItem} onOpen={vi.fn()} />);
+    await openRename("Old bookmark");
+
+    const input = screen.getByLabelText<HTMLInputElement>(
+      'Rename bookmark "Old bookmark"',
+    );
+    fireEvent.change(input, { target: { value: "Changed" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    fireEvent.blur(input);
+
+    expect(persistence.saveBookmarksToBackend).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Rename bookmark "Old bookmark"')).toBe(
+      null,
+    );
+  });
+
+  it("blur commits a bookmark rename for humans", async () => {
+    render(<BookmarkItemRow item={fileItem} onOpen={vi.fn()} />);
+    await openRename("Old bookmark");
+
+    const input = screen.getByLabelText<HTMLInputElement>(
+      'Rename bookmark "Old bookmark"',
+    );
+    fireEvent.change(input, { target: { value: "Blurred name" } });
+    fireEvent.blur(input);
+
+    await vi.waitFor(() => {
+      expect(savedTitles()).toContain("Blurred name");
+    });
+  });
+});

@@ -8,7 +8,11 @@ import {
 } from "@workspace/editor";
 import { useKeybindingService } from "@workspace/keybindings";
 import { useEventListener } from "@workspace/utils";
-import { type ViewProps, useViewServices } from "@workspace/views";
+import {
+  type FileChangeBatch,
+  type ViewProps,
+  useViewServices,
+} from "@workspace/views";
 import {
   useCallback,
   useEffect,
@@ -25,8 +29,28 @@ import {
 } from "../lib/controller";
 import { readNotePayload } from "../lib/controller/saveCas";
 import { decideReconcileAction } from "../lib/reconcile";
-import { editorControllerRegistry } from "../lib/registry";
+import { getEditorControllerRegistry } from "../lib/registry";
 import { useTableCursorStore } from "../store";
+
+/**
+ * Coalesce external batches deferred while this leaf was inactive: paths
+ * union, the latest change per path wins (deleted-then-recreated reads as
+ * modified), and a truncated batch stays truncated.
+ */
+function mergePendingBatches(
+  prev: FileChangeBatch | null,
+  next: FileChangeBatch,
+): FileChangeBatch {
+  if (!prev) return next;
+  const changesByPath = new Map(prev.changes.map((c) => [c.path, c]));
+  for (const change of next.changes) changesByPath.set(change.path, change);
+  return {
+    paths: new Set([...prev.paths, ...next.paths]),
+    changes: [...changesByPath.values()],
+    needsTreeRefresh: prev.needsTreeRefresh || next.needsTreeRefresh,
+    truncated: prev.truncated || next.truncated,
+  };
+}
 
 /**
  * Orchestrates the Markdown editor leaf: constructs the controller once,
@@ -38,7 +62,7 @@ import { useTableCursorStore } from "../store";
  * update listener and all per-tab caches; this hook only observes tab-level
  * events (switch, close, blur, unmount, external file change).
  */
-export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
+export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
   const services = useViewServices();
   const io = useNoteIO(
     services.getPastePolicy,
@@ -64,7 +88,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   const controllerRef = useRef<EditorController | null>(null);
   if (!controllerRef.current) {
     const options: EditorControllerOptions = {
-      paneId,
+      leafId,
       io,
       services,
       keybindingService,
@@ -81,15 +105,157 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   }
   const controller = controllerRef.current;
 
-  // Register this pane's controller in the global registry for the app's
-  // lifetime of the pane. Global commands/actions resolve the active pane's
-  // controller at EXECUTION time from here — never capture a per-pane
-  // controller in a closure registered elsewhere. Unregister is keyed by
-  // paneId, so an unmounting pane can only ever remove its own entry.
+  // External-change freshness (ADR-0140 decisions 8/29): batches arrive on
+  // the external-only typed event, relevance is checked before any global
+  // invalidation, and an inactive leaf defers the reconcile work — read,
+  // reload, widget/preview rebuild — coalesced into one catch-up on
+  // activation instead of repeating it per batch on a hidden view.
+  const pendingExternalRef = useRef<FileChangeBatch | null>(null);
+  const pendingGlobalInvalidationRef = useRef(false);
+  const lifecycleRef = useRef({ disposed: false });
+
+  const isLeafActiveNow = useCallback(
+    () => servicesRef.current.isActiveEditorLeaf?.(leafId) ?? true,
+    [leafId, servicesRef],
+  );
+
+  // Targeted per-path cache drops are cheap and keep this pane's cached
+  // copies honest even while inactive; they are not the global
+  // invalidation the relevance gate below protects.
+  const invalidateCachedPaths = useCallback(
+    (batch: FileChangeBatch) => {
+      const openPaths = servicesRef.current.getOpenTabPaths?.();
+      for (const changedPath of batch.paths) {
+        if (openPaths && !openPaths.has(changedPath)) continue;
+        // A leased document is reconciled by the authority (probe, adopt or
+        // conflict); dropping its cached state would make the next apply
+        // look refused.
+        if (controller.hasLease?.(changedPath)) continue;
+        controller.invalidateDocumentPath(changedPath);
+      }
+    },
+    [controller, servicesRef],
+  );
+
+  // Reconcile one relevant external batch against the active tab. The
+  // caller has already relevance-gated (batch touches the active path or
+  // is truncated) and confirmed this pane is active; the content diff
+  // remains the arbiter for reload-vs-ignore-vs-conflict.
+  const reconcileExternalBatch = useCallback(
+    async (batch: FileChangeBatch): Promise<void> => {
+      const active = tabRef.current;
+      if (!active) return;
+      const truncated = batch.truncated === true;
+      if (!truncated && !batch.paths.has(active.path)) return;
+
+      // Drawing SVGs are cached by path until cleared: an externally edited
+      // `.excalidraw` file would otherwise keep rendering the old picture for
+      // the rest of the session.
+      clearDrawingSvgCache();
+      const activeView = viewRef.current;
+      if (activeView) {
+        invalidateBlockWidgets(activeView);
+        requestPreviewRebuild(activeView);
+      }
+      if (truncated) controller.invalidateDocumentPath(active.path);
+
+      // A leased document is reconciled by the canonical authority (one
+      // shared baseline, conflict broadcast, fail-closed reload); this hook
+      // only keeps the pane's global invalidation above.
+      if (controller.hasLease?.(active.path)) return;
+
+      const change =
+        batch.changes.find((c) => c.path === active.path) ??
+        (truncated ? { path: active.path, kind: "modified" as const } : null);
+      if (!change) return;
+
+      if (change.kind === "deleted") {
+        controller.setConflictState(
+          active.path,
+          true,
+          "! The open file was deleted from disk.",
+        );
+        return;
+      }
+
+      let diskPayload: { content: string; rev?: string };
+      try {
+        diskPayload = await readNotePayload(ioRef.current, active.path);
+      } catch (err) {
+        console.error("[EditorView] reconcile read failed:", err);
+        return;
+      }
+
+      // The active tab changed or the editor unmounted while the read above
+      // was pending; the loaded payload belongs to the previous tab/session.
+      const latest = tabRef.current;
+      if (
+        lifecycleRef.current.disposed ||
+        !latest ||
+        latest.id !== active.id ||
+        latest.path !== active.path
+      ) {
+        return;
+      }
+
+      const currentDoc = controller.getCachedDocText(active.id);
+      const action = decideReconcileAction(
+        currentDoc,
+        diskPayload.content,
+        controller.isDirty(active.id),
+      );
+
+      if (action === "ignore") {
+        if (diskPayload.rev !== undefined) {
+          controller.syncBaselineRev(active.path, diskPayload.rev);
+        }
+        return;
+      }
+      if (action === "conflict") {
+        controller.setConflictState(
+          active.path,
+          true,
+          "! File changed externally. Keep mine, discard, or save a conflict copy.",
+        );
+        return;
+      }
+      // clean → reload from disk (the controller resets save status).
+      await controller.reloadActiveFromDisk();
+    },
+    [controller, ioRef, tabRef, viewRef],
+  );
+
+  // Activation catch-up: run the coalesced deferred work exactly once.
+  // Pending refs are drained synchronously so a second trigger (workspace
+  // change + tab layout effect) cannot double-run the same catch-up.
+  const flushPendingExternal = useCallback(async (): Promise<void> => {
+    if (lifecycleRef.current.disposed || !isLeafActiveNow()) return;
+    const pendingBatch = pendingExternalRef.current;
+    pendingExternalRef.current = null;
+    const pendingGlobal = pendingGlobalInvalidationRef.current;
+    pendingGlobalInvalidationRef.current = false;
+    if (pendingBatch) {
+      await reconcileExternalBatch(pendingBatch);
+      return;
+    }
+    if (pendingGlobal) {
+      const activeView = viewRef.current;
+      if (activeView) {
+        invalidateBlockWidgets(activeView);
+        requestPreviewRebuild(activeView);
+      }
+    }
+  }, [isLeafActiveNow, reconcileExternalBatch, viewRef]);
+
+  // Register this leaf's controller in the global registry for the leaf's
+  // lifetime. Global commands/actions resolve the active leaf's controller
+  // at EXECUTION time from here — never capture a per-leaf controller in a
+  // closure registered elsewhere. Unregister is keyed by leafId, so an
+  // unmounting leaf can only ever remove its own entry.
   useEffect(() => {
-    const sub = editorControllerRegistry.register(paneId, controller);
-    return () => sub.dispose();
-  }, [paneId, controller]);
+    const sub = getEditorControllerRegistry()?.register(leafId, controller);
+    return () => sub?.dispose();
+  }, [leafId, controller]);
 
   // Tab changes: capture the outgoing tab's scroll, flush its unsaved
   // edits, then show the new tab (cached state or disk read).
@@ -99,7 +265,10 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     const t = tabRef.current;
     controller.setCurrentTab(t);
     void controller.showTab(t);
-  }, [tab.id, tab.path, tab.line, controller, tabRef]);
+    // A tab switch is an activation: drain any external-change catch-up
+    // deferred while this leaf was inactive (no-op when nothing pending).
+    void flushPendingExternal();
+  }, [tab.id, tab.path, tab.line, controller, tabRef, flushPendingExternal]);
 
   const handleReady = useCallback(
     (view: EditorView) => {
@@ -116,8 +285,11 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   useEffect(() => {
     return servicesRef.current.onTabStructureChanged(() => {
       void controller.prune();
+      // Workspace changes include leaf activation: if this leaf just became
+      // active, its deferred external-change catch-up runs here, once.
+      void flushPendingExternal();
     });
-  }, [servicesRef, controller]);
+  }, [servicesRef, controller, flushPendingExternal]);
 
   // Link classification (note vs folder) is baked into the live-preview
   // decorations. The tree index is replaced when notes/folders are created,
@@ -130,12 +302,18 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     const subscribe = servicesRef.current.onVaultTreeChanged;
     if (!subscribe) return;
     return subscribe(() => {
+      // Inactive leaves defer the rebuild to activation (one coalesced
+      // catch-up) instead of refetching data-backed widgets per tree flip.
+      if (!isLeafActiveNow()) {
+        pendingGlobalInvalidationRef.current = true;
+        return;
+      }
       const activeView = viewRef.current;
       if (!activeView) return;
       invalidateBlockWidgets(activeView);
       requestPreviewRebuild(activeView);
     });
-  }, [servicesRef, viewRef]);
+  }, [servicesRef, viewRef, isLeafActiveNow]);
 
   // Indexing completion: the kernel defers every data-backed widget's fetch
   // while `isIndexing` is true (it would query a half-built index), and the
@@ -148,11 +326,15 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     const subscribe = servicesRef.current.onIndexingSettled;
     if (!subscribe) return;
     return subscribe(() => {
+      if (!isLeafActiveNow()) {
+        pendingGlobalInvalidationRef.current = true;
+        return;
+      }
       const activeView = viewRef.current;
       if (!activeView) return;
       invalidateBlockWidgets(activeView);
     });
-  }, [servicesRef, viewRef]);
+  }, [servicesRef, viewRef, isLeafActiveNow]);
 
   // Theme / diagram-appearance changes cannot reach a widget through the
   // editor state (the theme is read from the DOM at build time), so the app
@@ -183,85 +365,52 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     [controller, tabRef],
   );
 
-  // External file-change reconciliation. With self-write suppression in
-  // Rust, events reaching this handler are external by contract — but the
-  // content diff remains the only arbiter (vim FileChangedShell model):
-  // duplicate OS events, marker misses, or no-op touches must never surface
-  // as conflicts or destroy undo history.
+  // External file-change reconciliation on the external-only typed event
+  // (the viewServices seam subscribes `vault:external-changed`, so own
+  // saves and app-origin mutations never reach this handler). Relevance
+  // runs before any global invalidation: a batch that neither touches the
+  // active tab nor is truncated causes no drawing-cache clear, widget
+  // invalidation, preview rebuild, disk read, or reload here — only the
+  // targeted cache drops for open paths above. A relevant batch on an
+  // inactive leaf is deferred and coalesced; the content diff remains the
+  // reload arbiter (vim FileChangedShell model) once it runs.
   useEffect(() => {
     if (!servicesRef.current.onFileChanged) return;
-    return servicesRef.current.onFileChanged(async (batch) => {
-      // Drawing SVGs are cached by path until cleared: an externally edited
-      // `.excalidraw` file would otherwise keep rendering the old picture for
-      // the rest of the session.
-      clearDrawingSvgCache();
-      const activeView = viewRef.current;
-      if (activeView) {
-        invalidateBlockWidgets(activeView);
-        requestPreviewRebuild(activeView);
-      }
-
-      // Every externally written document invalidates this pane's cached copy,
-      // so activating its tab re-reads instead of serving bytes that no longer
-      // match the file. Dirty copies are kept — the conflict path below owns
-      // that decision, and discarding them would lose edits.
-      for (const changedPath of batch.paths) {
-        controller.invalidateDocumentPath(changedPath);
-      }
+    const lifecycle = lifecycleRef.current;
+    lifecycle.disposed = false;
+    const unsubscribe = servicesRef.current.onFileChanged(async (batch) => {
+      // Every externally written open document invalidates this pane's
+      // cached copy, so activating its tab re-reads instead of serving
+      // bytes that no longer match the file. Dirty copies are kept — the
+      // reconcile path owns that decision, and discarding them would lose
+      // edits.
+      invalidateCachedPaths(batch);
 
       const active = tabRef.current;
       if (!active) return;
       const truncated = batch.truncated === true;
       if (!truncated && !batch.paths.has(active.path)) return;
-      if (truncated) controller.invalidateDocumentPath(active.path);
 
-      const change =
-        batch.changes.find((c) => c.path === active.path) ??
-        (truncated ? { path: active.path, kind: "modified" as const } : null);
-      if (!change) return;
-
-      if (change.kind === "deleted") {
-        controller.setConflictState(
-          active.path,
-          true,
-          "! The open file was deleted from disk.",
+      if (!isLeafActiveNow()) {
+        pendingExternalRef.current = mergePendingBatches(
+          pendingExternalRef.current,
+          batch,
         );
         return;
       }
-
-      let diskPayload: { content: string; rev?: string };
-      try {
-        diskPayload = await readNotePayload(ioRef.current, active.path);
-      } catch (err) {
-        console.error("[EditorView] reconcile read failed:", err);
-        return;
-      }
-
-      const currentDoc = controller.getCachedDocText(active.id);
-      const action = decideReconcileAction(
-        currentDoc,
-        diskPayload.content,
-        controller.isDirty(active.id),
-      );
-
-      if (action === "ignore") {
-        if (diskPayload.rev !== undefined) {
-          controller.syncBaselineRev(active.path, diskPayload.rev);
-        }
-        return;
-      }
-      if (action === "conflict") {
-        controller.setConflictState(
-          active.path,
-          true,
-          "! File changed externally. Keep mine, discard, or save a conflict copy.",
-        );
-        return;
-      }
-      // clean → reload from disk (the controller resets save status).
-      await controller.reloadActiveFromDisk();
+      await reconcileExternalBatch(batch);
     });
-  }, [controller, tabRef, ioRef, io, viewRef, servicesRef]);
+    return () => {
+      lifecycle.disposed = true;
+      unsubscribe();
+    };
+  }, [
+    servicesRef,
+    tabRef,
+    invalidateCachedPaths,
+    isLeafActiveNow,
+    reconcileExternalBatch,
+  ]);
 
   const handleKeepMine = useCallback(() => {
     const t = tabRef.current;

@@ -12,11 +12,13 @@ use serde::Serialize;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
+use super::args::ExpectedRev;
 use super::common::{
     canonical_vault_path, ensure_inside_vault, index_upsert, register_self_write,
-    register_self_writes, relative_vault_path, resolve_md_path, resolve_vault_path,
-    rollback_self_write,
+    relative_vault_path, resolve_md_path, resolve_vault_path, rollback_self_write,
 };
+use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{CommitRequest, IndexPolicy};
 use basalt_vault::linter::{lint_note, LintOptions};
 
 /// Result of duplicating a vault file (`<stem> copy[.<ext>]` or `copy N`).
@@ -173,12 +175,12 @@ pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFile
     }
 
     if let Some(db) = state.current_workspace_db() {
-        if let Err(error) = db.insert_duplicate_in_folder_base(&src_rel, &dst_rel) {
+        if let Err(error) = db.insert_duplicate_in_folder_view(&src_rel, &dst_rel) {
             tracing::warn!(
                 src = %src_rel,
                 dst = %dst_rel,
                 %error,
-                "failed to update folder_base manual_order for duplicated file"
+                "failed to update folder_view manual_order for duplicated file"
             );
         }
     }
@@ -318,18 +320,45 @@ pub fn save_note_with_rev(
     let relative_path = relative_vault_path(&abs, &vault_root)?;
     let session = state.session()?;
     let lock = session.note_write_lock(&abs);
-    let _guard = lock.lock();
 
-    if args.force != Some(true) {
-        let disk_rev = match std::fs::read(&abs) {
-            Ok(bytes) => Some(compute_md5(&bytes)),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-            Err(err) => return Err(AppError::Io(format!("failed to read file: {err}"))),
-        };
-        if args.expected_rev.as_deref() != disk_rev.as_deref() {
+    // Lint stays adapter-side: the post-lint bytes are what the lane
+    // persists, and the lane returns the revision of those persisted bytes
+    // (post-lint rev continuity for the next CAS save).
+    let opts = lint_options_from_state(state);
+    let written = lint_note(&args.content, &opts).into_owned();
+
+    // The note wire is two-state (null == expected-absent); map it onto the
+    // shared three-state expectation without changing the wire.
+    let expected = match &args.expected_rev {
+        Some(rev) => ExpectedRev::Rev(rev.clone()),
+        None => ExpectedRev::Absent,
+    };
+    let st = WriteState::from_session(&session);
+    let mut req = CommitRequest::new(
+        abs.clone(),
+        expected,
+        args.force == Some(true),
+        IndexPolicy::Note,
+    )
+    .recovery(super::recovery::REASON_EDITED);
+    req.touch_timestamps = true;
+    req.cache_body = true;
+    let outcome = st.commit(&lock, req, |_existing| Ok(written.clone()));
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(AppError::Conflict(_)) => {
+            // Preserve the conflict cache invalidation: the cached body may
+            // now disagree with disk, so drop it (and bump body revision,
+            // as `invalidate_cached_note` always has on this path).
             session.invalidate_cached_note(&relative_path);
-            let reason = match (args.expected_rev.is_some(), disk_rev.is_some()) {
-                (true, false) => format!("note was deleted on disk before save: {relative_path}"),
+            // Keep the note-specific conflict wording; file existence after
+            // the refused commit reconstructs which case fired.
+            let expected_present = args.expected_rev.is_some();
+            let disk_present = abs.exists();
+            let reason = match (expected_present, disk_present) {
+                (true, false) => {
+                    format!("note was deleted on disk before save: {relative_path}")
+                }
                 (false, true) => format!(
                     "note already exists on disk without matching revision: {relative_path}"
                 ),
@@ -337,13 +366,11 @@ pub fn save_note_with_rev(
             };
             return Err(AppError::Conflict(reason));
         }
-    }
-
-    let written = write_note_locked(&abs, &args.content, state, Some(super::recovery::REASON_EDITED))?;
-    let rev = compute_md5(written.as_bytes());
+        Err(other) => return Err(other),
+    };
     Ok(SaveNoteResult {
-        content: written,
-        rev,
+        content: outcome.content,
+        rev: outcome.rev,
     })
 }
 
@@ -373,7 +400,10 @@ pub fn save_conflict_copy(
 
     let (candidate_name, dst_abs) = next_sibling_copy_path(parent, file_name, "conflict", ".md")?;
     ensure_inside_vault(&dst_abs, &vault_root)?;
-    let dst_rel = commit_note_bytes(&dst_abs, &args.content, state, None)?;
+    // The src lock above serializes sibling-name choice; the lane takes the
+    // destination's own lock for the write itself.
+    let dst_lock = session.note_write_lock(&dst_abs);
+    let dst_rel = commit_note_bytes(&dst_abs, &args.content, state, None, &dst_lock)?;
     let rev = compute_md5(args.content.as_bytes());
     Ok(SaveConflictCopyResult {
         path: dst_rel,
@@ -416,13 +446,12 @@ fn write_note_resolved(
     abs: PathBuf,
     content: &str,
     state: &AppState,
-    recovery_reason: Option<&str>,
+    recovery_reason: Option<&'static str>,
 ) -> AppResult<String> {
     let vault_root = canonical_vault_path(state)?;
     let key = canonical_lock_key(&abs, &vault_root)?;
     let lock = state.note_write_lock(&key)?;
-    let _guard = lock.lock();
-    write_note_locked(&key, content, state, recovery_reason)
+    write_note_locked(&key, content, state, recovery_reason, &lock)
 }
 
 fn lint_options_from_state(state: &AppState) -> LintOptions {
@@ -437,81 +466,42 @@ fn lint_options_from_state(state: &AppState) -> LintOptions {
     }
 }
 
+/// Legacy blind note write (`save_note`/`write_file`, recovery restore):
+/// lint adapter-side, then an explicit Blind lane commit — behavior
+/// unchanged (no revision check), now through the one lane tail.
 fn write_note_locked(
     abs: &Path,
     content: &str,
     state: &AppState,
-    recovery_reason: Option<&str>,
+    recovery_reason: Option<&'static str>,
+    lock: &std::sync::Arc<parking_lot::Mutex<()>>,
 ) -> AppResult<String> {
     let opts = lint_options_from_state(state);
-    let written = lint_note(content, &opts);
-    commit_note_bytes(abs, written.as_ref(), state, recovery_reason)?;
-    Ok(written.into_owned())
+    let written = lint_note(content, &opts).into_owned();
+    commit_note_bytes(abs, &written, state, recovery_reason, lock)?;
+    Ok(written)
 }
 
 fn commit_note_bytes(
     abs: &Path,
     content: &str,
     state: &AppState,
-    recovery_reason: Option<&str>,
+    recovery_reason: Option<&'static str>,
+    lock: &std::sync::Arc<parking_lot::Mutex<()>>,
 ) -> AppResult<String> {
-    let vault_root = canonical_vault_path(state)?;
-    let relative_path = relative_vault_path(abs, &vault_root)?;
-    if !abs.parent().is_some_and(Path::exists) {
-        let created_parents = super::common::missing_restore_parents(abs, &vault_root)?;
-        if !created_parents.is_empty() {
-            register_self_writes(state, &created_parents);
-            for parent in &created_parents {
-                std::fs::create_dir_all(parent).map_err(|error| {
-                    AppError::Io(format!("failed to create note folder: {error}"))
-                })?;
-            }
-        }
-    }
-
-    register_self_write(state, abs);
-
-    // Autosave path: write via a temp file in the same directory and rename.
-    // `std::fs::write` truncates in place, so a crash or ENOSPC mid-write
-    // would leave the note empty or half-written.
-    let write_result = super::common::atomic_write_file(abs, content);
     let session = state.session()?;
-    if let Err(error) = write_result {
-        rollback_self_write(state, abs);
-        return Err(AppError::Io(format!("failed to write file: {error}")));
-    }
-
-    let saved_meta = {
-        let mut vault = session.vault.write();
-        vault.add_note(&relative_path, content);
-        // Tree payloads carry mtime/ctime (the Modified sort reads them), so a
-        // self-write updates them here; the watcher event for this path is
-        // suppressed by the self-write marker.
-        let (mtime, ctime) = basalt_vault::tree::path_timestamps(abs);
-        vault.set_timestamps(&relative_path, mtime, ctime);
-        vault.metadata(&relative_path).cloned()
-    };
-
-    index_upsert(state, &relative_path, content);
-    if let Some(meta) = saved_meta {
-        state.sync_note_to_db(&relative_path, abs, &meta);
-    }
+    let st = WriteState::from_session(&session);
+    let content_owned = content.to_string();
+    let mut req = CommitRequest::new(abs.to_path_buf(), ExpectedRev::Blind, false, IndexPolicy::Note);
     if let Some(reason) = recovery_reason {
-        if let Some(error) = crate::commands::recovery::capture_recovery_version(
-            state,
-            &relative_path,
-            content,
-            reason,
-        )
-        .err()
-        {
-            eprintln!("[recovery] failed to capture {relative_path}: {error}");
-        }
+        req = req.recovery(reason);
     }
-    session.cache_note(relative_path.clone(), content);
-    session.bump_body_revision();
-
-    Ok(relative_path)
+    // Tree payloads carry mtime/ctime and this twin caches the body, as
+    // before; the lane also registers missing parent folders itself.
+    req.touch_timestamps = true;
+    req.cache_body = true;
+    let outcome = st.commit(&lock, req, |_existing| Ok(content_owned))?;
+    Ok(outcome.relative_path)
 }
 
 #[cfg(test)]
@@ -581,16 +571,22 @@ mod tests {
             }
         }
 
-        crate::commands::patch_folder_base(
-            serde_json::from_value(serde_json::json!({
-                "path": "docs",
-                "sort": [{ "property": "manual", "direction": "asc" }],
-                "manual_order": ["docs/alpha.md", "docs/report.pdf"],
-            }))
-            .unwrap(),
-            &state,
-        )
-        .unwrap();
+        state
+            .current_workspace_db()
+            .unwrap()
+            .patch_folder_view_state(&crate::workspace::FolderViewStatePatch {
+                path: "docs".to_string(),
+                sort: Some(basalt_folder_view::FolderViewSort {
+                    field: basalt_folder_view::FolderViewSortField::Manual,
+                    direction: basalt_folder_view::SortDirection::Asc,
+                }),
+                manual_order: Some(vec![
+                    "docs/alpha.md".to_string(),
+                    "docs/report.pdf".to_string(),
+                ]),
+                ..Default::default()
+            })
+            .unwrap();
 
         let md1 = duplicate_file("docs/alpha.md".to_string(), &state).expect("dup md 1");
         assert_eq!(md1.path, "docs/alpha copy.md");
@@ -624,24 +620,21 @@ mod tests {
         let folder_state = state
             .current_workspace_db()
             .unwrap()
-            .get_folder_base_state("docs")
+            .get_folder_view_state("docs")
             .unwrap()
             .unwrap();
         assert_eq!(
-            folder_state.manual_order.as_deref(),
-            Some(
-                [
-                    "docs/alpha.md".to_string(),
-                    "docs/alpha copy 2.md".to_string(),
-                    "docs/alpha copy.md".to_string(),
-                    "docs/report.pdf".to_string(),
-                    "docs/report copy.pdf".to_string(),
-                    "docs/board copy.canvas".to_string(),
-                    "docs/docs copy.base".to_string(),
-                    "docs/arch copy.excalidraw.md".to_string(),
-                ]
-                .as_slice()
-            )
+            folder_state.manual_order.as_slice(),
+            [
+                "docs/alpha.md".to_string(),
+                "docs/alpha copy 2.md".to_string(),
+                "docs/alpha copy.md".to_string(),
+                "docs/report.pdf".to_string(),
+                "docs/report copy.pdf".to_string(),
+                "docs/board copy.canvas".to_string(),
+                "docs/docs copy.base".to_string(),
+                "docs/arch copy.excalidraw.md".to_string(),
+            ]
         );
     }
 
@@ -723,7 +716,7 @@ mod tests {
         )
         .expect_err("stale rev must conflict");
         assert!(matches!(err, AppError::Conflict(_)), "{err}");
-        assert!(err.to_string().starts_with("CONFLICT:"), "{err}");
+        assert!(!err.to_string().starts_with("CONFLICT:"), "{err}");
         assert_eq!(
             std::fs::read_to_string(root.join("a.md")).unwrap(),
             "external disk edit\n"

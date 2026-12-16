@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
 import { SearchablePicker } from "./SearchablePicker";
 import type { SearchablePickerOption } from "./types";
 
@@ -29,7 +31,7 @@ describe("SearchablePicker", () => {
       />,
     );
 
-    const input = screen.getByRole("textbox", { name: "Search…" }) as HTMLInputElement;
+    const input = screen.getByRole("textbox", { name: "Search" }) as HTMLInputElement;
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -46,6 +48,42 @@ describe("SearchablePicker", () => {
 
     fireEvent.keyDown(input, { key: "Escape" });
     expect(onEscape).toHaveBeenCalledTimes(1);
+  });
+
+  it("search field is flush borderless across the panel with no focus ring", () => {
+    render(
+      <SearchablePicker options={makeOptions(3)} listLabel="Items" onEscape={vi.fn()} />,
+    );
+
+    const input = screen.getByRole("textbox", { name: "Search" }) as HTMLInputElement;
+    const group = input.closest('[data-slot="input-group"]');
+    expect(group?.className).not.toContain("border-[var(--sat-layout-border)]");
+    expect(group?.className).not.toContain("border-transparent");
+    expect(group?.className).not.toContain("bg-[var(--sat-surface-1)]");
+    expect(group?.className).not.toContain("has-[[data-slot=input]:focus-visible]:ring");
+    expect(group?.className).not.toContain("sat-control-focus-ring");
+    expect(input.className).not.toContain("border-input");
+    expect(input.className).not.toContain("focus-visible:");
+    expect(input.className).not.toContain("focus:ring");
+    const wrapper = group?.parentElement;
+    expect(wrapper?.className).toContain("w-full");
+    expect(wrapper?.className).not.toContain("px-0.5");
+    expect(wrapper?.parentElement?.className).toContain("sat-sash-border-bottom");
+  });
+
+  it("shared Input and Textarea paint no focus ring or focus border", () => {
+    render(
+      <>
+        <Input aria-label="Title" />
+        <Textarea aria-label="Body" />
+      </>,
+    );
+
+    for (const field of [screen.getByLabelText("Title"), screen.getByLabelText("Body")]) {
+      expect(field.className).not.toContain("focus-visible:");
+      expect(field.className).not.toContain("focus:ring");
+      expect(field.className).toContain("aria-invalid:ring-3");
+    }
   });
 
   it("supports stay-open multi-select checkboxes without calling onClose", () => {
@@ -84,7 +122,7 @@ describe("SearchablePicker", () => {
       />,
     );
 
-    const input = screen.getByRole("textbox", { name: "Find or create…" }) as HTMLInputElement;
+    const input = screen.getByRole("textbox", { name: "Find or create" }) as HTMLInputElement;
     fireEvent.change(input, { target: { value: "New Property" } });
 
     const createBtn = screen.getByRole("option", { name: 'Create "New Property"' });
@@ -208,5 +246,50 @@ describe("SearchablePicker", () => {
     expect(footerBtn.closest("[role='listbox']")).toBeNull();
     fireEvent.click(footerBtn);
     expect(onAddView).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders beforeList content and option trailing content alongside the named search field", () => {
+    render(
+      <SearchablePicker
+        options={[{ id: "alpha", label: "Alpha", trailing: <span>12</span> }]}
+        beforeList={<div>Before list</div>}
+      />,
+    );
+
+    expect(screen.getByText("Before list")).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Alpha/ }).textContent).toContain("12");
+    expect(screen.getByRole("textbox", { name: "Search" })).toBeTruthy();
+  });
+
+  it("hides search below filterThreshold and filters with an empty state above it", () => {
+    const { unmount } = render(
+      <SearchablePicker
+        options={makeOptions(4)}
+        onSelect={vi.fn()}
+        filterThreshold={8}
+        listLabel="Destination folders"
+      />,
+    );
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getAllByRole("option")).toHaveLength(4);
+    unmount();
+
+    render(
+      <SearchablePicker
+        options={makeOptions(12)}
+        onSelect={vi.fn()}
+        filterThreshold={8}
+        searchPlaceholder="Filter folders…"
+        emptyMessage="No folders match"
+      />,
+    );
+    const input = screen.getByRole("textbox", { name: "Filter folders" });
+    fireEvent.change(input, { target: { value: "Item 11" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(screen.getByRole("option", { name: "Item 11" })).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: "nonexistent" } });
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(screen.getByText("No folders match")).toBeTruthy();
   });
 });

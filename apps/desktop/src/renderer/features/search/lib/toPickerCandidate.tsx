@@ -1,6 +1,6 @@
 import type { PickerCandidate } from "@workspace/ui/components/file-picker";
 import { stemOf } from "@workspace/ui";
-import { dirname } from "@workspace/utils";
+import { basename, dirname, isNotePath } from "@workspace/utils";
 
 import { LeafIcon } from "../components/LeafIcon";
 import type { FileResult } from "../types";
@@ -26,11 +26,44 @@ export function toPickerCandidate(result: FileResult): PickerCandidate {
     ? result.path
     : result.title || stemOf(result.path);
 
-  return {
-    id: result.path,
+  return candidate({
+    path: result.path,
     title: displayName,
     subtitle: onPathBasis ? undefined : folder,
-    leading: <LeafIcon path={result.path} leafKind={result.leafKind} />,
+    leafKind: result.leafKind,
     highlights: result.indices,
+  });
+}
+
+/**
+ * Project a bare vault path — a recent with no suggest result behind it —
+ * into the same row shape. The title mirrors the suggester's: stem for
+ * notes, full name for assets (so a recent "Projects.base" keeps its
+ * extension). No content-classified leafKind is known for a bare path, so
+ * the icon resolves from the path alone.
+ */
+export function toPickerCandidateForPath(path: string): PickerCandidate {
+  return candidate({
+    path,
+    title: isNotePath(path) ? stemOf(path) : basename(path),
+    subtitle: dirname(path),
+    leafKind: undefined,
+    highlights: undefined,
+  });
+}
+
+function candidate(parts: {
+  path: string;
+  title: string;
+  subtitle?: string;
+  leafKind?: FileResult["leafKind"];
+  highlights?: readonly number[];
+}): PickerCandidate {
+  return {
+    id: parts.path,
+    title: parts.title,
+    subtitle: parts.subtitle,
+    leading: <LeafIcon path={parts.path} leafKind={parts.leafKind} />,
+    highlights: parts.highlights,
   };
 }

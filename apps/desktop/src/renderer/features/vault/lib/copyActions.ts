@@ -1,5 +1,8 @@
 import { basename, pathWithoutExt } from "@workspace/ui";
-import { clipboard } from "@workspace/platform";
+import { createClipboard } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import type { CopyAsFormat } from "@workspace/ui/components/file-tree";
 
 export type { CopyAsFormat };
@@ -44,7 +47,7 @@ export async function copyNodeAs(
 ): Promise<void> {
   const text = buildCopyAsText(format, node, vaultPath);
   if (!text) return;
-  await clipboard.writeText(text);
+  await createClipboard(getViewEndpoints()).writeText(text);
 }
 
 /** Copy several nodes (e.g. a tree selection) to the OS clipboard. Text is
@@ -59,5 +62,5 @@ export async function copyPathsAs(
     .map((node) => buildCopyAsText(format, node, vaultPath))
     .filter(Boolean)
     .join("\n");
-  if (text) await clipboard.writeText(text);
+  if (text) await createClipboard(getViewEndpoints()).writeText(text);
 }

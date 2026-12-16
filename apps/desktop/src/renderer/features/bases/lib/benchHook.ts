@@ -1,5 +1,5 @@
 /**
- * Zero-dependency benchmark hooks for Bases & Folder Base.
+ * Zero-dependency benchmark hooks for Bases.
  *
  * Keeps `useBaseTable.ts` and `BasesView.tsx` decoupled from
  * `@workspace/benchmarks` while eliminating polling sleeps during bench runs.

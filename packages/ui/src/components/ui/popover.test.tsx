@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
+import { PopoverTitle } from "@ui-sdk/react/popover";
 import { describe, expect, it, vi } from "vitest";
 import {
   Popover,
   PopoverContent,
-  PopoverTitle,
   PopoverTrigger,
+  createPopoverController,
 } from "./popover";
 
 HTMLElement.prototype.showPopover = function () {};
@@ -103,9 +104,10 @@ describe("Popover", () => {
       expect(document.activeElement).toBe(trigger);
     });
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(onOpenChange).toHaveBeenLastCalledWith(false, {
-      reason: "escape-key",
-    });
+    expect(onOpenChange).toHaveBeenLastCalledWith(
+      false,
+      expect.objectContaining({ reason: "escape-key" }),
+    );
   });
 
   it("closes on an outside press", async () => {
@@ -294,5 +296,53 @@ describe("Popover", () => {
     await expectPanelClosed();
     expect(seen).toContainEqual({ open: false, reason: "escape-key" });
     expect(seen.some((entry) => entry.open)).toBe(true);
+  });
+  it("opens and closes through a vendor controller, with the surface slot rendered", async () => {
+    const controller = createPopoverController();
+    render(
+      <Popover controller={controller}>
+        <PopoverTrigger>Controller popover</PopoverTrigger>
+        <PopoverContent>
+          <PopoverTitle>Controlled panel</PopoverTitle>
+          <p>Panel body</p>
+        </PopoverContent>
+      </Popover>,
+    );
+    expect(controller.isOpen()).toBe(false);
+    act(() => {
+      expect(controller.setOpen(true)).toBe(true);
+    });
+    expect(controller.isOpen()).toBe(true);
+    const panel = getPanel();
+    expect(panel.getAttribute("data-slot")).toBe("popover-content");
+    expect(panel.textContent).toContain("Controlled panel");
+    act(() => {
+      expect(controller.setOpen(false)).toBe(true);
+    });
+    await waitFor(() => {
+      expect(document.querySelector("[data-slot='popover-content']")).toBeNull();
+    });
+  });
+
+  it("forwards the full open-change details including cancel and source", () => {
+    const onOpenChange = vi.fn();
+    render(
+      <Popover onOpenChange={onOpenChange}>
+        <PopoverTrigger>Details popover</PopoverTrigger>
+        <PopoverContent>
+          <p>Details body</p>
+        </PopoverContent>
+      </Popover>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Details popover" }));
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    const details = onOpenChange.mock.calls[0]?.[1] as {
+      reason: string;
+      source: string;
+      cancel: unknown;
+    };
+    expect(details.reason).toBe("trigger-press");
+    expect(typeof details.source).toBe("string");
+    expect(typeof details.cancel).toBe("function");
   });
 });

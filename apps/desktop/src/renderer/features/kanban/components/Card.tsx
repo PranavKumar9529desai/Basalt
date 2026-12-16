@@ -4,22 +4,21 @@
  * lines (read-only v1), and the classic `@date` / `@@time` / `#tag` chips
  * (hideDates/hideTags board prefs gate them).
  *
- * Each card is a @dnd-kit sortable item: the dragged card dims in place
- * while the DragOverlay preview floats with the pointer — the card never
- * disappears from the layout. The 5 px PointerSensor threshold keeps
+ * Each card is a pointer-drag item: the dragged card dims in place while
+ * the board's floating preview follows the pointer — the card never
+ * disappears from the layout. The 5 px activation threshold keeps
  * clicks/toggles/edits working; the title button is click-to-edit (focus
  * granted via a ref effect — house rule: no `autoFocus` attribute).
  */
 
 import { useEffect, useRef, useState } from "react";
-import { useSortable } from "@dnd-kit/sortable";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
 import type { Card as CardModel } from "../types";
-import { transformString } from "../lib/dnd";
-import { CardMenu } from "./CardMenu";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { displayTitle } from "../lib/board";
 
 export interface CardProps {
@@ -30,9 +29,14 @@ export interface CardProps {
   onRename: (title: string) => void;
   hideDates?: boolean;
   hideTags?: boolean;
-  /** Menu actions; when either is provided the hover menu renders. */
-  onArchive?: () => void;
-  onDelete?: () => void;
+  /** Opens the board's single lifted menu anchored at the trigger. */
+  onOpenMenu?: (anchor: HTMLElement) => void;
+  /** Pointer-drag activator for this card (board-owned gesture). */
+  onDragPointerDown?: (event: ReactPointerEvent) => void;
+  /** This card is the one being dragged (dims in place). */
+  isDragging?: boolean;
+  /** Pointer is over this card during a drag (drop affordance ring). */
+  isOver?: boolean;
 }
 
 export function Card({
@@ -42,25 +46,17 @@ export function Card({
   onRename,
   hideDates,
   hideTags,
-  onArchive,
-  onDelete,
+  onOpenMenu,
+  onDragPointerDown,
+  isDragging = false,
+  isOver = false,
 }: CardProps) {
-  const {
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-    isOver,
-    attributes,
-    listeners,
-  } = useSortable({ id, data: { type: "card" } });
-
   const done = card.check_char !== " ";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelledRef = useRef(false);
   const cardTitle = displayTitle(card);
-  const hasMenu = Boolean(onArchive || onDelete);
   const showChips = !hideDates && (card.metadata.date || card.metadata.time);
   const showTags = !hideTags && card.metadata.tags.length > 0;
 
@@ -68,20 +64,20 @@ export function Card({
     if (editing) inputRef.current?.select();
   }, [editing]);
 
-  const commit = () => {
-    const title = draft.trim();
+  const commit = (nextValue: string) => {
+    if (cancelledRef.current) return;
+    cancelledRef.current = true;
+    const title = nextValue.trim();
     setEditing(false);
     if (title && title !== cardTitle) onRename(title);
   };
 
   return (
     <div
-      ref={setNodeRef}
-      {...attributes}
-      {...listeners}
-      style={{ transform: transformString(transform), transition }}
+      data-kanban-card-id={id}
+      onPointerDown={onDragPointerDown}
       className={cn(
-        "cursor-grab rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2.5 py-2 shadow-sm transition-[border-color,box-shadow,opacity] hover:border-[var(--sat-accent-fill)] hover:shadow-md active:cursor-grabbing",
+        "group/card cursor-grab rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2.5 py-2 shadow-sm transition-[border-color,box-shadow,opacity] hover:border-[var(--sat-accent-fill)] hover:shadow-md active:cursor-grabbing",
         done && "bg-[var(--sat-surface-2)]",
         isDragging && "opacity-40 saturate-50",
         isOver && "ring-2 ring-inset ring-[var(--sat-accent-fill)]",
@@ -91,29 +87,47 @@ export function Card({
         <Checkbox.Root
           checked={done}
           onCheckedChange={() => onToggle()}
-          aria-label={done ? "Mark incomplete" : "Mark complete"}
+          aria-label={`${done ? "Mark incomplete" : "Mark complete"} "${cardTitle}"`}
           className="mt-0.5"
-        >
-          <Checkbox.Indicator />
-        </Checkbox.Root>
+        />
 
         {editing ? (
-          <Input
-            ref={inputRef}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") commit();
-              if (e.key === "Escape") setEditing(false);
+          <form
+            className="flex min-w-0 flex-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              commit(inputRef.current?.value ?? draft);
             }}
-            onBlur={commit}
-            className="min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-0 sat-type-body text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
-          />
+          >
+            <Input
+              ref={inputRef}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  cancelledRef.current = true;
+                  setEditing(false);
+                }
+              }}
+              onBlur={(e) => commit(e.currentTarget.value)}
+              aria-label={`Rename card "${cardTitle}"`}
+              className="min-w-0 flex-1 rounded-xs border-0 bg-transparent px-1 py-0 sat-type-body text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
+            />
+            <Button
+              type="submit"
+              tabIndex={-1}
+              className="sr-only"
+              aria-label={`Confirm rename of card "${cardTitle}"`}
+            >
+              Confirm
+            </Button>
+          </form>
         ) : (
           <Button
             type="button"
-            variant="sat-ghost"
+            variant="ghost"
             onClick={() => {
+              cancelledRef.current = false;
               setDraft(cardTitle);
               setEditing(true);
             }}
@@ -131,12 +145,21 @@ export function Card({
           </Button>
         )}
 
-        {hasMenu && !editing && (
+        {onOpenMenu && !editing && (
           <div onPointerDown={(e) => e.stopPropagation()}>
-            <CardMenu
-              onArchive={onArchive ?? (() => {})}
-              onDelete={onDelete ?? (() => {})}
-            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-haspopup="menu"
+              aria-label={
+                cardTitle ? `Card actions for "${cardTitle}"` : "Card actions"
+              }
+              onClick={(event) => onOpenMenu(event.currentTarget)}
+              className="opacity-0 transition-opacity group-hover/card:opacity-100 focus-visible:opacity-100"
+            >
+              <Icon name="dots" className="h-3.5 w-3.5" />
+            </Button>
           </div>
         )}
       </div>

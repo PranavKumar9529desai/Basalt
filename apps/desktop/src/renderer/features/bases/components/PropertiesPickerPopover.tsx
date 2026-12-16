@@ -3,6 +3,7 @@ import { Icon, resolveIconName } from "@workspace/ui/components/icons";
 import { SearchablePicker } from "@workspace/ui/components/searchable-picker";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
+import { Label } from "@workspace/ui/components/ui/label";
 import {
   Popover,
   PopoverContent,
@@ -48,6 +49,7 @@ export function PropertiesPickerPopover({
   const [mode, setMode] = useState<"list" | "config" | "formula">("list");
   const [configPropId, setConfigPropId] = useState<string>("");
   const [displayNameDraft, setDisplayNameDraft] = useState("");
+  const [displayNameSeed, setDisplayNameSeed] = useState("");
   const [formulaExprDraft, setFormulaExprDraft] = useState("");
   const [newFormulaName, setNewFormulaName] = useState("");
   const [newFormulaExpr, setNewFormulaExpr] = useState("");
@@ -69,7 +71,11 @@ export function PropertiesPickerPopover({
 
   const openPropertyConfig = (propId: string) => {
     setConfigPropId(propId);
-    setDisplayNameDraft("");
+    // Seed from the current label (custom display name when one is set);
+    // blur writes only when the draft actually changed from this seed.
+    const seeded = propertyDescriptor(result, propId)?.label ?? "";
+    setDisplayNameSeed(seeded);
+    setDisplayNameDraft(seeded);
     const formulaKey = propId.startsWith("formula.")
       ? propId.slice("formula.".length)
       : "";
@@ -135,9 +141,10 @@ export function PropertiesPickerPopover({
           </Button>
         }
       />
-      <PopoverContent align="end" className="p-1.5">
+      <PopoverContent align="end" className="p-0">
         {mode === "list" && (
           <SearchablePicker
+            className="py-1.5"
             mode="multi"
             closeOnSelect={false}
             options={options}
@@ -146,6 +153,7 @@ export function PropertiesPickerPopover({
             activeLabel="In view"
             inactiveLabel="All properties"
             searchPlaceholder="Find or create…"
+            searchLabel="Find or create property"
             listLabel="Properties"
             onToggle={(opt, nextSelected) =>
               toggleProperty(opt.id, nextSelected)
@@ -231,27 +239,30 @@ export function PropertiesPickerPopover({
             </div>
 
             <div className="flex flex-col gap-1">
-              <label
+              <Label
                 htmlFor="prop-display-name"
-                className="sat-type-label text-[var(--sat-text-secondary)]"
+                className="sat-type-label font-normal text-[var(--sat-text-secondary)]"
               >
                 Display name
-              </label>
+              </Label>
               <Input
                 id="prop-display-name"
                 aria-label="Display name"
                 value={displayNameDraft}
                 placeholder={formatPropertyLabel(configPropId, result)}
                 onChange={(event) => setDisplayNameDraft(event.target.value)}
-                onBlur={() =>
+                onBlur={() => {
+                  const next = displayNameDraft.trim();
+                  if (next === displayNameSeed.trim()) return;
+                  setDisplayNameSeed(next);
                   run({
                     properties: {
                       [configPropId]: {
-                        displayName: displayNameDraft.trim() || null,
+                        displayName: next || null,
                       },
                     },
-                  })
-                }
+                  });
+                }}
                 className="h-7 sat-type-compact"
               />
             </div>
@@ -281,12 +292,12 @@ export function PropertiesPickerPopover({
 
             {configPropId.startsWith("formula.") && (
               <div className="flex flex-col gap-1 border-t border-[var(--sat-layout-border)] pt-1.5">
-                <label
+                <Label
                   htmlFor="prop-formula-expr"
-                  className="sat-type-label text-[var(--sat-text-secondary)]"
+                  className="sat-type-label font-normal text-[var(--sat-text-secondary)]"
                 >
                   Formula expression
-                </label>
+                </Label>
                 <Input
                   id="prop-formula-expr"
                   aria-label="Formula expression"

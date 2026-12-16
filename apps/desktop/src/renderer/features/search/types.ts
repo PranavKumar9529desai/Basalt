@@ -84,6 +84,57 @@ export interface FileResult {
   leafKind?: DocumentKind | null;
 }
 
+/**
+ * Change-batch slice the search freshness path reads. Structurally
+ * compatible with the hub's `VaultChangeBatchView`: `paths` is the derived
+ * path set ingress attaches, `changes` is the wire fallback.
+ */
+export interface SearchChangeBatch {
+  generation?: number;
+  truncated: boolean;
+  needsTreeRefresh?: boolean;
+  needsLinkRefresh?: boolean;
+  paths?: Iterable<string>;
+  changes?: ReadonlyArray<{ path: string }>;
+}
+
+/**
+ * Structural slice of `app.events` the search surfaces subscribe to.
+ * Declared here because features may not import `shared/`; the shell
+ * supplies the real hub events.
+ */
+export interface SearchEventsLike {
+  on(
+    topic: "vault:changed",
+    listener: (batch: SearchChangeBatch) => void,
+  ): () => void;
+  on(
+    topic: "vault:external-changed",
+    listener: (batch: SearchChangeBatch) => void,
+  ): () => void;
+  on(
+    topic: "vault:structure-changed",
+    listener: (batch: SearchChangeBatch) => void,
+  ): () => void;
+  on(
+    topic: "vault:links-changed",
+    listener: (batch: SearchChangeBatch) => void,
+  ): () => void;
+  on(
+    topic: "vault:revalidated",
+    listener: (payload: unknown) => void,
+  ): () => void;
+  on(
+    topic: "vault:indexing-complete",
+    listener: (payload: unknown) => void,
+  ): () => void;
+}
+
+/** Structural slice of the App hub the search surfaces subscribe to. */
+export interface SearchAppLike {
+  events: SearchEventsLike;
+}
+
 /** How a quick-switcher confirmation opens: current leaf, tab, or split. */
 export interface QuickSwitcherOpenOptions {
   mode?: LeafMode;
@@ -115,4 +166,8 @@ export interface PreviewDeps {
   onOpenLink: (name: string) => void;
   /** Open an external http(s) link in the system browser (host `host_open_url`). */
   openExternalLink: (url: string) => void;
+  /** Whether Mermaid diagrams are trusted in the active vault. */
+  isMermaidTrusted?: () => boolean;
+  /** Persist Mermaid trust for the active vault. */
+  trustMermaidVault?: () => void;
 }

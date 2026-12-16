@@ -14,17 +14,37 @@ mod signifiers;
 #[cfg(test)]
 mod tests;
 
-/// Whether `bytes[i]` is the opening `[` of a checkbox task line:
-/// `[<status>]` preceded by a list marker (`- `, `* `, `N. `) that starts the
-/// line (indentation and `>` quote prefixes allowed).
+/// A recognized task checkbox: the one shape every consumer agrees on
+/// (ADR-0140 decision 38). Produced by [`task_checkbox_at`] /
+/// [`recognize_task_line`]; offsets are byte indices into the scanned slice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskCheckbox {
+    /// Leading indent/block-quote bytes before the list marker.
+    pub indent: std::ops::Range<usize>,
+    /// Checkbox status, via the single authority in `basalt-types`.
+    pub status: TaskStatus,
+    /// Byte index just past the closing `]` of the checkbox.
+    pub content_start: usize,
+}
+
+/// The canonical task-checkbox recognizer (ADR-0140 decision 38), anchored
+/// at a candidate `[` at `bracket` in `bytes` (a whole document for the
+/// fused scanner, or one line for [`recognize_task_line`]): `[<status>]`
+/// preceded by exactly one space and a list marker (`- `, `* `, `N. `) that
+/// starts the line (indentation and `>` quote prefixes allowed).
 ///
-/// Inline dashes like `foo - [ ]` are not list items and are not tasks.
-#[inline]
-pub(crate) fn is_task_checkbox(bytes: &[u8], i: usize) -> bool {
-    if i + 2 >= bytes.len() || bytes[i + 2] != b']' || i < 2 || bytes[i - 1] != b' ' {
-        return false;
+/// Inline dashes like `foo - [ ]` are not list items and are not tasks, and
+/// neither are `+ [ ]` or `N) [ ]` markers. The marker set itself is
+/// delegated to `basalt_types::task::is_valid_task_marker`, the status char
+/// to `TaskStatus::from_checkbox_char` — this function owns only the
+/// line-shape rule around them.
+#[must_use]
+pub fn task_checkbox_at(bytes: &[u8], bracket: usize) -> Option<TaskCheckbox> {
+    if bracket < 2 || bytes.get(bracket - 1) != Some(&b' ') || bytes.get(bracket + 2) != Some(&b']')
+    {
+        return None;
     }
-    let marker = i - 2;
+    let marker = bracket - 2;
     // Numbered lists: digits directly before the `.` belong to the marker.
     let mut marker_start = marker;
     if bytes[marker] == b'.' {
@@ -32,25 +52,57 @@ pub(crate) fn is_task_checkbox(bytes: &[u8], i: usize) -> bool {
             marker_start -= 1;
         }
         if marker_start == marker {
-            return false;
+            return None;
         }
-    } else if bytes[marker] != b'-' && bytes[marker] != b'*' {
-        return false;
     }
 
-    // Verify everything before marker_start is indent/blockquote or newline.
-    // This matches basalt-task's content_start calculation.
+    // Verify everything before marker_start on this line is
+    // indent/block-quote. The scan stops at the slice start or at a newline
+    // (so a whole-document slice finds the start of the bracket's line).
+    let mut line_start = 0;
     for k in (0..marker_start).rev() {
         match bytes[k] {
             b' ' | b'\t' | b'>' => {}
-            b'\n' | b'\r' => break, // marker starts a new line
-            _ => return false,
+            b'\n' | b'\r' => {
+                line_start = k + 1;
+                break;
+            }
+            _ => return None,
         }
     }
 
     // marker_start IS the content_start (first non-indent/blockquote byte).
     // Delegate marker validation to the single authority in basalt-types.
-    basalt_types::task::is_valid_task_marker(bytes, marker, marker_start)
+    if !basalt_types::task::is_valid_task_marker(bytes, marker, marker_start) {
+        return None;
+    }
+    Some(TaskCheckbox {
+        indent: line_start..marker_start,
+        status: TaskStatus::from_checkbox_char(bytes[bracket + 1] as char),
+        content_start: bracket + 3,
+    })
+}
+
+/// Recognize a single line as a task checkbox line, via the canonical
+/// [`task_checkbox_at`] core. The first `[` is the only candidate: a valid
+/// task line has nothing but indent/block-quote bytes before its marker, so
+/// no valid checkbox can sit behind an earlier `[`.
+///
+/// `line` is one line (a trailing newline is tolerated: recognition stops
+/// at the closing `]`). Document context is the caller's business — the
+/// fused scanner additionally skips frontmatter and fenced code blocks
+/// before consulting [`is_task_checkbox`].
+#[must_use]
+pub fn recognize_task_line(line: &str) -> Option<TaskCheckbox> {
+    let bytes = line.as_bytes();
+    let bracket = bytes.iter().position(|&b| b == b'[')?;
+    task_checkbox_at(bytes, bracket)
+}
+
+/// Whether `bytes[i]` is the opening `[` of a checkbox task line.
+#[inline]
+pub(crate) fn is_task_checkbox(bytes: &[u8], i: usize) -> bool {
+    task_checkbox_at(bytes, i).is_some()
 }
 
 /// Scan a checkbox task line.

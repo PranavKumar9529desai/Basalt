@@ -1,14 +1,25 @@
 import { create } from "zustand";
-
+import { getViewTransport } from "@workspace/views";
+import { createSeqGuard, isSuperseded } from "@workspace/utils";
 import {
-  canCreateSwitcher,
-  createSeqGuard,
   openFileForPreview,
   searchContent,
   searchFiles,
 } from "./lib/searchApi";
+import {
+  createFreshnessCoalescer,
+  evictChangedPaths,
+  type FreshnessFlush,
+} from "./lib/freshness";
 import { countMatchRows } from "./lib/resultRows";
-import type { FileMatch, FileResult, SearchOptions, SearchSortOrder } from "./types";
+import { createPreviewLoader } from "./lib/previewLoader";
+import type {
+  FileMatch,
+  FileResult,
+  SearchChangeBatch,
+  SearchOptions,
+  SearchSortOrder,
+} from "./types";
 
 interface SearchStore {
   isSearchOpen: boolean;
@@ -34,6 +45,8 @@ interface SearchStore {
   searchSelectNext: () => void;
   searchSelectPrev: () => void;
   loadPreview: (path: string) => Promise<void>;
+  /** Typed-batch freshness (ADR-0140 §57): debounced preview eviction + active-query re-run. */
+  applyVaultBatch: (batch: SearchChangeBatch) => void;
 
   dockSearchQuery: string;
   dockSearchResults: FileMatch[];
@@ -55,20 +68,20 @@ interface SearchStore {
   isSwitcherOpen: boolean;
   switcherQuery: string;
   switcherResults: FileResult[];
-  switcherSelectedIndex: number;
   isSwitcherLoading: boolean;
   switcherError: string | null;
-  switcherCanCreate: boolean;
 
   openSwitcher: () => void;
   closeSwitcher: () => void;
   setSwitcherQuery: (query: string) => void;
   runSwitcher: (query: string) => Promise<void>;
-  switcherSelectNext: () => void;
-  switcherSelectPrev: () => void;
+
+  /** Clear vault-scoped search state and invalidate in-flight channels. */
+  reset: () => void;
 }
 
-const PREVIEW_CACHE_MAX = 50;
+/** Trailing debounce for batch-driven search/preview refresh. */
+export const SEARCH_FRESHNESS_DEBOUNCE_MS = 250;
 
 /**
  * A self-contained async result channel with its own seq guard.
@@ -80,10 +93,6 @@ interface ResultChannel {
   run: (query: string) => Promise<void>;
   /** Bump the sequence so in-flight responses are dropped. */
   invalidate: () => void;
-  /** True when `seq` is this channel's newest allocation. */
-  isCurrent: (seq: number) => boolean;
-  /** Allocate the next sequence number (for open-time preloads). */
-  nextSeq: () => number;
   /** Move selection forward (null if channel has no selection). */
   selectNext: (() => void) | null;
   /** Move selection backward (null if channel has no selection). */
@@ -92,11 +101,9 @@ interface ResultChannel {
 
 interface SelectionConfig {
   /** State field holding the selected index. */
-  field: "searchSelectedIndex" | "switcherSelectedIndex";
+  field: "searchSelectedIndex";
   /** Current selectable item count. */
   count: (s: SearchStore) => number;
-  /** "cycle" wraps around (modal), "clamp" stops at ends (switcher). */
-  mode: "cycle" | "clamp";
 }
 
 interface ChannelConfig<R> {
@@ -112,22 +119,29 @@ interface ChannelConfig<R> {
   onStart: () => Partial<SearchStore>;
   /** Partial applied for a fresh response. */
   onSuccess: (payload: R, q: string) => Partial<SearchStore>;
-  /** Partial applied for a fresh failure. */
-  onError: () => Partial<SearchStore>;
+  /** Fresh failure; superseded settles loading only, with no error. */
+  onError: (superseded: boolean) => Partial<SearchStore>;
   /** Log prefix so a failure still names its channel. */
   label: string;
+  guarded?: boolean; // false: Rust ticket supersedes stale runs
 }
 
-/** Create a result channel with its own seq guard and shared pipeline. */
+const searchTransport = () => getViewTransport(); /** Create a result channel with its own seq guard and shared pipeline. */
 function createResultChannel<R>(
   set: (partial: Partial<SearchStore> | ((s: SearchStore) => Partial<SearchStore>)) => void,
   get: () => SearchStore,
   config: ChannelConfig<R>,
 ): ResultChannel {
-  const guard = createSeqGuard();
+  const guard = config.guarded === false ? null : createSeqGuard();
+  // Reset fence for unguarded channels: invalidate (reset/reopen) bumps
+  // the epoch so a response landing after the reset is dropped, while
+  // overlapping runs still settle through Rust ticket supersession.
+  let resetEpoch = 0;
+  let latestRun = 0;
 
   const run = async (query: string): Promise<void> => {
-    const seq = guard.next();
+    const runId = ++latestRun; const seq = guard?.next();
+    const epochAtStart = resetEpoch;
     const q = query.trim();
     const minLen = config.minQueryLength ?? 2;
     if (q.length < minLen) {
@@ -139,49 +153,41 @@ function createResultChannel<R>(
     set(config.onStart());
     try {
       const payload = await config.fetch(q);
-      if (!guard.isCurrent(seq)) return; // stale response, discard
+      if (epochAtStart !== resetEpoch) return;
+      if (guard && seq !== undefined && !guard.isCurrent(seq)) return;
       const selReset = config.selection ? { [config.selection.field]: 0 } : {};
       set({ ...config.onSuccess(payload, q), ...selReset });
     } catch (err) {
-      if (!guard.isCurrent(seq)) return;
+      if (epochAtStart !== resetEpoch) return;
+      if (runId !== latestRun || (guard && seq !== undefined && !guard.isCurrent(seq))) return;
+      // Current + superseded: settle loading here, no error flash.
+      if (isSuperseded(err)) {
+        set(config.onError(true));
+        return;
+      }
       console.error(`${config.label}:`, err);
-      set(config.onError());
+      set(config.onError(false));
     }
   };
 
-  const selectNext = config.selection
-    ? (): void => {
-        const s = get();
-        const total = config.selection!.count(s);
-        if (total === 0) return;
-        const cur = s[config.selection!.field];
-        if (config.selection!.mode === "cycle") {
-          set({ [config.selection!.field]: (cur + 1) % total });
-        } else {
-          set({ [config.selection!.field]: Math.min(cur + 1, total - 1) });
-        }
-      }
-    : null;
-
-  const selectPrev = config.selection
-    ? (): void => {
-        const s = get();
-        const total = config.selection!.count(s);
-        if (total === 0) return;
-        const cur = s[config.selection!.field];
-        if (config.selection!.mode === "cycle") {
-          set({ [config.selection!.field]: (cur - 1 + total) % total });
-        } else {
-          set({ [config.selection!.field]: Math.max(cur - 1, 0) });
-        }
-      }
-    : null;
+  const stepSelection = (delta: number): void => {
+    const selection = config.selection;
+    if (!selection) return;
+    const s = get();
+    const total = selection.count(s);
+    if (total === 0) return;
+    const cur = s[selection.field];
+    set({ [selection.field]: (cur + delta + total) % total });
+  };
+  const selectNext = config.selection ? (): void => stepSelection(1) : null;
+  const selectPrev = config.selection ? (): void => stepSelection(-1) : null;
 
   return {
     run,
-    invalidate: () => guard.next(),
-    isCurrent: guard.isCurrent,
-    nextSeq: guard.next,
+    invalidate: () => {
+      resetEpoch += 1;
+      guard?.next();
+    },
     selectNext,
     selectPrev,
   };
@@ -211,11 +217,10 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     set,
     get,
     {
-      fetch: (q) => searchContent(q, 20, get().searchOptions),
+      guarded: false, fetch: (q) => searchContent(q, 20, get().searchOptions, searchTransport(), "overlay"),
       selection: {
         field: "searchSelectedIndex",
         count: (s) => countMatchRows(s.searchResults),
-        mode: "cycle",
       },
       onSkip: () => ({
         searchResults: [],
@@ -230,9 +235,9 @@ export const useSearchStore = create<SearchStore>((set, get) => {
         isSearchLoading: false,
         searchError: null,
       }),
-      onError: () => ({
+      onError: (superseded) => ({
         isSearchLoading: false,
-        searchError: "Search failed. Try again.",
+        searchError: superseded ? null : "Search failed. Try again.",
       }),
       label: "[search] search_content error",
     },
@@ -242,7 +247,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     set,
     get,
     {
-      fetch: (q) => searchContent(q, 100, get().searchOptions),
+      guarded: false, fetch: (q) => searchContent(q, 100, get().searchOptions, searchTransport(), "dock"),
       // No selection for dock search.
       onSkip: () => ({
         dockSearchResults: [],
@@ -257,9 +262,9 @@ export const useSearchStore = create<SearchStore>((set, get) => {
         isDockSearchLoading: false,
         dockSearchError: null,
       }),
-      onError: () => ({
+      onError: (superseded) => ({
         isDockSearchLoading: false,
-        dockSearchError: "Search failed. Try again.",
+        dockSearchError: superseded ? null : "Search failed. Try again.",
       }),
       label: "[search] dock search_content error",
     },
@@ -269,35 +274,53 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     set,
     get,
     {
-      fetch: (q) => searchFiles(q, 20),
-      minQueryLength: 1,
-      selection: {
-        field: "switcherSelectedIndex",
-        count: (s) => s.switcherResults.length + (s.switcherCanCreate ? 1 : 0),
-        mode: "clamp",
-      },
-      onSkip: (q) => ({
+      fetch: (q) => searchFiles(q, 20, searchTransport()),
+      // Zero: the empty query is a real fetch (the open-time list), so open
+      // and clear-to-empty run the same pipeline.
+      minQueryLength: 0,
+      onSkip: () => ({
         switcherResults: [],
         isSwitcherLoading: false,
         switcherError: null,
-        switcherCanCreate: canCreateSwitcher(q, []),
       }),
       onStart: () => ({ isSwitcherLoading: true, switcherError: null }),
-      onSuccess: (results, q) => ({
+      onSuccess: (results) => ({
         switcherResults: results,
         isSwitcherLoading: false,
-        switcherCanCreate: canCreateSwitcher(q, results),
       }),
-      onError: () => ({
+      onError: (superseded) => ({
         isSwitcherLoading: false,
-        switcherError: "File search failed.",
+        switcherError: superseded ? null : "File search failed.",
       }),
       label: "[search] search_files error",
     },
   );
 
-  // Preview channel — not a "result channel" per the review, but needs a seq guard.
-  const previewGuard = createSeqGuard();
+  // Preview channel: its own seq guard and settle/retry bookkeeping.
+  const preview = createPreviewLoader(get, set, (path) =>
+    openFileForPreview(path, searchTransport()),
+  );
+
+  // Freshness flush (coalescing in lib/freshness): evict, reload preview,
+  // re-run active channels. Body-only edits set no flags — active = relevant.
+  const flushFreshness = ({ paths, truncated }: FreshnessFlush): void => {
+    const { previewPath, previewCache } = get();
+    const nextCache = evictChangedPaths(previewCache, paths, truncated);
+    if (nextCache !== previewCache) set({ previewCache: nextCache });
+    const state = get();
+    if (state.isSearchOpen && state.searchQuery.trim())
+      void state.runSearch(state.searchQuery);
+    if (state.dockSearchQuery.trim().length >= 2)
+      void state.runDockSearch(state.dockSearchQuery);
+    if (state.isSwitcherOpen) void state.runSwitcher(state.switcherQuery);
+    if (previewPath !== null && (truncated || paths.has(previewPath)))
+      void get().loadPreview(previewPath);
+  };
+
+  const freshness = createFreshnessCoalescer(
+    flushFreshness,
+    SEARCH_FRESHNESS_DEBOUNCE_MS,
+  );
 
   return {
     isSearchOpen: false,
@@ -316,17 +339,17 @@ export const useSearchStore = create<SearchStore>((set, get) => {
 
     openSearch: () => {
       searchChannel.invalidate();
-      previewGuard.next();
+      preview.invalidate();
       set(resetModalState(""));
     },
     closeSearch: () => {
       searchChannel.invalidate();
-      previewGuard.next();
+      preview.invalidate();
       set({ isSearchOpen: false, isPreviewLoading: false });
     },
     openSearchWithQuery: async (query) => {
       searchChannel.invalidate();
-      previewGuard.next();
+      preview.invalidate();
       // Same reset openSearch performs, but keeping the caller's query instead
       // of clearing it — tag-click prefills must survive the open.
       set(resetModalState(query));
@@ -341,48 +364,9 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     searchSelectNext: () => searchChannel.selectNext?.(),
     searchSelectPrev: () => searchChannel.selectPrev?.(),
 
-    loadPreview: async (path) => {
-      const { previewCache } = get();
-      const cached = previewCache[path];
-      if (cached !== undefined) {
-        set({
-          previewPath: path,
-          previewText: cached,
-          isPreviewLoading: false,
-          previewError: null,
-        });
-        return;
-      }
-      const seq = previewGuard.next();
-      set({
-        isPreviewLoading: true,
-        previewError: null,
-      });
-      try {
-        const text = await openFileForPreview(path);
-        if (!previewGuard.isCurrent(seq)) return;
-        set((s) => {
-          const keys = Object.keys(s.previewCache);
-          const nextCache =
-            keys.length >= PREVIEW_CACHE_MAX
-              ? Object.fromEntries(
-                  keys.slice(1).map((k) => [k, s.previewCache[k]]),
-                )
-              : { ...s.previewCache };
-          nextCache[path] = text;
-          return {
-            previewCache: nextCache,
-            previewPath: path,
-            previewText: text,
-            isPreviewLoading: false,
-          };
-        });
-      } catch (err) {
-        if (!previewGuard.isCurrent(seq)) return;
-        console.error("[search] preview open_file error:", err);
-        set({ isPreviewLoading: false, previewError: "Preview unavailable." });
-      }
-    },
+    loadPreview: (path) => preview.load(path),
+
+    applyVaultBatch: (batch) => freshness.apply(batch),
 
     dockSearchQuery: "",
     dockSearchResults: [],
@@ -425,49 +409,57 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     isSwitcherOpen: false,
     switcherQuery: "",
     switcherResults: [],
-    switcherSelectedIndex: 0,
     isSwitcherLoading: false,
     switcherError: null,
-    switcherCanCreate: false,
 
     openSwitcher: () => {
-      const seq = switcherChannel.nextSeq();
       set({
         isSwitcherOpen: true,
         switcherQuery: "",
         switcherResults: [],
-        switcherSelectedIndex: 0,
-        isSwitcherLoading: true,
-        switcherError: null,
-        switcherCanCreate: false,
       });
-      // Pre-load all files immediately so the switcher isn't empty on open.
-      searchFiles("", 20)
-        .then((results) => {
-          if (switcherChannel.isCurrent(seq)) {
-            set({ switcherResults: results, isSwitcherLoading: false });
-          }
-        })
-        .catch((err) => {
-          if (!switcherChannel.isCurrent(seq)) return;
-          console.error("[search] search_files error:", err);
-          set({ isSwitcherLoading: false, switcherError: "File search failed." });
-        });
+      // Pre-load through the channel so the switcher isn't empty on open.
+      void get().runSwitcher("");
     },
     closeSwitcher: () => {
       switcherChannel.invalidate();
       set({ isSwitcherOpen: false, isSwitcherLoading: false });
     },
 
-    setSwitcherQuery: (query) =>
-      set((s) => ({
-        switcherQuery: query,
-        switcherCanCreate: canCreateSwitcher(query, s.switcherResults),
-      })),
+    setSwitcherQuery: (query) => set({ switcherQuery: query }),
 
     runSwitcher: (query) => switcherChannel.run(query),
 
-    switcherSelectNext: () => switcherChannel.selectNext?.(),
-    switcherSelectPrev: () => switcherChannel.selectPrev?.(),
+    reset: () => {
+      searchChannel.invalidate();
+      dockChannel.invalidate();
+      switcherChannel.invalidate();
+      preview.invalidate();
+      freshness.cancel();
+      set({
+        isSearchOpen: false,
+        searchQuery: "",
+        searchResults: [],
+        searchTotalHits: 0,
+        isSearchLoading: false,
+        searchError: null,
+        searchSelectedIndex: 0,
+        previewPath: null,
+        previewText: null,
+        isPreviewLoading: false,
+        previewError: null,
+        previewCache: {},
+        dockSearchQuery: "",
+        dockSearchResults: [],
+        dockSearchTotalHits: 0,
+        isDockSearchLoading: false,
+        dockSearchError: null,
+        isSwitcherOpen: false,
+        switcherQuery: "",
+        switcherResults: [],
+        isSwitcherLoading: false,
+        switcherError: null,
+      });
+    },
   };
 });

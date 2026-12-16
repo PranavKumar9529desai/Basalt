@@ -20,6 +20,20 @@ const CULL_MARGIN_TOP = 220;
 const CULL_MARGIN_BOTTOM = 20;
 const MAX_WRAP_CACHE = 20000;
 
+/**
+ * Per-frame label work budgets (ticket #496). Without a cap, a zoom level
+ * where thousands of labels are on screen pays a `measureText` + `fillText`
+ * per label per frame — and a cache miss per label on every zoom-ease frame,
+ * since the wrap cache keys on font size. The draw path now enforces:
+ * at most `LABEL_MAX_DRAW_PER_FRAME` labels painted (hovered node and its
+ * neighbours first, so caps cannot starve them), and at most
+ * `LABEL_MAX_WRAP_PER_FRAME` fresh text wraps measured per frame — labels
+ * past the wrap budget fall back to their unwrapped text instead of doing
+ * unbounded measurement work.
+ */
+export const LABEL_MAX_DRAW_PER_FRAME = 2000;
+export const LABEL_MAX_WRAP_PER_FRAME = 256;
+
 export interface OverlayLabelsOptions {
   canvasW: number;
   canvasH: number;
@@ -48,6 +62,9 @@ export interface OverlayLabelsOptions {
   nodeSizeMult?: number;
   sizes?: Float32Array;
   unproject?: (sx: number, sy: number) => [number, number];
+  /** Per-frame label budget overrides (tests); defaults are the module caps. */
+  maxLabelsPerFrame?: number;
+  maxWrapsPerFrame?: number;
   spatialGrid?: {
     count: number;
     queryBounds: (minWx: number, minWy: number, maxWx: number, maxWy: number) => number[];
@@ -183,8 +200,22 @@ export function drawOverlayLabels(
   // not draw a second copy.
   const drawn = new Set<number>();
   let needsFrame = false;
+  // Per-frame budgets (see LABEL_MAX_*): the focused label and its neighbours
+  // go first so the caps cannot starve the label the user is interacting
+  // with; everything else fills the remaining budget in grid order.
+  const maxLabels = opts.maxLabelsPerFrame ?? LABEL_MAX_DRAW_PER_FRAME;
+  const maxWraps = opts.maxWrapsPerFrame ?? LABEL_MAX_WRAP_PER_FRAME;
+  let drawnCount = 0;
+  let wrapCount = 0;
+  const ordered: readonly number[] = hoverMode
+    ? [
+        ...(hoverIndex >= 0 ? [hoverIndex] : []),
+        ...(neighbors ?? []),
+        ...visible,
+      ]
+    : visible;
 
-  for (const i of visible) {
+  for (const i of ordered) {
     if (i < 0 || i >= count) continue;
     const full = map[i];
     if (full === undefined || drawn.has(full)) continue;
@@ -217,6 +248,8 @@ export function drawOverlayLabels(
     const revealed = opts.reveal ? (opts.reveal[full] ?? 0) : 1;
     const visibleAlpha = alpha * revealed * (opts.labelAlpha ?? 1);
     if (visibleAlpha <= 0.001) continue;
+    // Draw budget: past the cap only the focused label still paints.
+    if (drawnCount >= maxLabels && !focused) continue;
 
     const size = (opts.sizes ? opts.sizes[i] ?? 8 : 8) * mult;
     const pinned = focused && scale < 1;
@@ -229,11 +262,18 @@ export function drawOverlayLabels(
 
     ctx.font = `${fontSize}px ${FONT_STACK}`;
     let lines: string[];
-    const cacheKey = `${full}\u0001${fontSize.toFixed(1)}`;
+    // Quantized to 0.5px so a zoom ease reuses wraps instead of missing the
+    // cache (and re-measuring every label) on each fractional size step.
+    const cacheKey = `${full}\u0001${Math.round(fontSize * 2) / 2}`;
     const cached = opts.wrapCache?.get(cacheKey);
     if (cached) {
       lines = cached;
+    } else if (wrapCount >= maxWraps) {
+      // Wrap budget spent this frame: paint the unwrapped text rather than
+      // paying unbounded measureText work.
+      lines = [labelText(paths[full] ?? "", isTag[full] ?? false)];
     } else {
+      wrapCount++;
       lines = wrapLabel(
         (text) => ctx.measureText(text).width,
         labelText(paths[full] ?? "", isTag[full] ?? false),
@@ -248,6 +288,7 @@ export function drawOverlayLabels(
     for (let line = 0; line < lines.length; line++) {
       ctx.fillText(lines[line], px, top + line * fontSize);
     }
+    drawnCount++;
     drawn.add(full);
   }
   ctx.globalAlpha = 1;

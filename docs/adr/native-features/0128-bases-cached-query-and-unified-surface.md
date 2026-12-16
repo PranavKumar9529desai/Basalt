@@ -3,7 +3,9 @@
 **Decision (TL;DR):** Replace stateless full-vault per-page `run_base` scans, JS frontmatter string-splicing, and split `.base`/`folder://` toolbars with a `VaultSession`-owned staged `base query session` serving continuous viewport windows, a canonical Rust `base property mutator` (single + batch, all `PropertyType`s, key-scoped undo), and one unified Base surface defaulting to `cards` ("Card view") over declarative `base layout definition` adapters.
 
 **Date:** 2026-12-07
-**Status:** Proposed
+**Status:** Proposed (unified-surface clause superseded by ADR-0138)
+
+**Superseded in part:** Decision 3's unified Base surface — one `base leaf` serving both `.base` files and `folder://`, defaulting `folder://` to `cards` — is superseded by ADR-0138, which decouples `folder view` into its own crate, feature, and `folder` leaf. The query-session and property-mutator decisions are unaffected; see [ADR-0138](0138-folder-view-decoupling.md).
 
 ## Context
 
@@ -28,7 +30,7 @@ Basalt's initial Bases implementation combined three shallow seams that degraded
 
 3. **Unified Base surface, Card view default, and declarative layout/picker seams:**
    - Default all newly created `.base` files and virtual `folder://` views to `cards` ("Card view"), keeping `folder base` as a thin source adapter preserving `ADR-0121` (`WorkspaceDb` persistence) and `ADR-0124` (pointer DnD, breadcrumbs, subfolders) while unifying toolbar controls (View Switcher → `Configure view`, `All views`/`This view` nested Filter builder, Properties picker with `Add formula`/`Hide all`, full-width Search bar below the toolbar).
-   - Extend `BaseConfigPatch` (`ADR-115`) to cover global filters, layout type switching, `view.data` options, formulas, property config, and view duplication/reordering, returning the updated initial window in the same IPC round-trip.
+   - Extend `BaseConfigPatch` (`ADR-0131`) to cover global filters, layout type switching, `view.data` options, formulas, property config, and view duplication/reordering, returning the updated initial window in the same IPC round-trip.
    - Register layouts (`cards`, `table`, `list`, and Phase 2 `kanban`) via declarative `base layout definition` adapters (`getViewOptions()` + renderer), and keep `(source, thisPath, saveTarget)` on the Base module interface so Markdown embeds (`![[...base]]` / ```` ```base ````) plug in cleanly in Phase 2.
    - Fix `collisionPadding` and bounded height defaults in `packages/ui` positioning primitives and introduce one shared `searchable picker` module used across all Base menus and workspace pickers.
 

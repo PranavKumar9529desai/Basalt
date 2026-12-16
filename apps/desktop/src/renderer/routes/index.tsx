@@ -1,11 +1,13 @@
 import { createFileRoute, defer } from "@tanstack/react-router";
 import {
-  bulk,
+  createEndpointTables,
   expectSuccess,
-  queries,
   type BootResult as WireBootResult,
+  type DirectTransport,
 } from "@workspace/platform";
+import { getOrCreateBootTransport } from "../shared/session/bootTransport";
 import { bootstrapSession } from "../shared/session/bootstrapSession";
+import { takePendingBoot } from "../shared/session/vaultSwitch";
 import { reconcileRestoredTabs } from "../shared/session/reconcileRestoredTabs";
 import { ttiMark } from "../app-shell/tti";
 import { AppShell } from "../app-shell";
@@ -25,6 +27,7 @@ export interface LoaderData {
  * vault the same request walks. */
 async function loadTreeSeed(
   bootPromise: Promise<BootResult>,
+  endpoints: ReturnType<typeof createEndpointTables>,
   earlyRawPromise?: Promise<ArrayBuffer | ArrayBufferView | null>,
 ): Promise<FlatTreeNode[]> {
   const boot = await bootPromise;
@@ -33,7 +36,7 @@ async function loadTreeSeed(
     ? await earlyRawPromise
     : null;
   if (!raw) {
-    const outcome = await bulk.get_vault_tree({});
+    const outcome = await endpoints.bulk.get_vault_tree({});
     if (!outcome.ok) {
       throw new Error(
         `[bootstrap] ${outcome.error.code}: ${outcome.error.message}`,
@@ -57,21 +60,34 @@ export const Route = createFileRoute("/")({
         __BASALT_EARLY_IPC__?: {
           bootPromise: Promise<WireBootResult | null>;
           treePromise: Promise<ArrayBuffer | ArrayBufferView | null>;
+          transport?: DirectTransport;
         };
       }
     ).__BASALT_EARLY_IPC__;
+    // The early-IPC entry created the one browser transport; the loader
+    // reuses that instance so boot and hub traffic share one port queue.
+    const transport = early?.transport ?? getOrCreateBootTransport();
+    const endpoints = createEndpointTables(transport);
     delete (window as unknown as { __BASALT_EARLY_IPC__?: unknown })
       .__BASALT_EARLY_IPC__;
 
     const fetchBoot = (): Promise<BootResult> =>
-      queries
+      endpoints.queries
         .boot()
         .then(expectSuccess)
         .then((raw) => raw as unknown as BootResult);
-    const bootPromise: Promise<BootResult> = early?.bootPromise
-      ? early.bootPromise.then((res) => res ?? fetchBoot())
-      : fetchBoot();
-    const treePromise = defer(loadTreeSeed(bootPromise, early?.treePromise));
+    // A vault switch stashes the `set_vault` payload; consuming it here
+    // keeps the switch to one vault-load sequence instead of a second
+    // `boot` query behind the transition overlay.
+    const pendingBoot = takePendingBoot();
+    const bootPromise: Promise<BootResult> = pendingBoot
+      ? Promise.resolve(pendingBoot as unknown as BootResult)
+      : early?.bootPromise
+        ? early.bootPromise.then((res) => res ?? fetchBoot())
+        : fetchBoot();
+    const treePromise = defer(
+      loadTreeSeed(bootPromise, endpoints, early?.treePromise),
+    );
 
     const boot = await bootPromise;
     ttiMark("boot_resolved");

@@ -21,6 +21,16 @@ describe("public icon resolver", () => {
     }
   });
 
+  it("resolves Obsidian-only glyph names used by view descriptors", () => {
+    for (const name of ["files", "links-coming-in", "links-going-out", "tags", "layout-dashboard"]) {
+      const component = resolveIcon(name);
+      expect(component, `${name} did not resolve`).toBeDefined();
+      const html = renderToStaticMarkup(createElement(component!, { size: 16 }));
+      expect(html.startsWith("<svg"), `${name} rendered ${html}`).toBe(true);
+      expect(html.length, `${name} rendered empty markup`).toBeGreaterThan(40);
+    }
+  });
+
   it("returns no component for an unknown name without throwing", () => {
     expect(resolveIcon("not-a-real-glyph")).toBeUndefined();
     expect(() =>

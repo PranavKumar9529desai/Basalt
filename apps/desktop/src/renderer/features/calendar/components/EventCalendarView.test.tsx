@@ -6,27 +6,42 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEndpointTables } from "@workspace/platform";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
 import type { CalendarModel } from "../types";
 
 const mocks = vi.hoisted(() => ({
   read_calendar: vi.fn(),
+  read_calendar_with_rev: vi.fn(),
   save_calendar: vi.fn(),
 }));
 
-vi.mock("@workspace/platform", () => ({
-  expectSuccess: <T,>(r: { ok: true; data: T } | { ok: false; error: string }) => {
-    if (r && typeof r === "object" && "ok" in r) {
-      if (!r.ok) throw new Error(r.error);
-      return r.data;
-    }
-    return r;
-  },
-  queries: {
-    read_calendar: mocks.read_calendar,
-    save_calendar: mocks.save_calendar,
-  },
-}));
+function fakeEndpoints() {
+  return createEndpointTables({
+    send: async (command: string, args?: unknown) => {
+      switch (command) {
+        case "read_calendar":
+          return { ok: true, value: await mocks.read_calendar(args) };
+        case "read_calendar_with_rev":
+          return { ok: true, value: await mocks.read_calendar_with_rev(args) };
+        case "save_calendar":
+          return { ok: true, value: await mocks.save_calendar(args) };
+        default:
+          return { ok: true, value: undefined };
+      }
+    },
+    sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+    sendBytes: async () => ({ ok: true, value: undefined }),
+    attachPort: () => {},
+    shutdown: () => {},
+    advanceGeneration: () => 0,
+    adoptGeneration: () => {},
+    snapshotGeneration: () => 0,
+    pendingCount: 0,
+    droppedFrames: 0,
+  } as never);
+}
 
 vi.mock("@fullcalendar/react", () => ({
   default: function MockFullCalendar(props: {
@@ -97,8 +112,17 @@ const TAB = {
 describe("EventCalendarView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.read_calendar.mockResolvedValue({ ok: true, data: sampleModel() });
-    mocks.save_calendar.mockResolvedValue({ ok: true, data: undefined });
+    installViewServices({
+      endpoints: fakeEndpoints(),
+      markTabDirty: vi.fn(),
+      showNotice: vi.fn(),
+    } as unknown as ViewServices);
+    mocks.read_calendar.mockResolvedValue(sampleModel());
+    mocks.read_calendar_with_rev.mockResolvedValue({
+      model: sampleModel(),
+      rev: "rev-1",
+    });
+    mocks.save_calendar.mockResolvedValue("rev-2");
   });
 
   afterEach(() => {
@@ -106,7 +130,7 @@ describe("EventCalendarView", () => {
   });
 
   it("transitions from loading to loaded without Rules-of-Hooks crashes", async () => {
-    render(<EventCalendarView tab={TAB} paneId="pane-1" />);
+    render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
     expect(screen.getByText("Loading calendar…")).toBeTruthy();
 
     await screen.findByText("Design sync");
@@ -114,7 +138,7 @@ describe("EventCalendarView", () => {
   });
 
   it("creates, edits, toggles done, filters, and deletes events with persisted saves", async () => {
-    render(<EventCalendarView tab={TAB} paneId="pane-1" />);
+    render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
     await screen.findByText("Design sync");
 
     // Create with color, priority, location
@@ -123,7 +147,7 @@ describe("EventCalendarView", () => {
       target: { value: "Release prep" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Teal" }));
-    fireEvent.click(screen.getByRole("button", { name: "High" }));
+    fireEvent.click(screen.getByRole("radio", { name: "High" }));
     fireEvent.change(screen.getByLabelText("Location"), {
       target: { value: "HQ" },
     });
@@ -134,6 +158,12 @@ describe("EventCalendarView", () => {
       () => expect(mocks.save_calendar).toHaveBeenCalled(),
       { timeout: 1500 },
     );
+    // The save carries the revision captured at load (read-with-rev CAS).
+    expect(mocks.save_calendar.mock.calls[0]?.[0]).toMatchObject({
+      path: TAB.path,
+      expected_rev: "rev-1",
+      force: false,
+    });
     const createdModel = mocks.save_calendar.mock.calls.at(-1)?.[0].model;
     const created = createdModel.events.find(
       (e: { title: string }) => e.title === "Release prep",
@@ -163,7 +193,7 @@ describe("EventCalendarView", () => {
     // Edit existing event (priority 2 maps to High), toggle done, then delete
     fireEvent.click(screen.getByText("Design sync"));
     expect(
-      screen.getByRole("button", { name: "High" }).getAttribute("aria-pressed"),
+      screen.getByRole("radio", { name: "High" }).getAttribute("aria-checked"),
     ).toBe("true");
     fireEvent.click(await screen.findByRole("button", { name: "Mark done" }));
     await screen.findByRole("button", { name: "Mark not done" });
@@ -180,6 +210,34 @@ describe("EventCalendarView", () => {
     });
   });
 
+  it("surfaces a save conflict and resolves it with keep-mine", async () => {
+    mocks.save_calendar.mockRejectedValueOnce(
+      Object.assign(new Error("stale write"), { code: "conflict" }),
+    );
+    render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
+    await screen.findByText("Design sync");
+
+    fireEvent.click(screen.getByText("Pick day"));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Conflicted event" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    // The autosave hit the stale-revision conflict: the banner offers a way
+    // out instead of silently stopping.
+    await screen.findByText(/File changed externally/);
+    fireEvent.click(screen.getByRole("button", { name: "Keep mine" }));
+
+    await waitFor(() =>
+      expect(mocks.save_calendar).toHaveBeenLastCalledWith(
+        expect.objectContaining({ force: true, expected_rev: "rev-1" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/File changed externally/)).toBeNull(),
+    );
+  });
+
   it("scopes keyboard shortcuts away from outside focus, contenteditable, and dialogs", async () => {
     render(
       <div>
@@ -187,7 +245,7 @@ describe("EventCalendarView", () => {
         <div contentEditable suppressContentEditableWarning>
           Editor
         </div>
-        <EventCalendarView tab={TAB} paneId="pane-1" />
+        <EventCalendarView tab={TAB} leafId="leaf-1" />
       </div>,
     );
     await screen.findByText("Design sync");

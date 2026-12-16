@@ -1,27 +1,33 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { isMarkdownPath } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
-import { isMarkdownPath } from "@workspace/ui";
-import { type ViewTabInfo, type RenameResult } from "@workspace/views";
+import type { RenameResult, ViewTabInfo } from "@workspace/views";
 import { useRenameSignalStore } from "../../features/editor";
 import { resolveActiveController } from "../actions/activeEditor";
 
-interface BreadcrumbItem {
+export interface LeafHeaderBreadcrumb {
   name: string;
   path: string;
 }
 
 export interface LeafHeaderTitleProps {
   tab: ViewTabInfo;
-  breadcrumbs?: BreadcrumbItem[];
+  breadcrumbs?: LeafHeaderBreadcrumb[];
   nameStem: string;
   displayTitle: string;
-  /** Whether inline rename is enabled for this leaf. */
   canEdit: boolean;
-  /** Whether this leaf is the active tab in the active pane. */
   isActive?: boolean;
-  renameNote?: (info: { id: string; path: string }, next: string) => Promise<RenameResult>;
+  renameNote?: (
+    info: { id: string; path: string },
+    next: string,
+  ) => Promise<RenameResult>;
   onRevealFolder?: (relPath: string) => void;
   onConsumeRenameOnOpen?: (tabId: string) => void;
 }
@@ -38,9 +44,6 @@ export function LeafHeaderTitle({
   onRevealFolder,
   onConsumeRenameOnOpen,
 }: LeafHeaderTitleProps) {
-// Inline title rename for file-backed leaves. Markdown leaves allow header rename
-  // on direct click, while F2 and creation-time rename route to InlineTitle so dual
-  // editors never open simultaneously.
   const [mode, setMode] = useState<"display" | "edit">("display");
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -55,19 +58,15 @@ export function LeafHeaderTitle({
     setMode("edit");
   };
 
-  // Creation-time rename intent for non-markdown leaves; consume the flag so
-  // switching tabs or remounting the header does not re-enter edit mode.
   useEffect(() => {
     if (!canEdit || isMarkdownPath(tab.path)) return;
     if (tab.renameOnOpen) {
       startEdit(nameStem);
       onConsumeRenameOnOpen?.(tab.id);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- triggered by tab.renameOnOpen; startEdit/onConsumeRenameOnOpen are stable
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- creation-time trigger only
   }, [tab.id, tab.path, tab.renameOnOpen, canEdit]);
 
-  // External rename intent (F2 / ⋮ menu) — a fresh signal has a higher seq
-  // than the one observed at mount, so tab switches never re-enter edit mode.
   const mountedEpochRef = useRef(
     useRenameSignalStore.getState().tabId === tab.id
       ? useRenameSignalStore.getState().seq
@@ -77,16 +76,14 @@ export function LeafHeaderTitle({
     s.tabId === tab.id ? s.seq : 0,
   );
   useEffect(() => {
-    if (!canEdit) return;
-    if (isMarkdownPath(tab.path)) return;
+    if (!canEdit || isMarkdownPath(tab.path)) return;
     if (renameEpoch > mountedEpochRef.current) {
       mountedEpochRef.current = renameEpoch;
       startEdit(nameStem);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer rename epoch may re-enter edit mode
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- signal epoch trigger only
   }, [renameEpoch, canEdit, tab.path]);
 
-  // Select-all whenever the input enters edit mode.
   useLayoutEffect(() => {
     if (mode === "edit" && inputRef.current) {
       inputRef.current.focus();
@@ -152,6 +149,7 @@ export function LeafHeaderTitle({
       }
     }
   };
+
   const handleTitleBlur = () => {
     if (pending || mode !== "edit") return;
     const next = value.trim();
@@ -161,90 +159,104 @@ export function LeafHeaderTitle({
     }
     void commit();
   };
+
+  if (mode === "edit" && canEdit) {
+    return (
+      <div className="flex max-w-full flex-col items-center">
+        <Input
+          ref={inputRef}
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null);
+          }}
+          onKeyDown={handleTitleKeyDown}
+          onBlur={handleTitleBlur}
+          disabled={pending}
+          spellCheck={false}
+          aria-label="Note title"
+          data-basalt-leaf-title="true"
+          className="h-6 min-w-[120px] max-w-[min(400px,60vw)] rounded border-0 bg-transparent px-2 py-0 text-left sat-type-body font-normal text-[var(--sat-text-primary)] shadow-none focus-visible:ring-0"
+        />
+        {error && (
+          <div className="pt-0.5 text-center sat-type-compact text-[var(--sat-state-danger,var(--sat-accent-primary))]">
+            {error}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <>
-      {mode === "edit" && canEdit ? (
-        <div className="flex max-w-full flex-col items-center">
-          <Input
-            ref={inputRef}
-            value={value}
-            onChange={(e) => {
-              setValue(e.target.value);
-              setError(null);
-            }}
-            onKeyDown={handleTitleKeyDown}
-            onBlur={handleTitleBlur}
-            disabled={pending}
-            spellCheck={false}
-            aria-label="Note title"
-            data-basalt-leaf-title="true"
-            className="h-6 min-w-[120px] max-w-[min(400px,60vw)] bg-[var(--sat-surface-2)] px-2 py-0 text-left sat-type-body font-normal text-[var(--sat-text-primary)] rounded border border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] shadow-xs"
-          />
-          {error && (
-            <div className="pt-0.5 text-center sat-type-compact text-[var(--sat-state-danger,var(--sat-accent-primary))]">
-              {error}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="flex min-w-0 max-w-full items-center gap-1 overflow-hidden">
-          {breadcrumbs && breadcrumbs.length > 0 && (
-            <div className="flex min-w-0 shrink items-center gap-0.5">
-              {breadcrumbs.map((crumb) => (
-                <span key={crumb.path} className="flex min-w-0 items-center gap-0.5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => onRevealFolder?.(crumb.path)}
-                    title={`Reveal "${crumb.name}" in file explorer`}
-                    aria-label={`Folder ${crumb.name}`}
-                    className="h-auto min-w-0 shrink max-w-[140px] cursor-pointer border-none bg-transparent px-1 py-0.5 sat-type-body font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
-                  >
-                    <span className="min-w-0 truncate">{crumb.name}</span>
-                  </Button>
-                  <span
-                    className="shrink-0 sat-type-label text-[var(--sat-text-faint)] select-none"
-                    aria-hidden="true"
-                  >
-                    /
-                  </span>
-                </span>
-              ))}
-            </div>
-          )}
-          {canEdit ? (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => startEdit(nameStem)}
-              title="Click to rename"
-              aria-label={`Rename ${displayTitle}`}
-              className={cn(
-                "h-auto min-w-0 max-w-full shrink-0 cursor-text truncate border-none bg-transparent px-1 py-0.5 text-left sat-type-body font-normal hover:bg-transparent transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
-                isActive
-                  ? "text-[var(--sat-text-primary)]"
-                  : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-              )}
-            >
-              <span data-basalt-leaf-title="" className="min-w-0 truncate">
-                {nameStem}
-              </span>
-            </Button>
-          ) : (
+    <div className="flex min-w-0 max-w-full items-center gap-1 overflow-hidden">
+      {breadcrumbs && breadcrumbs.length > 0 && (
+        <div className="flex min-w-0 shrink items-center gap-0.5">
+          {breadcrumbs.map((crumb) => (
             <span
-              data-basalt-leaf-title=""
-              className={cn(
-                "min-w-0 truncate sat-type-body font-normal px-1 py-0.5",
-                isActive
-                  ? "text-[var(--sat-text-primary)]"
-                  : "text-[var(--sat-text-muted)]",
-              )}
+              key={crumb.path}
+              className="flex min-w-0 items-center gap-0.5"
             >
-              {nameStem}
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => onRevealFolder?.(crumb.path)}
+                      aria-label={`Folder ${crumb.name}`}
+                      className="h-auto max-w-[140px] min-w-0 shrink cursor-pointer border-none bg-transparent px-1 py-0.5 sat-type-body font-normal text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
+                    >
+                      <span className="min-w-0 truncate">{crumb.name}</span>
+                    </Button>
+                  }
+                />
+                <TooltipContent>
+                  {`Reveal "${crumb.name}" in file explorer`}
+                </TooltipContent>
+              </Tooltip>
+              <span
+                className="shrink-0 select-none sat-type-label text-[var(--sat-text-faint)]"
+                aria-hidden="true"
+              >
+                /
+              </span>
             </span>
-          )}
+          ))}
         </div>
       )}
-    </>
+      {canEdit ? (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => startEdit(nameStem)}
+          aria-label={`Rename ${displayTitle}`}
+          className={cn(
+            "h-auto min-w-0 max-w-full shrink-0 cursor-text truncate border-none bg-transparent px-1 py-0.5 text-left sat-type-body font-normal transition-colors hover:bg-transparent focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
+            isActive
+              ? "text-[var(--sat-text-primary)]"
+              : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+          )}
+        >
+          <span
+            data-basalt-leaf-title=""
+            className="view-header-title min-w-0 truncate"
+          >
+            {nameStem}
+          </span>
+        </Button>
+      ) : (
+        <span
+          data-basalt-leaf-title=""
+          className={cn(
+            "view-header-title min-w-0 truncate px-1 py-0.5 sat-type-body font-normal",
+            isActive
+              ? "text-[var(--sat-text-primary)]"
+              : "text-[var(--sat-text-muted)]",
+          )}
+        >
+          {nameStem}
+        </span>
+      )}
+    </div>
   );
 }

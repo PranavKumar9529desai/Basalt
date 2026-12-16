@@ -261,7 +261,7 @@ export class FindPanel implements Panel {
     }
 
     this.expandButton?.addEventListener("click", () => {
-      const open = this.replaceRow?.hidden ?? false;
+      const open = this.replaceRow ? !this.replaceRow.hidden : false;
       this.setReplaceOpen(open, open);
     });
 

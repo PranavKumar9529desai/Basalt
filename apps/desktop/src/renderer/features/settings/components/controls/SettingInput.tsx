@@ -42,12 +42,19 @@ export function SettingInput({
   const itemLabelledBy = useSettingItemLabel();
   const [draft, setDraft] = useState(value);
   const committedRef = useRef(value);
+  const draftRef = useRef(value);
+  const onValueChangeRef = useRef(onValueChange);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    onValueChangeRef.current = onValueChange;
+  });
 
   // Re-sync when the store value changes externally (e.g. reset, backend).
   useEffect(() => {
     if (value !== committedRef.current) {
       committedRef.current = value;
+      draftRef.current = value;
       setDraft(value);
     }
   }, [value]);
@@ -55,6 +62,10 @@ export function SettingInput({
   useEffect(() => {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
+      if (draftRef.current !== committedRef.current) {
+        committedRef.current = draftRef.current;
+        onValueChangeRef.current(draftRef.current);
+      }
     };
   }, []);
 
@@ -75,6 +86,7 @@ export function SettingInput({
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy ?? itemLabelledBy}
       onChange={(e) => {
+        draftRef.current = e.target.value;
         setDraft(e.target.value);
         if (timerRef.current) clearTimeout(timerRef.current);
         timerRef.current = setTimeout(

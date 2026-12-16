@@ -222,7 +222,6 @@ export function InlineTitle({
         onKeyDown={focusFirstProperty}
         onMouseDown={(e) => e.stopPropagation()}
         data-basalt-inline-title="true"
-        title="Click to rename"
       >
         {liveStem}
       </button>
@@ -231,6 +230,7 @@ export function InlineTitle({
 
   return (
     <div className="block w-full">
+      {/* eslint-disable-next-line basalt/no-raw-input-in-apps -- Editor-surface chrome (exempt: CM6 inline title must stay React-free) */}
       <input
         ref={inputRef}
         value={value}
@@ -245,7 +245,7 @@ export function InlineTitle({
         disabled={pending}
         spellCheck={spellcheck}
         aria-label="Note title"
-        className="block w-full bg-transparent py-0 outline-hidden"
+        className="block w-full border-none bg-transparent py-0 outline-hidden"
       />
       {error && (
         <div className="pt-1 sat-type-compact text-[var(--sat-state-danger,var(--sat-accent-primary))]">

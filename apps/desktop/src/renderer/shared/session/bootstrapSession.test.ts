@@ -2,9 +2,9 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { BootResult, WorkspaceSnapshot } from "../../features/vault";
 import { bootstrapSession } from "./bootstrapSession";
 import { getSetting } from "../../features/settings";
-import { useTabsStore, useRecentsStore } from "../../features/tabs";
+import { useRecentsStore } from "../../features/workspace";
+import { useVaultTreeStore } from "../../features/vault";
 import { getPinnedCommands, setPinnedCommands } from "@workspace/commands";
-import * as WorkspacePersistence from "../services/workspacePersistence";
 import * as EditorPins from "../../features/editor";
 
 describe("bootstrapSession", () => {
@@ -53,6 +53,7 @@ describe("bootstrapSession", () => {
       },
       pinnedCommands: ["workspace:quick-switcher", "theme:toggle"],
       treeExpandedFolders: ["folderA"],
+      recentFiles: ["notes/a.md"],
     },
     tree: [],
     status: "ready",
@@ -61,13 +62,10 @@ describe("bootstrapSession", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    useRecentsStore.setState({ paths: [] });
   });
 
-  it("hydrates settings, tabs, snapshot, recents, and pinned commands in topological order", () => {
-    const initSnapshotSpy = vi.spyOn(
-      WorkspacePersistence,
-      "initWorkspaceSnapshot",
-    );
+  it("hydrates settings, recents, vault tree folders, and pinned commands", () => {
     const initPinsSpy = vi.spyOn(EditorPins, "initWorkspacePins");
     const normalizeSpy = vi.spyOn(
       useRecentsStore.getState(),
@@ -79,16 +77,16 @@ describe("bootstrapSession", () => {
     // 1. Settings
     expect(getSetting("fileSortOrder")).toBe("name-desc");
 
-    // 2. Tabs
-    expect(useTabsStore.getState().tabs["tab-1"]?.title).toBe("Note 1");
-
-    // 3. Snapshot
-    expect(initSnapshotSpy).toHaveBeenCalledWith(mockBoot.workspace);
-
-    // 4. Recents
+    // 2. Recents seeded from the snapshot and normalized for the vault.
+    // (The imperative workspace hydrates from the same payload in
+    // `WorkspaceHost`; bootstrap owns only the session stores.)
     expect(normalizeSpy).toHaveBeenCalledWith("/test/vault");
+    expect(useRecentsStore.getState().paths).toEqual(["notes/a.md"]);
 
-    // 5. Pinned commands — canonical store is @workspace/commands; the
+    // 3. Vault tree folders
+    expect([...useVaultTreeStore.getState().openFolders]).toEqual(["folderA"]);
+
+    // 4. Pinned commands — canonical store is @workspace/commands; the
     // workspace-pins adapter seeds it from the snapshot and reports saves back.
     expect(initPinsSpy).toHaveBeenCalledWith(
       ["workspace:quick-switcher", "theme:toggle"],
@@ -123,13 +121,15 @@ describe("bootstrapSession", () => {
     expect(getPinnedCommands()).toEqual([]);
   });
 
-  it("executes under hydration lock and does not queue an auto-save", () => {
+  it("does not queue an auto-save during bootstrap", () => {
     const setTimeoutSpy = vi.spyOn(window, "setTimeout");
     setTimeoutSpy.mockClear();
 
     bootstrapSession(mockBoot);
 
-    // None of the subscriptions in workspacePersistence should have queued a debounced save (1000ms timer)
+    // Store writes during hydration must not queue a debounced workspace
+    // save (1000ms timer): the persistence controller gates writes until
+    // hydration commits, and no runtime is registered yet here.
     const hasDebouncedSaveTimer = setTimeoutSpy.mock.calls.some(
       (call) => typeof call[1] === "number" && call[1] === 1000,
     );

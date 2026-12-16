@@ -33,7 +33,7 @@ fn bench_index_docs(c: &mut Criterion) {
 
     for size in [1000usize, 5000] {
         let dir = tempfile::tempdir().expect("temp dir");
-        let mut index = TantivyIndex::open_or_create(dir.path()).expect("open_or_create");
+        let index = TantivyIndex::open_or_create(dir.path()).expect("open_or_create");
         let docs: Vec<_> = (0..size).map(|i| generate_doc(i, size)).collect();
 
         group.throughput(Throughput::Elements(size as u64));

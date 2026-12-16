@@ -69,12 +69,22 @@ function resolveSurfaceRoot(surface: string): HTMLElement | null {
       return (
         document.querySelector<HTMLElement>(
           ".workspace-leaf.mod-active .cm-editor",
-        ) ?? document.querySelector<HTMLElement>(".cm-editor")
+        ) ??
+        document.querySelector<HTMLElement>(".workspace-leaf .cm-editor") ??
+        document.querySelector<HTMLElement>(".cm-editor")
       );
     case "sidebar-left":
-      return document.querySelector<HTMLElement>('[data-dock-panel="left"]');
+      return (
+        document.querySelector<HTMLElement>(
+          ".workspace-split.mod-sidedock.mod-left-split",
+        ) ?? document.querySelector<HTMLElement>('[data-dock-panel="left"]')
+      );
     case "sidebar-right":
-      return document.querySelector<HTMLElement>('[data-dock-panel="right"]');
+      return (
+        document.querySelector<HTMLElement>(
+          ".workspace-split.mod-sidedock.mod-right-split",
+        ) ?? document.querySelector<HTMLElement>('[data-dock-panel="right"]')
+      );
     case "tab-bar":
       return document.querySelector<HTMLElement>('[role="tablist"]');
     case "workspace":
@@ -90,7 +100,11 @@ function isVisible(el: HTMLElement): boolean {
   return style.display !== "none" && style.visibility !== "hidden";
 }
 
-function isSrOnly(el: HTMLElement, rect: DOMRect, style: CSSStyleDeclaration): boolean {
+function isSrOnly(
+  el: HTMLElement,
+  rect: DOMRect,
+  style: CSSStyleDeclaration,
+): boolean {
   if (el.classList.contains("sr-only")) return true;
   return (
     rect.width <= 1 &&
@@ -109,10 +123,7 @@ function describeNode(el: HTMLElement): NodeDescriptor {
   };
 }
 
-function hasClippingAncestor(
-  el: HTMLElement,
-  root: HTMLElement,
-): boolean {
+function hasClippingAncestor(el: HTMLElement, root: HTMLElement): boolean {
   let current: HTMLElement | null = el;
   while (current) {
     const ox = getComputedStyle(current).overflowX;
@@ -124,12 +135,19 @@ function hasClippingAncestor(
 }
 
 function isRowTruncated(row: HTMLElement): boolean {
-  const candidates = [row, ...row.querySelectorAll<HTMLElement>("span, div, p")];
+  const candidates = [
+    row,
+    ...row.querySelectorAll<HTMLElement>("span, div, p"),
+  ];
   for (const node of candidates) {
     const style = getComputedStyle(node);
     const clips =
       style.textOverflow === "ellipsis" || style.whiteSpace === "nowrap";
-    if (clips && node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1) {
+    if (
+      clips &&
+      node.clientWidth > 0 &&
+      node.scrollWidth > node.clientWidth + 1
+    ) {
       return true;
     }
   }
@@ -219,10 +237,7 @@ export function layoutAudit(args: {
     }
 
     if (el.matches(INTERACTIVE_SELECTOR)) {
-      if (
-        el instanceof HTMLInputElement &&
-        el.type === "hidden"
-      ) {
+      if (el instanceof HTMLInputElement && el.type === "hidden") {
         continue;
       }
       if (isSrOnly(el, rect, style)) continue;
@@ -242,7 +257,10 @@ export function layoutAudit(args: {
   let rows = 0;
   let wrappedRows = 0;
   let truncatedRows = 0;
-  const rowGroups = new Map<Element, Array<{ el: HTMLElement; rect: DOMRect }>>();
+  const rowGroups = new Map<
+    Element,
+    Array<{ el: HTMLElement; rect: DOMRect }>
+  >();
 
   for (const row of root.querySelectorAll<HTMLElement>(ROW_SELECTOR)) {
     if (!isVisible(row) || row.closest("[data-closing-overlay]")) continue;

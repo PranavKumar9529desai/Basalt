@@ -1,15 +1,26 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { StatusBar } from "./StatusBar";
-import { usePluginsStore } from "../features/plugins";
+import { useSettingsStore } from "../features/settings";
 import { useEditorStatusStore } from "../features/editor";
-import { useTabsStore } from "../features/tabs";
+import { createApp } from "../shared/app";
+import { createFakeTransport } from "../shared/app/testing";
+import { clearAppRuntime } from "../shared/actions/appRuntimeRef";
+import {
+  openTabForTest,
+  resetTestWorkspace,
+} from "../shared/commands/testUtils";
 
 function openNote(path: string) {
-  useTabsStore.getState().openTab({ path, viewType: "markdown" });
+  resetTestWorkspace();
+  openTabForTest({ path, viewType: "markdown" });
 }
 
 describe("<StatusBar />", () => {
+  afterEach(() => {
+    clearAppRuntime();
+  });
+
   beforeEach(() => {
     useEditorStatusStore.setState({ docStats: null, selectionStats: null });
   });
@@ -54,14 +65,116 @@ describe("<StatusBar />", () => {
     expect(screen.queryByText("1,250 words")).not.toBeInTheDocument();
   });
 
+  it("reads initial indexing state from the vault client snapshot", () => {
+    openNote("test.md");
+    const transport = createFakeTransport();
+    const app = createApp({
+      directTransport: transport,
+      listen: transport.listen,
+      focusTarget: null,
+      visibilityTarget: null,
+    });
+    act(() => {
+      app.events.emit("vault:indexing-progress", {
+        total: 10,
+        indexed: 3,
+        percentage: 30,
+        phase: "indexing",
+      });
+    });
+
+    render(<StatusBar app={app} />);
+    expect(screen.getByText("Indexing 3/10")).toBeInTheDocument();
+    expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    app.dispose();
+  });
+
+  it("follows the hub indexing snapshot through progress, completion, and reset", () => {
+    openNote("test.md");
+    const transport = createFakeTransport();
+    const app = createApp({
+      directTransport: transport,
+      listen: transport.listen,
+      focusTarget: null,
+      visibilityTarget: null,
+    });
+
+    render(<StatusBar app={app} />);
+    expect(screen.getByText("Ready")).toBeInTheDocument();
+
+    act(() => {
+      app.events.emit("vault:indexing-progress", {
+        total: 8,
+        indexed: 5,
+        percentage: 62,
+        phase: "indexing",
+      });
+    });
+    expect(screen.getByText("Indexing 5/8")).toBeInTheDocument();
+    // The bar holds no private copy: it adds no listeners of its own.
+    expect(app.events.listenerCount("vault:indexing-progress")).toBe(1);
+
+    act(() => {
+      app.events.emit("vault:indexing-complete", { total: 8, duration_ms: 10 });
+    });
+    expect(screen.getByText("Ready")).toBeInTheDocument();
+
+    act(() => {
+      app.events.emit("vault:indexing-progress", {
+        total: 4,
+        indexed: 1,
+        percentage: 25,
+        phase: "indexing",
+      });
+    });
+    expect(screen.getByText("Indexing 1/4")).toBeInTheDocument();
+
+    act(() => {
+      app.events.emit("vault:reset", {
+        ingressEpoch: 2,
+        generation: null,
+        reason: "test",
+      });
+    });
+    expect(screen.getByText("Ready")).toBeInTheDocument();
+    app.dispose();
+  });
+
   it("renders dynamic plugin status items", () => {
-    usePluginsStore.getState().setStatusBarItem({
+    const transport = createFakeTransport();
+    const app = createApp({
+      directTransport: transport,
+      listen: transport.listen,
+      focusTarget: null,
+      visibilityTarget: null,
+    });
+    app.plugins.setStatusBarItem({
       pluginId: "test-timer",
       text: "25:00",
       tooltip: "Pomodoro timer",
     });
 
-    render(<StatusBar />);
+    render(<StatusBar app={app} />);
     expect(screen.getByText("25:00")).toBeInTheDocument();
+    app.dispose();
+  });
+
+  it("renders persistent zoom and editor font pills when non-default", () => {
+    const prev = useSettingsStore.getState().values;
+    useSettingsStore.setState({
+      values: { ...prev, zoomLevel: 120, editorFontSize: 18 },
+    });
+
+    render(<StatusBar />);
+    expect(screen.getByTestId("status-zoom-pill")).toHaveTextContent("120%");
+    expect(screen.getByTestId("status-editor-font-pill")).toHaveTextContent("18px");
+
+    act(() => {
+      useSettingsStore.setState({
+        values: { ...prev, zoomLevel: 100, editorFontSize: 16 },
+      });
+    });
+    expect(screen.queryByTestId("status-zoom-pill")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("status-editor-font-pill")).not.toBeInTheDocument();
   });
 });

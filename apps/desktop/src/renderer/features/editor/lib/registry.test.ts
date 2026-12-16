@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { editorControllerRegistry } from "./registry";
+import { EditorControllerRegistry } from "./registry";
 import type { EditorController } from "./controller";
+
+const editorControllerRegistry = new EditorControllerRegistry();
 
 function fakeController(): EditorController {
   // The registry only stores and hands back controllers — no behavior is
@@ -152,10 +154,12 @@ describe("editorControllerRegistry", () => {
     const a = {
       markPathSaved: vi.fn(),
       markPathDirty: vi.fn(),
+      hasLease: () => true,
     } as unknown as EditorController;
     const b = {
       markPathSaved: vi.fn(),
       markPathDirty: vi.fn(),
+      hasLease: () => true,
     } as unknown as EditorController;
 
     editorControllerRegistry.register("pane-a", a);
@@ -169,6 +173,22 @@ describe("editorControllerRegistry", () => {
     expect(a.markPathDirty).not.toHaveBeenCalled();
     expect(b.markPathDirty).toHaveBeenCalledWith("note.md");
   });
+  it("notifyStatus broadcasts a message to every controller's status line", () => {
+    const a = { io: { setStatus: vi.fn() } } as unknown as EditorController;
+    const b = { io: { setStatus: vi.fn() } } as unknown as EditorController;
+
+    editorControllerRegistry.register("pane-a", a);
+    editorControllerRegistry.register("pane-b", b);
+
+    editorControllerRegistry.notifyStatus("Could not quit");
+    expect(a.io.setStatus).toHaveBeenCalledWith("Could not quit");
+    expect(b.io.setStatus).toHaveBeenCalledWith("Could not quit");
+
+    editorControllerRegistry.notifyStatus(null);
+    expect(a.io.setStatus).toHaveBeenCalledWith(null);
+    expect(b.io.setStatus).toHaveBeenCalledWith(null);
+  });
+
   it("flushPathIfDirty flushes when path is dirty in any controller", async () => {
     const executeSave = vi.fn().mockResolvedValue(undefined);
     const a = {
@@ -274,6 +294,30 @@ describe("editorControllerRegistry", () => {
     expect(saveA).toHaveBeenCalledWith("a.md");
     expect(saveB).toHaveBeenCalledWith("b.md");
   });
+  it("flushAllDirty reports rejected saves and still flushes the rest", async () => {
+    const saveOk = vi.fn().mockResolvedValue(undefined);
+    const a = {
+      activeTab: () => ({ path: "bad.md" }),
+      getDirtyDocPaths: () => ["bad.md"],
+      executeSave: vi.fn().mockRejectedValue(new Error("disk full")),
+    } as unknown as EditorController;
+    const b = {
+      activeTab: () => ({ path: "good.md" }),
+      getDirtyDocPaths: () => ["good.md"],
+      executeSave: saveOk,
+    } as unknown as EditorController;
+    editorControllerRegistry.register("pane-a", a);
+    editorControllerRegistry.register("pane-b", b);
+
+    const failed = await editorControllerRegistry.flushAllDirty();
+
+    expect(saveOk).toHaveBeenCalledWith("good.md");
+    expect(failed).toContain("bad.md");
+    // good.md's stub keeps reporting itself dirty, so it is a
+    // still-dirty verdict too — the quit guard blocks either way.
+    expect(failed).toContain("good.md");
+  });
+
   it("reports documents still dirty after flush so quit can stay open", async () => {
     const saveA = vi.fn().mockResolvedValue(undefined);
     const a = {

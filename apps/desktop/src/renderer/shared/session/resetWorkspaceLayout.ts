@@ -1,4 +1,5 @@
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess, type EndpointTables } from "@workspace/platform";
+import { getBootEndpoints } from "./bootTransport";
 
 import type { WorkspaceSnapshot } from "../../features/vault/types";
 
@@ -14,6 +15,7 @@ import type { WorkspaceSnapshot } from "../../features/vault/types";
  * hydrates registry defaults instead of the bad layout.
  */
 export async function resetWorkspaceLayout(): Promise<void> {
+  const queries = getBootEndpoints().queries;
   let snapshot: WorkspaceSnapshot | undefined;
   try {
     snapshot = (await queries
@@ -32,7 +34,7 @@ export async function resetWorkspaceLayout(): Promise<void> {
   await queries
     .save_workspace_state({
       snapshot: rest as Parameters<
-        typeof queries.save_workspace_state
+        EndpointTables["queries"]["save_workspace_state"]
       >[0]["snapshot"],
       immediate: true,
     })

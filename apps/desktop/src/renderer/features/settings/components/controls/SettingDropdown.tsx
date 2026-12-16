@@ -40,7 +40,9 @@ export function SettingDropdown({
   return (
     <Select
       value={value}
-      onValueChange={onValueChange}
+      onValueChange={(next) => {
+        if (next !== null) onValueChange(next);
+      }}
       items={options}
       disabled={disabled}
     >
@@ -50,11 +52,6 @@ export function SettingDropdown({
         className={cn("min-w-[140px]", className)}
       >
         <SelectValue />
-        <Icon
-          name="chevron-down"
-          size={12}
-          className="shrink-0 text-[var(--sat-text-muted)]"
-        />
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (

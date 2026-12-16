@@ -15,6 +15,13 @@ type Pending = {
   reject: (error: Error) => void;
 };
 
+/** Commands whose result names the vault the core attached to. */
+const VAULT_BEARING_COMMANDS: ReadonlySet<string> = new Set([
+  "boot",
+  "set_vault",
+  "open_vault",
+]);
+
 /**
  * Supervisor for the native core process (ADR-091 §1).
  *
@@ -22,7 +29,7 @@ type Pending = {
  * engine costs a restart, not the window. Main keeps lifecycle, dialogs, the
  * asset protocol, and this supervisor; it never loads the addon.
  */
-class CoreHost {
+export class CoreHost {
   private child: UtilityProcess | null = null;
   private pending = new Map<number, Pending>();
   private nextRequestId = 1;
@@ -31,6 +38,12 @@ class CoreHost {
   private eventSink: EventSink | null = null;
   private window: BrowserWindow | null = null;
   private shuttingDown = false;
+  /** Bumped per spawn so a recovery attempt can tell it was superseded. */
+  private spawnToken = 0;
+  /** A crash happened and the replacement has not re-attached the vault yet. */
+  private needsRecovery = false;
+  /** In-flight post-respawn vault re-attach; external RPCs wait on this. */
+  private recoveryPromise: Promise<void> | null = null;
 
   /** Active vault root, maintained from boot / set_vault results for the
    *  asset protocol. This replaces the old synchronous `config.json` read on
@@ -99,6 +112,7 @@ class CoreHost {
   }
 
   private spawn(): void {
+    if (this.child || this.shuttingDown) return;
     // argv[2] is the host userData dir: the core mirrors the GPU preference
     // there for the next boot (it cannot read `config.json` that early). Passed
     // as an argument rather than env because Chromium's Linux zygote hands the
@@ -114,12 +128,25 @@ class CoreHost {
       },
     );
     this.child = child;
+    this.spawnToken += 1;
     this.readyPromise = new Promise<void>((resolve) => {
       this.readyResolve = resolve;
     });
 
     child.on("message", (message: unknown) => this.handleMessage(message));
     child.on("exit", (code) => this.handleExit(code));
+
+    // A call that arrives during the respawn backoff spawns the child early,
+    // so recovery hangs off the spawn rather than the timer alone.
+    if (this.needsRecovery) {
+      const token = this.spawnToken;
+      const recovery = this.recoverAfterRespawn(token);
+      this.recoveryPromise = recovery;
+      const clearRecovery = () => {
+        if (this.recoveryPromise === recovery) this.recoveryPromise = null;
+      };
+      void recovery.then(clearRecovery, clearRecovery);
+    }
   }
 
   private handleMessage(message: unknown): void {
@@ -138,8 +165,7 @@ class CoreHost {
         return;
       }
       case "stats-result":
-      case "rpc-result":
-      case "rpc-binary-result": {
+      case "rpc-result": {
         const id = data.id as number | undefined;
         if (id === undefined) return;
         const entry = this.pending.get(id);
@@ -154,6 +180,7 @@ class CoreHost {
 
   private handleExit(code: number): void {
     console.error(`[CoreHost] core exited with code ${code}`);
+    this.spawnToken += 1;
     this.child = null;
     const failure = new Error(`core exited (${code})`);
     for (const entry of this.pending.values()) entry.reject(failure);
@@ -162,18 +189,43 @@ class CoreHost {
     this.readyResolve = null;
 
     if (this.shuttingDown) return;
+    this.needsRecovery = true;
 
     // Respawn: a crash is a recoverable event. The renderer's port died with
-    // the process, so broker a fresh one once the new child is ready.
+    // the process, so broker a fresh one once the new child is ready — and
+    // re-attach the active vault first, or every renderer read would meet an
+    // empty session until the user switches vault by hand.
     setTimeout(() => {
       if (this.shuttingDown) return;
       this.spawn();
-      void this.whenReady().then(() => {
-        if (this.window && !this.window.isDestroyed()) {
-          this.brokerPort(this.window);
-        }
-      });
     }, 500);
+  }
+
+  /** Re-attach the vault, then hand the renderer a port for the new process. */
+  private async recoverAfterRespawn(token: number): Promise<void> {
+    await this.whenReady();
+    // A second crash while waiting means its own recovery owns the new child.
+    if (token !== this.spawnToken || this.shuttingDown) return;
+
+    const vaultPath = this.activeVaultPath;
+    if (vaultPath) {
+      try {
+        // Internal re-attach goes through callInternal, bypassing the
+        // recoveryPromise wait below so this cannot deadlock on itself.
+        await this.callInternal("set_vault", { path: vaultPath });
+      } catch (error) {
+        console.error(
+          "[CoreHost] vault re-attach after respawn failed:",
+          error,
+        );
+      }
+    }
+    if (!this.child || token !== this.spawnToken || this.shuttingDown) return;
+    this.needsRecovery = false;
+
+    if (this.window && !this.window.isDestroyed()) {
+      await this.brokerPort(this.window);
+    }
   }
 
   whenReady(): Promise<void> {
@@ -181,22 +233,45 @@ class CoreHost {
     return this.readyPromise ?? Promise.resolve();
   }
 
-  async call<T = unknown>(command: string, payload: unknown = {}): Promise<T> {
-    await this.whenReady();
-    const id = this.nextRequestId++;
-    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
-    this.pending.set(id, { resolve, reject });
-    this.child?.postMessage({ type: "rpc", id, command, payload });
-    return promise as Promise<T>;
+  /** Wait out an in-flight respawn re-attach before posting external RPCs. */
+  private async awaitRecovery(): Promise<void> {
+    while (this.recoveryPromise) {
+      const recovery = this.recoveryPromise;
+      await recovery;
+    }
   }
 
-  async callBinary(command: string, payload: unknown = {}): Promise<Buffer> {
-    await this.whenReady();
+  /** Post one RPC without the recovery wait (internal re-attach path). */
+  private async callInternal<T = unknown>(
+    command: string,
+    payload: unknown = {},
+  ): Promise<T> {
+    const result = (await this.postCommand(command, payload, "rpc")) as T;
+    if (VAULT_BEARING_COMMANDS.has(command)) {
+      const vaultPath = (result as { vault_path?: unknown } | null)?.vault_path;
+      if (typeof vaultPath === "string") this.activeVaultPath = vaultPath;
+    }
+    return result;
+  }
+
+  private async postCommand(
+    command: string,
+    payload: unknown,
+    messageType: "rpc",
+  ): Promise<unknown> {
+    const child = this.child;
+    if (!child) throw new Error("[CoreHost] core process unavailable");
     const id = this.nextRequestId++;
     const { promise, resolve, reject } = Promise.withResolvers<unknown>();
     this.pending.set(id, { resolve, reject });
-    this.child?.postMessage({ type: "rpc-binary", id, command, payload });
-    return (await promise) as Buffer;
+    child.postMessage({ type: messageType, id, command, payload });
+    return promise;
+  }
+
+  async call<T = unknown>(command: string, payload: unknown = {}): Promise<T> {
+    await this.whenReady();
+    await this.awaitRecovery();
+    return this.callInternal<T>(command, payload);
   }
 
   trim(): void {
@@ -209,10 +284,12 @@ class CoreHost {
 
   async stats(): Promise<string> {
     await this.whenReady();
+    const child = this.child;
+    if (!child) throw new Error("[CoreHost] core process unavailable");
     const id = this.nextRequestId++;
     const { promise, resolve, reject } = Promise.withResolvers<unknown>();
     this.pending.set(id, { resolve, reject });
-    this.child?.postMessage({ type: "stats", id });
+    child.postMessage({ type: "stats", id });
     return (await promise) as string;
   }
 

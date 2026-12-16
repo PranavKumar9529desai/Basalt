@@ -26,7 +26,7 @@ import type { CanvasNodeType } from "./nodeKinds";
  *  - "now": structural commits (add/remove/connect/group) — persisted
  *    immediately.
  *  - "debounced": in-place edits (text, url, resize-in-progress) — flushed
- *    by useDebouncedDocument's window.
+ *    by the document authority's autosave window.
  *  - "none": transient gesture state (ghost cards) — never persisted.
  */
 export type SaveMode = "now" | "debounced" | "none";
@@ -59,6 +59,10 @@ export interface SceneCore {
   deleteSelection(): void;
   groupSelection(): void;
   saveNow(): void;
+  /** Disk changed under unsaved edits; banner + resolvers live in the view. */
+  readonly hasConflict: boolean;
+  resolveConflictKeepMine(): void;
+  resolveConflictReload(): Promise<void>;
 }
 
 /** The full scene a canvas leaf renders against. Methods are stable

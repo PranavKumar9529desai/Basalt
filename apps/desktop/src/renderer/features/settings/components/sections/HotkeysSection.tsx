@@ -131,6 +131,7 @@ export function HotkeysSection() {
         <Input
           type="text"
           value={query}
+          aria-label="Search commands or keybindings"
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search commands or keybindings..."
           className="h-8 w-[280px] rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-control-focus-ring)] focus:outline-hidden"
@@ -207,6 +208,7 @@ export function HotkeysSection() {
                       <Button
                         variant="outline"
                         size="sm"
+                        aria-label={`${row.deviates ? "Replace" : "Customize"} ${row.command.name} keybinding`}
                         className="h-7 px-2.5 sat-type-compact"
                         onClick={() => {
                           setRecording(row.command.id);

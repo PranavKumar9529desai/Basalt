@@ -41,11 +41,13 @@ import { rebuildStats } from "../perf/rebuild-stats";
 import { ledgerEnabled, recordWidget } from "../perf/lens/ledger";
 import { notePhaseSpan } from "../perf/lens/spans";
 import {
+  blockShellClassFacet,
   blockWidgetSpecsFacet,
   type AnyBlockWidgetSpec,
   type BlockUi,
   type BlockWidgetSpec,
 } from "./contract";
+import { BLOCK_WIDGET_FRAME_THEME } from "./frame-theme";
 import {
   Controller,
   controllers,
@@ -53,8 +55,7 @@ import {
   controllersFor,
   type Descriptor,
 } from "./controller";
-import { blockShellClassFacet } from "./contract";
-import { warnOnBlockRootVerticalMargin } from "./root-geometry";
+import { warnOnBlockFrameVerticalMargin } from "./root-geometry";
 import { embedFieldsFor } from "../input/embed-utils";
 import type { EmbedField } from "../input/embed-contract";
 import {
@@ -232,13 +233,9 @@ export class BlockWidget extends WidgetType {
     const el = controller.mount(shellClass);
     if (this.embedSelectable) el.dataset.embedFrom = String(this.from);
     if (import.meta.env.DEV) {
-      // The measured element is the shell when a container claims the widget;
-      // the widget root inside it must still carry no vertical margin, or its
-      // margin collapses through the unpadded shell and shifts the height map.
-      warnOnBlockRootVerticalMargin(
-        controller.mounted?.el ?? el,
-        this.descriptor.specId,
-      );
+      // The controller always returns the kernel frame; a theme or container
+      // that puts a vertical margin on it shifts the height map.
+      warnOnBlockFrameVerticalMargin(el, this.descriptor.specId);
     }
     const ms = startedAt ? performance.now() - startedAt : 0;
     notePhaseSpan("widget-dom", ms);
@@ -348,7 +345,13 @@ class KernelPlugin {
   }
 }
 
-const blockWidgetKernel = ViewPlugin.fromClass(KernelPlugin);
+/** The frame theme travels with the kernel so every surface that mounts
+ *  widgets — and every plugin that calls `defineBlockWidget` — gets the one
+ *  measured box. */
+const blockWidgetKernel = [
+  BLOCK_WIDGET_FRAME_THEME,
+  ViewPlugin.fromClass(KernelPlugin),
+];
 
 export { blockWidgetKernel };
 

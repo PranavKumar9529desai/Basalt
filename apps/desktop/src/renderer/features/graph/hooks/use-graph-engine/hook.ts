@@ -15,6 +15,7 @@ import { initRebuild } from "./rebuild";
 import { initCamera } from "./camera";
 import { bindInteractions } from "./bindEvents";
 import { startDrawLoop } from "./draw";
+import { attachLeafVisibility } from "./visibility";
 import { setRecolor, useThemeObserver } from "./theme";
 import { startTimelapse, stopTimelapse } from "./timelapse";
 import { registerGraphBenchHandle } from "../../lib/benchState";
@@ -41,6 +42,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
   useEffect(() => {
     const scene = initScene(ctx);
     if (!scene) return;
+    const visibility = attachLeafVisibility(ctx);
     initRebuild(ctx);
     initCamera(ctx);
     const loader = initLoader(ctx);
@@ -69,6 +71,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     return () => {
       stopTimelapse(ctx);
       registerGraphBenchHandle(null);
+      visibility.destroy();
       scene.destroy();
       draw.destroy();
       loader.destroy();

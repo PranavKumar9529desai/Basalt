@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import type { HostEndpoint } from "../hostEndpoints";
+import type { TransportOutcome } from "../directTransport";
 import * as platform from "../index";
-import type { BulkId, HostCommandId, SendOutcome } from "../send";
-import { bulk, hostCommands, queries } from "./host-commands";
+import { createEndpointTables } from "./host-commands";
+import { createDirectTransport } from "../directTransport";
 import {
   bulkEndpoints,
   hostCommandEndpoints,
@@ -42,13 +42,15 @@ const expectedQueries = canonicalNames(coreFile, "CoreEndpoints");
 const expectedBulk = canonicalNames(coreFile, "BulkEndpoints");
 const expectedHostCommands = canonicalNames(hostFile, "HostEndpoints");
 
+type Tables = ReturnType<typeof createEndpointTables>;
 type Assert<T extends true> = T;
-type _BulkIsNotAHostCommand = Assert<
-  BulkId<"get_vault_tree"> extends HostCommandId<HostEndpoint> ? false : true
+type _BulkNameIsNotAQueryName = Assert<
+  "get_vault_tree" extends keyof Tables["queries"] ? false : true
 >;
-type _BulkNameIsNotAHostCommandName = Assert<
-  "get_vault_tree" extends HostEndpoint ? false : true
->;
+
+const { queries, bulk, hostCommands } = createEndpointTables(
+  createDirectTransport(),
+);
 
 describe("generated host-command surface", () => {
   it("does not expose a string-keyed invoke", () => {
@@ -84,13 +86,13 @@ describe("generated host-command surface", () => {
 
   it("types each method with its endpoint's result", () => {
     expectTypeOf(queries.boot).returns.toMatchTypeOf<
-      Promise<SendOutcome<unknown>>
+      Promise<TransportOutcome<unknown>>
     >();
     expectTypeOf(hostCommands.host_open_url)
       .parameter(0)
       .toMatchTypeOf<{ url: string } | undefined>();
     expectTypeOf(bulk.get_vault_tree).returns.toMatchTypeOf<
-      Promise<SendOutcome<Uint8Array>>
+      Promise<TransportOutcome<Uint8Array>>
     >();
   });
 });

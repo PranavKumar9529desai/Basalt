@@ -32,18 +32,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 
 import { EditorState } from "@codemirror/state";
+import { installViewServices, type ViewServices } from "@workspace/views";
 
 import { useTaskModalStore } from "../store";
 import { CreateTaskModal } from "./create-task-modal";
 import { LabeledSelect } from "./create-task-modal/Fields";
 import { PRIORITIES } from "./create-task-modal/options";
-
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
-  };
-});
 
 // Partial mock: keep the real `buildTaskLine` composer (tests assert the
 // exact text it produces) and stub only the DOM view lookup.
@@ -75,6 +69,9 @@ function setup() {
 describe("CreateTaskModal", () => {
   beforeEach(() => {
     mockInvoke.mockReset();
+    installViewServices({
+      endpoints: { queries: mockQueries() },
+    } as unknown as ViewServices);
     (findActiveMarkdownEditor as unknown as Mock).mockReset();
     useTaskModalStore.setState({
       isOpen: false,

@@ -295,23 +295,23 @@ fn in_app_rename_and_move_migrate_workspacedb_folder_keys_and_manual_order() {
     std::fs::create_dir_all(root.join("Archive")).unwrap();
 
     let db = state.current_workspace_db().unwrap();
-    db.patch_folder_base_state(&crate::workspace::FolderBaseStatePatch {
+    db.patch_folder_view_state(&crate::workspace::FolderViewStatePatch {
         path: "".to_string(),
-        manual_order: Some(Some(vec![
+        manual_order: Some(vec![
             "other.md".to_string(),
             "Project".to_string(),
             "c.md".to_string(),
-        ])),
+        ]),
         ..Default::default()
     })
     .unwrap();
-    db.patch_folder_base_state(&crate::workspace::FolderBaseStatePatch {
+    db.patch_folder_view_state(&crate::workspace::FolderViewStatePatch {
         path: "Project".to_string(),
-        view_type: Some(Some("list".to_string())),
-        manual_order: Some(Some(vec![
+        folders_first: Some(false),
+        manual_order: Some(vec![
             "Project/b.md".to_string(),
             "Project/a.md".to_string(),
-        ])),
+        ]),
         ..Default::default()
     })
     .unwrap();
@@ -320,12 +320,11 @@ fn in_app_rename_and_move_migrate_workspacedb_folder_keys_and_manual_order() {
     crate::commands::rename_note("Project/b.md".to_string(), "renamed".to_string(), &state)
         .expect("rename note");
     assert_eq!(
-        db.get_folder_base_state("Project")
+        db.get_folder_view_state("Project")
             .unwrap()
             .unwrap()
-            .manual_order
-            .as_deref(),
-        Some(&["Project/renamed.md".to_string(), "Project/a.md".to_string()][..])
+            .manual_order,
+        ["Project/renamed.md".to_string(), "Project/a.md".to_string()]
     );
 
     // Rename folder Project -> Docs -> migrates folder key and root manual_order entry.
@@ -335,41 +334,30 @@ fn in_app_rename_and_move_migrate_workspacedb_folder_keys_and_manual_order() {
         &state,
     )
     .expect("rename folder");
-    assert_eq!(db.get_folder_base_state("Project").unwrap(), None);
-    let docs_state = db.get_folder_base_state("Docs").unwrap().unwrap();
-    assert_eq!(docs_state.view_type.as_deref(), Some("list"));
+    assert_eq!(db.get_folder_view_state("Project").unwrap(), None);
+    let docs_state = db.get_folder_view_state("Docs").unwrap().unwrap();
+    assert!(!docs_state.folders_first);
     assert_eq!(
-        docs_state.manual_order.as_deref(),
-        Some(&["Docs/renamed.md".to_string(), "Docs/a.md".to_string()][..])
+        docs_state.manual_order,
+        ["Docs/renamed.md".to_string(), "Docs/a.md".to_string()]
     );
     assert_eq!(
-        db.get_folder_base_state("")
-            .unwrap()
-            .unwrap()
-            .manual_order
-            .as_deref(),
-        Some(&["other.md".to_string(), "Docs".to_string(), "c.md".to_string()][..])
+        db.get_folder_view_state("").unwrap().unwrap().manual_order,
+        ["other.md".to_string(), "Docs".to_string(), "c.md".to_string()]
     );
 
     // Move folder Docs into Archive -> migrates key to Archive/Docs and removes Docs from root manual_order.
     crate::commands::move_paths(vec!["Docs".to_string()], Some("Archive".to_string()), &state)
         .expect("move folder");
-    assert_eq!(db.get_folder_base_state("Docs").unwrap(), None);
+    assert_eq!(db.get_folder_view_state("Docs").unwrap(), None);
+    assert!(!db
+        .get_folder_view_state("Archive/Docs")
+        .unwrap()
+        .unwrap()
+        .folders_first);
     assert_eq!(
-        db.get_folder_base_state("Archive/Docs")
-            .unwrap()
-            .unwrap()
-            .view_type
-            .as_deref(),
-        Some("list")
-    );
-    assert_eq!(
-        db.get_folder_base_state("")
-            .unwrap()
-            .unwrap()
-            .manual_order
-            .as_deref(),
-        Some(&["other.md".to_string(), "c.md".to_string()][..])
+        db.get_folder_view_state("").unwrap().unwrap().manual_order,
+        ["other.md".to_string(), "c.md".to_string()]
     );
 
     // Move a single note out of Archive/Docs back into Archive -> updates vault cache immediately.

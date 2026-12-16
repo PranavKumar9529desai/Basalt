@@ -260,6 +260,7 @@ async fn perform_set_vault(
                 vault_path,
                 known_mtimes,
                 new_session.indexing_source.token(),
+                None,
             );
             Ok(boot_result)
         }

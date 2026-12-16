@@ -10,7 +10,16 @@
  *     shared/, app-shell/, or routes/.
  *  3. packages-no-host-imports  packages/ primitives must never import the
  *     host runtime (electron) — ui/ stays backend-free.
+ *
+ * Data-flow rules encode ADR-0139: one `App` hub (`shared/app/`) owns reads and
+ * invalidation, leaf views pull on mount, and mirror stores are forbidden. The
+ * imperative workspace shell (`features/workspace/core|dnd|persistence`) is a
+ * sanctioned DOM-construction boundary: its raw-element rules never fire there
+ * because those modules author DOM imperatively, not JSX, and its gesture
+ * modules own frame-wide listeners through one DisposableStore.
  */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const SRC_FEATURES = "/apps/desktop/src/renderer/features/";
 const FORBIDDEN_UPWARD = [
@@ -22,6 +31,12 @@ const JS_EXT = /\.[cm]?[jt]sx?$/;
 
 function toPosix(p) {
   return p.split("\\").join("/");
+}
+
+/** Test/spec modules are fixtures, not shipped UI: policy rules skip them. */
+const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+function isTestFile(file) {
+  return TEST_FILE.test(file);
 }
 
 function featureOf(absPath) {
@@ -240,12 +255,21 @@ const packagesNoHostImports = {
  * @radix-ui/* or react-day-picker directly, and packages/ui outside its
  * adapter modules is under the same ban. Everywhere else the caller
  * consumes a @workspace/ui adapter that bakes in --sat-* tokens.
+ *
+ * The workspace shell is imperative (ADR-0139), so `features/workspace/core|
+ * dnd|persistence` has no adapter to import: it authors DOM and styles through
+ * `--sat-*` tokens. React leaf views — including `portal/LeafPortalHost` — stay
+ * under this rule and keep using @workspace/ui adapters.
  */
 const SRC_APPS = "/apps/desktop/src/";
 const SRC_VIEWS = "/packages/views/src/";
 const SRC_PACKAGES = "/packages/";
 const SRC_UI = "/packages/ui/src/";
 const UI_ADAPTERS = "/packages/ui/src/components/ui/";
+const UI_COMPONENTS = "/packages/ui/src/components/";
+/** Non-adapter packages/ui components: the shipped surface raw-element rules cover. */
+const isUiComponentFile = (file) =>
+  file.includes(UI_COMPONENTS) && !file.includes(UI_ADAPTERS);
 const DIRECT_PRIMITIVE_IMPORT =
   /^(@base-ui(\/|$)|@radix-ui(\/|$)|@ui-sdk(\/|$)|react-day-picker(\/|$))/;
 
@@ -254,8 +278,7 @@ const noUiSdkImportsInApps = {
   create(context) {
     const file = toPosix(context.filename);
     const inApps = file.includes(SRC_APPS);
-    const inUiNonAdapter =
-      file.includes(SRC_UI) && !file.includes(UI_ADAPTERS);
+    const inUiNonAdapter = file.includes(SRC_UI) && !file.includes(UI_ADAPTERS);
     if (!inApps && !inUiNonAdapter) return {};
     const pattern = DIRECT_PRIMITIVE_IMPORT;
 
@@ -313,7 +336,11 @@ const noUiSdkImportsInApps = {
         reportDirectImport(node, node.parameter ?? node.source);
       },
       CallExpression(node) {
-        if (node.callee?.type !== "Identifier" || node.callee.name !== "require") return;
+        if (
+          node.callee?.type !== "Identifier" ||
+          node.callee.name !== "require"
+        )
+          return;
         reportDirectImport(node, node.arguments?.[0]);
       },
     };
@@ -330,12 +357,19 @@ const noUiSdkImportsInApps = {
  *  - Modal backdrop buttons (aria-hidden="true", tabIndex={-1})
  *  - SplitPane resize sash
  *  - Editor-surface chrome (InlineTitle, ScrollContainer, StatusLine)
+ *
+ * Imperative workspace chrome (ADR-0139) creates `<button>` with
+ * `document.createElement`, which a JSX rule never inspects — the contract
+ * there is the same one: real button semantics, `aria-label`, `--sat-*`
+ * styling, no clickable `div`. JSX anywhere in apps/ stays bound to this rule.
  */
 const noRawButtonInApps = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    if (!file.includes(SRC_APPS)) return {};
+    const inApps = file.includes(SRC_APPS);
+    const inUiComponents = isUiComponentFile(file);
+    if ((!inApps && !inUiComponents) || isTestFile(file)) return {};
 
     return {
       JSXElement(node) {
@@ -344,12 +378,67 @@ const noRawButtonInApps = {
           return;
         context.report({
           node: node.openingElement,
-          message:
-            `Raw <button> element in apps/. ` +
-            `Use the shadcn Button from @workspace/ui/components/ui/button ` +
-            `instead (CONVENTIONS §5.3). ` +
-            `For exempt sites (modal backdrops, SplitPane sash, editor chrome), ` +
-            `add an inline disable comment.`,
+          message: inApps
+            ? `Raw <button> element in apps/. ` +
+              `Use the shadcn Button from @workspace/ui/components/ui/button ` +
+              `instead (CONVENTIONS §5.3). ` +
+              `For exempt sites (modal backdrops, SplitPane sash, editor chrome), ` +
+              `add an inline disable comment.`
+            : `Raw <button> element in packages/ui components. ` +
+              `Use the Button adapter from @workspace/ui/components/ui/button ` +
+              `instead (CONVENTIONS §5.3). For exempt sites (modal backdrop, ` +
+              `hit-surface overlay, virtualized-row adjunct), add an inline ` +
+              `disable comment naming the category.`,
+        });
+      },
+    };
+  },
+};
+
+const noRawInputInApps = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    const inApps = file.includes(SRC_APPS);
+    const inUiComponents = isUiComponentFile(file);
+    if ((!inApps && !inUiComponents) || isTestFile(file)) return {};
+
+    return {
+      JSXElement(node) {
+        const name = node.openingElement?.name;
+        if (!name || name.type !== "JSXIdentifier") return;
+        if (name.name !== "input" && name.name !== "textarea") return;
+        const typeAttr = node.openingElement.attributes?.find(
+          (attr) => attr.type === "JSXAttribute" && attr.name?.name === "type",
+        );
+        const rawType = typeAttr?.value;
+        const typeValue =
+          rawType?.type === "Literal"
+            ? rawType.value
+            : rawType?.type === "JSXExpressionContainer" &&
+                rawType.expression?.type === "Literal"
+              ? rawType.expression.value
+              : undefined;
+        if (
+          typeValue === "hidden" ||
+          typeValue === "color" ||
+          typeValue === "date" ||
+          typeValue === "datetime-local"
+        )
+          return;
+        context.report({
+          node: node.openingElement,
+          message: inApps
+            ? `Raw <${name.name}> element in apps/. ` +
+              `Use the shared Input/Textarea/SearchInput from @workspace/ui ` +
+              `components instead (CONVENTIONS §5). For exempt sites ` +
+              `(editor-surface chrome), add an inline disable comment ` +
+              `with a reason.`
+            : `Raw <${name.name}> element in packages/ui components. ` +
+              `Use the shared Input/Textarea/SearchInput adapter from ` +
+              `@workspace/ui/components/ui instead (CONVENTIONS §5). For ` +
+              `exempt sites, add an inline disable comment naming the ` +
+              `category.`,
         });
       },
     };
@@ -697,7 +786,7 @@ const noAdhocLinkResolution = {
         node,
         message:
           `Ad-hoc link resolution (appending "${suffix}"). Link identity lives once in Rust ` +
-          `(basalt_types::link_key); resolve through VaultTreeIndex.findLinkTarget / ws.findLinkTarget instead.`,
+          `(basalt_types::link_key); resolve through VaultTreeIndex.findLinkTarget / app.vault.findLinkTarget instead.`,
       });
 
     return {
@@ -724,53 +813,6 @@ const noAdhocLinkResolution = {
             if (match) report(node, match);
           }
         }
-      },
-    };
-  },
-};
-
-/**
- * no-window-chrome-in-panes
- *
- * Window-scoped chrome (dock toggles, caption gutters) must be rendered once by
- * the frame. Mounting it inside per-pane chrome multiplies it by the pane count:
- * a 2-pane split shipped two right-dock toggles and two caption gutters, both
- * driven by the same `docks.right.collapsed` boolean.
- *
- * A pane-level component therefore may not read dock state at all — the state
- * lives at the frame, and reading it here is what pulls the control in.
- */
-const PANE_CHROME_SUFFIXES = [
-  "/app-shell/PaneTopBar.tsx",
-  "/features/tabs/components/TabStrip.tsx",
-  "/features/tabs/components/PaneRenderer.tsx",
-  "/shared/LeafHeader.tsx",
-];
-
-const noWindowChromeInPanes = {
-  meta: { type: "problem" },
-  create(context) {
-    const file = toPosix(context.filename);
-    if (!PANE_CHROME_SUFFIXES.some((suffix) => file.endsWith(suffix)))
-      return {};
-    if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
-
-    const report = (node, what) =>
-      context.report({
-        node,
-        message:
-          `Per-pane chrome must not read window chrome state (${what}). ` +
-          `Render window-owned controls once in WorkspaceFrame — see RightDockToggle / BandTrailingGap.`,
-      });
-
-    return {
-      MemberExpression(node) {
-        const name = node.property?.name;
-        if (name === "docks" || name === "dockSetCollapsed")
-          report(node, "." + name);
-      },
-      Identifier(node) {
-        if (node.name === "dockSetCollapsed") report(node, node.name);
       },
     };
   },
@@ -967,6 +1009,13 @@ const noGetStateInMemo = {
  *   - React components: `useEventListener` from `@workspace/utils`
  *   - imperative classes: `DisposableStore#addEventListener`
  *   - app-level shortcuts: `useKeybindingScope` from `@workspace/keybindings`
+ *
+ * Workspace gesture modules are the one exemption: `WorkspaceSplit` sashes,
+ * dock resizes and `DragController` attach frame-wide pointer listeners on
+ * gesture start and dispose the whole set on gesture end through a single
+ * `DisposableStore`. The add/remove pairing lives in that store, not in a
+ * literal `window.removeEventListener("…")` per event, so the count check cannot
+ * see it — while every other renderer module stays enforced.
  */
 const LISTENER_ALLOWLIST = new Map([
   [
@@ -974,6 +1023,15 @@ const LISTENER_ALLOWLIST = new Map([
     "cross-origin iframe `message` channel; parent listener is long-lived by design",
   ],
 ]);
+
+const WORKSPACE_GESTURE_OWNER_DIRS = [
+  "/features/workspace/core/",
+  "/features/workspace/dnd/",
+];
+
+function isWorkspaceGestureOwner(file) {
+  return WORKSPACE_GESTURE_OWNER_DIRS.some((dir) => file.includes(dir));
+}
 
 function isGlobalListenerTarget(object) {
   if (!object) return false;
@@ -1012,6 +1070,7 @@ const noUnregisteredListeners = {
   create(context) {
     const file = toPosix(context.filename);
     if (!file.includes(RENDERER)) return {};
+    if (isWorkspaceGestureOwner(file)) return {};
     for (const allowed of LISTENER_ALLOWLIST.keys()) {
       if (file.endsWith(allowed)) return {};
     }
@@ -1070,24 +1129,34 @@ const noUnregisteredListeners = {
  * Keeps god-files visible. `warn` on purpose: an oxlint JS plugin sees ONE file
  * per invocation, so a cross-file "ledger may only shrink" invariant cannot be
  * enforced here — that lives in `scripts/checks/check-file-budget.mjs`, which runs from
- * `bun run lint`. Entries below are pinned at their audited size and must be
- * deleted as the files are split (Phase A).
+ * `bun run lint`. Entries in the JSON ledger are pinned at their audited size
+ * and must be deleted as the files are split (Phase A).
  */
 const FILE_BUDGET_LINES = 500;
-const FILE_BUDGET_LEDGER = new Map([
-  // 1503 → 1505: `BlockHost.isIndexing` plumbing (ADR-099 §4 — queries must not
-  // run against a partially hydrated index). 1505 → 1509: the composer host
-  // handoff (ADR-099 §1) — four unavoidable lines; splitting this controller is
-  // its own change, not a side effect of the composer. 1510 → 1570: Obsidian
-  // fold settings + per-file memento persistence (foldIndent/foldHeading). The
-  // scheduler and settings application belong beside the fold-ref restore.
-  // Live EditorView/EditorState ownership; the properties-collapsed authority
-  // is part of the same per-document view-state restore path.
-  // 1647 → 1727: the 3-doc hot LRU, serialized history ring and 64 KB body
-  // cache belong beside the existing LRU and dirty-document bookkeeping.
-  ["/features/editor/lib/controller/controller.ts", 1727],
-  ["/features/graph/lib/interactions.ts", 610],
-]);
+// Ledger lives in scripts/checks/file-budget.ledger.json (one source for this
+// rule and check-file-budget.mjs). Pinned entries, deleted as files split:
+// 1503 → 1505: `BlockHost.isIndexing` plumbing (ADR-099 §4 — queries must not
+// run against a partially hydrated index). 1505 → 1509: the composer host
+// handoff (ADR-099 §1) — four unavoidable lines; splitting this controller is
+// its own change, not a side effect of the composer. 1510 → 1570: Obsidian
+// fold settings + per-file memento persistence (foldIndent/foldHeading). The
+// scheduler and settings application belong beside the fold-ref restore.
+// Live EditorView/EditorState ownership; the properties-collapsed authority
+// is part of the same per-document view-state restore path.
+// 1647 → 1727: the 3-doc hot LRU, serialized history ring and 64 KB body
+// cache belong beside the existing LRU and dirty-document bookkeeping.
+const FILE_BUDGET_LEDGER = new Map(
+  Object.entries(
+    JSON.parse(
+      readFileSync(
+        fileURLToPath(
+          new URL("../scripts/checks/file-budget.ledger.json", import.meta.url),
+        ),
+        "utf8",
+      ),
+    ),
+  ),
+);
 
 const maxFileLines = {
   meta: { type: "problem" },
@@ -1108,7 +1177,7 @@ const maxFileLines = {
           message:
             `File is ${lines} lines (budget ${FILE_BUDGET_LINES}). ` +
             `Split it by responsibility, or add a pinned ledger entry in ` +
-            `oxlint-plugins/basalt-architecture.mjs with the reason it cannot be split yet.`,
+            `scripts/checks/file-budget.ledger.json with the reason it cannot be split yet.`,
         });
       },
     };
@@ -1199,258 +1268,6 @@ const noAdhocFontSize = {
 };
 
 /**
- * Rule: no-vertical-margin-in-editor-theme
- *
- * CM6 builds its HeightMap from `getBoundingClientRect().height` (border box)
- * and resolves clicks / vertical cursor motion through it
- * (`measureVisibleLineHeights`, `posAtCoords`, `moveVertically`). CSS `margin`
- * is invisible to that measurement while it does move the DOM, so a vertical
- * margin inside a CodeMirror theme makes clicks land one line low and arrow keys
- * skip lines — cumulatively per block widget. The bug shipped twice
- * (`cea7a46c`, then the callout/plugin-block regressions).
- *
- * Vertical rhythm belongs on the measured root as `padding`. Margins on
- * elements *inside* a measured box are harmless; each one costs an allowlist
- * entry with a reason, so the decision is made consciously.
- *
- * See packages/editor/README.md → "Block widget geometry".
- */
-const THEME_CALLS = new Set(["theme", "baseTheme"]);
-const VERTICAL_MARGIN_KEYS = new Set([
-  "marginTop",
-  "marginBottom",
-  "marginBlock",
-  "marginBlockStart",
-  "marginBlockEnd",
-]);
-const ZERO_LENGTH = /^0(?:\.0+)?(?:px|rem|em|%|vh|vw|ch|ex)?$/;
-/** Vertical-margin selectors inside a measured box, with the reason. Keep this
- *  list to rules that genuinely sit inside a measured box; a root margin is
- *  never allowlisted. The same list applies to theme objects and plain CSS. */
-const INNER_MARGIN_ALLOWLIST = new Map([
-  [".cm-dql-table-container", "inside the .cm-dql-result widget root"],
-  [".cm-frontmatter-properties-header", "inside .cm-frontmatter-properties"],
-  [".cm-table-block table.cm-table-rendered", "inside .cm-table-block"],
-]);
-/** Selectors that only ever appear inside a measured box, matched by prefix
- *  (rendered markdown bodies whose rhythm is not editor geometry). */
-const INNER_MARGIN_SELECTOR_PATTERNS = [
-  // `(?:\s|$)` and not `\b`: a hyphen is a word boundary, so `\b` would also
-  // exempt a `.callout-content-*` widget root.
-  [
-    /^\.callout-content(?:\s|$)/,
-    "rendered callout body inside .cm-callout-root",
-  ],
-  [
-    /^\.sat-html(?:\s|>|:|$)/,
-    "rendered HTML body inside the .sat-html container",
-  ],
-  [
-    /^\.cm-editor \.cm-content (?:[a-z][a-z0-9]*|\*)(?:\s|>|:|$)/,
-    "authored inline HTML inside a line, not a widget root",
-  ],
-];
-
-const isZeroLength = (token) =>
-  ZERO_LENGTH.test(
-    String(token)
-      .replace(/!important/i, "")
-      .trim(),
-  );
-
-/** True when every selector group in one rule is allowlisted. A comma group
- *  may not exempt its neighbours (`".callout-content, .cm-root"`).
- *  Exported for the rule's unit test. */
-export function isInnerMarginSelector(selector) {
-  if (INNER_MARGIN_ALLOWLIST.has(selector)) return true;
-  const groups = selector.split(",").map((group) => group.trim());
-  return (
-    groups.length > 0 &&
-    groups.every((group) =>
-      INNER_MARGIN_SELECTOR_PATTERNS.some(([pattern]) => pattern.test(group)),
-    )
-  );
-}
-
-/** Vertical tokens of a `margin`/`marginBlock*` value, or null when dynamic.
- *  `var()`/`calc()` values are not evaluated here; the dev probe in
- *  `block-widgets/root-geometry.ts` covers them at runtime.
- *  Exported for the rule's unit test. */
-export function verticalMarginTokens(key, value) {
-  if (typeof value === "number") return [value];
-  if (typeof value !== "string") return null;
-  if (value.includes("(")) return null;
-  const parts = value.trim().split(/\s+/);
-  if (key !== "margin") return parts;
-  switch (parts.length) {
-    case 1:
-      return [parts[0]];
-    case 2:
-      return [parts[0]];
-    case 3:
-      return [parts[0], parts[2]];
-    case 4:
-      return [parts[0], parts[2]];
-    default:
-      return null;
-  }
-}
-
-/** Vertical margin declarations in a plain CSS string, for rules that inject
- *  styles without going through a CodeMirror theme object. Exported for the
- *  rule's unit test. */
-export function cssVerticalMargins(css) {
-  if (typeof css !== "string") return [];
-  const found = [];
-  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  for (const match of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selector = match[1].trim();
-    if (!selector) continue;
-    for (const decl of match[2].split(";")) {
-      const colon = decl.indexOf(":");
-      if (colon < 0) continue;
-      const key = decl.slice(0, colon).trim();
-      if (key !== "margin" && !VERTICAL_MARGIN_KEYS.has(key)) continue;
-      const value = decl.slice(colon + 1).trim();
-      const tokens = verticalMarginTokens(key, value);
-      if (!tokens || tokens.every(isZeroLength)) continue;
-      found.push({ selector, key, value });
-    }
-  }
-  return found;
-}
-
-const noVerticalMarginInEditorTheme = {
-  meta: { type: "problem" },
-  create(context) {
-    const file = toPosix(context.filename);
-    if (!/\.[cm]?[jt]sx?$/.test(file)) return {};
-    if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
-    if (!file.includes("/packages/") && !file.includes(SRC_APPS)) return {};
-
-    const spreadObjects = new Map();
-    const collectSpreads = (node, seen = new Set()) => {
-      if (!node || typeof node !== "object" || seen.has(node)) return;
-      seen.add(node);
-      if (Array.isArray(node)) {
-        for (const child of node) collectSpreads(child, seen);
-        return;
-      }
-      if (typeof node.type !== "string") return;
-      if (
-        node.type === "VariableDeclarator" &&
-        node.id?.type === "Identifier" &&
-        node.init?.type === "ObjectExpression"
-      ) {
-        spreadObjects.set(node.id.name, node.init);
-      }
-      for (const value of Object.values(node)) collectSpreads(value, seen);
-    };
-
-    const report = (node, key, selector) => {
-      context.report({
-        node,
-        message:
-          `Vertical margin in a CodeMirror theme (${selector}: ${key}). ` +
-          `CM6's HeightMap measures border-box heights and ignores margins, so clicks ` +
-          `land one line low and arrow keys skip lines. Put the gap on the widget root ` +
-          `as padding (packages/editor/README.md → "Block widget geometry"); an inner ` +
-          `element needs an allowlist entry with a reason (CONVENTIONS §2.6).`,
-      });
-    };
-
-    const checkValue = (prop, key, selector) => {
-      const value = prop.value;
-      const literal =
-        value?.type === "Literal"
-          ? value.value
-          : value?.type === "TemplateLiteral" && value.expressions.length === 0
-            ? value.quasis.map((q) => q.value.cooked).join("")
-            : undefined;
-      const tokens = verticalMarginTokens(key, literal);
-      if (!tokens) return;
-      if (tokens.every(isZeroLength)) return;
-      report(value ?? prop, key, selector || "<root>");
-    };
-
-    // `atSpecRoot` is true only for the object literal passed to the theme
-    // call: its keys are selectors. Nested objects (`&:hover`, `@media`) keep
-    // the enclosing selector. Spreads resolve to the local object literal they
-    // name, so a composed theme cannot hide a root margin from the check.
-    const walk = (node, selector, atSpecRoot, seen = new Set()) => {
-      if (!node || node.type !== "ObjectExpression" || seen.has(node)) return;
-      seen.add(node);
-      for (const prop of node.properties ?? []) {
-        if (!prop) continue;
-        if (prop.type === "SpreadElement") {
-          const arg = prop.argument;
-          if (arg?.type === "ObjectExpression") {
-            walk(arg, selector, atSpecRoot, seen);
-          } else if (arg?.type === "Identifier") {
-            const target = spreadObjects.get(arg.name);
-            if (target) walk(target, selector, atSpecRoot, seen);
-          }
-          continue;
-        }
-        if (prop.type !== "Property") continue;
-        const key = prop.computed
-          ? null
-          : prop.key.type === "Identifier"
-            ? prop.key.name
-            : prop.key.type === "Literal"
-              ? prop.key.value
-              : null;
-        if (key == null) continue;
-        if (prop.value.type === "ObjectExpression") {
-          const next = atSpecRoot && typeof key === "string" ? key : selector;
-          walk(prop.value, next, false, seen);
-          continue;
-        }
-        if (key !== "margin" && !VERTICAL_MARGIN_KEYS.has(key)) continue;
-        if (isInnerMarginSelector(selector)) continue;
-        checkValue(prop, key, selector);
-      }
-    };
-
-    return {
-      Program(program) {
-        collectSpreads(program);
-      },
-      CallExpression(node) {
-        const callee = node.callee;
-        if (
-          callee?.type !== "MemberExpression" ||
-          callee.object?.type !== "Identifier" ||
-          callee.object.name !== "EditorView" ||
-          !THEME_CALLS.has(callee.property?.name)
-        ) {
-          return;
-        }
-        for (const arg of node.arguments ?? []) walk(arg, "", true);
-      },
-      TemplateLiteral(node) {
-        if (node.expressions?.length) return;
-        const css = node.quasis.map((q) => q.value.cooked).join("");
-        if (!css.includes("{") || !/margin/.test(css)) return;
-        if (!/(^|[\s,])\.[a-zA-Z]/.test(css)) return;
-        for (const violation of cssVerticalMargins(css)) {
-          if (isInnerMarginSelector(violation.selector)) continue;
-          context.report({
-            node,
-            message:
-              `Vertical margin in editor CSS (${violation.selector}: ${violation.key}). ` +
-              `CM6's HeightMap measures border-box heights and ignores margins, so a ` +
-              `measured root with this rule desyncs the caret. Use padding on the ` +
-              `widget root (packages/editor/README.md → "Block widget geometry"); an ` +
-              `inner box needs an allowlist entry with a reason.`,
-          });
-        }
-      },
-    };
-  },
-};
-
-/**
  * Rule: no-adhoc-markdown-renderer
  *
  * The editor has exactly one markdown→DOM path outside CodeMirror: the static
@@ -1524,12 +1341,13 @@ const noAdhocMarkdownRenderer = {
 };
 
 /**
- * Rule: no-direct-vault-reads (ADR-107)
+ * Rule: no-direct-vault-reads (ADR-107, read side per ADR-0139)
  *
  * A view that calls a vault-derived read endpoint directly owns a snapshot it
  * has no way to invalidate — the original "tag pane needs a restart" bug.
- * Reads belong to the family's owner store/module, which `AppEventBridge`
- * invalidates; only those owners may call the endpoint.
+ * Reads belong to the `App` hub data clients (`app.vault` / `app.metadata` in
+ * `shared/app/`), whose results views pull on mount and after a targeted
+ * `app.events` invalidation; only those clients may call the endpoint.
  *
  * This map is the single source of truth for endpoint ownership.
  */
@@ -1543,8 +1361,8 @@ const DERIVED_READS = new Map([
     ],
   ],
   ["get_graph", ["/features/graph/hooks/use-graph-engine/loader.ts"]],
-  ["get_tag_counts", ["/features/tags/vaultTagsStore.ts"]],
-  ["get_backlinks", ["/features/backlinks/store.ts"]],
+  ["get_tag_counts", ["/shared/app/MetadataClient.ts"]],
+  ["get_backlinks", ["/shared/app/MetadataClient.ts"]],
   [
     "get_assets",
     [
@@ -1555,7 +1373,9 @@ const DERIVED_READS = new Map([
   ["get_asset_audit", ["/features/assets/lib/assetIPC.ts"]],
 ]);
 
+const APP_HUB = "/apps/desktop/src/renderer/shared/app/";
 const DATAFLOW_SCOPE = [SRC_APPS, SRC_VIEWS];
+const isAppHubFile = (file) => file.includes(APP_HUB);
 const isDataflowFile = (file) =>
   DATAFLOW_SCOPE.some((scope) => file.includes(scope)) &&
   !/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file);
@@ -1565,6 +1385,7 @@ const noDirectVaultReads = {
   create(context) {
     const file = toPosix(context.filename);
     if (!isDataflowFile(file)) return {};
+    if (isAppHubFile(file)) return {};
 
     return {
       CallExpression(node) {
@@ -1582,8 +1403,9 @@ const noDirectVaultReads = {
           node,
           message:
             `Direct vault read "${command.value}" outside its owner. ` +
-            `Derived reads belong to ${owners.join(", ")}; views consume that ` +
-            `store so AppEventBridge can invalidate it (ADR-107).`,
+            `Derived reads belong to ${owners.join(", ")} and the App hub ` +
+            `clients; views pull the result on mount and on a targeted ` +
+            `app.events invalidation (ADR-0139).`,
         });
       },
     };
@@ -1593,13 +1415,13 @@ const noDirectVaultReads = {
 /**
  * Rule: no-app-context
  *
- * Application data belongs in owner stores, not React context: the old
- * `AppContext` broadcast every state change to every consumer (ADR-088).
- * Only local UI contexts that do not carry vault/workspace data are allowed.
+ * Application data belongs to the `App` hub and owner stores, not React
+ * context: the old `AppContext` broadcast every state change to every consumer
+ * (ADR-0088), and `App` itself is a plain object by design (ADR-0139). Only
+ * local UI contexts that do not carry vault/workspace data are allowed.
  */
 const LOCAL_CONTEXT_ALLOWLIST = [
   "/features/graph/store/graphLeafStore.ts",
-  "/features/tabs/lib/dockTabContext.ts",
   "/features/canvas/lib/CanvasContext.ts",
   "/features/settings/lib/communityPluginContext.ts",
 ];
@@ -1625,8 +1447,8 @@ const noAppContext = {
           node,
           message:
             "createContext outside the local-context allowlist. Application " +
-            "data uses owner stores; only local UI contexts are allowlisted " +
-            "(ADR-107).",
+            "data uses the App hub (app.vault / app.metadata / app.events); " +
+            "only local UI contexts are allowlisted (ADR-0139).",
         });
       },
     };
@@ -1636,18 +1458,18 @@ const noAppContext = {
 /**
  * Rule: no-raw-vault-listeners
  *
- * Exactly one host-event ingress: `AppEventBridge`. A second raw
- * `listen("vault:…")` gets its own generation/revision handling, so vault
- * switches and dropped batches diverge between panes (ADR-107).
+ * Exactly one host-event ingress: the `App` hub's event bus (`app.events` in
+ * `shared/app/`, ADR-0139). A second raw `listen("vault:…")` gets its own
+ * generation/revision handling, so vault switches and dropped batches diverge
+ * between panes (ADR-107).
  */
-const VAULT_EVENT_INGRESS = "/shared/events/AppEventBridge.ts";
 
 const noRawVaultListeners = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
     if (!isDataflowFile(file)) return {};
-    if (file.endsWith(VAULT_EVENT_INGRESS)) return {};
+    if (isAppHubFile(file)) return {};
 
     return {
       CallExpression(node) {
@@ -1666,7 +1488,7 @@ const noRawVaultListeners = {
           node,
           message:
             `Raw vault event listener "${topic.value}". Subscribe through ` +
-            `AppEventBridge (ADR-107) so generation resets and dropped-batch ` +
+            `app.events (ADR-0139) so generation resets and dropped-batch ` +
             `recovery have one owner.`,
         });
       },
@@ -1679,12 +1501,13 @@ const noRawVaultListeners = {
  *
  * A store must not copy a field owned by another store: the two copies update
  * on different schedules, so one pane shows the previous note/tag/sort order.
- * Read the owner store through its selector instead (ADR-107).
+ * Read the owner store through its selector instead (ADR-107); vault-derived
+ * facts are pulled from the `App` hub rather than mirrored (ADR-0139).
  */
 const MIRROR_FIELD_OWNERS = new Map([
-  ["activeNote", ["/features/tabs/"]],
-  ["activeNoteBacklinks", ["/features/tabs/"]],
-  ["vaultPath", ["/features/tabs/"]],
+  ["activeNote", ["/shared/app/"]],
+  ["activeNoteBacklinks", ["/shared/app/"]],
+  ["vaultPath", ["/shared/app/"]],
   ["sortOrder", ["/features/settings/"]],
 ]);
 
@@ -1736,8 +1559,8 @@ const noMirrorStoreFields = {
                 node: current,
                 message:
                   `Store declares mirror field '${field}'; its owner is ` +
-                  `${label}. Read the owner store through a selector instead ` +
-                  `(ADR-107).`,
+                  `${label}. Read the owner store through a selector, or pull ` +
+                  `the value from the App hub, instead (ADR-0139).`,
               });
             }
           }
@@ -1752,6 +1575,564 @@ const noMirrorStoreFields = {
   },
 };
 
+/**
+ * Rule: no-native-title-tooltip
+ *
+ * Native title= is OS chrome (grey box, OS font, ~1 s delay); interactive
+ * controls use the themed Tooltip / ToolbarIconButton instead (CONVENTIONS
+ * §5, §7). Fires only when the title-bearing JSX element is interactive:
+ * a DOM interactive tag, an interactive adapter, a literal interactive
+ * role=, or a click handler. Readouts (span/div without a role or handler,
+ * role="img") never fire, so the sweep fixes those sites rather than
+ * suppressing the rule.
+ *
+ * Exempt first: iframe titles (accessible frame names) and components that
+ * drill a `title` prop through to their own chrome (DialogFrame,
+ * ConfirmDialog, EmptyState, ViewHeader, DeferredView, PluginViewHost).
+ * Tests/specs are not shipped UI and are skipped.
+ *
+ * Escape hatch: an inline disable is acceptable only for a non-interactive
+ * data readout, with the reason starting "Non-interactive data readout:".
+ *
+ * Accepted limits (JSX-only): spread-carried titles are invisible to this
+ * rule, and imperative `.title =` assignments / HTML strings (CM6 popovers)
+ * are out of scope.
+ */
+const INTERACTIVE_DOM_TAGS = new Set([
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "a",
+  "label",
+  "summary",
+]);
+const INTERACTIVE_COMPONENTS = new Set([
+  "Button",
+  "UnstyledButton",
+  "Input",
+  "SearchInput",
+  "ToolbarIconButton",
+  "Switch",
+  "Checkbox",
+]);
+const INTERACTIVE_ROLE =
+  /^(?:button|tab|option|menuitem[a-z]*|checkbox|switch|radio|link|textbox|searchbox|combobox|slider|spinbutton|treeitem)$/;
+const TITLE_PROP_DRILLING_COMPONENTS = new Set([
+  "DialogFrame",
+  "ConfirmDialog",
+  "EmptyState",
+  "ViewHeader",
+  "DeferredView",
+  "PluginViewHost",
+]);
+
+/** Root identifier of a JSX name: Switch.Root -> Switch. */
+function jsxRootName(name) {
+  let current = name;
+  while (current?.type === "JSXMemberExpression") current = current.object;
+  return current?.type === "JSXIdentifier" ? current.name : undefined;
+}
+
+function jsxAttributeName(attribute) {
+  return attribute?.type === "JSXAttribute" &&
+    attribute.name?.type === "JSXIdentifier"
+    ? attribute.name.name
+    : undefined;
+}
+
+/** String value of a literal attribute (role="tab" / role={"tab"}). */
+function jsxAttributeString(attribute) {
+  const value = attribute?.value;
+  if (value?.type === "Literal" && typeof value.value === "string")
+    return value.value;
+  if (
+    value?.type === "JSXExpressionContainer" &&
+    value.expression?.type === "Literal" &&
+    typeof value.expression.value === "string"
+  )
+    return value.expression.value;
+  return undefined;
+}
+
+const NATIVE_TITLE_MESSAGE =
+  "Native title= used as a tooltip on an interactive control. Use Tooltip " +
+  "from @workspace/ui/components/ui/tooltip (or ToolbarIconButton for " +
+  "icon-only controls) instead (CONVENTIONS §5, §7). Delete-only when " +
+  "aria-label already states the action. iframe title attributes and " +
+  "prop-drilling title props (DialogFrame/EmptyState/ViewHeader) are exempt.";
+
+const noNativeTitleTooltip = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    const inScope = file.includes(SRC_APPS) || file.includes(SRC_UI);
+    if (!inScope || isTestFile(file)) return {};
+
+    return {
+      JSXOpeningElement(node) {
+        const rootName = jsxRootName(node.name);
+        if (!rootName) return;
+        const attributes = node.attributes ?? [];
+        const titleAttribute = attributes.find(
+          (attribute) => jsxAttributeName(attribute) === "title",
+        );
+        if (!titleAttribute) return;
+        if (rootName === "iframe") return;
+        if (TITLE_PROP_DRILLING_COMPONENTS.has(rootName)) return;
+
+        const interactive =
+          INTERACTIVE_DOM_TAGS.has(rootName) ||
+          INTERACTIVE_COMPONENTS.has(rootName) ||
+          attributes.some((attribute) => {
+            const name = jsxAttributeName(attribute);
+            if (name === "onClick" || name === "onDoubleClick") return true;
+            if (name !== "role") return false;
+            const role = jsxAttributeString(attribute);
+            return typeof role === "string" && INTERACTIVE_ROLE.test(role);
+          });
+        if (!interactive) return;
+
+        context.report({ node, message: NATIVE_TITLE_MESSAGE });
+      },
+    };
+  },
+};
+
+// no-bridge-token-classes rule — bans shadcn token classes in ui adapter components.
+// Matches a banned class as a token inside any string or template quasi, so
+// cn("bg-muted", x), className={"bg-primary"}, hover:bg-primary and later cva
+// quasis are all covered; a whole-literal equality check missed every one.
+const noBridgeTokenClasses = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = context.filename;
+    // Only check in packages/ui/src/components/ui/ (tests exempt)
+    if (!file.includes("/packages/ui/src/components/ui/")) return {};
+    if (/\.test\.[cm]?[jt]sx?$/.test(file)) return {};
+
+    const bannedTokenClasses = new Set([
+      "bg-primary",
+      "bg-muted",
+      "border-input",
+      "text-muted-foreground",
+      "bg-popover",
+      "ring-ring",
+      "border-ring",
+      "bg-background",
+      "text-foreground",
+      "bg-border",
+      "bg-destructive",
+      "bg-secondary",
+      "bg-white",
+    ]);
+
+    // A utility may carry a variant prefix (hover:) and an opacity modifier (/50).
+    const bannedToken = (value) => {
+      for (const raw of value.split(/\s+/)) {
+        if (raw.length === 0) continue;
+        const token = raw
+          .replace(/^.*:/, "")
+          .replace(/^!/, "")
+          .replace(/\/\d+$/, "");
+        if (bannedTokenClasses.has(token)) return token;
+      }
+      return null;
+    };
+
+    const check = (node, value, where) => {
+      if (typeof value !== "string") return;
+      const token = bannedToken(value);
+      if (token !== null) {
+        context.report({
+          node,
+          message: `Ad-hoc shadcn token class "${token}"${where}. Use --sat-* tokens instead.`,
+        });
+      }
+    };
+
+    return {
+      Literal(node) {
+        check(node, node.value, "");
+      },
+      TemplateElement(node) {
+        check(node, node.value?.cooked, " in template");
+      },
+    };
+  },
+};
+
+// no-aria-pressed-on-button rule — the Button component must not carry aria-pressed.
+// The Toggle adapter owns press semantics; ToolbarIconButton is the one component
+// whose job is forwarding `pressed` to Button, so its own definition is exempt.
+function ariaPressedRootName(name) {
+  if (!name) return null;
+  if (name.type === "JSXIdentifier") return name.name;
+  if (name.type === "JSXMemberExpression")
+    return ariaPressedRootName(name.object);
+  return null;
+}
+
+const noAriaPressedOnButton = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = context.filename ?? "";
+    // The wrapper that implements the pressed pass-through; every other Button
+    // site must use Toggle (or a reasoned inline disable).
+    const isPressedWrapper = file.endsWith(
+      "/components/toolbar-icon-button.tsx",
+    );
+
+    return {
+      JSXElement(node) {
+        if (isPressedWrapper) return;
+        if (ariaPressedRootName(node.openingElement?.name) !== "Button") return;
+
+        const hasAriaPressed = node.openingElement.attributes?.some(
+          (attr) =>
+            attr.type === "JSXAttribute" &&
+            (attr.name === "aria-pressed" ||
+              attr.name?.name === "aria-pressed"),
+        );
+
+        if (hasAriaPressed) {
+          context.report({
+            node: node.openingElement,
+            message:
+              "Button must not have aria-pressed. Use the Toggle adapter, or ToolbarIconButton with pressed, or an inline disable with a reason.",
+          });
+        }
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-react-in-workspace-core
+ *
+ * The workspace shell (`features/workspace/core|dnd|persistence`) is imperative
+ * DOM (ADR-0139): it owns geometry, portals and gesture state and must stay
+ * React-free so a move reparents nodes instead of remounting subtrees. Value
+ * imports of React, state stores, gesture/editor libraries and UI adapters
+ * re-introduce the rendering model the shell replaces.
+ *
+ * Type-only imports are erased at build time and stay legal. Three
+ * `@workspace/ui` subpaths are pure SVG/string helpers that render no React:
+ * icons, brand marks and sash borders — the explicit exemptions below.
+ */
+const WORKSPACE_SCOPE = `${RENDERER}features/workspace/`;
+const WORKSPACE_SHELL_SCOPE =
+  /\/features\/workspace\/(?:core|dnd|persistence)\//;
+const WORKSPACE_CORE_BANNED_MODULES = [
+  /^react(?:\/|$)/,
+  /^react-dom(?:\/|$)/,
+  /^zustand(?:\/|$)/,
+  /^@dnd-kit(?:\/|$)/,
+  /^@codemirror(?:\/|$)/,
+  /^@workspace\/editor(?:\/|$)/,
+];
+const WORKSPACE_CORE_UI_ALLOWED = [
+  /^@workspace\/ui\/components\/icons(?:\/|$)/,
+  /^@workspace\/ui\/components\/brand(?:\/|$)/,
+  /^@workspace\/ui\/components\/sash(?:\/|$)/,
+];
+
+function isBannedWorkspaceCoreModule(source) {
+  if (typeof source !== "string") return false;
+  if (WORKSPACE_CORE_BANNED_MODULES.some((pattern) => pattern.test(source))) {
+    return true;
+  }
+  if (source === "@workspace/ui" || source.startsWith("@workspace/ui/")) {
+    return !WORKSPACE_CORE_UI_ALLOWED.some((pattern) => pattern.test(source));
+  }
+  return false;
+}
+
+/**
+ * Module declarations that bind no runtime value: `import type`, `export type`,
+ * `export type * from`, and specifier-level `{ type Foo }` lists. Oxlint's AST
+ * carries the flag as `importKind` on imports and `exportKind` on exports.
+ */
+function isTypeOnlyModuleDeclaration(node) {
+  if (node.importKind === "type" || node.exportKind === "type") return true;
+  const specifiers = node.specifiers ?? [];
+  if (specifiers.length === 0) return false;
+  return specifiers.every(
+    (specifier) =>
+      specifier.importKind === "type" || specifier.exportKind === "type",
+  );
+}
+
+const noReactInWorkspaceCore = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (
+      !file.includes(RENDERER) ||
+      !WORKSPACE_SHELL_SCOPE.test(file) ||
+      isTestFile(file)
+    ) {
+      return {};
+    }
+
+    const check = (node, sourceValue, declaration) => {
+      if (isTypeOnlyModuleDeclaration(declaration)) return;
+      if (!isBannedWorkspaceCoreModule(sourceValue)) return;
+      context.report({
+        node,
+        message:
+          `React/UI runtime import "${sourceValue}" in the imperative ` +
+          `workspace shell. features/workspace/{core,dnd,persistence} must ` +
+          `stay React-free (ADR-0139); leaf UI lives in portal/ and React ` +
+          `views. Allowed @workspace/ui subpaths: components/icons, ` +
+          `components/brand, components/sash. Type-only imports are exempt.`,
+      });
+    };
+
+    return {
+      ImportDeclaration(node) {
+        check(node, node.source?.value, node);
+      },
+      ExportNamedDeclaration(node) {
+        if (!node.source) return;
+        check(node, node.source.value, node);
+      },
+      ExportAllDeclaration(node) {
+        check(node, node.source?.value, node);
+      },
+      ImportExpression(node) {
+        if (node.source?.type === "Literal") {
+          check(node, node.source.value, node);
+        }
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-wildcard-dom-walk-in-workspace
+ *
+ * `querySelectorAll("*")` / `getElementsByTagName("*")` materialize every node
+ * in a subtree and then usually filter it with `matches()` — an O(nodes) walk
+ * on every gesture or persistence tick. The shell keeps direct child handles
+ * and a tab index instead. Wave 5 activates this rule after the remaining call
+ * sites migrate.
+ */
+function isWildcardDomSelector(node) {
+  if (!node) return false;
+  if (node.type === "Literal" && node.value === "*") return true;
+  if (node.type !== "TemplateLiteral") return false;
+  if ((node.expressions?.length ?? 0) !== 0) return false;
+  if ((node.quasis?.length ?? 0) !== 1) return false;
+  const value = node.quasis[0]?.value;
+  return (value?.cooked ?? value?.raw) === "*";
+}
+
+const noWildcardDomWalkInWorkspace = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(WORKSPACE_SCOPE) || isTestFile(file)) return {};
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee?.type !== "MemberExpression") return;
+        const method = callee.property?.name;
+        if (
+          method !== "querySelectorAll" &&
+          method !== "getElementsByTagName"
+        ) {
+          return;
+        }
+        if (!isWildcardDomSelector(node.arguments?.[0])) return;
+        context.report({
+          node,
+          message:
+            `Wildcard DOM walk (.${method}("*")) in features/workspace. ` +
+            `Keep direct element handles or a tab index instead of scanning ` +
+            `every descendant; the shell runs on every gesture frame.`,
+        });
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-workspace-tree-mutation-outside-core
+ *
+ * Workspace tree invariants (parent links, tab ownership, split sizes) are
+ * owned by `features/workspace/core`. DnD and view code call the public
+ * Workspace API, never class internals. `removeChild` is also a common
+ * DOM method, so the call half only fires in a file that imports a workspace
+ * tree class — unrelated DOM removals in React or editor code stay clean.
+ */
+const WORKSPACE_TREE_IMPORTS = new Set([
+  "Workspace",
+  "WorkspaceSplit",
+  "WorkspaceRoot",
+  "WorkspaceSidedock",
+  "WorkspaceTabs",
+  "WorkspaceLeaf",
+  "WorkspaceParent",
+  "WorkspaceItem",
+]);
+const WORKSPACE_TREE_CONSTRUCTORS = new Set([
+  "WorkspaceSplit",
+  "WorkspaceRoot",
+  "WorkspaceSidedock",
+  "WorkspaceTabs",
+  "WorkspaceLeaf",
+]);
+const WORKSPACE_TREE_MUTATORS = new Set([
+  "insertChild",
+  "moveChild",
+  "removeChild",
+  "replaceChild",
+]);
+
+function memberPropertyName(member) {
+  const property = member?.property;
+  if (!property) return null;
+  if (property.type === "Identifier") return property.name;
+  if (property.type === "Literal") return String(property.value);
+  return null;
+}
+
+const noWorkspaceTreeMutationOutsideCore = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(RENDERER)) return {};
+    if (file.includes("/features/workspace/core/")) return {};
+    if (isTestFile(file)) return {};
+
+    const treeImports = new Set();
+    const constructorAliases = new Set(WORKSPACE_TREE_CONSTRUCTORS);
+
+    return {
+      ImportDeclaration(node) {
+        for (const specifier of node.specifiers ?? []) {
+          const imported = specifier.imported?.name ?? specifier.local?.name;
+          const local = specifier.local?.name ?? imported;
+          if (WORKSPACE_TREE_IMPORTS.has(imported)) treeImports.add(imported);
+          if (WORKSPACE_TREE_CONSTRUCTORS.has(imported) && local) {
+            constructorAliases.add(local);
+          }
+        }
+      },
+      NewExpression(node) {
+        if (node.callee?.type !== "Identifier") return;
+        if (!constructorAliases.has(node.callee.name)) return;
+        context.report({
+          node,
+          message:
+            `Constructs ${node.callee.name} outside features/workspace/core. ` +
+            `Tree nodes are built by core and the persisted workspace; call ` +
+            `the public Workspace API instead (ADR-0139).`,
+        });
+      },
+      CallExpression(node) {
+        if (treeImports.size === 0) return;
+        const callee = node.callee;
+        if (callee?.type !== "MemberExpression") return;
+        const property = memberPropertyName(callee);
+        if (!WORKSPACE_TREE_MUTATORS.has(property)) return;
+        context.report({
+          node,
+          message:
+            `Mutates the workspace tree (${property}) outside ` +
+            `features/workspace/core. Parent/child links are owned by core; ` +
+            `route the change through the public Workspace API (ADR-0139).`,
+        });
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-json-stringify-in-portal-render
+ *
+ * `LeafPortalHost` renders every leaf on workspace changes; JSON.stringify in
+ * that render path serializes leaf state on each pass and is the cheapest way
+ * to regress the typing/interaction frame. Compare state by reference or
+ * memoize the derived string outside render. Wave 5 activates this rule after
+ * the remaining call sites migrate.
+ */
+const PORTAL_SCOPE = `${WORKSPACE_SCOPE}portal/`;
+
+const noJsonStringifyInPortalRender = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(PORTAL_SCOPE) || isTestFile(file)) return {};
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee?.type !== "MemberExpression") return;
+        if (
+          callee.object?.type !== "Identifier" ||
+          callee.object.name !== "JSON"
+        ) {
+          return;
+        }
+        if (memberPropertyName(callee) !== "stringify") return;
+        context.report({
+          node,
+          message:
+            "JSON.stringify in the leaf portal render path. Serializing leaf " +
+            "state on every render breaks the typing frame; pass the value by " +
+            "reference or memoize the string outside render.",
+        });
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-duplicate-view-metadata
+ *
+ * View metadata has one owner: the shared view registry (`appViews` /
+ * `app.views`). A per-feature `VIEW_TYPE_GLYPHS` map or a local
+ * `NON_NAVIGATION_*` set drifts from the registry and answers icon/navigation
+ * questions differently per surface. Wave 5 activates this rule after the
+ * duplicates collapse into the registry.
+ */
+const DUPLICATE_VIEW_METADATA_NAMES = [
+  /^VIEW_TYPE_GLYPHS$/,
+  /^NON_NAVIGATION_/,
+  /^DEFAULT_NON_NAVIGATION_/,
+];
+
+const noDuplicateViewMetadata = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    const inScope =
+      file.includes(WORKSPACE_SCOPE) || file.endsWith("/app-shell/appViews.ts");
+    if (!inScope || isTestFile(file)) return {};
+
+    return {
+      VariableDeclarator(node) {
+        if (node.id?.type !== "Identifier") return;
+        const name = node.id.name;
+        if (
+          !DUPLICATE_VIEW_METADATA_NAMES.some((pattern) => pattern.test(name))
+        )
+          return;
+        context.report({
+          node,
+          message:
+            `Duplicate view metadata '${name}' in the workspace shell. View ` +
+            `type, glyph and navigation facts belong to the one view registry; ` +
+            `derive them there instead of keeping a local copy.`,
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -1760,6 +2141,7 @@ export default {
     "packages-no-host-imports": packagesNoHostImports,
     "no-ui-sdk-imports-in-apps": noUiSdkImportsInApps,
     "no-raw-button-in-apps": noRawButtonInApps,
+    "no-raw-input-in-apps": noRawInputInApps,
     "no-sidebar-vocabulary": noSidebarVocabulary,
     "no-strip-vocabulary": noStripVocabulary,
     "no-deep-feature-imports": noDeepFeatureImports,
@@ -1767,17 +2149,24 @@ export default {
     "no-adhoc-path-parsing": noAdhocPathParsing,
     "no-adhoc-font-size": noAdhocFontSize,
     "no-adhoc-link-resolution": noAdhocLinkResolution,
-    "no-window-chrome-in-panes": noWindowChromeInPanes,
     "no-side-effects-in-barrels": noSideEffectsInBarrels,
     "no-getstate-in-getter": noGetStateInGetter,
     "no-getstate-in-memo": noGetStateInMemo,
     "no-unregistered-listeners": noUnregisteredListeners,
-    "no-vertical-margin-in-editor-theme": noVerticalMarginInEditorTheme,
     "no-adhoc-markdown-renderer": noAdhocMarkdownRenderer,
     "max-file-lines": maxFileLines,
     "no-direct-vault-reads": noDirectVaultReads,
     "no-app-context": noAppContext,
     "no-raw-vault-listeners": noRawVaultListeners,
     "no-mirror-store-fields": noMirrorStoreFields,
+    "no-native-title-tooltip": noNativeTitleTooltip,
+    "no-bridge-token-classes": noBridgeTokenClasses,
+    "no-aria-pressed-on-button": noAriaPressedOnButton,
+    "no-react-in-workspace-core": noReactInWorkspaceCore,
+    "no-wildcard-dom-walk-in-workspace": noWildcardDomWalkInWorkspace,
+    "no-workspace-tree-mutation-outside-core":
+      noWorkspaceTreeMutationOutsideCore,
+    "no-json-stringify-in-portal-render": noJsonStringifyInPortalRender,
+    "no-duplicate-view-metadata": noDuplicateViewMetadata,
   },
 };

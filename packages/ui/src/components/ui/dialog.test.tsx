@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
+import { DialogTrigger } from "@ui-sdk/react/dialog";
 import { describe, expect, it, vi } from "vitest";
 import {
   Dialog,
@@ -7,7 +8,7 @@ import {
   DialogDescription,
   DialogFooter,
   DialogTitle,
-  DialogTrigger,
+  createDialogController,
 } from "./dialog";
 import { DialogFrame } from "./dialog-frame";
 
@@ -150,10 +151,10 @@ describe("Dialog", () => {
       expect(document.activeElement).toBe(trigger);
     });
     expect(trigger.hasAttribute("data-open")).toBe(false);
-    expect(onOpenChange).toHaveBeenLastCalledWith(false, {
-      reason: "escape-key",
-      returnValue: undefined,
-    });
+    expect(onOpenChange).toHaveBeenLastCalledWith(
+      false,
+      expect.objectContaining({ reason: "escape-key" }),
+    );
   });
 
   it("closes on an outside press while modal", async () => {
@@ -260,10 +261,10 @@ describe("Dialog", () => {
     getInsideButton("Note action").focus();
     fireEvent.keyDown(getInsideButton("Note action"), { key: "Escape" });
     await expectPanelClosed();
-    expect(onOpenChange).toHaveBeenLastCalledWith(false, {
-      reason: "escape-key",
-      returnValue: undefined,
-    });
+    expect(onOpenChange).toHaveBeenLastCalledWith(
+      false,
+      expect.objectContaining({ reason: "escape-key" }),
+    );
   });
 
   it("renders DialogFrame title and description with its children", () => {
@@ -281,5 +282,53 @@ describe("Dialog", () => {
     expect(screen.getByRole("heading", { name: "Confirm delete", hidden: true })).toBeTruthy();
     expect(panel.textContent).toContain("This cannot be undone");
     expect(panel.contains(getInsideButton("OK"))).toBe(true);
+  });
+  it("opens and closes through a vendor controller", async () => {
+    const controller = createDialogController();
+    render(
+      <Dialog controller={controller}>
+        <DialogContent>
+          <DialogTitle>Controlled dialog</DialogTitle>
+          <DialogDescription>Driven from outside</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+    expect(controller.isOpen()).toBe(false);
+    expect(document.querySelector("[data-slot='dialog-content']")).toBeNull();
+    act(() => {
+      expect(controller.setOpen(true)).toBe(true);
+    });
+    expect(controller.isOpen()).toBe(true);
+    expect(getPanel().textContent).toContain("Controlled dialog");
+    act(() => {
+      expect(controller.setOpen(false)).toBe(true);
+    });
+    await waitFor(() => {
+      expect(document.querySelector("[data-slot='dialog-content']")).toBeNull();
+    });
+  });
+
+  it("forwards the full details object including cancel and source", async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <Dialog onOpenChange={onOpenChange}>
+          <DialogTrigger>Open details dialog</DialogTrigger>
+          <DialogContent>
+            <DialogTitle>Details dialog</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open details dialog" }));
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    const details = onOpenChange.mock.calls[0]?.[1] as {
+      reason: string;
+      source: string;
+      cancel: unknown;
+    };
+    expect(details.reason).toBe("trigger-press");
+    expect(typeof details.source).toBe("string");
+    expect(typeof details.cancel).toBe("function");
   });
 });

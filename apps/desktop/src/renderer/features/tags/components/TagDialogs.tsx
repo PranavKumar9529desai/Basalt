@@ -17,7 +17,6 @@ interface TagDialogsProps {
   deletingTag: string | null;
   onDeleteOpenChange: (open: boolean) => void;
   onDeleteConfirm: () => void;
-  isLoading: boolean;
 }
 
 /** The three confirmations the Tags pane owns: merge, rename, delete. */
@@ -31,7 +30,6 @@ export function TagDialogs({
   deletingTag,
   onDeleteOpenChange,
   onDeleteConfirm,
-  isLoading,
 }: TagDialogsProps) {
   return (
     <>
@@ -42,7 +40,7 @@ export function TagDialogs({
           title="Merge tags"
           description={`Tag #${clash.target} already exists. Renaming #${clash.source} to #${clash.target} will merge all notes carrying both tags. Do you want to continue?`}
           confirmLabel="Merge"
-          isLoading={isLoading}
+          confirmText={`Merges #${clash.source} into #${clash.target}`}
           onConfirm={onMerge}
         />
       )}
@@ -62,7 +60,7 @@ export function TagDialogs({
               : ""
           }. The previous text stays available through Undo.`}
           confirmLabel="Rename"
-          isLoading={isLoading}
+          confirmText={`Rewrites every note carrying #${renamePlan.source} to #${renamePlan.target}`}
           onConfirm={onRenameConfirm}
         />
       )}
@@ -75,7 +73,6 @@ export function TagDialogs({
           description={`Are you sure you want to delete #${deletingTag}? It will be removed from all notes across the vault.`}
           confirmLabel="Delete"
           variant="destructive"
-          isLoading={isLoading}
           onConfirm={onDeleteConfirm}
         />
       )}

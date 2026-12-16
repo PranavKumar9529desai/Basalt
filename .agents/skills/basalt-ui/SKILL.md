@@ -22,7 +22,7 @@ map on top of them. Worked examples live in `docs/conventions/frontend.md`
   `packages/ui/src/components/ui/`. Lint rejects `@ui-sdk/*` anywhere else —
   in the renderer (any direct `@radix-ui/*` too) and in `packages/ui` outside
   the adapters (`no-ui-sdk-imports-in-apps` in
-  `oxlint-plugins/basalt-architecture.mjs`, ADR-0130).
+  `oxlint-plugins/basalt-architecture.mjs`, ADR-0136).
 - An adapter exposes the surface callers already use (compound parts, `data-slot`,
   token classes) and absorbs vendor idioms at the seam — nullable values, string
   states, arrays — so features never see them.
@@ -135,3 +135,14 @@ Escape, focus) in the smoke scenario or a bounded test.
   cheat-sheet if any silent-failure rule changed.
 - If an upgrade is blocked by side effects beyond the adapter seam, stop and
   report; do not loosen the pin to make it install.
+
+
+## Agent surface (ui-sdk `createAgent`) — preserve it when building adapters
+
+- Registration is automatic: ui-sdk parts publish a descriptor (label, value/pressed/open, items, pending/error, actions) as they mount. You don't register manually — but you CAN sever it: rendering a lookalike div/button instead of the vendor part, swallowing props, or deriving label/state internally makes the control invisible or stateless to `ui_snapshot`/`ui_act`.
+- Preserve: vendor root parts, constant accessible name, pressed/value/open pass-through, dialog `buttons`/`pending`/`error` (AlertDialogClose), listbox `items` (Select/Combobox).
+- Bridge rules live in the renderer, not adapters: one `createAgent` before first render (`ensureUiBridge`, mutate-gated); ui-package tests use raw `createAgent` with a flippable `allow`.
+- Destructive steps: adapter default `data-agent-confirm="Destructive action"` on destructive menu/alert closes; explicit sentences at call sites win. Never add `data-agent-hidden`/`-secret` to hide broken UI — reserved for genuinely sensitive values.
+- New adapter checklist: vendor parts rendered + props forwarded · `.agent.test.tsx` (snapshot → act → read-back, refuse-without-confirm where destructive) · own `test-scope.allow` entry · doc row exports verified by `check-ui-docs`.
+
+Component-choice rules (toggle vs segmented vs radio, combobox policy, alert-dialog semantics, per-row mount budget, sat-token baking, SearchInput-only): canonical text in [`docs/conventions/frontend.md`](../../../docs/conventions/frontend.md) § "T27 Agent Decision Rules".

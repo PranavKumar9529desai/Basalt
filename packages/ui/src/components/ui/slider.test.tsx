@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
-import { Slider } from "./slider";
+import { describe, expect, it, vi } from "vitest";
+import { Slider, createSliderController } from "./slider";
 
 Element.prototype.scrollIntoView = () => undefined;
 
@@ -79,5 +79,138 @@ describe("Slider", () => {
     expect(screen.getByText("0,74")).toBeTruthy();
     keyOn(maximum, "End");
     expect(screen.getByText("0,100")).toBeTruthy();
+  });
+  it("forwards which thumb moved in the change details", () => {
+    const onValueChange = vi.fn();
+    render(
+      <Slider.Root
+        defaultValue={[25, 75]}
+        min={0}
+        max={100}
+        onValueChange={onValueChange}
+      >
+        <Slider.Control>
+          <Slider.Track>
+            <Slider.Indicator />
+            <Slider.Thumb index={0} aria-label="Minimum price" />
+            <Slider.Thumb index={1} aria-label="Maximum price" />
+          </Slider.Track>
+        </Slider.Control>
+      </Slider.Root>,
+    );
+    keyOn(screen.getByRole("slider", { name: "Maximum price" }), "ArrowLeft");
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange.mock.calls[0]?.[0]).toEqual([25, 74]);
+    const details = onValueChange.mock.calls[0]?.[1] as {
+      reason: string;
+      thumb: number | null;
+      cancel: unknown;
+    };
+    expect(details.reason).toBe("step-key");
+    expect(details.thumb).toBe(1);
+    expect(typeof details.cancel).toBe("function");
+  });
+
+  it("keeps the value when details.cancel() stops a step", () => {
+    render(
+      <Slider.Root
+        defaultValue={[50]}
+        min={0}
+        max={100}
+        onValueChange={(_value, details) => details.cancel()}
+      >
+        <Slider.Control>
+          <Slider.Track>
+            <Slider.Indicator />
+            <Slider.Thumb aria-label="Volume" />
+          </Slider.Track>
+        </Slider.Control>
+      </Slider.Root>,
+    );
+    const thumb = screen.getByRole("slider", { name: "Volume" });
+    keyOn(thumb, "ArrowRight");
+    expect((thumb as HTMLInputElement).value).toBe("50");
+  });
+
+  it("clamps keyboard steps at the bounds", () => {
+    render(
+      <Slider.Root defaultValue={[100]} min={0} max={100} step={10}>
+        <Slider.Control>
+          <Slider.Track>
+            <Slider.Indicator />
+            <Slider.Thumb aria-label="Volume" />
+          </Slider.Track>
+        </Slider.Control>
+      </Slider.Root>,
+    );
+    const thumb = screen.getByRole("slider", { name: "Volume" });
+    keyOn(thumb, "ArrowRight");
+    expect((thumb as HTMLInputElement).value).toBe("100");
+    keyOn(thumb, "ArrowLeft");
+    expect((thumb as HTMLInputElement).value).toBe("90");
+  });
+
+  it("drives thumbs through a vendor controller", () => {
+    const controller = createSliderController();
+    render(
+      <Slider.Root defaultValue={[50]} min={0} max={100} controller={controller}>
+        <Slider.Control>
+          <Slider.Track>
+            <Slider.Indicator />
+            <Slider.Thumb aria-label="Volume" />
+          </Slider.Track>
+        </Slider.Control>
+      </Slider.Root>,
+    );
+    const thumb = screen.getByRole("slider", { name: "Volume" });
+    expect(controller.getValue()).toBe(50);
+    let result = false;
+    act(() => {
+      result = controller.setValue(80);
+    });
+    expect(result).toBe(true);
+    expect((thumb as HTMLInputElement).value).toBe("80");
+    act(() => {
+      controller.focus();
+    });
+    expect(document.activeElement).toBe(thumb);
+  });
+
+  it("renders the standard parts and names the thumb in convenience form", () => {
+    const { container } = render(
+      <Slider.Root defaultValue={[40]} min={0} max={100} thumbLabel="Volume" />,
+    );
+    for (const slot of [
+      "slider-control",
+      "slider-track",
+      "slider-indicator",
+      "slider-thumb",
+    ]) {
+      expect(container.querySelector('[data-slot="' + slot + '"]')).toBeTruthy();
+    }
+    expect(screen.getByRole("slider", { name: "Volume" })).toBeTruthy();
+  });
+
+  it("renders a caller element for the thumb via render", () => {
+    render(
+      <Slider.Root defaultValue={[50]} min={0} max={100}>
+        <Slider.Control>
+          <Slider.Track>
+            <Slider.Indicator />
+            <Slider.Thumb
+              aria-label="Volume"
+              render={<div data-testid="thumb-custom" />}
+            />
+          </Slider.Track>
+        </Slider.Control>
+      </Slider.Root>,
+    );
+    const thumb = screen.getByTestId("thumb-custom");
+    expect(thumb.getAttribute("data-slot")).toBe("slider-thumb");
+    expect(thumb.className).toContain("bg-[var(--sat-control-thumb-bg)]");
+    expect(
+      (screen.getByRole("slider", { name: "Volume" }) as HTMLInputElement)
+        .value,
+    ).toBe("50");
   });
 });

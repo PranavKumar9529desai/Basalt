@@ -19,11 +19,8 @@ mod catalog;
 mod columns;
 mod config;
 mod filter;
-mod folder;
-mod folder_state;
 mod formula;
 mod groups;
-mod manual_order_migration;
 mod mutator;
 mod new_item;
 mod query;
@@ -39,14 +36,6 @@ pub use config::{
     BaseSource, BaseViewConfig, PatchValue, SortDirection, BASE_FORMAT_VERSION,
 };
 pub use filter::{lower_expression, lower_filter, FilterError};
-pub use folder::{
-    run_folder_base, run_folder_base_window, run_folder_base_with_search,
-    run_folder_base_with_state, DEFAULT_FOLDER_BASE,
-};
-pub use folder_state::{
-    folder_base_path, normalize_folder_path, render_folder_base_yaml, FolderBaseEvaluation,
-    FolderBaseSort, FolderBaseState, FolderSortDirection,
-};
 pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
 pub use mutator::{

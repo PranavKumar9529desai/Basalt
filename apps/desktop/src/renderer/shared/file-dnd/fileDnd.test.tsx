@@ -8,9 +8,9 @@ const { editorRegistryMock } = vi.hoisted(() => {
   const controllers = new Map<string, unknown>();
   return {
     editorRegistryMock: {
-      register: (paneId: string, controller: unknown) =>
-        void controllers.set(paneId, controller),
-      unregister: (paneId: string) => void controllers.delete(paneId),
+      register: (leafId: string, controller: unknown) =>
+        void controllers.set(leafId, controller),
+      unregister: (leafId: string) => void controllers.delete(leafId),
       forEach: (fn: (controller: unknown) => void) =>
         controllers.forEach((controller) => fn(controller)),
     },
@@ -19,6 +19,7 @@ const { editorRegistryMock } = vi.hoisted(() => {
 
 vi.mock("../../features/editor/lib/registry", () => ({
   editorControllerRegistry: editorRegistryMock,
+  getEditorControllerRegistry: () => editorRegistryMock,
 }));
 
 // The canvas barrel pulls in CanvasView → CanvasCardEditor → packages/editor

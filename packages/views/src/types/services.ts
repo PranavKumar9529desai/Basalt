@@ -3,9 +3,23 @@ import type {
   RemoteImageSaveOutcome,
   TaskRowActionFn,
 } from "@workspace/editor";
+import type {
+  DirectTransport,
+  EndpointTables,
+} from "@workspace/platform";
 import type { LeafMode } from "@workspace/utils";
 import type { PastedImageData, RenameResult } from "./view-props";
+import type { ResolvedViewDescriptor } from "./descriptor";
 import type { EntryFacts } from "./entry";
+import type { ViewStateRegistry } from "../registry/viewStateRegistry";
+import type { WorkingCopyRegistry } from "../registry/workingCopyRegistry";
+import type { DocumentAuthority } from "../document/authority";
+/** One file/folder move on disk: the old path and where it landed. */
+export interface PathMove {
+  from: string;
+  to: string;
+}
+
 export interface FileChangeItem {
   path: string;
   oldPath?: string;
@@ -70,6 +84,14 @@ export interface OpenNoteOptions {
  * them through `useViewServices()`.
  */
 export interface ViewServices {
+  /**
+   * Generated endpoint tables bound to the hub transport
+   * (`app.endpoints`): the typed surface leaf code calls for vault reads
+   * and writes.
+   */
+  endpoints?: EndpointTables;
+  /** Hub transport the endpoint tables bind to (raw send surface). */
+  directTransport?: DirectTransport;
   /** Open a vault path through the single dispatch: registered view in a tab, or the OS. */
   openNote: (path: string, options?: OpenNoteOptions) => Promise<string | null>;
   /** Flip a tab's dirty flag in the tabs store. */
@@ -94,6 +116,10 @@ export interface ViewServices {
   onFileChanged?: (handler: (batch: FileChangeBatch) => void) => () => void;
   /** Fires when the vault tree's link index is replaced. */
   onVaultLinksChanged?: (cb: () => void) => () => void;
+  /** Fires on any accepted vault change batch (any origin), vault reset, or
+   *  revalidation/indexing completion — for surfaces whose query re-derives
+   *  rows from arbitrary note content (Bases rows, folder entries). */
+  onVaultChanged?: (cb: () => void) => () => void;
   /** Fires when the vault tree's link index is replaced (create/rename/move
    *  settled). Link resolution is read fresh from the tree, so surfaces that
    *  baked a resolution into a decoration must re-derive it. */
@@ -110,8 +136,8 @@ export interface ViewServices {
   onActiveNoteChanged?: (
     cb: (note: { path: string; name: string } | null) => void,
   ) => () => void;
-  /** True when the pane currently holds focus (editor event gating). */
-  isActiveEditorPane?: (paneId: string | undefined) => boolean;
+  /** True when the leaf currently holds focus (editor event gating). */
+  isActiveEditorLeaf?: (leafId: string | undefined) => boolean;
   /** Absolute vault root, or null before a vault is open. Scopes per-vault caches. */
   vaultPath: string | null;
   /** True while the vault index is still being built. Data-backed surfaces
@@ -174,6 +200,11 @@ export interface ViewServices {
    *  emit `vault://file-changed`, so the surface that wrote them must refresh
    *  the tree itself or `findLinkTarget` stays behind the disk. */
   refreshVaultTree?: () => Promise<void>;
+  /** Run a disk move/rename through the one repoint protocol: flush dirty
+   *  documents, apply the move, re-key authorities and leaves, refresh the
+   *  tree. Features route disk moves through this, not through
+   *  `move_paths`/`rename_path` directly. */
+  runPathMove?: (applyMove: () => Promise<PathMove[]>) => Promise<void>;
   /** Read an image from the OS clipboard. */
   readPasteImage?: () => Promise<PastedImageData | null>;
   /** Reconstruct current active plugin CM6 extensions. */
@@ -184,4 +215,17 @@ export interface ViewServices {
   emitLifecycleEvent?: (eventName: string, payload: unknown) => void;
   /** Show a transient workbench toast notification. */
   showNotice?: (message: string, timeoutMs?: number) => void;
+  /** Canonical document authority owned by the host App (ADR-0140/44). */
+  documentAuthority?: DocumentAuthority;
+  /** Working-copy registry owned by the host App. */
+  workingCopies?: WorkingCopyRegistry;
+  /** View-state registry owned by the host App. */
+  viewStates?: ViewStateRegistry;
+  /** View descriptor registry owned by the host App. */
+  views?: {
+    get(
+      type: string,
+    ): Pick<ResolvedViewDescriptor, "glyph" | "preview"> | undefined;
+    viewTypeForPath(path: string): string | null;
+  };
 }

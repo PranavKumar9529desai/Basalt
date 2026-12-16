@@ -1,5 +1,8 @@
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 
 export function listTemplateNames(): Promise<string[]> {
-  return queries.list_templates().then(expectSuccess);
+  return getViewEndpoints().queries.list_templates().then(expectSuccess);
 }

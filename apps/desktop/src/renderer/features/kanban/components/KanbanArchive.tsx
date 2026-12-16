@@ -72,7 +72,7 @@ export function KanbanArchive({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Restore card"
+                  aria-label={`Restore card "${displayTitle(entry)}"`}
                   onClick={() => onRestore(entryIndex)}
                 >
                   <Icon name="archive" className="h-3.5 w-3.5" />
@@ -81,7 +81,8 @@ export function KanbanArchive({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Delete card permanently"
+                  aria-label={`Delete card "${displayTitle(entry)}" permanently`}
+                  data-agent-confirm={`Deletes the archived card "${displayTitle(entry)}" permanently`}
                   className="text-[var(--sat-state-danger)]"
                   onClick={() => onDelete(entryIndex)}
                 >

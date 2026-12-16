@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useMemo } from "react";
+import { Suspense, useCallback, useMemo, useSyncExternalStore } from "react";
 import {
   FileTreeContextMenu,
   FileTreeSkeleton,
@@ -6,9 +6,15 @@ import {
 import { NavHeader } from "@workspace/ui/components/view-header";
 import type { LeafMode } from "@workspace/utils";
 import { folderUriFor } from "@workspace/utils";
-import { useViewServices } from "@workspace/views";
-import { useBookmarksStore } from "../../features/bookmarks";
-import { useTabsStore } from "../../features/tabs";
+import { useViewServices, type ViewProps } from "@workspace/views";
+import {
+  getBookmarksSnapshot,
+  isPathBookmarked,
+  subscribeBookmarks,
+  toggleBookmarkPath,
+} from "../../features/bookmarks";
+import type { Workspace, WorkspaceLeaf } from "../../features/workspace";
+import type { App } from "../../shared/app";
 import {
   copyPathsAs,
   useVaultController,
@@ -18,7 +24,6 @@ import {
   useVaultTreeStore,
   type FlatTreeNode,
 } from "../../features/vault";
-import { resolveActiveTab } from "../../shared/actions/activeEditor";
 import {
   moveEntries,
   openNote,
@@ -29,21 +34,22 @@ import { switchVaultOrchestrated } from "../../shared/session";
 import { FileExplorerToolbar } from "./FileExplorerToolbar";
 import { FileTreeContainer } from "./FileTreeContainer";
 
+export interface FileExplorerViewProps extends ViewProps {
+  /** Explicit hub/leaf props the registry wrapper passes to every view. */
+  app?: App;
+  leaf?: WorkspaceLeaf;
+}
+
 /**
  * File explorer view — the left dock's registered view.
  * Owns its local tree controller & context menu while explorer selection,
  * ghost/rename state, and delete-confirmation live in `useVaultExplorerStore`.
  */
-export function FileExplorerView() {
-  const {
-    treeNodes,
-    visibleNodes,
-    openFolder,
-    toggleFolder,
-    refreshTree,
-  } = useVaultTree();
+export function FileExplorerView({ app }: FileExplorerViewProps) {
+  const { treeNodes, visibleNodes, openFolder, toggleFolder, refreshTree } =
+    useVaultTree();
   const vaultPath = useViewServices().vaultPath;
-  const closeTab = useTabsStore((s) => s.closeTab);
+  const workspace = app?.workspace as Workspace | undefined;
   const mutations = useVaultMutations({
     onSwitchVault: switchVaultOrchestrated,
   });
@@ -64,9 +70,9 @@ export function FileExplorerView() {
   );
 
   const closeNote = useCallback(() => {
-    const tab = resolveActiveTab();
-    if (tab) closeTab(tab.id, { force: true });
-  }, [closeTab]);
+    const active = workspace?.activeLeaf;
+    if (workspace && active) workspace.closeLeaf(active);
+  }, [workspace]);
 
   const editor = useMemo(
     () => ({
@@ -103,13 +109,14 @@ export function FileExplorerView() {
   });
 
   const targetNode = controller.contextMenu.menuState.target?.node;
-  const isTargetBookmarked = useBookmarksStore((s) =>
-    targetNode ? s.isPathBookmarked(targetNode.path) : false,
-  );
+  useSyncExternalStore(subscribeBookmarks, getBookmarksSnapshot);
+  const isTargetBookmarked = targetNode
+    ? isPathBookmarked(targetNode.path)
+    : false;
   const handleBookmarkTarget = useCallback(() => {
     if (!targetNode) return;
     const type = targetNode.kind === "folder" ? "folder" : "file";
-    void useBookmarksStore.getState().toggleBookmarkPath(targetNode.path, type);
+    void toggleBookmarkPath(targetNode.path, type);
   }, [targetNode]);
 
   // Obsidian parity: Ctrl/Cmd+C in the tree copies the selected nodes'
@@ -141,7 +148,10 @@ export function FileExplorerView() {
       className="flex h-full min-h-0 flex-col"
     >
       <NavHeader className="text-[var(--sat-text-muted)]">
-        <FileExplorerToolbar onNewFolder={controller.startFolderInline} />
+        <FileExplorerToolbar
+          workspace={workspace}
+          onNewFolder={controller.startFolderInline}
+        />
       </NavHeader>
       <Suspense fallback={<FileTreeSkeleton />}>
         <FileTreeContainer controller={controller} mutations={mutations} />

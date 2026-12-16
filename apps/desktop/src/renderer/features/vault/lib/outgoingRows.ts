@@ -1,3 +1,4 @@
+import { dirname } from "@workspace/utils";
 import type { OutgoingLinkEntry, OutgoingUnlinkedMatch } from "../types";
 
 export interface OutgoingSectionRow {
@@ -11,6 +12,14 @@ export interface OutgoingSectionRow {
 export interface OutgoingLinkRow {
   kind: "link";
   entry: OutgoingLinkEntry;
+  /** Quiet type label for anchored links; plain links carry none. */
+  kindLabel: "heading" | "block" | null;
+  /** Parent folder of the resolved target, shown inline when non-empty. */
+  folderSubtext: string | null;
+  /** The target exists but the anchor does not. */
+  missingAnchor: boolean;
+  /** The target note does not exist yet. */
+  unresolved: boolean;
 }
 
 export interface OutgoingMatchRow {
@@ -56,6 +65,24 @@ function unlinkedMatches(match: OutgoingUnlinkedMatch, query: string): boolean {
   );
 }
 
+/** Folder context for a row: the resolved target's folder, else the raw
+ *  spelling the backend recorded for anchored rows. */
+function folderContext(entry: OutgoingLinkEntry): string | null {
+  if (entry.resolvedPath) {
+    const folder = dirname(entry.resolvedPath);
+    if (folder && folder !== ".") return folder;
+  }
+  return entry.subtext && entry.subtext !== entry.display
+    ? entry.subtext
+    : null;
+}
+
+function kindLabelOf(entry: OutgoingLinkEntry): OutgoingLinkRow["kindLabel"] {
+  if (entry.subpathKind === "heading") return "heading";
+  if (entry.subpathKind === "block") return "block";
+  return null;
+}
+
 /**
  * Row model for the outgoing panel: both section headers stay visible
  * (Obsidian keeps them even when empty), counts hide while a section is
@@ -75,24 +102,43 @@ export function buildOutgoingRows({
   const visibleUnlinked = query
     ? unlinked.filter((match) => unlinkedMatches(match, query))
     : unlinked;
+
+  // A filter matching nothing collapses to the view's single
+  // no-matches state (mirroring buildBacklinksRows' []) instead of
+  // per-section empty rows.
+  if (query && visibleLinks.length === 0 && visibleUnlinked.length === 0) {
+    return [];
+  }
+
+  const orderedLinks = visibleLinks;
+
   const rows: OutgoingRow[] = [];
 
   rows.push({
     kind: "section",
     id: "links",
     label: "Links",
-    count: linksCollapsed ? null : visibleLinks.length,
+    count: linksCollapsed ? null : orderedLinks.length,
     collapsed: linksCollapsed,
   });
   if (!linksCollapsed) {
-    if (visibleLinks.length === 0) {
+    if (orderedLinks.length === 0) {
       rows.push({
         kind: "empty",
         id: "links",
         message: query ? "No matching links." : "No outgoing links.",
       });
     } else {
-      for (const entry of visibleLinks) rows.push({ kind: "link", entry });
+      for (const entry of orderedLinks) {
+        rows.push({
+          kind: "link",
+          entry,
+          kindLabel: kindLabelOf(entry),
+          folderSubtext: folderContext(entry),
+          missingAnchor: entry.subpathKind === "missing",
+          unresolved: entry.resolvedPath === null,
+        });
+      }
     }
   }
 

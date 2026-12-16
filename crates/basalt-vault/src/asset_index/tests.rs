@@ -478,3 +478,76 @@ fn test_hash_lookup_survives_bincode_round_trip() {
     );
     assert!(restored.find_by_hash_in_dir("h", "").is_none());
 }
+
+#[test]
+fn pending_embed_flushes_when_asset_arrives_late() {
+    let mut idx = AssetIndex::new();
+    // Note registers before the asset exists (warm-boot order).
+    idx.register_embeds("note.md", &[basalt_types::CompactString::from("photo.png")]);
+    assert!(idx.get("photo.png").is_none());
+
+    idx.upsert(sample_asset("attachments/photo.png"));
+    assert_eq!(
+        idx.get("attachments/photo.png").unwrap().embeds_by,
+        vec!["note.md"],
+        "the late asset gains the pending reverse reference without a replay"
+    );
+}
+
+#[test]
+fn reregistering_a_note_drops_dropped_embeds_incrementally() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("a.png"));
+    idx.upsert(sample_asset("b.png"));
+    idx.register_embeds(
+        "note.md",
+        &[
+            basalt_types::CompactString::from("a.png"),
+            basalt_types::CompactString::from("b.png"),
+        ],
+    );
+
+    let before = idx.revision();
+    idx.register_embeds("note.md", &[basalt_types::CompactString::from("a.png")]);
+    assert_eq!(
+        idx.get("a.png").unwrap().embeds_by,
+        vec!["note.md"],
+        "kept embed stays"
+    );
+    assert!(
+        idx.get("b.png").unwrap().embeds_by.is_empty(),
+        "dropped embed leaves its asset without a replay"
+    );
+    assert_eq!(idx.revision(), before + 1);
+
+    // Re-registering the identical set is not a change.
+    idx.register_embeds("note.md", &[basalt_types::CompactString::from("a.png")]);
+    assert_eq!(idx.revision(), before + 1);
+}
+
+#[test]
+fn remove_note_references_for_unknown_note_is_a_no_op() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("a.png"));
+    idx.register_embeds("note.md", &[basalt_types::CompactString::from("a.png")]);
+    let before = idx.revision();
+
+    idx.remove_note_references("ghost.md");
+    assert_eq!(idx.revision(), before, "no scan, no bump");
+    assert_eq!(idx.get("a.png").unwrap().embeds_by, vec!["note.md"]);
+}
+
+#[test]
+fn removed_asset_readded_at_same_path_regains_pending_refs() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("a.png"));
+    idx.register_embeds("note.md", &[basalt_types::CompactString::from("a.png")]);
+
+    idx.remove("a.png");
+    idx.upsert(sample_asset("a.png"));
+    assert_eq!(
+        idx.get("a.png").unwrap().embeds_by,
+        vec!["note.md"],
+        "remove converts the note's refs to pending; re-add flushes them"
+    );
+}

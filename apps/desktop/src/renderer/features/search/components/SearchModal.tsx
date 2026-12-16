@@ -5,7 +5,11 @@ import { basename } from "@workspace/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { DocumentPreview } from "@workspace/views";
-import { leafModeOrDefault, type LeafMode } from "@workspace/utils";
+import {
+  leafModeOrDefault,
+  RunOnceScheduler,
+  type LeafMode,
+} from "@workspace/utils";
 import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
@@ -15,7 +19,9 @@ import { flattenMatchRows, type MatchRow as MatchRowData } from "../lib/resultRo
 import type {
   FileMatch,
   PreviewDeps,
+  SearchAppLike,
 } from "../types";
+import { useSearchFreshness } from "../lib/useSearchFreshness";
 
 
 interface SearchModalProps {
@@ -23,9 +29,12 @@ interface SearchModalProps {
   onOpen: (path: string, target?: { line?: number; mode?: LeafMode }) => void;
   /** Reading-mode deps for the preview pane (ADR-022 full parity). */
   previewDeps: PreviewDeps;
+  /** App hub slice; when supplied, typed batches refresh results/preview. */
+  app?: SearchAppLike | null;
 }
 
-export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
+export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
+  useSearchFreshness(app);
   const isSearchOpen = useSearchStore((s) => s.isSearchOpen);
   const searchQuery = useSearchStore((s) => s.searchQuery);
   const closeSearch = useSearchStore((s) => s.closeSearch);
@@ -102,9 +111,24 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     }
   }, [selectedRowIndex, listRows.length, virtualizer]);
 
-  const previewDebounceRef = useRef<number | NodeJS.Timeout | undefined>(
-    undefined,
-  );
+  const pendingPreviewPathRef = useRef<string | null>(null);
+  const loadPreviewRef = useRef(loadPreview);
+  loadPreviewRef.current = loadPreview;
+  const previewSchedulerRef = useRef<RunOnceScheduler | null>(null);
+  // StrictMode re-runs effects: the unmount cleanup disposes the scheduler,
+  // so the next mount builds a fresh one instead of scheduling on a disposed
+  // instance (whose schedule is a silent no-op).
+  const previewScheduler = (): RunOnceScheduler => {
+    const existing = previewSchedulerRef.current;
+    if (existing && !existing.isDisposed) return existing;
+    const scheduler = new RunOnceScheduler(() => {
+      const pending = pendingPreviewPathRef.current;
+      if (pending) void loadPreviewRef.current(pending);
+    }, 70);
+    previewSchedulerRef.current = scheduler;
+    return scheduler;
+  };
+  useEffect(() => () => previewSchedulerRef.current?.dispose(), []);
 
   useEffect(() => {
     const targetPath = selectedMatch?.file.path;
@@ -119,13 +143,12 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
       return;
     }
 
-    clearTimeout(previewDebounceRef.current);
-    previewDebounceRef.current = setTimeout(() => {
-      void loadPreview(targetPath);
-    }, 70);
+    pendingPreviewPathRef.current = targetPath;
+    const scheduler = previewScheduler();
+    scheduler.schedule();
 
     return () => {
-      clearTimeout(previewDebounceRef.current);
+      scheduler.cancel();
     };
   }, [selectedMatch?.file.path, previewPath, previewText, loadPreview]);
 

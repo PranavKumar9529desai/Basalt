@@ -1,1 +1,5 @@
 /.basalt/
+target/
+apps/desktop/dist-packages/
+scripts/pbt/runs/
+/file.txt

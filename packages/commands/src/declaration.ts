@@ -15,6 +15,7 @@ export interface CommandKeybinding {
   key: string;
   command: CommandId;
   when?: string;
+  bypassIsolation?: boolean;
 }
 
 export interface CommandKeybindingPort {
@@ -34,6 +35,7 @@ export interface CommandDeclaration {
   contextMenu?: CommandContextMenuConfig;
   paletteStep?: () => CommandPaletteStep | undefined;
   repeatable?: boolean;
+  bypassIsolation?: boolean;
 }
 
 export interface CommandDeclarationServices {
@@ -97,6 +99,7 @@ export function defineCommand(
             key: declaration.defaultKeybinding,
             command: declaration.id,
             when: declaration.when,
+            bypassIsolation: declaration.bypassIsolation,
           }),
         ]
       : []),
@@ -105,6 +108,7 @@ export function defineCommand(
         key: binding.key,
         command: declaration.id,
         when: binding.when ?? declaration.when,
+        bypassIsolation: declaration.bypassIsolation,
       }),
     ),
   ];

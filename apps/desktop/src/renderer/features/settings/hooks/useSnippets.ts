@@ -1,9 +1,15 @@
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  useViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 import { useCallback, useEffect, useState } from "react";
 import type { SnippetItem } from "../types";
 import { applyThemeBundle } from "../lib/theme-bundle";
 
 export function useSnippets() {
+  const queries =
+    useViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
   const [snippets, setSnippets] = useState<SnippetItem[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -19,7 +25,7 @@ export function useSnippets() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [queries]);
 
   useEffect(() => {
     void loadSnippets();
@@ -43,7 +49,7 @@ export function useSnippets() {
         void loadSnippets();
       }
     },
-    [loadSnippets],
+    [loadSnippets, queries],
   );
 
   return {

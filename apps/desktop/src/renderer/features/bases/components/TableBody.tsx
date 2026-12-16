@@ -1,26 +1,30 @@
 /* eslint-disable jsx-a11y/prefer-tag-over-role -- virtualized grid rows/cells are CSS-positioned divs; native table elements cannot host sticky/drag/virtualized geometry */
 import { useCallback, useMemo, useRef } from "react";
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
+import { sashBorder } from "@workspace/ui/components/sash";
 import { reorderIds } from "@workspace/ui/components/searchable-picker";
 import { UnstyledButton } from "@workspace/ui/components/ui/button";
 import { useListReflow } from "@workspace/ui/lib/useListReflow";
 import { cn } from "@workspace/ui/lib/utils";
 import type { CellCoord } from "../hooks/useBaseTableKeyboard";
 import { useColumnDrag } from "../hooks/useColumnDrag";
+import { ColumnResizeSash } from "./ColumnResizeSash";
 import { ColumnDragGhost } from "./ColumnDragGhost";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { orderColumnsByIds } from "../lib/columnDrag";
-import type { GroupedItem } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
-import type { BaseCellValue, BaseResult, BaseRow } from "../types";
+import type { BaseCellValue, BaseGroup, BaseResult, BaseRow } from "../types";
 import { type BaseSort, nextColumnSort } from "./ListBody.helpers";
 import { groupDropValue } from "./KanbanBody";
 import { propertyEditFromOp } from "./NoteCard";
 import { PropertyCell } from "./PropertyCell";
 
-export type DisplayItem = GroupedItem;
+/** One visual slot: a group header or a data row keyed by row identity. */
+export type DisplayItem =
+  | { kind: "header"; group: BaseGroup; key: string }
+  | { kind: "row"; row: BaseRow; key: string };
 
 export interface CellRange {
   minRow: number;
@@ -79,6 +83,14 @@ interface TableBodyProps {
   onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
   onTabMove?: (direction: 1 | -1) => void;
   onDropToGroup?: (rowId: string, groupValue: BaseCellValue | null) => void;
+  /**
+   * Visual-slot accessor for sparse bodies whose full item list is
+   * virtual (grouped segments over a sparse window). When present it
+   * replaces `items[visualIndex]`; `undefined` renders a placeholder.
+   */
+  getDisplayItem?: (visualIndex: number) => DisplayItem | undefined;
+  /** Flat row index (headers excluded) for a visual index. */
+  flatIndexForVisual?: (visualIndex: number) => number | undefined;
 }
 
 /** Virtualized table body with sticky sortable/resizable headers and inline PropertyCell editing. */
@@ -106,6 +118,8 @@ export function TableBody({
   onToggleRowSelection,
   onTabMove,
   onDropToGroup,
+  getDisplayItem,
+  flatIndexForVisual,
 }: TableBodyProps) {
   const headerRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const rootRef = useRef<HTMLDivElement>(null);
@@ -113,6 +127,13 @@ export function TableBody({
     () => orderColumnsByIds(columns, previewColumnIds),
     [columns, previewColumnIds],
   );
+  // Dense bodies derive each visual row's flat index by counting rows
+  // ahead of it (headers carry -1); sparse bodies supply the mapping.
+  const flatByVisual = useMemo(() => {
+    if (flatIndexForVisual) return null;
+    let flat = 0;
+    return items.map((item) => (item.kind === "row" ? flat++ : -1));
+  }, [flatIndexForVisual, items]);
   const getHeaderRects = useCallback(
     () =>
       displayColumns.flatMap((column) => {
@@ -124,7 +145,8 @@ export function TableBody({
     [displayColumns],
   );
   const columnDrag = useColumnDrag({
-    columns,
+    columns: displayColumns,
+    committedIds: columns.map((column) => column.id),
     getHeaderRects,
     onPreviewOrder: onPreviewColumnOrder ?? (() => {}),
     onCommitOrder: onReorderColumns ?? (() => {}),
@@ -150,40 +172,30 @@ export function TableBody({
   const range = normalizeCellRange(anchorCell, focusCell);
   const selectedPathSet = new Set(selectedPaths);
 
-  const handleResizePointerDown = (
-    columnId: string,
-    event: ReactPointerEvent<HTMLDivElement>,
-  ) => {
-    if (!onResizeColumn) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const startX = event.clientX;
-    const headerEl = headerRefs.current[columnId];
-    const startWidth = headerEl?.getBoundingClientRect().width ?? 160;
-    let latestWidth = startWidth;
-
-    const onMove = (moveEvent: PointerEvent) => {
-      latestWidth = Math.max(80, Math.round(startWidth + (moveEvent.clientX - startX)));
-      onResizeColumn(columnId, latestWidth);
-    };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      onResizeColumn(columnId, latestWidth);
-    };
-
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  };
+  const getColumnStartWidth = useCallback(
+    (columnId: string) =>
+      headerRefs.current[columnId]?.getBoundingClientRect().width ?? 160,
+    [],
+  );
 
   return (
     <>
     <div ref={rootRef} className="relative min-w-full w-max">
       <div
         role="rowgroup"
-        className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-compact font-medium text-[var(--sat-text-secondary)]"
+        className={cn(
+          "sticky top-0 z-10 grid bg-[var(--sat-surface-2)] sat-type-compact font-medium text-[var(--sat-text-secondary)]",
+          sashBorder("bottom"),
+        )}
         style={{ gridTemplateColumns, columnGap: 0 }}
       >
+        {insertionLeft !== null && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 bottom-1 z-10 w-0.5 rounded-full bg-[var(--sat-accent-primary)]"
+            style={{ left: insertionLeft }}
+          />
+        )}
         {displayColumns.map((column) => {
           const activeSort = sort.find((entry) => entry.property === column.id);
           const displayLabel = column.name;
@@ -199,7 +211,10 @@ export function TableBody({
                 if (el) columnDrag.onHeaderPointerDown(column.id, event, el);
               }}
               className={cn(
-                "group/col relative flex min-w-0 items-center border-r border-[var(--sat-layout-border)]/40 last:border-r-0",
+                "group/col relative flex min-w-0 items-center",
+                // With a resize handler the interactive sash paints this
+                // edge; without one the static sash border does.
+                !onResizeColumn && sashBorder("end"),
                 columnDrag.draggingId === column.id && "opacity-40",
               )}
             >
@@ -237,12 +252,11 @@ export function TableBody({
                 <div className="truncate px-3 py-2">{displayLabel}</div>
               )}
               {onResizeColumn && (
-                <div
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label={`Resize ${column.name}`}
-                  onPointerDown={(event) => handleResizePointerDown(column.id, event)}
-                  className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize opacity-0 transition-opacity hover:bg-[var(--sat-accent-fill)] hover:opacity-100"
+                <ColumnResizeSash
+                  columnId={column.id}
+                  label={column.name}
+                  getStartWidth={() => getColumnStartWidth(column.id)}
+                  onResize={onResizeColumn}
                 />
               )}
             </div>
@@ -250,22 +264,33 @@ export function TableBody({
         })}
       </div>
 
-      {insertionLeft !== null && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-[var(--sat-accent-primary)]"
-          style={{ left: insertionLeft }}
-        />
-      )}
-
       <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((virtualRow) => {
-          const item = items[virtualRow.index];
-          if (!item) return null;
+          const item: DisplayItem | undefined = getDisplayItem
+            ? getDisplayItem(virtualRow.index)
+            : items[virtualRow.index];
+          const flatIndex = flatIndexForVisual
+            ? flatIndexForVisual(virtualRow.index)
+            : flatByVisual?.[virtualRow.index];
           const style = {
             height: virtualRow.size,
             transform: `translateY(${virtualRow.start}px)`,
           };
+          if (!item) {
+            return (
+              <div
+                key={virtualRow.key}
+                role="row"
+                aria-busy="true"
+                data-table-row-placeholder={flatIndex !== undefined && flatIndex >= 0 ? flatIndex : undefined}
+                className={cn(
+                  "absolute left-0 top-0 grid w-full",
+                  sashBorder("bottom"),
+                )}
+                style={{ ...style, gridTemplateColumns }}
+              />
+            );
+          }
 
           if (item.kind === "header") {
             return (
@@ -281,7 +306,10 @@ export function TableBody({
                   const rowId = event.dataTransfer.getData("text/basalt-row-path");
                   if (rowId) onDropToGroup(rowId, groupDropValue(item.group));
                 }}
-                className="absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-3 sat-type-label text-[var(--sat-text-primary)]"
+                className={cn(
+                  "absolute left-0 top-0 flex w-full items-center gap-2 bg-[var(--sat-surface-3)] px-3 sat-type-label text-[var(--sat-text-primary)]",
+                  sashBorder("bottom"),
+                )}
                 style={style}
               >
                 <span className="truncate">{item.group.label || "(Empty)"}</span>
@@ -307,8 +335,9 @@ export function TableBody({
                 event.dataTransfer.effectAllowed = "move";
               }}
               className={cn(
-                "absolute left-0 top-0 grid w-full items-center border-b border-[var(--sat-layout-border)]/50 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]/60",
-                isRowSelected && "bg-[var(--sat-accent-fill)]/15",
+                "absolute left-0 top-0 grid w-full items-center sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]/60",
+                sashBorder("bottom"),
+                isRowSelected && "bg-[var(--sat-table-selection)]",
               )}
               style={{ ...style, gridTemplateColumns, columnGap: 0, padding: 0 }}
               onClick={(event) => {
@@ -328,15 +357,18 @@ export function TableBody({
               {displayColumns.map((column, colIndex) => {
                 const inRange =
                   range !== null &&
-                  virtualRow.index >= range.minRow &&
-                  virtualRow.index <= range.maxRow &&
+                  flatIndex !== undefined &&
+                  flatIndex >= range.minRow &&
+                  flatIndex <= range.maxRow &&
                   colIndex >= range.minCol &&
                   colIndex <= range.maxCol;
                 const isFocused =
-                  focusCell?.rowIndex === virtualRow.index &&
+                  flatIndex !== undefined &&
+                  focusCell?.rowIndex === flatIndex &&
                   focusCell?.colIndex === colIndex;
                 const isEditing =
-                  editingCell?.rowIndex === virtualRow.index &&
+                  flatIndex !== undefined &&
+                  editingCell?.rowIndex === flatIndex &&
                   editingCell?.colIndex === colIndex;
 
                 return (
@@ -348,16 +380,18 @@ export function TableBody({
                     data-cell={column.id}
                     data-selected={inRange ? "true" : undefined}
                     className={cn(
-                      "group/cell flex h-full min-w-0 items-center overflow-hidden border-r border-[var(--sat-layout-border)]/30 px-3 last:border-r-0",
+                      "group/cell flex h-full min-w-0 items-center overflow-hidden px-3",
+                      sashBorder("end"),
                       columnDrag.draggingId === column.id && "opacity-40",
                       // File name is context, not identity, when it is not
                       // the leading column (task rows).
                       column.id === "file.name" &&
                         colIndex > 0 &&
                         "text-[var(--sat-text-muted)]",
-                      inRange && "bg-[var(--sat-accent-fill)]/15",
+                      inRange && !isEditing && "bg-[var(--sat-table-selection)]",
                       isFocused &&
-                        "ring-1 ring-inset ring-[var(--sat-accent-primary)]",
+                        !isEditing &&
+                        "ring-1 ring-inset ring-[var(--sat-table-focus-ring)]",
                     )}
                     onClick={(event) => {
                       if ((event.metaKey || event.ctrlKey) && onToggleRowSelection) {
@@ -368,7 +402,7 @@ export function TableBody({
                       onCellClick?.(
                         item.row,
                         column,
-                        virtualRow.index,
+                        flatIndex ?? virtualRow.index,
                         colIndex,
                         event,
                       );
@@ -376,7 +410,7 @@ export function TableBody({
                     onKeyDown={(event) => {
                       if (event.key === "F2") {
                         event.preventDefault();
-                        onCellDoubleClick?.(item.row, column, virtualRow.index, colIndex);
+                        onCellDoubleClick?.(item.row, column, flatIndex ?? virtualRow.index, colIndex);
                       }
                     }}
                     onDoubleClick={(event) => {
@@ -384,7 +418,7 @@ export function TableBody({
                       onCellDoubleClick?.(
                         item.row,
                         column,
-                        virtualRow.index,
+                        flatIndex ?? virtualRow.index,
                         colIndex,
                       );
                     }}
@@ -399,7 +433,7 @@ export function TableBody({
                         onCellDoubleClick?.(
                           item.row,
                           column,
-                          virtualRow.index,
+                          flatIndex ?? virtualRow.index,
                           colIndex,
                         )
                       }

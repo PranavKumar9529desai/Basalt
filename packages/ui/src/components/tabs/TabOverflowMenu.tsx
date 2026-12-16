@@ -1,12 +1,11 @@
 import { Icon } from "@workspace/ui/components/icons";
 import type { ReactNode } from "react";
-import { useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Popover,
   PopoverContent,
-  PopoverTrigger,
 } from "@workspace/ui/components/ui/popover";
+import type { PopupAnchor } from "../ui/popup-placement";
 import { FileIcon } from "@workspace/ui/components/file-tree";
 import { cn } from "@workspace/ui/lib/utils";
 import type { TabData } from "./types";
@@ -19,9 +18,11 @@ export interface TabOverflowMenuAction {
 }
 
 export interface TabOverflowMenuProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Element the popover positions against (the boot-resident trigger in TabStrip). */
+  anchor?: PopupAnchor;
   tabs: TabData[];
-  /** How many tabs are visible in the strip; the rest live in this menu. */
-  visibleTabCount: number;
   onSelectTab?: (tabId: string) => void;
   isStacked?: boolean;
   onToggleStacked?: () => void;
@@ -30,36 +31,23 @@ export interface TabOverflowMenuProps {
 }
 
 export function TabOverflowMenu({
+  open,
+  onOpenChange,
+  anchor,
   tabs,
-  visibleTabCount,
   onSelectTab,
   isStacked,
   onToggleStacked,
   actions,
 }: TabOverflowMenuProps) {
-  const [open, setOpen] = useState(false);
   const hasActions = Boolean(actions?.length) || Boolean(onToggleStacked);
+  const anchorElement = anchor instanceof HTMLElement ? anchor : undefined;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            aria-label="Show all tabs"
-            className="flex h-full items-center gap-1 px-1.5 sat-type-compact font-medium text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]"
-          >
-            <Icon name="chevron-down" size={14} stroke={2} />
-            {tabs.length > visibleTabCount && (
-              <span className="tabular-nums sat-type-label font-semibold text-[var(--sat-accent-primary)]">
-                {tabs.length - visibleTabCount}
-              </span>
-            )}
-          </Button>
-        }
-      />
+    <Popover open={open} onOpenChange={(next) => onOpenChange(next)}>
       <PopoverContent
+        anchor={anchor}
+        finalFocus={anchorElement ?? "none"}
         align="end"
         sideOffset={4}
         className="w-72 overflow-hidden rounded-lg p-1"
@@ -73,7 +61,7 @@ export function TabOverflowMenu({
                 variant="ghost"
                 onClick={() => {
                   action.onSelect();
-                  setOpen(false);
+                  onOpenChange(false);
                 }}
                 className="w-full justify-start cursor-pointer sat-type-compact"
               >
@@ -87,7 +75,7 @@ export function TabOverflowMenu({
                 variant="ghost"
                 onClick={() => {
                   onToggleStacked();
-                  setOpen(false);
+                  onOpenChange(false);
                 }}
                 className="w-full justify-start cursor-pointer sat-type-compact"
               >
@@ -105,7 +93,7 @@ export function TabOverflowMenu({
               variant="ghost"
               onClick={() => {
                 onSelectTab?.(tab.id);
-                setOpen(false);
+                onOpenChange(false);
               }}
               className={cn(
                 "w-full justify-start cursor-pointer",

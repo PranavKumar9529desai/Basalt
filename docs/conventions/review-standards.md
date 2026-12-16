@@ -2,11 +2,12 @@
 
 > Lazy doc reached from the code-review skill's Standards axis and from
 > [performance-work.md](./performance-work.md). Read it when a diff makes a
-> performance claim. **This file is the single source of truth for the four
+> performance claim. **This file is the single source of truth for the six
 > rules below.** None of them is copied into the always-loaded `AGENTS.md`.
 
-The review Standards axis enforces these rules against the diff's performance
-claims. It cites this file (path and rule number) for every breach. Vocabulary
+The review Standards axis enforces these rules against the diff — Rules 1–4
+against its performance claims. It cites this file (path and rule number) for
+every breach. Vocabulary
 follows [`GLOSSARY.md`](../../GLOSSARY.md): **benchmark surface**, **suite run**,
 **stat row**, **point row**, **preview window**, **decoration walk**, **agent
 tool**, **probe** and **scenario**. A "surface" alone never means a benchmark
@@ -48,7 +49,7 @@ Every causal or design claim in the change carries an inline evidence tag:
 - `[measured]` — backed by a committed scorecard or probe whose bytes can be
   re-hashed;
 - `[derived]` — follows mechanically from a measured result or an accepted
-  [ADR](../../adr/README.md), with the source named;
+  [ADR](../adr/README.md), with the source named;
 - `[hypothesis]` — a plausible explanation that has not been measured yet.
 
 A claim may not use confirmed, settled, proven or right-target wording until
@@ -80,6 +81,29 @@ hashes) beside the attribution so a later agent can audit why the environment
 was or was not blamed. Attribution without the reverted-side comparison is a
 breach; so is blaming the host for a result that the change's own scorecard
 shows as `worsened`.
+
+## Rule 5 — Consumer suites for primitive and shared-module changes
+
+A change to a primitive or shared module runs the affected **consumer** suites
+alongside its own: preview the affected selection (`test:affected` on the
+change range) or include the direct consumers by name in the bounded run.
+New interface tests cover the new surface; they say nothing about breakage in
+existing consumers.
+
+Evidence: a UI migration broke the FileTreeNode and Bases picker suites that
+no ticket's bounded list included — each ticket reported green on its own
+list, and the push hook's affected selection caught the breakage instead.
+
+## Rule 6 — Harness and docs claims match execution
+
+Comments and docs describing what a tool, scenario or harness can do are
+audited against what they actually execute: every claimed capability carries
+its executing step in the same change, and the claim is updated or deleted in
+the change that removes the step. A capability claim with no executing step
+behind it is a review finding, not documentation.
+
+Evidence: smoke-scenario comments stated that no tool could press controls by
+name after the agent bridge (`ui_snapshot` / `ui_act`) had landed and could.
 
 ## Gate invariant
 

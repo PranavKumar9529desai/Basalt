@@ -50,6 +50,29 @@ describe("committed frontmatter artifact", () => {
     new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
 
     const len = ex.fm_parse(ptr, bytes.length);
+    expect(len).toBeGreaterThan(0);
+    const json = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.fm_ptr(), len));
+    expect(JSON.parse(json)).toEqual(EXPECTED);
+  });
+
+  it("returns error codes for ABI misuse instead of trapping, then recovers", async () => {
+    const { instance } = await WebAssembly.instantiate(readFileSync(ARTIFACT), {});
+    const ex = instance.exports as unknown as FmExports;
+
+    // No fm_alloc yet on this fresh instance.
+    expect(ex.fm_parse(0, 0)).toBe(-1);
+    // Above the crate's 64 MiB input cap (mirrors FM_MAX_INPUT_BYTES in lib.rs).
+    expect(ex.fm_alloc(64 * 1024 * 1024 + 1)).toBe(0);
+
+    const bytes = new TextEncoder().encode(FIXTURE);
+    const ptr = ex.fm_alloc(bytes.length);
+    new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+    expect(ex.fm_parse(ptr + 1, bytes.length)).toBe(-2);
+    expect(ex.fm_ptr()).toBe(0);
+
+    // The corrected call on the same instance still parses.
+    const len = ex.fm_parse(ptr, bytes.length);
+    expect(len).toBeGreaterThan(0);
     const json = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.fm_ptr(), len));
     expect(JSON.parse(json)).toEqual(EXPECTED);
   });

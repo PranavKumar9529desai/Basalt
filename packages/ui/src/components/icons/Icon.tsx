@@ -5,6 +5,7 @@ import {
   type SVGProps,
 } from "react";
 import { GLYPHS, COMMAND_ICON_GLYPHS, ICON_ALIASES, type GlyphName } from "./glyphs";
+import { OBSIDIAN_GLYPH_MARKUP, type ObsidianGlyphName } from "./ObsidianIcons";
 
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "stroke" | "width" | "height"> {
   size?: number;
@@ -46,6 +47,18 @@ function GlyphIcon({ glyph, ...props }: IconProps & { glyph: GlyphName }) {
       {GLYPHS[glyph].map(([tag, attrs], index) =>
         createElement(tag, { key: index, ...attrs }),
       )}
+    </SvgFrame>
+  );
+}
+
+/** Obsidian-vendored glyphs (no Tabler geometry) render from their static markup. */
+function ObsidianGlyphIcon({
+  name,
+  ...props
+}: IconProps & { name: ObsidianGlyphName }) {
+  return (
+    <SvgFrame {...props}>
+      <g dangerouslySetInnerHTML={{ __html: OBSIDIAN_GLYPH_MARKUP[name] }} />
     </SvgFrame>
   );
 }
@@ -205,7 +218,8 @@ const ALIAS_LOOKUP = new Map<string, string>(ICON_ALIASES);
 
 type ResolvedIcon =
   | { kind: "glyph"; name: GlyphName }
-  | { kind: "custom"; name: keyof typeof CUSTOM_ICONS };
+  | { kind: "custom"; name: keyof typeof CUSTOM_ICONS }
+  | { kind: "obsidian"; name: ObsidianGlyphName };
 
 /** The one ordered path: documented alias, custom primitive, then geometry. */
 function resolveIconTarget(name: string | undefined): ResolvedIcon | undefined {
@@ -216,6 +230,9 @@ function resolveIconTarget(name: string | undefined): ResolvedIcon | undefined {
   }
   const glyph = (COMMAND_ICON_GLYPHS as Record<string, string | undefined>)[key] ?? key;
   if (glyph in GLYPHS) return { kind: "glyph", name: glyph as GlyphName };
+  if (key in OBSIDIAN_GLYPH_MARKUP) {
+    return { kind: "obsidian", name: key as ObsidianGlyphName };
+  }
   return undefined;
 }
 
@@ -231,13 +248,32 @@ function glyphComponent(name: GlyphName): ComponentType<IconProps> {
 }
 
 /** Resolve a metadata or plugin icon name to the component shared with `Icon`. */
+const obsidianGlyphComponents = new Map<
+  ObsidianGlyphName,
+  ComponentType<IconProps>
+>();
+
+function obsidianGlyphComponent(
+  name: ObsidianGlyphName,
+): ComponentType<IconProps> {
+  let component = obsidianGlyphComponents.get(name);
+  if (!component) {
+    component = (props: IconProps) => <ObsidianGlyphIcon {...props} name={name} />;
+    obsidianGlyphComponents.set(name, component);
+  }
+  return component;
+}
+
 export function resolveIcon(
   name: string | undefined,
 ): ComponentType<IconProps> | undefined {
   const target = resolveIconTarget(name);
   if (!target) return undefined;
-  return target.kind === "custom"
-    ? (CUSTOM_ICONS as Record<string, ComponentType<IconProps>>)[target.name]
+  if (target.kind === "custom") {
+    return (CUSTOM_ICONS as Record<string, ComponentType<IconProps>>)[target.name];
+  }
+  return target.kind === "obsidian"
+    ? obsidianGlyphComponent(target.name)
     : glyphComponent(target.name);
 }
 

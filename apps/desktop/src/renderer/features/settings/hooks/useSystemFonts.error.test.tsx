@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import { useSystemFonts } from "./useSystemFonts";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
@@ -24,14 +25,14 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
-  };
-});
-
 describe("useSystemFonts discovery errors", () => {
+  beforeEach(() => {
+    installViewServices({
+      endpoints: { queries: mockQueries() },
+    } as unknown as ViewServices);
+  });
+
+
   it("reports IPC failure without inventing a font list", async () => {
     vi.mocked(hostCall).mockRejectedValue(
       new Error("font service unavailable"),

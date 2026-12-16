@@ -7,14 +7,12 @@ import {
   clearDocumentPreviewCache,
   getViewServices,
   installViewServices,
-  previewRegistry,
-  viewRegistry,
   type DocumentKind,
   type PreviewVariant,
   type ViewServices,
 } from "@workspace/views";
-// Side-effect import: the boot-time registration list.
-import "./registrations";
+import { ViewRegistry } from "../shared/app/ViewRegistry";
+import { registerBuiltinViews } from "./registrations";
 
 /**
  * Kinds that must never fall back to raw markdown. Typed as a `Record` so
@@ -66,12 +64,14 @@ describe("document preview coverage", () => {
   });
 
   it("every non-markdown document kind declares a rich preview and registered leaf", () => {
+    const views = new ViewRegistry();
+    registerBuiltinViews((view) => views.register(view));
     for (const kind of previewKinds) {
       expect(
-        previewRegistry.get(kind),
+        views.get(kind)?.preview,
         `${kind} has no preview — it would render the raw file as markdown`,
       ).toBeDefined();
-      expect(viewRegistry.get(kind), `${kind} leaf is not registered`).toBeDefined();
+      expect(views.get(kind), `${kind} leaf is not registered`).toBeDefined();
     }
   });
 
@@ -82,9 +82,39 @@ describe("document preview coverage", () => {
         const hit = Object.values(SAMPLE_DOCS).find((d) => d.path === path);
         return hit?.rawContent ?? "# Hello";
       });
+      const views = new ViewRegistry();
+      registerBuiltinViews((view) => views.register(view));
       installViewServices({
         readPreviewText,
         resolveAsset: (p: string) => `asset://localhost/${p}`,
+        views,
+        // Rich previews parse through the endpoint tables, like the shell.
+        endpoints: {
+          queries: {
+            parse_calendar_content: async () => ({
+              ok: true,
+              value: {
+                frontmatter: null,
+                shell_lines: [],
+                prefix: "",
+                suffix: "",
+                events: [],
+              },
+            }),
+            parse_kanban_content: async () => ({
+              ok: true,
+              value: {
+                frontmatter: null,
+                prelude: [],
+                lanes: [],
+                archive: null,
+                settings: null,
+                trailing_raw: [],
+                trailing_newline: true,
+              },
+            }),
+          },
+        },
       } as unknown as ViewServices);
 
       for (const kind of previewKinds) {

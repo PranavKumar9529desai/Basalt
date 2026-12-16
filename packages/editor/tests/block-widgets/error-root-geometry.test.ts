@@ -1,7 +1,7 @@
 /**
- * On a failed mount the fallback is the element CodeMirror measures. These
- * assertions check that scoped code-block CSS leaves its geometry alone, so
- * caret and click positions stay aligned.
+ * On a failed mount the kernel frame is still the element CodeMirror measures;
+ * the error box is its content. These assertions check that scoped code-block
+ * CSS cannot reach the frame, so caret and click positions stay aligned.
  */
 import { describe, expect, it } from "vitest";
 import { EditorView } from "@codemirror/view";
@@ -58,8 +58,11 @@ describe("mount-error fallback geometry", () => {
     try {
       const el = widget!.toDOM(view);
       content.appendChild(el);
-      expect(el.tagName).toBe("DIV");
-      expect(el.hasAttribute("data-widget-error")).toBe(true);
+      expect(el.classList.contains("cm-block-frame")).toBe(true);
+      const error = el.querySelector<HTMLElement>("[data-widget-error]");
+      expect(error).not.toBeNull();
+      expect(error!.tagName).toBe("DIV");
+      expect(el.firstElementChild).toBe(error);
       const computed = window.getComputedStyle(el);
       expect(Number.parseFloat(computed.marginTop) || 0).toBe(0);
       expect(Number.parseFloat(computed.marginBottom) || 0).toBe(0);

@@ -164,7 +164,7 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
         .unwrap()
         .vault
         .write()
-        .add_note(&c_str, &c_content);
+        .add_note("c.md", &c_content);
 
     // Simulate by_note settings.
     let mut settings: HashMap<String, serde_json::Value> = HashMap::new();
@@ -214,7 +214,7 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
         session
             .vault
             .read()
-            .metadata(&c_str)
+            .metadata("c.md")
             .unwrap()
             .embeds
             .contains(&basalt_types::CompactString::from(

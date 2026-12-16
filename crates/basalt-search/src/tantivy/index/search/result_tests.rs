@@ -8,7 +8,7 @@ mod result {
         use basalt_types::DocumentKind;
 
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "drawing.excalidraw",
             "drawing",
@@ -79,7 +79,7 @@ mod result {
     #[test]
     fn stored_leaf_kind_survives_body_that_no_longer_classifies() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         // Body is the text-element extraction: no frontmatter, nothing that
         // `classify_document` would read as a drawing.
         idx.update_document(
@@ -104,7 +104,7 @@ mod result {
     #[test]
     fn test_whole_word_excludes_prefix_and_stem_matches() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "pack.md",
             "pack",
@@ -141,7 +141,7 @@ mod result {
     #[test]
     fn test_regex_mode_matches_and_rejects_bad_pattern() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "borrow.md",
             "borrow",
@@ -182,7 +182,7 @@ mod result {
     #[test]
     fn test_case_sensitive_toggle_filters_results() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "upper.md",
             "upper",
@@ -224,7 +224,7 @@ mod result {
     #[test]
     fn test_whole_word_drops_stemmed_substring_hits() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         // "packs" stems to "pack", so the whole-word index term matches it —
         // the snippet bound must keep the file out of the results.
         idx.update_document(
@@ -272,7 +272,7 @@ mod result {
     #[test]
     fn test_regex_mode_honors_case_and_whole_word_toggles() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "lower.md",
             "lower",
@@ -341,7 +341,7 @@ mod result {
     #[test]
     fn test_regex_glob_normalization_and_guards() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "note1.md",
             "Implement Trie (Prefix Tree)",
@@ -389,7 +389,7 @@ mod result {
     #[test]
     fn probe_d1_d2_title_hit_collides_with_line_1_body_hit() {
         let dir = tempfile::tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "tables test suite.md",
             "tables test suite",
@@ -421,7 +421,7 @@ mod result {
     #[test]
     fn probe_d7_emoji_prefix_emits_utf16_offset() {
         let dir = tempfile::tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "emoji.md",
             "emoji",

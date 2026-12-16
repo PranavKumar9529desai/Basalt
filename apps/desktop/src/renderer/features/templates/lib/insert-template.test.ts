@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { findActiveMarkdownEditor } from "@workspace/editor";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import { insertTemplate } from "./commands";
 
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -25,11 +26,6 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
       ),
   };
 });
-
-vi.mock("@workspace/platform", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@workspace/platform")>()),
-  queries: mockQueries(),
-}));
 
 vi.mock("@workspace/editor", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/editor")>()),
@@ -78,6 +74,9 @@ async function insertInto(raw: string) {
 
 describe("insertTemplate strict frontmatter detection", () => {
   beforeEach(() => {
+    installViewServices({
+      endpoints: { queries: mockQueries() },
+    } as unknown as ViewServices);
     hostCall.mockReset();
     (findActiveMarkdownEditor as unknown as Mock).mockReset();
     hostCall.mockResolvedValue(TEMPLATE);

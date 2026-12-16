@@ -52,16 +52,17 @@ export function PluginPromptDialog() {
         >
           <Input
             value={value}
+            aria-label={prompt.title || "Plugin prompt"}
             onChange={(e) => setValue(e.target.value)}
             placeholder={prompt.placeholder ?? undefined}
           />
           <DialogFooter className="mt-4">
-            <Button type="button" variant="sat-ghost" onClick={cancel}>
+            <Button type="button" variant="ghost" onClick={cancel}>
               Cancel
             </Button>
             <Button
               type="submit"
-              variant="sat-primary"
+              variant="default"
               disabled={value.trim().length === 0}
             >
               OK

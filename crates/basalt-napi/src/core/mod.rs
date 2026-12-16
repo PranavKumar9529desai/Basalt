@@ -24,3 +24,4 @@ pub mod vault_dirs;
 pub mod watcher;
 pub mod workspace;
 pub mod write_choke;
+pub mod write_lane;

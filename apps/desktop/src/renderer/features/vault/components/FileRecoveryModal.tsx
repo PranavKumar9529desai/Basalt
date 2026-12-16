@@ -1,6 +1,9 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { useCallback, useEffect, useState } from "react";
-import { clipboard } from "@workspace/platform";
+import { createClipboard } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -8,6 +11,7 @@ import {
   DialogClose,
   DialogContent,
 } from "@workspace/ui/components/ui/dialog";
+import { Label } from "@workspace/ui/components/ui/label";
 import { Switch } from "@workspace/ui/components/ui/switch";
 import { label } from "@workspace/ui";
 import { useFileRecovery } from "../hooks/useFileRecovery";
@@ -70,7 +74,7 @@ export function FileRecoveryModal({
   const handleCopy = useCallback(async () => {
     if (preview.status !== "ready") return;
     try {
-      await clipboard.writeText(preview.content);
+      await createClipboard(getViewEndpoints()).writeText(preview.content);
       setCopied(true);
     } catch {
       setCopied(false);
@@ -119,12 +123,12 @@ export function FileRecoveryModal({
               )}
             </div>
 
-            <label
+            <Label
               htmlFor="recovery-show-changes"
-              className="flex shrink-0 cursor-default items-center gap-2 sat-type-compact text-[var(--sat-text-muted)]"
+              className="flex shrink-0 cursor-default items-center gap-2 sat-type-compact font-normal text-[var(--sat-text-muted)]"
             >
               Show changes
-            </label>
+            </Label>
             <Switch.Root
               id="recovery-show-changes"
               checked={showDiff}
@@ -150,9 +154,7 @@ export function FileRecoveryModal({
               {isRestoring ? "Restoring…" : "Restore"}
             </Button>
 
-            <DialogClose
-              render={<Button variant="ghost" size="icon-sm" />}
-            >
+            <DialogClose render={<Button variant="ghost" size="icon-sm" />}>
               <Icon name="x" size={14} />
               <span className="sr-only">Close</span>
             </DialogClose>
@@ -187,14 +189,18 @@ export function FileRecoveryModal({
               : `Replaces “${selectedName}” with this version.`
           }
           confirmLabel="Restore"
-          isLoading={isRestoring}
+          confirmText={
+            selectedVersion?.reason === "deleted"
+              ? `Recreates "${selectedName}"`
+              : `Replaces "${selectedName}" with this earlier version`
+          }
           onConfirm={async () => {
             const ok = await restoreSelected();
-            setConfirmRestore(false);
-            if (ok) {
-              onRestored?.(selectedPath);
-              onOpenChange(false);
-            }
+            // Keep the confirm open (and show the reason inline) when the
+            // restore fails; a resolved action closes it on success.
+            if (!ok) throw new Error("Restore failed");
+            onRestored?.(selectedPath);
+            onOpenChange(false);
           }}
         />
       </DialogContent>

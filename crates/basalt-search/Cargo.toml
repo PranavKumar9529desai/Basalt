@@ -5,7 +5,6 @@ edition = "2021"
 
 [dependencies]
 basalt-types = { path = "../basalt-types" }
-basalt-matcher = { path = "../basalt-matcher" }
 basalt-doc-text = { path = "../basalt-doc-text" }
 basalt-parser = { path = "../basalt-parser" }
 basalt-vault = { path = "../basalt-vault" }
@@ -24,6 +23,9 @@ thiserror = "2"
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }
 tempfile = "3"
+# Scoped `task:` equivalence tests use the task crate's line parser as an
+# independent oracle alongside basalt-parser's fused scanner.
+basalt-task = { path = "../basalt-task" }
 
 [[bench]]
 name = "index_docs"

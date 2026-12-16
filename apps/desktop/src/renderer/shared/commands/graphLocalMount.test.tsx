@@ -1,9 +1,14 @@
-import { declareForTest } from "./testUtils";
+import {
+  declareForTest,
+  getTestWorkspace,
+  openActiveNote,
+  resetTestWorkspace,
+} from "./testUtils";
 import { render, waitFor } from "@testing-library/react";
 import { commandService } from "@workspace/commands";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Graph } from "../../features/graph";
-import { findLeaf, useTabsStore } from "../../features/tabs";
+import { leafToTabModel } from "../actions/workspaceLeaves";
 import { workspaceCommandDeclarations } from "./workspaceCommands";
 const { mockQueries } = vi.hoisted(() => ({
   mockQueries: () => {
@@ -94,21 +99,16 @@ const GRAPH_TAB = {
 describe("Graph local-root intent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useTabsStore.getState().reset();
+    resetTestWorkspace();
     declareForTest(workspaceCommandDeclarations());
   });
 
   it("opens a local graph tab with initial viewState without clobbering existing graph tabs", async () => {
-    useTabsStore
-      .getState()
-      .openTab({ path: "notes/Alpha.md", viewType: "markdown" });
+    openActiveNote("notes/Alpha.md");
     expect(commandService.execute("graph:open-local")).toBe(true);
 
-    const state = useTabsStore.getState();
-    const leaf = findLeaf(state.root, state.activePaneId);
-    const activeTab = leaf?.tabGroup.activeTabId
-      ? state.tabs[leaf.tabGroup.activeTabId]
-      : undefined;
+    const activeLeaf = getTestWorkspace().activeLeaf;
+    const activeTab = activeLeaf ? leafToTabModel(activeLeaf) : undefined;
     expect(activeTab?.viewType).toBe("graph");
     expect(activeTab?.viewState).toEqual({
       type: "graph",
@@ -117,9 +117,11 @@ describe("Graph local-root intent", () => {
     });
 
     const { unmount } = render(
-      <Graph tab={activeTab ?? GRAPH_TAB} paneId="graph-pane" />,
+      <Graph tab={activeTab ?? GRAPH_TAB} leafId="leaf-graph" />,
     );
-    await waitFor(() => expect(services.setTabViewState).not.toHaveBeenCalled());
+    await waitFor(() =>
+      expect(services.setTabViewState).not.toHaveBeenCalled(),
+    );
     unmount();
     expect(services.setTabViewState).toHaveBeenCalledWith(
       activeTab?.id,

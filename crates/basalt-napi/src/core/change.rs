@@ -2,8 +2,9 @@
 //!
 //! Producers (`Vault` sink, OS watcher) submit changes; one worker coalesces
 //! them over 16 ms, assigns a revision under one lock, and emits a single
-//! `vault://batch-file-changed` batch. `AppEventBridge` is the only renderer
-//! consumer; the editor's external-only topic is derived there.
+//! `vault://batch-file-changed` batch. the renderer's
+//! `App` hub ingress is the only consumer; the editor's external-only topic
+//! is derived there.
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc};

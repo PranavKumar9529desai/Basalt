@@ -56,3 +56,56 @@ export function flattenMatchRows(results: FileMatch[]): MatchRow[] {
 export function countMatchRows(results: FileMatch[]): number {
   return flattenMatchRows(results).length;
 }
+
+/** A dock search list row: one file header, then its match rows. */
+export type DockSearchRow =
+  | {
+      kind: "file-header";
+      key: string;
+      file: FileMatch;
+      collapsed: boolean;
+    }
+  | {
+      kind: "match";
+      key: string;
+      file: FileMatch;
+      match: LineMatch;
+      propertyOnly: boolean;
+    };
+
+/**
+ * Virtual-list rows for the dock's results tree.
+ *
+ * Headers appear once per distinct path in encounter order; a collapsed file
+ * contributes only its header. Matches are the same deduplicated rows the
+ * modal uses, so the rendered list and the count agree.
+ */
+export function buildDockSearchRows(
+  sorted: FileMatch[],
+  isCollapsed: (path: string) => boolean,
+): DockSearchRow[] {
+  const rows: DockSearchRow[] = [];
+  let currentPath: string | null = null;
+
+  for (const { file, match } of flattenMatchRows(sorted)) {
+    if (file.path !== currentPath) {
+      currentPath = file.path;
+      rows.push({
+        kind: "file-header",
+        key: `file:${file.path}`,
+        file,
+        collapsed: isCollapsed(file.path),
+      });
+    }
+    if (isCollapsed(file.path)) continue;
+    rows.push({
+      kind: "match",
+      key: `match:${file.path}:${match.lineNumber}`,
+      file,
+      match,
+      propertyOnly: file.matches.length === 0,
+    });
+  }
+
+  return rows;
+}

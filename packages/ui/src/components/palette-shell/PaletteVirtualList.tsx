@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import React, { useEffect, useRef } from "react";
+import React, { memo, useCallback, useEffect, useRef } from "react";
 import { useListReflow } from "../../lib/useListReflow";
 
 export interface PaletteVirtualListProps<T> {
@@ -17,6 +17,37 @@ export interface PaletteVirtualListProps<T> {
   reflowEnabled?: boolean;
 }
 
+interface PaletteVirtualRowProps<T> {
+  item: T;
+  index: number;
+  isSelected: boolean;
+  optionId: string;
+  renderItem: PaletteVirtualListProps<T>["renderItem"];
+  onSelectByIndex: (index: number) => void;
+}
+
+/** One virtualized row. Memoized so a selection change only re-renders the
+ *  rows whose selected flag flipped; the click handler is created here from
+ *  the stable index handler instead of a fresh lambda per row per render. */
+function PaletteVirtualRowInner<T>({
+  item,
+  index,
+  isSelected,
+  optionId,
+  renderItem,
+  onSelectByIndex,
+}: PaletteVirtualRowProps<T>) {
+  return (
+    <>
+      {renderItem(item, isSelected, optionId, () => onSelectByIndex(index))}
+    </>
+  );
+}
+
+const PaletteVirtualRow = memo(
+  PaletteVirtualRowInner,
+) as typeof PaletteVirtualRowInner;
+
 export function PaletteVirtualList<T>({
   items,
   selectedIndex,
@@ -32,6 +63,13 @@ export function PaletteVirtualList<T>({
 }: PaletteVirtualListProps<T>) {
   const parentRef = useRef<HTMLDivElement>(null);
   const keys = items.map(getItemKey);
+  const handleSelectByIndex = useCallback(
+    (index: number) => {
+      const item = items[index];
+      if (item !== undefined) onSelect(item);
+    },
+    [items, onSelect],
+  );
 
   const virtualizer = useVirtualizer({
     count: items.length,
@@ -116,7 +154,14 @@ export function PaletteVirtualList<T>({
                 transform: `translateY(${vItem.start}px)`,
               }}
             >
-              {renderItem(item, isSelected, optionId, () => onSelect(item))}
+              <PaletteVirtualRow
+                item={item}
+                index={vItem.index}
+                isSelected={isSelected}
+                optionId={optionId}
+                renderItem={renderItem}
+                onSelectByIndex={handleSelectByIndex}
+              />
             </div>
           );
         })}

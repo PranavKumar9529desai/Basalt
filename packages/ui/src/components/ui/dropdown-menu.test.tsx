@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "./button";
@@ -10,12 +10,15 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  createMenuController,
 } from "./dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
+import {
+  MenuSubAdapter as DropdownMenuSub,
+  MenuSubContentAdapter as DropdownMenuSubContent,
+  MenuSubTriggerAdapter as DropdownMenuSubTrigger,
+} from "./menu-shared";
 
 HTMLElement.prototype.showPopover = function () {};
 HTMLElement.prototype.hidePopover = function () {};
@@ -130,7 +133,30 @@ describe("DropdownMenu", () => {
     expect(menuItem("Open").hasAttribute("data-agent-confirm")).toBe(false);
     const destructive = menuItem("Delete");
     expect(destructive.hasAttribute("data-agent-confirm")).toBe(true);
-    expect(destructive.getAttribute("data-agent-confirm")).toBeTruthy();
+    expect(destructive.getAttribute("data-agent-confirm")).toBe(
+      "Destructive action",
+    );
+  });
+
+  it("lets an explicit data-agent-confirm win over the destructive default", async () => {
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger>Delete view menu</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem
+            variant="destructive"
+            data-agent-confirm={`Deletes the "Main" view`}
+          >
+            Delete view
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete view menu" }));
+
+    expect(menuItem("Delete view").getAttribute("data-agent-confirm")).toBe(
+      'Deletes the "Main" view',
+    );
   });
 
   it("wraps arrow navigation and finds items by typeahead", async () => {
@@ -194,9 +220,10 @@ describe("DropdownMenu", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
 
     await expectMenuClosed();
-    expect(onOpenChange).toHaveBeenLastCalledWith(false, {
-      reason: "escape-key",
-    });
+    expect(onOpenChange).toHaveBeenLastCalledWith(
+      false,
+      expect.objectContaining({ reason: "escape-key" }),
+    );
   });
 
   it("does not activate a disabled item by click or Enter", async () => {
@@ -334,8 +361,8 @@ describe("DropdownMenu", () => {
         <DropdownMenuContent>
           <DropdownMenuItem>Undo</DropdownMenuItem>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Find</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
+            <DropdownMenuSubTrigger slot="dropdown-menu-sub-trigger">Find</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent slot="dropdown-menu-sub-content" surface="dropdown">
               <DropdownMenuItem>Find next</DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
@@ -396,5 +423,35 @@ describe("DropdownMenu", () => {
     );
     expect(content?.className).toContain("overflow-y-auto");
     expect(content?.className).toContain("max-h-");
+  });
+  it("opens through a vendor controller and forwards full details", async () => {
+    const controller = createMenuController();
+    const onOpenChange = vi.fn();
+    render(
+      <DropdownMenu controller={controller} onOpenChange={onOpenChange}>
+        <DropdownMenuTrigger>Controller menu</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem>Controlled item</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    expect(controller.isOpen()).toBe(false);
+    act(() => {
+      expect(controller.setOpen(true)).toBe(true);
+    });
+    expect(controller.isOpen()).toBe(true);
+    expect(menuItem("Controlled item")).toBeTruthy();
+    const details = onOpenChange.mock.calls[0]?.[1] as {
+      reason: string;
+      source: string;
+      cancel: unknown;
+    };
+    expect(details.reason).toBe("imperative");
+    expect(typeof details.source).toBe("string");
+    expect(typeof details.cancel).toBe("function");
+    act(() => {
+      expect(controller.setOpen(false)).toBe(true);
+    });
+    await expectMenuClosed();
   });
 });

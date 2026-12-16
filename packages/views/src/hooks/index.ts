@@ -1,9 +1,17 @@
+export { stableDocumentFingerprint } from "../document/fingerprint";
+
 export {
-  useDebouncedDocument,
   useDocumentModel,
-  type UseDebouncedDocumentOptions,
+  type DocumentCasExpectation,
+  type DocumentWithRev,
   type UseDocumentModelOptions,
-} from "./useDebouncedDocument";
+} from "./useDocumentModel";
+
+export {
+  useDocumentLease,
+  type DocumentLeaseHandle,
+  type UseDocumentLeaseOptions,
+} from "./useDocumentLease";
 
 export {
   useCachedPreview,

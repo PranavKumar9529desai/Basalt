@@ -1,10 +1,31 @@
-import { useDeferredValue } from "react";
+import { useCallback, useDeferredValue, useSyncExternalStore } from "react";
 import { commandService } from "@workspace/commands";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { Button } from "@workspace/ui/components/ui/button";
-import { usePluginsStore } from "../features/plugins";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import {
+  getPluginRegistrySnapshot,
+  subscribePluginHostClient,
+} from "../features/plugins/lib/pluginClientRef";
 import { useEditorStatusStore } from "../features/editor";
+import {
+  EDITOR_FONT_SIZE_BOUNDS,
+  useSetting,
+  ZOOM_BOUNDS,
+} from "../features/settings";
 import { useActiveNote } from "../shared/hooks/useActiveNote";
+import { useIndexingSnapshot } from "../features/vault";
+import type { App } from "../shared/app";
+
+export interface StatusBarProps {
+  /** Live app hub, injected by the workspace host that mounts the bar. */
+  app?: App;
+}
 
 /**
  * StatusBar — Obsidian-style floating status pill (ADR-049).
@@ -15,10 +36,23 @@ import { useActiveNote } from "../shared/hooks/useActiveNote";
  * radius `8px 0 0 0`, font 12px, tabular numerals. It overlays the workspace
  * rather than consuming a layout row.
  */
-export function StatusBar() {
-  const statusBarMap = usePluginsStore((s) => s.statusBarItems);
-  const statusBarItems = Object.values(statusBarMap);
+export function StatusBar({ app }: StatusBarProps = {}) {
+  const subscribePlugins = useCallback(
+    (listener: () => void) =>
+      app?.plugins
+        ? app.plugins.subscribe(listener)
+        : subscribePluginHostClient(listener),
+    [app],
+  );
+  const getPluginSnapshot = useCallback(
+    () => app?.plugins?.registry ?? getPluginRegistrySnapshot(),
+    [app],
+  );
+  const pluginRegistry = useSyncExternalStore(subscribePlugins, getPluginSnapshot);
+  const statusBarItems = Object.values(pluginRegistry.statusBarItems);
   const activeNote = useDeferredValue(useActiveNote());
+  const zoomLevel = useSetting("zoomLevel");
+  const editorFontSize = useSetting("editorFontSize");
   const docStats = useDeferredValue(useEditorStatusStore((s) => s.docStats));
   const selectionStats = useDeferredValue(
     useEditorStatusStore((s) => s.selectionStats),
@@ -26,13 +60,62 @@ export function StatusBar() {
   // Selection counts override document totals while a selection is live.
   const stats = selectionStats ?? docStats;
 
+  const indexingSnapshot = useIndexingSnapshot(app?.vault);
+  const indexingLabel = indexingSnapshot.isIndexing
+    ? indexingSnapshot.progress && indexingSnapshot.progress.total > 0
+      ? `Indexing ${indexingSnapshot.progress.indexed}/${indexingSnapshot.progress.total}`
+      : "Indexing…"
+    : "Ready";
+
   return (
     <footer
       data-basalt-status-bar=""
       className={`fixed bottom-0 right-0 z-40 flex min-h-[var(--sat-chrome-status-bar-height)] w-auto items-center justify-end gap-1 rounded-tl-[var(--sat-radius-md)] ${sashBorder("top", "start")} bg-[var(--sat-surface-2)] px-1 py-1 sat-type-compact tabular-nums text-[var(--sat-text-muted)] select-none`}
     >
       <div className="flex items-center gap-3">
-        <span className="opacity-70">Ready</span>
+        <span className="opacity-70">{indexingLabel}</span>
+        {zoomLevel !== ZOOM_BOUNDS.default && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  data-testid="status-zoom-pill"
+                  onClick={() => {
+                    commandService.execute("view:zoom-reset");
+                  }}
+                  className="h-5 px-1.5 py-0 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
+                >
+                  <span>{zoomLevel}%</span>
+                </Button>
+              }
+            />
+            <TooltipContent>Reset app zoom (Ctrl+0)</TooltipContent>
+          </Tooltip>
+        )}
+        {editorFontSize !== EDITOR_FONT_SIZE_BOUNDS.default && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  data-testid="status-editor-font-pill"
+                  onClick={() => {
+                    commandService.execute("view:reset-editor-font");
+                  }}
+                  className="h-5 px-1.5 py-0 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
+                >
+                  <span>{editorFontSize}px</span>
+                </Button>
+              }
+            />
+            <TooltipContent>Reset editor font size</TooltipContent>
+          </Tooltip>
+        )}
         {activeNote && stats && (
           <div className="flex items-center gap-3 font-normal">
             <span data-testid="status-word-count">
@@ -50,13 +133,12 @@ export function StatusBar() {
       {statusBarItems.length > 0 && (
         <div className="flex items-center gap-1">
           {statusBarItems.map((item) => {
-            return (
+            const button = (
               <Button
                 key={item.pluginId}
                 type="button"
-                variant="sat-ghost"
+                variant="ghost"
                 size="xs"
-                title={item.tooltip || item.text}
                 onClick={() => {
                   // Execute plugin status command if associated
                   commandService.execute(`plugin:${item.pluginId}:status`);
@@ -65,6 +147,13 @@ export function StatusBar() {
               >
                 <span>{item.text}</span>
               </Button>
+            );
+            if (!item.tooltip) return button;
+            return (
+              <Tooltip key={item.pluginId}>
+                <TooltipTrigger render={button} />
+                <TooltipContent>{item.tooltip}</TooltipContent>
+              </Tooltip>
             );
           })}
         </div>

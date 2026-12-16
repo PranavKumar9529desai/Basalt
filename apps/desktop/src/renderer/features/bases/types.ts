@@ -9,7 +9,7 @@ import type {
   BaseRowError as GeneratedBaseRowError,
   ColumnKind as GeneratedColumnKind,
   PropertyDescriptor as GeneratedPropertyDescriptor,
-  PropertyGroup as GeneratedPropertyGroup,
+  SaveBaseResult as GeneratedSaveBaseResult,
   TypedValue,
 } from "@workspace/platform";
 
@@ -20,7 +20,6 @@ export type BaseRow = GeneratedBaseRow;
 export type BaseRowError = GeneratedBaseRowError;
 export type ColumnKind = GeneratedColumnKind;
 export type PropertyDescriptor = GeneratedPropertyDescriptor;
-export type PropertyGroup = GeneratedPropertyGroup;
 export type BaseResult = GeneratedBaseResult & {
   offset?: number;
   global_filters?: unknown;
@@ -46,15 +45,13 @@ export type BaseLayoutId = "cards" | "table" | "list" | "kanban";
 export type BaseLayoutOptionKind =
   | "select"
   | "number"
-  | "property"
-  | "toggle";
+  | "property";
 
 export interface BaseLayoutOptionField {
   key: string;
   label: string;
   kind: BaseLayoutOptionKind;
   options?: ReadonlyArray<{ value: string; label: string; icon?: IconName }>;
-  folderOnly?: boolean;
   min?: number;
   max?: number;
   step?: number;
@@ -70,7 +67,7 @@ export interface BaseLayoutDefinition<TRenderContext = unknown> {
   render?: (context: TRenderContext) => ReactNode;
 }
 
-/** Unified `(source, thisPath, saveTarget)` controller input for `.base`, `folder://`, and future embeds. */
+/** Unified `(source, thisPath, saveTarget)` controller input for `.base` and future embeds. */
 export interface BaseControllerSource {
   source: string;
   thisPath?: string;
@@ -102,10 +99,7 @@ export interface FilterGroupNode {
 
 export type FilterNode = FilterRuleNode | FilterExprNode | FilterGroupNode;
 
-export interface SaveBaseResult {
-  path: string;
-  saved: boolean;
-}
+export type SaveBaseResult = GeneratedSaveBaseResult;
 
 /** Opaque leaf state persisted through `viewStateRegistry`, not localStorage. */
 export interface BaseViewState {

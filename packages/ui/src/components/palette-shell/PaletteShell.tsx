@@ -3,6 +3,7 @@ import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { InputClearButton } from "@workspace/ui/components/ui/input-clear-button";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { Input } from "@workspace/ui/components/ui/input";
+import { deriveSearchLabel } from "@workspace/ui/lib/search-label";
 import { cn } from "@workspace/ui/lib/utils";
 import React from "react";
 
@@ -45,6 +46,8 @@ export interface PaletteShellHeaderProps {
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   placeholder?: string;
+  /** Accessible name for the search field; defaults to the label derived from the placeholder. */
+  ariaLabel?: string;
   isLoading?: boolean;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   inputProps?: React.InputHTMLAttributes<HTMLInputElement>;
@@ -65,6 +68,7 @@ export function PaletteShellHeader({
   onChange,
   onKeyDown,
   placeholder = "Search…",
+  ariaLabel,
   isLoading = false,
   inputRef,
   inputProps,
@@ -76,6 +80,13 @@ export function PaletteShellHeader({
 }: PaletteShellHeaderProps) {
   const controlled =
     value !== undefined && onChange !== undefined ? { value, onChange } : {};
+  // Naming precedence: inputProps aria-label > ariaLabel prop > placeholder-derived.
+  // aria-labelledby names the field instead, so no aria-label is emitted then.
+  const resolvedAriaLabel = inputProps?.["aria-labelledby"]
+    ? undefined
+    : (inputProps?.["aria-label"] ??
+      ariaLabel ??
+      deriveSearchLabel(inputProps?.placeholder ?? placeholder));
   const hasText = hasValue ?? (value ? value.length > 0 : false);
   const showClear = hasText ? onClear !== undefined : onClose !== undefined;
   return (
@@ -96,6 +107,7 @@ export function PaletteShellHeader({
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         {...inputProps}
+        aria-label={resolvedAriaLabel}
         className={cn(
           commandInputClassName,
           leadingIcon ? "px-3" : "px-4",

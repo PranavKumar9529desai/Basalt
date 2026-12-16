@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./components/dock": "./src/components/dock/index.ts",
@@ -10,14 +13,15 @@
     "./components/file-tree": "./src/components/file-tree/index.ts",
     "./components/ribbon": "./src/components/ribbon/index.ts",
     "./components/tabs": "./src/components/tabs/index.ts",
+    "./components/tabs/tab-chrome.css": "./src/components/tabs/tab-chrome.css",
     "./components/header-band": "./src/components/header-band/index.ts",
     "./components/icons": "./src/components/icons/index.ts",
     "./components/confirm-dialog": "./src/components/confirm-dialog/index.ts",
     "./components/asset-viewer": "./src/components/asset-viewer/index.ts",
     "./components/lightbox": "./src/components/lightbox/index.ts",
     "./components/palette-shell": "./src/components/palette-shell/index.ts",
+    "./components/palette-shell/HighlightedText": "./src/components/palette-shell/HighlightedText.tsx",
     "./components/file-picker": "./src/components/file-picker/index.ts",
-    "./components/filterable-picker": "./src/components/filterable-picker/index.ts",
     "./components/searchable-picker": "./src/components/searchable-picker/index.ts",
     "./components/command-palette": "./src/components/command-palette/index.ts",
     "./components/indexing-toast": "./src/components/indexing-toast/index.ts",
@@ -29,9 +33,11 @@
     "./components/view-header": "./src/components/view-header/index.ts",
     "./components/obsidian-import-toast": "./src/components/obsidian-import-toast/index.ts",
     "./components/recovery-toast": "./src/components/recovery-toast/index.ts",
+    "./components/ui/agent": "./src/components/ui/agent.ts",
     "./components/*": "./src/components/*.tsx",
     "./lib/*": "./src/lib/*.ts",
     "./test/*": "./src/test/*",
+    "./test/setup": "./src/test/setup.ts",
     "./styles/globals.css": "./src/styles/globals.css",
     "./styles/typography.css": "./src/styles/typography.css",
     "./styles/editor.css": "./src/styles/editor.css",
@@ -40,7 +46,7 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.13.19",

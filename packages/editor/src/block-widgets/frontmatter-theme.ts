@@ -9,9 +9,7 @@ import { EditorView } from "@codemirror/view";
 
 /** The interactive Properties panel; uses `--sat-*` tokens only. */
 export const FRONTMATTER_WIDGET_THEME = EditorView.baseTheme({
-  // Invariant: never use vertical margin on block widgets or line elements.
-  // CM6 HeightMap measures getBoundingClientRect().height (border-box) and ignores
-  // vertical margins, which causes coordinate desync in posAtCoords.
+  // Content root inside the kernel frame (README "Block widget geometry").
   ".cm-frontmatter-properties": {
     backgroundColor: "transparent",
     margin: "0",

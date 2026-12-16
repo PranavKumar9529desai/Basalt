@@ -75,6 +75,14 @@ pub struct Vault {
     pub(crate) frontmatter_pool: FrontmatterPool,
     #[serde(default)]
     metadata: HashMap<NodeId, FileMetadata>,
+    /// Per-note revision (ADR-0140 §15): bumped on every metadata (re)add
+    /// and on timestamp changes, keyed by note id. Bases delta-sync keys on
+    /// this instead of hashing tag/link counts, so a same-count tag or link
+    /// edit still refreshes exactly the edited note's row. Derived state:
+    /// skipped in serde like the global revisions (a restored vault starts
+    /// at 0 and bumps on its first edit).
+    #[serde(skip)]
+    note_revisions: HashMap<NodeId, u64>,
     #[serde(default)]
     timestamps: HashMap<NodeId, (Option<u64>, Option<u64>)>,
     /// Derived from `metadata` on every add/remove; never serialized so it
@@ -98,6 +106,7 @@ impl Vault {
             asset_index: AssetIndex::new(),
             frontmatter_pool: FrontmatterPool::new(),
             metadata: HashMap::new(),
+            note_revisions: HashMap::new(),
             timestamps: HashMap::new(),
             structure_revision: 0,
             link_revision: 0,
@@ -206,7 +215,10 @@ impl Vault {
     pub fn end_note_batch(&mut self) {
         self.graph.set_defer_tag_prune(false);
         self.graph.prune_orphan_tags();
-        self.link_revision = self.link_revision.wrapping_add(1);
+        // No unconditional link-revision bump: `add_note_metadata` and
+        // `remove_note` already bump it per note whose tags/links actually
+        // changed, so an empty or prose-only batch must not invalidate
+        // link consumers (ADR-0140 §17 — ghost/no-op applies stay no-ops).
     }
 
     /// Record an attachment add/update through the change sink.
@@ -226,6 +238,11 @@ impl Vault {
     }
 
     pub fn remove_asset(&mut self, path: &str) {
+        // Ghost removal (ADR-0140 §17): an absent asset is a true no-op —
+        // no revision bump, no change emit, no scan.
+        if self.asset_index.get(path).is_none() {
+            return;
+        }
         self.asset_index.remove(path);
         self.change_sink.emit(VaultChange {
             path: path.to_string(),
@@ -259,6 +276,7 @@ impl Vault {
             .unwrap_or_default();
         let tags = crate::tag_index::tag_keys(&meta.tags);
         let id = self.graph.add_note(path, &meta, &mut self.arena);
+        self.bump_note_revision(id);
         self.metadata.insert(id, meta);
         self.tag_index.remove_note(&previous_tags, id);
         self.tag_index.add_note(&tags, id);
@@ -333,23 +351,28 @@ impl Vault {
         decode_frontmatter_pairs(blob.as_slice(), &self.frontmatter_pool)
     }
     pub fn remove_note(&mut self, path: &str) {
+        // Membership derives from `metadata` keys (ADR-0140 §17): removing
+        // a note the vault does not hold (a watcher ghost, a duplicate
+        // cleanup pass) is a true no-op — no asset scan, no revision bump,
+        // no change emit. A path merely interned in the arena as a link
+        // target is not a note and stays untouched.
+        let Some(id) = self.arena.get_id(path) else {
+            return;
+        };
+        if !self.metadata.contains_key(&id) {
+            return;
+        }
         self.asset_index.remove_note_references(path);
-        let removed = self.arena.get_id(path).map(|id| {
-            let tags = self
-                .metadata
-                .get(&id)
-                .map(|meta| crate::tag_index::tag_keys(&meta.tags))
-                .unwrap_or_default();
-            (id, tags)
-        });
-        if let Some((id, _)) = &removed {
-            self.metadata.remove(id);
-            self.timestamps.remove(id);
-        }
+        let tags = self
+            .metadata
+            .get(&id)
+            .map(|meta| crate::tag_index::tag_keys(&meta.tags))
+            .unwrap_or_default();
+        self.metadata.remove(&id);
+        self.timestamps.remove(&id);
+        self.note_revisions.remove(&id);
         self.graph.remove_note(path, &mut self.arena);
-        if let Some((id, tags)) = removed {
-            self.tag_index.remove_note(&tags, id);
-        }
+        self.tag_index.remove_note(&tags, id);
         self.structure_revision = self.structure_revision.wrapping_add(1);
         self.link_revision = self.link_revision.wrapping_add(1);
         self.change_sink.emit(VaultChange {
@@ -374,6 +397,7 @@ impl Vault {
         let id = self.arena.get_or_insert(path);
         let changed = self.timestamps.insert(id, (mtime, ctime)) != Some((mtime, ctime));
         if changed {
+            self.bump_note_revision(id);
             self.structure_revision = self.structure_revision.wrapping_add(1);
             self.change_sink.emit(VaultChange {
                 path: path.to_string(),
@@ -399,13 +423,21 @@ impl Vault {
     pub fn set_mtime(&mut self, path: &str, mtime: u64) {
         let id = self.arena.get_or_insert(path);
         let ctime = self.timestamps.get(&id).and_then(|(_, c)| *c);
-        self.timestamps.insert(id, (Some(mtime), ctime));
+        let changed =
+            self.timestamps.insert(id, (Some(mtime), ctime)) != Some((Some(mtime), ctime));
+        if changed {
+            self.bump_note_revision(id);
+        }
     }
 
     pub fn set_ctime(&mut self, path: &str, ctime: u64) {
         let id = self.arena.get_or_insert(path);
         let mtime = self.timestamps.get(&id).and_then(|(m, _)| *m);
-        self.timestamps.insert(id, (mtime, Some(ctime)));
+        let changed =
+            self.timestamps.insert(id, (mtime, Some(ctime))) != Some((mtime, Some(ctime)));
+        if changed {
+            self.bump_note_revision(id);
+        }
     }
     /// Incoming-link count for an indexed note. The suggestion ranker uses this
     /// as its popularity signal; the graph stays private to the vault.
@@ -413,6 +445,20 @@ impl Vault {
         self.graph
             .get_back_links(id)
             .map_or(0, |links| links.len() as u32)
+    }
+
+    fn bump_note_revision(&mut self, id: NodeId) {
+        let revision = self.note_revisions.entry(id).or_insert(0);
+        *revision = revision.wrapping_add(1);
+    }
+
+    /// Current per-note revision for `path` (ADR-0140 §15), or `None` when
+    /// the vault holds no revision for it (unknown note, or a restored
+    /// vault that has not been edited since the restore).
+    #[must_use]
+    pub fn note_revision(&self, path: &str) -> Option<u64> {
+        let id = self.arena.get_id(path)?;
+        self.note_revisions.get(&id).copied()
     }
 
     pub fn graph_revision(&self) -> VaultGraphRevision {
@@ -547,6 +593,15 @@ impl Vault {
             .filter(|(_, meta)| crate::tag_index::tag_keys(&meta.tags).is_empty())
             .filter_map(|(id, _)| self.arena.get_string(*id).cloned())
             .collect()
+    }
+
+    /// Notes carrying no tag at all, counted without materializing their
+    /// paths — the hygiene footer needs the number, not the transfer.
+    pub fn untagged_count(&self) -> u64 {
+        self.metadata
+            .iter()
+            .filter(|(_, meta)| crate::tag_index::tag_keys(&meta.tags).is_empty())
+            .count() as u64
     }
 
     /// `(distinct tags, tags used by exactly one note)` for the hygiene view.
@@ -864,5 +919,115 @@ mod tests {
         let mut vault = Vault::new();
         vault.add_note("notes/a.md", "---\ntags: [\"#work\"]\n---\n#work\n");
         assert_eq!(vault.all_tags(), vec!["work".to_string()]);
+    }
+
+    #[test]
+    fn per_note_revision_bumps_on_same_count_tag_and_link_edits() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "#one\n[[b]]");
+        let before = vault.note_revision("a.md").expect("revision after add");
+
+        // Same tag count, different tag.
+        vault.add_note("a.md", "#two\n[[b]]");
+        let after_tag = vault
+            .note_revision("a.md")
+            .expect("revision after tag edit");
+        assert_ne!(before, after_tag, "same-count tag edit must bump");
+
+        // Same link count, different link target.
+        vault.add_note("a.md", "#two\n[[c]]");
+        let after_link = vault
+            .note_revision("a.md")
+            .expect("revision after link edit");
+        assert_ne!(after_tag, after_link, "same-count link edit must bump");
+
+        // An unrelated note keeps its own revision.
+        vault.add_note("b.md", "body");
+        let b_rev = vault.note_revision("b.md").expect("b revision");
+        vault.add_note("a.md", "#two\n[[c]]\nmore prose");
+        assert_eq!(vault.note_revision("b.md"), Some(b_rev));
+    }
+
+    #[test]
+    fn ghost_removal_is_a_true_no_op() {
+        use std::sync::{Arc, Mutex};
+
+        let mut vault = Vault::new();
+        let changes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&changes);
+        vault.set_change_sink(Arc::new(move |change| {
+            sink.lock().unwrap().push(change);
+        }));
+        vault.add_note("a.md", "![[photo.png]]");
+        vault.asset_index.upsert(basalt_types::AssetInfo {
+            path: "photo.png".into(),
+            file_name: "photo.png".into(),
+            file_type: basalt_types::FileType::Image,
+            mime_type: "image/png".into(),
+            size_bytes: 3,
+            content_hash: String::new(),
+            width: None,
+            height: None,
+            embeds_by: Vec::new(),
+            linked_by: Vec::new(),
+        });
+        let revision_before = vault.graph_revision();
+        let asset_revision_before = vault.asset_index.revision();
+        let emits_before = changes.lock().unwrap().len();
+
+        vault.remove_note("ghost.md");
+        vault.remove_asset("ghost.png");
+
+        assert_eq!(vault.graph_revision(), revision_before);
+        assert_eq!(vault.asset_index.revision(), asset_revision_before);
+        assert_eq!(
+            changes.lock().unwrap().len(),
+            emits_before,
+            "ghost removals must not emit"
+        );
+        assert_eq!(
+            vault.asset_index.get("photo.png").unwrap().embeds_by,
+            vec!["a.md"],
+            "live references are untouched by ghost removals"
+        );
+    }
+
+    #[test]
+    fn asset_arriving_after_note_flushes_pending_embed_and_dropped_embed_clears() {
+        let mut vault = Vault::new();
+        vault.add_note("note.md", "![[photo.png]]");
+        assert!(
+            vault.asset_index.get("photo.png").is_none(),
+            "no asset row yet"
+        );
+
+        vault.upsert_asset(basalt_types::AssetInfo {
+            path: "photo.png".into(),
+            file_name: "photo.png".into(),
+            file_type: basalt_types::FileType::Image,
+            mime_type: "image/png".into(),
+            size_bytes: 3,
+            content_hash: String::new(),
+            width: None,
+            height: None,
+            embeds_by: Vec::new(),
+            linked_by: Vec::new(),
+        });
+        assert_eq!(
+            vault.asset_index.get("photo.png").unwrap().embeds_by,
+            vec!["note.md"],
+            "the pending embed flushes when the asset registers"
+        );
+
+        vault.add_note("note.md", "no embeds left");
+        assert!(
+            vault
+                .asset_index
+                .get("photo.png")
+                .unwrap()
+                .embeds_by
+                .is_empty(),
+            "re-registering the note without the embed drops the reverse ref"
+        );
     }
 }

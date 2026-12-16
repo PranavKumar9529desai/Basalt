@@ -7,7 +7,13 @@
  * breaks one line here, not the engine.
  */
 import { commandService } from "@workspace/commands";
-import { useTabsStore } from "../../../features/tabs";
+import { getAppRuntime } from "../../actions/appRuntimeRef";
+import { openDockView } from "../../actions/workspaceLeaves";
+
+function openDockSurface(viewType: string): void {
+  const workspace = getAppRuntime()?.workspace;
+  if (workspace) openDockView(workspace, "left", viewType);
+}
 
 export interface SurfaceDescriptor {
   /** Bring the surface up when it is not showing; omit when mounted for the session. */
@@ -24,7 +30,9 @@ export interface SurfaceDescriptor {
 
 /** The file tree's ARIA host; rows are treeitems inside it. */
 function fileTree(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('[role="tree"][aria-label="File tree"]');
+  return document.querySelector<HTMLElement>(
+    '[role="tree"][aria-label="File tree"]',
+  );
 }
 
 /** The scroller around the tree — the tree itself is the full-height spacer. */
@@ -34,7 +42,9 @@ function fileTreeScroller(): HTMLElement | null {
 
 /** Split-pane sashes publish an accessible name; the first one is the drag target. */
 function sashes(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>('button[aria-label="Resize pane"]'));
+  return Array.from(
+    document.querySelectorAll<HTMLElement>('button[aria-label="Resize pane"]'),
+  );
 }
 
 /**
@@ -51,12 +61,16 @@ export const SURFACES: Record<string, SurfaceDescriptor> = {
   palette: {
     open: () => void commandService.execute("command-palette:open"),
     input: () =>
-      document.querySelector<HTMLInputElement>('input[aria-controls="command-palette-results"]'),
+      document.querySelector<HTMLInputElement>(
+        'input[aria-controls="command-palette-results"]',
+      ),
   },
   switcher: {
     open: () => void commandService.execute("switcher:open"),
     input: () =>
-      document.querySelector<HTMLInputElement>('input[aria-controls="quick-switcher-results"]'),
+      document.querySelector<HTMLInputElement>(
+        'input[aria-controls="quick-switcher-results"]',
+      ),
   },
   "canvas-note-picker": {
     open: () => void commandService.execute("canvas:open-note-picker"),
@@ -80,7 +94,7 @@ export const SURFACES: Record<string, SurfaceDescriptor> = {
       ),
   },
   "search-view": {
-    open: () => void useTabsStore.getState().dockOpenView("left", "search", { expand: true }),
+    open: () => openDockSurface("search"),
     input: () => {
       // The dock view shares its placeholder with the modal, so pick the field
       // that is NOT inside a dialog.
@@ -96,27 +110,40 @@ export const SURFACES: Record<string, SurfaceDescriptor> = {
   settings: {
     open: () => void commandService.execute("app:open-settings"),
     input: () =>
-      document.querySelector<HTMLInputElement>('input[placeholder="Search settings..."]'),
+      document.querySelector<HTMLInputElement>(
+        'input[placeholder="Search settings..."]',
+      ),
   },
   "inline-title": {
     open: () => void commandService.execute("note:rename"),
-    input: () => document.querySelector<HTMLInputElement>('input[aria-label="Note title"]'),
+    input: () =>
+      document.querySelector<HTMLInputElement>(
+        'input[aria-label="Note title"]',
+      ),
   },
   "file-tree": {
-    open: () =>
-      void useTabsStore.getState().dockOpenView("left", "file-explorer", { expand: true }),
+    open: () => openDockSurface("file-explorer"),
     ready: () => fileTreeScroller() !== null,
     anchor: () => fileTree(),
     list: () => fileTreeScroller(),
   },
   properties: {
-    ready: () => document.querySelector('input[aria-label="Property value"]') !== null,
-    input: () => document.querySelector<HTMLInputElement>('input[aria-label="Property value"]'),
+    ready: () =>
+      document.querySelector('input[aria-label="Property value"]') !== null,
+    input: () =>
+      document.querySelector<HTMLInputElement>(
+        'input[aria-label="Property value"]',
+      ),
   },
   "tag-autocomplete": {
-    ready: () => document.querySelector('input[role="combobox"][aria-label="Add value"]') !== null,
+    ready: () =>
+      document.querySelector(
+        'input[role="combobox"][aria-label="Add value"]',
+      ) !== null,
     input: () =>
-      document.querySelector<HTMLInputElement>('input[role="combobox"][aria-label="Add value"]'),
+      document.querySelector<HTMLInputElement>(
+        'input[role="combobox"][aria-label="Add value"]',
+      ),
   },
   sash: {
     ready: () => sashes().length > 0,
@@ -139,7 +166,10 @@ export function inputFor(surface: string): HTMLInputElement | null {
   return SURFACES[surface]?.input?.() ?? null;
 }
 
-export function listFor(surface: string, input: HTMLInputElement | null): HTMLElement | null {
+export function listFor(
+  surface: string,
+  input: HTMLInputElement | null,
+): HTMLElement | null {
   const explicit = SURFACES[surface]?.list?.();
   if (explicit) return explicit;
   const controls = input?.getAttribute("aria-controls");

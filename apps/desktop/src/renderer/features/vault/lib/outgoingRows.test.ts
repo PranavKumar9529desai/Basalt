@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { OutgoingLinkEntry, OutgoingUnlinkedMatch } from "../types";
 import { buildOutgoingRows } from "./outgoingRows";
 
-function link(rawTarget: string): OutgoingLinkEntry {
+function link(
+  rawTarget: string,
+  overrides: Partial<OutgoingLinkEntry> = {},
+): OutgoingLinkEntry {
   return {
     rawTarget,
     subpath: "",
@@ -11,6 +14,7 @@ function link(rawTarget: string): OutgoingLinkEntry {
     display: rawTarget,
     subtext: null,
     targetLine: null,
+    ...overrides,
   };
 }
 
@@ -85,5 +89,87 @@ describe("buildOutgoingRows", () => {
     ]);
     expect(rows[0]).toMatchObject({ id: "links", count: 1 });
     expect(rows[2]).toMatchObject({ id: "unlinked", count: 1 });
+  });
+
+  it("shows the resolved parent folder inline on every resolved row", () => {
+    const rows = buildOutgoingRows({
+      links: [
+        link("Meeting", { resolvedPath: "work/Meeting.md" }),
+        link("Meeting", { resolvedPath: "home/Meeting.md" }),
+        link("Solo", { resolvedPath: "work/Solo.md" }),
+        link("Deep", { resolvedPath: "projects/notes/Deep.md" }),
+        link("Root", { resolvedPath: "Root.md" }),
+      ],
+      unlinked: [],
+      linksCollapsed: false,
+      unlinkedCollapsed: true,
+    });
+    const links = rows.filter((row) => row.kind === "link");
+    expect(links[0]).toMatchObject({ folderSubtext: "work" });
+    expect(links[1]).toMatchObject({ folderSubtext: "home" });
+    expect(links[2]).toMatchObject({ folderSubtext: "work" });
+    expect(links[3]).toMatchObject({ folderSubtext: "projects/notes" });
+    expect(links[4]).toMatchObject({ folderSubtext: null });
+  });
+
+  it("returns no rows when filtering matches neither links nor mentions", () => {
+    const rows = buildOutgoingRows({
+      links: [link("alpha")],
+      unlinked: [match],
+      filter: "no-such-thing",
+      linksCollapsed: false,
+      unlinkedCollapsed: false,
+    });
+    expect(rows).toEqual([]);
+  });
+
+  it("keeps links in first-occurrence order", () => {
+    const links = [link("Zeta"), link("alpha"), link("Beta")];
+    const rows = buildOutgoingRows({
+      links,
+      unlinked: [],
+      linksCollapsed: false,
+      unlinkedCollapsed: true,
+    }).filter((row) => row.kind === "link");
+    expect(rows.map((row) => row.kind === "link" && row.entry.display)).toEqual(
+      ["Zeta", "alpha", "Beta"],
+    );
+  });
+
+  it("labels heading and block links and flags missing anchors", () => {
+    const rows = buildOutgoingRows({
+      links: [
+        link("note#Intro", { subpath: "Intro", subpathKind: "heading" }),
+        link("note#^abc", { subpath: "^abc", subpathKind: "block" }),
+        link("note#Gone", { subpath: "Gone", subpathKind: "missing" }),
+        link("note", {}),
+      ],
+      unlinked: [],
+      linksCollapsed: false,
+      unlinkedCollapsed: true,
+    });
+    const links = rows.filter((row) => row.kind === "link");
+    expect(links[0]).toMatchObject({
+      kindLabel: "heading",
+      missingAnchor: false,
+    });
+    expect(links[1]).toMatchObject({
+      kindLabel: "block",
+      missingAnchor: false,
+    });
+    expect(links[2]).toMatchObject({ kindLabel: null, missingAnchor: true });
+    expect(links[3]).toMatchObject({ kindLabel: null, missingAnchor: false });
+  });
+
+  it("marks links whose target does not exist as unresolved", () => {
+    const rows = buildOutgoingRows({
+      links: [link("Ghost", { resolvedPath: null })],
+      unlinked: [],
+      linksCollapsed: false,
+      unlinkedCollapsed: true,
+    });
+    expect(rows.find((row) => row.kind === "link")).toMatchObject({
+      unresolved: true,
+    });
   });
 });

@@ -1,0 +1,40 @@
+export type { App } from "./App";
+export { createApp, type CreateAppOptions } from "./createApp";
+export { EventBus } from "./EventBus";
+export {
+  createEventIngress,
+  type EventIngress,
+  type EventIngressDeps,
+  type EventIngressSnapshot,
+} from "./eventIngress";
+export { PluginHostClient } from "./PluginHostClient";
+export { SettingsClient } from "./SettingsClient";
+export type { DirectTransport } from "@workspace/platform";
+export type {
+  AppEventHandler,
+  AppEventMap,
+  AppEventTopic,
+  BootStagePayload,
+  EditorControllerLike,
+  EditorControllersLike,
+  FocusTargetLike,
+  IndexingCompletePayload,
+  IndexingProgressPayload,
+  LinkTargetResult,
+  NoteOutline,
+  SettingsChangedPayload,
+  ThemeBundlePayload,
+  VaultChangeBatchView,
+  VaultResetPayload,
+  VaultRevalidatedPayload,
+  VaultRevisionPayload,
+  ViewDescriptor,
+  ViewDescriptorInput,
+} from "./types";
+export {
+  VaultClient,
+  type VaultIndexingProgress,
+  type VaultSessionInfo,
+} from "./VaultClient";
+export type { RenameNoteResult, RenamePathResult } from "@workspace/platform";
+export { defaultNavigationFor, ViewRegistry } from "./ViewRegistry";

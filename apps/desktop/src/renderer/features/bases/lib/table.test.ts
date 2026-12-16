@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BaseResult, BaseRow } from "../types";
+import type { BaseResult } from "../types";
 import {
   catalogPickerOptions,
   collectAvailableProperties,
@@ -8,20 +8,9 @@ import {
   operatorsForKind,
   parseFilterValue,
   propertyKind,
-  resolveManualPathOrder,
   serializeFilterGroup,
   validateFilterExpression,
 } from "./table";
-
-function manualRow(path: string, rowId?: string): BaseRow {
-  return {
-    path,
-    ...(rowId ? { row_id: rowId } : {}),
-    cells: {},
-    group: null,
-    is_folder: false,
-  } as BaseRow;
-}
 
 describe("compileFilterRule", () => {
   it("compiles comparisons and contains", () => {
@@ -52,7 +41,7 @@ describe("property catalog helpers", () => {
       { id: "completed", label: "Done", kind: "bool", group: "task", icon: "check", editable: true, identity: false, origin: "builtin" },
       { id: "line", label: "Line", kind: "number", group: "advanced", icon: "hash", editable: false, identity: false, origin: "builtin" },
     ],
-    columns: [{ id: "description", name: "Task", kind: "text" }],
+    columns: [{ id: "description", name: "Task", kind: "text", editable: true }],
   } as BaseResult;
 
   it("collects available properties in catalog order", () => {
@@ -64,10 +53,10 @@ describe("property catalog helpers", () => {
     ]);
   });
 
-  it("labels from descriptors first, then formula and humanised fallbacks", () => {
+  it("labels from descriptors first, then formula and raw-id fallbacks", () => {
     expect(formatPropertyLabel("completed", result)).toBe("Done");
     expect(formatPropertyLabel("formula.score", result)).toBe("score");
-    expect(formatPropertyLabel("customField", result)).toBe("Custom field");
+    expect(formatPropertyLabel("customField", result)).toBe("customField");
   });
 
   it("reads kinds from descriptors", () => {
@@ -134,39 +123,6 @@ describe("operatorsForKind", () => {
     expect(operatorsForKind("file.file", "text").some((op) => op.id === "hasTag")).toBe(true);
     expect(operatorsForKind("rating", "number").some((op) => op.id === ">=")).toBe(true);
     expect(operatorsForKind("done", "bool").some((op) => op.id === "isTrue")).toBe(true);
-  });
-});
-
-describe("resolveManualPathOrder", () => {
-  it("preserves a persisted row-key order over a nested folder when switching to Manual", () => {
-    const rows = [
-      manualRow("projects/alpha.md"),
-      manualRow("projects/beta.md"),
-      manualRow("projects/sub"),
-    ];
-    expect(
-      resolveManualPathOrder(rows, [
-        "projects/beta.md",
-        "projects/sub",
-        "projects/alpha.md",
-      ]),
-    ).toEqual(["projects/beta.md", "projects/sub", "projects/alpha.md"]);
-  });
-
-  it("matches task row keys directly and drops legacy child-name entries", () => {
-    const rows = [
-      manualRow("notes/a.md", "notes/a.md#5"),
-      manualRow("notes/a.md", "notes/a.md#3"),
-      manualRow("notes/b.md"),
-    ];
-    expect(
-      resolveManualPathOrder(rows, ["notes/b.md", "notes/a.md#5"]),
-    ).toEqual(["notes/b.md", "notes/a.md#5", "notes/a.md#3"]);
-    expect(resolveManualPathOrder(rows, ["b.md", "a.md"])).toEqual([
-      "notes/a.md#5",
-      "notes/a.md#3",
-      "notes/b.md",
-    ]);
   });
 });
 

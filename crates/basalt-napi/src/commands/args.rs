@@ -56,11 +56,59 @@ pub struct CanvasAnchorArgs {
     pub line: usize,
 }
 
+/// Three-state CAS expectation, owned by the write lane
+/// (`core::write_choke`); re-exported so `commands::*` keeps one spelling.
+pub use crate::core::write_choke::ExpectedRev;
+
+/// `Option<Option<T>>` presence: serde's derive maps JSON `null` to the
+/// outer `None`, so a present field must opt into `Some` explicitly (same
+/// idiom as `TagRecordPatch::deserialize_some`).
+pub(crate) fn deserialize_some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
 pub struct SaveKanbanArgs {
     pub path: String,
     pub board: basalt_kanban::KanbanBoard,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub force: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+pub struct SaveCanvasArgs {
+    pub path: String,
+    pub content: String,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub force: Option<bool>,
+}
+
+/// Save a `.base` document (raw YAML source) under an optional CAS expectation.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+pub struct SaveBaseArgs {
+    pub path: String,
+    pub content: String,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub force: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -68,6 +116,12 @@ pub struct SaveKanbanArgs {
 pub struct SaveCalendarArgs {
     pub path: String,
     pub model: basalt_calendar::CalendarModel,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub force: Option<bool>,
 }
 
 fn default_date_format() -> String {
@@ -100,6 +154,12 @@ pub struct SaveDrawingArgs {
     pub data_json: String,
     #[serde(default)]
     pub raw_markdown: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub force: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -306,6 +366,10 @@ pub struct SearchContentArgs {
     #[serde(default)]
     #[ts(type = "unknown")]
     pub options: Option<Value>,
+    /// Search surface owning this query (`overlay`/`dock`/`agent`); tickets
+    /// are per-channel so surfaces never cancel each other (ADR-0140/40).
+    #[serde(default)]
+    pub channel: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -314,6 +378,9 @@ pub struct SearchFilesArgs {
     #[serde(default)]
     pub query: String,
     pub limit: Option<usize>,
+    /// Owning surface (`agent`); per-channel tickets as for content search.
+    #[serde(default)]
+    pub channel: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -593,6 +660,9 @@ pub struct CreateBaseItemArgs {
 pub struct PatchBaseArgs {
     pub path: String,
     pub patch: basalt_bases::BaseConfigPatch,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -729,6 +799,95 @@ mod tests {
             "path": "a.md",
             "content": "hi",
             "unknown": 1
+        }))
+        .unwrap_err();
+        assert!(err.to_string().contains("unknown"), "{err}");
+    }
+
+    #[test]
+    fn document_save_args_parse_three_state_expected_rev() {
+        let blind: SaveCanvasArgs =
+            parse(serde_json::json!({ "path": "a.canvas", "content": "{}" })).unwrap();
+        assert_eq!(ExpectedRev::from_wire(&blind.expected_rev), ExpectedRev::Blind);
+
+        let absent: SaveCanvasArgs = parse(serde_json::json!({
+            "path": "a.canvas", "content": "{}", "expected_rev": null
+        }))
+        .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&absent.expected_rev),
+            ExpectedRev::Absent
+        );
+
+        let rev: SaveCanvasArgs = parse(serde_json::json!({
+            "path": "a.canvas", "content": "{}", "expected_rev": "abc123", "force": false
+        }))
+        .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&rev.expected_rev),
+            ExpectedRev::Rev("abc123".to_string())
+        );
+        assert_eq!(rev.force, Some(false));
+
+        let drawing: SaveDrawingArgs =
+            parse(serde_json::json!({ "path": "a.excalidraw.md", "data_json": "{}" }))
+                .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&drawing.expected_rev),
+            ExpectedRev::Blind
+        );
+
+        let calendar_blind: SaveCalendarArgs = parse(serde_json::json!({
+            "path": "a.md",
+            "model": {
+                "frontmatter": "---\ncalendar-plugin: calendar\n---\n",
+                "events": [],
+                "shell_lines": [],
+                "prefix": "",
+                "suffix": ""
+            }
+        }))
+        .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&calendar_blind.expected_rev),
+            ExpectedRev::Blind
+        );
+
+        let calendar_absent: SaveCalendarArgs = parse(serde_json::json!({
+            "path": "a.md",
+            "expected_rev": null,
+            "model": {
+                "frontmatter": "---\ncalendar-plugin: calendar\n---\n",
+                "events": [],
+                "shell_lines": [],
+                "prefix": "",
+                "suffix": ""
+            }
+        }))
+        .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&calendar_absent.expected_rev),
+            ExpectedRev::Absent
+        );
+
+        let base_blind: SaveBaseArgs =
+            parse(serde_json::json!({ "path": "a.base", "content": "views: []\n" })).unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&base_blind.expected_rev),
+            ExpectedRev::Blind
+        );
+
+        let base_patch: PatchBaseArgs = parse(serde_json::json!({
+            "path": "a.base", "patch": {}, "expected_rev": "abc123"
+        }))
+        .unwrap();
+        assert_eq!(
+            ExpectedRev::from_wire(&base_patch.expected_rev),
+            ExpectedRev::Rev("abc123".to_string())
+        );
+
+        let err = parse::<SaveCanvasArgs>(serde_json::json!({
+            "path": "a.canvas", "content": "{}", "unknown": 1
         }))
         .unwrap_err();
         assert!(err.to_string().contains("unknown"), "{err}");

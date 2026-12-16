@@ -232,7 +232,7 @@ export function TagTreeView({
                   onBlur={onRenameCancel}
                   ref={(element) => element?.focus()}
                   aria-label="Rename tag"
-                  className="h-6 w-full sat-type-compact px-1.5 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] focus:border-[var(--sat-accent-primary)]"
+                  className="h-6 w-full sat-type-compact px-1.5 py-0 bg-transparent border-0 ring-0 outline-hidden shadow-none focus-visible:ring-0"
                 />
               </div>
             );

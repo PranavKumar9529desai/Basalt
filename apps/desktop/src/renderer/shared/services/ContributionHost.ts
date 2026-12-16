@@ -7,7 +7,8 @@ import {
 } from "@workspace/commands";
 import { commandContributionHost } from "@workspace/keybindings";
 import { DisposableStore, type IDisposable } from "@workspace/utils";
-import type { ViewDescriptor, ViewRegistry } from "@workspace/views";
+import type { ViewDescriptor } from "@workspace/views";
+import type { ViewRegistry } from "../app/ViewRegistry";
 
 export type ContributionOwnerKind = "feature" | "plugin";
 
@@ -34,7 +35,7 @@ export interface Contributions {
 
 export interface ContributionHostServices {
   readonly commands: CommandDeclarationServices;
-  readonly views: ViewRegistry;
+  readonly views: Pick<ViewRegistry, "register">;
   readonly runPluginCommand: (ownerId: string, commandId: string) => void;
 }
 

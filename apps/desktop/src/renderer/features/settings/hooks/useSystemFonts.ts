@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 
 let systemFontsRequest: Promise<string[]> | undefined;
 
 function loadSystemFonts(): Promise<string[]> {
-  systemFontsRequest ??= queries.get_system_fonts().then(expectSuccess);
+  systemFontsRequest ??= getViewEndpoints()
+    .queries.get_system_fonts()
+    .then(expectSuccess);
   return systemFontsRequest;
 }
 

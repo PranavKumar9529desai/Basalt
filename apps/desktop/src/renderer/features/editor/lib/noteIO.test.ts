@@ -16,13 +16,20 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...actual,
     materializePasteAssets: materializePasteAssetsMock,
-    queries: {
-      ...actual.queries,
-      ...queryMocks,
-    },
+    // Note IO receives its transports explicitly (fakeTransport below for
+    // the query-mock describes; a real loopback transport for the
+    // direct-port describe) — no platform singleton remains.
   };
 });
 
+import {
+  TransportCallError,
+  createDirectTransport,
+  createEndpointTables,
+  type DirectTransport,
+} from "@workspace/platform";
+import { answerDirectRequest, type DirectCoreSurface } from "@workspace/platform/direct-wire";
+import { isConflict } from "@workspace/utils";
 import type { AssetEmbedChange } from "./noteIO";
 import {
   assetEmbedChanges,
@@ -31,6 +38,41 @@ import {
   readNoteWithRev,
   replaceIslandSentinels,
 } from "./noteIO";
+
+const fakeSend = async (command: string, args?: Record<string, unknown>) => {
+  const fn = (
+    queryMocks as Record<
+      string,
+      ((a?: unknown) => Promise<unknown>) | undefined
+    >
+  )[command];
+  if (!fn) {
+    return {
+      ok: false,
+      error: {
+        code: "unknown_command",
+        endpoint: command,
+        message: `unknown command: ${command}`,
+      },
+    };
+  }
+  return fn(args);
+};
+
+const fakeTransport = {
+  send: fakeSend,
+  sendBinary: fakeSend,
+  sendBytes: fakeSend,
+  attachPort: () => {},
+  shutdown: () => {},
+  advanceGeneration: () => 0,
+  adoptGeneration: () => {},
+  snapshotGeneration: () => 0,
+  pendingCount: 0,
+  droppedFrames: 0,
+} as unknown as DirectTransport;
+
+const fakeEndpoints = createEndpointTables(fakeTransport);
 
 /** Left-to-right application, so assertions compare document text, not offsets. */
 function apply(doc: string, changes: AssetEmbedChange[]): string {
@@ -123,22 +165,81 @@ describe("noteIO CAS wrappers", () => {
       value: { content: "hello", rev: "abc", viewState: null },
     });
 
-    await expect(readNoteWithRev("view://graph")).resolves.toEqual({
+    await expect(readNoteWithRev("view://graph", fakeTransport)).resolves.toEqual({
       content: "",
       rev: "",
     });
     expect(queryMocks.open_note_bundle).not.toHaveBeenCalled();
 
-    await expect(readNoteWithRev("notes/a.md")).resolves.toEqual({
+    await expect(readNoteWithRev("notes/a.md", fakeTransport)).resolves.toEqual({
       content: "hello",
       rev: "abc",
     });
     expect(queryMocks.open_note_bundle).toHaveBeenCalledWith({ path: "notes/a.md" });
   });
 
+  it("invalidates reads only after the write resolves, never pairing stale content with the fresh rev", async () => {
+    const io = createNoteIO({ transport: fakeTransport, endpoints: fakeEndpoints, setStatus: vi.fn(), setSaveStatus: vi.fn() });
+
+    // First read flight: stays pending across the write.
+    const stale = Promise.withResolvers<{
+      ok: true;
+      value: { content: string; rev: string; viewState: null };
+    }>();
+    queryMocks.open_note_bundle
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue({
+        ok: true,
+        value: { content: "v2", rev: "rev-2", viewState: null },
+      });
+
+    const saveDone = Promise.withResolvers<{
+      ok: true;
+      value: { content: string; rev: string };
+    }>();
+    queryMocks.save_note_with_rev.mockReturnValue(saveDone.promise);
+
+    const earlyRead = readNoteWithRev("notes/a.md", fakeTransport);
+    const saving = io.saveFileWithRev!("notes/a.md", "v2", {
+      expectedRev: "rev-1",
+    });
+
+    // While the write is still in flight there has been no invalidation
+    // yet: a second read joins the same single flight (one bundle call).
+    const midWriteRead = readNoteWithRev("notes/a.md", fakeTransport);
+    expect(queryMocks.open_note_bundle).toHaveBeenCalledTimes(1);
+
+    // The write resolves (committing rev-2) and only THEN invalidates.
+    saveDone.resolve({ ok: true, value: { content: "v2", rev: "rev-2" } });
+    await saving;
+
+    // A reconcile read now does not join the pre-write flight: it issues a
+    // fresh bundle read and pairs v2 content with rev-2.
+    await expect(readNoteWithRev("notes/a.md", fakeTransport)).resolves.toEqual({
+      content: "v2",
+      rev: "rev-2",
+    });
+    expect(queryMocks.open_note_bundle).toHaveBeenCalledTimes(2);
+
+    // When the stale flight finally settles with v1/rev-1, neither of its
+    // original callers may ever see that pairing: both loop onto fresh
+    // post-write content instead.
+    stale.resolve({
+      ok: true,
+      value: { content: "v1", rev: "rev-1", viewState: null },
+    });
+    await expect(earlyRead).resolves.toEqual({ content: "v2", rev: "rev-2" });
+    await expect(midWriteRead).resolves.toEqual({
+      content: "v2",
+      rev: "rev-2",
+    });
+  });
+
   it("passes expected_rev and force to save_note_with_rev and refreshes tree on saveConflictCopy", async () => {
     const refreshTree = vi.fn().mockResolvedValue(undefined);
     const io = createNoteIO({
+      transport: fakeTransport,
+      endpoints: fakeEndpoints,
       setStatus: vi.fn(),
       setSaveStatus: vi.fn(),
       refreshTree,
@@ -176,6 +277,26 @@ describe("noteIO CAS wrappers", () => {
     });
     expect(refreshTree).toHaveBeenCalledTimes(1);
   });
+
+  it("surfaces a CAS conflict by code through the injected transport, never as internal", async () => {
+    const io = createNoteIO({ transport: fakeTransport, endpoints: fakeEndpoints, setStatus: vi.fn(), setSaveStatus: vi.fn() });
+    queryMocks.save_note_with_rev.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "conflict",
+        endpoint: "save_note_with_rev",
+        message: "note changed on disk",
+      },
+    });
+
+    const err: unknown = await io
+      .saveFileWithRev!("notes/a.md", "draft", { expectedRev: "rev-1" })
+      .then(() => null, (cause: unknown) => cause);
+
+    expect(err).toBeInstanceOf(TransportCallError);
+    expect((err as TransportCallError).code).toBe("conflict");
+    expect(isConflict(err)).toBe(true);
+  });
 });
 
 describe("noteIO pasteMediaFetch policy gating (#294)", () => {
@@ -204,6 +325,8 @@ describe("noteIO pasteMediaFetch policy gating (#294)", () => {
     "gates materializePasteAssets for pasteMediaFetch=$policy",
     async ({ policy, expectedCalls }) => {
       const io = createNoteIO({
+        transport: fakeTransport,
+        endpoints: fakeEndpoints,
         setStatus: vi.fn(),
         setSaveStatus: vi.fn(),
         getPastePolicy: () => ({ pasteMediaFetch: policy }),
@@ -213,4 +336,100 @@ describe("noteIO pasteMediaFetch policy gating (#294)", () => {
       expect(materializePasteAssetsMock).toHaveBeenCalledTimes(expectedCalls);
     },
   );
+});
+
+/** In-memory core surface behind the real direct-frame codec: the coded
+ * route answers query envelopes, CAS mismatch answers code `conflict`. */
+class FakeNoteSurface implements DirectCoreSurface {
+  readonly coded: string[] = [];
+  receivedBytes: Uint8Array | null = null;
+  private content = "v1";
+  private rev = "rev-1";
+  private revCounter = 1;
+
+  async invokeCoded(command: string, args: Record<string, unknown>): Promise<unknown> {
+    this.coded.push(command);
+    if (command === "open_note_bundle") {
+      return { ok: true, value: { content: this.content, rev: this.rev, viewState: null } };
+    }
+    if (command === "open_note") return { ok: true, value: this.content };
+    if (command === "save_note_with_rev") {
+      if (args.expected_rev !== this.rev && args.force !== true) {
+        return { ok: false, error: { code: "conflict", message: "note changed on disk" } };
+      }
+      this.content = String(args.content);
+      this.rev = `rev-${++this.revCounter}`;
+      return { ok: true, value: { content: this.content, rev: this.rev } };
+    }
+    return { ok: false, error: { code: "unknown_command", message: command } };
+  }
+
+  async invokeBinary(): Promise<Uint8Array> {
+    return new Uint8Array();
+  }
+
+  async invokeBytesCoded(command: string, _args: Record<string, unknown>, bytes: Uint8Array): Promise<unknown> {
+    this.coded.push(command);
+    this.receivedBytes = new Uint8Array(bytes);
+    return { ok: true, value: { path: "assets/pic.png", name: "pic.png" } };
+  }
+}
+
+/** Port that answers through the real core-side direct frame handler. */
+class LoopbackPort {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: ((event: unknown) => void) | null = null;
+  constructor(private readonly surface: FakeNoteSurface) {}
+  postMessage(data: Uint8Array): void {
+    void answerDirectRequest(data, this.surface).then((reply) => this.onmessage?.({ data: reply }));
+  }
+  start(): void {}
+}
+
+describe("noteIO over the direct port", () => {
+  beforeEach(() => {
+    invalidateNoteCache();
+    vi.clearAllMocks();
+  });
+
+  it("round-trips open/save over direct frames and surfaces CAS conflict by code", async () => {
+    const surface = new FakeNoteSurface();
+    const transport = createDirectTransport({ port: new LoopbackPort(surface) });
+    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn(), transport, endpoints: createEndpointTables(transport) });
+
+    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({ content: "v1", rev: "rev-1" });
+    const saved = await io.saveFileWithRev!("notes/a.md", "v2", { expectedRev: "rev-1" });
+    expect(saved).toEqual({ content: "v2", rev: "rev-2" });
+    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({ content: "v2", rev: "rev-2" });
+
+    const err: unknown = await io
+      .saveFileWithRev!("notes/a.md", "v3-stale", { expectedRev: "rev-1" })
+      .then(() => null, (cause: unknown) => cause);
+    expect(err).toBeInstanceOf(TransportCallError);
+    expect((err as TransportCallError).code).toBe("conflict");
+    expect((err as TransportCallError).message).not.toContain("CONFLICT:");
+    expect(isConflict(err)).toBe(true);
+    expect(surface.coded).toEqual([
+      "open_note_bundle",
+      "save_note_with_rev",
+      "open_note_bundle",
+      "save_note_with_rev",
+    ]);
+  });
+
+  it("moves paste image bytes over the direct byte route, not a JSON number array", async () => {
+    const surface = new FakeNoteSurface();
+    const transport = createDirectTransport({ port: new LoopbackPort(surface) });
+    const io = createNoteIO({
+      setStatus: vi.fn(),
+      setSaveStatus: vi.fn(),
+      transport,
+      endpoints: createEndpointTables(transport),
+      getActiveNote: () => ({ path: "notes/a.md", name: "a.md" }),
+    });
+
+    await expect(io.onPasteImage!(new Uint8Array([0, 1, 255]), "pic.png")).resolves.toBe("assets/pic.png");
+    expect(surface.receivedBytes).toEqual(new Uint8Array([0, 1, 255]));
+    expect(surface.coded).toEqual(["save_attachment_bytes"]);
+  });
 });

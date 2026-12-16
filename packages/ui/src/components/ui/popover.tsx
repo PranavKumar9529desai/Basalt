@@ -1,20 +1,15 @@
 import {
   Popover as PopoverPrimitive,
-  PopoverDescription as PopoverDescriptionPrimitive,
-  PopoverTitle as PopoverTitlePrimitive,
   PopoverTrigger as PopoverTriggerPrimitive,
+  createPopoverController,
+  type PopoverController,
 } from "@ui-sdk/react/popover";
-import { cn } from "@workspace/ui/lib/utils";
 import type * as React from "react";
-import {
-  PopupSurface,
-  type PopupAlign,
-  type PopupAnchor,
-  type PopupFinalFocus,
-  type PopupInitialFocus,
-  type PopupSide,
-  type PopupSurfaceState,
-} from "./popup-surface";
+import type {
+  OpenChangeDetails,
+  PartRender,
+} from "./popup-placement";
+import { PopupSurface, type PopupSurfaceProps } from "./popup-surface";
 
 export type PopoverOpenChangeReason =
   | "trigger-press"
@@ -30,14 +25,14 @@ export type PopoverOpenChangeReason =
   | "anchor-hidden"
   | "imperative";
 
-export interface PopoverOpenChangeDetails {
-  reason: PopoverOpenChangeReason;
-}
+export type PopoverOpenChangeDetails =
+  OpenChangeDetails<PopoverOpenChangeReason>;
 
 export interface PopoverProps {
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean, details: PopoverOpenChangeDetails) => void;
+  controller?: PopoverController;
   children?: React.ReactNode;
 }
 
@@ -46,7 +41,7 @@ function Popover({ onOpenChange, ...props }: PopoverProps) {
     <PopoverPrimitive
       onOpenChange={
         onOpenChange
-          ? (next, details) => onOpenChange(next, { reason: details.reason })
+          ? (next, details) => onOpenChange(next, details)
           : undefined
       }
       {...props}
@@ -54,17 +49,17 @@ function Popover({ onOpenChange, ...props }: PopoverProps) {
   );
 }
 
+export interface PopoverTriggerStateProps {
+  open: boolean;
+  disabled: boolean;
+}
+
 export interface PopoverTriggerProps
   extends Omit<
     React.ButtonHTMLAttributes<HTMLButtonElement>,
     "value" | "defaultValue" | "onChange"
   > {
-  render?:
-    | React.ReactElement
-    | ((
-        props: Record<string, unknown>,
-        state: { open: boolean; disabled: boolean },
-      ) => React.ReactElement);
+  render?: PartRender<PopoverTriggerStateProps>;
   children?: React.ReactNode;
 }
 
@@ -74,26 +69,7 @@ function PopoverTrigger({ ...props }: PopoverTriggerProps) {
   );
 }
 
-export interface PopoverContentProps
-  extends Omit<React.HTMLAttributes<HTMLDivElement>, "children"> {
-  side?: PopupSide;
-  align?: PopupAlign;
-  sideOffset?: number;
-  alignOffset?: number;
-  collisionPadding?: number;
-  anchor?: PopupAnchor;
-  initialFocus?: PopupInitialFocus;
-  finalFocus?: PopupFinalFocus;
-  keepMounted?: boolean;
-  inline?: boolean;
-  render?:
-    | React.ReactElement
-    | ((
-        props: Record<string, unknown>,
-        state: PopupSurfaceState,
-      ) => React.ReactElement);
-  children?: React.ReactNode;
-}
+export type PopoverContentProps = PopupSurfaceProps;
 
 function PopoverContent({
   side,
@@ -130,63 +106,9 @@ function PopoverContent({
   );
 }
 
-function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="popover-header"
-      className={cn("flex flex-col gap-0.5 sat-type-body", className)}
-      {...props}
-    />
-  );
-}
-
-export interface PopoverTitleProps
-  extends Omit<React.HTMLAttributes<HTMLHeadingElement>, "children"> {
-  render?:
-    | React.ReactElement
-    | ((
-        props: Record<string, unknown>,
-        state: Record<string, never>,
-      ) => React.ReactElement);
-  children?: React.ReactNode;
-}
-
-function PopoverTitle({ className, ...props }: PopoverTitleProps) {
-  return (
-    <PopoverTitlePrimitive
-      data-slot="popover-title"
-      className={cn("font-medium", className)}
-      {...props}
-    />
-  );
-}
-
-export interface PopoverDescriptionProps
-  extends Omit<React.HTMLAttributes<HTMLParagraphElement>, "children"> {
-  render?:
-    | React.ReactElement
-    | ((
-        props: Record<string, unknown>,
-        state: Record<string, never>,
-      ) => React.ReactElement);
-  children?: React.ReactNode;
-}
-
-function PopoverDescription({ className, ...props }: PopoverDescriptionProps) {
-  return (
-    <PopoverDescriptionPrimitive
-      data-slot="popover-description"
-      className={cn("text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
 export {
   Popover,
   PopoverContent,
-  PopoverDescription,
-  PopoverHeader,
-  PopoverTitle,
   PopoverTrigger,
+  createPopoverController,
 };

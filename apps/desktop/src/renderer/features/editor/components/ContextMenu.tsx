@@ -16,7 +16,10 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import { clipboard, spellcheck } from "@workspace/platform";
+import { createClipboard, createSpellcheck } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import { useLightboxStore } from "../store";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EditorView } from "@codemirror/view";
@@ -25,7 +28,7 @@ export interface ContextMenuProps {
   menuState: ContextMenuState | null;
   onMenuStateChange: (state: ContextMenuState | null) => void;
   view?: EditorView | null;
-  paneId?: string;
+  leafId?: string;
 }
 
 const ICON_SLOT =
@@ -84,7 +87,7 @@ export function ContextMenu({
 
   const addWordToDictionary = useCallback(() => {
     if (!spelling) return;
-    void spellcheck.addWord(spelling.word);
+    void createSpellcheck(getViewEndpoints()).addWord(spelling.word);
     onMenuStateChange(null);
   }, [onMenuStateChange, spelling]);
 
@@ -107,7 +110,10 @@ export function ContextMenu({
     onMenuStateChange(null);
   }, [embed, onMenuStateChange, view]);
 
-  const renderMenuNode = (node: MenuItemNode, position: number): React.ReactNode => {
+  const renderMenuNode = (
+    node: MenuItemNode,
+    position: number,
+  ): React.ReactNode => {
     if (node.type === "separator") {
       return <ContextMenuSeparator key={`separator-${position}`} />;
     }
@@ -117,7 +123,7 @@ export function ContextMenu({
         <ContextMenuSub key={`submenu-${node.id}`}>
           <ContextMenuSubTrigger className="gap-2">
             {node.icon && <span className={ICON_SLOT}>{node.icon}</span>}
-            <span>{node.title}</span>
+            <span className="min-w-0 truncate">{node.title}</span>
           </ContextMenuSubTrigger>
           <ContextMenuSubContent>
             {node.children.map(renderMenuNode)}
@@ -127,7 +133,9 @@ export function ContextMenu({
     }
 
     const { command } = node;
-    const icon = command.icon ? <span className={ICON_SLOT}>{command.icon}</span> : null;
+    const icon = command.icon ? (
+      <span className={ICON_SLOT}>{command.icon}</span>
+    ) : null;
     const onClick = () => handleCommand(command.id);
 
     if (node.checked !== undefined) {
@@ -140,7 +148,7 @@ export function ContextMenu({
           className="gap-2"
         >
           {icon}
-          <span>{node.label}</span>
+          <span className="min-w-0 truncate">{node.label}</span>
         </ContextMenuCheckboxItem>
       );
     }
@@ -153,7 +161,7 @@ export function ContextMenu({
         className="gap-2"
       >
         {icon}
-        <span>{node.label}</span>
+        <span className="min-w-0 truncate">{node.label}</span>
       </ContextMenuItem>
     );
   };
@@ -189,7 +197,7 @@ export function ContextMenu({
                     <span className={ICON_SLOT}>
                       <Icon name="replace" size={16} />
                     </span>
-                    <span>{suggestion}</span>
+                    <span className="min-w-0 truncate">{suggestion}</span>
                   </ContextMenuItem>
                 ))
               ) : (
@@ -216,7 +224,9 @@ export function ContextMenu({
                       const url = menuState.media!.url;
                       void fetch(url)
                         .then((res) => res.arrayBuffer())
-                        .then((buf) => clipboard.writeImage(buf))
+                        .then((buf) =>
+                          createClipboard(getViewEndpoints()).writeImage(buf),
+                        )
                         .catch(() => {});
                       onMenuStateChange(null);
                     }}
@@ -256,7 +266,9 @@ export function ContextMenu({
                       <Icon name="trash" size={16} />
                     </span>
                     <span>
-                      {embed?.kind === "image" ? "Remove Image" : "Remove Embed"}
+                      {embed?.kind === "image"
+                        ? "Remove Image"
+                        : "Remove Embed"}
                     </span>
                   </ContextMenuItem>
                   {embed?.resetText && (

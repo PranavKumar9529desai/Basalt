@@ -1,7 +1,10 @@
 import { Badge } from "@workspace/ui/components/ui/badge";
 import type { ViewProps } from "@workspace/views";
 import { useEffect, useState } from "react";
-import { pluginEventBus, parsePluginPayload } from "../../features/plugins";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { pluginEventBus } from "../../features/plugins/lib/pluginEventBus";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { parsePluginPayload } from "../../features/plugins/lib/parsePayload";
 
 export interface PluginLeafHostProps extends ViewProps {
   leafType: string;
@@ -16,7 +19,7 @@ export interface PluginLeafHostProps extends ViewProps {
  */
 export function PluginLeafHost({
   tab,
-  paneId,
+  leafId,
   leafType,
   pluginId,
 }: PluginLeafHostProps) {
@@ -65,7 +68,7 @@ export function PluginLeafHost({
           </Badge>
         </div>
         <span className="sat-type-micro text-[var(--sat-text-muted)]">
-          Pane {paneId}
+          Leaf {leafId}
         </span>
       </div>
 

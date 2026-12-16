@@ -2,27 +2,52 @@ import { act, renderHook } from "@testing-library/react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { bulk, snapshotGeneration } from "@workspace/platform";
 
 import { useVaultTree } from "./useVaultTree";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 import { useVaultTreeStore } from "../store";
 import type { FlatTreeNode } from "../types";
 import { NESTED_TEST_TREE } from "../lib/visibleNodes.test";
 
-vi.mock("@workspace/platform", () => ({
-  bulk: {
-    get_vault_tree: vi.fn(),
-    get_graph: vi.fn(),
-  },
-  snapshotGeneration: vi.fn(() => 1),
+const { treeMock, generationMock } = vi.hoisted(() => ({
+  treeMock: vi.fn(),
+  generationMock: vi.fn(() => 1),
 }));
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
+  return {
+    ...actual,
+    createEndpointTables: () => ({
+      bulk: { get_vault_tree: treeMock, get_graph: vi.fn() },
+      queries: {},
+      hostCommands: {},
+    }),
+    createBrowserTransport: () => ({
+      snapshotGeneration: generationMock,
+      advanceGeneration: () => 0,
+      adoptGeneration: () => {},
+      send: vi.fn(),
+      sendBinary: vi.fn(),
+      sendBytes: vi.fn(),
+      attachPort: () => {},
+      shutdown: () => {},
+      pendingCount: 0,
+      droppedFrames: 0,
+    }),
+  };
+});
 vi.mock("../lib/binaryTree", () => ({
   decodeBinaryTree: vi.fn(() => [] as FlatTreeNode[]),
 }));
 
-const bulkMock = vi.mocked(bulk.get_vault_tree);
+const bulkMock = treeMock;
 describe("useVaultTree refreshTree", () => {
   beforeEach(() => {
+    installViewServices({
+      endpoints: createEndpointTables({} as never),
+    } as unknown as ViewServices);
     useVaultTreeStore.getState().resetTree();
   });
 
@@ -51,7 +76,7 @@ describe("useVaultTree refreshTree", () => {
     bulkMock.mockResolvedValue({
       ok: false,
       error: {
-        code: "request_failed",
+        code: "internal",
         endpoint: "get_vault_tree",
         message: "core exploded",
       },
@@ -66,7 +91,7 @@ describe("useVaultTree refreshTree", () => {
     expect(errorSpy).toHaveBeenCalledWith(
       "[vaultTree] get_vault_tree failed:",
       expect.objectContaining({
-        code: "request_failed",
+        code: "internal",
         endpoint: "get_vault_tree",
         message: "core exploded",
       }),
@@ -75,7 +100,7 @@ describe("useVaultTree refreshTree", () => {
   });
   it("retries a stale read exactly once without touching the held tree", async () => {
     useVaultTreeStore.getState().setTreeNodes(NESTED_TEST_TREE);
-    vi.mocked(snapshotGeneration)
+    generationMock
       .mockReturnValueOnce(1)
       .mockReturnValueOnce(2);
     bulkMock
@@ -85,8 +110,6 @@ describe("useVaultTree refreshTree", () => {
           code: "stale_generation",
           endpoint: "get_vault_tree",
           message: "stale generation",
-          expected: 1,
-          received: 2,
         },
       })
       .mockImplementationOnce(async () => {
@@ -109,8 +132,6 @@ describe("useVaultTree refreshTree", () => {
         code: "stale_generation",
         endpoint: "get_vault_tree",
         message: "stale generation",
-        expected: 1,
-        received: 2,
       },
     });
     const { result } = renderHook(() => useVaultTree());

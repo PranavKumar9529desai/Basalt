@@ -1,7 +1,3 @@
-import { coreBulk } from "./corePort";
-import type { BulkEndpoint } from "./generated/core-contract";
-import { hasIpcTimingListener, emitIpcTiming } from "./ipcTiming";
-
 export interface PlatformBridge {
   readonly runtime: "electron" | "web";
   invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
@@ -27,6 +23,8 @@ declare global {
       platform?: string;
       isWordMisspelled?: (word: string) => boolean;
       getWordSuggestions?: (word: string) => string[];
+      setZoomFactor?: (factor: number) => void;
+      getZoomFactor?: () => number;
     };
   }
 }
@@ -77,45 +75,4 @@ const bridge: PlatformBridge =
 
 export function getPlatformBridge(): PlatformBridge {
   return bridge;
-}
-
-export interface SendTransport {
-  readonly runtime: "electron" | "web";
-  hostRequest(
-    endpoint: string,
-    args?: Record<string, unknown>,
-  ): Promise<unknown>;
-  bulkRequest(endpoint: BulkEndpoint, generation: number): Promise<Uint8Array>;
-}
-
-function electronTransport(): SendTransport {
-  return {
-    runtime: "electron",
-    hostRequest: async (endpoint, args) => {
-      const dispatchMs = hasIpcTimingListener() ? performance.now() : 0;
-      const result = await bridge.invoke(endpoint, args);
-      if (dispatchMs > 0) emitIpcTiming(endpoint, dispatchMs);
-      return result;
-    },
-    bulkRequest: (endpoint, generation) => coreBulk(endpoint, generation),
-  };
-}
-
-function webTransport(): SendTransport {
-  return {
-    runtime: "web",
-    hostRequest: async (endpoint) => {
-      throw new Error(`[Platform] no host bridge; cannot send '${endpoint}'`);
-    },
-    bulkRequest: async (endpoint) => {
-      throw new Error(`[Platform] no core port; cannot send '${endpoint}'`);
-    },
-  };
-}
-
-const sendTransport: SendTransport =
-  bridge.runtime === "electron" ? electronTransport() : webTransport();
-
-export function getSendTransport(): SendTransport {
-  return sendTransport;
 }

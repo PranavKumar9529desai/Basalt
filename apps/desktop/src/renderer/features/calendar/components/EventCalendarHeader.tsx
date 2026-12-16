@@ -5,6 +5,7 @@
 
 import type { RefObject } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
+import { Toggle } from "@workspace/ui/components/ui/toggle";
 import { Icon } from "@workspace/ui/components/icons";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
@@ -100,7 +101,7 @@ export function EventCalendarHeader({
       <div className="event-calendar-header-center">
         <Tabs
           value={view}
-          onValueChange={(v) => onSwitchView(v as CalendarViewId)}
+          onValueChange={onSwitchView}
         >
           <TabsList className="event-calendar-view-tabs">
             {VIEW_TABS.map((t) => (
@@ -150,17 +151,15 @@ export function EventCalendarHeader({
             <Icon name="search" size={14} />
           </Button>
         )}
-        <Button
-          type="button"
+        <Toggle
           size="sm"
-          variant={hideDone ? "secondary" : "ghost"}
-          aria-pressed={hideDone}
+          pressed={hideDone}
           aria-label="Hide completed events"
-          onClick={onToggleHideDone}
+          onPressedChange={onToggleHideDone}
         >
           <Icon name={hideDone ? "check" : "checkbox"} size={14} />
           Done
-        </Button>
+        </Toggle>
         <Button type="button" size="sm" variant="outline" onClick={onNewEvent}>
           <Icon name="plus" size={14} />
           New

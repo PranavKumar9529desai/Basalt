@@ -3,26 +3,30 @@
  *
  * Consumes boot data from the route loader, manages TTI frame
  * instrumentation and deferred preloads, and mounts either VaultSplash
- * or the keyed `<Workspace />`. Zero store subscriptions.
+ * or the keyed `<WorkspaceHost />` (App hub + imperative workspace).
  */
 
 import { useEffect } from "react";
-import { useLoaderData } from "@tanstack/react-router";
-import { useVaultMutations, VaultSplash, type BootResult } from "../features/vault";
+import { useLoaderData, useRouter } from "@tanstack/react-router";
+import {
+  useVaultMutations,
+  VaultSplash,
+  type BootResult,
+} from "../features/vault";
 import { switchVaultOrchestrated } from "../shared/session";
 import { runBootContributions } from "./contributions";
 import { scheduleDeferredPreloads } from "./deferred";
 import { forceLayoutFlush, ttiMark, writeTtiReport } from "./tti";
 import { VaultTransitionOverlay } from "./VaultTransitionOverlay";
 import { WindowControls } from "./WindowControls";
-import { Workspace } from "./Workspace";
-import "./registrations";
+import { WorkspaceHost } from "./WorkspaceHost";
 
 export interface AppShellProps {
   boot?: BootResult;
 }
 
 function VaultSplashView() {
+  const router = useRouter();
   const {
     isIndexing,
     status,
@@ -30,7 +34,13 @@ function VaultSplashView() {
     createNewVault,
     getDefaultVaultParent,
     pickVaultParent,
-  } = useVaultMutations({ onSwitchVault: switchVaultOrchestrated });
+  } = useVaultMutations({
+    // No WorkspaceHost is mounted on the splash, so there is no runtime to
+    // read `invalidateRoute` from — pass the router invalidator explicitly
+    // or the switch's hydration step no-ops and the splash stays put.
+    onSwitchVault: (path: string) =>
+      switchVaultOrchestrated(path, () => router.invalidate()),
+  });
 
   return (
     <div className="relative flex h-screen w-full flex-col">
@@ -110,7 +120,12 @@ export function AppShell({ boot: propBoot }: AppShellProps = {}) {
 
   return (
     <>
-      <Workspace key={boot.vault_path} vaultPath={boot.vault_path} />
+      <WorkspaceHost
+        key={boot.vault_path}
+        vaultPath={boot.vault_path}
+        bootWorkspace={boot.workspace}
+        initialSettings={{ ...boot.settings, ...boot.vault_settings }}
+      />
       <VaultTransitionOverlay />
     </>
   );

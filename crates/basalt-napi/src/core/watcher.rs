@@ -11,7 +11,7 @@ use crate::core::session::VaultSession;
 /// Periodically flushes pending search index updates (Tantivy commits).
 ///
 /// Tantivy commits are expensive (~10-50ms), so writes to the index via
-/// `update_document`/`remove_document` are buffered in memory and marked
+/// the typed `update`/`remove_document` seam are buffered in memory and marked
 /// pending. This flusher runs on a background thread and ensures that
 /// pending index updates are committed once they have been idle for
 /// `IDLE_COMMIT_DELAY`. Runs for the lifetime of the app; each tick is
@@ -29,9 +29,7 @@ pub fn start_search_flusher(_state: &AppState) {
             let tick = std::panic::AssertUnwindSafe(|| {
                 let state = crate::get_state();
                 if let Ok(session) = state.session() {
-                    if !session.is_cancelled.load(Ordering::Relaxed)
-                        && session.token.is_current()
-                    {
+                    if !session.is_cancelled.load(Ordering::Relaxed) && session.token.is_current() {
                         let mut guard = session.search.write();
                         if let Some(search) = &mut *guard {
                             let _ = search.flush_if_due();
@@ -50,6 +48,62 @@ struct WatcherContext {
     write_state: crate::core::write_choke::WriteState,
     plugins_slot: Arc<parking_lot::Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
     change_publisher: Arc<crate::core::change::ChangePublisher>,
+}
+
+/// Single-flight lane with a pending bit: a kick during a run schedules
+/// exactly one rerun instead of being dropped, and repeated kicks during
+/// the run collapse into that one pending rerun.
+struct PendingLane {
+    state: parking_lot::Mutex<PendingLaneState>,
+}
+
+#[derive(Default)]
+struct PendingLaneState {
+    running: bool,
+    pending: bool,
+}
+
+impl PendingLane {
+    fn new() -> Self {
+        Self {
+            state: parking_lot::Mutex::new(PendingLaneState::default()),
+        }
+    }
+
+    /// Claim the run, or mark pending if a run is already in flight.
+    /// Returns `true` when the caller owns the run and should start it.
+    fn kick(&self) -> bool {
+        let mut state = self.state.lock();
+        if state.running {
+            state.pending = true;
+            false
+        } else {
+            state.running = true;
+            true
+        }
+    }
+
+    /// End a run. Returns `true` when a kick arrived during the run and
+    /// one rerun is claimed (the lane stays running); `false` when the
+    /// lane goes idle.
+    fn finish(&self) -> bool {
+        let mut state = self.state.lock();
+        if state.pending {
+            state.pending = false;
+            true
+        } else {
+            state.running = false;
+            false
+        }
+    }
+
+    /// Drop running and pending state (spawn failure): the lane goes idle
+    /// so a later kick can claim a fresh run.
+    fn clear(&self) {
+        let mut state = self.state.lock();
+        state.running = false;
+        state.pending = false;
+    }
 }
 
 /// Ingests an external watcher change batch: parses modified notes across Rayon worker
@@ -147,25 +201,47 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
 
     // Per-note relevance, captured before the vault is mutated. A batch-wide
     // flag would mark every note as a tag/link change when one note changed.
-    let note_deltas: Vec<(bool, bool, bool, bool)> = if has_notes {
+    // The same pre-mutation read captures which removals are real (metadata /
+    // asset-index members) so ghost removals emit nothing downstream
+    // (ADR-0140 §17), and whether asset relationships were complete before
+    // the batch (incremental maintenance preserves completeness).
+    let mut note_deltas: Vec<(bool, bool, bool, bool)> = Vec::new();
+    let mut live_removals: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    let mut live_asset_removals: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    let mut relationships_complete = false;
+    if has_notes || has_assets || has_dirs {
         let vault = ctx.write_state.vault.read();
-        prepared_notes
-            .iter()
-            .map(|note| match (&note.meta, vault.metadata(&note.path)) {
-                (Some(meta), Some(old)) => (
-                    true,
-                    old.tags != meta.tags,
-                    old.links != meta.links || old.embeds != meta.embeds,
-                    old.embeds != meta.embeds,
-                ),
-                (Some(_), None) => (false, true, true, true),
-                (None, _) => (false, false, false, false),
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
+        relationships_complete = vault.asset_index.relationships_rebuilt();
+        if has_notes {
+            note_deltas = prepared_notes
+                .iter()
+                .map(|note| match (&note.meta, vault.metadata(&note.path)) {
+                    (Some(meta), Some(old)) => (
+                        true,
+                        old.tags != meta.tags,
+                        old.links != meta.links || old.embeds != meta.embeds,
+                        old.embeds != meta.embeds,
+                    ),
+                    (Some(_), None) => (false, true, true, true),
+                    (None, _) => (false, false, false, false),
+                })
+                .collect();
+        }
+        for path in &classified.removals {
+            if vault.metadata(path).is_some() {
+                live_removals.insert(path.as_str());
+            }
+        }
+        for path in &classified.asset_removals {
+            if vault.asset_index.get(path).is_some() {
+                live_asset_removals.insert(path.as_str());
+            }
+        }
+    }
     let links_changed = note_deltas.iter().any(|delta| delta.2);
+    // A batch of only ghost removals changes nothing live: no body-cache
+    // invalidation storm, no body-revision bump, no DB transaction.
+    let has_live_note_changes = !prepared_notes.is_empty() || !live_removals.is_empty();
 
     if has_notes || has_assets || has_dirs {
         {
@@ -209,38 +285,55 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 }
             }
             vault.end_note_batch();
-            // Late replay. Notes are applied before asset rows in this batch,
-            // so an embed for an attachment that also arrived here resolved
-            // against nothing. Replaying after the batch also removes reverse
-            // references for embeds the note just dropped — per-note
-            // registration only adds. The whole batch runs under this write
-            // guard, so no reader sees assets without their relationships.
-            // Only a links/embeds/asset change can alter relationships.
-            if has_assets || links_changed {
-                vault.rebuild_asset_relationships();
+            // Asset edges are maintained incrementally (ADR-0140 §53): note
+            // registration replaces the note's embed/link set in the by-note
+            // index (dropping stale reverse refs), and an asset arriving in
+            // this same batch flushes the pending refs that resolve to it
+            // at upsert. No whole-vault replay runs here; when the index
+            // was complete before the batch, incremental maintenance keeps
+            // it complete (asset upserts clear the marker, so restore it).
+            if (has_assets || links_changed) && relationships_complete {
+                vault.asset_index.mark_relationships_complete();
             }
         }
-        if has_notes {
+        if has_live_note_changes {
             for note in &prepared_notes {
                 ctx.write_state.body_cache.invalidate(&note.path);
             }
             for path in &classified.removals {
-                ctx.write_state.body_cache.invalidate(path);
+                if live_removals.contains(path.as_str()) {
+                    ctx.write_state.body_cache.invalidate(path);
+                }
             }
             ctx.write_state
                 .body_revision
                 .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         }
-        if !classified.removals.is_empty() || !classified.asset_removals.is_empty() {
+        if !live_removals.is_empty() || !live_asset_removals.is_empty() {
             if let Some(db) = ctx.write_state.workspace_db.read().clone() {
                 let mut removed_paths =
-                    Vec::with_capacity(classified.removals.len() + classified.asset_removals.len());
-                removed_paths.extend(classified.removals.iter().cloned());
-                removed_paths.extend(classified.asset_removals.iter().cloned());
+                    Vec::with_capacity(live_removals.len() + live_asset_removals.len());
+                removed_paths.extend(
+                    classified
+                        .removals
+                        .iter()
+                        .filter(|p| live_removals.contains(p.as_str()))
+                        .cloned(),
+                );
+                removed_paths.extend(
+                    classified
+                        .asset_removals
+                        .iter()
+                        .filter(|p| live_asset_removals.contains(p.as_str()))
+                        .cloned(),
+                );
                 if let Err(error) = db.delete_file_view_states(&removed_paths) {
                     eprintln!("[view_state] failed to evict watcher removals: {error}");
                 }
                 for path in &classified.asset_removals {
+                    if !live_asset_removals.contains(path.as_str()) {
+                        continue;
+                    }
                     if let Err(error) = db.delete_file_view_state_prefix(path) {
                         eprintln!("[view_state] failed to evict removed prefix {path}: {error}");
                     }
@@ -251,10 +344,24 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             let mut guard = ctx.write_state.search.write();
             if let Some(search) = &mut *guard {
                 for note in &prepared_notes {
-                    let _ = search.update_document(&note.path, &note.content, &note.tags);
+                    // Typed seam (ADR-0140 §14): `prepare_note_batch` output
+                    // is already projected (canvas/drawing/kanban bodies
+                    // extracted, leaf kind authoritative) — pass Prepared
+                    // verbatim. The old Raw adapter re-projected it and
+                    // emptied canvas bodies / downgraded kinds.
+                    let _ = search.update(
+                        &note.path,
+                        basalt_search::SearchUpdate::Prepared {
+                            body: &note.content,
+                            kind: note.leaf_kind,
+                            tags: &note.tags,
+                        },
+                    );
                 }
                 for path in &classified.removals {
-                    let _ = search.remove_document(path);
+                    if live_removals.contains(path.as_str()) {
+                        let _ = search.remove_document(path);
+                    }
                 }
                 let _ = search.flush_if_due();
             }
@@ -262,29 +369,44 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     }
 
     // Atomically commit all upserts and deletions to VaultDb in exactly 1 write transaction / 1 fsync.
-    if has_notes {
+    if has_live_note_changes {
         let db_opt = crate::core::write_choke::resolve_or_open_vault_db(
             &ctx.write_state.vault_db,
             &ctx.write_state.vault_path,
         );
         if let Some(db) = &db_opt {
             let vault = ctx.write_state.vault.read();
-            let batch_tuples: Vec<(&str, u64, Option<u64>, &FileMetadata)> = prepared_notes
+            let batch_tuples: Vec<(
+                &str,
+                u64,
+                Option<u64>,
+                Option<basalt_vault::indexer::FileStamp>,
+                &FileMetadata,
+            )> = prepared_notes
                 .iter()
                 .filter_map(|note| {
                     let meta = vault.metadata(&note.path)?;
+                    let abs = ctx.write_state.vault_path.join(&note.path);
                     let (mtime, ctime) = if let Some((m, c)) = vault.get_timestamps(&note.path) {
                         (m.unwrap_or(0), c)
                     } else {
-                        let abs = ctx.write_state.vault_path.join(&note.path);
                         let (m, c) = basalt_vault::tree::path_timestamps(&abs);
                         (m.unwrap_or(0), c)
                     };
-                    Some((note.path.as_str(), mtime, ctime, meta))
+                    // Exact stamp from disk, written in the same transaction
+                    // as the note rows (watcher-observed writes stamp
+                    // identically to app saves).
+                    let stamp = basalt_vault::indexer::file_stamp(&abs);
+                    Some((note.path.as_str(), mtime, ctime, stamp, meta))
                 })
                 .collect();
-            let refs: Vec<&str> = classified.removals.iter().map(String::as_str).collect();
-            if let Err(e) = db.apply_batch_changes_with_ctimes(
+            let refs: Vec<&str> = classified
+                .removals
+                .iter()
+                .filter(|p| live_removals.contains(p.as_str()))
+                .map(String::as_str)
+                .collect();
+            if let Err(e) = db.apply_batch_changes_with_ctimes_and_stamps(
                 &batch_tuples,
                 &refs,
                 Some(vault.frontmatter_pool()),
@@ -313,6 +435,9 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
         });
     }
     for path in &classified.removals {
+        if !live_removals.contains(path.as_str()) {
+            continue;
+        }
         changes.push(basalt_types::VaultChange {
             path: path.clone(),
             old_path: None,
@@ -349,6 +474,9 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
         });
     }
     for path in &classified.asset_removals {
+        if !live_asset_removals.contains(path.as_str()) {
+            continue;
+        }
         changes.push(basalt_types::VaultChange {
             path: path.clone(),
             old_path: None,
@@ -378,6 +506,84 @@ fn watcher_session_is_current(session: &VaultSession, vault_path: &str) -> bool 
     session.path == wanted
 }
 
+/// Spawn one resync pass for a lane run that has already been claimed
+/// (by `PendingLane::kick` or by a pending rerun in `finish`).
+///
+/// The lane stays running across the handoff into the mtime-sync thread:
+/// `start_background_mtime_sync` only spawns that thread and returns, so
+/// finishing the lane here would idle it (and allow a concurrent pass)
+/// while the walk is still running. Instead the completion callback is
+/// invoked by the mtime thread's completion guard when its work actually
+/// ends, and `finish` runs there — a notify error that arrived mid-pass
+/// has marked the lane pending, so exactly one rerun spawns from the
+/// guard drop. On every non-handed-off path (stale session, no handoff,
+/// panic before handoff) the settled-guarded callback settles the lane
+/// exactly once from this thread. Returns false only when the spawn
+/// itself failed (already logged); the caller clears the lane.
+fn spawn_resync_thread(lane: Arc<PendingLane>, session: Arc<VaultSession>, path: String) -> bool {
+    let settled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let finish_once: Arc<dyn Fn() + Send + Sync> = {
+        let lane = Arc::clone(&lane);
+        let session = Arc::clone(&session);
+        let path = path.clone();
+        let settled = Arc::clone(&settled);
+        Arc::new(move || {
+            if settled.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            if lane.finish()
+                && !spawn_resync_thread(Arc::clone(&lane), Arc::clone(&session), path.clone())
+            {
+                lane.clear();
+            }
+        })
+    };
+
+    let thread_session = Arc::clone(&session);
+    let spawned = std::thread::Builder::new()
+        .name("watcher-resync".to_string())
+        .spawn(move || {
+            let mut handed_off = false;
+            let work = std::panic::AssertUnwindSafe(|| {
+                if !watcher_session_is_current(&thread_session, &path) {
+                    return;
+                }
+                let write_state =
+                    crate::core::write_choke::WriteState::from_session(&thread_session);
+                let cached_mtimes = crate::core::write_choke::resolve_or_open_vault_db(
+                    &write_state.vault_db,
+                    &write_state.vault_path,
+                )
+                .and_then(|db| db.get_all_mtimes().ok())
+                .unwrap_or_default();
+                handed_off = crate::core::indexing::start_background_mtime_sync(
+                    &thread_session,
+                    path.clone(),
+                    cached_mtimes,
+                    thread_session.token.clone(),
+                    Some(Arc::clone(&finish_once)),
+                );
+            });
+            if std::panic::catch_unwind(work).is_err() {
+                eprintln!("[watcher] resync panicked; continuing");
+            }
+            if !handed_off {
+                // No mtime thread owns the settle callback (stale session,
+                // early return, or a panic before handoff): settle the lane
+                // here. The settled guard makes this a no-op when the callee
+                // already invoked it on its failure paths.
+                finish_once();
+            }
+        });
+    match spawned {
+        Ok(_) => true,
+        Err(error) => {
+            eprintln!("[watcher] failed to spawn resync: {error}");
+            false
+        }
+    }
+}
+
 pub fn start_watcher_for_session(
     session: &Arc<VaultSession>,
     state: &AppState,
@@ -395,13 +601,22 @@ pub fn start_watcher_for_session(
     let is_cancelled = Arc::clone(&session.is_cancelled);
     let session_token = session.token.clone();
     let vault_path_owned = vault_path.to_string();
-    let folder_refresh_active = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let folder_refresh = Arc::new(PendingLane::new());
 
     let ctx = WatcherContext {
         write_state: crate::core::write_choke::WriteState::from_session(session),
         plugins_slot: Arc::clone(&state.plugins),
         change_publisher: Arc::clone(&session.change_publisher),
     };
+
+    // Notify backend errors mean events were missed (ADR-0140 §18): run
+    // the existing mtime-reconcile path against disk instead of silently
+    // desyncing. Pending-lane single-flighted like the folder refresh
+    // below: an error arriving mid-pass queues exactly one rerun, which
+    // re-reads the cached mtimes at its own start.
+    let resync_session = Arc::clone(session);
+    let resync_path = vault_path_owned.clone();
+    let resync_lane = Arc::new(PendingLane::new());
 
     let watcher = VaultWatcher::watch(
         Path::new(vault_path),
@@ -421,24 +636,42 @@ pub fn start_watcher_for_session(
                 return;
             }
 
-            if batch.iter().any(|(_, needs_refresh)| *needs_refresh)
-                && !folder_refresh_active.swap(true, Ordering::SeqCst)
+            if batch.iter().any(|(_, needs_refresh)| *needs_refresh) && folder_refresh.kick()
             {
                 let vault_path_for_refresh = vault_path_owned.clone();
-                let done = Arc::clone(&folder_refresh_active);
-                std::thread::spawn(move || {
-                    let refresh = std::panic::AssertUnwindSafe(|| {
-                        let state = crate::get_state();
-                        crate::app_state::republish_tree_cache(state, &vault_path_for_refresh);
+                let lane = Arc::clone(&folder_refresh);
+                let spawned = std::thread::Builder::new()
+                    .name("watcher-folder-refresh".to_string())
+                    .spawn(move || loop {
+                        let refresh = std::panic::AssertUnwindSafe(|| {
+                            let state = crate::get_state();
+                            crate::app_state::republish_tree_cache(
+                                state,
+                                &vault_path_for_refresh,
+                            );
+                        });
+                        if std::panic::catch_unwind(refresh).is_err() {
+                            eprintln!("[watcher] folder refresh panicked; continuing");
+                        }
+                        if !lane.finish() {
+                            break;
+                        }
                     });
-                    let refreshed = std::panic::catch_unwind(refresh);
-                    // Reset even on panic: a stuck `true` would disable folder
-                    // refreshes for the rest of the session.
-                    done.store(false, Ordering::SeqCst);
-                    if refreshed.is_err() {
-                        eprintln!("[watcher] folder refresh panicked; continuing");
-                    }
-                });
+                if let Err(error) = spawned {
+                    eprintln!("[watcher] failed to spawn folder refresh: {error}");
+                    folder_refresh.clear();
+                }
+            }
+        },
+        move || {
+            if resync_lane.kick()
+                && !spawn_resync_thread(
+                    Arc::clone(&resync_lane),
+                    Arc::clone(&resync_session),
+                    resync_path.clone(),
+                )
+            {
+                resync_lane.clear();
             }
         },
     )
@@ -457,6 +690,40 @@ pub fn start_watcher_for_session(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_lane_reruns_exactly_once_for_kicks_during_a_run() {
+        let lane = PendingLane::new();
+
+        assert!(lane.kick(), "first kick claims the run");
+        assert!(!lane.kick(), "kick during a run only marks pending");
+        assert!(!lane.kick(), "further kicks collapse into the same pending bit");
+        assert!(lane.finish(), "pending reruns exactly once");
+        assert!(!lane.finish(), "no pending bit left: lane goes idle");
+        assert!(lane.kick(), "idle lane can be claimed again");
+    }
+
+    #[test]
+    fn pending_lane_finish_without_pending_goes_idle() {
+        let lane = PendingLane::new();
+
+        assert!(lane.kick());
+        assert!(!lane.finish(), "nothing pending: finish goes idle");
+        assert!(lane.kick(), "idle lane claims a fresh run on the next kick");
+        assert!(!lane.finish());
+    }
+
+    #[test]
+    fn pending_lane_clear_drops_running_and_pending() {
+        let lane = PendingLane::new();
+
+        assert!(lane.kick());
+        assert!(!lane.kick());
+        lane.clear();
+
+        assert!(!lane.finish(), "clear drops pending so finish does not rerun");
+        assert!(lane.kick(), "clear returns the lane to idle");
+    }
 
     #[test]
     fn watcher_start_guard_rejects_stale_or_mismatched_sessions() {
@@ -627,6 +894,187 @@ mod tests {
             vault.asset_index.get("photo.png").unwrap().embeds_by,
             vec!["note.md"],
             "the existing embed survives the prose edit"
+        );
+    }
+
+    fn watcher_ctx(
+        state: &crate::app_state::AppState,
+    ) -> (
+        std::sync::Arc<crate::core::session::VaultSession>,
+        WatcherContext,
+    ) {
+        let session = state.session().unwrap();
+        let ctx = WatcherContext {
+            write_state: crate::core::write_choke::WriteState::from_session(&session),
+            plugins_slot: Arc::clone(&state.plugins),
+            change_publisher: Arc::clone(&session.change_publisher),
+        };
+        (session, ctx)
+    }
+
+    fn search_hits(
+        session: &crate::core::session::VaultSession,
+        token: &str,
+    ) -> basalt_types::SearchContentResult {
+        let guard = session.search.read();
+        guard
+            .as_ref()
+            .expect("search installed")
+            .search_content_with_options(token, 10, basalt_types::SearchOptions::default())
+    }
+
+    /// End-to-end through the watcher batch (ADR-0140 §14): external
+    /// canvas/drawing/kanban edits must reach search with their prepared
+    /// bodies and leaf kinds intact — the old Raw adapter re-projected
+    /// prepared text, emptying canvas bodies and downgrading kinds.
+    #[test]
+    fn external_canvas_drawing_kanban_edits_reach_search_with_kinds_intact() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        let (session, ctx) = watcher_ctx(&state);
+        let search =
+            basalt_search::SearchState::open_fast(&root.join("search-index"), &root, vec![])
+                .unwrap();
+        *session.search.write() = Some(search);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let apply = |ctx: &WatcherContext, runtime: &tokio::runtime::Runtime, path: &str| {
+            runtime.block_on(async {
+                apply_watcher_batch(ctx, &[(std::path::PathBuf::from(path), true)]);
+            });
+        };
+
+        std::fs::write(
+            root.join("board.canvas"),
+            r#"{"nodes":[{"id":"1","type":"text","text":"CanvasTokenAlpha"}]}"#,
+        )
+        .unwrap();
+        apply(&ctx, &runtime, "board.canvas");
+        let found = search_hits(&session, "CanvasTokenAlpha");
+        assert_eq!(found.total_hits, 1, "prepared canvas body is searchable");
+        assert_eq!(found.files[0].path, "board.canvas");
+
+        // External re-edit of the same canvas: new text found, old gone.
+        std::fs::write(
+            root.join("board.canvas"),
+            r#"{"nodes":[{"id":"1","type":"text","text":"CanvasTokenBeta"}]}"#,
+        )
+        .unwrap();
+        apply(&ctx, &runtime, "board.canvas");
+        assert_eq!(search_hits(&session, "CanvasTokenBeta").total_hits, 1);
+        assert_eq!(search_hits(&session, "CanvasTokenAlpha").total_hits, 0);
+
+        std::fs::write(
+            root.join("diagram.excalidraw.md"),
+            "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n\n## Text Elements\nDrawingTokenAlpha ^t1\n\n## Drawing\n```json\n{\"type\":\"excalidraw\",\"elements\":[{\"type\":\"text\",\"text\":\"DrawingTokenAlpha\"}]}\n```\n",
+        )
+        .unwrap();
+        apply(&ctx, &runtime, "diagram.excalidraw.md");
+        {
+            let vault = session.vault.read();
+            assert_eq!(
+                vault
+                    .metadata("diagram.excalidraw.md")
+                    .and_then(|meta| meta.leaf_kind),
+                Some(basalt_types::DocumentKind::Drawing),
+                "drawing kind survives the external edit"
+            );
+        }
+        let found = search_hits(&session, "DrawingTokenAlpha");
+        assert_eq!(found.total_hits, 1);
+        assert_eq!(found.files[0].path, "diagram.excalidraw.md");
+
+        std::fs::write(
+            root.join("board.kanban.md"),
+            "---\nkanban-plugin: board\n---\n## To Do\n\n- [ ] KanbanTokenAlpha\n",
+        )
+        .unwrap();
+        apply(&ctx, &runtime, "board.kanban.md");
+        {
+            let vault = session.vault.read();
+            assert_eq!(
+                vault
+                    .metadata("board.kanban.md")
+                    .and_then(|meta| meta.leaf_kind),
+                Some(basalt_types::DocumentKind::Kanban),
+                "kanban kind survives the external edit"
+            );
+        }
+        assert_eq!(search_hits(&session, "KanbanTokenAlpha").total_hits, 1);
+    }
+
+    #[test]
+    fn ghost_removal_batch_leaves_vault_revisions_untouched() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        let (session, ctx) = watcher_ctx(&state);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+
+        std::fs::write(root.join("note.md"), "# hi").unwrap();
+        runtime.block_on(async {
+            apply_watcher_batch(&ctx, &[(std::path::PathBuf::from("note.md"), true)]);
+        });
+        let revision_before = session.vault.read().graph_revision();
+        let body_revision_before = ctx.write_state.body_revision.load(Ordering::SeqCst);
+
+        // Neither path exists on disk or in the vault: a watcher ghost.
+        runtime.block_on(async {
+            apply_watcher_batch(
+                &ctx,
+                &[
+                    (std::path::PathBuf::from("ghost.md"), true),
+                    (std::path::PathBuf::from("ghost.png"), true),
+                ],
+            );
+        });
+
+        assert_eq!(
+            session.vault.read().graph_revision(),
+            revision_before,
+            "ghost removals cause no vault revision bumps"
+        );
+        assert_eq!(
+            ctx.write_state.body_revision.load(Ordering::SeqCst),
+            body_revision_before,
+            "ghost removals cause no body revision bump"
+        );
+        assert!(
+            session.vault.read().metadata("note.md").is_some(),
+            "the live note survives"
+        );
+    }
+
+    /// A watcher-observed external edit commits its exact stamp row in the
+    /// same VaultDb transaction as the note upsert, so the warm-boot gate
+    /// is exact for externally written files too.
+    #[test]
+    fn watcher_batch_writes_file_stamp_rows() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        let (session, ctx) = watcher_ctx(&state);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+
+        std::fs::write(root.join("note.md"), "# externally edited").unwrap();
+        runtime.block_on(async {
+            apply_watcher_batch(&ctx, &[(std::path::PathBuf::from("note.md"), true)]);
+        });
+
+        let db = crate::core::write_choke::resolve_or_open_vault_db(&session.vault_db, &root)
+            .expect("vault db opens");
+        assert!(
+            db.get_note_metadata("note.md").unwrap().is_some(),
+            "the note row is committed"
+        );
+        let stamps = db.get_all_stamps().unwrap();
+        assert_eq!(
+            stamps.get("note.md"),
+            basalt_vault::indexer::file_stamp(&root.join("note.md")).as_ref(),
+            "the stamp row matches the externally written file exactly"
         );
     }
 }

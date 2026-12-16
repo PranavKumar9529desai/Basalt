@@ -7,7 +7,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from "@workspace/ui/components/ui/context-menu";
-import { editorControllerRegistry } from "../lib/registry";
+import { getEditorControllerRegistry } from "../lib/registry";
 import {
   choosePasteAs,
   dismissPasteAsPicker,
@@ -29,7 +29,7 @@ function livePastePoint(): { x: number; y: number } | null {
   // is typing in, not whichever the registry happens to visit first.
   let focused: { x: number; y: number } | null = null;
   let fallback: { x: number; y: number } | null = null;
-  editorControllerRegistry.forEach((controller) => {
+  getEditorControllerRegistry()?.forEach((controller) => {
     const view = controller.getView();
     if (!view) return;
     const rect = view.coordsAtPos(view.state.selection.main.head);
@@ -56,7 +56,7 @@ function PasteWarnings() {
           key={warning.id}
           className="flex items-start gap-1 sat-type-compact text-[var(--sat-text-muted)]"
         >
-          <span className="flex-1">{warning.text}</span>
+          <span className="min-w-0 flex-1">{warning.text}</span>
           <Button
             variant="ghost"
             size="icon-xs"

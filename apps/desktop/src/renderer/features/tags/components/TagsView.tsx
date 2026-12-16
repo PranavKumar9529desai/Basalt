@@ -1,5 +1,9 @@
-import { expectSuccess, queries } from "@workspace/platform";
-import { useViewServices, type ViewServices } from "@workspace/views";
+import { expectSuccess } from "@workspace/platform";
+import {
+  useViewServices,
+  type ViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 import { useEffect, useMemo, useState, type FC } from "react";
 import {
   buildTagTree,
@@ -9,8 +13,16 @@ import {
   sortTagEntries,
   type TagTreeSortOrder,
 } from "../lib/tagTree";
-import { useVaultTagsStore } from "../vaultTagsStore";
-import { PaneFilterInput } from "@workspace/ui/components/pane-filter-input";
+import {
+  loadTagRecords,
+  setTagRecordColor,
+  toggleTagRecordPinned,
+  useTagRecords,
+} from "../lib/tagRecords";
+import { useTagCounts } from "../lib/useTagCounts";
+import { useTagMutations } from "../lib/useTagMutations";
+import type { TagCountsAppLike, TagCountsLeafLike } from "../types";
+import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import { TagBrowseView } from "./TagBrowseView";
 import { TagDialogs } from "./TagDialogs";
 import { TagHygieneFooter } from "./TagHygieneFooter";
@@ -32,19 +44,37 @@ interface BrowseState {
  * A collapsed name is free text; `/` is not bound here because shortcuts
  * belong to the keybinding service, not a pane listener.
  */
-export const TagsView: FC = () => {
-  const tags = useVaultTagsStore((s) => s.counts);
-  const loading = useVaultTagsStore((s) => s.loading);
-  const stale = useVaultTagsStore((s) => s.stale);
-  const loadError = useVaultTagsStore((s) => s.error);
-  const load = useVaultTagsStore((s) => s.load);
-  useEffect(() => {
-    void load();
-  }, [load]);
+export interface TagsViewProps {
+  /** App hub slice supplied by the shell wrapper; counts and records pull
+   *  through it on the visible-view invalidation cycle (ADR-0139). */
+  app?: TagCountsAppLike | null;
+  leaf?: TagCountsLeafLike | null;
+}
 
-  const records = useVaultTagsStore((s) => s.records);
-  const setTagColor = useVaultTagsStore((s) => s.setColor);
-  const toggleTagPinned = useVaultTagsStore((s) => s.togglePinned);
+export const TagsView: FC<TagsViewProps> = ({ app, leaf }) => {
+  const {
+    counts: tags,
+    loading,
+    stale,
+    error: loadError,
+    revision,
+    visible,
+    refresh,
+  } = useTagCounts(app, leaf, app?.directTransport);
+  const load = refresh;
+
+  const records = useTagRecords();
+  const setTagColor = setTagRecordColor;
+  const toggleTagPinned = toggleTagRecordPinned;
+
+  // Presentation records (color/pin) load once per visible mount; the module
+  // snapshot dedupes against TagColorStyles' own load.
+  useEffect(() => {
+    if (!visible || !app) return;
+    void loadTagRecords(() =>
+      app.endpoints.queries.get_tag_records().then(expectSuccess),
+    );
+  }, [visible, app]);
 
   let viewServices: ViewServices | null = null;
   try {
@@ -68,178 +98,64 @@ export const TagsView: FC = () => {
   const [showNested, setShowNested] = useState(true);
   const [pinnedCollapsed, setPinnedCollapsed] = useState(false);
 
-  const [renamingTag, setRenamingTag] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [clashModal, setClashModal] = useState<{
-    source: string;
-    target: string;
-  } | null>(null);
-  const [deletingTag, setDeletingTag] = useState<string | null>(null);
-  const [renamePlan, setRenamePlan] = useState<{
-    source: string;
-    target: string;
-    notes: number;
-    subtags: number;
-  } | null>(null);
-  const [isOperating, setIsOperating] = useState(false);
-  const [canUndo, setCanUndo] = useState(false);
+  const {
+    renamingTag,
+    renameValue,
+    setRenameValue,
+    clashModal,
+    setClashModal,
+    deletingTag,
+    setDeletingTag,
+    renamePlan,
+    setRenamePlan,
+    canUndo,
+    handleStartRename,
+    handleCommitRename,
+    handleApplyRename,
+    handleUndoRename,
+    handleConfirmMerge,
+    handleConfirmDelete,
+    handleCancelRename,
+  } = useTagMutations({
+    tags,
+    onChanged: () => void load(),
+    onError: setError,
+  });
 
-  const refreshTags = () => void load();
-
+  // Footer derivations ride the same visible pull as the counts: they
+  // refetch after each successful counts pull; a hidden leaf stays idle.
+  // The untagged number comes from the count-only hygiene field — the full
+  // untagged path list transfers only when the Untagged scope is opened.
   useEffect(() => {
+    if (!visible) return;
     let cancelled = false;
-    void queries
-      .get_untagged_notes()
-      .then(expectSuccess)
-      .then((notes) => {
-        if (!cancelled) setUntaggedCount(notes.length);
-      })
-      .catch(() => undefined);
-    void queries
+    const hygienePull = (app?.endpoints ?? getViewEndpoints()).queries
       .get_tag_hygiene()
-      .then(expectSuccess)
+      .then(expectSuccess);
+    void hygienePull
       .then((value) => {
-        if (!cancelled)
-          setHygiene({
-            tags: Number(value.tags),
-            singletons: Number(value.singletons),
-          });
+        if (cancelled) return;
+        setHygiene({
+          tags: Number(value.tags),
+          singletons: Number(value.singletons),
+        });
+        if (typeof value.untagged === "number")
+          setUntaggedCount(Number(value.untagged));
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  const handleStartRename = (tag: string) => {
-    setRenamingTag(tag);
-    setRenameValue(tag);
-  };
-
-  const handleCommitRename = async () => {
-    if (!renamingTag) return;
-    const clean = renameValue.trim().replace(/^#+/, "");
-    if (!clean || clean === renamingTag) {
-      setRenamingTag(null);
-      return;
-    }
-    // Clash check (willMergeTags rule): renaming onto an existing tag
-    // requires explicit confirmation before merging.
-    const clash = tags?.find(
-      (entry) =>
-        entry.tag.toLowerCase() === clean.toLowerCase() &&
-        entry.tag !== renamingTag,
-    );
-    if (clash) {
-      setClashModal({ source: renamingTag, target: clash.tag });
-      setRenamingTag(null);
-      return;
-    }
-
-    setIsOperating(true);
-    try {
-      const plan = await queries
-        .plan_tag_rename({
-          old_tag: renamingTag,
-          new_tag: clean,
-        })
-        .then(expectSuccess);
-      setRenamePlan({
-        source: plan.old_tag,
-        target: plan.new_tag,
-        notes: Number(plan.notes),
-        subtags: Number(plan.subtags),
-      });
-      setRenamingTag(null);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setIsOperating(false);
-    }
-  };
-
-  const handleApplyRename = async () => {
-    if (!renamePlan) return;
-    setIsOperating(true);
-    try {
-      await queries
-        .tag_rename({
-          old_tag: renamePlan.source,
-          new_tag: renamePlan.target,
-        })
-        .then(expectSuccess);
-      setCanUndo(true);
-      refreshTags();
-      setRenamePlan(null);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setIsOperating(false);
-    }
-  };
-
-  const handleUndoRename = async () => {
-    if (!canUndo) return;
-    setIsOperating(true);
-    try {
-      await queries.undo_tag_rename().then(expectSuccess);
-      setCanUndo(false);
-      refreshTags();
-    } catch (err) {
-      const message = String(err);
-      if (message.includes("nothing to undo")) {
-        // The snapshot was taken by an earlier session or another pane; the
-        // toolbar state, not an error banner, is the feedback.
-        setCanUndo(false);
-      } else {
-        setError(message);
-      }
-    } finally {
-      setIsOperating(false);
-    }
-  };
-
-  const handleConfirmMerge = async () => {
-    if (!clashModal) return;
-    setIsOperating(true);
-    try {
-      await queries
-        .tag_rename({
-          old_tag: clashModal.source,
-          new_tag: clashModal.target,
-        })
-        .then(expectSuccess);
-      setCanUndo(true);
-      refreshTags();
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setIsOperating(false);
-      setClashModal(null);
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deletingTag) return;
-    setIsOperating(true);
-    try {
-      await queries.tag_delete({ tag: deletingTag }).then(expectSuccess);
-      setCanUndo(true);
-      refreshTags();
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setIsOperating(false);
-      setDeletingTag(null);
-    }
-  };
+  }, [visible, revision, app]);
 
   const openScope = async (tag: string | null, includeDescendants = false) => {
     try {
       const notes =
         tag === null
-          ? await queries.get_untagged_notes().then(expectSuccess)
-          : await queries
+          ? await (app?.endpoints ?? getViewEndpoints()).queries
+              .get_untagged_notes()
+              .then(expectSuccess)
+          : await (app?.endpoints ?? getViewEndpoints()).queries
               .get_tag_notes({ tag, include_descendants: includeDescendants })
               .then(expectSuccess);
       setBrowse({ tag, notes });
@@ -416,15 +332,20 @@ export const TagsView: FC = () => {
 
       {searchOpen && Boolean(tags && tags.length > 0) && (
         <div className="shrink-0 px-2 pt-2">
-          <PaneFilterInput
-            value={filter}
-            onChange={setFilter}
-            onClose={() => {
-              setSearchOpen(false);
-              setFilter("");
-            }}
+          <SearchInput
+            aria-label="Filter tags"
             placeholder="Filter tags…"
-            ariaLabel="Filter tags"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            onClear={() => setFilter("")}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setSearchOpen(false);
+                setFilter("");
+              }
+            }}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- the filter mounts focused; Escape closes it
+            autoFocus
           />
         </div>
       )}
@@ -441,7 +362,7 @@ export const TagsView: FC = () => {
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}
         onRenameCommit={() => void handleCommitRename()}
-        onRenameCancel={() => setRenamingTag(null)}
+        onRenameCancel={handleCancelRename}
         onToggleCollapse={toggleCollapse}
         onToggleSection={() => setPinnedCollapsed((value) => !value)}
         onStartRename={handleStartRename}
@@ -477,7 +398,6 @@ export const TagsView: FC = () => {
         deletingTag={deletingTag}
         onDeleteOpenChange={(open) => !open && setDeletingTag(null)}
         onDeleteConfirm={handleConfirmDelete}
-        isLoading={isOperating}
       />
     </div>
   );

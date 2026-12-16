@@ -16,6 +16,11 @@ import {
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
 import { cardCount, isDefaultLane } from "../lib/board";
 import type { Lane as LaneModel } from "../types";
 
@@ -41,13 +46,16 @@ export function ColumnHeader({
   const [editing, setEditing] = useState(autoEdit ?? false);
   const [draft, setDraft] = useState(lane.title);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelledRef = useRef(false);
 
   useEffect(() => {
     if (editing) inputRef.current?.select();
   }, [editing]);
 
-  const commit = () => {
-    const title = draft.trim();
+  const commit = (nextValue: string) => {
+    if (cancelledRef.current) return;
+    cancelledRef.current = true;
+    const title = nextValue.trim();
     setEditing(false);
     if (title && title !== lane.title) onRenameLane(laneIndex, title);
   };
@@ -55,31 +63,56 @@ export function ColumnHeader({
   return (
     <div className="flex h-9 shrink-0 items-center gap-1 border-b border-[var(--sat-layout-border)] px-2">
       {editing ? (
-        <Input
-          ref={inputRef}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
-            if (e.key === "Escape") setEditing(false);
+        <form
+          className="flex h-7 min-w-0 flex-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            commit(inputRef.current?.value ?? draft);
           }}
-          onBlur={commit}
-          aria-label="Rename lane"
-          className="h-7 min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 sat-type-body font-medium text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
-        />
-      ) : (
-        <Button
-          type="button"
-          variant="sat-ghost"
-          title={lane.title}
-          onClick={() => {
-            setDraft(lane.title);
-            setEditing(true);
-          }}
-          className="h-7 min-w-0 flex-1 justify-start rounded-xs px-1 text-left sat-type-body font-medium text-[var(--sat-text-primary)]"
         >
-          <span className="truncate">{lane.title}</span>
-        </Button>
+          <Input
+            ref={inputRef}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                cancelledRef.current = true;
+                setEditing(false);
+              }
+            }}
+            onBlur={(e) => commit(e.currentTarget.value)}
+            aria-label={`Rename lane "${lane.title}"`}
+            className="h-7 min-w-0 flex-1 rounded-xs border-0 bg-transparent px-1 sat-type-body font-medium text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
+          />
+          <Button
+            type="submit"
+            tabIndex={-1}
+            className="sr-only"
+            aria-label={`Confirm rename of lane "${lane.title}"`}
+          >
+            Confirm
+          </Button>
+        </form>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  cancelledRef.current = false;
+                  setDraft(lane.title);
+                  setEditing(true);
+                }}
+                className="h-7 min-w-0 flex-1 justify-start rounded-xs px-1 text-left sat-type-body font-medium text-[var(--sat-text-primary)]"
+              >
+                <span className="truncate">{lane.title}</span>
+              </Button>
+            }
+          />
+          <TooltipContent>{lane.title}</TooltipContent>
+        </Tooltip>
       )}
       <span className="shrink-0 rounded-full bg-[var(--sat-surface-2,#ffffff12)] px-1.5 py-0.5 sat-type-label tabular-nums text-[var(--sat-text-secondary)]">
         {count}
@@ -92,8 +125,8 @@ export function ColumnHeader({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className="opacity-0 transition-opacity group-hover:opacity-100"
-              aria-label="Lane actions"
+              className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              aria-label={`Lane actions for "${lane.title}"`}
             >
               <Icon name="grip-vertical" className="h-4 w-4" />
             </Button>
@@ -101,11 +134,13 @@ export function ColumnHeader({
         />
         <DropdownMenuContent align="end">
           <DropdownMenuItem
+            variant="destructive"
+            data-agent-confirm={`Deletes the "${lane.title}" lane; its ${count} card(s) move to the archive`}
             onClick={onRemoveLane}
             className={
               isDefault
                 ? "text-[var(--sat-text-secondary)] opacity-50 cursor-not-allowed"
-                : "text-[var(--sat-state-danger)]"
+                : undefined
             }
             disabled={isDefault}
           >

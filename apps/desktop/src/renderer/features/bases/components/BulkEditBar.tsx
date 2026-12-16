@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { basename } from "@workspace/utils";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -22,13 +22,13 @@ import {
   type ValueOptionsRequest,
 } from "../hooks/usePropertyEditor";
 import {
-  isMutableProperty,
   parsePropertyInput,
   resolvePropertyType,
 } from "../lib/formatCell";
 import { pathFromRowId, rowKey as rowKeyOf } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
 import type { ValueOptions } from "../lib/valueOptions";
+import { SuggestionInput } from "./SuggestionInput";
 import { useVaultTagSuggestions } from "../hooks/useVaultTagSuggestions";
 import type { BaseCellValue, BaseColumn, BaseRow } from "../types";
 
@@ -120,14 +120,15 @@ function BarSelect({
   children: React.ReactNode;
 }) {
   return (
-    <Select value={value} placeholder={placeholder} onValueChange={onChange}>
+    <Select
+      value={value}
+      placeholder={placeholder}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next);
+      }}
+    >
       <SelectTrigger aria-label={ariaLabel} className={triggerClassName}>
         <SelectValue />
-        <Icon
-          name="chevron-down"
-          size={12}
-          className="shrink-0 text-[var(--sat-text-muted)]"
-        />
       </SelectTrigger>
       <SelectContent>{children}</SelectContent>
     </Select>
@@ -154,7 +155,7 @@ export function BulkEditBar({
   onNotice,
 }: BulkEditBarProps) {
   const mutableColumns = useMemo(
-    () => columns.filter((col) => isMutableProperty(col.id)),
+    () => columns.filter((col) => col.editable),
     [columns],
   );
   const eligibleKeys = useMemo(
@@ -171,7 +172,6 @@ export function BulkEditBar({
   const [daysDraft, setDaysDraft] = useState("1");
   const [report, setReport] = useState<BulkReport | null>(null);
   const [applying, setApplying] = useState(false);
-  const datalistId = useId();
 
   const activeCol =
     mutableColumns.find((col) => col.id === propertyId) ?? mutableColumns[0];
@@ -405,11 +405,20 @@ export function BulkEditBar({
       {effectiveOp !== "clear" &&
         effectiveOp !== "shiftDue" &&
         !isSelectValue && (
-          <>
+          suggestions.length > 0 ? (
+            <SuggestionInput
+              value={valueDraft}
+              options={suggestions}
+              ariaLabel="Bulk edit value"
+              placeholder={valuePlaceholder}
+              inputClassName="h-7 w-44 px-2 sat-type-compact"
+              onChange={setValueDraft}
+              onEnter={() => void handleApply()}
+            />
+          ) : (
             <Input
               type={inputType}
               step={propType === "number" ? "any" : undefined}
-              list={suggestions.length > 0 ? datalistId : undefined}
               value={valueDraft}
               onChange={(event) => setValueDraft(event.target.value)}
               placeholder={valuePlaceholder}
@@ -422,16 +431,7 @@ export function BulkEditBar({
                 }
               }}
             />
-            {suggestions.length > 0 && (
-              <datalist id={datalistId}>
-                {suggestions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </datalist>
-            )}
-          </>
+          )
         )}
 
       <Button

@@ -3,7 +3,8 @@
  * Status comes from the dialog's own attributes, which the panes set from the
  * same state they draw from.
  */
-import { queries } from "@workspace/platform";
+import { getBootEndpoints } from "../../session/bootTransport";
+import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { useVaultModalStore } from "../../../features/vault";
 
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -79,11 +80,14 @@ type DiagnosticEndpoint =
   | "purge_expired_versions"
   | "list_recovery_files";
 
-const diagnosticCalls: Record<DiagnosticEndpoint, () => Promise<unknown>> = {
-  flush_recovery_snapshots: () => queries.flush_recovery_snapshots(),
-  purge_expired_versions: () => queries.purge_expired_versions(),
-  list_recovery_files: () => queries.list_recovery_files(),
-};
+function diagnosticCalls(): Record<DiagnosticEndpoint, () => Promise<unknown>> {
+  const { queries } = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  return {
+    flush_recovery_snapshots: () => queries.flush_recovery_snapshots(),
+    purge_expired_versions: () => queries.purge_expired_versions(),
+    list_recovery_files: () => queries.list_recovery_files(),
+  };
+}
 
 async function timeCommand(
   name: DiagnosticEndpoint,
@@ -91,7 +95,7 @@ async function timeCommand(
   const started = performance.now();
   let timer = 0;
   const outcome = await Promise.race([
-    diagnosticCalls[name]()
+    diagnosticCalls()[name]()
       .then(() => undefined)
       .then(() => "ok")
       .catch((error: unknown) => `error: ${String(error)}`),

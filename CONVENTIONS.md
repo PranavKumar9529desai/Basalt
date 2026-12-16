@@ -12,6 +12,7 @@
 - **Single-person project.** Obvious over clever; boring over novel; no indirection without payoff.
 - **Modular.** One job per module, explicit imports, no dead code, no parallel implementations. If a change needs three files to explain itself, the design is wrong.
 - **No legacy code.** Replacements delete the old implementation in the same change. Persisted-data migration is the only compatibility code.
+- **Doc economy + caps:** §15.
 
 ## 1. Naming & Layout
 
@@ -32,12 +33,15 @@
 | Pure helper | `camelCase.ts`, one job | `lib/treeIndex.ts` |
 | Test | beside its subject | `useVaultTree.test.ts` |
 
-- **Vocabulary is reserved.** The full lexicon is [`GLOSSARY.md`](./GLOSSARY.md). Lint enforces `sidebar` → dock and noun `strip` → dock-group strip; `group`, `panel`, and `session` are likewise not names for tab containers or editor state. One concept, one word: introduce no synonyms. In Bases, use the qualified terms base file, base view, base leaf, base property, base result, and config patch; **view** alone keeps its side-dock meaning.- **Name states what it owns**, not where it sits: `useActiveNoteStore` ✅, `useFocusedPaneStore` ❌.
-- **Registered dock view components are named `<Thing>View`** (`FileExplorerView`, `BacklinksView`, `TagsView`). The suffix belongs to dock views, not leaves.
-- **Registry-first.** Dock panels are `viewRegistry` entries, tab content is `leafRegistry` entries, both in `app-shell/registrations.ts`. No component switches in the shell; chrome capabilities (`canRename`, `canToggleMode`) are flags on `LeafDescriptor`.
+- **Vocabulary is reserved.** The full lexicon is [`GLOSSARY.md`](./GLOSSARY.md). Lint enforces only `sidebar` → dock and noun `strip` → tab strip (`no-sidebar-vocabulary`, `no-strip-vocabulary`); the rest is guidance, not lint. One concept, one word: introduce no synonyms.
+- `group`, `panel`, and `session` are not names for tab containers or editor state (guidance; see above).
+- In Bases, use the qualified terms base file, base view, base leaf, base property, base result, and config patch; **view** alone means the registered surface (`view descriptor`) in any pane or sidedock.
+- **Name states what it owns**, not where it sits: `useActiveNoteStore` ✅, `useFocusedPaneStore` ❌.
+- **Registered view components are named `<Thing>View`** (`FileExplorerView`, `BacklinksView`, `TagsView`). The suffix belongs to views, not leaves.
+- **Registry-first.** Every surface — note, canvas, graph, base, asset, File Explorer, Backlinks, Outline, Calendar, Bookmarks, Search, Tags, plugin iframe — is one `ViewDescriptor` (`packages/views/src/types/descriptor.ts`) on `app.views`, registered in `app-shell/registrations.ts`. No component switches in the shell; chrome capabilities (`canRename`, `canToggleMode`) are flags, and `navigation: boolean` decides whether a focused leaf takes the active note target (ADR-0139).
 - **No unwired exports.** Exported means imported; otherwise delete it.
 - **A dead concept is renamed everywhere immediately** — a retired idea must not survive inside a name.
-- **Commands:** `packages/commands/src/commands.json` is the single source of truth for command IDs, titles, categories, and icons. Every user-triggerable action targetable by a keybinding or the palette is declared there; ad-hoc `registerAction` is deprecated (ADR-090).
+- **Commands:** `packages/commands/src/commands.json` is the single source of truth for command IDs, names (`name` field), categories, and icons. Every user-triggerable action targetable by a keybinding or the palette is declared there. `registerAction` (`packages/keybindings/src/keybinding-service.ts`) is live API for plain actions — prefer a declared command over ad-hoc registration; it is not deprecated.
 - **Icons:** every icon comes from the shared glyph registry at `@workspace/ui/components/icons` (ADR-115). 🚫 No third-party icon library imports in `apps/`, `features/`, `shared/`, `app-shell/`, or other packages. Add geometry under `packages/ui/src/components/icons/glyphs/` and consume it by semantic name through `Icon` / `resolveIcon` / `glyphSvg`.
 - **Keybinding scopes:** modals, overlays, and palettes trap keys (`Escape`) by pushing an isolated scope (`keybindingService.pushScope(undefined, "MyModal", true)`) and popping it on unmount. Never a flat global boolean.
 - **Standard feature layout:** `index.ts · types.ts · lib/ · store/ · hooks/ · components/`. Feature commands live in `lib/commands.ts`; non-UI context definitions in `lib/`; pure logic in `lib/`, never in components or hooks; Zustand stores in `store/` (`store/index.ts` when several).
@@ -54,17 +58,19 @@ File map by folder: [`docs/conventions/file-org.md`](./docs/conventions/file-org
 
 Downward only, no exception: `packages/` → `features/` → `shared/` → `app-shell/` → `routes/`.
 
+**Workspace shell boundary (ADR-0139).** `features/workspace/core|dnd|persistence` is imperative: it builds DOM, owns layout geometry, drag hit-testing and the v4 snapshot, and imports no React. One React component — `LeafPortalHost` in `features/workspace/portal/` — mounts every leaf view into `leaf.contentEl` (`createPortal(<LeafView leaf={leaf} />, leaf.contentEl)`), so leaf views stay React and keep `@workspace/ui` adapters and shared providers. The shell never imports a feature component; it consults `app.views`.
+
 🚫 `features/` never imports `shared/`, `app-shell/`, `routes/`. 🚫 `shared/` never imports `app-shell/` or `routes/`. 🚫 `packages/` never imports `apps/`. Cross-cutting pure utilities belong in `@workspace/ui` (`packages/ui/src/lib/`), never `shared/`.
 
-**Budgets (smell signals, not hard limits):** 4 hooks per feature, 2 store files per feature (core + persistence), 15 barrel exports, 200 lines per component, 150 per hook, 300 per package module. A file over budget with one responsibility stays whole; a file at budget that interleaves jobs splits. Cohesion, not line count.
+**Budgets (smell signals, not hard limits):** cohesion, not line count. A file over budget with one responsibility stays whole; a file at budget that interleaves jobs splits. The numbers (4 hooks / 2 stores / 15 exports / 200-150-300 lines) and rationale live in [`docs/conventions/frontend.md`](./docs/conventions/frontend.md) § File budgets.
 
-**Lazy leaf boundaries (startup TTI):** heavy runtimes (`@excalidraw/excalidraw`, `mermaid`, `@codemirror/*`, `@xyflow/*`, `katex`) never land in the root entry chunk. (1) UI components export no domain constants/tokens/regexes — a caller importing one would pull the heavy dep. (2) Cross-feature service hooks dynamically `await import(...)` heavy feature methods instead of statically importing the barrel. (3) `vite.config.ts` enforces this via `assert-clean-entry-preload`; violations fail `bun run build`.
+**Lazy leaf boundaries (startup TTI):** heavy runtimes never land in the root entry chunk. The oxlint `no-heavy-vendor-in-shell` rule covers `@excalidraw/*`, `mermaid`, `@xyflow/*`, and `katex` in shell/shared/routes; `@codemirror/*` is caught only by vite `assertCleanEntryPreload` (`apps/desktop/vite/plugins.ts`, wired in `vite.config.ts`; forbids entry-chunk preload of `codemirror-vendor`/`editor-controller` and the other heavy vendors) — violations fail `bun run build`. (1) UI components export no domain constants/tokens/regexes — a caller importing one would pull the heavy dep. (2) Cross-feature service hooks dynamically `await import(...)` heavy feature methods instead of statically importing the barrel.
 
-**Machine-checked, not advice.** `bun run lint` fails on architecture violations; the plugin `oxlint-plugins/basalt-architecture.mjs` implements them. Rules: `no-cross-feature-imports`, `no-upward-layer-imports`, `no-deep-feature-imports`, `packages-no-host-imports`, `no-ui-sdk-imports-in-apps`, `no-raw-button-in-apps`, `no-sidebar-vocabulary`, `no-strip-vocabulary`, `no-heavy-vendor-in-shell`, `no-adhoc-path-parsing`, `no-adhoc-link-resolution`, `no-side-effects-in-barrels`, `no-getstate-in-getter`, `no-getstate-in-memo`, `no-unregistered-listeners`, `no-adhoc-markdown-renderer`, `no-vertical-margin-in-editor-theme`, `max-file-lines`, `import/no-cycle`. Scripts in the lint chain: `check-file-budget.mjs` (shrink-only file ledger), `check-suppressions.mjs` (every `eslint-disable`/`oxlint-disable` carries `-- <reason>`), `check-comment-norms.mjs` (shrink-only normative-comment ledger), `check-context-docs.mjs` (doc byte caps), `check-adr-evidence.mjs` (accepted ADRs with cost claims need a committed archive).
+**Machine-checked, not advice.** Machine-checked: rules in `.oxlintrc.json` + `oxlint-plugins/basalt-architecture.mjs` (27 `basalt/*` rules, verified count); lint steps = `lint` script in root `package.json`. `basalt/max-file-lines` is warn-level in `.oxlintrc.json`; the hard gate is the `check-file-budget.mjs` ledger.
 
 **Implication:** never "fix" a violation silently. Route the import or name through the canonical surface the rule names. If a rule is wrong, update rule + `.oxlintrc.json` together; never bypass with an unreasoned disable. New architecture rules are added after a real violation exists (bug → rule), never speculatively.
 
-**Barrels are pure.** Importing an `index.ts` or route entry executes nothing. Registration lives in `app-shell/contributions.ts`: one exported `register*()` per module, listed in explicit order. Adding a registration means export `registerX()`, re-export from the barrel, list it in the manifest.
+**Barrels are pure.** Importing an `index.ts` or route entry executes nothing. `app-shell/contributions.ts` exposes only `runBootContributions()` (boot wiring: keybinding persistence, command contribution, base opener, benchmarks). View registration is top-level `viewRegistry.register(...)` calls in `app-shell/registrations.ts`, pulled in by side-effect import (`import "./registrations"` in `AppShell.tsx`). Adding a view means adding a `viewRegistry.register` there, not a `register*()` export.
 
 **Listeners are disposable.** Pick the primitive by what the key means:
 
@@ -77,18 +83,19 @@ Downward only, no exception: `packages/` → `features/` → `shared/` → `app-
 | Popover/menu/select/dialog dismissal | the `@workspace/ui` primitive (UI SDK owns Escape precedence) |
 | Inline editing in one focused input | plain `onKeyDown` prop |
 
-A hand-written `addEventListener`/`removeEventListener` pair is acceptable only when the listener must attach synchronously inside `pointerdown` (drag gestures). `{ once: true }` is exempt — the browser detaches it.
+A hand-written `addEventListener`/`removeEventListener` pair is acceptable only when the listener must attach synchronously inside `pointerdown` (drag gestures). `{ once: true }` is exempt — the browser detaches it. The workspace gesture modules (`features/workspace/core|dnd`) attach frame-wide pointer and resize listeners per gesture inside one `DisposableStore`; they are the single ledger exemption for `no-unregistered-listeners`.
 
-**`shared/` mirrors `features/`:** `actions/`, `hooks/`, `services/`, `stores/`, `components/`, `types/`, plus `commands/`, `events/`, `session/`, `gestures/`, `file-dnd/`, `benchmarks/`. Only `index.ts` sits at the root. A file's folder answers "what kind of thing is this", not "which feature mentioned it first".
+**`shared/` mirrors `features/`:** `actions/`, `app/` (the `App` hub), `agent/`, `benchmarks/`, `commands/`, `components/`, `events/`, `file-dnd/`, `gestures/`, `hooks/`, `perf/`, `services/`, `session/`, `stores/`. Only `index.ts` sits at the root. A file's folder answers "what kind of thing is this", not "which feature mentioned it first".
 
 ## 3. State Management
 
-Decision tree: local UI state → `useState`; shared UI state → Zustand; server/data state → `invoke()` in hooks; vault-derived reads → the owning feature store fed by `AppEventBridge` (ADR-107); heavy derived state → `useMemo` in the hook.
+Decision tree: local UI state → `useState`; shared presentation state → Zustand; workspace geometry → the imperative `Workspace` tree; vault/metadata data → pull-on-read from `app.vault` / `app.metadata` on mount and on targeted `app.events` invalidation (ADR-0139); heavy derived state → `useMemo` in the hook.
 
+- **`App` hub.** One headless object (`shared/app/`) owns events, transport, vault, metadata, workspace, views, commands, keymap and settings, and disposes through one `DisposableStore`. It is a plain object, never a React context, and never broadcasts state.
+- 🚫 Never create a store that mirrors `app.vault` / `app.metadata` facts, or another store's state (`editorSessionsStore` was deleted for this). A visible view reads on mount and after a targeted invalidation; a hidden or collapsed view reads nothing.
 - One store per feature, not one per slice; per-leaf multi-instance views use `createStore` + a React Context holding the store ref (TkDodo pattern, e.g. `GraphLeafContext`). Store exports actions + selectors; components never call `set()`.
 - Read with selectors: `useTabsStore(s => s.tabs)`, never object destructuring.
-- Vault-scoped caches (`graph/layoutCache`, Rust Moka `body_cache` / link caches) clear or re-key on vault switch; theme caches clear via `clearThemeCache()`. `basalt.theme` in `localStorage` (`index.html` pre-paint bootstrap) is a disposable cache only, synced from `config.json`.
-- 🚫 Never create a store that mirrors another store's state (`editorSessionsStore` was deleted for this).
+- Vault-scoped caches (`graph/layoutCache`, Rust Moka `body_cache` / link caches) clear or re-key on vault switch. `basalt.theme` in `localStorage` (`index.html` pre-paint bootstrap) is a disposable cache only, synced from `config.json`.
 - 🚫 No sync-store-to-UI effect copying hook state into a store. Pass data through props or read the hook at a shared parent.
 
 **Persistence:** Basalt has native transactional storage (`WorkspaceDb`, `VaultDb`).
@@ -110,18 +117,19 @@ Decision tree: local UI state → `useState`; shared UI state → Zustand; serve
 - 🚫 Colors come only from `--sat-*` tokens. Families: `--sat-surface-*`, `--sat-text-*`, `--sat-accent-*`, `--sat-layout-*`, `--sat-state-*`, `--sat-editor-*`. No palette classes, no hex, no `bg-[#…]`.
 - 🚫 Tailwind is layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-full`); colors go through tokens.
 - The token contract (three layers, alias-never-copy, one meaning per name) is ADR-001.
+- The imperative workspace shell obeys the same contract: `features/workspace/styles/` styles through `--sat-*` tokens and `sat-type-*` roles, and `core|dnd` never sets inline colors or pixel font sizes.
 
-### shadcn primitives are mandatory
+### shadcn-style primitives are mandatory
 
-`Button`, `Input`, `Dialog`, `ScrollArea`, `Separator`, `Tooltip`, `ContextMenu`, `Command`, etc. from `packages/ui/src/components/ui/`.
+`Button`, `Input`, `Dialog`, `ScrollArea`, `Separator`, `Tooltip`, `ContextMenu`, `Command`, etc. from `packages/ui/src/components/ui/` — shadcn-style wrappers on UI SDK (`@ui-sdk/*` stays inside `packages/ui/`).
 
-- 🚫 Never import `@ui-sdk/*` (or any direct `@radix-ui/*`) from `apps/` (except the agent bridge, ADR-0130) — vendor imports live only in `packages/ui/src/components/ui/` adapters (lint-enforced, ADR-0130); the `basalt-ui` skill is the seam map. If a wrapper is missing (e.g. `switch`, `slider`), add it to `packages/ui/src/components/ui/` first, then consume it.
+- 🚫 Never import `@ui-sdk/*` (or any direct `@radix-ui/*`) from `apps/` (except the agent bridge, ADR-0136) — vendor imports live only in `packages/ui/src/components/ui/` adapters (lint-enforced, ADR-0136); the `basalt-ui` skill is the seam map. If a wrapper is missing (e.g. `switch`, `slider`), add it to `packages/ui/src/components/ui/` first, then consume it.
 - 🚫 Never hand-roll a dialog, modal, context menu, or dropdown where a primitive exists. Modal chrome means `Dialog`; context menus mean `ContextMenu`.
 - 🚫 No `title=` tooltips on interactive controls — use `Tooltip` (ui-sdk needs no provider).
-- ✅ Raw elements allowed: modal backdrop buttons (`aria-hidden`, `tabIndex={-1}`), the `SplitPane` sash, `<input type="date">`, and editor chrome (`InlineTitle`, `ScrollContainer`, `StatusLine`).
+- ✅ Raw elements allowed: modal backdrop buttons (`aria-hidden`, `tabIndex={-1}`), the `SplitPane` sash, `<input type="date">`, hidden/color form fields, and editor chrome (`InlineTitle`, `ScrollContainer`, `StatusLine`).
 - ✅ New primitives and features use shadcn from day one. Migration of hand-rolled UI is complete (ADR-001) and permanent.
 
-The ui-sdk-import and raw-button bullets are lint errors (`no-ui-sdk-imports-in-apps`, `no-raw-button-in-apps`); the hand-rolled-dialog rule is structural. Disables name the exempt category (`-- Modal backdrop`, `-- SplitPane sash`, `-- Editor chrome`); a disable for a migratable site is itself a violation — delete the site.
+The ui-sdk-import, raw-button, and raw-input bullets are lint errors (`no-ui-sdk-imports-in-apps`, `no-raw-button-in-apps`, `no-raw-input-in-apps`); the hand-rolled-dialog rule is structural. Disables name the exempt category (`-- Modal backdrop`, `-- SplitPane sash`, `-- Editor chrome`); a disable for a migratable site is itself a violation — delete the site.
 
 ### Typography is a role, not a size
 
@@ -183,15 +191,16 @@ scope: app-shell | editor | tabs | vault | search | settings | ui | packages | r
 - **Testing** (placement, shared helpers, what tests may assert, custom assertions, CI): [`docs/conventions/testing.md`](./docs/conventions/testing.md).
 - **Frontend examples and rationale** (code samples for §1–§8, typography table, budgets reasoning): [`docs/conventions/frontend.md`](./docs/conventions/frontend.md).
 
+
+
 ## 15. Doc Economy
 
-`AGENTS.md` and `CONVENTIONS.md` are agent context: every line costs tokens on
-every session. `GLOSSARY.md` is the third root doc — read on demand by the
-engineering skills rather than on every session — and must stay at the repo
-root because those skills resolve it by that exact path. Everything else is
-lazy detail under `docs/conventions/` and `docs/adr/`.
+`AGENTS.md` and `CONVENTIONS.md` load every session; `GLOSSARY.md` is read on demand and stays at the root (skills resolve it by that path). Everything else is lazy detail under `docs/conventions/` and `docs/adr/`.
 
-- Cap: this file ≤ 24 KiB, `AGENTS.md` ≤ 16 KiB, checked by `scripts/checks/check-context-docs.mjs` in `bun run lint`.
-- A rule belongs here only if it changes behavior; examples, tables of real code, and long rationale go to `docs/conventions/frontend.md`.
-- Domain terms belong in `GLOSSARY.md`; implementation detail belongs in `docs/conventions/`, not in the glossary.
-- Critical rules stay near the top; later sections may be truncated by other harnesses.
+- Cap: this file ≤ 24 KiB, `AGENTS.md` ≤ 16 KiB (`check-context-docs.mjs` in `bun run lint`).
+- Only behavior-changing rules belong here; examples/rationale go to `docs/conventions/frontend.md`; domain terms to `GLOSSARY.md`.
+- Critical rules stay near the top.
+
+## 15a. Agent decision rules
+
+Pointer only — canonical text: [`docs/conventions/frontend.md`](./docs/conventions/frontend.md) § "T27 Agent Decision Rules"; adapter agent-surface contract: basalt-ui SKILL § "Agent surface".

@@ -1,11 +1,18 @@
 // @vitest-environment node
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Plugin, UserConfig } from "vite";
 import configExport from "../vite.config";
+import {
+  checkChunkGraph,
+  parseEmittedGraph,
+  type ChunkGraphDiagnostic,
+  type ChunkGraphPolicy,
+  type EmittedGraph,
+} from "./chunkGraph";
 import { chunkGroups } from "./manualChunks";
 
 const require = createRequire(import.meta.url);
@@ -122,6 +129,11 @@ describe("manual chunk boundaries", () => {
     ["/x/packages/ui/src/index.ts", "app-shared"],
     ["/x/packages/utils/src/index.ts", "app-shared"],
     ["/x/node_modules/zustand/esm/index.mjs", "app-shared"],
+    // pure/index re-exports the task modules; grouping them with pure keeps
+    // app-shared->editor-controller from closing a cycle (packaged TDZ).
+    ["/x/packages/editor/src/lib/task-line.ts", "app-shared"],
+    ["/x/packages/editor/src/input/task-signifiers.ts", "app-shared"],
+    ["/x/packages/editor/src/input/task-signifier-schema.ts", "app-shared"],
     ["/x/node_modules/react/index.js", "react-vendor"],
     ["/x/node_modules/scheduler/index.js", "react-vendor"],
     ["/x/node_modules/@codemirror/view/dist/index.js", "codemirror-vendor"],
@@ -155,30 +167,52 @@ describe("manual chunk boundaries", () => {
     // it moved from the deleted ui-vendor bucket into app-shared.
     ["/x/node_modules/dompurify/dist/purify.js", "app-shared"],
     // @ui-sdk bands from emitted module lists (#393 audit): shell basics +
-    // shared popup/use-primitive engines are ui-core; menu vendor is its own
-    // shell-transitive band; select/popover/dialog/calendar vendor is the
+    // shared popup/use-primitive engines + menu vendor are ui-core (menu merged
+    // in: a separate ui-menu chunk evaluated before ui-core in a chunk cycle
+    // and crashed packaged boot — see manualChunks.ts); select/popover/dialog/calendar vendor is the
     // lazy ui-popup band. Slider/tabs/accordion/scroll-area vendor and the
     // sheet/motion engine stay automatic (load with their lazy features).
     ["/x/node_modules/@ui-sdk/react/dist/button.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/react/dist/tooltip.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/react/dist/popup.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/react/dist/use-primitive.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/react/dist/menu.js", "ui-menu"],
+    ["/x/node_modules/@ui-sdk/react/dist/menu.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/react/dist/select.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/react/dist/popover.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/react/dist/dialog.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/react/dist/calendar.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/react/dist/scroll-area.js", undefined],
+    // Future-adapter pre-registration (#404, spec §6.1–§6.6): toggle/progress/
+    // label are shell-band ui-core; segmented-control/alert-dialog are lazy
+    // ui-popup (alert-dialog core already lives under components/dialog/);
+    // autocomplete/combobox form the new lazy ui-list band. React textarea
+    // deliberately stays automatic (lazy consumers, §6.6); its core input
+    // primitive is already ui-core via components/input/.
+    ["/x/node_modules/@ui-sdk/react/dist/toggle.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/react/dist/progress.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/react/dist/label.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/react/dist/textarea.js", undefined],
+    ["/x/node_modules/@ui-sdk/react/dist/segmented-control.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/react/dist/alert-dialog.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/react/dist/autocomplete.js", "ui-list"],
+    ["/x/node_modules/@ui-sdk/react/dist/combobox.js", "ui-list"],
     ["/x/node_modules/@ui-sdk/core/dist/components/button/button.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/components/tooltip/tooltip.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/menu/menu.js", "ui-menu"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/menu/menu.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/components/select/select.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/core/dist/components/calendar/calendar.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/kernel/primitive.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/popup.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/create-popup.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/safe-area.js", "ui-menu"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/safe-area.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", undefined],
+    ["/x/node_modules/@ui-sdk/core/dist/components/toggle/toggle.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/progress/progress.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/label/label.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/segmented-control/segmented-control.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/dialog/alert-dialog.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/autocomplete/autocomplete.js", "ui-list"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/combobox/combobox.js", "ui-list"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/lists/listbox.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/date/plain-date.js", "ui-popup"],
     ["/x/node_modules/@tanstack/react-router/dist/index.js", "tanstack-vendor"],
@@ -236,8 +270,8 @@ describe("renderer production config", () => {
       "xyflow-vendor",
       "excalidraw-vendor",
       "ui-core",
-      "ui-menu",
       "ui-popup",
+      "ui-list",
       "tanstack-vendor",
     ]) {
       expect(splitting?.groups?.map((group) => group.name)).toContain(name);
@@ -288,6 +322,23 @@ describe("renderer production config", () => {
       else process.env.VITE_BENCH = previous;
     }
   });
+
+  it("pre-bundles every future-adapter @ui-sdk/react subpath in dev", async () => {
+    const config = await productionConfig();
+    const include = (config.optimizeDeps?.include ?? []) as unknown[];
+    for (const subpath of [
+      "@ui-sdk/react/alert-dialog",
+      "@ui-sdk/react/autocomplete",
+      "@ui-sdk/react/combobox",
+      "@ui-sdk/react/label",
+      "@ui-sdk/react/progress",
+      "@ui-sdk/react/segmented-control",
+      "@ui-sdk/react/textarea",
+      "@ui-sdk/react/toggle",
+    ]) {
+      expect(include).toContain(subpath);
+    }
+  });
 });
 
 // The suite is invoked from the repo root (root vitest config / bounded check).
@@ -304,8 +355,8 @@ const namedBuckets = [
   "xyflow-vendor",
   "excalidraw-vendor",
   "ui-core",
-  "ui-menu",
   "ui-popup",
+  "ui-list",
   "tanstack-vendor",
 ];
 
@@ -318,21 +369,81 @@ const namedBuckets = [
 // over its pre-cut 3,996,825) from the old 98,990-byte ui-vendor bucket,
 // whose dompurify remainder moved to app-shared. A ceiling breach means a
 // band absorbed a new primitive — re-measure and justify here, do not
-// just raise.
+// just raise. [measured: T26 production renderer build]
 const bandByteCeilings: ReadonlyArray<readonly [string, number]> = [
-  ["ui-core", 160_000], // measured 141,126
-  ["ui-menu", 45_000], // measured 36,422
-  ["ui-popup", 95_000], // measured 81,286
-  ["excalidraw-vendor", 4_300_000], // measured 4,069,636 (pre-cut 3,996,825 + radix/floating)
+  ["ui-core", 205_000], // measured 192,205 post-merge (was 156,503 + 36,434 ex-ui-menu);
+  // menu merged in because a separate chunk cycled before ui-core at boot.
+  ["ui-popup", 95_000], // measured 86,759 [measured: T26 production renderer build]
+  // #404 sized this band for combobox alone (28,538); the autocomplete
+  // adapter landed in T20 (#420) as the band's second intended member
+  // (spec §6.5), so re-measured at 41,252 on the post-T18 production build. [measured: T26 production renderer build]
+  ["ui-list", 48_000], // measured 41,252 (combobox + autocomplete) [measured: T26 production renderer build]
+  ["excalidraw-vendor", 4_300_000], // measured 4,069,636 (pre-cut 3,996,825 + radix/floating) [measured: T26 production renderer build]
 ];
 
-describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
+const rendererDistPresent = existsSync(`${rendererDist}/index.html`);
+const ciRequiresRendererDist =
+  process.env.CI !== undefined &&
+  process.env.CI !== "" &&
+  process.env.CI !== "false" &&
+  process.env.CI !== "0";
+
+// Chunk-cycle baseline (normalized member sets), cut from a fresh
+// production renderer build. Regenerate after `bun run build:renderer`
+// with `bun apps/desktop/vite/gen-chunk-baseline.ts`; member-name
+// normalization is defined in ./chunkGraph.
+const sccBaseline: string[][] = (
+  JSON.parse(
+    readFileSync(
+      path.resolve(process.cwd(), "apps/desktop/vite/chunkSccBaseline.json"),
+      "utf8",
+    ),
+  ) as { sccs: string[][] }
+).sccs;
+
+const chunkPolicy: ChunkGraphPolicy = {
+  entryForbiddenPrefixes: ["xyflow-vendor-", "ui-popup-", "ui-list-"],
+  forbiddenPairs: [["app-shared-", "editor-controller-"]],
+  bandCeilings: bandByteCeilings,
+  entryByteCeiling,
+  sccBaseline,
+};
+
+let emittedGraph: EmittedGraph | undefined;
+let emittedDiagnostics: ChunkGraphDiagnostic[] = [];
+
+function errorsOfKind(
+  kind: ChunkGraphDiagnostic["kind"],
+): ChunkGraphDiagnostic[] {
+  return emittedDiagnostics.filter(
+    (diagnostic) =>
+      diagnostic.severity === "error" && diagnostic.kind === kind,
+  );
+}
+
+describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
   "emitted renderer boundaries (needs a renderer build)",
   () => {
+    beforeAll(() => {
+      if (!rendererDistPresent) return;
+      const html = readFileSync(`${rendererDist}/index.html`, "utf8");
+      emittedGraph = parseEmittedGraph(`${rendererDist}/assets`, html);
+      emittedDiagnostics = checkChunkGraph(emittedGraph, chunkPolicy);
+    });
+
+    it("is present when CI requires a renderer build", () => {
+      // Fail-not-skip under CI: a missing dist there is a broken pipeline,
+      // not a reason to skip the emitted-boundary assertions.
+      if (ciRequiresRendererDist) {
+        expect(
+          rendererDistPresent,
+          "apps/desktop/dist/renderer build under CI",
+        ).toBe(true);
+      }
+    });
+
     it("emits the preload helper and every hand-tuned bucket", () => {
-      const files = readdirSync(`${rendererDist}/assets`).filter((name) =>
-        name.endsWith(".js"),
-      );
+      const files = emittedGraph?.files ?? [];
       for (const bucket of namedBuckets) {
         expect(
           files.some((name) => name.startsWith(`${bucket}-`)),
@@ -342,22 +453,20 @@ describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
     });
 
     it("keeps the entry chunk at or below the baseline ceiling", () => {
-      const html = readFileSync(`${rendererDist}/index.html`, "utf8");
-      const entry = html.match(/src="\.\/(assets\/index-[A-Za-z0-9_-]+\.js)"/)?.[1];
-      expect(entry, "HTML entry script").toBeDefined();
-      expect(statSync(`${rendererDist}/${entry ?? ""}`).size).toBeLessThanOrEqual(
-        entryByteCeiling,
-      );
+      expect(emittedGraph?.entry, "HTML entry script").toBeDefined();
+      expect(
+        emittedGraph?.sizes.get(emittedGraph.entry) ?? 0,
+      ).toBeLessThanOrEqual(entryByteCeiling);
     });
 
     it.each(bandByteCeilings)(
       "keeps the %s band at or below its ceiling",
       (band, ceiling) => {
-        const files = readdirSync(`${rendererDist}/assets`).filter(
-          (name) => name.startsWith(`${band}-`) && name.endsWith(".js"),
+        const files = (emittedGraph?.files ?? []).filter((name) =>
+          name.startsWith(`${band}-`),
         );
         const total = files.reduce(
-          (sum, name) => sum + statSync(`${rendererDist}/assets/${name}`).size,
+          (sum, name) => sum + (emittedGraph?.sizes.get(name) ?? 0),
           0,
         );
         expect(total, `${band} band (${files.join(", ")})`).toBeLessThanOrEqual(
@@ -366,24 +475,114 @@ describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
       },
     );
 
-    it("never preloads the lazy ui-popup band from the entry", () => {
+    it("never preloads the lazy ui-popup/ui-list bands from the entry", () => {
       const html = readFileSync(`${rendererDist}/index.html`, "utf8");
       expect(html).not.toContain("ui-popup-");
+      expect(html).not.toContain("ui-list-");
       const entry = html.match(/src="\.\/(assets\/index-[A-Za-z0-9_-]+\.js)"/)?.[1];
       const code = readFileSync(`${rendererDist}/${entry ?? ""}`, "utf8");
-      // No static (binding or bare) entry import of the lazy popup band;
+      // No static (binding or bare) entry import of a lazy popup/list band;
       // dynamic import() of lazy features may reference it only through
       // their own adapter chunks, exactly as select/dialog/calendar
       // vendor chunks behaved before the re-cut.
       expect(code).not.toMatch(
-        /(?:import\{[^}]*\}from|import|;)["']\.\/ui-popup-/,
+        /(?:import\{[^}]*\}from|import|;)["']\.\/(?:ui-popup|ui-list)-/,
       );
-      expect(code).not.toMatch(/from"\.\/ui-popup-/);
+      expect(code).not.toMatch(/from"\.\/(?:ui-popup|ui-list)-/);
+    });
+
+    // Transitive static closure (spec §4.6): lazy bands stay out of the
+    // entry graph even through intermediate chunks. Dynamic import() and
+    // __vite__mapDeps references are not static edges. The policy checker
+    // BFS-walks the parsed graph and reports the entry-reachable chain.
+    it.each(chunkPolicy.entryForbiddenPrefixes)(
+      "keeps %s out of the entry static closure",
+      (prefix) => {
+        const files = emittedGraph?.files ?? [];
+        // Sanity: the band is emitted at all, so its absence from the
+        // closure is severance, not a missing chunk.
+        expect(
+          files.some(
+            (name) => name.startsWith(prefix) && name.endsWith(".js"),
+          ),
+          `${prefix} chunk emitted`,
+        ).toBe(true);
+        const html = readFileSync(`${rendererDist}/index.html`, "utf8");
+        expect(html).not.toContain("xyflow-vendor-");
+        expect(html).not.toContain("ui-popup-");
+        expect(emittedGraph?.entry, "HTML entry script").toBeDefined();
+        const offender = errorsOfKind("entry-forbidden").find(
+          (diagnostic) =>
+            diagnostic.chain !== undefined &&
+            diagnostic.message.startsWith(`static chain to ${prefix}:`),
+        );
+        expect(
+          offender,
+          offender?.message ?? `no ${prefix} in static closure`,
+        ).toBeUndefined();
+      },
+    );
+
+    it("has no missing static targets in the entry closure", () => {
+      const missing = errorsOfKind("missing-target");
+      expect(
+        missing,
+        missing.length > 0
+          ? `missing static targets: ${missing.map((diagnostic) => diagnostic.chain).join("; ")}`
+          : "no missing static targets",
+      ).toEqual([]);
+    });
+
+    // Chunk-cycle guard: app-shared evaluates early (the pure barrel band);
+    // a static edge from it into editor-controller closes the packaged TDZ
+    // cycle that crashed boot (#393/#484). The policy checker BFS-walks
+    // every app-shared closure and reports the chain.
+    it("keeps editor-controller out of every app-shared static closure", () => {
+      const files = emittedGraph?.files ?? [];
+      const shared = files.filter((name) => name.startsWith("app-shared-"));
+      // Sanity: both bands are emitted, so absence is severance, not a
+      // missing chunk.
+      expect(shared.length, "app-shared chunk emitted").toBeGreaterThan(0);
+      expect(
+        files.some((name) => name.startsWith("editor-controller-")),
+        "editor-controller chunk emitted",
+      ).toBe(true);
+      const offender = errorsOfKind("forbidden-pair")[0];
+      expect(
+        offender,
+        offender?.message ??
+          "no editor-controller in app-shared static closure",
+      ).toBeUndefined();
+    });
+
+    // Cycle ratchet: the emitted SCC set matches the committed baseline
+    // cut from a fresh build. New or grown cycles fail here; shrunk
+    // cycles surface as hints in the umbrella assertion below.
+    it("keeps emitted chunk cycles within the SCC baseline", () => {
+      const failed = emittedDiagnostics.filter(
+        (diagnostic) =>
+          diagnostic.severity === "error" &&
+          (diagnostic.kind === "scc-new" || diagnostic.kind === "scc-grown"),
+      );
+      expect(
+        failed,
+        failed.map((diagnostic) => diagnostic.message).join("; "),
+      ).toEqual([]);
+    });
+
+    it("passes the full chunk graph policy", () => {
+      const errors = emittedDiagnostics.filter(
+        (diagnostic) => diagnostic.severity === "error",
+      );
+      expect(
+        errors,
+        errors.map((diagnostic) => diagnostic.message).join("; "),
+      ).toEqual([]);
     });
 
     it("ships no dev/bench registration in the production bundle", () => {
       const assets = `${rendererDist}/assets`;
-      const files = readdirSync(assets).filter((name) => name.endsWith(".js"));
+      const files = emittedGraph?.files ?? [];
       for (const file of files) {
         const code = readFileSync(`${assets}/${file}`, "utf8");
         expect(code, `${file} react probe`).not.toContain("__basaltCommitCount");

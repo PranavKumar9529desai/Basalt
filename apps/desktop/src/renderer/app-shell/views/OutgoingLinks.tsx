@@ -1,16 +1,49 @@
-import { OutgoingLinksView as OutgoingLinksList } from "../../features/vault";
+import { useCallback } from "react";
+import {
+  OutgoingLinksView as OutgoingLinksList,
+  type OutgoingLinkEntry,
+  type OutgoingUnlinkedMatch,
+} from "../../features/vault";
 import { useOutgoingPanel } from "../../shared";
-import { openNote } from "../../shared/actions/workspaceActions";
+import type {
+  PanelAppLike,
+  PanelLeafLike,
+} from "../../shared/hooks/useLinkPanel";
+import {
+  createNoteFromQuery,
+  openNote,
+} from "../../shared/actions/workspaceActions";
 
 /**
  * Outgoing links view — the right dock's registered view (ADR-011).
  *
- * Shell glue only: orchestration (dock visibility gating, pin freeze, the
- * per-target resolution and the unlinked-mention scan) lives in
- * `shared/useOutgoingPanel`, so this file stays a thin renderer.
+ * Shell glue only: orchestration (visibility-gated pull from the App hub,
+ * pin freeze, the per-target resolution and the unlinked-mention scan)
+ * lives in `shared/useOutgoingPanel`, so this file stays a thin renderer.
  */
-export function OutgoingLinksView() {
-  const panel = useOutgoingPanel();
+export function OutgoingLinksView({
+  leaf,
+  app,
+}: { leaf?: PanelLeafLike | null; app?: PanelAppLike | null } = {}) {
+  const panel = useOutgoingPanel(leaf, app);
+  const handleOpenLink = useCallback(
+    async (entry: OutgoingLinkEntry): Promise<boolean> => {
+      if (entry.resolvedPath) {
+        openNote(entry.resolvedPath, entry.targetLine ?? undefined);
+        return true;
+      }
+      // Unresolved target: Obsidian parity — create the note, then open it.
+      // The result propagates so the panel can surface a failed create.
+      return createNoteFromQuery(entry.rawTarget);
+    },
+    [],
+  );
+  const handleOpenMatch = useCallback(
+    (match: OutgoingUnlinkedMatch) => {
+      if (panel.targetPath) openNote(panel.targetPath, match.line);
+    },
+    [panel.targetPath],
+  );
 
   return (
     <OutgoingLinksList
@@ -20,14 +53,8 @@ export function OutgoingLinksView() {
       unlinkedMentions={panel.unlinkedMentions}
       unlinkedExpanded={panel.unlinkedExpanded}
       onToggleUnlinked={panel.toggleUnlinked}
-      onOpenLink={(entry) => {
-        if (entry.resolvedPath) {
-          openNote(entry.resolvedPath, entry.targetLine ?? undefined);
-        }
-      }}
-      onOpenMatch={(match) => {
-        if (panel.targetPath) openNote(panel.targetPath, match.line);
-      }}
+      onOpenLink={handleOpenLink}
+      onOpenMatch={handleOpenMatch}
       onLinkMatch={panel.onLinkMatch}
       targetPath={panel.targetPath}
     />

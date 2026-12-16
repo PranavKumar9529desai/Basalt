@@ -69,14 +69,7 @@ shown: number,
  */
 offset?: number, page: number, page_size: number, has_more: boolean, truncated: boolean, 
 /**
- * Vault-relative path to `<folderName>.base` when a folder base is backed by a `.base` file.
+ * Retained for renderer wire compatibility; a plain `.base` query has no
+ * backing folder base, so this is always omitted.
  */
-backing_base_path?: string, 
-/**
- * Whether folders sort before files in a folder base (defaults to `true` when omitted).
- */
-folders_first?: boolean, 
-/**
- * Persisted row-key manual order (file path, or path-and-line for task rows), if any.
- */
-manual_order?: Array<string>, };
+backing_base_path?: string, };

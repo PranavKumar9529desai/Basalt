@@ -17,6 +17,9 @@ let failed = false;
  * Load the frontmatter engine WASM (ADR-015 rule 2). Idempotent; safe to call
  * from many tabs. The boot race is handled by awaiting this BEFORE creating an
  * EditorState that could contain frontmatter (see EditorView.showTab).
+ *
+ * A failed attempt is not latched: the cached promise is dropped so the next
+ * call re-runs `init()` and can recover with a fresh instance.
  */
 export async function initFrontmatterWasm(): Promise<void> {
   if (ready) return ready;
@@ -27,7 +30,10 @@ export async function initFrontmatterWasm(): Promise<void> {
     ex =
       (instance.exports as unknown as FmExports) ??
       (instance as unknown as FmExports);
+    failed = false;
   })().catch((err) => {
+    ready = null;
+    ex = null;
     failed = true;
     console.error("[frontmatter-wasm] init failed:", err);
   });
@@ -45,11 +51,28 @@ export function parseFrontmatterSync(text: string): FrontmatterModel | null {
   if (!ex) return null;
   const encoded = new TextEncoder().encode(text);
   const ptr = ex.fm_alloc(encoded.length);
+  if (ptr === 0) {
+    // fm_alloc refuses capacities above its cap; treat as a failed parse.
+    if (!failed) {
+      failed = true;
+      console.error("[frontmatter-wasm] fm_alloc refused oversized input");
+    }
+    return null;
+  }
   const mem = ex.memory.buffer;
   new Uint8Array(mem, ptr, encoded.length).set(encoded);
   try {
     const len = ex.fm_parse(ptr, encoded.length);
     if (typeof len !== "number" || len === 0) return null;
+    if (len < 0) {
+      // ABI error code (see frontmatter-wasm lib.rs): log once, no result.
+      if (!failed) {
+        failed = true;
+        console.error(`[frontmatter-wasm] fm_parse error code ${len}`);
+      }
+      return null;
+    }
+    failed = false;
     // Re-fetch the buffer after the call: wasm may have grown memory.
     const out = new Uint8Array(ex.memory.buffer, ex.fm_ptr(), len);
     const model = JSON.parse(new TextDecoder().decode(out)) as FrontmatterModel;
@@ -60,6 +83,11 @@ export function parseFrontmatterSync(text: string): FrontmatterModel | null {
       ? null
       : model;
   } catch (err) {
+    // The instance trapped or is otherwise unusable: drop it so the next
+    // initFrontmatterWasm() call instantiates a fresh one instead of
+    // re-entering the broken instance on every keystroke.
+    ex = null;
+    ready = null;
     if (!failed) {
       failed = true;
       console.error("[frontmatter-wasm] parse failed:", err);

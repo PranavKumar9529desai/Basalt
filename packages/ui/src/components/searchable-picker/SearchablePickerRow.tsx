@@ -102,11 +102,7 @@ export function SearchablePickerRow({
           />
         )}
         <span className="min-w-0 flex-1 truncate text-left">{option.label}</span>
-        {option.trailingLabel && (
-          <span className="shrink-0 sat-type-compact text-[var(--sat-text-muted)]">
-            {option.trailingLabel}
-          </span>
-        )}
+        {option.trailing}
         {mode === "single" && isSelected && !showDrillDown && (
           <Icon
             name="check"

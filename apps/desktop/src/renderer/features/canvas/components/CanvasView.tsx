@@ -11,7 +11,11 @@ import {
   MarkerType,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { viewStateRegistry, type ViewProps } from "@workspace/views";
+import {
+  DocumentConflictBanner,
+  getViewServices,
+  type ViewProps,
+} from "@workspace/views";
 
 import { CanvasToolbar } from "./CanvasToolbar";
 import { CanvasContextMenu, type ContextTarget } from "./CanvasContextMenu";
@@ -34,9 +38,9 @@ const edgeTypes = {
 
 const nodeTypes = assembleNodeTypes();
 
-function CanvasFlow({ tab, paneId }: ViewProps) {
+function CanvasFlow({ tab, leafId }: ViewProps) {
   const reactFlowInstance = useReactFlow();
-  const scene = useCanvasScene({ tab, paneId, reactFlowInstance });
+  const scene = useCanvasScene({ tab, leafId, reactFlowInstance });
   useCanvasKeyboard({ scene, containerRef: scene.containerRef });
   const routedEdges = useMemo(
     () => withCanvasRoutingObstacles(scene.nodes, scene.edges),
@@ -67,7 +71,7 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
     return () => setActiveCanvas(null);
   }, [scene, setIsNotePickerOpen, setIsAssetPickerOpen]);
   useEffect(() => {
-    return viewStateRegistry.register(tab.id, {
+    return getViewServices()?.viewStates?.register(tab.id, {
       getViewState: () => {
         const vp = reactFlowInstance.getViewport();
         return {
@@ -132,14 +136,21 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
 
   return (
     <CanvasContext.Provider value={contextValue}>
-      <div
-        ref={scene.containerRef}
-        tabIndex={-1}
-        className="relative h-full w-full bg-[var(--sat-surface-0)] outline-hidden"
-        onContextMenu={handleContextMenu}
-        onDoubleClick={scene.creators.handleDoubleClick}
-      >
+      <div className="flex h-full w-full flex-col bg-[var(--sat-surface-0)]">
+        {scene.hasConflict && (
+          <DocumentConflictBanner
+            onKeepMine={scene.resolveConflictKeepMine}
+            onReload={scene.resolveConflictReload}
+          />
+        )}
         {/* Node shells stay mounted so their placeholders preserve geometry and handles. */}
+        <div
+          ref={scene.containerRef}
+          tabIndex={-1}
+          className="relative min-h-0 w-full flex-1 outline-hidden"
+          onContextMenu={handleContextMenu}
+          onDoubleClick={scene.creators.handleDoubleClick}
+        >
         <ReactFlow
           nodes={scene.nodes}
           edges={routedEdges}
@@ -229,15 +240,16 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
             onSelect={handleSelectAsset}
           />
         </div>
+        </div>
       </div>
     </CanvasContext.Provider>
   );
 }
 
-export function CanvasView({ tab, paneId }: ViewProps) {
+export function CanvasView({ tab, leafId }: ViewProps) {
   return (
     <ReactFlowProvider>
-      <CanvasFlow tab={tab} paneId={paneId} />
+      <CanvasFlow tab={tab} leafId={leafId} />
     </ReactFlowProvider>
   );
 }

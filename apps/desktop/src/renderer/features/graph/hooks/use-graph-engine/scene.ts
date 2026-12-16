@@ -3,7 +3,13 @@
 
 import { GraphRenderer } from "@workspace/graph";
 import type { EngineContext } from "./context";
-import { readThemeColors } from "../../lib/themeColors";
+import { buildColorContext } from "./colorContext";
+import { applyTimelapseReveal } from "./reveal";
+import {
+  buildAlphaArray,
+  buildColorArray,
+  readThemeColors,
+} from "../../lib/themeColors";
 
 /**
  * Build a fresh `GraphRenderer` for `glCanvas`, wiring the current theme
@@ -92,7 +98,9 @@ export function initScene(ctx: EngineContext): Scene | null {
     const dpr = window.devicePixelRatio || 1;
     const cssW = glCanvas.clientWidth || 800;
     const cssH = glCanvas.clientHeight || 600;
-    renderer.resize(cssW, cssH, dpr);
+    // Resolve through the ref: after a context-loss restore the renderer
+    // instance in this closure is stale and stays unresized.
+    (ctx.rendererRef.current ?? renderer).resize(cssW, cssH, dpr);
     // Obsidian rasterizes every Text at resolution 2 regardless of DPR, then
     // samples it linearly. Match that so label glyphs keep the same weight and
     // antialiasing instead of following a 1x display.
@@ -109,4 +117,86 @@ export function initScene(ctx: EngineContext): Scene | null {
   return {
     destroy: () => ro.disconnect(),
   };
+}
+
+/**
+ * WebGL context-loss recovery (ADR-0140 decision 31, ticket #496). When the
+ * restored context reports `needsResourceRebuild()`, rebuild the renderer's
+ * GL resources in place, recreate the GPU sim (its textures died with the old
+ * context) seeded from the last frame — settled stays settled — and re-upload
+ * the cached scene buffers. The leaf stays mounted and no subset rebuild
+ * or re-cool is triggered. Returns true when a restore actually happened.
+ */
+export function restoreRendererResources(ctx: EngineContext): boolean {
+  const renderer = ctx.rendererRef.current;
+  const glCanvas = ctx.glRef.current;
+  if (!renderer || !glCanvas || !renderer.needsResourceRebuild()) return false;
+
+  const wasSim = ctx.simRef.current;
+  const wasSettled = wasSim?.settled ?? false;
+  wasSim?.dispose();
+  ctx.simRef.current = null;
+
+  renderer.rebuildResources();
+
+  const tc = ctx.themeColorsRef.current;
+  renderer.setEdgeColor(tc.edge);
+  renderer.setHoverInk(tc.light ? 0.55 : 1);
+  renderer.setHoverColors(tc.hoverFill, tc.hoverRing);
+
+  const dpr = window.devicePixelRatio || 1;
+  renderer.resize(glCanvas.clientWidth || 800, glCanvas.clientHeight || 600, dpr);
+
+  const frame = ctx.frameRef.current;
+  if (wasSim) {
+    const sim = renderer.createSim();
+    if (sim) {
+      ctx.simRef.current = sim;
+      renderer.setSimSource(sim);
+      sim.build(
+        ctx.activeMapRef.current.length,
+        ctx.activeEdgesRef.current,
+        frame?.positions ?? null,
+        wasSettled && !!frame,
+      );
+    }
+  }
+
+  const c = ctx.controls.current;
+  renderer.setSizes(ctx.sizesRef.current);
+  renderer.setNodeSizeMult(c.nodeSizeMult ?? 1);
+  renderer.setLineSizeMult(c.lineSizeMult ?? 1);
+  const colorContext = buildColorContext(ctx);
+  const map = ctx.activeMapRef.current;
+  renderer.setColors(buildColorArray(map, colorContext));
+  const baseAlphas = buildAlphaArray(map, colorContext);
+  ctx.nodeAlphaBaseRef.current = baseAlphas;
+  renderer.setNodeAlphas(baseAlphas);
+  renderer.setEdges(
+    ctx.activeEdgesRef.current,
+    ctx.activeEdgesRef.current.length / 2,
+  );
+  const isFolderFull = ctx.isFolderRef.current;
+  const edges = ctx.activeEdgesRef.current;
+  const edgeCount = edges.length / 2;
+  const folderEdges = new Float32Array(edgeCount);
+  for (let e = 0; e < edgeCount; e++) {
+    folderEdges[e] =
+      isFolderFull[map[edges[e * 2]]] || isFolderFull[map[edges[e * 2 + 1]]]
+        ? 1
+        : 0;
+  }
+  renderer.setEdgeFolders(folderEdges);
+  // Node alphas + opaque edge reveal on the fresh buffers (idempotent at rest).
+  applyTimelapseReveal(ctx);
+  renderer.setFlags(ctx.flagsRef.current);
+  ctx.flagsDirtyRef.current = false;
+  renderer.setEdgeFlags(ctx.edgeFlagsRef.current);
+  ctx.edgeFlagsDirtyRef.current = false;
+  renderer.setHasHover(ctx.hoverRef.current >= 0);
+  if (frame) renderer.setPositions(frame.positions);
+  // Arrowheads rebuild from scratch on the next repaint.
+  ctx.lastArrowFrameRef.current = null;
+  ctx.dirtyRef.current = true;
+  return true;
 }

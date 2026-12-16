@@ -96,15 +96,18 @@ These rules apply to all domain crates under `crates/` (`basalt-*`). They exist
 to keep files readable, errors honest, and hot paths fast. Full rationale in
 [ADR-023](../adr/performance/0023-rust-quality.md).
 
-### 11.7 Vault Change Publisher (ADR-107)
+### 11.7 Vault Change Publisher (ADR-0139 §2.6, ADR-0140)
 
 `Vault` reports one `VaultChange` per committed mutation through its injected
 `ChangeSink`. The host `ChangePublisher` coalesces app and external changes
 over a short window and emits a single `vault://batch-file-changed`
 `VaultChangeBatch` carrying `{ generation, revision, origin, changes, flags }`.
-`AppEventBridge` is the only renderer ingress. Its vault-change ingress owns
-owner registration and dispatches each revisioned batch once to every
-registered `{ apply, reset, revalidate }` owner.
+
+The renderer has exactly one ingress for that batch:
+`shared/app/eventIngress.ts` (`AppEventBridge` no longer exists). It fences
+by generation/revision/epoch, records drops (`vault:event-dropped`), and
+re-emits the typed `AppEventMap` topics that visible views pull from; it owns
+no per-family owner stores.
 
 - Report the delta where the mutation happens; emit only in the host
   (`basalt-vault` stays host-free).
@@ -115,8 +118,10 @@ registered `{ apply, reset, revalidate }` owner.
 - The revision is assigned where the batch is emitted — never earlier — so two
   concurrent batches cannot deliver out of order.
 - `vault://batch-file-changed` is the single topic for both origins; the
-  renderer publishes one revisioned `vault:changed` batch and owners decide
+  renderer publishes one revisioned `vault:changed` batch and views decide
   relevance from its changes. ADR-063 self-write suppression is untouched.
+- Writes go through the write choke-point (§11.6) so a save stamps the file
+  and the watcher does not re-report it as external.
 
 ### 12.1 File & function budgets
 

@@ -86,7 +86,8 @@ function hasTableWidget(view: EditorView, from: number, to: number): boolean {
     const widget = deco.spec.widget as WidgetType | undefined;
     if (!widget) return;
     const dom = widget.toDOM(view);
-    if (dom.classList?.contains("cm-table-block")) found = true;
+    // `toDOM` returns the kernel's measured frame; the table is its content.
+    if (dom.querySelector?.(".cm-table-block")) found = true;
   });
   return found;
 }

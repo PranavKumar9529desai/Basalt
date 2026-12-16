@@ -1,19 +1,14 @@
 /**
  * benchServices — the real `BenchServices` implementation for the desktop
- * app: fixture creation/teardown via vault IPC, tab open/close via
- * useTabsStore, view-type routing via the view registry (viewTypeFor).
+ * app: fixture creation/teardown via vault IPC, tab open/close via the
+ * imperative workspace, view-type routing via the view registry.
  *
  * The ONLY host-touching seam in the benchmark framework; the kernel
  * (packages/benchmarks) stays pure and is unit-tested against fakes of
  * this interface.
  */
-import {
-  expectSuccess,
-  hostCommands,
-  queries,
-  setIpcTimingListener,
-  trashPaths,
-} from "@workspace/platform";
+import { expectSuccess, setIpcTimingListener } from "@workspace/platform";
+import { getSharedEndpoints } from "../session/bootTransport";
 import { extensionOf, isCanvasPath, isMarkdownPath } from "@workspace/ui";
 import {
   benchTrace,
@@ -21,9 +16,10 @@ import {
   type ProcessMetricSample,
   type RustIpcSpan,
 } from "@workspace/benchmarks";
-import { collectLeaves, useTabsStore } from "../../features/tabs";
-import { workingCopyRegistry } from "@workspace/views";
+import type { Workspace, WorkspaceTabs } from "../../features/workspace";
 import { routeEntry } from "../actions/openEntry";
+import { getAppRuntime } from "../actions/appRuntimeRef";
+import { leafPath, tabsOfLeaf } from "../actions/workspaceLeaves";
 
 /** View type a bench fixture opens as; bench targets must have an in-app view. */
 async function viewTypeFor(path: string): Promise<string> {
@@ -35,62 +31,90 @@ async function viewTypeFor(path: string): Promise<string> {
 }
 
 // ---- bench pane (Option A driver fix) ------------------------------------
-// Bench leaves need a REAL mounted, active tab (LeafPane renders only the
-// group's active tab), but opening/clearing tabs in the user's own panes
-// steals focus and churns their workspace. Fixture mounts instead happen in
-// ONE dedicated bench pane, created on first use and torn down (focus
-// restored) when the run finishes.
-let benchPaneId: string | null = null;
-let originalPane: string | null = null;
-function benchPaneAlive(id: string | null): boolean {
+// Bench leaves need a REAL mounted, active tab (only the pane's current tab
+// mounts), but opening/clearing tabs in the user's own panes steals focus
+// and churns their workspace. Fixture mounts instead happen in ONE dedicated
+// bench pane, created on first use by splitting the active leaf and torn
+// down (focus restored) when the run finishes.
+let benchPane: WorkspaceTabs | null = null;
+let originalPane: WorkspaceTabs | null = null;
+
+function requireWorkspace(): Workspace {
+  const workspace = getAppRuntime()?.workspace;
+  if (!workspace) {
+    throw new Error("[benchmarks] no live workspace runtime registered");
+  }
+  return workspace;
+}
+
+function paneAlive(workspace: Workspace, pane: WorkspaceTabs | null): boolean {
   return (
-    id !== null &&
-    collectLeaves(useTabsStore.getState().root).some((l) => l.id === id)
+    pane !== null &&
+    workspace.getAllLeaves().some((leaf) => tabsOfLeaf(leaf) === pane)
   );
 }
 
-/** Open (or re-activate) the dedicated bench pane. */
-async function ensureBenchPane(): Promise<void> {
-  const store = useTabsStore.getState();
-  if (benchPaneId !== null && benchPaneAlive(benchPaneId)) {
-    store.activatePane(benchPaneId);
-    return;
+/** Open (or re-activate) the dedicated bench pane; returns its tab group. */
+async function ensureBenchPane(): Promise<WorkspaceTabs> {
+  const workspace = requireWorkspace();
+  if (paneAlive(workspace, benchPane)) {
+    const active = benchPane!.getActiveLeaf() ?? benchPane!.leaves[0];
+    if (active) workspace.setActiveLeaf(active, { focus: false });
+    return benchPane!;
   }
-  const leaves = collectLeaves(store.root);
-  const activeIsLeaf = leaves.some((leaf) => leaf.id === store.activePaneId);
-  // Restored workspaces can persist an active pane that no longer exists (or
-  // point at a dock). Fall back to the first real leaf so a stale snapshot
-  // cannot block the whole suite.
-  const anchor = activeIsLeaf ? store.activePaneId : leaves[0]?.id;
-  if (!anchor) {
+  const anchorLeaf = workspace.activeLeaf ?? workspace.getAllLeaves()[0];
+  if (!anchorLeaf) {
     originalPane = null;
-    throw new Error("[benchmarks] workspace has no pane to split the bench pane into");
+    throw new Error(
+      "[benchmarks] workspace has no pane to split the bench pane into",
+    );
   }
-  if (!activeIsLeaf) store.activatePane(anchor);
-  originalPane = anchor;
+  originalPane = tabsOfLeaf(anchorLeaf);
   // Split with an explicit empty anchor. Cloning the active tab would reopen
   // a user note/canvas/graph whenever a fixture tab closes; the anchor keeps
   // every bench mount isolated from the workspace's own documents.
-  const after = store.splitEmptyPane("vertical");
-  if (after === null || after === anchor) {
-    // Without this guard benchPaneId would alias the user's own pane and
+  const splitLeaf = workspace.splitLeaf(anchorLeaf, "vertical");
+  splitLeaf.setViewState({ type: "empty", state: {} }, { pushHistory: false });
+  const created = tabsOfLeaf(splitLeaf);
+  if (!created || created === originalPane) {
+    // Without this guard benchPane would alias the user's own pane and
     // disposeBenchPane would close it.
     originalPane = null;
     throw new Error("[benchmarks] no active pane to split the bench pane into");
   }
-  benchPaneId = after;
+  benchPane = created;
+  return created;
+}
+
+/** Create a leaf of `viewType` inside the bench pane and make it active. */
+function openInBenchPane(
+  workspace: Workspace,
+  pane: WorkspaceTabs,
+  viewType: string,
+  state: Record<string, unknown>,
+): string {
+  const leaf = workspace.getLeaf({ viewType, state, newTab: true });
+  if (tabsOfLeaf(leaf) !== pane) workspace.moveLeaf(leaf, pane);
+  workspace.revealLeaf(leaf);
+  return leaf.id;
 }
 
 /** Tear down the bench pane and restore the user's pre-run focus. */
 export function disposeBenchPane(): void {
-  const store = useTabsStore.getState();
-  if (benchPaneId !== null && benchPaneAlive(benchPaneId)) {
-    store.closePane(benchPaneId);
+  const workspace = getAppRuntime()?.workspace;
+  if (workspace) {
+    if (paneAlive(workspace, benchPane)) {
+      while (benchPane!.leaves.length > 0) {
+        workspace.closeLeaf(benchPane!.leaves[0]!);
+      }
+    }
+    if (paneAlive(workspace, originalPane)) {
+      const restore =
+        originalPane!.getActiveLeaf() ?? originalPane!.leaves[0] ?? null;
+      if (restore) workspace.setActiveLeaf(restore, { focus: false });
+    }
   }
-  if (originalPane !== null && benchPaneAlive(originalPane)) {
-    store.activatePane(originalPane);
-  }
-  benchPaneId = null;
+  benchPane = null;
   originalPane = null;
 }
 
@@ -100,12 +124,17 @@ async function removeStaleFixture(name: string): Promise<void> {
   const clean = name.replace(/\/+$/, "");
   const candidates = [clean];
   const ext = extensionOf(clean);
-  if (!name.endsWith("/") && ext !== "base" && ext !== "canvas" && !isMarkdownPath(clean)) {
+  if (
+    !name.endsWith("/") &&
+    ext !== "base" &&
+    ext !== "canvas" &&
+    !isMarkdownPath(clean)
+  ) {
     candidates.push(`${clean}.md`);
   }
   for (const onDisk of candidates) {
     try {
-      await trashPaths([onDisk]);
+      await getSharedEndpoints().hostCommands.host_trash_paths({ paths: [onDisk] }).then(expectSuccess);
     } catch {
       // not present (or not a note) — nothing to clean
     }
@@ -118,11 +147,15 @@ async function createFixtureOnDisk(
   await removeStaleFixture(name);
   if (name.endsWith("/")) {
     const folderName = name.replace(/\/+$/, "");
-    await queries.create_folder({ name: folderName, parent: null }).then(expectSuccess);
+    await getSharedEndpoints().queries
+      .create_folder({ name: folderName, parent: null })
+      .then(expectSuccess);
     return folderName;
   }
   if (extensionOf(name) === "base") {
-    const saved = await queries.save_base({ path: name, content }).then(expectSuccess);
+    const saved = await getSharedEndpoints().queries
+      .save_base({ path: name, content })
+      .then(expectSuccess);
     return saved.path;
   }
   // Canvas files are NOT notes: create_note forces the `.md` shell and
@@ -130,31 +163,28 @@ async function createFixtureOnDisk(
   // an untitled `.canvas` (returns the absolute path) and save_canvas writes
   // the fixture payload (validated as JSON Canvas).
   if (isCanvasPath(name)) {
-    const created = await queries
+    const created = await getSharedEndpoints().queries
       .create_untitled_canvas({ parent: null })
       .then(expectSuccess);
-    await queries
+    await getSharedEndpoints().queries
       .save_canvas({ path: created.path, content })
       .then(expectSuccess);
     return created.path;
   }
-  const created = await queries
+  const created = await getSharedEndpoints().queries
     .create_note({ name, parent: null })
     .then(expectSuccess);
-  await queries.save_note({ path: created.path, content }).then(expectSuccess);
+  await getSharedEndpoints().queries.save_note({ path: created.path, content }).then(expectSuccess);
   return created.path;
 }
 
 export const benchServices: BenchServices = {
   async openFixtureTab(name, content) {
-    await ensureBenchPane();
+    const workspace = requireWorkspace();
+    const pane = await ensureBenchPane();
     const path = await createFixtureOnDisk(name, content);
     const viewType = await viewTypeFor(path);
-    useTabsStore.getState().openTab({
-      path,
-      title: name,
-      viewType,
-    });
+    openInBenchPane(workspace, pane, viewType, { path, title: name });
     return path;
   },
 
@@ -166,40 +196,42 @@ export const benchServices: BenchServices = {
   async deleteFixtureTab(path) {
     // Drop dirty debounce timers BEFORE closing the tab or unlinking the file:
     // a pending save firing after deletion would resurrect the fixture.
-    workingCopyRegistry.discardPath(path);
-    const tab = Object.values(useTabsStore.getState().tabs).find(
-      (t) => t.path === path,
-    );
-    if (tab) {
-      useTabsStore.getState().closeTab(tab.id, { force: true });
-    }
-    await trashPaths([path]);
+    getAppRuntime()?.app.workingCopies.discardPath(path);
+    const workspace = getAppRuntime()?.workspace;
+    const leaf = workspace
+      ?.getAllLeaves()
+      .find((candidate) => leafPath(candidate) === path);
+    if (leaf && workspace) workspace.closeLeaf(leaf);
+    await getSharedEndpoints().hostCommands.host_trash_paths({ paths: [path] }).then(expectSuccess);
   },
 
   async openViewTab(viewType, title) {
-    await ensureBenchPane();
-    return useTabsStore.getState().openView(viewType, { title });
+    const workspace = requireWorkspace();
+    const pane = await ensureBenchPane();
+    return openInBenchPane(workspace, pane, viewType, { title });
   },
 
   /** Open an EXISTING vault file as a tab — no instant-create, no write, so
    *  editor file-open benches can time only read→parse→mount→paint. */
   async openStored(path, opts) {
-    await ensureBenchPane();
+    const workspace = requireWorkspace();
+    const pane = await ensureBenchPane();
     const viewType = opts?.viewType ?? (await viewTypeFor(path));
-    return useTabsStore.getState().openTab({
+    return openInBenchPane(workspace, pane, viewType, {
       path,
       title: opts?.title,
-      viewType,
     });
   },
 
   async closeTab(tabId) {
-    const tab = useTabsStore.getState().tabs[tabId];
-    if (tab?.path) {
+    const workspace = getAppRuntime()?.workspace;
+    const leaf = workspace?.getLeafById(tabId);
+    const path = leaf ? leafPath(leaf) : "";
+    if (path) {
       // Drop pending unmount flushes before closing so stored fixtures stay untouched.
-      workingCopyRegistry.discardPath(tab.path);
+      getAppRuntime()?.app.workingCopies.discardPath(path);
     }
-    useTabsStore.getState().closeTab(tabId, { force: true });
+    if (leaf) workspace!.closeLeaf(leaf);
   },
 
   async writeReport(fileName, contents) {
@@ -212,7 +244,7 @@ export async function writeReport(
   fileName: string,
   contents: string,
 ): Promise<string> {
-  return queries
+  return getSharedEndpoints().queries
     .write_dev_report({ file_name: fileName, contents })
     .then(expectSuccess);
 }
@@ -225,15 +257,15 @@ export function ensureBenchTraceConfigured(): void {
   traceConfigured = true;
   benchTrace.configureAdapters({
     enableRustTrace: async (enabled) => {
-      await queries.bench_trace_enable({ enabled }).then(expectSuccess);
+      await getSharedEndpoints().queries.bench_trace_enable({ enabled }).then(expectSuccess);
     },
     drainRustSpans: () =>
-      queries.bench_trace_drain().then(expectSuccess) as unknown as Promise<
+      getSharedEndpoints().queries.bench_trace_drain().then(expectSuccess) as unknown as Promise<
         RustIpcSpan[]
       >,
     sampleProcessMetrics: async () =>
       expectSuccess(
-        await hostCommands.get_process_metrics(),
+        await getSharedEndpoints().hostCommands.get_process_metrics(),
       ) as ProcessMetricSample[],
     setIpcTimingListener,
   });

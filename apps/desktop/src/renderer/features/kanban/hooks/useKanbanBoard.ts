@@ -8,9 +8,13 @@
  * board-shaped commands and renames the doc to `board` for its callers.
  */
 
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
 import type { ViewProps } from "@workspace/views";
-import { useDocumentModel } from "@workspace/views";
+import {
+  useDocumentModel,
+  getViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 import type { KanbanBoard } from "../types";
 
 const SAVE_DEBOUNCE_MS = 450;
@@ -20,24 +24,44 @@ export interface UseKanbanBoardOptions {
 }
 
 export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
+  // Resolved lazily: callbacks run long after render.
+  const queriesOf = () =>
+    getViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
   const {
     doc: board,
     isLoaded,
+    hasConflict,
     applyMutation,
     saveNow,
+    resolveConflictKeepMine,
+    resolveConflictReload,
   } = useDocumentModel<KanbanBoard>({
     tab,
     debounceMs: SAVE_DEBOUNCE_MS,
     label: "kanban board",
-    read: () => queries.read_kanban({ path: tab.path }).then(expectSuccess),
-    persist: (b) =>
-      queries.save_kanban({ path: tab.path, board: b }).then(expectSuccess),
+    readWithRev: () =>
+      queriesOf()
+        .read_kanban_with_rev({ path: tab.path })
+        .then(expectSuccess)
+        .then((loaded) => ({ doc: loaded.board, rev: loaded.rev })),
+    persist: (b, cas) =>
+      queriesOf()
+        .save_kanban({
+          path: tab.path,
+          board: b,
+          expected_rev: cas.expectedRev,
+          force: cas.force,
+        })
+        .then(expectSuccess),
   });
 
   return {
     board,
     isLoaded,
+    hasConflict,
     applyMutation,
     saveBoardNow: saveNow,
+    resolveConflictKeepMine,
+    resolveConflictReload,
   };
 }

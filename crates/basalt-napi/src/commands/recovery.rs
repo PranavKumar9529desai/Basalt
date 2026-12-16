@@ -84,24 +84,6 @@ pub fn capture_recovery_version(
         .map_err(|error| AppError::Other(error.to_string()))
 }
 
-/// Variant of [`capture_recovery_version`] for `spawn_blocking` writers holding
-/// a `WriteState` workspace-db handle.
-pub(crate) fn capture_recovery_version_on(
-    workspace_db: &parking_lot::RwLock<Option<crate::core::workspace::WorkspaceDb>>,
-    path: &str,
-    content: &str,
-    reason: &str,
-) -> AppResult<Option<u64>> {
-    if !is_recovery_text_leaf(path) {
-        return Ok(None);
-    }
-    let Some(db) = workspace_db.read().clone() else {
-        return Ok(None);
-    };
-    db.capture_version(path, content, reason, now_ms(), false)
-        .map_err(|error| AppError::Other(error.to_string()))
-}
-
 /// Record whatever the leaves edited inside the throttle window look like now.
 /// Marks stay until their capture commits: a leaf whose file cannot be read
 /// this time is retried on the next open instead of losing its snapshot.

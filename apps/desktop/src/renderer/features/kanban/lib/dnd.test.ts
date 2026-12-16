@@ -1,8 +1,8 @@
 /**
  * DnD layout + drop-commit helpers (ADR-042 §2.5 rework). These are the
  * pure functions `useKanbanDnd` drives: id building, snapshot capture,
- * live container math, and the single-mutation drop commit. dnd-kit itself
- * is trusted engine behavior — what must be pinned here is the mapping from
+ * live container math, and the single-mutation drop commit. What must be
+ * pinned here is the mapping from
  * "final visual card order" to entry-index board mutations, including the
  * no-op drop-back guards that used to drop cards into the void.
  */
@@ -16,6 +16,7 @@ import {
   commitDrop,
   findLaneOf,
   insertCardInto,
+  resolveLaneCards,
 } from "./dnd";
 
 function makeBoard(): KanbanBoard {
@@ -69,6 +70,30 @@ describe("buildItems / buildSnapshot", () => {
     expect(findLaneOf(items, "lane-0")).toBe("lane-0");
     expect(findLaneOf(items, card)).toBe("lane-0");
     expect(findLaneOf(items, "nope")).toBeNull();
+  });
+});
+
+describe("resolveLaneCards", () => {
+  it("resolves a cross-lane dragged card from the board, with origin indices", () => {
+    const board = makeBoard();
+    const items = buildItems(board);
+    const dragged = items.cards["lane-0"][0];
+    const target = items.cards["lane-1"][0];
+    // Live layout mid-drag: the lane-0 card now sits in lane-1's list.
+    const resolved = resolveLaneCards(board, [dragged, target]);
+
+    expect(resolved.map((card) => card.cid)).toEqual([dragged, target]);
+    expect(resolved[0].entry).toMatchObject({
+      title_raw: expect.stringContaining("Buy milk"),
+    });
+    expect(resolved[0].laneIndex).toBe(0);
+    expect(resolved[0].entryIndex).toBe(0);
+    expect(resolved[1].laneIndex).toBe(1);
+  });
+
+  it("drops ids the board no longer holds instead of inventing entries", () => {
+    const board = makeBoard();
+    expect(resolveLaneCards(board, ["card-missing"])).toEqual([]);
   });
 });
 

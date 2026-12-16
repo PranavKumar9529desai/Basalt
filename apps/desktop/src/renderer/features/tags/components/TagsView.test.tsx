@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TagEntry } from "../types";
@@ -14,6 +20,13 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
         {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
         {
           get(_target, endpoint: string) {
+            if (endpoint === "get_tag_counts") {
+              return (...args: unknown[]) =>
+                getTagCountsMock(...args).then((value: unknown) => ({
+                  ok: true,
+                  value,
+                }));
+            }
             return (...args: unknown[]) =>
               hostCall(endpoint, ...args).then((value) => ({
                 ok: true,
@@ -28,18 +41,38 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
 vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
+    // `useTagCounts` pulls through the platform singleton now.
+    getDirectTransport: () => ({
+      send: async (command: string, args?: Record<string, unknown>) => {
+        if (command === "get_tag_counts") {
+          return {
+            ok: true,
+            value: await getTagCountsMock(args),
+          };
+        }
+        throw new Error(`unexpected direct command in test: ${command}`);
+      },
+      sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+      sendBytes: async () => ({ ok: true, value: undefined }),
+      attachPort: () => {},
+      shutdown: () => {},
+      pendingCount: 0,
+      droppedFrames: 0,
+    }),
     queries: mockQueries(),
   };
 });
-vi.mock("@workspace/views", () => ({
-  useViewServices: () => ({ openNote: openNoteMock }),
-}));
+vi.mock("@workspace/views", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/views")>();
+  return {
+    ...actual,
+    useViewServices: () => ({ openNote: openNoteMock }),
+  };
+});
 
-const { loadMock, setColorMock, togglePinnedMock, openNoteMock, tagsState } =
+const { getTagCountsMock, openNoteMock, tagsState, tagEventHandlers } =
   vi.hoisted(() => ({
-    loadMock: vi.fn().mockResolvedValue(undefined),
-    setColorMock: vi.fn().mockResolvedValue(undefined),
-    togglePinnedMock: vi.fn().mockResolvedValue(undefined),
+    getTagCountsMock: vi.fn(),
     openNoteMock: vi.fn().mockResolvedValue("tab-1"),
     tagsState: {
       counts: null as Array<{
@@ -47,30 +80,90 @@ const { loadMock, setColorMock, togglePinnedMock, openNoteMock, tagsState } =
         count: number;
         recursive: number;
       }> | null,
-      loading: false,
-      stale: false,
-      error: null,
-      records: {},
+      records: {} as Record<string, unknown>,
     },
-    setColor: vi.fn().mockResolvedValue(undefined),
-    togglePinned: vi.fn().mockResolvedValue(undefined),
+    tagEventHandlers: new Map<string, Set<(payload: never) => void>>(),
   }));
 
-vi.mock("../vaultTagsStore", () => ({
-  useVaultTagsStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({
-      ...tagsState,
-      load: loadMock,
-      loadRecords: vi.fn().mockResolvedValue(undefined),
-      setColor: setColorMock,
-      togglePinned: togglePinnedMock,
-    }),
-}));
+function emitTagEvent(topic: string, payload: unknown) {
+  for (const handler of tagEventHandlers.get(topic) ?? []) {
+    handler(payload as never);
+  }
+}
 
-vi.mock("../../vault", () => ({
-  useIndexingStore: (selector: (state: { isIndexing: boolean }) => unknown) =>
-    selector({ isIndexing: false }),
-}));
+import { resetTagRecords } from "../lib/tagRecords";
+import type { TagCountsAppLike } from "../types";
+import { installViewServices, type ViewServices } from "@workspace/views";
+
+/** Structural App hub fake: counts ride the direct transport; records/hygiene ride the endpoint tables. */
+const fakeApp: TagCountsAppLike = {
+  directTransport: {
+    send: async (command: string, args?: Record<string, unknown>) => {
+      if (command === "get_tag_counts") {
+        return { ok: true, value: await getTagCountsMock(args) };
+      }
+      return { ok: true, value: await hostCall(command, args) };
+    },
+    sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+    sendBytes: async () => ({ ok: true, value: undefined }),
+    attachPort: () => {},
+    shutdown: () => {},
+    advanceGeneration: () => 0,
+    adoptGeneration: () => {},
+    snapshotGeneration: () => 0,
+    pendingCount: 0,
+    droppedFrames: 0,
+  } as unknown as TagCountsAppLike["directTransport"],
+  endpoints: {
+    queries: new Proxy(
+      {},
+      {
+        get(_target, endpoint: string) {
+          if (endpoint === "get_tag_records") {
+            return async () => ({
+              ok: true,
+              value: Object.values(tagsState.records),
+            });
+          }
+          if (endpoint === "get_tag_hygiene") {
+            return async () => ({
+              ok: true,
+              value: await (async () => {
+                const value = (await hostCall("get_tag_hygiene")) as {
+                  tags?: number;
+                  singletons?: number;
+                } | null;
+                return value && typeof value.tags === "number"
+                  ? value
+                  : { tags: tagsState.counts?.length ?? 0, singletons: 0 };
+              })(),
+            });
+          }
+          return (...args: unknown[]) =>
+            hostCall(endpoint, ...args).then((value: unknown) => ({
+              ok: true,
+              value,
+            }));
+        },
+      },
+    ),
+    hostCommands: {},
+    bulk: {},
+  } as unknown as TagCountsAppLike["endpoints"],
+  events: {
+    on: (topic: string, listener: (payload: never) => void) => {
+      let set = tagEventHandlers.get(topic);
+      if (!set) {
+        set = new Set();
+        tagEventHandlers.set(topic, set);
+      }
+      set.add(listener);
+      return () => {
+        set.delete(listener);
+      };
+    },
+  },
+} as unknown as TagCountsAppLike;
 
 // @tanstack/react-virtual measures the scroll element via offsetHeight /
 // offsetWidth, which are 0 in jsdom. Force a non-zero viewport so the rows
@@ -94,27 +187,31 @@ const tag = (tag: string, count: number, recursive = count): TagEntry => ({
 
 describe("TagsView", () => {
   beforeEach(() => {
+    installViewServices({
+      endpoints: fakeApp.endpoints,
+    } as unknown as ViewServices);
     vi.mocked(hostCall).mockReset();
     vi.mocked(hostCall).mockResolvedValue([]);
-    loadMock.mockClear();
     tagsState.counts = null;
-    tagsState.loading = false;
-    tagsState.stale = false;
+    tagsState.records = {};
+    resetTagRecords();
+    getTagCountsMock.mockReset();
+    getTagCountsMock.mockImplementation(async () => tagsState.counts ?? []);
   });
 
-  it("loads tag counts from the tags store", async () => {
+  it("loads tag counts from the App hub pull", async () => {
     tagsState.counts = [tag("ideas", 3), tag("project/2026", 2)];
 
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await screen.findByText("ideas")).toBeInTheDocument();
     expect(screen.getByText("project")).toBeInTheDocument();
     expect(screen.getByText("2026")).toBeInTheDocument();
-    expect(loadMock).toHaveBeenCalled();
+    expect(getTagCountsMock).toHaveBeenCalled();
   });
 
   it("shows the empty state when the vault has no tags", async () => {
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await screen.findByText(/No tags yet/i)).toBeInTheDocument();
   });
@@ -126,7 +223,7 @@ describe("TagsView", () => {
       return [];
     }) as typeof hostCall);
 
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.click(await screen.findByText("ideas"));
     expect(await screen.findByText("a")).toBeInTheDocument();
@@ -134,7 +231,7 @@ describe("TagsView", () => {
 
   it("renders each tag's note count", async () => {
     tagsState.counts = [tag("ideas", 7)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await waitFor(() => screen.getByText("7"))).toBeInTheDocument();
   });
@@ -144,7 +241,7 @@ describe("TagsView", () => {
       tag("dsa/stack", 1),
       tag("alpha", 2),
     ];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
     await screen.findByText("alpha");
 
     fireEvent.click(screen.getByRole("button", { name: "Change sort order" }));
@@ -157,7 +254,7 @@ describe("TagsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
     expect(screen.getByText("array")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Hide nested tags" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle nested tags" }));
     expect(screen.getByText("dsa/array")).toBeInTheDocument();
     expect(
       screen.queryByText("array", { selector: "span.truncate" }),
@@ -166,7 +263,7 @@ describe("TagsView", () => {
     expect(
       screen.queryByRole("textbox", { name: "Filter tags" }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Filter tags" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle tag filter" }));
     const filterInput = screen.getByRole("textbox", { name: "Filter tags" });
     expect(filterInput).toHaveFocus();
     fireEvent.change(filterInput, {
@@ -184,7 +281,7 @@ describe("TagsView", () => {
 
   it("nests slash-tags under collapsible parents with aggregated counts", async () => {
     tagsState.counts = [tag("dsa/array", 8), tag("dsa/stack", 10)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     // Parent shows the segment with the summed count 8 + 10 = 18.
     expect(await screen.findByText("dsa")).toBeInTheDocument();
@@ -205,7 +302,7 @@ describe("TagsView", () => {
       if (channel === "get_tag_notes") return ["notes/array.md"];
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.click(
       await screen.findByText("array", { selector: "span.truncate" }),
@@ -220,7 +317,7 @@ describe("TagsView", () => {
   it("surfaces mutation errors in the pane", async () => {
     tagsState.counts = [tag("ideas", 3)];
     vi.mocked(hostCall).mockRejectedValue(new Error("boom"));
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.contextMenu(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
@@ -240,7 +337,7 @@ describe("TagsView", () => {
       if (channel === "tag_rename") return { count: 3 };
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.contextMenu(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
@@ -276,7 +373,7 @@ describe("TagsView", () => {
       if (channel === "undo_tag_rename") return { count: 3 };
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     await screen.findByText("ideas");
     const undo = screen.getByRole("button", {
@@ -303,20 +400,66 @@ describe("TagsView", () => {
     tagsState.counts = [tag("ideas", 3)];
     vi.mocked(hostCall).mockImplementation((async (channel: string) => {
       if (channel === "get_untagged_notes") return ["loose.md"];
-      if (channel === "get_tag_hygiene") return { tags: 1, singletons: 1 };
+      if (channel === "get_tag_hygiene")
+        return { tags: 1, singletons: 1, untagged: 1 };
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /^Untagged/ }));
+    // The footer count rides the hygiene pull: no untagged path transfer
+    // happens until the Untagged scope is actually opened.
+    expect(
+      await screen.findByRole("button", { name: /^Untagged\s*1/ }),
+    ).toBeInTheDocument();
+    expect(hostCall).not.toHaveBeenCalledWith("get_untagged_notes");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Untagged/ }));
     expect(await screen.findByText("loose")).toBeInTheDocument();
+    expect(hostCall).toHaveBeenCalledWith("get_untagged_notes");
     fireEvent.click(screen.getByLabelText("Back to tags"));
     expect(await screen.findByText("ideas")).toBeInTheDocument();
   });
 
+  it("refreshes the untagged count on a structural batch without transferring paths", async () => {
+    tagsState.counts = [tag("ideas", 3)];
+    let untagged = 1;
+    vi.mocked(hostCall).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_hygiene")
+        return { tags: 1, singletons: 0, untagged };
+      return [];
+    }) as typeof hostCall);
+    render(<TagsView app={fakeApp} />);
+
+    expect(
+      await screen.findByRole("button", { name: /^Untagged\s*1/ }),
+    ).toBeInTheDocument();
+
+    // A new untagged note is structural-only (no tag/link refresh): the
+    // counts pull it triggers re-reads hygiene, including the count.
+    untagged = 3;
+    vi.mocked(hostCall).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_hygiene")
+        return { tags: 1, singletons: 0, untagged };
+      return [];
+    }) as typeof hostCall);
+    act(() => {
+      emitTagEvent("vault:structure-changed", {
+        generation: 1,
+        truncated: false,
+        needsLinkRefresh: false,
+        needsTreeRefresh: true,
+      });
+    });
+
+    expect(
+      await screen.findByRole("button", { name: /^Untagged\s*3/ }),
+    ).toBeInTheDocument();
+    expect(hostCall).not.toHaveBeenCalledWith("get_untagged_notes");
+  });
+
   it("prompts merge confirmation when renaming onto an existing tag (clash rule)", async () => {
     tagsState.counts = [tag("ideas", 3), tag("thoughts", 5)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.contextMenu(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
@@ -340,7 +483,7 @@ describe("TagsView", () => {
 
   it("prompts delete confirmation and deletes tag when confirmed", async () => {
     tagsState.counts = [tag("ideas", 3)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.contextMenu(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("Delete Tag"));
@@ -358,7 +501,7 @@ describe("TagsView", () => {
       if (channel === "get_tag_notes") return ["notes/a.md"];
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     const group = (await screen.findByText("dsa")).closest('[role="treeitem"]');
     expect(group).toHaveAttribute("aria-expanded", "true");
@@ -386,7 +529,7 @@ describe("TagsView", () => {
       "dsa/array": { key: "dsa/array", pinned: true },
     };
     tagsState.counts = [tag("dsa/array", 3), tag("dsa/stack", 1)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await screen.findByText("Pinned")).toBeInTheDocument();
     expect(screen.getByText("dsa/array")).toBeInTheDocument();
@@ -401,7 +544,7 @@ describe("TagsView", () => {
 
   it("renders tag rows without a hover tooltip", async () => {
     tagsState.counts = [tag("ideas", 3)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     const name = await screen.findByText("ideas");
     expect(name.closest('[data-slot="tooltip-trigger"]')).toBeNull();
@@ -413,7 +556,7 @@ describe("TagsView", () => {
       "dsa/array": { key: "dsa/array", pinned: true },
     };
     tagsState.counts = [tag("dsa/array", 3), tag("dsa/stack", 1)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await screen.findByText("dsa/array")).toBeInTheDocument();
     fireEvent.click(
@@ -430,7 +573,7 @@ describe("TagsView", () => {
       if (channel === "get_tag_hygiene") return { tags: 2, singletons: 1 };
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await screen.findByText("multi")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Used once/ }));
@@ -445,12 +588,46 @@ describe("TagsView", () => {
         return ["notes/a/Note.md", "notes/b/Note.md"];
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.click(await screen.findByText("ideas"));
     await screen.findByText("notes/a");
     expect(screen.getAllByText("Note")).toHaveLength(2);
     expect(screen.getByText("notes/b")).toBeInTheDocument();
+  });
+
+  it("does not let a stale pull clobber a newer epoch", async () => {
+    const stalePull =
+      Promise.withResolvers<
+        Array<{ tag: string; count: number; recursive: number }>
+      >();
+    getTagCountsMock
+      .mockImplementationOnce(() => stalePull.promise)
+      .mockImplementation(async () => [
+        { tag: "fresh", count: 2, recursive: 2 },
+      ]);
+
+    render(<TagsView app={fakeApp} />);
+    expect(getTagCountsMock).toHaveBeenCalledTimes(1);
+
+    // Hard reset bumps the epoch and (after the debounce) pulls fresh rows.
+    act(() => {
+      emitTagEvent("vault:reset", {
+        ingressEpoch: 1,
+        generation: null,
+        reason: "test",
+      });
+    });
+    expect(await screen.findByText("fresh")).toBeInTheDocument();
+
+    // The older in-flight fetch settling late must not overwrite the fresh
+    // rows or its loading state.
+    await act(async () => {
+      stalePull.resolve([{ tag: "stale", count: 1, recursive: 1 }]);
+      await stalePull.promise;
+    });
+    expect(screen.getByText("fresh")).toBeInTheDocument();
+    expect(screen.queryByText("stale")).not.toBeInTheDocument();
   });
 
   it("opens the clicked note through the view services", async () => {
@@ -459,7 +636,7 @@ describe("TagsView", () => {
       if (channel === "get_tag_notes") return ["notes/a.md"];
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.click(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("a"));

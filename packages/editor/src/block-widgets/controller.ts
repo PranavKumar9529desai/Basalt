@@ -34,6 +34,7 @@ import {
   type Flight,
   type Subscription,
 } from "./data-plane";
+import { BLOCK_WIDGET_FRAME_CLASS } from "./frame-theme";
 
 export interface Descriptor {
   readonly spec: AnyBlockWidgetSpec;
@@ -74,8 +75,8 @@ function previousValue(state: DataState<unknown>): unknown {
 }
 
 function errorElement(text: string): HTMLElement {
-  // A div keeps this element out of `.cm-editor .cm-content pre` code-block
-  // styling. On a mount failure it is the element CodeMirror measures.
+  // A div keeps this element out of the `.sat-prose pre` content recipe. It is
+  // the frame's content on a failed mount, not the measured element.
   const root = document.createElement("div");
   root.dataset.widgetError = "";
   root.className = "cm-block-widget-error";
@@ -97,8 +98,8 @@ function sameSource(a: BlockSource, b: BlockSource): boolean {
 export class Controller implements BlockUi<unknown> {
   descriptor: Descriptor;
   mounted: Mounted<unknown> | null = null;
-  /** The outer element CM measures: the shell when a container claimed the
-   *  widget, otherwise the widget root itself. */
+  /** The kernel-owned frame CM measures. One element per mount; it carries
+   *  the shell classes as well when a container claimed the widget. */
   element: HTMLElement | null = null;
   dataState: DataState<unknown> = { status: "idle" };
 
@@ -277,15 +278,19 @@ export class Controller implements BlockUi<unknown> {
     this.dataState = this.descriptor.request
       ? { status: "loading" }
       : { status: "idle" };
-    let mounted: Mounted<unknown>;
+    let content: HTMLElement;
     try {
-      mounted = this.descriptor.spec.mount(this.descriptor.source, this);
+      const mounted = this.descriptor.spec.mount(this.descriptor.source, this);
+      if (!mounted?.el) {
+        return this.frame(errorElement(this.descriptor.source.text));
+      }
+      this.mounted = mounted;
+      content = mounted.el;
     } catch {
-      return errorElement(this.descriptor.source.text);
+      return this.frame(errorElement(this.descriptor.source.text));
     }
-    if (!mounted?.el) return errorElement(this.descriptor.source.text);
-    this.mounted = mounted;
-    const el = this.wrap(mounted.el);
+    const el = this.frame(content);
+    controllers.set(el, this);
     this.bindPreviewClick(el);
     this.observeSize(el);
     controllersFor(this.view).add(this);
@@ -327,20 +332,18 @@ export class Controller implements BlockUi<unknown> {
     this.disposers.addEventListener(el, "mousedown", onMouseDown);
   }
 
-  /** Register the element CM will own. A container shell wraps the widget root
-   *  so container background/padding never lands on the widget's own layout. */
-  private wrap(root: HTMLElement): HTMLElement {
-    if (!this.shellClass) {
-      this.element = root;
-      controllers.set(root, this);
-      return root;
-    }
-    const shell = document.createElement("div");
-    shell.className = `cm-block-shell ${this.shellClass}`;
-    shell.appendChild(root);
-    this.element = shell;
-    controllers.set(shell, this);
-    return shell;
+  /** Build the one element CM measures. A container shell is this same
+   *  element, not a wrapper: background/padding stay outside the widget's own
+   *  layout without adding a DOM level, and container-only selectors keep
+   *  matching only widgets a container claimed. */
+  private frame(content: HTMLElement): HTMLElement {
+    const frame = document.createElement("div");
+    frame.className = this.shellClass
+      ? `${BLOCK_WIDGET_FRAME_CLASS} cm-block-shell ${this.shellClass}`
+      : BLOCK_WIDGET_FRAME_CLASS;
+    frame.appendChild(content);
+    this.element = frame;
+    return frame;
   }
 
   /** Adopt a fresh descriptor for the same id+key; re-render only when the
@@ -525,7 +528,8 @@ export class Controller implements BlockUi<unknown> {
       return;
     }
     this.mounted = mounted;
-    const el = this.wrap(mounted.el);
+    const el = this.frame(mounted.el);
+    controllers.set(el, this);
     this.bindPreviewClick(el);
     this.observeSize(el);
     if (old.parentNode) old.replaceWith(el);
@@ -539,9 +543,8 @@ export class Controller implements BlockUi<unknown> {
     this.disposers.dispose();
     this.releaseLoad();
     const old = this.element;
-    const el = errorElement(this.descriptor.source.text);
+    const el = this.frame(errorElement(this.descriptor.source.text));
     if (old && old.parentNode) old.replaceWith(el);
-    this.element = el;
     this.mounted = null;
     controllersFor(this.view).delete(this);
     // The old element stays mapped to this controller: CM still holds it as

@@ -30,10 +30,16 @@ interface PendingDrag {
   origin: { left: number; top: number; width: number; height: number };
   /** Slot geometry frozen at activation; hit-testing reads only this snapshot. */
   slots: DragSlot[];
+  /** Frozen per-column widths + first-slot left, for insertion-bar geometry. */
+  widths: Map<string, number>;
+  originLeft: number;
 }
 
 interface UseColumnDragOptions {
+  /** Displayed columns (preview order while a preview is active). */
   columns: readonly BaseColumn[];
+  /** True committed ids, for change detection at drop. */
+  committedIds: readonly string[];
   getHeaderRects: () => ColumnRect[];
   onPreviewOrder: (ids: string[] | null) => void;
   onCommitOrder: (ids: string[]) => void;
@@ -57,6 +63,7 @@ export function useColumnDrag(options: UseColumnDragOptions) {
   const pendingRef = useRef<PendingDrag | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suppressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressClickRef = useRef(false);
   const latestRef = useRef(options);
   latestRef.current = options;
@@ -71,7 +78,7 @@ export function useColumnDrag(options: UseColumnDragOptions) {
   }, []);
 
   const finishDrag = useCallback(
-    (commit: boolean) => {
+    (commit: boolean, viaPointerUp = false) => {
       const pending = pendingRef.current;
       if (!pending) return;
       pendingRef.current = null;
@@ -83,7 +90,15 @@ export function useColumnDrag(options: UseColumnDragOptions) {
         return;
       }
       suppressClickRef.current = true;
-      const committedIds = latestRef.current.columns.map((column) => column.id);
+      if (viaPointerUp) {
+        // The release click follows right away; clearing on a timer keeps
+        // suppression from eating a later keyboard activation. Cancel
+        // paths retain suppression until the click or next press consumes it.
+        suppressTimerRef.current = setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+      const committedIds = latestRef.current.committedIds;
       const changed = pending.previewIds.join("\u0000") !== committedIds.join("\u0000");
       if (commit && changed) {
         latestRef.current.onCommitOrder(pending.previewIds);
@@ -95,7 +110,9 @@ export function useColumnDrag(options: UseColumnDragOptions) {
         return;
       }
       const settleLeft = commit
-        ? (pending.slots[pending.fromIndex]?.start ?? pending.origin.left)
+        ? pending.previewIds
+            .slice(0, pending.fromIndex)
+            .reduce((sum, id) => sum + (pending.widths.get(id) ?? 0), pending.originLeft)
         : pending.origin.left;
       setGhost((prev) => (prev ? { ...prev, phase: "settling", settleLeft } : prev));
       setInsertionX(null);
@@ -109,6 +126,7 @@ export function useColumnDrag(options: UseColumnDragOptions) {
       cleanupRef.current?.();
       cleanupRef.current = null;
       if (settleTimerRef.current !== null) clearTimeout(settleTimerRef.current);
+      if (suppressTimerRef.current !== null) clearTimeout(suppressTimerRef.current);
       pendingRef.current = null;
     },
     [],
@@ -122,11 +140,12 @@ export function useColumnDrag(options: UseColumnDragOptions) {
 
   const onHeaderPointerDown = useCallback(
     (columnId: string, event: ReactPointerEvent<HTMLElement>, headerEl: HTMLElement) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || cleanupRef.current) return;
       const { columns } = latestRef.current;
       const fromIndex = columns.findIndex((column) => column.id === columnId);
       if (fromIndex < 0) return;
       clearGhost();
+      if (suppressTimerRef.current !== null) clearTimeout(suppressTimerRef.current);
       suppressClickRef.current = false;
       const rect = headerEl.getBoundingClientRect();
       const pending: PendingDrag = {
@@ -139,6 +158,8 @@ export function useColumnDrag(options: UseColumnDragOptions) {
         activated: false,
         origin: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
         slots: [],
+        widths: new Map(),
+        originLeft: rect.left,
       };
       pendingRef.current = pending;
 
@@ -149,10 +170,16 @@ export function useColumnDrag(options: UseColumnDragOptions) {
         const dy = moveEvent.clientY - current.startY;
         if (!current.activated) {
           if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+          const frozenRects = latestRef.current.getHeaderRects();
+          current.slots = frozenRects.map((rect) => ({ start: rect.left, size: rect.width }));
+          current.widths = new Map(frozenRects.map((rect) => [rect.id, rect.width]));
+          current.originLeft = frozenRects[0]?.left ?? current.origin.left;
+          if (current.slots.length !== current.previewIds.length) {
+            suppressClickRef.current = true;
+            finishDrag(false);
+            return;
+          }
           current.activated = true;
-          current.slots = latestRef.current
-            .getHeaderRects()
-            .map((rect) => ({ start: rect.left, size: rect.width }));
           setDraggingId(current.columnId);
           const label =
             latestRef.current.columns.find((column) => column.id === current.columnId)?.name ??
@@ -176,16 +203,22 @@ export function useColumnDrag(options: UseColumnDragOptions) {
           current.fromIndex = target;
           latestRef.current.onPreviewOrder(current.previewIds);
         }
-        const slot = current.slots[target];
-        setInsertionX(
-          slot && target !== current.originIndex
-            ? target > current.originIndex
-              ? slot.start + slot.size
-              : slot.start
-            : null,
-        );
+        if (target === current.originIndex) {
+          setInsertionX(null);
+        } else {
+          // Preview boundary from frozen widths over the preview order:
+          // frozen slot edges describe the pre-drag layout, so they drift
+          // from the boundary once columns of unequal width have moved.
+          const targetId = current.previewIds[target];
+          let edge = current.originLeft;
+          for (const id of current.previewIds.slice(0, target)) {
+            edge += current.widths.get(id) ?? 0;
+          }
+          if (target > current.originIndex) edge += current.widths.get(targetId ?? "") ?? 0;
+          setInsertionX(edge);
+        }
       };
-      const onUp = () => finishDrag(true);
+      const onUp = () => finishDrag(true, true);
       const onCancel = () => finishDrag(false);
       const onKeyDown = (keyEvent: KeyboardEvent) => {
         if (keyEvent.key !== "Escape") return;

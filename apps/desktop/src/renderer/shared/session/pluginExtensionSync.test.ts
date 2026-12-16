@@ -1,4 +1,5 @@
-import { ViewRegistry, type ViewDescriptor } from "@workspace/views";
+import type { ViewDescriptor } from "@workspace/views";
+import { ViewRegistry } from "../app/ViewRegistry";
 import { describe, expect, it, vi } from "vitest";
 
 import { startPluginExtensionSync } from "./pluginExtensionSync";

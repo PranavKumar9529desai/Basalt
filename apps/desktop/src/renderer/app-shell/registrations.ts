@@ -1,12 +1,8 @@
 import { createElement, lazy, useLayoutEffect } from "react";
 import { ttiMark } from "./tti";
 import { ASSET_VIEW_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/ui";
-import { resolveIcon, BacklinksViewIcon, CalendarViewIcon, CanvasViewIcon, FilesViewIcon, GraphViewIcon, OutgoingLinksViewIcon, TagsViewIcon } from "@workspace/ui/components/icons";
-import {
-  previewRegistry,
-  viewRegistry,
-  type ViewProps,
-} from "@workspace/views";
+import type { ViewProps } from "@workspace/views";
+import type { ViewDescriptorInput } from "../shared/app";
 
 import { FileExplorerView } from "./views/FileExplorer";
 import { EmptyTabView } from "./views/EmptyTabView";
@@ -17,7 +13,9 @@ const BookmarksView = lazy(() =>
   import("./views/BookmarksView").then((m) => ({ default: m.BookmarksView })),
 );
 const RecentFilesView = lazy(() =>
-  import("./views/RecentFilesView").then((m) => ({ default: m.RecentFilesView })),
+  import("./views/RecentFilesView").then((m) => ({
+    default: m.RecentFilesView,
+  })),
 );
 
 // Right-dock views are not needed to render the initial workspace. Keep their
@@ -75,7 +73,9 @@ const Graph = lazy(() =>
 );
 // Canvas pulls in WebGL2 viewport renderer — lazy-load like graph.
 const Canvas = lazy(() =>
-  import("../features/canvas").then((m) => ({ default: m.CanvasView })),
+  import("../features/canvas/components/CanvasView").then((m) => ({
+    default: m.CanvasView,
+  })),
 );
 // Drawing pulls in Excalidraw engine — lazy-load like graph and canvas.
 const Drawing = lazy(() =>
@@ -89,7 +89,15 @@ const Kanban = lazy(() =>
 );
 // Bases pulls in the virtualized table leaf — lazy like the other document leaves.
 const Base = lazy(() =>
-  import("../features/bases").then((m) => ({ default: m.BasesView })),
+  import("../features/bases/components/BasesView").then((m) => ({
+    default: m.BasesView,
+  })),
+);
+// Folder view is the dedicated `folder://` leaf — lazy like the other leaves.
+const FolderView = lazy(() =>
+  import("../features/folder-view/components/FolderView").then((m) => ({
+    default: m.FolderView,
+  })),
 );
 // Calendar pulls in the FullCalendar leaf UI — lazy-load like the other
 // document leaves; the marker route (`calendar-plugin:` frontmatter) is
@@ -136,13 +144,16 @@ const CalendarPreview = lazy(() =>
  * First-party views and future plugins use the identical registration
  * path.
  */
-// EditorLens is a dev-build surface over the editor recorder; the guard keeps
-// both the registration and the lazily-imported panel out of production chunks.
-if (import.meta.env.DEV || __VITE_BENCH__) {
-  viewRegistry.register({
+export function registerBuiltinViews(
+  register: (view: ViewDescriptorInput) => unknown,
+): void {
+  // EditorLens is a dev-build surface over the editor recorder; the guard keeps
+  // both the registration and the lazily-imported panel out of production chunks.
+  if (import.meta.env.DEV || __VITE_BENCH__) {
+    register({
     type: "editor-lens",
+    glyph: "gauge",
     name: "EditorLens",
-    icon: resolveIcon("gauge")!,
     placement: "both",
     side: "right",
     component: EditorLensView,
@@ -150,80 +161,81 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
   });
 }
 
-viewRegistry.register({
+  register({
   type: "file-explorer",
+  glyph: "files",
   name: "Files",
-  icon: FilesViewIcon,
   placement: "both",
   side: "left",
   component: FileExplorerView,
 });
 
-viewRegistry.register({
+  register({
   type: "search",
+  glyph: "search",
   name: "Search",
-  icon: resolveIcon("search")!,
   placement: "both",
   side: "left",
   component: SearchView,
 });
 
-viewRegistry.register({
+  register({
   type: "bookmarks",
+  glyph: "bookmark",
   name: "Bookmarks",
-  icon: resolveIcon("bookmark")!,
   placement: "both",
   side: "left",
   component: BookmarksView,
 });
 
-viewRegistry.register({
+  register({
   type: "recent-files",
+  glyph: "clock",
   name: "Recent files",
-  icon: resolveIcon("clock")!,
   placement: "both",
   side: "left",
   component: RecentFilesView,
 });
 
-viewRegistry.register({
+  register({
   type: "backlinks",
+  glyph: "links-coming-in",
   name: "Backlinks",
-  icon: BacklinksViewIcon,
   placement: "both",
   side: "right",
   component: Backlinks,
 });
 
-viewRegistry.register({
+  register({
   type: "outgoing-links",
+  glyph: "links-going-out",
   name: "Outgoing links",
-  icon: OutgoingLinksViewIcon,
   placement: "both",
   side: "right",
   component: OutgoingLinks,
 });
 
-viewRegistry.register({
+  register({
   type: "tags",
+  glyph: "tags",
   name: "Tags",
-  icon: TagsViewIcon,
   placement: "both",
   side: "right",
   component: Tags,
 });
 
-viewRegistry.register({
+  register({
   type: "assets",
+  glyph: "paperclip",
   name: "Assets",
-  icon: resolveIcon("paperclip")!,
   placement: "both",
   side: "right",
   component: AssetsView,
 });
 
-viewRegistry.register({
+  register({
   type: "empty",
+  glyph: "file-text",
   name: "New tab",
   placement: "pane",
   component: EmptyTabView,
@@ -231,10 +243,10 @@ viewRegistry.register({
   canToggleMode: false,
 });
 
-viewRegistry.register({
+  register({
   type: "markdown",
+  glyph: "file-text",
   name: "Markdown",
-  icon: resolveIcon("file-text")!,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.markdown],
   dataMode: "text",
@@ -243,40 +255,42 @@ viewRegistry.register({
   canToggleMode: true,
 });
 
-viewRegistry.register({
+  register({
   type: "graph",
+  glyph: "git-fork",
   name: "Graph",
-  icon: GraphViewIcon,
   placement: "both",
   component: Graph,
 });
 
-viewRegistry.register({
+  register({
   type: "canvas",
+  glyph: "layout-dashboard",
   name: "Canvas",
-  icon: CanvasViewIcon,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.canvas],
   dataMode: "text",
   component: Canvas,
+  preview: CanvasPreview,
   canRename: true,
 });
 
-viewRegistry.register({
+  register({
   type: "drawing",
+  glyph: "pencil",
   name: "Drawing",
-  icon: resolveIcon("pencil")!,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.drawing],
   dataMode: "text",
   component: Drawing,
+  preview: DrawingPreview,
   canRename: true,
 });
 
-viewRegistry.register({
+  register({
   type: "asset",
+  glyph: "photo",
   name: "Asset",
-  icon: resolveIcon("photo")!,
   placement: "pane",
   extensions: [...ASSET_VIEW_EXTENSIONS],
   dataMode: "binary",
@@ -286,10 +300,18 @@ viewRegistry.register({
   canToggleMode: false,
 });
 
-viewRegistry.register({
+  register({
+  type: "folder",
+  glyph: "folder",
+  name: "Folder",
+  placement: "pane",
+  component: FolderView,
+});
+
+  register({
   type: "base",
+  glyph: "table",
   name: "Base",
-  icon: resolveIcon("table")!,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.bases],
   dataMode: "text",
@@ -297,55 +319,42 @@ viewRegistry.register({
   canRename: true,
 });
 
-viewRegistry.register({
+  register({
   type: "kanban",
+  glyph: "kanban",
   name: "Kanban",
-  icon: resolveIcon("layout-kanban")!,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.kanban],
   dataMode: "text",
   component: Kanban,
+  preview: KanbanPreview,
   canRename: true,
 });
 
-viewRegistry.register({
+  register({
   type: "daily-calendar",
+  glyph: "calendar-days",
   name: "Calendar",
-  icon: CalendarViewIcon,
   placement: "dock",
   side: "right",
   component: CalendarView,
 });
 
-viewRegistry.register({
+  register({
   type: "calendar",
+  glyph: "calendar-days",
   name: "Calendar",
-  icon: CalendarViewIcon,
   placement: "pane",
   extensions: [...LEAF_EXTENSIONS.calendar],
   dataMode: "text",
-  component: EventCalendar,
-  canRename: true,
-});
-// Rich previews for the search modal. Every document kind declares one: a
-// missing entry silently degrades to raw markdown, which is how calendar notes
-// used to render.
-previewRegistry.register({
-  type: "drawing",
-  component: DrawingPreview,
-});
-previewRegistry.register({
-  type: "kanban",
-  component: KanbanPreview,
-});
-previewRegistry.register({
-  type: "canvas",
-  component: CanvasPreview,
-});
-previewRegistry.register({
-  type: "calendar",
-  component: CalendarPreview,
-});
+    component: EventCalendar,
+    preview: CalendarPreview,
+    canRename: true,
+  });
+}
+// Rich previews ride each document descriptor above (`preview:`): every
+// document kind declares one, because a missing entry silently degrades to
+// raw markdown, which is how calendar notes used to render.
 
 if (typeof window !== "undefined") {
   setTimeout(() => {

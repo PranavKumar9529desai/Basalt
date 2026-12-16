@@ -68,6 +68,48 @@ where
     Some((sym_meta, false))
 }
 
+/// Exact on-disk identity of a file for staleness checks (ADR-0140 §16):
+/// `(mtime_ns, size)`, compared with `!=`. Second-granularity `>` missed
+/// same-second edits and edits whose mtime moved backwards (git checkout,
+/// sync, another machine's clock); inequality catches both, and the size
+/// leg catches a same-nanosecond rewrite with different content length.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct FileStamp {
+    /// Modification time in nanoseconds since the Unix epoch (0 when the
+    /// filesystem reports none).
+    pub mtime_ns: u64,
+    /// File length in bytes.
+    pub size: u64,
+}
+
+impl FileStamp {
+    #[must_use]
+    pub fn from_metadata(meta: &std::fs::Metadata) -> Self {
+        Self {
+            mtime_ns: meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX)),
+            size: meta.len(),
+        }
+    }
+
+    /// Whether `self` (current on-disk stamp) differs from the cached one.
+    #[must_use]
+    pub fn is_stale_against(&self, cached: &Self) -> bool {
+        self != cached
+    }
+}
+
+/// Current [`FileStamp`] for `path`, following the same symlink rules as
+/// the prepare kernel (symlink metadata first, target metadata for links).
+#[must_use]
+pub fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let (meta, _) = inspect_entry_metadata(path, &|_, meta| is_dataless_metadata(meta))?;
+    Some(FileStamp::from_metadata(&meta))
+}
+
 fn metadata_timestamps(meta: &std::fs::Metadata) -> (Option<u64>, Option<u64>) {
     let mtime = meta
         .modified()
@@ -206,10 +248,20 @@ fn prepare_note_batch_with<F>(paths: &[String], vault_root: &Path, is_dataless: 
 where
     F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
 {
-    let prepared: Vec<(Option<PreparedNote>, Option<UnreadableDoc>)> = paths
-        .par_iter()
-        .map(|path| prepare_one_with(path, vault_root, is_dataless))
-        .collect();
+    // Chunked prepare (ADR-0140 §53): the parallel map runs per chunk so
+    // per-note content strings are produced and dropped in bounded waves
+    // instead of one whole-vault collect. Callers that reduce as they go
+    // (index_directory) get full streaming; this collecting API keeps the
+    // same result shape for its remaining callers.
+    let mut prepared: Vec<(Option<PreparedNote>, Option<UnreadableDoc>)> =
+        Vec::with_capacity(paths.len());
+    for chunk in paths.chunks(PREPARE_CHUNK_SIZE) {
+        let mut chunk_prepared: Vec<(Option<PreparedNote>, Option<UnreadableDoc>)> = chunk
+            .par_iter()
+            .map(|path| prepare_one_with(path, vault_root, is_dataless))
+            .collect();
+        prepared.append(&mut chunk_prepared);
+    }
 
     let mut batch = PreparedBatch {
         notes: Vec::with_capacity(prepared.len()),
@@ -524,25 +576,36 @@ where
         }
     }
 
-    // Phase 1: Parallel map (Rayon) across pre-sorted relative note paths.
+    // Phase 1+2: prepare and reduce in bounded chunks (ADR-0140 §53) so a
+    // 25k-note cold index never holds every prepared note (with its content
+    // strings) resident at once. Preparation stays parallel within a chunk;
+    // the reduce stays sequential in path order, so pool ids are identical
+    // to the whole-batch reduce.
     note_files.sort_unstable();
-    let mut prepared = prepare_note_batch_with(&note_files, path, is_dataless);
-
-    // Phase 2: Sequential deterministic reduce into vault arena & graph —
-    // the leaf kind rides the metadata (ADR-044).
     vault.begin_note_batch();
-    reduce_prepared_notes(&mut vault, &mut prepared.notes);
+    for chunk in note_files.chunks(PREPARE_CHUNK_SIZE) {
+        let mut prepared = prepare_note_batch_with(chunk, path, is_dataless);
+        reduce_prepared_notes(&mut vault, &mut prepared.notes);
+    }
     vault.end_note_batch();
-    // Assets and notes are both indexed now, but relationships were resolved
-    // incrementally; one replay marks the index safe for destructive cleanup.
-    vault.rebuild_asset_relationships();
+    // Assets were upserted during the walk and every note registered against
+    // them (pending targets stay pending until their asset arrives), so the
+    // by-note index already holds every resolvable edge: mark complete
+    // instead of replaying the whole vault.
+    vault.asset_index.mark_relationships_complete();
 
     vault
 }
 
-/// Walk `vault_path`, re-parsing only files whose mtime is newer than the
-/// recorded value in `cached_mtimes`. Paths in the cache and returned mtime
-/// map are canonical vault-relative identities. Also removes vanished files.
+/// Notes prepared per chunk during a streamed batch prepare.
+const PREPARE_CHUNK_SIZE: usize = 512;
+
+/// Walk `vault_path`, re-parsing only files whose recorded second-granularity
+/// mtime differs (`!=`, ADR-0140 §16) from the cached one. Paths in the cache
+/// and returned mtime map are canonical vault-relative identities. Also
+/// removes vanished files. Prefer [`incremental_reindex_exact`], which
+/// compares `(mtime_ns, size)` and also catches same-second edits; this
+/// seconds-shaped entry remains for callers holding a seconds cache.
 pub fn incremental_reindex(
     vault_path: &Path,
     vault: &mut Vault,
@@ -580,14 +643,16 @@ where
             .as_ref()
             .and_then(|(meta, _)| metadata_timestamps(meta).0)
             .unwrap_or(0);
-        let cached_mtime = cached_mtimes.get(&path_str).copied().unwrap_or(0);
         new_mtimes.insert(path_str.clone(), current_mtime);
+        // Inequality, not `>`: an edit that moves mtime backwards (git
+        // checkout, sync) is still a change.
+        let stale = cached_mtimes.get(&path_str) != Some(&current_mtime);
 
         if is_searchable_path(abs_path) {
-            if current_mtime > cached_mtime {
+            if stale {
                 notes_to_reindex.push(path_str);
             }
-        } else if current_mtime > cached_mtime {
+        } else if stale {
             // Non-note: register/update in asset index if modified.
             if let Some((meta, _)) = entry_meta {
                 if let Some(info) = build_asset_info_from_meta(abs_path, vault_path, &meta) {
@@ -604,6 +669,52 @@ where
     apply_incremental_updates(vault, &mut prepared.notes, &new_mtimes, cached_mtimes);
 
     new_mtimes
+}
+
+/// Exact-stamp sibling of [`incremental_reindex`]: walk `vault_path`,
+/// re-parsing only files whose current [`FileStamp`] `(mtime_ns, size)`
+/// differs from the cached stamp — same-second edits, same-nanosecond
+/// size changes, and older-mtime edits all reindex. Returns the stamps
+/// observed on disk for every file (notes and assets).
+pub fn incremental_reindex_exact(
+    vault_path: &Path,
+    vault: &mut Vault,
+    cached_stamps: &HashMap<String, FileStamp>,
+) -> HashMap<String, FileStamp> {
+    let mut new_stamps: HashMap<String, FileStamp> = HashMap::new();
+    let mut notes_to_reindex: Vec<String> = Vec::new();
+    let walker = WalkBuilder::new(vault_path).build();
+    for entry in walker.flatten() {
+        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+            continue;
+        }
+        let abs_path = entry.path();
+        let Some(path_str) = relative_path(abs_path, vault_path) else {
+            continue;
+        };
+        let entry_meta = inspect_entry_metadata(abs_path, &|_, meta| is_dataless_metadata(meta));
+        let Some((meta, _dataless)) = entry_meta.as_ref() else {
+            continue;
+        };
+        let stamp = FileStamp::from_metadata(meta);
+        new_stamps.insert(path_str.clone(), stamp);
+        let stale = cached_stamps
+            .get(&path_str)
+            .is_none_or(|cached| stamp.is_stale_against(cached));
+        if !stale {
+            continue;
+        }
+        if is_searchable_path(abs_path) {
+            notes_to_reindex.push(path_str);
+        } else if let Some(info) = build_asset_info_from_meta(abs_path, vault_path, meta) {
+            vault.asset_index.upsert(info);
+        }
+    }
+
+    notes_to_reindex.sort_unstable();
+    let mut prepared = prepare_note_batch(&notes_to_reindex, vault_path);
+    apply_incremental_updates_exact(vault, &mut prepared.notes, &new_stamps);
+    new_stamps
 }
 
 /// Reduce prepared notes into the vault in order: resolve each note's
@@ -645,14 +756,14 @@ pub fn apply_incremental_updates(
         }
     }
 
-    // Defensive cleanup: if graph/arena contains any searchable path not present
-    // on disk, remove it even when it's missing from cached_mtimes.
+    // Membership-derived cleanup (ADR-0140 §17): stale notes are exactly
+    // the vault's metadata members absent from disk — never arena strings
+    // (which also hold link targets and tag nodes that were never notes, so
+    // scanning them made `remove_note` bump revisions for ghosts).
     let stale_paths: Vec<String> = vault
-        .arena
-        .all_strings()
-        .filter(|p| is_searchable_path(Path::new(p)))
-        .filter(|p| !new_mtimes.contains_key(*p))
-        .cloned()
+        .note_paths()
+        .into_iter()
+        .filter(|p| !new_mtimes.contains_key(p))
         .collect();
     for path in stale_paths {
         vault.remove_note(&path);
@@ -669,6 +780,42 @@ pub fn apply_incremental_updates(
         vault.remove_asset(&asset_path);
     }
 }
+
+/// Exact-stamp form of [`apply_incremental_updates`]: reduce `prepared`,
+/// refresh vault mtimes (seconds are derived from `mtime_ns` for the
+/// vault's timestamp store), then drop every metadata member and asset
+/// absent from `disk_stamps`. Ghosts in either direction are no-ops
+/// through [`Vault::remove_note`]/[`Vault::remove_asset`].
+pub fn apply_incremental_updates_exact(
+    vault: &mut Vault,
+    prepared: &mut [PreparedNote],
+    disk_stamps: &HashMap<String, FileStamp>,
+) {
+    vault.begin_note_batch();
+    reduce_prepared_notes(vault, prepared);
+    vault.end_note_batch();
+
+    for (path, stamp) in disk_stamps {
+        vault.set_mtime(path, stamp.mtime_ns / 1_000_000_000);
+    }
+    let stale_paths: Vec<String> = vault
+        .note_paths()
+        .into_iter()
+        .filter(|p| !disk_stamps.contains_key(p))
+        .collect();
+    for path in stale_paths {
+        vault.remove_note(&path);
+    }
+    let stale_assets: Vec<String> = vault
+        .asset_index
+        .iter()
+        .filter(|asset| !disk_stamps.contains_key(&asset.path))
+        .map(|asset| asset.path.clone())
+        .collect();
+    for asset_path in stale_assets {
+        vault.remove_asset(&asset_path);
+    }
+}
 /// Reconcile the in-memory asset index against the files on disk.
 /// Warm boot hydrates notes from redb but assets were never persisted, so
 /// the index starts empty — and neither the background sync nor the cold
@@ -676,9 +823,10 @@ pub fn apply_incremental_updates(
 /// file missing from the index is upserted (metadata-only, no content
 /// hashing) and every indexed asset whose file is gone is removed.
 /// Returns `(added, removed)` vault-relative paths, both sorted.
-/// Also replays asset relationships from note metadata: the rows it adds have
-/// no reverse references otherwise (warm boot hydrates notes before assets),
-/// and every asset would audit as an orphan.
+/// Reverse references need no replay here (ADR-0140 §53): notes hydrated
+/// before the assets registered their embeds as pending in the by-note
+/// index, and each upsert below flushes the pending refs that resolve to
+/// the asset it adds (warm boot hydrates notes before assets).
 /// Pure vault mutation, no disk writes — the caller decides whether the
 /// change needs a tree republish.
 pub fn reconcile_assets(
@@ -686,6 +834,20 @@ pub fn reconcile_assets(
     vault_root: &Path,
     disk_files: &HashSet<String>,
 ) -> (Vec<String>, Vec<String>) {
+    // (Re)register every note's targets from metadata first. On the warm
+    // boot path this is a diff-no-op (populate already registered them as
+    // pending); on a vault whose asset index was replaced it restores the
+    // by-note index. Either way the upserts below flush pending refs onto
+    // the assets they resolve to.
+    let note_refs: Vec<_> = vault
+        .notes()
+        .map(|(_id, path, meta)| (path.to_string(), meta.embeds.clone(), meta.links.clone()))
+        .collect();
+    for (path, embeds, links) in &note_refs {
+        vault.asset_index.register_embeds(path, embeds);
+        vault.asset_index.register_links(path, links);
+    }
+
     let mut added = Vec::new();
     for path in disk_files {
         if is_searchable_path(Path::new(path)) || vault.asset_index.get(path).is_some() {
@@ -707,11 +869,12 @@ pub fn reconcile_assets(
     for path in &removed {
         vault.asset_index.remove(path);
     }
-    // `reconcile_assets` mutates the asset rows, so their reverse references
-    // must be re-derived here. Keeping this step inside the function that owns
-    // the rows is what stops a caller forgetting it and reporting every asset
-    // as an orphan.
-    vault.rebuild_asset_relationships();
+    // Every disk asset is now indexed and every pending note ref that
+    // resolves to one has flushed through the by-note index during the
+    // upserts above, so relationships are complete by construction — mark
+    // it instead of replaying the vault. (Stale rows removed above convert
+    // their notes' refs back to pending, which stays correct.)
+    vault.asset_index.mark_relationships_complete();
     (added, removed)
 }
 
@@ -757,6 +920,7 @@ pub fn sync_incremental_updates_to_db(
     prepared: &[PreparedNote],
     new_mtimes: &HashMap<String, u64>,
     cached_mtimes: &HashMap<String, u64>,
+    stamp_baseline: Option<&HashMap<String, u64>>,
 ) -> Result<(), crate::VaultDbError> {
     let upserts: Vec<(&str, u64, &FileMetadata)> = prepared
         .iter()
@@ -774,7 +938,37 @@ pub fn sync_incremental_updates_to_db(
         .filter(|path| !new_mtimes.contains_key(*path))
         .map(String::as_str)
         .collect();
-    db.apply_batch_changes(&upserts, &deletions, Some(vault.frontmatter_pool()))
+    db.apply_batch_changes_guarded(&upserts, &deletions, Some(vault.frontmatter_pool()), stamp_baseline)
+}
+
+/// Exact-stamp form of [`sync_incremental_updates_to_db`]: deletions are
+/// the cached stamp paths absent from disk; the persisted mtime column
+/// keeps its seconds shape (derived from `mtime_ns`) so existing caches
+/// stay readable.
+pub fn sync_incremental_updates_to_db_exact(
+    db: &crate::VaultDb,
+    vault: &Vault,
+    prepared: &[PreparedNote],
+    disk_stamps: &HashMap<String, FileStamp>,
+    cached_stamps: &HashMap<String, FileStamp>,
+    stamp_baseline: Option<&HashMap<String, u64>>,
+) -> Result<(), crate::VaultDbError> {
+    let upserts: Vec<(&str, u64, &FileMetadata)> = prepared
+        .iter()
+        .filter_map(|note| {
+            let meta = vault.metadata(&note.path)?;
+            let mtime = disk_stamps
+                .get(&note.path)
+                .map_or(0, |stamp| stamp.mtime_ns / 1_000_000_000);
+            Some((note.path.as_str(), mtime, meta))
+        })
+        .collect();
+    let deletions: Vec<&str> = cached_stamps
+        .keys()
+        .filter(|path| !disk_stamps.contains_key(*path))
+        .map(String::as_str)
+        .collect();
+    db.apply_batch_changes_guarded(&upserts, &deletions, Some(vault.frontmatter_pool()), stamp_baseline)
 }
 
 #[cfg(test)]
@@ -911,6 +1105,107 @@ mod tests {
         // The mtime cache retains the vault-relative identity.
         assert!(new_mtimes.contains_key("a.md"));
         assert!(!new_mtimes.contains_key(temp_dir.join("a.md").to_str().unwrap()));
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_incremental_reindex_exact_catches_same_second_and_older_mtime_edits() {
+        let temp_dir = unique_temp_dir("basalt_test_inc_exact");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+        fs::write(temp_dir.join("a.md"), "#alpha body").unwrap();
+
+        let mut vault = index_directory(&temp_dir);
+        let stamp = file_stamp(&temp_dir.join("a.md")).expect("stamp for a.md");
+
+        // Same-second edit: same size, mtime moved within the same second
+        // (fabricated cached stamp one nanosecond earlier, same second).
+        fs::write(temp_dir.join("a.md"), "#beta body!").unwrap();
+        let current = file_stamp(&temp_dir.join("a.md")).expect("stamp after edit");
+        let mut cached = HashMap::new();
+        cached.insert(
+            "a.md".to_string(),
+            FileStamp {
+                mtime_ns: current.mtime_ns.saturating_sub(1),
+                size: current.size,
+            },
+        );
+        incremental_reindex_exact(&temp_dir, &mut vault, &cached);
+        let tags: Vec<String> = vault
+            .metadata("a.md")
+            .expect("a.md is indexed")
+            .tags
+            .iter()
+            .map(|t| t.to_string())
+            .collect();
+        assert_eq!(tags, vec!["beta"], "same-second edit must reindex");
+        assert_eq!(stamp.size, "#alpha body".len() as u64);
+
+        // Older-mtime edit on the seconds API: cached second is one hour
+        // ahead of disk (git checkout of older content). `>` missed this.
+        fs::write(temp_dir.join("a.md"), "#gamma body").unwrap();
+        let current_secs = mtime_secs(&temp_dir.join("a.md")).expect("mtime secs");
+        let mut cached_secs = HashMap::new();
+        cached_secs.insert("a.md".to_string(), current_secs + 3600);
+        incremental_reindex(&temp_dir, &mut vault, &cached_secs);
+        let tags: Vec<String> = vault
+            .metadata("a.md")
+            .expect("a.md is indexed")
+            .tags
+            .iter()
+            .map(|t| t.to_string())
+            .collect();
+        assert_eq!(tags, vec!["gamma"], "older-mtime edit must reindex");
+
+        // Older-mtime edit on the exact API: cached stamp is in the future.
+        fs::write(temp_dir.join("a.md"), "#delta body").unwrap();
+        let current = file_stamp(&temp_dir.join("a.md")).expect("stamp after edit");
+        let mut cached = HashMap::new();
+        cached.insert(
+            "a.md".to_string(),
+            FileStamp {
+                mtime_ns: current.mtime_ns + 1_000_000_000,
+                size: current.size,
+            },
+        );
+        incremental_reindex_exact(&temp_dir, &mut vault, &cached);
+        let tags: Vec<String> = vault
+            .metadata("a.md")
+            .expect("a.md is indexed")
+            .tags
+            .iter()
+            .map(|t| t.to_string())
+            .collect();
+        assert_eq!(tags, vec!["delta"], "future cached stamp must reindex");
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_apply_incremental_updates_ghost_cached_paths_do_not_bump_revisions() {
+        let temp_dir = unique_temp_dir("basalt_test_inc_ghost");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+        fs::write(temp_dir.join("a.md"), "#alpha").unwrap();
+        let mut vault = index_directory(&temp_dir);
+
+        // A cached path that was never a vault member (watcher ghost) plus
+        // the live file unchanged: applying must not bump any revision.
+        let mut new_mtimes = HashMap::new();
+        new_mtimes.insert(
+            "a.md".to_string(),
+            mtime_secs(&temp_dir.join("a.md")).expect("mtime"),
+        );
+        let mut cached_mtimes = new_mtimes.clone();
+        cached_mtimes.insert("ghost.md".to_string(), 123);
+        let revision_before = vault.graph_revision();
+
+        let mut prepared: Vec<PreparedNote> = Vec::new();
+        apply_incremental_updates(&mut vault, &mut prepared, &new_mtimes, &cached_mtimes);
+
+        assert_eq!(vault.graph_revision(), revision_before);
+        assert!(vault.metadata("a.md").is_some());
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }

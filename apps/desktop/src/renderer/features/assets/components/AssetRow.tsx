@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { formatSize } from "@workspace/ui";
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -15,7 +16,7 @@ interface AssetRowProps {
 }
 
 /** One attachment row: name, size, reference count, orphan state. */
-export function AssetRow({ asset, onOpen }: AssetRowProps) {
+export const AssetRow = memo(function AssetRow({ asset, onOpen }: AssetRowProps) {
   const totalRefs = asset.embeds_by.length + asset.linked_by.length;
   const isOrphan = totalRefs === 0;
 
@@ -82,4 +83,4 @@ export function AssetRow({ asset, onOpen }: AssetRowProps) {
       )}
     </Button>
   );
-}
+});

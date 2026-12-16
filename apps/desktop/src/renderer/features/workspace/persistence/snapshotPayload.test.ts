@@ -1,0 +1,268 @@
+import { describe, expect, it } from "vitest";
+import type {
+  SerializedWorkspaceNode,
+  WorkspaceSnapshotV4,
+} from "./schema";
+import {
+  buildWorkspaceSavePayload,
+  harvestFileViewStates,
+  isPersistablePath,
+  normalizeNodeDimensions,
+  normalizeSnapshotDimensions,
+  saveWorkspaceSnapshot,
+  type WorkspaceLeaves,
+  type WorkspaceSaveTransport,
+} from "./snapshotPayload";
+
+function makeSnapshot(): WorkspaceSnapshotV4 {
+  return {
+    version: 4,
+    main: {
+      id: "pane-main",
+      type: "tabs",
+      currentTab: 0,
+      dimension: 0.5,
+      children: [
+        {
+          id: "leaf-a",
+          type: "leaf",
+          state: { type: "markdown", state: { path: "a.md" } },
+        },
+      ],
+    },
+    left: {
+      id: "sidedock-left",
+      type: "split",
+      direction: "vertical",
+      collapsed: false,
+      width: 280,
+      children: [
+        {
+          id: "left-tabs",
+          type: "tabs",
+          currentTab: 0,
+          dimension: 1,
+          children: [],
+        },
+      ],
+    },
+    right: {
+      id: "sidedock-right",
+      type: "split",
+      direction: "vertical",
+      collapsed: true,
+      width: 300,
+      children: [],
+    },
+    active: "leaf-a",
+    vaultTree: { expandedPaths: ["notes"] },
+  };
+}
+
+describe("isPersistablePath", () => {
+  it("accepts vault-relative note paths", () => {
+    expect(isPersistablePath("notes/a.md")).toBe(true);
+    expect(isPersistablePath("a.md")).toBe(true);
+  });
+
+  it("rejects empty, synthetic, and non-string paths", () => {
+    expect(isPersistablePath("")).toBe(false);
+    expect(isPersistablePath("view://empty")).toBe(false);
+    expect(isPersistablePath("folder://notes")).toBe(false);
+    expect(isPersistablePath(null)).toBe(false);
+    expect(isPersistablePath(undefined)).toBe(false);
+    expect(isPersistablePath(42)).toBe(false);
+  });
+});
+
+describe("normalizeNodeDimensions", () => {
+  it("rescales a fractional tabs dimension to percent", () => {
+    const node: SerializedWorkspaceNode = {
+      id: "tabs",
+      type: "tabs",
+      currentTab: 0,
+      dimension: 0.5,
+      children: [],
+    };
+    const normalized = normalizeNodeDimensions(node);
+    expect(normalized.dimension).toBe(50);
+    expect(node.dimension).toBe(0.5);
+  });
+
+  it("keeps percent dimensions and returns the same tabs node", () => {
+    const node: SerializedWorkspaceNode = {
+      id: "tabs",
+      type: "tabs",
+      currentTab: 0,
+      dimension: 40,
+      children: [],
+    };
+    expect(normalizeNodeDimensions(node)).toBe(node);
+  });
+
+  it("recurses into split children", () => {
+    const node: SerializedWorkspaceNode = {
+      id: "split",
+      type: "split",
+      direction: "horizontal",
+      dimension: 0.25,
+      children: [
+        {
+          id: "child",
+          type: "tabs",
+          currentTab: 0,
+          dimension: 0.75,
+          children: [],
+        },
+      ],
+    };
+    const normalized = normalizeNodeDimensions(node);
+    expect(normalized.dimension).toBe(25);
+    if (normalized.type !== "split") throw new Error("expected split");
+    expect(normalized.children[0]?.dimension).toBe(75);
+  });
+});
+
+describe("normalizeSnapshotDimensions", () => {
+  it("normalizes the main pane and both docks", () => {
+    const snapshot = makeSnapshot();
+    const normalized = normalizeSnapshotDimensions(snapshot);
+    expect(normalized.main.dimension).toBe(50);
+    expect(normalized.left.children[0]?.dimension).toBe(100);
+    expect(normalized.right).toEqual(snapshot.right);
+    expect(normalized.vaultTree).toBe(snapshot.vaultTree);
+    // The input snapshot is untouched.
+    expect(snapshot.main.dimension).toBe(0.5);
+  });
+});
+
+describe("harvestFileViewStates", () => {
+  const workspace: WorkspaceLeaves = {
+    getAllLeaves: () => [
+      { id: "tab-note", state: { path: "notes/a.md" } },
+      { id: "tab-view", state: { path: "view://empty" } },
+      { id: "tab-folder", state: { path: "folder://notes" } },
+      { id: "tab-missing", state: {} },
+    ],
+  };
+
+  it("maps live view state rows to persistable leaf paths", () => {
+    const rows = harvestFileViewStates(workspace, {
+      harvestAll: () => ({
+        "tab-note": { scroll: 120, cursor: 4 },
+        "tab-view": { ignored: true },
+        "tab-folder": { ignored: true },
+      }),
+    });
+    expect(rows).toEqual([
+      { path: "notes/a.md", state: '{"scroll":120,"cursor":4}' },
+    ]);
+  });
+
+  it("skips states without a matching persistable leaf and non-object states", () => {
+    const rows = harvestFileViewStates(workspace, {
+      harvestAll: () => ({
+        "tab-note": 7,
+        "tab-missing": { scroll: 1 },
+        "tab-unknown": { scroll: 2 },
+      }),
+    });
+    expect(rows).toEqual([]);
+  });
+});
+
+describe("buildWorkspaceSavePayload", () => {
+  it("wraps the v4 snapshot and merges the legacy outer fields", () => {
+    const snapshot = makeSnapshot();
+    const payload = buildWorkspaceSavePayload({
+      snapshot,
+      pinnedCommands: ["app:open-settings"],
+      treeExpandedFolders: new Set(["notes", "archive"]),
+      recentFiles: ["a.md", "b.md"],
+      recentTemplates: ["meeting.md"],
+    });
+
+    expect(payload.snapshot.version).toBe(1);
+    expect(payload.snapshot.tabs.version).toBe(4);
+    expect(payload.snapshot.tabs.root).toBe(snapshot);
+    expect(payload.snapshot.pinnedCommands).toEqual(["app:open-settings"]);
+    expect(payload.snapshot.treeExpandedFolders).toEqual(["notes", "archive"]);
+    expect(payload.snapshot.recentFiles).toEqual(["a.md", "b.md"]);
+    expect(payload.snapshot.recentTemplates).toEqual(["meeting.md"]);
+    expect(payload.file_view_states).toEqual([]);
+  });
+
+  it("dedupes file view states by path with extra rows taking precedence", () => {
+    const payload = buildWorkspaceSavePayload({
+      snapshot: makeSnapshot(),
+      pinnedCommands: [],
+      treeExpandedFolders: [],
+      recentFiles: [],
+      recentTemplates: [],
+      harvestedFileViewStates: [
+        { path: "a.md", state: '{"scroll":1}' },
+        { path: "b.md", state: '{"scroll":2}' },
+      ],
+      extraFileViewStates: [{ path: "a.md", state: '{"scroll":9}' }],
+    });
+
+    expect(payload.file_view_states).toEqual([
+      { path: "a.md", state: '{"scroll":9}' },
+      { path: "b.md", state: '{"scroll":2}' },
+    ]);
+  });
+});
+
+describe("saveWorkspaceSnapshot", () => {
+  it("harvests live state and writes one save_workspace_state query", async () => {
+    const calls: Array<{ endpoint: string; args?: Record<string, unknown> }> =
+      [];
+    const transport: WorkspaceSaveTransport = {
+      send: async (endpoint, args) => {
+        calls.push({ endpoint, args });
+        return { ok: true, value: {} };
+      },
+    };
+    const workspace: WorkspaceLeaves = {
+      getAllLeaves: () => [{ id: "tab-note", state: { path: "a.md" } }],
+    };
+    const snapshot = makeSnapshot();
+
+    await saveWorkspaceSnapshot({
+      transport,
+      workspace,
+      snapshot,
+      immediate: true,
+      state: {
+        pinnedCommands: ["app:open-settings"],
+        treeExpandedFolders: ["notes"],
+        recentFiles: ["a.md"],
+        recentTemplates: [],
+      },
+      viewStates: {
+        harvestAll: () => ({ "tab-note": { scroll: 3 } }),
+      },
+      extraFileViewStates: [{ path: "b.md", state: '{"scroll":4}' }],
+    });
+
+    expect(calls).toHaveLength(1);
+    const [call] = calls;
+    expect(call!.endpoint).toBe("save_workspace_state");
+    expect(call!.args?.immediate).toBe(true);
+    const saved = call!.args?.snapshot as {
+      version: number;
+      tabs: { version: number; root: WorkspaceSnapshotV4 };
+      pinnedCommands: string[];
+      treeExpandedFolders: string[];
+    };
+    expect(saved.version).toBe(1);
+    expect(saved.tabs.version).toBe(4);
+    expect(saved.tabs.root).toBe(snapshot);
+    expect(saved.pinnedCommands).toEqual(["app:open-settings"]);
+    expect(saved.treeExpandedFolders).toEqual(["notes"]);
+    expect(call!.args?.file_view_states).toEqual([
+      { path: "a.md", state: '{"scroll":3}' },
+      { path: "b.md", state: '{"scroll":4}' },
+    ]);
+  });
+});

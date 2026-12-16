@@ -12,22 +12,22 @@ export type {
   FileChangeItem,
   PastedImageData,
   PreviewAlign,
-  PreviewDescriptor,
   PreviewFit,
   PreviewPadding,
   PreviewRenderProps,
   PreviewSize,
   PreviewVariant,
   RenameResult,
+  ResolvedViewDescriptor,
   ViewComponent,
   ViewDescriptor,
-  ViewIconType,
   ViewLinkTarget,
   ViewPlacement,
   ViewPriority,
   ViewProps,
   OpenNoteOptions,
   PastePolicy,
+  PathMove,
   PickerServices,
   ViewServices,
   ViewSide,
@@ -43,20 +43,33 @@ export {
 } from "./types/index";
 
 export {
-  PreviewRegistry,
-  previewRegistry,
-  ViewRegistry,
-  viewRegistry,
   WorkingCopyRegistry,
-  workingCopyRegistry,
   type WorkingCopy,
   ViewStateRegistry,
-  viewStateRegistry,
   type ViewStateProvider,
 } from "./registry/index";
 
 export {
+  DocumentAuthority,
+} from "./document/authority";
+
+export {
+  DocumentConflictError,
+  DOCUMENT_CONFLICT_CODE,
+  isDocumentConflictError,
+  type AcquireOptions,
+  type DocumentConflictState,
+  type DocumentLease,
+  type DocumentLeaseState,
+  type DocumentRev,
+  type LeafAdapter,
+  type LeafPersistCas,
+} from "./document/types";
+
+export {
+  getViewEndpoints,
   getViewServices,
+  getViewTransport,
   installViewServices,
   subscribeViewServices,
   useViewServices,
@@ -67,14 +80,18 @@ export {
 } from "./services/index";
 
 export {
+  stableDocumentFingerprint,
   useCachedPreview,
-  useDebouncedDocument,
+  useDocumentLease,
   useDocumentModel,
   useParsedPreview,
+  type DocumentCasExpectation,
+  type DocumentLeaseHandle,
+  type DocumentWithRev,
   type ParsedPreviewState,
   type CachedPreviewOptions,
   type CachedPreviewResult,
-  type UseDebouncedDocumentOptions,
+  type UseDocumentLeaseOptions,
   type UseDocumentModelOptions,
 } from "./hooks/index";
 
@@ -83,12 +100,6 @@ export {
   type FocusCandidate,
   type FocusTarget,
 } from "./lib/preview-focus";
-
-export {
-  bumpVaultRevision,
-  subscribeVaultRevision,
-  useVaultRevision,
-} from "./lib/vaultRevision";
 
 export {
   DocumentPreview,
@@ -101,6 +112,8 @@ export {
   PreviewFrame,
   type PreviewFrameProps,
 } from "./components/PreviewFrame";
+
+export { DocumentConflictBanner } from "./components/DocumentConflictBanner";
 
 export {
   normalizePreviewSvg,

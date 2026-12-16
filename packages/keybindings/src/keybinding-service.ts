@@ -377,9 +377,8 @@ export class KeybindingService {
     }
 
     // 2. If the active scope is marked isolated, do not leak background keybindings
-    if (scopeManager.currentScope().isolate) {
-      return false;
-    }
+    // unless the matched binding explicitly opts into bypassing isolation.
+    const isolated = scopeManager.currentScope().isolate;
 
     const inputFocused = isInputFocused();
     // While an input holds focus, the editor has no text focus. Compiled clauses
@@ -389,6 +388,9 @@ export class KeybindingService {
       : this.context;
     const binding = this.resolveInContext(event, context);
     if (!binding) return false;
+    if (isolated && !binding.bypassIsolation) {
+      return false;
+    }
 
     // 3. Repeat gating: only commands marked repeatable may repeat when held down
     if (event.repeat) {

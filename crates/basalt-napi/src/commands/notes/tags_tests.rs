@@ -16,8 +16,7 @@ fn state_with_notes(root: &Path, notes: &[(&str, &str)]) -> crate::app_state::Ap
             fs::create_dir_all(parent).unwrap();
         }
         fs::write(&p, content).unwrap();
-        let path = p.to_string_lossy().to_string();
-        session.vault.write().add_note(&path, content);
+        session.vault.write().add_note(rel, content);
     }
     *state.session.write() = Some(session);
     state
@@ -42,13 +41,12 @@ fn rename_updates_inline_and_frontmatter() {
         written,
         "---\ntags:\n  - new\n---\n#new\nsee #new/child and #other\n"
     );
-    let a_str = root.join("a.md").to_string_lossy().to_string();
     let tags = state
         .session()
         .unwrap()
         .vault
         .read()
-        .metadata(&a_str)
+        .metadata("a.md")
         .unwrap()
         .tags
         .clone();
@@ -92,10 +90,10 @@ fn rollback_removes_self_write_markers_on_write_failure() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let state = state_with_notes(root, &[("a.md", "#old\n")]);
-    let note = root.join("a.md");
-    std::fs::set_permissions(&note, fs::Permissions::from_mode(0o444)).unwrap();
+    std::fs::set_permissions(root, fs::Permissions::from_mode(0o555)).unwrap();
 
     let err = tag_rename_impl("old", "new", &state).unwrap_err();
+    std::fs::set_permissions(root, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(err.to_string().contains("failed to write"));
     let markers = state.session().unwrap().self_writes.lock().clone();
     assert!(markers.is_empty());

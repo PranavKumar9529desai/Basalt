@@ -248,7 +248,7 @@ export async function handleHostCommand(
       const image = nativeImage.createFromBuffer(buf);
       const pngBuffer = image.toPNG();
       await clipboard.write([
-        new ClipboardItem({ 'image/png': new Blob([pngBuffer], { type: 'image/png' }) }),
+        new ClipboardItem({ 'image/png': new Blob([Uint8Array.from(pngBuffer)], { type: 'image/png' }) }),
       ]);
       return;
     }

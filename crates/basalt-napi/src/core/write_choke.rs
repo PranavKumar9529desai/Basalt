@@ -17,6 +17,29 @@ use parking_lot::{Mutex, RwLock};
 use crate::app_state::AppState;
 use crate::core::session::VaultSession;
 
+/// Three-state compare-and-swap expectation for document saves: the wire
+/// field is absent for legacy blind writers, `null` for expected-absent, or
+/// the MD5 hex of the disk bytes the caller loaded. The document hook always
+/// sends an explicit value; omission stays blind only for non-hook callers
+/// (benchmarks, tests). Owned here because the write lane
+/// ([`super::write_lane`]) is the consumer; `commands::args` re-exports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExpectedRev {
+    Blind,
+    Absent,
+    Rev(String),
+}
+
+impl ExpectedRev {
+    pub fn from_wire(wire: &Option<Option<String>>) -> Self {
+        match wire {
+            None => Self::Blind,
+            Some(None) => Self::Absent,
+            Some(Some(rev)) => Self::Rev(rev.clone()),
+        }
+    }
+}
+
 /// Owned handles for write operations — lets write commands run off the
 /// WebView's main thread inside `spawn_blocking` (ADR-038) while keeping
 /// the canonical contract compiler-enforced.
@@ -31,6 +54,11 @@ pub(crate) struct WriteState {
     pub(crate) body_cache: moka::sync::Cache<String, std::sync::Arc<str>>,
     pub(crate) body_revision: Arc<std::sync::atomic::AtomicU64>,
     pub(crate) vault_path: PathBuf,
+    /// Session generation token at snapshot time. Off-thread writers
+    /// (drawing `spawn_blocking`) recheck it before committing so a vault
+    /// switch between snapshot and write fails loudly instead of landing
+    /// in the previous vault's session state.
+    pub(crate) session_token: basalt_types::GenerationToken,
 }
 
 impl WriteState {
@@ -44,6 +72,7 @@ impl WriteState {
             body_cache: session.body_cache.clone(),
             body_revision: Arc::clone(&session.body_revision),
             vault_path: session.path.clone(),
+            session_token: session.token.clone(),
         }
     }
 
@@ -93,7 +122,12 @@ pub(crate) fn sync_note_to_vault_db(
         let key = basalt_types::VaultPath::from_fs_path(vault_path, abs)
             .map(|v| v.into_inner())
             .unwrap_or_else(|_| path_str.to_string());
-        if let Err(e) = db.upsert_note(&key, mtime, meta, Some(pool)) {
+        // Stamp the just-written file in the same transaction as the note
+        // row, so the warm-boot freshness gate is exact for app saves too.
+        // `file_stamp` reads the bytes just written; a vanished file yields
+        // `None` and the note still saves without a stamp row.
+        let stamp = basalt_vault::indexer::file_stamp(abs);
+        if let Err(e) = db.upsert_note_with_stamp(&key, mtime, stamp, meta, Some(pool)) {
             eprintln!("[vault-db] incremental note save failed: {e}");
         }
     }
@@ -149,7 +183,7 @@ pub(crate) fn index_upsert_with_tags_on(
 ) {
     let mut guard = search.write();
     if let Some(search) = guard.as_mut() {
-        let _ = search.update_document(path, content, tags);
+        let _ = search.update(path, basalt_search::SearchUpdate::Raw { content, tags });
         let _ = search.flush_if_due();
     }
 }
@@ -159,5 +193,38 @@ pub(crate) fn index_remove_on(search: &Arc<RwLock<Option<SearchState>>>, path: &
     if let Some(search) = guard.as_mut() {
         let _ = search.remove_document(path);
         let _ = search.flush_if_due();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An app save (`sync_note_to_db`, the shared tail of every note-shaped
+    /// save endpoint) must persist the exact file stamp alongside the note
+    /// row, so the warm-boot gate compares `(mtime_ns, size)` for files the
+    /// app itself wrote instead of falling back to seconds.
+    #[test]
+    fn sync_note_to_db_writes_the_file_stamp_row() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        let session = state.session().unwrap();
+        let write_state = WriteState::from_session(&session);
+
+        let abs = root.join("a.md");
+        let meta = basalt_types::FileMetadata::new();
+        write_state.sync_note_to_db("a.md", &abs, &meta);
+
+        let db = resolve_or_open_vault_db(&write_state.vault_db, &write_state.vault_path)
+            .expect("vault db opens");
+        assert!(
+            db.get_note_metadata("a.md").unwrap().is_some(),
+            "the note row is written"
+        );
+        let stamps = db.get_all_stamps().unwrap();
+        assert_eq!(
+            stamps.get("a.md"),
+            basalt_vault::indexer::file_stamp(&abs).as_ref(),
+            "the stamp row matches the just-written file exactly"
+        );
     }
 }

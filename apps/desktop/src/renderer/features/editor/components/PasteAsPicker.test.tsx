@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { AmbiguousPasteRequest } from "@workspace/editor/paste-extension";
 import type { EditorController } from "../lib/controller";
-import { editorControllerRegistry } from "../lib/registry";
+import {
+  EditorControllerRegistry,
+  setEditorControllerRegistryForTest,
+} from "../lib/registry";
 import * as store from "../lib/pasteAsPicker";
 import { PasteAsPicker } from "./PasteAsPicker";
 
@@ -78,6 +81,8 @@ describe("PasteAsPicker", () => {
       coordsAtPos: () => ({ left: 12, top: 30, right: 12, bottom: 30 }),
       state: { selection: { main: { head: 0 } } },
     } as unknown as ReturnType<EditorController["getView"]>;
+    const editorControllerRegistry = new EditorControllerRegistry();
+    setEditorControllerRegistryForTest(editorControllerRegistry);
     const registration = editorControllerRegistry.register("test-pane", {
       getView: () => view,
     } as unknown as EditorController);
@@ -92,6 +97,7 @@ describe("PasteAsPicker", () => {
       );
     } finally {
       registration.dispose();
+      setEditorControllerRegistryForTest(null);
     }
   });
 

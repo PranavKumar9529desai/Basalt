@@ -8,11 +8,27 @@ import {
   type EditorSettings,
 } from "@workspace/editor";
 import { EditorView } from "@codemirror/view";
-import type { ViewServices, ViewTabInfo } from "@workspace/views";
+import { DocumentAuthority, type ViewServices, type ViewTabInfo } from "@workspace/views";
+import { createEndpointTables } from "@workspace/platform";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
+import { NoteCasTracker } from "./saveCas";
+import { TransportCallError } from "@workspace/platform";
+
+const conflictError = () =>
+  new TransportCallError({
+    code: "conflict",
+    endpoint: "save_note_with_rev",
+    message: "note changed on disk before save: /v/a.md",
+  });
 import { openLinkedNote } from "./linkFetch";
-import { editorControllerRegistry } from "../registry";
+import {
+  EditorControllerRegistry,
+  setEditorControllerRegistryForTest,
+} from "../registry";
+
+const editorControllerRegistry = new EditorControllerRegistry();
+setEditorControllerRegistryForTest(editorControllerRegistry);
 import type { EditorControllerOptions, NoteIO } from "./types";
 import { useEditorStatusStore } from "../../store/editorStatus";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
@@ -87,6 +103,18 @@ function makeFakeView(doc = ""): {
 
 function makeStubServices(overrides: Partial<ViewServices> = {}): ViewServices {
   return {
+    endpoints: createEndpointTables({
+      send: async () => ({ ok: true, value: undefined }),
+      sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+      sendBytes: async () => ({ ok: true, value: undefined }),
+      attachPort: () => {},
+      shutdown: () => {},
+      advanceGeneration: () => 0,
+      adoptGeneration: () => {},
+      snapshotGeneration: () => 0,
+      pendingCount: 0,
+      droppedFrames: 0,
+    } as never),
     openNote: vi.fn(),
     markTabDirty: vi.fn(),
     findLinkTarget: vi.fn(),
@@ -128,7 +156,7 @@ function makeController(
   } as unknown as EditorControllerOptions["keybindingService"];
 
   const controller = new EditorController({
-    paneId: "pane-test",
+    leafId: "leaf-test",
     io,
     services,
     keybindingService,
@@ -138,6 +166,9 @@ function makeController(
   });
   return { controller, io, services };
 }
+
+/** Split panes share one authority, exactly as the app runtime does. */
+const documentAuthority = new DocumentAuthority();
 
 const tabA: ViewTabInfo = {
   id: "tab-a",
@@ -628,19 +659,24 @@ describe("EditorController", () => {
     const view = new EditorView({ parent });
     controller.setView(view);
     await tick();
-    let resolve!: (s: string) => void;
-    io.saveFile = vi.fn(
-      () =>
-        new Promise<string>((r) => {
-          resolve = r;
-        }),
-    );
+    // One gate for every write: the authority re-runs the save when edits land
+    // mid-flight, so each retry settles with the same linted bytes.
+    let release!: () => void;
+    const gate = new Promise<void>((resolveGate) => {
+      release = resolveGate;
+    });
+    io.saveFile = vi.fn(async (_path: string, content: string) => {
+      await gate;
+      // The authority retries when edits land mid-flight; lint each attempt
+      // from its own bytes so a retry cannot resurrect an older document.
+      return content.trimEnd();
+    });
 
     const pending = controller.saveTab(tabA.id);
     // User types while the save is in flight — the linted text must not
     // clobber the newer doc.
     view.dispatch({ changes: { from: 0, insert: "Z" } });
-    resolve("linted doc");
+    release();
     await pending;
 
     expect(view.state.doc.toString()).toBe("Zdisk content");
@@ -1041,6 +1077,155 @@ describe("EditorController", () => {
     parent.remove();
   });
 
+  it("undoing back to the exact saved bytes clears dirty and skips the write", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, io, services } = makeController(tabA, {
+        readFile: vi.fn().mockResolvedValue("hello world"),
+        saveFile: vi.fn().mockResolvedValue("hello world"),
+      });
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
+      const view = new EditorView({ parent });
+      controller.setView(view);
+      await vi.runAllTimersAsync();
+
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+
+      view.dispatch({ changes: { from: 0, insert: "x" } });
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+      expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, true);
+
+      // Undo reproduces the loaded (saved) bytes exactly: dirty clears,
+      // the tab chrome follows, and the pending autosave is cancelled.
+      expect(undo(view)).toBe(true);
+      expect(view.state.doc.toString()).toBe("hello world");
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+      expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, false);
+      expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
+
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      expect(io.saveFile).not.toHaveBeenCalled();
+
+      controller.destroy();
+      parent.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("plain edits never run the full-text saved reconcile (ADR-0140/26)", async () => {
+    vi.useFakeTimers();
+    const matchesSpy = vi.spyOn(NoteCasTracker.prototype, "matchesSavedText");
+    try {
+      const { controller, io } = makeController(tabA, {
+        readFile: vi.fn().mockResolvedValue("hello world"),
+        saveFile: vi.fn().mockResolvedValue("hello world"),
+      });
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
+      const view = new EditorView({ parent });
+      controller.setView(view);
+      await vi.runAllTimersAsync();
+      matchesSpy.mockClear();
+
+      // First edit (clean -> dirty) and a further plain edit while dirty:
+      // neither may materialize the document for a full-text fingerprint.
+      view.dispatch({ changes: { from: 0, insert: "x" } });
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+      view.dispatch({ changes: { from: 1, insert: "y" } });
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+      expect(matchesSpy).not.toHaveBeenCalled();
+      expect(io.saveFile).not.toHaveBeenCalled();
+
+      controller.destroy();
+      parent.remove();
+    } finally {
+      matchesSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("editing back to the exact saved bytes clears dirty and skips the write", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, io, services } = makeController(tabA, {
+        readFile: vi.fn().mockResolvedValue("hello world"),
+        saveFile: vi.fn().mockResolvedValue("hello world"),
+      });
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
+      const view = new EditorView({ parent });
+      controller.setView(view);
+      await vi.runAllTimersAsync();
+
+      view.dispatch({ changes: { from: 0, insert: "x" } });
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+
+      // Manual edit-back (not undo) to the saved bytes: dirty clears.
+      view.dispatch({ changes: { from: 0, to: 1, insert: "" } });
+      expect(view.state.doc.toString()).toBe("hello world");
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+      expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, false);
+      expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
+
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      expect(io.saveFile).not.toHaveBeenCalled();
+
+      controller.destroy();
+      parent.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("re-marks a document dirty when undo-to-saved lands while its save resolves with other bytes", async () => {
+    vi.useFakeTimers();
+    try {
+      editorControllerRegistry.clear();
+      let resolveSave: (written: string) => void = () => {};
+      const { controller, io } = makeController(tabA, {
+        readFile: vi.fn().mockResolvedValue("hello world"),
+        saveFile: vi.fn().mockImplementation(
+          () =>
+            new Promise<string>((resolve) => {
+              resolveSave = resolve;
+            }),
+        ),
+      });
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
+      const view = new EditorView({ parent });
+      controller.setView(view);
+      await vi.runAllTimersAsync();
+
+      view.dispatch({ changes: { from: 0, insert: "x" } });
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      expect(io.saveFile).toHaveBeenCalledTimes(1);
+
+      // Undo to the exact saved bytes while the write is in flight: dirty
+      // clears against the pre-write fingerprint.
+      expect(undo(view)).toBe(true);
+      expect(view.state.doc.toString()).toBe("hello world");
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+
+      // Disk ends up holding other bytes than the document now shows, so
+      // the document is dirty again and quit cannot close over the gap.
+      resolveSave("xhello world linted");
+      await vi.runAllTimersAsync();
+
+      expect(view.state.doc.toString()).toBe("hello world");
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+
+      controller.destroy();
+      parent.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("publishes selection stats to the focused editor status store", async () => {
     vi.useFakeTimers();
     try {
@@ -1050,7 +1235,7 @@ describe("EditorController", () => {
           readFile: vi.fn().mockResolvedValue("hello world"),
         },
         {
-          isActiveEditorPane: (paneId) => paneId === "pane-test",
+          isActiveEditorLeaf: (leafId) => leafId === "leaf-test",
         },
       );
       const parent = document.createElement("div");
@@ -1109,26 +1294,30 @@ describe("EditorController", () => {
 });
 
 function makeCasPane(
-  paneId: string,
+  leafId: string,
   tab: ViewTabInfo,
   ioOverrides: Partial<NoteIO> = {},
   onConflictChange = vi.fn<(conflict: boolean) => void>(),
 ) {
-  const { controller, io, services } = makeController(tab, {
-    readFileWithRev: vi.fn().mockResolvedValue({ content: "disk v1", rev: "rev-1" }),
-    saveFileWithRev: vi.fn().mockImplementation(async (_p, c) => ({
-      content: c,
-      rev: `rev:${c}`,
-    })),
-    saveConflictCopy: vi.fn().mockImplementation(async (p) => ({
-      path: p.replace(/\.md$/, " conflict.md"),
-      name: "a conflict.md",
-      rev: "rev-conflict-copy",
-    })),
-    ...ioOverrides,
-  });
+  const { controller, io, services } = makeController(
+    tab,
+    {
+      readFileWithRev: vi.fn().mockResolvedValue({ content: "disk v1", rev: "rev-1" }),
+      saveFileWithRev: vi.fn().mockImplementation(async (_p, c) => ({
+        content: c,
+        rev: `rev:${c}`,
+      })),
+      saveConflictCopy: vi.fn().mockImplementation(async (p) => ({
+        path: p.replace(/\.md$/, " conflict.md"),
+        name: "a conflict.md",
+        rev: "rev-conflict-copy",
+      })),
+      ...ioOverrides,
+    },
+    { documentAuthority },
+  );
   const casController = new EditorController({
-    paneId,
+    leafId,
     io,
     services,
     keybindingService: {
@@ -1142,7 +1331,7 @@ function makeCasPane(
     onConflictChange,
   });
   controller.destroy();
-  editorControllerRegistry.register(paneId, casController);
+  editorControllerRegistry.register(leafId, casController);
 
   const parent = document.createElement("div");
   document.body.appendChild(parent);
@@ -1217,11 +1406,11 @@ describe("EditorController per-note CAS and conflict actions", () => {
     }
   });
 
-  it("surfaces conflict on CONFLICT: without losing unsaved edits or CM6 undo history, then resolves via Keep mine", async () => {
+  it("surfaces conflict on coded conflict without losing unsaved edits or CM6 undo history, then resolves via Keep mine", async () => {
     editorControllerRegistry.clear();
     const saveFileWithRev = vi
       .fn()
-      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"))
+      .mockRejectedValueOnce(conflictError())
       .mockResolvedValueOnce({ content: "disk v1 mine", rev: "rev-forced" })
       .mockResolvedValueOnce({ content: "disk v1", rev: "rev-after-undo" });
     const { controller, io, view, parent, onConflictChange } = makeCasPane("pane-cas-3", tabA, {
@@ -1271,7 +1460,7 @@ describe("EditorController per-note CAS and conflict actions", () => {
       .mockResolvedValueOnce({ content: "external v2", rev: "rev-ext-2" });
     const saveFileWithRev = vi
       .fn()
-      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"))
+      .mockRejectedValueOnce(conflictError())
       .mockResolvedValueOnce({ content: "external v2 + new", rev: "rev-3" });
     const { controller, io, view, parent, onConflictChange } = makeCasPane("pane-cas-4", tabA, {
       readFileWithRev,
@@ -1309,7 +1498,7 @@ describe("EditorController per-note CAS and conflict actions", () => {
     editorControllerRegistry.clear();
     const saveFileWithRev = vi
       .fn()
-      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"));
+      .mockRejectedValueOnce(conflictError());
     const saveConflictCopy = vi.fn().mockResolvedValue({
       path: "/v/a conflict.md",
       name: "a conflict.md",
@@ -1351,11 +1540,18 @@ describe("EditorController per-note CAS and conflict actions", () => {
 
   it("shares baseline rev and conflict resolution across split panes for the same note", async () => {
     editorControllerRegistry.clear();
+    const readFileWithRev = vi
+      .fn()
+      .mockResolvedValueOnce({ content: "disk v1", rev: "rev-1" })
+      .mockResolvedValue({ content: "disk v1 p1", rev: "rev-p1-forced" });
     const saveFileWithRev = vi
       .fn()
-      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"))
+      .mockRejectedValueOnce(conflictError())
       .mockResolvedValueOnce({ content: "disk v1 p1", rev: "rev-p1-forced" });
-    const pane1 = makeCasPane("pane-cas-sync-1", tabA, { saveFileWithRev });
+    const pane1 = makeCasPane("pane-cas-sync-1", tabA, {
+      readFileWithRev,
+      saveFileWithRev,
+    });
     let pane2: ReturnType<typeof makeCasPane> | null = null;
     try {
       await vi.waitFor(() => expect(pane1.controller.getAppliedDocPath()).toBe(tabA.path));
@@ -1368,6 +1564,8 @@ describe("EditorController per-note CAS and conflict actions", () => {
       });
       await vi.waitFor(() => expect(pane2!.controller.getAppliedDocPath()).toBe(tabA.path));
 
+      // Both panes mount one shared baseline: pane2 inherits pane1's rev
+      // instead of resetting it from its own (skipped) read.
       expect(pane2.controller.getBaselineRev(tabA.path)).toBe("rev-1");
       expect(pane2.io.readFileWithRev).toHaveBeenCalledTimes(1);
 
@@ -1376,7 +1574,14 @@ describe("EditorController per-note CAS and conflict actions", () => {
       expect(pane2.controller.hasConflict(tabA.path)).toBe(true);
       expect(pane2.onConflictChange).toHaveBeenLastCalledWith(true);
 
+      // Keep-mine advances the one baseline, but the sibling holding unsaved
+      // edits stays conflicted (the authority does not silently clear a dirty
+      // sibling) until it resolves by reloading the new disk bytes.
       await pane1.controller.keepMine(tabA.id);
+      expect(pane2.controller.getBaselineRev(tabA.path)).toBe("rev-p1-forced");
+      expect(pane2.controller.hasConflict(tabA.path)).toBe(true);
+
+      await pane2.controller.reloadActiveFromDisk();
       expect(pane2.controller.hasConflict(tabA.path)).toBe(false);
       expect(pane2.controller.getBaselineRev(tabA.path)).toBe("rev-p1-forced");
       expect(pane2.onConflictChange).toHaveBeenLastCalledWith(false);
@@ -1386,6 +1591,245 @@ describe("EditorController per-note CAS and conflict actions", () => {
       pane2?.controller.destroy();
       pane2?.parent.remove();
       editorControllerRegistry.clear();
+    }
+  });
+
+  it("repopulates a newly attached EditorView via setView after destroy", async () => {
+    const tabA: ViewTabInfo = { id: "tab-reattach", path: "notes/reattach.md", title: "reattach" };
+    const pane = makeCasPane("pane-reattach", tabA);
+    const parent2 = document.createElement("div");
+    document.body.appendChild(parent2);
+    try {
+      await vi.waitFor(() => expect(pane.view.state.doc.toString()).toBe("disk v1"));
+      pane.controller.destroy();
+      expect(pane.controller.getAppliedDocPath()).toBeNull();
+
+      const view2 = new EditorView({ state: pane.controller.initialState, parent: parent2 });
+      pane.controller.setView(view2);
+      await vi.waitFor(() => expect(view2.state.doc.toString()).toBe("disk v1"));
+    } finally {
+      pane.controller.destroy();
+      pane.parent.remove();
+      parent2.remove();
+      editorControllerRegistry.clear();
+    }
+  });
+});
+
+describe("dirty settling after authority saves", () => {
+  it("clears dirty after a debounced authority autosave", async () => {
+    vi.useFakeTimers();
+    editorControllerRegistry.clear();
+    const { controller, io, view, parent } = makeCasPane("pane-dirty-1", tabA);
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(controller.getAppliedDocPath()).toBe(tabA.path);
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " edit" } });
+      expect(controller.isDirty(tabA.id)).toBe(true);
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      expect(io.saveFileWithRev).toHaveBeenCalled();
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+      expect(controller.isDirty(tabA.id)).toBe(false);
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+      vi.useRealTimers();
+    }
+  });
+
+  it("split panes settle clean after an autosave", async () => {
+    vi.useFakeTimers();
+    editorControllerRegistry.clear();
+    const pane1 = makeCasPane("pane-dirty-split-1", tabA);
+    const tabA2: ViewTabInfo = { id: "tab-a-2", path: tabA.path, title: "a" };
+    const pane2 = makeCasPane("pane-dirty-split-2", tabA2, {
+      readFileWithRev: pane1.io.readFileWithRev,
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(pane1.controller.getAppliedDocPath()).toBe(tabA.path);
+      expect(pane2.controller.getAppliedDocPath()).toBe(tabA.path);
+
+      pane1.view.dispatch({ changes: { from: pane1.view.state.doc.length, insert: " edit" } });
+      expect(pane2.view.state.doc.toString()).toBe(pane1.view.state.doc.toString());
+      expect(pane1.controller.isDirty(tabA.id)).toBe(true);
+      expect(pane2.controller.isDirty(tabA2.id)).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+
+      expect(pane1.io.saveFileWithRev).toHaveBeenCalledTimes(1);
+      expect(pane1.controller.hasConflict(tabA.path)).toBe(false);
+      expect(pane2.controller.hasConflict(tabA.path)).toBe(false);
+      expect(pane1.controller.getDirtyDocPaths()).toEqual([]);
+      expect(pane2.controller.getDirtyDocPaths()).toEqual([]);
+      expect(pane1.controller.isDirty(tabA.id)).toBe(false);
+      expect(pane2.controller.isDirty(tabA2.id)).toBe(false);
+    } finally {
+      pane1.controller.destroy();
+      pane1.parent.remove();
+      pane2.controller.destroy();
+      pane2.parent.remove();
+      editorControllerRegistry.clear();
+      vi.useRealTimers();
+    }
+  });
+
+  it("explicit save clears dirty", async () => {
+    vi.useFakeTimers();
+    editorControllerRegistry.clear();
+    const { controller, io, view, parent } = makeCasPane("pane-dirty-2", tabA);
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " edit" } });
+      await controller.saveTab(tabA.id);
+      expect(io.saveFileWithRev).toHaveBeenCalled();
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+      expect(controller.isDirty(tabA.id)).toBe(false);
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+      vi.useRealTimers();
+    }
+  });
+
+  it("an edit landing during the autosave write keeps the document dirty until the retry lands", async () => {
+    vi.useFakeTimers();
+    editorControllerRegistry.clear();
+    const gate = Promise.withResolvers<void>();
+    const saveFileWithRev = vi
+      .fn()
+      .mockImplementationOnce(async (_p, c: string) => {
+        await gate.promise;
+        return { content: c, rev: `rev:${c}` };
+      })
+      .mockImplementation(async (_p, c: string) => ({ content: c, rev: `rev:${c}` }));
+    const { controller, io, view, parent } = makeCasPane("pane-dirty-3", tabA, {
+      saveFileWithRev,
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " first" } });
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      expect(saveFileWithRev).toHaveBeenCalledTimes(1);
+
+      // The user keeps typing while the write is in flight.
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " second" } });
+      expect(controller.isDirty(tabA.id)).toBe(true);
+
+      gate.resolve();
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+
+      expect(saveFileWithRev).toHaveBeenCalledTimes(2);
+      expect(io.saveFileWithRev).toHaveBeenLastCalledWith(
+        tabA.path,
+        "disk v1 first second",
+        { expectedRev: "rev:disk v1 first", force: false },
+      );
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+      expect(controller.isDirty(tabA.id)).toBe(false);
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+      vi.useRealTimers();
+    }
+  });
+
+  it("autosave settles clean when the backend lints the saved bytes", async () => {
+    vi.useFakeTimers();
+    editorControllerRegistry.clear();
+    const saveFileWithRev = vi
+      .fn()
+      .mockImplementation(async (_p, c: string) => ({
+        content: `${c} (linted)`,
+        rev: `rev:${c}`,
+      }));
+    const { controller, view, parent } = makeCasPane("pane-dirty-5", tabA, {
+      saveFileWithRev,
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " edit" } });
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+
+      expect(saveFileWithRev).toHaveBeenCalled();
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+      expect(controller.isDirty(tabA.id)).toBe(false);
+      expect(view.state.doc.toString()).toBe("disk v1 edit (linted)");
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+      vi.useRealTimers();
+    }
+  });
+
+  it("a conflict keeps the document dirty until keep-mine resolves it", async () => {
+    vi.useFakeTimers();
+    editorControllerRegistry.clear();
+    const saveFileWithRev = vi
+      .fn()
+      .mockRejectedValueOnce(conflictError())
+      .mockImplementation(async (_p, c: string) => ({ content: c, rev: `rev:${c}` }));
+    const { controller, view, parent } = makeCasPane("pane-dirty-4", tabA, {
+      saveFileWithRev,
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " edit" } });
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+
+      expect(controller.hasConflict(tabA.path)).toBe(true);
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+      expect(controller.isDirty(tabA.id)).toBe(true);
+
+      await controller.keepMine(tabA.id);
+      expect(controller.hasConflict(tabA.path)).toBe(false);
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+      expect(controller.isDirty(tabA.id)).toBe(false);
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+      vi.useRealTimers();
+    }
+  });
+
+  it("a pane that does not hold the document never reports it dirty", async () => {
+    vi.useFakeTimers();
+    editorControllerRegistry.clear();
+    const pane1 = makeCasPane("pane-owner-1", tabA);
+    const pane2 = makeCasPane("pane-other-2", tabB);
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(pane1.controller.getAppliedDocPath()).toBe(tabA.path);
+      expect(pane2.controller.getAppliedDocPath()).toBe(tabB.path);
+
+      pane1.view.dispatch({
+        changes: { from: pane1.view.state.doc.length, insert: " edit" },
+      });
+      expect(pane1.controller.isDirty(tabA.id)).toBe(true);
+      // The other pane has no lease or cached copy of a.md: it does not carry
+      // a dirty flag only the authority can clear.
+      expect(pane2.controller.getDirtyDocPaths()).toEqual([]);
+      expect(editorControllerRegistry.isPathDirty(tabA.path)).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+
+      expect(pane1.io.saveFileWithRev).toHaveBeenCalled();
+      expect(pane1.controller.getDirtyDocPaths()).toEqual([]);
+      expect(pane2.controller.getDirtyDocPaths()).toEqual([]);
+      expect(editorControllerRegistry.isPathDirty(tabA.path)).toBe(false);
+    } finally {
+      pane1.controller.destroy();
+      pane1.parent.remove();
+      pane2.controller.destroy();
+      pane2.parent.remove();
+      editorControllerRegistry.clear();
+      vi.useRealTimers();
     }
   });
 });

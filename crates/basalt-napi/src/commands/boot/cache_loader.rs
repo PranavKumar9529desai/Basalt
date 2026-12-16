@@ -86,6 +86,7 @@ pub(super) fn spawn_background_cache_load(
                     vault_path.clone(),
                     known_mtimes,
                     session.indexing_source.token(),
+                    None,
                 );
                 // Sidebar from redb — stale-while-revalidate: the mtime sync
                 // above keeps redb honest, and file-change events refresh it.

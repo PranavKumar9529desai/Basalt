@@ -6,7 +6,7 @@ mod lifecycle {
     #[test]
     fn test_open_create_and_index() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "hello.md",
             "hello",
@@ -31,7 +31,7 @@ mod lifecycle {
     #[test]
     fn test_indexed_paths_reports_every_indexed_path() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         for path in ["a.md", "b.md"] {
             idx.update_document(
                 path,
@@ -69,7 +69,7 @@ mod lifecycle {
     #[test]
     fn test_remove_document() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "a.md",
             "alpha",
@@ -93,7 +93,7 @@ mod lifecycle {
     fn test_segment_corruption_auto_recovery() {
         let dir = tempdir().unwrap();
         {
-            let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+            let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
             idx.update_document(
                 "initial.md",
                 "initial",
@@ -113,7 +113,7 @@ mod lifecycle {
         }
 
         // Reopening should catch corruption, wipe directory, and create a fresh healthy index.
-        let mut recovered_idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let recovered_idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         assert_eq!(recovered_idx.doc_count(), 0);
 
         // Verify index is fully functional after recovery.
@@ -138,7 +138,7 @@ mod lifecycle {
     fn test_stale_lockfile_auto_recovery() {
         let dir = tempdir().unwrap();
         {
-            let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+            let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
             idx.update_document(
                 "test.md",
                 "test",
@@ -166,7 +166,7 @@ mod lifecycle {
     #[test]
     fn busy_writer_lock_is_reported_and_the_live_index_survives() {
         let dir = tempdir().unwrap();
-        let mut first = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let first = TantivyIndex::open_or_create(dir.path()).unwrap();
         first
             .update_document(
                 "first.md",
@@ -212,7 +212,7 @@ mod lifecycle {
             let _ = tantivy::Index::create_in_dir(dir.path(), schema.build()).unwrap();
         }
 
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         assert_eq!(idx.doc_count(), 0);
         idx.update_document(
             "fresh.md",
@@ -237,7 +237,7 @@ mod lifecycle {
 
         let dir = tempdir().unwrap();
         {
-            let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+            let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
             idx.update_document(
                 "kept.md",
                 "kept",

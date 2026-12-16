@@ -11,16 +11,14 @@
  * - the transferred `MessagePort` — renderer ↔ core bulk frames, no main hop.
  */
 import {
-  FrameKind,
-  decodeCommandRequest,
-  decodeFrame,
-  encodeError,
-  encodeFrame,
-} from "@workspace/platform/wire";
+  DIRECT_FRAME_HEADER_BYTES,
+  answerDirectRequest,
+  type DirectCoreSurface,
+} from "@workspace/platform/direct-wire";
 import { loadAddon } from "./addon";
 
 interface ParentMessage {
-  type: "core-port" | "rpc" | "rpc-binary" | "trim" | "stats" | "set-stats";
+  type: "core-port" | "rpc" | "trim" | "stats" | "set-stats";
   id?: number;
   command?: string;
   payload?: unknown;
@@ -42,38 +40,43 @@ if (hostUserData) process.env.BASALT_USER_DATA_DIR = hostUserData;
 const addon = loadAddon();
 console.log(addon.initApp());
 
+/** Direct-transport surface: coded JSON routes + raw-byte attachments. */
+const directSurface: DirectCoreSurface = {
+  invokeCoded: (command, args) => addon.invokeCoded(command, args),
+  invokeBinary: (command, args) => addon.invokeBinary(command, args),
+  invokeBytesCoded: (command, args, bytes) =>
+    addon.invokeBytesCoded(command, args, Buffer.from(bytes)),
+  cachedBinary: (command) => addon.cachedBinary(command),
+};
+
+const DIRECT_BINARY_COMMANDS: ReadonlySet<string> = new Set([
+  "get_graph",
+  "get_vault_tree",
+]);
+
 const parentPort = process.parentPort;
 
 function reply(message: Record<string, unknown>): void {
   parentPort.postMessage(message);
 }
 
+// Frames post as structured clones. Electron's `MessagePortMain` transfer list
+// only accepts other ports (`ParentPort` has no transfer argument at all), and
+// its deserializer rejects transferred buffers, so listing one would throw and
+// drop the response. The platform's single copy is the floor here.
 async function serveFrame(port: CorePort, data: unknown): Promise<void> {
-  const frame = decodeFrame(data as ArrayBuffer | ArrayBufferView);
-  if (frame.kind !== FrameKind.Request) return;
-
-  const command = decodeCommandRequest(frame.payload);
-  try {
-    const cached = addon.cachedBinary(command);
-    const bytes = cached ?? (await addon.invokeBinary(command, {}));
-    if (process.env.BASALT_DEBUG_IPC) {
-      console.log(
-        `[Core] port ${command} ${bytes.length}B ${cached ? "hit" : "miss"}`,
-      );
-    }
-    port.postMessage(
-      encodeFrame(
-        FrameKind.Response,
-        frame.requestId,
-        frame.generation,
-        bytes,
-      ),
-    );
-  } catch (error) {
-    port.postMessage(
-      encodeError(frame.requestId, String(error), frame.generation),
-    );
+  // Dispatch lives in answerDirectRequest: v4 direct frames, with a coded
+  // error reply for anything undecodable (a coded reply, no silent drop).
+  const frame = await answerDirectRequest(
+    data as ArrayBuffer | ArrayBufferView,
+    directSurface,
+    { binaryCommands: DIRECT_BINARY_COMMANDS },
+  );
+  if (process.env.BASALT_DEBUG_IPC) {
+    const bytes = frame.length - DIRECT_FRAME_HEADER_BYTES;
+    console.log(`[Core] port frame ${bytes}B`);
   }
+  port.postMessage(frame);
 }
 
 parentPort.on("message", (event) => {
@@ -98,26 +101,6 @@ parentPort.on("message", (event) => {
         .catch((error: unknown) =>
           reply({ type: "rpc-result", id, ok: false, error: String(error) }),
         );
-      return;
-    }
-    case "rpc-binary": {
-      const id = data.id;
-      const command = data.command ?? "";
-      const payload = data.payload ?? {};
-      void (async () => {
-        try {
-          const cached = addon.cachedBinary(command);
-          const bytes = cached ?? (await addon.invokeBinary(command, payload));
-          reply({ type: "rpc-binary-result", id, ok: true, result: bytes });
-        } catch (error) {
-          reply({
-            type: "rpc-binary-result",
-            id,
-            ok: false,
-            error: String(error),
-          });
-        }
-      })();
       return;
     }
     case "trim":

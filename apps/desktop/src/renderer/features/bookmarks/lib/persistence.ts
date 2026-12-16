@@ -1,4 +1,4 @@
-import { expectSuccess, queries } from "@workspace/platform";
+import type { DirectTransport } from "@workspace/platform";
 import type { BookmarkItem } from "../types";
 
 let idCounter = 0;
@@ -120,23 +120,29 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
   });
 }
 
-export async function loadBookmarksFromBackend(): Promise<BookmarkItem[]> {
-  try {
-    const raw = await queries.load_bookmarks().then(expectSuccess);
-    return ensureIds((raw as { items?: unknown[] } | null)?.items || []);
-  } catch (err) {
-    console.error("[bookmarks] failed to load bookmarks:", err);
-    return [];
+export async function loadBookmarksFromBackend(
+  transport: DirectTransport,
+): Promise<BookmarkItem[]> {
+  const outcome = await transport.send<{ items?: unknown[] } | null>(
+    "load_bookmarks",
+  );
+  if (!outcome.ok) {
+    throw new Error(
+      `load_bookmarks failed (${outcome.error.code}): ${outcome.error.message}`,
+    );
   }
+  return ensureIds(outcome.value?.items || []);
 }
 
 export async function saveBookmarksToBackend(
   items: BookmarkItem[],
+  transport: DirectTransport,
 ): Promise<void> {
-  try {
-    const data = { items: stripRuntimeIds(items) };
-    await queries.save_bookmarks({ data }).then(expectSuccess);
-  } catch (err) {
-    console.error("[bookmarks] failed to save bookmarks:", err);
+  const data = { items: stripRuntimeIds(items) };
+  const outcome = await transport.send("save_bookmarks", { data });
+  if (!outcome.ok) {
+    throw new Error(
+      `save_bookmarks failed (${outcome.error.code}): ${outcome.error.message}`,
+    );
   }
 }

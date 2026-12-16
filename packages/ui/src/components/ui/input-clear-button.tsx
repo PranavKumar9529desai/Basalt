@@ -4,6 +4,21 @@ import * as React from "react";
 const CLEAR_GLYPH_PATH =
   "M6 12C9.31371 12 12 9.31371 12 6C12 2.68629 9.31371 0 6 0C2.68629 0 0 2.68629 0 6C0 9.31371 2.68629 12 6 12ZM3.8705 3.09766L6.00003 5.22718L8.12955 3.09766L8.9024 3.8705L6.77287 6.00003L8.9024 8.12955L8.12955 8.9024L6.00003 6.77287L3.8705 8.9024L3.09766 8.12955L5.22718 6.00003L3.09766 3.8705L3.8705 3.09766Z";
 
+/** Filled-disc glyph shared by every clear affordance. */
+export function InputClearGlyph({ size = "sm" }: { size?: "sm" | "md" }) {
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 12 12"
+      fill="currentColor"
+      className={size === "md" ? "size-[17px]" : "size-[13px]"}
+    >
+      <path fillRule="evenodd" clipRule="evenodd" d={CLEAR_GLYPH_PATH} />
+    </svg>
+  );
+}
+
 export interface InputClearButtonProps
   extends Omit<React.ComponentProps<"button">, "children" | "aria-label"> {
   /** Accessible action name; callers choose clear vs close semantics. */
@@ -43,15 +58,7 @@ export function InputClearButton({
       )}
       {...props}
     >
-      <svg
-        aria-hidden="true"
-        focusable="false"
-        viewBox="0 0 12 12"
-        fill="currentColor"
-        className={size === "md" ? "size-[17px]" : "size-[13px]"}
-      >
-        <path fillRule="evenodd" clipRule="evenodd" d={CLEAR_GLYPH_PATH} />
-      </svg>
+      <InputClearGlyph size={size} />
     </button>
   );
 }

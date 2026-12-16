@@ -45,7 +45,7 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
         .unwrap()
         .vault
         .write()
-        .add_note(&a_str, &a_content);
+        .add_note("a.md", &a_content);
 
     // Settings: organization=by_note, naming={original_name}
     let mut settings: HashMap<String, serde_json::Value> = HashMap::new();
@@ -99,7 +99,7 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
         session
             .vault
             .read()
-            .metadata(&a_str)
+            .metadata("a.md")
             .unwrap()
             .embeds
             .contains(&basalt_types::CompactString::from("_attachments/a/logo")),

@@ -74,7 +74,6 @@ import { frontmatterBlockWidgetGroup } from "./block-widgets/frontmatter-block";
 import {
   htmlBlockSpec,
   HTML_BLOCK_THEME,
-  ensureTypographyStyle,
 } from "./block-widgets/html-block";
 import { builtinBlockLanguages } from "./syntax/block-languages";
 import { thumbnailBlockStubExtensions } from "./block-widgets/thumbnail-stubs";
@@ -238,10 +237,6 @@ export function createEditorExtensionGroups(
     ...DEFAULT_EDITOR_SETTINGS,
     ...config.settings,
   };
-  // Inject HTML typography CSS (.sat-html + .cm-content) once per editor creation.
-  // Covers both block widgets and inline HTML elements rendered by the browser.
-  ensureTypographyStyle();
-
   const themeStack: Extension[] = [];
   if (themeExtensions) themeStack.push(...themeExtensions);
   if (includeDefaultTheme) {
@@ -418,6 +413,8 @@ export function createEditorExtensionGroups(
         getDrawingSvg: config.getDrawingSvg,
         resolveLinkTargetKind: config.resolveLinkTargetKind,
         isIndexing: config.isIndexing,
+        isMermaidTrusted: config.isMermaidTrusted,
+        trustMermaidVault: config.trustMermaidVault,
       }),
     ],
   };

@@ -4,7 +4,6 @@
 //! or the search index; only the asset index is refreshed after a write.
 
 mod create;
-mod folder_state;
 mod new_item;
 mod open;
 mod patch;
@@ -15,11 +14,10 @@ mod write;
 mod tests;
 
 pub use create::{create_base, CreateBaseResult};
-pub use folder_state::{patch_folder_base, reset_folder_base, save_folder_as_base};
 pub use new_item::{create_base_item, CreateBaseItemResult};
-pub use open::open_base;
+pub use open::{open_base, open_base_with_rev, OpenBaseWithRevResult};
 pub use patch::patch_base;
-pub use query::{run_base, run_base_window, run_folder_base};
+pub use query::{run_base, run_base_window};
 pub use write::{
     mutate_base_properties, save_base, BodyTagsReadOnlyNote, MutateBasePropertiesArgs,
     MutateBasePropertiesResult, NotePropertyMutation, PatchBaseAndQueryArgs,
@@ -33,24 +31,21 @@ pub fn patch_base_and_query(
     patch: basalt_bases::BaseConfigPatch,
     count: Option<usize>,
     search: Option<String>,
+    expected: crate::commands::args::ExpectedRev,
     state: &AppState,
 ) -> AppResult<PatchBaseAndQueryResult> {
-    let (saved, result) = patch::patch_base_and_query(path, patch, count, search, state)?;
+    let (saved, result) = patch::patch_base_and_query(path, patch, count, search, expected, state)?;
     Ok(PatchBaseAndQueryResult { saved, result })
 }
 
 use std::collections::VecDeque;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::OnceLock;
 
 use basalt_types::GenerationToken;
 use parking_lot::Mutex;
 
-use crate::{
-    app_state::AppState,
-    commands::common::{canonical_vault_path, ensure_inside_vault},
-    error::{AppError, AppResult},
-};
+use crate::{app_state::AppState, error::{AppError, AppResult}};
 
 pub(super) const DEFAULT_BASE: &str = "views:\n  - name: Default view\n    type: cards\n";
 
@@ -146,22 +141,10 @@ pub(super) fn query_cached_window(
         .map_err(to_app_error)
 }
 
-pub(super) fn validate_folder_path(
-    raw: &str,
-    state: &AppState,
-) -> AppResult<(String, PathBuf, PathBuf)> {
-    let normalized = basalt_bases::normalize_folder_path(raw);
-    let vault_root = canonical_vault_path(state)?;
-    let folder_abs = if normalized.is_empty() {
-        vault_root.clone()
-    } else {
-        let vp = basalt_types::VaultPath::new(&normalized)
-            .map_err(|e| AppError::Validation(format!("invalid folder path: {e}")))?;
-        let abs = vp.to_fs_path(&vault_root);
-        ensure_inside_vault(&abs, &vault_root)?;
-        abs
-    };
-    Ok((normalized, vault_root, folder_abs))
+pub(super) fn invalidate_base_sessions() {
+    if let Some(cache) = BASE_SESSION_CACHE.get() {
+        cache.lock().entries.clear();
+    }
 }
 
 pub(super) fn resolve_base_path(path: &str, state: &AppState) -> AppResult<std::path::PathBuf> {

@@ -17,7 +17,6 @@ use basalt_types::VaultPath;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use crate::core::write_choke::rollback_self_write_on;
 pub(crate) use crate::core::write_choke::{
     index_remove_on, index_upsert_on, index_upsert_with_tags_on, register_self_writes_on,
 };
@@ -128,60 +127,27 @@ pub(super) fn rewrite_moved_asset_embeds(
         return Ok(0);
     }
 
-    let paths: Vec<PathBuf> = rewritten
-        .iter()
-        .map(|(p, _)| match VaultPath::new(p) {
-            Ok(vp) => vp.to_fs_path(vault_root),
-            Err(_) => PathBuf::from(p),
-        })
-        .collect();
-
-    // 1. Self-write markers BEFORE the disk I/O.
-    register_self_writes_on(&session.self_writes, &paths);
-    // 2. Disk writes; roll back markers on any failure.
-    for (idx, (note_path, next)) in rewritten.iter().enumerate() {
-        if let Err(e) = std::fs::write(&paths[idx], next) {
-            for p in &paths {
-                rollback_self_write_on(&session.self_writes, p);
-            }
-            return Err(AppError::Io(format!("failed to update '{note_path}': {e}")));
-        }
-    }
-
-    // 3. Vault cache + search index + VaultDb follow the write.
-    {
-        let mut vault = session.vault.write();
-        for (note_path, next) in &rewritten {
-            vault.add_note(note_path, next);
-        }
-    }
+    // Every rewrite commits through the write lane: per-path lock, atomic
+    // write, vault + search indexes, and the VaultDb note+stamp transaction.
+    let st = crate::core::write_choke::WriteState::from_session(&session);
     for (note_path, next) in &rewritten {
-        let tags = {
-            let vault = session.vault.read();
-            vault.metadata(note_path).map(|meta| meta.tags.join(" "))
+        let abs = match VaultPath::new(note_path) {
+            Ok(vp) => vp.to_fs_path(vault_root),
+            Err(_) => PathBuf::from(note_path),
         };
-        match tags {
-            Some(tags) => index_upsert_with_tags_on(&session.search, note_path, next, &tags),
-            None => index_upsert_on(&session.search, note_path, next),
-        }
-    }
-    // Collect metadata under the read guard, then sync outside it so the redb
-    // fsync does not hold the vault read lock.
-    let to_sync: Vec<(String, PathBuf, basalt_types::FileMetadata)> = {
-        let vault = session.vault.read();
-        rewritten
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, (note_path, _))| {
-                vault
-                    .metadata(note_path)
-                    .cloned()
-                    .map(|meta| (note_path.clone(), paths[idx].clone(), meta))
-            })
-            .collect()
-    };
-    for (note_path, abs, meta) in &to_sync {
-        state.sync_note_to_db(note_path, abs, meta);
+        let lock = session.note_write_lock(&abs);
+        let content = next.clone();
+        st.commit(
+            &lock,
+            crate::core::write_lane::CommitRequest::new(
+                abs,
+                crate::core::write_choke::ExpectedRev::Blind,
+                false,
+                crate::core::write_lane::IndexPolicy::Note,
+            ),
+            |_existing| Ok(content.clone()),
+        )
+        .map_err(|e| AppError::Io(format!("failed to update '{note_path}': {e}")))?;
     }
 
     Ok(rewritten.len() as u32)
@@ -374,7 +340,7 @@ pub(super) fn write_markdown_note(
     content: &str,
 ) -> AppResult<(String, String)> {
     let vault_root = canonical_vault_path(state)?;
-    let (target_dir, file_path, file_name) =
+    let (_target_dir, file_path, file_name) =
         basalt_types::path_utils::resolve_creation_path(parent_dir, None, name, false)?;
 
     if file_path.exists() {
@@ -383,59 +349,37 @@ pub(super) fn write_markdown_note(
 
     ensure_inside_vault(&file_path, &vault_root)?;
 
-    if !target_dir.exists() {
-        std::fs::create_dir_all(&target_dir)
-            .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
-    }
-
-    // Choke point: marker BEFORE the write so the watcher stays silent.
-    register_self_writes(state, std::slice::from_ref(&file_path));
-
-    if let Err(e) = std::fs::write(&file_path, content) {
-        if let Ok(session) = state.session() {
-            session.self_writes.lock().remove(&file_path);
-        }
-        return Err(AppError::Io(format!("failed to write file: {e}")));
-    }
-
-    let abs_path = basalt_types::path_utils::canonicalize(&file_path)
-        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
-    let relative = relative_vault_path(&abs_path, &vault_root)?;
-
+    // Through the write lane like every save (ExpectedAbsent closes the
+    // exists-check race): atomic write, vault+search indexes, vault-db row
+    // with its stamp, body bump. No recovery capture — creation flows keep
+    // their previous no-capture behavior via this helper.
     let session = state.session()?;
-    session.vault.write().add_note(&relative, content);
-    index_upsert(state, &relative, content);
+    let lock = session.note_write_lock(&file_path);
+    let st = crate::core::write_choke::WriteState::from_session(&session);
+    let content = content.to_string();
+    let outcome = st.commit(
+        &lock,
+        crate::core::write_lane::CommitRequest::new(
+            file_path,
+            crate::core::write_choke::ExpectedRev::Absent,
+            false,
+            crate::core::write_lane::IndexPolicy::Note,
+        ),
+        |_existing| Ok(content),
+    )?;
 
     let clean_name = file_name.trim_end_matches(".md").to_string();
-    Ok((relative, clean_name))
+    Ok((outcome.relative_path, clean_name))
 }
 
 #[cfg(test)]
 #[path = "common_tests.rs"]
 pub(crate) mod tests;
 
-/// Atomically write content to disk: temp file in the same directory, then
-/// rename over the target. `std::fs::write` truncates in place, so a crash or
-/// ENOSPC mid-write leaves the file empty or half-written.
-///
-/// The temp file inherits the target's permissions when it exists — a fresh
-/// `NamedTempFile` is 0600 on Unix, and persisting it over a note would silently
-/// tighten (or on Windows alter) the ACLs of a file the user chose.
-pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    if !parent.exists() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    if let Ok(existing) = std::fs::metadata(path) {
-        temp.as_file().set_permissions(existing.permissions())?;
-    }
-    temp.write_all(content.as_bytes())?;
-    temp.as_file().sync_data()?;
-    temp.persist(path).map_err(|e| e.error)?;
-    Ok(())
-}
+/// The atomic write + CAS primitives live in the write lane
+/// (`core::write_lane`); re-exported so existing `common::` call sites keep
+/// one spelling while the lane owns the only implementation.
+pub(crate) use crate::core::write_lane::atomic_write_file;
 
 pub(crate) fn missing_restore_parents(file: &Path, vault_root: &Path) -> AppResult<Vec<PathBuf>> {
     let parent = file

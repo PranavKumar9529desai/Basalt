@@ -18,9 +18,7 @@ import {
   type LoadedDocumentPreview,
 } from "../lib/preview-cache";
 import { emitPreviewEvent } from "../lib/preview-trace";
-import { previewRegistry } from "../registry/preview-registry";
-import { viewRegistry } from "../registry/view-registry";
-import { useViewServices } from "../services/index";
+import { getViewServices, useViewServices } from "../services/index";
 import type { DocumentKind } from "../types/entry";
 import type { PreviewAlign, PreviewVariant } from "../types/preview";
 import { PreviewFrame } from "./PreviewFrame";
@@ -36,7 +34,10 @@ const BADGE_ICON_NAMES: Record<Exclude<AssetBadgeKind, "canvas" | "base">, strin
 
 function badgeIcon(kind: AssetBadgeKind) {
   if (kind === "canvas" || kind === "base") {
-    return viewRegistry.get(kind)?.icon ?? DEFAULT_FILE_ICON;
+    return (
+      resolveIcon(getViewServices()?.views?.get(kind)?.glyph) ??
+      DEFAULT_FILE_ICON
+    );
   }
   return resolveIcon(BADGE_ICON_NAMES[kind]) ?? DEFAULT_FILE_ICON;
 }
@@ -71,7 +72,9 @@ function StaticKindPlaceholder({
   viewType: string;
   label: string;
 }) {
-  const IconComponent = viewRegistry.get(viewType)?.icon ?? DEFAULT_FILE_ICON;
+  const services = useViewServices();
+  const IconComponent =
+    resolveIcon(services.views?.get(viewType)?.glyph) ?? DEFAULT_FILE_ICON;
   return (
     <div
       data-note-preview={viewType}
@@ -308,9 +311,8 @@ export function DocumentPreview({
     return <LoadingPlaceholder variant={variant} />;
   }
 
-  const customPreview = previewRegistry.get(loaded.viewType);
-  if (customPreview) {
-    const CustomComponent = customPreview.component;
+  const CustomComponent = services.views?.get(loaded.viewType)?.preview;
+  if (CustomComponent) {
     return (
       <div
         data-note-preview={loaded.viewType}

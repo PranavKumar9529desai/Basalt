@@ -8,26 +8,29 @@ import {
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
 import {
-  adjacentRowIndex,
   useBaseTableKeyboard,
   type CellCoord,
 } from "../hooks/useBaseTableKeyboard";
+import type { EnsureRangeResult } from "../hooks/useBaseTable";
+import { useBaseTableRangeActions } from "../hooks/useBaseTableRangeActions";
 import { cycleStatus } from "@workspace/editor/task-signifier-schema";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
-import type { NotePropertyMutation } from "../lib/commands";
-import {
-  formatCell,
-  isMutableProperty,
-  parsePropertyInput,
-  resolvePropertyType,
-} from "../lib/formatCell";
-import { groupedBaseRows } from "../lib/groupedItems";
+import { formatCell, resolvePropertyType } from "../lib/formatCell";
 import { rowKey } from "../lib/rowIdentity";
+import {
+  buildRowKeyIndex,
+  flatToVisualIndex,
+  groupSegments,
+  remapFlatIndexByRowKey,
+  segmentsFromLoadedRows,
+  visualCountForSegments,
+  visualSlotAt,
+  type GroupSegment,
+} from "../lib/sparseIndexSpace";
 import { isEditableNotePath } from "../lib/table";
-import { expectedLineForRow } from "../lib/valueOptions";
 import type { BaseCellValue, BaseResult, BaseRow } from "../types";
 import type { BaseSort } from "./ListBody.helpers";
-import { TableBody, normalizeCellRange } from "./TableBody";
+import { TableBody, type DisplayItem } from "./TableBody";
 
 export type TableRowHeight = "short" | "medium" | "tall" | "extratall";
 
@@ -39,9 +42,12 @@ const ROW_HEIGHT_PX: Record<TableRowHeight, number> = {
 };
 
 const GROUP_HEADER_HEIGHT = 30;
+const EMPTY_ITEMS: DisplayItem[] = [];
 
 interface BaseTableGridProps {
   rows: BaseRow[];
+  sparseRows?: readonly (BaseRow | undefined)[];
+  totalCount?: number;
   groups: BaseResult["groups"];
   columns: BaseResult["columns"];
   gridTemplateColumns: string;
@@ -56,15 +62,22 @@ interface BaseTableGridProps {
   onOpenPath?: (path: string, event?: ReactMouseEvent) => void;
   editor?: Pick<PropertyEditorActions, "apply" | "mutate" | "options">;
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
+  ensureRange?: (
+    startIndex: number,
+    endIndex: number,
+  ) => Promise<EnsureRangeResult>;
+  onNotice?: (message: string) => void;
   selectedPaths?: readonly string[];
   onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
   onDropToGroup?: (rowId: string, groupValue: BaseCellValue | null) => void;
   onRefresh: () => Promise<void>;
 }
 
-/** Virtualized table grid with isolated scroll container, continuous windowing, range selection, and inline editing. */
+/** Virtualized table grid with isolated scroll container, unified sparse flat indexing, range selection, and inline editing. */
 export function BaseTableGrid({
   rows,
+  sparseRows,
+  totalCount,
   groups,
   columns,
   gridTemplateColumns,
@@ -79,6 +92,8 @@ export function BaseTableGrid({
   onOpenPath,
   editor,
   onVisibleRangeChange,
+  ensureRange,
+  onNotice,
   selectedPaths = [],
   onToggleRowSelection,
   onDropToGroup,
@@ -89,199 +104,230 @@ export function BaseTableGrid({
   const [focusCell, setFocusCell] = useState<CellCoord | null>(null);
   const [editingCell, setEditingCell] = useState<CellCoord | null>(null);
 
-  const groupedItems = useMemo(
-    () => groupedBaseRows("table", rows, groups),
-    [rows, groups],
+  const flatRows: readonly (BaseRow | undefined)[] = sparseRows ?? rows;
+  const segments = useMemo<GroupSegment[]>(() => {
+    if (sparseRows !== undefined) {
+      const fromCounts = groupSegments(groups, totalCount ?? sparseRows.length);
+      if (fromCounts) return fromCounts;
+      return segmentsFromLoadedRows(
+        sparseRows.filter((row): row is BaseRow => row !== undefined),
+        groups,
+      );
+    }
+    return segmentsFromLoadedRows(rows, groups);
+  }, [groups, rows, sparseRows, totalCount]);
+  const flatTotal = useMemo(
+    () => segments.reduce((sum, segment) => sum + segment.count, 0),
+    [segments],
+  );
+  const visualCount = useMemo(
+    () => visualCountForSegments(segments, false),
+    [segments],
+  );
+
+  const rowAtFlat = useCallback(
+    (flatIndex: number): BaseRow | undefined => flatRows[flatIndex],
+    [flatRows],
+  );
+  const flatRowsRef = useRef(flatRows);
+  flatRowsRef.current = flatRows;
+
+  // Selection and editing coords live in flat space but follow row
+  // identity across a refresh: when the flat array swaps, each coord is
+  // repointed at its row's new index (or cleared when the row left the
+  // loaded set) during render, before the new rows commit.
+  const [prevFlatRows, setPrevFlatRows] = useState(flatRows);
+  if (prevFlatRows !== flatRows) {
+    setPrevFlatRows(flatRows);
+    if (anchorCell || focusCell || editingCell) {
+      const nextIndexByKey = buildRowKeyIndex(flatRows);
+      const remap = (coord: CellCoord | null): CellCoord | null => {
+        if (!coord) return null;
+        const mapped = remapFlatIndexByRowKey(
+          prevFlatRows,
+          nextIndexByKey,
+          coord.rowIndex,
+        );
+        if (mapped === undefined) return coord;
+        return mapped === null
+          ? null
+          : { rowIndex: mapped, colIndex: coord.colIndex };
+      };
+      const sameCoord = (a: CellCoord | null, b: CellCoord | null) =>
+        a === b ||
+        (a !== null &&
+          b !== null &&
+          a.rowIndex === b.rowIndex &&
+          a.colIndex === b.colIndex);
+      const nextAnchor = remap(anchorCell);
+      if (!sameCoord(nextAnchor, anchorCell)) setAnchorCell(nextAnchor);
+      const nextFocus = remap(focusCell);
+      if (!sameCoord(nextFocus, focusCell)) setFocusCell(nextFocus);
+      const nextEditing = remap(editingCell);
+      if (!sameCoord(nextEditing, editingCell)) setEditingCell(nextEditing);
+    }
+  }
+
+  const getDisplayItem = useCallback(
+    (visualIndex: number): DisplayItem | undefined => {
+      const slot = visualSlotAt(visualIndex, segments, false);
+      if (!slot) return undefined;
+      if (slot.kind === "header") {
+        return {
+          kind: "header",
+          group: slot.group,
+          key: `group-${slot.group.id}`,
+        };
+      }
+      const row = rowAtFlat(slot.flatIndex);
+      return row
+        ? { kind: "row", row, key: `table:${rowKey(row)}` }
+        : undefined;
+    },
+    [rowAtFlat, segments],
+  );
+  const flatIndexForVisual = useCallback(
+    (visualIndex: number): number | undefined => {
+      const slot = visualSlotAt(visualIndex, segments, false);
+      return slot?.kind === "row" ? slot.flatIndex : undefined;
+    },
+    [segments],
   );
 
   const rowPx = ROW_HEIGHT_PX[rowHeight] ?? ROW_HEIGHT_PX.short;
 
   const virtualizer = useVirtualizer({
-    count: groupedItems.length,
+    count: visualCount,
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) =>
-      groupedItems[index]?.kind === "header" ? GROUP_HEADER_HEIGHT : rowPx,
+      getDisplayItem(index)?.kind === "header" ? GROUP_HEADER_HEIGHT : rowPx,
     overscan: 8,
   });
 
   useEffect(() => {
     virtualizer.measure();
-  }, [virtualizer, rowPx, groupedItems.length]);
+  }, [virtualizer, rowPx, segments]);
 
   const virtualItems = virtualizer.getVirtualItems();
   useEffect(() => {
     if (!onVisibleRangeChange || virtualItems.length === 0) return;
-    const first = virtualItems[0]!.index;
-    const last = virtualItems[virtualItems.length - 1]!.index;
-    onVisibleRangeChange(first, last);
-  }, [onVisibleRangeChange, virtualItems]);
+    let minFlat = Infinity;
+    let maxFlat = -1;
+    for (const virtualRow of virtualItems) {
+      const flatIndex = flatIndexForVisual(virtualRow.index);
+      if (flatIndex !== undefined) {
+        minFlat = Math.min(minFlat, flatIndex);
+        maxFlat = Math.max(maxFlat, flatIndex);
+      }
+    }
+    if (maxFlat >= minFlat) onVisibleRangeChange(minFlat, maxFlat);
+  }, [flatIndexForVisual, onVisibleRangeChange, virtualItems]);
 
   const canEditCoord = useCallback(
     (coord: CellCoord): boolean => {
-      const item = groupedItems[coord.rowIndex];
+      const row = rowAtFlat(coord.rowIndex);
       const column = columns[coord.colIndex];
-      if (!item || item.kind !== "row" || !column) return false;
-      return (
-        !item.row.is_folder &&
-        isMutableProperty(column.id) &&
-        isEditableNotePath(item.row.path)
-      );
+      if (!row || !column) return false;
+      return !row.is_folder && column.editable && isEditableNotePath(row.path);
     },
-    [columns, groupedItems],
+    [columns, rowAtFlat],
   );
 
-  const handleCopyRange = useCallback(() => {
-    const range = normalizeCellRange(anchorCell, focusCell);
-    if (!range) return;
-    const lines: string[] = [];
-    for (let r = range.minRow; r <= range.maxRow; r++) {
-      const item = groupedItems[r];
-      if (!item || item.kind !== "row") continue;
-      const cells: string[] = [];
-      for (let c = range.minCol; c <= range.maxCol; c++) {
-        const col = columns[c];
-        cells.push(col ? formatCell(item.row.cells[col.id]) : "");
-      }
-      lines.push(cells.join("\t"));
-    }
-    if (lines.length > 0) {
-      void navigator.clipboard?.writeText(lines.join("\n"));
-    }
-  }, [anchorCell, columns, focusCell, groupedItems]);
-
-  const handlePasteRange = useCallback(async () => {
-    if (!editor) return;
-    const range = normalizeCellRange(anchorCell, focusCell);
-    if (!range) return;
-    let clipText = "";
-    try {
-      clipText = (await navigator.clipboard?.readText()) ?? "";
-    } catch {
-      return;
-    }
-    if (!clipText) return;
-    const matrix = clipText
-      .replace(/\r\n/g, "\n")
-      .split("\n")
-      .map((line) => line.split("\t"));
-    const singleCellClip = matrix.length === 1 && matrix[0]!.length === 1;
-
-    const mutations: NotePropertyMutation[] = [];
-    let rowOffset = 0;
-    for (let r = range.minRow; r <= range.maxRow; r++) {
-      const item = groupedItems[r];
-      if (!item || item.kind !== "row") continue;
-      for (let c = range.minCol; c <= range.maxCol; c++) {
-        const col = columns[c];
-        if (!col || item.row.is_folder) continue;
-        if (!isMutableProperty(col.id) || !isEditableNotePath(item.row.path)) {
-          continue;
-        }
-        const raw = singleCellClip
-          ? matrix[0]![0]!
-          : (matrix[rowOffset % matrix.length]?.[(c - range.minCol) % matrix[0]!.length] ?? "");
-        const propType = resolvePropertyType(col.kind, item.row.cells[col.id]);
-        mutations.push({
-          path: item.row.path,
-          rowId: rowKey(item.row),
-          expectedLine: expectedLineForRow(rows, rowKey(item.row)),
-          property: col.id,
-          op: { op: "set", value: parsePropertyInput(propType, raw) },
-        });
-      }
-      rowOffset++;
-    }
-    if (mutations.length > 0) {
-      await editor.mutate(mutations);
-    }
-  }, [anchorCell, columns, editor, focusCell, groupedItems, rows]);
-
-  const handleClearRange = useCallback(async () => {
-    if (!editor) return;
-    const range = normalizeCellRange(anchorCell, focusCell);
-    if (!range) return;
-    const mutations: NotePropertyMutation[] = [];
-    for (let r = range.minRow; r <= range.maxRow; r++) {
-      const item = groupedItems[r];
-      if (!item || item.kind !== "row" || item.row.is_folder) continue;
-      for (let c = range.minCol; c <= range.maxCol; c++) {
-        const col = columns[c];
-        if (!col || !isMutableProperty(col.id) || !isEditableNotePath(item.row.path)) {
-          continue;
-        }
-        mutations.push({
-          path: item.row.path,
-          rowId: rowKey(item.row),
-          expectedLine: expectedLineForRow(rows, rowKey(item.row)),
-          property: col.id,
-          op: { op: "clear" },
-        });
-      }
-    }
-    if (mutations.length > 0) {
-      await editor.mutate(mutations);
-    }
-  }, [anchorCell, columns, editor, focusCell, groupedItems, rows]);
+  const { handleCopyRange, handlePasteRange, handleClearRange } =
+    useBaseTableRangeActions({
+      editor,
+      columns,
+      anchorCell,
+      focusCell,
+      ensureRange,
+      onNotice,
+      flatRowsRef,
+    });
 
   const handleToggleCheckboxCell = useCallback(
     (coord: CellCoord) => {
       if (!editor || !canEditCoord(coord)) return;
-      const item = groupedItems[coord.rowIndex];
+      const row = rowAtFlat(coord.rowIndex);
       const col = columns[coord.colIndex];
-      if (!item || item.kind !== "row" || !col) return;
-      const current = item.row.cells[col.id];
+      if (!row || !col) return;
+      const current = row.cells[col.id];
       if (resolvePropertyType(col.kind, current) !== "checkbox") return;
       const checked = current?.type === "checkbox" ? current.value : false;
       void editor.apply({
         propertyId: col.id,
-        rowKeys: [rowKey(item.row)],
+        rowKeys: [rowKey(row)],
         edit: { kind: "set", value: { type: "checkbox", value: !checked } },
       });
     },
-    [canEditCoord, columns, editor, groupedItems],
+    [canEditCoord, columns, editor, rowAtFlat],
   );
 
   const handleCycleStatusCell = useCallback(
     (coord: CellCoord) => {
       if (!editor || !canEditCoord(coord)) return;
-      const item = groupedItems[coord.rowIndex];
+      const row = rowAtFlat(coord.rowIndex);
       const col = columns[coord.colIndex];
-      if (!item || item.kind !== "row" || !col || col.id !== "status") return;
-      if (rowKey(item.row) === item.row.path) return;
+      if (!row || !col || col.id !== "status") return;
+      if (rowKey(row) === row.path) return;
       void editor.apply({
         propertyId: col.id,
-        rowKeys: [rowKey(item.row)],
+        rowKeys: [rowKey(row)],
         edit: {
           kind: "set",
           value: {
             type: "text",
-            value: cycleStatus(formatCell(item.row.cells[col.id])),
+            value: cycleStatus(formatCell(row.cells[col.id])),
           },
         },
       });
     },
-    [canEditCoord, columns, editor, groupedItems],
+    [canEditCoord, columns, editor, rowAtFlat],
+  );
+
+  const scrollToFlatIndex = useCallback(
+    (flatIndex: number) => {
+      const visualIndex = flatToVisualIndex(flatIndex, segments, false);
+      if (visualIndex !== undefined) {
+        virtualizer.scrollToIndex(visualIndex, { align: "auto" });
+      }
+    },
+    [segments, virtualizer],
   );
 
   const handleTabMove = useCallback(
     (direction: 1 | -1) => {
       if (!editingCell) return;
-      const nextRow = adjacentRowIndex(groupedItems, editingCell.rowIndex, direction);
+      const nextRow = Math.min(
+        Math.max(editingCell.rowIndex + direction, 0),
+        flatTotal - 1,
+      );
       if (nextRow === editingCell.rowIndex) {
         setEditingCell(null);
         return;
       }
-      const coord: CellCoord = { rowIndex: nextRow, colIndex: editingCell.colIndex };
+      if (!rowAtFlat(nextRow)) void ensureRange?.(nextRow, nextRow);
+      const coord: CellCoord = {
+        rowIndex: nextRow,
+        colIndex: editingCell.colIndex,
+      };
       setAnchorCell(coord);
       setFocusCell(coord);
       setEditingCell(canEditCoord(coord) ? coord : null);
-      virtualizer.scrollToIndex(nextRow, { align: "auto" });
+      scrollToFlatIndex(nextRow);
     },
-    [canEditCoord, editingCell, groupedItems, virtualizer],
+    [
+      canEditCoord,
+      editingCell,
+      ensureRange,
+      flatTotal,
+      rowAtFlat,
+      scrollToFlatIndex,
+    ],
   );
 
   const handleKeyDown = useBaseTableKeyboard({
-    items: groupedItems,
+    rowCount: flatTotal,
+    getRowAt: rowAtFlat,
     columnCount: columns.length,
     anchorCell,
     focusCell,
@@ -299,10 +345,13 @@ export function BaseTableGrid({
     onCopyRange: handleCopyRange,
     onPasteRange: () => void handlePasteRange(),
     onClearRange: () => void handleClearRange(),
-    scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
+    scrollToIndex: scrollToFlatIndex,
+    onEnsureRange: (startIndex, endIndex) => {
+      void ensureRange?.(startIndex, endIndex);
+    },
   });
 
-  const focusedItem = focusCell ? groupedItems[focusCell.rowIndex] : undefined;
+  const focusedRow = focusCell ? rowAtFlat(focusCell.rowIndex) : undefined;
 
   return (
     <ContextMenu>
@@ -316,7 +365,9 @@ export function BaseTableGrid({
           className="min-h-0 flex-1 overflow-auto focus:outline-none"
         >
           <TableBody
-            items={groupedItems}
+            items={EMPTY_ITEMS}
+            getDisplayItem={getDisplayItem}
+            flatIndexForVisual={flatIndexForVisual}
             virtualizer={virtualizer}
             columns={columns}
             gridTemplateColumns={gridTemplateColumns}
@@ -327,7 +378,11 @@ export function BaseTableGrid({
             onPreviewColumnOrder={onPreviewColumnOrder}
             onReorderColumns={onReorderColumns}
             onRowClick={onRowClick}
-            onOpenPath={onOpenPath ?? ((path, event) => onRowClick({ path, cells: {}, group: null }, event))}
+            onOpenPath={
+              onOpenPath ??
+              ((path, event) =>
+                onRowClick({ path, cells: {}, group: null }, event))
+            }
             onCellClick={(_row, _col, rowIndex, colIndex, event) => {
               const coord: CellCoord = { rowIndex, colIndex };
               setEditingCell(null);
@@ -360,17 +415,14 @@ export function BaseTableGrid({
       </ContextMenuTrigger>
       <ContextMenuContent className="sat-type-compact">
         <ContextMenuItem
-          disabled={!focusedItem || focusedItem.kind !== "row"}
+          disabled={!focusedRow}
           onClick={() => {
-            if (focusedItem?.kind === "row") onRowClick(focusedItem.row);
+            if (focusedRow) onRowClick(focusedRow);
           }}
         >
           Open selected note
         </ContextMenuItem>
-        <ContextMenuItem
-          disabled={!focusCell}
-          onClick={handleCopyRange}
-        >
+        <ContextMenuItem disabled={!focusCell} onClick={handleCopyRange}>
           Copy selected cells
         </ContextMenuItem>
         <ContextMenuItem

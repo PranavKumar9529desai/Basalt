@@ -6,46 +6,26 @@
  * the tabs layout (is this panel actually on screen?), the active note, and
  * the backlink queries. The shell view stays a thin renderer.
  *
- * Two independent gates keep queries off the note-open path:
- *  - **Visibility**: nothing is fetched unless the hosting dock is expanded
- *    and this tab is the active one in its group.
- *  - **Intent**: unlinked mentions additionally require the user to expand
- *    their accordion, and the flag resets on every note switch.
+ * Pull-on-visible-view (ADR-0139): rows are pulled from the hub endpoint tables only
+ * while the hosting leaf is visible; vault invalidations while hidden mark
+ * the panel stale and fetch nothing (`useVisiblePathQuery`, via the shared
+ * link-panel core in `useLinkPanel`).
  */
-import { useDeferredValue, useEffect, useRef, useState } from "react";
-import { useActiveNote } from "./useActiveNote";
-import { useBacklinksStore } from "../stores/backlinksStore";
-import { useDockTabContext, useTabsStore } from "../../features/tabs";
+import { useEffect, useState } from "react";
 import type { BacklinkEntry, BacklinkMention } from "../../features/vault";
 import { useVaultTreeStore } from "../../features/vault";
 import { useBacklinkMentions } from "./useBacklinkMentions";
+import {
+  panelQueries,
+  useLinkPanelCore,
+  type PanelAppLike,
+  type PanelLeafLike,
+} from "./useLinkPanel";
 import { openNote } from "../actions/workspaceActions";
 
+export type { PanelAppLike, PanelLeafLike } from "./useLinkPanel";
+
 const NO_BACKLINKS: BacklinkEntry[] = [];
-
-/** Freeze the panel on one note while its dock tab is pinned (ADR-043). */
-function usePinnedBacklinks(
-  pinned: boolean,
-  live: BacklinkEntry[],
-  livePath: string | null,
-): { path: string | null; backlinks: BacklinkEntry[] } | null {
-  const [frozen, setFrozen] = useState<{
-    path: string | null;
-    backlinks: BacklinkEntry[];
-  } | null>(null);
-  const prevPinned = useRef(false);
-
-  useEffect(() => {
-    if (pinned && !prevPinned.current) {
-      setFrozen({ path: livePath, backlinks: live });
-    } else if (!pinned) {
-      setFrozen(null);
-    }
-    prevPinned.current = pinned;
-  }, [pinned, live, livePath]);
-
-  return pinned ? frozen : null;
-}
 
 export interface BacklinkPanel {
   backlinks: BacklinkEntry[];
@@ -57,58 +37,40 @@ export interface BacklinkPanel {
   onLinkMention: (path: string, mention: BacklinkMention) => Promise<boolean>;
 }
 
-export function useBacklinkPanel(): BacklinkPanel {
+export function useBacklinkPanel(
+  leaf?: PanelLeafLike | null,
+  app?: PanelAppLike | null,
+): BacklinkPanel {
   const treeNodes = useVaultTreeStore((s) => s.treeNodes);
-  const byPath = useBacklinksStore((s) => s.byPath);
-  const pending = useBacklinksStore((s) => s.pending);
-  const failed = useBacklinksStore((s) => s.failed);
-  const ensure = useBacklinksStore((s) => s.ensure);
-  const dockTab = useDockTabContext();
-  const pinned = dockTab?.pinned ?? false;
-
-  const side = dockTab?.side ?? "right";
-  const isDockOpen = useTabsStore((s) =>
-    Boolean(s.docks[side] && !s.docks[side]!.collapsed),
-  );
-  const isTabActive = useTabsStore((s) => {
-    const dock = s.docks[side];
-    if (!dock || !dockTab?.groupId) return true;
-    const group = dock.groups.find((g) => g.id === dockTab.groupId);
-    return group ? group.activeTabId === dockTab.tabId : true;
+  const core = useLinkPanelCore<BacklinkEntry>({
+    leaf,
+    app,
+    emptyRows: NO_BACKLINKS,
+    query: (resolvedApp, path) => panelQueries.getBacklinks(resolvedApp, path),
   });
-  const isVisible = isDockOpen && isTabActive;
-  const activeNote = useActiveNote(isVisible);
 
-  const livePath = useDeferredValue(activeNote?.path ?? null);
-  const liveBacklinks = livePath
-    ? (byPath[livePath] ?? NO_BACKLINKS)
-    : NO_BACKLINKS;
-
-  useEffect(() => {
-    if (!isVisible || !livePath || livePath.startsWith("view://")) return;
-    if (byPath[livePath]) return;
-    void ensure(livePath);
-  }, [byPath, ensure, isVisible, livePath]);
-
-  const frozen = usePinnedBacklinks(pinned, liveBacklinks, livePath);
-  const targetPath = frozen ? frozen.path : livePath;
-
+  // The backlinks unlinked accordion collapses on note switch (the outgoing
+  // pane-level accordion is the documented exception, kept in its panel).
   const [unlinkedExpanded, setUnlinkedExpanded] = useState(false);
   useEffect(() => {
     setUnlinkedExpanded(false);
-  }, [targetPath]);
+  }, [core.targetPath]);
 
   const { unlinkedMentions, onLinkMention } = useBacklinkMentions({
-    targetPath,
+    targetPath: core.targetPath,
     treeNodes,
     openNote,
-    enabled: isVisible && unlinkedExpanded,
+    app: core.app,
+    // Lazy scan: only while expanded and visible, re-run after each fresh
+    // backlinks pull (`core.revision`) through the shared scan hook.
+    enabled: core.visible && unlinkedExpanded,
+    revision: core.revision,
   });
 
   return {
-    backlinks: frozen?.backlinks ?? liveBacklinks,
-    loading: livePath ? Boolean(pending[livePath]) : false,
-    loadError: livePath ? Boolean(failed[livePath]) : false,
+    backlinks: core.rows,
+    loading: core.loading,
+    loadError: core.loadError,
     unlinkedMentions,
     unlinkedExpanded,
     toggleUnlinked: () => setUnlinkedExpanded((prev) => !prev),

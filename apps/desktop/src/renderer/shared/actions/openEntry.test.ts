@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { viewRegistry } from "@workspace/views";
+import { ViewRegistry } from "../app/ViewRegistry";
+import { setAppRuntime } from "./appRuntimeRef";
 import { routeEntry } from "./openEntry";
 import type { FlatTreeNode } from "../../features/vault";
+
+const viewRegistry = new ViewRegistry();
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -25,12 +28,6 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
-  };
-});
 vi.mock("../../features/settings", () => ({
   getSetting: () => ({}),
 }));
@@ -38,6 +35,13 @@ vi.mock("../../features/settings", () => ({
 const noop = () => null;
 
 function registerCoreViews() {
+  setAppRuntime({
+    app: { views: viewRegistry, endpoints: { queries: mockQueries() } } as never,
+    workspace: undefined as never,
+    vaultPath: "/vault",
+    flush: async () => "clean",
+    dispose: () => {},
+  });
   viewRegistry.register({
     type: "markdown",
     name: "Markdown",
@@ -125,17 +129,17 @@ describe("routeEntry", () => {
     expect(hostCall).not.toHaveBeenCalled();
   });
 
-  it("routes folder:// URIs and folder tree nodes to the base view without IPC", async () => {
+  it("routes folder:// URIs and folder tree nodes to the folder view without IPC", async () => {
     await expect(routeEntry("folder://projects/sub", [])).resolves.toEqual({
       kind: "view",
-      type: "base",
+      type: "folder",
     });
     const nodes = [
       { kind: "folder", path: "projects/sub" },
     ] as unknown as FlatTreeNode[];
     await expect(routeEntry("projects/sub", nodes)).resolves.toEqual({
       kind: "view",
-      type: "base",
+      type: "folder",
     });
     expect(hostCall).not.toHaveBeenCalled();
   });

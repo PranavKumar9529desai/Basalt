@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { convertFileSrc, hostCommands, trashPaths } from "./index";
+import { createDirectTransport } from "./directTransport";
+import { createEndpointTables } from "./generated/host-commands";
+import { convertFileSrc, trashPaths } from "./index";
 
 describe("convertFileSrc", () => {
   it("puts the path after the localhost authority sentinel", () => {
@@ -24,14 +26,22 @@ describe("convertFileSrc", () => {
 
 describe("trashPaths", () => {
   it("dispatches host_trash_paths and unwraps success", async () => {
-    const spy = vi
-      .spyOn(hostCommands, "host_trash_paths")
-      .mockResolvedValue({ ok: true, value: { success: true } });
+    const calls: Array<[string, unknown]> = [];
+    const transport = createDirectTransport({
+      host: {
+        request: async (endpoint, args) => {
+          calls.push([endpoint, args]);
+          return { success: true };
+        },
+      },
+    });
+    const endpoints = createEndpointTables(transport);
 
-    await expect(trashPaths(["a.md", "folder"])).resolves.toEqual({
+    await expect(trashPaths(endpoints, ["a.md", "folder"])).resolves.toEqual({
       success: true,
     });
-    expect(spy).toHaveBeenCalledWith({ paths: ["a.md", "folder"] });
-    spy.mockRestore();
+    expect(calls).toEqual([
+      ["host_trash_paths", { paths: ["a.md", "folder"] }],
+    ]);
   });
 });

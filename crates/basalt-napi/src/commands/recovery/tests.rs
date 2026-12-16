@@ -270,8 +270,14 @@ fn canvas_excalidraw_and_base_capture_flush_diff_and_restore_consistently() {
     let c1 = r#"{"nodes":[{"id":"n1","type":"text","text":"one","x":0,"y":0,"width":10,"height":10}],"edges":[]}"#;
     let c2 = r#"{"nodes":[{"id":"n1","type":"text","text":"two","x":0,"y":0,"width":10,"height":10}],"edges":[]}"#;
     std::fs::write(root.join("boards/flow.canvas"), c1).unwrap();
-    crate::commands::canvas::save_canvas("boards/flow.canvas".to_string(), c1.to_string(), &state)
-        .unwrap();
+    crate::commands::canvas::save_canvas(
+        "boards/flow.canvas".to_string(),
+        c1.to_string(),
+        crate::commands::args::ExpectedRev::Blind,
+        false,
+        &state,
+    )
+    .unwrap();
     let old_canvas_ts = db.list_recovery_versions("boards/flow.canvas").unwrap()[0].timestamp;
     std::fs::write(root.join("boards/flow.canvas"), c2).unwrap();
     db.capture_version(

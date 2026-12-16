@@ -52,8 +52,12 @@
   --sat-spacing-xs: 4px;
   --sat-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.25);
   --sat-shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.3);
-  --sat-font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Inter, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
-  --sat-font-mono: JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  --sat-font-sans:
+    ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI",
+    Roboto, Inter, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+  --sat-font-mono:
+    JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
   --sat-type-micro: 10px;
   --sat-type-label: 11px;
   --sat-type-compact: 12px;
@@ -85,7 +89,11 @@
   --sat-accent-fill: var(--sat-palette-accent);
   --sat-accent-strong: var(--sat-palette-accent-strong);
   --sat-accent-secondary: var(--sat-palette-accent-purple);
-  --sat-accent-primary-muted: color-mix(in srgb, var(--sat-accent-fill) 70%, var(--sat-surface-1));
+  --sat-accent-primary-muted: color-mix(
+    in srgb,
+    var(--sat-accent-fill) 70%,
+    var(--sat-surface-1)
+  );
   --sat-accent-blue: var(--sat-palette-accent-blue);
   --sat-accent-cyan: var(--sat-palette-accent-cyan);
   --sat-accent-green: var(--sat-palette-accent-green);
@@ -100,9 +108,21 @@
   --sat-state-info: var(--sat-palette-info);
   --sat-overlay-scrim: var(--sat-palette-overlay-scrim);
   --sat-layout-border: var(--sat-palette-border);
-  --sat-layout-divider: color-mix(in srgb, var(--sat-text-muted) 48%, var(--sat-layout-border));
-  --sat-layout-sash-divider: color-mix(in srgb, var(--sat-layout-border) 50%, var(--sat-text-faint));
-  --sat-layout-border-light: color-mix(in srgb, var(--sat-layout-border) 60%, transparent);
+  --sat-layout-divider: color-mix(
+    in srgb,
+    var(--sat-text-muted) 48%,
+    var(--sat-layout-border)
+  );
+  --sat-layout-sash-divider: color-mix(
+    in srgb,
+    var(--sat-layout-border) 50%,
+    var(--sat-text-faint)
+  );
+  --sat-layout-border-light: color-mix(
+    in srgb,
+    var(--sat-layout-border) 60%,
+    transparent
+  );
   --sat-sash-line-width: 1px;
   --sat-sash-grab-width: 3px;
   --sat-sash-idle: var(--sat-layout-sash-divider);
@@ -162,8 +182,16 @@
   --sat-editor-popover-active-bg: var(--sat-palette-popover-active-bg);
   --sat-editor-popover-active-text: var(--sat-palette-popover-active-text);
   --sat-editor-task-accent: var(--sat-state-success);
-  --sat-editor-selection: color-mix(in srgb, var(--sat-accent-fill) 28%, transparent);
-  --sat-editor-selection-blur: color-mix(in srgb, var(--sat-surface-3) 50%, transparent);
+  --sat-editor-selection: color-mix(
+    in srgb,
+    var(--sat-accent-fill) 28%,
+    transparent
+  );
+  --sat-editor-selection-blur: color-mix(
+    in srgb,
+    var(--sat-surface-3) 50%,
+    transparent
+  );
   --sat-editor-h1-size: 1.618em;
   --sat-editor-h1-weight: 700;
   --sat-editor-h1-line-height: 1.2;
@@ -208,13 +236,41 @@
   --sat-graph-series-5: var(--sat-accent-purple);
   --sat-graph-series-6: var(--sat-accent-red);
   --sat-excalidraw-primary: var(--sat-accent-primary);
-  --sat-excalidraw-primary-darker: color-mix(in srgb, var(--sat-accent-fill) 82%, #000000);
-  --sat-excalidraw-primary-darkest: color-mix(in srgb, var(--sat-accent-fill) 68%, #000000);
-  --sat-excalidraw-primary-hover: color-mix(in srgb, var(--sat-accent-fill) 88%, #ffffff);
-  --sat-excalidraw-primary-light: color-mix(in srgb, var(--sat-accent-fill) 16%, var(--sat-surface-1));
-  --sat-excalidraw-primary-contrast: color-mix(in srgb, var(--sat-accent-fill) 45%, var(--sat-text-primary));
-  --sat-excalidraw-select-highlight: color-mix(in srgb, var(--sat-accent-fill) 40%, transparent);
-  --sat-excalidraw-focus-highlight: color-mix(in srgb, var(--sat-accent-fill) 35%, transparent);
+  --sat-excalidraw-primary-darker: color-mix(
+    in srgb,
+    var(--sat-accent-fill) 82%,
+    #000000
+  );
+  --sat-excalidraw-primary-darkest: color-mix(
+    in srgb,
+    var(--sat-accent-fill) 68%,
+    #000000
+  );
+  --sat-excalidraw-primary-hover: color-mix(
+    in srgb,
+    var(--sat-accent-fill) 88%,
+    #ffffff
+  );
+  --sat-excalidraw-primary-light: color-mix(
+    in srgb,
+    var(--sat-accent-fill) 16%,
+    var(--sat-surface-1)
+  );
+  --sat-excalidraw-primary-contrast: color-mix(
+    in srgb,
+    var(--sat-accent-fill) 45%,
+    var(--sat-text-primary)
+  );
+  --sat-excalidraw-select-highlight: color-mix(
+    in srgb,
+    var(--sat-accent-fill) 40%,
+    transparent
+  );
+  --sat-excalidraw-focus-highlight: color-mix(
+    in srgb,
+    var(--sat-accent-fill) 35%,
+    transparent
+  );
   --sat-syntax-keyword: var(--sat-palette-code-keyword);
   --sat-syntax-string: var(--sat-palette-code-string);
   --sat-syntax-number: var(--sat-palette-code-number);
@@ -250,22 +306,50 @@
   --sat-motion-ease-out: cubic-bezier(0.2, 0, 0, 1);
   --sat-motion-ease-smooth: cubic-bezier(0.45, 0.05, 0.55, 0.95);
   --sat-focus-width: 1px;
-  --sat-drag-ghost-background: color-mix(in srgb, #000000 85%, transparent);
-  --sat-drag-ghost-text: #ffffff;
-  --sat-drag-ghost-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   --sat-font-prose: var(--sat-font-sans);
   --sat-gutter-width: 24px;
+  --sat-tab-curve: 10px;
+  --sat-tab-width: 200px;
+  --sat-tab-max-width: 320px;
   --sat-tab-stacked-pane-width: 700px;
   --sat-tab-stacked-header-width: 40px;
   --sat-tab-stacked-shadow: -8px 0 8px 0 rgba(0, 0, 0, 0.05);
-  --sat-highlight-bg: color-mix(in srgb, oklch(from var(--sat-accent-yellow) 0.86 0.1 h) 30%, transparent);
+  --sat-highlight-bg: color-mix(
+    in srgb,
+    oklch(from var(--sat-accent-yellow) 0.86 0.1 h) 30%,
+    transparent
+  );
   --sat-highlight-color: var(--sat-text-primary);
-  --sat-highlight-blue: color-mix(in srgb, oklch(from var(--sat-accent-blue) 0.86 0.1 h) 30%, transparent);
-  --sat-highlight-green: color-mix(in srgb, oklch(from var(--sat-accent-green) 0.86 0.1 h) 30%, transparent);
-  --sat-highlight-orange: color-mix(in srgb, oklch(from var(--sat-accent-orange) 0.86 0.1 h) 30%, transparent);
-  --sat-highlight-purple: color-mix(in srgb, oklch(from var(--sat-accent-purple) 0.86 0.1 h) 30%, transparent);
-  --sat-highlight-red: color-mix(in srgb, oklch(from var(--sat-accent-red) 0.86 0.1 h) 30%, transparent);
-  --sat-highlight-yellow: color-mix(in srgb, oklch(from var(--sat-accent-yellow) 0.86 0.1 h) 30%, transparent);
+  --sat-highlight-blue: color-mix(
+    in srgb,
+    oklch(from var(--sat-accent-blue) 0.86 0.1 h) 30%,
+    transparent
+  );
+  --sat-highlight-green: color-mix(
+    in srgb,
+    oklch(from var(--sat-accent-green) 0.86 0.1 h) 30%,
+    transparent
+  );
+  --sat-highlight-orange: color-mix(
+    in srgb,
+    oklch(from var(--sat-accent-orange) 0.86 0.1 h) 30%,
+    transparent
+  );
+  --sat-highlight-purple: color-mix(
+    in srgb,
+    oklch(from var(--sat-accent-purple) 0.86 0.1 h) 30%,
+    transparent
+  );
+  --sat-highlight-red: color-mix(
+    in srgb,
+    oklch(from var(--sat-accent-red) 0.86 0.1 h) 30%,
+    transparent
+  );
+  --sat-highlight-yellow: color-mix(
+    in srgb,
+    oklch(from var(--sat-accent-yellow) 0.86 0.1 h) 30%,
+    transparent
+  );
   --sat-swatch-blue: var(--sat-palette-accent-blue);
   --sat-swatch-green: var(--sat-palette-accent-green);
   --sat-swatch-orange: var(--sat-palette-accent-orange);
@@ -274,48 +358,142 @@
   --sat-swatch-yellow: var(--sat-palette-accent-yellow);
   --sat-table-border: var(--sat-layout-border);
   --sat-table-header-color: var(--sat-text-muted);
+  --sat-table-selection: color-mix(
+    in srgb,
+    var(--sat-accent-fill) 12%,
+    transparent
+  );
+  --sat-table-focus-ring: var(--sat-layout-divider);
   --sat-tag-bg: color-mix(in srgb, var(--sat-accent-fill) 14%, transparent);
   --sat-tag-color: var(--sat-accent-primary);
-  --sat-tag-hover-bg: color-mix(in srgb, var(--sat-accent-fill) 24%, transparent);
+  --sat-tag-hover-bg: color-mix(
+    in srgb,
+    var(--sat-accent-fill) 24%,
+    transparent
+  );
   --sat-frontmatter-fence-color: var(--sat-text-faint);
   --sat-frontmatter-key-color: var(--sat-accent-primary);
   --sat-frontmatter-text: var(--sat-text-primary);
   --sat-list-bullet-color: var(--sat-text-muted);
   --sat-list-number-color: var(--sat-text-muted);
-  --sat-callout-note-bg: color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background));
+  --sat-callout-note-bg: color-mix(
+    in srgb,
+    var(--sat-accent-blue) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-note-border: var(--sat-accent-blue);
-  --sat-callout-abstract-bg: color-mix(in srgb, var(--sat-accent-cyan) 10%, var(--sat-editor-background));
+  --sat-callout-abstract-bg: color-mix(
+    in srgb,
+    var(--sat-accent-cyan) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-abstract-border: var(--sat-accent-cyan);
-  --sat-callout-info-bg: color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background));
+  --sat-callout-info-bg: color-mix(
+    in srgb,
+    var(--sat-accent-blue) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-info-border: var(--sat-state-info);
-  --sat-callout-todo-bg: color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background));
+  --sat-callout-todo-bg: color-mix(
+    in srgb,
+    var(--sat-accent-blue) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-todo-border: var(--sat-accent-blue);
-  --sat-callout-tip-bg: color-mix(in srgb, var(--sat-accent-cyan) 10%, var(--sat-editor-background));
+  --sat-callout-tip-bg: color-mix(
+    in srgb,
+    var(--sat-accent-cyan) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-tip-border: var(--sat-accent-cyan);
-  --sat-callout-success-bg: color-mix(in srgb, var(--sat-state-success) 10%, var(--sat-editor-background));
+  --sat-callout-success-bg: color-mix(
+    in srgb,
+    var(--sat-state-success) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-success-border: var(--sat-state-success);
-  --sat-callout-question-bg: color-mix(in srgb, var(--sat-accent-yellow) 10%, var(--sat-editor-background));
+  --sat-callout-question-bg: color-mix(
+    in srgb,
+    var(--sat-accent-yellow) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-question-border: var(--sat-accent-yellow);
-  --sat-callout-warning-bg: color-mix(in srgb, var(--sat-state-warning) 10%, var(--sat-editor-background));
+  --sat-callout-warning-bg: color-mix(
+    in srgb,
+    var(--sat-state-warning) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-warning-border: var(--sat-state-warning);
-  --sat-callout-failure-bg: color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background));
+  --sat-callout-failure-bg: color-mix(
+    in srgb,
+    var(--sat-state-danger) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-failure-border: var(--sat-state-danger);
-  --sat-callout-danger-bg: color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background));
+  --sat-callout-danger-bg: color-mix(
+    in srgb,
+    var(--sat-state-danger) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-danger-border: var(--sat-state-danger);
-  --sat-callout-bug-bg: color-mix(in srgb, var(--sat-accent-red) 10%, var(--sat-editor-background));
+  --sat-callout-bug-bg: color-mix(
+    in srgb,
+    var(--sat-accent-red) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-bug-border: var(--sat-accent-red);
-  --sat-callout-example-bg: color-mix(in srgb, var(--sat-accent-purple) 10%, var(--sat-editor-background));
+  --sat-callout-example-bg: color-mix(
+    in srgb,
+    var(--sat-accent-purple) 10%,
+    var(--sat-editor-background)
+  );
   --sat-callout-example-border: var(--sat-accent-purple);
-  --sat-callout-quote-bg: color-mix(in srgb, var(--sat-text-muted) 8%, var(--sat-editor-background));
+  --sat-callout-quote-bg: color-mix(
+    in srgb,
+    var(--sat-text-muted) 8%,
+    var(--sat-editor-background)
+  );
   --sat-callout-quote-border: var(--sat-text-muted);
-  --sat-diff-insert-bg: color-mix(in srgb, var(--sat-state-success) 14%, transparent);
-  --sat-diff-delete-bg: color-mix(in srgb, var(--sat-state-danger) 14%, transparent);
-  --sat-diff-insert-token: color-mix(in srgb, var(--sat-state-success) 34%, transparent);
-  --sat-diff-delete-token: color-mix(in srgb, var(--sat-state-danger) 34%, transparent);
-  --sat-find-match: color-mix(in srgb, var(--sat-accent-yellow) 12%, transparent);
-  --sat-find-match-active: color-mix(in srgb, var(--sat-accent-yellow) 22%, transparent);
-  --sat-find-match-active-border: color-mix(in srgb, var(--sat-accent-yellow) 72%, transparent);
-  --sat-find-match-line: color-mix(in srgb, var(--sat-text-primary) 5%, transparent);
+  --sat-diff-insert-bg: color-mix(
+    in srgb,
+    var(--sat-state-success) 14%,
+    transparent
+  );
+  --sat-diff-delete-bg: color-mix(
+    in srgb,
+    var(--sat-state-danger) 14%,
+    transparent
+  );
+  --sat-diff-insert-token: color-mix(
+    in srgb,
+    var(--sat-state-success) 34%,
+    transparent
+  );
+  --sat-diff-delete-token: color-mix(
+    in srgb,
+    var(--sat-state-danger) 34%,
+    transparent
+  );
+  --sat-find-match: color-mix(
+    in srgb,
+    var(--sat-accent-yellow) 12%,
+    transparent
+  );
+  --sat-find-match-active: color-mix(
+    in srgb,
+    var(--sat-accent-yellow) 22%,
+    transparent
+  );
+  --sat-find-match-active-border: color-mix(
+    in srgb,
+    var(--sat-accent-yellow) 72%,
+    transparent
+  );
+  --sat-find-match-line: color-mix(
+    in srgb,
+    var(--sat-text-primary) 5%,
+    transparent
+  );
   /* shadcn bridge vars */
   --background: var(--sat-surface-1);
   --foreground: var(--sat-text-primary);
@@ -337,6 +515,7 @@
   --input: var(--sat-layout-border);
   --ring: var(--sat-accent-fill);
   --radius: var(--sat-radius-md);
+  --sat-control-thumb-bg: #ffffff;
 }
 
 [data-theme] {
@@ -460,6 +639,7 @@
   --sat-swatch-yellow: var(--sat-palette-accent-yellow);
   --sat-table-border: var(--sat-layout-border);
   --sat-table-header-color: var(--sat-text-muted);
+  --sat-table-focus-ring: var(--sat-layout-divider);
   --sat-tag-color: var(--sat-accent-primary);
   --sat-frontmatter-fence-color: var(--sat-text-faint);
   --sat-frontmatter-key-color: var(--sat-accent-primary);
@@ -480,7 +660,6 @@
   --sat-callout-example-border: var(--sat-accent-purple);
   --sat-callout-quote-border: var(--sat-text-muted);
 }
-
 
 [data-theme="ayu-dark"] {
   --sat-surface-0: #13171a;
@@ -3120,7 +3299,11 @@
 }
 ::-webkit-scrollbar-thumb {
   border-radius: 9999px;
-  background: color-mix(in srgb, var(--sat-layout-divider, #2b2d39) 55%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--sat-layout-divider, #2b2d39) 55%,
+    transparent
+  );
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--sat-layout-divider, #2b2d39);
@@ -3167,19 +3350,23 @@
 }
 
 [data-palette][data-open] {
-  animation: palette-in var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
+  animation: palette-in var(--sat-motion-fast) var(--sat-motion-ease-smooth)
+    both;
 }
 
 [data-palette][data-closed] {
-  animation: palette-out var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
+  animation: palette-out var(--sat-motion-fast) var(--sat-motion-ease-smooth)
+    both;
 }
 
 .palette-scrim[data-open] {
-  animation: palette-scrim-in var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
+  animation: palette-scrim-in var(--sat-motion-fast)
+    var(--sat-motion-ease-smooth) both;
 }
 
 .palette-scrim[data-closed] {
-  animation: palette-scrim-out var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
+  animation: palette-scrim-out var(--sat-motion-fast)
+    var(--sat-motion-ease-smooth) both;
 }
 
 /* The search modal renders its own DialogContent instead of PaletteShell;
@@ -3199,4 +3386,3 @@
     animation-duration: 80ms;
   }
 }
-

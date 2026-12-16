@@ -1,37 +1,12 @@
-import { expectSuccess, queries, suggestFiles } from "@workspace/platform";
+import {
+  type DirectTransport,
+  type Suggestion,
+  type TransportOutcome,
+} from "@workspace/platform";
 import { basename, stemOf } from "@workspace/ui";
-import { isMarkdownPath } from "@workspace/utils";
+import { hasErrorCode, isMarkdownPath, isSuperseded } from "@workspace/utils";
 
 import type { FileResult, SearchContentResult, SearchOptions } from "../types";
-
-/** Per-slice sequence guard for stale async responses. */
-export interface SeqGuard {
-  /** Allocate the next sequence; pair with `isCurrent`. */
-  next: () => number;
-  /** True when `seq` is the newest allocation. */
-  isCurrent: (seq: number) => boolean;
-}
-
-/**
- * The search modal runs three independent async channels (search, switcher,
- * preview) that must each drop out-of-order responses — a slower earlier
- * query returning after a newer one would overwrite fresher results (the
- * classic search-as-you-type flicker). Each channel gets its own guard.
- */
-export function createSeqGuard(): SeqGuard {
-  let latest = 0;
-  return {
-    next: () => ++latest,
-    isCurrent: (seq) => seq === latest,
-  };
-}
-
-/*
- * The module-level singletons below are gone: each channel now owns its guard
- * inside `createResultChannel` (search/store.ts), so nothing outside this file
- * allocated sequence numbers. `createSeqGuard` stays exported as the one
- * factory the store and the preview path construct their guards from.
- */
 
 /**
  * Offer the "Create new note" row unless a Markdown note already matches the
@@ -49,24 +24,63 @@ export const canCreateSwitcher = (
     const raw = basename(r.path);
     return stemOf(r.path).toLowerCase() === q || raw.toLowerCase() === q;
   });
-};
+}
+
+
+/**
+ * Droppable sentinel for a superseded query: a newer query owns the channel
+ * by then, so the caller's per-channel sequence guard discards it.
+ */
+export class SupersededQueryError extends Error {
+  readonly code = "superseded" as const;
+  readonly endpoint: string;
+
+  constructor(endpoint: string, message: string) {
+    super(message);
+    this.name = "SupersededQueryError";
+    this.endpoint = endpoint;
+  }
+}
+
+function unwrap<T>(outcome: TransportOutcome<T>, endpoint: string): T {
+  if (outcome.ok) return outcome.value;
+  const { code, message } = outcome.error;
+  // Core `superseded` (ticket cancellation) and transport-local
+  // `aborted` are droppable; `stale_generation` is the frame fence and
+  // falls through as its own coded error.
+  if (isSuperseded(outcome.error) || hasErrorCode(outcome.error, "aborted")) {
+    throw new SupersededQueryError(endpoint, message);
+  }
+  throw new Error(`${endpoint} failed (${code}): ${message}`);
+}
+
+/** Owning surface of a content query; Rust tickets are per-channel
+ * (ADR-0140 decision 40), so surfaces never supersede each other. */
+export type SearchContentChannel = "overlay" | "dock" | "agent";
 
 /** Full-text tantivy search for the search modal. */
-export const searchContent = (
+export const searchContent = async (
   query: string,
   limit: number,
-  options?: SearchOptions,
-): Promise<SearchContentResult> =>
-  queries
-    .search_content({ query, limit, options })
-    .then(expectSuccess)
-    .then((result) => ({
-      ...result,
-      files: result.files.map((file) => ({
-        ...file,
-        leafKind: file.leafKind ?? null,
-      })),
-    }));
+  options: SearchOptions | undefined,
+  transport: DirectTransport,
+  channel: SearchContentChannel = "overlay",
+): Promise<SearchContentResult> => {
+  const result = unwrap(
+    await transport.send<SearchContentResult>(
+      "search_content",
+      { query, limit, options, channel },
+    ),
+    "search_content",
+  );
+  return {
+    ...result,
+    files: result.files.map((file) => ({
+      ...file,
+      leafKind: file.leafKind ?? null,
+    })),
+  };
+};
 
 /**
  * Quick switcher results, from the same suggester the `[[…]]` popup uses.
@@ -76,8 +90,16 @@ export const searchContent = (
 export const searchFiles = async (
   query: string,
   limit: number,
+  transport: DirectTransport,
 ): Promise<FileResult[]> => {
-  const suggestions = await suggestFiles({ query, mode: "open", limit });
+  const suggestions = unwrap(
+    await transport.send<Suggestion[]>("suggest", {
+      query,
+      mode: "open",
+      limit,
+    }),
+    "suggest",
+  );
   return suggestions.map((s) => ({
     path: s.path,
     title: s.title,
@@ -90,5 +112,11 @@ export const searchFiles = async (
 };
 
 /** Read a file's text for the search preview pane. */
-export const openFileForPreview = (path: string): Promise<string> =>
-  queries.open_note({ path }).then(expectSuccess);
+export const openFileForPreview = async (
+  path: string,
+  transport: DirectTransport,
+): Promise<string> =>
+  unwrap(
+    await transport.send<string>("open_note", { path }),
+    "open_note",
+  );

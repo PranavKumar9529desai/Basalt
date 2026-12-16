@@ -6,7 +6,11 @@ const { benchSessionMock } = vi.hoisted(() => ({
 }));
 vi.mock("@workspace/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/platform")>()),
-  hostCommands: { host_bench_session: benchSessionMock },
+  // The bench host reaches the host command through the shared endpoint
+  // tables, so stub their construction rather than the legacy namespace.
+  createEndpointTables: () => ({
+    hostCommands: { host_bench_session: benchSessionMock },
+  }),
 }));
 
 const failed = {

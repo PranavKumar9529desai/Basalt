@@ -5,6 +5,8 @@ export interface CoreAddon {
   initApp(): string;
   trimMemory(): void;
   invoke(command: string, payload: unknown): Promise<unknown>;
+  invokeCoded(command: string, payload: unknown): Promise<unknown>;
+  invokeBytesCoded(command: string, payload: unknown, bytes: Buffer): Promise<unknown>;
   invokeBinary(command: string, payload: unknown): Promise<Buffer>;
   cachedBinary(command: string): Buffer | null;
   setEventEmitter(callback: (err: Error | null, envelope: { event: string; payload: unknown }) => void): void;

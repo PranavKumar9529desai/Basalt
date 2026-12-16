@@ -8,16 +8,20 @@ use crate::{
 use serde::{Deserialize, Serialize};
 
 use super::resolve_base_path;
+use crate::commands::args::{deserialize_some, ExpectedRev};
 use crate::commands::common::{
     atomic_write_file, canonical_vault_path, index_upsert, register_self_writes,
-    relative_vault_path, resolve_vault_path, rollback_self_write, rollback_self_writes,
+    relative_vault_path, resolve_vault_path, rollback_self_writes,
 };
 use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{CommitRequest, IndexPolicy};
 
 #[derive(Debug, Serialize, ts_rs::TS)]
 pub struct SaveBaseResult {
     pub path: String,
     pub saved: bool,
+    /// MD5 of the written bytes: the revision a chained patch expects next.
+    pub rev: String,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -45,6 +49,9 @@ pub struct PatchBaseAndQueryArgs {
     #[ts(optional = nullable)]
     #[serde(default)]
     pub search: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_some")]
+    #[ts(optional)]
+    pub expected_rev: Option<Option<String>>,
 }
 
 #[derive(Debug, Serialize, ts_rs::TS)]
@@ -330,6 +337,10 @@ pub fn mutate_base_properties(
         let mut vault = session.vault.write();
         for w in &writes {
             vault.add_note(&w.rel_path, &w.updated);
+            // Self-write watcher echo is suppressed, so update timestamps here or
+            // the vault revision never moves and query sessions serve stale rows.
+            let (mtime, ctime) = basalt_vault::tree::path_timestamps(&w.abs_path);
+            vault.set_timestamps(&w.rel_path, mtime, ctime);
             if let Some(meta) = vault.metadata(&w.rel_path) {
                 updated_meta.push((w.rel_path.clone(), w.abs_path.clone(), meta.clone()));
             }
@@ -350,6 +361,8 @@ pub fn mutate_base_properties(
         }
     }
 
+    super::invalidate_base_sessions();
+
     Ok(MutateBasePropertiesResult {
         applied: total_mutations - skipped.len(),
         undo_entries,
@@ -368,37 +381,32 @@ pub fn mutate_base_properties(
 /// The write follows the ADR-063 choke point: self-write marker, atomic disk
 /// write with rollback on failure, then asset-index refresh. No search-index
 /// write: `.base` files are not searchable.
-pub fn save_base(path: String, content: String, state: &AppState) -> AppResult<SaveBaseResult> {
+#[must_use]
+pub fn save_base(
+    path: String,
+    content: String,
+    expected: ExpectedRev,
+    force: bool,
+    state: &AppState,
+) -> AppResult<SaveBaseResult> {
     basalt_bases::BaseConfig::parse(&content)
         .map_err(|error| AppError::Validation(error.to_string()))?;
 
     let abs = resolve_base_path(&path, &state)?;
-    let vault_root = canonical_vault_path(&state)?;
-    let relative_path = relative_vault_path(&abs, &vault_root)?;
-
-    register_self_writes(&state, std::slice::from_ref(&abs));
-    if let Err(error) = atomic_write_file(&abs, &content) {
-        rollback_self_write(&state, &abs);
-        return Err(AppError::Io(format!("failed to write base file: {error}")));
-    }
-
-    if let Some(info) = basalt_vault::build_asset_info(&abs, &vault_root) {
-        let session = state.session()?;
-        session.vault.write().upsert_asset(info);
-    }
-
-    if let Err(error) = crate::commands::recovery::capture_recovery_version(
-        state,
-        &relative_path,
-        &content,
-        crate::commands::recovery::REASON_EDITED,
-    ) {
-        eprintln!("[recovery] failed to capture {relative_path}: {error}");
-    }
-
+    let session = state.session()?;
+    let lock = session.note_write_lock(&abs);
+    let st = WriteState::from_session(&session);
+    let outcome = st.commit(
+        &lock,
+        CommitRequest::new(abs, expected, force, IndexPolicy::AssetOnly)
+            .recovery(crate::commands::recovery::REASON_EDITED)
+            .noun("base file"),
+        |_existing| Ok(content),
+    )?;
     Ok(SaveBaseResult {
-        path: relative_path,
+        path: outcome.relative_path,
         saved: true,
+        rev: outcome.rev,
     })
 }
 
@@ -436,7 +444,29 @@ mod tests {
         let yaml = "views:\n  - name: Grid\n    type: table\n";
         std::fs::write(root.join("tasks.base"), yaml).unwrap();
 
-        save_base("tasks.base".to_string(), yaml.to_string(), &state).unwrap();
+        let session = state.session().unwrap();
+        let body_before = session.body_revision();
+        save_base(
+            "tasks.base".to_string(),
+            yaml.to_string(),
+            ExpectedRev::Blind,
+            false,
+            &state,
+        )
+        .unwrap();
+        // Lane asset-only leg: stamp row + body bump, no note row.
+        assert_eq!(session.body_revision(), body_before + 1);
+        let stamps = crate::core::write_choke::resolve_or_open_vault_db(
+            &session.vault_db,
+            &root,
+        )
+        .expect("db opens")
+        .get_all_stamps()
+        .unwrap();
+        assert_eq!(
+            stamps.get("tasks.base"),
+            basalt_vault::indexer::file_stamp(&root.join("tasks.base")).as_ref()
+        );
 
         let db = state.current_workspace_db().unwrap();
         let versions = db.list_recovery_versions("tasks.base").unwrap();

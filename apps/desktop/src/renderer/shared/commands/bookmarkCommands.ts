@@ -6,13 +6,21 @@ import {
   type CommandPaletteStep,
 } from "@workspace/commands";
 import { basename, dirname } from "@workspace/utils";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the bookmark service module only; the feature barrel pulls heavy leaf components into the entry graph
 import {
-  useBookmarksStore,
-  type BookmarkGroupItem,
-  type BookmarkInput,
-  type BookmarkItem,
-} from "../../features/bookmarks";
-import { useSearchStore } from "../../features/search";
+  addBookmark,
+  createGroup,
+  getBookmarksSnapshot,
+  isPathBookmarked,
+  toggleBookmarkPath,
+} from "../../features/bookmarks/lib/bookmarkService";
+import type {
+  BookmarkGroupItem,
+  BookmarkInput,
+  BookmarkItem,
+} from "../../features/bookmarks/types";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the feature store module only; the feature barrel pulls heavy leaf components into the entry graph
+import { useSearchStore } from "../../features/search/store";
 import { resolveActiveTab } from "../actions/activeEditor";
 import { openNote, revealFolder } from "../actions/workspaceActions";
 import { getActiveNote } from "../hooks/useActiveNote";
@@ -73,9 +81,7 @@ function createTitleStep(input: BookmarkInput, groupId?: string): CommandPalette
         name: "Bookmark here",
         onSelect: (query) => {
           const title = (query ?? "").trim();
-          void useBookmarksStore
-            .getState()
-            .addBookmark(title ? { ...input, title } : input, groupId);
+          void addBookmark(title ? { ...input, title } : input, groupId);
         },
       },
     ],
@@ -94,7 +100,7 @@ function createGroupNameStep(input: BookmarkInput): CommandPaletteStep {
         name: "Create group",
         onSelect: async (query) => {
           const title = (query ?? "").trim() || "New Group";
-          const groupId = await useBookmarksStore.getState().createGroup(title);
+          const groupId = await createGroup(title);
           return createTitleStep(input, groupId);
         },
       },
@@ -116,7 +122,7 @@ function createGroupPickerStep(input: BookmarkInput, kind: BookmarkKind): Comman
           category: "Group",
           onSelect: () => createTitleStep(input),
         },
-        ...flattenGroups(useBookmarksStore.getState().items).map((group) => ({
+        ...flattenGroups(getBookmarksSnapshot()).map((group) => ({
           id: group.id,
           name: group.title,
           category: "Group",
@@ -165,7 +171,7 @@ function createOpenBookmarkStep(): CommandPaletteStep {
           });
         }
       };
-      collect(useBookmarksStore.getState().items);
+      collect(getBookmarksSnapshot());
       return options;
     },
   };
@@ -197,12 +203,12 @@ export function bookmarksCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("bookmarks:remove-active", {
       available: () => {
         const path = activeFilePath();
-        return Boolean(path && useBookmarksStore.getState().isPathBookmarked(path));
+        return Boolean(path && isPathBookmarked(path));
       },
       action: () => {
         const path = activeFilePath();
         if (!path) return;
-        void useBookmarksStore.getState().toggleBookmarkPath(path, "file");
+        void toggleBookmarkPath(path, "file");
       },
     }),
   ];

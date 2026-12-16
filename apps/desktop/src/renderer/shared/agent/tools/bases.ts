@@ -1,10 +1,10 @@
 import { commandService } from "@workspace/commands";
 import {
   expectSuccess,
-  queries,
   type BaseConfigPatch,
   type BaseResult,
 } from "@workspace/platform";
+import { getSharedEndpoints } from "../../session/bootTransport";
 
 /** Agent probe for Bases: one page of a `.base` query, or a config patch. */
 export function basesState(args: {
@@ -14,7 +14,7 @@ export function basesState(args: {
   pageSize?: number;
   search?: string;
 }): Promise<BaseResult> {
-  return queries
+  return getSharedEndpoints().queries
     .run_base({
       path: args.path,
       view: args.view ?? null,
@@ -34,7 +34,7 @@ export function basesPatch(args: {
   path: string;
   patch: BaseConfigPatch;
 }): Promise<unknown> {
-  return queries
+  return getSharedEndpoints().queries
     .patch_base({ path: args.path, patch: args.patch })
     .then(expectSuccess);
 }

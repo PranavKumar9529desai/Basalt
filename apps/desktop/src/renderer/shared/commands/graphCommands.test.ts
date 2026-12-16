@@ -1,7 +1,13 @@
-import { declareForTest } from "./testUtils";
+import {
+  declareForTest,
+  getTestWorkspace,
+  openActiveNote,
+  openTabForTest,
+  resetTestWorkspace,
+} from "./testUtils";
 import { commandService } from "@workspace/commands";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { findLeaf, useTabsStore, type TabModel } from "../../features/tabs";
+import { leafToTabModel, type LeafTabModel } from "../actions/workspaceLeaves";
 import { workspaceCommandDeclarations } from "./workspaceCommands";
 const { mockQueries } = vi.hoisted(() => ({
   mockQueries: () => {
@@ -27,23 +33,19 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-function activeTab(): TabModel | undefined {
-  const state = useTabsStore.getState();
-  const leaf = findLeaf(state.root, state.activePaneId);
-  const activeId = leaf?.tabGroup.activeTabId;
-  return activeId ? state.tabs[activeId] : undefined;
+function activeTab(): LeafTabModel | undefined {
+  const active = getTestWorkspace().activeLeaf;
+  return active ? leafToTabModel(active) : undefined;
 }
 
 describe("local graph command", () => {
   beforeEach(() => {
-    useTabsStore.getState().reset();
+    resetTestWorkspace();
     declareForTest(workspaceCommandDeclarations());
   });
 
   it("graph:open-local opens a graph leaf scoped to the active note", () => {
-    useTabsStore
-      .getState()
-      .openTab({ path: "notes/Alpha.md", viewType: "markdown" });
+    openActiveNote("notes/Alpha.md");
 
     expect(commandService.execute("graph:open-local")).toBe(true);
 
@@ -57,17 +59,28 @@ describe("local graph command", () => {
   });
 
   it("graph:open-local is unavailable without an active note", () => {
+    // The default test workspace holds a markdown leaf; repoint it at a
+    // non-note path so no active note exists.
+    openActiveNote("view://graph");
+    const workspace = getTestWorkspace();
+    for (const leaf of workspace.getAllLeaves()) workspace.closeLeaf(leaf);
+    workspace.getLeaf({
+      viewType: "empty",
+      state: { path: "view://empty" },
+      newTab: true,
+    });
+
     expect(commandService.isAvailable("graph:open-local")).toBe(false);
     expect(commandService.execute("graph:open-local")).toBe(false);
     expect(
-      Object.values(useTabsStore.getState().tabs).some(
-        (tab) => tab.viewType === "graph",
-      ),
+      getTestWorkspace()
+        .getAllLeaves()
+        .some((leaf) => leaf.viewType === "graph"),
     ).toBe(false);
   });
 
   it("graph:open-local is unavailable when the active tab is not a note", () => {
-    useTabsStore.getState().openView("graph", { title: "Graph" });
+    openTabForTest({ path: "view://graph", title: "Graph", viewType: "graph" });
 
     expect(commandService.isAvailable("graph:open-local")).toBe(false);
     expect(activeTab()?.viewState).toBeUndefined();

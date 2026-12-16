@@ -7,17 +7,30 @@
 import { foldedRanges } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { extractContextMenuState } from "@workspace/editor";
-import { buildContextMenuTree, commandService, type MenuItemNode } from "@workspace/commands";
+import {
+  buildContextMenuTree,
+  commandService,
+  type MenuItemNode,
+} from "@workspace/commands";
 import {
   commandDeclarationServices,
   keybindingService,
 } from "@workspace/keybindings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useTabsStore } from "../../features/tabs";
 import { getSetting } from "../../features/settings";
-import { editorControllerRegistry } from "../../features/editor";
+import {
+  type EditorControllerRegistry,
+  getEditorControllerRegistry,
+} from "../../features/editor";
 import { resolveActiveController } from "../actions/activeEditor";
-import { declareForTest, mountActiveEditor } from "./testUtils";
+import {
+  declareForTest,
+  getTestWorkspace,
+  mountActiveEditor,
+  registerTestEditor,
+  resetTestWorkspace,
+  unregisterTestEditor,
+} from "./testUtils";
 import { editorCommandDeclarationsAll } from "./editorCommands";
 import { editorContextSubmenus } from "./editorMenuLayout";
 import { searchCommandDeclarations } from "../../features/search";
@@ -42,15 +55,11 @@ describe("editor:find / editor:replace", () => {
   });
 
   afterEach(() => {
-    editorControllerRegistry.unregister("search-test-pane");
+    getEditorControllerRegistry()!.unregister("search-test-pane");
     view.destroy();
     document.body.innerHTML = "";
     (document.activeElement as HTMLElement | null)?.blur?.();
-    useTabsStore.setState({
-      tabs: {},
-      root: undefined,
-      activePaneId: undefined,
-    });
+    resetTestWorkspace();
   });
 
   it("editor:find opens the find-only panel on the active editor", () => {
@@ -105,29 +114,19 @@ describe("editor:find / editor:replace", () => {
   });
 
   it("blocks editor commands when active tab is in reading mode", () => {
-    useTabsStore.setState({
-      tabs: {
-        "tab-1": {
-          id: "tab-1",
+    const leaf = getTestWorkspace().activeLeaf!;
+    leaf.setViewState(
+      {
+        type: "markdown",
+        state: {
+          ...leaf.state,
           path: "notes/a.md",
           title: "A",
-          viewType: "markdown",
           viewMode: "reading",
-          isPinned: false,
-          createdAt: Date.now(),
         },
       },
-      root: {
-        id: "search-test-pane",
-        type: "leaf",
-        tabGroup: {
-          id: "g1",
-          tabIds: ["tab-1"],
-          activeTabId: "tab-1",
-        },
-      },
-      activePaneId: "search-test-pane",
-    });
+      { pushHistory: false },
+    );
 
     commandService.execute("editor:bold");
     // Document must not be modified in reading mode
@@ -143,29 +142,19 @@ describe("editor:find / editor:replace", () => {
   });
 
   it("hides guarded commands from the palette in reading mode", () => {
-    useTabsStore.setState({
-      tabs: {
-        "tab-1": {
-          id: "tab-1",
+    const leaf = getTestWorkspace().activeLeaf!;
+    leaf.setViewState(
+      {
+        type: "markdown",
+        state: {
+          ...leaf.state,
           path: "notes/a.md",
           title: "A",
-          viewType: "markdown",
           viewMode: "reading",
-          isPinned: false,
-          createdAt: Date.now(),
         },
       },
-      root: {
-        id: "search-test-pane",
-        type: "leaf",
-        tabGroup: {
-          id: "g1",
-          tabIds: ["tab-1"],
-          activeTabId: "tab-1",
-        },
-      },
-      activePaneId: "search-test-pane",
-    });
+      { pushHistory: false },
+    );
 
     const ids = commandService.getCommands().map((c) => c.id);
     expect(ids).not.toContain("editor:bold");
@@ -198,15 +187,15 @@ describe("editor:find / editor:replace", () => {
   });
   it("editor:follow-link triggers handleOpenLink for link under cursor", () => {
     const handleOpenLink = vi.fn();
-    editorControllerRegistry.unregister("search-test-pane");
+    getEditorControllerRegistry()!.unregister("search-test-pane");
     view.destroy();
 
     view = mountActiveEditor("check [[MyTargetNote]] here", "search-test-pane");
     const fakeController = {
       getView: () => view,
       handleOpenLink,
-    } as unknown as Parameters<typeof editorControllerRegistry.register>[1];
-    editorControllerRegistry.register("search-test-pane", fakeController);
+    } as unknown as Parameters<EditorControllerRegistry["register"]>[1];
+    registerTestEditor("search-test-pane", fakeController);
 
     view.focus();
     view.dispatch({ selection: { anchor: 10, head: 10 } });
@@ -218,15 +207,15 @@ describe("editor:find / editor:replace", () => {
 
   it("editor:open-link-in-new-split triggers handleOpenLink in split mode", () => {
     const handleOpenLink = vi.fn();
-    editorControllerRegistry.unregister("search-test-pane");
+    getEditorControllerRegistry()!.unregister("search-test-pane");
     view.destroy();
 
     view = mountActiveEditor("check [[MyTargetNote]] here", "search-test-pane");
     const fakeController = {
       getView: () => view,
       handleOpenLink,
-    } as unknown as Parameters<typeof editorControllerRegistry.register>[1];
-    editorControllerRegistry.register("search-test-pane", fakeController);
+    } as unknown as Parameters<EditorControllerRegistry["register"]>[1];
+    registerTestEditor("search-test-pane", fakeController);
     view.focus();
     view.dispatch({ selection: { anchor: 10, head: 10 } });
     commandService.execute("editor:open-link-in-new-split");
@@ -256,15 +245,11 @@ describe("editor context menu", () => {
   });
 
   afterEach(() => {
-    editorControllerRegistry.unregister("search-test-pane");
+    getEditorControllerRegistry()!.unregister("search-test-pane");
     view.destroy();
     document.body.innerHTML = "";
     (document.activeElement as HTMLElement | null)?.blur?.();
-    useTabsStore.setState({
-      tabs: {},
-      root: undefined,
-      activePaneId: undefined,
-    });
+    resetTestWorkspace();
   });
 
   const shape = (nodes: MenuItemNode[]): string[] =>
@@ -324,19 +309,18 @@ describe("editor fold and line commands", () => {
   let view: EditorView;
 
   beforeEach(() => {
-    view = mountActiveEditor("# Top\nintro\n## Child\nbody", "search-test-pane");
+    view = mountActiveEditor(
+      "# Top\nintro\n## Child\nbody",
+      "search-test-pane",
+    );
   });
 
   afterEach(() => {
-    editorControllerRegistry.unregister("search-test-pane");
+    getEditorControllerRegistry()!.unregister("search-test-pane");
     view.destroy();
     document.body.innerHTML = "";
     (document.activeElement as HTMLElement | null)?.blur?.();
-    useTabsStore.setState({
-      tabs: {},
-      root: undefined,
-      activePaneId: undefined,
-    });
+    resetTestWorkspace();
   });
 
   const folds = () => foldedRanges(view.state).size;
@@ -399,7 +383,7 @@ describe("editor fold and line commands", () => {
   });
 
   it("hides fold and line commands from the palette without an active editor", () => {
-    editorControllerRegistry.unregister("search-test-pane");
+    unregisterTestEditor("search-test-pane");
     const ids = commandService.getCommands().map((command) => command.id);
     for (const id of [
       "editor:toggle-fold",

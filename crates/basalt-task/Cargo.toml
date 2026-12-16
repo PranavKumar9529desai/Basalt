@@ -5,15 +5,15 @@ edition = "2021"
 
 [dependencies]
 basalt-types = { path = "../basalt-types" }
+# Canonical task-checkbox recognizer (ADR-0140 decision 38): the line
+# parser delegates recognition to basalt-parser so parser, task crate, and
+# search extraction cannot drift. The corpus parity harness asserts the
+# signifier grammars agree on top of that shared recognizer.
+basalt-parser = { path = "../basalt-parser" }
 chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 ts-rs = { version = "10", features = ["serde-compat"] }
 
 [dev-dependencies]
-# Corpus parity harness only — asserts the two task grammars
-# (this crate's line parser and basalt-parser's fused scanner) agree.
-# Dev-dependency so the lib dependency direction stays
-# basalt-task → basalt-types with no cycle.
-basalt-parser = { path = "../basalt-parser" }
 proptest = "1"

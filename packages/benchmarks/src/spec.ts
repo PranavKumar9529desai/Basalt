@@ -11,7 +11,7 @@ import type { StatRow } from "./harness";
 import type { BenchEnvironment, BenchTraceHandle } from "./lifecycle";
 
 /** Platform verbs a mount may need. Implemented once in the app layer
- *  (host IPC + useTabsStore), faked in headless tests. The kernel wraps
+ *  (host IPC + the imperative workspace), faked in headless tests. The kernel wraps
  *  these to track every resource a tier opens, so cleanup is guaranteed. */
 export interface MountHook {
   /** Vault instant-create + write content + open the tab. Returns the path. */
@@ -188,6 +188,8 @@ export interface RunOptions {
   trace?: BenchTraceHandle;
   /** Set false to leave trace lifecycle to the caller. Defaults to true. */
   manageTrace?: boolean;
+  /** Optional list of tier ids to run; when provided and non-empty, unknown ids throw. */
+  tierFilter?: readonly string[];
 }
 
 export interface SurfaceRun {

@@ -5,10 +5,13 @@ import {
   type PickerControllerState,
 } from "@workspace/ui/components/file-picker";
 import { isMacUserAgent, leafModeOrDefault } from "@workspace/utils";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { canCreateSwitcher } from "../lib/searchApi";
-import { toPickerCandidate } from "../lib/toPickerCandidate";
+import {
+  toPickerCandidate,
+  toPickerCandidateForPath,
+} from "../lib/toPickerCandidate";
 import { useSearchStore } from "../store";
 import type { QuickSwitcherOpenOptions } from "../types";
 
@@ -23,7 +26,7 @@ export interface QuickSwitcherProps {
   getRecentPaths?: () => string[];
 }
 
-/** The app-wide file picker: store-owned state, shared picker presentation. */
+/** The app-wide file picker: store-owned search, shared picker presentation. */
 export function QuickSwitcher({
   onOpen,
   onCreate,
@@ -36,20 +39,23 @@ export function QuickSwitcher({
   const setSwitcherQuery = useSearchStore((s) => s.setSwitcherQuery);
   const runSwitcher = useSearchStore((s) => s.runSwitcher);
   const switcherResults = useSearchStore((s) => s.switcherResults);
-  const switcherSelectedIndex = useSearchStore((s) => s.switcherSelectedIndex);
-  const switcherSelectNext = useSearchStore((s) => s.switcherSelectNext);
-  const switcherSelectPrev = useSearchStore((s) => s.switcherSelectPrev);
   const isSwitcherLoading = useSearchStore((s) => s.isSwitcherLoading);
   const switcherError = useSearchStore((s) => s.switcherError);
   const modKey = isMacUserAgent() ? "⌘" : "Ctrl";
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const [recents, setRecents] = useState<string[]>(recentPaths ?? []);
+  // Snapshot recents once: Overlays mounts this module only while the
+  // switcher is open, so the mount-time read is the open-time read.
+  const [recentPathsSnapshot] = useState<string[]>(() =>
+    getRecentPaths ? getRecentPaths() : (recentPaths ?? []),
+  );
+  const [selectedIndex, setSelectedIndex] = useState(0);
 
+  // Fresh results (or an externally set query) restart selection at the
+  // first row.
   useEffect(() => {
-    if (!isSwitcherOpen) return;
-    setRecents(getRecentPaths ? getRecentPaths() : (recentPaths ?? []));
-  }, [isSwitcherOpen, getRecentPaths, recentPaths]);
+    setSelectedIndex(0);
+  }, [switcherResults, switcherQuery]);
 
   const create = useCallback(async () => {
     if (isCreating) return false;
@@ -64,16 +70,40 @@ export function QuickSwitcher({
     }
   }, [onCreate, switcherQuery, isCreating]);
 
+  const canCreate =
+    Boolean(onCreate) && canCreateSwitcher(switcherQuery, switcherResults);
+
+  // On an empty query the recents lead: each recent reuses its rich result
+  // row when present and falls back to the path-only projection otherwise,
+  // so every row carries the same icon/title/subtitle shape. Ranked results
+  // stay untouched as soon as the user starts typing.
+  const results = useMemo<PickerCandidate[]>(() => {
+    const mapped = switcherResults.map(toPickerCandidate);
+    if (switcherQuery.trim() || recentPathsSnapshot.length === 0)
+      return mapped;
+    const byId = new Map(mapped.map((c) => [c.id, c]));
+    const recentIds = new Set(recentPathsSnapshot);
+    return [
+      ...recentPathsSnapshot.map(
+        (path) => byId.get(path) ?? toPickerCandidateForPath(path),
+      ),
+      ...mapped.filter((c) => !recentIds.has(c.id)),
+    ];
+  }, [switcherQuery, switcherResults, recentPathsSnapshot]);
+
+  const total = results.length + (canCreate ? 1 : 0);
+
   const controller: PickerControllerState = {
     query: switcherQuery,
     setQuery: (value) => {
       setSwitcherQuery(value);
       void runSwitcher(value);
     },
-    results: switcherResults.map(toPickerCandidate),
-    selectedIndex: switcherSelectedIndex,
-    selectNext: switcherSelectNext,
-    selectPrev: switcherSelectPrev,
+    results,
+    selectedIndex,
+    selectNext: () =>
+      setSelectedIndex((i) => Math.min(i + 1, Math.max(total - 1, 0))),
+    selectPrev: () => setSelectedIndex((i) => Math.max(i - 1, 0)),
     isLoading: isSwitcherLoading,
     error: switcherError,
     create,
@@ -86,8 +116,7 @@ export function QuickSwitcher({
     placeholder: "Open file…",
     emptyLabel: "No files found",
     idPrefix: "quick-switcher",
-    recents,
-    canCreate: Boolean(onCreate) && canCreateSwitcher(switcherQuery, switcherResults),
+    canCreate,
     footerHints: [
       {
         icon: (

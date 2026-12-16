@@ -3,9 +3,11 @@ import { EditorView } from "@codemirror/view";
 import { commandService } from "@workspace/commands";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { editorControllerRegistry } from "../../features/editor";
+import { createEndpointTables } from "@workspace/platform";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { getEditorControllerRegistry } from "../../features/editor";
 import { getSetting } from "../../features/settings";
-import { useTabsStore } from "../../features/tabs";
+import { resetTestWorkspace, unregisterTestEditor } from "./testUtils";
 import { editorNavInsertCommandDeclarations } from "./editorNavInsertCommands";
 import { mountActiveEditor } from "./testUtils";
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -34,6 +36,19 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
     queries: mockQueries(),
+    createBrowserTransport: () =>
+      ({
+        send: async () => ({ ok: true, value: undefined }),
+        sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+        sendBytes: async () => ({ ok: true, value: undefined }),
+        attachPort: () => {},
+        shutdown: () => {},
+        advanceGeneration: () => 0,
+        adoptGeneration: () => {},
+        snapshotGeneration: () => 0,
+        pendingCount: 0,
+        droppedFrames: 0,
+      }) as never,
   };
 });
 
@@ -41,27 +56,40 @@ if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 }
 
-const PANE_ID = "editor-nav-test-pane";
+const LEAF_ID = "editor-nav-test-leaf";
 
 describe("editor navigation and insertion commands", () => {
   let view: EditorView;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    installViewServices({
+      endpoints: createEndpointTables({
+        send: async (command: string, args?: unknown) => ({
+          ok: true as const,
+          value: await hostCall(command, args),
+        }),
+        sendBinary: async () => ({ ok: true as const, value: new Uint8Array() }),
+        sendBytes: async () => ({ ok: true as const, value: undefined }),
+        attachPort: () => {},
+        shutdown: () => {},
+        advanceGeneration: () => 0,
+        adoptGeneration: () => {},
+        snapshotGeneration: () => 0,
+        pendingCount: 0,
+        droppedFrames: 0,
+      } as never),
+    } as unknown as ViewServices);
     declareForTest(editorNavInsertCommandDeclarations());
-    view = mountActiveEditor("# Alpha\n\ntext\n## Beta section\nmore", PANE_ID);
+    view = mountActiveEditor("# Alpha\n\ntext\n## Beta section\nmore", LEAF_ID);
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    editorControllerRegistry.unregister(PANE_ID);
+    getEditorControllerRegistry()!.unregister(LEAF_ID);
     view.destroy();
     document.body.innerHTML = "";
-    useTabsStore.setState({
-      tabs: {},
-      root: undefined,
-      activePaneId: undefined,
-    });
+    resetTestWorkspace();
   });
 
   it("editor:jump-to-heading offers the active note's headings and jumps to the chosen one", async () => {
@@ -80,12 +108,12 @@ describe("editor navigation and insertion commands", () => {
   });
 
   it("editor:jump-to-heading lists headings far below the initial viewport", async () => {
-    editorControllerRegistry.unregister(PANE_ID);
+    getEditorControllerRegistry()!.unregister(LEAF_ID);
     view.destroy();
     const filler = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join(
       "\n",
     );
-    view = mountActiveEditor(`# Alpha\n${filler}\n## Deep heading`, PANE_ID);
+    view = mountActiveEditor(`# Alpha\n${filler}\n## Deep heading`, LEAF_ID);
 
     const options = await commandService
       .getPaletteStep("editor:jump-to-heading")!
@@ -94,9 +122,9 @@ describe("editor navigation and insertion commands", () => {
   });
 
   it("editor:jump-to-heading is unavailable when the active note has no headings", () => {
-    editorControllerRegistry.unregister(PANE_ID);
+    getEditorControllerRegistry()!.unregister(LEAF_ID);
     view.destroy();
-    view = mountActiveEditor("just a paragraph", PANE_ID);
+    view = mountActiveEditor("just a paragraph", LEAF_ID);
 
     expect(commandService.isAvailable("editor:jump-to-heading")).toBe(false);
     expect(
@@ -107,9 +135,9 @@ describe("editor navigation and insertion commands", () => {
   it("editor:insert-date inserts the local date at the cursor", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 5, 7, 15, 5));
-    editorControllerRegistry.unregister(PANE_ID);
+    getEditorControllerRegistry()!.unregister(LEAF_ID);
     view.destroy();
-    view = mountActiveEditor("# Alpha\n\n", PANE_ID);
+    view = mountActiveEditor("# Alpha\n\n", LEAF_ID);
     view.dispatch({ selection: { anchor: 9 } });
 
     expect(commandService.execute("editor:insert-date")).toBe(true);
@@ -119,9 +147,9 @@ describe("editor navigation and insertion commands", () => {
   it("editor:insert-time inserts the local time at the cursor", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 5, 7, 15, 5));
-    editorControllerRegistry.unregister(PANE_ID);
+    getEditorControllerRegistry()!.unregister(LEAF_ID);
     view.destroy();
-    view = mountActiveEditor("# Alpha\n\n", PANE_ID);
+    view = mountActiveEditor("# Alpha\n\n", LEAF_ID);
     view.dispatch({ selection: { anchor: 9 } });
 
     expect(commandService.execute("editor:insert-time")).toBe(true);
@@ -129,7 +157,7 @@ describe("editor navigation and insertion commands", () => {
   });
 
   it("insert commands are unavailable without an active editor", () => {
-    editorControllerRegistry.unregister(PANE_ID);
+    unregisterTestEditor(LEAF_ID);
 
     expect(commandService.isAvailable("editor:insert-date")).toBe(false);
     expect(commandService.execute("editor:insert-date")).toBe(false);

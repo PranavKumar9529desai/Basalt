@@ -1,7 +1,7 @@
 /**
  * fileDnd/useFileDrag — pointer-drag source for file-tree rows.
  *
- * Mirrors the tab-DnD hook (features/tabs/hooks/useTabDnD.ts): a real drag
+ * A real drag
  * starts only after the pointer travels past DRAG_THRESHOLD_PX (plain clicks
  * stay clicks and open the note as usual). Window-level move/up listeners
  * outlive the tree row, so the drag survives leaving the tree and landing on

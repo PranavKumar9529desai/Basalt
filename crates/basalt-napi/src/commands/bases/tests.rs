@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::commands::args::ExpectedRev;
 use crate::{app_state::AppState, core::session::VaultSession};
 
 fn temp_vault() -> (std::path::PathBuf, AppState) {
@@ -38,7 +39,8 @@ fn temp_vault_create_open_save_query_flow() {
 
     // Unknown keys and comments survive a save untouched.
     let edited = "# keep me\nfutureKey: yes\nviews:\n  - name: Table\n    type: table\n";
-    save_base(created.path.clone(), edited.to_string(), &state).expect("save");
+    save_base(created.path.clone(), edited.to_string(), ExpectedRev::Blind, false, &state)
+        .expect("save");
     assert_eq!(
         std::fs::read_to_string(root.join("Untitled.base")).unwrap(),
         edited
@@ -77,7 +79,14 @@ fn create_base_defaults_to_cards_layout() {
 #[test]
 fn save_base_rejects_invalid_yaml_without_writing() {
     let (_root, state) = temp_vault();
-    let err = save_base("bad.base".to_string(), "views: [oops".to_string(), &state).unwrap_err();
+    let err = save_base(
+        "bad.base".to_string(),
+        "views: [oops".to_string(),
+        ExpectedRev::Blind,
+        false,
+        &state,
+    )
+    .unwrap_err();
     assert!(matches!(err, AppError::Validation(_)));
 }
 
@@ -149,7 +158,7 @@ fn patch_base_writes_through_the_asset_choke_point() {
         r#"{"limit":1,"sort":[{"property":"file.name","direction":"DESC"}],"order":["status"]}"#,
     )
     .unwrap();
-    let saved = patch_base(created.path.clone(), patch, &state).unwrap();
+    let saved = patch_base(created.path.clone(), patch, ExpectedRev::Blind, &state).unwrap();
     assert!(saved.saved);
     let source = std::fs::read_to_string(root.join("Untitled.base")).unwrap();
     assert!(source.contains("limit: 1"));
@@ -169,7 +178,8 @@ fn create_base_item_applies_filter_derived_frontmatter() {
     let (root, state) = temp_vault();
     let created = create_base(None, &state).unwrap();
     let source = "views:\n  - name: Table\n    type: table\n    filters:\n      and:\n        - 'status == \"done\"'\n        - 'file.hasProperty(\"priority\")'\n";
-    save_base(created.path.clone(), source.to_string(), &state).unwrap();
+    save_base(created.path.clone(), source.to_string(), ExpectedRev::Blind, false, &state)
+        .unwrap();
 
     let item = create_base_item(created.path.clone(), None, &state).unwrap();
     assert!(
@@ -186,299 +196,6 @@ fn create_base_item_applies_filter_derived_frontmatter() {
         .read()
         .metadata(&item.path)
         .is_some());
-}
-
-#[test]
-fn run_base_with_folder_uri_evaluates_without_writing_to_disk() {
-    let (root, state) = temp_vault();
-    std::fs::create_dir_all(root.join("projects/sub")).unwrap();
-    std::fs::create_dir_all(root.join("projects/empty")).unwrap();
-    std::fs::write(root.join("projects/one.md"), "# One").unwrap();
-    std::fs::write(root.join("projects/sub/two.md"), "# Two").unwrap();
-    {
-        let session = state.session().unwrap();
-        let mut vault = session.vault.write();
-        vault.add_note("projects/one.md", "# One");
-        vault.add_note("projects/sub/two.md", "# Two");
-    }
-
-    let result = run_base(
-        "folder://projects".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .expect("virtual folder base");
-
-    assert!(!root.join("projects/projects.base").exists());
-    assert_eq!(result.backing_base_path, None);
-    assert_eq!(result.view_type, "cards");
-    let rows: Vec<(&str, bool)> = result
-        .rows
-        .iter()
-        .map(|row| (row.path.as_str(), row.is_folder.unwrap_or(false)))
-        .collect();
-    assert_eq!(
-        rows,
-        vec![
-            ("projects/empty", true),
-            ("projects/sub", true),
-            ("projects/one.md", false),
-        ]
-    );
-}
-
-#[test]
-fn run_base_with_folder_uri_loads_existing_folder_base_and_excludes_self() {
-    let (root, state) = temp_vault();
-    std::fs::create_dir_all(root.join("projects/sub")).unwrap();
-    std::fs::write(root.join("projects/one.md"), "# One").unwrap();
-    let base_source = "views:\n  - name: Folder List\n    type: list\n";
-    std::fs::write(root.join("projects/projects.base"), base_source).unwrap();
-    {
-        let session = state.session().unwrap();
-        let mut vault = session.vault.write();
-        vault.add_note("projects/one.md", "# One");
-        if let Some(info) =
-            basalt_vault::build_asset_info(&root.join("projects/projects.base"), &root)
-        {
-            vault.upsert_asset(info);
-        }
-    }
-
-    let result = run_folder_base(
-        "projects".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .expect("existing folder base");
-
-    assert_eq!(result.view, "Folder List");
-    assert_eq!(result.view_type, "list");
-    assert_eq!(
-        result.backing_base_path.as_deref(),
-        Some("projects/projects.base")
-    );
-    assert!(result
-        .rows
-        .iter()
-        .all(|row| row.path != "projects/projects.base"));
-    assert!(result.rows.iter().any(|row| row.path == "projects/one.md"));
-    assert!(result
-        .rows
-        .iter()
-        .any(|row| row.path == "projects/sub" && row.is_folder == Some(true)));
-}
-
-#[test]
-fn run_folder_base_rejects_missing_folder_and_vault_escape() {
-    let (_root, state) = temp_vault();
-    let escape = run_base(
-        "folder://../outside".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap_err();
-    assert!(matches!(escape, AppError::Validation(_)));
-
-    let missing = run_base(
-        "folder://does-not-exist".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap_err();
-    assert!(matches!(missing, AppError::Validation(_)));
-}
-
-#[test]
-fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
-    let (root, state) = temp_vault();
-    state
-        .install_workspace_db(&root.to_string_lossy())
-        .expect("install workspace db");
-
-    std::fs::create_dir_all(root.join("projects/sub")).unwrap();
-    std::fs::write(root.join("projects/one.md"), "# One").unwrap();
-    std::fs::write(root.join("projects/two.md"), "# Two").unwrap();
-    std::fs::write(root.join("projects/sub/a.md"), "# A").unwrap();
-    std::fs::write(root.join("projects/sub/z.md"), "# Z").unwrap();
-    {
-        let session = state.session().unwrap();
-        let mut vault = session.vault.write();
-        vault.add_note("projects/one.md", "# One");
-        vault.add_note("projects/two.md", "# Two");
-        vault.add_note("projects/sub/a.md", "# A");
-        vault.add_note("projects/sub/z.md", "# Z");
-    }
-
-    // Persist customization on root (`folder://`), `projects`, and `projects/sub` without writing any .base files.
-    let root_patch: crate::workspace::FolderBaseStatePatch =
-        serde_json::from_value(serde_json::json!({
-            "path": "folder://",
-            "view_type": "list",
-            "folders_first": false,
-            "sort": [{ "property": "manual", "direction": "asc" }],
-            "manual_order": ["beta.md", "projects", "alpha.md"],
-        }))
-        .unwrap();
-    patch_folder_base(root_patch, &state).expect("patch root");
-
-    let sub_patch: crate::workspace::FolderBaseStatePatch =
-        serde_json::from_value(serde_json::json!({
-            "path": "projects/sub",
-            "sort": [{ "property": "manual", "direction": "asc" }],
-            "manual_order": ["z.md", "missing.md", "a.md"],
-        }))
-        .unwrap();
-    patch_folder_base(sub_patch, &state).expect("patch sub");
-
-    let proj_patch: crate::workspace::FolderBaseStatePatch =
-        serde_json::from_value(serde_json::json!({
-            "path": "projects",
-            "sort": [{ "property": "manual", "direction": "asc" }],
-            "manual_order": ["two.md", "gone.md", "sub"],
-        }))
-        .unwrap();
-    patch_folder_base(proj_patch, &state).expect("patch proj");
-
-    // Zero .base files created in the vault.
-    assert!(!root.join("projects/projects.base").exists());
-    assert!(!root.join("projects/sub/sub.base").exists());
-    assert!(!root.join("Untitled.base").exists());
-
-    // Root evaluation reflects saved state.
-    let root_res = run_base(
-        "folder://".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap();
-    assert_eq!(root_res.view_type, "list");
-    assert_eq!(root_res.folders_first, Some(false));
-    let root_paths: Vec<&str> = root_res.rows.iter().map(|r| r.path.as_str()).collect();
-    assert_eq!(root_paths, vec!["beta.md", "projects", "alpha.md"]);
-
-    // Projects evaluation migrates legacy child names to row keys, drops "gone.md", appends untracked "one.md", and orders sub's preview_children.
-    let proj_res = run_base(
-        "folder://projects".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap();
-    let proj_paths: Vec<&str> = proj_res.rows.iter().map(|r| r.path.as_str()).collect();
-    assert_eq!(
-        proj_paths,
-        vec!["projects/two.md", "projects/sub", "projects/one.md"]
-    );
-    assert_eq!(
-        proj_res.manual_order.as_deref(),
-        Some(&["projects/two.md".to_string(), "projects/sub".to_string()][..])
-    );
-    let sub_row = proj_res
-        .rows
-        .iter()
-        .find(|r| r.path == "projects/sub")
-        .unwrap();
-    assert_eq!(
-        sub_row.preview_children.as_deref(),
-        Some(
-            &[
-                "projects/sub/z.md".to_string(),
-                "projects/sub/a.md".to_string()
-            ][..]
-        )
-    );
-
-    // Migrated row-key order persisted to WorkspaceDb.
-    let stored_proj = state
-        .current_workspace_db()
-        .unwrap()
-        .get_folder_base_state("projects")
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        stored_proj.manual_order.as_deref(),
-        Some(&["projects/two.md".to_string(), "projects/sub".to_string()][..])
-    );
-
-    // Explicit Save as .base exports valid YAML without "manual" sort and clears WorkspaceDb overrides.
-    let exported = save_folder_as_base("projects".to_string(), &state).expect("export");
-    assert!(exported.saved);
-    assert_eq!(exported.path, "projects/projects.base");
-    let yaml = std::fs::read_to_string(root.join("projects/projects.base")).unwrap();
-    assert!(
-        !yaml.contains("manual"),
-        "Obsidian .base export must omit Basalt-only manual sort: {yaml}"
-    );
-    assert!(yaml.contains("file.inFolder(\"projects\")"), "{yaml}");
-    assert_eq!(
-        state
-            .current_workspace_db()
-            .unwrap()
-            .get_folder_base_state("projects")
-            .unwrap(),
-        None,
-        "save_folder_as_base must clear WorkspaceDb entry"
-    );
-
-    // Even if stale WorkspaceDb state exists alongside <folderName>.base, the .base file is authoritative.
-    patch_folder_base(
-        serde_json::from_value(serde_json::json!({
-            "path": "projects",
-            "view_type": "table",
-            "manual_order": ["one.md", "two.md"],
-        }))
-        .unwrap(),
-        &state,
-    )
-    .expect("patch stale state");
-    let backed_res = run_base(
-        "folder://projects".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap();
-    assert_eq!(
-        backed_res.backing_base_path.as_deref(),
-        Some("projects/projects.base")
-    );
-    assert_eq!(backed_res.view_type, "cards");
-    assert_eq!(backed_res.manual_order, None);
-
-    // Reset to default clears WorkspaceDb entry.
-    reset_folder_base("folder://".to_string(), &state).expect("reset root");
-    let reset_res = run_base(
-        "folder://".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap();
-    assert_eq!(reset_res.view_type, "cards");
-    assert_eq!(reset_res.folders_first, Some(true));
-    assert_eq!(reset_res.manual_order, None);
 }
 
 #[test]
@@ -510,13 +227,6 @@ fn run_base_window_serves_continuous_windows_and_generation_isolates_cache() {
     assert_eq!(slice.offset, Some(200));
     assert!(slice.has_more);
 
-    // Folder base continuous window.
-    let folder_slice =
-        run_base_window("folder://bulk".to_string(), None, 150, 100, None, &state).expect("folder");
-    assert_eq!(folder_slice.total, 250);
-    assert_eq!(folder_slice.shown, 100);
-    assert_eq!(folder_slice.offset, Some(150));
-    assert!(!folder_slice.has_more);
 
     // Swap VaultSession to a new generation: old cached entries must not bleed across.
     let (_root2, state2) = temp_vault();
@@ -548,7 +258,14 @@ fn patch_base_refreshes_session_cache_and_returns_updated_initial_window() {
     )
     .unwrap();
     let (saved, window) =
-        patch::patch_base_and_query(created.path.clone(), patch, Some(50), None, &state)
+        patch::patch_base_and_query(
+            created.path.clone(),
+            patch,
+            Some(50),
+            None,
+            ExpectedRev::Blind,
+            &state,
+        )
             .expect("patch_base_and_query");
     assert!(saved.saved);
     let result = window.expect("refreshed initial window");
@@ -564,6 +281,59 @@ fn patch_base_refreshes_session_cache_and_returns_updated_initial_window() {
         .columns
         .iter()
         .any(|c| c.id == "status" && c.name == "Workflow"));
+}
+
+#[test]
+fn mutate_then_requery_serves_updated_row_without_watcher_nudge() {
+    let (root, state) = temp_vault();
+    std::fs::write(root.join("task.md"), "---\nstatus: todo\n---\n# Task\n").unwrap();
+    std::fs::write(
+        root.join("task.base"),
+        "views:\n  - name: Table\n    type: table\n    order:\n      - file.name\n      - status\n",
+    )
+    .unwrap();
+    {
+        let session = state.session().unwrap();
+        let content = std::fs::read_to_string(root.join("task.md")).unwrap();
+        session.vault.write().add_note("task.md", &content);
+    }
+    let status_of = |rows: &[basalt_bases::BaseRow]| {
+        rows
+            .iter()
+            .find(|row| row.path == "task.md")
+            .and_then(|row| row.cells.get("status"))
+            .cloned()
+    };
+    let warm = run_base_window("task.base".to_string(), None, 0, 50, None, &state).expect("warm");
+    assert_eq!(
+        status_of(&warm.rows),
+        Some(basalt_types::TypedValue::Text {
+            value: "todo".to_string(),
+        })
+    );
+    let res = mutate_base_properties(
+        vec![NotePropertyMutation {
+            path: "task.md".to_string(),
+            row_id: None,
+            expected_line: None,
+            property: "status".to_string(),
+            op: basalt_bases::PropertyMutationOp::Set {
+                value: basalt_types::TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+        }],
+        &state,
+    )
+    .expect("mutate");
+    assert_eq!(res.applied, 1);
+    let after = run_base_window("task.base".to_string(), None, 0, 50, None, &state).expect("after");
+    assert_eq!(
+        status_of(&after.rows),
+        Some(basalt_types::TypedValue::Text {
+            value: "done".to_string(),
+        })
+    );
 }
 
 #[test]
@@ -1151,7 +921,7 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
 }
 
 #[test]
-fn run_base_persists_migrated_view_manual_order_once() {
+fn querying_a_base_never_mutates_its_file_bytes_even_with_legacy_manual_order() {
     let (root, state) = temp_vault();
     std::fs::create_dir_all(root.join("notes")).unwrap();
     for name in ["gamma", "delta"] {
@@ -1166,6 +936,7 @@ fn run_base_persists_migrated_view_manual_order_once() {
     }
     let source = "views:\n  - name: Table\n    type: table\n    sort:\n      - property: manual\n        direction: ASC\n    manualOrder:\n      - delta.md\n      - gamma.md\n";
     std::fs::write(root.join("legacy.base"), source).unwrap();
+    let bytes_before = std::fs::read(root.join("legacy.base")).unwrap();
 
     let result = run_base(
         "legacy.base".to_string(),
@@ -1176,35 +947,30 @@ fn run_base_persists_migrated_view_manual_order_once() {
         &state,
     )
     .expect("legacy query");
-    assert_eq!(
-        result.manual_order.as_deref(),
-        Some(&["notes/delta.md".to_string(), "notes/gamma.md".to_string()][..])
-    );
-    let paths: Vec<&str> = result.rows.iter().map(|row| row.path.as_str()).collect();
-    assert_eq!(&paths[..2], ["notes/delta.md", "notes/gamma.md"]);
-
-    let migrated_source = std::fs::read_to_string(root.join("legacy.base")).unwrap();
-    assert!(
-        migrated_source.contains("notes/delta.md"),
-        "{migrated_source}"
-    );
-    assert!(
-        migrated_source.contains("notes/gamma.md"),
-        "{migrated_source}"
-    );
-    assert!(!migrated_source.contains("- delta.md"), "{migrated_source}");
-
     let window =
-        run_base_window("legacy.base".to_string(), None, 0, 20, None, &state).expect("next query");
+        run_base_window("legacy.base".to_string(), None, 0, 20, None, &state).expect("window");
+
+    // Read-time queries never rewrite the .base file — not for the legacy
+    // child-name `manualOrder`, and not at all.
     assert_eq!(
-        window.manual_order.as_deref(),
-        result.manual_order.as_deref()
+        std::fs::read(root.join("legacy.base")).unwrap(),
+        bytes_before,
+        "querying must leave the .base file byte-for-byte unchanged"
     );
-    assert_eq!(
-        std::fs::read_to_string(root.join("legacy.base")).unwrap(),
-        migrated_source,
-        "migration persists once; the next query leaves the file stable"
-    );
+    // The legacy keys are preserved verbatim in the returned data-bag and
+    // simply not consulted: ordering falls back to `file.name ASC`.
+    for res in [&result, &window] {
+        let preserved: Vec<&str> = res
+            .view_data
+            .get("manualOrder")
+            .and_then(|value| value.as_sequence())
+            .map(|items| items.iter().filter_map(|item| item.as_str()).collect())
+            .unwrap_or_default();
+        assert_eq!(preserved, ["delta.md", "gamma.md"]);
+        assert!(res.view_state.sort.iter().all(|s| s.property != "manual"));
+    }
+    assert_eq!(result.rows[0].path, "alpha.md");
+    assert_eq!(window.rows[0].path, "alpha.md");
 }
 
 #[test]
@@ -1257,4 +1023,151 @@ fn manifest_registers_run_base_window_patch_base_and_query_and_mutate_base_prope
         .expect("mutate_base_properties");
     assert_eq!(mut_res["applied"], 1);
     assert_eq!(mut_res["skipped"], serde_json::json!([]));
+}
+
+#[test]
+fn save_base_cas_matrix_stale_absent_force_and_blind() {
+    let (root, state) = temp_vault();
+    let created = create_base(None, &state).expect("create");
+    let abs = root.join("Untitled.base");
+
+    let loaded = open_base_with_rev(created.path.clone(), &state).expect("open with rev");
+    assert_eq!(loaded.content, DEFAULT_BASE);
+    assert_eq!(
+        loaded.rev,
+        basalt_vault::asset_index::compute_md5(DEFAULT_BASE.as_bytes())
+    );
+
+    // Stale rev conflicts; bytes unchanged.
+    let edited = "views:\n  - name: Table\n    type: table\n";
+    let err = save_base(
+        created.path.clone(),
+        edited.to_string(),
+        ExpectedRev::Rev("deadbeef".to_string()),
+        false,
+        &state,
+    )
+    .unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), DEFAULT_BASE);
+
+    // Expected-absent on an existing file conflicts too.
+    let err = save_base(
+        created.path.clone(),
+        edited.to_string(),
+        ExpectedRev::Absent,
+        false,
+        &state,
+    )
+    .unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), DEFAULT_BASE);
+
+    // Fresh rev lands.
+    save_base(
+        created.path.clone(),
+        edited.to_string(),
+        ExpectedRev::Rev(loaded.rev.clone()),
+        false,
+        &state,
+    )
+    .expect("matching CAS save");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), edited);
+
+    // Force overwrites regardless of expected rev.
+    let forced = "views:\n  - name: Forced\n    type: cards\n";
+    save_base(
+        created.path.clone(),
+        forced.to_string(),
+        ExpectedRev::Rev("deadbeef".to_string()),
+        true,
+        &state,
+    )
+    .expect("forced save");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), forced);
+
+    // Deleted file: a rev expectation conflicts instead of resurrecting;
+    // expected-absent recreates.
+    let current = open_base_with_rev(created.path.clone(), &state).expect("reopen");
+    std::fs::remove_file(&abs).unwrap();
+    let err = save_base(
+        created.path.clone(),
+        edited.to_string(),
+        ExpectedRev::Rev(current.rev),
+        false,
+        &state,
+    )
+    .unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert!(!abs.exists());
+    save_base(
+        created.path.clone(),
+        edited.to_string(),
+        ExpectedRev::Absent,
+        false,
+        &state,
+    )
+    .expect("expected-absent creates");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), edited);
+
+    // Legacy blind save still lands unconditionally.
+    save_base(
+        created.path.clone(),
+        forced.to_string(),
+        ExpectedRev::Blind,
+        false,
+        &state,
+    )
+    .expect("blind save");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), forced);
+}
+
+#[test]
+fn patch_base_cas_stale_conflicts_fresh_lands_and_blind_preserves_legacy() {
+    let (root, state) = temp_vault();
+    let created = create_base(None, &state).expect("create");
+    let abs = root.join("Untitled.base");
+    let loaded = open_base_with_rev(created.path.clone(), &state).expect("open with rev");
+
+    let patch = |limit: u64| -> basalt_bases::BaseConfigPatch {
+        serde_json::from_str(&format!(r#"{{"limit":{limit}}}"#)).unwrap()
+    };
+
+    // External edit moves disk past the caller's rev: patch conflicts and
+    // the external bytes survive untouched.
+    let external = "# external\nviews:\n  - name: Default view\n    type: cards\n";
+    std::fs::write(&abs, external).unwrap();
+    let err = patch_base(
+        created.path.clone(),
+        patch(1),
+        ExpectedRev::Rev(loaded.rev.clone()),
+        &state,
+    )
+    .unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), external);
+
+    // Expected-absent also conflicts on the existing file.
+    let err = patch_base(created.path.clone(), patch(1), ExpectedRev::Absent, &state).unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), external);
+
+    // Fresh rev (read after the external edit) lands.
+    let fresh = open_base_with_rev(created.path.clone(), &state).expect("fresh rev");
+    patch_base(
+        created.path.clone(),
+        patch(1),
+        ExpectedRev::Rev(fresh.rev),
+        &state,
+    )
+    .expect("fresh patch");
+    let source = std::fs::read_to_string(&abs).unwrap();
+    assert!(source.contains("limit: 1"), "{source}");
+
+    // Legacy blind patch (omitted expected_rev on the wire) still lands.
+    patch_base(created.path.clone(), patch(2), ExpectedRev::Blind, &state)
+        .expect("blind patch");
+    assert!(std::fs::read_to_string(&abs)
+        .unwrap()
+        .contains("limit: 2"));
 }

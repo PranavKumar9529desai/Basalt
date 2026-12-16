@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { mintWidget } from "@workspace/platform";
+import {
+  getOrCreateBootTransport,
+  getSharedEndpoints,
+} from "../../shared/session/bootTransport";
 import { basename } from "@workspace/ui";
 import { AssetViewer } from "@workspace/ui/components/asset-viewer";
 import { useEventListener } from "@workspace/utils";
@@ -46,7 +50,7 @@ export function HtmlWidgetView({ path, onOpenSystem }: HtmlWidgetViewProps) {
 
   useEffect(() => {
     let cancelled = false;
-    void mintWidget(path).then((url) => {
+    void mintWidget(getSharedEndpoints(), path).then((url) => {
       if (cancelled) return;
       setMint(url ? { status: "ready", url } : { status: "unavailable" });
     });
@@ -61,7 +65,7 @@ export function HtmlWidgetView({ path, onOpenSystem }: HtmlWidgetViewProps) {
     if (!showSource || requestedSourceRef.current === path) return;
     requestedSourceRef.current = path;
     setSource({ status: "loading" });
-    void prefetchNote(path).then(
+    void prefetchNote(path, getOrCreateBootTransport()).then(
       (text) => setSource({ status: "ready", text }),
       () => {
         // Allow the next toggle to retry a failed read.
@@ -111,6 +115,7 @@ export function HtmlWidgetView({ path, onOpenSystem }: HtmlWidgetViewProps) {
         }
         actions={
           <>
+            {/* oxlint-disable-next-line basalt/no-aria-pressed-on-button -- the visible label swaps with state; a Toggle would change the accessible name (spec §6.1) */}
             <Button
               ref={sourceButtonRef}
               type="button"

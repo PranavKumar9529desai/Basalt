@@ -6,12 +6,21 @@ import {
   CalendarNext as CalendarNextPrimitive,
   CalendarPrevious as CalendarPreviousPrimitive,
   CalendarWeekday as CalendarWeekdayPrimitive,
+  type CalendarController,
   type CalendarDayState as CalendarDayPrimitiveState,
+  type CalendarMonthChangeReason,
+  type CalendarValueChangeReason,
 } from "@ui-sdk/react/calendar";
 import { Icon } from "@workspace/ui/components/icons";
 import { cn } from "@workspace/ui/lib/utils";
 import type * as React from "react";
+import type { ChangeDetails } from "./popup-placement";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
+
+export type {
+  CalendarMonthChangeReason,
+  CalendarValueChangeReason,
+};
 
 export type CalendarMode = "single" | "multiple" | "range";
 
@@ -138,11 +147,18 @@ export interface CalendarProps
   mode?: CalendarMode;
   value?: CalendarValue;
   defaultValue?: CalendarValue;
-  onValueChange?: (value: CalendarValue) => void;
+  onValueChange?: (
+    value: CalendarValue,
+    details: ChangeDetails<CalendarValueChangeReason>,
+  ) => void;
+  controller?: CalendarController;
   /** First month shown, like `"2026-12"`. */
   month?: string;
   defaultMonth?: string;
-  onMonthChange?: (month: string) => void;
+  onMonthChange?: (
+    month: string,
+    details: ChangeDetails<CalendarMonthChangeReason>,
+  ) => void;
   min?: string;
   max?: string;
   unavailable?: CalendarUnavailable | readonly CalendarUnavailable[];
@@ -177,6 +193,7 @@ function Calendar({
   value,
   defaultValue,
   onValueChange,
+  controller,
   month,
   defaultMonth,
   onMonthChange,
@@ -211,12 +228,17 @@ function Calendar({
       value={value}
       defaultValue={defaultValue}
       onValueChange={
-        onValueChange ? (next) => onValueChange(next) : undefined
+        onValueChange
+          ? (next, details) => onValueChange(next, details)
+          : undefined
       }
+      controller={controller}
       month={month}
       defaultMonth={defaultMonth}
       onMonthChange={
-        onMonthChange ? (next) => onMonthChange(next) : undefined
+        onMonthChange
+          ? (next, details) => onMonthChange(next, details)
+          : undefined
       }
       min={min}
       max={max}
@@ -373,4 +395,4 @@ function Calendar({
   );
 }
 
-export { Calendar, CalendarDayButton };
+export { Calendar };

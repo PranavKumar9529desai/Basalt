@@ -53,6 +53,26 @@ pub struct VaultWatcher {
     _thread_handle: thread::JoinHandle<()>,
 }
 
+/// Messages from the notify callback to the debounce worker. Notify errors
+/// used to be discarded (`if let Ok(event) = res`), leaving the vault
+/// silently desynced for the rest of the session (ADR-0140 §18): an
+/// [`WatchMsg::Error`] instead flushes what was already noticed and fires
+/// the caller's resync (the existing mtime-reconcile path).
+enum WatchMsg {
+    Event(Event),
+    Error(String),
+}
+
+/// Forward one notify callback result to the worker, mapping backend
+/// errors to [`WatchMsg::Error`] instead of dropping them.
+fn forward_notify_result(res: notify::Result<Event>, tx: &std::sync::mpsc::Sender<WatchMsg>) {
+    let msg = match res {
+        Ok(event) => WatchMsg::Event(event),
+        Err(error) => WatchMsg::Error(error.to_string()),
+    };
+    let _ = tx.send(msg);
+}
+
 impl VaultWatcher {
     /// Starts watching a directory recursively.
     /// When a markdown file changes, it is read and parsed, updating the Vault.
@@ -60,70 +80,104 @@ impl VaultWatcher {
     /// pairs — the 100 ms debounce window already coalesces bursts, and the app
     /// side used to fire per-file search updates + IPC emits + plugin dispatch
     /// tasks out of this callback (and under the vault write lock).
-    pub fn watch<P, F>(path: P, vault_arc: Arc<RwLock<Vault>>, on_change: F) -> notify::Result<Self>
+    /// `on_resync` fires when the notify backend reports an error (ADR-0140
+    /// §18): events were missed, so the caller must reconcile the vault
+    /// against disk (the existing mtime-reconcile path) instead of trusting
+    /// the watcher stream.
+    pub fn watch<P, F, G>(
+        path: P,
+        vault_arc: Arc<RwLock<Vault>>,
+        on_change: F,
+        on_resync: G,
+    ) -> notify::Result<Self>
     where
         P: AsRef<Path>,
         F: Fn(&[(PathBuf, bool)]) + Send + 'static,
+        G: Fn() + Send + 'static,
     {
         let (tx, rx) = std::sync::mpsc::channel();
 
         let mut watcher = notify::RecommendedWatcher::new(
-            move |res| {
-                if let Ok(event) = res {
-                    let _ = tx.send(event);
-                }
-            },
+            move |res| forward_notify_result(res, &tx),
             Config::default().with_poll_interval(Duration::from_millis(500)),
         )?;
 
         let path_buf = path.as_ref().to_path_buf();
         watcher.watch(path.as_ref(), RecursiveMode::Recursive)?;
 
-        let thread_handle = thread::spawn(move || {
-            // Debounce on silence, but never longer than MAX_BATCH_LATENCY: a
-            // continuous stream (git checkout, rsync, cloud sync) resets a
-            // silence-only timer forever, so the UI would never see the tree or
-            // the search index update.
-            let mut pending_files = HashSet::new();
-            let mut oldest_pending: Option<std::time::Instant> = None;
-            let flush = |pending: &mut HashSet<PathBuf>| {
-                if pending.is_empty() {
-                    return;
-                }
-                let files_to_process: Vec<PathBuf> = pending.drain().collect();
-                Self::process_files(files_to_process, &path_buf, &vault_arc, &on_change);
-            };
-
-            loop {
-                match rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(event) => {
-                        Self::handle_event(event, &path_buf, &mut pending_files);
-                        if !pending_files.is_empty() && oldest_pending.is_none() {
-                            oldest_pending = Some(std::time::Instant::now());
-                        }
-                        if oldest_pending.is_some_and(|t| t.elapsed() >= MAX_BATCH_LATENCY) {
-                            flush(&mut pending_files);
-                            oldest_pending = None;
-                        }
-                    }
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                        flush(&mut pending_files);
-                        oldest_pending = None;
-                    }
-                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                        // Watcher dropped: deliver what was already noticed
-                        // instead of discarding the last batch.
-                        flush(&mut pending_files);
-                        break;
-                    }
-                }
-            }
-        });
+        let thread_handle =
+            thread::spawn(move || Self::run_loop(rx, path_buf, vault_arc, &on_change, &on_resync));
 
         Ok(Self {
             watcher,
             _thread_handle: thread_handle,
         })
+    }
+
+    /// Debounce worker: coalesce events, flush on silence or after
+    /// MAX_BATCH_LATENCY, and on a backend error flush what was noticed
+    /// then invoke `on_resync`.
+    fn run_loop<F, G>(
+        rx: std::sync::mpsc::Receiver<WatchMsg>,
+        path_buf: PathBuf,
+        vault_arc: Arc<RwLock<Vault>>,
+        on_change: &F,
+        on_resync: &G,
+    ) where
+        F: Fn(&[(PathBuf, bool)]),
+        G: Fn(),
+    {
+        // Debounce on silence, but never longer than MAX_BATCH_LATENCY: a
+        // continuous stream (git checkout, rsync, cloud sync) resets a
+        // silence-only timer forever, so the UI would never see the tree or
+        // the search index update.
+        let mut pending_files = HashSet::new();
+        let mut oldest_pending: Option<std::time::Instant> = None;
+        loop {
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(WatchMsg::Event(event)) => {
+                    Self::handle_event(event, &path_buf, &mut pending_files);
+                    if !pending_files.is_empty() && oldest_pending.is_none() {
+                        oldest_pending = Some(std::time::Instant::now());
+                    }
+                    if oldest_pending.is_some_and(|t| t.elapsed() >= MAX_BATCH_LATENCY) {
+                        Self::flush_pending(&mut pending_files, &path_buf, &vault_arc, on_change);
+                        oldest_pending = None;
+                    }
+                }
+                Ok(WatchMsg::Error(error)) => {
+                    eprintln!("[watcher] notify error; resyncing vault: {error}");
+                    Self::flush_pending(&mut pending_files, &path_buf, &vault_arc, on_change);
+                    oldest_pending = None;
+                    on_resync();
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    Self::flush_pending(&mut pending_files, &path_buf, &vault_arc, on_change);
+                    oldest_pending = None;
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    // Watcher dropped: deliver what was already noticed
+                    // instead of discarding the last batch.
+                    Self::flush_pending(&mut pending_files, &path_buf, &vault_arc, on_change);
+                    break;
+                }
+            }
+        }
+    }
+
+    fn flush_pending<F>(
+        pending: &mut HashSet<PathBuf>,
+        base_path: &Path,
+        vault_arc: &Arc<RwLock<Vault>>,
+        on_change: &F,
+    ) where
+        F: Fn(&[(PathBuf, bool)]),
+    {
+        if pending.is_empty() {
+            return;
+        }
+        let files_to_process: Vec<PathBuf> = pending.drain().collect();
+        Self::process_files(files_to_process, base_path, vault_arc, on_change);
     }
 
     fn handle_event(event: Event, root: &Path, pending: &mut HashSet<PathBuf>) {
@@ -143,7 +197,7 @@ impl VaultWatcher {
         vault_arc: &Arc<RwLock<Vault>>,
         on_change: &F,
     ) where
-        F: Fn(&[(PathBuf, bool)]) + Send + 'static,
+        F: Fn(&[(PathBuf, bool)]),
     {
         let mut changed: Vec<(PathBuf, bool)> = Vec::with_capacity(files.len());
         {
@@ -296,5 +350,76 @@ mod tests {
         );
         let recorded = emitted.lock().map(|l| l.clone()).unwrap_or_default();
         assert_eq!(recorded, vec![(PathBuf::from("notes/a.md"), true)]);
+    }
+
+    #[test]
+    fn notify_error_is_forwarded_instead_of_dropped() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        forward_notify_result(Err(notify::Error::generic("boom")), &tx);
+        match rx.recv().expect("error message") {
+            WatchMsg::Error(message) => {
+                assert!(message.contains("boom"), "got: {message}");
+            }
+            WatchMsg::Event(_) => panic!("an error must not become an event"),
+        }
+    }
+
+    #[test]
+    fn worker_error_flushes_pending_batch_and_fires_resync() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("note.md"), "# A").unwrap();
+        let vault = Arc::new(RwLock::new(Vault::new()));
+        let (tx, rx) = std::sync::mpsc::channel::<WatchMsg>();
+        let batches = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let resynced = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let batches_clone = Arc::clone(&batches);
+        let resynced_clone = Arc::clone(&resynced);
+        let root_path = root.path().to_path_buf();
+        let handle = thread::spawn(move || {
+            VaultWatcher::run_loop(
+                rx,
+                root_path,
+                vault,
+                &move |batch| {
+                    if let Ok(mut lock) = batches_clone.lock() {
+                        lock.extend(batch.iter().map(|(path, refresh)| (path.clone(), *refresh)));
+                    }
+                },
+                &move || {
+                    resynced_clone.store(true, std::sync::atomic::Ordering::SeqCst);
+                },
+            )
+        });
+
+        // Queue one real change, then inject a backend error (the automated
+        // equivalent of Error injection): the worker must flush the noticed
+        // batch and fire resync rather than dropping the error.
+        tx.send(WatchMsg::Event(event(
+            EventKind::Create(CreateKind::File),
+            vec![root.path().join("note.md")],
+        )))
+        .unwrap();
+        tx.send(WatchMsg::Error("backend exploded".to_string()))
+            .unwrap();
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !resynced.load(std::sync::atomic::Ordering::SeqCst)
+            && std::time::Instant::now() < deadline
+        {
+            thread::sleep(Duration::from_millis(10));
+        }
+        drop(tx);
+        handle.join().expect("worker thread");
+
+        assert!(
+            resynced.load(std::sync::atomic::Ordering::SeqCst),
+            "a notify error must trigger resync"
+        );
+        let recorded = batches.lock().map(|l| l.clone()).unwrap_or_default();
+        assert_eq!(
+            recorded,
+            vec![(PathBuf::from("note.md"), true)],
+            "the noticed batch flushes before the resync"
+        );
     }
 }

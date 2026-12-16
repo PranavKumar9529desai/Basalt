@@ -9,9 +9,11 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { targetIndexForSlots, type DragSlot } from "../../lib/dragTarget";
+import { deriveSearchLabel } from "../../lib/search-label";
 import { useListReflow } from "../../lib/useListReflow";
 import { cn } from "../../lib/utils";
 import { Icon } from "../icons";
+import { sashBorder } from "../sash";
 import { Button } from "../ui/button";
 import { SearchInput } from "../ui/search-input";
 import { reorderIds } from "./reorder";
@@ -50,10 +52,12 @@ export function SearchablePicker({
   activeLabel,
   inactiveLabel,
   onReorderActive,
+  beforeList,
   onDrillDown,
   footerActions,
   emptyMessage = "No matching items",
   searchPlaceholder,
+  searchLabel,
   listLabel = "Options",
   filterThreshold = 0,
   maxHeightClassName = "max-h-96",
@@ -66,6 +70,7 @@ export function SearchablePicker({
   const [activeIndex, setActiveIndex] = useState(0);
   const [subViewStack, setSubViewStack] = useState<SearchablePickerSubView[]>([]);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
@@ -107,6 +112,14 @@ export function SearchablePicker({
     listRef,
     filteredActive.map((item) => item.id),
     Boolean(activeItems) && !trimmedQuery,
+  );
+
+  useEffect(
+    () => () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    },
+    [],
   );
 
   const showCreateRow = useMemo(() => {
@@ -179,7 +192,7 @@ export function SearchablePicker({
     event: ReactPointerEvent<HTMLButtonElement>,
     fromIndex: number,
   ) => {
-    if (!onReorderActive || !activeItems) return;
+    if (!onReorderActive || !activeItems || event.button !== 0 || dragCleanupRef.current) return;
     event.preventDefault();
     event.stopPropagation();
 
@@ -215,6 +228,7 @@ export function SearchablePicker({
       ghost.removeAttribute("data-reflow-key");
       ghost.setAttribute("aria-hidden", "true");
       for (const el of ghost.querySelectorAll("[id]")) el.removeAttribute("id");
+      ghost.setAttribute("inert", "");
       ghost.style.position = "fixed";
       ghost.style.left = `${rect.left}px`;
       ghost.style.top = `${rect.top}px`;
@@ -246,15 +260,19 @@ export function SearchablePicker({
       }
     };
 
-    const handlePointerUp = () => {
+    const cleanupDrag = () => {
       removeGhost();
       setDraggingIndex(null);
       document.removeEventListener("pointermove", handlePointerMove);
-      document.removeEventListener("pointerup", handlePointerUp);
+      document.removeEventListener("pointerup", cleanupDrag);
+      document.removeEventListener("pointercancel", cleanupDrag);
+      if (dragCleanupRef.current === cleanupDrag) dragCleanupRef.current = null;
     };
 
     document.addEventListener("pointermove", handlePointerMove);
-    document.addEventListener("pointerup", handlePointerUp);
+    document.addEventListener("pointerup", cleanupDrag);
+    document.addEventListener("pointercancel", cleanupDrag);
+    dragCleanupRef.current = cleanupDrag;
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -402,7 +420,7 @@ export function SearchablePicker({
       className={cn("flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-1", className)}
     >
       {showSearch && (
-        <div className="px-0.5 pt-0.5">
+        <div className={cn("w-full pb-1", sashBorder("bottom"))}>
           <SearchInput
             ref={inputRef}
             value={query}
@@ -417,7 +435,7 @@ export function SearchablePicker({
             }}
             onKeyDown={handleKeyDown}
             placeholder={resolvedPlaceholder}
-            aria-label={resolvedPlaceholder}
+            aria-label={searchLabel ?? deriveSearchLabel(resolvedPlaceholder)}
             aria-controls={listId}
             aria-activedescendant={
               clampedIndex >= 0 ? `${listId}-option-${clampedIndex}` : undefined
@@ -425,6 +443,8 @@ export function SearchablePicker({
           />
         </div>
       )}
+
+      {beforeList}
 
       <div
         ref={listRef}

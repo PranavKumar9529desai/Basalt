@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import type { PreviewRenderProps } from "./preview";
 import type { ViewProps } from "./view-props";
 
 /** Which side dock a view lives in. */
@@ -6,16 +7,6 @@ export type ViewSide = "left" | "right";
 
 /** Where a view is allowed to be mounted in the workbench. */
 export type ViewPlacement = "dock" | "pane" | "both";
-
-/**
- * Icon component for the view — used by dock tab switchers, central tab strips,
- * and command palette / ribbon items.
- */
-export type ViewIconType = ComponentType<{
-  size?: number;
-  stroke?: number;
-  className?: string;
-}>;
 
 /** Supported view component signatures for docks and panes. */
 export type ViewComponent =
@@ -30,14 +21,22 @@ interface ViewDescriptorBase {
   type: string;
   /** Human-readable name shown in tab switchers, tooltips, and headers. */
   name: string;
-  /** Optional icon for tab headers, switcher strips, and navigation icons. */
-  icon?: ViewIconType;
+  /**
+   * Canonical glyph name for tab headers, switcher strips, and navigation
+   * icons — a `GlyphName` (or Obsidian glyph name) resolved by
+   * `@workspace/ui`'s `resolveIcon`, not a component.
+   */
+  glyph?: string;
   /** Where this view may be mounted. Defaults to "both". */
   placement?: ViewPlacement;
   /** Default side dock if placed in a dock. */
   side?: ViewSide;
   /** The view's component. Supports both dock and pane renderers. */
   component: ViewComponent;
+  /** Optional rich preview component for search/switcher previews (formerly the separate preview registry). */
+  preview?: ComponentType<PreviewRenderProps>;
+  /** Whether focusing this view takes the active note target. */
+  navigation?: boolean;
   /** Whether the view can be closed. Defaults to true. */
   closable?: boolean;
   /** Whether the view participates in boot-time dock defaults. */
@@ -70,10 +69,16 @@ type NonFileOwnedView = ViewDescriptorBase & {
 };
 
 /**
- * A registrable workbench view descriptor unifying both dock panels and
- * central tab panes.
+ * The single canonical registration record for a workbench view — dock
+ * panels and central tab panes alike, including its optional preview.
  */
 export type ViewDescriptor = (FileOwnedView | NonFileOwnedView) & {
   /** Resolution priority. Defaults to "builtin". */
   priority?: ViewPriority;
+};
+
+/** A canonical descriptor with registration defaults applied (`title`, `navigation`). */
+export type ResolvedViewDescriptor = ViewDescriptor & {
+  title: string;
+  navigation: boolean;
 };

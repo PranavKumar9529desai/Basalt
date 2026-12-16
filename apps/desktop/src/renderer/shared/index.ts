@@ -7,7 +7,7 @@ export { registerBenchmarkEntries } from "./benchmarks/registrations";
 export { CommunityPluginProvider } from "./components/CommunityPluginProvider";
 export { LeafHeader } from "./components/LeafHeader";
 export { useCalendar } from "./hooks/useCalendar";
-export {  openPeriodicNoteAt } from "./hooks/usePeriodicNotes";
+export { openPeriodicNoteAt } from "./hooks/usePeriodicNotes";
 
 export { useVaultTree } from "../features/vault";
 export { useActiveNoteTab } from "./hooks/workspaceShellHooks";
@@ -16,6 +16,3 @@ export { useBacklinkPanel } from "./hooks/useBacklinkPanel";
 export { useOutgoingPanel } from "./hooks/useOutgoingPanel";
 
 export { useGestures } from "./gestures";
-
-
-

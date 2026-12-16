@@ -31,6 +31,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
   const [isEditing, setIsEditing] = useState(url === "" || url === "https://");
   const [inputUrl, setInputUrl] = useState(url);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelledRef = useRef(false);
   const { nodeRef, isVisible } = useCanvasNodeVisibility(selected || isEditing);
 
   useEffect(() => {
@@ -56,31 +57,35 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
   const hasValidUrl =
     url.trim() !== "" && url.trim() !== "https://" && url.trim() !== "http://";
 
-  const commitUrl = useCallback(() => {
-    setIsEditing(false);
-    const normalized = normalizeUrl(inputUrl);
-    if (normalized !== url) {
-      canvas.updateNodeData(id, { url: normalized });
-    }
-  }, [id, inputUrl, url, canvas]);
+  const commitUrl = useCallback(
+    (nextValue: string) => {
+      if (cancelledRef.current) return;
+      cancelledRef.current = true;
+      setIsEditing(false);
+      const normalized = normalizeUrl(nextValue);
+      if (normalized !== url) {
+        canvas.updateNodeData(id, { url: normalized });
+      }
+    },
+    [id, url, canvas],
+  );
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (e.key === "Enter") {
+      if (e.key === "Escape") {
         e.preventDefault();
-        commitUrl();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
+        cancelledRef.current = true;
         setIsEditing(false);
         setInputUrl(url);
       }
     },
-    [commitUrl, url],
+    [url],
   );
 
   const handleOpen = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (!url || url === "https://") {
+      cancelledRef.current = false;
       setIsEditing(true);
       return;
     }
@@ -89,6 +94,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
 
   const startEditing = (e?: React.MouseEvent) => {
     e?.stopPropagation();
+    cancelledRef.current = false;
     setIsEditing(true);
   };
 
@@ -112,7 +118,8 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
           onDoubleClick={startEditing}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <Icon name="world"
+            <Icon
+              name="world"
               size={15}
               className="text-[var(--sat-accent-blue)] shrink-0"
             />
@@ -128,9 +135,11 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                   render={
                     <Button
                       type="button"
-                      variant="sat-ghost"
+                      variant="ghost"
                       size="icon-xs"
-                      onClick={commitUrl}
+                      onClick={() =>
+                        commitUrl(inputRef.current?.value ?? inputUrl)
+                      }
                       className="text-[var(--sat-accent-primary)] hover:text-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-3)]"
                       aria-label="Done"
                     >
@@ -147,7 +156,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                     render={
                       <Button
                         type="button"
-                        variant="sat-ghost"
+                        variant="ghost"
                         size="icon-xs"
                         onClick={startEditing}
                         className="hover:bg-[var(--sat-surface-3)]"
@@ -164,7 +173,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                     render={
                       <Button
                         type="button"
-                        variant="sat-ghost"
+                        variant="ghost"
                         size="icon-xs"
                         onClick={handleOpen}
                         className="hover:bg-[var(--sat-surface-3)]"
@@ -185,22 +194,37 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
         <div className="flex-1 w-full h-full overflow-hidden flex flex-col relative">
           {isVisible ? (
             isEditing ? (
-              <div className="p-3 flex flex-col justify-center gap-1 w-full h-full">
+              <form
+                className="p-3 flex flex-col justify-center gap-1 w-full h-full"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  commitUrl(inputRef.current?.value ?? inputUrl);
+                }}
+              >
                 <Input
                   ref={inputRef}
                   type="text"
                   value={inputUrl}
                   onChange={(e) => setInputUrl(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  onBlur={commitUrl}
+                  onBlur={(e) => commitUrl(e.currentTarget.value)}
                   onDoubleClick={(e) => e.stopPropagation()}
+                  aria-label="Web page address"
                   placeholder="https://example.com"
                   className="w-full sat-type-compact font-mono px-2 py-1.5 rounded border border-[var(--sat-accent-fill)] bg-[var(--sat-surface-0)] text-[var(--sat-text-primary)] outline-hidden"
                 />
                 <span className="sat-type-micro text-[var(--sat-text-muted)]">
                   Press Enter to save, Escape to cancel
                 </span>
-              </div>
+                <Button
+                  type="submit"
+                  tabIndex={-1}
+                  className="sr-only"
+                  aria-label={`Save web page address "${url}"`}
+                >
+                  Confirm
+                </Button>
+              </form>
             ) : hasValidUrl ? (
               <div className="relative w-full h-full flex-1 overflow-hidden bg-[var(--sat-surface-0)]">
                 <iframe
@@ -211,11 +235,19 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                   loading="lazy"
                 />
                 {!selected && (
-                  <div
-                    className="absolute inset-0 z-10 bg-transparent cursor-pointer"
-                    onDoubleClick={startEditing}
-                    title="Click to select card · Double-click to edit URL"
-                  />
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <div
+                          className="absolute inset-0 z-10 bg-transparent cursor-pointer"
+                          onDoubleClick={startEditing}
+                        />
+                      }
+                    />
+                    <TooltipContent>
+                      Click to select card · Double-click to edit URL
+                    </TooltipContent>
+                  </Tooltip>
                 )}
               </div>
             ) : (
