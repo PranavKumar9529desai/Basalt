@@ -162,6 +162,20 @@ mod coded_error_tests {
     }
 
     #[test]
+    fn superseded_survives_the_coded_envelope() {
+        // The exact envelope path `coded_async_ep!` uses for search queries.
+        let value = envelope_for::<()>(Err(AppError::Superseded(
+            "superseded search_content query".into(),
+        )));
+        assert_eq!(value["ok"], serde_json::json!(false));
+        assert_eq!(value["error"]["code"], serde_json::json!("superseded"));
+        assert_eq!(
+            value["error"]["message"],
+            serde_json::json!("superseded search_content query")
+        );
+    }
+
+    #[test]
     fn envelope_carries_code_and_message() {
         let value = err_envelope(&coded_error_of(&AppError::Conflict("stale".into())));
         assert_eq!(value["ok"], serde_json::json!(false));

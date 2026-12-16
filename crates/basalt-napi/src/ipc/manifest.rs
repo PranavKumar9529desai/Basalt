@@ -578,6 +578,16 @@ pub static CODED_ENDPOINTS: &[EndpointSpec] = &[
     coded_async_ep!("save_drawing", SaveDrawingArgs, String, |st, a| {
         commands::save_drawing(a.path, a.data_json, a.raw_markdown, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
     }),
+    // Search queries answer `superseded` for a stale per-channel ticket
+    // (ADR-0140 decision 40). The coded twin keeps that typed code on the
+    // envelope instead of flattening it through the legacy string fallback.
+    coded_async_ep!("search_content", SearchContentArgs, basalt_types::SearchContentResult, |st, a| async move {
+        let options = a.options.and_then(|v| serde_json::from_value(v).ok());
+        commands::search_content(st, a.query, a.limit, options, a.channel).await
+    }),
+    coded_async_ep!("search_files", SearchFilesArgs, Vec<basalt_types::FileResult>, |st, a| {
+        commands::search_files(st, a.query, a.limit, a.channel)
+    }),
 ];
 
 pub fn find_coded(name: &str) -> Option<&'static EndpointSpec> {
@@ -656,6 +666,11 @@ mod tests {
         assert!(find_coded("patch_base_and_query").is_some());
         assert!(find("read_calendar_with_rev").is_some());
         assert!(find("open_base_with_rev").is_some());
+        // Search keeps its typed `superseded` code on the envelope.
+        assert!(find_coded("search_content").is_some());
+        assert!(find_coded("search_files").is_some());
+        assert!(!find_coded("search_content").unwrap().heavy);
+        assert!(!find_coded("search_files").unwrap().heavy);
         assert!(find_coded("save_canvas").unwrap().heavy);
         assert!(find_coded("save_kanban").unwrap().heavy);
         assert!(find_coded("save_calendar").unwrap().heavy);
