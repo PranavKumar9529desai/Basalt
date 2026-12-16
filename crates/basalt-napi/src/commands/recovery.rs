@@ -84,11 +84,6 @@ pub fn capture_recovery_version(
         .map_err(|error| AppError::Other(error.to_string()))
 }
 
-/// Variant of [`capture_recovery_version`] for `spawn_blocking` writers holding
-/// a `WriteState` workspace-db handle. The implementation lives in the write
-/// lane (`core::write_lane`), which is the writer that captures on commit.
-pub(crate) use crate::core::write_lane::capture_recovery_version_on;
-
 /// Record whatever the leaves edited inside the throttle window look like now.
 /// Marks stay until their capture commits: a leaf whose file cannot be read
 /// this time is retried on the next open instead of losing its snapshot.

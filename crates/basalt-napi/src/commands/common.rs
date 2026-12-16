@@ -413,7 +413,7 @@ pub(crate) mod tests;
 /// The atomic write + CAS primitives live in the write lane
 /// (`core::write_lane`); re-exported so existing `common::` call sites keep
 /// one spelling while the lane owns the only implementation.
-pub(crate) use crate::core::write_lane::{atomic_write_file, cas_check, read_disk_rev};
+pub(crate) use crate::core::write_lane::atomic_write_file;
 
 pub(crate) fn missing_restore_parents(file: &Path, vault_root: &Path) -> AppResult<Vec<PathBuf>> {
     let parent = file

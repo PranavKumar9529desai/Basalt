@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::{
     app_state::AppState,
@@ -11,7 +11,7 @@ use super::resolve_base_path;
 use crate::commands::args::{deserialize_some, ExpectedRev};
 use crate::commands::common::{
     atomic_write_file, canonical_vault_path, index_upsert, register_self_writes,
-    relative_vault_path, resolve_vault_path, rollback_self_write, rollback_self_writes,
+    relative_vault_path, resolve_vault_path, rollback_self_writes,
 };
 use crate::core::write_choke::WriteState;
 use crate::core::write_lane::{CommitRequest, IndexPolicy};

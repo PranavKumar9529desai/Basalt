@@ -161,15 +161,6 @@ pub(crate) fn cas_check(
     Err(AppError::Conflict(reason))
 }
 
-/// Read a file's bytes (missing file is `None`) for a CAS compare.
-pub(crate) fn read_disk_rev(abs: &Path) -> AppResult<Option<String>> {
-    match std::fs::read(abs) {
-        Ok(bytes) => Ok(Some(compute_md5(&bytes))),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(AppError::Io(format!("failed to read file: {err}"))),
-    }
-}
-
 /// Variant of recovery capture for writers holding owned state handles
 /// (`WriteState` lane / `spawn_blocking` adapters). Identical content never
 /// creates a new row; the decision happens in one transaction.
@@ -484,5 +475,33 @@ mod tests {
             db.get_note_metadata("lane.base").unwrap().is_none(),
             "asset-only writes no note row"
         );
+    }
+
+    /// Atomicity behavior: when the atomic write cannot create its temp
+    /// file (read-only directory), the lane commit fails and the original
+    /// bytes survive untouched — `std::fs::write` would have truncated
+    /// the target in place first. (Canvas saves ride this same lane leg.)
+    #[cfg(unix)]
+    #[test]
+    fn lane_commit_is_atomic_when_temp_creation_fails() {
+        use std::os::unix::fs::PermissionsExt;
+        let (root, state) = temp_vault();
+        let dir = root.join("ro");
+        std::fs::create_dir_all(&dir).unwrap();
+        let abs = dir.join("board.canvas");
+        std::fs::write(&abs, "original").unwrap();
+        let session = state.session().unwrap();
+        let st = WriteState::from_session(&session);
+        let lock = session.note_write_lock(&abs);
+
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let result = st.commit(
+            &lock,
+            CommitRequest::new(abs.clone(), ExpectedRev::Blind, false, IndexPolicy::Note),
+            |_existing| Ok("replacement".to_string()),
+        );
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(result.is_err(), "read-only dir must fail the atomic write");
+        assert_eq!(std::fs::read_to_string(&abs).unwrap(), "original");
     }
 }

@@ -15,8 +15,7 @@ use crate::error::{AppError, AppResult};
 use super::args::ExpectedRev;
 use super::common::{
     canonical_vault_path, ensure_inside_vault, index_upsert, register_self_write,
-    register_self_writes, relative_vault_path, resolve_md_path, resolve_vault_path,
-    rollback_self_write,
+    relative_vault_path, resolve_md_path, resolve_vault_path, rollback_self_write,
 };
 use crate::core::write_choke::WriteState;
 use crate::core::write_lane::{CommitRequest, IndexPolicy};
