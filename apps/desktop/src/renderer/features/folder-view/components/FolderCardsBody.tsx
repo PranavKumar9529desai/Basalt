@@ -25,8 +25,6 @@ const DEFAULT_H = 600;
 export interface FolderCardsBodyProps {
   /** Dense resident entries (bounded by eviction); rows derive by index. */
   entries: FolderViewEntry[];
-  /** Legacy sparse snapshot; `getEntryAt` is the primary index derivation. */
-  sparseItems?: readonly (FolderViewEntry | undefined)[];
   /** Full virtual count; the grid spans it even for unloaded pages. */
   totalCount?: number;
   getEntryAt?: (index: number) => FolderViewEntry | undefined;

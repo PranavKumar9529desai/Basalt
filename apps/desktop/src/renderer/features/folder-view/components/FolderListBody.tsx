@@ -17,8 +17,6 @@ const ROW_HEIGHT = 32;
 export interface FolderListBodyProps {
   /** Dense resident entries (bounded by eviction); rows derive by index. */
   entries: FolderViewEntry[];
-  /** Legacy sparse snapshot; `getEntryAt` is the primary index derivation. */
-  sparseItems?: readonly (FolderViewEntry | undefined)[];
   /** Full virtual count; the list spans it even for unloaded pages. */
   totalCount?: number;
   getEntryAt?: (index: number) => FolderViewEntry | undefined;

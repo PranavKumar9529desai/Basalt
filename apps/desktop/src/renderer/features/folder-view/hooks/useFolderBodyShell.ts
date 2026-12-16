@@ -12,8 +12,6 @@ import { useExternalFileDrop } from "./useExternalFileDrop";
 export interface FolderBodyShellProps {
   /** Dense resident entries (bounded by eviction); rows derive by index. */
   entries: FolderViewEntry[];
-  /** Legacy sparse snapshot; `getEntryAt` is the primary index derivation. */
-  sparseItems?: readonly (FolderViewEntry | undefined)[];
   /** Full virtual count; the body spans it even for unloaded pages. */
   totalCount?: number;
   getEntryAt?: (index: number) => FolderViewEntry | undefined;
@@ -45,11 +43,9 @@ export function useFolderBodyShell(props: FolderBodyShellProps) {
   const effectiveTotal = props.totalCount ?? props.entries.length;
   const hasSparseTotal = effectiveTotal > props.entries.length;
   const getEntryAtProp = props.getEntryAt;
-  const sparseItemsProp = props.sparseItems;
   const entryAt = useCallback(
-    (index: number): FolderViewEntry | undefined =>
-      getEntryAtProp?.(index) ?? sparseItemsProp?.[index],
-    [getEntryAtProp, sparseItemsProp],
+    (index: number): FolderViewEntry | undefined => getEntryAtProp?.(index),
+    [getEntryAtProp],
   );
 
   const openMenu = useCallback(
