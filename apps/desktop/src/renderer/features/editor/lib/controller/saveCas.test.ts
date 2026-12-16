@@ -1,6 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it, vi } from "vitest";
 import { TransportCallError } from "@workspace/platform";
+import { isConflict } from "@workspace/utils";
 import {
   EditorControllerRegistry,
   setEditorControllerRegistryForTest,
@@ -10,7 +11,6 @@ const editorControllerRegistry = new EditorControllerRegistry();
 setEditorControllerRegistryForTest(editorControllerRegistry);
 import {
   NoteCasTracker,
-  isConflictError,
   readNotePayload,
   runCasSave,
   runSaveConflictCopy,
@@ -106,26 +106,26 @@ function makeCasCtx(doc: string, io: NoteIO): {
 const conflictError = () =>
   new TransportCallError({ code: "conflict", endpoint: "save_note_with_rev", message: "note changed on disk" });
 
-describe("isConflictError", () => {
+describe("isConflict", () => {
   it("detects conflicts by code across transport error shapes, never by message text", () => {
-    expect(isConflictError(conflictError())).toBe(true);
+    expect(isConflict(conflictError())).toBe(true);
     expect(
-      isConflictError({ code: "conflict", endpoint: "save_note_with_rev", message: "note changed" }),
+      isConflict({ code: "conflict", endpoint: "save_note_with_rev", message: "note changed" }),
     ).toBe(true);
     expect(
-      isConflictError({
+      isConflict({
         failure: { code: "conflict", endpoint: "save_note_with_rev", message: "note changed on disk" },
       }),
     ).toBe(true);
     expect(
-      isConflictError({
+      isConflict({
         error: { code: "conflict", endpoint: "save_note_with_rev", message: "note changed on disk" },
       }),
     ).toBe(true);
     // Message text carries no contract: the legacy prefix alone is not a conflict.
-    expect(isConflictError(new Error("CONFLICT: note changed"))).toBe(false);
+    expect(isConflict(new Error("CONFLICT: note changed"))).toBe(false);
     expect(
-      isConflictError({
+      isConflict({
         failure: {
           code: "request_failed",
           endpoint: "save_note_with_rev",
@@ -133,10 +133,10 @@ describe("isConflictError", () => {
         },
       }),
     ).toBe(false);
-    expect(isConflictError("CONFLICT: deleted on disk")).toBe(false);
-    expect(isConflictError(new Error("EACCES: permission denied"))).toBe(false);
-    expect(isConflictError(new Error("conflict in prose"))).toBe(false);
-    expect(isConflictError(null)).toBe(false);
+    expect(isConflict("CONFLICT: deleted on disk")).toBe(false);
+    expect(isConflict(new Error("EACCES: permission denied"))).toBe(false);
+    expect(isConflict(new Error("conflict in prose"))).toBe(false);
+    expect(isConflict(null)).toBe(false);
   });
 });
 

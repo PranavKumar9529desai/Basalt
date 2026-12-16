@@ -29,7 +29,7 @@ import {
   type DirectTransport,
 } from "@workspace/platform";
 import { answerDirectRequest, type DirectCoreSurface } from "@workspace/platform/direct-wire";
-import { isConflictError } from "./controller/saveCas";
+import { isConflict } from "@workspace/utils";
 import type { AssetEmbedChange } from "./noteIO";
 import {
   assetEmbedChanges,
@@ -295,7 +295,7 @@ describe("noteIO CAS wrappers", () => {
 
     expect(err).toBeInstanceOf(TransportCallError);
     expect((err as TransportCallError).code).toBe("conflict");
-    expect(isConflictError(err)).toBe(true);
+    expect(isConflict(err)).toBe(true);
   });
 });
 
@@ -408,7 +408,7 @@ describe("noteIO over the direct port", () => {
     expect(err).toBeInstanceOf(TransportCallError);
     expect((err as TransportCallError).code).toBe("conflict");
     expect((err as TransportCallError).message).not.toContain("CONFLICT:");
-    expect(isConflictError(err)).toBe(true);
+    expect(isConflict(err)).toBe(true);
     expect(surface.coded).toEqual([
       "open_note_bundle",
       "save_note_with_rev",

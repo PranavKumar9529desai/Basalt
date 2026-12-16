@@ -6,6 +6,7 @@ import {
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { ViewTabInfo } from "@workspace/views";
+import { isConflict } from "@workspace/utils";
 import { invalidateNoteCache } from "../noteIO";
 import { getEditorControllerRegistry } from "../registry";
 import type { EditorController } from "./controller";
@@ -14,25 +15,6 @@ import type {
   SaveConflictCopyResult,
   SaveNoteOptions,
 } from "./types";
-
-function codedFailureCode(err: unknown): string | undefined {
-  if (typeof err !== "object" || err === null) return undefined;
-  const shaped = err as {
-    code?: unknown;
-    failure?: { code?: unknown };
-    error?: { code?: unknown };
-  };
-  if (typeof shaped.code === "string") return shaped.code;
-  if (typeof shaped.failure?.code === "string") return shaped.failure.code;
-  if (typeof shaped.error?.code === "string") return shaped.error.code;
-  return undefined;
-}
-
-/** CAS conflicts are identified by wire code (ADR-0140 decision 10);
- * error message text carries no contract. */
-export function isConflictError(err: unknown): boolean {
-  return codedFailureCode(err) === "conflict";
-}
 
 export async function readNotePayload(io: NoteIO, path: string): Promise<{ content: string; rev?: string; viewState?: unknown }> {
   if (io.readFileWithRev) return io.readFileWithRev(path);
@@ -343,7 +325,7 @@ export async function runCasSave(
       if (isActive) ctx.io.setSaveStatus("unsaved");
     }
   } catch (err) {
-    if (isConflictError(err)) {
+    if (isConflict(err)) {
       ctx.cas.markConflict(path);
       broadcastConflictState(path, true, ctx.leafId);
       ctx.markDirty(path);
