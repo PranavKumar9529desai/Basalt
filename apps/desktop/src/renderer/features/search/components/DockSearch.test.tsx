@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { installViewServices, type ViewServices } from "@workspace/views";
 
 import { useSearchStore } from "../store";
 import type { FileMatch, SearchAppLike } from "../types";
@@ -10,21 +11,6 @@ const { hostCall } = vi.hoisted(() => ({
     async () => [],
   ),
 }));
-
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: new Proxy(
-      {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-      {
-        get(_target, endpoint: string) {
-          return (...args: unknown[]) =>
-            hostCall(endpoint, ...args).then((value) => ({ ok: true, value }));
-        },
-      },
-    ),
-  };
-});
 
 // The shared stub fires synchronously on observe, which re-enters the
 // virtualizer's measure loop when collapsing re-keys rows. Fire async.
@@ -91,6 +77,14 @@ describe("DockSearch virtualized results", () => {
   beforeEach(() => {
     vi.mocked(hostCall).mockReset();
     vi.mocked(hostCall).mockResolvedValue([]);
+    installViewServices({
+      directTransport: {
+        send: async (endpoint: string, args?: unknown) => ({
+          ok: true,
+          value: await hostCall(endpoint, args),
+        }),
+      },
+    } as unknown as ViewServices);
     act(() => {
       useSearchStore.setState({
         dockSearchQuery: "",

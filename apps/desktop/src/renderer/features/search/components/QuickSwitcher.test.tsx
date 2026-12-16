@@ -1,46 +1,14 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { installViewServices, type ViewServices } from "@workspace/views";
 
 import { useSearchStore } from "../store";
 import { QuickSwitcher } from "./QuickSwitcher";
-const { hostCall, mockQueries } = vi.hoisted(() => {
-  const hostCall = vi.fn<
-    (endpoint: string, args?: unknown) => Promise<unknown>
-  >(async () => []);
-  return {
-    hostCall,
-    mockQueries: () =>
-      new Proxy(
-        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-        {
-          get(_target, endpoint: string) {
-            return (...args: unknown[]) =>
-              hostCall(endpoint, ...args).then((value) => ({
-                ok: true,
-                value,
-              }));
-          },
-        },
-      ),
-  };
-});
-
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    suggestFiles: (args: {
-      query: string;
-      mode: "open" | "link";
-      limit: number;
-    }) =>
-      hostCall("suggest", {
-        query: args.query,
-        mode: args.mode,
-        limit: args.limit,
-      }),
-    queries: mockQueries(),
-  };
-});
+const { hostCall } = vi.hoisted(() => ({
+  hostCall: vi.fn<(endpoint: string, args?: unknown) => Promise<unknown>>(
+    async () => [],
+  ),
+}));
 
 // The shared ResizeObserver stub fires synchronously inside observe(),
 // which re-enters the virtualizer when a row node is replaced while its
@@ -91,6 +59,14 @@ beforeAll(() => {
 describe("QuickSwitcher create row", () => {
   beforeEach(() => {
     vi.mocked(hostCall).mockReset();
+    installViewServices({
+      directTransport: {
+        send: async (endpoint: string, args?: unknown) => ({
+          ok: true,
+          value: await hostCall(endpoint, args),
+        }),
+      },
+    } as unknown as ViewServices);
     useSearchStore.setState({
       isSwitcherOpen: false,
       switcherQuery: "",
