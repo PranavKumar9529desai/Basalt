@@ -773,6 +773,23 @@ impl VaultDb {
             };
 
             for &(path, mtime, ctime, stamp, meta) in upserts {
+                // Same boot-seeding guard as deletions: a path whose stamp
+                // sequence moved since the walk's baseline was rewritten
+                // after the walk began, so the walk's stale view skips every
+                // table. Writing it would pair old metadata with a fresh
+                // stamp and hide the staleness from the next boot.
+                if let Some(baseline) = stamp_baseline {
+                    let current_seq = match &seq_table {
+                        Some(table) => match table.get(path) {
+                            Ok(existing) => existing.map(|v| v.value()),
+                            Err(_) => None,
+                        },
+                        None => None,
+                    };
+                    if current_seq != baseline.get(path).copied() {
+                        continue;
+                    }
+                }
                 mtimes_table.insert(path, mtime)?;
                 if let Some(c) = ctime {
                     ctimes_table.insert(path, c)?;
@@ -992,6 +1009,37 @@ mod tests {
         assert!(db.get_note_metadata("a.md").unwrap().is_some(), "protected row intact");
         assert!(db.get_note_metadata("b.md").unwrap().is_none(), "unprotected row deleted");
         assert!(!db.get_all_stamps().unwrap().contains_key("b.md"));
+    }
+
+    #[test]
+    fn guarded_batch_upsert_skips_post_baseline_rows() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let stamp = |mtime_ns, size| crate::indexer::FileStamp { mtime_ns, size };
+        let mut walk_meta = FileMetadata::new();
+        walk_meta.links.push("Walk.md".into());
+        let mut app_meta = FileMetadata::new();
+        app_meta.links.push("App.md".into());
+        let (walk_stamp, app_stamp) = (stamp(100, 1), stamp(300, 3));
+        db.upsert_note_with_stamp("a.md", 10, Some(walk_stamp), &walk_meta, None)
+            .unwrap();
+        // Walk begins: baseline snapshot of the stamp sequence.
+        let baseline = db.stamp_seq_baseline().unwrap();
+        // An app save lands after the walk began: new bytes, new stamp.
+        db.upsert_note_with_stamp("a.md", 30, Some(app_stamp), &app_meta, None)
+            .unwrap();
+        // The boot sync then lands its stale walk view for the same path.
+        db.apply_batch_changes_guarded(&[("a.md", 10, &walk_meta)], &[], None, Some(&baseline))
+            .unwrap();
+        // The note row keeps the app save, not the walk's old metadata.
+        let meta = db.get_note_metadata("a.md").unwrap().unwrap();
+        assert_eq!(meta.links, app_meta.links, "stale walk metadata must not win");
+        assert_eq!(db.get_mtime("a.md").unwrap(), Some(30));
+        // The stamp merge keeps the fresh stamp, so the row stays coherent.
+        let walk: HashMap<String, crate::indexer::FileStamp> =
+            [("a.md".to_string(), walk_stamp)].into_iter().collect();
+        db.replace_stamps_merging(&walk, &baseline).unwrap();
+        assert_eq!(db.get_all_stamps().unwrap().get("a.md"), Some(&app_stamp));
     }
 
     #[test]
