@@ -9,6 +9,7 @@ import type {
   BaseRowError as GeneratedBaseRowError,
   ColumnKind as GeneratedColumnKind,
   PropertyDescriptor as GeneratedPropertyDescriptor,
+  SaveBaseResult as GeneratedSaveBaseResult,
   TypedValue,
 } from "@workspace/platform";
 
@@ -98,12 +99,7 @@ export interface FilterGroupNode {
 
 export type FilterNode = FilterRuleNode | FilterExprNode | FilterGroupNode;
 
-export interface SaveBaseResult {
-  path: string;
-  saved: boolean;
-  /** MD5 of the written bytes: the next patch's CAS expectation. */
-  rev: string;
-}
+export type SaveBaseResult = GeneratedSaveBaseResult;
 
 /** Opaque leaf state persisted through `viewStateRegistry`, not localStorage. */
 export interface BaseViewState {

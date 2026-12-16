@@ -93,8 +93,9 @@ export function useBasesController({
   const saveTarget = controllerSource.saveTarget;
   const baseRevRef = useRef<string | null>(null);
   const baseRevFlightRef = useRef<Promise<string | null> | null>(null);
-  const readBaseRev = useCallback((): string | null | Promise<string | null> => {
+  const readBaseRev = useCallback(async (): Promise<string | null> => {
     if (baseRevRef.current) return baseRevRef.current;
+    // Not a .base target: no CAS expectation to derive (legacy blind write).
     if (!saveTarget || !saveTarget.endsWith(".base")) return null;
     baseRevFlightRef.current ??= (async () => {
       try {
@@ -103,8 +104,6 @@ export function useBasesController({
           .then(expectSuccess);
         baseRevRef.current = rev;
         return rev as string | null;
-      } catch {
-        return null;
       } finally {
         baseRevFlightRef.current = null;
       }
@@ -113,7 +112,8 @@ export function useBasesController({
   }, [saveTarget]);
   useEffect(() => {
     baseRevRef.current = null;
-    void readBaseRev();
+    // The patch fails closed on a read error; the preload is best-effort.
+    void readBaseRev().catch(() => undefined);
   }, [readBaseRev]);
   const patchCas = useMemo(
     () => ({

@@ -1,4 +1,5 @@
 import { useCallback, useRef } from "react";
+import { isConflict } from "@workspace/utils";
 import { openBasePath } from "../lib/commands";
 import { createItem, patchBaseWithResult } from "../lib/patch";
 import type { BaseResult, ExtendedBaseConfigPatch } from "../types";
@@ -28,11 +29,18 @@ export function useBaseConfigActions(
   const patch = useCallback(
     (change: ExtendedBaseConfigPatch) => {
       const run = async () => {
-        const expected = (await cas?.expectedRev?.()) ?? null;
-        let saved;
-        let nextResult;
-        try {
-          [saved, nextResult] = await patchBaseWithResult(
+        // A failed revision read fails the patch: it does not fall through
+        // to the blind (expectation-omitted) write.
+        const readExpected = async (): Promise<string | null> => {
+          try {
+            return (await cas?.expectedRev?.()) ?? null;
+          } catch (error) {
+            cas?.onPatchFailed?.();
+            throw error;
+          }
+        };
+        const write = (expected: string | null) =>
+          patchBaseWithResult(
             path,
             view,
             change,
@@ -40,9 +48,27 @@ export function useBaseConfigActions(
             undefined,
             expected,
           );
+
+        let expected = await readExpected();
+        let saved;
+        let nextResult;
+        try {
+          [saved, nextResult] = await write(expected);
         } catch (error) {
-          cas?.onPatchFailed?.();
-          throw error;
+          if (!cas || !isConflict(error)) {
+            cas?.onPatchFailed?.();
+            throw error;
+          }
+          // One retry on fresh bytes: the Rust patch is read-modify-write
+          // under the same write lock, so the re-read revision is current.
+          cas.onPatchFailed?.();
+          expected = await readExpected();
+          try {
+            [saved, nextResult] = await write(expected);
+          } catch (retryError) {
+            cas.onPatchFailed?.();
+            throw retryError;
+          }
         }
         cas?.onSavedRev?.(saved.rev);
         if (nextResult && onQueryResult) {
