@@ -67,6 +67,30 @@ fn channel_ticket(
     (seq, ticket)
 }
 
+/// Lock key for a write target: two spellings of one file (`..`, a symlinked
+/// parent) resolve to one canonical path, so they share one mutex. Falls back
+/// to the given path when resolution fails.
+fn canonical_lock_path(path: &Path) -> PathBuf {
+    if path.exists() {
+        return basalt_types::path_utils::canonicalize(path)
+            .unwrap_or_else(|_| path.to_path_buf());
+    }
+    let mut ancestor = path;
+    while std::fs::symlink_metadata(ancestor).is_err() {
+        let Some(parent) = ancestor.parent() else {
+            return path.to_path_buf();
+        };
+        ancestor = parent;
+    }
+    match basalt_types::path_utils::canonicalize(ancestor) {
+        Ok(canonical) => match path.strip_prefix(ancestor) {
+            Ok(suffix) => canonical.join(suffix),
+            Err(_) => path.to_path_buf(),
+        },
+        Err(_) => path.to_path_buf(),
+    }
+}
+
 pub struct VaultSession {
     pub token: GenerationToken,
     pub path: PathBuf,
@@ -158,16 +182,17 @@ impl VaultSession {
         channel_ticket(&self.file_search, channel)
     }
 
-    pub(crate) fn note_write_lock(&self, canonical_path: &Path) -> Arc<Mutex<()>> {
+    pub(crate) fn note_write_lock(&self, path: &Path) -> Arc<Mutex<()>> {
+        let key = canonical_lock_path(path);
         let mut locks = self.note_write_locks.lock();
-        if let Some(lock) = locks.get(canonical_path).and_then(Weak::upgrade) {
+        if let Some(lock) = locks.get(&key).and_then(Weak::upgrade) {
             return lock;
         }
         if locks.len() >= 1024 {
             locks.retain(|_, weak| weak.strong_count() > 0);
         }
         let lock = Arc::new(Mutex::new(()));
-        locks.insert(canonical_path.to_path_buf(), Arc::downgrade(&lock));
+        locks.insert(key, Arc::downgrade(&lock));
         lock
     }
 
@@ -377,5 +402,24 @@ mod tests {
 
         let a3 = session.note_write_lock(Path::new("/vault/a.md"));
         assert_eq!(Arc::strong_count(&a3), 1);
+    }
+
+    #[test]
+    fn note_write_lock_shares_mutex_across_spellings_of_one_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        let file = dir.path().join("a.md");
+        std::fs::write(&file, "x").unwrap();
+        let dotted = sub.join("..").join("a.md");
+        let session = VaultSession::new(
+            dir.path().to_path_buf(),
+            basalt_types::GenerationSource::new(0).token(),
+        );
+
+        let plain = session.note_write_lock(&file);
+        let alternate = session.note_write_lock(&dotted);
+
+        assert!(Arc::ptr_eq(&plain, &alternate));
     }
 }

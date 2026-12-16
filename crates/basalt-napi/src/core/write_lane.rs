@@ -297,6 +297,9 @@ impl WriteState {
         register_self_writes_on(&self.self_writes, std::slice::from_ref(&canonical_abs));
         if let Err(e) = atomic_write_file(&canonical_abs, &content) {
             rollback_self_write_on(&self.self_writes, &canonical_abs);
+            for dir in &missing_parents {
+                rollback_self_write_on(&self.self_writes, dir);
+            }
             return Err(AppError::Io(format!(
                 "failed to write {}: {e}",
                 req.error_noun
@@ -474,6 +477,36 @@ mod tests {
         assert!(
             db.get_note_metadata("lane.base").unwrap().is_none(),
             "asset-only writes no note row"
+        );
+    }
+
+    /// A failed atomic write rolls back the markers of the parent folders it
+    /// was about to create, not only the file marker.
+    #[cfg(unix)]
+    #[test]
+    fn lane_commit_rolls_back_parent_dir_markers_when_write_fails() {
+        use std::os::unix::fs::PermissionsExt;
+        let (root, state) = temp_vault();
+        let dir = root.join("ro");
+        std::fs::create_dir_all(&dir).unwrap();
+        let abs = dir.join("newdir").join("note.md");
+        let session = state.session().unwrap();
+        let st = WriteState::from_session(&session);
+        let lock = session.note_write_lock(&abs);
+        st.self_writes.lock().clear();
+
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let result = st.commit(
+            &lock,
+            CommitRequest::new(abs.clone(), ExpectedRev::Absent, false, IndexPolicy::Note),
+            |_existing| Ok("content".to_string()),
+        );
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(result.is_err(), "read-only dir must fail the atomic write");
+        assert!(
+            st.self_writes.lock().is_empty(),
+            "parent-dir self-write markers are rolled back"
         );
     }
 
