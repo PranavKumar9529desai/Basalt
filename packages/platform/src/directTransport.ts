@@ -26,7 +26,9 @@ import {
 } from "./generated/endpoint-table";
 import {
   decodeDirectFrame,
+  DirectFrameError,
   encodeDirectRequest,
+  salvageFrameHeader,
   DirectFrameKind,
 } from "./wire/directFrame";
 
@@ -300,9 +302,27 @@ export function createDirectTransport(
     let frame;
     try {
       frame = decodeDirectFrame(event.data as ArrayBuffer | ArrayBufferView);
-    } catch {
-      // An undecodable frame is dropped here; pending requests stay untouched.
-      dropped++;
+    } catch (error) {
+      // A corrupt frame whose header still names a pending request settles
+      // that caller with the coded decode error instead of hanging it until
+      // its deadline; headerless junk has no caller to settle and is dropped.
+      const requestId =
+        error instanceof DirectFrameError
+          ? error.requestId
+          : salvageFrameHeader(event.data).requestId;
+      const entry = requestId ? pending.get(requestId) : undefined;
+      if (entry) {
+        settle(
+          requestId,
+          failure(
+            "invalid_frame",
+            entry.endpoint,
+            error instanceof Error ? error.message : "direct frame undecodable",
+          ),
+        );
+      } else {
+        dropped++;
+      }
       return;
     }
     const entry = pending.get(frame.requestId);

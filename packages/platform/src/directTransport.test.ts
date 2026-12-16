@@ -436,6 +436,29 @@ describe("direct transport deadlines and shutdown", () => {
     await expect(pending).resolves.toEqual({ ok: true, value: { booted: true } });
   });
 
+  it("settles the pending caller when a corrupt frame still carries its header", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+
+    const pending = transport.send("boot", {}, { timeoutMs: 0 });
+    const frame = decodeDirectFrame(port.sent[0]);
+    port.onmessage?.({
+      data: encodeDirectFrame(
+        DirectFrameKind.Response,
+        frame.requestId,
+        frame.generation,
+        new TextEncoder().encode("{not json"),
+      ),
+    });
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_frame", endpoint: "boot" },
+    });
+    expect(transport.pendingCount).toBe(0);
+    expect(transport.droppedFrames).toBe(0);
+  });
+
   it("refuses a stale-generation reply", async () => {
     const port = new ManualPort();
     const transport = createDirectTransport({ port });
