@@ -72,6 +72,16 @@
 - Seams move: freshness classification concentrates in ingress (locality); transport complexity (framing, deadlines, error mapping) concentrates in one module (depth) instead of spreading across send/bridge/corePort.
 - Every consumer migration is delete-then-subscribe-narrowly: `vaultRevision` subscribers (Graph, Bases, Folder), all-origins editor adapters, and `vault:changed` raw listeners in views are removed as their replacements land — no dual-running legacy paths.
 
-## Open (not yet decided)
+## Open (deferrals, not decisions)
 
-None — frontier empty as of 2026-12-15 [derived: rounds 1–9 session record]. Implementation sequencing follows decision 1 (correctness → freshness/boundary → performance/consolidation).
+The rounds 1–9 frontier is empty [derived: rounds 1–9 session record]; what remains open is recorded deferrals, not undecided architecture. Implementation sequencing follows decision 1 (correctness → freshness/boundary → performance/consolidation).
+
+- **Document-leaf expected-revision CAS — landed (#484 supplementary findings).** Canvas/Kanban/Drawing saves now carry the loaded disk revision into the Rust write path (`save_canvas`/`save_kanban`/`save_drawing` plus coded twins), which compares it under the per-path write lock and returns the coded `conflict` on mismatch; the JS probe-read check is deleted. A null (uncaptured) baseline is sent as explicit expected-absent, failing closed when the file appeared or was deleted remotely.
+- **Graph 140 ms reference figure [derived].** `engineChoice.ts` extrapolates GPU step cost from a single-machine ~140 ms @25k iGPU timing (#496, no paired scorecard; `engineChoice.ts:6-14`). The runtime probe replaces the estimate near the budget; a paired re-measure scorecard is deferred.
+- **Graph cold-build decode-all.** The binary snapshot transport landed, but a cold build still decodes the whole snapshot and rebuilds adjacency in one commit (`loader.ts` `commitSnapshot`); staged/incremental decode is deferred. Unchanged snapshots already short-circuit (decision 50).
+
+## #508 legacy sync-handler audit (verified in-tree)
+
+- No `transport.ts` remains (`find . -name 'transport*'` excluding `node_modules`/`target`/`.git`: empty).
+- `apps/desktop/src/main/rpc/index.ts` serves `basalt:rpc` for host commands only — a non-host command throws ("domain commands use the core port"). Rust domain commands travel the direct renderer↔core port (`invoke`/`invoke_coded` in `crates/basalt-napi/src/lib.rs`); main-internal core calls use the `coreHost` supervisor channel, not the rpc hop.
+- The heavy sync-handler surface is pinned by construction: `HEAVY_ENDPOINTS` in `crates/basalt-napi/src/ipc/manifest.rs` plus the `heavy_audit_matches_registration_exactly` test — every heavy endpoint registers on the blocking pool, so the set of heavy bodies on sync handlers is empty.
