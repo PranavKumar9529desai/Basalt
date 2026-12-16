@@ -50,6 +50,62 @@ struct WatcherContext {
     change_publisher: Arc<crate::core::change::ChangePublisher>,
 }
 
+/// Single-flight lane with a pending bit: a kick during a run schedules
+/// exactly one rerun instead of being dropped, and repeated kicks during
+/// the run collapse into that one pending rerun.
+struct PendingLane {
+    state: parking_lot::Mutex<PendingLaneState>,
+}
+
+#[derive(Default)]
+struct PendingLaneState {
+    running: bool,
+    pending: bool,
+}
+
+impl PendingLane {
+    fn new() -> Self {
+        Self {
+            state: parking_lot::Mutex::new(PendingLaneState::default()),
+        }
+    }
+
+    /// Claim the run, or mark pending if a run is already in flight.
+    /// Returns `true` when the caller owns the run and should start it.
+    fn kick(&self) -> bool {
+        let mut state = self.state.lock();
+        if state.running {
+            state.pending = true;
+            false
+        } else {
+            state.running = true;
+            true
+        }
+    }
+
+    /// End a run. Returns `true` when a kick arrived during the run and
+    /// one rerun is claimed (the lane stays running); `false` when the
+    /// lane goes idle.
+    fn finish(&self) -> bool {
+        let mut state = self.state.lock();
+        if state.pending {
+            state.pending = false;
+            true
+        } else {
+            state.running = false;
+            false
+        }
+    }
+
+    /// Drop running and pending state (spawn failure): the lane goes idle
+    /// so a later kick can claim a fresh run.
+    fn clear(&self) {
+        let mut state = self.state.lock();
+        state.running = false;
+        state.pending = false;
+    }
+}
+
 /// Ingests an external watcher change batch: parses modified notes across Rayon worker
 /// threads, updates Tantivy search, flushes to VaultDb in a single ACID transaction,
 /// and emits a consolidated batch event to the renderer.
@@ -457,7 +513,7 @@ pub fn start_watcher_for_session(
     let is_cancelled = Arc::clone(&session.is_cancelled);
     let session_token = session.token.clone();
     let vault_path_owned = vault_path.to_string();
-    let folder_refresh_active = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let folder_refresh = Arc::new(PendingLane::new());
 
     let ctx = WatcherContext {
         write_state: crate::core::write_choke::WriteState::from_session(session),
@@ -490,24 +546,31 @@ pub fn start_watcher_for_session(
                 return;
             }
 
-            if batch.iter().any(|(_, needs_refresh)| *needs_refresh)
-                && !folder_refresh_active.swap(true, Ordering::SeqCst)
+            if batch.iter().any(|(_, needs_refresh)| *needs_refresh) && folder_refresh.kick()
             {
                 let vault_path_for_refresh = vault_path_owned.clone();
-                let done = Arc::clone(&folder_refresh_active);
-                std::thread::spawn(move || {
-                    let refresh = std::panic::AssertUnwindSafe(|| {
-                        let state = crate::get_state();
-                        crate::app_state::republish_tree_cache(state, &vault_path_for_refresh);
+                let lane = Arc::clone(&folder_refresh);
+                let spawned = std::thread::Builder::new()
+                    .name("watcher-folder-refresh".to_string())
+                    .spawn(move || loop {
+                        let refresh = std::panic::AssertUnwindSafe(|| {
+                            let state = crate::get_state();
+                            crate::app_state::republish_tree_cache(
+                                state,
+                                &vault_path_for_refresh,
+                            );
+                        });
+                        if std::panic::catch_unwind(refresh).is_err() {
+                            eprintln!("[watcher] folder refresh panicked; continuing");
+                        }
+                        if !lane.finish() {
+                            break;
+                        }
                     });
-                    let refreshed = std::panic::catch_unwind(refresh);
-                    // Reset even on panic: a stuck `true` would disable folder
-                    // refreshes for the rest of the session.
-                    done.store(false, Ordering::SeqCst);
-                    if refreshed.is_err() {
-                        eprintln!("[watcher] folder refresh panicked; continuing");
-                    }
-                });
+                if let Err(error) = spawned {
+                    eprintln!("[watcher] failed to spawn folder refresh: {error}");
+                    folder_refresh.clear();
+                }
             }
         },
         move || {
@@ -577,6 +640,40 @@ pub fn start_watcher_for_session(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_lane_reruns_exactly_once_for_kicks_during_a_run() {
+        let lane = PendingLane::new();
+
+        assert!(lane.kick(), "first kick claims the run");
+        assert!(!lane.kick(), "kick during a run only marks pending");
+        assert!(!lane.kick(), "further kicks collapse into the same pending bit");
+        assert!(lane.finish(), "pending reruns exactly once");
+        assert!(!lane.finish(), "no pending bit left: lane goes idle");
+        assert!(lane.kick(), "idle lane can be claimed again");
+    }
+
+    #[test]
+    fn pending_lane_finish_without_pending_goes_idle() {
+        let lane = PendingLane::new();
+
+        assert!(lane.kick());
+        assert!(!lane.finish(), "nothing pending: finish goes idle");
+        assert!(lane.kick(), "idle lane claims a fresh run on the next kick");
+        assert!(!lane.finish());
+    }
+
+    #[test]
+    fn pending_lane_clear_drops_running_and_pending() {
+        let lane = PendingLane::new();
+
+        assert!(lane.kick());
+        assert!(!lane.kick());
+        lane.clear();
+
+        assert!(!lane.finish(), "clear drops pending so finish does not rerun");
+        assert!(lane.kick(), "clear returns the lane to idle");
+    }
 
     #[test]
     fn watcher_start_guard_rejects_stale_or_mismatched_sessions() {
