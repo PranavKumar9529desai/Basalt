@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import type { AppliedSettingsReport, ObsidianImportStatus } from "./types";
 
 interface OnboardingState {
@@ -45,7 +46,7 @@ export async function requestObsidianImport(
 ): Promise<ObsidianImportStatus | null> {
   const epoch = resetEpoch;
   try {
-    const status = await queries
+    const status = await getViewEndpoints().queries
       .plan_obsidian_import({
         force,
       })
@@ -76,7 +77,7 @@ export async function applyObsidianImport(
   store.setBusy(true);
   store.setError(null);
   try {
-    const report = await queries
+    const report = await getViewEndpoints().queries
       .apply_obsidian_import({
         expected_generation: store.status.generation,
         force: store.force,
@@ -103,7 +104,7 @@ export async function dismissObsidianImport(): Promise<void> {
   if (store.dontAskAgain) {
     store.setBusy(true);
     try {
-      await queries
+      await getViewEndpoints().queries
         .dismiss_obsidian_import({
           expected_generation: store.status.generation,
         })

@@ -1,5 +1,5 @@
 import { listen as platformListen } from "@workspace/platform";
-import type { VaultChangeBatch } from "@workspace/platform";
+import type { DirectTransport, VaultChangeBatch } from "@workspace/platform";
 import type { DisposableStore } from "@workspace/utils";
 import type { EventBus } from "./EventBus";
 import type {
@@ -19,6 +19,8 @@ export type IngressListen = <T>(
 ) => Promise<() => void>;
 
 export interface EventIngressDeps {
+  /** Transport whose generation this ingress advances (adoption locality). */
+  transport: Pick<DirectTransport, "adoptGeneration">;
   getRevision: () => Promise<VaultRevisionPayload>;
   listen?: IngressListen;
   events: EventBus;
@@ -29,7 +31,7 @@ export interface EventIngressDeps {
 }
 
 export interface EventIngressSnapshot {
-  epoch: number;
+  ingressEpoch: number;
   generation: number | null;
   revision: number;
   /** Cumulative transport events fenced at ingress (see `vault:event-dropped`). */
@@ -37,8 +39,8 @@ export interface EventIngressSnapshot {
 }
 
 export interface EventIngress {
-  /** Drop generation/revision tracking so the next batch or stage starts a fresh epoch. */
-  resetEpoch(reason?: string): void;
+  /** Drop generation/revision tracking so the next batch or stage starts a fresh ingress epoch. */
+  resetIngressEpoch(reason?: string): void;
   /** Run one coalesced focus revision check now (also scheduled by focus signals). */
   requestFocusCheck(): void;
   snapshot(): EventIngressSnapshot;
@@ -54,7 +56,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   const listen: IngressListen = deps.listen ?? platformListen;
   const schedule = deps.schedule ?? queueMicrotask;
 
-  let epoch = 0;
+  let ingressEpoch = 0;
   let generation: number | null = null;
   let stagedGeneration: number | null = null;
   let revision = 0;
@@ -68,7 +70,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   });
 
   const snapshot = (): EventIngressSnapshot => ({
-    epoch,
+    ingressEpoch,
     generation,
     revision,
     droppedEvents,
@@ -87,17 +89,17 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
       reason,
       terminal,
       droppedEvents,
-      epoch,
+      ingressEpoch,
       generation,
     });
   }
 
   function emitReset(reason: string): void {
-    epoch += 1;
-    events.emit("vault:reset", { epoch, generation, reason });
+    ingressEpoch += 1;
+    events.emit("vault:reset", { ingressEpoch, generation, reason });
   }
 
-  function resetEpoch(reason = "manual"): void {
+  function resetIngressEpoch(reason = "manual"): void {
     generation = null;
     stagedGeneration = null;
     revision = 0;
@@ -105,6 +107,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
 
   function acceptBatch(raw: VaultChangeBatch): void {
+    deps.transport.adoptGeneration(raw.generation);
     if (generation === null) {
       generation = raw.generation;
     } else if (raw.generation > generation) {
@@ -150,6 +153,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
 
   function acceptStage(payload: BootStagePayload): void {
+    deps.transport.adoptGeneration(payload.generation);
     if (payload.generation === stagedGeneration) return;
     stagedGeneration = payload.generation;
     if (generation === null) {
@@ -188,11 +192,11 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   function pullRevision(): Promise<void> {
     if (disposed) return Promise.resolve();
     if (focusInFlight) return focusInFlight;
-    const callEpoch = epoch;
+    const callEpoch = ingressEpoch;
     focusInFlight = (async () => {
       try {
         const host = await deps.getRevision();
-        if (disposed || callEpoch !== epoch) return;
+        if (disposed || callEpoch !== ingressEpoch) return;
         reconcile({
           generation: Number(host.generation),
           revision: Number(host.revision),
@@ -223,7 +227,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   );
   store.add(listen<BootStagePayload>("vault::stage", acceptStage));
   // Indexing reports carry no generation on the current wire shape, so
-  // the fence is epoch-based: after a reset with no generation adopted
+  // the fence is ingress-epoch-based: after a reset with no generation adopted
   // yet, a late report belongs to the superseded vault. A numeric
   // `generation` field, when present, has to match the adopted one.
   function indexingDropReason(payload: object): VaultEventDroppedReason | null {
@@ -232,9 +236,9 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
       if (generation !== null) {
         return tagged === generation ? null : "generation-mismatch";
       }
-      return epoch === 0 ? null : "stale-epoch";
+      return ingressEpoch === 0 ? null : "stale-ingress-epoch";
     }
-    return generation !== null || epoch === 0 ? null : "stale-epoch";
+    return generation !== null || ingressEpoch === 0 ? null : "stale-ingress-epoch";
   }
 
   store.add(
@@ -288,5 +292,5 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     );
   }
 
-  return { resetEpoch, requestFocusCheck, snapshot };
+  return { resetIngressEpoch, requestFocusCheck, snapshot };
 }

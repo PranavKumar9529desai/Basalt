@@ -1,4 +1,8 @@
-import { expectSuccess, hostCommands, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  useViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 import { useRouter } from "@tanstack/react-router";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 import { useCallback, useMemo, useState } from "react";
@@ -81,6 +85,7 @@ export interface UseVaultMutationsOptions {
 export function useVaultMutations({
   onSwitchVault,
 }: UseVaultMutationsOptions): UseVaultMutationsReturn {
+  const endpoints = useViewServices().endpoints ?? getViewEndpoints();
   const router = useRouter();
   const ghostNode = useVaultExplorerStore((s) => s.ghostNode);
   const setGhostNode = useVaultExplorerStore((s) => s.setGhostNode);
@@ -108,7 +113,9 @@ export function useVaultMutations({
   // propagates through props.
   const pickAndSetVault = useCallback(async () => {
     try {
-      const chosen = expectSuccess(await hostCommands.open_vault_dialog());
+      const chosen = expectSuccess(
+        await endpoints.hostCommands.open_vault_dialog(),
+      );
       if (!chosen) return;
 
       setIsIndexing(true);
@@ -128,7 +135,7 @@ export function useVaultMutations({
     } finally {
       setIsIndexing(false);
     }
-  }, [onSwitchVault]);
+  }, [onSwitchVault, endpoints]);
 
   const reindexVault = useCallback(async () => {
     try {
@@ -138,7 +145,7 @@ export function useVaultMutations({
       // Fire-and-forget on the Rust side: the rebuild runs on the indexer
       // lane (a sync walk here would freeze the renderer) and reports
       // through the vault://indexing-progress / -complete events.
-      await queries.reindex_vault().then(expectSuccess);
+      await endpoints.queries.reindex_vault().then(expectSuccess);
 
       await router.invalidate();
       setStatus(null);
@@ -148,23 +155,25 @@ export function useVaultMutations({
     } finally {
       setIsIndexing(false);
     }
-  }, [router]);
+  }, [router, endpoints]);
 
   const getDefaultVaultParent = useCallback(async () => {
     try {
-      return await queries.get_default_vault_parent().then(expectSuccess);
+      return await endpoints.queries
+        .get_default_vault_parent()
+        .then(expectSuccess);
     } catch {
       return null;
     }
-  }, []);
+  }, [endpoints]);
 
   const pickVaultParent = useCallback(async () => {
     return expectSuccess(
-      await hostCommands.open_vault_dialog({
+      await endpoints.hostCommands.open_vault_dialog({
         title: "Choose location for new vault",
       }),
     );
-  }, []);
+  }, [endpoints]);
 
   const createNewVault = useCallback(
     async (parentPath: string, name: string) => {
@@ -172,7 +181,7 @@ export function useVaultMutations({
         setIsIndexing(true);
         setStatus("Creating and initializing vault…");
 
-        await queries
+        await endpoints.queries
           .create_new_vault({
             parent_path: parentPath,
             name,
@@ -190,7 +199,7 @@ export function useVaultMutations({
         setIsIndexing(false);
       }
     },
-    [router],
+    [router, endpoints],
   );
 
   const createNoteInline = useCallback(
@@ -227,10 +236,13 @@ export function useVaultMutations({
     setGhostNode(null);
   }, [setGhostNode]);
 
-  const startRename = useCallback((node: GhostNode) => {
-    setRenamingNode({ ...node, isEditing: true });
-    setError(null);
-  }, [setRenamingNode]);
+  const startRename = useCallback(
+    (node: GhostNode) => {
+      setRenamingNode({ ...node, isEditing: true });
+      setError(null);
+    },
+    [setRenamingNode],
+  );
 
   const clearRename = useCallback(() => {
     setRenamingNode(null);
@@ -241,7 +253,7 @@ export function useVaultMutations({
       setError(null);
       setIsLoading(true);
       try {
-        return await queries
+        return await endpoints.queries
           .create_note({
             name,
             parent: parent ?? null,
@@ -254,7 +266,7 @@ export function useVaultMutations({
         setIsLoading(false);
       }
     },
-    [],
+    [endpoints],
   );
 
   const createUntitled = useCallback(
@@ -263,9 +275,9 @@ export function useVaultMutations({
         setError(null);
         setIsLoading(true);
         try {
-          return await queries[command]({ parent: parent ?? null }).then(
-            expectSuccess,
-          );
+          return await endpoints.queries[command]({
+            parent: parent ?? null,
+          }).then(expectSuccess);
         } catch (err) {
           setError(String(err));
           return null;
@@ -273,7 +285,7 @@ export function useVaultMutations({
           setIsLoading(false);
         }
       },
-    [],
+    [endpoints],
   );
   const createUntitledNote = createUntitled("create_untitled_note");
   const createUntitledCanvas = createUntitled("create_untitled_canvas");
@@ -285,7 +297,7 @@ export function useVaultMutations({
       setError(null);
       setIsLoading(true);
       try {
-        const result = await queries
+        const result = await endpoints.queries
           .create_folder({ name, parent: parent ?? null })
           .then(expectSuccess);
         return typeof result === "string" ? result : null;
@@ -296,7 +308,7 @@ export function useVaultMutations({
         setIsLoading(false);
       }
     },
-    [],
+    [endpoints],
   );
 
   const movePaths = useCallback(
@@ -305,7 +317,7 @@ export function useVaultMutations({
       setIsLoading(true);
       setError(null);
       try {
-        await queries
+        await endpoints.queries
           .move_paths({
             source_paths: sourcePaths,
             destination_rel_path: destinationPath ?? null,
@@ -319,7 +331,7 @@ export function useVaultMutations({
         setIsLoading(false);
       }
     },
-    [],
+    [endpoints],
   );
 
   // Published into the vault workspace port: stable identity keeps dock views asleep.

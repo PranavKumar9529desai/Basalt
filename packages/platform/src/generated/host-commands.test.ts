@@ -4,7 +4,8 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 
 import type { TransportOutcome } from "../directTransport";
 import * as platform from "../index";
-import { bulk, hostCommands, queries } from "./host-commands";
+import { createEndpointTables } from "./host-commands";
+import { createDirectTransport } from "../directTransport";
 import {
   bulkEndpoints,
   hostCommandEndpoints,
@@ -41,10 +42,15 @@ const expectedQueries = canonicalNames(coreFile, "CoreEndpoints");
 const expectedBulk = canonicalNames(coreFile, "BulkEndpoints");
 const expectedHostCommands = canonicalNames(hostFile, "HostEndpoints");
 
+type Tables = ReturnType<typeof createEndpointTables>;
 type Assert<T extends true> = T;
 type _BulkNameIsNotAQueryName = Assert<
-  "get_vault_tree" extends keyof typeof queries ? false : true
+  "get_vault_tree" extends keyof Tables["queries"] ? false : true
 >;
+
+const { queries, bulk, hostCommands } = createEndpointTables(
+  createDirectTransport(),
+);
 
 describe("generated host-command surface", () => {
   it("does not expose a string-keyed invoke", () => {

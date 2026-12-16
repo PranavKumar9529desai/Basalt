@@ -1,41 +1,13 @@
-import type {
-  CodedTransportError,
-  CreateNoteResult,
-  DirectTransport,
-  HostEndpoints,
-  RenameNoteResult,
-  RenamePathResult,
-  SuccessResult,
-  Suggestion,
-  TransportErrorCode,
-  TransportOutcome,
+import {
+  expectSuccess,
+  type EndpointTables,
 } from "@workspace/platform";
 import { basename } from "@workspace/utils";
 import type { EventBus } from "./EventBus";
 import type {
   IndexingProgressPayload,
-  LinkTargetResult,
   VaultRevisionPayload,
 } from "./types";
-
-/** Thrown when a direct-port call returns a coded failure. */
-export class DirectCallError extends Error {
-  readonly code: TransportErrorCode;
-  readonly endpoint: string;
-
-  constructor(error: CodedTransportError) {
-    super(`${error.code} (${error.endpoint}): ${error.message}`);
-    this.name = "DirectCallError";
-    this.code = error.code;
-    this.endpoint = error.endpoint;
-  }
-}
-
-/** Unwrap a direct-transport outcome, throwing its coded error on failure. */
-export function expectDirectValue<T>(outcome: TransportOutcome<T>): T {
-  if (!outcome.ok) throw new DirectCallError(outcome.error);
-  return outcome.value;
-}
 
 /** Vault-tree sort orders, mirroring the generated `FileSortOrder` union. */
 export type VaultTreeSortOrder =
@@ -83,12 +55,12 @@ export interface VaultSessionInfo {
   bootReady?: boolean;
 }
 
-/** Wire results of `rename_note`/`rename_path`: the generated platform types. */
-export type { RenameNoteResult, RenamePathResult } from "@workspace/platform";
-
 /**
- * Vault access on the hub: pull-on-read transport calls, plus the
- * lightweight session + indexing snapshot consumers (StatusBar and
+ * Vault session + indexing ownership on the hub, plus the two
+ * flight-deduped pulls the ingress and tree surfaces share
+ * (`getRevision`, `getTreeBytes`). Per-endpoint CRUD lives on
+ * `app.endpoints` (the generated tables), not here. The snapshot
+ * consumers (StatusBar and
  * session wiring) read synchronously. The snapshot tracks
  * `vault:indexing-progress`, `vault:indexing-complete`, `vault:reset`
  * and `vault:stage` on `app.events`; session identity itself is seeded
@@ -111,7 +83,7 @@ export class VaultClient {
   private revisionFlight: Promise<VaultRevisionPayload> | null = null;
 
   constructor(
-    private readonly transport: DirectTransport,
+    private readonly endpoints: EndpointTables,
     events?: Pick<EventBus, "on">,
   ) {
     if (!events) return;
@@ -296,18 +268,12 @@ export class VaultClient {
     }
   }
 
-  /** One direct-port call, unwrapped to its value or coded error. */
-  private async call<T>(
-    command: string,
-    args?: Record<string, unknown>,
-  ): Promise<T> {
-    return expectDirectValue(await this.transport.send<T>(command, args));
-  }
-
   /** Current vault generation + revision; concurrent pulls share one flight. */
   getRevision(): Promise<VaultRevisionPayload> {
     if (this.revisionFlight) return this.revisionFlight;
-    const flight = this.call<VaultRevisionPayload>("get_vault_revision");
+    const flight = this.endpoints.queries
+      .get_vault_revision()
+      .then(expectSuccess);
     this.revisionFlight = flight;
     const clear = (): void => {
       if (this.revisionFlight === flight) this.revisionFlight = null;
@@ -321,100 +287,14 @@ export class VaultClient {
     const key = sortOrder ?? "";
     const existing = this.treeFlights.get(key);
     if (existing) return existing;
-    const flight = (async (): Promise<Uint8Array> =>
-      expectDirectValue(
-        await this.transport.sendBinary(
-          "get_vault_tree",
-          sortOrder === undefined ? undefined : { sortOrder },
-        ),
-      ))();
+    const flight = this.endpoints.bulk
+      .get_vault_tree(sortOrder === undefined ? undefined : { sortOrder })
+      .then(expectSuccess);
     this.treeFlights.set(key, flight);
     const clear = (): void => {
       if (this.treeFlights.get(key) === flight) this.treeFlights.delete(key);
     };
     flight.then(clear, clear);
     return flight;
-  }
-
-  readFile(path: string): Promise<string> {
-    return this.call<string>("read_file", { path });
-  }
-
-  writeFile(path: string, content: string): Promise<string> {
-    return this.call<string>("save_note", { path, content });
-  }
-
-  /** Rename a path, repointing links the way the core does for notes. */
-  renameNote(path: string, newName: string): Promise<RenameNoteResult> {
-    return this.call<RenameNoteResult>("rename_note", {
-      path,
-      new_name: newName,
-    });
-  }
-
-  renamePath(path: string, newName: string): Promise<RenamePathResult> {
-    return this.call<RenamePathResult>("rename_path", {
-      path,
-      new_name: newName,
-    });
-  }
-
-  /**
-   * Delete via OS trash (host command owns the plan). The direct transport
-   * routes host commands to its host adapter.
-   */
-  trashPaths(
-    paths: string[],
-  ): Promise<HostEndpoints["host_trash_paths"]["result"]> {
-    return this.call<HostEndpoints["host_trash_paths"]["result"]>(
-      "host_trash_paths",
-      { paths },
-    );
-  }
-
-  /** Create a note from its display name and parent folder (`CreateEntryArgs`). */
-  createNote(
-    name: string,
-    parent: string | null = null,
-  ): Promise<CreateNoteResult> {
-    return this.call<CreateNoteResult>("create_note", {
-      name,
-      parent,
-    });
-  }
-
-  /** Create a folder from its display name and parent folder (`CreateEntryArgs`). */
-  createFolder(
-    name: string,
-    parent: string | null = null,
-  ): Promise<SuccessResult> {
-    return this.call<SuccessResult>("create_folder", {
-      name,
-      parent,
-    });
-  }
-
-  /** Resolve a link spelling via core `suggest`; Rust owns the spelling table. */
-  async findLinkTarget(
-    name: string,
-    _sourcePath?: string,
-  ): Promise<LinkTargetResult | undefined> {
-    const rows = await this.call<Suggestion[]>("suggest", {
-      query: name,
-      mode: "link",
-      limit: 5,
-    });
-    const first = rows[0];
-    if (!first) return undefined;
-    return {
-      type:
-        first.kind === "folder"
-          ? "folder"
-          : first.kind === "asset"
-            ? "asset"
-            : "note",
-      path: first.path,
-      name: first.name,
-    };
   }
 }

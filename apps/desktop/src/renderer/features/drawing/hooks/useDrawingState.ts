@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
 import {
   currentDrawingMountScope,
   markDrawingReadyStage,
@@ -9,6 +9,7 @@ import {
   stableDocumentFingerprint,
   useDebouncedDocument,
   type ViewTabInfo,
+  getViewEndpoints,
 } from "@workspace/views";
 import type {
   DrawingViewMode,
@@ -103,7 +104,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
    *  kernel's revision check and its own-save echo suppression. */
   const readDiskPayload = useCallback(
     async (mode: DrawingViewMode): Promise<DrawingSavePayload> => {
-      const payload = await queries
+      const payload = await getViewEndpoints().queries
         .read_drawing({ path: tab.path })
         .then(expectSuccess);
       return mode === "raw"
@@ -130,7 +131,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       rawMarkdown: viewMode === "raw" ? rawMarkdown : null,
     }),
     persist: ({ dataJson, rawMarkdown: raw }, cas) =>
-      queries
+      getViewEndpoints().queries
         .save_drawing({
           path: tab.path,
           data_json: dataJson,
@@ -151,7 +152,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     async (
       mode: DrawingViewMode,
     ): Promise<{ shaped: DrawingSavePayload; rev: string }> => {
-      const { payload, rev } = await queries
+      const { payload, rev } = await getViewEndpoints().queries
         .read_drawing_with_rev({
           path: tab.path,
         })
@@ -270,7 +271,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     if (viewMode === "canvas") {
       // Canvas → raw: ask Rust to serialize the scene into the hybrid format.
       try {
-        const generated = await queries
+        const generated = await getViewEndpoints().queries
           .serialize_drawing({
             data_json: buildSceneJson(),
             existing_markdown: rawMarkdown,
@@ -290,7 +291,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     } else {
       // Raw → canvas: ask Rust to parse the markdown back into a scene.
       try {
-        const parsed = await queries
+        const parsed = await getViewEndpoints().queries
           .parse_drawing({
             content: rawMarkdown,
           })

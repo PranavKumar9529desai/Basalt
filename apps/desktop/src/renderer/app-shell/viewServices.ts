@@ -5,7 +5,6 @@ import {
   convertFileSrc,
   expectSuccess,
   materializePasteAssets,
-  queries,
 } from "@workspace/platform";
 import { extensionOf, isInAppAsset } from "@workspace/ui";
 import {
@@ -181,6 +180,8 @@ export function createViewServices(
     workspace.getLeafById(tabId);
 
   const services: ViewServices = {
+    endpoints: app.endpoints,
+    directTransport: app.directTransport,
     get vaultPath(): string | null {
       return vaultPath;
     },
@@ -346,7 +347,7 @@ export function createViewServices(
       usePluginsStore.getState().addNotice(message, timeoutMs);
     },
     materializeRemoteImage: async (url, alt, notePath) => {
-      const [asset] = await materializePasteAssets(notePath, [
+      const [asset] = await materializePasteAssets(app.endpoints, notePath, [
         { url, alt: alt || null },
       ]);
       if (asset?.path) return { path: asset.path };
@@ -359,13 +360,15 @@ export function createViewServices(
       if (!path) return null;
       const { getDrawingSvgPreview } = await import("../features/drawing");
       return getDrawingSvgPreview(
-        (p: string) => queries.read_drawing({ path: p }).then(expectSuccess),
+        (p: string) =>
+          app.endpoints.queries.read_drawing({ path: p }).then(expectSuccess),
         path,
       );
     },
-    readPreviewText: (path) => queries.open_note({ path }).then(expectSuccess),
+    readPreviewText: (path) =>
+      app.endpoints.queries.open_note({ path }).then(expectSuccess),
     classifyEntry: (path) =>
-      queries.classify_entry({ path }).then(expectSuccess),
+      app.endpoints.queries.classify_entry({ path }).then(expectSuccess),
     onToggleTask: async (path: string, line: number, expectedLine?: string) => {
       await app.editorControllers?.flushPathIfDirty(path);
       const configuredSequence = getSetting("tasksStatusSequence")
@@ -450,7 +453,7 @@ export function createViewServices(
         loadSearchApi(),
         loadNoteToPickerCandidate(),
       ]);
-      const results = await searchFiles(query, 20);
+      const results = await searchFiles(query, 20, app.directTransport);
       return results.map(toPickerCandidate);
     },
     listAssets: async (query, kind) => {

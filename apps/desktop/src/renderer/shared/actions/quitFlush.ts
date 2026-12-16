@@ -1,4 +1,5 @@
-import { expectSuccess, hostCommands } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getBootEndpoints } from "../session/bootTransport";
 import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "./appRuntimeRef";
 
@@ -113,7 +114,8 @@ export async function flushBeforeQuit(): Promise<void> {
   }
 
   try {
-    expectSuccess(await hostCommands.flush_and_close());
+    const endpoints = runtime?.app.endpoints ?? getBootEndpoints();
+    expectSuccess(await endpoints.hostCommands.flush_and_close());
   } catch (error) {
     console.error("[quit] failed to close the window:", error);
     surfaceQuitFailure("Could not close the window. Please try again.");

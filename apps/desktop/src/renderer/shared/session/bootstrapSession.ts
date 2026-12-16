@@ -1,7 +1,8 @@
 import { clearMermaidCache } from "@workspace/editor";
 import { DisposableStore } from "@workspace/utils";
 import { type BootResult, useVaultTreeStore } from "../../features/vault";
-import { spellcheck } from "@workspace/platform";
+import { createSpellcheck } from "@workspace/platform";
+import { getBootEndpoints } from "./bootTransport";
 import {
   mergeSettings,
   SETTINGS_DEFAULTS,
@@ -127,6 +128,7 @@ export function bootstrapSession(boot: BootResult): void {
       ...boot.vault_settings,
     };
     mergeSettings(merged);
+    const spellcheck = createSpellcheck(getBootEndpoints());
     const platform = spellcheck.platform();
     if (platform === "win32" || platform === "linux") {
       const langs = Array.isArray(merged.spellcheckLanguages)

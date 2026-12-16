@@ -7,13 +7,13 @@ import {
 } from "../../features/vault";
 import { resolveActiveController } from "../actions/activeEditor";
 import type { PanelAppLike } from "./useLinkPanel";
-import { useUnlinkedMentionScan } from "./useLinkPanel";
+import { panelQueries, useUnlinkedMentionScan } from "./useLinkPanel";
 
 interface UseBacklinkMentionsOptions {
   targetPath: string | null;
   treeNodes: FlatTreeNode[];
   openNote: (path: string, line?: number) => void;
-  /** App hub slice; unlinked mentions pull from `app.metadata` (ADR-0139). */
+  /** App hub slice; unlinked mentions pull from the hub endpoint tables. */
   app?: PanelAppLike | null;
   enabled?: boolean;
   /**
@@ -39,7 +39,7 @@ export function useBacklinkMentions({
       revision,
       app: app ?? null,
       fetchMentions: (resolvedApp, path) =>
-        resolvedApp.metadata.getUnlinkedMentions(path),
+        panelQueries.getUnlinkedMentions(resolvedApp, path),
       onError: (error) => {
         console.error("[BacklinksView] get_unlinked_mentions failed:", error);
       },

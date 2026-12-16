@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@workspace/platform";
+import { getSharedEndpoints } from "../shared/session/bootTransport";
 import { WindowControls as UIWindowControls } from "@workspace/ui/components/window-controls";
 
 function platformAttr(): string | null {
@@ -48,7 +49,7 @@ export function WindowControls({ className }: { className?: string } = {}) {
     if (!isFrameless) return;
 
     let mounted = true;
-    const win = getCurrentWindow();
+    const win = getCurrentWindow(getSharedEndpoints());
 
     void win.isMaximized().then((max) => {
       if (mounted) setIsMaximized(max);
@@ -67,7 +68,7 @@ export function WindowControls({ className }: { className?: string } = {}) {
 
   if (!isFrameless) return null;
 
-  const win = getCurrentWindow();
+  const win = getCurrentWindow(getSharedEndpoints());
 
   return (
     <UIWindowControls

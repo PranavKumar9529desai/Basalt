@@ -1,8 +1,8 @@
-import type {
-  CodedTransportError,
-  SendOptions,
-  TransportErrorCode,
-  TransportOutcome,
+import {
+  expectSuccess,
+  type SendOptions,
+  type TransportErrorCode,
+  type TransportOutcome,
 } from "@workspace/platform";
 import type { VaultResetPayload } from "./types";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts outside the boot graph
@@ -38,19 +38,6 @@ export interface PluginSendSlice {
     args?: Record<string, unknown>,
     options?: SendOptions,
   ): Promise<TransportOutcome<T>>;
-}
-
-/** A failed plugin-host call as a throwable: carries the transport code. */
-export class PluginTransportError extends Error {
-  readonly code: TransportErrorCode;
-  readonly endpoint: string;
-
-  constructor(error: CodedTransportError) {
-    super(error.message);
-    this.name = "PluginTransportError";
-    this.code = error.code;
-    this.endpoint = error.endpoint;
-  }
 }
 
 type SendFn = PluginSendSlice["send"];
@@ -117,8 +104,7 @@ export class PluginHostClient {
   }
 
   private unwrap<T>(outcome: TransportOutcome<T>): T {
-    if (!outcome.ok) throw new PluginTransportError(outcome.error);
-    return outcome.value;
+    return expectSuccess(outcome);
   }
 
   get registry(): PluginRegistrySnapshot {

@@ -1,5 +1,7 @@
 export {
+  getViewEndpoints,
   getViewServices,
+  getViewTransport,
   installViewServices,
   subscribeViewServices,
 } from "./viewServicesStore";

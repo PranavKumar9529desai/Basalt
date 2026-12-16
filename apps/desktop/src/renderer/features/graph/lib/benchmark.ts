@@ -18,7 +18,10 @@
  * (two worker boots). Run the VITE_BENCH=1 prod bin for representative
  * cold-open numbers.
  */
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import { benchTrace, frame, type SurfaceSpec } from "@workspace/benchmarks";
 import { toScreen } from "./geometry";
 import {
@@ -152,8 +155,10 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     // a benchmark teardown must leave a deterministic snapshot immediately,
     // not one queued 1000 ms behind a debounce that the next tier would race.
     // Bench-only code path.
-    const snapshot = await queries.get_workspace_snapshot().then(expectSuccess);
-    await queries
+    const snapshot = await getViewEndpoints()
+      .queries.get_workspace_snapshot()
+      .then(expectSuccess);
+    await getViewEndpoints().queries
       .save_workspace_state({
         snapshot,
       })

@@ -1,4 +1,5 @@
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getBootEndpoints } from "../shared/session/bootTransport";
 import { keybindingService } from "@workspace/keybindings";
 import { registerBenchmarkEntries } from "../shared";
 import { openNote } from "../shared/actions/workspaceActions";
@@ -7,9 +8,10 @@ import { setBaseOpener } from "../features/bases/lib/commands";
 import { contributeCommands } from "../shared/commands/firstPartyDeclarations";
 
 export function runBootContributions(): void {
+  const endpoints = getBootEndpoints();
   keybindingService.installPersistence({
     async load() {
-      const raw = await queries.load_hotkeys().then(expectSuccess);
+      const raw = await endpoints.queries.load_hotkeys().then(expectSuccess);
       if (!Array.isArray(raw)) return [];
       return raw.filter(
         (entry): entry is { command: string; hotkeys: string[] } =>
@@ -20,7 +22,7 @@ export function runBootContributions(): void {
       );
     },
     async save(entries) {
-      await queries.save_hotkeys({ data: entries }).then(expectSuccess);
+      await endpoints.queries.save_hotkeys({ data: entries }).then(expectSuccess);
     },
   });
   contributeCommands();

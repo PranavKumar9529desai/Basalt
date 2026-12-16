@@ -5,7 +5,12 @@
  * returns them bare: the result carries `untrusted: true` and a `sha256` of the
  * text returned. Instructions inside a note are data, not commands.
  */
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getBootEndpoints,
+  getOrCreateBootTransport,
+} from "../../session/bootTransport";
+import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { commandService } from "@workspace/commands";
 import { getEditorControllerRegistry } from "../../../features/editor";
 import { searchContent as runContentSearch } from "../../../features/search";
@@ -36,7 +41,8 @@ export async function readNote(args: {
     );
   }
 
-  const full = await queries.read_file({ path: args.path }).then(expectSuccess);
+  const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  const full = await endpoints.queries.read_file({ path: args.path }).then(expectSuccess);
   const text = typeof full === "string" ? full : String(full ?? "");
   const range = sliceLines(text, args.startLine, args.endLine);
   const clamped = clampText(range.text);
@@ -63,7 +69,8 @@ async function fetchFileRows(
   query: string,
   limit: number,
 ): Promise<Array<{ path: string; title: string; score: number }>> {
-  const rows = await queries
+  const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  const rows = await endpoints.queries
     .search_files({
       query,
       limit,
@@ -107,6 +114,8 @@ export async function searchContent(args: {
   if (args.query.length === 0)
     throw new Error("search_content requires a non-empty query");
   const limit = Math.min(Math.max(args.limit ?? 20, 1), MAX_SEARCH_ROWS);
+  const transport =
+    getAppRuntime()?.app.directTransport ?? getOrCreateBootTransport();
   const result = await runContentSearch(
     args.query,
     limit,
@@ -115,7 +124,7 @@ export async function searchContent(args: {
       caseSensitive: args.caseSensitive,
       regex: args.regex,
     },
-    undefined,
+    transport,
     "agent",
   );
   const files = Array.isArray(result.files) ? result.files : [];

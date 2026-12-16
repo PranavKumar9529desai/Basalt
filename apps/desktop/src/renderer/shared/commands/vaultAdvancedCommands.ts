@@ -2,7 +2,8 @@ import {
   commandDeclaration,
   type CommandDeclaration,
 } from "@workspace/commands";
-import { expectSuccess, hostCommands, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getBootEndpoints } from "../session/bootTransport";
 import {
   basename,
   basaltNoteUri,
@@ -14,6 +15,7 @@ import {
 } from "@workspace/utils";
 import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
+import { getAppRuntime } from "../actions/appRuntimeRef";
 import { openNote } from "../actions/workspaceActions";
 import { getActiveNote } from "../hooks/useActiveNote";
 import { clipboardService } from "../services/clipboardService";
@@ -24,6 +26,10 @@ import {
   withActiveNote,
 } from "./commandGuards";
 import { nextFreeName } from "./naming";
+
+function endpoints() {
+  return getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+}
 
 function notePaths(): string[] {
   return useVaultTreeStore
@@ -62,13 +68,13 @@ async function duplicateActiveNote(): Promise<void> {
       // `read_file`/`save_note` are text-only: a binary/non-note tab is not a
       // safe source for a note copy.
       if (!isMarkdownPath(note.path)) return;
-      const content = await queries
-        .read_file({ path: note.path })
+      const content = await endpoints()
+        .queries.read_file({ path: note.path })
         .then(expectSuccess);
       const path = duplicatePathOf(note.path);
       // `save_note` is the write choke point: self-write marker, atomic disk
       // write, vault index and search update, then rollback on failure.
-      await queries.save_note({ path, content }).then(expectSuccess);
+      await endpoints().queries.save_note({ path, content }).then(expectSuccess);
       await refreshVaultTree();
       await openNote(path, { mode: "tab" });
     },
@@ -80,7 +86,7 @@ async function revealActiveNoteInFolder(): Promise<void> {
     "[vaultAdvancedCommands] reveal in folder failed:",
     async (note) => {
       expectSuccess(
-        await hostCommands.host_reveal_in_folder({
+        await endpoints().hostCommands.host_reveal_in_folder({
           path: absoluteVaultPath(note.path),
         }),
       );
@@ -93,7 +99,7 @@ async function openActiveNoteInSystem(): Promise<void> {
     "[vaultAdvancedCommands] open in default app failed:",
     async (note) => {
       expectSuccess(
-        await hostCommands.host_open_path({
+        await endpoints().hostCommands.host_open_path({
           path: absoluteVaultPath(note.path),
         }),
       );

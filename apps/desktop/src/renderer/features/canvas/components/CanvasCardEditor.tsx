@@ -8,13 +8,12 @@ import {
   type EditorConfig,
   type QueryResult,
 } from "@workspace/editor";
+import { expectSuccess, openUrl, suggestFiles } from "@workspace/platform";
 import {
-  expectSuccess,
-  openUrl,
-  queries,
-  suggestFiles,
-} from "@workspace/platform";
-import { useViewServices, type ViewServices } from "@workspace/views";
+  useViewServices,
+  type ViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 
 export interface CanvasCardEditorProps {
   text: string;
@@ -80,11 +79,14 @@ export function CanvasCardEditor({
   const onFetchLinks = useCallback(async (query: string) => {
     try {
       // Same suggester as the note editor and the quick switcher.
-      const suggestions = await suggestFiles({
-        query,
-        mode: "link",
-        limit: 20,
-      });
+      const suggestions = await suggestFiles(
+        services?.endpoints ?? getViewEndpoints(),
+        {
+          query,
+          mode: "link",
+          limit: 20,
+        },
+      );
       return suggestions.map((s) => ({
         name: s.name,
         path: s.path,
@@ -93,17 +95,17 @@ export function CanvasCardEditor({
     } catch {
       return [];
     }
-  }, []);
+  }, [services?.endpoints]);
 
   const onFetchTags = useCallback(async (query: string) => {
     try {
-      return await queries
+      return await (services?.endpoints ?? getViewEndpoints()).queries
         .autocomplete_tags({ prefix: query })
         .then(expectSuccess);
     } catch {
       return [];
     }
-  }, []);
+  }, [services?.endpoints]);
 
   const onOpenLink = useCallback(
     (target: string) => {
@@ -116,14 +118,16 @@ export function CanvasCardEditor({
   );
 
   const openExternalLink = useCallback((url: string) => {
-    openUrl(url).catch((err) => {
+    openUrl(services?.endpoints ?? getViewEndpoints(), url).catch((err) => {
       console.error("[CanvasCardEditor] Failed to open external URL:", err);
     });
-  }, []);
+  }, [services?.endpoints]);
 
   const runQuery = useCallback(async (dql: string): Promise<QueryResult> => {
-    return await queries.run_query({ dql }).then(expectSuccess);
-  }, []);
+    return await (services?.endpoints ?? getViewEndpoints()).queries
+      .run_query({ dql })
+      .then(expectSuccess);
+  }, [services?.endpoints]);
 
   const commit = useCallback(() => {
     if (viewRef.current) {

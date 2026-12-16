@@ -1,11 +1,13 @@
-import { getDirectTransport } from "@workspace/platform";
-import { getViewServices } from "@workspace/views";
+import type { DirectTransport } from "@workspace/platform";
+import {
+  getViewServices,
+  getViewTransport,
+} from "@workspace/views";
 import {
   loadBookmarksFromBackend,
   saveBookmarksToBackend,
 } from "./persistence";
 import type { BookmarkGroupItem, BookmarkInput, BookmarkItem } from "../types";
-
 
 /** Stable empty snapshot for vault-mismatch reads (`useSyncExternalStore` identity). */
 const EMPTY_BOOKMARKS: BookmarkItem[] = [];
@@ -14,6 +16,12 @@ let snapshot: BookmarkItem[] = EMPTY_BOOKMARKS;
 let snapshotVaultPath: string | null = null;
 let epoch = 0;
 const listeners = new Set<(items: BookmarkItem[]) => void>();
+
+/** Hub transport when the shell installed view services; the boot
+ *  transport otherwise (same instance in production). */
+function bookmarkTransport(): DirectTransport {
+  return getViewServices()?.directTransport ?? getViewTransport();
+}
 
 function currentVaultPath(): string | null {
   return getViewServices()?.vaultPath ?? null;
@@ -65,7 +73,7 @@ export function loadBookmarks(): Promise<BookmarkItem[]> {
   const vaultPath = currentVaultPath();
   return enqueue(async () => {
     try {
-      const items = await loadBookmarksFromBackend(getDirectTransport());
+      const items = await loadBookmarksFromBackend(bookmarkTransport());
       if (isStale(atEpoch, vaultPath)) return getBookmarksSnapshot();
       publish(items);
       return items;
@@ -91,7 +99,10 @@ function addItemToTree(
       if (item.id === targetGroupId) {
         return { ...item, items: [...item.items, newItem] };
       }
-      return { ...item, items: addItemToTree(item.items, newItem, targetGroupId) };
+      return {
+        ...item,
+        items: addItemToTree(item.items, newItem, targetGroupId),
+      };
     }
     return item;
   });
@@ -123,7 +134,9 @@ function renameItemInTree(
 
 function pathMatches(item: BookmarkItem, path: string): boolean {
   return (
-    (item.type === "file" || item.type === "folder" || item.type === "heading") &&
+    (item.type === "file" ||
+      item.type === "folder" ||
+      item.type === "heading") &&
     (item.path === path ||
       item.path.endsWith(`/${path}`) ||
       path.endsWith(`/${item.path}`))
@@ -131,7 +144,10 @@ function pathMatches(item: BookmarkItem, path: string): boolean {
 }
 
 /** Path check over a supplied item tree. */
-export function isPathBookmarkedIn(items: BookmarkItem[], path: string): boolean {
+export function isPathBookmarkedIn(
+  items: BookmarkItem[],
+  path: string,
+): boolean {
   for (const item of items) {
     if (pathMatches(item, path)) return true;
     if (item.type === "group" && isPathBookmarkedIn(item.items, path)) {
@@ -171,7 +187,7 @@ async function runMutation(
 ): Promise<BookmarkItem[]> {
   let items: BookmarkItem[];
   try {
-    items = await loadBookmarksFromBackend(getDirectTransport());
+    items = await loadBookmarksFromBackend(bookmarkTransport());
   } catch (err) {
     console.error("[bookmarks] failed to load bookmarks:", err);
     return getBookmarksSnapshot();
@@ -179,7 +195,7 @@ async function runMutation(
   if (isStale(atEpoch, vaultPath)) return getBookmarksSnapshot();
   const next = transform(items);
   try {
-    await saveBookmarksToBackend(next, getDirectTransport());
+    await saveBookmarksToBackend(next, bookmarkTransport());
   } catch (err) {
     console.error("[bookmarks] failed to save bookmarks:", err);
     if (isStale(atEpoch, vaultPath)) return getBookmarksSnapshot();

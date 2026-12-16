@@ -1,8 +1,4 @@
-import type {
-  DirectTransport,
-  TagHygiene,
-  TagRecord as GeneratedTagRecord,
-} from "@workspace/platform";
+import type { DirectTransport, EndpointTables } from "@workspace/platform";
 /** One row of `get_tag_counts` (mirrors the Rust `TagCount`). */
 export interface TagEntry {
   /** Canonical tag key (no leading `#`). */
@@ -44,12 +40,9 @@ export interface TagCountsChangeBatch {
 /** Structural slice of the `App` hub the Tags view pulls through. */
 export interface TagCountsAppLike {
   directTransport?: DirectTransport;
-  metadata: {
-    // Tag counts pull through `directTransport` (`useTagCounts`); the
-    // records/hygiene reads ride the metadata client.
-    getTagRecords(): Promise<GeneratedTagRecord[]>;
-    getTagHygiene(): Promise<TagHygiene>;
-  };
+  // Tag counts pull through `directTransport` (`useTagCounts`); the
+  // records/hygiene reads ride the generated endpoint tables.
+  endpoints: EndpointTables;
   events: {
     on(
       topic: "vault:changed",

@@ -1,5 +1,9 @@
-import { expectSuccess, queries } from "@workspace/platform";
-import { useViewServices, type ViewServices } from "@workspace/views";
+import { expectSuccess } from "@workspace/platform";
+import {
+  useViewServices,
+  type ViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 import { useEffect, useMemo, useState, type FC } from "react";
 import {
   buildTagTree,
@@ -67,7 +71,9 @@ export const TagsView: FC<TagsViewProps> = ({ app, leaf }) => {
   // snapshot dedupes against TagColorStyles' own load.
   useEffect(() => {
     if (!visible || !app) return;
-    void loadTagRecords(() => app.metadata.getTagRecords());
+    void loadTagRecords(() =>
+      app.endpoints.queries.get_tag_records().then(expectSuccess),
+    );
   }, [visible, app]);
 
   let viewServices: ViewServices | null = null;
@@ -123,9 +129,9 @@ export const TagsView: FC<TagsViewProps> = ({ app, leaf }) => {
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    const hygienePull = app
-      ? app.metadata.getTagHygiene()
-      : queries.get_tag_hygiene().then(expectSuccess);
+    const hygienePull = (app?.endpoints ?? getViewEndpoints()).queries
+      .get_tag_hygiene()
+      .then(expectSuccess);
     void hygienePull
       .then((value) => {
         if (cancelled) return;
@@ -146,8 +152,10 @@ export const TagsView: FC<TagsViewProps> = ({ app, leaf }) => {
     try {
       const notes =
         tag === null
-          ? await queries.get_untagged_notes().then(expectSuccess)
-          : await queries
+          ? await (app?.endpoints ?? getViewEndpoints()).queries
+              .get_untagged_notes()
+              .then(expectSuccess)
+          : await (app?.endpoints ?? getViewEndpoints()).queries
               .get_tag_notes({ tag, include_descendants: includeDescendants })
               .then(expectSuccess);
       setBrowse({ tag, notes });

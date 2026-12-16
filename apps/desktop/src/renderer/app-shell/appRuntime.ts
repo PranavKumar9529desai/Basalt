@@ -56,6 +56,7 @@ import "../features/workspace/dnd/dnd.css";
 // oxlint-enable basalt/no-deep-feature-imports
 import { listen as platformListen } from "@workspace/platform";
 import { createApp, type App } from "../shared/app";
+import { getOrCreateBootTransport } from "../shared/session/bootTransport";
 import type { IngressListen } from "../shared/app/eventIngress";
 import {
   clearAppRuntime,
@@ -234,7 +235,7 @@ export function createAppRuntime(
     editorControllers.clear();
   });
   const app = createApp({
-    directTransport: options.directTransport,
+    directTransport: options.directTransport ?? getOrCreateBootTransport(),
     listen: options.listen,
     initialSettings: options.initialSettings,
     editorControllers,

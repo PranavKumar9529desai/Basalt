@@ -1,7 +1,10 @@
 //! Canvas event surface: build the interaction handlers (pan, drag, hover,
 //! context menu, excerpt hover fetches) and own their event listeners.
 
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import { DisposableStore } from "@workspace/utils";
 import type { EngineContext } from "./context";
 import { createInteractions } from "../../lib/interactions";
@@ -56,7 +59,8 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     setHover: ctx.setHover,
     setPreview: ctx.setPreview,
     setQuery: ctx.setQuery,
-    openFile: (path) => queries.open_note({ path }).then(expectSuccess),
+    openFile: (path) =>
+      getViewEndpoints().queries.open_note({ path }).then(expectSuccess),
     toScreen: (wx, wy) => toScreen(wx, wy, ctx.viewRef.current),
     toWorld: (sx, sy) => toWorld(sx, sy, ctx.viewRef.current),
   });

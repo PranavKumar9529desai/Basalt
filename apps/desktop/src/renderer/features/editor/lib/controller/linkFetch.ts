@@ -1,4 +1,4 @@
-import { openUrl } from "@workspace/platform";
+import { openUrl, type EndpointTables } from "@workspace/platform";
 import type { ViewServices } from "@workspace/views";
 import type { LeafMode } from "@workspace/utils";
 
@@ -23,8 +23,8 @@ export function openLinkedNote(
 
 /** Open an external http(s) link in the system browser through the host
  *  (`host_open_url`) — never `window.open` inside the app shell. */
-export function openExternalUrl(url: string): void {
-  void openUrl(url);
+export function openExternalUrl(url: string, endpoints: EndpointTables): void {
+  void openUrl(endpoints, url);
 }
 
 /**

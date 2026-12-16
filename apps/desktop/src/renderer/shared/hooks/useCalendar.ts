@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getSharedEndpoints } from "../session/bootTransport";
 import { useSetting } from "../../features/settings";
 import type { DayActivity } from "../../features/calendar";
 import { getAppRuntime } from "../actions/appRuntimeRef";
@@ -101,7 +102,7 @@ export function useCalendar(
 
   useEffect(() => {
     let cancelled = false;
-    queries
+    getSharedEndpoints().queries
       .calendar_activity({
         parent: folder,
         date_format: dateFormat,

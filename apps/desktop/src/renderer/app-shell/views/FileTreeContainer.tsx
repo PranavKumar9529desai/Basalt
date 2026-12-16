@@ -2,6 +2,7 @@ import { use, useCallback } from "react";
 import { useLoaderData } from "@tanstack/react-router";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../../features/editor";
+import { getOrCreateBootTransport } from "../../shared/session/bootTransport";
 import {
   FileTree,
   useVaultExplorerStore,
@@ -35,7 +36,7 @@ export function FileTreeContainer({
   const handleDragStart = useCallback(
     (node: FlatTreeNode, e: React.PointerEvent) => {
       if (node.kind !== "folder" && node.path && isMarkdownPath(node.path)) {
-        void prefetchNote(node.path).catch(() => {});
+        void prefetchNote(node.path, getOrCreateBootTransport()).catch(() => {});
       }
       handleFilePointerDown(node, e);
     },

@@ -3,7 +3,8 @@
  * Step 6). The dispatch itself lives in `shared/workspaceActions.openNote`: facts → route →
  * registered view in a tab, or the OS default handler. Nothing defaults to markdown.
  */
-import { expectSuccess, hostCommands, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getBootEndpoints } from "../session/bootTransport";
 import { isNotePath } from "@workspace/ui";
 import { isFolderUri } from "@workspace/utils";
 import type { EntryFacts, Route } from "@workspace/views";
@@ -32,7 +33,8 @@ export async function entryFactsFor(
   if (node?.leafKind && isNotePath(path)) {
     return { document: node.leafKind, content: "text" };
   }
-  return queries.classify_entry({ path }).then(expectSuccess);
+  const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  return endpoints.queries.classify_entry({ path }).then(expectSuccess);
 }
 
 /** Facts → registry route. `view://<type>` and `folder://<path>` route directly. */
@@ -54,5 +56,6 @@ export async function routeEntry(
 }
 /** Hands a non-document file to the OS default handler (backend refuses executables). */
 export async function openInSystem(path: string): Promise<void> {
-  expectSuccess(await hostCommands.open_in_system({ path }));
+  const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  expectSuccess(await endpoints.hostCommands.open_in_system({ path }));
 }

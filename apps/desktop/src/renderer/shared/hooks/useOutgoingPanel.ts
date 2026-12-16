@@ -2,7 +2,7 @@
  * Outgoing panel data — the cross-feature orchestration behind the Outgoing
  * links dock view (the mirror of `useBacklinkPanel`, opposite direction).
  *
- * Pull-on-visible-view (ADR-0139): rows are pulled from `app.metadata` only
+ * Pull-on-visible-view (ADR-0139): rows are pulled from the hub endpoint tables only
  * while the hosting leaf is visible; vault invalidations while hidden mark
  * the panel stale and fetch nothing (`useVisiblePathQuery`, via the shared
  * link-panel core in `useLinkPanel`). The unlinked-mention scan additionally
@@ -20,6 +20,7 @@ import type {
 import { resolveActiveController } from "../actions/activeEditor";
 import { openNote } from "../actions/workspaceActions";
 import {
+  panelQueries,
   useLinkPanelCore,
   useUnlinkedMentionScan,
   type PanelAppLike,
@@ -49,7 +50,7 @@ export function useOutgoingPanel(
     app,
     emptyRows: NO_LINKS,
     query: (resolvedApp, path) =>
-      resolvedApp.metadata.getOutgoingLinks(path),
+      panelQueries.getOutgoingLinks(resolvedApp, path),
   });
   const targetPath = core.targetPath;
 
@@ -61,7 +62,7 @@ export function useOutgoingPanel(
       revision: core.revision,
       app: core.app,
       fetchMentions: (resolvedApp, path) =>
-        resolvedApp.metadata.getOutgoingUnlinkedMentions(path),
+        panelQueries.getOutgoingUnlinkedMentions(resolvedApp, path),
       onError: (error) => {
         console.error(
           "[OutgoingLinksView] get_outgoing_unlinked_mentions failed:",

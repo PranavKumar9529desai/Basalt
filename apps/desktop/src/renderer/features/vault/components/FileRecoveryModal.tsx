@@ -1,6 +1,9 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { useCallback, useEffect, useState } from "react";
-import { clipboard } from "@workspace/platform";
+import { createClipboard } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -71,7 +74,7 @@ export function FileRecoveryModal({
   const handleCopy = useCallback(async () => {
     if (preview.status !== "ready") return;
     try {
-      await clipboard.writeText(preview.content);
+      await createClipboard(getViewEndpoints()).writeText(preview.content);
       setCopied(true);
     } catch {
       setCopied(false);
@@ -151,9 +154,7 @@ export function FileRecoveryModal({
               {isRestoring ? "Restoring…" : "Restore"}
             </Button>
 
-            <DialogClose
-              render={<Button variant="ghost" size="icon-sm" />}
-            >
+            <DialogClose render={<Button variant="ghost" size="icon-sm" />}>
               <Icon name="x" size={14} />
               <span className="sr-only">Close</span>
             </DialogClose>

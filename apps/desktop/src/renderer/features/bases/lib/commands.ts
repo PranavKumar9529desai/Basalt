@@ -2,10 +2,10 @@ import {
   commandDeclaration,
   type CommandDeclaration,
 } from "@workspace/commands";
+import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import {
-  expectSuccess,
-  queries,
-} from "@workspace/platform";
+  getViewEndpoints,
+} from "@workspace/views";
 import type {
   BaseCellValue,
   BaseResult,
@@ -76,7 +76,7 @@ export interface BodyTagsReadOnlyNote {
 }
 
 type MutateBasePropertiesOutcome = Awaited<
-  ReturnType<typeof queries.mutate_base_properties>
+  ReturnType<EndpointTables["queries"]["mutate_base_properties"]>
 >;
 
 export type PropertyMutationSkipCode = Extract<
@@ -100,14 +100,14 @@ export interface MutateBasePropertiesResult {
 }
 
 export function runBaseWindow(args: RunBaseWindowArgs): Promise<BaseResult> {
-  return queries.run_base_window(args).then(expectSuccess);
+  return getViewEndpoints().queries.run_base_window(args).then(expectSuccess);
 }
 
 export async function patchBaseAndQuery(
   args: PatchBaseAndQueryArgs,
 ): Promise<[SaveBaseResult, BaseResult | null]> {
-  const { saved, result } = await queries
-    .patch_base_and_query(args)
+  const { saved, result } = await getViewEndpoints()
+    .queries.patch_base_and_query(args)
     .then(expectSuccess);
   return [saved, result ?? null];
 }
@@ -115,7 +115,9 @@ export async function patchBaseAndQuery(
 export function mutateBaseProperties(
   args: MutateBasePropertiesArgs,
 ): Promise<MutateBasePropertiesResult> {
-  return queries.mutate_base_properties(args).then(expectSuccess);
+  return getViewEndpoints()
+    .queries.mutate_base_properties(args)
+    .then(expectSuccess);
 }
 
 /** Registers `bases:create` declaratively. Called from `app-shell/contributions.ts`. */
@@ -124,7 +126,7 @@ export function basesCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("bases:create", {
       available: () => true,
       action: async () => {
-        const created = await queries
+        const created = await getViewEndpoints().queries
           .create_base({ parent: null })
           .then(expectSuccess);
         await openCreated?.(created.path);

@@ -44,7 +44,7 @@ export interface VaultRevisionPayload {
 
 /** Emitted when the ingress adopts a new generation epoch. */
 export interface VaultResetPayload {
-  epoch: number;
+  ingressEpoch: number;
   generation: number | null;
   reason: string;
 }
@@ -61,7 +61,7 @@ export type VaultEventDroppedReason =
   | "stale-generation"
   | "stale-revision"
   | "generation-mismatch"
-  | "stale-epoch";
+  | "stale-ingress-epoch";
 
 /**
  * Emitted when ingress drops a transport event at its generation/revision
@@ -76,7 +76,7 @@ export interface VaultEventDroppedPayload {
   /** True for terminal events whose loss would stall transient state. */
   terminal: boolean;
   droppedEvents: number;
-  epoch: number;
+  ingressEpoch: number;
   generation: number | null;
 }
 

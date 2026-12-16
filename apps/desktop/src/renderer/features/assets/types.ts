@@ -1,7 +1,4 @@
-import type {
-  AssetInfo as GeneratedAssetInfo,
-  DirectTransport,
-} from "@workspace/platform";
+import type { DirectTransport } from "@workspace/platform";
 /** Mirror of the Rust FileType enum — classification by extension. */
 type AssetType = "image" | "video" | "audio" | "document" | "other";
 
@@ -54,9 +51,6 @@ export interface LeafVisibilityLike {
  *  come back in the `get_assets` wire shape and are mapped by the feature. */
 export interface AssetsAppLike {
   directTransport?: DirectTransport;
-  metadata: {
-    getAssets(): Promise<GeneratedAssetInfo[]>;
-  };
   events: {
     on(
       topic: "vault:assets-changed",

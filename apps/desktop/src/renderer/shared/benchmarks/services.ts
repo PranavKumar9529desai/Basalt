@@ -7,13 +7,8 @@
  * (packages/benchmarks) stays pure and is unit-tested against fakes of
  * this interface.
  */
-import {
-  expectSuccess,
-  hostCommands,
-  queries,
-  setIpcTimingListener,
-  trashPaths,
-} from "@workspace/platform";
+import { expectSuccess, setIpcTimingListener } from "@workspace/platform";
+import { getSharedEndpoints } from "../session/bootTransport";
 import { extensionOf, isCanvasPath, isMarkdownPath } from "@workspace/ui";
 import {
   benchTrace,
@@ -139,7 +134,7 @@ async function removeStaleFixture(name: string): Promise<void> {
   }
   for (const onDisk of candidates) {
     try {
-      await trashPaths([onDisk]);
+      await getSharedEndpoints().hostCommands.host_trash_paths({ paths: [onDisk] }).then(expectSuccess);
     } catch {
       // not present (or not a note) — nothing to clean
     }
@@ -152,13 +147,13 @@ async function createFixtureOnDisk(
   await removeStaleFixture(name);
   if (name.endsWith("/")) {
     const folderName = name.replace(/\/+$/, "");
-    await queries
+    await getSharedEndpoints().queries
       .create_folder({ name: folderName, parent: null })
       .then(expectSuccess);
     return folderName;
   }
   if (extensionOf(name) === "base") {
-    const saved = await queries
+    const saved = await getSharedEndpoints().queries
       .save_base({ path: name, content })
       .then(expectSuccess);
     return saved.path;
@@ -168,18 +163,18 @@ async function createFixtureOnDisk(
   // an untitled `.canvas` (returns the absolute path) and save_canvas writes
   // the fixture payload (validated as JSON Canvas).
   if (isCanvasPath(name)) {
-    const created = await queries
+    const created = await getSharedEndpoints().queries
       .create_untitled_canvas({ parent: null })
       .then(expectSuccess);
-    await queries
+    await getSharedEndpoints().queries
       .save_canvas({ path: created.path, content })
       .then(expectSuccess);
     return created.path;
   }
-  const created = await queries
+  const created = await getSharedEndpoints().queries
     .create_note({ name, parent: null })
     .then(expectSuccess);
-  await queries.save_note({ path: created.path, content }).then(expectSuccess);
+  await getSharedEndpoints().queries.save_note({ path: created.path, content }).then(expectSuccess);
   return created.path;
 }
 
@@ -207,7 +202,7 @@ export const benchServices: BenchServices = {
       ?.getAllLeaves()
       .find((candidate) => leafPath(candidate) === path);
     if (leaf && workspace) workspace.closeLeaf(leaf);
-    await trashPaths([path]);
+    await getSharedEndpoints().hostCommands.host_trash_paths({ paths: [path] }).then(expectSuccess);
   },
 
   async openViewTab(viewType, title) {
@@ -249,7 +244,7 @@ export async function writeReport(
   fileName: string,
   contents: string,
 ): Promise<string> {
-  return queries
+  return getSharedEndpoints().queries
     .write_dev_report({ file_name: fileName, contents })
     .then(expectSuccess);
 }
@@ -262,15 +257,15 @@ export function ensureBenchTraceConfigured(): void {
   traceConfigured = true;
   benchTrace.configureAdapters({
     enableRustTrace: async (enabled) => {
-      await queries.bench_trace_enable({ enabled }).then(expectSuccess);
+      await getSharedEndpoints().queries.bench_trace_enable({ enabled }).then(expectSuccess);
     },
     drainRustSpans: () =>
-      queries.bench_trace_drain().then(expectSuccess) as unknown as Promise<
+      getSharedEndpoints().queries.bench_trace_drain().then(expectSuccess) as unknown as Promise<
         RustIpcSpan[]
       >,
     sampleProcessMetrics: async () =>
       expectSuccess(
-        await hostCommands.get_process_metrics(),
+        await getSharedEndpoints().hostCommands.get_process_metrics(),
       ) as ProcessMetricSample[],
     setIpcTimingListener,
   });

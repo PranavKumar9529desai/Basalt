@@ -1,11 +1,10 @@
 import { create } from "zustand";
 import { keybindingService } from "@workspace/keybindings";
 import {
-  advanceGeneration,
   expectSuccess,
-  queries,
   type BootResult,
 } from "@workspace/platform";
+import { getBootEndpoints, getOrCreateBootTransport } from "./bootTransport";
 import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 
@@ -142,9 +141,12 @@ export async function switchVaultOrchestrated(
     // Drain complete and no old-vault writes outstanding: now advance the
     // generation so late old-generation replies/replies to the swap itself
     // are fenced, then swap the session.
-    advanceGeneration();
+    const transport =
+      runtime?.app.directTransport ?? getOrCreateBootTransport();
+    transport.advanceGeneration();
     store.setStatus("Loading vault cache…");
-    const boot = await queries
+    const endpoints = runtime?.app.endpoints ?? getBootEndpoints();
+    const boot = await endpoints.queries
       .set_vault({ path: targetPath })
       .then(expectSuccess);
     if (boot && typeof boot === "object" && "vault_path" in boot) {

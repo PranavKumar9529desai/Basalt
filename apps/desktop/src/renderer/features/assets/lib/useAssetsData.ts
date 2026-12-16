@@ -1,7 +1,4 @@
-import {
-  getDirectTransport,
-  type DirectTransport,
-} from "@workspace/platform";
+import type { DirectTransport } from "@workspace/platform";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AssetInfo,
@@ -65,10 +62,11 @@ export function useAssetsData(
       pendingRef.current = true;
       return;
     }
+    const activeTransport = transportRef.current;
+    if (!activeTransport) return;
     const epoch = epochRef.current;
     inFlightRef.current = true;
     setLoading(true);
-    const activeTransport = (transportRef.current ?? getDirectTransport());
     const assetsPull = activeTransport
       .send<AssetRows>("get_assets")
       .then((outcome) => {

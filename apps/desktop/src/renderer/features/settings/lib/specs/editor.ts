@@ -1,4 +1,7 @@
-import { spellcheck } from "@workspace/platform";
+import { createSpellcheck } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import type { SettingItemSpec } from "../../types";
 
 /**
@@ -79,7 +82,7 @@ export const EDITOR_SPECS: SettingItemSpec[] = [
     description:
       "Languages checked by the built-in spellchecker (defaults to OS locale).",
     type: "spellcheck-languages",
-    hidden: () => spellcheck.platform() === "darwin",
+    hidden: () => createSpellcheck(getViewEndpoints()).platform() === "darwin",
     keywords: ["spell", "language", "locale", "dictionary"],
   },
   {

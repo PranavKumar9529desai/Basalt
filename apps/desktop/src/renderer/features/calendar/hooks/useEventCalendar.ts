@@ -11,9 +11,13 @@
  * plus its generic notice via view services); this leaf adds no UI of its own.
  */
 
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
 import type { ViewProps } from "@workspace/views";
-import { useDocumentModel } from "@workspace/views";
+import {
+  useDocumentModel,
+  useViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 import type { CalendarModel } from "../types";
 
 const SAVE_DEBOUNCE_MS = 450;
@@ -23,6 +27,8 @@ export interface UseEventCalendarOptions {
 }
 
 export function useEventCalendar({ tab }: UseEventCalendarOptions) {
+  const queries =
+    useViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
   const {
     doc: model,
     isLoaded,

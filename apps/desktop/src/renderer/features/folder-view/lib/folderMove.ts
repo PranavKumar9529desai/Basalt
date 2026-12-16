@@ -1,4 +1,5 @@
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import type { SearchablePickerOption } from "@workspace/ui/components/searchable-picker";
 import { basename, joinPath, normalizePath } from "@workspace/utils";
 import type { FolderPathRow } from "../types";
@@ -70,7 +71,7 @@ export async function moveEntriesToFolder(
 ): Promise<boolean> {
   const movable = filterMovablePaths(sourcePaths, targetFolderPath);
   if (movable.length === 0) return false;
-  await queries
+  await getViewEndpoints().queries
     .move_paths({ source_paths: movable, destination_rel_path: targetFolderPath || null })
     .then(expectSuccess);
   return true;

@@ -8,8 +8,12 @@ import {
   useCachedPreview,
   type NormalizedPreviewSvg,
   type PreviewAlign,
+  getViewEndpoints,
 } from "@workspace/views";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  useViewServices,
+} from "@workspace/views";
 import { useEffect, useState } from "react";
 import { detectTheme, getDrawingSvgPreview } from "../lib/export";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
@@ -42,6 +46,7 @@ export function DrawingPreview({
   matchText,
   query = "",
 }: DrawingPreviewProps) {
+  const services = useViewServices();
   const [themeMode, setThemeMode] = useState<"light" | "dark">(detectTheme);
 
   useEffect(() => {
@@ -70,7 +75,10 @@ export function DrawingPreview({
     emptyMessage: "Empty drawing or no visible elements.",
     load: async () => {
       const svg = await getDrawingSvgPreview(
-        (p) => queries.read_drawing({ path: p }).then(expectSuccess),
+        (p) =>
+          (services.endpoints ?? getViewEndpoints()).queries
+            .read_drawing({ path: p })
+            .then(expectSuccess),
         path,
       );
       return svg ? normalizePreviewSvg(svg, effectiveAlign) : null;

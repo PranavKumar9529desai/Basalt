@@ -1,4 +1,5 @@
-import { bulk, expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getSharedEndpoints } from "../session/bootTransport";
 import { normalizePath, stemOf } from "@workspace/ui";
 import { getSetting } from "../../features/settings";
 import {
@@ -81,7 +82,7 @@ export async function openPeriodicNoteAt(
   let content = "";
   if (config.template) {
     try {
-      const raw = await queries
+      const raw = await getSharedEndpoints().queries
         .read_template({
           name: config.template,
         })
@@ -105,7 +106,7 @@ export async function openPeriodicNoteAt(
     }
   }
 
-  const result = await queries
+  const result = await getSharedEndpoints().queries
     .open_daily_note({ parent: config.folder, name: fileName, content })
     .then(expectSuccess);
   openNote(result.path);
@@ -185,7 +186,7 @@ export async function navigatePeriodicNote(
   let nodes = treeNodes;
   if (!nodes || nodes.length === 0) {
     try {
-      const outcome = await bulk.get_vault_tree({});
+      const outcome = await getSharedEndpoints().bulk.get_vault_tree({});
       if (!outcome.ok) {
         console.error("[periodic] get_vault_tree failed:", outcome.error);
         return false;

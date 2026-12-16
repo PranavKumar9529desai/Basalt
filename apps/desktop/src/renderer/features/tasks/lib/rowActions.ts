@@ -6,7 +6,8 @@
  * through Rust (`toggle_task` read-modify-write + reindex, same pipeline as
  * the task commands) rather than a CM6 transaction.
  */
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import type { TaskLineResult } from "@workspace/platform";
 import { useTaskModalStore } from "../store";
 
@@ -15,7 +16,7 @@ export async function getTaskLine(
   path: string,
   line: number,
 ): Promise<TaskLineResult> {
-  return queries
+  return getViewEndpoints().queries
     .get_task_line({ path, line_number: line })
     .then(expectSuccess);
 }
@@ -35,7 +36,7 @@ export async function toggleTaskRow(
   expectedLine?: string,
 ): Promise<string | null> {
   try {
-    return await queries
+    return await getViewEndpoints().queries
       .toggle_task({
         path,
         line_number: line,

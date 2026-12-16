@@ -7,7 +7,6 @@ export {
   type EventIngressDeps,
   type EventIngressSnapshot,
 } from "./eventIngress";
-export { MetadataClient } from "./MetadataClient";
 export { PluginHostClient } from "./PluginHostClient";
 export { SettingsClient } from "./SettingsClient";
 export type { DirectTransport } from "@workspace/platform";
@@ -35,9 +34,8 @@ export type {
 } from "./types";
 export {
   VaultClient,
-  type RenameNoteResult,
-  type RenamePathResult,
   type VaultIndexingProgress,
   type VaultSessionInfo,
 } from "./VaultClient";
+export type { RenameNoteResult, RenamePathResult } from "@workspace/platform";
 export { defaultNavigationFor, ViewRegistry } from "./ViewRegistry";

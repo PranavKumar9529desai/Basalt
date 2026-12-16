@@ -1,9 +1,16 @@
-import { queries, suggestFiles } from "@workspace/platform";
+import { suggestFiles } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import type { IconName } from "@workspace/ui/components/icons";
 import { dirname } from "@workspace/utils";
 import type { BaseCellValue, BaseResult } from "../types";
 import { formatCell } from "./formatCell";
-import { collectAvailableProperties, formatPropertyLabel, propertyKind } from "./table";
+import {
+  collectAvailableProperties,
+  formatPropertyLabel,
+  propertyKind,
+} from "./table";
 
 export interface FilterValueSuggestion {
   value: string;
@@ -95,7 +102,7 @@ async function collectTags(
   const out: FilterValueSuggestion[] = [];
   const prefix = query.trim().replace(/^#/, "");
   try {
-    const tags = await queries.autocomplete_tags({ prefix });
+    const tags = await getViewEndpoints().queries.autocomplete_tags({ prefix });
     if (Array.isArray(tags)) {
       for (const tag of tags) {
         const clean = String(tag).replace(/^#/, "");
@@ -121,7 +128,7 @@ async function collectFiles(
   const out: FilterValueSuggestion[] = [];
   const usePath = property === "file.path" || property === "file.fullname";
   try {
-    const suggestions = await suggestFiles({
+    const suggestions = await suggestFiles(getViewEndpoints(), {
       query: query.trim(),
       mode: "link",
       limit: 20,
@@ -149,7 +156,14 @@ export async function getFilterValueSuggestions(params: {
   vaultFolders?: string[];
   limit?: number;
 }): Promise<FilterValueSuggestion[]> {
-  const { property, operator, query, result, vaultFolders, limit = 25 } = params;
+  const {
+    property,
+    operator,
+    query,
+    result,
+    vaultFolders,
+    limit = 25,
+  } = params;
   const needle = query.trim().toLowerCase();
 
   let candidates: FilterValueSuggestion[];

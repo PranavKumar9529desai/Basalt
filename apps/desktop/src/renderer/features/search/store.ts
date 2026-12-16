@@ -1,5 +1,5 @@
 import { create } from "zustand";
-
+import { getViewTransport } from "@workspace/views";
 import { createSeqGuard } from "@workspace/utils";
 import {
   openFileForPreview,
@@ -125,18 +125,19 @@ interface ChannelConfig<R> {
   onError: (superseded: boolean) => Partial<SearchStore>;
   /** Log prefix so a failure still names its channel. */
   label: string;
+  guarded?: boolean; // false: Rust ticket supersedes stale runs
 }
 
-/** Create a result channel with its own seq guard and shared pipeline. */
+const searchTransport = () => getViewTransport(); /** Create a result channel with its own seq guard and shared pipeline. */
 function createResultChannel<R>(
   set: (partial: Partial<SearchStore> | ((s: SearchStore) => Partial<SearchStore>)) => void,
   get: () => SearchStore,
   config: ChannelConfig<R>,
 ): ResultChannel {
-  const guard = createSeqGuard();
+  const guard = config.guarded === false ? null : createSeqGuard();
 
   const run = async (query: string): Promise<void> => {
-    const seq = guard.next();
+    const seq = guard?.next();
     const q = query.trim();
     const minLen = config.minQueryLength ?? 2;
     if (q.length < minLen) {
@@ -148,12 +149,12 @@ function createResultChannel<R>(
     set(config.onStart());
     try {
       const payload = await config.fetch(q);
-      if (!guard.isCurrent(seq)) return; // stale response, discard
+      if (guard && seq !== undefined && !guard.isCurrent(seq)) return;
       const selReset = config.selection ? { [config.selection.field]: 0 } : {};
       set({ ...config.onSuccess(payload, q), ...selReset });
     } catch (err) {
-      if (!guard.isCurrent(seq)) return;
-      // Guard current + superseded: settle loading here, no error flash (stale guard: newer run owns it).
+      if (guard && seq !== undefined && !guard.isCurrent(seq)) return;
+      // Current + superseded: settle loading here, no error flash.
       if (err instanceof SupersededQueryError) {
         set(config.onError(true));
         return;
@@ -177,7 +178,7 @@ function createResultChannel<R>(
 
   return {
     run,
-    invalidate: () => guard.next(),
+    invalidate: () => guard?.next(),
     selectNext,
     selectPrev,
   };
@@ -207,7 +208,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     set,
     get,
     {
-      fetch: (q) => searchContent(q, 20, get().searchOptions, undefined, "overlay"),
+      guarded: false, fetch: (q) => searchContent(q, 20, get().searchOptions, searchTransport(), "overlay"),
       selection: {
         field: "searchSelectedIndex",
         count: (s) => countMatchRows(s.searchResults),
@@ -237,7 +238,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     set,
     get,
     {
-      fetch: (q) => searchContent(q, 100, get().searchOptions, undefined, "dock"),
+      guarded: false, fetch: (q) => searchContent(q, 100, get().searchOptions, searchTransport(), "dock"),
       // No selection for dock search.
       onSkip: () => ({
         dockSearchResults: [],
@@ -264,7 +265,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     set,
     get,
     {
-      fetch: (q) => searchFiles(q, 20),
+      fetch: (q) => searchFiles(q, 20, searchTransport()),
       // Zero: the empty query is a real fetch (the open-time list), so open
       // and clear-to-empty run the same pipeline.
       minQueryLength: 0,
@@ -370,7 +371,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
         previewError: null,
       });
       try {
-        const text = await openFileForPreview(path);
+        const text = await openFileForPreview(path, searchTransport());
         if (!previewGuard.isCurrent(seq)) return;
         set((s) => {
           const keys = Object.keys(s.previewCache);

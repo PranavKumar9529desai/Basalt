@@ -1,13 +1,12 @@
 import { SingleFlight } from "@workspace/ui";
 import {
-  getDirectTransport,
+  expectSuccess,
   materializePasteArtifact,
   materializePasteAssets,
   suggestFiles,
   type DirectTransport,
+  type EndpointTables,
   type MaterializedPasteAsset,
-  type TransportErrorCode,
-  type TransportOutcome,
 } from "@workspace/platform";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
 import { normalizePasteMediaFetch, type PastePolicy } from "@workspace/views";
@@ -28,34 +27,11 @@ import type { NoteIO, NoteReadResult, SaveConflictCopyResult, SaveNoteOptions, S
  * single-flight policy, with the two UI setters injected to stay pure.
  */
 
-/** Transport note IO rides: the platform direct-transport singleton
- * (`useNoteIO` in the app, `getDirectTransport()` by default here). */
+/** Transport slice note IO rides (the hub direct transport). */
 export type NoteIoTransport = Pick<DirectTransport, "send" | "sendBytes">;
 
-/** A coded note-IO failure. `code` is the contract saveCas conflict
- * detection branches on (ADR-0140 decision 10); message text carries none. */
-export class NoteIoError extends Error {
-  readonly code: TransportErrorCode;
-  readonly endpoint: string;
-  constructor(error: { code: TransportErrorCode; endpoint: string; message: string }) {
-    super(`${error.code} (${error.endpoint}): ${error.message}`);
-    this.name = "NoteIoError";
-    this.code = error.code;
-    this.endpoint = error.endpoint;
-  }
-}
-
-function expectTransport<T>(outcome: TransportOutcome<T>): T {
-  if (!outcome.ok) throw new NoteIoError(outcome.error);
-  return outcome.value;
-}
-
 function sendCmd<T>(transport: NoteIoTransport, command: string, args?: Record<string, unknown>): Promise<T> {
-  return transport.send<T>(command, args).then(expectTransport);
-}
-
-function defaultTransport(): NoteIoTransport {
-  return getDirectTransport();
+  return transport.send<T>(command, args).then(expectSuccess);
 }
 
 /** Single-flight dedup for task queries: one IPC round-trip per in-flight
@@ -77,14 +53,14 @@ function runTasksQueryOnce(query: TaskQuery, transport: NoteIoTransport): Promis
 let readFlight: GenerationFlight<string> | null = null;
 let readRevFlight: GenerationFlight<NoteReadResult> | null = null;
 
-export function prefetchNote(path: string, transport: NoteIoTransport = defaultTransport()): Promise<string> {
+export function prefetchNote(path: string, transport: NoteIoTransport): Promise<string> {
   if (!path || path.startsWith("view://")) return Promise.resolve("");
   return (readFlight ??= new GenerationFlight<string>()).do(path, () =>
     sendCmd<string>(transport, "open_note", { path }),
   );
 }
 
-export function readNoteWithRev(path: string, transport: NoteIoTransport = defaultTransport()): Promise<NoteReadResult> {
+export function readNoteWithRev(path: string, transport: NoteIoTransport): Promise<NoteReadResult> {
   if (!path || path.startsWith("view://")) {
     return Promise.resolve({ content: "", rev: "" });
   }
@@ -220,8 +196,10 @@ function applyAssetEmbeds(
 }
 
 interface NoteIOUi {
-  /** Direct port transport; absent = the platform singleton. */
-  transport?: NoteIoTransport;
+  /** Direct port transport (the hub transport, threaded by `useNoteIO`). */
+  transport: NoteIoTransport;
+  /** Generated endpoint tables bound to the same transport. */
+  endpoints: EndpointTables;
   /** Status line under the editor (I/O feedback: save/open errors). */
   setStatus: (status: string | null) => void;
   /** Re-scan the vault tree after an app-initiated attachment write: those
@@ -239,13 +217,14 @@ interface NoteIOUi {
 /** Build the full `NoteIO` contract with the UI setters wired in. */
 export function createNoteIO({
   transport,
+  endpoints,
   setStatus,
   setSaveStatus,
   getPastePolicy,
   refreshTree,
   getActiveNote,
 }: NoteIOUi): NoteIO {
-  const tp = transport ?? defaultTransport();
+  const tp = transport;
   /**
    * Turn a paste's images into vault files, detached from the paste: the text
    * is already in the document, so the rewrite lands in a later dispatch.
@@ -260,7 +239,7 @@ export function createNoteIO({
     if (result.assets.length === 0) return;
     try {
       const materialized: MaterializedPasteAsset[] =
-        await materializePasteAssets(notePath, result.assets);
+        await materializePasteAssets(endpoints, notePath, result.assets);
       const urlToPath = new Map<string, string>();
       let failed = 0;
       for (const asset of materialized) {
@@ -310,7 +289,7 @@ export function createNoteIO({
         // One suggester for every surface: graph-supplied candidates (link keys,
         // backlinks) scored by the shared matcher. `mode: "link"` ranks by
         // popularity and flags ambiguous titles.
-        const suggestions = await suggestFiles({
+        const suggestions = await suggestFiles(endpoints, {
           query,
           mode: "link",
           limit: 20,
@@ -348,7 +327,7 @@ export function createNoteIO({
       beginPaste(null);
       try {
         const notePath = getActiveNote?.()?.path ?? null;
-        const result = await expectTransport(
+        const result = await expectSuccess(
           await tp.sendBytes<{ path: string }>("save_attachment_bytes", {
             name: filename,
             note_path: notePath,
@@ -396,7 +375,7 @@ export function createNoteIO({
           const paths: (string | null)[] = [];
           for (const island of result.islands) {
             try {
-              const saved = await materializePasteArtifact(notePath, island);
+              const saved = await materializePasteArtifact(endpoints, notePath, island);
               paths.push(saved.path);
             } catch (err) {
               console.error("[noteIO] materialize_paste_artifact failed:", err);
@@ -418,6 +397,7 @@ export function createNoteIO({
         if (result.artifact) {
           try {
             const saved = await materializePasteArtifact(
+              endpoints,
               getActiveNote?.()?.path ?? null,
               result.artifact,
             );

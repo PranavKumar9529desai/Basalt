@@ -1,5 +1,7 @@
 import { RunOnceScheduler } from "@workspace/utils";
-import { bulk } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import {
   decodeBinaryGraphSnapshot,
   snapshotToGraphData,
@@ -44,7 +46,10 @@ export function initLoader(ctx: EngineContext): Loader {
     // A trapped worker is recreated and the subset rebuilt into it
     // (ADR-0140 §33) — bounded, so a deterministically crashing graph still
     // surfaces its error instead of looping.
-    if (workerRecreations < MAX_WORKER_RECREATIONS && ctx.pathsRef.current.length > 0) {
+    if (
+      workerRecreations < MAX_WORKER_RECREATIONS &&
+      ctx.pathsRef.current.length > 0
+    ) {
       workerRecreations += 1;
       console.warn(
         `[graphWorker] recreating worker after error (${workerRecreations}/${MAX_WORKER_RECREATIONS}): ${message}`,
@@ -60,9 +65,12 @@ export function initLoader(ctx: EngineContext): Loader {
   };
 
   const startWorker = (): Worker => {
-    const worker = new Worker(new URL("../../lib/graphWorker.ts", import.meta.url), {
-      type: "module",
-    });
+    const worker = new Worker(
+      new URL("../../lib/graphWorker.ts", import.meta.url),
+      {
+        type: "module",
+      },
+    );
     ctx.workerRef.current = worker;
     worker.onerror = (err) => {
       console.error("[graphWorker error]", err);
@@ -80,9 +88,10 @@ export function initLoader(ctx: EngineContext): Loader {
       // position buffer to the worker's recycled pool so ticks stop allocating
       // a fresh ArrayBuffer per frame (the pool exists but nothing fed it).
       if (prev && prev.positions && prev.positions.buffer.byteLength > 0) {
-        worker.postMessage({ action: "recycle", buffer: prev.positions.buffer }, [
-          prev.positions.buffer,
-        ]);
+        worker.postMessage(
+          { action: "recycle", buffer: prev.positions.buffer },
+          [prev.positions.buffer],
+        );
       }
       ctx.frameRef.current = data;
       emitGraphFrame(data);
@@ -222,7 +231,7 @@ export function initLoader(ctx: EngineContext): Loader {
   // `bulk.get_graph` has no signal parameter; the snapshot loader sequence
   // drops superseded responses.
   const snapshotLoader = createGraphSnapshotLoader({
-    fetchSnapshot: () => bulk.get_graph(),
+    fetchSnapshot: () => getViewEndpoints().bulk.get_graph(),
     commit: commitSnapshot,
     fail: failSnapshot,
   });

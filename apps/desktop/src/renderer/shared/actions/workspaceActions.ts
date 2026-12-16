@@ -7,7 +7,12 @@
  * notes never subscribes to anything, and cannot re-render when unrelated
  * workspace state changes.
  */
-import { expectSuccess, queries, trashPaths } from "@workspace/platform";
+import { expectSuccess, trashPaths } from "@workspace/platform";
+import {
+  getBootEndpoints,
+  getOrCreateBootTransport,
+  getSharedEndpoints,
+} from "../session/bootTransport";
 import { basename, isMarkdownPath, label } from "@workspace/ui";
 import {
   dirname,
@@ -70,7 +75,7 @@ export async function openNote(
       : path;
   const isFolder = isFolderUri(targetPath);
   if (!isFolder && !targetPath.startsWith("view://")) {
-    void prefetchNote(targetPath).catch(() => {});
+    void prefetchNote(targetPath, getOrCreateBootTransport()).catch(() => {});
   }
   const route = await routeEntry(targetPath, treeIndex.byPath);
   if (route.kind === "system") {
@@ -106,7 +111,7 @@ export async function openNote(
     !isFolder
   ) {
     try {
-      const raw = await queries
+      const raw = await getSharedEndpoints().queries
         .get_file_view_state({ path: targetPath })
         .then(expectSuccess);
       const parsed: unknown = raw ? JSON.parse(raw) : null;
@@ -239,7 +244,7 @@ export async function createUntitledLeaf(
 ): Promise<void> {
   const parent = resolveSelectedParentFolder();
   const endpoint = UNTITLED_ENDPOINTS[kind];
-  const created = await queries[endpoint]({ parent: parent ?? null }).then(
+  const created = await getSharedEndpoints().queries[endpoint]({ parent: parent ?? null }).then(
     expectSuccess,
   );
   if (!created) return;
@@ -286,10 +291,10 @@ export async function renameEntry(
   const isNote = !target.isFolder && isMarkdownPath(target.name);
   const result = await renameAndRepoint(target.path, () =>
     isNote
-      ? queries
+      ? getSharedEndpoints().queries
           .rename_note({ path: target.path, new_name: newName })
           .then(expectSuccess)
-      : queries
+      : getSharedEndpoints().queries
           .rename_path({ path: target.path, new_name: newName })
           .then(expectSuccess),
   );
@@ -304,7 +309,7 @@ export async function renameTabNote(
   newName: string,
 ): Promise<RenameResult> {
   return renameAndRepoint(tab.path, () =>
-    queries
+    getSharedEndpoints().queries
       .rename_note({ path: tab.path, new_name: newName })
       .then(expectSuccess),
   );
@@ -341,7 +346,7 @@ export async function moveEntries(
   }
   let moved = false;
   await repointPaths(async () => {
-    await queries
+    await getSharedEndpoints().queries
       .move_paths({
         source_paths: sourcePaths,
         destination_rel_path: destinationPath || null,
@@ -386,7 +391,7 @@ export async function confirmDeleteEntries(): Promise<boolean> {
   if (paths.length === 0) return false;
   explorer.setIsDeleting(true);
   try {
-    await trashPaths(paths);
+    await trashPaths(getBootEndpoints(), paths);
     await refreshVaultTree();
     const runtime = getAppRuntime();
     if (runtime) {
@@ -429,7 +434,7 @@ export async function createNoteFromQuery(name: string): Promise<boolean> {
   const fileName = isMarkdownPath(query) ? query : `${query}.md`;
   let result: CreateNoteResult | null = null;
   try {
-    result = await queries
+    result = await getSharedEndpoints().queries
       .create_note({
         name: fileName,
         parent: null,

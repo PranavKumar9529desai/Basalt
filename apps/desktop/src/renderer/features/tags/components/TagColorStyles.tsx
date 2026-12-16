@@ -4,6 +4,7 @@ import {
   resetTagRecords,
   useTagRecords,
 } from "../lib/tagRecords";
+import { expectSuccess } from "@workspace/platform";
 import type { TagCountsAppLike } from "../types";
 
 /** Must match the Rust write-time whitelist: hex literal or `--sat-*` token. */
@@ -31,7 +32,9 @@ export function TagColorStyles({ app }: TagColorStylesProps = {}) {
   useEffect(() => {
     if (!app) return;
     const reload = () =>
-      void loadTagRecords(() => app.metadata.getTagRecords());
+      void loadTagRecords(() =>
+        app.endpoints.queries.get_tag_records().then(expectSuccess),
+      );
     reload();
     const reset = () => {
       resetTagRecords();

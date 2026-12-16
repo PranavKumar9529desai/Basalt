@@ -6,7 +6,7 @@
  * the tabs layout (is this panel actually on screen?), the active note, and
  * the backlink queries. The shell view stays a thin renderer.
  *
- * Pull-on-visible-view (ADR-0139): rows are pulled from `app.metadata` only
+ * Pull-on-visible-view (ADR-0139): rows are pulled from the hub endpoint tables only
  * while the hosting leaf is visible; vault invalidations while hidden mark
  * the panel stale and fetch nothing (`useVisiblePathQuery`, via the shared
  * link-panel core in `useLinkPanel`).
@@ -15,7 +15,12 @@ import { useEffect, useState } from "react";
 import type { BacklinkEntry, BacklinkMention } from "../../features/vault";
 import { useVaultTreeStore } from "../../features/vault";
 import { useBacklinkMentions } from "./useBacklinkMentions";
-import { useLinkPanelCore, type PanelAppLike, type PanelLeafLike } from "./useLinkPanel";
+import {
+  panelQueries,
+  useLinkPanelCore,
+  type PanelAppLike,
+  type PanelLeafLike,
+} from "./useLinkPanel";
 import { openNote } from "../actions/workspaceActions";
 
 export type { PanelAppLike, PanelLeafLike } from "./useLinkPanel";
@@ -41,8 +46,7 @@ export function useBacklinkPanel(
     leaf,
     app,
     emptyRows: NO_BACKLINKS,
-    query: (resolvedApp, path) =>
-      resolvedApp.metadata.getBacklinks(path),
+    query: (resolvedApp, path) => panelQueries.getBacklinks(resolvedApp, path),
   });
 
   // The backlinks unlinked accordion collapses on note switch (the outgoing

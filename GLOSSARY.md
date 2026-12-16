@@ -300,8 +300,12 @@ The privileged, unsandboxed `asset://` scheme registered by the host so the rend
 _Avoid_: file:// URL for vault media, widget:// URL
 
 **app events**:
-The `App` hub's single renderer ingress for host events (`app.events`): all channels installed before subscription resolves, early batches buffered and replayed, stale generations dropped, and one revisioned batch dispatched once to each subscriber; components never install raw vault listeners. Supersedes the `AppEventBridge` module, deleted in the same cutover (ADR-0139).
+The `App` hub's single renderer ingress for host events (`app.events`): all channels installed before subscription resolves, early batches buffered and replayed, stale generations dropped, and one revisioned batch dispatched once to each subscriber; components never install raw vault listeners. Supersedes the `AppEventBridge` module, deleted in the same cutover (ADR-0139). Generation adoption is local to this ingress: the batch and boot-stage handlers call `transport.adoptGeneration` for the generation-carrying topics, and the raw platform `listen` adopts nothing.
 _Avoid_: event bus, second bus, raw `vault://batch-file-changed` listener, AppEventBridge
+
+**ingress epoch**:
+The ingress reset counter carried as `ingressEpoch` on `vault:reset` and `vault:event-dropped` payloads. It bumps on vault switch, core respawn, and generation change so late events from the superseded vault fence at ingress; the `stale-ingress-epoch` drop reason names that fence. Distinct from `generation`, the core's session stamp the transport fences frames by.
+_Avoid_: generation, version (for this counter)
 
 **ChangePublisher**:
 The session-owned coalescer that turns committed mutations and watcher batches into one revisioned `VaultChangeBatch`, dropping batches from stale generations.

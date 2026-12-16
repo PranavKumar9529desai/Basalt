@@ -1,5 +1,5 @@
 import { RunOnceScheduler } from "@workspace/ui";
-import { spellcheck } from "@workspace/platform";
+import { createSpellcheck } from "@workspace/platform";
 import {
   Compartment,
   EditorSelection,
@@ -36,6 +36,7 @@ import {
 import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
 import {
+  getViewEndpoints,
   getViewServices,
   type ViewServices,
   type ViewTabInfo,
@@ -470,7 +471,9 @@ export class EditorController {
       onOpenLink: this.handleOpenLink,
       onOpenTag: this.handleOpenTag,
       openExternalLink: this.openExternalLink,
-      spellcheckLookup: spellcheck,
+      spellcheckLookup: createSpellcheck(
+        this.services.endpoints ?? getViewEndpoints(),
+      ),
       onPasteImage: this.io.onPasteImage,
       // Rich-paste policy (Files & links settings) applied at paste time via
       // the shell-provided seam — the feature never imports settings. The
@@ -550,7 +553,7 @@ export class EditorController {
    * injected into the reading-mode link handler — never `window.open` in the
    * WebView. */
   openExternalLink = (url: string) => {
-    openExternalUrl(url);
+    openExternalUrl(url, this.services.endpoints ?? getViewEndpoints());
   };
 
   /** Set the live view (called once Host reports its EditorView). */

@@ -1,14 +1,10 @@
-import {
-  getDirectTransport,
-  type DirectTransport,
-} from "@workspace/platform";
+import type { DirectTransport } from "@workspace/platform";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TagCountsAppLike, TagCountsLeafLike, TagEntry } from "../types";
 import { useVisibleLeaf } from "./useVisibleLeaf";
 
 const RELOAD_DEBOUNCE_MS = 100;
-
 
 export interface TagCountsResult {
   counts: TagEntry[] | null;
@@ -67,10 +63,12 @@ export function useTagCounts(
       pendingRef.current = true;
       return;
     }
+    const transport = transportRef.current;
+    if (!transport) return;
     const epoch = epochRef.current;
     inFlightRef.current = true;
     setLoading(true);
-    (transportRef.current ?? getDirectTransport())
+    transport
       .send<TagEntry[]>("get_tag_counts")
       .then((outcome) => {
         if (!outcome.ok) {

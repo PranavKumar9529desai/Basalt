@@ -7,14 +7,23 @@
  * the shape the save boundary expects (ADR-041).
  */
 
-import { clipboard, type ClipboardPayload } from "@workspace/platform";
+import {
+  createClipboard,
+  type ClipboardPayload,
+} from "@workspace/platform";
+import { getSharedEndpoints } from "../session/bootTransport";
+
+/** Platform clipboard bound to the hub endpoint tables. */
+function clipboard() {
+  return createClipboard(getSharedEndpoints());
+}
 
 /** Clipboard image contents — encoded bytes + MIME read from the OS clipboard. */
 type ReadImageResult = { kind: "encoded"; mime: string; data: Uint8Array };
 
 /** The paste flavours the host read, captured for the dev agent tooling. */
 async function osReadPayload(): Promise<ClipboardPayload> {
-  const payload = await clipboard.readPayload();
+  const payload = await clipboard().readPayload();
   if (import.meta.env.DEV) {
     (
       window as unknown as { __basaltLastPaste?: ClipboardPayload }
@@ -26,25 +35,25 @@ async function osReadPayload(): Promise<ClipboardPayload> {
 async function osReadText(): Promise<string> {
   // Never rejects: an image-only clipboard has no text, and a rejection would
   // surface as a native permission prompt on the web path.
-  return clipboard.readText();
+  return clipboard().readText();
 }
 
 async function osWriteText(text: string): Promise<void> {
-  await clipboard.writeText(text);
+  await clipboard().writeText(text);
 }
 
 async function osWriteHtml(html: string, fallback: string): Promise<void> {
-  await clipboard.writeHtml(html, fallback);
+  await clipboard().writeHtml(html, fallback);
 }
 
 async function osReadImage(): Promise<ReadImageResult | null> {
-  const image = await clipboard.readImage();
+  const image = await clipboard().readImage();
   if (!image) return null;
   return { kind: "encoded", mime: image.mime, data: image.data };
 }
 
 async function osWriteImage(data: Uint8Array | ArrayBuffer): Promise<void> {
-  await clipboard.writeImage(data);
+  await clipboard().writeImage(data);
 }
 
 // Service interface.

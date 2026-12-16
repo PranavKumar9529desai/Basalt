@@ -7,7 +7,8 @@ import {
   isMarkdownPath,
   joinPath,
 } from "@workspace/utils";
-import { expectSuccess, queries, trashPaths } from "@workspace/platform";
+import { expectSuccess, trashPaths } from "@workspace/platform";
+import { getSharedEndpoints } from "../../session/bootTransport";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { leafPath } from "../../actions/workspaceLeaves";
 import { openNote, refreshTree } from "../../actions/workspaceActions";
@@ -193,7 +194,7 @@ export async function vaultFixture(args: {
       getAppRuntime()?.app.workingCopies.discardPath(p);
     }
     try {
-      await trashPaths([FIXTURE_DIR]);
+      await trashPaths(getSharedEndpoints(), [FIXTURE_DIR]);
     } catch {
       // Folder may already be absent.
     }
@@ -224,14 +225,14 @@ export async function vaultFixture(args: {
   });
 
   try {
-    await queries
+    await getSharedEndpoints().queries
       .create_folder({ name: FIXTURE_DIR, parent: null })
       .then(expectSuccess);
   } catch {
     // Fixture folder already exists.
   }
 
-  const existing = await queries
+  const existing = await getSharedEndpoints().queries
     .search_files({ query: spec.name, limit: 20, channel: "agent" })
     .then(expectSuccess);
   const stale = Array.isArray(existing)
@@ -250,16 +251,16 @@ export async function vaultFixture(args: {
   }
   if (stale.length > 0) {
     try {
-      await trashPaths(stale);
+      await trashPaths(getSharedEndpoints(), stale);
     } catch {
       // File may already be absent.
     }
   }
 
-  const created = await queries
+  const created = await getSharedEndpoints().queries
     .create_note({ name: spec.name, parent: FIXTURE_DIR })
     .then(expectSuccess);
-  await queries
+  await getSharedEndpoints().queries
     .save_note({ path: created.path, content: spec.content })
     .then(expectSuccess);
 

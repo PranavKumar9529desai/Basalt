@@ -1,6 +1,9 @@
 import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
 import { hasFrontmatterOpener } from "@workspace/editor/pure";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import { basenameWithoutMd } from "@workspace/ui";
 import {
   commandDeclaration,
@@ -32,7 +35,9 @@ export async function insertTemplate(name: string): Promise<void> {
   const view = findActiveMarkdownEditor();
   if (!view) return; // nothing to insert into — command stays silent
 
-  const raw = await queries.read_template({ name }).then(expectSuccess);
+  const raw = await getViewEndpoints()
+    .queries.read_template({ name })
+    .then(expectSuccess);
   const expanded = expandTemplate(raw, {
     title: activeNoteTitle(findActiveMarkdownEditor()),
     now: new Date(),

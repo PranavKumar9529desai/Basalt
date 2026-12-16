@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { spellcheck } from "@workspace/platform";
+import { createSpellcheck } from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
@@ -33,7 +34,9 @@ export function SettingSpellcheckLanguages({
 
   useEffect(() => {
     let cancelled = false;
-    void spellcheck.getLanguages().then((info) => {
+    void createSpellcheck(getViewEndpoints())
+      .getLanguages()
+      .then((info) => {
       if (cancelled) return;
       setAvailable(info.available);
       setActive(info.active);
@@ -59,7 +62,9 @@ export function SettingSpellcheckLanguages({
       ? selected.filter((item) => item !== lang)
       : [...selected, lang];
     onValueChange(next);
-    void spellcheck.setLanguages(next).then((applied) => {
+    void createSpellcheck(getViewEndpoints())
+      .setLanguages(next)
+      .then((applied) => {
       if (applied.length > 0) setActive(applied);
     });
   };

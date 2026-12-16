@@ -12,7 +12,10 @@ import { mapToCanvasDocument, mapToXYFlow } from "./mapper";
 import { pathWithoutExt } from "@workspace/ui";
 import { kindForContent, classifyFileType, fileUriToPath } from "./nodeKinds";
 import type { CanvasScene } from "./scene";
-import { clipboard, imageExtensionForMime } from "@workspace/platform";
+import { createClipboard, imageExtensionForMime } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import type { MutableRefObject } from "react";
 export { classifyFileType, fileUriToPath };
 
@@ -145,9 +148,9 @@ async function webReadUriList(): Promise<string[]> {
  *  permission-gated and Chromium pops an "allow clipboard" bubble inside the
  *  app window. */
 const nativePasteOsReader: PasteOsReader = {
-  readText: () => clipboard.readText(),
+  readText: () => createClipboard(getViewEndpoints()).readText(),
   async readImage() {
-    const image = await clipboard.readImage();
+    const image = await createClipboard(getViewEndpoints()).readImage();
     if (!image) return null;
     return {
       bytes: image.data,
@@ -311,7 +314,9 @@ export function createCanvasClipboard(opts: {
     const snapshot = buildCanvasSnapshot(scene.nodes, scene.edges);
     if (!snapshot) return;
     writeCanvasTyped(CANVAS_NODES_KEY, snapshot);
-    void clipboard.writeText(plainTextOfDocument(snapshot.doc)).catch(() => {});
+    void createClipboard(getViewEndpoints())
+      .writeText(plainTextOfDocument(snapshot.doc))
+      .catch(() => {});
   };
 
   const paste = async (): Promise<void> => {

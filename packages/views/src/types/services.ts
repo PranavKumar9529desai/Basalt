@@ -3,6 +3,10 @@ import type {
   RemoteImageSaveOutcome,
   TaskRowActionFn,
 } from "@workspace/editor";
+import type {
+  DirectTransport,
+  EndpointTables,
+} from "@workspace/platform";
 import type { LeafMode } from "@workspace/utils";
 import type { PastedImageData, RenameResult } from "./view-props";
 import type { ResolvedViewDescriptor } from "./descriptor";
@@ -73,6 +77,14 @@ export interface OpenNoteOptions {
  * them through `useViewServices()`.
  */
 export interface ViewServices {
+  /**
+   * Generated endpoint tables bound to the hub transport
+   * (`app.endpoints`): the typed surface leaf code calls for vault reads
+   * and writes.
+   */
+  endpoints?: EndpointTables;
+  /** Hub transport the endpoint tables bind to (raw send surface). */
+  directTransport?: DirectTransport;
   /** Open a vault path through the single dispatch: registered view in a tab, or the OS. */
   openNote: (path: string, options?: OpenNoteOptions) => Promise<string | null>;
   /** Flip a tab's dirty flag in the tabs store. */

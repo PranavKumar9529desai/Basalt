@@ -19,8 +19,12 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import type { ViewTabInfo } from "@workspace/views";
-import { expectSuccess, queries } from "@workspace/platform";
-import { useDebouncedDocument } from "@workspace/views";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getViewEndpoints,
+  useDebouncedDocument,
+  useViewServices,
+} from "@workspace/views";
 import { createGhostHandlers } from "../lib/connections";
 import { createNodeCreators } from "../lib/createNodes";
 import { createCanvasClipboard, routeExternalContent } from "../lib/clipboard";
@@ -52,6 +56,8 @@ export function useCanvasScene({
   reactFlowInstance,
   debounceMs = 500,
 }: UseCanvasSceneOptions): CanvasScene {
+  const queries =
+    useViewServices().endpoints?.queries ?? getViewEndpoints().queries;
   // state + refs (refs are the source of truth for factories)
   const [nodes, setNodes] = useState<CanvasXYNode[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);

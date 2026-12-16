@@ -1,4 +1,8 @@
-import { expectSuccess, queries } from "@workspace/platform";
+import {
+  createEndpointTables,
+  expectSuccess,
+} from "@workspace/platform";
+import { getOrCreateBootTransport } from "./shared/session/bootTransport";
 import {
   createHashHistory,
   createRouter,
@@ -36,12 +40,13 @@ const basaltStart = window.__basaltStart ?? performance.now();
 // In release builds BASALT_DEV_CONSOLE
 // is unset and the console call is a no-op on the Rust side.
 if (import.meta.env.DEV) {
+  const devEndpoints = createEndpointTables(getOrCreateBootTransport());
   for (const level of ["log", "info", "warn", "error"] as const) {
     const orig = console[level];
     console[level] = (...args: unknown[]) => {
       orig(...args);
       try {
-        void queries
+        void devEndpoints.queries
           .dev_console({
             msg: args
               .map((a) => (typeof a === "string" ? a : JSON.stringify(a)))

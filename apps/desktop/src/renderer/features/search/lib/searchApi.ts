@@ -1,5 +1,4 @@
 import {
-  getDirectTransport,
   type DirectTransport,
   type Suggestion,
   type TransportOutcome,
@@ -62,12 +61,12 @@ export type SearchContentChannel = "overlay" | "dock" | "agent";
 export const searchContent = async (
   query: string,
   limit: number,
-  options?: SearchOptions,
-  transport?: DirectTransport,
+  options: SearchOptions | undefined,
+  transport: DirectTransport,
   channel: SearchContentChannel = "overlay",
 ): Promise<SearchContentResult> => {
   const result = unwrap(
-    await (transport ?? getDirectTransport()).send<SearchContentResult>(
+    await transport.send<SearchContentResult>(
       "search_content",
       { query, limit, options, channel },
     ),
@@ -90,10 +89,10 @@ export const searchContent = async (
 export const searchFiles = async (
   query: string,
   limit: number,
-  transport?: DirectTransport,
+  transport: DirectTransport,
 ): Promise<FileResult[]> => {
   const suggestions = unwrap(
-    await (transport ?? getDirectTransport()).send<Suggestion[]>("suggest", {
+    await transport.send<Suggestion[]>("suggest", {
       query,
       mode: "open",
       limit,
@@ -114,9 +113,9 @@ export const searchFiles = async (
 /** Read a file's text for the search preview pane. */
 export const openFileForPreview = async (
   path: string,
-  transport?: DirectTransport,
+  transport: DirectTransport,
 ): Promise<string> =>
   unwrap(
-    await (transport ?? getDirectTransport()).send<string>("open_note", { path }),
+    await transport.send<string>("open_note", { path }),
     "open_note",
   );

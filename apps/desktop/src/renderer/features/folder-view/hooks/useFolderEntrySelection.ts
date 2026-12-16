@@ -3,14 +3,17 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
 } from "react";
-import { sendDirectCommand } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
 import {
   basename,
   basenameWithoutMd,
   isBasePath,
   isMarkdownPath,
 } from "@workspace/utils";
-import { useViewServices } from "@workspace/views";
+import {
+  useViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 import type { FolderEntryDialogState } from "../components/FolderEntryDialogs";
 import { moveEntriesToFolder } from "../lib/folderMove";
 import type { EnsureRangeResult } from "./useFolderView";
@@ -217,7 +220,9 @@ export function useFolderEntrySelection({
   const executeDeletePaths = useCallback(
     async (paths: string[]) => {
       try {
-        await sendDirectCommand("host_trash_paths", { paths });
+        await (services.endpoints ?? getViewEndpoints()).hostCommands
+          .host_trash_paths({ paths })
+          .then(expectSuccess);
         clear();
         await services.refreshVaultTree?.();
         await refresh();
@@ -330,16 +335,14 @@ export function useFolderEntrySelection({
         if (entry.path === currentTab.path) {
           await services.renameNote({ ...currentTab, path: entry.path }, next);
         } else {
-          await sendDirectCommand("rename_note", {
-            path: entry.path,
-            new_name: next,
-          });
+          await (services.endpoints ?? getViewEndpoints()).queries
+            .rename_note({ path: entry.path, new_name: next })
+            .then(expectSuccess);
         }
       } else {
-        await sendDirectCommand("rename_path", {
-          path: entry.path,
-          new_name: next,
-        });
+        await (services.endpoints ?? getViewEndpoints()).queries
+          .rename_path({ path: entry.path, new_name: next })
+          .then(expectSuccess);
       }
       await services.refreshVaultTree?.();
       await refresh();

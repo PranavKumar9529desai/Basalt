@@ -7,13 +7,22 @@ import {
   useDebouncedValue,
   useEventListener,
 } from "@workspace/utils";
-import { sendDirectCommand } from "@workspace/platform";
-import { useViewServices, type ViewProps } from "@workspace/views";
+import { expectSuccess } from "@workspace/platform";
+import {
+  useViewServices,
+  type ViewProps,
+  getViewEndpoints,
+} from "@workspace/views";
 import { computeGridTemplateColumns } from "../lib/formatCell";
 import { notifyBasesBenchReady } from "../lib/benchHook";
 import { orderColumnsByIds } from "../lib/columnDrag";
 import { rowKey } from "../lib/rowIdentity";
-import type { BaseCellValue, BaseControllerSource, BaseLayoutId, BaseRow } from "../types";
+import type {
+  BaseCellValue,
+  BaseControllerSource,
+  BaseLayoutId,
+  BaseRow,
+} from "../types";
 import type { TableRowHeight } from "../components/BaseTableGrid";
 import { type BaseSort } from "../components/ListBody.helpers";
 import { useBaseTable } from "./useBaseTable";
@@ -31,13 +40,25 @@ export interface UseBasesControllerOptions {
 }
 
 /** Coordinates query, layout overrides, selection, and property mutations for a Base view. */
-export function useBasesController({ tab, sectionRef, source }: UseBasesControllerOptions) {
+export function useBasesController({
+  tab,
+  sectionRef,
+  source,
+}: UseBasesControllerOptions) {
   const services = useViewServices();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 150);
 
-  const { result, error, loading, view, setView, refresh, ensureRange, sparseRows } =
-    useBaseTable(tab, debouncedSearch);
+  const {
+    result,
+    error,
+    loading,
+    view,
+    setView,
+    refresh,
+    ensureRange,
+    sparseRows,
+  } = useBaseTable(tab, debouncedSearch);
 
   const controllerSource: BaseControllerSource = useMemo(
     () => ({
@@ -45,7 +66,13 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
       thisPath: source?.thisPath ?? tab.path,
       saveTarget: source?.saveTarget ?? result?.backing_base_path ?? tab.path,
     }),
-    [result?.backing_base_path, source?.saveTarget, source?.source, source?.thisPath, tab.path],
+    [
+      result?.backing_base_path,
+      source?.saveTarget,
+      source?.source,
+      source?.thisPath,
+      tab.path,
+    ],
   );
 
   const [showLoadingSkeleton, setShowLoadingSkeleton] = useState(false);
@@ -54,7 +81,10 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
       setShowLoadingSkeleton(false);
       return;
     }
-    const timer = setTimeout(() => setShowLoadingSkeleton(true), LOADING_SKELETON_DELAY_MS);
+    const timer = setTimeout(
+      () => setShowLoadingSkeleton(true),
+      LOADING_SKELETON_DELAY_MS,
+    );
     return () => clearTimeout(timer);
   }, [loading, result]);
 
@@ -66,15 +96,23 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   const visibleRows = useMemo(() => result?.rows ?? [], [result]);
   const { openNote, openRow } = useNoteActions();
   const [notice, setNotice] = useState<string | null>(null);
-  const [layoutOverride, setLayoutOverride] = useState<BaseLayoutId | null>(null);
-  const [columnSizeOverrides, setColumnSizeOverrides] = useState<Record<string, number>>({});
-  const [previewColumnIds, setPreviewColumnIds] = useState<string[] | null>(null);
+  const [layoutOverride, setLayoutOverride] = useState<BaseLayoutId | null>(
+    null,
+  );
+  const [columnSizeOverrides, setColumnSizeOverrides] = useState<
+    Record<string, number>
+  >({});
+  const [previewColumnIds, setPreviewColumnIds] = useState<string[] | null>(
+    null,
+  );
   const [tableSelectedPaths, setTableSelectedPaths] = useState<string[]>([]);
 
   const editablePropertyIds = useMemo(
     () =>
       new Set(
-        (result?.properties ?? []).filter((descriptor) => descriptor.editable).map((d) => d.id),
+        (result?.properties ?? [])
+          .filter((descriptor) => descriptor.editable)
+          .map((d) => d.id),
       ),
     [result],
   );
@@ -121,13 +159,17 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   useEffect(() => {
     if (!previewColumnIds) return;
     const caughtUp =
-      previewColumnIds.join("\u0000") === columns.map((column) => column.id).join("\u0000");
+      previewColumnIds.join("\u0000") ===
+      columns.map((column) => column.id).join("\u0000");
     if (caughtUp) setPreviewColumnIds(null);
   }, [columns, previewColumnIds]);
 
   const handleReorderColumns = useCallback(
     (ids: string[]) => {
-      if (ids.join("\u0000") === columns.map((column) => column.id).join("\u0000")) return;
+      if (
+        ids.join("\u0000") === columns.map((column) => column.id).join("\u0000")
+      )
+        return;
       void patch({ order: ids }).catch((err: unknown) => {
         // A failed commit leaves the file at the old order; clearing the
         // preview keeps the table aligned with the saved order. A newer
@@ -150,7 +192,8 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     [orderedColumns, columnSizeOverrides, persistedColumnSizes],
   );
 
-  const onRowClick = (row: BaseRow, event?: ReactMouseEvent) => openRow(row, event);
+  const onRowClick = (row: BaseRow, event?: ReactMouseEvent) =>
+    openRow(row, event);
 
   const handleToggleTableRowSelection = useCallback(
     (key: string, shiftKey: boolean) => {
@@ -165,7 +208,9 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
             return Array.from(new Set([...prev, ...slice]));
           }
         }
-        return prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key];
+        return prev.includes(key)
+          ? prev.filter((item) => item !== key)
+          : [...prev, key];
       });
     },
     [displayRows],
@@ -190,10 +235,12 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
           joinPath(action.folderValue, basename(action.path)),
         );
         if (destination === normalizePath(action.path)) return;
-        void sendDirectCommand("move_paths", {
-          source_paths: [action.path],
-          destination_rel_path: action.folderValue || null,
-        })
+        void (services.endpoints ?? getViewEndpoints()).queries
+          .move_paths({
+            source_paths: [action.path],
+            destination_rel_path: action.folderValue || null,
+          })
+          .then(expectSuccess)
           .then(async () => {
             await services.refreshVaultTree?.();
             await refresh();
@@ -213,9 +260,13 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   const handleResizeColumn = useCallback(
     (columnId: string, width: number) => {
       setColumnSizeOverrides((prev) => ({ ...prev, [columnId]: width }));
-      const nextSizes = { ...persistedColumnSizes, ...columnSizeOverrides, [columnId]: width };
-      void patch({ view_data: { ...viewData, columnSize: nextSizes } }).catch((err: unknown) =>
-        setNotice(String(err)),
+      const nextSizes = {
+        ...persistedColumnSizes,
+        ...columnSizeOverrides,
+        [columnId]: width,
+      };
+      void patch({ view_data: { ...viewData, columnSize: nextSizes } }).catch(
+        (err: unknown) => setNotice(String(err)),
       );
     },
     [columnSizeOverrides, patch, persistedColumnSizes, viewData],
@@ -226,7 +277,11 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   };
 
   useEventListener(window, "keydown", (event) => {
-    if (!(event instanceof KeyboardEvent) || !(event.metaKey || event.ctrlKey) || !event.shiftKey) {
+    if (
+      !(event instanceof KeyboardEvent) ||
+      !(event.metaKey || event.ctrlKey) ||
+      !event.shiftKey
+    ) {
       return;
     }
     if (event.key !== "PageUp" && event.key !== "PageDown") return;
@@ -235,20 +290,24 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     const target = event.target as HTMLElement | null;
     if (
       target &&
-      (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable)
     ) {
       return;
     }
     event.preventDefault();
     const currentIdx = Math.max(0, views.indexOf(result?.view ?? views[0]));
-    const nextIdx = (currentIdx + (event.key === "PageDown" ? 1 : -1) + views.length) % views.length;
+    const nextIdx =
+      (currentIdx + (event.key === "PageDown" ? 1 : -1) + views.length) %
+      views.length;
     setLayoutOverride(null);
     setView(views[nextIdx]);
   });
 
   const handleSortChange = (nextSort: BaseSort[]) => {
-    void patch({ sort: nextSort.length ? nextSort : null }).catch((err: unknown) =>
-      setNotice(String(err)),
+    void patch({ sort: nextSort.length ? nextSort : null }).catch(
+      (err: unknown) => setNotice(String(err)),
     );
   };
 
@@ -263,7 +322,8 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     });
   }, [loading, result, tab.path, displayRows, viewType]);
 
-  const imageProperty = typeof viewData.image === "string" ? viewData.image : undefined;
+  const imageProperty =
+    typeof viewData.image === "string" ? viewData.image : undefined;
   const rowHeight = (
     typeof viewData.rowHeight === "string" ? viewData.rowHeight : "short"
   ) as TableRowHeight;

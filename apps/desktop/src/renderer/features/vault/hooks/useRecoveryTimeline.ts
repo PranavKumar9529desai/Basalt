@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import { errorMessage, olderVersion } from "../lib/recovery";
 import type { RecoveryListStatus, RecoveryVersion } from "../types";
 
@@ -36,7 +37,7 @@ export function useRecoveryTimeline(
 
   const load = useCallback(async (path: string): Promise<RecoveryVersion[]> => {
     const current = ++epoch.current;
-    const list = await queries
+    const list = await getViewEndpoints().queries
       .list_recovery_versions({
         path,
       })

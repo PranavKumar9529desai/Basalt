@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createSeqGuard, type SeqGuard } from "@workspace/utils";
 import type {
   IndexingCompletePayload,
   VaultChangeBatchView,
@@ -34,7 +33,7 @@ export interface VisiblePathQueryOptions<T> {
   /** Current leaf visibility — hidden views skip fetching. */
   visible: boolean;
   events: VaultQueryEventsLike | null | undefined;
-  /** One pull against `app.metadata`; null disables pulling. */
+  /** One pull against the hub endpoint tables; null disables pulling. */
   query: ((path: string) => Promise<T>) | null;
   /** Whether a `vault:changed` batch can stale this query's rows. */
   relevant: (batch: VaultChangeBatchView) => boolean;
@@ -82,8 +81,6 @@ export function useVisiblePathQuery<T>({
   visibleRef.current = visible;
   const staleRef = useRef(false);
   const epochRef = useRef(0);
-  const pullGuardRef = useRef<SeqGuard | null>(null);
-  if (!pullGuardRef.current) pullGuardRef.current = createSeqGuard();
   const attemptRef = useRef<string | null>(null);
   const generationRef = useRef<number | null>(null);
 
@@ -97,7 +94,6 @@ export function useVisiblePathQuery<T>({
     const invalidate = (hard: boolean) => {
       if (hard) {
         epochRef.current += 1;
-        pullGuardRef.current?.invalidate();
         attemptRef.current = null;
       }
       staleRef.current = true;
@@ -105,7 +101,6 @@ export function useVisiblePathQuery<T>({
         // Ref-only staleness: cancel any in-flight attempt's claim so the
         // reveal performs exactly one fresh pull.
         epochRef.current += 1;
-        pullGuardRef.current?.invalidate();
         attemptRef.current = null;
         return;
       }
@@ -144,13 +139,10 @@ export function useVisiblePathQuery<T>({
     if (attemptRef.current === key) return;
     attemptRef.current = key;
     staleRef.current = false;
-    const guard = pullGuardRef.current!;
-    const seq = guard.next();
-    const epoch = epochRef.current;
     setStatus({ path: targetPath, loading: true, failed: false });
     runQuery(targetPath).then(
       (value) => {
-        if (!guard.isCurrent(seq) || epoch !== epochRef.current) return;
+        if (attemptRef.current !== key) return;
         setCache({ path: targetPath, value });
         setStatus({ path: targetPath, loading: false, failed: false });
         setRevision((n) => n + 1);
@@ -160,7 +152,7 @@ export function useVisiblePathQuery<T>({
           `[useVisiblePathQuery] pull failed for ${targetPath}:`,
           error,
         );
-        if (!guard.isCurrent(seq) || epoch !== epochRef.current) return;
+        if (attemptRef.current !== key) return;
         setStatus({ path: targetPath, loading: false, failed: true });
       },
     );

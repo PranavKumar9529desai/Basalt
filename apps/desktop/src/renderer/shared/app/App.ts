@@ -1,28 +1,35 @@
 import type { ViewStateRegistry, WorkingCopyRegistry } from "@workspace/views";
+import type {
+  DirectTransport,
+  EndpointTables,
+} from "@workspace/platform";
 import type { EventBus } from "./EventBus";
-import type { MetadataClient } from "./MetadataClient";
 import type { PluginHostClient } from "./PluginHostClient";
 import type { SettingsClient } from "./SettingsClient";
-import type { DirectTransport } from "@workspace/platform";
 import type { EditorControllersLike } from "./types";
 import type { VaultClient } from "./VaultClient";
 import type { ViewRegistry } from "./ViewRegistry";
 
 /**
- * The headless hub: one plain object owning events, transport, vault and
- * metadata clients, views, settings and plugins (commands live in
- * `@workspace/commands`, not here). It is built by
- * `createApp({ directTransport })` and torn down deterministically by `dispose()`.
- * `workspace` and `keymap` are attachable slots (ADR-0139 §2.6): the
- * wiring layer fills them with the imperative Workspace tree and the
- * keymap service; `shared/app` holds no import of either layer.
+ * The headless hub: one plain object owning events, transport, endpoint
+ * tables, and the vault, views, settings and plugins clients (commands
+ * live in `@workspace/commands`, not here). It is built by
+ * `createApp({ directTransport })` and torn down deterministically by
+ * `dispose()`. `workspace` and `keymap` are attachable slots (ADR-0139
+ * §2.6): the wiring layer fills them with the imperative Workspace tree
+ * and the keymap service; `shared/app` holds no import of either layer.
  */
 export interface App {
   readonly events: EventBus;
   /** Direct-port transport every hub client sends through. */
   readonly directTransport: DirectTransport;
+  /**
+   * Generated endpoint tables bound to `directTransport` — the single
+   * typed surface feature code calls (`endpoints.queries.*`, `.bulk.*`,
+   * `.hostCommands.*`).
+   */
+  readonly endpoints: EndpointTables;
   readonly vault: VaultClient;
-  readonly metadata: MetadataClient;
   readonly views: ViewRegistry;
   readonly workingCopies: WorkingCopyRegistry;
   readonly viewStates: ViewStateRegistry;

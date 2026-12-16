@@ -50,7 +50,9 @@ export {
 } from "./registry/index";
 
 export {
+  getViewEndpoints,
   getViewServices,
+  getViewTransport,
   installViewServices,
   subscribeViewServices,
   useViewServices,

@@ -1,5 +1,8 @@
 import { frontmatterBounds } from "@workspace/editor/pure";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import { stemOf } from "@workspace/ui";
 import type { ExcalidrawElementStub } from "../types";
 import type { TransclusionRef } from "./types";
@@ -191,7 +194,8 @@ export async function loadTransclusionContent(
 
   const readNote =
     deps.readNote ??
-    ((path: string) => queries.open_note({ path }).then(expectSuccess));
+    ((path: string) =>
+      getViewEndpoints().queries.open_note({ path }).then(expectSuccess));
   const candidates = resolveCandidatePaths(notePath, deps.findLinkTarget);
 
   let rawContent: string | null = null;

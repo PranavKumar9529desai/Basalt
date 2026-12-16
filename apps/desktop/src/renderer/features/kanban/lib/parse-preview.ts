@@ -1,4 +1,7 @@
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import type { KanbanBoard } from "../types";
 
 /**
@@ -6,5 +9,7 @@ import type { KanbanBoard } from "../types";
  * (the shell loaded it for the preview), so this crosses IPC for the parse only.
  */
 export function parseKanbanPreview(content: string): Promise<KanbanBoard> {
-  return queries.parse_kanban_content({ content }).then(expectSuccess);
+  return getViewEndpoints()
+    .queries.parse_kanban_content({ content })
+    .then(expectSuccess);
 }

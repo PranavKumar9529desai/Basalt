@@ -1,8 +1,9 @@
 import {
   normalizePasteMediaFetch,
   type PasteMediaFetchMode,
+  getViewEndpoints,
 } from "@workspace/views";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 
@@ -380,7 +381,7 @@ export function setSetting<K extends SettingsKey>(
   }
   useSettingsStore.getState().set(key, value);
   // Rust owns the tier mapping so command callers cannot disagree on scope.
-  queries
+  getViewEndpoints().queries
     .set_setting({ key, value })
     .then(expectSuccess)
     .catch((err) => {

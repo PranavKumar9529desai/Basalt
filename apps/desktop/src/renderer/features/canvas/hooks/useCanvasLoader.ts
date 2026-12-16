@@ -8,7 +8,8 @@ import {
 } from "react";
 import type { Edge, ReactFlowInstance } from "@xyflow/react";
 import type { ViewTabInfo } from "@workspace/views";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import { isCanvasPath } from "@workspace/ui";
 import {
   markCanvasStage,
@@ -86,7 +87,7 @@ export function useCanvasLoader({
       path: string,
       options: { announceReady: boolean },
     ): Promise<boolean> => {
-      const { content: json, rev } = await queries
+      const { content: json, rev } = await getViewEndpoints().queries
         .open_canvas_with_rev({ path })
         .then(expectSuccess);
       const doc = runCanvasSpan("JSON.parse", () => JSON.parse(json));
@@ -109,7 +110,7 @@ export function useCanvasLoader({
       if (!options.announceReady) return true;
       // A search hit addresses a card by its flattened body line (`canvas_anchor`).
       if (tab.line === undefined) return true;
-      const anchorId = await queries
+      const anchorId = await getViewEndpoints().queries
         .canvas_anchor({
           content: json,
           line: tab.line,

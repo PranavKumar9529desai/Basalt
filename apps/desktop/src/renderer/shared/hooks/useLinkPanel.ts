@@ -5,11 +5,7 @@
  * feeds the rows and which shape the mention rows carry, so both live here
  * behind one parameterized core instead of two drifting copies.
  */
-import type {
-  BacklinkContext,
-  OutgoingLink,
-  OutgoingUnlinkedMatch,
-} from "@workspace/platform";
+import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import {
   useDeferredValue,
   useEffect,
@@ -38,14 +34,26 @@ export interface PanelLeafLike {
 
 /** Structural slice of the `App` hub the link panels pull from. */
 export interface PanelAppLike {
-  metadata: {
-    getBacklinks(path: string): Promise<BacklinkContext[]>;
-    getUnlinkedMentions(path: string): Promise<BacklinkContext[]>;
-    getOutgoingLinks(path: string): Promise<OutgoingLink[]>;
-    getOutgoingUnlinkedMentions(path: string): Promise<OutgoingUnlinkedMatch[]>;
-  };
+  endpoints: EndpointTables;
   events: VaultQueryEventsLike;
 }
+
+/** Endpoint-table reads behind the panels' pull verbs. */
+export const panelQueries = {
+  getBacklinks: (app: PanelAppLike, path: string) =>
+    app.endpoints.queries
+      .get_metadata_bundle({ path })
+      .then(expectSuccess)
+      .then((bundle) => bundle.backlinks),
+  getUnlinkedMentions: (app: PanelAppLike, path: string) =>
+    app.endpoints.queries.get_unlinked_mentions({ path }).then(expectSuccess),
+  getOutgoingLinks: (app: PanelAppLike, path: string) =>
+    app.endpoints.queries.get_outgoing_links({ path }).then(expectSuccess),
+  getOutgoingUnlinkedMentions: (app: PanelAppLike, path: string) =>
+    app.endpoints.queries
+      .get_outgoing_unlinked_mentions({ path })
+      .then(expectSuccess),
+};
 
 export interface LinkPanelCore<T> {
   /** Frozen rows while pinned, live rows otherwise. */

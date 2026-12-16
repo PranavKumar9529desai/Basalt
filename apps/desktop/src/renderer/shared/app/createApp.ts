@@ -3,10 +3,12 @@ import { ViewStateRegistry, WorkingCopyRegistry } from "@workspace/views";
 import type { App } from "./App";
 import { EventBus } from "./EventBus";
 import { createEventIngress } from "./eventIngress";
-import { MetadataClient } from "./MetadataClient";
 import { PluginHostClient } from "./PluginHostClient";
 import { SettingsClient } from "./SettingsClient";
-import { getDirectTransport, type DirectTransport } from "@workspace/platform";
+import {
+  createEndpointTables,
+  type DirectTransport,
+} from "@workspace/platform";
 import type { IngressListen } from "./eventIngress";
 import type { EditorControllersLike, FocusTargetLike } from "./types";
 import { VaultClient } from "./VaultClient";
@@ -14,10 +16,11 @@ import { ViewRegistry } from "./ViewRegistry";
 
 export interface CreateAppOptions {
   /**
-   * Direct-port transport for every hub client.
-   * Defaults to the process-wide singleton; tests inject a fake.
+   * Direct-port transport for every hub client and for the generated
+   * endpoint tables (`app.endpoints`). Entry passes the one browser
+   * transport; tests inject a fake.
    */
-  directTransport?: DirectTransport;
+  directTransport: DirectTransport;
   /** Transport-event listener for ingress; defaults to the platform bridge. */
   listen?: IngressListen;
   /** Defaults to the global `window` when present; pass `null` to disable. */
@@ -64,11 +67,13 @@ export function createApp(options: CreateAppOptions): App {
   store.add(() => workingCopies.clear());
   store.add(() => viewStates.clear());
 
-  const directTransport = options.directTransport ?? getDirectTransport();
-  const vault = new VaultClient(directTransport, events);
+  const directTransport = options.directTransport;
+  const endpoints = createEndpointTables(directTransport);
+  const vault = new VaultClient(endpoints, events);
   store.add(() => vault.dispose());
 
   const ingress = createEventIngress({
+    transport: directTransport,
     getRevision: () => vault.getRevision(),
     listen: options.listen,
     events,
@@ -92,11 +97,11 @@ export function createApp(options: CreateAppOptions): App {
   return {
     events,
     directTransport,
+    endpoints,
     vault,
     workspace: options.workspace,
     keymap: options.keymap,
     editorControllers: options.editorControllers,
-    metadata: new MetadataClient(directTransport),
     views,
     workingCopies,
     viewStates,
@@ -107,7 +112,7 @@ export function createApp(options: CreateAppOptions): App {
     ),
     plugins,
     requestFocusCheck: () => ingress.requestFocusCheck(),
-    resetIngressEpoch: (reason) => ingress.resetEpoch(reason),
+    resetIngressEpoch: (reason) => ingress.resetIngressEpoch(reason),
     dispose: () => {
       if (disposed) return;
       disposed = true;

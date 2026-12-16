@@ -1,4 +1,8 @@
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 import { useState } from "react";
 import type { TagEntry } from "../types";
 
@@ -49,6 +53,8 @@ export function useTagMutations({
   onChanged: () => void;
   onError: (message: string) => void;
 }): TagMutations {
+  const queries = () =>
+    getViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
   const [renamingTag, setRenamingTag] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [clashModal, setClashModal] = useState<ClashModalState | null>(null);
@@ -84,7 +90,7 @@ export function useTagMutations({
     }
 
     try {
-      const plan = await queries
+      const plan = await queries()
         .plan_tag_rename({
           old_tag: renamingTag,
           new_tag: clean,
@@ -105,7 +111,7 @@ export function useTagMutations({
   const handleApplyRename = async () => {
     if (!renamePlan) return;
     try {
-      await queries
+      await queries()
         .tag_rename({
           old_tag: renamePlan.source,
           new_tag: renamePlan.target,
@@ -122,7 +128,7 @@ export function useTagMutations({
   const handleUndoRename = async () => {
     if (!canUndo) return;
     try {
-      await queries.undo_tag_rename().then(expectSuccess);
+      await queries().undo_tag_rename().then(expectSuccess);
       setCanUndo(false);
       onChanged();
     } catch (err) {
@@ -140,7 +146,7 @@ export function useTagMutations({
   const handleConfirmMerge = async () => {
     if (!clashModal) return;
     try {
-      await queries
+      await queries()
         .tag_rename({
           old_tag: clashModal.source,
           new_tag: clashModal.target,
@@ -158,7 +164,7 @@ export function useTagMutations({
   const handleConfirmDelete = async () => {
     if (!deletingTag) return;
     try {
-      await queries.tag_delete({ tag: deletingTag }).then(expectSuccess);
+      await queries().tag_delete({ tag: deletingTag }).then(expectSuccess);
       setCanUndo(true);
       onChanged();
     } catch (err) {

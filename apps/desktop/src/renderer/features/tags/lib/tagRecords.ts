@@ -1,4 +1,7 @@
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
+import {
+  getViewEndpoints,
+} from "@workspace/views";
 import { useSyncExternalStore } from "react";
 import type { TagRecord } from "../types";
 
@@ -7,7 +10,7 @@ import type { TagRecord } from "../types";
  * in WorkspaceDb, not vault-derived facts, so they are not part of the
  * pull-on-read counts flow. One module snapshot shared by the Tags pane
  * (which writes) and `TagColorStyles` (which renders): components load it
- * through `app.metadata.getTagRecords` on mount; writes publish the stored
+ * through `app.endpoints.queries.get_tag_records` on mount; writes publish the stored
  * row so every surface updates together.
  */
 
@@ -39,7 +42,7 @@ function normalizeRows(rows: readonly TagRecord[]): Record<string, TagRecord> {
   return records;
 }
 
-/** The fetcher components pass in (`app.metadata.getTagRecords` bound). */
+/** The fetcher components pass in (bound to the hub endpoint tables). */
 export type TagRecordsFetcher = () => Promise<readonly TagRecord[]>;
 
 /**
@@ -83,8 +86,8 @@ export async function setTagRecordColor(
 ): Promise<void> {
   if (color !== null && !SAFE_COLOR.test(color)) return;
   mergeRecord({ ...snapshot[key], key, color });
-  const stored = await queries
-    .set_tag_record({
+  const stored = await getViewEndpoints()
+    .queries.set_tag_record({
       key,
       color,
       display: null,
@@ -98,8 +101,8 @@ export async function setTagRecordColor(
 export async function toggleTagRecordPinned(key: string): Promise<void> {
   const pinned = !snapshot[key]?.pinned;
   mergeRecord({ ...snapshot[key], key, pinned });
-  const stored = await queries
-    .set_tag_record({
+  const stored = await getViewEndpoints()
+    .queries.set_tag_record({
       key,
       pinned,
       color: null,

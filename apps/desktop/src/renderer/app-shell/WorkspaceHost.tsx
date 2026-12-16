@@ -19,6 +19,7 @@ import {
 } from "../shared/actions/workspaceActions";
 import { usePreviewDeps } from "../shared/hooks/usePreviewDeps";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
+import { getOrCreateBootTransport } from "../shared/session/bootTransport";
 import {
   clearAppRuntime,
   markInitialMountComplete,
@@ -169,6 +170,7 @@ export function WorkspaceHost({
         stale.dispose();
       }
       const created = createAppRuntime({
+        directTransport: getOrCreateBootTransport(),
         vaultPath,
         initialSettings,
         invalidateRoute: () => router.invalidate(),

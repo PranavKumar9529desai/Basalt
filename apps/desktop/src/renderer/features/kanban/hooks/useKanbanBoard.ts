@@ -8,9 +8,13 @@
  * board-shaped commands and renames the doc to `board` for its callers.
  */
 
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
 import type { ViewProps } from "@workspace/views";
-import { useDocumentModel } from "@workspace/views";
+import {
+  useDocumentModel,
+  useViewServices,
+  getViewEndpoints,
+} from "@workspace/views";
 import type { KanbanBoard } from "../types";
 
 const SAVE_DEBOUNCE_MS = 450;
@@ -20,6 +24,8 @@ export interface UseKanbanBoardOptions {
 }
 
 export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
+  const queries =
+    useViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
   const {
     doc: board,
     isLoaded,
