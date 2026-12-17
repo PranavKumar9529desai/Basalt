@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { APP_ORIGIN } from './protocol';
 import { devServerUrl } from './csp';
+import { resolveRevealIntent, wireWindowReveal } from './reveal';
 
 export function createApplicationWindow(): BrowserWindow {
   const isMac = process.platform === 'darwin';
@@ -92,9 +93,7 @@ export function createApplicationWindow(): BrowserWindow {
     }
   });
 
-  // Reveal with no activation request: the window lives on its own
-  // workspace (Hyprland rule) while other work happens elsewhere.
-  win.once('ready-to-show', () => win.showInactive());
+  wireWindowReveal(win, resolveRevealIntent());
 
   return win;
 }

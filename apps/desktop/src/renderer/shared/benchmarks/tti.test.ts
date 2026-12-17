@@ -64,6 +64,9 @@ describe("buildTtiReportData", () => {
       loader_start: 452.5,
       boot_resolved: 453.7,
       shell_committed: 594.2,
+      mount_effect: 610,
+      layout_done: 620,
+      frame1_start: 625,
       workspace_painted: 629,
     })) {
       now = at;
@@ -111,6 +114,15 @@ describe("buildTtiReportData", () => {
       `| ${(423.3 + ANCHOR_EPOCH_OFFSET).toFixed(1)} | js_entry | js |`,
     );
     expect(md).toContain("| 123.4 | boot_total | rust |");
+
+    // Work is priced at the forced layout flush; the rAF wait after it is
+    // presentation, reported separately so a frame-starved window cannot
+    // inflate the app-work number.
+    expect(md).toContain("| ws: mount effect → layout done (forced flush) | 10.0 |");
+    expect(md).toContain(
+      "| ws: layout done → frame1 start (vsync wait + sched) | 5.0 |",
+    );
+    expect(md).toContain("| TTI (work): nav start → layout done | 620.0 |");
 
     // Process TTI is the anchor conversion, not an IPC extrapolation.
     expect(md).toContain(

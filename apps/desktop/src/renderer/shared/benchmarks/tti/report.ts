@@ -129,7 +129,9 @@ export async function buildTtiReportData(
           ? "bench (VITE_BENCH=1, prod-minified)"
           : "release"
     }`,
-    `- vault status: ${meta.status} (${meta.note_count} notes)`,
+    // The boot path no longer opens the cache, so a warm boot resolves before
+    // the count is known; 0 here means "not reported", not "empty vault".
+    `- vault status: ${meta.status}${meta.note_count > 0 ? ` (${meta.note_count} notes)` : ""}`,
     "- target: <800 ms (AGENTS §6) — BOTH clocks are reported: webview",
     "  nav→paint (JS only) and process spawn→paint (what launch feels like)",
     "- single launch, not a distribution — a p95 needs N cold starts",
@@ -161,8 +163,11 @@ export async function buildTtiReportData(
         status = "⚠ HIGH BOTTLENECK";
         if (b.phase.includes("js_entry")) {
           guidance = "Entry chunk bytes + what must parse/eval before mount";
-        } else if (b.phase.includes("Shell committed → first painted")) {
-          guidance = "Large DOM tree / CSS layout cost on first frame";
+        } else if (b.phase.includes("frame1 start")) {
+          guidance =
+            "No compositor frame: window hidden, off-workspace or occluded";
+        } else if (b.phase.includes("layout done")) {
+          guidance = "DOM tree / CSS layout cost of the committed shell";
         } else if (b.phase.includes("invoke(boot)")) {
           guidance = "Backend index or flat tree binary serialization cost";
         } else {

@@ -138,16 +138,23 @@ export async function deriveTti(meta: TtiBootMeta): Promise<TtiDerivation> {
     "shell_committed",
     "frame1_start",
   );
+  // Work vs presentation: the forced layout flush is stamped at commit time,
+  // so it is priced without a compositor frame; the rAF wait that follows is
+  // pure frame delivery (a parked or occluded window has no frame to give).
   seg(
-    "ws: frame1 style+layout (forced flush)",
+    "ws: mount effect → layout done (forced flush)",
+    "mount_effect",
+    "layout_done",
+  );
+  seg(
+    "ws: layout done → frame1 start (vsync wait + sched)",
+    "layout_done",
     "frame1_start",
-    "frame1_layout",
   );
-  seg(
-    "ws: frame1 layout → painted (paint+composite)",
-    "frame1_layout",
-    "workspace_painted",
-  );
+  // Window state at commit, as 1/0 flags: a starved rAF is a parked or
+  // occluded window, and these say which.
+  if (m("doc_hidden") !== undefined) push("ws: document hidden at layout (1=yes)", 1);
+  if (m("doc_unfocused") !== undefined) push("ws: document unfocused at layout (1=yes)", 1);
   // rAF cadence right after boot — a gap > ~17 ms is a dropped-vsync frame.
   for (let i = 2; i <= 5; i++) {
     const from = m(`raf_frame${i - 1}`);
@@ -189,6 +196,13 @@ export async function deriveTti(meta: TtiBootMeta): Promise<TtiDerivation> {
     push("TTI (webview): nav start → painted", m("workspace_painted"), [
       0,
       m("workspace_painted"),
+    ]);
+  // Compositor-independent headline: everything the app controls is done at
+  // `layout_done`; the gap to `workspace_painted` is frame delivery.
+  if (m("layout_done") !== undefined)
+    push("TTI (work): nav start → layout done", m("layout_done"), [
+      0,
+      m("layout_done"),
     ]);
 
   const clock = await readClockAnchor();

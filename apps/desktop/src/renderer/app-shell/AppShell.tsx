@@ -80,6 +80,17 @@ export function AppShell({ boot: propBoot }: AppShellProps = {}) {
     ttiMark("mount_effect");
     ttiMark("show_resolved");
 
+    // Layout is synchronous app work. Flushing it here prices it on its own,
+    // without waiting for a compositor frame; the rAF below then measures
+    // presentation only, so a window that gets no frames reads as a wait
+    // instead of inflating "first painted frame".
+    forceLayoutFlush();
+    ttiMark("layout_done");
+    ttiMark(
+      document.visibilityState === "visible" ? "doc_visible" : "doc_hidden",
+    );
+    ttiMark(document.hasFocus() ? "doc_focused" : "doc_unfocused");
+
     let probe1 = 0;
     let probe2 = 0;
     probe1 = window.setTimeout(() => {
@@ -93,8 +104,6 @@ export function AppShell({ boot: propBoot }: AppShellProps = {}) {
       ttiMark(`raf_frame${frame + 1}`);
       if (frame === 0) {
         ttiMark("frame1_start");
-        forceLayoutFlush();
-        ttiMark("frame1_layout");
         ttiMark("workspace_painted");
 
         scheduleDeferredPreloads();
