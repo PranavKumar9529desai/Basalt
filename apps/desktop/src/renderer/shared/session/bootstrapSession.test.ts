@@ -5,7 +5,7 @@ import { getSetting } from "../../features/settings";
 import { useRecentsStore } from "../../features/workspace";
 import { useVaultTreeStore } from "../../features/vault";
 import { getPinnedCommands, setPinnedCommands } from "@workspace/commands";
-import * as EditorPins from "../../features/editor";
+import * as CommandPins from "../commands/workspacePins";
 
 describe("bootstrapSession", () => {
   const mockBoot: BootResult = {
@@ -66,7 +66,7 @@ describe("bootstrapSession", () => {
   });
 
   it("hydrates settings, recents, vault tree folders, and pinned commands", () => {
-    const initPinsSpy = vi.spyOn(EditorPins, "initWorkspacePins");
+    const initPinsSpy = vi.spyOn(CommandPins, "initWorkspacePins");
     const normalizeSpy = vi.spyOn(
       useRecentsStore.getState(),
       "normalizePathsForVault",

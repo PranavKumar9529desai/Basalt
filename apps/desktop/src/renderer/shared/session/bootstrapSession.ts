@@ -8,7 +8,6 @@ import {
   SETTINGS_DEFAULTS,
   applyThemeBundle,
 } from "../../features/settings";
-import { initWorkspacePins } from "../../features/editor";
 import { useRecentsStore } from "../../features/workspace";
 import { useTemplateRecentsStore } from "../../features/templates";
 import { useSettingsStore } from "../../features/settings";
@@ -19,6 +18,7 @@ import {
   type FileSortOrder,
 } from "../../features/vault";
 import { getAppRuntime } from "../actions/appRuntimeRef";
+import { initWorkspacePins } from "../commands/workspacePins";
 import { getActiveNote } from "../hooks/useActiveNote";
 import { registerShellCommands } from "./shellCommands";
 

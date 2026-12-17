@@ -61,7 +61,13 @@ const rules: readonly ChunkRule[] = [
     name: "editor-controller",
     test: /[\\/]packages[\\/]editor[\\/]src[\\/]|[\\/]packages[\\/]views[\\/]src[\\/]|[\\/]packages[\\/]benchmarks[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]icons[\\/]|[\\/]features[\\/]editor[\\/]lib[\\/](composerOverlay|noteIO)|[\\/]node_modules[\\/]@lezer[\\/](markdown|html|css|javascript)[\\/]|[\\/]node_modules[\\/]@codemirror[\\/](lang-(css|html|javascript|markdown)|language-data)[\\/]/,
   },
-  { name: "index", test: /[\\/]features[\\/]graph[\\/]|[\\/]packages[\\/]graph[\\/]/ },
+  // Boot-needed graph leaf registry stays out: one shared command imports it,
+  // and co-hosting it with the graph UI would drag the whole chunk into the
+  // entry graph (same shape as the bases commands exclusion below).
+  {
+    name: "index",
+    test: /[\\/]features[\\/]graph[\\/](?!lib[\\/]graphLeafRegistry\.ts$)|[\\/]packages[\\/]graph[\\/]/,
+  },
   // Boot-needed bases commands stay out so they do not co-host with select-using BasesView UI.
   { name: "index", test: /[\\/]features[\\/]bases[\\/](?!lib[\\/]commands\.ts$)/ },
   // Boot-needed tags store stays out; only UI/components belong in the lazy Tags chunk.

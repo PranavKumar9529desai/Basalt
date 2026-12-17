@@ -21,7 +21,8 @@ import { onboardingCommandDeclarations } from "./onboardingCommands";
 import { bookmarkGroupCommandDeclarations } from "../../features/bookmarks/lib/commands";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the leaf commands module only; the feature barrel pulls the heavy leaf view into the entry graph
 import { basesCommandDeclarations } from "../../features/bases/lib/commands";
-import { useCommandPaletteStore } from "../../features/editor";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): the palette store only; the feature barrel pulls the heavy editor graph into the entry chunk
+import { useCommandPaletteStore } from "../../features/editor/store/commandPaletteStore";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the leaf commands module only; the feature barrel pulls the heavy leaf view into the entry graph
 import { canvasCommandDeclarations } from "../../features/canvas/lib/commands";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the leaf commands module only; the feature barrel pulls the heavy leaf view into the entry graph

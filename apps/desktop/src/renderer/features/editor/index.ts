@@ -1,4 +1,3 @@
-export { initWorkspacePins } from "./lib/workspacePins";
 export {
   getPendingPasteAs,
   subscribePasteAsPicker,
