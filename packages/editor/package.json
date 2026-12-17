@@ -9,6 +9,8 @@
     "./task-signifiers": "./src/input/task-signifiers.ts",
     "./task-signifier-schema": "./src/input/task-signifier-schema.ts",
     "./paste-extension": "./src/input/paste-extension.ts",
+    "./highlight-colors": "./src/pure/highlight-colors.ts",
+    "./mermaid-cache": "./src/pure/mermaid-cache.ts",
     "./formatting": "./src/input/formatting.ts",
     "./formatting-block": "./src/input/formatting-block.ts",
     "./insert": "./src/input/insert.ts",

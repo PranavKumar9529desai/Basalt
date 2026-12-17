@@ -1,6 +1,11 @@
 import type { Mounted } from "pele";
 import type { BlockWidgetSpec } from "./registry";
 import { createBoundedCache } from "../lib/cache";
+import {
+  clearMermaidCache as clearMermaidCacheSignal,
+  mermaidCacheVersion,
+  onMermaidCacheClear,
+} from "../pure/mermaid-cache";
 import { bindLinkClicks, revealButton } from "./widget-dom";
 import { rebuildStats } from "../perf/rebuild-stats";
 import { claimBlockLanguage } from "../syntax/block-language-data";
@@ -52,10 +57,6 @@ function loadPele(): Promise<PeleModule> {
   return pelePromise;
 }
 
-/** Bumped when the caches are cleared, so one diagram identity (`key`) changes
- *  and mounted widgets cannot be reused across it. */
-let diagramCacheVersion = 0;
-
 /** Rendered height per `${theme}:${text}`, learned on mount and read by
  *  `height()` on the next visit. A resize or type-size change keeps the old
  *  estimate until the diagram is mounted again and re-measures. */
@@ -63,21 +64,17 @@ const diagramHeightCache = /*#__PURE__*/ createBoundedCache<number>(128, {
   contentKeyed: true,
 });
 
+onMermaidCacheClear(() => diagramHeightCache.clear());
+
 /** Fallback box for a diagram that has never been mounted. */
 const MERMAID_DEFAULT_HEIGHT = 220;
 
-/** Exported so apps/desktop can clear on theme change or vault reload. */
-export function clearMermaidCache(): void {
-  diagramCacheVersion += 1;
-  diagramHeightCache.clear();
-}
-
 function diagramKey(text: string, trusted: boolean): string {
-  return `${diagramCacheVersion}:${currentMermaidTheme()}:${trusted}:${text}`;
+  return `${mermaidCacheVersion()}:${currentMermaidTheme()}:${trusted}:${text}`;
 }
 
 function heightKey(text: string): string {
-  return `${diagramCacheVersion}:${currentMermaidTheme()}:${text}`;
+  return `${mermaidCacheVersion()}:${currentMermaidTheme()}:${text}`;
 }
 
 /** Concrete font family stacks for Canvas 2D text measurement. */
@@ -251,7 +248,7 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
         event.stopPropagation();
         event.preventDefault();
         ui.host.trustMermaidVault?.();
-        clearMermaidCache();
+        clearMermaidCacheSignal();
         notifyAppearanceChanged();
       });
       actions.appendChild(trustBtn);

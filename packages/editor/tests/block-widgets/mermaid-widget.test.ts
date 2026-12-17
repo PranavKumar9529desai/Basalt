@@ -4,9 +4,9 @@ import type { Extension } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import {
   MERMAID_APPEARANCE_EVENT,
-  clearMermaidCache,
   mermaidBlockSpec,
 } from "../../src/block-widgets/mermaid-widget";
+import { clearMermaidCache } from "../../src/pure/mermaid-cache";
 import {
   blockHostFacet,
   blockWidgetSpecsFacet,

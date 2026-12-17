@@ -47,8 +47,8 @@ export type {
   ComposerStepRequest,
 } from "./composer/types";
 export { TASK_INSERT_FLOW_ID } from "./composer/flows";
-export { HIGHLIGHT_COLORS } from "./input/formatting";
-export type { HighlightColorId } from "./input/formatting";
+export { HIGHLIGHT_COLORS } from "./pure/highlight-colors";
+export type { HighlightColor, HighlightColorId } from "./pure/highlight-colors";
 export type { BlockType } from "./input/formatting-block";
 export { openComposerSession } from "./composer/session";
 export type { LinkHoverTarget } from "./types";
@@ -57,10 +57,8 @@ export { linkHoverPlugin } from "./syntax/link-hover-plugin";
 export type { QueryResult } from "./block-widgets/query-types";
 
 export { invalidateBlockWidgets } from "./block-widgets/registry";
-export {
-  clearMermaidCache,
-  MERMAID_APPEARANCE_EVENT,
-} from "./block-widgets/mermaid-widget";
+export { MERMAID_APPEARANCE_EVENT } from "./block-widgets/mermaid-widget";
+export { clearMermaidCache } from "./pure/mermaid-cache";
 export { clearMathCache } from "./math/engine";
 export { clearDrawingSvgCache } from "./block-widgets/drawing-widget";
 export type {

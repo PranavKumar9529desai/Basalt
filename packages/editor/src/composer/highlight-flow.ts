@@ -2,12 +2,12 @@ import type { EditorState } from "@codemirror/state";
 import {
   colorMarkerBefore,
   findHighlightNode,
-  HIGHLIGHT_COLORS,
   highlightColorAt,
   highlightColorChange,
   highlightColorMarker,
   isHighlightBlockedAt,
 } from "../input/formatting";
+import { HIGHLIGHT_COLORS } from "../pure/highlight-colors";
 import type { ComposerFlow } from "./flows";
 import type { ComposerOption } from "./types";
 

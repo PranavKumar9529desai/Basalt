@@ -2,7 +2,7 @@ import type {
   CompletionContext,
   CompletionResult,
 } from "@codemirror/autocomplete";
-import type { HighlightColorId } from "../input/formatting";
+import type { HighlightColorId } from "../pure/highlight-colors";
 
 /**
  * One trigger source for the composer's single autocompletion `override`.

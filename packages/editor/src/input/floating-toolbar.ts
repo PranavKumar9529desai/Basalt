@@ -14,11 +14,13 @@ import {
   formatItalic,
   formatLink,
   formatStrikethrough,
-  HIGHLIGHT_COLORS,
   highlightColorAt,
   isFormatActive,
-  type HighlightColorId,
 } from "./formatting";
+import {
+  HIGHLIGHT_COLORS,
+  type HighlightColorId,
+} from "../pure/highlight-colors";
 import { DisposableStore } from "@workspace/utils";
 
 interface ToolbarSubAction {
