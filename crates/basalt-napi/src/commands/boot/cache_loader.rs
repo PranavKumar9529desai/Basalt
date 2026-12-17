@@ -116,7 +116,14 @@ pub(super) fn spawn_background_cache_load(
                 // `reconcile_assets` adds the rows and replays relationships
                 // inside one vault-write section, so no reader can observe
                 // assets whose relationships were never rebuilt.
-                state.publish_ready(token.id(), boot);
+                // The boot path no longer opens the cache, so this is where
+                // the real count joins the result for late readers.
+                let ready = Arc::new(BootResult {
+                    note_count,
+                    status: "loaded_cache".into(),
+                    ..(*boot).clone()
+                });
+                state.publish_ready(token.id(), ready);
             } else {
                 let session = match state.session() {
                     Ok(s) => s,

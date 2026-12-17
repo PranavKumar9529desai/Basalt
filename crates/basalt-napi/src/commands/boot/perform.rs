@@ -178,16 +178,16 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
         *session.search.write() = None;
     }
 
-    // Cache probe: one redb open returning the cached note count, or `None`
-    // (cold boot). No filesystem walk on the boot path — the walk that used to
-    // produce the tree + count lives on the background lane now (warm: the
-    // tree is derived from redb by `build_flat_tree`; cold: the loader walks),
-    // and the loader lane publishes `Ready` once the tree bytes land.
-    let cached_count = {
+    // Cache probe: presence only. The warm/cold branch needs to know whether
+    // a cache exists, not what is inside it; opening the database here would
+    // price redb's repair after an unclean exit (measured 14-50 ms on a 25k
+    // cache) in front of the first paint. The background lane opens it once,
+    // hydrates, and publishes the tree plus the real note count.
+    let cache_present = {
         let t = Instant::now();
-        let count = crate::cache::cached_note_count(&vault_path);
-        phase(&mut timings, "rust:cache_header_check", t);
-        count
+        let present = crate::cache::cache_exists(&vault_path);
+        phase(&mut timings, "rust:cache_presence", t);
+        present
     };
 
     // Last check before the destructive part (search drop + lane spawns
@@ -207,10 +207,12 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
         })
         .map(|b| b.compiled_css);
 
-    // ADR-046: Two-tier boot — branch on cache state. Mode 1 (warm): cached
-    // count + background populate, instant boot. Mode 2 (cold): return
-    // immediately; the background loader walks and indexes.
-    if let Some(note_count) = cached_count {
+    // ADR-046: Two-tier boot — branch on cache presence. Mode 1 (warm):
+    // background populate, instant boot; the lane publishes the real count
+    // with `Ready`. Mode 2 (cold): return immediately; the background loader
+    // walks and indexes. A present-but-unusable cache falls back to cold
+    // indexing inside the lane, so presence is a safe branch signal.
+    if cache_present {
         // ── Mode 1: warm cache hit → background deserialization, instant boot (<100ms) ──
         let t = Instant::now();
         let workspace = state
@@ -223,7 +225,9 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
 
         let result = BootResult {
             vault_path: Some(vault_path.clone()),
-            note_count: note_count as usize,
+            // Unknown until the lane hydrates; it republishes `Ready` with the
+            // true count so late readers never see this placeholder.
+            note_count: 0,
             status: "loaded_cache".into(),
             tree: Vec::new(),
             settings: config.settings,

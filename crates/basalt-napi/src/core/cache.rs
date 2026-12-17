@@ -51,17 +51,14 @@ impl std::fmt::Display for CacheLoadError {
     }
 }
 
-/// Fast (<0.05ms) check that the vault's redb cache exists and is valid.
-/// Boot-path cache probe: the cached note count when the redb cache is
-/// readable, `None` otherwise (missing/corrupt → cold boot). One open; the
-/// full populate stays on the background lane.
+/// Fast boot-path cache probe: does the vault's redb cache file exist?
 ///
-/// A cache locked by a live handle reads as `None` here (the count cannot be
-/// read without the lock); `load_cached_vault` reports that case as
-/// [`CacheLoadError::Busy`] so its callers never cold-rebuild over a live
-/// database.
-pub fn cached_note_count(vault_path: &str) -> Option<u64> {
-    VaultDb::cached_note_count(&db_path(vault_path))
+/// The boot path only needs the warm/cold branch. Opening the database (and
+/// any repair it needs after an unclean exit) belongs to the background lane,
+/// which hydrates from it and publishes the tree; a synchronous open here
+/// would put that cost in front of the first paint.
+pub fn cache_exists(vault_path: &str) -> bool {
+    db_path(vault_path).exists()
 }
 
 /// Fast cache load (redb). Populates `state.vault` directly from the redb
