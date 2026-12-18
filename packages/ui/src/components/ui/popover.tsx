@@ -3,7 +3,7 @@ import {
   PopoverTrigger as PopoverTriggerPrimitive,
   createPopoverController,
   type PopoverController,
-  type PopoverDismissReason,
+  type PopoverOptions,
 } from "@ui-sdk/react/popover";
 import type * as React from "react";
 import type {
@@ -29,10 +29,10 @@ export type PopoverOpenChangeReason =
 export type PopoverOpenChangeDetails =
   OpenChangeDetails<PopoverOpenChangeReason>;
 
-export interface PopoverDismissAttempt {
-  reason: PopoverDismissReason;
-  event?: Event;
-}
+/** The vendor's own attempt details, so each reason keeps its event type. */
+export type PopoverDismissAttempt = Parameters<
+  NonNullable<PopoverOptions["onDismissAttempt"]>
+>[0];
 
 export interface PopoverProps {
   open?: boolean;

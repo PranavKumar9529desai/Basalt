@@ -126,6 +126,46 @@ describe("Popover", () => {
     expect(screen.getByRole("button", { name: "Outside target" })).toBeTruthy();
   });
 
+  it("refuses focus loss quietly but reports deliberate dismissals when not dismissible", () => {
+    const onOpenChange = vi.fn();
+    const onDismissAttempt = vi.fn();
+    render(
+      <>
+        <button type="button">Outside target</button>
+        <Popover
+          open
+          dismissible={false}
+          onOpenChange={onOpenChange}
+          onDismissAttempt={onDismissAttempt}
+        >
+          <PopoverContent aria-label="Pinned panel">
+            <button type="button">Pinned action</button>
+          </PopoverContent>
+        </Popover>
+      </>,
+    );
+    const inside = getInsideButton("Pinned action");
+    const outside = screen.getByRole("button", { name: "Outside target" });
+
+    // Focus leaving is refused without a word: the composer hands focus back
+    // to the editor after every pick.
+    act(() => inside.focus());
+    act(() => outside.focus());
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onDismissAttempt).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(inside, { key: "Escape" });
+    expect(onDismissAttempt).toHaveBeenLastCalledWith(
+      expect.objectContaining({ reason: "escape-key" }),
+    );
+
+    fireEvent.pointerDown(outside);
+    expect(onDismissAttempt).toHaveBeenLastCalledWith(
+      expect.objectContaining({ reason: "outside-press" }),
+    );
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it("follows the controlled open state", async () => {
     render(<Controlled />);
     const trigger = screen.getByRole("button", { name: "Toggle panel" });
