@@ -3,6 +3,7 @@ import {
   PopoverTrigger as PopoverTriggerPrimitive,
   createPopoverController,
   type PopoverController,
+  type PopoverDismissReason,
 } from "@ui-sdk/react/popover";
 import type * as React from "react";
 import type {
@@ -28,11 +29,20 @@ export type PopoverOpenChangeReason =
 export type PopoverOpenChangeDetails =
   OpenChangeDetails<PopoverOpenChangeReason>;
 
+export interface PopoverDismissAttempt {
+  reason: PopoverDismissReason;
+  event?: Event;
+}
+
 export interface PopoverProps {
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean, details: PopoverOpenChangeDetails) => void;
   controller?: PopoverController;
+  /** False refuses Escape, outside presses and focus leaving; deliberate
+   *  refusals are reported to `onDismissAttempt`, focus loss quietly. */
+  dismissible?: boolean;
+  onDismissAttempt?: (details: PopoverDismissAttempt) => void;
   children?: React.ReactNode;
 }
 

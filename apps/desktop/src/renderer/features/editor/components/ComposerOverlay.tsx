@@ -104,6 +104,12 @@ export function ComposerOverlay() {
   return (
     <Popover
       open
+      // A pick hands focus back to the editor, which the popover would read
+      // as focus leaving and close on, cancelling the step the pick just
+      // opened. Deliberate dismissals (Escape, an outside press) still
+      // arrive through onDismissAttempt.
+      dismissible={false}
+      onDismissAttempt={() => dismissComposerStep()}
       onOpenChange={(open) => {
         if (!open) dismissComposerStep();
       }}
