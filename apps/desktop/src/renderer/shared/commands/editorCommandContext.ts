@@ -51,10 +51,12 @@ function isEditorCommandAvailable(options: CommandGuardOptions = {}): boolean {
   return true;
 }
 
-export function onActiveView(action: (view: EditorView) => void): () => void {
-  return () => {
+export function onActiveView(
+  action: (view: EditorView, ...args: unknown[]) => void,
+): (...args: unknown[]) => void {
+  return (...args) => {
     const view = getActiveView();
-    if (view) action(view);
+    if (view) action(view, ...args);
   };
 }
 

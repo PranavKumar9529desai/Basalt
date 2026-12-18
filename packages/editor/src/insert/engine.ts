@@ -351,11 +351,13 @@ function reopenSlashMenu(view: EditorView): void {
 }
 
 /** Invoke one catalogue entry. Returns true when the insert (or its async
- *  prompt/picker) was started. */
+ *  prompt/picker) was started. A caller that already holds the prompt answer
+ *  (the Insert menu's picker flyout) passes it and skips the overlay. */
 export function invokeInsert(
   view: EditorView,
   entryId: string,
   invocation: InsertInvocation,
+  answer?: string,
 ): boolean {
   const entry = insertEntry(entryId);
   if (!entry) return false;
@@ -369,8 +371,14 @@ export function invokeInsert(
     if (!slashGateOpen(state, to)) return false;
   }
 
-  // Parameterized entries open the generic prompt host (ADR-0141).
+  // Parameterized entries open the generic prompt host (ADR-0141), unless the
+  // caller already picked a value.
   if (entry.prompt) {
+    if (answer !== undefined) {
+      const applied = finish(view, entry, invocation, answer);
+      if (applied) view.focus();
+      return applied;
+    }
     const prompt = entry.prompt;
     const step = {
       id: "insert-prompt",

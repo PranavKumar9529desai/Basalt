@@ -94,6 +94,12 @@ export function ComposerOverlay() {
 
   const { request, highlight, date } = pending;
   const { step } = request;
+  const headerValue =
+    step.surface === "grid"
+      ? step.options[highlight]?.label
+      : request.draft.length > 0
+        ? request.draft.join(" · ")
+        : undefined;
 
   return (
     <Popover
@@ -125,16 +131,16 @@ export function ComposerOverlay() {
         // unfocused CodeMirror paints no caret, and typing would stop landing.
         onMouseDown={(event) => event.preventDefault()}
       >
-        {(step.title || request.draft.length > 0) && (
+        {(step.title || headerValue) && (
           <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
             {step.title && (
               <span className="sat-type-compact font-medium text-[var(--sat-text-muted)]">
                 {step.title}
               </span>
             )}
-            {request.draft.length > 0 && (
-              <span className="sat-type-micro truncate text-[var(--sat-text-muted)]">
-                {request.draft.join(" · ")}
+            {headerValue && (
+              <span className="sat-type-compact truncate font-medium tabular-nums text-[var(--sat-text-primary)]">
+                {headerValue}
               </span>
             )}
           </div>

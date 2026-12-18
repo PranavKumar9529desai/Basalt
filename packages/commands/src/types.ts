@@ -62,10 +62,26 @@ export interface ContextSubmenuDefinition {
   when?(ctx: unknown): boolean;
 }
 
+/** A picker a context-menu row opens in a nested flyout instead of running
+ *  immediately: the row becomes a submenu trigger and its content renders one
+ *  shared picker view. Picking runs the command with the option id as its
+ *  argument. */
+export interface ContextMenuPicker {
+  readonly kind: "grid";
+  /** Grid column count. */
+  readonly columns: number;
+  /** Initially highlighted option id. */
+  readonly value?: string;
+  readonly options: readonly { readonly id: string; readonly label: string }[];
+}
+
 export interface CommandContextMenuConfig<TCtx = unknown> {
   group: CommandContextMenuGroup;
   /** Optional submenu ID to nest this command under (e.g. "highlight", "heading"). */
   submenu?: string;
+  /** Renders this row as a submenu trigger whose flyout is the given picker;
+   *  the picked option id is passed to the command action. */
+  picker?: ContextMenuPicker;
   /** Row label inside the context menu; defaults to `name`. Use it when the
    *  submenu title already carries the verb ("Highlight" → "Red"). */
   label?: string;

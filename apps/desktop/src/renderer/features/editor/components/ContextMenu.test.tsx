@@ -91,6 +91,44 @@ describe("<ContextMenu />", () => {
     expect(await screen.findByText("Red")).toBeInTheDocument();
   });
 
+  it("opens the table size picker on Insert ▸ Table and runs the command with the picked size", async () => {
+    const execute = vi.spyOn(commandService, "execute").mockReturnValue(true);
+    render(
+      <ContextMenu
+        menuState={{ ...menuState, blockType: { kind: "paragraph" } }}
+        onMenuStateChange={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(await screen.findByText("Insert"));
+    const table = await screen.findByText("Table");
+    fireEvent.click(table);
+    const sixByFour = await screen.findByRole("option", {
+      name: "6 x 4",
+    });
+    expect(screen.getByText("Insert table")).toBeInTheDocument();
+    fireEvent.mouseEnter(sixByFour);
+    const selectedCells = screen
+      .getAllByRole("option")
+      .filter((option) => option.getAttribute("aria-selected") === "true");
+    expect(selectedCells).toHaveLength(24);
+    expect(sixByFour).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByText("6 x 4")).toHaveLength(1);
+    expect(
+      screen.getByRole("option", { name: "7 x 4" }),
+    ).toHaveAttribute("aria-selected", "false");
+    expect(
+      screen.getByRole("option", { name: "8 x 4" }),
+    ).toHaveAttribute("aria-selected", "false");
+    const cell = await screen.findByRole("option", {
+      name: "2 x 2",
+    });
+    fireEvent.click(cell);
+
+    expect(execute).toHaveBeenCalledWith("editor:insert-table", "2x2");
+    execute.mockRestore();
+  });
+
   it("renders spelling suggestions, dispatches replacement transaction, and invokes Add to dictionary", async () => {
     const dispatch = vi.fn();
     const focus = vi.fn();

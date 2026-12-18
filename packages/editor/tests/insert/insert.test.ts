@@ -320,7 +320,7 @@ describe("slash menu (presenter)", () => {
     type(view, "/");
     const rows = [...menu()!.querySelectorAll<HTMLElement>(".basalt-insert-row")];
     rows.find((row) => row.querySelector(".basalt-insert-label")?.textContent === "Table")!.click();
-    expect(published.at(-1)?.request.step.title).toBe("Insert a rich text table");
+    expect(published.at(-1)?.request.step.title).toBe("Insert table");
     expect(view.state.doc.toString()).toBe("/");
     view.destroy();
   });
@@ -375,7 +375,7 @@ describe("table size picker", () => {
     expect(view.state.doc.toString()).toBe("/table");
     const step = view.state.field(composerSessionField, false)?.session?.step;
     expect(step?.surface).toBe("grid");
-    expect(step?.title).toBe("Insert a rich text table");
+    expect(step?.title).toBe("Insert table");
     expect(step?.value).toBe("3x3");
     expect(step?.options).toHaveLength(80);
 
@@ -409,6 +409,16 @@ describe("table size picker", () => {
     expect(invokeInsert(view, "table", menu)).toBe(true);
     published[published.length - 1]!.resolve("1x2");
     expect(view.state.doc.toString()).toBe("text\n\n|  |\n| --- |\n|  |");
+  });
+
+  it("menu origin with a picked size inserts without opening the prompt", () => {
+    const { view, published } = createEditor("text");
+    expect(invokeInsert(view, "table", menu, "2x2")).toBe(true);
+    expect(published).toHaveLength(0);
+    expect(view.state.doc.toString()).toBe(
+      "text\n\n|  |  |\n| --- | --- |\n|  |  |",
+    );
+    expect(view.state.field(composerSessionField, false)?.session).toBeNull();
   });
 });
 

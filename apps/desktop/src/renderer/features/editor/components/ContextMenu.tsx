@@ -21,6 +21,7 @@ import {
   getViewEndpoints,
 } from "@workspace/views";
 import { useLightboxStore } from "../store";
+import { MenuGridPicker } from "./MenuGridPicker";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 
@@ -48,11 +49,11 @@ export function ContextMenu({
   }, [menuState]);
 
   const handleCommand = useCallback(
-    (commandId: string) => {
+    (commandId: string, ...args: unknown[]) => {
       if (view && !view.hasFocus) {
         view.focus();
       }
-      commandService.execute(commandId);
+      commandService.execute(commandId, ...args);
       onMenuStateChange(null);
     },
     [onMenuStateChange, view],
@@ -137,6 +138,26 @@ export function ContextMenu({
       <span className={ICON_SLOT}>{command.icon}</span>
     ) : null;
     const onClick = () => handleCommand(command.id);
+
+    const picker = command.contextMenu?.picker;
+    if (picker) {
+      return (
+        <ContextMenuSub key={command.id}>
+          <ContextMenuSubTrigger className="gap-2" disabled={node.disabled}>
+            {icon}
+            <span className="min-w-0 truncate">{node.label}</span>
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            <MenuGridPicker
+              options={picker.options}
+              columns={picker.columns}
+              value={picker.value}
+              onPick={(optionId) => handleCommand(command.id, optionId)}
+            />
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      );
+    }
 
     if (node.checked !== undefined) {
       return (

@@ -204,7 +204,7 @@ describe("composer step store", () => {
 describe("grid steps (insert prompt host)", () => {
   const gridStep = {
     id: "insert-prompt",
-    title: "Insert a rich text table",
+    title: "Insert table",
     surface: "grid" as const,
     options: tableSizeOptions().map((option) => ({
       id: option.id,
