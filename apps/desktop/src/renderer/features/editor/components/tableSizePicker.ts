@@ -3,16 +3,11 @@ import {
   moveComposerGridHighlight,
 } from "../lib/composerGrid";
 
-export interface ContextMenuGridOptions {
+export interface TableSizePickerOptions {
   options: readonly { id: string; label: string }[];
   columns: number;
   value?: string;
   onPick: (id: string) => void;
-}
-
-export interface ContextMenuGrid {
-  el: HTMLElement;
-  focus: () => void;
 }
 
 /**
@@ -20,18 +15,19 @@ export interface ContextMenuGrid {
  * a keyboard-navigable cell matrix. Same selection rectangle as the
  * composer's grid step, so both surfaces read one rule.
  */
-export function createMenuGrid({
+export function createTableSizePicker({
   options,
   columns,
   value,
   onPick,
-}: ContextMenuGridOptions): ContextMenuGrid {
+}: TableSizePickerOptions): HTMLElement {
   let highlight = Math.max(
     0,
     options.findIndex((option) => option.id === value),
   );
 
   const wrapper = document.createElement("div");
+  wrapper.dataset.menuGrid = "";
 
   const header = document.createElement("div");
   header.className = "context-menu-grid-header";
@@ -108,5 +104,5 @@ export function createMenuGrid({
 
   update();
   wrapper.append(header, grid);
-  return { el: wrapper, focus: () => grid.focus({ preventScroll: true }) };
+  return wrapper;
 }

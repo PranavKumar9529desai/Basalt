@@ -22,6 +22,16 @@ describe("placePanel", () => {
     expect(placement.y).toBe(8);
   });
 
+  it("clamps a root menu at the right edge", () => {
+    const placement = placePanel(point(1100, 100), { width: 240, height: 320 }, viewport, "below");
+    expect(placement.x).toBe(952);
+  });
+
+  it("flips and clamps a root menu opened at the bottom-right corner", () => {
+    const placement = placePanel(point(1190, 790), { width: 240, height: 320 }, viewport, "below");
+    expect(placement).toEqual({ x: 952, y: 466, side: "top" });
+  });
+
   it("opens a submenu to the right of its trigger row", () => {
     expect(placePanel(row(300, 200), { width: 200, height: 260 }, viewport, "beside"))
       .toEqual({ x: 484, y: 200, side: "right" });
@@ -33,15 +43,26 @@ describe("placePanel", () => {
     expect(placement.x).toBe(696);
   });
 
+  it("flips then clamps a submenu in a narrow viewport", () => {
+    const placement = placePanel(
+      row(100, 200),
+      { width: 200, height: 100 },
+      { width: 400, height: 800 },
+      "beside",
+    );
+    expect(placement.side).toBe("left");
+    expect(placement.x).toBe(8);
+  });
+
   it("shifts a submenu up so its bottom stays in the viewport", () => {
     const placement = placePanel(row(300, 700), { width: 200, height: 260 }, viewport, "beside");
     expect(placement.side).toBe("right");
     expect(placement.y).toBe(532);
   });
 
-  it("keeps the submenu horizontally clamped when it flips left near the left edge", () => {
-    const placement = placePanel(row(100, 200), { width: 200, height: 260 }, viewport, "beside");
-    expect(placement.x).toBe(284);
-    expect(placement.side).toBe("right");
+  it("pins a panel larger than the viewport to the top-left padding", () => {
+    const placement = placePanel(point(100, 100), { width: 1300, height: 900 }, viewport, "below");
+    expect(placement.x).toBe(8);
+    expect(placement.y).toBe(8);
   });
 });

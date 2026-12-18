@@ -2,7 +2,7 @@ import { COMMANDS, type MenuItemNode } from "@workspace/commands";
 import { HIGHLIGHT_COLORS } from "@workspace/editor";
 import { GLYPHS, glyphSvg, resolveIconName } from "@workspace/ui/components/icons";
 import { placePanel } from "../lib/contextMenuPlacement";
-import { createMenuGrid } from "./contextMenuGrid";
+import { createTableSizePicker } from "./tableSizePicker";
 
 /** Rows the editor builds itself (spelling suggestions, embed actions). */
 export interface ContextMenuDomAction {
@@ -95,11 +95,16 @@ export function mountContextMenu({
     for (const sibling of rows(row.parentElement as HTMLElement)) {
       sibling.tabIndex = sibling === row ? 0 : -1;
     }
-    row.focus({ preventScroll: true });
+    // No preventScroll: a tall panel scrolls the highlighted row into view.
+    row.focus();
   };
 
   const focusFirst = (panel: Panel): void => {
-    const grid = panel.el.querySelector<HTMLElement>('[role="listbox"]');
+    // Only a grid that belongs to this panel directly: submenu grids are
+    // nested in rows and still display:none, and focus() on those is a no-op.
+    const grid = panel.el.querySelector<HTMLElement>(
+      ':scope > [data-menu-grid] [role="listbox"]',
+    );
     if (grid) {
       grid.focus({ preventScroll: true });
       return;
@@ -126,26 +131,27 @@ export function mountContextMenu({
     );
     el.style.left = `${Math.round(placement.x)}px`;
     el.style.top = `${Math.round(placement.y)}px`;
-    el.dataset.side = placement.side;
   };
 
-  const removePanel = (panel: Panel, restoreFocus: boolean): void => {
-    const index = panels.indexOf(panel);
-    if (index === -1) return;
+  const removePanelsFrom = (index: number, restoreFocus: boolean): void => {
+    if (index <= 0 || index >= panels.length) return;
     const removed = panels.splice(index);
+    const active = document.activeElement;
     for (const entry of removed) {
       entry.el.style.display = "none";
       entry.trigger?.setAttribute("aria-expanded", "false");
     }
-    if (restoreFocus) removed[0]?.trigger?.focus({ preventScroll: true });
+    // A pointer can close a panel the keyboard had entered, so focus goes
+    // back to the trigger before the rows are hidden.
+    const hadFocus = removed.some((entry) => active && entry.el.contains(active));
+    if (restoreFocus || hadFocus) {
+      removed[0]?.trigger?.focus({ preventScroll: true });
+    }
   };
 
   const closeDeeperThan = (container: HTMLElement): void => {
-    while (panels.length > 1) {
-      const deepest = panels[panels.length - 1];
-      if (deepest.el === container || container.contains(deepest.el)) return;
-      removePanel(deepest, false);
-    }
+    const index = panels.findIndex((entry) => entry.el === container);
+    if (index !== -1) removePanelsFrom(index + 1, false);
   };
 
   const createPanel = (
@@ -158,16 +164,23 @@ export function mountContextMenu({
     el.tabIndex = -1;
     const panel: Panel = { el, trigger };
 
-    const openSubmenu = (row: HTMLElement, submenu: HTMLElement): void => {
+    const openSubmenu = (
+      row: HTMLElement,
+      submenu: HTMLElement,
+      focus: boolean,
+    ): void => {
       closeDeeperThan(el);
-      if (submenu.style.display === "block") return;
+      if (submenu.style.display === "block") {
+        if (focus) focusFirst({ el: submenu, trigger: row });
+        return;
+      }
       submenu.style.display = "block";
       submenu.style.visibility = "hidden";
       place(submenu, row.getBoundingClientRect(), "beside");
       submenu.style.visibility = "";
       row.setAttribute("aria-expanded", "true");
       panels.push({ el: submenu, trigger: row });
-      focusFirst({ el: submenu, trigger: row });
+      if (focus) focusFirst({ el: submenu, trigger: row });
     };
 
     for (const node of nodes) {
@@ -228,23 +241,30 @@ export function mountContextMenu({
 
         if (picker) {
           const commandId = (node as Extract<MenuItemNode, { type: "command" }>).command.id;
-          const grid = createMenuGrid({
-            options: picker.options,
-            columns: picker.columns,
-            value: picker.value,
-            onPick: (optionId) => run(commandId, optionId),
-          });
-          submenu.append(grid.el);
+          submenu.append(
+            createTableSizePicker({
+              options: picker.options,
+              columns: picker.columns,
+              value: picker.value,
+              onPick: (optionId) => run(commandId, optionId),
+            }),
+          );
         }
         row.append(submenu);
 
-        row.addEventListener("pointerenter", () => openSubmenu(row, submenu));
-        row.addEventListener("click", () => openSubmenu(row, submenu));
+        row.addEventListener("pointerenter", () => openSubmenu(row, submenu, false));
+        row.addEventListener("click", (event) => {
+          if ((event.target as HTMLElement).closest('[role^="menuitem"]') !== row) return;
+          openSubmenu(row, submenu, true);
+        });
         row.addEventListener("keydown", (event) => {
+          // Keydown from a row inside this submenu bubbles through here; only
+          // the trigger row itself opens it.
+          if (event.target !== row) return;
           if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             event.stopPropagation();
-            openSubmenu(row, submenu);
+            openSubmenu(row, submenu, true);
           }
         });
       } else {
@@ -312,14 +332,14 @@ export function mountContextMenu({
         const deepest = panels[panels.length - 1];
         if (deepest.trigger) {
           event.preventDefault();
-          removePanel(deepest, true);
+          removePanelsFrom(panels.length - 1, true);
         }
         break;
       }
       case "Escape": {
         event.preventDefault();
         const deepest = panels[panels.length - 1];
-        if (deepest.trigger) removePanel(deepest, true);
+        if (deepest.trigger) removePanelsFrom(panels.length - 1, true);
         else close();
         break;
       }
@@ -341,9 +361,16 @@ export function mountContextMenu({
         const now = Date.now();
         typeahead = now - typeaheadAt > 600 ? event.key : typeahead + event.key;
         typeaheadAt = now;
-        const match = rows(panels[panels.length - 1].el)
-          .filter(enabled)
-          .find((row) => (row.getAttribute("aria-label") ?? "").toLowerCase().startsWith(typeahead.toLowerCase()));
+        const candidates = rows(panels[panels.length - 1].el).filter(enabled);
+        const find = (prefix: string) =>
+          candidates.find((row) =>
+            (row.getAttribute("aria-label") ?? "")
+              .toLowerCase()
+              .startsWith(prefix.toLowerCase()),
+          );
+        // A repeated letter ("cc") that matches nothing falls back to the
+        // last key instead of getting stuck on a dead buffer.
+        const match = find(typeahead) ?? (typeahead.length > 1 ? find(event.key) : undefined);
         if (match) focusRow(match);
       }
     }
@@ -357,7 +384,10 @@ export function mountContextMenu({
   const onWindowBlur = (): void => close();
   const onWindowResize = (): void => close();
   const onScroll = (event: Event): void => {
-    if (event.target === root.el) closeDeeperThan(root.el);
+    const target = event.target;
+    if (target instanceof HTMLElement && target.classList.contains("context-menu")) {
+      closeDeeperThan(target);
+    }
   };
 
   document.addEventListener("pointerdown", onPointerDown, true);

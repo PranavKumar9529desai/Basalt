@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import {
   commandService,
   buildContextMenuTree,
@@ -28,14 +28,6 @@ export function ContextMenu({
   onMenuStateChange,
   view,
 }: ContextMenuProps) {
-  const [commands, setCommands] = useState(commandService.getAllCommands());
-
-  useEffect(() => {
-    if (menuState) {
-      setCommands(commandService.getAllCommands());
-    }
-  }, [menuState]);
-
   const handleCommand = useCallback(
     (commandId: string, ...args: unknown[]) => {
       if (view && !view.hasFocus) {
@@ -96,12 +88,12 @@ export function ContextMenu({
     () =>
       menuState
         ? buildContextMenuTree(
-            commands,
+            commandService.getAllCommands(),
             commandService.getContextSubmenus(),
             menuState,
           )
         : [],
-    [commands, menuState],
+    [menuState],
   );
 
   const nodes = useMemo<ContextMenuDomNode[]>(() => {

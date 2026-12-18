@@ -84,6 +84,9 @@ describe("<ContextMenu />", () => {
 
     fireEvent.click(await screen.findByText("Paragraph"));
     const body = await screen.findByText("Body");
+    const paragraphSubmenu = body.closest('[data-slot="context-menu-sub-content"]');
+    expect(paragraphSubmenu).not.toBeNull();
+    expect(paragraphSubmenu!.contains(document.activeElement)).toBe(true);
     await waitFor(() =>
       expect(body.closest('[role="menuitemcheckbox"]')).toHaveAttribute(
         "aria-checked",
@@ -218,7 +221,6 @@ describe("<ContextMenu />", () => {
     const enabledRows = () =>
       rows().filter((row) => row.getAttribute("aria-disabled") !== "true");
 
-    fireEvent.keyDown(root as HTMLElement, { key: "ArrowDown" });
     expect(enabledRows()[0]).toHaveFocus();
 
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
@@ -226,5 +228,37 @@ describe("<ContextMenu />", () => {
 
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowUp" });
     expect(enabledRows()[0]).toHaveFocus();
+  });
+
+  it("activates a row inside a submenu with Enter", async () => {
+    const execute = vi.spyOn(commandService, "execute").mockReturnValue(true);
+    render(<ContextMenu menuState={menuState} onMenuStateChange={vi.fn()} />);
+
+    fireEvent.click(await screen.findByText("Insert"));
+    const footnote = screen.getByText("Footnote").closest('[role="menuitem"]');
+    expect(footnote).toHaveFocus();
+
+    fireEvent.keyDown(footnote as HTMLElement, { key: "Enter" });
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(String(execute.mock.calls[0]?.[0])).toMatch(/^editor:/);
+  });
+
+  it("closes an open submenu when a sibling row is hovered", async () => {
+    render(<ContextMenu menuState={menuState} onMenuStateChange={vi.fn()} />);
+
+    fireEvent.click(await screen.findByText("Paragraph"));
+    const paragraphRow = screen.getByText("Paragraph").closest('[role="menuitem"]');
+    const paragraphSubmenu = paragraphRow?.querySelector(
+      '[data-slot="context-menu-sub-content"]',
+    );
+    expect((paragraphSubmenu as HTMLElement).style.display).toBe("block");
+
+    fireEvent.pointerEnter(screen.getByText("Format").closest('[role="menuitem"]') as HTMLElement);
+    const formatSubmenu = screen
+      .getByText("Format")
+      .closest('[role="menuitem"]')
+      ?.querySelector('[data-slot="context-menu-sub-content"]');
+    expect((paragraphSubmenu as HTMLElement).style.display).toBe("none");
+    expect((formatSubmenu as HTMLElement).style.display).toBe("block");
   });
 });

@@ -55,6 +55,7 @@ types), `agent` (the UI SDK agent bridge re-export).
 - the virtualized pickers (`palette-shell`, `file-picker`, `searchable-picker`, `command-palette` — virtualization plus domain filtering owned by callers)
 
 **Chunk-gate note.** The per-band byte ceilings in `apps/desktop/vite/chunks.test.ts` run against an emitted renderer build (`describe.skipIf` when `apps/desktop/dist/renderer/index.html` is absent). CI builds the renderer and runs them on every PR (`.github/workflows/ci.yml`: `bun run build:renderer`, then `bun run test:bounded -- apps/desktop/vite/chunks.test.ts apps/desktop/vite/chunkGraph.test.ts`), so locally run them after `bun run build:renderer`, not in a bare test pass.
+
 ## Amendment: the editor context menu is imperative DOM (2026-12-19)
 
 The editor's document context menu (`apps/desktop/src/renderer/features/editor/components/ContextMenu.tsx`) no longer renders through the `context-menu` adapter. React keeps only the state bridge (menu state in, command/label tree out); `contextMenuDom.ts` mounts one body-level fixed panel per level, places each against its trigger with viewport flipping and clamping (`lib/contextMenuPlacement.ts`), and owns roving focus, the menu keyboard model, typeahead, and dismissal. The panel markup keeps `data-slot="context-menu-content"` / `context-menu-sub-content` so the agent probes and the screenshot scenario address the same contract.

@@ -20,10 +20,9 @@ export interface PanelPlacement {
   side: PanelSide;
 }
 
-export interface PlacementOptions {
-  padding?: number;
-  gap?: number;
-}
+/** Keep this much clear of the viewport edge, and this much between panels. */
+const PADDING = 8;
+const GAP = 4;
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(Math.max(value, min), Math.max(min, max));
@@ -42,31 +41,30 @@ export function placePanel(
   size: PlacementSize,
   viewport: PlacementSize,
   preferred: "beside" | "below",
-  { padding = 8, gap = 4 }: PlacementOptions = {},
 ): PanelPlacement {
   let side: PanelSide;
   let x: number;
   let y: number;
   if (preferred === "beside") {
     side = "right";
-    x = anchor.x + anchor.width + gap;
-    if (x + size.width > viewport.width - padding) {
+    x = anchor.x + anchor.width + GAP;
+    if (x + size.width > viewport.width - PADDING) {
       side = "left";
-      x = anchor.x - size.width - gap;
+      x = anchor.x - size.width - GAP;
     }
     y = anchor.y;
   } else {
     side = "bottom";
-    y = anchor.y + anchor.height + gap;
-    if (y + size.height > viewport.height - padding) {
+    y = anchor.y + anchor.height + GAP;
+    if (y + size.height > viewport.height - PADDING) {
       side = "top";
-      y = anchor.y - size.height - gap;
+      y = anchor.y - size.height - GAP;
     }
     x = anchor.x;
   }
   return {
-    x: clamp(x, padding, viewport.width - size.width - padding),
-    y: clamp(y, padding, viewport.height - size.height - padding),
+    x: clamp(x, PADDING, viewport.width - size.width - PADDING),
+    y: clamp(y, PADDING, viewport.height - size.height - PADDING),
     side,
   };
 }
