@@ -5,7 +5,7 @@
 // persistence flows through `viewStateRegistry` and `tab.viewState`.
 import { Icon } from "@workspace/ui/components/icons";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RunOnceScheduler, type LeafMode } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -166,11 +166,19 @@ function GraphLeaf({ tab }: ViewProps) {
     }).dispose;
   }, [tab.id, startProgression, startRadialProgression]);
 
-  const rebuildScheduler = useMemo(
-    () => new RunOnceScheduler(() => rebuild(), 120),
-    [rebuild],
-  );
-  useEffect(() => () => rebuildScheduler.dispose(), [rebuildScheduler]);
+  const rebuildSchedulerRef = useRef<RunOnceScheduler | null>(null);
+  // StrictMode re-runs effects: the unmount cleanup disposes the scheduler,
+  // so schedule through a getter that builds a fresh one instead of hitting
+  // a disposed instance (whose schedule is a silent no-op). Same pattern as
+  // SearchModal's preview scheduler.
+  const rebuildScheduler = useCallback(() => {
+    const existing = rebuildSchedulerRef.current;
+    if (existing && !existing.isDisposed) return existing;
+    const scheduler = new RunOnceScheduler(() => rebuild(), 120);
+    rebuildSchedulerRef.current = scheduler;
+    return scheduler;
+  }, [rebuild]);
+  useEffect(() => () => rebuildSchedulerRef.current?.dispose(), []);
 
   useEffect(() => {
     return store.subscribe((state, prev) => {
@@ -218,7 +226,7 @@ function GraphLeaf({ tab }: ViewProps) {
         state.localBacklinks !== prev.localBacklinks ||
         state.localInterlinks !== prev.localInterlinks
       ) {
-        rebuildScheduler.schedule();
+        rebuildScheduler().schedule();
       }
     });
   }, [
@@ -232,7 +240,7 @@ function GraphLeaf({ tab }: ViewProps) {
 
   useEffect(() => {
     if (store.getState().local && activeNotePath) {
-      rebuildScheduler.schedule();
+      rebuildScheduler().schedule();
     }
   }, [store, activeNotePath, rebuildScheduler]);
 
