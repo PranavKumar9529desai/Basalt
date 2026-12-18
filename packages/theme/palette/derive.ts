@@ -198,7 +198,6 @@ export function deriveOverrides(
     "editor.popoverBg": overlay,
     "editor.popoverBorder": border,
     "editor.popoverText": ink(hue, ladder.tPrimary),
-    "editor.popoverMuted": ink(hue, ladder.tMuted),
     "editor.popoverActiveBg": raised,
     "editor.popoverActiveText": accent,
     ...syntax,

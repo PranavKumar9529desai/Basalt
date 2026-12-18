@@ -63,7 +63,6 @@
     "popoverBg": "{palette.popoverBg}",
     "popoverBorder": "{palette.popoverBorder}",
     "popoverText": "{palette.popoverText}",
-    "popoverMuted": "{palette.popoverMuted}",
     "popoverActiveBg": "{palette.popoverActiveBg}",
     "popoverActiveText": "{palette.popoverActiveText}",
     "taskAccent": "{state.success}",

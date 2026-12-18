@@ -2,24 +2,43 @@ import { acceptCompletion, autocompletion } from "@codemirror/autocomplete";
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 
-// Theme to style the autocomplete popup like Obsidian
+/** Marker class on the completion tooltip, applied through
+ *  `autocompletion({ tooltipClass })`. Every rule below hangs off it, so the
+ *  popup's look is owned here instead of competing with CodeMirror's base
+ *  theme through `!important`. */
+const SUGGESTIONS_TOOLTIP_CLASS = "basalt-suggestions";
+
+/** CodeMirror scopes theme rules under its own generated class, so `.cm-editor`
+ *  would mean a nested editor. Naming its two tooltip classes plus our marker
+ *  is what raises specificity above its base theme (monospace list, blue
+ *  selection) without `!important`. */
+const SUGGESTIONS_SCOPE = `.cm-tooltip.cm-tooltip-autocomplete.${SUGGESTIONS_TOOLTIP_CLASS}`;
+
+// The completion popup uses the same surfaces, radius, shadow and type roles
+// as the insert and context menus.
 export const SUGGESTIONS_THEME = EditorView.baseTheme({
-  ".cm-tooltip-autocomplete": {
-    backgroundColor: "var(--sat-editor-popover-bg, #1e1e24)", // Match Obsidian dark mode
-    border: "1px solid var(--sat-editor-popover-border, #333338)",
-    borderRadius: "6px",
-    boxShadow: "0 4px 12px rgba(0, 0, 0, 0.5)",
-    padding: "4px",
-    fontFamily: "var(--sat-font-sans, system-ui, sans-serif)",
+  [SUGGESTIONS_SCOPE]: {
+    backgroundColor: "var(--sat-surface-2)",
+    color: "var(--sat-text-primary)",
+    border: "1px solid var(--sat-layout-border)",
+    borderRadius: "var(--sat-radius-md)",
+    boxShadow: "var(--sat-shadow-lg)",
+    padding: "6px",
+    fontFamily: "var(--sat-font-sans)",
   },
-  ".cm-tooltip-autocomplete > ul": {
+  [`${SUGGESTIONS_SCOPE} > ul`]: {
+    fontFamily: "var(--sat-font-sans)",
+    minWidth: "200px",
+    maxWidth: "min(420px, 95vw)",
     maxHeight: "300px",
   },
-  ".cm-tooltip-autocomplete > ul > li": {
-    padding: "4px 8px !important",
-    borderRadius: "4px",
-    lineHeight: "1.4",
-    color: "var(--sat-editor-popover-text, #e2e8f0)",
+  [`${SUGGESTIONS_SCOPE} > ul > li`]: {
+    padding: "4px 8px",
+    borderRadius: "var(--sat-radius-sm)",
+    lineHeight: "var(--sat-type-leading-tight)",
+    fontSize: "var(--sat-type-body)",
+    letterSpacing: "var(--sat-type-body-tracking)",
+    color: "var(--sat-text-primary)",
     display: "flex",
     flexDirection: "row",
     alignItems: "baseline",
@@ -27,26 +46,23 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
     whiteSpace: "nowrap",
     position: "relative",
   },
-  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
-    backgroundColor: "var(--sat-editor-popover-active-bg, #2d2d35) !important",
-    color: "var(--sat-editor-popover-active-text, #ffffff) !important",
+  [`${SUGGESTIONS_SCOPE} > ul > li[aria-selected]`]: {
+    backgroundColor: "var(--sat-surface-3)",
+    color: "var(--sat-text-primary)",
   },
-  ".cm-completionIcon": {
-    display: "none !important", // Hide the default Type icon (which displays as a missing glyph box)
+  [`${SUGGESTIONS_SCOPE} .cm-completionIcon`]: {
+    display: "none", // The default type icon renders as a missing glyph box.
   },
-  ".cm-completionLabel": {
-    fontSize: "var(--sat-type-body)",
-    letterSpacing: "var(--sat-type-body-tracking)",
-    fontWeight: "500",
+  [`${SUGGESTIONS_SCOPE} .cm-completionLabel`]: {
     flex: "0 1 auto",
     minWidth: "0",
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
-  ".cm-completionDetail": {
+  [`${SUGGESTIONS_SCOPE} .cm-completionDetail`]: {
     fontSize: "var(--sat-type-label)",
     letterSpacing: "var(--sat-type-label-tracking)",
-    color: "var(--sat-editor-popover-muted, #94a3b8)",
+    color: "var(--sat-text-muted)",
     marginTop: "0",
     fontStyle: "normal",
     whiteSpace: "nowrap",
@@ -56,9 +72,9 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
     minWidth: "0",
     maxWidth: "65%",
   },
-  ".cm-completionMatchedText": {
+  [`${SUGGESTIONS_SCOPE} .cm-completionMatchedText`]: {
     textDecoration: "none",
-    color: "var(--sat-editor-accent, #a78bfa)", // Highlight matching text in purple
+    fontWeight: "600",
   },
 });
 
@@ -103,6 +119,7 @@ export function createSuggestionsPlugin(
       activateOnTypingDelay: 100,
       maxRenderedOptions: 50,
       override: [resolveSuggestionResult],
+      tooltipClass: () => SUGGESTIONS_TOOLTIP_CLASS,
     }),
     acceptCompletionKeymap,
   ];

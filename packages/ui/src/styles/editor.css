@@ -419,17 +419,6 @@
   color: var(--sat-editor-code-muted, var(--sat-text-muted));
 }
 
-.cm-tooltip.cm-tooltip-autocomplete {
-  background-color: var(--sat-editor-popover-bg, var(--sat-surface-2));
-  color: var(--sat-editor-popover-text, var(--sat-text-primary));
-  border-color: var(--sat-editor-popover-border, var(--sat-layout-border));
-}
-
-.cm-tooltip-autocomplete ul li[aria-selected] {
-  background-color: var(--sat-editor-popover-active-bg, var(--sat-surface-3));
-  color: var(--sat-editor-popover-active-text, var(--sat-accent-primary));
-}
-
 /* Remove default underline added by CodeMirror defaultHighlightStyle */
 .cm-heading {
   text-decoration: none;

@@ -78,7 +78,6 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   { id: "accent.primary/surface.2", fg: "accent.primary", bg: "surface.2", minimum: 55, preferred: 75 },
   { id: "accent.primary/editor.background", fg: "accent.primary", bg: "editor.background", minimum: 55, preferred: 75 },
   { id: "editor.popoverText/editor.popoverBg", fg: "editor.popoverText", bg: "editor.popoverBg", minimum: 75, preferred: 90 },
-  { id: "editor.popoverMuted/editor.popoverBg", fg: "editor.popoverMuted", bg: "editor.popoverBg", minimum: 55, preferred: 70 },
   { id: "text.primary/editor.codeBg", fg: "text.primary", bg: "editor.codeBg", minimum: 75, preferred: 90 },
   { id: "editor.codeMuted/editor.codeBg", fg: "editor.codeMuted", bg: "editor.codeBg", minimum: 35, preferred: 50 },
   { id: "syntax.comment/editor.codeBg", fg: "syntax.comment", bg: "editor.codeBg", minimum: 35, preferred: 50 },

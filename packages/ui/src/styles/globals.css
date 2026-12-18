@@ -20,7 +20,6 @@
   --sat-palette-popover-bg: #16171d;
   --sat-palette-popover-border: #2b2d39;
   --sat-palette-popover-text: #f2f4f8;
-  --sat-palette-popover-muted: #8a8f9e;
   --sat-palette-popover-active-bg: #242632;
   --sat-palette-popover-active-text: #ffffff;
   --sat-palette-code-keyword: #ff7315;
@@ -178,7 +177,6 @@
   --sat-editor-popover-bg: var(--sat-palette-popover-bg);
   --sat-editor-popover-border: var(--sat-palette-popover-border);
   --sat-editor-popover-text: var(--sat-palette-popover-text);
-  --sat-editor-popover-muted: var(--sat-palette-popover-muted);
   --sat-editor-popover-active-bg: var(--sat-palette-popover-active-bg);
   --sat-editor-popover-active-text: var(--sat-palette-popover-active-text);
   --sat-editor-task-accent: var(--sat-state-success);
@@ -587,7 +585,6 @@
   --sat-editor-popover-bg: var(--sat-palette-popover-bg);
   --sat-editor-popover-border: var(--sat-palette-popover-border);
   --sat-editor-popover-text: var(--sat-palette-popover-text);
-  --sat-editor-popover-muted: var(--sat-palette-popover-muted);
   --sat-editor-popover-active-bg: var(--sat-palette-popover-active-bg);
   --sat-editor-popover-active-text: var(--sat-palette-popover-active-text);
   --sat-editor-task-accent: var(--sat-state-success);
@@ -709,7 +706,6 @@
   --sat-editor-popover-bg: #2a2e31;
   --sat-editor-popover-border: #353f45;
   --sat-editor-popover-text: #e6eef4;
-  --sat-editor-popover-muted: #b4bcc2;
   --sat-editor-popover-active-bg: #212528;
   --sat-editor-popover-active-text: #94d5ff;
   --sat-syntax-keyword: #7ad3a9;
@@ -778,7 +774,6 @@
   --sat-editor-popover-bg: #2c2e32;
   --sat-editor-popover-border: #393d46;
   --sat-editor-popover-text: #e9edf5;
-  --sat-editor-popover-muted: #b7bbc3;
   --sat-editor-popover-active-bg: #232428;
   --sat-editor-popover-active-text: #b8ceff;
   --sat-syntax-keyword: #5ed4ce;
@@ -847,7 +842,6 @@
   --sat-editor-popover-bg: #fefeff;
   --sat-editor-popover-border: #d6d1e5;
   --sat-editor-popover-text: #222027;
-  --sat-editor-popover-muted: #6b6971;
   --sat-editor-popover-active-bg: #ebe9f1;
   --sat-editor-popover-active-text: #7044b9;
   --sat-syntax-keyword: #005064;
@@ -916,7 +910,6 @@
   --sat-editor-popover-bg: #2f2d31;
   --sat-editor-popover-border: #3f3b44;
   --sat-editor-popover-text: #eeebf3;
-  --sat-editor-popover-muted: #bdb9c2;
   --sat-editor-popover-active-bg: #252428;
   --sat-editor-popover-active-text: #dec3ff;
   --sat-syntax-keyword: #6fcbf5;
@@ -985,7 +978,6 @@
   --sat-editor-popover-bg: #312d2b;
   --sat-editor-popover-border: #453a36;
   --sat-editor-popover-text: #f4eae6;
-  --sat-editor-popover-muted: #c2b9b5;
   --sat-editor-popover-active-bg: #282321;
   --sat-editor-popover-active-text: #ffc1a5;
   --sat-syntax-keyword: #e5a5df;
@@ -1054,7 +1046,6 @@
   --sat-editor-popover-bg: #2d2d32;
   --sat-editor-popover-border: #3b3c46;
   --sat-editor-popover-text: #ebecf5;
-  --sat-editor-popover-muted: #b9bac3;
   --sat-editor-popover-active-bg: #242428;
   --sat-editor-popover-active-text: #c4caff;
   --sat-syntax-keyword: #5dd1de;
@@ -1123,7 +1114,6 @@
   --sat-editor-popover-bg: #fefeff;
   --sat-editor-popover-border: #c3d8e5;
   --sat-editor-popover-text: #1c2327;
-  --sat-editor-popover-muted: #646c70;
   --sat-editor-popover-active-bg: #e4ecf1;
   --sat-editor-popover-active-text: #186b94;
   --sat-syntax-keyword: #13553a;
@@ -1192,7 +1182,6 @@
   --sat-editor-popover-bg: #fefeff;
   --sat-editor-popover-border: #c8d6e8;
   --sat-editor-popover-text: #1e2227;
-  --sat-editor-popover-muted: #666b71;
   --sat-editor-popover-active-bg: #e6ebf2;
   --sat-editor-popover-active-text: #3064a3;
   --sat-syntax-keyword: #005449;
@@ -1261,7 +1250,6 @@
   --sat-editor-popover-bg: #fdffff;
   --sat-editor-popover-border: #bfdadb;
   --sat-editor-popover-text: #1b2324;
-  --sat-editor-popover-muted: #636d6d;
   --sat-editor-popover-active-bg: #e3eded;
   --sat-editor-popover-active-text: #366d70;
   --sat-syntax-keyword: #3e4f1a;
@@ -1330,7 +1318,6 @@
   --sat-editor-popover-bg: #2a2f2e;
   --sat-editor-popover-border: #34403d;
   --sat-editor-popover-text: #e5f0ed;
-  --sat-editor-popover-muted: #b3bebb;
   --sat-editor-popover-active-bg: #212624;
   --sat-editor-popover-active-text: #afd6cd;
   --sat-syntax-keyword: #c9c16e;
@@ -1399,7 +1386,6 @@
   --sat-editor-popover-bg: #2b2f2c;
   --sat-editor-popover-border: #374038;
   --sat-editor-popover-text: #e8efe8;
-  --sat-editor-popover-muted: #b6bdb7;
   --sat-editor-popover-active-bg: #222622;
   --sat-editor-popover-active-text: #83e095;
   --sat-syntax-keyword: #e7b36e;
@@ -1468,7 +1454,6 @@
   --sat-editor-popover-bg: #322c2d;
   --sat-editor-popover-border: #463a3b;
   --sat-editor-popover-text: #f5eaeb;
-  --sat-editor-popover-muted: #c3b8b9;
   --sat-editor-popover-active-bg: #282324;
   --sat-editor-popover-active-text: #ffbcc6;
   --sat-syntax-keyword: #c2b0fb;
@@ -1537,7 +1522,6 @@
   --sat-editor-popover-bg: #fffefe;
   --sat-editor-popover-border: #e7cdcd;
   --sat-editor-popover-text: #271f1f;
-  --sat-editor-popover-muted: #716868;
   --sat-editor-popover-active-bg: #f2e8e8;
   --sat-editor-popover-active-text: #b22339;
   --sat-syntax-keyword: #513c6a;
@@ -1606,7 +1590,6 @@
   --sat-editor-popover-bg: #2a2f31;
   --sat-editor-popover-border: #343f44;
   --sat-editor-popover-text: #e5eff3;
-  --sat-editor-popover-muted: #b4bdc1;
   --sat-editor-popover-active-bg: #212528;
   --sat-editor-popover-active-text: #bcd0d9;
   --sat-syntax-keyword: #e5a5de;
@@ -1675,7 +1658,6 @@
   --sat-editor-popover-bg: #2f2e29;
   --sat-editor-popover-border: #3f3d33;
   --sat-editor-popover-text: #efede4;
-  --sat-editor-popover-muted: #bdbbb3;
   --sat-editor-popover-active-bg: #252520;
   --sat-editor-popover-active-text: #d1cdb7;
   --sat-syntax-keyword: #e5a5de;
@@ -1744,7 +1726,6 @@
   --sat-editor-popover-bg: #322c2b;
   --sat-editor-popover-border: #463a37;
   --sat-editor-popover-text: #f5eae8;
-  --sat-editor-popover-muted: #c3b9b6;
   --sat-editor-popover-active-bg: #282322;
   --sat-editor-popover-active-text: #e0c9c3;
   --sat-syntax-keyword: #e5a5de;
@@ -1813,7 +1794,6 @@
   --sat-editor-popover-bg: #fefeff;
   --sat-editor-popover-border: #cad5e8;
   --sat-editor-popover-text: #1f2228;
-  --sat-editor-popover-muted: #676a72;
   --sat-editor-popover-active-bg: #e7ebf2;
   --sat-editor-popover-active-text: #295ac6;
   --sat-syntax-keyword: #00534f;
@@ -1882,7 +1862,6 @@
   --sat-editor-popover-bg: #2a2f31;
   --sat-editor-popover-border: #353f45;
   --sat-editor-popover-text: #e5eef4;
-  --sat-editor-popover-muted: #b4bdc2;
   --sat-editor-popover-active-bg: #212528;
   --sat-editor-popover-active-text: #a5d4ee;
   --sat-syntax-keyword: #80d3a4;
@@ -1951,7 +1930,6 @@
   --sat-editor-popover-bg: #312d2a;
   --sat-editor-popover-border: #433c34;
   --sat-editor-popover-text: #f3ebe5;
-  --sat-editor-popover-muted: #c1bab3;
   --sat-editor-popover-active-bg: #272420;
   --sat-editor-popover-active-text: #ffc180;
   --sat-syntax-keyword: #f3a1c5;
@@ -2020,7 +1998,6 @@
   --sat-editor-popover-bg: #2d2e2a;
   --sat-editor-popover-border: #3c3e34;
   --sat-editor-popover-text: #eceee5;
-  --sat-editor-popover-muted: #babcb4;
   --sat-editor-popover-active-bg: #242521;
   --sat-editor-popover-active-text: #c9d2a6;
   --sat-syntax-keyword: #f8a787;
@@ -2089,7 +2066,6 @@
   --sat-editor-popover-bg: #292f30;
   --sat-editor-popover-border: #334042;
   --sat-editor-popover-text: #e4eff1;
-  --sat-editor-popover-muted: #b3bdc0;
   --sat-editor-popover-active-bg: #202627;
   --sat-editor-popover-active-text: #85d9ea;
   --sat-syntax-keyword: #9dce8a;
@@ -2158,7 +2134,6 @@
   --sat-editor-popover-bg: #2b2e32;
   --sat-editor-popover-border: #363e46;
   --sat-editor-popover-text: #e7eef5;
-  --sat-editor-popover-muted: #b5bcc3;
   --sat-editor-popover-active-bg: #222528;
   --sat-editor-popover-active-text: #b6cfe9;
   --sat-syntax-keyword: #6cd4b8;
@@ -2227,7 +2202,6 @@
   --sat-editor-popover-bg: #2b2e32;
   --sat-editor-popover-border: #373e46;
   --sat-editor-popover-text: #e7edf5;
-  --sat-editor-popover-muted: #b6bcc3;
   --sat-editor-popover-active-bg: #222528;
   --sat-editor-popover-active-text: #a8d0ff;
   --sat-syntax-keyword: #68d4be;
@@ -2296,7 +2270,6 @@
   --sat-editor-popover-bg: #292f30;
   --sat-editor-popover-border: #334041;
   --sat-editor-popover-text: #e4eff0;
-  --sat-editor-popover-muted: #b3bebf;
   --sat-editor-popover-active-bg: #202626;
   --sat-editor-popover-active-text: #b8d2d4;
   --sat-syntax-keyword: #e5a5de;
@@ -2365,7 +2338,6 @@
   --sat-editor-popover-bg: #2d2e2a;
   --sat-editor-popover-border: #3c3e34;
   --sat-editor-popover-text: #eceee5;
-  --sat-editor-popover-muted: #babcb4;
   --sat-editor-popover-active-bg: #242521;
   --sat-editor-popover-active-text: #c7d678;
   --sat-syntax-keyword: #f8a788;
@@ -2434,7 +2406,6 @@
   --sat-editor-popover-bg: #2e2e2a;
   --sat-editor-popover-border: #3e3e34;
   --sat-editor-popover-text: #edede4;
-  --sat-editor-popover-muted: #bcbcb3;
   --sat-editor-popover-active-bg: #252520;
   --sat-editor-popover-active-text: #d3d187;
   --sat-syntax-keyword: #faa493;
@@ -2503,7 +2474,6 @@
   --sat-editor-popover-bg: #322c2c;
   --sat-editor-popover-border: #463a39;
   --sat-editor-popover-text: #f5eae9;
-  --sat-editor-popover-muted: #c3b8b8;
   --sat-editor-popover-active-bg: #282323;
   --sat-editor-popover-active-text: #ffbeba;
   --sat-syntax-keyword: #d0acf3;
@@ -2572,7 +2542,6 @@
   --sat-editor-popover-bg: #fffefe;
   --sat-editor-popover-border: #e7cdcb;
   --sat-editor-popover-text: #271f1f;
-  --sat-editor-popover-muted: #716867;
   --sat-editor-popover-active-bg: #f2e8e7;
   --sat-editor-popover-active-text: #9b4441;
   --sat-syntax-keyword: #543b68;
@@ -2641,7 +2610,6 @@
   --sat-editor-popover-bg: #fffefe;
   --sat-editor-popover-border: #e6cec6;
   --sat-editor-popover-text: #27201d;
-  --sat-editor-popover-muted: #716865;
   --sat-editor-popover-active-bg: #f1e8e5;
   --sat-editor-popover-active-text: #a43e17;
   --sat-syntax-keyword: #5c385f;
@@ -2710,7 +2678,6 @@
   --sat-editor-popover-bg: #2b2e32;
   --sat-editor-popover-border: #383e46;
   --sat-editor-popover-text: #e8edf5;
-  --sat-editor-popover-muted: #b6bcc3;
   --sat-editor-popover-active-bg: #222528;
   --sat-editor-popover-active-text: #b1d1ff;
   --sat-syntax-keyword: #64d4c3;
@@ -2779,7 +2746,6 @@
   --sat-editor-popover-bg: #2a2f2d;
   --sat-editor-popover-border: #35403a;
   --sat-editor-popover-text: #e6efea;
-  --sat-editor-popover-muted: #b5beb9;
   --sat-editor-popover-active-bg: #212623;
   --sat-editor-popover-active-text: #a2d8bd;
   --sat-syntax-keyword: #daba6a;
@@ -2848,7 +2814,6 @@
   --sat-editor-popover-bg: #312d2a;
   --sat-editor-popover-border: #443b34;
   --sat-editor-popover-text: #f3ebe5;
-  --sat-editor-popover-muted: #c1b9b4;
   --sat-editor-popover-active-bg: #282421;
   --sat-editor-popover-active-text: #fec091;
   --sat-syntax-keyword: #eea2cf;
@@ -2917,7 +2882,6 @@
   --sat-editor-popover-bg: #322c2b;
   --sat-editor-popover-border: #453a37;
   --sat-editor-popover-text: #f5eae7;
-  --sat-editor-popover-muted: #c3b9b6;
   --sat-editor-popover-active-bg: #282322;
   --sat-editor-popover-active-text: #ffc0ae;
   --sat-syntax-keyword: #dea7e7;
@@ -2986,7 +2950,6 @@
   --sat-editor-popover-bg: #302e29;
   --sat-editor-popover-border: #413d33;
   --sat-editor-popover-text: #f0ece4;
-  --sat-editor-popover-muted: #bfbbb3;
   --sat-editor-popover-active-bg: #262420;
   --sat-editor-popover-active-text: #ecca80;
   --sat-syntax-keyword: #f9a1ad;
@@ -3055,7 +3018,6 @@
   --sat-editor-popover-bg: #fefeff;
   --sat-editor-popover-border: #c9d5e8;
   --sat-editor-popover-text: #1e2228;
-  --sat-editor-popover-muted: #666b71;
   --sat-editor-popover-active-bg: #e6ebf2;
   --sat-editor-popover-active-text: #466394;
   --sat-syntax-keyword: #00544d;
@@ -3124,7 +3086,6 @@
   --sat-editor-popover-bg: #2c2e32;
   --sat-editor-popover-border: #393d46;
   --sat-editor-popover-text: #e9edf5;
-  --sat-editor-popover-muted: #b8bbc3;
   --sat-editor-popover-active-bg: #232428;
   --sat-editor-popover-active-text: #bbcdff;
   --sat-syntax-keyword: #5dd3d2;
@@ -3193,7 +3154,6 @@
   --sat-editor-popover-bg: #2c2f2b;
   --sat-editor-popover-border: #393f36;
   --sat-editor-popover-text: #e9efe7;
-  --sat-editor-popover-muted: #b8bdb5;
   --sat-editor-popover-active-bg: #232522;
   --sat-editor-popover-active-text: #b7d8a6;
   --sat-syntax-keyword: #f0ad76;
@@ -3262,7 +3222,6 @@
   --sat-editor-popover-bg: #fffefc;
   --sat-editor-popover-border: #dcd4bf;
   --sat-editor-popover-text: #24211b;
-  --sat-editor-popover-muted: #6d6a63;
   --sat-editor-popover-active-bg: #edeae3;
   --sat-editor-popover-active-text: #676358;
   --sat-syntax-keyword: #5f375c;
