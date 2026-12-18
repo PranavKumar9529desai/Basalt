@@ -7,7 +7,7 @@
  * app is left as it was found.
  *
  *   bun run agent:run scripts/agent/scenarios/context-menu-shot.ts \
- *     [--note path.md] [--submenu] [--table-picker] [--out /tmp/context-menu.png]
+ *     [--note path.md] [--line N] [--submenu] [--table-picker] [--out /tmp/context-menu.png]
  */
 import { arg, flag } from "../args";
 import { check, report } from "../checks";
@@ -20,13 +20,14 @@ const api = await session();
 
 const out = arg("out") || resolveArtifactPath("context-menu.png");
 const note = arg("note") || undefined;
+const line = arg("line") ? Number(arg("line")) : undefined;
 
 const opened = await api.call<{
   path: string;
   selection: { text: string };
   handled: boolean;
   point: { x: number; y: number };
-}>("context_menu_open", { path: note, selectWord: true });
+}>("context_menu_open", { path: note, line, selectWord: true });
 check("menu opened through the editor handler", opened.handled, JSON.stringify(opened));
 await api.cdp.evaluate(`(() => {
   const style = document.createElement('style');
@@ -39,7 +40,7 @@ const rows = await api.cdp.evaluate<string>(`JSON.stringify((() => {
   const root = document.querySelector('[data-slot="context-menu-content"]');
   if (!root) return [];
   return [...root.querySelectorAll(':scope > [role="menuitem"]')]
-    .map((el) => el.querySelector('.min-w-0.truncate, .context-menu-prototype-label')?.textContent?.trim())
+    .map((el) => el.querySelector('.context-menu-label')?.textContent?.trim())
     .filter(Boolean);
 })())`);
 const items = JSON.parse(rows) as string[];
@@ -63,7 +64,7 @@ if (flag("submenu")) {
   const point = await api.cdp.evaluate<{ x: number; y: number }>(`(() => {
     const root = document.querySelector('[data-slot="context-menu-content"]');
     const row = [...(root?.querySelectorAll(':scope > [role="menuitem"]') ?? [])]
-      .find((el) => el.querySelector('.min-w-0.truncate, .context-menu-prototype-label')?.textContent?.trim() === 'Insert');
+      .find((el) => el.querySelector('.context-menu-label')?.textContent?.trim() === 'Insert');
     if (!row) throw new Error('Insert submenu row not found');
     const rect = row.getBoundingClientRect();
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
@@ -102,7 +103,7 @@ if (flag("submenu")) {
     })()`);
     await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...tablePoint });
     await new Promise((resolve) => setTimeout(resolve, 180));
-    const grid = await api.cdp.evaluate<{ count: number; x: number; y: number; width: number; height: number }>(`(() => {
+    const grid = await api.cdp.evaluate<{ count: number; x: number; y: number; width: number; height: number; inside: boolean }>(`(() => {
       const el = [...document.querySelectorAll('[role="listbox"][aria-label="Table size"]')]
         .find((item) => item.getClientRects().length > 0);
       if (!el) throw new Error('Table size grid did not open');
@@ -116,9 +117,17 @@ if (flag("submenu")) {
         y: rect.top + 24,
         width: rect.width,
         height: rect.height,
+        inside:
+          rect.left >= 0 && rect.top >= 0 &&
+          rect.right <= innerWidth && rect.bottom <= innerHeight,
       };
     })()`);
     check("Table picker renders the full grid", grid.count === 80, String(grid.count));
+    check(
+      "Table picker stays inside the window",
+      grid.inside,
+      JSON.stringify({ x: grid.x - 24, y: grid.y - 24, width: grid.width, height: grid.height }),
+    );
     const cellPoint = await api.cdp.evaluate<{ x: number; y: number }>(`(() => {
       const grid = [...document.querySelectorAll('[role="listbox"][aria-label="Table size"]')]
         .find((item) => item.getClientRects().length > 0);

@@ -102,7 +102,6 @@ export function EditorView({ tab, leafId }: ViewProps) {
         menuState={menuState}
         onMenuStateChange={setMenuState}
         view={view}
-        leafId={leafId}
       />
     </>
   );

@@ -1,44 +1,28 @@
-import { Icon } from "@workspace/ui/components/icons";
-import type React from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   commandService,
   buildContextMenuTree,
   type MenuItemNode,
 } from "@workspace/commands";
-import { HIGHLIGHT_COLORS, type ContextMenuState } from "@workspace/editor";
-import {
-  ContextMenu as MenuRoot,
-  ContextMenuCheckboxItem,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
-} from "@workspace/ui/components/ui/context-menu";
+import type { ContextMenuState } from "@workspace/editor";
 import { createClipboard, createSpellcheck } from "@workspace/platform";
-import {
-  getViewEndpoints,
-} from "@workspace/views";
+import { getViewEndpoints } from "@workspace/views";
 import { useLightboxStore } from "../store";
-import { MenuGridPicker } from "./MenuGridPicker";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { mountContextMenu, type ContextMenuDomNode } from "./contextMenuDom";
 import type { EditorView } from "@codemirror/view";
-import {
-  mountContextMenuVanillaPrototype,
-  type ContextMenuVanillaNode,
-} from "./ContextMenuVanillaPrototype";
+import "./contextMenuDom.css";
 
 export interface ContextMenuProps {
   menuState: ContextMenuState | null;
   onMenuStateChange: (state: ContextMenuState | null) => void;
   view?: EditorView | null;
-  leafId?: string;
 }
 
-const ICON_SLOT =
-  "flex size-4 shrink-0 items-center justify-center text-[var(--sat-text-muted)]";
-
+/**
+ * Mounts the imperative editor context menu. The menu itself is plain DOM
+ * (ADR-0136 amendment); React owns only the state bridge: the tree is derived
+ * from the editor's menu state and one mount follows it while it is open.
+ */
 export function ContextMenu({
   menuState,
   onMenuStateChange,
@@ -62,13 +46,6 @@ export function ContextMenu({
     },
     [onMenuStateChange, view],
   );
-
-  const menuAnchor = useMemo(() => {
-    if (!menuState) return null;
-    return {
-      getBoundingClientRect: () => new DOMRect(menuState.x, menuState.y, 0, 0),
-    };
-  }, [menuState]);
 
   const spelling = menuState?.spelling ?? null;
   const embed = menuState?.embed ?? null;
@@ -115,100 +92,7 @@ export function ContextMenu({
     onMenuStateChange(null);
   }, [embed, onMenuStateChange, view]);
 
-  const renderMenuNode = (
-    node: MenuItemNode,
-    position: number,
-  ): React.ReactNode => {
-    if (node.type === "separator") {
-      return <ContextMenuSeparator key={`separator-${position}`} />;
-    }
-
-    if (node.type === "submenu") {
-      return (
-        <ContextMenuSub key={`submenu-${node.id}`}>
-          <ContextMenuSubTrigger className="gap-2">
-            {node.icon && <span className={ICON_SLOT}>{node.icon}</span>}
-            <span className="min-w-0 truncate">{node.title}</span>
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent>
-            {node.children.map(renderMenuNode)}
-          </ContextMenuSubContent>
-        </ContextMenuSub>
-      );
-    }
-
-    const { command } = node;
-    const highlightColor = command.id.startsWith("editor:highlight-")
-      ? HIGHLIGHT_COLORS.find(
-          (color) => `editor:highlight-${color.id}` === command.id,
-        )
-      : undefined;
-    const icon = highlightColor ? (
-      <span className={ICON_SLOT}>
-        <span
-          className="size-3.5 rounded-full"
-          style={{
-            backgroundColor: highlightColor.swatch || "transparent",
-            boxShadow: highlightColor.swatch
-              ? "none"
-              : "inset 0 0 0 1px var(--sat-layout-border)",
-          }}
-        />
-      </span>
-    ) : command.icon ? (
-      <span className={ICON_SLOT}>{command.icon}</span>
-    ) : null;
-    const onClick = () => handleCommand(command.id);
-
-    const picker = command.contextMenu?.picker;
-    if (picker) {
-      return (
-        <ContextMenuSub key={command.id}>
-          <ContextMenuSubTrigger className="gap-2" disabled={node.disabled}>
-            {icon}
-            <span className="min-w-0 truncate">{node.label}</span>
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent>
-            <MenuGridPicker
-              options={picker.options}
-              columns={picker.columns}
-              value={picker.value}
-              onPick={(optionId) => handleCommand(command.id, optionId)}
-            />
-          </ContextMenuSubContent>
-        </ContextMenuSub>
-      );
-    }
-
-    if (node.checked !== undefined) {
-      return (
-        <ContextMenuCheckboxItem
-          key={command.id}
-          checked={node.checked}
-          disabled={node.disabled}
-          onClick={onClick}
-          className="gap-2"
-        >
-          {icon}
-          <span className="min-w-0 truncate">{node.label}</span>
-        </ContextMenuCheckboxItem>
-      );
-    }
-
-    return (
-      <ContextMenuItem
-        key={command.id}
-        disabled={node.disabled}
-        onClick={onClick}
-        className="gap-2"
-      >
-        {icon}
-        <span className="min-w-0 truncate">{node.label}</span>
-      </ContextMenuItem>
-    );
-  };
-
-  const tree = useMemo(
+  const tree = useMemo<MenuItemNode[]>(
     () =>
       menuState
         ? buildContextMenuTree(
@@ -220,11 +104,11 @@ export function ContextMenu({
     [commands, menuState],
   );
 
-  const vanillaTree = useMemo<ContextMenuVanillaNode[]>(() => {
-    const nodes: ContextMenuVanillaNode[] = [];
+  const nodes = useMemo<ContextMenuDomNode[]>(() => {
+    const list: ContextMenuDomNode[] = [];
     if (spelling) {
       if (spelling.suggestions.length > 0) {
-        nodes.push(
+        list.push(
           ...spelling.suggestions.slice(0, 5).map((suggestion) => ({
             type: "action" as const,
             label: suggestion,
@@ -233,20 +117,20 @@ export function ContextMenu({
           })),
         );
       } else {
-        nodes.push({ type: "action", label: "No suggestion", disabled: true, onSelect: () => {} });
+        list.push({ type: "action", label: "No suggestion", disabled: true, onSelect: () => {} });
       }
-      nodes.push({
+      list.push({
         type: "action",
         label: "Add to dictionary",
         icon: "book",
         onSelect: addWordToDictionary,
       });
-      if (showEmbedMenu || tree.length > 0) nodes.push({ type: "separator" });
+      if (showEmbedMenu || tree.length > 0) list.push({ type: "separator" });
     }
     if (showEmbedMenu) {
       const media = menuState?.media;
       if (isImageMenu && media) {
-        nodes.push(
+        list.push(
           {
             type: "action",
             label: "Copy Image",
@@ -274,14 +158,14 @@ export function ContextMenu({
         );
       }
       if (canEditEmbed) {
-        nodes.push({
+        list.push({
           type: "action",
           label: embed?.kind === "image" ? "Remove Image" : "Remove Embed",
           icon: "trash",
           onSelect: removeEmbed,
         });
         if (embed?.resetText) {
-          nodes.push({
+          list.push({
             type: "action",
             label: "Reset Size",
             icon: "refresh",
@@ -289,10 +173,10 @@ export function ContextMenu({
           });
         }
       }
-      if (tree.length > 0) nodes.push({ type: "separator" });
+      if (tree.length > 0) list.push({ type: "separator" });
     }
-    nodes.push(...tree);
-    return nodes;
+    list.push(...tree);
+    return list;
   }, [
     addWordToDictionary,
     applySpellingSuggestion,
@@ -308,132 +192,16 @@ export function ContextMenu({
     tree,
   ]);
 
-  const vanillaPrototype =
-    import.meta.env.DEV &&
-    import.meta.env.VITE_CONTEXT_MENU_RENDERER === "vanilla";
-
   useEffect(() => {
-    if (!vanillaPrototype || !menuState) return;
-    return mountContextMenuVanillaPrototype({
+    if (!menuState) return;
+    return mountContextMenu({
       x: menuState.x,
       y: menuState.y,
-      tree: vanillaTree,
+      tree: nodes,
       close: () => onMenuStateChange(null),
-      run: (commandId, ...args) => handleCommand(commandId, ...args),
+      run: handleCommand,
     });
-  }, [handleCommand, menuState, onMenuStateChange, vanillaPrototype, vanillaTree]);
+  }, [handleCommand, menuState, nodes, onMenuStateChange]);
 
-  if (vanillaPrototype) return null;
-
-  return (
-    <MenuRoot
-      open={!!menuState}
-      onOpenChange={(open) => !open && onMenuStateChange(null)}
-    >
-      {menuState && (
-        <ContextMenuContent anchor={menuAnchor}>
-          {spelling && (
-            <>
-              {spelling.suggestions.length > 0 ? (
-                spelling.suggestions.slice(0, 5).map((suggestion) => (
-                  <ContextMenuItem
-                    key={suggestion}
-                    onClick={() => applySpellingSuggestion(suggestion)}
-                    className="gap-2"
-                  >
-                    <span className={ICON_SLOT}>
-                      <Icon name="replace" size={16} />
-                    </span>
-                    <span className="min-w-0 truncate">{suggestion}</span>
-                  </ContextMenuItem>
-                ))
-              ) : (
-                <ContextMenuItem disabled className="gap-2">
-                  <span className={ICON_SLOT} aria-hidden="true" />
-                  <span>No suggestion</span>
-                </ContextMenuItem>
-              )}
-              <ContextMenuItem onClick={addWordToDictionary} className="gap-2">
-                <span className={ICON_SLOT}>
-                  <Icon name="book" size={16} />
-                </span>
-                <span>Add to dictionary</span>
-              </ContextMenuItem>
-              {(showEmbedMenu || tree.length > 0) && <ContextMenuSeparator />}
-            </>
-          )}
-          {showEmbedMenu && (
-            <>
-              {isImageMenu && menuState.media && (
-                <>
-                  <ContextMenuItem
-                    onClick={() => {
-                      const url = menuState.media!.url;
-                      void fetch(url)
-                        .then((res) => res.arrayBuffer())
-                        .then((buf) =>
-                          createClipboard(getViewEndpoints()).writeImage(buf),
-                        )
-                        .catch(() => {});
-                      onMenuStateChange(null);
-                    }}
-                  >
-                    <span className={ICON_SLOT}>
-                      <Icon name="copy" size={16} />
-                    </span>
-                    <span>Copy Image</span>
-                  </ContextMenuItem>
-                  <ContextMenuItem
-                    onClick={() => {
-                      const media = menuState.media!;
-                      useLightboxStore.getState().openLightbox(
-                        [
-                          {
-                            url: media.url,
-                            target: media.target,
-                            title: media.target,
-                          },
-                        ],
-                        0,
-                      );
-                      onMenuStateChange(null);
-                    }}
-                  >
-                    <span className={ICON_SLOT}>
-                      <Icon name="zoom-in" size={16} />
-                    </span>
-                    <span>Preview Image</span>
-                  </ContextMenuItem>
-                </>
-              )}
-              {canEditEmbed && (
-                <>
-                  <ContextMenuItem onClick={removeEmbed}>
-                    <span className={ICON_SLOT}>
-                      <Icon name="trash" size={16} />
-                    </span>
-                    <span>
-                      {embed?.kind === "image"
-                        ? "Remove Image"
-                        : "Remove Embed"}
-                    </span>
-                  </ContextMenuItem>
-                  {embed?.resetText && (
-                    <ContextMenuItem onClick={resetEmbedSize}>
-                      <span className={ICON_SLOT}>
-                        <Icon name="refresh" size={16} />
-                      </span>
-                      <span>Reset Size</span>
-                    </ContextMenuItem>
-                  )}
-                </>
-              )}
-              {tree.length > 0 && <ContextMenuSeparator />}
-            </>
-          )}
-          {tree.map(renderMenuNode)}
-        </ContextMenuContent>
-      )}
-    </MenuRoot>
-  );
+  return null;
 }

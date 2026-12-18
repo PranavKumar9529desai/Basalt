@@ -26,7 +26,7 @@ beforeAll(async () => {
   defineCommands(editorCommandDeclarationsAll(), testCommandServices);
 }, 60000);
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => vi.restoreAllMocks());
 
 const menuState: ContextMenuState = {
   x: 10,
@@ -43,6 +43,9 @@ const menuState: ContextMenuState = {
   highlightColor: null,
   isReadOnly: false,
 };
+
+const rootMenu = () =>
+  document.querySelector<HTMLElement>('[data-slot="context-menu-content"]');
 
 describe("<ContextMenu />", () => {
   it("renders the section rows and greys disabled clipboard actions out", async () => {
@@ -64,8 +67,8 @@ describe("<ContextMenu />", () => {
 
     const cut = screen.getByText("Cut").closest('[role="menuitem"]');
     const copy = screen.getByText("Copy").closest('[role="menuitem"]');
-    expect(cut).toHaveAttribute("data-disabled");
-    expect(copy).toHaveAttribute("data-disabled");
+    expect(cut).toHaveAttribute("aria-disabled", "true");
+    expect(copy).toHaveAttribute("aria-disabled", "true");
 
     fireEvent.click(cut as HTMLElement);
     expect(onMenuStateChange).not.toHaveBeenCalled();
@@ -107,13 +110,10 @@ describe("<ContextMenu />", () => {
     );
 
     fireEvent.click(await screen.findByText("Insert"));
-    const table = await screen.findByText("Table");
-    fireEvent.click(table);
-    const sixByFour = await screen.findByRole("option", {
-      name: "6 x 4",
-    });
+    fireEvent.click(await screen.findByText("Table"));
+    const sixByFour = await screen.findByRole("option", { name: "6 x 4" });
     expect(screen.getByText("Insert table")).toBeInTheDocument();
-    fireEvent.mouseEnter(sixByFour);
+    fireEvent.pointerEnter(sixByFour);
     const selectedCells = screen
       .getAllByRole("option")
       .filter((option) => option.getAttribute("aria-selected") === "true");
@@ -123,37 +123,32 @@ describe("<ContextMenu />", () => {
     expect(
       screen.getByRole("option", { name: "7 x 4" }),
     ).toHaveAttribute("aria-selected", "false");
-    expect(
-      screen.getByRole("option", { name: "8 x 4" }),
-    ).toHaveAttribute("aria-selected", "false");
-    const cell = await screen.findByRole("option", {
-      name: "2 x 2",
-    });
+    const cell = screen.getByRole("option", { name: "2 x 2" });
     fireEvent.click(cell);
 
     expect(execute).toHaveBeenCalledWith("editor:insert-table", "2x2");
-    execute.mockRestore();
   });
 
-  it("forwards the selected table size from the vanilla prototype", async () => {
-    const execute = vi.spyOn(commandService, "execute").mockReturnValue(true);
-    vi.stubEnv("VITE_CONTEXT_MENU_RENDERER", "vanilla");
+  it("closes one submenu level per Escape and moves focus back to its trigger", async () => {
+    const onMenuStateChange = vi.fn();
     render(
-      <ContextMenu
-        menuState={{ ...menuState, blockType: { kind: "paragraph" } }}
-        onMenuStateChange={vi.fn()}
-      />,
+      <ContextMenu menuState={menuState} onMenuStateChange={onMenuStateChange} />,
     );
 
-    const insert = await screen.findByText("Insert");
-    fireEvent.pointerEnter(insert.closest('[role="menuitem"]') as HTMLElement);
-    const table = await screen.findByText("Table");
-    fireEvent.pointerEnter(table.closest('[role="menuitem"]') as HTMLElement);
-    const cell = await screen.findByRole("option", { name: "2 x 2" });
-    fireEvent.click(cell);
+    fireEvent.click(await screen.findByText("Insert"));
+    const insertRow = screen.getByText("Insert").closest('[role="menuitem"]');
+    const submenu = insertRow?.querySelector<HTMLElement>(
+      '[data-slot="context-menu-sub-content"]',
+    );
+    expect(submenu?.style.display).toBe("block");
 
-    expect(execute).toHaveBeenCalledWith("editor:insert-table", "2x2");
-    execute.mockRestore();
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    expect(submenu?.style.display).toBe("none");
+    expect(insertRow).toHaveFocus();
+    expect(onMenuStateChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    expect(onMenuStateChange).toHaveBeenCalledWith(null);
   });
 
   it("renders spelling suggestions, dispatches replacement transaction, and invokes Add to dictionary", async () => {
@@ -209,7 +204,27 @@ describe("<ContextMenu />", () => {
     const noSuggestion = (await screen.findByText("No suggestion")).closest(
       '[role="menuitem"]',
     );
-    expect(noSuggestion).toHaveAttribute("data-disabled");
+    expect(noSuggestion).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("Add to dictionary")).toBeInTheDocument();
+  });
+
+  it("moves the row highlight with the arrow keys", async () => {
+    render(<ContextMenu menuState={menuState} onMenuStateChange={vi.fn()} />);
+    const root = rootMenu();
+    expect(root).not.toBeNull();
+
+    const rows = () =>
+      [...(rootMenu()?.querySelectorAll<HTMLElement>(':scope > [role^="menuitem"]') ?? [])];
+    const enabledRows = () =>
+      rows().filter((row) => row.getAttribute("aria-disabled") !== "true");
+
+    fireEvent.keyDown(root as HTMLElement, { key: "ArrowDown" });
+    expect(enabledRows()[0]).toHaveFocus();
+
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
+    expect(enabledRows()[1]).toHaveFocus();
+
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowUp" });
+    expect(enabledRows()[0]).toHaveFocus();
   });
 });
