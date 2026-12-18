@@ -89,11 +89,18 @@ export function showComposerStep(
     current = { ...previous, request, resolve };
   } else {
     clear();
+    const defaultHighlight =
+      request.step.surface === "grid" && request.step.value
+        ? Math.max(
+            0,
+            request.step.options.findIndex((option) => option.id === request.step.value),
+          )
+        : 0;
     current = {
       request,
       resolve,
       rect: null,
-      highlight: 0,
+      highlight: defaultHighlight,
       date: request.step.value ?? todayIso(),
     };
   }
@@ -137,7 +144,8 @@ export function chooseComposerStep(value: string): void {
   resolve(value);
 }
 
-/** Move the grid highlight, or the calendar day (±1 day / ±7 days). */
+/** Move the grid highlight, or the calendar day (±1 day / ±7 days). Grid
+ *  steps move without wrapping: out-of-bounds targets clamp to the edge. */
 export function moveComposerStep(delta: number): void {
   if (!current) return;
   if (current.request.step.surface === "calendar") {
@@ -147,10 +155,32 @@ export function moveComposerStep(delta: number): void {
   }
   const count = current.request.step.options.length;
   if (count === 0) return;
+  if (current.request.step.surface === "grid") {
+    const columns = Math.max(1, current.request.step.gridColumns ?? 8);
+    const index = Math.min(count - 1, Math.max(0, current.highlight + delta));
+    const column = index % columns;
+    const currentColumn = current.highlight % columns;
+    // A vertical move that would leave the row range keeps the column.
+    const next =
+      Math.abs(delta) === columns && column !== currentColumn
+        ? current.highlight
+        : index;
+    current = { ...current, highlight: next };
+    publish();
+    return;
+  }
   current = {
     ...current,
     highlight: (current.highlight + delta + count) % count,
   };
+  publish();
+}
+
+/** Hover a grid cell: move the highlight without committing. */
+export function hoverComposerStep(index: number): void {
+  if (!current || current.request.step.surface !== "grid") return;
+  if (index < 0 || index >= current.request.step.options.length) return;
+  current = { ...current, highlight: index };
   publish();
 }
 

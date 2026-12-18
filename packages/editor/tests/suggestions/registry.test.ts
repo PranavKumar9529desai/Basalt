@@ -6,12 +6,12 @@ import {
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
-  composerProviders,
-  composerProviderList,
-  registerComposerProvider,
-  resolveComposerResult,
-} from "../../src/composer/registry";
-import type { ComposerProvider } from "../../src/composer/types";
+  suggestionProviders,
+  suggestionProviderList,
+  registerSuggestionProvider,
+  resolveSuggestionResult,
+} from "../../src/suggestions/registry";
+import type { SuggestionProvider } from "../../src/suggestions/types";
 
 const result = (label: string): CompletionResult => ({
   from: 0,
@@ -24,7 +24,7 @@ function stubProvider(
   priority: number,
   outcome: CompletionResult | null,
   calls: string[],
-): ComposerProvider {
+): SuggestionProvider {
   return {
     id,
     priority,
@@ -37,14 +37,14 @@ function stubProvider(
 
 function createView(
   doc: string,
-  providers: ComposerProvider[],
+  providers: SuggestionProvider[],
   pos = doc.length,
 ): EditorView {
   return new EditorView({
     state: EditorState.create({
       doc,
       selection: { anchor: pos },
-      extensions: [composerProviders(providers)],
+      extensions: [suggestionProviders(providers)],
     }),
   });
 }
@@ -100,12 +100,12 @@ const providerTable: ProviderTableRow[] = [
   },
 ];
 
-describe("composer provider registry", () => {
+describe("suggestion provider registry", () => {
   it("consults providers in descending priority order", () => {
     const calls: string[] = [];
     const state = EditorState.create({
       extensions: [
-        composerProviders([
+        suggestionProviders([
           stubProvider("p10", 10, null, calls),
           stubProvider("p40", 40, null, calls),
           stubProvider("p20", 20, null, calls),
@@ -113,7 +113,7 @@ describe("composer provider registry", () => {
         ]),
       ],
     });
-    expect(composerProviderList(state).map((provider) => provider.id)).toEqual([
+    expect(suggestionProviderList(state).map((provider) => provider.id)).toEqual([
       "p40",
       "p30",
       "p20",
@@ -121,14 +121,14 @@ describe("composer provider registry", () => {
     ]);
   });
 
-  it("composes seeds from multiple composerProviders() calls", () => {
+  it("composes seeds from multiple suggestionProviders() calls", () => {
     const state = EditorState.create({
       extensions: [
-        composerProviders([stubProvider("seeded-first", 20, null, [])]),
-        composerProviders([stubProvider("seeded-second", 10, null, [])]),
+        suggestionProviders([stubProvider("seeded-first", 20, null, [])]),
+        suggestionProviders([stubProvider("seeded-second", 10, null, [])]),
       ],
     });
-    expect(composerProviderList(state).map((provider) => provider.id)).toEqual([
+    expect(suggestionProviderList(state).map((provider) => provider.id)).toEqual([
       "seeded-first",
       "seeded-second",
     ]);
@@ -151,7 +151,7 @@ describe("composer provider registry", () => {
       }),
     );
 
-    const resolved = await resolveComposerResult(contextAt(view));
+    const resolved = await resolveSuggestionResult(contextAt(view));
     expect(resolved?.options[0].label ?? null).toBe(expected);
     expect(seen).toEqual(calls);
     view.destroy();
@@ -159,7 +159,7 @@ describe("composer provider registry", () => {
 
   it("lets a lower-priority provider answer when a higher one returns null for the line (#2780)", async () => {
     const seen: string[] = [];
-    const higher: ComposerProvider = {
+    const higher: SuggestionProvider = {
       id: "plugin",
       priority: 100,
       async provide(context) {
@@ -174,7 +174,7 @@ describe("composer provider registry", () => {
     const builtin = stubProvider("builtin", 1, result("builtin"), seen);
     const view = createView("TODO write tests", [higher, builtin], 10);
 
-    const resolved = await resolveComposerResult(contextAt(view, 10));
+    const resolved = await resolveSuggestionResult(contextAt(view, 10));
     expect(resolved?.options[0].label).toBe("builtin");
     expect(seen).toEqual(["plugin", "builtin"]);
     view.destroy();
@@ -182,7 +182,7 @@ describe("composer provider registry", () => {
 
   it("falls through when a provider rejects", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const failing: ComposerProvider = {
+    const failing: SuggestionProvider = {
       id: "failing",
       priority: 30,
       async provide() {
@@ -194,7 +194,7 @@ describe("composer provider registry", () => {
       stubProvider("fallback", 10, result("fallback"), []),
     ]);
 
-    const resolved = await resolveComposerResult(contextAt(view));
+    const resolved = await resolveSuggestionResult(contextAt(view));
     expect(resolved?.options[0].label).toBe("fallback");
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toContain("failing");
@@ -204,33 +204,33 @@ describe("composer provider registry", () => {
 
   it("registers and disposes providers at runtime", async () => {
     const view = createView("text", []);
-    const registration = registerComposerProvider(
+    const registration = registerSuggestionProvider(
       view,
       stubProvider("dynamic", 50, result("dynamic"), []),
     );
     expect(
-      (await resolveComposerResult(contextAt(view)))?.options[0].label,
+      (await resolveSuggestionResult(contextAt(view)))?.options[0].label,
     ).toBe("dynamic");
 
     registration.dispose();
-    expect(await resolveComposerResult(contextAt(view))).toBeNull();
+    expect(await resolveSuggestionResult(contextAt(view))).toBeNull();
     view.destroy();
   });
 
   it("disposes only the registration it owns", async () => {
     const view = createView("text", []);
-    const first = registerComposerProvider(
+    const first = registerSuggestionProvider(
       view,
       stubProvider("first", 50, result("first"), []),
     );
-    registerComposerProvider(
+    registerSuggestionProvider(
       view,
       stubProvider("second", 10, result("second"), []),
     );
 
     first.dispose();
     expect(
-      (await resolveComposerResult(contextAt(view)))?.options[0].label,
+      (await resolveSuggestionResult(contextAt(view)))?.options[0].label,
     ).toBe("second");
     view.destroy();
   });
@@ -238,13 +238,13 @@ describe("composer provider registry", () => {
   it("keeps registrations per editor rather than in module state", async () => {
     const first = createView("text", []);
     const second = createView("text", []);
-    registerComposerProvider(
+    registerSuggestionProvider(
       first,
       stubProvider("only-first", 50, result("x"), []),
     );
 
-    expect(composerProviderList(second.state)).toEqual([]);
-    expect(await resolveComposerResult(contextAt(second))).toBeNull();
+    expect(suggestionProviderList(second.state)).toEqual([]);
+    expect(await resolveSuggestionResult(contextAt(second))).toBeNull();
     first.destroy();
     second.destroy();
   });
@@ -254,7 +254,7 @@ describe("composer provider registry", () => {
       state: EditorState.create({ doc: "text" }),
     });
     expect(() =>
-      registerComposerProvider(view, stubProvider("x", 0, null, [])),
+      registerSuggestionProvider(view, stubProvider("x", 0, null, [])),
     ).toThrow(/registry/);
     view.destroy();
   });
@@ -266,7 +266,7 @@ describe("composer provider registry", () => {
       stubProvider("second", 1, result("second"), seen),
     ]);
     const context = mutableContextAt(view, true);
-    expect(await resolveComposerResult(context)).toBeNull();
+    expect(await resolveSuggestionResult(context)).toBeNull();
     expect(seen).toEqual([]);
     view.destroy();
   });
@@ -274,7 +274,7 @@ describe("composer provider registry", () => {
   it("stops after a slow provider once the context aborts", async () => {
     const seen: string[] = [];
     const gate = Promise.withResolvers<void>();
-    const slow: ComposerProvider = {
+    const slow: SuggestionProvider = {
       id: "slow",
       priority: 10,
       async provide(context) {
@@ -290,7 +290,7 @@ describe("composer provider registry", () => {
     const fast = stubProvider("fast", 1, result("fast"), seen);
     const view = createView("hello", [slow, fast]);
 
-    const pending = resolveComposerResult(mutableContextAt(view));
+    const pending = resolveSuggestionResult(mutableContextAt(view));
     gate.resolve();
 
     expect(await pending).toBeNull();

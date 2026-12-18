@@ -9,7 +9,7 @@ import type {
   ContextSubmenuDefinition,
   RankedCommand,
 } from "./types";
-import { fuzzyMatch } from "./fuzzy";
+import { fuzzyMatch } from "@workspace/utils";
 import { getPinnedCommands } from "./pinned";
 import { getRecentCommands, recordRecentCommand } from "./recents";
 

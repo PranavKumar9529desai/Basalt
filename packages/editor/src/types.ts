@@ -224,6 +224,10 @@ export interface EditorConfig {
   spellcheckLookup?: SpellcheckLookup;
   /** Save a pasted image and return its vault-relative path for `![[…]]`. */
   onPasteImage?: OnPasteImageFn;
+  /** Open the host file picker for the Image insert entry; resolves with the
+   *  chosen file's bytes, or `null` when cancelled. The feature layer owns
+   *  the picker UI; bytes are saved back through `onPasteImage`. */
+  pickImage?: () => Promise<{ data: Uint8Array; filename: string } | null>;
   /** Convert pasted HTML to Markdown insert text (rich paste pipeline). */
   onPasteHtml?: OnPasteHtmlFn;
   /** Fires when the rich paste's text has landed (`text` at `span`), so a

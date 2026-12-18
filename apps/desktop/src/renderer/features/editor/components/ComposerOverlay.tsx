@@ -11,12 +11,14 @@ import {
   dismissComposerStep,
   formatIsoDate,
   getComposerStep,
+  hoverComposerStep,
   moveComposerStep,
   parseIsoDate,
   setComposerMonth,
   subscribeComposerStep,
 } from "../lib/composerOverlay";
 import { ComposerCalendar } from "./ComposerCalendar";
+import { ComposerGrid } from "./ComposerGrid";
 import { ComposerOptionRow } from "./ComposerOptionRow";
 
 /**
@@ -39,6 +41,10 @@ export function ComposerOverlay() {
 
   const pending = getComposerStep();
   const isCalendar = pending?.request.step.surface === "calendar";
+  const gridColumns =
+    pending?.request.step.surface === "grid"
+      ? (pending.request.step.gridColumns ?? 8)
+      : 1;
 
   useKeybindingScope(
     {
@@ -59,11 +65,11 @@ export function ComposerOverlay() {
         return true;
       },
       ArrowUp: () => {
-        moveComposerStep(isCalendar ? -7 : -1);
+        moveComposerStep(isCalendar ? -7 : -gridColumns);
         return true;
       },
       ArrowDown: () => {
-        moveComposerStep(isCalendar ? 7 : 1);
+        moveComposerStep(isCalendar ? 7 : gridColumns);
         return true;
       },
     },
@@ -139,6 +145,14 @@ export function ComposerOverlay() {
             month={parseIsoDate(date)}
             onMonthChange={setComposerMonth}
             onDayClick={(day) => chooseComposerStep(formatIsoDate(day))}
+          />
+        ) : step.surface === "grid" ? (
+          <ComposerGrid
+            options={step.options}
+            columns={step.gridColumns ?? 8}
+            highlight={highlight}
+            onHover={hoverComposerStep}
+            onPick={chooseComposerStep}
           />
         ) : (
           <div

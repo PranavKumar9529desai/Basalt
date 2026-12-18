@@ -63,6 +63,7 @@ export interface NoteIO {
   runTasksQuery: (query: TaskQuery) => Promise<QueryResult>;
   parseFrontmatter: (text: string) => FrontmatterModel | null;
   onPasteImage?: (data: Uint8Array, filename: string) => Promise<string | null>;
+  pickImage?: () => Promise<{ data: Uint8Array; filename: string } | null>;
   onPasteHtml?: (html: string, sourceUrl: string | null, plain: string) => Promise<string | null>;
   /** The rich paste's inserted text and span — scopes a detached upgrade. */
   onPasteLanded?: OnPasteLandedFn;

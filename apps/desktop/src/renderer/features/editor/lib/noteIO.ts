@@ -318,6 +318,32 @@ export function createNoteIO({
 
     runTasksQuery: (query: TaskQuery) => runTasksQueryOnce(query, tp),
 
+    /** Host file picker for the Image insert entry (ADR-0141): a native
+     *  file input; the chosen bytes save back through `onPasteImage`. */
+    async pickImage(): Promise<{ data: Uint8Array; filename: string } | null> {
+      const file = await new Promise<File | null>((resolve) => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        input.style.display = "none";
+        const done = (value: File | null) => {
+          input.removeEventListener("change", onChange);
+          input.removeEventListener("cancel", onCancel);
+          input.remove();
+          resolve(value);
+        };
+        const onChange = () => done(input.files?.[0] ?? null);
+        const onCancel = () => done(null);
+        input.addEventListener("change", onChange);
+        input.addEventListener("cancel", onCancel);
+        document.body.appendChild(input);
+        input.click();
+      });
+      if (!file) return null;
+      const data = new Uint8Array(await file.arrayBuffer());
+      return { data, filename: file.name };
+    },
+
     async onPasteImage(
       data: Uint8Array,
       filename: string,

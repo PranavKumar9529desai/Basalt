@@ -106,6 +106,7 @@ import {
   resolveAssetFacet,
   spellcheckLookupFacet,
 } from "./facets";
+import { insertHostFacet } from "./insert/host";
 
 /** The ONE grammar list for the editor (ADR-026) — base snapshot, folded from
  * the syntax registry's manifests at module load. Editor builders call
@@ -342,6 +343,10 @@ export function createEditorExtensionGroups(
         ...defaultKeymap,
         indentWithTab,
       ]),
+      insertHostFacet.of({
+        pickImage: config.pickImage,
+        saveImage: config.onPasteImage,
+      }),
       pasteExtension({
         onPasteImage: config.onPasteImage,
         onPasteHtml: config.onPasteHtml,

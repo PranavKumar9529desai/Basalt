@@ -13,7 +13,7 @@
     "./mermaid-cache": "./src/pure/mermaid-cache.ts",
     "./formatting": "./src/input/formatting.ts",
     "./formatting-block": "./src/input/formatting-block.ts",
-    "./insert": "./src/input/insert.ts",
+    "./insert": "./src/insert/index.ts",
     "./table-mutations": "./src/tables/rows.ts",
     "./table-navigation": "./src/tables/navigation.ts",
     "./tables": "./src/tables/index.ts",

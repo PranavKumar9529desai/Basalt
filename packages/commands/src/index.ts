@@ -37,7 +37,7 @@ export type {
 export { buildContextMenuTree } from "./menu";
 export { resolveIcon } from "@workspace/ui/components/icons";
 export { REQUIRED_DEFAULT_KEYBINDINGS } from "./default-keybindings";
-export { fuzzyMatch, type FuzzyMatchResult } from "./fuzzy";
+export { fuzzyMatch, type FuzzyMatchResult } from "@workspace/utils";
 export { clearRecentCommands, getRecentCommands, recordRecentCommand } from "./recents";
 export {
   clearPinnedCommands,

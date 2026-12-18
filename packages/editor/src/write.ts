@@ -1,7 +1,7 @@
 import { ChangeSet, type ChangeSpec, type StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
-export interface ComposerChange {
+export interface WriteChange {
   from: number;
   to: number;
   insert: string;
@@ -13,23 +13,23 @@ export interface ComposerChange {
   expect?: string;
 }
 
-export type ComposerPostfix = "close-brackets" | "space" | "none";
+export type WritePostfix = "close-brackets" | "space" | "none";
 
 /** `anchor` is a position in the post-change document. `"keep-caret"` maps the
  *  caret as it is now through the changes: text inserted exactly at the caret
  *  moves it after that text, while a caret earlier on the line (where the user
  *  is typing the description) stays put. */
-export type ComposerSelection =
+export type WriteSelection =
   | { anchor: number }
   | "after-last"
   | "keep-caret";
 
-export interface ComposerWriteSpec {
-  changes: readonly ComposerChange[];
-  selection: ComposerSelection;
+export interface WriteSpec {
+  changes: readonly WriteChange[];
+  selection: WriteSelection;
   /** Resolved against the doc as it is now, not as it was when the write was
    * scheduled. */
-  postfix?: ComposerPostfix;
+  postfix?: WritePostfix;
   /** Transaction annotation, e.g. `"input.complete"`. */
   userEvent?: string;
   /** State effects dispatched with the same transaction, so a flow that ends
@@ -45,7 +45,7 @@ const CLINGING_PUNCTUATION = /[\s,.;)]/;
  * with postfixes (closing brackets / trailing space) resolved against the
  * current doc so repeated invocations do not duplicate them.
  */
-export function applyWrite(view: EditorView, spec: ComposerWriteSpec): boolean {
+export function applyWrite(view: EditorView, spec: WriteSpec): boolean {
   const { doc } = view.state;
   const changes = [...spec.changes].sort((a, b) => a.from - b.from);
   if (changes.length === 0) return false;

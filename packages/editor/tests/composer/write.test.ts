@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { history, undo } from "@codemirror/commands";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { applyWrite, type ComposerWriteSpec } from "../../src/composer/write";
+import { applyWrite, type WriteSpec } from "../../src/write";
 
 // jsdom lacks Range layout; CodeMirror's measure pass calls getClientRects.
 if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
@@ -23,7 +23,7 @@ function createView(
   });
 }
 
-function write(doc: string, spec: ComposerWriteSpec, pos = doc.length) {
+function write(doc: string, spec: WriteSpec, pos = doc.length) {
   const view = createView(doc, [], pos);
   const result = applyWrite(view, spec);
   return {

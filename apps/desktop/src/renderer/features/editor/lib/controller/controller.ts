@@ -510,6 +510,7 @@ export class EditorController {
         this.services.endpoints ?? getViewEndpoints(),
       ),
       onPasteImage: this.io.onPasteImage,
+      pickImage: this.io.pickImage,
       // Rich-paste policy (Files & links settings) applied at paste time via
       // the shell-provided seam — the feature never imports settings. The
       // extension owns the mode decision so an ambiguous paste can offer

@@ -10,23 +10,23 @@ import {
   createTagProvider,
   createWikilinkSubpathProvider,
   createWikilinkTargetProvider,
-} from "../../src/composer/providers";
+} from "../../src/suggestions/providers";
 import {
-  composerProviders,
-  resolveComposerResult,
-} from "../../src/composer/registry";
-import type { ComposerProvider } from "../../src/composer/types";
+  suggestionProviders,
+  resolveSuggestionResult,
+} from "../../src/suggestions/registry";
+import type { SuggestionProvider } from "../../src/suggestions/types";
 
 function createView(
   doc: string,
-  providers: ComposerProvider[] = [],
+  providers: SuggestionProvider[] = [],
   pos = doc.length,
 ): EditorView {
   return new EditorView({
     state: EditorState.create({
       doc,
       selection: { anchor: pos },
-      extensions: [composerProviders(providers)],
+      extensions: [suggestionProviders(providers)],
     }),
   });
 }
@@ -242,7 +242,7 @@ describe("tag provider", () => {
 describe("built-ins share one override", () => {
   it("resolves all four trigger behaviours through a single registry", async () => {
     const seen: string[] = [];
-    const pluginProvider: ComposerProvider = {
+    const pluginProvider: SuggestionProvider = {
       id: "third-party",
       priority: 25,
       provide: async () => {
@@ -261,13 +261,13 @@ describe("built-ins share one override", () => {
     ];
 
     const linkView = createView("[[No", providers);
-    const linkResult = (await resolveComposerResult(
+    const linkResult = (await resolveSuggestionResult(
       contextAt(linkView),
     )) as CompletionResult;
     expect(linkResult.options[0].label).toBe("Note");
 
     const subpathView = createView("[[Note#", providers);
-    const subpathResult = (await resolveComposerResult(
+    const subpathResult = (await resolveSuggestionResult(
       contextAt(subpathView),
     )) as CompletionResult;
     expect(subpathResult.options.map((option) => option.label)).toEqual([
@@ -278,7 +278,7 @@ describe("built-ins share one override", () => {
     ]);
 
     const tagView = createView("x #", providers);
-    const tagResult = (await resolveComposerResult(
+    const tagResult = (await resolveSuggestionResult(
       contextAt(tagView),
     )) as CompletionResult;
     expect(tagResult.options.map((option) => option.label)).toEqual(["task"]);

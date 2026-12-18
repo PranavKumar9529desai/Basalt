@@ -10,7 +10,8 @@ import {
 } from "../input/task-fresh";
 import { highlightColorTrigger } from "./highlight-trigger";
 import { composerFlow } from "./flows";
-import { applyWrite, type ComposerWriteSpec } from "./write";
+import { applyWrite, type WriteSpec } from "../write";
+import { dropPromptResolver, takePromptResolver } from "./prompt";
 import {
   closeComposerSessionEffect,
   composerAnswerEffect,
@@ -134,6 +135,7 @@ class ComposerPlugin {
 
     if (closed && closed.id !== this.lastClosedId) {
       this.lastClosedId = closed.id;
+      dropPromptResolver(closed.id);
       releaseComposerSlot(this.view, closed.id);
       if (closed.reason === "cancel") {
         this.suppressLine = this.view.state.doc.lineAt(
@@ -206,6 +208,24 @@ class ComposerPlugin {
     const state = this.view.state;
     const session = state.field(composerSessionField, false)?.session ?? null;
     if (!session || session.id !== sessionId) return;
+    // Generic prompt (ADR-0141): the resolver continuation owns the write
+    // and closes the session as part of it; a cancel closes first so a
+    // slash-origin Esc can reopen the completion afterwards.
+    if (session.prompt) {
+      if (session.step.id !== stepId) return;
+      const resolver = takePromptResolver(sessionId);
+      if (value === null) {
+        this.view.dispatch({
+          effects: closeComposerSessionEffect.of("cancel"),
+        });
+        resolver?.(null);
+        this.view.focus();
+        return;
+      }
+      resolver?.(value);
+      this.view.focus();
+      return;
+    }
     if (value === null) {
       this.view.dispatch({
         effects: closeComposerSessionEffect.of("cancel"),
@@ -259,7 +279,7 @@ class ComposerPlugin {
   /** One transaction for a flow write and its state effects; a flow that
    *  writes nothing still dispatches the effects. */
   private dispatchWrite(
-    spec: ComposerWriteSpec | null,
+    spec: WriteSpec | null,
     effects: StateEffect<unknown>[],
   ): void {
     if (spec) applyWrite(this.view, { ...spec, effects });

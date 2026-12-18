@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fuzzyMatch } from "../src/fuzzy";
+import { fuzzyMatch } from "@workspace/utils";
 
 describe("fuzzyMatch", () => {
   it("ranks exact and prefix matches above subsequences", () => {

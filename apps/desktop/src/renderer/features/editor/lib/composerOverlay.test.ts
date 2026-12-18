@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ComposerStepRequest } from "@workspace/editor";
+import { tableSizeOptions } from "@workspace/editor/insert";
 import {
   chooseComposerStep,
   closeComposerStep,
@@ -12,6 +13,7 @@ import {
   dismissComposerStep,
   formatIsoDate,
   getComposerStep,
+  hoverComposerStep,
   moveComposerStep,
   parseIsoDate,
   setComposerMonth,
@@ -196,5 +198,67 @@ describe("composer step store", () => {
     chooseComposerStep("high");
     expect(seen).toEqual(["high"]);
     expect(getComposerStep()?.request.step.id).toBe("recurrence");
+  });
+});
+
+describe("grid steps (insert prompt host)", () => {
+  const gridStep = {
+    id: "insert-prompt",
+    title: "Insert a rich text table",
+    surface: "grid" as const,
+    options: tableSizeOptions().map((option) => ({
+      id: option.id,
+      label: option.label,
+      insert: option.id,
+    })),
+    value: "3x3",
+    gridColumns: 8,
+  };
+
+  afterEach(() => {
+    while (getComposerStep()) dismissComposerStep();
+  });
+
+  const selectedId = () =>
+    getComposerStep()!.request.step.options[getComposerStep()!.highlight]?.id;
+
+  it("starts on the step's default value", () => {
+    showComposerStep(request(gridStep).request, vi.fn());
+    expect(selectedId()).toBe("3x3");
+  });
+
+  it("moves in two dimensions without wrapping past the grid edge", () => {
+    showComposerStep(request(gridStep).request, vi.fn());
+    moveComposerStep(8); // down one row: same column, next row
+    expect(selectedId()).toBe("3x4");
+    moveComposerStep(-8);
+    expect(selectedId()).toBe("3x3");
+    moveComposerStep(1);
+    expect(selectedId()).toBe("4x3");
+  });
+
+  it("clamps a vertical move at the grid edge instead of wrapping", () => {
+    showComposerStep(request(gridStep).request, vi.fn());
+    for (let i = 0; i < 20; i++) moveComposerStep(8);
+    expect(selectedId()).toBe("3x10");
+  });
+
+  it("hovers without committing and commits the hovered cell on Enter", () => {
+    const resolve = vi.fn();
+    showComposerStep(request(gridStep).request, resolve);
+    hoverComposerStep(10);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(getComposerStep()!.highlight).toBe(10);
+    const expected = selectedId();
+    commitComposerStep();
+    expect(resolve).toHaveBeenCalledWith(expected);
+  });
+
+  it("resolves a clicked cell with its id and clears the slot", () => {
+    const resolve = vi.fn();
+    showComposerStep(request(gridStep).request, resolve);
+    chooseComposerStep("2x4");
+    expect(resolve).toHaveBeenCalledWith("2x4");
+    expect(getComposerStep()).toBeNull();
   });
 });

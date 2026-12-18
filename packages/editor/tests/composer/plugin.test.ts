@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { createSuggestionsPlugin } from "../../src/input/suggestions";
-import { composerProviderList } from "../../src/composer/registry";
+import { suggestionProviderList } from "../../src/suggestions/registry";
 
 if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -29,7 +29,7 @@ describe("createSuggestionsPlugin", () => {
   it("pre-registers the built-in providers behind one override", () => {
     const view = createView();
     expect(
-      composerProviderList(view.state).map((provider) => provider.id),
+      suggestionProviderList(view.state).map((provider) => provider.id),
     ).toEqual(["wikilink-subpath", "wikilink-target", "tag"]);
     view.destroy();
   });
@@ -38,7 +38,7 @@ describe("createSuggestionsPlugin", () => {
     const view = new EditorView({
       state: EditorState.create({ extensions: [createSuggestionsPlugin()] }),
     });
-    expect(composerProviderList(view.state)).toEqual([]);
+    expect(suggestionProviderList(view.state)).toEqual([]);
     view.destroy();
   });
 

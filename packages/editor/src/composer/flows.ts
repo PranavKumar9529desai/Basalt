@@ -21,7 +21,7 @@ import type {
   ComposerStep,
   ComposerStepSurface,
 } from "./types";
-import type { ComposerWriteSpec } from "./write";
+import type { WriteSpec } from "../write";
 
 /** Task metadata annotates an existing checkbox: every pick is written at
  *  once, so Escape leaves the earlier ones in place. */
@@ -152,7 +152,7 @@ export interface ComposerFlow {
     state: EditorState,
     pos: number,
     picks: readonly ComposerOption[],
-  ): ComposerWriteSpec | null;
+  ): WriteSpec | null;
 }
 
 function lineAt(state: EditorState, pos: number) {
@@ -202,7 +202,7 @@ function metadataWrite(
   state: EditorState,
   pos: number,
   picks: readonly ComposerOption[],
-): ComposerWriteSpec | null {
+): WriteSpec | null {
   const inserts = picks
     .map((option) => option.insert)
     .filter((insert) => insert.length > 0);
@@ -226,7 +226,7 @@ function taskInsertWrite(
   state: EditorState,
   pos: number,
   picks: readonly ComposerOption[],
-): ComposerWriteSpec {
+): WriteSpec {
   const line = lineAt(state, pos);
   const body = picks
     .map((option) => option.insert)

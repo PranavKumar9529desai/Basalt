@@ -112,4 +112,6 @@ export {
 
 export { SparsePagedWindow } from "./sparsePagedWindow";
 
+export { fuzzyMatch, type FuzzyMatchResult } from "./fuzzy";
+
 export { useDebouncedValue } from "./useDebouncedValue";

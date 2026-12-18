@@ -752,6 +752,22 @@ _Avoid_: widget host, internalBlockView, view facade
 Basalt's two-surface interaction model: a text step behind one autocomplete override, and a host-owned overlay for non-text steps such as a calendar or priority grid.
 _Avoid_: autocomplete UI, picker dialog, wizard
 
+**insert menu**:
+The inline command surface opened by `/` at line start or after whitespace in live preview or source mode; filters the single insert catalogue and replaces the slash token (or inserts a block) in one undo step. Distinct from right-click `Insert ▸` and the composer prompt overlay.
+_Avoid_: slash command palette, insert dialog, block picker
+
+**insert entry**:
+One descriptor in the insert catalogue — identity, label, aliases, glyph, section/menu placement, optional prompt and a pure recipe that describes a write without dispatching. One entry can appear in multiple menu sections (for example Task in Basic and Common).
+_Avoid_: slash command, insert handler, menu item
+
+**block insert**:
+A slash or `Insert ▸` insertion that emits a Markdown block (heading, list, fence, callout, table, etc.). On a bare line it replaces existing block markers and the token; with real text before the token the block goes on the next line below and never splits the text.
+_Avoid_: block command, snippet insert
+
+**table size picker**:
+The shared grid prompt opened by Table's slash entry and `Insert ▸` Table; chooses a 1–8 column by 1–10 row matrix (the first row is the Markdown header row), shows `N x M` live and defaults to 3 × 3. A prompt surface in the composer overlay, not a per-entry flow.
+_Avoid_: table dialog, table wizard, table grid popup
+
 **scroll header**:
 The scroller-injected slot that hosts the `inline title` above the content row and publishes the gutter width; the caller owns the React root mounted into it.
 _Avoid_: editor header, title bar

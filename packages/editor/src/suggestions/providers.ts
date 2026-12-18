@@ -6,8 +6,8 @@ import type {
 import { dirname, stemOf } from "@workspace/utils";
 import type { FetchLinksFn, FetchTagsFn } from "../types";
 import type { NoteOutline } from "../preview/outline";
-import type { ComposerProvider } from "./types";
-import { applyWrite } from "./write";
+import type { SuggestionProvider } from "./types";
+import { applyWrite } from "../write";
 
 const LINK_PATTERN = /\[\[([^\]]*)/;
 const TAG_PATTERN = /#([^\s]*)/;
@@ -15,7 +15,7 @@ const TAG_PATTERN = /#([^\s]*)/;
 /** `[[query` — notes and folders. */
 export function createWikilinkTargetProvider(
   onFetchLinks: FetchLinksFn,
-): ComposerProvider {
+): SuggestionProvider {
   return {
     id: "wikilink-target",
     priority: 20,
@@ -57,7 +57,7 @@ export function createWikilinkTargetProvider(
 /** `[[Note#heading` / `[[Note#^block` — subpaths of an existing note. */
 export function createWikilinkSubpathProvider(
   onFetchNoteOutline: (target: string) => Promise<NoteOutline>,
-): ComposerProvider {
+): SuggestionProvider {
   return {
     id: "wikilink-subpath",
     priority: 30,
@@ -114,7 +114,7 @@ export function createWikilinkSubpathProvider(
 }
 
 /** `#tag` — tags already present in the vault. */
-export function createTagProvider(onFetchTags: FetchTagsFn): ComposerProvider {
+export function createTagProvider(onFetchTags: FetchTagsFn): SuggestionProvider {
   return {
     id: "tag",
     priority: 10,

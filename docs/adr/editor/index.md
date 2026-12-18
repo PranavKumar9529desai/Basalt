@@ -16,3 +16,4 @@
 | [0123](0123-viewport-bounded-syntax-parse.md) | Keystroke parse stops just inside the viewport; measure phase advances it; native single Lezer grammar retained; supersedes the #159 deferral |
 | [0133](0133-note-open-paint-isolation-and-state-cache.md) | Post-paint dock/stats deferral, 3-doc hot state LRU + 20-entry history ring, 64 KB body cache cap, single-pass tab restore |
 | [0137](0137-prose-content-scope.md) | One `.sat-prose` content recipe with zero-specificity defaults; HTML block, table and reading code card opt in; widget themes own chrome only; kernel owns the measured frame, shell classes ride on it |
+| [0141](0141-insert-menu.md) | One insert catalogue + `invokeInsert` engine behind thin slash-menu/context-menu/placeholder presenters; generic prompt host with grid surface for the shared table size picker; unused insert helpers deleted |

@@ -7,7 +7,14 @@
 import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
-import { TASK_CHECKBOX_TOKEN } from "./task-signifier-schema";
+import {
+  BULLET_MARKER,
+  HEADING_MARKER,
+  NUMBERED_MARKER,
+  TASK_MARKER,
+  splitQuotePrefix,
+  stripBlockMarkers,
+} from "./block-markers";
 
 /** Which block construct the caret's line is, for menu check marks. */
 export type BlockType =
@@ -18,27 +25,10 @@ export type BlockType =
   | { kind: "numbered-list" }
   | { kind: "task-list" };
 
-const QUOTE_PREFIX = /^(\s*(?:>\s*)*)/;
-const HEADING_MARKER = /^(#{1,6})\s+/;
-const TASK_MARKER = new RegExp(
-  `^[-*+]\\s+${TASK_CHECKBOX_TOKEN.source}\\s+`,
-);
-const BULLET_MARKER = /^[-*+]\s+/;
-const NUMBERED_MARKER = /^\d{1,9}[.)]\s+/;
-
 /** Splits a line into its blockquote chain and the body the block markers live on. */
 function splitQuote(text: string): { quote: string; body: string } {
-  const quote = QUOTE_PREFIX.exec(text)?.[1] ?? "";
-  return { quote, body: text.slice(quote.length) };
-}
-
-/** Removes heading and list markers from a line body. */
-function stripBlockMarkers(body: string): string {
-  return body
-    .replace(HEADING_MARKER, "")
-    .replace(TASK_MARKER, "")
-    .replace(BULLET_MARKER, "")
-    .replace(NUMBERED_MARKER, "");
+  const { prefix, body } = splitQuotePrefix(text);
+  return { quote: prefix, body };
 }
 
 export function blockTypeOfLine(text: string): BlockType {

@@ -5,6 +5,11 @@ import {
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { composerFlow, TASK_METADATA_FLOW_ID } from "./flows";
+import {
+  dropPromptResolver,
+  registerPromptResolver,
+  type PromptResolver,
+} from "./prompt";
 import type {
   ComposerAnchor,
   ComposerCloseReason,
@@ -33,6 +38,9 @@ export interface ComposerSession {
    *  is still only in the draft. An eager pick is NOT listed — undo removes
    *  it from the document, and the step must then be offered again. */
   readonly skipped: readonly string[];
+  /** Generic prompt session (ADR-0141): the step is fixed data, not derived
+   *  from a flow, and the continuation lives in the prompt resolver registry. */
+  readonly prompt?: boolean;
 }
 
 export interface ComposerState {
@@ -54,6 +62,13 @@ export const composerAnswerEffect = StateEffect.define<{
   option: ComposerOption;
 }>();
 export const closeComposerSessionEffect = StateEffect.define<ComposerCloseReason>();
+export const startPromptSessionEffect = StateEffect.define<{
+  id: number;
+  step: ComposerStep;
+  from: number;
+  to: number;
+  assoc: -1 | 1;
+}>();
 
 function startSession(
   state: EditorState,
@@ -92,12 +107,34 @@ export const composerSessionField = StateField.define<ComposerState>({
         anchor: {
           ...session.anchor,
           from: tr.changes.mapPos(session.anchor.from, session.anchor.assoc),
+          ...(session.prompt
+            ? { to: tr.changes.mapPos(session.anchor.to, 1) }
+            : {}),
         },
       };
     }
 
     for (const effect of tr.effects) {
-      if (effect.is(startComposerSessionEffect)) {
+      if (effect.is(startPromptSessionEffect)) {
+        if (session) continue;
+        const { step, from, to, assoc } = effect.value;
+        const caret = Math.max(0, Math.min(from, tr.state.doc.length));
+        session = {
+          id: effect.value.id,
+          flowId: "prompt",
+          policy: "eager",
+          anchor: {
+            from: caret,
+            to: Math.max(caret, Math.min(to, tr.state.doc.length)),
+            assoc,
+          },
+          step,
+          index: 1,
+          draft: [],
+          skipped: [],
+          prompt: true,
+        };
+      } else if (effect.is(startComposerSessionEffect)) {
         if (session) continue;
         session = startSession(tr.state, effect.value);
         if (!session) {
@@ -127,6 +164,24 @@ export const composerSessionField = StateField.define<ComposerState>({
     }
 
     if (!session) return { session: null, closed };
+
+    // A prompt session keeps its fixed step; it only ends when the caret
+    // leaves the anchor line (the overlay's Esc goes through the plugin,
+    // which notifies the resolver before closing).
+    if (session.prompt) {
+      const promptLine = tr.state.doc.lineAt(session.anchor.from);
+      if (
+        tr.selection &&
+        tr.state.doc.lineAt(tr.state.selection.main.head).number !==
+          promptLine.number
+      ) {
+        return {
+          session: null,
+          closed: { id: session.id, reason: "invalid" },
+        };
+      }
+      return { session, closed };
+    }
 
     const line = tr.state.doc.lineAt(session.anchor.from);
     // The caret leaving the anchor line ends the composer; so does the line
@@ -211,3 +266,53 @@ export function openComposerSession(
   activeComposer = { view, id: session.id };
   return true;
 }
+
+/**
+ * Open a generic prompt step (ADR-0141) anchored at document positions, with
+ * its continuation held in the prompt resolver registry. Same single-slot
+ * rule as flows: a staged draft is never silently discarded.
+ */
+export function openPromptSession(
+  view: EditorView,
+  spec: {
+    step: ComposerStep;
+    from: number;
+    to: number;
+    assoc?: -1 | 1;
+  },
+  resolve: PromptResolver,
+): boolean {
+  if (!view.state.field(composerSessionField, false)) return false;
+  if (activeComposer) {
+    const live =
+      activeComposer.view.state.field(composerSessionField, false)?.session ??
+      null;
+    if (live) {
+      if (live.policy === "staged" && live.draft.length > 0) return false;
+      dropPromptResolver(live.id);
+      activeComposer.view.dispatch({
+        effects: closeComposerSessionEffect.of("replaced"),
+      });
+    }
+  }
+  const id = nextSessionId++;
+  registerPromptResolver(id, resolve);
+  view.dispatch({
+    effects: startPromptSessionEffect.of({
+      id,
+      step: spec.step,
+      from: spec.from,
+      to: spec.to,
+      assoc: spec.assoc ?? 1,
+    }),
+  });
+  const session = view.state.field(composerSessionField, false)?.session ?? null;
+  if (!session || session.id !== id) {
+    dropPromptResolver(id);
+    return false;
+  }
+  activeComposer = { view, id };
+  return true;
+}
+
+export type { PromptResolver };

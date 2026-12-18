@@ -64,13 +64,16 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
 
 import type { FetchLinksFn, FetchTagsFn } from "../types";
 import type { NoteOutline } from "../preview/outline";
-import { composerProviders, resolveComposerResult } from "../composer/registry";
-import type { ComposerProvider } from "../composer/types";
+import { suggestionProviders, resolveSuggestionResult } from "../suggestions/registry";
+import type { SuggestionProvider } from "../suggestions/types";
 import {
   createTagProvider,
   createWikilinkSubpathProvider,
   createWikilinkTargetProvider,
-} from "../composer/providers";
+} from "../suggestions/providers";
+import { insertMenuExtension } from "../suggestions/slash-menu";
+import { insertGateExtensions } from "../insert/engine";
+import { insertPlaceholderExtension } from "../insert/placeholder";
 
 // `acceptCompletion` returns false while no tooltip is open, so the binding
 // falls through to the editor's own Tab handling (indent, table navigation).
@@ -83,7 +86,7 @@ export function createSuggestionsPlugin(
   onFetchTags?: FetchTagsFn,
   onFetchNoteOutline?: (target: string) => Promise<NoteOutline>,
 ) {
-  const providers: ComposerProvider[] = [];
+  const providers: SuggestionProvider[] = [];
   if (onFetchNoteOutline) {
     providers.push(createWikilinkSubpathProvider(onFetchNoteOutline));
   }
@@ -92,11 +95,14 @@ export function createSuggestionsPlugin(
 
   return [
     SUGGESTIONS_THEME,
-    composerProviders(providers),
+    ...insertGateExtensions,
+    insertPlaceholderExtension,
+    insertMenuExtension,
+    suggestionProviders(providers),
     autocompletion({
       activateOnTypingDelay: 100,
       maxRenderedOptions: 50,
-      override: [resolveComposerResult],
+      override: [resolveSuggestionResult],
     }),
     acceptCompletionKeymap,
   ];

@@ -1307,6 +1307,10 @@ const INNER_HTML_ALLOWLIST = new Map([
   ["/preview/callout-chrome.ts", "static source-chip icon SVG"],
   ["/preview/code-blocks.ts", "static code-block chrome icon"],
   ["/search/find-dom.ts", "static find-panel icon"],
+  [
+    "/suggestions/slash-menu.ts",
+    "static icon SVG from the shared glyph registry",
+  ],
 ]);
 
 const noAdhocMarkdownRenderer = {
