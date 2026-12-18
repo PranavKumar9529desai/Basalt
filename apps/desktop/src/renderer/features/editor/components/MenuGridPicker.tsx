@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ComposerGrid } from "./ComposerGrid";
+import { moveComposerGridHighlight } from "../lib/composerGrid";
 
 /**
  * Grid picker rendered inside a context-menu flyout: the same cells as the
@@ -31,7 +32,7 @@ export function MenuGridPicker({
 
   const move = (delta: number) => {
     setHighlight((index) =>
-      Math.min(options.length - 1, Math.max(0, index + delta)),
+      moveComposerGridHighlight(index, delta, options.length),
     );
   };
 

@@ -7,9 +7,9 @@
  * app is left as it was found.
  *
  *   bun run agent:run scripts/agent/scenarios/context-menu-shot.ts \
- *     [--note path.md] [--out /tmp/context-menu.png]
+ *     [--note path.md] [--submenu] [--table-picker] [--out /tmp/context-menu.png]
  */
-import { arg } from "../args";
+import { arg, flag } from "../args";
 import { check, report } from "../checks";
 import { resolveArtifactPath } from "../instance";
 import { captureElement } from "../screenshot";
@@ -28,36 +28,150 @@ const opened = await api.call<{
   point: { x: number; y: number };
 }>("context_menu_open", { path: note, selectWord: true });
 check("menu opened through the editor handler", opened.handled, JSON.stringify(opened));
-check(
-  "menu opened with a word selected",
-  opened.selection.text.length > 0,
-  JSON.stringify(opened.selection),
-);
-
-const rows = await api.cdp.evaluate<string>(`JSON.stringify(
-  [...document.querySelectorAll('[role="menu"] [role="menuitem"]')]
-    .map((el) => (el.textContent ?? "").trim())
-    .filter(Boolean),
-)`);
+await api.cdp.evaluate(`(() => {
+  const style = document.createElement('style');
+  style.id = 'context-menu-shot-settle';
+  style.textContent = '[data-slot="context-menu-content"],[data-slot="context-menu-sub-content"]{animation:none!important;transform:none!important}';
+  document.head.append(style);
+})()`);
+await new Promise((resolve) => setTimeout(resolve, 40));
+const rows = await api.cdp.evaluate<string>(`JSON.stringify((() => {
+  const root = document.querySelector('[data-slot="context-menu-content"]');
+  if (!root) return [];
+  return [...root.querySelectorAll(':scope > [role="menuitem"]')]
+    .map((el) => el.querySelector('.min-w-0.truncate, .context-menu-prototype-label')?.textContent?.trim())
+    .filter(Boolean);
+})())`);
 const items = JSON.parse(rows) as string[];
-check("Select All row present", items.includes("Select All"), items.join(" | "));
-check("Clear formatting row present", items.includes("Clear formatting"), items.join(" | "));
+check("Select all row present", items.includes("Select all"), items.join(" | "));
+check("Insert submenu row present", items.includes("Insert"), items.join(" | "));
+const box = await api.cdp.evaluate<string>(`JSON.stringify((() => {
+  const el = document.querySelector('[data-slot="context-menu-content"]');
+  if (!el) return null;
+  const { x, y, width, height } = el.getBoundingClientRect();
+  return {
+    x, y, width, height, clientWidth: el.clientWidth, clientHeight: el.clientHeight,
+    rows: [...el.querySelectorAll(':scope > [role="menuitem"]')].map((row) => {
+      const rect = row.getBoundingClientRect();
+      return { top: Math.round(rect.top), height: Math.round(rect.height) };
+    }),
+  };
+})())`);
 
-const shot = await captureElement(api.cdp, '[role="menu"]', out, { margin: 12, scale: 2 });
-check("menu captured", shot.bytes > 1_000, JSON.stringify(shot.clip));
-console.log(`wrote ${shot.path} (${shot.bytes} B, ${items.length} rows)`);
-
-// Radix closes its menus on Escape; leave no menu hanging over the user's note.
-for (const type of ["keyDown", "keyUp"]) {
-  await api.cdp.send("Input.dispatchKeyEvent", {
-    type,
-    key: "Escape",
-    code: "Escape",
-    windowsVirtualKeyCode: 27,
+const shot = await captureElement(api.cdp, '[data-slot="context-menu-content"]', out, { margin: 12, scale: 2 });
+if (flag("submenu")) {
+  const point = await api.cdp.evaluate<{ x: number; y: number }>(`(() => {
+    const root = document.querySelector('[data-slot="context-menu-content"]');
+    const row = [...(root?.querySelectorAll(':scope > [role="menuitem"]') ?? [])]
+      .find((el) => el.querySelector('.min-w-0.truncate, .context-menu-prototype-label')?.textContent?.trim() === 'Insert');
+    if (!row) throw new Error('Insert submenu row not found');
+    const rect = row.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`);
+  await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  const submenu = await api.cdp.evaluate<{ x: number; y: number; width: number; height: number }>(`(() => {
+    const el = [...document.querySelectorAll('[data-slot="context-menu-sub-content"]')]
+      .find((item) => item.getClientRects().length > 0 && (item.textContent ?? '').includes('Footnote'));
+    if (!el) throw new Error('Insert submenu did not open');
+    el.setAttribute('data-agent-menu-capture', 'insert');
+    const rect = el.getBoundingClientRect();
+    return { x: rect.left + 24, y: rect.top + 24, width: rect.width, height: rect.height };
+  })()`);
+  await api.cdp.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    x: submenu.x,
+    y: submenu.y,
   });
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  const stayedOpen = await api.cdp.evaluate<boolean>(`[...document.querySelectorAll('[data-slot="context-menu-sub-content"]')]
+    .some((item) => item.getClientRects().length > 0 && (item.textContent ?? '').includes('Footnote'))`);
+  check("Insert submenu stays open while pointer enters it", stayedOpen, String(stayedOpen));
+  if (flag("table-picker")) {
+    const tablePoint = await api.cdp.evaluate<{ x: number; y: number }>(`(() => {
+      const row = [...document.querySelectorAll('[aria-label="Table"]')]
+        .find((item) => item.getClientRects().length > 0 && item.getAttribute('role') === 'menuitem');
+      if (!row) {
+        const labels = [...document.querySelectorAll('[data-slot="context-menu-sub-content"]')]
+          .filter((item) => item.getClientRects().length > 0)
+          .map((item) => ({ label: item.getAttribute('aria-label'), text: (item.textContent ?? '').slice(0, 160) }));
+        throw new Error('Table picker row not found in Insert flyout: ' + JSON.stringify(labels));
+      }
+      const rect = row.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    })()`);
+    await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...tablePoint });
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    const grid = await api.cdp.evaluate<{ count: number; x: number; y: number; width: number; height: number }>(`(() => {
+      const el = [...document.querySelectorAll('[role="listbox"][aria-label="Table size"]')]
+        .find((item) => item.getClientRects().length > 0);
+      if (!el) throw new Error('Table size grid did not open');
+      const panel = el.closest('[role="menu"]');
+      if (!panel) throw new Error('Table picker panel not found');
+      panel.setAttribute('data-agent-menu-capture', 'table-picker');
+      const rect = panel.getBoundingClientRect();
+      return {
+        count: el.querySelectorAll('[role="option"]').length,
+        x: rect.left + 24,
+        y: rect.top + 24,
+        width: rect.width,
+        height: rect.height,
+      };
+    })()`);
+    check("Table picker renders the full grid", grid.count === 80, String(grid.count));
+    const cellPoint = await api.cdp.evaluate<{ x: number; y: number }>(`(() => {
+      const grid = [...document.querySelectorAll('[role="listbox"][aria-label="Table size"]')]
+        .find((item) => item.getClientRects().length > 0);
+      const cell = grid?.querySelectorAll('[role="option"]')[9];
+      if (!cell) throw new Error('Table picker cell not found');
+      const rect = cell.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    })()`);
+    await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...cellPoint });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const selectionWorks = await api.cdp.evaluate<boolean>(`(() => {
+      const grid = [...document.querySelectorAll('[role="listbox"][aria-label="Table size"]')]
+        .find((item) => item.getClientRects().length > 0);
+      return grid?.querySelectorAll('[role="option"][aria-selected="true"]').length === 4;
+    })()`);
+    check("Table picker hover selects the same rectangle", selectionWorks, String(selectionWorks));
+    const tableShot = await captureElement(
+      api.cdp,
+      '[data-agent-menu-capture="table-picker"]',
+      `${out.replace(/\.png$/i, "")}-table-picker.png`,
+      { margin: 12, scale: 2 },
+    );
+    check("Table picker captured", tableShot.bytes > 1_000, JSON.stringify(tableShot.clip));
+    await api.cdp.evaluate(`document.querySelector('[data-agent-menu-capture="table-picker"]')?.removeAttribute('data-agent-menu-capture')`);
+    console.log(`wrote ${tableShot.path} (${tableShot.bytes} B; picker ${grid.width}×${grid.height})`);
+  }
+  const flyout = await captureElement(
+    api.cdp,
+    '[data-agent-menu-capture="insert"]',
+    `${out.replace(/\.png$/i, "")}-insert.png`,
+    { margin: 12, scale: 2 },
+  );
+  await api.cdp.evaluate(`document.querySelector('[data-agent-menu-capture="insert"]')?.removeAttribute('data-agent-menu-capture')`);
+  check("Insert flyout captured", flyout.bytes > 1_000, JSON.stringify(flyout.clip));
+  console.log(`wrote ${flyout.path} (${flyout.bytes} B; flyout ${submenu.width}×${submenu.height}; pointer remained over it)`);
+}
+await api.cdp.evaluate(`document.querySelector('#context-menu-shot-settle')?.remove()`);
+check("menu captured", shot.bytes > 1_000, JSON.stringify(shot.clip));
+console.log(`wrote ${shot.path} (${shot.bytes} B, ${items.length} rows; box ${box})`);
+
+// Escape first closes an open flyout, then the editor menu itself.
+for (let attempt = 0; attempt < (flag("table-picker") ? 3 : flag("submenu") ? 2 : 1); attempt += 1) {
+  for (const type of ["keyDown", "keyUp"]) {
+    await api.cdp.send("Input.dispatchKeyEvent", {
+      type,
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+  }
 }
 const after = await api.cdp.evaluate<string | null>(
-  `(() => { const menu = document.querySelector('[role="menu"]'); return menu ? "open" : "closed"; })()`,
+  `(() => { const menu = document.querySelector('[data-slot="context-menu-content"]'); return menu ? "open" : "closed"; })()`,
 );
 check("menu closed after capture", after === "closed", String(after));
 

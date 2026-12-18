@@ -7,8 +7,106 @@
  * breaks one line here, not the engine.
  */
 import { commandService } from "@workspace/commands";
+import { Transaction } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { openDockView } from "../../actions/workspaceLeaves";
+import { requireView } from "./preview";
+import { contextMenuOpen } from "./ui";
+
+interface SlashProbeState {
+  path: string;
+  view: EditorView;
+  original: string;
+  from: number;
+  inserted: string;
+  selection: { anchor: number; head: number };
+  hadFocus: boolean;
+}
+
+let slashProbe: SlashProbeState | null = null;
+let contextProbe: { view: EditorView; selection: { anchor: number; head: number }; hadFocus: boolean } | null = null;
+
+function closeWithEscape(target: Element | null): void {
+  if (target instanceof HTMLElement) target.focus();
+  target?.dispatchEvent(new KeyboardEvent("keydown", {
+    key: "Escape",
+    code: "Escape",
+    bubbles: true,
+    cancelable: true,
+  }));
+}
+
+function openSlashMenu(): void {
+  if (slashProbe) throw new Error("insert-menu probe is already active");
+  if (document.querySelector(".basalt-insert-menu")) {
+    throw new Error("close the existing insert menu before probing it");
+  }
+  const { path, view } = requireView("frame_probe:insert-menu", undefined);
+  const hadFocus = view.hasFocus;
+  if (!view.hasFocus) view.focus();
+  const doc = view.state.doc;
+  const from = doc.length;
+  const inserted = from === 0 || doc.sliceString(from - 1) === "\n" ? "/" : "\n/";
+  const selection = view.state.selection.main;
+  slashProbe = {
+    path,
+    view,
+    original: doc.toString(),
+    from,
+    inserted,
+    selection: { anchor: selection.anchor, head: selection.head },
+    hadFocus,
+  };
+  view.dispatch({
+    changes: { from, insert: inserted },
+    selection: { anchor: from + inserted.length },
+    annotations: Transaction.addToHistory.of(false),
+  });
+}
+
+function restoreSlashProbe(): void {
+  const probe = slashProbe;
+  if (!probe) return;
+  slashProbe = null;
+  const { view, from, inserted, selection, hadFocus } = probe;
+  if (view.state.doc.sliceString(from, from + inserted.length) === inserted) {
+    view.dispatch({
+      changes: { from, to: from + inserted.length },
+      selection,
+      annotations: Transaction.addToHistory.of(false),
+    });
+  }
+  if (view.state.doc.toString() !== probe.original) {
+    throw new Error(`insert-menu probe did not restore the original document for ${probe.path}`);
+  }
+  if (hadFocus) view.focus();
+  else view.contentDOM.blur();
+}
+
+function openContextMenu(): void {
+  if (contextProbe) throw new Error("context-menu probe is already active");
+  if (document.querySelector('[data-slot="context-menu-content"]')) {
+    throw new Error("close the existing menu before probing the editor context menu");
+  }
+  const { view } = requireView("frame_probe:context-menu", undefined);
+  const selection = view.state.selection.main;
+  contextProbe = {
+    view,
+    selection: { anchor: selection.anchor, head: selection.head },
+    hadFocus: view.hasFocus,
+  };
+  contextMenuOpen({});
+}
+
+function restoreContextProbe(): void {
+  const probe = contextProbe;
+  if (!probe) return;
+  contextProbe = null;
+  probe.view.dispatch({ selection: probe.selection });
+  if (probe.hadFocus) probe.view.focus();
+  else probe.view.contentDOM.blur();
+}
 
 function openDockSurface(viewType: string): void {
   const workspace = getAppRuntime()?.workspace;
@@ -26,6 +124,10 @@ export interface SurfaceDescriptor {
   list?: () => HTMLElement | null;
   /** Element that `drag` grabs (a sash) — the one non-pointer way to address it. */
   anchor?: () => HTMLElement | null;
+  /** Menu surfaces support a measured open/close cycle instead of typing. */
+  menu?: boolean;
+  close?: () => void;
+  cleanup?: () => void;
 }
 
 /** The file tree's ARIA host; rows are treeitems inside it. */
@@ -58,6 +160,27 @@ function sashes(): HTMLElement[] {
  * own (a theme change, a leaf mount, a file command).
  */
 export const SURFACES: Record<string, SurfaceDescriptor> = {
+  "context-menu": {
+    menu: true,
+    open: openContextMenu,
+    ready: () => document.querySelector('[data-slot="context-menu-content"]') !== null,
+    list: () => document.querySelector<HTMLElement>('[data-slot="context-menu-content"]'),
+    close: () => closeWithEscape(document.querySelector('[data-slot="context-menu-content"]')),
+    cleanup: () => {
+      if (contextProbe && document.querySelector('[data-slot="context-menu-content"]')) {
+        closeWithEscape(document.querySelector('[data-slot="context-menu-content"]'));
+      }
+      restoreContextProbe();
+    },
+  },
+  "insert-menu": {
+    menu: true,
+    open: openSlashMenu,
+    ready: () => document.querySelector(".basalt-insert-menu") !== null,
+    list: () => document.querySelector<HTMLElement>(".basalt-insert-menu"),
+    close: () => closeWithEscape(document.querySelector(".cm-content")),
+    cleanup: restoreSlashProbe,
+  },
   palette: {
     open: () => void commandService.execute("command-palette:open"),
     input: () =>
@@ -159,8 +282,8 @@ export const SURFACES: Record<string, SurfaceDescriptor> = {
   },
 };
 
-/** A surface's rows are listbox options or treeitems — the virtualizer's contract. */
-export const ROW_SELECTOR = '[role="option"],[role="treeitem"]';
+/** A surface's rows are listbox options, treeitems, or root menu items. */
+export const ROW_SELECTOR = '[role="option"],[role="treeitem"],[role="menuitem"]';
 
 export function inputFor(surface: string): HTMLInputElement | null {
   return SURFACES[surface]?.input?.() ?? null;

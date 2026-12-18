@@ -60,6 +60,8 @@ export interface ProbeRun {
   surface: string;
   /** Frame-to-frame gaps in ms, in order. */
   gaps: number[];
+  /** Number of rAF callbacks observed; zero/one means no frame interval exists. */
+  rafSamples: number;
   /** `window.basalt` IPC calls during the window. */
   invokeCount: number;
   /** Per-call timeline: command name and wall ms. Bounded to the slowest 40. */

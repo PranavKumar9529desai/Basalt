@@ -5,7 +5,7 @@ import {
   buildContextMenuTree,
   type MenuItemNode,
 } from "@workspace/commands";
-import { type ContextMenuState } from "@workspace/editor";
+import { HIGHLIGHT_COLORS, type ContextMenuState } from "@workspace/editor";
 import {
   ContextMenu as MenuRoot,
   ContextMenuCheckboxItem,
@@ -24,6 +24,10 @@ import { useLightboxStore } from "../store";
 import { MenuGridPicker } from "./MenuGridPicker";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EditorView } from "@codemirror/view";
+import {
+  mountContextMenuVanillaPrototype,
+  type ContextMenuVanillaNode,
+} from "./ContextMenuVanillaPrototype";
 
 export interface ContextMenuProps {
   menuState: ContextMenuState | null;
@@ -134,7 +138,24 @@ export function ContextMenu({
     }
 
     const { command } = node;
-    const icon = command.icon ? (
+    const highlightColor = command.id.startsWith("editor:highlight-")
+      ? HIGHLIGHT_COLORS.find(
+          (color) => `editor:highlight-${color.id}` === command.id,
+        )
+      : undefined;
+    const icon = highlightColor ? (
+      <span className={ICON_SLOT}>
+        <span
+          className="size-3.5 rounded-full"
+          style={{
+            backgroundColor: highlightColor.swatch || "transparent",
+            boxShadow: highlightColor.swatch
+              ? "none"
+              : "inset 0 0 0 1px var(--sat-layout-border)",
+          }}
+        />
+      </span>
+    ) : command.icon ? (
       <span className={ICON_SLOT}>{command.icon}</span>
     ) : null;
     const onClick = () => handleCommand(command.id);
@@ -198,6 +219,111 @@ export function ContextMenu({
         : [],
     [commands, menuState],
   );
+
+  const vanillaTree = useMemo<ContextMenuVanillaNode[]>(() => {
+    const nodes: ContextMenuVanillaNode[] = [];
+    if (spelling) {
+      if (spelling.suggestions.length > 0) {
+        nodes.push(
+          ...spelling.suggestions.slice(0, 5).map((suggestion) => ({
+            type: "action" as const,
+            label: suggestion,
+            icon: "replace",
+            onSelect: () => applySpellingSuggestion(suggestion),
+          })),
+        );
+      } else {
+        nodes.push({ type: "action", label: "No suggestion", disabled: true, onSelect: () => {} });
+      }
+      nodes.push({
+        type: "action",
+        label: "Add to dictionary",
+        icon: "book",
+        onSelect: addWordToDictionary,
+      });
+      if (showEmbedMenu || tree.length > 0) nodes.push({ type: "separator" });
+    }
+    if (showEmbedMenu) {
+      const media = menuState?.media;
+      if (isImageMenu && media) {
+        nodes.push(
+          {
+            type: "action",
+            label: "Copy Image",
+            icon: "copy",
+            onSelect: () => {
+              void fetch(media.url)
+                .then((res) => res.arrayBuffer())
+                .then((buf) => createClipboard(getViewEndpoints()).writeImage(buf))
+                .catch(() => {});
+              onMenuStateChange(null);
+            },
+          },
+          {
+            type: "action",
+            label: "Preview Image",
+            icon: "zoom-in",
+            onSelect: () => {
+              useLightboxStore.getState().openLightbox(
+                [{ url: media.url, target: media.target, title: media.target }],
+                0,
+              );
+              onMenuStateChange(null);
+            },
+          },
+        );
+      }
+      if (canEditEmbed) {
+        nodes.push({
+          type: "action",
+          label: embed?.kind === "image" ? "Remove Image" : "Remove Embed",
+          icon: "trash",
+          onSelect: removeEmbed,
+        });
+        if (embed?.resetText) {
+          nodes.push({
+            type: "action",
+            label: "Reset Size",
+            icon: "refresh",
+            onSelect: resetEmbedSize,
+          });
+        }
+      }
+      if (tree.length > 0) nodes.push({ type: "separator" });
+    }
+    nodes.push(...tree);
+    return nodes;
+  }, [
+    addWordToDictionary,
+    applySpellingSuggestion,
+    canEditEmbed,
+    embed,
+    isImageMenu,
+    menuState?.media,
+    onMenuStateChange,
+    removeEmbed,
+    resetEmbedSize,
+    showEmbedMenu,
+    spelling,
+    tree,
+  ]);
+
+  const vanillaPrototype =
+    import.meta.env.DEV &&
+    import.meta.env.VITE_CONTEXT_MENU_RENDERER === "vanilla";
+
+  useEffect(() => {
+    if (!vanillaPrototype || !menuState) return;
+    return mountContextMenuVanillaPrototype({
+      x: menuState.x,
+      y: menuState.y,
+      tree: vanillaTree,
+      close: () => onMenuStateChange(null),
+      run: (commandId, ...args) => handleCommand(commandId, ...args),
+    });
+  }, [handleCommand, menuState, onMenuStateChange, vanillaPrototype, vanillaTree]);
+
+  if (vanillaPrototype) return null;
 
   return (
     <MenuRoot

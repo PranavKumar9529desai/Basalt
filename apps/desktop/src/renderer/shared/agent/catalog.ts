@@ -405,14 +405,14 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "frame_probe",
     description:
-      "Drive one typing action: frame gaps, layout/script ms, IPC calls, row tops. Returns palette/switcher reflow frames with row displacement, WAAPI counts and reducedMotion. Use for typing flashes; reduced motion snaps with zero animations.",
+      "Measure one UI action; returns frame gaps, script/layout/style time, IPC and per-step rows. For menus, open measures a full open/Escape-close cycle. Use for interaction diagnostics, not comparable performance numbers; use a bench run.",
     inputSchema: {
       type: "object",
       properties: {
         surface: {
           type: "string",
           description:
-            "palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
+            "context-menu | insert-menu | palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
         },
         action: {
           type: "string",
@@ -424,21 +424,21 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
       required: ["surface"],
       additionalProperties: false,
     },
-    annotations: readOnly(true),
+    annotations: debugWrite(),
     runtime: "cdp",
-    mutating: false,
+    mutating: true,
   },
   {
     name: "paint_probe",
     description:
-      "Trace one action on a typing surface and report paint ms, paint slices over 16ms, layer count, layout and style-recalc ms. Use it when frames drop but React looks cheap. Keystroke rows: frame_probe.",
+      "Trace one UI action; returns paint slices, layer count, layout and style time. For menus, open measures a full open/Escape-close cycle. Use to locate rendering cost, not compare release performance; use a bench run.",
     inputSchema: {
       type: "object",
       properties: {
         surface: {
           type: "string",
           description:
-            "palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
+            "context-menu | insert-menu | palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
         },
         action: {
           type: "string",
@@ -450,9 +450,9 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
       required: ["surface"],
       additionalProperties: false,
     },
-    annotations: readOnly(true),
+    annotations: debugWrite(),
     runtime: "cdp",
-    mutating: false,
+    mutating: true,
   },
   {
     name: "workspace_chrome",
@@ -466,23 +466,23 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "react_probe",
     description:
-      "Drive keystrokes on a typing surface and report commits per named React subtree, component mounts and input-element identity changes. Separates a re-render from a remount or an input swap. Dev and bench builds only.",
+      "Report named React commits and mounts for a typing surface; context-menu and insert-menu run an open/Escape-close cycle. Also reports frame gaps. Insert-menu restores its temporary slash and prior caret/focus.",
     inputSchema: {
       type: "object",
       properties: {
         surface: {
           type: "string",
           description:
-            "palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
+            "context-menu | insert-menu | palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
         },
         ms: { type: "number", description: "Window budget in ms (default 1200)." },
       },
       required: ["surface"],
       additionalProperties: false,
     },
-    annotations: readOnly(true),
+    annotations: debugWrite(),
     runtime: "cdp",
-    mutating: false,
+    mutating: true,
   },
   ...EXTRA_TOOL_SPECS,
 ];

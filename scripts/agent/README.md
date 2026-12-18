@@ -318,9 +318,9 @@ paste frame bytes or base64 into context.
 | `graph_state` | renderer | no | mounted graph: node count, alpha, camera, render stats, node sampling (`sample`, `paths`, `revealed`), timelapse `progression` |
 | `graph_refit` | renderer | yes | fit the graph camera to node bounds after a rebuild |
 | `canvas_state` | renderer | no | active canvas scene: node count and a sample of file nodes (id, path, fileType) |
-| `frame_probe` | cdp | no | one typing-surface action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/identity, and reflow frames with row displacement, step displacement, WAAPI counts and a reducedMotion flag |
-| `paint_probe` | cdp | no | paint ms, paint slices over 16ms and layer count for one action |
-| `react_probe` | cdp | no | React commits per named subtree, mounts and input identity for one action |
+| `frame_probe` | cdp | yes | one UI action: frame gaps, layout/style/script deltas, IPC calls and per-step rows; menu surfaces report an open/Escape-close cycle |
+| `paint_probe` | cdp | yes | paint ms, paint slices over 16ms, layer count and layout/style-recalc time for one action |
+| `react_probe` | cdp | yes | React commits per named subtree and mounts; menu surfaces report an open/Escape-close cycle |
 
 A tool's own `description` (from `agent:list`) is authoritative — this table is an
 index. `check:agent-docs` fails the build if the two disagree.
@@ -393,14 +393,26 @@ the browser process. Freeze triage is a different workflow (main-process
 
 ### Typing-surface probes
 
-`frame_probe`, `paint_probe` and `react_probe` share one surface vocabulary:
-`palette`, `switcher`, `canvas-note-picker`, `canvas-asset-picker`, `search`, `search-view`, `settings`. Each takes an
-`action` — `type`, `type:<text>`, `backspace[:n]`, `arrow[:up]`, `enter`,
-`open`, `escape`, `close`, `idle` — replays it with two frames of settling per step, and reports
-one window. The probes bring the window to the front first: rAF is throttled on
-a hidden window and every wait then times out.
+`frame_probe`, `paint_probe` and `react_probe` share one surface vocabulary,
+including `context-menu` and `insert-menu`. The menu surfaces use `action:"open"`
+to capture a measured open then Escape-close cycle, with distinct `open` and
+`close` frame steps. The insert-menu probe appends a temporary `/` at the active
+editor's document end, then removes it and restores the original selection and
+focus. These probes are marked mutating because the temporary text dispatches
+real CodeMirror transactions; run only in a dev/bench instance with mutation
+enabled. Other surfaces retain their typing/action vocabulary. The probes bring
+the window to the front first: rAF is throttled on a hidden window and every
+wait then times out.
 
-Read the four typing-flash signatures off `frame_probe` steps: `rowTops` moving
+For menu comparisons, read `open`/`close` `syncMs` (first sampled frame), `ms`
+(two-frame settle), `rowCount`, named React commits, and `paint_probe`'s paint,
+layout and style-recalc totals. These totals include both transitions in one
+window; compare repeated warm runs and treat the first run separately. Check
+`rafSamples` first: when it is below 2, the window had no frame interval, so
+the sample timings and zero paint/main-frame counts cannot establish visible
+latency. Bring the app to the foreground and rerun. For
+palette and switcher typing, read the four typing-flash signatures off
+`frame_probe` steps: `rowTops` moving
 (a row/height shift), `listClientWidth` changing (scrollbar appear), more than
 one `inputIds` entry (input replaced), and `commits` > 1 with one `valueLength`
 step (a second commit per keystroke). For palette and switcher reflow, each step

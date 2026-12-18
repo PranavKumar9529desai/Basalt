@@ -17,6 +17,7 @@ import { setSetting } from "../../../features/settings";
 import { installReactCommitProbe } from "../../perf/reactCommitProbe";
 import { beginInvokeCount, endInvokeCount, invokeTimeline } from "./probe-ipc";
 import { ROW_SELECTOR, SURFACES, inputFor, listFor, readyFor } from "./probe-surfaces";
+import { nextFrame, waitForClosed, waitForReady, waitTick } from "./probe-timing";
 
 import { motionRow, ReflowSampler, runningAnimations } from "./probe-reflow";
 import type { ProbeRun, ProbeStep } from "./probe-types";
@@ -42,6 +43,7 @@ const MAX_MS = 20_000;
 const STEP_FRAMES = 2;
 
 let gaps: number[] = [];
+let rafSamples = 0;
 const reflowSampler = new ReflowSampler();
 let rafId = 0;
 let lastFrame = 0;
@@ -51,6 +53,7 @@ const inputIds = new Map<HTMLInputElement, number>();
 let nextInputId = 1;
 let lastCommits = 0;
 let lastMounts = 0;
+let probeActive = false;
 
 function identity(element: HTMLInputElement): number {
   const known = inputIds.get(element);
@@ -58,12 +61,6 @@ function identity(element: HTMLInputElement): number {
   const id = nextInputId++;
   inputIds.set(element, id);
   return id;
-}
-
-function nextFrame(): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  requestAnimationFrame(() => resolve());
-  return promise;
 }
 
 function nowReact(): { commits: number; mounts: number } | null {
@@ -95,7 +92,15 @@ function snapshot(surfaceInput: HTMLInputElement | null): Snapshot {
   const list = listFor(surfaceId, surfaceInput);
   // Listbox options and treeitems are the row contracts; `list.children` is the
   // sizing spacer, which would hide every row shift.
-  const options = list ? Array.from(list.querySelectorAll<HTMLElement>(ROW_SELECTOR)) : [];
+  const options = list
+    ? Array.from(
+        list.querySelectorAll<HTMLElement>(
+          surfaceId === "context-menu"
+            ? ':scope > [role="menuitem"]'
+            : ROW_SELECTOR,
+        ),
+      )
+    : [];
   const rows = options.slice(0, 3);
   const react = nowReact();
   return {
@@ -111,7 +116,7 @@ function snapshot(surfaceInput: HTMLInputElement | null): Snapshot {
     rowTops: rows.map((row) => Math.round(row.getBoundingClientRect().top)),
     rowKeys: rows.map(
       (row) =>
-        row.id ||
+        row.getAttribute("aria-label") ||
         row.getAttribute("data-index") ||
         (row.textContent ?? "").trim().slice(0, 24),
     ),
@@ -176,20 +181,6 @@ function key(target: Element, name: string): void {
   );
 }
 
-async function waitForReady(surface: string, timeoutMs = 3_000): Promise<void> {
-  const deadline = performance.now() + timeoutMs;
-  for (;;) {
-    if (readyFor(surface)) return;
-    if (performance.now() > deadline) {
-      throw new Error(
-        `surface "${surface}" was not ready within ${timeoutMs}ms; ` +
-          `known surfaces: ${Object.keys(SURFACES).join(", ")}`,
-      );
-    }
-    await nextFrame();
-  }
-}
-
 export async function ensureOpen(surface: string): Promise<void> {
   if (!SURFACES[surface]) {
     throw new Error(`unknown surface "${surface}"; known: ${Object.keys(SURFACES).join(", ")}`);
@@ -200,13 +191,16 @@ export async function ensureOpen(surface: string): Promise<void> {
 }
 
 export function begin(surface: string): void {
+  if (probeActive) throw new Error("another agent probe is already active in this renderer");
   const descriptor = SURFACES[surface];
   if (!descriptor) {
     throw new Error(`unknown surface "${surface}"; known: ${Object.keys(SURFACES).join(", ")}`);
   }
   surfaceId = surface;
+  probeActive = true;
   steps = [];
   gaps = [];
+  rafSamples = 0;
   reflowSampler.begin();
   lastFrame = 0;
   beginInvokeCount();
@@ -215,6 +209,7 @@ export function begin(surface: string): void {
   lastCommits = nowReact()?.commits ?? 0;
   lastMounts = nowReact()?.mounts ?? 0;
   const tick = (time: number) => {
+    rafSamples += 1;
     if (lastFrame > 0) gaps.push(Math.round((time - lastFrame) * 10) / 10);
     lastFrame = time;
     if (surfaceId === "palette" || surfaceId === "switcher") {
@@ -248,11 +243,24 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
     const opened = performance.now();
     descriptor.open?.();
     await waitForReady(surfaceId);
-    await nextFrame();
+    await waitTick();
     const first = snapshot(inputFor(surfaceId));
     const firstFrameMs = performance.now();
-    await nextFrame();
+    await waitTick();
     steps.push(toStep("open", first, snapshot(inputFor(surfaceId)), opened, firstFrameMs));
+    if (descriptor.menu) {
+      const closed = performance.now();
+      descriptor.close?.();
+      await waitForClosed(surfaceId);
+      await waitTick();
+      const closeFirst = snapshot(inputFor(surfaceId));
+      const closeFrameMs = performance.now();
+      await waitTick();
+      steps.push(
+        toStep("close", closeFirst, snapshot(inputFor(surfaceId)), closed, closeFrameMs),
+      );
+      descriptor.cleanup?.();
+    }
     return { steps: steps.length };
   }
 
@@ -327,6 +335,33 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
     return { steps: steps.length };
   }
 
+  if (name === "close") {
+    if (descriptor.menu) {
+      if (readyFor(surfaceId)) {
+        const started = performance.now();
+        descriptor.close?.();
+        await waitForClosed(surfaceId);
+        await waitTick();
+        const first = snapshot(inputFor(surfaceId));
+        const firstFrameMs = performance.now();
+        await waitTick();
+        steps.push(toStep("close", first, snapshot(inputFor(surfaceId)), started, firstFrameMs));
+      }
+      descriptor.cleanup?.();
+      return { steps: steps.length };
+    }
+    // Idempotent surface teardown: a closed surface is a no-op rather than a timeout.
+    // Two passes: the palette's first Escape clears the query, the second closes it.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const open = inputFor(surfaceId);
+      if (!open) break;
+      key(open, "Escape");
+      await nextFrame();
+      await nextFrame();
+    }
+    return { steps: steps.length };
+  }
+
   await ensureOpen(surfaceId);
   const input = inputFor(surfaceId);
   if (!input) throw new Error(`surface "${surfaceId}" has no input to type into`);
@@ -345,21 +380,6 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
 
   if (name === "idle") {
     while (performance.now() < deadline) await nextFrame();
-    return { steps: steps.length };
-  }
-
-  if (name === "close") {
-    // Idempotent surface teardown: a probe sweep starts each surface closed,
-    // and a closed surface is a no-op rather than a 3s timeout.
-    // Two passes: the palette's first Escape clears the query, the second
-    // closes it; dialogs close on the first.
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const open = inputFor(surfaceId);
-      if (!open) break;
-      key(open, "Escape");
-      await nextFrame();
-      await nextFrame();
-    }
     return { steps: steps.length };
   }
 
@@ -408,16 +428,27 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
 }
 
 export function finish(): ProbeRun {
+  let cleanupFailure: unknown;
+  for (const descriptor of Object.values(SURFACES)) {
+    try {
+      descriptor.cleanup?.();
+    } catch (error) {
+      cleanupFailure ??= error;
+    }
+  }
   cancelAnimationFrame(rafId);
   rafId = 0;
   endInvokeCount();
   const ipc = invokeTimeline();
   window.__basaltReactProbe?.setEnabled(false);
   const stats = window.__basaltReactProbe?.stats() ?? null;
+  probeActive = false;
+  if (cleanupFailure !== undefined) throw cleanupFailure;
   const ids = [...new Set(steps.map((step) => step.inputId).filter((id): id is number => id !== null))];
   return {
     surface: surfaceId,
     gaps,
+    rafSamples,
     invokeCount: ipc.count,
     invokes: ipc.calls,
     steps,

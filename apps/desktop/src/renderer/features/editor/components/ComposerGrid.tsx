@@ -4,6 +4,7 @@
 import { cn } from "@workspace/ui/lib/utils";
 import type { ComposerOption } from "@workspace/editor";
 import type { KeyboardEventHandler, Ref } from "react";
+import { isComposerGridOptionSelected } from "../lib/composerGrid";
 
 /**
  * Generic grid step body (ADR-0141): a rectangular cell grid driven entirely
@@ -29,8 +30,6 @@ export function ComposerGrid({
   onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
   tabIndex?: number;
 }) {
-  const selectedRow = Math.floor(highlight / columns);
-  const selectedColumn = highlight % columns;
   return (
     <div className="px-2 pt-1 pb-2">
       <div
@@ -44,9 +43,7 @@ export function ComposerGrid({
         style={{ gridTemplateColumns: `repeat(${columns}, 28px)` }}
       >
         {options.map((option, index) => {
-          const row = Math.floor(index / columns);
-          const column = index % columns;
-          const isInSelection = row <= selectedRow && column <= selectedColumn;
+          const isInSelection = isComposerGridOptionSelected(index, highlight, columns);
           return (
             <div
               key={option.id}

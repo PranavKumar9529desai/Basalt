@@ -144,13 +144,17 @@ stats, sample nodes by path or revealed-only, and read the timelapse
 nodes with id, path and fileType), `bases_create` (execute `bases:create` in the palette's path), `bases_state`
 (one page of a `.base` query: columns, rows, groups, summaries, honest counts)
 and `bases_patch` (apply a toolbar-style config patch through the Rust
-writer), `frame_probe` (one surface action:
-frame gaps, layout/style/script deltas, IPC count plus a per-call name/ms
-timeline, per-step row/width/input-identity shifts, and — for palette and
-switcher — reflow frames with row displacement, step displacement, WAAPI counts
-and a `reducedMotion` flag), `paint_probe` (paint ms,
-long paint slices, layer count) and `react_probe` (commits per named React
-subtree, mounts, input identity).
+writer), `frame_probe` (one surface action: frame gaps, layout/style/script
+deltas, IPC count plus a per-call name/ms timeline, per-step row/width/input-
+identity shifts, and — for palette and switcher — reflow frames with row
+displacement, step displacement, WAAPI counts and a `reducedMotion` flag),
+`paint_probe` (paint ms, long paint slices, layer count) and `react_probe`
+(commits per named React subtree, mounts, input identity). All three also
+accept `context-menu` and `insert-menu`. Use `action:"open"` for a measured
+open/Escape-close cycle; returned steps distinguish open and close. The
+insert-menu probe uses a temporary slash at the active editor's document end
+and restores text, selection, and focus before returning. These probes are
+marked mutating and require the dev/bench mutation gate.
 `agent:list` is authoritative; the README table is checked against the catalog
 by `bun run check:agent-docs`.
 
@@ -297,7 +301,8 @@ list to one contract. Probe first, record second, and bench for numbers.
 
 ### Typing jank, in order
 
-1. `frame_probe` the surface — `palette`, `switcher`, `canvas-note-picker`,
+1. `frame_probe` the surface — `context-menu`, `insert-menu`, `palette`,
+   `switcher`, `canvas-note-picker`,
    `canvas-asset-picker`, `search`, `search-view`, `settings`, `inline-title`,
    `properties`, `file-tree` — with `{"action":"open"}` for open
    latency, then `"type"`. Non-typing actions use the same window:
@@ -311,6 +316,11 @@ list to one contract. Probe first, record second, and bench for numbers.
    above zero; counts that never settle mean animations are queueing.
 3. `react_probe` names the components committing; `paint_probe` says whether
    the cost is paint or layout.
+   For menus, compare open/close `syncMs`, settled `ms`, row counts, named
+   React commits, and paint/layout/style totals across repeated warm runs.
+   Check `rafSamples` first: below 2 means there is no frame interval, so the
+   sample timings and zero paint/main-frame counts do not establish visible
+   latency. Bring the app to the foreground and rerun.
 4. Editor typing is not a probe surface: use `lens_*` plus
    `dev:editor-benchmark-layout`.
 

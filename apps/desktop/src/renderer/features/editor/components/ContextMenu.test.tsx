@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ContextMenuState } from "@workspace/editor";
 import {
   commandService,
@@ -25,6 +25,8 @@ beforeAll(async () => {
   }
   defineCommands(editorCommandDeclarationsAll(), testCommandServices);
 }, 60000);
+
+afterEach(() => vi.unstubAllEnvs());
 
 const menuState: ContextMenuState = {
   x: 10,
@@ -88,7 +90,11 @@ describe("<ContextMenu />", () => {
 
     fireEvent.click(screen.getByText("Format"));
     fireEvent.click(await screen.findByText("Highlight"));
-    expect(await screen.findByText("Red")).toBeInTheDocument();
+    const red = await screen.findByText("Red");
+    expect(red).toBeInTheDocument();
+    expect(red.previousElementSibling?.firstElementChild).toHaveStyle({
+      backgroundColor: "var(--sat-swatch-red)",
+    });
   });
 
   it("opens the table size picker on Insert ▸ Table and runs the command with the picked size", async () => {
@@ -123,6 +129,27 @@ describe("<ContextMenu />", () => {
     const cell = await screen.findByRole("option", {
       name: "2 x 2",
     });
+    fireEvent.click(cell);
+
+    expect(execute).toHaveBeenCalledWith("editor:insert-table", "2x2");
+    execute.mockRestore();
+  });
+
+  it("forwards the selected table size from the vanilla prototype", async () => {
+    const execute = vi.spyOn(commandService, "execute").mockReturnValue(true);
+    vi.stubEnv("VITE_CONTEXT_MENU_RENDERER", "vanilla");
+    render(
+      <ContextMenu
+        menuState={{ ...menuState, blockType: { kind: "paragraph" } }}
+        onMenuStateChange={vi.fn()}
+      />,
+    );
+
+    const insert = await screen.findByText("Insert");
+    fireEvent.pointerEnter(insert.closest('[role="menuitem"]') as HTMLElement);
+    const table = await screen.findByText("Table");
+    fireEvent.pointerEnter(table.closest('[role="menuitem"]') as HTMLElement);
+    const cell = await screen.findByRole("option", { name: "2 x 2" });
     fireEvent.click(cell);
 
     expect(execute).toHaveBeenCalledWith("editor:insert-table", "2x2");

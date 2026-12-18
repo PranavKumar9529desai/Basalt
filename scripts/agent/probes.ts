@@ -58,6 +58,7 @@ interface ReflowFrame {
 interface ProbeRun {
   surface: string;
   gaps: number[];
+  rafSamples: number;
   invokeCount: number;
   invokes: { name: string; ms: number }[];
   steps: ProbeStep[];
@@ -215,6 +216,7 @@ function summarize(window: ProbeWindow) {
 function stepsFor(run: ProbeRun) {
   return {
     steps: run.steps,
+    rafSamples: run.rafSamples,
     inputIds: run.inputIds,
     react: run.react,
     reflowTrace: run.reflowTrace,
@@ -312,22 +314,30 @@ export async function paintProbe(cdp: Cdp, args: Args): Promise<unknown> {
     recalcStyleMs: round(recalcMs),
     mainFrames: events.filter((event) => event.name === "BeginMainFrame").length,
     traceEvents: events.length,
-    ...(run ? stepsFor(run) : { steps: [], inputIds: [], react: null, reflowTrace: [] }),
+    ...(run ? stepsFor(run) : { steps: [], rafSamples: 0, inputIds: [], react: null, reflowTrace: [] }),
   };
 }
 
 export async function reactProbe(cdp: Cdp, args: Args): Promise<unknown> {
   const surface = str(args, "surface");
   if (!surface) throw new Error("react_probe requires a `surface`");
+  const menuSurface = surface === "context-menu" || surface === "insert-menu";
   await bringToFront(cdp);
   await requireHelper(cdp);
   // Commit attribution is about typing, not about the open: open outside the
   // measured window so the first keystroke is not charged the mount.
-  await cdp.evaluate(`window.__basaltProbe.ensureOpen(${JSON.stringify(surface)})`, {
-    awaitPromise: true,
-    timeoutMs: 10_000,
-  });
-  const window = await measureWindow(cdp, surface, "type", num(args, "ms", 1_200));
+  if (!menuSurface) {
+    await cdp.evaluate(`window.__basaltProbe.ensureOpen(${JSON.stringify(surface)})`, {
+      awaitPromise: true,
+      timeoutMs: 10_000,
+    });
+  }
+  const window = await measureWindow(
+    cdp,
+    surface,
+    menuSurface ? "open" : "type",
+    num(args, "ms", 1_200),
+  );
   const steps = window.run.steps;
   const inputIds = [...new Set(steps.map((step) => step.inputId).filter((id) => id !== null))];
   return {
@@ -348,6 +358,7 @@ export async function reactProbe(cdp: Cdp, args: Args): Promise<unknown> {
       total: step.commits,
       rowsChanged: step.syncRowTops.join(",") !== step.rowTops.join(","),
     })),
+    rafSamples: window.run.rafSamples,
     ...frameStats(window.run.gaps),
   };
 }
