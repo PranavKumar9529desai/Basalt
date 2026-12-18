@@ -217,6 +217,11 @@
   --sat-editor-h6-line-height: var(--sat-type-leading-normal);
   --sat-editor-h6-letter-spacing: 0em;
   --sat-editor-delimiter: var(--sat-text-faint);
+  --sat-editor-placeholder: color-mix(
+    in srgb,
+    var(--sat-text-faint) 65%,
+    transparent
+  );
   --sat-editor-gutter-gap: 8px;
   --sat-graph-background: var(--sat-editor-background);
   --sat-graph-node: var(--sat-text-muted);

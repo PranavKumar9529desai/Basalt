@@ -94,6 +94,7 @@
     "h6LineHeight": "{type.leadingNormal}",
     "h6LetterSpacing": "0em",
     "delimiter": "{text.faint}",
+    "placeholder": "color-mix(in srgb, var(--sat-text-faint) 65%, transparent)",
     "gutterGap": "8px"
   },
   "graph": {

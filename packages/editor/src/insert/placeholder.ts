@@ -67,7 +67,7 @@ export const insertPlaceholderExtension = [
   }),
   EditorView.baseTheme({
     ".cm-insert-placeholder": {
-      color: "var(--sat-text-faint)",
+      color: "var(--sat-editor-placeholder)",
       fontSize: "var(--sat-type-body)",
       letterSpacing: "var(--sat-type-body-tracking)",
       pointerEvents: "none",
