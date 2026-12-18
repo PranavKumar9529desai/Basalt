@@ -39,6 +39,14 @@ export function ComposerOverlay() {
     return subscribeComposerStep(() => rerender((count) => count + 1));
   }, []);
 
+  // The popover refuses dismissals while it is not dismissible, so the
+  // palette restores the one it still wants: losing the window closes it.
+  useEffect(() => {
+    const dismiss = () => dismissComposerStep();
+    window.addEventListener("blur", dismiss);
+    return () => window.removeEventListener("blur", dismiss);
+  }, []);
+
   const pending = getComposerStep();
   const isCalendar = pending?.request.step.surface === "calendar";
   const gridColumns =

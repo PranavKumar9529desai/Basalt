@@ -32,6 +32,16 @@ const priorityStep = {
   ],
 };
 
+const repeatStep = {
+  id: "recurrence",
+  title: "Repeat",
+  surface: "list" as const,
+  options: [
+    { id: "every-week", label: "Every week", insert: "🔁every week" },
+    { id: "none", label: "Does not repeat", insert: "" },
+  ],
+};
+
 function request(step: ComposerStepRequest["step"]) {
   const probe: { listener: ((rect: DOMRect | null) => void) | null } = {
     listener: null,
@@ -71,16 +81,23 @@ describe("ComposerOverlay step handoff", () => {
     editor.setAttribute("aria-label", "editor");
     document.body.append(editor);
 
+    const repeat = request(repeatStep);
     const priority = request(priorityStep);
-    const dateResolve = (value: string | null) => {
-      if (value === null) return;
-      // What the editor does on a pick: publish the next step, then put
-      // focus back on the editor surface.
-      act(() => {
-        showComposerStep(priority.request, () => undefined);
-        editor.focus();
-      });
-    };
+    // What the editor does on each pick: publish the next step, then put
+    // focus back on the editor surface.
+    const refocusAfter = (
+      next: ReturnType<typeof request>,
+      resolveNext: (value: string | null) => void,
+    ) =>
+      (value: string | null) => {
+        if (value === null) return;
+        act(() => {
+          showComposerStep(next.request, resolveNext);
+          editor.focus();
+        });
+      };
+    const priorityResolve = refocusAfter(repeat, () => undefined);
+    const dateResolve = refocusAfter(priority, priorityResolve);
     const due = request(calendarStep);
     showComposerStep(due.request, dateResolve);
     due.probe.listener?.(new DOMRect(10, 20, 0, 0));
@@ -102,6 +119,13 @@ describe("ComposerOverlay step handoff", () => {
     expect(getComposerStep()?.request.step.id).toBe("priority");
     expect(screen.getByText("Priority")).toBeTruthy();
     expect(screen.getByText("Highest")).toBeTruthy();
+
+    // The second handoff behaves the same: a priority pick opens Repeat.
+    fireEvent.click(screen.getByText("High"));
+    act(() => repeat.probe.listener?.(new DOMRect(10, 60, 0, 0)));
+    expect(getComposerStep()?.request.step.id).toBe("recurrence");
+    expect(screen.getByText("Repeat")).toBeTruthy();
+    expect(screen.getByText("Every week")).toBeTruthy();
   });
 
   it("still dismisses on an outside press", () => {
@@ -111,6 +135,17 @@ describe("ComposerOverlay step handoff", () => {
 
     render(<ComposerOverlay />);
     fireEvent.pointerDown(document.body);
+
+    expect(getComposerStep()).toBeNull();
+  });
+
+  it("still dismisses when the window loses focus", () => {
+    const due = request(calendarStep);
+    showComposerStep(due.request, () => undefined);
+    due.probe.listener?.(new DOMRect(10, 20, 0, 0));
+
+    render(<ComposerOverlay />);
+    fireEvent.blur(window);
 
     expect(getComposerStep()).toBeNull();
   });
