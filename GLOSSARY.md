@@ -765,7 +765,7 @@ A slash or `Insert ▸` insertion that emits a Markdown block (heading, list, fe
 _Avoid_: block command, snippet insert
 
 **table size picker**:
-The shared grid prompt opened by Table's slash entry and `Insert ▸` Table; chooses a 1–8 column by 1–10 row matrix (the first row is the Markdown header row), shows `N x M` live and defaults to 3 × 3. A prompt surface in the composer overlay, not a per-entry flow.
+The shared grid prompt opened by Table's slash entry and `Insert ▸` Table; chooses a 1–8 column by 1–10 row matrix (the first row is the Markdown header row), shows both axes live (e.g. `2 rows × 4 columns`) and defaults to 3 × 3. A prompt surface in the composer overlay, not a per-entry flow.
 _Avoid_: table dialog, table wizard, table grid popup
 
 **scroll header**:

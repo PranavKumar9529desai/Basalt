@@ -31,7 +31,14 @@ export function tableSizeOptions(): { id: string; label: string }[] {
   const options: { id: string; label: string }[] = [];
   for (let rows = TABLE_MIN_ROWS; rows <= TABLE_MAX_ROWS; rows++) {
     for (let cols = 1; cols <= TABLE_COLS; cols++) {
-      options.push({ id: `${cols}x${rows}`, label: `${cols} x ${rows}` });
+      // The label names both axes: a bare "4 x 2" reads as rows x columns to
+      // half its audience. The id keeps the column-major convention.
+      const rowWord = rows === 1 ? "row" : "rows";
+      const colWord = cols === 1 ? "column" : "columns";
+      options.push({
+        id: `${cols}x${rows}`,
+        label: `${rows} ${rowWord} × ${cols} ${colWord}`,
+      });
     }
   }
   return options;
