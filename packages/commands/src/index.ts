@@ -38,7 +38,18 @@ export { buildContextMenuTree } from "./menu";
 export { resolveIcon } from "@workspace/ui/components/icons";
 export { REQUIRED_DEFAULT_KEYBINDINGS } from "./default-keybindings";
 export { fuzzyMatch, type FuzzyMatchResult } from "@workspace/utils";
-export { clearRecentCommands, getRecentCommands, recordRecentCommand } from "./recents";
+export {
+  clearRecentCommands,
+  getRecentCommands,
+  normalizeRecentCommands,
+  recordRecentCommand,
+  setRecentCommands,
+  setRecentStorageAdapter,
+  subscribeRecentCommands,
+  useRecentCommands,
+  type RecentChangeListener,
+  type RecentStorageAdapter,
+} from "./recents";
 export {
   clearPinnedCommands,
   getPinnedCommands,

@@ -1,4 +1,8 @@
-import { getPinnedCommands } from "@workspace/commands";
+import {
+  clearRecentCommands,
+  getPinnedCommands,
+  getRecentCommands,
+} from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
 import { DisposableStore } from "@workspace/utils";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining frontmatter module only; the editor barrel would pull the full leaf graph into the boot runtime
@@ -103,6 +107,7 @@ export interface CreateAppRuntimeOptions {
 function readWorkspaceSaveState(): WorkspaceSaveState {
   return {
     pinnedCommands: getPinnedCommands(),
+    commandRecents: getRecentCommands(),
     // Live open folders are authoritative: the snapshot's vaultTree slice is
     // the hydrated value and goes stale the moment the user folds a folder.
     treeExpandedFolders: useVaultTreeStore.getState().openFolders,
@@ -124,6 +129,7 @@ function resetVaultScopedStores(resetPlugins: () => void): void {
   useSearchStore.getState().reset();
   useTemplateRecentsStore.getState().reset();
   useTemplatePickerStore.getState().reset();
+  clearRecentCommands();
   useOnboardingStore.getState().reset();
   useBookmarksStore.getState().reset();
   usePluginsStore.getState().reset();

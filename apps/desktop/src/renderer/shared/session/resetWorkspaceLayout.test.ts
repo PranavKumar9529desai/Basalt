@@ -43,6 +43,7 @@ describe("resetWorkspaceLayout", () => {
           version: 1,
           tabs: { version: 2, root: {}, tabs: [] },
           pinnedCommands: ["editor:save"],
+          commandRecents: ["editor:save", "unknown:command"],
           recentFiles: ["notes/a.md"],
         });
       }
@@ -56,6 +57,7 @@ describe("resetWorkspaceLayout", () => {
       snapshot: {
         version: 1,
         pinnedCommands: ["editor:save"],
+        commandRecents: ["editor:save", "unknown:command"],
         recentFiles: ["notes/a.md"],
       },
     });

@@ -177,6 +177,7 @@ describe("buildWorkspaceSavePayload", () => {
     const payload = buildWorkspaceSavePayload({
       snapshot,
       pinnedCommands: ["app:open-settings"],
+      commandRecents: ["workspace:quick-switcher", "unknown:command"],
       treeExpandedFolders: new Set(["notes", "archive"]),
       recentFiles: ["a.md", "b.md"],
       recentTemplates: ["meeting.md"],
@@ -186,6 +187,10 @@ describe("buildWorkspaceSavePayload", () => {
     expect(payload.snapshot.tabs.version).toBe(4);
     expect(payload.snapshot.tabs.root).toBe(snapshot);
     expect(payload.snapshot.pinnedCommands).toEqual(["app:open-settings"]);
+    expect(payload.snapshot.commandRecents).toEqual([
+      "workspace:quick-switcher",
+      "unknown:command",
+    ]);
     expect(payload.snapshot.treeExpandedFolders).toEqual(["notes", "archive"]);
     expect(payload.snapshot.recentFiles).toEqual(["a.md", "b.md"]);
     expect(payload.snapshot.recentTemplates).toEqual(["meeting.md"]);
@@ -196,6 +201,7 @@ describe("buildWorkspaceSavePayload", () => {
     const payload = buildWorkspaceSavePayload({
       snapshot: makeSnapshot(),
       pinnedCommands: [],
+      commandRecents: [],
       treeExpandedFolders: [],
       recentFiles: [],
       recentTemplates: [],
@@ -235,6 +241,7 @@ describe("saveWorkspaceSnapshot", () => {
       immediate: true,
       state: {
         pinnedCommands: ["app:open-settings"],
+        commandRecents: ["editor:save", "disabled:command"],
         treeExpandedFolders: ["notes"],
         recentFiles: ["a.md"],
         recentTemplates: [],
@@ -253,12 +260,14 @@ describe("saveWorkspaceSnapshot", () => {
       version: number;
       tabs: { version: number; root: WorkspaceSnapshotV4 };
       pinnedCommands: string[];
+      commandRecents: string[];
       treeExpandedFolders: string[];
     };
     expect(saved.version).toBe(1);
     expect(saved.tabs.version).toBe(4);
     expect(saved.tabs.root).toBe(snapshot);
     expect(saved.pinnedCommands).toEqual(["app:open-settings"]);
+    expect(saved.commandRecents).toEqual(["editor:save", "disabled:command"]);
     expect(saved.treeExpandedFolders).toEqual(["notes"]);
     expect(call!.args?.file_view_states).toEqual([
       { path: "a.md", state: '{"scroll":3}' },

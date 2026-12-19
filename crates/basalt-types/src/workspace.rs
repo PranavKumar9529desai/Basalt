@@ -89,6 +89,10 @@ pub struct WorkspaceSnapshot {
     #[serde(default)]
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recent_files: Vec<String>,
+    #[ts(as = "Option<Vec<String>>", optional)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub command_recents: Vec<String>,
 }
 
 impl Default for WorkspaceSnapshot {
@@ -100,6 +104,7 @@ impl Default for WorkspaceSnapshot {
             tree_expanded_folders: Vec::new(),
             recent_templates: Vec::new(),
             recent_files: Vec::new(),
+            command_recents: Vec::new(),
         }
     }
 }
@@ -116,6 +121,7 @@ mod tests {
         assert!(snapshot.pinned_commands.is_empty());
         assert!(snapshot.tree_expanded_folders.is_empty());
         assert!(snapshot.recent_templates.is_empty());
+        assert!(snapshot.command_recents.is_empty());
     }
 
     #[test]
@@ -132,6 +138,10 @@ mod tests {
             tree_expanded_folders: vec!["notes".to_string()],
             recent_templates: vec!["meeting.md".to_string()],
             recent_files: vec!["file-1.md".to_string()],
+            command_recents: vec![
+                "workspace:quick-switcher".to_string(),
+                "unknown:command".to_string(),
+            ],
         };
 
         let json = serde_json::to_string(&snapshot).expect("serialize");
@@ -139,8 +149,20 @@ mod tests {
         assert!(json.contains("\"treeExpandedFolders\""));
         assert!(json.contains("\"recentTemplates\""));
         assert!(json.contains("\"recentFiles\""));
+        assert!(json.contains("\"commandRecents\""));
 
         let deserialized: WorkspaceSnapshot = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(snapshot, deserialized);
+    }
+
+    #[test]
+    fn legacy_snapshot_without_command_recents_defaults_empty() {
+        let legacy = r#"{"version":1,"pinnedCommands":["editor:save"]}"#;
+        let snapshot: WorkspaceSnapshot = serde_json::from_str(legacy).expect("deserialize");
+        assert!(snapshot.command_recents.is_empty());
+        assert_eq!(snapshot.pinned_commands, vec!["editor:save".to_string()]);
+
+        let json = serde_json::to_string(&snapshot).expect("serialize");
+        assert!(!json.contains("commandRecents"));
     }
 }

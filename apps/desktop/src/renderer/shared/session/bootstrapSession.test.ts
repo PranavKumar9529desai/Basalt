@@ -1,13 +1,55 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BootResult, WorkspaceSnapshot } from "../../features/vault";
 import { bootstrapSession } from "./bootstrapSession";
 import { getSetting } from "../../features/settings";
 import { useRecentsStore } from "../../features/workspace";
 import { useVaultTreeStore } from "../../features/vault";
-import { getPinnedCommands, setPinnedCommands } from "@workspace/commands";
+import {
+  clearRecentCommands,
+  getPinnedCommands,
+  getRecentCommands,
+  recordRecentCommand,
+  setPinnedCommands,
+  setRecentStorageAdapter,
+} from "@workspace/commands";
 import * as CommandPins from "../commands/workspacePins";
+import * as CommandRecents from "../commands/workspaceCommandRecents";
+import { setAppRuntime, clearAppRuntime } from "../actions/appRuntimeRef";
 
 describe("bootstrapSession", () => {
+  const mockWorkspace = {
+    version: 2,
+    tabs: {
+      version: 2,
+      root: {
+        type: "leaf",
+        id: "pane-1",
+        tabGroup: {
+          id: "pane-1",
+          tabIds: ["tab-1"],
+          activeTabId: "tab-1",
+          previewTabId: null,
+        },
+      },
+      activePaneId: "pane-1",
+      tabs: [
+        {
+          id: "tab-1",
+          viewType: "markdown",
+          title: "Note 1",
+          path: "note1.md",
+          isPinned: false,
+          isPreview: false,
+          createdAt: 0,
+        },
+      ],
+    },
+    pinnedCommands: ["workspace:quick-switcher", "theme:toggle"],
+    commandRecents: ["workspace:command-palette", "unknown:disabled"],
+    treeExpandedFolders: ["folderA"],
+    recentFiles: ["notes/a.md"],
+  };
+
   const mockBoot: BootResult = {
     vault_path: "/test/vault",
     note_count: 42,
@@ -24,37 +66,7 @@ describe("bootstrapSession", () => {
       fileSortOrder: "name-desc",
       autoSaveIntervalMs: 5000,
     },
-    workspace: {
-      version: 2,
-      tabs: {
-        version: 2,
-        root: {
-          type: "leaf",
-          id: "pane-1",
-          tabGroup: {
-            id: "pane-1",
-            tabIds: ["tab-1"],
-            activeTabId: "tab-1",
-            previewTabId: null,
-          },
-        },
-        activePaneId: "pane-1",
-        tabs: [
-          {
-            id: "tab-1",
-            viewType: "markdown",
-            title: "Note 1",
-            path: "note1.md",
-            isPinned: false,
-            isPreview: false,
-            createdAt: 0,
-          },
-        ],
-      },
-      pinnedCommands: ["workspace:quick-switcher", "theme:toggle"],
-      treeExpandedFolders: ["folderA"],
-      recentFiles: ["notes/a.md"],
-    },
+    workspace: mockWorkspace as unknown as BootResult["workspace"],
     tree: [],
     status: "ready",
     indexing: false,
@@ -63,10 +75,23 @@ describe("bootstrapSession", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useRecentsStore.setState({ paths: [] });
+    setRecentStorageAdapter(null);
+    clearRecentCommands();
+    clearAppRuntime();
+  });
+
+  afterEach(() => {
+    setRecentStorageAdapter(null);
+    clearRecentCommands();
+    clearAppRuntime();
   });
 
   it("hydrates settings, recents, vault tree folders, and pinned commands", () => {
     const initPinsSpy = vi.spyOn(CommandPins, "initWorkspacePins");
+    const initRecentsSpy = vi.spyOn(
+      CommandRecents,
+      "initWorkspaceCommandRecents",
+    );
     const normalizeSpy = vi.spyOn(
       useRecentsStore.getState(),
       "normalizePathsForVault",
@@ -97,9 +122,48 @@ describe("bootstrapSession", () => {
       "theme:toggle",
     ]);
 
+    // 5. Recent commands hydrate from the snapshot through the workspace
+    // adapter; unknown IDs stay harmless in the stored order.
+    expect(initRecentsSpy).toHaveBeenCalledWith(
+      ["workspace:command-palette", "unknown:disabled"],
+      expect.any(Function),
+    );
+    expect(getRecentCommands()).toEqual([
+      "workspace:command-palette",
+      "unknown:disabled",
+    ]);
+
     // Pin changes route through the adapter and read back canonically.
     setPinnedCommands(["new:command"]);
     expect(getPinnedCommands()).toEqual(["new:command"]);
+  });
+
+  it("saves command recents through the workspace runtime on record", () => {
+    const requestSaveLayout = vi.fn();
+    setAppRuntime({
+      workspace: { requestSaveLayout },
+    } as never);
+
+    bootstrapSession(mockBoot);
+    recordRecentCommand("theme:toggle");
+    expect(getRecentCommands()[0]).toBe("theme:toggle");
+
+    // The bootstrap callback calls `workspace.requestSaveLayout` on the
+    // registered runtime.
+    expect(requestSaveLayout).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears command recents for a no-vault boot", () => {
+    bootstrapSession(mockBoot);
+    expect(getRecentCommands()).toHaveLength(2);
+
+    const noVaultBoot: BootResult = {
+      ...mockBoot,
+      vault_path: null,
+      workspace: undefined as unknown as WorkspaceSnapshot,
+    };
+    bootstrapSession(noVaultBoot);
+    expect(getRecentCommands()).toEqual([]);
   });
 
   it("handles null vault_path safely without normalizing recents", () => {

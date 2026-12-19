@@ -563,6 +563,10 @@ mod tests {
             ),
             pinned_commands: vec!["pin-1".to_string()],
             tree_expanded_folders: vec!["folderA".to_string()],
+            command_recents: vec![
+                "workspace:quick-switcher".to_string(),
+                "unknown:command".to_string(),
+            ],
             ..Default::default()
         };
 
@@ -570,8 +574,37 @@ mod tests {
 
         let loaded = db.load_snapshot_or_recover().expect("load snapshot");
         assert_eq!(loaded, snapshot);
+        assert_eq!(
+            loaded.command_recents,
+            vec![
+                "workspace:quick-switcher".to_string(),
+                "unknown:command".to_string()
+            ]
+        );
 
         assert!(db.load().expect("legacy values").is_empty());
+    }
+
+    #[test]
+    fn snapshot_missing_command_recents_decodes_empty_history() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("workspace.redb");
+        let db = WorkspaceDb::open_or_create(&path).expect("open");
+        let write_txn = db.db.begin_write().expect("begin write");
+        {
+            let mut table = write_txn.open_table(SNAPSHOT_TABLE).expect("open table");
+            table
+                .insert(
+                    "live",
+                    br#"{"version":1,"pinnedCommands":["editor:save"]}"#.as_slice(),
+                )
+                .expect("insert legacy snapshot");
+        }
+        write_txn.commit().expect("commit");
+
+        let loaded = db.load_snapshot_or_recover().expect("decode legacy snapshot");
+        assert_eq!(loaded.pinned_commands, vec!["editor:save".to_string()]);
+        assert!(loaded.command_recents.is_empty());
     }
 
     #[test]

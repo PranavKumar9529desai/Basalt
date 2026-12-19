@@ -1,4 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  clearRecentCommands,
+  getRecentCommands,
+  recordRecentCommand,
+  setRecentCommands,
+  setRecentStorageAdapter,
+} from "@workspace/commands";
 import { getPickerServices, getViewServices } from "@workspace/views";
 import { createFakeTransport, type FakeTransport } from "../shared/app/testing";
 import { getAppRuntime } from "../shared/actions/appRuntimeRef";
@@ -17,6 +24,7 @@ import { useVaultExplorerStore } from "../features/vault";
 import { useRecentsStore } from "../features/workspace";
 import { getEditorControllerRegistry } from "../features/editor";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
+import { initWorkspaceCommandRecents } from "../shared/commands/workspaceCommandRecents";
 import { registerLegacyView } from "./appViews";
 
 function fakeTransport(): FakeTransport & { queries: FakeTransport["calls"] } {
@@ -315,6 +323,36 @@ describe("createAppRuntime", () => {
     }
   });
 
+  it("persists command recents through the workspace save path", async () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
+    try {
+      runtime.hydrate(null);
+      initWorkspaceCommandRecents([], () => {
+        getAppRuntime()?.workspace.requestSaveLayout();
+      });
+      recordRecentCommand("editor:save");
+      recordRecentCommand("workspace:quick-switcher");
+      recordRecentCommand("editor:save");
+
+      await expect(runtime.flush()).resolves.toBe("written");
+      const saves = transport.queries.filter(
+        (q) => q.endpoint === "save_workspace_state",
+      );
+      expect(saves).toHaveLength(1);
+      const snapshot = saves[0]!.args?.snapshot as {
+        commandRecents: string[];
+      };
+      expect(snapshot.commandRecents).toEqual([
+        "editor:save",
+        "workspace:quick-switcher",
+      ]);
+    } finally {
+      setRecentStorageAdapter(null);
+      clearRecentCommands();
+    }
+  });
+
   it("applies theme bundle updates from the hub events", () => {
     const transport = fakeTransport();
     runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
@@ -395,6 +433,7 @@ describe("createAppRuntime", () => {
         isSearchOpen: true,
       });
       useTemplateRecentsStore.getState().setRecents(["daily.md"]);
+      setRecentCommands(["workspace:quick-switcher", "unknown:command"]);
       useTemplatePickerStore.setState({ isOpen: true, templates: ["daily.md"] });
       useOnboardingStore.setState({
         status: { state: "pending" } as never,
@@ -425,6 +464,7 @@ describe("createAppRuntime", () => {
       expect(useSearchStore.getState().searchQuery).toBe("");
       expect(useSearchStore.getState().isSearchOpen).toBe(false);
       expect(useTemplateRecentsStore.getState().recentTemplates).toEqual([]);
+      expect(getRecentCommands()).toEqual([]);
       expect(useTemplatePickerStore.getState().isOpen).toBe(false);
       expect(useTemplatePickerStore.getState().templates).toEqual([]);
       expect(useOnboardingStore.getState().status).toBeNull();

@@ -19,6 +19,7 @@ import {
 } from "../../features/vault";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { initWorkspacePins } from "../commands/workspacePins";
+import { initWorkspaceCommandRecents } from "../commands/workspaceCommandRecents";
 import { getActiveNote } from "../hooks/useActiveNote";
 import { registerShellCommands } from "./shellCommands";
 
@@ -162,14 +163,25 @@ export function bootstrapSession(boot: BootResult): void {
     });
   });
 
-  // 4. Initialize open folders in vault tree store
+  // 4. Recent commands: the canonical store is `@workspace/commands`; the
+  // workspace snapshot persists it through the adapter installed here.
+  hydrateStep("recent commands", () => {
+    const workspace = boot.workspace as
+      | (BootResult["workspace"] & { commandRecents?: string[] })
+      | undefined;
+    initWorkspaceCommandRecents(workspace?.commandRecents ?? [], () => {
+      getAppRuntime()?.workspace.requestSaveLayout();
+    });
+  });
+
+  // 5. Initialize open folders in vault tree store
   hydrateStep("vault tree folders", () => {
     useVaultTreeStore
       .getState()
       .setOpenFolders(boot.workspace?.treeExpandedFolders ?? []);
   });
 
-  // 5. Apply pre-compiled vault theme bundle from redb
+  // 6. Apply pre-compiled vault theme bundle from redb
   hydrateStep("theme bundle", () => {
     applyThemeBundle(boot.theme_bundle);
   });

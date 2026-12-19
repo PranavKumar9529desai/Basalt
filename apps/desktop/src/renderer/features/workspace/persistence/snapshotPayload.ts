@@ -52,6 +52,7 @@ export interface WorkspaceSaveTransport {
  */
 export interface WorkspaceSaveState {
   pinnedCommands: readonly string[];
+  commandRecents: readonly string[];
   treeExpandedFolders: Iterable<string>;
   recentFiles: readonly string[];
   recentTemplates: readonly string[];
@@ -88,6 +89,7 @@ export function harvestFileViewStates(
  *  legacy outer fields the boot sequence still reads. */
 export interface WorkspaceSaveEnvelope extends WorkspaceDbSnapshotPayload {
   pinnedCommands: string[];
+  commandRecents: string[];
   treeExpandedFolders: string[];
   recentFiles: string[];
   recentTemplates: string[];
@@ -123,6 +125,7 @@ export function buildWorkspaceSavePayload(
     snapshot: {
       ...toWorkspaceDbPayload(input.snapshot),
       pinnedCommands: [...input.pinnedCommands],
+      commandRecents: [...input.commandRecents],
       treeExpandedFolders: Array.from(input.treeExpandedFolders),
       recentFiles: [...input.recentFiles],
       recentTemplates: [...input.recentTemplates],
