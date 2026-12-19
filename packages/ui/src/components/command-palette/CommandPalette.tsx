@@ -24,9 +24,14 @@ export function CommandPalette({
   placeholder = "Type a command...",
   emptyText = "No commands found.",
   isLoading = false,
+  scrollRequest,
+  onHoverIndex,
 }: CommandPaletteProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = "command-palette-results";
+  const activeDescendant = items[selectedIndex]
+    ? `${listId}-item-${selectedIndex}`
+    : undefined;
   return (
     <PaletteShell open={open} onOpenChange={onOpenChange}>
       <PaletteShellHeader
@@ -36,13 +41,9 @@ export function CommandPalette({
         placeholder={placeholder}
         isLoading={isLoading}
         onKeyDown={onKeyDown}
-        inputProps={{
-          role: "combobox",
-          "aria-expanded": open,
-          "aria-controls": listId,
-          "aria-activedescendant": items[selectedIndex] ? `${listId}-item-${selectedIndex}` : undefined,
-          "aria-autocomplete": "list",
-        }}
+        listboxId={listId}
+        expanded={open}
+        activeDescendant={activeDescendant}
         onClear={() => {
           onQueryChange("");
           inputRef.current?.focus();
@@ -54,6 +55,8 @@ export function CommandPalette({
         ariaLabel="Commands"
         items={items}
         selectedIndex={selectedIndex}
+        scrollRequest={scrollRequest}
+        onHoverIndex={onHoverIndex}
         getItemKey={(item) => item.id}
         renderItem={(item, isSelected, optionId, select) => (
           <CommandItemRow

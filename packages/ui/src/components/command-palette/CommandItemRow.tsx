@@ -26,6 +26,45 @@ function sameIndices(
   return true;
 }
 
+export interface SplitCommandName {
+  prefix: string | null;
+  remainder: string;
+  separatorStart: number;
+  remainderStart: number;
+}
+
+/** Split a grouped command name at the first `": "` for prefix/remainder rendering. */
+export function splitCommandName(name: string): SplitCommandName {
+  const separatorStart = name.indexOf(": ");
+  if (separatorStart <= 0) {
+    return { prefix: null, remainder: name, separatorStart: -1, remainderStart: 0 };
+  }
+  const remainderStart = separatorStart + 2;
+  return {
+    prefix: name.slice(0, separatorStart),
+    remainder: name.slice(remainderStart),
+    separatorStart,
+    remainderStart,
+  };
+}
+
+function splitIndices(
+  indices: readonly number[] | undefined,
+  split: SplitCommandName,
+): { prefix?: number[]; remainder?: number[] } {
+  if (!indices || split.prefix === null) return {};
+  const prefix: number[] = [];
+  const remainder: number[] = [];
+  for (const index of indices) {
+    if (index < split.separatorStart) {
+      prefix.push(index);
+    } else if (index >= split.remainderStart) {
+      remainder.push(index - split.remainderStart);
+    }
+  }
+  return { prefix, remainder };
+}
+
 /**
  * Handlers are fresh closures every pass (`() => onSelect(item)`), so identity
  * cannot gate the memo; the rendered fields can. A row whose command id is the
@@ -63,6 +102,8 @@ export const CommandItemRow = memo(function CommandItemRow({
   }, [command.isPinned]);
 
   const isPinned = Boolean(localPinned);
+  const split = splitCommandName(command.name);
+  const matched = splitIndices(command.indices, split);
 
   return (
     <div
@@ -71,6 +112,7 @@ export const CommandItemRow = memo(function CommandItemRow({
       role="option"
       tabIndex={-1}
       aria-selected={isSelected}
+      data-pinned={isPinned ? "true" : undefined}
       className={cn(
         "group min-w-0 w-full flex items-center justify-between px-3 py-2 text-left rounded-md transition-colors cursor-pointer select-none",
         isSelected &&
@@ -88,11 +130,29 @@ export const CommandItemRow = memo(function CommandItemRow({
           </span>
         )}
         <span className="truncate text-[var(--sat-text-primary)]">
-          <HighlightedText
-            text={command.name}
-            indices={command.indices}
-            indexUnit="utf16"
-          />
+          {split.prefix !== null ? (
+            <>
+              <span className="text-[var(--sat-text-muted)]">
+                <HighlightedText
+                  text={split.prefix}
+                  indices={matched.prefix}
+                  indexUnit="utf16"
+                />
+              </span>
+              <span className="text-[var(--sat-text-muted)]">: </span>
+              <HighlightedText
+                text={split.remainder}
+                indices={matched.remainder}
+                indexUnit="utf16"
+              />
+            </>
+          ) : (
+            <HighlightedText
+              text={command.name}
+              indices={command.indices}
+              indexUnit="utf16"
+            />
+          )}
         </span>
         {command.badge && (
           <span
@@ -119,6 +179,15 @@ export const CommandItemRow = memo(function CommandItemRow({
           <kbd className="sat-type-micro font-sans text-[var(--sat-text-muted)]">
             {command.shortcut}
           </kbd>
+        )}
+        {isPinned && !onTogglePin && (
+          <Icon
+            name="bookmark"
+            size={14}
+            className="size-3.5 text-[var(--sat-accent-primary)]"
+            fill="currentColor"
+            aria-label="Pinned"
+          />
         )}
         {isSelected && (
           <kbd className="sat-type-micro font-sans text-[var(--sat-text-muted)]">

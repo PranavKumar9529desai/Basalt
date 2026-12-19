@@ -13,6 +13,26 @@ import { fuzzyMatch } from "@workspace/utils";
 import { getPinnedCommands } from "./pinned";
 import { getRecentCommands, recordRecentCommand } from "./recents";
 
+const MAX_RANKED_COMMANDS = 100;
+const COLLATOR = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
+function orderedKnownIds(
+  ids: readonly string[],
+  available: ReadonlyMap<string, { command: Command; index: number }>,
+): string[] {
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const id of ids) {
+    if (seen.has(id) || !available.has(id)) continue;
+    seen.add(id);
+    ordered.push(id);
+  }
+  return ordered;
+}
+
 export class CommandService {
   private commands = new Map<string, Command>();
   private contextSubmenus = new Map<string, ContextSubmenuDefinition>();
@@ -149,34 +169,67 @@ export class CommandService {
   }
 
   getRankedCommands(query: string): RankedCommand[] {
-    const available = this.getCommands();
-    const ranked = query.trim()
-      ? fuzzyMatch(available, query, (command) => command.name)
-      : available.map((item) => ({ item, score: 0, indices: [] }));
-    const pinned = new Map(getPinnedCommands().map((id, index) => [id, index]));
-    const recent = new Map(getRecentCommands().map((id, index) => [id, index]));
-    const commands = ranked.map(({ item, score, indices }) => ({
-      command: item,
-      score: score + (pinned.has(item.id) ? 20_000 : 0),
-      indices,
-      isPinned: pinned.has(item.id),
-      isRecent: recent.has(item.id),
-    }));
+    const available = this.getAvailableCommands();
+    const byId = new Map(available.map((command, index) => [command.id, { command, index }]));
+    const pinnedIds = orderedKnownIds(getPinnedCommands(), byId);
+    const pinnedSet = new Set(pinnedIds);
+    const knownRecentIds = orderedKnownIds(getRecentCommands(), byId);
+    const recentSet = new Set(knownRecentIds);
+    const recentIds = knownRecentIds.filter((id) => !pinnedSet.has(id));
 
-    if (query.trim()) return commands.sort((a, b) => b.score - a.score);
-    return commands.sort((a, b) => {
-      const aPinned = pinned.get(a.command.id);
-      const bPinned = pinned.get(b.command.id);
-      if (aPinned !== undefined || bPinned !== undefined) {
-        return (aPinned ?? Number.MAX_SAFE_INTEGER) - (bPinned ?? Number.MAX_SAFE_INTEGER);
-      }
-      const aRecent = recent.get(a.command.id);
-      const bRecent = recent.get(b.command.id);
-      if (aRecent !== undefined || bRecent !== undefined) {
-        return (aRecent ?? Number.MAX_SAFE_INTEGER) - (bRecent ?? Number.MAX_SAFE_INTEGER);
-      }
-      return a.command.name.localeCompare(b.command.name);
-    });
+    if (query.trim()) {
+      const matches = fuzzyMatch(available, query, (command) => command.name);
+      return matches
+        .map(({ item, score, indices }) => ({
+          command: item,
+          // Sub-unit length tie-break for equal fuzzy scores.
+          score: score + 1 / (item.name.length + 1),
+          indices,
+          isPinned: pinnedSet.has(item.id),
+          isRecent: recentSet.has(item.id),
+          registrationIndex: byId.get(item.id)?.index ?? 0,
+        }))
+        .sort(
+          (a, b) =>
+            b.score - a.score ||
+            a.registrationIndex - b.registrationIndex,
+        )
+        .slice(0, MAX_RANKED_COMMANDS)
+        .map(({ command, score, indices, isPinned, isRecent }) => ({
+          command,
+          score,
+          indices,
+          isPinned,
+          isRecent,
+        }));
+    }
+
+    const ordered: Command[] = [];
+    for (const id of pinnedIds) {
+      const command = byId.get(id)?.command;
+      if (command) ordered.push(command);
+    }
+    for (const id of recentIds) {
+      const command = byId.get(id)?.command;
+      if (command) ordered.push(command);
+    }
+    const tail = available
+      .filter((command) => !pinnedSet.has(command.id) && !recentSet.has(command.id))
+      .map((command) => ({ command, index: byId.get(command.id)?.index ?? 0 }))
+      .sort(
+        (a, b) =>
+          COLLATOR.compare(a.command.name, b.command.name) ||
+          a.index - b.index,
+      );
+    for (const entry of tail) ordered.push(entry.command);
+
+    return ordered.slice(0, MAX_RANKED_COMMANDS).map((command) => ({
+      command,
+      score: 0,
+      indices: [],
+      isPinned: pinnedSet.has(command.id),
+      isRecent: recentSet.has(command.id),
+    }));
   }
 }
 

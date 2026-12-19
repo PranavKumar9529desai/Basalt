@@ -23,22 +23,6 @@ export function CommandPalette() {
   const closePalette = useCommandPaletteStore((s) => s.closePalette);
   const pinnedCommands = usePinnedCommands();
 
-  // Isolated scope: while the palette is open, Escape closes it and cannot fall
-  // through to a background binding. Registration/teardown is the hook's job.
-  const paletteBindings = useMemo(
-    () => ({
-      Escape: () => {
-        closePalette();
-        return true;
-      },
-    }),
-    [closePalette],
-  );
-  useKeybindingScope(paletteBindings, {
-    name: "CommandPalette",
-    isolate: true,
-    enabled: open,
-  });
   const pinnedSet = useMemo(() => new Set(pinnedCommands), [pinnedCommands]);
 
   const baseCommands = useMemo(() => {
@@ -49,14 +33,25 @@ export function CommandPalette() {
   const getRootItems = useCallback(
     (query: string): CommandItemProps[] => {
       const list = query.trim() ? commandService.getRankedCommands(query) : baseCommands;
+      const shortcuts = new Map<string, string[]>();
+      for (const binding of keybindingService.getBindings()) {
+        if (!binding.command) continue;
+        const formatted = formatHotkey(binding.key);
+        if (!formatted) continue;
+        const existing = shortcuts.get(binding.command) ?? [];
+        if (!existing.includes(formatted)) existing.push(formatted);
+        shortcuts.set(binding.command, existing);
+      }
       return list.map(({ command, indices, isRecent }) => {
         const isPinned = pinnedSet.has(command.id);
-        const rawShortcut = keybindingService.bindingForCommand(command.id)?.key;
+        const commandShortcuts = shortcuts.get(command.id);
         return {
           id: command.id,
           name: command.name,
           icon: command.icon,
-          shortcut: rawShortcut ? formatHotkey(rawShortcut) : undefined,
+          shortcut: commandShortcuts?.length
+            ? commandShortcuts.join(", ")
+            : undefined,
           canPin: true,
           indices,
           isPinned,
@@ -85,6 +80,32 @@ export function CommandPalette() {
   }, []);
 
   const steps = useCommandPaletteSteps(open, getRootItems, onRootSelect, onComplete, closePalette, initialStepId);
+  const { onBack } = steps;
+
+  // Isolated scope: while the palette is open, Escape pops a step or closes
+  // and cannot fall through to a background binding. IME composition is left
+  // to the input so it can cancel composition instead.
+  const paletteBindings = useMemo(
+    () => ({
+      Escape: (event: KeyboardEvent) => {
+        if (
+          event.isComposing ||
+          event.keyCode === 229 ||
+          event.which === 229
+        ) {
+          return false;
+        }
+        onBack();
+        return true;
+      },
+    }),
+    [onBack],
+  );
+  useKeybindingScope(paletteBindings, {
+    name: "CommandPalette",
+    isolate: true,
+    enabled: open,
+  });
 
   return (
     <BaseCommandPalette
@@ -94,6 +115,8 @@ export function CommandPalette() {
       onQueryChange={steps.setQuery}
       items={steps.items}
       selectedIndex={steps.selectedIndex}
+      scrollRequest={steps.scrollRequest}
+      onHoverIndex={steps.onHover}
       onSelect={steps.onSelect}
       onTogglePin={onTogglePin}
       onKeyDown={steps.onKeyDown}

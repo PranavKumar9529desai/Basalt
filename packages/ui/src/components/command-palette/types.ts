@@ -1,4 +1,5 @@
 import type React from "react";
+import type { PaletteScrollRequest } from "../palette-shell/usePaletteController";
 
 export interface CommandItemProps {
   id: string;
@@ -24,6 +25,10 @@ export interface CommandPaletteProps {
   onTogglePin?: (item: CommandItemProps) => void;
   isLoading?: boolean;
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  /** Shared keyboard-driven scroll request for the virtual list. */
+  scrollRequest?: PaletteScrollRequest | null;
+  /** Pointer hover selects a row without requesting a scroll. */
+  onHoverIndex?: (index: number) => void;
   onBack?: () => void;
   placeholder?: string;
   emptyText?: string;

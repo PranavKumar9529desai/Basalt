@@ -1,6 +1,20 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { commandService, fuzzyMatch, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import {
+  commandService,
+  fuzzyMatch,
+  type CommandPaletteOption,
+  type CommandPaletteStep,
+} from "@workspace/commands";
 import type { CommandItemProps } from "@workspace/ui/components/command-palette";
+import { useListKeyboardNav } from "@workspace/utils";
 
 interface ActiveStep {
   commandId: string;
@@ -14,6 +28,17 @@ interface LoadedStep {
   isLoading: boolean;
 }
 
+function isComposingEvent(event: KeyboardEvent<HTMLInputElement>): boolean {
+  const native = event.nativeEvent as
+    | { isComposing?: boolean; keyCode?: number }
+    | undefined;
+  return (
+    native?.isComposing === true ||
+    native?.keyCode === 229 ||
+    (event as { keyCode?: number }).keyCode === 229
+  );
+}
+
 export function useCommandPaletteSteps(
   isOpen: boolean,
   getRootItems: (query: string) => CommandItemProps[],
@@ -23,10 +48,13 @@ export function useCommandPaletteSteps(
   initialCommandId?: string | null,
 ) {
   const [stepStack, setStepStack] = useState<ActiveStep[]>([]);
-  const [loaded, setLoaded] = useState<LoadedStep>({ activeStep: null, items: [], isLoading: false });
+  const [loaded, setLoaded] = useState<LoadedStep>({
+    activeStep: null,
+    items: [],
+    isLoading: false,
+  });
   const [query, setQueryState] = useState("");
   const deferredQuery = useDeferredValue(query);
-  const [selectedIndex, setSelectedIndex] = useState(0);
   const current = stepStack[stepStack.length - 1];
   const stepItems = useMemo(
     () => (current && loaded.activeStep === current ? loaded.items : []),
@@ -38,7 +66,6 @@ export function useCommandPaletteSteps(
       setStepStack([]);
       setLoaded({ activeStep: null, items: [], isLoading: false });
       setQueryState("");
-      setSelectedIndex(0);
       return;
     }
     // Open straight into a command's picker step (e.g. "Change Vault"), the
@@ -48,19 +75,29 @@ export function useCommandPaletteSteps(
     if (!step) return;
     setStepStack([{ step, commandId: initialCommandId }]);
     setQueryState("");
-    setSelectedIndex(0);
   }, [isOpen, initialCommandId]);
 
   useEffect(() => {
     if (!isOpen || !current) return;
     let active = true;
     setLoaded({ activeStep: current, items: [], isLoading: true });
-    void Promise.resolve(current.step.loadItems()).then((items) => {
-      if (active) setLoaded({ activeStep: current, items, isLoading: false });
-    }).catch((error: unknown) => {
-      if (active) setLoaded({ activeStep: current, items: [], error: String(error), isLoading: false });
-    });
-    return () => { active = false; };
+    void Promise.resolve(current.step.loadItems())
+      .then((items) => {
+        if (active) setLoaded({ activeStep: current, items, isLoading: false });
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLoaded({
+            activeStep: current,
+            items: [],
+            error: String(error),
+            isLoading: false,
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [current, isOpen]);
 
   const items: CommandItemProps[] = useMemo(() => {
@@ -81,64 +118,113 @@ export function useCommandPaletteSteps(
     return isOpen ? getRootItems(deferredQuery) : [];
   }, [current, deferredQuery, getRootItems, isOpen, stepItems]);
 
-  const setQuery = useCallback((value: string) => {
-    setQueryState(value);
-    setSelectedIndex(0);
+  const selectRef = useRef<(item: CommandItemProps) => void>(() => {});
+  const escapeRef = useRef<() => void>(() => {});
+  const onKeyboardSelect = useCallback((item: CommandItemProps) => {
+    selectRef.current(item);
   }, []);
+  const onKeyboardEscape = useCallback(() => {
+    escapeRef.current();
+  }, []);
+  const nav = useListKeyboardNav<CommandItemProps>({
+    items,
+    onSelect: onKeyboardSelect,
+    wrap: true,
+    pageSize: 10,
+    onEscape: onKeyboardEscape,
+  });
+  const resetSelection = nav.reset;
 
-  const pushStep = useCallback((step: CommandPaletteStep, commandId: string) => {
-    setStepStack((stack) => [...stack, { step, commandId }]);
-    setQuery("");
-  }, [setQuery]);
+  const setQuery = useCallback(
+    (value: string) => {
+      setQueryState(value);
+      resetSelection();
+    },
+    [resetSelection],
+  );
+
+  const pushStep = useCallback(
+    (step: CommandPaletteStep, commandId: string) => {
+      setStepStack((stack) => [...stack, { step, commandId }]);
+      setQueryState("");
+      resetSelection();
+    },
+    [resetSelection],
+  );
 
   const popStep = useCallback(() => {
     setStepStack((stack) => stack.slice(0, -1));
-    setQuery("");
-  }, [setQuery]);
+    setQueryState("");
+    resetSelection();
+  }, [resetSelection]);
 
-  const selectItem = useCallback(async (selected: CommandItemProps) => {
-    if (!current) {
-      const step = onRootSelect(selected);
-      if (step) pushStep(step, selected.id);
-      return;
-    }
-    const option = stepItems.find((item) => item.id === selected.id);
-    if (!option) return;
-    try {
-      const nextStep = await option.onSelect(query);
-      if (nextStep) pushStep(nextStep, current.commandId);
-      else onComplete(current.commandId);
-    } catch (error) {
-      setLoaded({ activeStep: current, items: [], error: String(error), isLoading: false });
-    }
-  }, [current, onComplete, onRootSelect, pushStep, query, stepItems]);
+  const onBack = useCallback(() => {
+    if (current) popStep();
+    else onClose();
+  }, [current, onClose, popStep]);
+  escapeRef.current = onBack;
 
-  const onKeyDown = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      if (items.length) setSelectedIndex((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      const selected = items[selectedIndex];
-      if (selected) void selectItem(selected);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      if (current) popStep();
-      else onClose();
-    } else if (event.key === "Backspace" && !query && current) {
-      event.preventDefault();
-      popStep();
-    }
-  }, [current, items, onClose, popStep, query, selectItem, selectedIndex]);
+  useEffect(() => {
+    resetSelection();
+  }, [current, isOpen, resetSelection]);
+
+  const selectItem = useCallback(
+    async (selected: CommandItemProps) => {
+      if (!current) {
+        const step = onRootSelect(selected);
+        if (step) pushStep(step, selected.id);
+        return;
+      }
+      const option = stepItems.find((item) => item.id === selected.id);
+      if (!option) return;
+      try {
+        const nextStep = await option.onSelect(query);
+        if (nextStep) pushStep(nextStep, current.commandId);
+        else onComplete(current.commandId);
+      } catch (error) {
+        setLoaded({
+          activeStep: current,
+          items: [],
+          error: String(error),
+          isLoading: false,
+        });
+      }
+    },
+    [current, onComplete, onRootSelect, pushStep, query, stepItems],
+  );
+  selectRef.current = selectItem;
+
+  const onKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLInputElement>) => {
+      if (
+        event.key === "Backspace" &&
+        !query &&
+        current &&
+        !isComposingEvent(event)
+      ) {
+        event.preventDefault();
+        popStep();
+        return;
+      }
+      nav.onKeyDown(event);
+    },
+    [current, nav, popStep, query],
+  );
 
   return {
     items,
     query,
     setQuery,
-    selectedIndex,
+    selectedIndex: nav.selectedIndex,
+    scrollRequest: nav.scrollRequest,
+    onHover: nav.hover,
     onSelect: selectItem,
     onKeyDown,
-    isLoading: current !== undefined && loaded.activeStep === current && loaded.isLoading,
+    onBack,
+    isLoading:
+      current !== undefined &&
+      loaded.activeStep === current &&
+      loaded.isLoading,
     placeholder: current?.step.placeholder,
     emptyText: loaded.error ?? current?.step.emptyText,
   };

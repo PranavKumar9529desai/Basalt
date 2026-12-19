@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { CommandService } from "../src/service";
-import { clearPinnedCommands, togglePinnedCommand } from "../src/pinned";
+import {
+  clearPinnedCommands,
+  setPinnedCommands,
+  togglePinnedCommand,
+} from "../src/pinned";
 import { clearRecentCommands, recordRecentCommand } from "../src/recents";
 
 const ids = ["test:pin-first", "test:pin-second", "test:recent", "test:alpha", "test:disabled"];
@@ -11,7 +15,7 @@ afterEach(() => {
 });
 
 describe("CommandService ranking", () => {
-  it("orders pins, recent commands, then category/name and excludes unavailable commands", () => {
+  it("orders pins, recent commands, then numeric/base collation and excludes unavailable commands", () => {
     const service = new CommandService();
     service.register({ id: ids[0]!, name: "B", category: "Z", available: () => true, action: () => {} });
     service.register({ id: ids[1]!, name: "A", category: "A", available: () => true, action: () => {} });
@@ -25,14 +29,100 @@ describe("CommandService ranking", () => {
 
     expect(service.getRankedCommands("").map(({ command }) => command.id)).toEqual(ids.slice(0, 4));
   });
-  it("boosts pinned commands when matching a query", () => {
-    const service = new CommandService();
-    service.register({ id: "cmd:1", name: "Toggle Theme", available: () => true, action: () => {} });
-    service.register({ id: "cmd:2", name: "Theme Settings", available: () => true, action: () => {} });
-    togglePinnedCommand("cmd:2");
 
-    expect(service.getRankedCommands("Theme")[0]?.command.id).toBe("cmd:2");
-    togglePinnedCommand("cmd:2");
+  it("keeps exact pinned order, promotes non-pinned recents MRU, deduplicates, and sorts the tail", () => {
+    const service = new CommandService();
+    const names: Record<string, string> = {
+      "test:pin-b": "Zulu",
+      "test:pin-a": "Alpha Z",
+      "test:recent-old": "Beta",
+      "test:recent-new": "Yankee",
+      "test:tail-10": "Command 10",
+      "test:tail-2": "Command 2",
+      "test:tail-base": "Eclair",
+      "test:tail-accent": "éclair",
+    };
+    for (const [id, name] of Object.entries(names)) {
+      service.register({ id, name, available: () => true, action: () => {} });
+    }
+    setPinnedCommands(["test:pin-b", "test:pin-a", "test:pin-b", "missing:id"]);
+    recordRecentCommand("test:recent-old");
+    recordRecentCommand("test:pin-a");
+    recordRecentCommand("test:recent-new");
+
+    const ranked = service.getRankedCommands("");
+    expect(ranked.map(({ command }) => command.id)).toEqual([
+      "test:pin-b",
+      "test:pin-a",
+      "test:recent-new",
+      "test:recent-old",
+      "test:tail-2",
+      "test:tail-10",
+      "test:tail-base",
+      "test:tail-accent",
+    ]);
+    expect(ranked[0]?.isPinned).toBe(true);
+    expect(ranked[2]?.isRecent).toBe(true);
+    expect(ranked[1]?.isRecent).toBe(true);
+    expect(ranked[4]?.isPinned).toBe(false);
+    expect(ranked[4]?.isRecent).toBe(false);
+  });
+
+  it("filters unavailable commands and caps the empty-query list at 100", () => {
+    const service = new CommandService();
+    for (let index = 0; index < 120; index += 1) {
+      service.register({
+        id: `test:cap-${index}`,
+        name: `Command ${index}`,
+        available: () => index !== 0,
+        action: () => {},
+      });
+    }
+    const ranked = service.getRankedCommands("");
+    expect(ranked).toHaveLength(100);
+    expect(ranked.map(({ command }) => command.id)).not.toContain("test:cap-0");
+    expect(ranked[0]?.command.id).toBe("test:cap-1");
+  });
+
+  it("ranks query matches by score only with a name-length tie-break and no pinned/recent bonus", () => {
+    const service = new CommandService();
+    service.register({ id: "test:exact-short", name: "Theme", available: () => true, action: () => {} });
+    service.register({ id: "test:weaker-pinned", name: "Toggle Theme Extra", available: () => true, action: () => {} });
+    service.register({ id: "test:same-long", name: "Cmd Long", available: () => true, action: () => {} });
+    service.register({ id: "test:same-short", name: "Cmd", available: () => true, action: () => {} });
+    service.register({ id: "test:disabled-match", name: "Theme Disabled", available: () => false, action: () => {} });
+    setPinnedCommands(["test:weaker-pinned", "test:same-long"]);
+    recordRecentCommand("test:weaker-pinned");
+    recordRecentCommand("test:same-long");
+
+    const ranked = service.getRankedCommands("Theme");
+    expect(ranked.map(({ command }) => command.id)).toEqual([
+      "test:exact-short",
+      "test:weaker-pinned",
+    ]);
+    expect(ranked[0]?.isPinned).toBe(false);
+    expect(ranked[0]?.isRecent).toBe(false);
+    expect(ranked[1]?.isPinned).toBe(true);
+
+    const tied = service.getRankedCommands("cmd");
+    expect(tied.map(({ command }) => command.id)).toEqual([
+      "test:same-short",
+      "test:same-long",
+    ]);
+    expect(tied[0]?.score).toBeGreaterThan(tied[1]?.score ?? Number.POSITIVE_INFINITY);
+  });
+
+  it("caps query results at 100", () => {
+    const service = new CommandService();
+    for (let index = 0; index < 140; index += 1) {
+      service.register({
+        id: `test:query-cap-${index}`,
+        name: `Alpha ${index}`,
+        available: () => true,
+        action: () => {},
+      });
+    }
+    expect(service.getRankedCommands("alpha")).toHaveLength(100);
   });
 });
 
