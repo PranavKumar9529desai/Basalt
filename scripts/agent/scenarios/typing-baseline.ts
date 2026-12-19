@@ -86,7 +86,6 @@ const PLAN: Plan[] = [
 
 const started = Date.now();
 const api = await session();
-await api.cdp.send("Page.bringToFront");
 await api.cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
 
 function shifts(run: FramePayload): {

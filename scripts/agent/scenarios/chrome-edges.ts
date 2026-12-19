@@ -62,7 +62,6 @@ async function toggleRight(api: Session): Promise<Chrome> {
 
 const started = Date.now();
 const api = await session();
-await api.cdp.send("Page.bringToFront");
 const before = await read(api);
 const toggle = before.toggles.find((entry) => entry.side === "dock-right");
 check("right toggle exists", Boolean(toggle), JSON.stringify(before.toggles));

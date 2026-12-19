@@ -154,7 +154,7 @@ describe("TemplatePicker", () => {
     await openPicker();
     const input = await screen.findByRole("combobox");
 
-    fireEvent.change(input, { target: { value: "meet" } });
+    fireEvent.input(input, { target: { value: "meet" } });
     await waitFor(() => {
       expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
         "meeting",

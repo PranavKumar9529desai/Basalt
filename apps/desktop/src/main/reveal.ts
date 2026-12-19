@@ -3,11 +3,11 @@ import type { BrowserWindow } from 'electron';
 /**
  * How the window is mapped into the compositor.
  *
- * `interactive` keeps the no-focus-steal policy: reveal on first paint without
- * activation. `bench` exists because frame-based measurements need delivered
- * frames: an inactive window parked on a non-visible workspace gets no
- * `wl_surface.frame` callbacks on native Wayland, starving rAF so the
- * first-frame stages measure the compositor instead of the app.
+ * Both intents reveal without activation so the window stays on its own
+ * workspace while other work keeps focus. `bench` is the measurement launch
+ * kind: it maps inactive earlier (at dom-ready) and keeps background throttling
+ * off from boot so frame-based measurements work independently of the
+ * user activating the window.
  */
 export type RevealIntent = 'interactive' | 'bench';
 
@@ -23,15 +23,13 @@ export function resolveRevealIntent(): RevealIntent {
  */
 export function wireWindowReveal(win: BrowserWindow, intent: RevealIntent): void {
   if (intent === 'bench') {
-    // The bench profile is the only launch kind that needs frames before a
-    // user interacts: show and focus as soon as the document is ready, and
-    // keep the renderer unthrottled from the start (the bench session used to
-    // enable this only after a bench command arrived, which is after boot).
+    // The bench profile still needs frames before a user interacts, while the
+    // window stays off the user's workspace and unfocused: map without
+    // activation and keep the renderer unthrottled from boot.
     win.webContents.backgroundThrottling = false;
     win.webContents.on('dom-ready', () => {
       if (win.isDestroyed()) return;
-      win.show();
-      win.focus();
+      win.showInactive();
     });
     return;
   }

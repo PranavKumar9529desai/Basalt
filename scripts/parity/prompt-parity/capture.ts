@@ -25,7 +25,7 @@ import {
   type PromptParityManifest,
   type StateManifest,
 } from "./manifest";
-import { seedWorkspace } from "./seed";
+import { SEED_MANIFEST, seedWorkspace } from "./seed";
 import { STATES, type StateExpect, type StateSpec } from "./states";
 import type { DomSnapshot } from "./driver";
 
@@ -264,8 +264,15 @@ export async function capturePromptParity(
 ): Promise<{ manifest: PromptParityManifest; manifestPath: string }> {
   const outDir = path.resolve(options.outDir);
   const binary = path.resolve(options.binary);
-  const binaryMeta = readBinaryMeta(binary);
   if (!existsSync(binary)) throw new Error(`bench binary missing: ${binary}`);
+  const binaryMeta = readBinaryMeta(binary);
+  const git = gitInfo(ROOT);
+  if (typeof binaryMeta.gitHead !== "string" || binaryMeta.gitHead !== git.head) {
+    throw new Error(
+      `bench binary metadata gitHead ${JSON.stringify(binaryMeta.gitHead)} does not match ` +
+        `captured source HEAD ${git.head}; rebuild the bench binary from the target commit`,
+    );
+  }
 
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(path.join(outDir, "screenshots"), { recursive: true });
@@ -304,7 +311,6 @@ export async function capturePromptParity(
   });
   const driver = new PromptDriver(app.api, app.api.cdp);
   const states: StateManifest[] = [];
-  const git = gitInfo(ROOT);
   try {
     await driver.injectCaptureStyle(options.calibrationCss ?? null);
     await driver.setViewport(1280, 900, false);
@@ -332,6 +338,7 @@ export async function capturePromptParity(
       const shot = await captureElement(app.api.cdp, state.captureSelector, pngPath, {
         margin: state.margin,
         scale: state.scale,
+        fullFrame: true,
       });
       const bytes = readFileSync(pngPath);
       states.push({
@@ -355,6 +362,7 @@ export async function capturePromptParity(
         activeDescendant: snap.activeDescendant,
         scrollTop: snap.scrollTop,
         visibleRowIds: snap.visibleRowIds,
+        pointer: driver.pointer ? { ...driver.pointer } : null,
         assertions: JSON.parse(JSON.stringify(state.expect)) as Record<string, unknown>,
       });
     }
@@ -385,6 +393,8 @@ export async function capturePromptParity(
       devicePixelRatio: 1,
       themeDefault: "dark",
       mediaDefault: "no-preference",
+      pointer: { neutral: { x: 2, y: 2 } },
+      seed: JSON.parse(JSON.stringify(SEED_MANIFEST)) as typeof SEED_MANIFEST,
     },
     thresholds: {
       minSsim: DEFAULT_MIN_SSIM,

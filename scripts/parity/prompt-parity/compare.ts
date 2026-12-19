@@ -112,6 +112,10 @@ function metadataMismatches(
     "theme",
     "reducedMotion",
     "query",
+    "rowCount",
+    "selectedIndex",
+    "activeDescendant",
+    "scrollTop",
   ];
   for (const key of compareKeys) {
     const a = baseline[key];
@@ -165,6 +169,35 @@ export function compareCaptures(options: CompareOptions): {
   }
   if (baseline.env.binaryMeta.viteBench !== true || candidate.env.binaryMeta.viteBench !== true) {
     overallFailures.push("one of the captures is not from a VITE_BENCH=1 binary");
+  }
+  if (baseline.calibration || candidate.calibration) {
+    overallFailures.push(
+      "calibration capture (--calibrate-css) cannot be used as a baseline or candidate",
+    );
+  }
+  for (const [label, manifest] of [
+    ["baseline", baseline],
+    ["candidate", candidate],
+  ] as const) {
+    const binaryHead = manifest.env.binaryMeta.gitHead;
+    if (typeof binaryHead !== "string" || binaryHead !== manifest.env.gitHead) {
+      overallFailures.push(
+        `${label} binary provenance mismatch: bench-meta gitHead=` +
+          `${JSON.stringify(binaryHead)} source gitHead=${JSON.stringify(manifest.env.gitHead)}`,
+      );
+    }
+  }
+  if (baseline.env.seed && candidate.env.seed) {
+    if (JSON.stringify(baseline.env.seed) !== JSON.stringify(candidate.env.seed)) {
+      overallFailures.push("seed fixture mismatch between baseline and candidate manifests");
+    }
+  }
+  if (
+    baseline.env.pointer &&
+    candidate.env.pointer &&
+    JSON.stringify(baseline.env.pointer) !== JSON.stringify(candidate.env.pointer)
+  ) {
+    overallFailures.push("pointer pin mismatch between baseline and candidate manifests");
   }
 
   const baselineByName = new Map(baseline.states.map((state) => [state.name, state]));

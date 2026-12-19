@@ -105,9 +105,7 @@ let appliedOverride = false;
 try {
   check("agent registry ready", api.info.mutate === true, `mutate=${api.info.mutate}`);
   mkdirSync(outDir, { recursive: true });
-  await api.cdp.send("Page.bringToFront").catch(() => undefined);
-  // A backgrounded window throttles requestAnimationFrame, which stalls both
-  // the theme probe and the paint-settle wait.
+  // Emulate page focus so theme probes do not depend on the OS window focus.
   await api.cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => undefined);
   // Force a full-screen, uncropped capture size (explicit, or auto-detected
   // screen size); `--no-force-viewport` captures the actual rendered window.

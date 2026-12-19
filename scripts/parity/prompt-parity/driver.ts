@@ -231,6 +231,7 @@ const READ_DOM_SCRIPT = `((s) => {
 
 export class PromptDriver {
   currentTheme: string | null = null;
+  pointer: { x: number; y: number } | null = null;
 
   constructor(
     readonly api: Session,
@@ -424,6 +425,7 @@ export class PromptDriver {
       y,
       button: "none",
     });
+    this.pointer = { x, y };
     await this.twoFrames();
   }
 

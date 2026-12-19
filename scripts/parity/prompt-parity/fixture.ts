@@ -3,8 +3,8 @@
  *
  * Two vaults are registered: the primary carries notes, templates, a canvas
  * and assets; the secondary gives the palette's vault step a second row and a
- * long display name to exercise truncation. Every byte is fixed, so two
- * captures against a fresh fixture compare with SSIM 1 and zero changed pixels.
+ * long display name to exercise truncation. Every byte is fixed, and the
+ * resulting file count and SHA-256 are recorded in each capture manifest.
  */
 import { createHash } from "node:crypto";
 import {

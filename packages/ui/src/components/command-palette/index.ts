@@ -1,3 +1,7 @@
-export { CommandPalette } from "./CommandPalette";
-export type { CommandItemProps, CommandPaletteProps } from "./types";
-export { CommandItemRow, type CommandItemRowProps } from "./CommandItemRow";
+export {
+  CommandPaletteSurface,
+  createCommandPaletteSurface,
+  type CommandPaletteSurfaceOptions,
+} from "./CommandPaletteSurface";
+export type { CommandItemProps } from "./types";
+export { createCommandRow, splitCommandName } from "./commandRowDom";

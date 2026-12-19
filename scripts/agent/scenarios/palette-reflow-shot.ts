@@ -19,7 +19,6 @@ interface ProbeResult {
 
 const started = Date.now();
 const api = await session();
-await api.cdp.send("Page.bringToFront");
 await api.cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
 
 const out = arg("out") || resolveArtifactPath("palette-reflow-final.png");

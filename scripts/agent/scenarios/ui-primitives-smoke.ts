@@ -660,17 +660,13 @@ try {
   });
   seededGraphFixtures = true;
 
-  await api.cdp.send("Page.bringToFront").catch(() => undefined);
   await api.call("graph_open");
-  await api.cdp.send("Page.bringToFront").catch(() => undefined);
   await waitFor(
     "seeded node present in the graph sample",
     () => api.call<GraphStatePayload>("graph_state", { paths: [seedA.path] }),
     (state) => state.open === true && (state.sample?.length ?? 0) > 0,
     { timeoutMs: 30_000 },
   );
-  // Bring to front before the settle wait: occluded windows throttle rAF, so the simulation never settles.
-  await api.cdp.send("Page.bringToFront").catch(() => undefined);
   await waitFor(
     "graph view placed for the menu case",
     () => api.call<GraphStatePayload>("graph_state", { sample: 1 }),

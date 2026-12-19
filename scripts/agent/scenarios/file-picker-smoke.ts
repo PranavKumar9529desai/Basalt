@@ -47,7 +47,6 @@ interface Candidate {
 
 const started = Date.now();
 const api = await session();
-await api.cdp.send("Page.bringToFront");
 
 const outDir = arg("out") || resolveArtifactPath("file-picker-smoke");
 mkdirSync(outDir, { recursive: true });

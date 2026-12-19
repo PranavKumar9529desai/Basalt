@@ -87,12 +87,6 @@ export { isEditableTarget } from "./dom";
 export { useEventListener, type EventListenerOptions } from "./eventListener";
 
 export {
-  useListKeyboardNav,
-  type ListKeyboardNav,
-  type ListNavigationKeyEvent,
-} from "./useListKeyboardNav";
-
-export {
   createDebouncer,
   createSeqGuard,
   RunOnceScheduler,

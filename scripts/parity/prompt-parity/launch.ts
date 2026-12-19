@@ -1,6 +1,7 @@
 /**
  * Launch the packaged VITE_BENCH=1 binary against the fixture vault with an
- * isolated profile, focused over X11 so rAF runs without compositor throttling.
+ * isolated profile in the background: X11 plus disabled throttling keep the
+ * renderer active without activating the window or switching workspaces.
  */
 import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -81,16 +82,6 @@ async function stopProcessGroup(rootPid: number): Promise<void> {
         // already gone
       }
     }
-  }
-}
-
-function focusOverHyprland(pid: number): void {
-  const result = Bun.spawnSync(
-    ["hyprctl", "eval", `hl.dispatch(hl.dsp.focus({ window = "pid:${pid}" }))`],
-    { stdout: "ignore", stderr: "ignore" },
-  );
-  if (result.exitCode !== 0) {
-    // Hosts without Hyprland still run over X11; focus emulation covers them.
   }
 }
 
@@ -230,11 +221,11 @@ export async function launchApp(options: LaunchOptions): Promise<LaunchedApp> {
         "agent registry is read-only (VITE_AGENT_MUTATE=0); prompt-parity needs mutating tools",
       );
     }
-    await api.cdp.send("Page.bringToFront").catch(() => undefined);
+    // Page focus emulation keeps DOM focus deterministic without focusing
+    // the Electron window or changing the compositor's active workspace.
     await api.cdp
       .send("Emulation.setFocusEmulationEnabled", { enabled: true })
       .catch(() => undefined);
-    focusOverHyprland(rootPid);
     await waitForFixtureIndex(api, vaultPath);
     await api.cdp
       .evaluate("document.fonts.ready.then(() => true)", {

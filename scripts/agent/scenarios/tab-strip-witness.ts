@@ -15,7 +15,6 @@ import { record } from "../witness";
 
 const started = Date.now();
 const api = await session();
-await api.cdp.send("Page.bringToFront");
 
 const outDir = arg("out") || resolveArtifactPath("tab-strip-witness");
 mkdirSync(outDir, { recursive: true });

@@ -126,4 +126,4 @@ function UnstyledButton({
   );
 }
 
-export { Button, UnstyledButton };
+export { Button, UnstyledButton, buttonVariants };

@@ -84,15 +84,19 @@ on DOM elements with `@ui-sdk/core/renderer` part bindings, so `createAgent`'s
 own registry sees the same component kind, accessible label, state keys and
 actions as the React adapters. `ui_snapshot`, `ui_query` and `ui_act` continue
 to delegate to those primitive interfaces. `vanilla-primitive.agent.test.ts`
-pins the registration and action surface; the prompt-parity scenario then pins
-the live controls (`input`, `File kind`, pin toggles, row buttons and dialog
-open state).
+pins the registration and action surface (`setValue`/`clear`/filled state,
+`setPressed`, `setValue` on segmented controls, `press`, `setOpen` and dialog
+button press); `bridge.vanilla.test.ts` pins the same tools against mounted
+prompt surfaces. The prompt-parity scenario pins the live controls (`input`,
+`File kind`, pin toggles) and dialog/input/listbox state; row-button actions
+are pinned by the agent seam tests.
 
 **Boundaries.** The exception covers prompt interaction chrome and rows,
 including the chrome's DOM dialog wrapper registered through the vendor dialog
 primitive. It does not cover general dialogs, popovers, menus, tooltips or
 other UI SDK controls, and it does not permit app/renderer imports of
-`@ui-sdk/*`: vanilla mounts live in the `packages/ui` adapter folder and are
-exported only through the prompt stack. The frozen prompt DOM/ARIA and token
+`@ui-sdk/*`: vanilla mounts live in the `packages/ui/src/components/ui/`
+adapter folder without a package export entry and are consumed only by prompt
+stack modules inside `packages/ui`. The frozen prompt DOM/ARIA and token
 selectors stay the test seam; screenshots and the 25k packaged benchmark are
 the acceptance gates.

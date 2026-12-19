@@ -292,7 +292,6 @@ async function screenshot(): Promise<number> {
   if (!session) return 2;
 
   try {
-    await session.cdp.send("Page.bringToFront").catch(() => undefined);
     await session.cdp.evaluate(
       `new Promise((resolve) => {
         let done = false;

@@ -192,6 +192,13 @@ function ToggleGroup<T extends string = string>({
   );
 }
 
+export function toggleClassName(
+  size: ToggleSize = "default",
+  className?: string,
+): string {
+  return cn(TOGGLE_BASE_CLASS, TOGGLE_SIZE_CLASS[size], className);
+}
+
 export {
   Toggle,
   ToggleGroup,

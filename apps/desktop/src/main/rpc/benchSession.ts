@@ -28,7 +28,7 @@ export function shouldExposeBenchGc(
  * Owns the host half of a benchmark suite session. The previous
  * `backgroundThrottling` value belongs to the session, not to whichever window
  * happens to be current when the suite ends, so it is captured once and
- * restored on the same `WebContents` even after focus changes or window close.
+ * restored on the same `WebContents` even after window close.
  */
 export class BenchSessionController {
   private active = false;
@@ -66,10 +66,6 @@ export class BenchSessionController {
 
   start(window: BrowserWindow | null): void {
     if (!window || window.isDestroyed()) return;
-
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
 
     const contents = window.webContents;
     if (!this.active) {

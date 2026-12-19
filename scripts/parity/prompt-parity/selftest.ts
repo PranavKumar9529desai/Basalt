@@ -1,7 +1,8 @@
 /**
  * Pure comparator selftest: exercises the compare gate with generated PNGs
  * and manifests (identity, changed pixel, missing/extra state, dimension
- * mismatch, metadata mismatch, missing image, vault fingerprint mismatch).
+ * mismatch, metadata mismatch, missing image, vault fingerprint mismatch,
+ * calibration capture rejection, binary provenance mismatch, seed mismatch).
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -90,6 +91,10 @@ interface FixtureState {
   height?: number;
   viewport?: { width: number; height: number };
   theme?: string;
+  rowCount?: number;
+  selectedIndex?: number;
+  scrollTop?: number;
+  activeDescendant?: string;
   missingFile?: boolean;
   pngBytes?: Buffer;
 }
@@ -98,6 +103,10 @@ interface FixtureSpec {
   tag: string;
   states: FixtureState[];
   vaultSha?: string;
+  calibrationCss?: string;
+  gitHead?: string;
+  binaryGitHead?: string;
+  seed?: PromptParityManifest["env"]["seed"];
 }
 
 function stateManifest(
@@ -108,6 +117,7 @@ function stateManifest(
   viewport: { width: number; height: number },
   theme: string,
   bytes: number,
+  state: FixtureState = {},
 ): StateManifest {
   return {
     name,
@@ -123,12 +133,12 @@ function stateManifest(
     theme,
     reducedMotion: false,
     query: "",
-    rowCount: 1,
-    selectedIndex: 0,
+    rowCount: state.rowCount ?? 1,
+    selectedIndex: state.selectedIndex ?? 0,
     selectedRow: { id: "row-0", text: "Row", pinned: false, pinTogglePressed: null },
     selectedRowHeight: 42,
-    activeDescendant: "row-0",
-    scrollTop: 0,
+    activeDescendant: state.activeDescendant ?? "row-0",
+    scrollTop: state.scrollTop ?? 0,
     visibleRowIds: ["row-0"],
     assertions: { query: "" },
   };
@@ -157,6 +167,7 @@ function writeFixture(root: string, spec: FixtureSpec): string {
         state.viewport ?? { width: 1280, height: 900 },
         state.theme ?? "dark",
         bytes.byteLength,
+        state,
       ),
     );
   }
@@ -170,8 +181,12 @@ function writeFixture(root: string, spec: FixtureSpec): string {
       arch: "x64",
       bunVersion: Bun.version,
       binary: "/test/desktop",
-      binaryMeta: { viteBench: true, gitHead: "test", builtAt: "2026-12-19T00:00:00.000Z" },
-      gitHead: "test",
+      binaryMeta: {
+        viteBench: true,
+        gitHead: spec.binaryGitHead ?? spec.gitHead ?? "test",
+        builtAt: "2026-12-19T00:00:00.000Z",
+      },
+      gitHead: spec.gitHead ?? "test",
       gitDirty: false,
       vault: {
         primaryPath: "/test/vault",
@@ -182,13 +197,14 @@ function writeFixture(root: string, spec: FixtureSpec): string {
       devicePixelRatio: 1,
       themeDefault: "dark",
       mediaDefault: "no-preference",
+      ...(spec.seed ? { seed: spec.seed } : {}),
     },
     thresholds: {
       minSsim: DEFAULT_MIN_SSIM,
       maxChangedPct: DEFAULT_MAX_CHANGED_PCT,
       diffTolerance: DIFF_TOLERANCE,
     },
-    calibration: null,
+    calibration: spec.calibrationCss ? { css: spec.calibrationCss } : null,
     states,
   };
   writeManifest(root, manifest);
@@ -209,6 +225,7 @@ export function runCompareSelftest(): void {
         { name: "state-changed" },
         { name: "state-dim" },
         { name: "state-meta" },
+        { name: "state-rowmeta" },
         { name: "state-missing" },
         { name: "state-file" },
       ],
@@ -222,6 +239,7 @@ export function runCompareSelftest(): void {
         { name: "state-changed" },
         { name: "state-dim" },
         { name: "state-meta" },
+        { name: "state-rowmeta" },
         { name: "state-missing" },
         { name: "state-file" },
       ],
@@ -246,6 +264,7 @@ export function runCompareSelftest(): void {
         { name: "state-changed", pixels: changedPixels },
         { name: "state-dim", width: 9, height: 8, pixels: fillPng(9, 8, [20, 40, 60]) },
         { name: "state-meta", viewport: { width: 520, height: 760 } },
+        { name: "state-rowmeta", scrollTop: 4 },
         { name: "state-file", missingFile: true },
         { name: "state-extra" },
       ],
@@ -272,6 +291,10 @@ export function runCompareSelftest(): void {
       "viewport metadata mismatch must fail",
     );
     expect(
+      byName.get("state-rowmeta")?.reasons.some((reason) => reason.includes("metadata")),
+      "row count/selection/scroll metadata mismatch must fail",
+    );
+    expect(
       byName.get("state-missing")?.reasons.includes("missing state in candidate"),
       "missing candidate state must fail",
     );
@@ -289,7 +312,7 @@ export function runCompareSelftest(): void {
     const reportJson = JSON.parse(readFileSync(brokenResult.reportJsonPath, "utf8")) as {
       states: Array<{ state: string }>;
     };
-    expect(reportJson.states.length === 7, "report.json lists every state");
+    expect(reportJson.states.length === 8, "report.json lists every state");
 
     const wrongVault = writeFixture(path.join(tmp, "vault-mismatch"), {
       tag: "candidate",
@@ -310,6 +333,89 @@ export function runCompareSelftest(): void {
         failure.includes("vault fingerprint mismatch"),
       ),
       "vault mismatch reported",
+    );
+
+    const singleBase = writeFixture(path.join(tmp, "base-calibration"), {
+      tag: "baseline",
+      states: [{ name: "state-ok" }],
+    });
+    const calibrated = writeFixture(path.join(tmp, "calibration"), {
+      tag: "candidate",
+      calibrationCss: "[data-palette] { padding-left: 4px !important; }",
+      states: [{ name: "state-ok" }],
+    });
+    const calibrationResult = compareCaptures({
+      baseline: singleBase,
+      candidate: calibrated,
+      outDir: path.join(tmp, "cmp-calibration"),
+    });
+    expect(calibrationResult.exitCode === 1, "calibration capture must be rejected");
+    expect(
+      calibrationResult.report.summary.overallFailures.some((failure) =>
+        failure.includes("calibration capture"),
+      ),
+      "calibration rejection reported",
+    );
+
+    const staleBinary = writeFixture(path.join(tmp, "stale-binary"), {
+      tag: "candidate",
+      binaryGitHead: "other-commit",
+      states: [{ name: "state-ok" }],
+    });
+    const provenanceResult = compareCaptures({
+      baseline: singleBase,
+      candidate: staleBinary,
+      outDir: path.join(tmp, "cmp-provenance"),
+    });
+    expect(provenanceResult.exitCode === 1, "stale binary provenance must fail");
+    expect(
+      provenanceResult.report.summary.overallFailures.some((failure) =>
+        failure.includes("binary provenance mismatch"),
+      ),
+      "binary provenance mismatch reported",
+    );
+
+    const seedBase = writeFixture(path.join(tmp, "seed-base"), {
+      tag: "baseline",
+      seed: {
+        openTabs: ["a.md"],
+        activeTab: "a.md",
+        recentFiles: ["a.md"],
+        templateRecents: [],
+        pinnedCommands: [],
+        commandRecents: [],
+        templates: [],
+        templateFolder: "Templates",
+        canvas: "b.canvas",
+      },
+      states: [{ name: "state-ok" }],
+    });
+    const seedOther = writeFixture(path.join(tmp, "seed-other"), {
+      tag: "candidate",
+      seed: {
+        openTabs: ["a.md"],
+        activeTab: "a.md",
+        recentFiles: ["a.md"],
+        templateRecents: ["x.md"],
+        pinnedCommands: [],
+        commandRecents: [],
+        templates: [],
+        templateFolder: "Templates",
+        canvas: "b.canvas",
+      },
+      states: [{ name: "state-ok" }],
+    });
+    const seedResult = compareCaptures({
+      baseline: seedBase,
+      candidate: seedOther,
+      outDir: path.join(tmp, "cmp-seed"),
+    });
+    expect(seedResult.exitCode === 1, "seed fixture mismatch must fail");
+    expect(
+      seedResult.report.summary.overallFailures.some((failure) =>
+        failure.includes("seed fixture mismatch"),
+      ),
+      "seed fixture mismatch reported",
     );
   } finally {
     rmSync(tmp, { recursive: true, force: true });

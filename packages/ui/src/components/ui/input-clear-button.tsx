@@ -27,6 +27,9 @@ export interface InputClearButtonProps
   size?: "sm" | "md";
 }
 
+const CLEAR_BUTTON_CLASS =
+  "absolute top-0 bottom-0 right-0.5 my-auto flex h-full max-h-[30px] w-7 items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--sat-text-muted)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--sat-text-primary)] active:text-[var(--sat-text-primary)] disabled:pointer-events-none disabled:opacity-50";
+
 /**
  * Input clear/close affordance with Obsidian's filled-disc glyph.
  *
@@ -57,13 +60,49 @@ export function InputClearButton({
         event.preventDefault();
         onPointerDown?.(event);
       }}
-      className={cn(
-        "absolute top-0 bottom-0 right-0.5 my-auto flex h-full max-h-[30px] w-7 items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--sat-text-muted)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--sat-text-primary)] active:text-[var(--sat-text-primary)] disabled:pointer-events-none disabled:opacity-50",
-        className,
-      )}
+      className={cn(CLEAR_BUTTON_CLASS, className)}
       {...props}
     >
       <InputClearGlyph size={size} />
     </button>
   );
+}
+
+export interface VanillaInputClearButtonOptions {
+  label: string;
+  size?: "sm" | "md";
+  className?: string;
+  onClick?: () => void;
+}
+
+/** Framework-free builder with the same clear/close affordance contract. */
+export function createInputClearButtonElement(
+  options: VanillaInputClearButtonOptions,
+): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.setAttribute("data-slot", "input-clear-button");
+  button.setAttribute("aria-label", options.label);
+  button.tabIndex = -1;
+  button.className = cn(CLEAR_BUTTON_CLASS, options.className);
+  const preventFocusLoss = (event: Event) => event.preventDefault();
+  button.addEventListener("mousedown", preventFocusLoss);
+  button.addEventListener("pointerdown", preventFocusLoss);
+  button.addEventListener("click", () => options.onClick?.());
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.setAttribute("viewBox", "0 0 12 12");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute(
+    "class",
+    options.size === "md" ? "size-[17px]" : "size-[13px]",
+  );
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("fill-rule", "evenodd");
+  path.setAttribute("clip-rule", "evenodd");
+  path.setAttribute("d", CLEAR_GLYPH_PATH);
+  svg.appendChild(path);
+  button.appendChild(svg);
+  return button;
 }

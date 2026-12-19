@@ -20,7 +20,6 @@ interface MotionState {
 
 const started = Date.now();
 const api = await session();
-await api.cdp.send("Page.bringToFront");
 
 const probe = (surface: string, action: string): Promise<unknown> =>
   api.call("frame_probe", { surface, action, ms: 1_500 });

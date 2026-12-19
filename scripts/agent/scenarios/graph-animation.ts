@@ -48,7 +48,6 @@ const SAMPLE = 20;
 const POSITION_TOLERANCE_PX = 1;
 const started = Date.now();
 const api = await session();
-await api.cdp.send("Page.bringToFront");
 const out = arg("out") || resolveArtifactPath("graph-animation");
 mkdirSync(out, { recursive: true });
 

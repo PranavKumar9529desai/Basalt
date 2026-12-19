@@ -139,11 +139,6 @@ async function requireHelper(cdp: Cdp): Promise<void> {
   }
 }
 
-/** A hidden window throttles rAF, which turns every probe into a timeout. */
-async function bringToFront(cdp: Cdp): Promise<void> {
-  await cdp.send("Page.bringToFront").catch(() => undefined);
-}
-
 async function readMetrics(cdp: Cdp): Promise<Map<string, number>> {
   const result = await cdp.send<{ metrics: { name: string; value: number }[] }>(
     "Performance.getMetrics",
@@ -169,7 +164,6 @@ async function measureWindow(
   action: string,
   budgetMs: number,
 ): Promise<ProbeWindow> {
-  await bringToFront(cdp);
   await requireHelper(cdp);
   await cdp.send("Performance.enable");
   const before = await readMetrics(cdp);
@@ -244,7 +238,6 @@ export async function paintProbe(cdp: Cdp, args: Args): Promise<unknown> {
   const action = str(args, "action") || "type";
   const budgetMs = num(args, "ms", 1_500);
 
-  await bringToFront(cdp);
   await requireHelper(cdp);
   const events: TraceEvent[] = [];
   const offData = cdp.on("Tracing.dataCollected", (params) => {
@@ -322,7 +315,6 @@ export async function reactProbe(cdp: Cdp, args: Args): Promise<unknown> {
   const surface = str(args, "surface");
   if (!surface) throw new Error("react_probe requires a `surface`");
   const menuSurface = surface === "context-menu" || surface === "insert-menu";
-  await bringToFront(cdp);
   await requireHelper(cdp);
   // Commit attribution is about typing, not about the open: open outside the
   // measured window so the first keystroke is not charged the mount.

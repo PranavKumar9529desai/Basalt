@@ -22,6 +22,7 @@ function SvgFrame({
   children,
   ...rest
 }: IconProps & { children: ReactNode }) {
+  "use no memo";
   return (
     <svg
       {...rest}
@@ -42,6 +43,7 @@ function SvgFrame({
 }
 
 function GlyphIcon({ glyph, ...props }: IconProps & { glyph: GlyphName }) {
+  "use no memo";
   return (
     <SvgFrame {...props}>
       {GLYPHS[glyph].map(([tag, attrs], index) =>
@@ -56,6 +58,7 @@ function ObsidianGlyphIcon({
   name,
   ...props
 }: IconProps & { name: ObsidianGlyphName }) {
+  "use no memo";
   return (
     <SvgFrame {...props}>
       <g dangerouslySetInnerHTML={{ __html: OBSIDIAN_GLYPH_MARKUP[name] }} />
@@ -64,6 +67,7 @@ function ObsidianGlyphIcon({
 }
 
 function CloseTabIcon(props: IconProps) {
+  "use no memo";
   return (
     <SvgFrame {...props}>
       <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -76,6 +80,7 @@ function CloseTabIcon(props: IconProps) {
 }
 
 function ClosePaneIcon(props: IconProps) {
+  "use no memo";
   return (
     <SvgFrame {...props}>
       <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -90,6 +95,7 @@ function TabNumberIcon({
   number,
   ...props
 }: IconProps & { number: number }) {
+  "use no memo";
   return (
     <SvgFrame {...props}>
       <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -113,11 +119,13 @@ function TabNumberIcon({
 
 function makeTabNumberIcon(number: number): ComponentType<IconProps> {
   return function TabNumber(props: IconProps) {
+    "use no memo";
     return <TabNumberIcon number={number} {...props} />;
   };
 }
 
 function MarkdownIcon(props: IconProps) {
+  "use no memo";
   return (
     <SvgFrame {...props}>
       <path d="M4 6v12" />
@@ -134,6 +142,7 @@ const DOCUMENT_OUTLINE = [
 ];
 
 function FilePdfIcon(props: IconProps) {
+  "use no memo";
   return (
     <SvgFrame {...props}>
       {DOCUMENT_OUTLINE.map((d) => (
@@ -150,6 +159,7 @@ function FilePdfIcon(props: IconProps) {
 }
 
 function FileWordIcon(props: IconProps) {
+  "use no memo";
   return (
     <SvgFrame {...props}>
       {DOCUMENT_OUTLINE.map((d) => (
@@ -161,6 +171,7 @@ function FileWordIcon(props: IconProps) {
 }
 
 function PresentationIcon(props: IconProps) {
+  "use no memo";
   return (
     <SvgFrame {...props}>
       <rect x="3" y="4" width="18" height="12" rx="2" />
@@ -172,6 +183,7 @@ function PresentationIcon(props: IconProps) {
 }
 
 function TableOffIcon(props: IconProps) {
+  "use no memo";
   return (
     <SvgFrame {...props}>
       <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -185,18 +197,34 @@ function TableOffIcon(props: IconProps) {
 const CUSTOM_ICONS = {
   "close-tab": CloseTabIcon,
   "close-pane": ClosePaneIcon,
-  "close-others": (props: IconProps) => <GlyphIcon glyph="copy-x" {...props} />,
-  "close-right": (props: IconProps) => (
-    <GlyphIcon glyph="panel-right-close" {...props} />
-  ),
-  "split-view": (props: IconProps) => <GlyphIcon glyph="between-vertical-start" {...props} />,
-  "split-right": (props: IconProps) => <GlyphIcon glyph="panel-right" {...props} />,
-  "split-down": (props: IconProps) => <GlyphIcon glyph="panels-top-bottom" {...props} />,
+  "close-others": (props: IconProps) => {
+    "use no memo";
+    return <GlyphIcon glyph="copy-x" {...props} />;
+  },
+  "close-right": (props: IconProps) => {
+    "use no memo";
+    return <GlyphIcon glyph="panel-right-close" {...props} />;
+  },
+  "split-view": (props: IconProps) => {
+    "use no memo";
+    return <GlyphIcon glyph="between-vertical-start" {...props} />;
+  },
+  "split-right": (props: IconProps) => {
+    "use no memo";
+    return <GlyphIcon glyph="panel-right" {...props} />;
+  },
+  "split-down": (props: IconProps) => {
+    "use no memo";
+    return <GlyphIcon glyph="panels-top-bottom" {...props} />;
+  },
   markdown: MarkdownIcon,
   "file-pdf": FilePdfIcon,
   "file-word": FileWordIcon,
   presentation: PresentationIcon,
-  "quick-open": (props: IconProps) => <GlyphIcon glyph="file-search" {...props} />,
+  "quick-open": (props: IconProps) => {
+    "use no memo";
+    return <GlyphIcon glyph="file-search" {...props} />;
+  },
   "table-off": TableOffIcon,
   "tab-1": makeTabNumberIcon(1),
   "tab-2": makeTabNumberIcon(2),
@@ -241,7 +269,10 @@ const glyphComponents = new Map<GlyphName, ComponentType<IconProps>>();
 function glyphComponent(name: GlyphName): ComponentType<IconProps> {
   let component = glyphComponents.get(name);
   if (!component) {
-    component = (props: IconProps) => <GlyphIcon glyph={name} {...props} />;
+    component = (props: IconProps) => {
+      "use no memo";
+      return <GlyphIcon glyph={name} {...props} />;
+    };
     glyphComponents.set(name, component);
   }
   return component;
@@ -258,7 +289,10 @@ function obsidianGlyphComponent(
 ): ComponentType<IconProps> {
   let component = obsidianGlyphComponents.get(name);
   if (!component) {
-    component = (props: IconProps) => <ObsidianGlyphIcon {...props} name={name} />;
+    component = (props: IconProps) => {
+      "use no memo";
+      return <ObsidianGlyphIcon {...props} name={name} />;
+    };
     obsidianGlyphComponents.set(name, component);
   }
   return component;
@@ -283,6 +317,7 @@ export function resolveIconName(name: string | undefined): IconName | undefined 
 }
 
 export function Icon({ name, ...props }: IconProps & { name: IconName }) {
+  "use no memo";
   const Component = resolveIcon(name);
   return Component ? createElement(Component, props) : null;
 }

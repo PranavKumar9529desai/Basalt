@@ -376,9 +376,6 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
   };
 
   void (async () => {
-    // Bringing the window forward first: rAF and the compositor throttle a
-    // hidden window, which would record a misleading number of frames.
-    await cdp.send("Page.bringToFront").catch(() => undefined);
     await cdp.send("Page.enable").catch(() => undefined);
     // Prime the compositor. On Electron a screencast started before the first
     // recomposition can emit one frame and then stall. A device-metrics change

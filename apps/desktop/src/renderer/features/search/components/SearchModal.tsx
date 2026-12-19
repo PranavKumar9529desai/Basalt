@@ -1,8 +1,8 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
-import { PaletteShellHeader } from "@workspace/ui/components/palette-shell";
+import { PromptHeaderHost } from "@workspace/ui/components/prompt";
 import { basename } from "@workspace/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { DocumentPreview } from "@workspace/views";
 import {
@@ -52,6 +52,9 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
   const previewError = useSearchStore((s) => s.previewError);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const setInputElement = useCallback((element: HTMLInputElement | null) => {
+    inputRef.current = element;
+  }, []);
   const scrollRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const [activeQuery, setActiveQuery] = useState("");
@@ -173,8 +176,9 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
   // Uncontrolled input event handler: zero React state re-renders while typing.
   // Dispatches immediately to Rust where atomic sequence counters handle cancellation.
   const handleInput = useCallback(
-    (e: React.FormEvent<HTMLInputElement>) => {
-      const q = e.currentTarget.value;
+    (e: Event) => {
+      const target = e.target;
+      const q = target instanceof HTMLInputElement ? target.value : "";
       setActiveQuery(q);
       useSearchStore.getState().setSearchQuery(q);
       void runSearch(q);
@@ -182,13 +186,22 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
     [runSearch],
   );
 
-  const handleClear = useCallback(() => {
-    if (inputRef.current) inputRef.current.value = "";
+  const clearInput = useCallback(() => {
+    const input = inputRef.current;
+    if (input) {
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
     setActiveQuery("");
     useSearchStore.getState().setSearchQuery("");
     void runSearch("");
-    inputRef.current?.focus();
   }, [runSearch]);
+
+  const handleClear = useCallback(() => {
+    clearInput();
+    inputRef.current?.focus();
+  }, [clearInput]);
 
   const handleClose = useCallback(() => {
     closeSearch();
@@ -215,7 +228,11 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
     [onOpen, closeSearch],
   );
 
-  const handleSearchKeys = (e: React.KeyboardEvent, origin: 0 | 1 | 2) => {
+  const handleSearchKeys = (
+    e: ReactKeyboardEvent | KeyboardEvent,
+    origin: 0 | 1 | 2,
+  ) => {
+    const native = "nativeEvent" in e ? e.nativeEvent : e;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       searchSelectNext();
@@ -224,16 +241,13 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
       searchSelectPrev();
     } else if (e.key === "Escape") {
       if (inputRef.current && inputRef.current.value !== "") {
-        inputRef.current.value = "";
-        setActiveQuery("");
-        useSearchStore.getState().setSearchQuery("");
-        void runSearch("");
+        clearInput();
       } else {
         closeSearch();
       }
     } else if (e.key === "Enter") {
       e.preventDefault();
-      openSelected(leafModeOrDefault(e.nativeEvent));
+      openSelected(leafModeOrDefault(native));
     } else if (e.key === "Tab") {
       e.preventDefault();
       const stops = [inputRef, scrollRef, previewRef];
@@ -258,17 +272,17 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
       >
         {/* Same field chrome as every other palette. Uncontrolled input —
             typing costs zero re-renders. */}
-        <PaletteShellHeader
-          inputRef={inputRef}
+        <PromptHeaderHost
+          onInputElement={setInputElement}
           onKeyDown={(e) => handleSearchKeys(e, 0)}
           placeholder="Search in vault…"
           isLoading={isSearchLoading}
           hasValue={activeQuery.length > 0}
+          defaultValue={useSearchStore.getState().searchQuery}
+          onInput={handleInput}
           onClear={handleClear}
           onClose={handleClose}
           inputProps={{
-            defaultValue: useSearchStore.getState().searchQuery,
-            onInput: handleInput,
             spellCheck: false,
             "aria-expanded": matchRows.length > 0,
             "aria-controls": "search-result-list",

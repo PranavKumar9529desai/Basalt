@@ -19,7 +19,6 @@ const keyEvent = {
   modifiers: modifier,
 } as const;
 
-await api.cdp.send("Page.bringToFront");
 await api.cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
 await api.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", ...keyEvent });
 await api.cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...keyEvent });

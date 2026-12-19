@@ -34,6 +34,8 @@ export interface CaptureOptions {
   scale?: number;
   /** How long to wait for the element to mount. */
   timeoutMs?: number;
+  /** Skip the clipped compositor path and crop a full-viewport frame locally. */
+  fullFrame?: boolean;
 }
 
 export interface CaptureResult {
@@ -194,8 +196,13 @@ async function captureClip(
   clip: Box,
   outPath: string,
   scale: number,
+  fullFrame = false,
 ): Promise<CaptureResult> {
   mkdirSync(dirname(outPath), { recursive: true });
+  if (fullFrame) {
+    const full = await captureFullFrame(cdp);
+    return cropFullFrame(full.png, full.viewport, clip, scale, outPath);
+  }
   // A window parked on another workspace gets no compositor frames: the
   // clipped capture times out, and a later one comes back as a full frame
   // ignoring the clip. Verify the frame size; when it does not match the
@@ -245,7 +252,13 @@ export async function captureElement(
   if (box === null) throw new Error(`captureElement: nothing matches ${selector}`);
 
   const viewport = await readViewport(cdp);
-  return captureClip(cdp, clampClip(box, viewport, margin), outPath, scale);
+  return captureClip(
+    cdp,
+    clampClip(box, viewport, margin),
+    outPath,
+    scale,
+    options.fullFrame,
+  );
 }
 
 /** Capture a named UI surface (or `"window"`) as a PNG. */
@@ -277,7 +290,13 @@ export async function captureSurface(
     throw new Error(`captureSurface: surface "${surface}" is not mounted`);
   }
   const viewport = await readViewport(cdp);
-  return captureClip(cdp, clampClip(box, viewport, margin), outPath, scale);
+  return captureClip(
+    cdp,
+    clampClip(box, viewport, margin),
+    outPath,
+    scale,
+    options.fullFrame,
+  );
 }
 
 /** Capture the whole app viewport (the graph smoke test uses this). */

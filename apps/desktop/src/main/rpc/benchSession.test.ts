@@ -74,16 +74,16 @@ describe("benchSession host RPC", () => {
     expect(coreHost.trim).not.toHaveBeenCalled();
   });
 
-  it("activates the window and restores throttling in a VITE_BENCH build", () => {
+  it("unthrottles the window without activating it in a VITE_BENCH build", () => {
     process.env.VITE_BENCH = "1";
     const controller = new BenchSessionController();
     const window = makeWindow();
 
     expect(controller.handle({ action: "start" }, window)).toBe(true);
     expect(isBenchSessionAllowed()).toBe(true);
-    expect(window.restore).toHaveBeenCalledOnce();
-    expect(window.show).toHaveBeenCalledOnce();
-    expect(window.focus).toHaveBeenCalledOnce();
+    expect(window.restore).not.toHaveBeenCalled();
+    expect(window.show).not.toHaveBeenCalled();
+    expect(window.focus).not.toHaveBeenCalled();
     expect(window.webContents.backgroundThrottling).toBe(false);
     expect(controller.isActive).toBe(true);
 

@@ -177,7 +177,7 @@ describe("QuickSwitcher create row", () => {
       });
       render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
       await act(async () => {
-        fireEvent.change(screen.getByRole("combobox"), {
+        fireEvent.input(screen.getByRole("combobox"), {
           target: { value: "borrow" },
         });
         vi.advanceTimersByTime(200);

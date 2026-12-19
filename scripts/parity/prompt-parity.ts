@@ -26,6 +26,8 @@ import {
 import { runCompareSelftest } from "./prompt-parity/selftest";
 
 const ROOT = path.resolve(import.meta.dir, "../..");
+
+class UsageError extends Error {}
 const DEFAULT_ROOT = path.join(ROOT, ".basalt/artifacts/prompt-parity-gate");
 
 interface ParsedArgs {
@@ -62,11 +64,11 @@ function parseArgs(argv: string[]): ParsedArgs {
         flags.set(name, true);
         continue;
       }
-      throw new Error(`unknown flag --${name}`);
+      throw new UsageError(`unknown flag --${name}`);
     }
     const value = argv[i + 1];
     if (value === undefined || value.startsWith("--")) {
-      throw new Error(`--${name} requires a value`);
+      throw new UsageError(`--${name} requires a value`);
     }
     flags.set(name, value);
     i += 1;
@@ -98,6 +100,8 @@ Commands:
   capture --tag <tag> [--root <dir>] [--binary <path>] [--calibrate-css <css>] [--keep-profile] [--port <n>]
   compare --baseline <tag|dir> --candidate <tag|dir> [--out <reportDir>] [--root <dir>] [--min-ssim <n>] [--max-changed-pct <n>] [--tolerance <n>]
   selftest
+
+Exit codes: 0 success, 1 capture/comparison/assertion failure, 2 CLI usage error.
 
 Defaults:
   --root       ${DEFAULT_ROOT}
@@ -183,13 +187,17 @@ function runCompare(args: ParsedArgs): number {
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const [command, ...rest] = args.positional;
-  if (!command || args.flags.has("help")) {
+  if (args.flags.has("help")) {
     printHelp();
-    process.exitCode = command ? 0 : 2;
+    return;
+  }
+  if (!command) {
+    printHelp();
+    process.exitCode = 2;
     return;
   }
   if (rest.length > 0) {
-    throw new Error(`unexpected positional arguments: ${rest.join(" ")}`);
+    throw new UsageError(`unexpected positional arguments: ${rest.join(" ")}`);
   }
   if (command === "capture") {
     process.exitCode = await runCapture(args);
@@ -204,12 +212,12 @@ async function main(): Promise<void> {
     console.log("[prompt-parity] selftest PASS (identity, changed pixel, dimension mismatch, metadata mismatch, missing/extra state, missing image, vault mismatch)");
     return;
   }
-  throw new Error(`unknown command "${command}" (try --help)`);
+  throw new UsageError(`unknown command "${command}" (try --help)`);
 }
 
 try {
   await main();
 } catch (error) {
   console.error(`[prompt-parity] ERROR: ${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = 1;
+  process.exitCode = error instanceof UsageError ? 2 : 1;
 }

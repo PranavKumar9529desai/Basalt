@@ -130,7 +130,6 @@ export async function editorPerfGate(
   const steps = Math.max(4, Math.min(60, Math.trunc(numArg(args, "steps", 20))));
   const requestedPath = typeof args.path === "string" ? args.path.trim() : "";
 
-  await cdp.send("Page.bringToFront").catch(() => undefined);
   const hasProbe = await cdp.evaluate<boolean>(
     "typeof window.__basaltProbe === 'object' && window.__basaltProbe !== null",
     { timeoutMs: 5_000 },

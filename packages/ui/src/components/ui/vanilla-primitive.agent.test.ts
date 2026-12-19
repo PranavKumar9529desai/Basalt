@@ -82,6 +82,14 @@ describe("vanilla primitive mounts expose the UI SDK agent surface", () => {
     dialogContent!.appendChild(title);
     const titlePart = dialog.instance.part("title", {});
     expect(titlePart).toBeDefined();
+    let dialogButtonPressed = 0;
+    const dialogButton = mountVanillaButton({
+      onClick: () => {
+        dialogButtonPressed += 1;
+      },
+    });
+    dialogButton.element.textContent = "Dialog action";
+    dialogContent!.appendChild(dialogButton.element);
     await Promise.resolve();
 
     const snapshot = agent.snapshot();
@@ -97,6 +105,7 @@ describe("vanilla primitive mounts expose the UI SDK agent surface", () => {
     expect(input.element.getAttribute("aria-controls")).toBe("demo-results");
     expect(input.element.getAttribute("aria-expanded")).toBe("true");
     expect(input.element.getAttribute("aria-autocomplete")).toBe("list");
+    expect(input.element.hasAttribute("data-filled")).toBe(true);
 
     const buttonEntry = snapshot.find((entry) => entry.component === "button" && entry.label === "Press me");
     expect(buttonEntry?.actions).toEqual(["press"]);
@@ -111,6 +120,7 @@ describe("vanilla primitive mounts expose the UI SDK agent surface", () => {
     expect(dialogEntry?.open).toBe(true);
     expect(dialogEntry?.actions).toEqual(["setOpen", "press"]);
     expect(dialogEntry?.text).toEqual(["Dialog Title"]);
+    expect(dialogEntry?.buttons).toContain("Dialog action");
 
     const queryToggle = await agent.query({ kind: "toggle", text: "Pin Demo" });
     expect(Array.isArray(queryToggle)).toBe(true);
@@ -129,6 +139,14 @@ describe("vanilla primitive mounts expose the UI SDK agent surface", () => {
     });
     expect(inputResult.ok).toBe(true);
     expect((input.element as HTMLInputElement).value).toBe("world");
+    expect(input.element.hasAttribute("data-filled")).toBe(true);
+
+    const clearResult = await agent.act({
+      steps: [{ ref: inputEntry!.ref, action: "clear" }],
+    });
+    expect(clearResult.ok).toBe(true);
+    expect((input.element as HTMLInputElement).value).toBe("");
+    expect(input.element.hasAttribute("data-filled")).toBe(false);
 
     const buttonResult = await agent.act({
       steps: [{ ref: buttonEntry!.ref, action: "press" }],
@@ -145,6 +163,12 @@ describe("vanilla primitive mounts expose the UI SDK agent surface", () => {
       segmented.element.querySelector('[role="radio"][aria-checked="true"]')?.textContent,
     ).toBe("image");
 
+    const dialogPressResult = await agent.act({
+      steps: [{ ref: dialogEntry!.ref, action: "press", args: ["Dialog action"] }],
+    });
+    expect(dialogPressResult.ok).toBe(true);
+    expect(dialogButtonPressed).toBe(1);
+
     const dialogResult = await agent.act({
       steps: [{ ref: dialogEntry!.ref, action: "setOpen", args: [false] }],
     });
@@ -153,6 +177,7 @@ describe("vanilla primitive mounts expose the UI SDK agent surface", () => {
     expect((dialog.instance.get() as { open: boolean }).open).toBe(false);
     expect(dialog.content).toHaveLength(0);
 
+    dialogButton.destroy();
     toggle.destroy();
     input.destroy();
     button.destroy();

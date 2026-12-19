@@ -21,7 +21,6 @@ interface ProbeResult {
 
 const started = Date.now();
 const api = await session();
-await api.cdp.send("Page.bringToFront");
 
 const note = "best note added here.md";
 for (let i = 0; i < 15; i += 1) {

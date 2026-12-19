@@ -36,24 +36,24 @@ Optional flags:
 - `capture --root <dir>` — artifact root (default
   `.basalt/artifacts/prompt-parity-gate`).
 - `capture --calibrate-css <css>` — inject calibration-only CSS into the
-  capture page to prove broken layout/DOM changes are detected; recorded in the
-  manifest as `calibration` and never used for a real baseline/candidate.
+  capture page; recorded in the manifest as `calibration`. Comparison rejects
+  any capture with calibration CSS so it cannot become a baseline or candidate.
 - `capture --keep-profile` — keep the temporary isolated profile directory.
 - `compare --out <dir>` — report directory; `--min-ssim`, `--max-changed-pct`,
   `--tolerance` override the default gate (any override needs a comment and
   human approval; the report records the thresholds used).
 
 Exit codes: `0` all checks passed, `1` a state assertion/capture/comparison
-failed, `2` bad CLI usage.
+failed, `2` CLI usage error (unknown command/flag, missing value, no command).
 
 ## What is pinned
 
 Each capture:
 
 1. Generates two deterministic fixture vaults under the tag directory:
-   `vault/` (14 notes + 30 reference notes, 5 templates, a canvas, 6 assets)
-   and `secondary-vault/` (one note). `env.vault.sha256` and
-   `env.vault.fileCount` identify the pristine fixture.
+   `vault/` (54 files: 12 primary notes + 30 reference notes, 5 templates,
+   1 canvas, 6 assets) and `secondary-vault/` (one note). `env.vault.sha256`
+   and `env.vault.fileCount` identify the pristine fixture.
 2. Seeds state through the running app's own actions, then **relaunches** on the
    persisted workspace snapshot so every surface hydrates the same state:
    - 8 open tabs with `Projects/Project Atlas.md` active; MRU recents order
@@ -65,13 +65,18 @@ Each capture:
    - Pins `Insert Template → Open Settings → Create New Note`.
    - A second registered vault with a deliberately long display name for the
      palette vault step and active-badge state.
+   `env.seed` records the open tabs, active tab, MRU recent files, template
+   recents, pinned commands, command recents, template list, template folder
+   and canvas path.
 3. Launches the packaged bench binary with an isolated temporary profile
-   (`XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`), X11 focus, and
-   `BASALT_CDP=1`.
+   (`XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`), X11 background
+   flags without focus/workspace activation, and `BASALT_CDP=1`.
 4. Pins every state: explicit CSS viewport (`1280x900` wide, `520x760` narrow),
    device pixel ratio `1` (capture scale `2`), light/dark theme, emulated
    `prefers-reduced-motion`, fonts ready, settled finite animations, pointer
-   moved neutral, and a capture-only `caret-color: transparent` style.
+   moved neutral (`env.pointer.neutral` is `{x: 2, y: 2}`; hover states move
+   to the row center and each state records its last pointer position), and a
+   capture-only `caret-color: transparent` style.
 5. Asserts before every screenshot: dialog visible, input present and focused,
    listbox present, not loading, query, exact rendered row count, selection
    index, `aria-activedescendant`, exact/range `scrollTop`, plus
@@ -82,12 +87,17 @@ Each capture:
 6. Writes `screenshots/<state>.png` and `manifest.json` with state name,
    surface, selector, file, SHA-256, bytes, clip, viewport, scale, margin,
    theme, reduced motion, query, row count, selected index/row/height, active
-   descendant, scrollTop, visible row ids and expected assertions.
+   descendant, scrollTop, visible row ids, pointer position and expected
+   assertions.
 
 `manifest.env` records git HEAD/dirty flag, binary path + `bench-meta.json`
-(`viteBench`, `gitHead`, `builtAt`), platform/arch/Bun, and fixture fingerprint.
-A comparison also fails if the two manifests' fixture fingerprints or file
-counts differ, or if either capture is not from a `VITE_BENCH=1` binary.
+(`viteBench`, `gitHead`, `builtAt`), platform/arch/Bun, fixture fingerprint,
+neutral pointer pin and the structured seed fixture. Capture fails if the
+binary's `bench-meta.json` `gitHead` differs from the source git HEAD. A
+comparison also fails if either capture is not from a `VITE_BENCH=1` binary,
+if a binary provenance `gitHead` does not match its capture's git HEAD, if a
+calibration capture is supplied, or if the two manifests' fixture fingerprints,
+file counts, seed fields or neutral pointer pins differ.
 
 ## State matrix (39 states)
 
@@ -121,21 +131,24 @@ pixel matrix and remain covered by structural/agent tests.
 Default failure thresholds (recorded in the manifest): `SSIM >= 0.9999` and
 `changedPixels <= 0.01%` at pixel tolerance `3`. Missing state, unexpected
 state, missing image, PNG dimension mismatch, metadata drift (selector,
-viewport, theme, reduced motion, query, scale, margin), vault fingerprint
-mismatch, or a missing PNG all fail regardless of pixel thresholds.
+viewport, theme, reduced motion, query, scale, margin, row count, selected
+index, active descendant, scrollTop), vault fingerprint mismatch, seed/pointer
+mismatch, binary provenance mismatch, calibration capture, or a missing PNG all
+fail regardless of pixel thresholds.
 
 A passing threshold is a detector, not sign-off: inspect before/after pairs for
 every state after each slice. Any sub-threshold drift is still triaged.
 
-## Calibration (verified 2026-12-19)
+## Calibration procedure
 
-- `bun scripts/parity/prompt-parity.ts capture --tag calibration-recapture`
-  followed by `compare --baseline baseline --candidate calibration-recapture`:
-  39/39 states passed, every state `SSIM 1` and `0` changed pixels.
-- `capture --tag calibration-broken --calibrate-css '[data-palette] { padding-left: 4px !important; }'`
-  followed by `compare --baseline baseline --candidate calibration-broken`:
-  exited `1`, 36/39 states failed (the three `[data-search-dialog]` states are
-  outside the injected selector), with nonzero changed pixel counts and SSIM
-  drops reported per state.
-- `selftest` covers identity, changed pixel, missing/extra state, dimension
-  mismatch, metadata mismatch, missing image file and vault mismatch failures.
+- Recapturing the same unchanged build under a second tag and comparing it with
+  the first capture exercises the capture/compare path; inspect the report for
+  per-state SSIM and changed-pixel values.
+- Capturing with `--calibrate-css` exercises the pixel-diff detector on a
+  deliberately altered layout. Calibration captures are tagged in the manifest
+  and are rejected by `compare`.
+- `selftest` has no app launch: it checks identity, changed pixel, missing/extra
+  state, dimension mismatch, metadata mismatch (including row count, selected
+  index, active descendant and scrollTop), missing image file, vault mismatch,
+  seed mismatch, binary provenance mismatch and calibration rejection through
+  `compareCaptures`.

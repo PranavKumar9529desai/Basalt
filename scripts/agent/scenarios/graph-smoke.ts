@@ -46,7 +46,6 @@ interface ScaleResult {
 
 const started = Date.now();
 const api = await session();
-await api.cdp.send("Page.bringToFront");
 const out = arg("out") || resolveArtifactPath("graph-smoke");
 mkdirSync(out, { recursive: true });
 
@@ -77,7 +76,6 @@ const vaults = [
 const results: ScaleResult[] = [];
 
 for (const vault of vaults) {
-  await api.cdp.send("Page.bringToFront");
   const switched = await retryingCall<{ path: string; switched: boolean }>(
     api,
     "vault_switch",

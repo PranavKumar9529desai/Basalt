@@ -42,7 +42,6 @@ const api = await session();
 const out = arg("out") || resolveArtifactPath("quick-switcher-wrap.png");
 
 try {
-  await api.cdp.send("Page.bringToFront").catch(() => undefined);
 
   const seeded = await api.call<{ path: string }>("vault_fixture", {
     action: "seed",

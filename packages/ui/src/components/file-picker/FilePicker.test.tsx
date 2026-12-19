@@ -124,7 +124,7 @@ describe("FilePicker seam", () => {
     );
     await screen.findByRole("option", { name: /alpha/ });
     await act(async () => {
-      fireEvent.change(screen.getByRole("combobox"), {
+      fireEvent.input(screen.getByRole("combobox"), {
         target: { value: "new note" },
       });
     });
@@ -210,7 +210,7 @@ describe("FilePicker seam", () => {
 
     // The first character swaps the empty-query list for ranked results; no beat is played.
     await act(async () => {
-      fireEvent.change(screen.getByRole("combobox"), {
+      fireEvent.input(screen.getByRole("combobox"), {
         target: { value: "a" },
       });
     });
@@ -219,7 +219,7 @@ describe("FilePicker seam", () => {
 
     // A later query re-ranks the rows, but the create row stays outside the list.
     await act(async () => {
-      fireEvent.change(screen.getByRole("combobox"), {
+      fireEvent.input(screen.getByRole("combobox"), {
         target: { value: "al" },
       });
     });
@@ -277,7 +277,7 @@ describe("FilePicker seam", () => {
       />,
     );
     await screen.findByRole("option", { name: /Projects/ });
-    fireEvent.change(screen.getByRole("combobox"), {
+    fireEvent.input(screen.getByRole("combobox"), {
       target: { value: "projects" },
     });
     expect(await screen.findByText(/Create new note:/)).not.toBeNull();
@@ -308,9 +308,6 @@ describe("FilePicker seam", () => {
         { id: "notes/alpha.md", title: "alpha", subtitle: "notes" },
         { id: "notes/beta.md", title: "beta", subtitle: "notes" },
       ],
-      selectedIndex: 0,
-      selectNext: vi.fn(),
-      selectPrev: vi.fn(),
       isLoading: false,
       error: null,
       create: onCreate,
@@ -389,9 +386,6 @@ describe("FilePicker seam", () => {
         { id: "notes/alpha.md", title: "alpha" },
         { id: "notes/beta.md", title: "beta" },
       ],
-      selectedIndex: 0,
-      selectNext: vi.fn(),
-      selectPrev: vi.fn(),
       isLoading: false,
       error: null,
       create: vi.fn(async () => false),
@@ -426,13 +420,23 @@ describe("FilePicker seam", () => {
 
     act(() => {
       fireEvent.keyDown(input, { key: "Enter", isComposing: true });
-      fireEvent.keyDown(input, { key: "End", isComposing: false });
-      fireEvent.keyDown(input, { key: "ArrowDown" });
     });
-    // Compose Enter did not confirm; the later ordinary keys moved to beta.
+    // Compose Enter did not confirm.
     expect(onConfirm).not.toHaveBeenCalled();
     expect(input.getAttribute("aria-activedescendant")).toBe(
+      "test-picker-results-item-0",
+    );
+    act(() => {
+      fireEvent.keyDown(input, { key: "End", isComposing: false });
+    });
+    expect(input.getAttribute("aria-activedescendant")).toBe(
       "test-picker-results-item-1",
+    );
+    act(() => {
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+    });
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      "test-picker-results-item-0",
     );
 
     const composingTab = new KeyboardEvent("keydown", {
@@ -458,9 +462,6 @@ describe("FilePicker seam", () => {
         { id: "notes/alpha.md", title: "alpha" },
         { id: "notes/beta.md", title: "beta" },
       ],
-      selectedIndex: 0,
-      selectNext: vi.fn(),
-      selectPrev: vi.fn(),
       isLoading: false,
       error: null,
       create: onCreate,
@@ -534,9 +535,6 @@ describe("FilePicker seam", () => {
       query: "",
       setQuery,
       results: [],
-      selectedIndex: 0,
-      selectNext: vi.fn(),
-      selectPrev: vi.fn(),
       isLoading: false,
       error: null,
       create: vi.fn(async () => false),

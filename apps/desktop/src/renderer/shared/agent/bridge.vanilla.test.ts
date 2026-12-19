@@ -1,161 +1,197 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  mountVanillaButton,
-  mountVanillaDialog,
-  mountVanillaInput,
-  mountVanillaSegmentedControl,
-  mountVanillaToggle,
-} from "@workspace/ui/components/ui/vanilla-primitive";
+  createCommandPaletteSurface,
+  type CommandItemProps,
+} from "@workspace/ui/components/command-palette";
+import {
+  createFilePickerSurface,
+  type PickerCandidate,
+  type PickerControllerState,
+  type PickerSource,
+} from "@workspace/ui/components/file-picker";
 import { ensureUiBridge, uiAct, uiQuery, uiSnapshot } from "./bridge";
 
-describe("vanilla controls through the UI SDK bridge tools", () => {
-  it("keeps the same snapshot, query and act surface as mounted React primitives", async () => {
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+    configurable: true,
+    get: () => 600,
+  });
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+    configurable: true,
+    get: () => 300,
+  });
+});
+
+function active() {
+  return uiSnapshot(50).items.filter((entry) => !entry.offPage);
+}
+
+describe("migrated prompt surfaces through the UI SDK bridge tools", () => {
+  it("keeps the canvas input, toggle, segmented control, row buttons and dialog agent-addressable", async () => {
     ensureUiBridge(true);
-    const root = document.createElement("div");
-    document.body.appendChild(root);
 
-    let pinned = false;
-    const toggle = mountVanillaToggle({
-      ariaLabel: "Pin Vanilla Command",
-      pressed: false,
-      onPressedChange: (next) => {
-        pinned = next;
-        toggle.update({ pressed: next });
-      },
-    });
-    root.appendChild(toggle.element);
-
-    const input = mountVanillaInput({
-      ariaLabel: "Vanilla prompt",
-      value: "query",
-      attributes: {
-        "aria-controls": "vanilla-results",
-        "aria-expanded": true,
-        "aria-autocomplete": "list",
-      },
-      onValueChange: (value) => input.update({ value }),
-    });
-    root.appendChild(input.element);
-
-    let pressedButton = 0;
-    const button = mountVanillaButton({
-      onClick: () => {
-        pressedButton += 1;
-      },
-    });
-    button.element.textContent = "Vanilla row";
-    root.appendChild(button.element);
-
-    let kind: string | null = "all";
-    const segmented = mountVanillaSegmentedControl({
-      ariaLabel: "File kind",
-      value: "all",
-      items: [
-        { value: "all", text: "all" },
-        { value: "image", text: "image" },
-      ],
-      onValueChange: (next) => {
-        kind = next;
-        segmented.update({ value: next });
-      },
-    });
-    root.appendChild(segmented.element);
-
-    let dialogOpen = true;
-    const dialog = mountVanillaDialog({
+    const toggled: string[] = [];
+    const commandSurface = createCommandPaletteSurface({
       open: true,
-      className: "vanilla-dialog",
-      overlayClassName: "vanilla-overlay",
-      onOpenChange: (open) => {
-        dialogOpen = open;
-        dialog.setOpen(open);
+      query: "",
+      items: [
+        {
+          id: "test:theme",
+          name: "Theme: Dark mode",
+          canPin: true,
+          isPinned: false,
+        } satisfies CommandItemProps,
+      ],
+      selectedIndex: 0,
+      onTogglePin: (item) => toggled.push(item.id),
+    });
+
+    try {
+      const input = active().find(
+        (entry) => entry.component === "input" && entry.label === "Type a command",
+      );
+      expect(input?.actions).toEqual(["setValue", "clear"]);
+      const toggle = active().find((entry) => entry.label === "Pin Theme: Dark mode");
+      expect(toggle).toMatchObject({
+        component: "toggle",
+        actions: ["setPressed"],
+        pressed: false,
+      });
+      const query = await uiQuery({ kind: "toggle", text: "Pin Theme" });
+      expect(query.items.map((entry) => entry.label)).toEqual([
+        "Pin Theme: Dark mode",
+      ]);
+      const toggleAct = await uiAct({
+        steps: [{ ref: toggle!.ref, action: "setPressed", args: [true] }],
+      });
+      expect(toggleAct.ok).toBe(true);
+      expect(toggled).toEqual(["test:theme"]);
+      const pressed = active().find((entry) => entry.label === "Pin Theme: Dark mode");
+      expect(pressed?.pressed).toBe(true);
+    } finally {
+      commandSurface.destroy();
+    }
+
+    const candidates: PickerCandidate[] = [
+      { id: "notes/alpha.md", title: "alpha" },
+      { id: "notes/beta.md", title: "beta" },
+    ];
+    const setQuery = vi.fn();
+    const controller: PickerControllerState = {
+      query: "",
+      setQuery,
+      results: candidates,
+      isLoading: false,
+      error: null,
+      create: vi.fn(async () => false),
+      isCreating: false,
+      createError: null,
+    };
+    const onConfirm = vi.fn();
+    let closeSurfaceOnClose = false;
+    const onClose = vi.fn(() => {
+      if (closeSurfaceOnClose) surface.setOpen(false);
+    });
+    let surface!: ReturnType<typeof createFilePickerSurface>;
+    const source: PickerSource = {
+      query: async () => [],
+      placeholder: "Open file\u2026",
+      emptyLabel: "No files found",
+      idPrefix: "bridge-file",
+      kinds: ["all", "image"],
+      kind: "all",
+      onKindChange: (kind) => {
+        source.kind = kind;
+        surface.update({ source });
       },
+      canCreate: false,
+    };
+    surface = createFilePickerSurface({
+      open: true,
+      source,
+      controller,
+      onConfirm,
+      onClose,
     });
-    root.appendChild(dialog.content[0]!);
-    const dialogButton = mountVanillaButton({
-      onClick: () => {},
-    });
-    dialogButton.element.textContent = "Dialog action";
-    dialog.content[0]!.appendChild(dialogButton.element);
-    await Promise.resolve();
+    try {
+      const snapshot = active();
+      const inputEntry = snapshot.find((entry) => entry.component === "input");
+      expect(inputEntry).toMatchObject({
+        label: "Open file",
+        actions: ["setValue", "clear"],
+      });
+      const inputElement = document.querySelector<HTMLInputElement>(
+        'input[aria-controls="bridge-file-results"]',
+      );
+      expect(inputElement).not.toBeNull();
 
-    const snapshot = uiSnapshot(50);
-    expect(snapshot.items.map((entry) => entry.component)).toEqual(
-      expect.arrayContaining(["toggle", "input", "button", "segmented-control", "dialog"]),
-    );
+      const setValue = await uiAct({
+        steps: [{ ref: inputEntry!.ref, action: "setValue", args: ["alp"] }],
+      });
+      expect(setValue.ok).toBe(true);
+      expect(inputElement?.value).toBe("alp");
+      expect(inputElement?.hasAttribute("data-filled")).toBe(true);
+      expect(setQuery).toHaveBeenLastCalledWith("alp");
+      expect(active().find((entry) => entry.component === "input")?.value).toBe(
+        "alp",
+      );
 
-    const toggleEntry = snapshot.items.find((entry) => entry.label === "Pin Vanilla Command");
-    expect(toggleEntry).toMatchObject({
-      component: "toggle",
-      actions: ["setPressed"],
-      pressed: false,
-    });
+      const clear = await uiAct({
+        steps: [{ ref: inputEntry!.ref, action: "clear" }],
+      });
+      expect(clear.ok).toBe(true);
+      expect(inputElement?.value).toBe("");
+      expect(inputElement?.hasAttribute("data-filled")).toBe(false);
+      expect(setQuery).toHaveBeenLastCalledWith("");
 
-    const inputEntry = snapshot.items.find((entry) => entry.label === "Vanilla prompt");
-    expect(inputEntry).toMatchObject({
-      component: "input",
-      actions: ["setValue", "clear"],
-      value: "query",
-    });
+      const segmented = active().find((entry) => entry.label === "File kind");
+      expect(segmented).toMatchObject({
+        component: "segmented-control",
+        actions: ["setValue"],
+        value: "all",
+      });
+      const kindAct = await uiAct({
+        steps: [{ ref: segmented!.ref, action: "setValue", args: ["image"] }],
+      });
+      expect(kindAct.ok).toBe(true);
+      expect(source.kind).toBe("image");
+      expect(active().find((entry) => entry.label === "File kind")?.value).toBe(
+        "image",
+      );
 
-    const buttonEntry = snapshot.items.find(
-      (entry) => entry.component === "button" && entry.label === "Vanilla row",
-    );
-    expect(buttonEntry?.actions).toEqual(["press"]);
+      const alphaButton = active().find(
+        (entry) => entry.component === "button" && entry.label === "alpha",
+      );
+      expect(alphaButton?.actions).toEqual(["press"]);
+      const rowPress = await uiAct({
+        steps: [{ ref: alphaButton!.ref, action: "press" }],
+      });
+      expect(rowPress.ok).toBe(true);
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+      expect(onConfirm.mock.calls[0]?.[0]).toMatchObject({ id: "notes/alpha.md" });
 
-    const segmentedEntry = snapshot.items.find((entry) => entry.label === "File kind");
-    expect(segmentedEntry).toMatchObject({
-      component: "segmented-control",
-      actions: ["setValue"],
-      value: "all",
-    });
-    expect(segmentedEntry?.items?.map((item) => item.value)).toEqual(["all", "image"]);
+      const dialog = active().find((entry) => entry.component === "dialog");
+      expect(dialog).toMatchObject({
+        actions: ["setOpen", "press"],
+        open: true,
+      });
+      expect(dialog?.buttons).toEqual(expect.arrayContaining(["beta"]));
+      const dialogPress = await uiAct({
+        steps: [{ ref: dialog!.ref, action: "press", args: ["beta"] }],
+      });
+      expect(dialogPress.ok).toBe(true);
+      expect(onConfirm).toHaveBeenCalledTimes(2);
+      expect(onConfirm.mock.calls[1]?.[0]).toMatchObject({ id: "notes/beta.md" });
 
-    const dialogEntry = snapshot.items.find((entry) => entry.component === "dialog");
-    expect(dialogEntry?.open).toBe(true);
-    expect(dialogEntry?.actions).toEqual(["setOpen", "press"]);
-
-    const query = await uiQuery({ kind: "toggle", text: "Pin Vanilla" });
-    expect(query.items.map((entry) => entry.label)).toEqual(["Pin Vanilla Command"]);
-
-    const toggleAct = await uiAct({
-      steps: [{ ref: toggleEntry!.ref, action: "setPressed", args: [true] }],
-    });
-    expect(toggleAct.ok).toBe(true);
-    expect(pinned).toBe(true);
-    expect(toggle.element.getAttribute("aria-pressed")).toBe("true");
-
-    const inputAct = await uiAct({
-      steps: [{ ref: inputEntry!.ref, action: "setValue", args: ["updated"] }],
-    });
-    expect(inputAct.ok).toBe(true);
-    expect((input.element as HTMLInputElement).value).toBe("updated");
-
-    const buttonAct = await uiAct({
-      steps: [{ ref: buttonEntry!.ref, action: "press" }],
-    });
-    expect(buttonAct.ok).toBe(true);
-    expect(pressedButton).toBe(1);
-
-    const segmentedAct = await uiAct({
-      steps: [{ ref: segmentedEntry!.ref, action: "setValue", args: ["image"] }],
-    });
-    expect(segmentedAct.ok).toBe(true);
-    expect(kind).toBe("image");
-
-    const dialogAct = await uiAct({
-      steps: [{ ref: dialogEntry!.ref, action: "setOpen", args: [false] }],
-    });
-    expect(dialogAct.ok).toBe(true);
-    expect(dialogOpen).toBe(false);
-    expect(dialog.content).toHaveLength(0);
-
-    toggle.destroy();
-    input.destroy();
-    button.destroy();
-    segmented.destroy();
-    dialogButton.destroy();
-    dialog.destroy();
-    root.remove();
+      closeSurfaceOnClose = true;
+      const close = await uiAct({
+        steps: [{ ref: dialog!.ref, action: "setOpen", args: [false] }],
+      });
+      expect(close.ok).toBe(true);
+      expect(onClose).toHaveBeenCalled();
+      expect(active().find((entry) => entry.component === "dialog")).toBeUndefined();
+    } finally {
+      surface.destroy();
+    }
   });
 });

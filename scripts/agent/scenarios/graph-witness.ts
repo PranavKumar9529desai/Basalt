@@ -36,7 +36,6 @@ interface FfprobeResult {
 
 const started = Date.now();
 const api = await session();
-await api.cdp.send("Page.bringToFront");
 
 const outDir = arg("out") || resolveArtifactPath("graph-witness");
 mkdirSync(outDir, { recursive: true });

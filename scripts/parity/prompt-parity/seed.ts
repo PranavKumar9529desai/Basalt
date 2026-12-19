@@ -37,6 +37,39 @@ const EXPECTED_PERSISTED = [
   '"commandRecents":["file:copy-relative-path","editor:save","search:open","templates:insert"]',
 ] as const;
 
+/** Structured seed state mirrored into every capture manifest. */
+export const SEED_MANIFEST = {
+  openTabs: [...NOTE_TABS, "Projects/Project Atlas.md"],
+  activeTab: "Projects/Project Atlas.md",
+  recentFiles: [
+    "Projects/Project Atlas.md",
+    "Boards/Prompt Board.canvas",
+    "Projects/Beta Roadmap.md",
+    "Notes/Scratchpad.md",
+    "Library/Reference Note 01.md",
+    "Notes/Reading Queue.md",
+    "Notes/Meeting Notes.md",
+    "Projects/Alpha Plan.md",
+  ],
+  templateRecents: ["Meeting.md", "Weekly Review.md"],
+  pinnedCommands: ["templates:insert", "app:open-settings", "app:new-file"],
+  commandRecents: [
+    "file:copy-relative-path",
+    "editor:save",
+    "search:open",
+    "templates:insert",
+  ],
+  templates: [
+    "Daily Note.md",
+    "Meeting.md",
+    "Project Plan.md",
+    "Recipe.md",
+    "Weekly Review.md",
+  ],
+  templateFolder: "Templates",
+  canvas: "Boards/Prompt Board.canvas",
+} as const;
+
 export async function seedWorkspace(api: Session, vaultPath: string): Promise<void> {
   const driver = new PromptDriver(api, api.cdp);
 

@@ -1,7 +1,6 @@
-import type { ReactNode, SyntheticEvent } from "react";
-import type { ListNavigationKeyEvent } from "@workspace/utils";
-
-import type { PaletteShellFooterHint } from "@workspace/ui/components/palette-shell";
+import type { ReactNode } from "react";
+import type { PromptKeyEvent } from "../prompt/PromptNav";
+import type { PromptFooterHint } from "../prompt/PromptFooter";
 
 /** One declarative row. The shared renderer owns the markup. */
 export interface PickerCandidate {
@@ -31,7 +30,7 @@ export interface PickerSource {
   onKindChange?: (kind: string) => void;
   /** Whether the create row is available; the caller owns canonical detection. */
   canCreate?: boolean;
-  footerHints?: PaletteShellFooterHint[];
+  footerHints?: readonly PromptFooterHint[];
   leadingIcon?: ReactNode;
   /** Rows moved by PageUp/PageDown in the results list. */
   pageSize?: number;
@@ -42,7 +41,7 @@ export interface PickerSource {
   onTab?: (context: {
     query: string;
     candidate: PickerCandidate | null;
-    event: ListNavigationKeyEvent;
+    event: PromptKeyEvent;
   }) => void;
 }
 
@@ -51,11 +50,6 @@ export interface PickerControllerState {
   query: string;
   setQuery: (value: string) => void;
   results: PickerCandidate[];
-  /** Selection is owned by the shared prompt shell; tolerated until the
-   *  quick-switcher migration removes its old local selection state. */
-  selectedIndex?: number;
-  selectNext?: () => void;
-  selectPrev?: () => void;
   isLoading: boolean;
   error: string | null;
   create: () => Promise<boolean>;
@@ -66,7 +60,7 @@ export interface PickerControllerState {
 export interface FilePickerProps {
   open: boolean;
   source: PickerSource;
-  onConfirm: (candidate: PickerCandidate, event: SyntheticEvent) => void;
+  onConfirm: (candidate: PickerCandidate, event: Event) => void;
   onClose: () => void;
   /** Supply state from an owning store; otherwise the module owns it. */
   controller?: PickerControllerState;

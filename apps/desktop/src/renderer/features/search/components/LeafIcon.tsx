@@ -51,6 +51,7 @@ export const LeafIcon = memo(function LeafIcon({
   size = 16,
   stroke = 1.5,
 }: LeafIconProps) {
+  "use no memo";
   const explicitKind =
     leafKind && leafKind !== "markdown" ? leafKind : null;
   const documentIcon =

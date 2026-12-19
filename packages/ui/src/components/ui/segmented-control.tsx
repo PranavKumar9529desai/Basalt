@@ -180,6 +180,21 @@ function SegmentedControlIndicator({
   );
 }
 
+export function segmentedControlRootClassName(className?: string): string {
+  return cn(SEGMENTED_CONTROL_ROOT_CLASS, className);
+}
+
+export function segmentedControlItemClassName(
+  size: SegmentedControlSize = "sm",
+  className?: string,
+): string {
+  return cn(SEGMENTED_CONTROL_ITEM_CLASS, SEGMENTED_CONTROL_ITEM_SIZE_CLASS[size], className);
+}
+
+export function segmentedControlIndicatorClassName(className?: string): string {
+  return cn(SEGMENTED_CONTROL_INDICATOR_CLASS, className);
+}
+
 export {
   SegmentedControl,
   SegmentedControlIndicator,

@@ -16,6 +16,18 @@ export interface Meta {
   [key: string]: unknown;
 }
 
+export interface SeedManifest {
+  openTabs: readonly string[];
+  activeTab: string;
+  recentFiles: readonly string[];
+  templateRecents: readonly string[];
+  pinnedCommands: readonly string[];
+  commandRecents: readonly string[];
+  templates: readonly string[];
+  templateFolder: string;
+  canvas: string;
+}
+
 export interface CaptureEnv {
   platform: string;
   arch: string;
@@ -33,6 +45,10 @@ export interface CaptureEnv {
   devicePixelRatio: 1;
   themeDefault: string;
   mediaDefault: string;
+  /** Fixed mouse position used before/after states (hover states move to the row). */
+  pointer?: { neutral: { x: number; y: number } };
+  /** Deterministic workspace/search/template seed represented by the fixture. */
+  seed?: SeedManifest;
 }
 
 export interface StateManifest {
@@ -61,6 +77,8 @@ export interface StateManifest {
   activeDescendant: string | null;
   scrollTop: number;
   visibleRowIds: string[];
+  /** Last pointer position set by capture (neutral pin or hover-row center). */
+  pointer?: { x: number; y: number } | null;
   assertions: Record<string, unknown>;
 }
 

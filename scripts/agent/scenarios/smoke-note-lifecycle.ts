@@ -62,7 +62,6 @@ try {
     check("note opened with a mounted editor", reach.openedNote, JSON.stringify(editor));
 
     await api.call("editor_select", { path: notePath, line: 1, column: 1, focus: true });
-    await api.cdp.send("Page.bringToFront");
     await api.cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     // A cold mount can report a view before focus settles; typing before the
     // editor owns focus lands nowhere durable. Wait until it owns focus.

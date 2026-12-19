@@ -25,7 +25,6 @@ const note = arg("note", "Basalt Showcase.md")!;
 mkdirSync(out, { recursive: true });
 
 const api = await session();
-await api.cdp.send("Page.bringToFront");
 
 const opened = await api.call<{ tabId?: string }>("note_open", {
   path: note,

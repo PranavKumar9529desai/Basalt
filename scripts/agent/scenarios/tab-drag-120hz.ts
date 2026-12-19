@@ -11,8 +11,6 @@ import { session } from "../session";
 
 const started = Date.now();
 const api = await session();
-// A backgrounded/off-screen window throttles rAF (frame samples come back 0).
-await api.cdp.send("Page.bringToFront");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // 1. Seed 30 fixture notes, each opened as its own tab in the main pane.

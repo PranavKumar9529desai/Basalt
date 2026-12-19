@@ -1,17 +1,9 @@
-import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
 import { createAgent } from "../ui/agent";
-import { CommandItemRow } from "./CommandItemRow";
-import { CommandPalette } from "./CommandPalette";
+import { createCommandRow } from "./commandRowDom";
+import { createCommandPaletteSurface } from "./CommandPaletteSurface";
 import type { CommandItemProps } from "./types";
-
-const agent = createAgent({ allow: () => true });
-
-let roots: Root[] = [];
-let containers: HTMLElement[] = [];
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
@@ -24,25 +16,11 @@ beforeAll(() => {
   });
 });
 
-async function renderUi(ui: ReactNode) {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  roots.push(root);
-  containers.push(container);
-  await act(async () => {
-    root.render(ui);
-  });
-  return container;
-}
+const agent = createAgent({ allow: () => true });
+const cleanups: Array<() => void> = [];
 
-afterEach(async () => {
-  await act(async () => {
-    for (const root of roots) root.unmount();
-  });
-  for (const container of containers) container.remove();
-  roots = [];
-  containers = [];
+afterEach(() => {
+  while (cleanups.length > 0) cleanups.pop()?.();
 });
 
 function item(overrides: Partial<CommandItemProps> = {}): CommandItemProps {
@@ -54,67 +32,72 @@ function item(overrides: Partial<CommandItemProps> = {}): CommandItemProps {
 }
 
 describe("CommandItemRow", () => {
-  it("splits the first ': ' into prefix and remainder spans with adjusted highlight offsets", async () => {
-    const container = await renderUi(
-      <CommandItemRow
-        command={item({ indices: [0, 1, 7, 8] })}
-        isSelected={false}
-        optionId="cmd-row"
-        onSelect={vi.fn()}
-      />,
+  it("splits the first ': ' into prefix and remainder spans with adjusted highlight offsets", () => {
+    const handle = createCommandRow(
+      {
+        item: item({ indices: [0, 1, 7, 8] }),
+        index: 0,
+        optionId: "cmd-row",
+        selected: false,
+        select: vi.fn(),
+      },
+      { onSelect: vi.fn() },
     );
-    const row = container.querySelector('[role="option"]');
-    expect(row?.textContent).toContain("Theme: Dark mode");
-    const hits = [...(row?.querySelectorAll(".sat-match") ?? [])].map(
+    cleanups.push(() => handle.destroy?.());
+    const row = handle.element;
+    expect(row.textContent).toContain("Theme: Dark mode");
+    const hits = [...row.querySelectorAll(".sat-match")].map(
       (hit) => hit.textContent,
     );
     expect(hits).toEqual(["Th", "Da"]);
   });
 
-  it("shows the effective shortcut and marks pinned rows", async () => {
-    const container = await renderUi(
-      <CommandItemRow
-        command={item({
+  it("shows the effective shortcut and marks pinned rows", () => {
+    const handle = createCommandRow(
+      {
+        item: item({
           name: "Editor: Save",
           shortcut: "Ctrl+S, Alt+S",
           isPinned: true,
-        })}
-        isSelected
-        optionId="cmd-row"
-        onSelect={vi.fn()}
-      />,
+        }),
+        index: 0,
+        optionId: "cmd-row",
+        selected: true,
+        select: vi.fn(),
+      },
+      { onSelect: vi.fn() },
     );
-    const row = container.querySelector('[role="option"]');
-    expect(row?.getAttribute("data-pinned")).toBe("true");
-    expect(row?.textContent).toContain("Ctrl+S, Alt+S");
-    expect(row?.querySelector('[aria-label="Pinned"]')).not.toBeNull();
+    cleanups.push(() => handle.destroy?.());
+    const row = handle.element;
+    expect(row.getAttribute("data-pinned")).toBe("true");
+    expect(row.textContent).toContain("Ctrl+S, Alt+S");
+    expect(row.querySelector('[aria-label="Pinned"]')).not.toBeNull();
   });
 });
 
 describe("CommandPalette agent surface", () => {
   it("publishes its combobox and options through the agent snapshot", async () => {
-    const container = await renderUi(
-      <CommandPalette
-        open
-        onOpenChange={vi.fn()}
-        query=""
-        onQueryChange={vi.fn()}
-        items={[
-          item({ id: "test:theme", name: "Theme: Dark mode", shortcut: "Ctrl+T" }),
-          item({ id: "test:save", name: "Editor: Save", isPinned: true }),
-        ]}
-        selectedIndex={0}
-        onSelect={vi.fn()}
-        onTogglePin={vi.fn()}
-      />,
-    );
+    const surface = createCommandPaletteSurface({
+      open: true,
+      query: "",
+      onOpenChange: vi.fn(),
+      onQueryChange: vi.fn(),
+      items: [
+        item({ id: "test:theme", name: "Theme: Dark mode", shortcut: "Ctrl+T" }),
+        item({ id: "test:save", name: "Editor: Save", isPinned: true }),
+      ],
+      selectedIndex: 0,
+      onSelect: vi.fn(),
+      onTogglePin: vi.fn(),
+    });
+    cleanups.push(() => surface.destroy());
 
     const snapshot = agent.snapshot().filter((component) => !component.offPage);
     const input = snapshot.find((component) => component.component === "input");
     expect(input?.label).toBe("Type a command");
-    expect(container.querySelector('[role="listbox"]')?.getAttribute("aria-label")).toBe(
-      "Commands",
-    );
-    expect(container.querySelectorAll('[role="option"]').length).toBe(2);
+    expect(
+      document.querySelector('[role="listbox"]')?.getAttribute("aria-label"),
+    ).toBe("Commands");
+    expect(document.querySelectorAll('[role="option"]').length).toBe(2);
   });
 });
