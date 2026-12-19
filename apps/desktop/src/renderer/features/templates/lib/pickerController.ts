@@ -49,6 +49,7 @@ export class TemplatePickerController {
     this.unsubscribe = useTemplatePickerStore.subscribe(() =>
       this.onStoreChange(),
     );
+    this.refresh();
   }
 
   private itemsFor(state: { isOpen: boolean; templates: string[] }): string[] {

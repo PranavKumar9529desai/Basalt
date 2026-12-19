@@ -113,13 +113,6 @@ export class PromptNav {
     if (next !== selected || source === "keyboard") this.emit();
   }
 
-  setSelectedIndex(
-    index: number,
-    source: PromptSelectionSource = "programmatic",
-  ): void {
-    this.commit(index, source);
-  }
-
   hover(index: number): void {
     this.commit(index, "pointer");
   }
@@ -130,31 +123,11 @@ export class PromptNav {
     this.emit();
   }
 
-  requestScroll(index?: number): void {
-    if (this.total === 0) return;
-    this.token += 1;
-    this.request = {
-      index: clampIndex(index ?? this.selectedIndex, this.total),
-      token: this.token,
-    };
-    this.emit();
-  }
-
   private step(delta: number, allowWrap: boolean): number {
     if (this.total === 0) return 0;
     const next = this.selectedIndex + delta;
     if (allowWrap) return ((next % this.total) + this.total) % this.total;
     return clampIndex(next, this.total);
-  }
-
-  selectNext(): void {
-    if (this.total === 0) return;
-    this.commit(this.step(1, this.wrap), "keyboard");
-  }
-
-  selectPrev(): void {
-    if (this.total === 0) return;
-    this.commit(this.step(-1, this.wrap), "keyboard");
   }
 
   onKeyDown(event: PromptKeyEvent): void {

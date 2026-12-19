@@ -77,6 +77,8 @@ export class PromptVirtualizer {
   private onChange: (() => void) | undefined;
   private count = 0;
   private measurements: VirtualMeasurement[] = [];
+  private measurementsDirty = true;
+  private rangeDirty = true;
   private readonly itemSizeCache = new Map<number, number>();
   private readonly elementsCache = new Map<number, Element>();
   private scrollElement: HTMLElement | null = null;
@@ -107,31 +109,40 @@ export class PromptVirtualizer {
 
   setCount(count: number): void {
     this.count = Math.max(0, count);
+    this.measurementsDirty = true;
+    this.rangeDirty = true;
     this.recompute();
     this.maybeNotify();
   }
 
   private recompute(): void {
-    const measurements: VirtualMeasurement[] = [];
-    let cursor = this.paddingStart;
-    for (let index = 0; index < this.count; index += 1) {
-      const measured = this.itemSizeCache.get(index);
-      const size = typeof measured === "number" ? measured : this.estimateSize;
-      measurements[index] = {
-        index,
-        start: cursor,
-        size,
-        end: cursor + size,
-        key: index,
-      };
-      cursor += size;
+    if (this.measurementsDirty) {
+      const measurements: VirtualMeasurement[] = [];
+      let cursor = this.paddingStart;
+      for (let index = 0; index < this.count; index += 1) {
+        const measured = this.itemSizeCache.get(index);
+        const size = typeof measured === "number" ? measured : this.estimateSize;
+        measurements[index] = {
+          index,
+          start: cursor,
+          size,
+          end: cursor + size,
+          key: index,
+        };
+        cursor += size;
+      }
+      this.measurements = measurements;
+      this.measurementsDirty = false;
+      this.rangeDirty = true;
     }
-    this.measurements = measurements;
-    this.range = calculateRange(
-      measurements,
-      this.getSize(),
-      this.getScrollOffset(),
-    );
+    if (this.rangeDirty) {
+      this.range = calculateRange(
+        this.measurements,
+        this.getSize(),
+        this.getScrollOffset(),
+      );
+      this.rangeDirty = false;
+    }
   }
 
   private getSize(): number {
@@ -146,6 +157,7 @@ export class PromptVirtualizer {
 
   private getNeutralScrollOffset(): number {
     this.scrollOffset = 0;
+    this.rangeDirty = true;
     return 0;
   }
 
@@ -203,6 +215,7 @@ export class PromptVirtualizer {
   resetScroll(): void {
     this.scrollOffset = 0;
     this.scrollAdjustments = 0;
+    this.rangeDirty = true;
     if (this.scrollElement) {
       if (this.scrollElement.scrollTop !== 0) this.scrollElement.scrollTop = 0;
       this.scrollToOffset(0);
@@ -220,6 +233,7 @@ export class PromptVirtualizer {
       return;
     }
     this.scrollRect = { width, height };
+    this.rangeDirty = true;
     this.recompute();
   }
 
@@ -240,6 +254,7 @@ export class PromptVirtualizer {
         width: Math.round(rect.width),
         height: Math.round(rect.height),
       };
+      this.rangeDirty = true;
       this.maybeNotify();
     };
 
@@ -275,6 +290,7 @@ export class PromptVirtualizer {
       const offset = scrollElement.scrollTop;
       this.scrollAdjustments = 0;
       this.scrollOffset = offset;
+      this.rangeDirty = true;
       this.isScrolling = true;
       if (this.scrollResetTimer !== null) {
         clearTimeout(this.scrollResetTimer);
@@ -284,6 +300,7 @@ export class PromptVirtualizer {
           this.scrollResetTimer = null;
           this.scrollOffset = scrollElement.scrollTop;
           this.isScrolling = false;
+          this.rangeDirty = true;
           this.maybeNotify();
         }, 150);
       }
@@ -351,6 +368,8 @@ export class PromptVirtualizer {
       this.scrollToOffset(this.getScrollOffset(), this.scrollAdjustments);
     }
     this.itemSizeCache.set(measurement.key, size);
+    this.measurementsDirty = true;
+    this.rangeDirty = true;
     this.notify();
   }
 

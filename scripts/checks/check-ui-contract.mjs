@@ -7,9 +7,9 @@
  *    `filterable-picker/` directory were replaced by `SearchInput` /
  *    `SearchablePicker`; their paths must never reappear.
  * 2. `InputClearButton` has exactly one job and a small set of consumers.
- *    Every import of it must live in an allowlisted module
- *    (`search-input`, `PaletteShell`, `input`), so a new search field cannot
- *    clone the clear affordance instead of using `SearchInput`.
+ *    Every import of it (or its vanilla builder) must live in an allowlisted
+ *    module (`search-input`, `PromptHeader`, `input`), so a new search field
+ *    cannot clone the clear affordance instead of using `SearchInput`.
  *
  *   node scripts/checks/check-ui-contract.mjs [--root <dir>]
  */
@@ -26,7 +26,7 @@ export const DELETED_MODULES = [
 ];
 
 /** Modules allowed to import InputClearButton (basename, no extension). */
-export const INPUT_CLEAR_ALLOWLIST = new Set(["search-input", "PaletteShell", "input"]);
+export const INPUT_CLEAR_ALLOWLIST = new Set(["search-input", "PromptHeader", "input"]);
 
 const SOURCE_ROOTS = ["apps/desktop/src", "packages/ui/src"];
 const SKIP_DIRS = new Set(["node_modules", "dist", "dist-bench", "dist-packages", "target", ".git"]);
@@ -37,9 +37,10 @@ const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx",
  * a direct import, a named re-export, and a star re-export of the clear
  * button module (which forwards every export without naming it).
  */
+const CLEAR_SYMBOL = String.raw`(?:InputClearButton|createInputClearButtonElement)`;
 const INPUT_CLEAR_BINDINGS = [
-  /import\s+(?:[^;]*?\bInputClearButton\b[^;]*?)\s+from\s+["']([^"']+)["']/g,
-  /export\s+(?:type\s+)?\{[^}]*?\bInputClearButton\b[^}]*?\}\s+from\s+["']([^"']+)["']/g,
+  new RegExp(String.raw`import\s+(?:[^;]*?\b${CLEAR_SYMBOL}\b[^;]*?)\s+from\s+["']([^"']+)["']`, "g"),
+  new RegExp(String.raw`export\s+(?:type\s+)?\{[^}]*?\b${CLEAR_SYMBOL}\b[^}]*?\}\s+from\s+["']([^"']+)["']`, "g"),
   /export\s+\*\s+(?:as\s+\w+\s+)?from\s+["']([^"']*input-clear-button(?:\.(?:ts|tsx|js|jsx|mts|cts))?)["']/g,
 ];
 

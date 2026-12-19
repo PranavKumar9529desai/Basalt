@@ -60,8 +60,8 @@ export class PromptHeader {
   readonly inputElement: HTMLInputElement;
   private options: PromptHeaderOptions;
   private readonly input: ReturnType<typeof mountVanillaInput>;
-  private readonly leadingWrap: HTMLSpanElement | null = null;
-  private readonly trailingWrap: HTMLSpanElement | null = null;
+  private leadingWrap: HTMLSpanElement | null = null;
+  private trailingWrap: HTMLSpanElement | null = null;
   private spinner: HTMLSpanElement | null = null;
   private clearButton: HTMLButtonElement | null = null;
   private leadingSource: ReactNode = undefined;
@@ -94,8 +94,8 @@ export class PromptHeader {
       onValueChange: (next) => {
         this.options = { ...this.options, value: next };
         this.input.update({ value: next });
-        this.refreshClear();
         this.options.onValueChange?.(next);
+        this.refreshClear(next.length > 0);
       },
     };
     this.input = mountVanillaInput(inputOptions);
@@ -196,8 +196,8 @@ export class PromptHeader {
     return this.options.hasValue ?? this.currentInputText().length > 0;
   }
 
-  private refreshClear(): void {
-    const hasText = this.hasText();
+  private refreshClear(hasTextOverride?: boolean): void {
+    const hasText = hasTextOverride ?? this.hasText();
     const showClear = hasText
       ? this.options.onClear !== undefined
       : this.options.onClose !== undefined;
@@ -245,6 +245,8 @@ export class PromptHeader {
     this.leadingSource = icon;
     if (icon === undefined || icon === null) {
       this.leadingWrap?.remove();
+      this.leadingWrap = null;
+      this.input.update({ className: this.inputClassName() });
       return;
     }
     let wrap = this.leadingWrap;
@@ -252,6 +254,7 @@ export class PromptHeader {
       wrap = document.createElement("span");
       wrap.className =
         "flex shrink-0 items-center pl-4 text-[var(--sat-text-muted)]";
+      this.leadingWrap = wrap;
       this.element.insertBefore(wrap, this.inputElement);
     }
     wrap.replaceChildren(renderReactNode(icon));
@@ -262,11 +265,18 @@ export class PromptHeader {
     if (node === this.trailingSource) return;
     this.trailingSource = node;
     if (node === undefined || node === null) {
-      this.trailingWrap?.replaceChildren();
+      this.trailingWrap?.remove();
+      this.trailingWrap = null;
       return;
     }
-    if (!this.trailingWrap) return;
-    this.trailingWrap.replaceChildren(renderReactNode(node));
+    let wrap = this.trailingWrap;
+    if (!wrap) {
+      wrap = document.createElement("span");
+      wrap.className = "contents";
+      this.trailingWrap = wrap;
+      this.element.insertBefore(wrap, this.clearButton ?? this.spinner);
+    }
+    wrap.replaceChildren(renderReactNode(node));
   }
 
   setQuery(value: string): void {
@@ -278,10 +288,6 @@ export class PromptHeader {
       this.input.update({ value });
     }
     this.refreshClear();
-  }
-
-  setValue(value: string): void {
-    this.setQuery(value);
   }
 
   focus(options?: FocusOptions): void {

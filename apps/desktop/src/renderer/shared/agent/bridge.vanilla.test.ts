@@ -1,8 +1,10 @@
+import { createElement } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createCommandPaletteSurface,
   type CommandItemProps,
 } from "@workspace/ui/components/command-palette";
+import { PromptFooter, PromptHeader } from "@workspace/ui/components/prompt";
 import {
   createFilePickerSurface,
   type PickerCandidate,
@@ -192,6 +194,88 @@ describe("migrated prompt surfaces through the UI SDK bridge tools", () => {
       expect(active().find((entry) => entry.component === "dialog")).toBeUndefined();
     } finally {
       surface.destroy();
+    }
+  });
+
+  it("drives PromptHeader values through the agent and updates dynamic leading/trailing slots", async () => {
+    ensureUiBridge(true);
+    const changes: string[] = [];
+    const header = new PromptHeader({
+      defaultValue: "",
+      hasValue: false,
+      placeholder: "Search in vault\u2026",
+      onValueChange: (value) => changes.push(value),
+      onClear: () => changes.push("clear"),
+      onClose: () => changes.push("close"),
+    });
+    document.body.appendChild(header.element);
+    try {
+      expect(header.element.querySelector('[data-test="lead"]')).toBeNull();
+      expect(header.inputElement.className).toContain("px-4");
+
+      const inputEntry = active().find(
+        (entry) => entry.component === "input" && entry.label === "Search in vault",
+      );
+      expect(inputEntry).toBeDefined();
+      const set = await uiAct({
+        steps: [{ ref: inputEntry!.ref, action: "setValue", args: ["abc"] }],
+      });
+      expect(set.ok).toBe(true);
+      expect(header.inputElement.value).toBe("abc");
+      expect(changes).toEqual(["abc"]);
+      expect(
+        document
+          .querySelector('[data-slot="input-clear-button"]')
+          ?.getAttribute("aria-label"),
+      ).toBe("Clear search");
+
+      const clear = await uiAct({
+        steps: [{ ref: inputEntry!.ref, action: "clear" }],
+      });
+      expect(clear.ok).toBe(true);
+      expect(header.inputElement.value).toBe("");
+      expect(changes).toEqual(["abc", ""]);
+
+      const leading = createElement("span", { "data-test": "lead" }, "L");
+      header.update({ leadingIcon: leading });
+      expect(header.element.querySelector('[data-test="lead"]')).not.toBeNull();
+      expect(header.inputElement.className).toContain("px-3");
+      expect(header.inputElement.className).not.toContain("px-4");
+
+      header.update({ leadingIcon: undefined });
+      expect(header.element.querySelector('[data-test="lead"]')).toBeNull();
+      expect(header.inputElement.className).toContain("px-4");
+
+      header.update({ leadingIcon: leading });
+      expect(header.element.querySelectorAll('[data-test="lead"]')).toHaveLength(1);
+      header.update({ leadingIcon: undefined });
+      expect(header.element.querySelector('[data-test="lead"]')).toBeNull();
+
+      header.update({
+        trailing: createElement("span", { "data-test": "trail" }, "T"),
+      });
+      expect(header.element.querySelector('[data-test="trail"]')).not.toBeNull();
+      header.update({ trailing: undefined });
+      expect(header.element.querySelector('[data-test="trail"]')).toBeNull();
+    } finally {
+      header.destroy();
+    }
+  });
+
+  it("rebuilds PromptFooter hints when an icon changes under the same label", () => {
+    const first = document.createElement("span");
+    first.dataset.icon = "first";
+    const second = document.createElement("span");
+    second.dataset.icon = "second";
+    const footer = new PromptFooter([{ icon: first, label: "Open" }]);
+    document.body.appendChild(footer.element);
+    try {
+      expect(footer.element.querySelector('[data-icon="first"]')).not.toBeNull();
+      footer.setHints([{ icon: second, label: "Open" }]);
+      expect(footer.element.querySelector('[data-icon="first"]')).toBeNull();
+      expect(footer.element.querySelector('[data-icon="second"]')).not.toBeNull();
+    } finally {
+      footer.destroy();
     }
   });
 });

@@ -87,6 +87,19 @@ function requireValue(args: ParsedArgs, name: string): string {
   return value;
 }
 
+function assertSafeTag(tag: string): void {
+  if (
+    tag.length === 0 ||
+    tag === "." ||
+    tag === ".." ||
+    tag.includes("/") ||
+    tag.includes("\\") ||
+    tag.includes("\0")
+  ) {
+    throw new UsageError(`invalid --tag ${JSON.stringify(tag)}: use one directory name`);
+  }
+}
+
 function resolveTagOrDir(value: string, root: string): string {
   if (existsSync(value)) return path.resolve(value);
   if (value.includes("/") || value.includes(path.sep)) return path.resolve(value);
@@ -111,6 +124,7 @@ Defaults:
 
 async function runCapture(args: ParsedArgs): Promise<number> {
   const tag = requireValue(args, "tag");
+  assertSafeTag(tag);
   const root = path.resolve(flagValue(args, "root") ?? DEFAULT_ROOT);
   const outDir = path.join(root, tag);
   const binary = path.resolve(flagValue(args, "binary") ?? defaultBinaryPath());

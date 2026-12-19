@@ -175,15 +175,21 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
 
   // Uncontrolled input event handler: zero React state re-renders while typing.
   // Dispatches immediately to Rust where atomic sequence counters handle cancellation.
-  const handleInput = useCallback(
-    (e: Event) => {
-      const target = e.target;
-      const q = target instanceof HTMLInputElement ? target.value : "";
+  const applyQuery = useCallback(
+    (q: string) => {
       setActiveQuery(q);
       useSearchStore.getState().setSearchQuery(q);
       void runSearch(q);
     },
     [runSearch],
+  );
+
+  const handleInput = useCallback(
+    (e: Event) => {
+      const target = e.target;
+      applyQuery(target instanceof HTMLInputElement ? target.value : "");
+    },
+    [applyQuery],
   );
 
   const clearInput = useCallback(() => {
@@ -280,6 +286,7 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
           hasValue={activeQuery.length > 0}
           defaultValue={useSearchStore.getState().searchQuery}
           onInput={handleInput}
+          onValueChange={applyQuery}
           onClear={handleClear}
           onClose={handleClose}
           inputProps={{

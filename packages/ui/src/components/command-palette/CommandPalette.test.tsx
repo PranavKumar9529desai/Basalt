@@ -1,3 +1,4 @@
+import { createElement, forwardRef } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAgent } from "../ui/agent";
@@ -32,6 +33,24 @@ function item(overrides: Partial<CommandItemProps> = {}): CommandItemProps {
 }
 
 describe("CommandItemRow", () => {
+  it("rejects unsupported component types in row icons", () => {
+    const ForwardIcon = forwardRef<SVGSVGElement>(function ForwardIcon(_props, ref) {
+      return createElement("svg", { ref });
+    });
+    expect(() =>
+      createCommandRow(
+        {
+          item: item({ icon: createElement(ForwardIcon) }),
+          index: 0,
+          optionId: "cmd-row",
+          selected: false,
+          select: vi.fn(),
+        },
+        { onSelect: vi.fn() },
+      ),
+    ).toThrow(/unsupported React element type/);
+  });
+
   it("splits the first ': ' into prefix and remainder spans with adjusted highlight offsets", () => {
     const handle = createCommandRow(
       {

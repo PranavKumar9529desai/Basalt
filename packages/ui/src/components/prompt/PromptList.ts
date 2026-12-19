@@ -313,7 +313,6 @@ export class PromptList<Item> {
         record.wrapper.dataset.index = String(vItem.index);
         wrapperTransform(record.wrapper, vItem.start);
         if (changed) {
-          const previousSelected = record.selected;
           record.item = item;
           record.index = vItem.index;
           record.optionId = optionId;
@@ -324,7 +323,6 @@ export class PromptList<Item> {
             optionId,
             selected,
           });
-          void previousSelected;
         }
       }
       ordered.push({ record, start: vItem.start, index: vItem.index });
@@ -332,6 +330,7 @@ export class PromptList<Item> {
 
     for (const [key, record] of this.rows) {
       if (activeKeys.has(key)) continue;
+      this.virtualizer.unmeasureElement(record.wrapper);
       record.handle.destroy?.();
       record.wrapper.remove();
       this.rows.delete(key);
@@ -448,6 +447,7 @@ export class PromptList<Item> {
       if (!itemsEmpty) this.reconcileRows(virtualItems);
       else {
         for (const [key, record] of this.rows) {
+          this.virtualizer.unmeasureElement(record.wrapper);
           record.handle.destroy?.();
           record.wrapper.remove();
           this.rows.delete(key);
@@ -474,9 +474,7 @@ export class PromptList<Item> {
   update(state: PromptListState<Item>): void {
     const itemsChanged = state.items !== this.items;
     const extras = state.extras ?? [];
-    const extrasChanged = extras !== this.extrasList;
     const emptyText = state.emptyText ?? "No results found";
-    const emptyChanged = emptyText !== this.emptyText;
     this.items = state.items;
     this.selectedIndex = state.selectedIndex;
     this.lastSelectedForResize = state.selectedIndex;
@@ -529,8 +527,6 @@ export class PromptList<Item> {
     ) {
       this.scrollToRow(this.selectedIndex);
     }
-    void extrasChanged;
-    void emptyChanged;
   }
 
   destroy(): void {
@@ -541,6 +537,7 @@ export class PromptList<Item> {
     this.resizeObserver?.disconnect();
     if (this.resizeFrame !== null) cancelAnimationFrame(this.resizeFrame);
     for (const record of this.rows.values()) {
+      this.virtualizer.unmeasureElement(record.wrapper);
       record.handle.destroy?.();
       record.wrapper.remove();
     }

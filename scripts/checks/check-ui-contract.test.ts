@@ -76,20 +76,35 @@ describe("check-ui-contract", () => {
 
   it("allows the documented InputClearButton importers", () => {
     const root = freshRoot();
-    for (const [relative, importer] of [
-      ["packages/ui/src/components/ui/search-input.tsx", "search-input"],
-      ["packages/ui/src/components/palette-shell/PaletteShell.tsx", "PaletteShell"],
-      ["packages/ui/src/components/ui/input.tsx", "input"],
+    for (const [relative, importer, symbol] of [
+      ["packages/ui/src/components/ui/search-input.tsx", "search-input", "InputClearButton"],
+      ["packages/ui/src/components/prompt/PromptHeader.tsx", "PromptHeader", "createInputClearButtonElement"],
+      ["packages/ui/src/components/ui/input.tsx", "input", "InputClearButton"],
     ] as const) {
       writeFixture(
         root,
         relative,
-        'import { InputClearButton } from "@workspace/ui/components/ui/input-clear-button";\n' +
-          `export const ${importer}Consumer = InputClearButton;\n`,
+        `import { ${symbol} } from "@workspace/ui/components/ui/input-clear-button";\n` +
+          `export const ${importer}Consumer = ${symbol};\n`,
       );
     }
 
     expect(run(root).status).toBe(0);
+  });
+
+  it("fails when a non-allowlisted module imports the vanilla clear builder", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/components/ui/button.tsx",
+      'import { createInputClearButtonElement } from "./input-clear-button";\nexport const Button = createInputClearButtonElement;\n',
+    );
+
+    const result = run(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("INPUT_CLEAR_NON_ALLOWLIST");
+    expect(result.stderr).toContain("button.tsx");
   });
 
   it("fails when a non-allowlisted module re-exports InputClearButton", () => {

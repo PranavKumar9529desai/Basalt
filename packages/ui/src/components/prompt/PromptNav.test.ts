@@ -119,7 +119,8 @@ describe("PromptNav", () => {
 
   it("clamps a shrinking list and ignores keys on an empty list", () => {
     const { nav, onSelect } = makeNav();
-    nav.setSelectedIndex(2);
+    nav.onKeyDown(key("ArrowUp"));
+    expect(nav.selectedIndex).toBe(2);
     nav.setTotal(1);
     expect(nav.selectedIndex).toBe(0);
 

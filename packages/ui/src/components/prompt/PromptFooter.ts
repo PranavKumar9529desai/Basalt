@@ -13,7 +13,10 @@ function iconNode(name: Parameters<typeof glyphSvg>[0], size = 10): HTMLElement 
   return wrap.firstElementChild as HTMLElement;
 }
 
-function defaultHints(): PromptFooterHint[] {
+let cachedDefaultHints: readonly PromptFooterHint[] | null = null;
+
+function defaultHints(): readonly PromptFooterHint[] {
+  if (cachedDefaultHints) return cachedDefaultHints;
   const arrows = document.createElement("span");
   arrows.className = "flex items-center gap-0.5";
   arrows.appendChild(iconNode("arrow-up"));
@@ -23,17 +26,17 @@ function defaultHints(): PromptFooterHint[] {
   const esc = document.createElement("span");
   esc.className = "px-1 py-0.5 rounded sat-type-micro uppercase";
   esc.textContent = "esc";
-  return [
+  cachedDefaultHints = [
     { icon: arrows, label: "to navigate" },
     { icon: enter.firstElementChild as HTMLElement, label: "to open" },
     { icon: esc, label: "to dismiss" },
   ];
+  return cachedDefaultHints;
 }
 
 export class PromptFooter {
   readonly element: HTMLDivElement;
   private hints: readonly PromptFooterHint[];
-  private signature = "";
 
   constructor(hints?: readonly PromptFooterHint[]) {
     this.element = document.createElement("div");
@@ -43,12 +46,7 @@ export class PromptFooter {
     this.render();
   }
 
-  private hintSignature(hints: readonly PromptFooterHint[]): string {
-    return hints.map((hint) => hint.label).join("\u0000");
-  }
-
   private render(): void {
-    this.signature = this.hintSignature(this.hints);
     const nodes: Node[] = [];
     for (const hint of this.hints) {
       const row = document.createElement("div");
@@ -71,9 +69,14 @@ export class PromptFooter {
 
   setHints(hints?: readonly PromptFooterHint[]): void {
     const next = hints ?? defaultHints();
-    const nextSignature = this.hintSignature(next);
-    if (nextSignature === this.signature && next.length === this.hints.length) {
-      this.hints = next;
+    if (
+      next.length === this.hints.length &&
+      next.every(
+        (hint, index) =>
+          hint.label === this.hints[index]?.label &&
+          hint.icon === this.hints[index]?.icon,
+      )
+    ) {
       return;
     }
     this.hints = next;

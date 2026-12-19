@@ -182,6 +182,30 @@ describe("TemplatePicker", () => {
     expect(useTemplatePickerStore.getState().isOpen).toBe(false);
   });
 
+  it("navigates and confirms when mounted already open with loaded templates", async () => {
+    useTemplatePickerStore.setState({
+      isOpen: true,
+      templates: ["meeting.md", "daily.md", "alpha.md"],
+      isLoading: false,
+      error: null,
+    });
+    render(<TemplatePicker />);
+    const input = await screen.findByRole("combobox");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "meeting",
+      "daily",
+      "alpha",
+    ]);
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      "template-picker-results-item-1",
+    );
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(insertMock).toHaveBeenCalledWith("daily.md");
+    expect(useTemplatePickerStore.getState().isOpen).toBe(false);
+  });
+
   it("closes on Escape without inserting", async () => {
     await openPicker();
     const input = await screen.findByRole("combobox");

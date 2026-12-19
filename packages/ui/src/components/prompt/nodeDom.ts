@@ -1,3 +1,9 @@
+/**
+ * Narrow React-element-to-DOM bridge for the imperative prompt rows. Covers
+ * host elements, fragments, memo wrappers and hook-free function components.
+ * Class components and forwardRef/lazy wrappers throw, keeping callers on
+ * DOM/DOM-factory props or the pure icon components.
+ */
 import type { ReactElement, ReactNode } from "react";
 
 const SVG_TAGS = new Set([
@@ -76,10 +82,18 @@ function resolveElementType(
   type: ReactElement["type"],
 ): { render: ((props: Record<string, unknown>) => ReactNode) | null; host: unknown } {
   if (typeof type === "function") {
+    if (/^class\s/.test(Function.prototype.toString.call(type))) {
+      throw new Error("nodeDom: class components are not supported");
+    }
     return { render: type as (props: Record<string, unknown>) => ReactNode, host: null };
   }
-  if (typeof type === "object" && type !== null && "type" in type) {
-    return resolveElementType((type as { type: ReactElement["type"] }).type);
+  if (typeof type === "object" && type !== null) {
+    if ("type" in type) {
+      return resolveElementType((type as { type: ReactElement["type"] }).type);
+    }
+    throw new Error(
+      "nodeDom: unsupported React element type (use host elements or plain function components)",
+    );
   }
   return { render: null, host: type };
 }
