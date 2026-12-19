@@ -82,6 +82,7 @@ atoms (`input-clear-button.tsx`, `spinner.tsx`) are marked below.
 | `menu-shared.tsx` | `MenuRootAdapter`, `MenuContentAdapter`, `MenuSubContentAdapter`, `MenuGroupAdapter`, `MenuLabelAdapter`, `MenuItemAdapter`, `MenuCheckboxItemAdapter`, `MenuRadioGroupAdapter`, `MenuRadioItemAdapter`, `MenuSeparatorAdapter`, `MenuSubAdapter`, `MenuSubTriggerAdapter`, `MenuShortcutAdapter` (+ adapter props, change-detail types) — **internal**: bound by `dropdown-menu.tsx` and `context-menu.tsx`; import those surfaces |
 | `popover.tsx` | `Popover`, `PopoverTrigger`, `PopoverContent`, `createPopoverController` |
 | `popup-placement.ts` | `POPUP_PLACEMENT_DEFAULTS`, `resolvePopupPlacement`, `resolveMenuPlacement`, `resolveSelectPlacement`, `popoverContentClassName` (+ placement types) — pure placement resolvers shared by the popup adapters; no vendor imports |
+| `vanilla-primitive.ts` | `mountVanillaButton`, `mountVanillaDialog`, `mountVanillaInput`, `mountVanillaSegmentedControl`, `mountVanillaToggle` (+ option/control types) — framework-free UI SDK mounts for imperative prompt surfaces; agent-visible through the vendor primitive instances |
 | `popup-surface.tsx` | `PopupSurface` (+ `PopupSurfaceProps`) — internal popover surface using the placement resolvers |
 | `progress.tsx` | `Progress`, `ProgressTrack`, `ProgressIndicator`, `ProgressLabel`, `ProgressValue` |
 | `scroll-area.tsx` | `ScrollArea`, `createScrollAreaController` (+ `ScrollAreaProps`) |

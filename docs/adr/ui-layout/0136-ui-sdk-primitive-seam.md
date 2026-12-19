@@ -44,7 +44,9 @@ accordion, alert-dialog, autocomplete, button, calendar, checkbox, combobox, con
 badge, input-clear-button, spinner
 
 **Shared seams:** `popup-placement` (pure placement resolvers and shared popup
-types), `agent` (the UI SDK agent bridge re-export).
+types), `agent` (the UI SDK agent bridge re-export), `vanilla-primitive`
+(framework-free primitive mounts for imperative surfaces, built on the vendor
+core renderer seam).
 
 **Domain composites kept outside the adapter seam, each for one reason:**
 - sash (pointer-drag resize geometry)
@@ -61,3 +63,36 @@ types), `agent` (the UI SDK agent bridge re-export).
 The editor's document context menu (`apps/desktop/src/renderer/features/editor/components/ContextMenu.tsx`) no longer renders through the `context-menu` adapter. React keeps only the state bridge (menu state in, command/label tree out); `contextMenuDom.ts` mounts one body-level fixed panel per level, places each against its trigger with viewport flipping and clamping (`lib/contextMenuPlacement.ts`), and owns roving focus, the menu keyboard model, typeahead, and dismissal. The panel markup keeps `data-slot="context-menu-content"` / `context-menu-sub-content` so the agent probes and the screenshot scenario address the same contract.
 
 Why this surface and not the adapter: it is one pointer-anchored menu instance per open whose content is editor state, and its nested flyouts (`Insert ▸ Table ▸ size grid`) need explicit placement control; the imperative version opens without a React root or vendor popup machinery. The `context-menu` adapter remains the context menu for every other surface (file tree, graph, canvas, tabs, tags, bookmarks), so the seam rule and the module inventory above are unchanged. Table-size grid selection stays one rule for both paths (`isComposerGridOptionSelected`).
+
+## Amendment: imperative prompt surfaces with vanilla primitive mounts (2026-12-19)
+
+The prompt surfaces (command palette, quick switcher, shared file picker,
+template picker, canvas note/asset pickers, and the Search modal header) move
+from React trees to framework-free DOM in `packages/ui` driven by the existing
+feature stores, command service, keybinding scopes and search APIs. This is a
+second bounded exception to the adapter-only primitive rule: the prompt stack
+owns only its shell/list/rows/highlighting/virtualization/reflow DOM and does
+not authorize hand-rolled dialogs, popovers, menus, selects, toggles or inputs
+for other surfaces. Every other surface keeps the adapters in the module
+inventory above.
+
+**Agent surface.** Imperative prompt controls stay visible to the agent bridge
+through real UI SDK primitives rather than a parallel descriptor table or raw
+DOM scraping. `packages/ui/src/components/ui/vanilla-primitive.ts` mounts the
+vendor primitives (`toggle`, `input`, `button`, `segmented-control`, `dialog`)
+on DOM elements with `@ui-sdk/core/renderer` part bindings, so `createAgent`'s
+own registry sees the same component kind, accessible label, state keys and
+actions as the React adapters. `ui_snapshot`, `ui_query` and `ui_act` continue
+to delegate to those primitive interfaces. `vanilla-primitive.agent.test.ts`
+pins the registration and action surface; the prompt-parity scenario then pins
+the live controls (`input`, `File kind`, pin toggles, row buttons and dialog
+open state).
+
+**Boundaries.** The exception covers prompt interaction chrome and rows,
+including the chrome's DOM dialog wrapper registered through the vendor dialog
+primitive. It does not cover general dialogs, popovers, menus, tooltips or
+other UI SDK controls, and it does not permit app/renderer imports of
+`@ui-sdk/*`: vanilla mounts live in the `packages/ui` adapter folder and are
+exported only through the prompt stack. The frozen prompt DOM/ARIA and token
+selectors stay the test seam; screenshots and the 25k packaged benchmark are
+the acceptance gates.
