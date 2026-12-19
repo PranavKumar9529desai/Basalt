@@ -39,6 +39,7 @@ export function InputClearButton({
   size = "sm",
   className,
   onMouseDown,
+  onPointerDown,
   type = "button",
   ...props
 }: InputClearButtonProps) {
@@ -51,6 +52,10 @@ export function InputClearButton({
       onMouseDown={(event) => {
         event.preventDefault();
         onMouseDown?.(event);
+      }}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        onPointerDown?.(event);
       }}
       className={cn(
         "absolute top-0 bottom-0 right-0.5 my-auto flex h-full max-h-[30px] w-7 items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--sat-text-muted)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--sat-text-primary)] active:text-[var(--sat-text-primary)] disabled:pointer-events-none disabled:opacity-50",

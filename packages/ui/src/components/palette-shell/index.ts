@@ -13,8 +13,10 @@ export {
   usePaletteController,
   type PaletteController,
   type PaletteControllerOptions,
+  type PaletteScrollRequest,
 } from "./usePaletteController";
 export {
   PaletteVirtualList,
+  type PaletteExtraRow,
   type PaletteVirtualListProps,
 } from "./PaletteVirtualList";

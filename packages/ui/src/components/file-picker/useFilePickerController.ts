@@ -9,7 +9,6 @@ export function useFilePickerController(
 ): PickerControllerState {
   const [query, setQueryState] = useState("");
   const [results, setResults] = useState<PickerControllerState["results"]>([]);
-  const [selectedIndex, setSelectedIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
@@ -27,7 +26,6 @@ export function useFilePickerController(
       const next = await sourceRef.current.query(text.trim());
       if (current !== seq.current) return;
       setResults(next);
-      setSelectedIndex(0);
       setIsLoading(false);
     } catch {
       if (current !== seq.current) return;
@@ -42,7 +40,6 @@ export function useFilePickerController(
       seq.current += 1;
       setQueryState("");
       setResults([]);
-      setSelectedIndex(0);
       setIsLoading(false);
       setError(null);
       lastKind.current = source.kind;
@@ -63,25 +60,12 @@ export function useFilePickerController(
     [run],
   );
 
-  const selectNext = useCallback(() => {
-    const total = results.length + 1;
-    if (total === 0) return;
-    setSelectedIndex((current) => Math.min(current + 1, total - 1));
-  }, [results.length]);
-
-  const selectPrev = useCallback(() => {
-    setSelectedIndex((current) => Math.max(current - 1, 0));
-  }, []);
-
   const create = useCallback(async () => false, []);
 
   return {
     query,
     setQuery,
     results,
-    selectedIndex,
-    selectNext,
-    selectPrev,
     isLoading,
     error,
     create,

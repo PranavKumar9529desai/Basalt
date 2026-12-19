@@ -316,4 +316,106 @@ describe("PaletteVirtualList", () => {
     fireEvent.scroll(screen.getByRole("listbox"), { target: { scrollTop: 80 } });
     expect(recorded).toEqual([]);
   });
+
+  it("reports row hover without turning a request-controlled selection change into a scroll", async () => {
+    const items = Array.from({ length: 30 }, (_, index) => `item-${index}`);
+    const onHoverIndex = vi.fn();
+    const originalScrollTo = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "scrollTo",
+    );
+    const scrollTo = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+      configurable: true,
+      writable: true,
+      value: scrollTo,
+    });
+    try {
+      const renderList = (
+        selectedIndex: number,
+        scrollRequest?: { index: number; token: number } | null,
+      ) => (
+        <PaletteVirtualList
+          items={items}
+          selectedIndex={selectedIndex}
+          scrollRequest={scrollRequest}
+          onHoverIndex={onHoverIndex}
+          getItemKey={(item) => item}
+          renderItem={(item, selected, optionId, select) => (
+            <button type="button" id={optionId} role="option" aria-selected={selected} onClick={select}>{item}</button>
+          )}
+          onSelect={vi.fn()}
+        />
+      );
+      const { rerender } = render(renderList(0, null));
+      scrollTo.mockClear();
+      fireEvent.mouseMove(screen.getByRole("option", { name: "item-0" }));
+      expect(onHoverIndex).toHaveBeenCalledWith(0);
+
+      // A hover-style selection change with a null request never scrolls.
+      rerender(renderList(20, null));
+      expect(scrollTo).not.toHaveBeenCalled();
+
+      // A keyboard scroll request brings an offscreen selected row into view.
+      rerender(renderList(20, { index: 20, token: 1 }));
+      expect(scrollTo).toHaveBeenCalled();
+    } finally {
+      if (originalScrollTo) {
+        Object.defineProperty(HTMLElement.prototype, "scrollTo", originalScrollTo);
+      } else {
+        delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+      }
+    }
+  });
+
+  it("renders extra trailing rows inside the listbox selection, hover, click, ARIA, and scroll contract", () => {
+    const onSelectExtra = vi.fn();
+    const onHoverIndex = vi.fn();
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => {});
+    const renderList = (selectedIndex: number, scrollRequest?: { index: number; token: number }) => (
+      <PaletteVirtualList
+        items={["alpha", "beta"]}
+        selectedIndex={selectedIndex}
+        scrollRequest={scrollRequest}
+        onHoverIndex={onHoverIndex}
+        onSelectExtra={onSelectExtra}
+        getItemKey={(item) => item}
+        renderItem={(item, selected, optionId, select) => (
+          <button type="button" id={optionId} role="option" aria-selected={selected} onClick={select}>{item}</button>
+        )}
+        extraRows={[
+          {
+            id: "create-row",
+            render: (isSelected, onSelect) => (
+              <button
+                type="button"
+                id="create-row"
+                role="option"
+                aria-selected={isSelected}
+                onClick={(event) => onSelect(event)}
+              >
+                Create row
+              </button>
+            ),
+          },
+        ]}
+        onSelect={vi.fn()}
+      />
+    );
+    const { rerender } = render(renderList(2));
+    const listbox = screen.getByRole("listbox");
+    const create = screen.getByRole("option", { name: "Create row" });
+    expect(listbox.getAttribute("aria-activedescendant")).toBe("create-row");
+    expect(create.getAttribute("aria-selected")).toBe("true");
+
+    fireEvent.mouseMove(create);
+    expect(onHoverIndex).toHaveBeenCalledWith(2);
+    fireEvent.click(create);
+    expect(onSelectExtra).toHaveBeenCalledWith(0, expect.anything());
+
+    rerender(renderList(2, { index: 2, token: 1 }));
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
 });

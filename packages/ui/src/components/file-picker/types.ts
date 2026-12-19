@@ -1,4 +1,5 @@
 import type { ReactNode, SyntheticEvent } from "react";
+import type { ListNavigationKeyEvent } from "@workspace/utils";
 
 import type { PaletteShellFooterHint } from "@workspace/ui/components/palette-shell";
 
@@ -32,6 +33,17 @@ export interface PickerSource {
   canCreate?: boolean;
   footerHints?: PaletteShellFooterHint[];
   leadingIcon?: ReactNode;
+  /** Rows moved by PageUp/PageDown in the results list. */
+  pageSize?: number;
+  /**
+   * Surface-controlled Tab behavior. The shell consumes Tab and supplies the
+   * highlighted ordinary candidate (null for the create row / empty list).
+   */
+  onTab?: (context: {
+    query: string;
+    candidate: PickerCandidate | null;
+    event: ListNavigationKeyEvent;
+  }) => void;
 }
 
 /** The state contract shared by the internal controller and controlled callers. */
@@ -39,9 +51,11 @@ export interface PickerControllerState {
   query: string;
   setQuery: (value: string) => void;
   results: PickerCandidate[];
-  selectedIndex: number;
-  selectNext: () => void;
-  selectPrev: () => void;
+  /** Selection is owned by the shared prompt shell; tolerated until the
+   *  quick-switcher migration removes its old local selection state. */
+  selectedIndex?: number;
+  selectNext?: () => void;
+  selectPrev?: () => void;
   isLoading: boolean;
   error: string | null;
   create: () => Promise<boolean>;

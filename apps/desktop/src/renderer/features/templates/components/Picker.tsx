@@ -8,7 +8,7 @@ import {
 } from "@workspace/ui/components/palette-shell";
 import { Button } from "@workspace/ui/components/ui/button";
 import { basenameWithoutMd } from "@workspace/ui";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 
 import { insertTemplate } from "../lib/commands";
 import { filterTemplates, useTemplatePickerStore } from "../store";
@@ -68,8 +68,6 @@ export function TemplatePicker() {
       })),
     );
 
-  const inputRef = useRef<HTMLInputElement>(null);
-
   const getItems = useCallback(
     (query: string) => filterTemplates(templates, query),
     [templates],
@@ -87,13 +85,12 @@ export function TemplatePicker() {
     getItems,
     onSelect: confirm,
     onClose: close,
+    pageSize: 8,
   });
   const items = useMemo(() => [...controller.items], [controller.items]);
-
-  // Focus input when modal opens.
-  useEffect(() => {
-    if (isOpen) inputRef.current?.focus();
-  }, [isOpen]);
+  const activeDescendant = controller.items[controller.selectedIndex]
+    ? `template-picker-results-item-${controller.selectedIndex}`
+    : undefined;
 
   return (
     <PaletteShell
@@ -104,26 +101,21 @@ export function TemplatePicker() {
       maxWidth="sm:max-w-[600px]"
     >
       <PaletteShellHeader
-        inputRef={inputRef}
         value={controller.query}
         onChange={(e) => controller.setQuery(e.target.value)}
         onKeyDown={controller.onKeyDown}
         placeholder="Insert template…"
         isLoading={isLoading}
-        inputProps={{
-          role: "combobox",
-          "aria-expanded": controller.items.length > 0,
-          "aria-controls": "template-picker-results",
-          "aria-activedescendant": controller.items[controller.selectedIndex]
-            ? `template-picker-results-item-${controller.selectedIndex}`
-            : undefined,
-          "aria-autocomplete": "list",
-        }}
+        listboxId="template-picker-results"
+        expanded={controller.items.length > 0}
+        activeDescendant={activeDescendant}
       />
       {!error && !isLoading && controller.items.length > 0 ? (
         <PaletteVirtualList
           items={items}
           selectedIndex={controller.selectedIndex}
+          scrollRequest={controller.scrollRequest}
+          onHoverIndex={controller.onHover}
           getItemKey={(name) => name}
           onSelect={controller.onSelectItem}
           id="template-picker-results"

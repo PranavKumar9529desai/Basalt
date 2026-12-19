@@ -204,13 +204,64 @@ describe("usePaletteController", () => {
     expect(onSelect).toHaveBeenCalledWith("gamma.md");
   });
 
-  it("ignores keys it does not own", () => {
+  it("ignores keys it does not own and consumes Tab as a no-op", () => {
     const { result } = setup();
-    const tab = key("Tab");
+    const letter = key("a");
 
-    act(() => result.current.onKeyDown(tab));
+    act(() => result.current.onKeyDown(letter));
 
-    expect(tab.preventDefault).not.toHaveBeenCalled();
+    expect(letter.preventDefault).not.toHaveBeenCalled();
     expect(result.current.selectedIndex).toBe(0);
+
+    const tab = key("Tab");
+    act(() => result.current.onKeyDown(tab));
+    expect(tab.preventDefault).toHaveBeenCalled();
+    expect(result.current.selectedIndex).toBe(0);
+  });
+
+  it("delegates Tab to the surface and guards IME composition", () => {
+    const onTab = vi.fn();
+    const { result } = setup({ onTab, pageSize: 1 });
+    const tab = key("Tab");
+    act(() => result.current.onKeyDown(tab));
+    expect(onTab).toHaveBeenCalledWith(tab);
+
+    const composingEnter = { ...key("Enter"), isComposing: true };
+    act(() => result.current.onKeyDown(composingEnter));
+    expect(composingEnter.preventDefault).not.toHaveBeenCalled();
+
+    const end = { ...key("End"), isComposing: true };
+    act(() => result.current.onKeyDown(end));
+    expect(result.current.selectedIndex).toBe(2);
+  });
+
+  it("supports Home/End, PageDown, and Ctrl+N navigation over items and extras", () => {
+    const onSelectExtra = vi.fn();
+    const { result } = setup({ extraCount: 1, onSelectExtra });
+    act(() => result.current.onKeyDown(key("End")));
+    expect(result.current.selectedIndex).toBe(3);
+    act(() => result.current.onKeyDown(key("Home")));
+    expect(result.current.selectedIndex).toBe(0);
+
+    const ctrlN = { ...key("n"), ctrlKey: true };
+    act(() => result.current.onKeyDown(ctrlN));
+    expect(result.current.selectedIndex).toBe(1);
+    const pageDown = key("PageDown");
+    act(() => result.current.onKeyDown(pageDown));
+    expect(result.current.selectedIndex).toBe(3);
+
+    act(() => result.current.onKeyDown(key("Enter")));
+    expect(onSelectExtra).toHaveBeenCalledWith(0);
+  });
+
+  it("routes hover without scrolling and keyboard navigation with scroll requests", () => {
+    const { result } = setup();
+    act(() => result.current.onHover(2));
+    expect(result.current.selectedIndex).toBe(2);
+    expect(result.current.scrollRequest).toBeNull();
+
+    act(() => result.current.onKeyDown(key("ArrowUp")));
+    expect(result.current.selectedIndex).toBe(1);
+    expect(result.current.scrollRequest?.index).toBe(1);
   });
 });

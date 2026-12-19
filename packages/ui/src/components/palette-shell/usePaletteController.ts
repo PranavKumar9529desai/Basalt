@@ -1,8 +1,10 @@
-import { useListKeyboardNav } from "@workspace/utils";
+import {
+  useListKeyboardNav,
+  type ListNavigationKeyEvent,
+} from "@workspace/utils";
 import {
   useCallback,
   useDeferredValue,
-  useEffect,
   useMemo,
   useState,
   type KeyboardEvent,
@@ -15,13 +17,22 @@ export interface PaletteControllerOptions<T> {
   /** The caller owns confirm semantics. */
   onSelect: (item: T) => void;
   onClose: () => void;
-  /** Defaults to onClose; handled here, not by the list-navigation hook. */
+  /** Defaults to onClose; consumed by the shared navigation hook. */
   onEscape?: () => void;
+  /** Surface-controlled Tab behavior; the shell consumes the key in every case. */
+  onTab?: (event: ListNavigationKeyEvent) => void;
   /** Wraps selection at both ends when true (default). */
   wrap?: boolean;
+  /** Visible rows moved by PageUp/PageDown. */
+  pageSize?: number;
   /** Trailing selectable rows rendered by the caller outside the item list. */
   extraCount?: number;
   onSelectExtra?: (index: number) => void;
+}
+
+export interface PaletteScrollRequest {
+  index: number;
+  token: number;
 }
 
 export interface PaletteController<T> {
@@ -32,6 +43,10 @@ export interface PaletteController<T> {
   items: readonly T[];
   /** Effective selection index, clamped to the selectable rows. */
   selectedIndex: number;
+  /** Keyboard-driven nearest-scroll request for the virtual list. */
+  scrollRequest: PaletteScrollRequest | null;
+  /** Pointer hover: select without scrolling. */
+  onHover: (index: number) => void;
   selectNext: () => void;
   selectPrev: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
@@ -42,10 +57,9 @@ const EXTRA_ROW = Symbol("palette-controller-extra-row");
 const EMPTY_ITEMS: readonly never[] = [];
 
 /**
- * Shared synchronous palette state: deferred query, selection, and keyboard
- * handling, with no DOM or scroll code. Selection math delegates to
- * useListKeyboardNav when wrapping; extra rows ride along as sentinel
- * entries so the index space covers items plus trailing rows.
+ * Shared synchronous palette state: deferred query plus the common prompt
+ * interaction seam. Extra trailing rows ride along as sentinel entries so
+ * selection, keyboard navigation, and clamping cover them uniformly.
  */
 export function usePaletteController<T>({
   open,
@@ -53,7 +67,9 @@ export function usePaletteController<T>({
   onSelect,
   onClose,
   onEscape,
+  onTab,
   wrap = true,
+  pageSize = 10,
   extraCount = 0,
   onSelectExtra,
 }: PaletteControllerOptions<T>): PaletteController<T> {
@@ -65,7 +81,6 @@ export function usePaletteController<T>({
     [open, getItems, deferredQuery],
   );
   const extraTotal = open ? Math.max(0, extraCount) : 0;
-  const total = items.length + extraTotal;
 
   const navItems = useMemo<readonly (T | typeof EXTRA_ROW)[]>(() => {
     if (extraTotal === 0) return items;
@@ -76,7 +91,7 @@ export function usePaletteController<T>({
   }, [items, extraTotal]);
 
   const handleNavSelect = useCallback(
-    (entry: T | typeof EXTRA_ROW, index: number) => {
+    (entry: T | typeof EXTRA_ROW, index: number, _event: ListNavigationKeyEvent) => {
       if (entry === EXTRA_ROW) {
         onSelectExtra?.(index - items.length);
         return;
@@ -86,10 +101,15 @@ export function usePaletteController<T>({
     [items.length, onSelect, onSelectExtra],
   );
 
-  const nav = useListKeyboardNav({ items: navItems, onSelect: handleNavSelect });
-  const setNavSelectedIndex = nav.setSelectedIndex;
-  const resetNavSelection = nav.reset;
-  const navOnKeyDown = nav.onKeyDown;
+  const nav = useListKeyboardNav({
+    items: navItems,
+    onSelect: handleNavSelect,
+    wrap,
+    pageSize,
+    onEscape: onEscape ?? onClose,
+    onTab,
+  });
+  const { reset: resetNavSelection } = nav;
 
   // Opening starts from a blank query at the first row.
   const [wasOpen, setWasOpen] = useState(open);
@@ -97,22 +117,9 @@ export function usePaletteController<T>({
     setWasOpen(open);
     if (open) {
       setQueryState("");
-      setNavSelectedIndex(0);
+      resetNavSelection();
     }
   }
-
-  // Keep the underlying index inside a shrunken list; the exposed index is
-  // clamped below regardless, so a render shows only in-range rows.
-  useEffect(() => {
-    if (total === 0) {
-      if (nav.selectedIndex !== 0) setNavSelectedIndex(0);
-    } else if (nav.selectedIndex > total - 1) {
-      setNavSelectedIndex(total - 1);
-    }
-  }, [nav.selectedIndex, total, setNavSelectedIndex]);
-
-  const selectedIndex =
-    total === 0 ? 0 : Math.min(Math.max(nav.selectedIndex, 0), total - 1);
 
   const setQuery = useCallback(
     (value: string) => {
@@ -122,57 +129,9 @@ export function usePaletteController<T>({
     [resetNavSelection],
   );
 
-  const selectNext = useCallback(() => {
-    if (total === 0) return;
-    if (wrap) {
-      navOnKeyDown({ key: "ArrowDown", preventDefault: () => {} });
-      return;
-    }
-    setNavSelectedIndex(Math.min(selectedIndex + 1, total - 1));
-  }, [total, wrap, navOnKeyDown, setNavSelectedIndex, selectedIndex]);
-
-  const selectPrev = useCallback(() => {
-    if (total === 0) return;
-    if (wrap) {
-      navOnKeyDown({ key: "ArrowUp", preventDefault: () => {} });
-      return;
-    }
-    setNavSelectedIndex(Math.max(selectedIndex - 1, 0));
-  }, [total, wrap, navOnKeyDown, setNavSelectedIndex, selectedIndex]);
-
   const onKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLInputElement>) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        (onEscape ?? onClose)();
-        return;
-      }
-      if (total === 0) {
-        if (event.key === "Enter" || event.key === "ArrowDown") {
-          event.preventDefault();
-        }
-        return;
-      }
-      if (!wrap && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-        event.preventDefault();
-        setNavSelectedIndex(
-          event.key === "ArrowDown"
-            ? Math.min(selectedIndex + 1, total - 1)
-            : Math.max(selectedIndex - 1, 0),
-        );
-        return;
-      }
-      navOnKeyDown(event);
-    },
-    [
-      onEscape,
-      onClose,
-      total,
-      wrap,
-      selectedIndex,
-      setNavSelectedIndex,
-      navOnKeyDown,
-    ],
+    (event: KeyboardEvent<HTMLInputElement>) => nav.onKeyDown(event),
+    [nav],
   );
 
   const onSelectItem = useCallback(
@@ -184,9 +143,11 @@ export function usePaletteController<T>({
     query,
     setQuery,
     items,
-    selectedIndex,
-    selectNext,
-    selectPrev,
+    selectedIndex: nav.selectedIndex,
+    scrollRequest: nav.scrollRequest,
+    onHover: nav.hover,
+    selectNext: nav.selectNext,
+    selectPrev: nav.selectPrev,
     onKeyDown,
     onSelectItem,
   };

@@ -12,9 +12,38 @@ import type { PickerSource } from "./types";
 // One bridge per file, created before the first render (spec §5.5).
 const agent = createAgent({ allow: () => true });
 
+class GuardedResizeObserver {
+  private firing = false;
+  constructor(private cb: ResizeObserverCallback) {}
+  observe(el: Element) {
+    if (this.firing) return;
+    this.firing = true;
+    try {
+      this.cb(
+        [
+          {
+            target: el,
+            contentRect: el.getBoundingClientRect(),
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
+          } as unknown as ResizeObserverEntry,
+        ],
+        this as unknown as ResizeObserver,
+      );
+    } finally {
+      this.firing = false;
+    }
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
 // @tanstack/react-virtual measures the scroll element via offsetHeight /
 // offsetWidth, which are 0 in jsdom. Force a viewport so rows render.
 beforeAll(() => {
+  globalThis.ResizeObserver =
+    GuardedResizeObserver as unknown as typeof ResizeObserver;
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
     configurable: true,
     get: () => 600,

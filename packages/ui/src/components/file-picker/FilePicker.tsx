@@ -4,18 +4,18 @@ import {
   PaletteShellFooter,
   PaletteShellHeader,
   PaletteVirtualList,
+  type PaletteExtraRow,
 } from "@workspace/ui/components/palette-shell";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@workspace/ui/components/ui/segmented-control";
+import { useListKeyboardNav } from "@workspace/utils";
 import {
   useEffect,
   useMemo,
   useRef,
-  type KeyboardEvent,
-  type MouseEvent,
   type SyntheticEvent,
 } from "react";
 
@@ -27,10 +27,15 @@ import type {
 } from "./types";
 import { useFilePickerController } from "./useFilePickerController";
 
+const CREATE_ROW = Symbol("file-picker-create-row");
+const NOOP = () => {};
+
+type NavRow = PickerCandidate | typeof CREATE_ROW;
+
 /**
  * The one file picker for every surface that narrows vault candidates to one.
  * Callers supply candidates and confirmation semantics; chrome, keyboard,
- * focus and accessibility stay behind this interface.
+ * focus, selection and accessibility stay behind the shared prompt-shell seam.
  */
 export function FilePicker({
   open,
@@ -42,15 +47,8 @@ export function FilePicker({
 }: FilePickerProps) {
   const internal = useFilePickerController(source, open);
   const state: PickerControllerState = controller ?? internal;
-  const inputRef = useRef<HTMLInputElement>(null);
   const listId = `${source.idPrefix}-results`;
   const createId = `${source.idPrefix}-create`;
-
-  useEffect(() => {
-    if (!open) return;
-    const timer = setTimeout(() => inputRef.current?.focus(), 0);
-    return () => clearTimeout(timer);
-  }, [open]);
 
   // Callers supply the exact row list (the switcher merges its recents
   // upstream); the picker renders it untouched.
@@ -61,55 +59,96 @@ export function FilePicker({
   // creation of the Markdown note the caller offers.
   const canCreate = Boolean(source.canCreate && state.query.trim());
 
-  const total = displayResults.length + (canCreate ? 1 : 0);
-  const selectedIndex = Math.min(state.selectedIndex, Math.max(total - 1, 0));
-  const selectNext = useMemo(
-    () => () => {
-      if (total === 0) return;
-      state.selectNext();
-    },
-    [state, total],
-  );
-
   const confirm = (candidate: PickerCandidate, event: SyntheticEvent) => {
     onConfirm(candidate, event);
     onClose();
   };
 
-  const confirmCreate = async (event: SyntheticEvent) => {
-    event.preventDefault();
+  const confirmCreate = async (event?: { preventDefault: () => void }) => {
+    event?.preventDefault();
     if (await state.create()) onClose();
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      selectNext();
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      state.selectPrev();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-    } else if (event.key === "Enter") {
-      if (canCreate && selectedIndex === displayResults.length) {
+  const navRows = useMemo<NavRow[]>(
+    () => (canCreate ? [...displayResults, CREATE_ROW] : displayResults),
+    [canCreate, displayResults],
+  );
+
+  const selectedRef = useRef(0);
+  const nav = useListKeyboardNav<NavRow>({
+    items: navRows,
+    wrap: true,
+    pageSize: source.pageSize ?? 7,
+    onEscape: onClose,
+    onTab: (event) => {
+      const candidate = displayResults[selectedRef.current] ?? null;
+      source.onTab?.({ query: state.query, candidate, event });
+    },
+    onSelect: (row, _index, event) => {
+      if (row === CREATE_ROW) {
         void confirmCreate(event);
         return;
       }
-      const candidate = displayResults[selectedIndex];
-      if (candidate) {
-        event.preventDefault();
-        confirm(candidate, event);
-      }
-    }
-  };
+      confirm(row, event as unknown as SyntheticEvent);
+    },
+  });
+  selectedRef.current = nav.selectedIndex;
 
+  const { reset } = nav;
+  // Fresh results, query edits, or availability changes restart selection at
+  // the first row.
+  useEffect(() => {
+    reset();
+  }, [state.query, state.results, canCreate, reset]);
+
+  const totalRows = navRows.length;
   const activeDescendant =
-    canCreate && selectedIndex === displayResults.length
-      ? createId
-      : displayResults[selectedIndex]
-        ? `${listId}-item-${selectedIndex}`
+    nav.selectedIndex < displayResults.length
+      ? `${listId}-item-${nav.selectedIndex}`
+      : canCreate && nav.selectedIndex === displayResults.length
+        ? createId
         : undefined;
+
+  const extraRows: PaletteExtraRow[] = canCreate
+    ? [
+        {
+          id: createId,
+          render: (isSelected, onSelect) => (
+            <Button
+              id={createId}
+              // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a virtualized option has no native equivalent
+              role="option"
+              aria-selected={isSelected}
+              variant="ghost"
+              tabIndex={-1}
+              disabled={state.isCreating}
+              className="mx-2 my-0.5 h-[42px] w-[calc(100%-1rem)] justify-start gap-2 rounded-lg border-0 px-3"
+              onClick={(event) => {
+                event.preventDefault();
+                onSelect(event);
+              }}
+            >
+              {/* Same leading-icon slot as PickerRow so the title aligns column-wise. */}
+              <Icon
+                name="file-plus"
+                size={16}
+                className="size-4 shrink-0 text-[var(--sat-text-muted)]"
+              />
+              <span className="min-w-0 flex-1 text-left sat-type-body font-medium">
+                Create new note: {state.query.trim()}
+              </span>
+              {isSelected && (
+                <span className="ml-auto shrink-0 sat-type-micro text-[var(--sat-text-muted)]">
+                  <span className="flex items-center rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-0.5 font-mono leading-none">
+                    ↵
+                  </span>
+                </span>
+              )}
+            </Button>
+          ),
+        },
+      ]
+    : [];
 
   return (
     <PaletteShell
@@ -118,29 +157,21 @@ export function FilePicker({
       maxWidth={maxWidth}
     >
       <PaletteShellHeader
-        inputRef={inputRef}
         value={state.query}
         onChange={(event) => state.setQuery(event.target.value)}
-        onKeyDown={handleKeyDown}
+        onKeyDown={nav.onKeyDown}
         placeholder={source.placeholder}
         isLoading={state.isLoading}
-        onClear={() => {
-          state.setQuery("");
-          inputRef.current?.focus();
-        }}
+        listboxId={listId}
+        expanded={totalRows > 0}
+        activeDescendant={activeDescendant}
+        onClear={() => state.setQuery("")}
         onClose={onClose}
         leadingIcon={source.leadingIcon}
-        inputProps={{
-          role: "combobox",
-          "aria-expanded": displayResults.length > 0 || canCreate,
-          "aria-controls": listId,
-          "aria-activedescendant": activeDescendant,
-          "aria-autocomplete": "list",
-        }}
       />
 
       {source.kinds && source.kinds.length > 0 && (
-        <div className="flex items-center border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/40 px-4 py-1.5 select-none">
+        <div className="flex shrink-0 items-center border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/40 px-4 py-1.5 select-none">
           <SegmentedControl
             name="file-picker-kind"
             aria-label="File kind"
@@ -159,14 +190,21 @@ export function FilePicker({
       )}
 
       {state.error && (
-        <p className="px-4 py-3 sat-type-body text-[var(--sat-state-danger)]">
+        <p className="shrink-0 px-4 py-3 sat-type-body text-[var(--sat-state-danger)]">
           {state.error}
         </p>
       )}
 
       <PaletteVirtualList
         items={displayResults}
-        selectedIndex={selectedIndex}
+        extraRows={extraRows}
+        onSelectExtra={(_index, event) => {
+          event?.preventDefault();
+          void confirmCreate(event);
+        }}
+        selectedIndex={nav.selectedIndex}
+        scrollRequest={nav.scrollRequest}
+        onHoverIndex={nav.hover}
         getItemKey={(candidate) => candidate.id}
         id={listId}
         ariaLabel="Files"
@@ -176,52 +214,20 @@ export function FilePicker({
         // The empty query shows a caller-merged list; the first character
         // swaps to ranked results and lands as a plain layout change.
         reflowEnabled={state.query.trim().length > 0}
-        onSelect={() => {}}
+        onSelect={NOOP}
         renderItem={(candidate, isSelected, optionId) => (
           <PickerRow
             candidate={candidate}
             isSelected={isSelected}
             optionId={optionId}
             query={state.query}
-            onSelect={(event: MouseEvent<HTMLButtonElement>) =>
-              confirm(candidate, event)
-            }
+            onSelect={(event) => confirm(candidate, event)}
           />
         )}
       />
 
-      {canCreate && (
-        <Button
-          id={createId}
-          // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a virtualized option has no native equivalent
-          role="option"
-          aria-selected={selectedIndex === displayResults.length}
-          variant="ghost"
-          tabIndex={-1}
-          disabled={state.isCreating}
-          className="mx-2 my-0.5 h-[42px] w-[calc(100%-1rem)] justify-start gap-2 rounded-lg border-0 px-3"
-          onClick={(event) => void confirmCreate(event)}
-        >
-          {/* Same leading-icon slot as PickerRow so the title aligns column-wise. */}
-          <Icon
-            name="file-plus"
-            size={16}
-            className="size-4 shrink-0 text-[var(--sat-text-muted)]"
-          />
-          <span className="min-w-0 flex-1 text-left sat-type-body font-medium">
-            Create new note: {state.query.trim()}
-          </span>
-          {selectedIndex === displayResults.length && (
-            <span className="ml-auto shrink-0 sat-type-micro text-[var(--sat-text-muted)]">
-              <span className="flex items-center rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-0.5 font-mono leading-none">
-                ↵
-              </span>
-            </span>
-          )}
-        </Button>
-      )}
       {state.createError && (
-        <p className="px-4 py-3 sat-type-body text-[var(--sat-state-danger)]">
+        <p className="shrink-0 px-4 py-3 sat-type-body text-[var(--sat-state-danger)]">
           {state.createError}
         </p>
       )}

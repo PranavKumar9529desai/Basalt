@@ -4,13 +4,45 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { FilePicker } from "./FilePicker";
-import type { PickerSource } from "./types";
+import type { PickerControllerState, PickerSource } from "./types";
+
+// The default jsdom stub fires synchronously inside observe(), which re-enters
+// the virtualizer when a row node is measured; guard re-entrant callbacks.
+class GuardedResizeObserver {
+  private firing = false;
+  constructor(private cb: ResizeObserverCallback) {}
+  observe(el: Element) {
+    if (this.firing) return;
+    this.firing = true;
+    try {
+      this.cb(
+        [
+          {
+            target: el,
+            contentRect: el.getBoundingClientRect(),
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
+          } as unknown as ResizeObserverEntry,
+        ],
+        this as unknown as ResizeObserver,
+      );
+    } finally {
+      this.firing = false;
+    }
+  }
+  unobserve() {}
+  disconnect() {}
+}
 
 beforeAll(() => {
+  globalThis.ResizeObserver =
+    GuardedResizeObserver as unknown as typeof ResizeObserver;
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
     configurable: true,
     get: () => 600,
@@ -263,5 +295,285 @@ describe("FilePicker seam", () => {
     );
     fireEvent.click(screen.getByRole("radio", { name: "image" }));
     expect(onKindChange).toHaveBeenCalledWith("image");
+  });
+
+  it("uses the shared keyboard contract across rows and the extra create row", async () => {
+    const onConfirm = vi.fn();
+    const onCreate = vi.fn(async () => true);
+    const onClose = vi.fn();
+    const controller: PickerControllerState = {
+      query: "note",
+      setQuery: vi.fn(),
+      results: [
+        { id: "notes/alpha.md", title: "alpha", subtitle: "notes" },
+        { id: "notes/beta.md", title: "beta", subtitle: "notes" },
+      ],
+      selectedIndex: 0,
+      selectNext: vi.fn(),
+      selectPrev: vi.fn(),
+      isLoading: false,
+      error: null,
+      create: onCreate,
+      isCreating: false,
+      createError: null,
+    };
+    render(
+      <FilePicker
+        open
+        source={source({ canCreate: true })}
+        controller={controller}
+        onConfirm={onConfirm}
+        onClose={onClose}
+      />,
+    );
+    const input = screen.getByRole("combobox");
+    const listbox = screen.getByRole("listbox", { name: "Files" });
+    expect(listbox.getAttribute("aria-activedescendant")).toBe(
+      "test-picker-results-item-0",
+    );
+
+    // ArrowUp wraps onto the create row; Enter confirms creation.
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      "test-picker-create",
+    );
+    expect(
+      screen
+        .getByRole("option", { name: /Create new note/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Enter" });
+    });
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(input, { key: "Home" });
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      "test-picker-results-item-0",
+    );
+    fireEvent.keyDown(input, { key: "End" });
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      "test-picker-create",
+    );
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      "test-picker-results-item-0",
+    );
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "notes/beta.md" }),
+      expect.anything(),
+    );
+
+    // Ctrl+N/P share the arrow contract.
+    fireEvent.keyDown(input, { key: "p", ctrlKey: true });
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      "test-picker-results-item-0",
+    );
+    fireEvent.keyDown(input, { key: "n", ctrlKey: true });
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      "test-picker-results-item-1",
+    );
+  });
+
+  it("delegates Tab to the surface, consumes it, and ignores IME composition", () => {
+    const onTab = vi.fn();
+    const onConfirm = vi.fn();
+    const controller: PickerControllerState = {
+      query: "a",
+      setQuery: vi.fn(),
+      results: [
+        { id: "notes/alpha.md", title: "alpha" },
+        { id: "notes/beta.md", title: "beta" },
+      ],
+      selectedIndex: 0,
+      selectNext: vi.fn(),
+      selectPrev: vi.fn(),
+      isLoading: false,
+      error: null,
+      create: vi.fn(async () => false),
+      isCreating: false,
+      createError: null,
+    };
+    render(
+      <FilePicker
+        open
+        source={source({ onTab, pageSize: 1 })}
+        controller={controller}
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+      />,
+    );
+    const input = screen.getByRole("combobox");
+    const tab = new KeyboardEvent("keydown", {
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      input.dispatchEvent(tab);
+    });
+    expect(tab.defaultPrevented).toBe(true);
+    expect(onTab).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: "a",
+        candidate: expect.objectContaining({ id: "notes/alpha.md" }),
+      }),
+    );
+
+    act(() => {
+      fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+      fireEvent.keyDown(input, { key: "End", isComposing: false });
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+    });
+    // Compose Enter did not confirm; the later ordinary keys moved to beta.
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      "test-picker-results-item-1",
+    );
+
+    const composingTab = new KeyboardEvent("keydown", {
+      key: "Tab",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      input.dispatchEvent(composingTab);
+    });
+    expect(composingTab.defaultPrevented).toBe(false);
+    expect(onTab).toHaveBeenCalledTimes(1);
+  });
+
+  it("selects hovered ordinary and extra rows, clicks create, and restores focus on close", async () => {
+    const onConfirm = vi.fn();
+    const onCreate = vi.fn(async () => true);
+    const controller: PickerControllerState = {
+      query: "x",
+      setQuery: vi.fn(),
+      results: [
+        { id: "notes/alpha.md", title: "alpha" },
+        { id: "notes/beta.md", title: "beta" },
+      ],
+      selectedIndex: 0,
+      selectNext: vi.fn(),
+      selectPrev: vi.fn(),
+      isLoading: false,
+      error: null,
+      create: onCreate,
+      isCreating: false,
+      createError: null,
+    };
+    const { rerender } = render(
+      <>
+        <button type="button">Outside</button>
+        <FilePicker
+          open={false}
+          source={source({ canCreate: true })}
+          controller={controller}
+          onConfirm={onConfirm}
+          onClose={vi.fn()}
+        />
+      </>,
+    );
+    const outside = screen.getByRole("button", { name: "Outside" });
+    outside.focus();
+    rerender(
+      <>
+        <button type="button">Outside</button>
+        <FilePicker
+          open
+          source={source({ canCreate: true })}
+          controller={controller}
+          onConfirm={onConfirm}
+          onClose={vi.fn()}
+        />
+      </>,
+    );
+    const input = screen.getByRole("combobox");
+    await waitFor(() => expect(document.activeElement).toBe(input));
+
+    const beta = screen.getByRole("option", { name: "beta" });
+    fireEvent.mouseMove(beta.parentElement as HTMLElement);
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      "test-picker-results-item-1",
+    );
+
+    const create = screen.getByRole("option", { name: /Create new note/ });
+    fireEvent.mouseMove(create.parentElement as HTMLElement);
+    expect(create.getAttribute("aria-selected")).toBe("true");
+    await act(async () => {
+      fireEvent.click(create);
+    });
+    expect(onCreate).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <>
+        <button type="button">Outside</button>
+        <FilePicker
+          open={false}
+          source={source({ canCreate: true })}
+          controller={controller}
+          onConfirm={onConfirm}
+          onClose={vi.fn()}
+        />
+      </>,
+    );
+    await waitFor(() => {
+      expect(document.activeElement).toBe(outside);
+    });
+  });
+
+  it("clears and closes from the in-field control without stealing input focus", async () => {
+    const setQuery = vi.fn();
+    const onClose = vi.fn();
+    const controller: PickerControllerState = {
+      query: "",
+      setQuery,
+      results: [],
+      selectedIndex: 0,
+      selectNext: vi.fn(),
+      selectPrev: vi.fn(),
+      isLoading: false,
+      error: null,
+      create: vi.fn(async () => false),
+      isCreating: false,
+      createError: null,
+    };
+    const { rerender } = render(
+      <FilePicker
+        open
+        source={source()}
+        controller={controller}
+        onConfirm={vi.fn()}
+        onClose={onClose}
+      />,
+    );
+    const input = screen.getByRole("combobox");
+    await waitFor(() => expect(document.activeElement).toBe(input));
+
+    const close = screen.getByRole("button", { name: "Close" });
+    fireEvent.mouseDown(close);
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(input);
+
+    rerender(
+      <FilePicker
+        open
+        source={source()}
+        controller={{ ...controller, query: "alpha" }}
+        onConfirm={vi.fn()}
+        onClose={onClose}
+      />,
+    );
+    const clear = screen.getByRole("button", { name: "Clear search" });
+    fireEvent.mouseDown(clear);
+    fireEvent.click(clear);
+    expect(setQuery).toHaveBeenCalledWith("");
+    expect(document.activeElement).toBe(input);
   });
 });
