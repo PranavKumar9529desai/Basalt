@@ -238,7 +238,7 @@ describe("QuickSwitcher create row", () => {
     expect(screen.queryByText("All files")).not.toBeInTheDocument();
   });
 
-  it("renders a path query as one left-to-right path string with no section labels", () => {
+  it("renders a path query as one left-to-right path string without .md or section labels", () => {
     useSearchStore.setState({
       isSwitcherOpen: true,
       switcherQuery: "",
@@ -254,9 +254,9 @@ describe("QuickSwitcher create row", () => {
       ],
     });
     render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
-    expect(screen.getByRole("option")).toHaveTextContent(
-      "Fleeting/Maths/chapter 6",
-    );
+    const row = screen.getByRole("option");
+    expect(row).toHaveTextContent("Fleeting/Maths/chapter 6");
+    expect(row).not.toHaveTextContent(".md");
     expect(screen.queryByText("Recent")).not.toBeInTheDocument();
     expect(screen.queryByText("All files")).not.toBeInTheDocument();
   });
@@ -308,7 +308,7 @@ describe("QuickSwitcher create row", () => {
     expect(rows[1].querySelector("svg")).not.toBeNull();
   });
 
-  it("still offers create when only Projects.base shares the stem", () => {
+  it("hides the fallback create row while ordinary candidates exist", () => {
     useSearchStore.setState({
       isSwitcherOpen: true,
       switcherQuery: "Projects",
@@ -322,7 +322,7 @@ describe("QuickSwitcher create row", () => {
       ],
     });
     render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
-    expect(screen.getByText(/Create new note: Projects/)).toBeInTheDocument();
+    expect(screen.queryByText(/Create new note:/)).not.toBeInTheDocument();
   });
 
   it("hides create when Projects.md already exists", () => {
@@ -378,7 +378,7 @@ describe("QuickSwitcher create row", () => {
     expect(row.querySelector("svg")).not.toBeNull();
   });
 
-  it("reaches the last merged row by keyboard and clamps there", async () => {
+  it("wraps keyboard navigation through the merged recents and result rows", async () => {
     const onOpen = vi.fn();
     useSearchStore.setState({
       isSwitcherOpen: true,
@@ -396,13 +396,18 @@ describe("QuickSwitcher create row", () => {
       />,
     );
     const input = screen.getByRole("combobox");
-    // Display order is gamma (recent), alpha, beta; the third press must
-    // clamp on beta instead of running past the merged list.
+    // Display order is gamma (recent), alpha, beta. Moving past either end
+    // wraps to the opposite end of the merged list.
     await act(async () => {
       fireEvent.keyDown(input, { key: "ArrowDown" });
       fireEvent.keyDown(input, { key: "ArrowDown" });
       fireEvent.keyDown(input, { key: "ArrowDown" });
+      fireEvent.keyDown(input, { key: "ArrowUp" });
     });
+    expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      "quick-switcher-results-item-2",
+    );
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter" });
     });
@@ -442,5 +447,294 @@ describe("QuickSwitcher create row", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("leads with at most 20 MRU recents and reuses matching rich result rows", () => {
+    const recentPaths = Array.from(
+      { length: 24 },
+      (_, index) => `notes/recent-${index}.md`,
+    );
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [
+        {
+          path: "notes/recent-1.md",
+          title: "recent-1",
+          folder: "Rich",
+          score: 0,
+          indices: [],
+        },
+        { path: "notes/extra.md", title: "extra", score: 0, indices: [] },
+      ],
+    });
+    render(
+      <QuickSwitcher
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        recentPaths={recentPaths}
+      />,
+    );
+    const rows = screen.getAllByRole("option");
+    expect(rows).toHaveLength(20);
+    expect(rows[0]).toHaveTextContent("notes/recent-0");
+    expect(rows[1]).toHaveTextContent("Rich/recent-1");
+    expect(
+      rows.filter((row) => /(^|\/)recent-1$/.test(row.textContent ?? "")),
+    ).toHaveLength(1);
+    expect(screen.queryByText("extra")).not.toBeInTheDocument();
+  });
+
+  it("deduplicates rich results against recents and appends the rest", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [
+        {
+          path: "notes/alpha.md",
+          title: "alpha",
+          folder: "Rich",
+          score: 0,
+          indices: [],
+        },
+        { path: "notes/beta.md", title: "beta", score: 0, indices: [] },
+      ],
+    });
+    render(
+      <QuickSwitcher
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        recentPaths={["notes/alpha.md"]}
+      />,
+    );
+    const rows = screen.getAllByRole("option");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Rich/alpha");
+    expect(rows[1]).toHaveTextContent("notes/beta");
+    expect(
+      rows.filter((row) => row.textContent?.includes("alpha")),
+    ).toHaveLength(1);
+  });
+
+  it("caps non-empty query results at 20 rows", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "note",
+      switcherResults: Array.from({ length: 25 }, (_, index) => ({
+        path: `notes/note-${index}.md`,
+        title: `note-${index}`,
+        score: 0,
+        indices: [],
+      })),
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    expect(screen.getAllByRole("option")).toHaveLength(20);
+  });
+
+  it("offers the create row only for non-empty queries with no ordinary rows", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "   ",
+      switcherResults: [],
+    });
+    const { rerender } = render(
+      <QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />,
+    );
+    expect(screen.queryByText(/Create new note:/)).not.toBeInTheDocument();
+
+    useSearchStore.setState({ switcherQuery: "beta" });
+    rerender(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    const input = screen.getByRole("combobox");
+    expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      "quick-switcher-create",
+    );
+    expect(screen.getByRole("option")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("Shift+Enter creates the trimmed query regardless of the highlighted row", async () => {
+    const onCreate = vi.fn().mockResolvedValue(true);
+    const onOpen = vi.fn();
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "  beta  ",
+      switcherResults: [
+        { path: "notes/other.md", title: "other", score: 0, indices: [] },
+      ],
+    });
+    render(<QuickSwitcher onOpen={onOpen} onCreate={onCreate} />);
+    const input = screen.getByRole("combobox");
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    });
+    expect(onCreate).toHaveBeenCalledWith("beta");
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(useSearchStore.getState().isSwitcherOpen).toBe(false);
+  });
+
+  it.each([
+    { name: "Mod+Shift+Enter", mods: { metaKey: true }, mode: "tab" },
+    {
+      name: "Mod+Alt+Shift+Enter",
+      mods: { metaKey: true, altKey: true },
+      mode: "split",
+    },
+  ])("creates into the modified target with $name", async ({ mods, mode }) => {
+    const onCreate = vi.fn().mockResolvedValue(true);
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "beta",
+      switcherResults: [],
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={onCreate} />);
+    const input = screen.getByRole("combobox");
+    await act(async () => {
+      fireEvent.keyDown(input, {
+        key: "Enter",
+        shiftKey: true,
+        ...mods,
+      });
+    });
+    expect(onCreate).toHaveBeenCalledWith("beta", { mode });
+    expect(useSearchStore.getState().isSwitcherOpen).toBe(false);
+  });
+
+  it("keeps the switcher open when canonical creation rejects a collision", async () => {
+    const onCreate = vi.fn().mockResolvedValue(false);
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "Projects",
+      switcherResults: [
+        { path: "Projects.md", title: "Projects", score: 0, indices: [] },
+      ],
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={onCreate} />);
+    const input = screen.getByRole("combobox");
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    });
+    expect(onCreate).toHaveBeenCalledWith("Projects");
+    expect(screen.getByText("Could not create note")).toBeInTheDocument();
+    expect(useSearchStore.getState().isSwitcherOpen).toBe(true);
+  });
+
+  it("opens a result in a new tab on middle click", async () => {
+    const onOpen = vi.fn();
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [
+        { path: "notes/alpha.md", title: "alpha", score: 0, indices: [] },
+      ],
+    });
+    render(<QuickSwitcher onOpen={onOpen} onCreate={vi.fn()} />);
+    const row = screen.getByRole("option");
+    await act(async () => {
+      fireEvent(row, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    });
+    expect(onOpen).toHaveBeenCalledWith("notes/alpha.md", { mode: "tab" });
+    expect(useSearchStore.getState().isSwitcherOpen).toBe(false);
+  });
+
+  it.each<{ name: string; mods: MouseEventInit; mode: string }>([
+    { name: "plain click", mods: {}, mode: "current" },
+    { name: "Mod+click", mods: { metaKey: true }, mode: "tab" },
+    {
+      name: "Mod+Alt+click",
+      mods: { metaKey: true, altKey: true },
+      mode: "split",
+    },
+  ])("confirms a row with $name using the canonical leaf mode", async ({
+    mods,
+    mode,
+  }) => {
+    const onOpen = vi.fn();
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [
+        { path: "notes/alpha.md", title: "alpha", score: 0, indices: [] },
+      ],
+    });
+    render(<QuickSwitcher onOpen={onOpen} onCreate={vi.fn()} />);
+    const row = screen.getByRole("option");
+    await act(async () => {
+      fireEvent.click(row, mods);
+    });
+    expect(onOpen).toHaveBeenCalledWith("notes/alpha.md", { mode });
+  });
+
+  it("Tab fills from the highlighted row, appends / when unchanged, and reruns search", async () => {
+    const alpha = {
+      path: "notes/alpha.md",
+      title: "alpha",
+      score: 1,
+      indices: [],
+    };
+    vi.mocked(hostCall).mockResolvedValue([alpha]);
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "alp",
+      switcherResults: [alpha],
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    const input = screen.getByRole("combobox");
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Tab" });
+    });
+    expect(useSearchStore.getState().switcherQuery).toBe("alpha");
+    expect(hostCall).toHaveBeenLastCalledWith("suggest", {
+      query: "alpha",
+      mode: "open",
+      limit: 20,
+    });
+
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Tab" });
+    });
+    expect(useSearchStore.getState().switcherQuery).toBe("alpha/");
+    expect(hostCall).toHaveBeenLastCalledWith("suggest", {
+      query: "alpha/",
+      mode: "open",
+      limit: 20,
+    });
+  });
+
+  it("ignores Tab on the create row", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "beta",
+      switcherResults: [],
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    const input = screen.getByRole("combobox");
+    fireEvent.keyDown(input, { key: "Tab" });
+    expect(useSearchStore.getState().switcherQuery).toBe("beta");
+    expect(hostCall).not.toHaveBeenCalled();
+  });
+
+  it("ignores Tab and Shift+Enter during IME composition", () => {
+    const onCreate = vi.fn();
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "alp",
+      switcherResults: [
+        { path: "notes/alpha.md", title: "alpha", score: 0, indices: [] },
+      ],
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={onCreate} />);
+    const input = screen.getByRole("combobox");
+    fireEvent.keyDown(input, { key: "Tab", isComposing: true });
+    fireEvent.keyDown(input, {
+      key: "Enter",
+      shiftKey: true,
+      isComposing: true,
+    });
+    expect(useSearchStore.getState().switcherQuery).toBe("alp");
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(hostCall).not.toHaveBeenCalled();
   });
 });

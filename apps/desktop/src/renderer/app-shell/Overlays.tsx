@@ -1,8 +1,13 @@
 import { basename } from "@workspace/ui";
 import { RecoveryToast } from "@workspace/ui/components/recovery-toast";
+import { expectSuccess } from "@workspace/platform";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { OpenNoteOptions } from "@workspace/views";
-import type { PreviewDeps, SearchEventsLike } from "../features/search/types";
+import type {
+  PreviewDeps,
+  QuickSwitcherOpenOptions,
+  SearchEventsLike,
+} from "../features/search/types";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining search store only; the barrel re-exports DockSearch/SearchModal into the boot graph
 import { useSearchStore } from "../features/search/store";
 import {
@@ -39,8 +44,10 @@ import { clipboardService } from "../shared/services/clipboardService";
 import { openInSystem } from "../shared/actions/openEntry";
 import {
   confirmDeleteEntries,
+  openNote,
   refreshTree,
 } from "../shared/actions/workspaceActions";
+import { getSharedEndpoints } from "../shared/session/bootTransport";
 // Overlay modals are lazy (ADR-043 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
 // the startup bundle. Chunks load from disk in ~1ms on first open, with no
@@ -203,6 +210,33 @@ export function Overlays({
     [],
   );
 
+  // Current-leaf creation goes through the canonical create-from-query path;
+  // modifier targets (new tab / split) need the created path to open in that
+  // target, so they reuse the same creation endpoint and open action.
+  const createSwitcherNote = useCallback(
+    async (name: string, options?: QuickSwitcherOpenOptions) => {
+      const mode = options?.mode ?? "current";
+      if (mode === "current") return onCreateNote(name);
+      const query = name.trim();
+      if (!query) return false;
+      try {
+        // `create_note` applies the canonical Markdown filename and collision
+        // rules; passing the raw query mirrors `createNoteFromQuery`.
+        const result = await getSharedEndpoints().queries
+          .create_note({ name: query, parent: null })
+          .then(expectSuccess);
+        if (!result) return false;
+        await refreshTree();
+        void openNote(result.path, { mode });
+        return true;
+      } catch (err) {
+        console.error("[Overlays] create_note failed:", err);
+        return false;
+      }
+    },
+    [onCreateNote],
+  );
+
   const isDeleteConfirmOpen = useVaultExplorerStore(
     (s) => s.isDeleteConfirmOpen,
   );
@@ -258,7 +292,7 @@ export function Overlays({
         {isSwitcherOpen && (
           <QuickSwitcher
             onOpen={onSearchOpen}
-            onCreate={onCreateNote}
+            onCreate={createSwitcherNote}
             getRecentPaths={getRecentPaths}
           />
         )}

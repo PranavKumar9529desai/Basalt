@@ -72,7 +72,7 @@ describe("toPickerCandidate", () => {
     expect(base.highlights).toEqual([9, 10, 11, 12]);
   });
 
-  it("keeps folder-segment highlights in place on the path basis", () => {
+  it("keeps folder-segment highlights in place on the path basis and omits .md", () => {
     // Indices are byte offsets into the full path; "Maths" starts at 9.
     const candidate = toPickerCandidate(
       result({
@@ -83,9 +83,41 @@ describe("toPickerCandidate", () => {
         indicesBasis: "path",
       }),
     );
-    expect(candidate.title).toBe("Fleeting/Maths/chapter 6.md");
+    expect(candidate.title).toBe("Fleeting/Maths/chapter 6");
     expect(candidate.highlights).toEqual([9, 10, 11, 12, 13]);
     expect(candidate.subtitle).toBeUndefined();
+  });
+
+  it("keeps non-Markdown extensions on the path basis", () => {
+    expect(
+      toPickerCandidate(
+        result({
+          path: "Design/Projects.base",
+          title: "Projects",
+          indicesBasis: "path",
+        }),
+      ).title,
+    ).toBe("Design/Projects.base");
+    expect(
+      toPickerCandidate(
+        result({
+          path: "boards/roadmap.canvas",
+          title: "roadmap",
+          indicesBasis: "path",
+        }),
+      ).title,
+    ).toBe("boards/roadmap.canvas");
+  });
+
+  it("keeps a non-Markdown extension in the title-basis display", () => {
+    expect(
+      toPickerCandidate(
+        result({ path: "boards/roadmap.canvas", title: "roadmap" }),
+      ),
+    ).toMatchObject({
+      title: "roadmap.canvas",
+      subtitle: "boards",
+    });
   });
 
   it("adds no badge to canvas, pdf, office, or plugin rows", () => {
@@ -140,6 +172,16 @@ describe("toPickerCandidateForPath", () => {
     );
     expect(toPickerCandidateForPath("paper.pdf").title).toBe("paper.pdf");
     expect(toPickerCandidateForPath("spec.docx").title).toBe("spec.docx");
+    expect(toPickerCandidateForPath("boards/roadmap.canvas").title).toBe(
+      "roadmap.canvas",
+    );
+  });
+
+  it("omits .md and .markdown from Markdown recent titles", () => {
+    expect(toPickerCandidateForPath("notes/daily.markdown")).toMatchObject({
+      title: "daily",
+      subtitle: "notes",
+    });
   });
 
   it("renders a leading icon for every recent kind", () => {
