@@ -76,7 +76,9 @@
     "theme:matrix": "bun run agent:run scripts/agent/scenarios/theme-matrix.ts",
     "theme:matrix:check": "bun scripts/agent/scenarios/theme-matrix-check.ts",
     "compare:tokens": "node scripts/compare/tokens.mjs",
-    "check:types": "cargo test -q -p basalt-napi export_bindings && bun scripts/generate-host-commands.ts && git diff --exit-code -- packages/platform/src/generated"
+    "check:types": "cargo test -q -p basalt-napi export_bindings && bun scripts/generate-host-commands.ts && git diff --exit-code -- packages/platform/src/generated",
+    "parity:prompt": "bun scripts/parity/prompt-parity.ts",
+    "parity:prompt:selftest": "bun scripts/parity/prompt-parity.ts selftest"
   },
   "devDependencies": {
     "@antithesishq/bombadil": "^0.7.10",
