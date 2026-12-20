@@ -1,0 +1,19 @@
+
+running 4 tests
+test commands::common::write_lane_probes::probe_1_note_mutation_batch_vs_sequential_reparse ... probe-1 | 100 edits / note | baseline | p50     4.246 ms | p95     5.112 ms | min     4.221 ms | max     5.420 ms
+probe-1 | 100 edits / note | probe    | p50     0.134 ms | p95     0.208 ms | min     0.130 ms | max     0.253 ms
+probe-1 | 100 edits / note | ratio    | p50 31.79x (baseline/probe)
+ok
+test commands::common::write_lane_probes::probe_2_commit_batch_vs_per_note_tail ... probe-2 | 200-note bulk    | baseline | p50    33.134 ms | p95    39.501 ms | min    31.462 ms | max    40.002 ms
+probe-2 | 200-note bulk    | probe    | p50     9.322 ms | p95    10.338 ms | min     8.466 ms | max    10.686 ms
+probe-2 | 200-note bulk    | ratio    | p50 3.55x (baseline/probe)
+ok
+test commands::common::write_lane_probes::probe_3_task_file_delta_vs_full_vault_scan ... probe-3 | tasks rows       | baseline | p50   691.500 ms | p95   726.436 ms | min   620.751 ms | max   726.436 ms
+probe-3 | tasks rows       | probe    | p50     1.725 ms | p95     2.260 ms | min     1.625 ms | max     2.422 ms
+probe-3 | tasks rows       | ratio    | p50 400.95x (baseline/probe)
+ok
+test commands::common::write_lane_probes::probe_4_structural_invariants ... probe-4 | structural invariants | ok: 64-byte FileMetadata (<= 80-byte cap), 0 new external crates, 0 bypassed write tails
+ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 379 filtered out; finished in 7.91s
+

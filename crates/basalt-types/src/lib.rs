@@ -51,6 +51,7 @@ pub use task::{
     RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
 };
 pub mod path_utils;
+pub mod property;
 pub mod value;
 pub mod wikilink;
 pub mod workspace;
@@ -80,6 +81,7 @@ pub use path_utils::{
     is_note_path, is_office_doc_path, is_pdf_path, is_searchable_path, mtime_secs,
     parse_frontmatter_timestamps, resolve_creation_path, stem_lower, stem_of, PathError, VaultPath,
 };
+pub use property::de_canonicalize;
 pub use text_extract::push_unique_text;
 pub use value::{
     compare_typed, inline_str_to_typed, parse_date_ts, parse_datetime_ts, type_tier, yaml_to_typed,

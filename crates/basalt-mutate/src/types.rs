@@ -1,6 +1,6 @@
 //! Typed mutation requests, wire payloads, and error/skip codes.
 
-use basalt_types::TypedValue;
+use basalt_types::{de_canonicalize, TypedValue};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -156,21 +156,6 @@ pub(crate) const TASK_INTERNAL_KEYS: &[&str] = &[
     "id",
     "dependsOn",
 ];
-
-/// Strip the `note.` namespace prefix while preserving explicit `file.*` and
-/// `formula.*` names (mirrors `basalt_bases::de_canonicalize`).
-pub(crate) fn de_canonicalize(id: &str) -> String {
-    if id == "file.file" {
-        return "file".to_string();
-    }
-    if let Some(rest) = id.strip_prefix("note.") {
-        let namespace = rest.split('.').next().unwrap_or("");
-        if !matches!(namespace, "file" | "formula" | "note") {
-            return rest.to_string();
-        }
-    }
-    id.to_string()
-}
 
 /// Resolve the namespace part of a property identifier without requiring the
 /// key to be valid YAML (inline fields allow spaces and wrappers).
