@@ -46,6 +46,7 @@ import { closingDelimiterEnterKeymap } from "./input/closing-delimiter-enter";
 import { pasteExtension } from "./input/paste-extension";
 import { embedSelectionExtension } from "./input/embed-selection";
 import { widgetSelectionOverlayExtension } from "./input/widget-selection-overlay";
+import { marqueeSelectionExtension } from "./input/marquee-selection";
 import { hybridWidgetDragExtension } from "./input/hybrid-widget-drag";
 import { createSuggestionsPlugin } from "./input/suggestions";
 import { composerExtension } from "./composer/plugin";
@@ -372,6 +373,10 @@ export function createEditorExtensionGroups(
       embedSelectionExtension,
       // Universal widget selection overlay (ADR-0142): live render mode only.
       widgetSelectionOverlayExtension,
+      // Empty-space / non-interactive-widget marquee selection (ADR-0142):
+      // live mode only. Registered before the hybrid text-origin drag so its
+      // capture listeners own an empty-surface gesture first.
+      marqueeSelectionExtension,
       // Hybrid text-origin drag across block widgets (ADR-0142): live mode only.
       hybridWidgetDragExtension,
     ],
