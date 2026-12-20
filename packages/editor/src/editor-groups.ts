@@ -364,10 +364,10 @@ export function createEditorExtensionGroups(
         onComposerStep: config.onComposerStep,
         onComposerClose: config.onComposerClose,
       }),
-      // Embed keyboard interaction: selection, field editing, resize, delete.
-      // Edit mode only — reading mode has no source to edit. Its keymap is
-      // Prec.highest and declines unless an embed is selected, so it sits
-      // beside the typing keymaps without changing them.
+      // Embed keyboard interaction: edge selection, field editing, resize,
+      // open. Selection is CodeMirror's native raw-span selection (ADR-0142),
+      // so delete/copy/cut/typing/undo use the editor's own keymaps. Edit mode
+      // only — reading mode has no source to edit.
       embedSelectionExtension,
       // Universal widget selection overlay (ADR-0142): live render mode only.
       widgetSelectionOverlayExtension,

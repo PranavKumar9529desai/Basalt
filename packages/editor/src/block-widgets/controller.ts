@@ -11,7 +11,7 @@ import {
   resolveAssetFacet,
 } from "../facets";
 import { collectDocumentImages } from "../input/embed-images";
-import { isEmbedSelected, setEmbedSelection } from "../input/embed-state";
+import { isEmbedSelected } from "../input/embed-state";
 import {
   extractContextMenuState,
   openContextMenuFacet,
@@ -218,15 +218,15 @@ export class Controller implements BlockUi<unknown> {
     return isEmbedSelected(this.view.state, span.from, span.to);
   }
 
-  /** Pointer selection mirrors the keyboard edge: the caret parks at the
-   *  start edge so Backspace/Delete and the arrow keys work immediately. */
+  /** Pointer selection selects the raw Markdown span in CodeMirror: the
+   *  universal overlay, copy/cut/delete, replacement and undo all share the
+   *  one native range selection (ADR-0142). */
   select(): void {
     if (this.disposed || !this.descriptor.spec.selectable) return;
     const span = this.descriptor.span;
     this.view.focus();
     this.view.dispatch({
-      selection: EditorSelection.cursor(span.from),
-      effects: setEmbedSelection.of({ from: span.from, to: span.to }),
+      selection: EditorSelection.single(span.from, span.to),
       userEvent: "select.pointer",
     });
   }

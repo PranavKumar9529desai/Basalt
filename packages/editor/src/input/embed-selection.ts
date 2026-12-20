@@ -1,14 +1,18 @@
 /**
  * Keyboard interaction for rendered embeds — Obsidian's image-selection model
  * (app 1.15, `entry` selection manager), rebuilt on Basalt's single
- * live-preview decoration source.
+ * live-preview decoration source and CodeMirror's native selection.
  *
- * A rendered embed is an atomic replace, so the caret can only sit on its
- * edges. From an edge the user selects the embed; while selected, the bound
- * keys edit its source segments, resize it, open it, or delete it. Entering
- * source editing is a caret move into the span: the block-widget kernel then
- * reveals the raw source and mounts the beside-source preview, so the rendered
- * media stays visible while the source is edited.
+ * Selecting an embed sets CodeMirror's selection to its raw Markdown span
+ * `[from, to]` (ADR-0142). The universal widget selection overlay paints it,
+ * and Backspace/Delete, copy/cut, typing-to-replace, undo and Escape work
+ * through the same native selection without a parallel embed-selection state.
+ *
+ * From an edge the arrow keys select the embed and leave a selected one to its
+ * edge. While selected, the bound keys edit its source segments, resize it
+ * (`+`/`-`/`0` only for media), open it, or edit fields. Entering source
+ * editing is a caret move into the span: the block-widget kernel then reveals
+ * the raw source and mounts the beside-source preview.
  *
  * Scope: registered in the edit-mode `input` group only. Reading mode has no
  * source to edit.
@@ -20,18 +24,56 @@ import {
   type Extension,
 } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { EMBED_SELECTED_CLASS, type EmbedFieldId } from "./embed-contract";
+import type { EmbedFieldId } from "./embed-contract";
 import {
   embedFieldInsertPos,
   embedFieldRanges,
   embedSpanAt,
 } from "./embed-utils";
-import { embedSelectionField, setEmbedSelection } from "./embed-state";
+import { embedSelectionField } from "./embed-state";
 import { findEmbedWidget, selectedEmbed } from "./embed-lookup";
-import {
-  embedSelectionHighlight,
-  EMBED_SELECTION_THEME,
-} from "./embed-selection-highlight";
+
+interface SelectionSpan {
+  from: number;
+  to: number;
+}
+
+/** The single non-empty CodeMirror selection range, if there is one. */
+function selectedRange(state: EditorState): SelectionSpan | null {
+  if (state.selection.ranges.length !== 1) return null;
+  const main = state.selection.main;
+  return main.empty ? null : { from: main.from, to: main.to };
+}
+
+/** The selectable embed whose exact raw span is the current selection. */
+function selectedWidget(state: EditorState): ReturnType<typeof selectedEmbed> {
+  const range = selectedRange(state);
+  if (!range) return null;
+  const widget = selectedEmbed(state);
+  if (!widget || widget.from !== range.from || widget.to !== range.to) {
+    return null;
+  }
+  return widget;
+}
+
+/** Only a single selected media embed gets resize shortcuts; remote chips
+ *  have no resize surface and multi-block / non-media selections decline. */
+function selectedMediaWidget(state: EditorState) {
+  const widget = selectedWidget(state);
+  if (!widget) return null;
+  const descriptor = (
+    widget as {
+      descriptor?: { specId?: string };
+    }
+  ).descriptor;
+  if (descriptor?.specId !== undefined) {
+    return descriptor.specId === "media" ? widget : null;
+  }
+  return typeof widget.resize === "function" ||
+    typeof widget.resetSize === "function"
+    ? widget
+    : null;
+}
 
 /** The embed whose source contains the caret, excluding its edges: at an edge
  *  the embed is the selected unit, not source being edited. */
@@ -42,6 +84,13 @@ function editingSpan(
   const span = embedSpanAt(state, head);
   if (!span) return null;
   return head > span.from && head < span.to ? span : null;
+}
+
+/** Select the embed's raw Markdown span in CodeMirror. */
+function selectEmbedSpan(view: EditorView, span: SelectionSpan): void {
+  view.dispatch({
+    selection: { anchor: span.from, head: span.to },
+  });
 }
 
 /** Move the selection onto the first present field of `ids`, or onto the
@@ -78,24 +127,25 @@ function selectField(
  *  into the span. */
 function enterOrExit(view: EditorView, forward: boolean): boolean {
   const state = view.state;
-  const selection = state.selection;
-  const main = selection.main;
-  if (selection.ranges.length !== 1 || !main.empty) return false;
-
-  const selected = selectedEmbed(state);
+  const selected = selectedWidget(state);
   if (selected) {
     view.dispatch({
       selection: EditorSelection.cursor(forward ? selected.to : selected.from),
-      effects: setEmbedSelection.of(null),
     });
     return true;
   }
+
+  const selection = state.selection;
+  const main = selection.main;
+  if (selection.ranges.length !== 1 || !main.empty) return false;
 
   const widget = findEmbedWidget(state, main.head, forward ? "from" : "to");
   if (!widget) return false;
   if ((forward ? widget.from : widget.to) !== main.head) return false;
   view.dispatch({
-    effects: setEmbedSelection.of({ from: widget.from, to: widget.to }),
+    selection: forward
+      ? { anchor: widget.from, head: widget.to }
+      : { anchor: widget.to, head: widget.from },
   });
   return true;
 }
@@ -105,13 +155,10 @@ function enterOrExit(view: EditorView, forward: boolean): boolean {
 function editUrl(view: EditorView): boolean {
   const editing = editingSpan(view.state);
   if (editing) {
-    view.dispatch({
-      selection: EditorSelection.cursor(editing.from),
-      effects: setEmbedSelection.of({ from: editing.from, to: editing.to }),
-    });
+    selectEmbedSpan(view, editing);
     return true;
   }
-  const widget = selectedEmbed(view.state);
+  const widget = selectedWidget(view.state);
   if (!widget) return false;
   return selectField(view, widget.from, widget.to, ["url"]);
 }
@@ -137,102 +184,51 @@ function editAlias(view: EditorView): boolean {
     return true;
   }
 
-  const widget = selectedEmbed(state);
+  const widget = selectedWidget(state);
   if (!widget) return false;
   return selectField(view, widget.from, widget.to, ["alias", "width"]);
 }
 
-/** Escape: leave source editing (re-selecting the embed), else clear the
- *  selection. */
+/** Escape: leave source editing (re-selecting the embed), else collapse the
+ *  selection cleanly to the start of its range. */
 function exitEmbed(view: EditorView): boolean {
   const state = view.state;
   const editing = editingSpan(state);
   if (editing) {
-    view.dispatch({
-      selection: EditorSelection.cursor(editing.from),
-      effects: setEmbedSelection.of({ from: editing.from, to: editing.to }),
-    });
+    selectEmbedSpan(view, editing);
     return true;
   }
-  if (state.field(embedSelectionField, false)) {
-    view.dispatch({ effects: setEmbedSelection.of(null) });
-    return true;
-  }
-  return false;
+  const main = state.selection.main;
+  if (main.empty) return false;
+  view.dispatch({ selection: EditorSelection.cursor(main.from) });
+  return true;
 }
 
 /** Space: the widget's own open surface (lightbox for images). Consumed even
  *  when the surface has none, so a selected embed never gains a stray space. */
 function openSelected(view: EditorView): boolean {
-  const widget = selectedEmbed(view.state);
+  const widget = selectedWidget(view.state);
   if (!widget) return false;
   widget.open?.(view);
   return true;
 }
 
-function deleteSelected(view: EditorView): boolean {
-  const widget = selectedEmbed(view.state);
-  if (!widget) return false;
-  view.dispatch({
-    changes: { from: widget.from, to: widget.to },
-    effects: setEmbedSelection.of(null),
-    userEvent: "delete.selection",
-  });
-  return true;
-}
-
 function resizeSelected(view: EditorView, steps: number): boolean {
-  const widget = selectedEmbed(view.state);
-  if (!widget) return false;
-  widget.resize?.(view, steps);
+  const widget = selectedMediaWidget(view.state);
+  if (!widget?.resize) return false;
+  widget.resize(view, steps);
   return true;
 }
 
 function resetSelectedSize(view: EditorView): boolean {
-  const widget = selectedEmbed(view.state);
-  if (!widget) return false;
-  widget.resetSize?.(view);
+  const widget = selectedMediaWidget(view.state);
+  if (!widget?.resetSize) return false;
+  widget.resetSize(view);
   return true;
 }
 
-/** Copy the exact source span. CM installs no copy handler of its own (the
- *  native one would copy the collapsed caret), so this is the only path. */
-function copySelected(
-  view: EditorView,
-  event: ClipboardEvent,
-  cut: boolean,
-): boolean {
-  const widget = selectedEmbed(view.state);
-  if (!widget || !event.clipboardData) return false;
-  const text = view.state.doc.sliceString(widget.from, widget.to);
-  event.clipboardData.setData("text/plain", text);
-  event.preventDefault();
-  if (cut) {
-    view.dispatch({
-      changes: { from: widget.from, to: widget.to },
-      effects: setEmbedSelection.of(null),
-      userEvent: "delete.cut",
-    });
-  }
-  return true;
-}
-
-/** A click anywhere but the selected widget drops the selection; a widget's
- *  own events never reach the editor (widgets ignore them), so without this
- *  the outline would stick to the old embed. */
-function clearOnMouseDown(view: EditorView, event: MouseEvent): boolean {
-  if (!view.state.field(embedSelectionField, false)) return false;
-  const target = event.target as HTMLElement | null;
-  if (target?.closest(`.${EMBED_SELECTED_CLASS}`)) return false;
-  view.dispatch({ effects: setEmbedSelection.of(null) });
-  return false;
-}
-
-/** Highest precedence on purpose: `lang-markdown` installs its own
- *  `Prec.high` Enter map (list continuation), and the typing keymaps bind Tab,
- *  Space and the arrow keys. Every handler above declines unless an embed is
- *  selected (or its source is being edited), so the rest of the editor is
- *  unaffected. */
+/** Media-specific resize shortcuts only; Backspace/Delete, copy/cut and
+ *  typing replacement flow through CodeMirror's native selection handlers. */
 const embedKeymap = Prec.highest(
   keymap.of([
     { key: "ArrowRight", run: (view) => enterOrExit(view, true) },
@@ -241,8 +237,6 @@ const embedKeymap = Prec.highest(
     { key: "Tab", run: editAlias },
     { key: "Escape", run: exitEmbed },
     { key: "Space", run: openSelected },
-    { key: "Backspace", run: deleteSelected },
-    { key: "Delete", run: deleteSelected },
     { key: "+", run: (view) => resizeSelected(view, 1) },
     { key: "=", run: (view) => resizeSelected(view, 1) },
     { key: "-", run: (view) => resizeSelected(view, -1) },
@@ -250,17 +244,7 @@ const embedKeymap = Prec.highest(
   ]),
 );
 
-/** The editor-root class only changes on selection transitions; the per-widget
- *  class is painted by the highlight plugin. */
 export const embedSelectionExtension: Extension = [
   embedSelectionField,
   embedKeymap,
-  EditorView.domEventHandlers({
-    copy: (event, view) => copySelected(view, event as ClipboardEvent, false),
-    cut: (event, view) => copySelected(view, event as ClipboardEvent, true),
-    mousedown: (event, view) => clearOnMouseDown(view, event),
-  }),
-  embedSelectionHighlight,
-  EMBED_SELECTION_THEME,
 ];
-

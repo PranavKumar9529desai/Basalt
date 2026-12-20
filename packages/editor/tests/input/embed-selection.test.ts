@@ -2,10 +2,14 @@
  * Embed keyboard interaction — selection, field editing, resize, delete,
  * clipboard, and the raw-reveal height reservation (Obsidian's
  * image-selection model on Basalt's single live-preview decoration source).
+ *
+ * Single-widget selection is CodeMirror's native raw-span selection with the
+ * universal widget selection overlay (ADR-0142).
  */
 import { describe, expect, it, vi } from "vitest";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { undo } from "@codemirror/commands";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { createEditorExtensions, type EditorConfig } from "../../src";
 import { resolveAssetFacet } from "../../src/facets";
@@ -13,9 +17,13 @@ import {
   embedFieldInsertPos,
   embedFieldRanges,
 } from "../../src/input/embed-utils";
-import { embedSelectionField } from "../../src/input/embed-state";
 import { findEmbedWidget } from "../../src/input/embed-lookup";
 import { contextMenuExtension } from "../../src/input/context-menu";
+import {
+  WIDGET_SELECTION_CLASS,
+  WIDGET_SELECTION_LEGACY_CLASS,
+  WIDGET_SELECTION_OVERLAY_CLASS,
+} from "../../src/input/widget-selection-overlay";
 import {
   blockHostFacet,
   blockWidgetKernel,
@@ -72,15 +80,36 @@ function mount(
   return view;
 }
 
+/** The native single non-empty selection range as `{ from, to }`, or null. */
 function selection(view: EditorView): { from: number; to: number } | null {
-  return view.state.field(embedSelectionField);
+  if (view.state.selection.ranges.length !== 1) return null;
+  const main = view.state.selection.main;
+  return main.empty ? null : { from: main.from, to: main.to };
 }
 
 function press(view: EditorView, key: string): boolean {
   return dispatchKeyEvent(view, key);
 }
 
-/** Selecting is always arrow-driven: the caret sits on an embed edge. */
+function isOverlaySelected(el: Element | null): boolean {
+  return (
+    !!el &&
+    el.classList.contains(WIDGET_SELECTION_CLASS) &&
+    el.classList.contains(WIDGET_SELECTION_OVERLAY_CLASS) &&
+    el.classList.contains(WIDGET_SELECTION_LEGACY_CLASS) &&
+    el.getAttribute("data-widget-selected") === "true"
+  );
+}
+
+function mediaFrame(view: EditorView): HTMLElement | null {
+  return (
+    view.dom
+      .querySelector(".cm-embed-media")
+      ?.closest<HTMLElement>(".cm-block-frame") ?? null
+  );
+}
+
+/** Selecting is arrow-driven from an embed edge. */
 function selectAt(view: EditorView, caret: number): void {
   view.dispatch({ selection: { anchor: caret } });
   const widget = findEmbedWidget(view.state, caret);
@@ -171,28 +200,28 @@ describe("embed selection", () => {
 
     expect(press(view, "ArrowRight")).toBe(true);
     expect(selection(view)).toEqual({ from: 0, to: 12 });
-    // The caret stays on the edge; selection is a separate state.
-    expect(view.state.selection.main.head).toBe(0);
-    expect(view.dom.classList.contains("cm-embed-selected")).toBe(true);
-    expect(view.dom.querySelector(".cm-embed-media.is-embed-selected")).not.toBe(
-      null,
-    );
+    expect(view.state.selection.main.head).toBe(12);
+    expect(isOverlaySelected(mediaFrame(view))).toBe(true);
+    expect(view.dom.querySelector(".is-embed-selected")).toBeNull();
+    expect(view.dom.classList.contains("cm-embed-selected")).toBe(false);
 
     expect(press(view, "ArrowRight")).toBe(true);
     expect(view.state.selection.main.head).toBe(12);
     expect(selection(view)).toBeNull();
-    expect(view.dom.classList.contains("cm-embed-selected")).toBe(false);
+    expect(isOverlaySelected(mediaFrame(view))).toBe(false);
   });
 
   it("mirrors on ArrowLeft from the end edge", () => {
     const view = mount("line\n![[pic.png]]", 17);
     expect(press(view, "ArrowLeft")).toBe(true);
     expect(selection(view)).toEqual({ from: 5, to: 17 });
-    expect(view.state.selection.main.head).toBe(17);
+    expect(view.state.selection.main.head).toBe(5);
+    expect(isOverlaySelected(mediaFrame(view))).toBe(true);
 
     expect(press(view, "ArrowLeft")).toBe(true);
     expect(view.state.selection.main.head).toBe(5);
     expect(selection(view)).toBeNull();
+    expect(isOverlaySelected(mediaFrame(view))).toBe(false);
   });
 
   it("leaves arrow motion alone when no embed adjoins the caret", () => {
@@ -219,10 +248,9 @@ describe("embed selection", () => {
     press(view, "ArrowRight");
     expect(selection(view)).not.toBeNull();
 
-    // Same element: rebuilding it would reload the image bytes. `selected`
-    // lives in `eq` and the class in `updateDOM` for exactly this.
+    // Same element: rebuilding it would reload the image bytes.
     expect(view.dom.querySelector(".cm-embed-media")).toBe(node);
-    expect(node!.classList.contains("is-embed-selected")).toBe(true);
+    expect(isOverlaySelected(node!.closest(".cm-block-frame"))).toBe(true);
   });
 
   it("selects the embed the caret is leaving when two abut", () => {
@@ -243,6 +271,26 @@ describe("embed selection", () => {
     press(view, "ArrowRight");
     expect(selection(view)).toEqual({ from: 12, to: 25 });
   });
+
+  it("selects a remote-image chip with a native range and the overlay", () => {
+    const doc = "before ![shot](https://cdn.example.com/shot.png) after";
+    const raw = "![shot](https://cdn.example.com/shot.png)";
+    const from = doc.indexOf(raw);
+    const to = from + raw.length;
+    const view = mount(doc, from);
+
+    expect(press(view, "ArrowRight")).toBe(true);
+    expect(selection(view)).toEqual({ from, to });
+    const chip = view.dom.querySelector(".cm-remote-image");
+    expect(chip).not.toBeNull();
+    expect(isOverlaySelected(chip)).toBe(true);
+    expect(chip!.classList.contains("is-embed-selected")).toBe(false);
+
+    expect(press(view, "ArrowRight")).toBe(true);
+    expect(selection(view)).toBeNull();
+    expect(view.state.selection.main.head).toBe(to);
+    expect(isOverlaySelected(chip)).toBe(false);
+  });
 });
 
 describe("embed pointer interaction", () => {
@@ -258,12 +306,7 @@ describe("embed pointer interaction", () => {
       new MouseEvent("click", { bubbles: true, cancelable: true }),
     );
     expect(selection(view)).toEqual({ from: 5, to: 17 });
-    expect(view.state.selection.main.head).toBe(5);
-    expect(
-      view.dom
-        .querySelector(".cm-embed-media")
-        ?.classList.contains("is-embed-selected"),
-    ).toBe(true);
+    expect(isOverlaySelected(mediaFrame(view))).toBe(true);
     expect(open).not.toHaveBeenCalled();
 
     view.dom
@@ -272,6 +315,35 @@ describe("embed pointer interaction", () => {
         new MouseEvent("click", { bubbles: true, cancelable: true }),
       );
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears a widget selection when clicking outside through CodeMirror", () => {
+    const view = mount("before ![[pic.png]] after", 7);
+    selectAt(view, 7);
+    expect(selection(view)).toEqual({ from: 7, to: 19 });
+    expect(isOverlaySelected(mediaFrame(view))).toBe(true);
+
+    // jsdom has no layout geometry; give CodeMirror the click position.
+    view.posAndSideAtCoords = () =>
+      ({ pos: 0, assoc: 1, side: 1 }) as ReturnType<
+        EditorView["posAndSideAtCoords"]
+      >;
+    view.contentDOM.dispatchEvent(
+      new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        detail: 1,
+        clientX: 0,
+        clientY: 0,
+      }),
+    );
+    document.dispatchEvent(
+      new MouseEvent("mouseup", { bubbles: true, cancelable: true }),
+    );
+
+    expect(selection(view)).toBeNull();
+    expect(isOverlaySelected(mediaFrame(view))).toBe(false);
   });
 
   it("forwards a right-click with the embed span and reset source", () => {
@@ -315,7 +387,6 @@ describe("embed field editing", () => {
 
     expect(view.state.selection.main.from).toBe(3);
     expect(view.state.selection.main.to).toBe(10);
-    expect(selection(view)).toBeNull();
     // The caret is inside the embed, which is what triggers the kernel's
     // beside-source preview.
     expect(view.dom.querySelector(".cm-embed-media")).not.toBeNull();
@@ -366,6 +437,7 @@ describe("embed field editing", () => {
 
     expect(press(view, "Escape")).toBe(true);
     expect(selection(view)).toBeNull();
+    expect(view.state.selection.main.head).toBe(0);
   });
 
   it("Enter again leaves editing without losing the selection", () => {
@@ -384,6 +456,7 @@ describe("embed mutations", () => {
 
     expect(press(view, "+")).toBe(true);
     expect(view.state.doc.toString()).toBe("![[pic.png|325]]");
+    expect(selection(view)).not.toBeNull();
     expect(press(view, "=")).toBe(true);
     expect(view.state.doc.toString()).toBe("![[pic.png|350]]");
     expect(press(view, "-")).toBe(true);
@@ -442,7 +515,69 @@ describe("embed mutations", () => {
     expect(press(del, "Delete")).toBe(true);
     expect(del.state.doc.toString()).toBe("before  after");
   });
+
+  it("undo restores a deleted embed span", () => {
+    const doc = "before ![[pic.png]] after";
+    const view = mount(doc, 7);
+    selectAt(view, 7);
+    expect(press(view, "Backspace")).toBe(true);
+    expect(view.state.doc.toString()).toBe("before  after");
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe(doc);
+  });
 });
+
+describe("resize shortcuts scope", () => {
+  it("does not resize on multi-block selections", () => {
+    const doc = "![[pic.png]]\n\n![[clip.mp4]]";
+    const view = mount(doc, 0);
+    view.dispatch({ selection: { anchor: 0, head: doc.length } });
+    expect(press(view, "+")).toBe(false);
+    expect(press(view, "=")).toBe(false);
+    expect(press(view, "-")).toBe(false);
+    expect(press(view, "0")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
+  it("does not resize on non-media selections", () => {
+    const doc = "plain text\n\n![[pic.png]]";
+    const view = mount(doc, 0);
+    view.dispatch({ selection: { anchor: 0, head: 10 } });
+    expect(press(view, "+")).toBe(false);
+    expect(press(view, "-")).toBe(false);
+    expect(press(view, "0")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+
+    // A non-media block widget selection is not a resize target either.
+    const mathDoc = "$$\nx^2\n$$\n\n![[pic.png]]";
+    const math = mount(mathDoc, 0);
+    const mathSpan = "$$\nx^2\n$$";
+    math.dispatch({ selection: { anchor: 0, head: mathSpan.length } });
+    expect(isOverlaySelected(mathFrame(math))).toBe(true);
+    expect(press(math, "+")).toBe(false);
+    expect(math.state.doc.toString()).toBe(mathDoc);
+  });
+
+  it("does not fire resize shortcuts on a selected remote-image chip", () => {
+    const doc = "before ![shot](https://cdn.example.com/shot.png) after";
+    const raw = "![shot](https://cdn.example.com/shot.png)";
+    const from = doc.indexOf(raw);
+    const view = mount(doc, from);
+    expect(press(view, "ArrowRight")).toBe(true);
+    expect(selection(view)).toEqual({ from, to: from + raw.length });
+    expect(press(view, "+")).toBe(false);
+    expect(press(view, "0")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+});
+
+function mathFrame(view: EditorView): HTMLElement | null {
+  return (
+    view.dom
+      .querySelector(".cm-math-block")
+      ?.closest<HTMLElement>(".cm-block-frame") ?? null
+  );
+}
 
 describe("embed clipboard", () => {
   function clipboardEvent(type: "copy" | "cut"): {
@@ -453,6 +588,9 @@ describe("embed clipboard", () => {
     const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperty(event, "clipboardData", {
       value: {
+        clearData: () => {
+          for (const key of Object.keys(data)) delete data[key];
+        },
         setData: (format: string, text: string) => {
           data[format] = text;
         },
@@ -462,24 +600,46 @@ describe("embed clipboard", () => {
   }
 
   it("copies the exact source span", () => {
-    const view = mount("before ![[pic.png]] after", 7);
+    const doc = "before ![[pic.png]] after";
+    const view = mount(doc, 7);
+    view.focus();
     selectAt(view, 7);
     const { event, data } = clipboardEvent("copy");
     view.contentDOM.dispatchEvent(event);
 
     expect(data["text/plain"]).toBe("![[pic.png]]");
     expect(event.defaultPrevented).toBe(true);
-    expect(view.state.doc.toString()).toBe("before ![[pic.png]] after");
+    expect(view.state.doc.toString()).toBe(doc);
   });
 
-  it("cut copies and deletes", () => {
-    const view = mount("before ![[pic.png]] after", 7);
+  it("cut copies, deletes and undoes through history", () => {
+    const doc = "before ![[pic.png]] after";
+    const view = mount(doc, 7);
+    view.focus();
     selectAt(view, 7);
     const { event, data } = clipboardEvent("cut");
     view.contentDOM.dispatchEvent(event);
 
     expect(data["text/plain"]).toBe("![[pic.png]]");
     expect(view.state.doc.toString()).toBe("before  after");
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
+  it("typing replaces the exact selected span in one undo step", () => {
+    const doc = "before ![[pic.png]] after";
+    const view = mount(doc, 7);
+    selectAt(view, 7);
+    const range = view.state.selection.main;
+
+    view.dispatch({
+      changes: { from: range.from, to: range.to, insert: "Z" },
+      selection: { anchor: range.from + 1 },
+      userEvent: "input.type",
+    });
+    expect(view.state.doc.toString()).toBe("before Z after");
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe(doc);
   });
 });
 
