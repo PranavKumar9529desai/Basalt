@@ -5,7 +5,9 @@
  *
  * 1. Deleted modules stay deleted. `PaneFilterInput` and the whole
  *    `filterable-picker/` directory were replaced by `SearchInput` /
- *    `SearchablePicker`; their paths must never reappear.
+ *    `SearchablePicker`, and the prompt migration removed `nodeDom.ts`
+ *    (React-node renderer) and `promptVirtualizer.ts` (custom virtualizer);
+ *    their paths must never reappear.
  * 2. `InputClearButton` has exactly one job and a small set of consumers.
  *    Every import of it (or its vanilla builder) must live in an allowlisted
  *    module (`search-input`, `PromptHeader`, `input`), so a new search field
@@ -23,6 +25,8 @@ const DEFAULT_ROOT = path.resolve(import.meta.dirname, "../..");
 export const DELETED_MODULES = [
   "packages/ui/src/components/pane-filter-input.tsx",
   "packages/ui/src/components/filterable-picker",
+  "packages/ui/src/components/prompt/nodeDom.ts",
+  "packages/ui/src/lib/promptVirtualizer.ts",
 ];
 
 /** Modules allowed to import InputClearButton (basename, no extension). */

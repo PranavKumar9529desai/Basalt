@@ -64,7 +64,10 @@
     "basalt/no-wildcard-dom-walk-in-workspace": "error",
     "basalt/no-workspace-tree-mutation-outside-core": "error",
     "basalt/no-json-stringify-in-portal-render": "error",
-    "basalt/no-duplicate-view-metadata": "error"
+    "basalt/no-duplicate-view-metadata": "error",
+    "basalt/no-react-in-imperative-prompt": "error",
+    "basalt/no-adhoc-prompt-icon-dom": "error",
+    "basalt/no-adhoc-prompt-virtualizer": "error"
   },
   "ignorePatterns": [
     "node_modules/**",

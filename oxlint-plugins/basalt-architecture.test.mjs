@@ -1657,3 +1657,351 @@ describe("basalt/no-duplicate-view-metadata", () => {
     ).toHaveLength(0);
   });
 });
+
+describe("basalt/no-react-in-imperative-prompt", () => {
+  const rule = plugin.rules["no-react-in-imperative-prompt"];
+  const PROMPT =
+    "/home/user/Basalt/packages/ui/src/components/prompt/PromptHeader.ts";
+  const FILE_PICKER =
+    "/home/user/Basalt/packages/ui/src/components/file-picker/pickerRowDom.ts";
+  const COMMAND =
+    "/home/user/Basalt/packages/ui/src/components/command-palette/commandRowDom.ts";
+  const ICON_DOM =
+    "/home/user/Basalt/packages/ui/src/components/icons/dom.ts";
+  const literal = (value) => ({ type: "Literal", value });
+
+  const run = (handler, node, filename = PROMPT) => {
+    const reported = [];
+    const listeners = rule.create({
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    });
+    listeners[handler]?.(node);
+    return reported;
+  };
+
+  it("reports value and type-only React imports in the prompt stack", () => {
+    for (const [filename, source] of [
+      [PROMPT, "react"],
+      [FILE_PICKER, "react-dom"],
+      [COMMAND, "react/jsx-runtime"],
+      [ICON_DOM, "react"],
+    ]) {
+      for (const importKind of ["value", "type"]) {
+        const reported = run(
+          "ImportDeclaration",
+          { source: literal(source), importKind, specifiers: [] },
+          filename,
+        );
+        expect(reported, `${filename} ${source} ${importKind}`).toHaveLength(1);
+        expect(reported[0].message).toContain("imperative prompt stack");
+      }
+    }
+  });
+
+  it("reports dynamic, type-import and require forms", () => {
+    expect(
+      run("ImportExpression", { source: literal("react") }),
+    ).toHaveLength(1);
+    expect(
+      run("TSImportType", { parameter: literal("react") }),
+    ).toHaveLength(1);
+    expect(
+      run("CallExpression", {
+        callee: { type: "Identifier", name: "require" },
+        arguments: [literal("react")],
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("reports JSX in prompt stack modules", () => {
+    expect(run("JSXElement", { type: "JSXElement" })).toHaveLength(1);
+    expect(run("JSXFragment", { type: "JSXFragment" })).toHaveLength(1);
+  });
+
+  it("allows the named thin React hosts", () => {
+    for (const filename of [
+      "/home/user/Basalt/packages/ui/src/components/prompt/PromptHeaderHost.tsx",
+      "/home/user/Basalt/packages/ui/src/components/file-picker/FilePicker.tsx",
+    ]) {
+      expect(
+        run(
+          "ImportDeclaration",
+          { source: literal("react"), importKind: "value", specifiers: [] },
+          filename,
+        ),
+      ).toHaveLength(0);
+      expect(run("JSXElement", { type: "JSXElement" }, filename)).toHaveLength(0);
+    }
+  });
+
+  it("ignores tests and non-prompt UI modules", () => {
+    for (const filename of [
+      "/home/user/Basalt/packages/ui/src/components/prompt/PromptList.test.ts",
+      "/home/user/Basalt/packages/ui/src/components/icons/Icon.tsx",
+      "/home/user/Basalt/packages/ui/src/components/ui/toggle.tsx",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/search/components/LeafIcon.tsx",
+    ]) {
+      expect(
+        run(
+          "ImportDeclaration",
+          { source: literal("react"), importKind: "value", specifiers: [] },
+          filename,
+        ),
+      ).toHaveLength(0);
+    }
+  });
+});
+
+describe("basalt/no-adhoc-prompt-icon-dom", () => {
+  const rule = plugin.rules["no-adhoc-prompt-icon-dom"];
+  const PROMPT =
+    "/home/user/Basalt/packages/ui/src/components/prompt/PromptFooter.ts";
+  const literal = (value) => ({ type: "Literal", value });
+
+  const run = (handler, node, filename = PROMPT) => {
+    const reported = [];
+    const listeners = rule.create({
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    });
+    listeners[handler]?.(node);
+    return reported;
+  };
+
+  it("reports raw SVG DOM creation and markup sinks in the prompt stack", () => {
+    const call = (method, args = []) => ({
+      callee: {
+        type: "MemberExpression",
+        property: { type: "Identifier", name: method },
+      },
+      arguments: args,
+    });
+    expect(run("CallExpression", call("createElementNS"))).toHaveLength(1);
+    expect(run("CallExpression", call("createElement", [literal("svg")]))).toHaveLength(1);
+    expect(run("CallExpression", call("insertAdjacentHTML"))).toHaveLength(1);
+    expect(
+      run("AssignmentExpression", {
+        left: {
+          type: "MemberExpression",
+          property: { type: "Identifier", name: "innerHTML" },
+        },
+      }),
+    ).toHaveLength(1);
+    expect(
+      run("AssignmentExpression", {
+        left: {
+          type: "MemberExpression",
+          property: { type: "Identifier", name: "outerHTML" },
+        },
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("reports legacy icon markup imports and the React Icon adapter", () => {
+    for (const entry of [
+      {
+        source: "../icons",
+        specifiers: [
+          {
+            type: "ImportSpecifier",
+            imported: { type: "Identifier", name: "glyphSvg" },
+            local: { type: "Identifier", name: "glyphSvg" },
+          },
+        ],
+      },
+      {
+        source: "../icons/glyphs",
+        specifiers: [
+          {
+            type: "ImportSpecifier",
+            imported: { type: "Identifier", name: "glyphMarkup" },
+            local: { type: "Identifier", name: "glyphMarkup" },
+          },
+        ],
+      },
+      {
+        source: "../icons/Icon",
+        specifiers: [],
+      },
+      {
+        source: "../icons",
+        specifiers: [
+          {
+            type: "ImportSpecifier",
+            imported: { type: "Identifier", name: "Icon" },
+            local: { type: "Identifier", name: "Icon" },
+          },
+        ],
+      },
+    ]) {
+      const reported = run("ImportDeclaration", {
+        source: literal(entry.source),
+        specifiers: entry.specifiers,
+      });
+      expect(reported, entry.source).toHaveLength(1);
+      expect(reported[0].message).toContain("shared seam");
+    }
+  });
+
+  it("allows the canonical descriptor helpers and ordinary DOM elements", () => {
+    for (const source of ["../icons", "./glyphDom"]) {
+      for (const name of ["createIconSvg", "renderIconDescriptor", "createGlyphSvg", "IconDescriptor"]) {
+        const reported = run("ImportDeclaration", {
+          source: literal(source),
+          specifiers: [
+            {
+              type: "ImportSpecifier",
+              imported: { type: "Identifier", name },
+              local: { type: "Identifier", name },
+            },
+          ],
+        });
+        expect(reported, `${source} ${name}`).toHaveLength(0);
+      }
+    }
+    expect(
+      run("CallExpression", {
+        callee: {
+          type: "MemberExpression",
+          property: { type: "Identifier", name: "createElement" },
+        },
+        arguments: [literal("div")],
+      }),
+    ).toHaveLength(0);
+  });
+
+  it("ignores tests, React hosts and icon implementation files", () => {
+    for (const filename of [
+      "/home/user/Basalt/packages/ui/src/components/prompt/PromptList.test.ts",
+      "/home/user/Basalt/packages/ui/src/components/prompt/PromptHeaderHost.tsx",
+      "/home/user/Basalt/packages/ui/src/components/icons/dom.ts",
+    ]) {
+      expect(
+        run(
+          "CallExpression",
+          {
+            callee: {
+              type: "MemberExpression",
+              property: { type: "Identifier", name: "createElementNS" },
+            },
+            arguments: [],
+          },
+          filename,
+        ),
+      ).toHaveLength(0);
+    }
+  });
+});
+
+describe("basalt/no-adhoc-prompt-virtualizer", () => {
+  const rule = plugin.rules["no-adhoc-prompt-virtualizer"];
+  const PROMPT_LIST =
+    "/home/user/Basalt/packages/ui/src/components/prompt/PromptList.ts";
+  const COMMAND =
+    "/home/user/Basalt/packages/ui/src/components/command-palette/commandRowDom.ts";
+  const literal = (value) => ({ type: "Literal", value });
+
+  const make = (filename) => {
+    const reported = [];
+    const listeners = rule.create({
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    });
+    return { reported, listeners };
+  };
+
+  const importNode = (source, name = "Virtualizer", importKind = "value") => ({
+    source: literal(source),
+    importKind,
+    specifiers: [
+      {
+        type: "ImportSpecifier",
+        imported: { type: "Identifier", name },
+        local: { type: "Identifier", name },
+        importKind,
+      },
+    ],
+  });
+
+  it("accepts PromptList importing Virtualizer from @tanstack/virtual-core", () => {
+    const { reported, listeners } = make(PROMPT_LIST);
+    listeners.ImportDeclaration(importNode("@tanstack/virtual-core"));
+    listeners["Program:exit"]();
+    expect(reported).toHaveLength(0);
+  });
+
+  it("reports PromptList without the canonical Virtualizer import", () => {
+    const { reported, listeners } = make(PROMPT_LIST);
+    listeners.Program({ type: "Program" });
+    listeners["Program:exit"]();
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("@tanstack/virtual-core");
+  });
+
+  it("reports type-only and missing Virtualizer imports", () => {
+    const typeOnly = make(PROMPT_LIST);
+    typeOnly.listeners.ImportDeclaration(
+      importNode("@tanstack/virtual-core", "Virtualizer", "type"),
+    );
+    typeOnly.listeners["Program:exit"]();
+    expect(typeOnly.reported).toHaveLength(1);
+
+    const missing = make(PROMPT_LIST);
+    missing.listeners.ImportDeclaration(
+      importNode("@tanstack/virtual-core", "elementScroll"),
+    );
+    missing.listeners["Program:exit"]();
+    expect(missing.reported).toHaveLength(1);
+  });
+
+  it("reports core imports outside PromptList and React virtualizers anywhere", () => {
+    const outside = make(COMMAND);
+    outside.listeners.ImportDeclaration(importNode("@tanstack/virtual-core"));
+    expect(outside.reported).toHaveLength(1);
+
+    for (const source of ["@tanstack/react-virtual", "react-window"]) {
+      const canonical = make(PROMPT_LIST);
+      canonical.listeners.ImportDeclaration(importNode(source, "useVirtualizer"));
+      expect(canonical.reported, source).toHaveLength(1);
+    }
+  });
+
+  it("reports dynamic/type/require virtualizer imports", () => {
+    const { reported, listeners } = make(COMMAND);
+    listeners.ImportExpression({ source: literal("@tanstack/react-virtual") });
+    listeners.TSImportType({ parameter: literal("@tanstack/virtual-core") });
+    listeners.CallExpression({
+      callee: { type: "Identifier", name: "require" },
+      arguments: [literal("@tanstack/react-virtual")],
+    });
+    expect(reported).toHaveLength(3);
+  });
+
+  it("reports parallel virtualizer declarations outside PromptList", () => {
+    const { reported, listeners } = make(COMMAND);
+    listeners.ClassDeclaration({
+      id: { type: "Identifier", name: "PromptVirtualizer" },
+    });
+    listeners.FunctionDeclaration({
+      id: { type: "Identifier", name: "calculateVirtualizer" },
+    });
+    listeners.VariableDeclarator({
+      id: { type: "Identifier", name: "listVirtualizer" },
+    });
+    expect(reported).toHaveLength(3);
+  });
+
+  it("ignores tests and non-prompt modules", () => {
+    for (const filename of [
+      "/home/user/Basalt/packages/ui/src/components/prompt/PromptList.test.ts",
+      "/home/user/Basalt/packages/ui/src/components/file-tree/FileTree.tsx",
+    ]) {
+      const { reported, listeners } = make(filename);
+      listeners.ImportDeclaration?.(
+        importNode("@tanstack/react-virtual", "useVirtualizer"),
+      );
+      expect(reported, filename).toHaveLength(0);
+    }
+  });
+});

@@ -2137,6 +2137,358 @@ const noDuplicateViewMetadata = {
   },
 };
 
+
+/**
+ * Rule: no-react-in-imperative-prompt
+ *
+ * The prompt stack (`packages/ui/src/components/prompt|file-picker|command-palette`)
+ * is imperative DOM driven by vanilla primitive mounts (ADR-0136 amendment).
+ * ReactNode props forced a hand-rolled React renderer into imperative rows;
+ * the stack now consumes `IconDescriptor` and DOM icon helpers. Only the named
+ * thin React hosts may import React/JSX; the icon DOM implementation files stay
+ * React-free as well.
+ */
+const PROMPT_STACK_SCOPES = [
+  "/packages/ui/src/components/prompt/",
+  "/packages/ui/src/components/file-picker/",
+  "/packages/ui/src/components/command-palette/",
+];
+const PROMPT_REACT_HOST_SUFFIXES = [
+  "/packages/ui/src/components/prompt/PromptHeaderHost.tsx",
+  "/packages/ui/src/components/file-picker/FilePicker.tsx",
+];
+const REACT_FREE_ICON_SUFFIXES = [
+  "/packages/ui/src/components/icons/dom.ts",
+  "/packages/ui/src/components/icons/target.ts",
+  "/packages/ui/src/components/icons/customIcons.ts",
+];
+const REACT_FREE_ICON_GLYPHS_SCOPE = "/packages/ui/src/components/icons/glyphs/";
+const PROMPT_REACT_MODULE = /^(?:react(?:\/|$)|react-dom(?:\/|$))/;
+
+function inPromptStackScope(file) {
+  return !isTestFile(file) && PROMPT_STACK_SCOPES.some((scope) => file.includes(scope));
+}
+
+function isImperativePromptFile(file) {
+  if (!inPromptStackScope(file)) return false;
+  if (PROMPT_REACT_HOST_SUFFIXES.some((suffix) => file.endsWith(suffix))) {
+    return false;
+  }
+  return true;
+}
+
+function isReactFreeIconFile(file) {
+  if (isTestFile(file)) return false;
+  if (file.includes(REACT_FREE_ICON_GLYPHS_SCOPE)) return true;
+  return REACT_FREE_ICON_SUFFIXES.some((suffix) => file.endsWith(suffix));
+}
+
+function promptModuleSourceString(expr) {
+  if (!expr || typeof expr !== "object") return undefined;
+  if (typeof expr.value === "string") return expr.value;
+  if (
+    expr.type === "TemplateLiteral" &&
+    Array.isArray(expr.quasis) &&
+    expr.quasis.length >= 1
+  ) {
+    const cooked = expr.quasis[0]?.value?.cooked;
+    return typeof cooked === "string" ? cooked : undefined;
+  }
+  return undefined;
+}
+
+const noReactInImperativePrompt = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!isImperativePromptFile(file) && !isReactFreeIconFile(file)) return {};
+
+    const reportModule = (node, expr) => {
+      const source = promptModuleSourceString(expr);
+      if (typeof source !== "string" || !PROMPT_REACT_MODULE.test(source)) {
+        return;
+      }
+      context.report({
+        node,
+        message:
+          `React import "${source}" in the imperative prompt stack. ` +
+          `These modules stay framework-free DOM (ADR-0136 amendment); ` +
+          `pass IconDescriptor values and build intersections with the DOM ` +
+          `icon helpers. Only PromptHeaderHost.tsx and FilePicker.tsx are ` +
+          `React hosts. Type-only React imports are banned too — ReactNode ` +
+          `props are the contract this seam replaced.`,
+      });
+    };
+
+    const reportJsx = (node) => {
+      context.report({
+        node,
+        message:
+          `JSX in the imperative prompt stack. These modules stay ` +
+          `framework-free DOM (ADR-0136 amendment); React JSX belongs in ` +
+          `the named thin hosts only.`,
+      });
+    };
+
+    return {
+      ImportDeclaration(node) {
+        reportModule(node, node.source);
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source) reportModule(node, node.source);
+      },
+      ExportAllDeclaration(node) {
+        reportModule(node, node.source);
+      },
+      ImportExpression(node) {
+        reportModule(node, node.source);
+      },
+      TSImportType(node) {
+        reportModule(node, node.parameter ?? node.source);
+      },
+      CallExpression(node) {
+        if (
+          node.callee?.type !== "Identifier" ||
+          node.callee.name !== "require"
+        ) {
+          return;
+        }
+        reportModule(node, node.arguments?.[0]);
+      },
+      JSXElement: reportJsx,
+      JSXFragment: reportJsx,
+    };
+  },
+};
+
+/**
+ * Rule: no-adhoc-prompt-icon-dom
+ *
+ * Prompt rows, headers and footers consume the shared icon seam
+ * (`IconDescriptor`, `createIconSvg`, `createGlyphSvg`, `renderIconDescriptor`).
+ * Hand-built SVG nodes, raw glyph markup strings and innerHTML sinks bypass the
+ * shared geometry and clone semantics, so the imperative prompt stack is kept
+ * on the icon module's DOM adapter.
+ */
+const LEGACY_ICON_MARKUP_IMPORTS = new Set([
+  "glyphSvg",
+  "glyphMarkup",
+  "OBSIDIAN_GLYPH_MARKUP",
+  "obsidianIconSvg",
+]);
+const REACT_ICON_ADAPTER_SOURCE =
+  /(?:^|\/)icons\/(?:Icon|ObsidianIcons)(?:\.tsx?)?$/;
+const ICON_BARREL_SOURCE = /(?:^|\/)icons(?:\/index(?:\.ts)?)?$/;
+
+const noAdhocPromptIconDom = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!isImperativePromptFile(file)) return {};
+
+    const reportImport = (node, name) => {
+      context.report({
+        node,
+        message:
+          `Prompt icon construction uses the shared seam, not ${name}. ` +
+          `Use IconDescriptor with createIconSvg/createGlyphSvg/` +
+          `renderIconDescriptor from @workspace/ui/components/icons.`,
+      });
+    };
+
+    const inspectSpecifiers = (node, source) => {
+      const importedNames = [];
+      for (const specifier of node.specifiers ?? []) {
+        const name =
+          specifier.imported?.name ??
+          specifier.imported?.value ??
+          specifier.local?.name;
+        if (typeof name === "string") importedNames.push({ specifier, name });
+      }
+      if (REACT_ICON_ADAPTER_SOURCE.test(source)) {
+        reportImport(node, `"${source}"`);
+        return;
+      }
+      for (const { specifier, name } of importedNames) {
+        if (LEGACY_ICON_MARKUP_IMPORTS.has(name)) {
+          reportImport(specifier, `"${name}"`);
+          return;
+        }
+        if (ICON_BARREL_SOURCE.test(source) && name === "Icon") {
+          reportImport(specifier, `"Icon" from the icons barrel`);
+          return;
+        }
+      }
+    };
+
+    const checkSource = (node) => {
+      const source = promptModuleSourceString(node?.source);
+      if (typeof source === "string") inspectSpecifiers(node, source);
+    };
+
+    const reportSink = (node, label) => {
+      context.report({
+        node,
+        message:
+          `Ad-hoc prompt icon/markup sink (${label}). Prompt adornments ` +
+          `flow through IconDescriptor + createIconSvg/renderIconDescriptor; ` +
+          `a raw SVG or innerHTML path also bypasses the node clone seam.`,
+      });
+    };
+
+    return {
+      ImportDeclaration: checkSource,
+      ExportNamedDeclaration(node) {
+        if (!node.source) return;
+        checkSource(node);
+      },
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee?.type !== "MemberExpression") return;
+        const method = memberPropertyName(callee);
+        if (method === "createElementNS") {
+          reportSink(node, "createElementNS");
+          return;
+        }
+        if (method === "insertAdjacentHTML") {
+          reportSink(node, "insertAdjacentHTML");
+          return;
+        }
+        if (method === "createElement") {
+          const tag = node.arguments?.[0];
+          if (tag?.type === "Literal" && tag.value === "svg") {
+            reportSink(node, 'createElement("svg")');
+          }
+        }
+      },
+      AssignmentExpression(node) {
+        const left = node.left;
+        if (left?.type !== "MemberExpression") return;
+        const property = memberPropertyName(left);
+        if (property === "innerHTML" || property === "outerHTML") {
+          reportSink(node, property);
+        }
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-adhoc-prompt-virtualizer
+ *
+ * `PromptList.ts` owns prompt list windowing through the framework-free
+ * `@tanstack/virtual-core` Virtualizer. A parallel virtualizer, a second
+ * wrapper module, or `@tanstack/react-virtual` in the imperative prompt stack
+ * reintroduces the drift the migration removed.
+ */
+const PROMPT_LIST_SUFFIX = "/packages/ui/src/components/prompt/PromptList.ts";
+const BANNED_VIRTUALIZER_MODULES =
+  /^(?:@tanstack\/react-virtual|react-window|react-virtuoso)(?:\/|$)/;
+const CANONICAL_VIRTUALIZER_MODULE = "@tanstack/virtual-core";
+
+const noAdhocPromptVirtualizer = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!inPromptStackScope(file)) return {};
+    const isCanonicalList = file.endsWith(PROMPT_LIST_SUFFIX);
+    let programNode = null;
+    let importsCanonicalVirtualizer = false;
+
+    const report = (node, label) => {
+      context.report({
+        node,
+        message:
+          `Parallel prompt virtualization (${label}). PromptList.ts owns ` +
+          `prompt list windowing via @tanstack/virtual-core directly ` +
+          `(ADR-0136 amendment); add list behavior to PromptList instead of ` +
+          `a second virtualizer, wrapper module, or @tanstack/react-virtual ` +
+          `in the imperative stack.`,
+      });
+    };
+
+    const inspectModule = (node, expr) => {
+      const source = promptModuleSourceString(expr);
+      if (typeof source !== "string") return;
+      if (source === CANONICAL_VIRTUALIZER_MODULE) {
+        if (!isCanonicalList) {
+          report(node, `"${source}" import outside PromptList.ts`);
+          return;
+        }
+        for (const specifier of node.specifiers ?? []) {
+          const imported = specifier.imported?.name ?? specifier.imported?.value;
+          if (
+            imported === "Virtualizer" &&
+            specifier.importKind !== "type" &&
+            node.importKind !== "type"
+          ) {
+            importsCanonicalVirtualizer = true;
+          }
+        }
+        return;
+      }
+      if (BANNED_VIRTUALIZER_MODULES.test(source)) {
+        report(node, `"${source}"`);
+      }
+    };
+
+    return {
+      Program(node) {
+        programNode = node;
+      },
+      ImportDeclaration(node) {
+        inspectModule(node, node.source);
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source) inspectModule(node, node.source);
+      },
+      ExportAllDeclaration(node) {
+        inspectModule(node, node.source);
+      },
+      ImportExpression(node) {
+        inspectModule(node, node.source);
+      },
+      TSImportType(node) {
+        inspectModule(node, node.parameter ?? node.source);
+      },
+      CallExpression(node) {
+        if (
+          node.callee?.type !== "Identifier" ||
+          node.callee.name !== "require"
+        ) {
+          return;
+        }
+        inspectModule(node, node.arguments?.[0]);
+      },
+      ClassDeclaration(node) {
+        if (isCanonicalList || node.id?.type !== "Identifier") return;
+        if (/virtuali[sz]er/i.test(node.id.name)) {
+          report(node, `class ${node.id.name}`);
+        }
+      },
+      FunctionDeclaration(node) {
+        if (isCanonicalList || node.id?.type !== "Identifier") return;
+        if (/virtuali[sz]er/i.test(node.id.name)) {
+          report(node, `function ${node.id.name}`);
+        }
+      },
+      VariableDeclarator(node) {
+        if (isCanonicalList || node.id?.type !== "Identifier") return;
+        if (/virtuali[sz]er/i.test(node.id.name)) {
+          report(node, `variable ${node.id.name}`);
+        }
+      },
+      "Program:exit"() {
+        if (!isCanonicalList || importsCanonicalVirtualizer) return;
+        report(
+          programNode ?? { type: "Program" },
+          "PromptList.ts missing canonical @tanstack/virtual-core Virtualizer import",
+        );
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -2172,5 +2524,8 @@ export default {
       noWorkspaceTreeMutationOutsideCore,
     "no-json-stringify-in-portal-render": noJsonStringifyInPortalRender,
     "no-duplicate-view-metadata": noDuplicateViewMetadata,
+    "no-react-in-imperative-prompt": noReactInImperativePrompt,
+    "no-adhoc-prompt-icon-dom": noAdhocPromptIconDom,
+    "no-adhoc-prompt-virtualizer": noAdhocPromptVirtualizer,
   },
 };

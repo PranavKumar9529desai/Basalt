@@ -100,3 +100,14 @@ adapter folder without a package export entry and are consumed only by prompt
 stack modules inside `packages/ui`. The frozen prompt DOM/ARIA and token
 selectors stay the test seam; screenshots and the 25k packaged benchmark are
 the acceptance gates.
+
+**Guardrails.** `basalt/no-react-in-imperative-prompt` keeps the prompt,
+file-picker and command-palette DOM modules (and the framework-free icon DOM
+adapter) React-free; only the thin `PromptHeaderHost.tsx` and `FilePicker.tsx`
+hosts may import React/JSX. `basalt/no-adhoc-prompt-icon-dom` routes prompt
+adornments through `IconDescriptor` / `createIconSvg` / `createGlyphSvg` /
+`renderIconDescriptor` and blocks raw SVG/innerHTML/icon-markup construction in
+that stack. `basalt/no-adhoc-prompt-virtualizer` pins `PromptList.ts` to
+`@tanstack/virtual-core`'s `Virtualizer` and rejects parallel virtualizers or
+`@tanstack/react-virtual` in the prompt stack. `check-ui-contract` keeps the
+deleted `nodeDom.ts` and `promptVirtualizer.ts` paths absent.

@@ -59,6 +59,36 @@ describe("check-ui-contract", () => {
     expect(result.stderr).toContain("filterable-picker");
   });
 
+  it("fails when the deleted prompt nodeDom renderer reappears", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/components/prompt/nodeDom.ts",
+      "export const renderReactNode = () => {};\n",
+    );
+
+    const result = run(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("DELETED_MODULE_STILL_EXISTS");
+    expect(result.stderr).toContain("nodeDom.ts");
+  });
+
+  it("fails when the deleted custom promptVirtualizer reappears", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/lib/promptVirtualizer.ts",
+      "export class PromptVirtualizer {}\n",
+    );
+
+    const result = run(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("DELETED_MODULE_STILL_EXISTS");
+    expect(result.stderr).toContain("promptVirtualizer.ts");
+  });
+
   it("fails when a non-allowlisted module imports InputClearButton", () => {
     const root = freshRoot();
     writeFixture(
