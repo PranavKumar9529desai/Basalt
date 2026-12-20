@@ -2,12 +2,13 @@
  * ADR-0142 — empty-space and non-interactive-widget marquee selection.
  * Mounted EditorView tests through the real `createEditorExtensions` stack.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { EditorState, type Extension } from "@codemirror/state";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { EditorState, StateEffect, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { undo } from "@codemirror/commands";
 import { createEditorExtensions, readingExtensions } from "../../src/editor";
 import { renderModeFacet } from "../../src/preview/render-mode";
+import { pointerHoldField } from "../../src/preview/pointer-hold";
 import {
   MARQUEE_ACTIVE_CLASS,
   MARQUEE_BOX_CLASS,
@@ -1195,5 +1196,80 @@ describe("marquee mode scope", () => {
     expect(view.scrollDOM.classList.contains(MARQUEE_ACTIVE_CLASS)).toBe(false);
     expect(view.dom.querySelector(`.${MARQUEE_BOX_CLASS}`)).toBeNull();
     expect(view.state.selection.main.empty).toBe(true);
+  });
+});
+
+describe("marquee teardown and widget clicks", () => {
+  it("tears down mid-drag when render mode switches to reading and releases pointer hold after the microtask", async () => {
+    const doc = "first line\nsecond line\nthird line";
+    const view = mount(doc);
+    layout(view);
+    const pointer = pointerHarness(view);
+
+    pointer.down(view.scrollDOM, 20, 110);
+    pointer.move(130, 110);
+    expect(view.scrollDOM.classList.contains(MARQUEE_ACTIVE_CLASS)).toBe(true);
+    expect(view.state.field(pointerHoldField)).toBe(true);
+
+    // Switching the facet mid-update runs the plugin's update(): dispatching
+    // from there is rejected by CodeMirror, so the hold release is deferred.
+    expect(() =>
+      view.dispatch({
+        effects: StateEffect.appendConfig.of(renderModeFacet.of("reading")),
+      }),
+    ).not.toThrow();
+    expect(view.scrollDOM.classList.contains(MARQUEE_ACTIVE_CLASS)).toBe(false);
+    expect(view.state.field(pointerHoldField)).toBe(true);
+
+    await Promise.resolve();
+    expect(view.state.field(pointerHoldField)).toBe(false);
+  });
+
+  it("does not capture mousedown on a revealed beside-source preview", () => {
+    const doc = "intro\n\n$$\nx^2\n$$\n\noutro";
+    const view = mount(doc, { selection: doc.indexOf("x^2") + 1 });
+    const preview = view.dom.querySelector<HTMLElement>(
+      '.cm-math-block[aria-hidden="true"]',
+    );
+    expect(preview).not.toBeNull();
+    layout(view);
+    const pointer = pointerHarness(view);
+
+    pointer.down(preview!, 110, 110);
+    // Controller.bindPreviewClick maps the press to "select the source".
+    expect(selectionOf(view)).toEqual(spanOf(doc, "x^2"));
+    expect(view.scrollDOM.classList.contains(MARQUEE_ACTIVE_CLASS)).toBe(false);
+    pointer.up(110, 110);
+  });
+
+  it("keeps an already-selected media widget selected on a sub-threshold press so click opens the viewer", () => {
+    const doc = "line\n\n![[photo.png]]\n\ntail";
+    const openImageLightbox = vi.fn();
+    const view = mount(doc, { overrides: { openImageLightbox } });
+    const frame = frameFor(view, ".cm-embed-media");
+    const image = frame.querySelector<HTMLImageElement>("img");
+    expect(image).not.toBeNull();
+    const laid = layout(view);
+    const block = blockFor(laid, (b) => b.el === frame, "media frame");
+    const pointer = pointerHarness(view);
+    const x = block.spec.left + 10;
+    const y = block.spec.top + 10;
+
+    pointer.down(image!, x, y);
+    pointer.up(x, y);
+    image!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    expect(isSelected(frame)).toBe(true);
+    expect(openImageLightbox).not.toHaveBeenCalled();
+
+    // The second press leaves the selection alone: the media click
+    // handler opens the lightbox only while the widget is still selected.
+    pointer.down(image!, x, y);
+    pointer.up(x, y);
+    image!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    expect(openImageLightbox).toHaveBeenCalledTimes(1);
   });
 });

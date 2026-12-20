@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { EditorState } from "@codemirror/state";
+import { EditorState, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { livePreviewPlugin } from "../../src/preview/live-preview";
 import { buildPreviewState } from "../../src/preview/collector";
 import { setPointerHold, pointerHoldField } from "../../src/preview/pointer-hold";
+import { renderModeFacet } from "../../src/preview/render-mode";
 import { basaltMarkdownExtensions } from "../_helpers";
 import { clickableLinksPlugin } from "../../src/syntax/wiki-links";
 import { clickableTagsPlugin } from "../../src/syntax/tags";
@@ -375,6 +376,36 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     expect(view.state.field(pointerHoldField)).toBe(true);
     view.destroy();
     expect(view.state.field(pointerHoldField)).toBe(false);
+    parent.remove();
+  });
+
+  it("releases pointerHold after a mid-drag switch to reading mode, outside update()", async () => {
+    const { view, parent, down } = mountGesture("hold-first");
+    down(view.contentDOM);
+    window.dispatchEvent(
+      new MouseEvent("mousemove", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        buttons: 1,
+        clientX: 420,
+        clientY: 10,
+      }),
+    );
+    expect(view.state.field(pointerHoldField)).toBe(true);
+
+    // The marquee plugin tears down from inside update(); dispatching there
+    // is rejected by CodeMirror, so the release happens in a microtask.
+    expect(() =>
+      view.dispatch({
+        effects: StateEffect.appendConfig.of(renderModeFacet.of("reading")),
+      }),
+    ).not.toThrow();
+    expect(view.state.field(pointerHoldField)).toBe(true);
+
+    await Promise.resolve();
+    expect(view.state.field(pointerHoldField)).toBe(false);
+    view.destroy();
     parent.remove();
   });
 });

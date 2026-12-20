@@ -19,6 +19,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { DisposableStore } from "@workspace/utils";
+import { controllers } from "../block-widgets/controller";
 import { renderModeFacet } from "../preview/render-mode";
 import { beginPointerHold, endPointerHold } from "../preview/pointer-hold";
 import {
@@ -28,6 +29,7 @@ import {
 } from "./marquee-theme";
 import { MarqueeAutoScroller } from "./marquee-autoscroll";
 import {
+  BLOCK_FRAME_CLASS,
   WIDGET_SELECTOR,
   collectBodyBlocks,
   contentColumn,
@@ -109,6 +111,34 @@ function isTextOriginStart(view: EditorView, event: MouseEvent): boolean {
   return pointOnLineText(view, line, event);
 }
 
+/** A beside-source preview owns its press: the controller maps it to "select
+ *  the source" (`bindPreviewClick`), so marquee capture leaves the mousedown
+ *  for that handler. */
+function isBesideSourcePreview(target: Element): boolean {
+  const frame = target.closest<HTMLElement>(`.${BLOCK_FRAME_CLASS}`);
+  if (!frame) return false;
+  return controllers.get(frame)?.descriptor.source.revealed === true;
+}
+
+/** True when a sub-threshold press lands inside an already-selected selectable
+ *  widget. That widget's own `click` handler owns the gesture (media selects on
+ *  the first click and opens the viewer on the second), so collapsing the
+ *  selection here would make `isSelected()` false before `click` runs. */
+function selectedWidgetOwnsClick(
+  view: EditorView,
+  target: Element,
+): boolean {
+  const frame = target.closest<HTMLElement>(`.${BLOCK_FRAME_CLASS}`);
+  if (!frame) return false;
+  const controller = controllers.get(frame);
+  if (!controller?.descriptor.spec.selectable) return false;
+  const { from, to } = controller.descriptor.span;
+  if (from >= to) return false;
+  return view.state.selection.ranges.some(
+    (range) => !range.empty && range.from < to && range.to > from,
+  );
+}
+
 class MarqueeSelectionPlugin implements PluginValue {
   private origin: PendingOrigin | null = null;
   private active = false;
@@ -158,6 +188,7 @@ class MarqueeSelectionPlugin implements PluginValue {
     const target = eventTargetElement(event);
     if (!target || !this.view.scrollDOM.contains(target)) return;
     if (isInteractiveTarget(this.view, target)) return;
+    if (isBesideSourcePreview(target)) return;
     if (isTextOriginStart(this.view, event)) return;
 
     const main = this.view.state.selection.main;
@@ -479,6 +510,11 @@ class MarqueeSelectionPlugin implements PluginValue {
    */
   private placeCaret(origin: PendingOrigin, shiftKey: boolean): void {
     if (!origin.target.isConnected) return;
+    // A selectable widget under an active selection owns the press: its
+    // `click` handler decides between selecting and activating (media opens
+    // the viewer on the second click), so the selection survives until
+    // `click` runs.
+    if (!shiftKey && selectedWidgetOwnsClick(this.view, origin.target)) return;
     this.view.focus();
     let pos: number | null = null;
     try {
@@ -525,7 +561,7 @@ class MarqueeSelectionPlugin implements PluginValue {
     this.endDrag();
   }
 
-  private endDrag(): void {
+  private endDrag(deferHoldRelease = false): void {
     this.autoScroller.stop();
     this.origin = null;
     this.active = false;
@@ -534,15 +570,32 @@ class MarqueeSelectionPlugin implements PluginValue {
     this.view.scrollDOM.classList.remove(MARQUEE_ACTIVE_CLASS);
     this.box?.remove();
     this.box = null;
-    endPointerHold(this.view);
+    if (deferHoldRelease) {
+      this.releasePointerHoldLater();
+    } else {
+      endPointerHold(this.view);
+    }
+  }
+
+  /** Release the pointer-hold gate from a microtask. `endPointerHold`
+   *  dispatches, and CodeMirror rejects dispatches made synchronously from
+   *  inside `PluginValue.update()` (or a destroy during teardown), which would
+   *  leave `pointerHoldField` stuck `true`. */
+  private releasePointerHoldLater(): void {
+    const view = this.view;
+    queueMicrotask(() => {
+      // A view destroyed before the microtask is not dispatched into.
+      if (!view.dom.isConnected) return;
+      endPointerHold(view);
+    });
   }
 
   update(update: ViewUpdate): void {
     if (
       this.origin &&
-      update.startState.facet(renderModeFacet) !== "live"
+      update.state.facet(renderModeFacet) !== "live"
     ) {
-      this.endDrag();
+      this.endDrag(true);
     }
   }
 
@@ -550,7 +603,7 @@ class MarqueeSelectionPlugin implements PluginValue {
     this.destroyed = true;
     this.suppressNextMouseUp = false;
     this.autoScroller.destroy();
-    this.endDrag();
+    this.endDrag(true);
     this.disposables.dispose();
   }
 }
