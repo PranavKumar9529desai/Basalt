@@ -1,18 +1,21 @@
 //! `VaultPort` adapter.
 //!
-//! Implements the plugin host's `VaultPort` trait using the canonical
-//! write choke point (`core::write_choke`): self-write markers BEFORE
-//! touching disk so the watcher stays silent, vault cache + search index
-//! updated directly, nothing emitted.
+//! Implements the plugin host's `VaultPort` trait using the canonical write
+//! lane (`core::write_lane`): per-path lock, self-write markers before disk,
+//! atomic write, vault cache + search index + VaultDb updates, body-cache
+//! refresh and one body-revision bump, plus recovery capture. Nothing emitted.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use basalt_plugin_host::VaultPort;
+use parking_lot::Mutex;
 
 use crate::core::write_choke::{
     index_remove_on as index_remove, index_upsert_on as index_upsert,
-    register_self_write_on as register_self_write, rollback_self_write_on as rollback_self_write,
+    register_self_write_on as register_self_write, ExpectedRev, WriteState,
 };
+use crate::core::write_lane::{CommitRequest, IndexPolicy};
 
 use super::PluginPorts;
 
@@ -30,22 +33,6 @@ impl AppVaultPort {
 
     fn abs(&self, rel: &str) -> PathBuf {
         self.ports.abs_in_vault(rel)
-    }
-}
-
-/// Take a recovery version for a plugin write, like an app save does.
-fn capture_version(ports: &PluginPorts, path: &str, content: &str) {
-    let Some(db) = ports.workspace_db.read().clone() else {
-        return;
-    };
-    if let Err(error) = db.capture_version(
-        path,
-        content,
-        crate::commands::recovery::REASON_EDITED,
-        crate::commands::recovery::now_ms(),
-        false,
-    ) {
-        eprintln!("[recovery] failed to capture {path}: {error}");
     }
 }
 
@@ -77,7 +64,7 @@ impl VaultPort for AppVaultPort {
     }
 
     fn write_note(&self, path: &str, content: &str) -> std::result::Result<(), String> {
-        write_note_inner(&self.ports, path, content)
+        write_note_inner(&self.ports, path, content, ExpectedRev::Blind)
     }
 
     fn create_note(&self, path: &str, content: &str) -> std::result::Result<(), String> {
@@ -85,13 +72,7 @@ impl VaultPort for AppVaultPort {
         if abs.exists() {
             return Err(format!("note already exists: {path}"));
         }
-        if let Some(parent) = abs.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| format!("failed to create parent directory: {e}"))?;
-            }
-        }
-        write_note_inner(&self.ports, path, content)
+        write_note_inner(&self.ports, path, content, ExpectedRev::Absent)
     }
 
     fn delete_note(&self, path: &str) -> std::result::Result<(), String> {
@@ -125,39 +106,55 @@ impl VaultPort for AppVaultPort {
     }
 }
 
-/// Disk write + vault cache + search index, in the canonical write-choke-point
-/// order (self-write marker registered BEFORE the write, rolled back on
-/// failure). Shared by `write_note` and `create_note`.
+/// The lane for one plugin write plus the per-path lock it commits under.
+///
+/// In the app the port's handles belong to the process session, so the
+/// canonical lane supplies the per-path lock, body cache and revision. A
+/// detached harness port (tests build `PluginPorts` by hand) gets a
+/// self-contained lane over the same handles instead.
+fn write_lane_for(ports: &PluginPorts, abs: &Path) -> (WriteState, Arc<Mutex<()>>) {
+    if let Ok(session) = crate::get_state().session() {
+        if session.path == ports.vault_path {
+            let lock = session.note_write_lock(abs);
+            return (WriteState::from_session(&session), lock);
+        }
+    }
+    static DETACHED_LOCK: std::sync::LazyLock<Arc<Mutex<()>>> =
+        std::sync::LazyLock::new(|| Arc::new(Mutex::new(())));
+    let st = WriteState {
+        vault: Arc::clone(&ports.vault),
+        search: Arc::clone(&ports.search),
+        self_writes: Arc::clone(&ports.self_writes),
+        vault_db: Arc::clone(&ports.vault_db),
+        workspace_db: Arc::clone(&ports.workspace_db),
+        body_cache: moka::sync::Cache::new(16),
+        body_revision: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+        vault_path: ports.vault_path.clone(),
+        session_token: basalt_types::GenerationSource::default().token(),
+        session: std::sync::Weak::new(),
+        notify_base_paths: Arc::new(|_: &[String]| {}),
+    };
+    (st, Arc::clone(&DETACHED_LOCK))
+}
+
+/// Commit a plugin note write through the write lane, capturing a recovery
+/// version in the same commit like an app save.
 fn write_note_inner(
     ports: &PluginPorts,
     path: &str,
     content: &str,
+    expected: ExpectedRev,
 ) -> std::result::Result<(), String> {
     let abs = ports.abs_in_vault(path);
-    register_self_write(&ports.self_writes, &abs);
-    if let Err(e) = crate::commands::common::atomic_write_file(&abs, content) {
-        rollback_self_write(&ports.self_writes, &abs);
-        return Err(format!("failed to write note: {e}"));
-    }
-    let meta = {
-        let mut vault = ports.vault.write();
-        vault.add_note(path, content);
-        vault.metadata(path).cloned()
-    };
-    match &meta {
-        Some(m) => crate::core::write_choke::index_upsert_with_tags_on(
-            &ports.search,
-            path,
-            content,
-            &m.tags.join(" "),
-        ),
-        None => index_upsert(&ports.search, path, content),
-    }
-    if let Some(m) = meta {
-        ports.sync_note_to_db(path, &abs, &m);
-    }
-    capture_version(ports, path, content);
-    Ok(())
+    let (st, lock) = write_lane_for(ports, &abs);
+    let mut req = CommitRequest::new(abs, expected, false, IndexPolicy::Note)
+        .recovery(crate::commands::recovery::REASON_EDITED)
+        .noun("note");
+    req.touch_timestamps = true;
+    req.cache_body = true;
+    st.commit(&lock, req, |_existing| Ok(content.to_string()))
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
