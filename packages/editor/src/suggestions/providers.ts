@@ -9,7 +9,7 @@ import type { SuggestionProvider } from "./types";
 import { applyWrite } from "../write";
 import { wikilinkContextAt } from "./link-context";
 import { linkRow, type LinkCompletion } from "./link-rows";
-import { acceptEffects, applyLinkAcceptance } from "./link-accept";
+import { acceptLinkRow, applyLinkAcceptance } from "./link-accept";
 import { clearWikilinkContinuation, setAcceptTrigger } from "./state";
 
 const TAG_PATTERN = /#([^\s]*)/;
@@ -25,7 +25,7 @@ export function createWikilinkTargetProvider(
       context: CompletionContext,
     ): Promise<CompletionResult | null> {
       const link = wikilinkContextAt(context.state, context.pos);
-      if (!link || link.subpath !== null) return null;
+      if (!link || link.stage !== "target") return null;
       const query = link.query;
       const results = await onFetchLinks(query);
       const options: LinkCompletion[] = results.map((res) => {
@@ -36,22 +36,9 @@ export function createWikilinkTargetProvider(
           detail: row.detail,
           linkKind: row.kind,
           linkMatch: row.match,
-          continueOnTab: true,
+          stage: "target",
           apply: (view, _completion, from, to) => {
-            const { effects, keepInside } = acceptEffects(
-              view,
-              true,
-              row.insert,
-            );
-            applyLinkAcceptance(
-              view,
-              link,
-              from,
-              to,
-              row.insert,
-              effects,
-              keepInside,
-            );
+            acceptLinkRow(view, link, from, to, "target", row.insert);
           },
         };
       });
@@ -63,7 +50,7 @@ export function createWikilinkTargetProvider(
           type: "note",
           detail: "Unresolved link",
           linkKind: "note",
-          continueOnTab: false,
+          unresolved: true,
           apply: (view, _completion, from, to) => {
             applyLinkAcceptance(view, link, from, to, raw, [
               setAcceptTrigger.of(null),
@@ -96,7 +83,7 @@ export function createWikilinkSubpathProvider(
       context: CompletionContext,
     ): Promise<CompletionResult | null> {
       const link = wikilinkContextAt(context.state, context.pos);
-      if (!link || link.subpath === null) return null;
+      if (!link || link.stage !== "subpath") return null;
       const target = link.target;
       const query = link.subpathQuery;
       const outline = await onFetchNoteOutline(target);
@@ -106,26 +93,33 @@ export function createWikilinkSubpathProvider(
         from: number,
         to: number,
       ) => {
-        const { effects } = acceptEffects(view, false, `${target}${insert}`);
-        applyLinkAcceptance(view, link, from, to, insert, effects);
+        acceptLinkRow(view, link, from, to, "subpath", insert);
       };
-      const options: Completion[] = [
-        ...outline.headings
+      // Nested heading paths are built from the canonical scan, so a query
+      // like `Parent#Ch` matches the same chain navigation resolves.
+      const options: LinkCompletion[] = [
+        ...(outline.headingPaths ?? outline.headings)
           .filter((value) => value.toLowerCase().includes(query))
-          .map((heading): LinkCompletion => ({
-            label: `#${heading}`,
-            detail: "Heading",
-            apply: (view, _completion, from, to) =>
-              accept(view, heading, from, to),
-          })),
+          .map(
+            (path): LinkCompletion => ({
+              label: `#${path}`,
+              detail: "Heading",
+              stage: "subpath",
+              apply: (view, _completion, from, to) =>
+                accept(view, path, from, to),
+            }),
+          ),
         ...outline.blocks
           .filter((value) => value.toLowerCase().includes(query))
-          .map((block): LinkCompletion => ({
-            label: `#^${block}`,
-            detail: "Block",
-            apply: (view, _completion, from, to) =>
-              accept(view, `^${block}`, from, to),
-          })),
+          .map(
+            (block): LinkCompletion => ({
+              label: `#^${block}`,
+              detail: "Block",
+              stage: "subpath",
+              apply: (view, _completion, from, to) =>
+                accept(view, `^${block}`, from, to),
+            }),
+          ),
       ];
       return {
         from: link.subpathFrom,

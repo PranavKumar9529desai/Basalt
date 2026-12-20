@@ -18,3 +18,20 @@ export function simulateInput(view: EditorView, text: string): boolean {
   }
   return false;
 }
+
+/**
+ * Type `text` the way the browser would: an installed handler may claim it,
+ * otherwise the text is inserted at the selection. Use this when a test needs
+ * the literal fall-through, not only the handled branch.
+ */
+export function typeInput(view: EditorView, text: string): boolean {
+  const handled = simulateInput(view, text);
+  if (handled) return true;
+  const sel = view.state.selection.main;
+  view.dispatch({
+    changes: { from: sel.from, to: sel.to, insert: text },
+    selection: { anchor: sel.from + text.length },
+    userEvent: "input.type",
+  });
+  return false;
+}

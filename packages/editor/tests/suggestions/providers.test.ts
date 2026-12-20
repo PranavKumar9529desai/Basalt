@@ -243,6 +243,29 @@ describe("wikilink subpath provider", () => {
     view.destroy();
   });
 
+  it("matches nested heading paths from the canonical scan", async () => {
+    const provider = createWikilinkSubpathProvider(async () => ({
+      headings: ["Parent", "Child"],
+      headingPaths: ["Parent", "Parent#Child"],
+      blocks: [],
+    }));
+    const view = createView("[[Note#Parent#Ch");
+    const resolved = (await provider.provide(
+      contextAt(view),
+    )) as CompletionResult;
+    expect(resolved.options.map((option) => option.label)).toEqual([
+      "#Parent#Child",
+    ]);
+    applyOption(
+      resolved.options[0],
+      view,
+      resolved.from,
+      view.state.selection.main.head,
+    );
+    expect(view.state.doc.toString()).toBe("[[Note#Parent#Child]]");
+    view.destroy();
+  });
+
   it("preserves an existing alias when replacing the subpath", async () => {
     const view = createView("[[Note#he|Shown]]", [], 9);
     const resolved = (await subpathProvider.provide(

@@ -9,7 +9,12 @@
 import type { NoteOutlineScanner } from "../types";
 
 export interface NoteOutline {
+  /** Heading text in document order. */
   headings: string[];
+  /** `Parent#Child` heading path for each entry of `headings` (same order):
+   *  the chain of strictly increasing heading levels above it. Absent from
+   *  callers that only carry flat heading text. */
+  headingPaths?: string[];
   blocks: string[];
 }
 
@@ -31,8 +36,16 @@ export function collectNoteOutline(
   scan: NoteOutlineScanner,
 ): NoteOutline {
   const outline = scan(text);
-  return {
-    headings: outline.headings.map((heading) => heading.text),
-    blocks: outline.blocks,
-  };
+  const headings: string[] = [];
+  const headingPaths: string[] = [];
+  const stack: { text: string; level: number }[] = [];
+  for (const heading of outline.headings) {
+    while (stack.length > 0 && stack[stack.length - 1].level >= heading.level)
+      stack.pop();
+    const path = [...stack.map((entry) => entry.text), heading.text].join("#");
+    stack.push({ text: heading.text, level: heading.level });
+    headings.push(heading.text);
+    headingPaths.push(path);
+  }
+  return { headings, headingPaths, blocks: outline.blocks };
 }

@@ -1,6 +1,7 @@
 import { undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { foldEffect, foldedRanges } from "@codemirror/language";
+import { currentCompletions, startCompletion } from "@codemirror/autocomplete";
 import {
   DEFAULT_EDITOR_SETTINGS,
   foldSettingsFacet,
@@ -23,7 +24,7 @@ const conflictError = () =>
     message: "note changed on disk before save: /v/a.md",
   });
 import { openLinkedNote } from "./linkFetch";
-import { resolveSubpathSync } from "../wikilink-wasm";
+import { resolveSubpathSync, scanNoteOutlineSync } from "../wikilink-wasm";
 import {
   EditorControllerRegistry,
   setEditorControllerRegistryForTest,
@@ -139,6 +140,7 @@ function makeController(
   currentTab: ViewTabInfo | null,
   ioOverrides: Partial<NoteIO> = {},
   serviceOverrides: Partial<ViewServices> = {},
+  leafId = "leaf-test",
 ) {
   const io: NoteIO = {
     readFile: vi.fn().mockResolvedValue("disk content"),
@@ -162,7 +164,7 @@ function makeController(
   } as unknown as EditorControllerOptions["keybindingService"];
 
   const controller = new EditorController({
-    leafId: "leaf-test",
+    leafId,
     io,
     services,
     keybindingService,
@@ -296,6 +298,134 @@ describe("EditorController", () => {
     expect(view.state.field(subpathFlashField).size).toBeGreaterThan(0);
     controller.destroy();
     parent.remove();
+  });
+
+  it("reads another pane's unsaved text for subpath suggestions", async () => {
+    editorControllerRegistry.clear();
+    const targetPath = "/v/target.md";
+    vi.mocked(scanNoteOutlineSync).mockImplementation((text) => ({
+      headings: text.includes("Live Heading")
+        ? [{ text: "Live Heading", level: 2, line: 2 }]
+        : [{ text: "Disk Heading", level: 1, line: 1 }],
+      blocks: [],
+    }));
+
+    const { controller: host } = makeController(
+      tabA,
+      { readFile: vi.fn().mockResolvedValue("[[Target#") },
+      {
+        findLinkTarget: () => ({
+          type: "note",
+          path: targetPath,
+          name: "Target",
+        }),
+      },
+      "leaf-host",
+    );
+    const hostParent = document.createElement("div");
+    document.body.appendChild(hostParent);
+    const hostView = new EditorView({
+      state: host.initialState,
+      parent: hostParent,
+    });
+    host.setView(hostView);
+    editorControllerRegistry.register("leaf-host", host);
+    await vi.waitFor(() => expect(host.getAppliedDocPath()).toBe(tabA.path));
+
+    const targetTab: ViewTabInfo = { ...tabB, path: targetPath, title: "target" };
+    const { controller: target } = makeController(
+      targetTab,
+      { readFile: vi.fn().mockResolvedValue("# Disk Heading\n") },
+      {},
+      "leaf-target",
+    );
+    const targetParent = document.createElement("div");
+    document.body.appendChild(targetParent);
+    const targetView = new EditorView({
+      state: target.initialState,
+      parent: targetParent,
+    });
+    target.setView(targetView);
+    editorControllerRegistry.register("leaf-target", target);
+    await vi.waitFor(() =>
+      expect(target.getAppliedDocPath()).toBe(targetPath),
+    );
+
+    targetView.dispatch({
+      changes: {
+        from: targetView.state.doc.length,
+        insert: "## Live Heading\n",
+      },
+      userEvent: "input.type",
+    });
+
+    hostView.dispatch({ selection: { anchor: hostView.state.doc.length } });
+    startCompletion(hostView);
+    await vi.waitFor(() =>
+      expect(
+        currentCompletions(hostView.state).map((completion) => completion.label),
+      ).toContain("#Live Heading"),
+    );
+    expect(
+      currentCompletions(hostView.state).map((completion) => completion.label),
+    ).not.toContain("#Disk Heading");
+
+    host.destroy();
+    target.destroy();
+    hostParent.remove();
+    targetParent.remove();
+    editorControllerRegistry.clear();
+    vi.mocked(scanNoteOutlineSync).mockReturnValue({
+      headings: [],
+      blocks: [],
+    });
+  });
+
+  it("falls back to disk text for subpath suggestions with no live pane", async () => {
+    editorControllerRegistry.clear();
+    const targetPath = "/v/target.md";
+    vi.mocked(scanNoteOutlineSync).mockImplementation((text) => ({
+      headings: [{ text: text.includes("Disk") ? "Disk Heading" : "Live Heading", level: 1, line: 1 }],
+      blocks: [],
+    }));
+    const { controller } = makeController(
+      tabA,
+      {
+        readFile: vi.fn(async (path: string) =>
+          path === targetPath ? "# Disk Heading\n" : "[[Target#",
+        ),
+      },
+      {
+        findLinkTarget: () => ({
+          type: "note",
+          path: targetPath,
+          name: "Target",
+        }),
+      },
+    );
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state: controller.initialState, parent });
+    controller.setView(view);
+    await vi.waitFor(() =>
+      expect(controller.getAppliedDocPath()).toBe(tabA.path),
+    );
+
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    startCompletion(view);
+    await vi.waitFor(() =>
+      expect(
+        currentCompletions(view.state).map((completion) => completion.label),
+      ).toContain("#Disk Heading"),
+    );
+
+    controller.destroy();
+    parent.remove();
+    editorControllerRegistry.clear();
+    vi.mocked(scanNoteOutlineSync).mockReturnValue({
+      headings: [],
+      blocks: [],
+    });
   });
 
   it("reconfigures every cached tab state when editor settings change", async () => {

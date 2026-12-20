@@ -1,13 +1,39 @@
 import {
   acceptCompletion,
   autocompletion,
+  completionKeymap,
   completionStatus,
   selectedCompletion,
-  startCompletion,
+  selectedCompletionIndex,
+  setSelectedCompletion,
 } from "@codemirror/autocomplete";
 import { Prec } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorView, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { createIconSvg } from "@workspace/ui/components/icons";
+import type { FetchLinksFn, FetchTagsFn } from "../types";
+import type { NoteOutline } from "../preview/outline";
+import {
+  suggestionProviders,
+  resolveSuggestionResult,
+} from "../suggestions/registry";
+import type { SuggestionProvider } from "../suggestions/types";
+import {
+  createTagProvider,
+  createWikilinkSubpathProvider,
+  createWikilinkTargetProvider,
+} from "../suggestions/providers";
+import { createWikilinkContinuationProvider } from "../suggestions/continuation-provider";
+import type { LinkCompletion } from "../suggestions/link-rows";
+import { wikilinkContextAt } from "../suggestions/link-context";
+import { applyLinkAcceptance } from "../suggestions/link-accept";
+import {
+  clearWikilinkContinuation,
+  setAcceptTrigger,
+  suggestionStateExtensions,
+} from "../suggestions/state";
+import { insertMenuExtension } from "../suggestions/slash-menu";
+import { insertGateExtensions } from "../insert/engine";
+import { insertPlaceholderExtension } from "../insert/placeholder";
 
 /** Marker class on the completion tooltip, applied through
  *  `autocompletion({ tooltipClass })`. Every rule below hangs off it, so the
@@ -94,51 +120,131 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
   },
 });
 
-import type { FetchLinksFn, FetchTagsFn } from "../types";
-import type { NoteOutline } from "../preview/outline";
-import { suggestionProviders, resolveSuggestionResult } from "../suggestions/registry";
-import type { SuggestionProvider } from "../suggestions/types";
-import {
-  createTagProvider,
-  createWikilinkSubpathProvider,
-  createWikilinkTargetProvider,
-} from "../suggestions/providers";
-import { createWikilinkContinuationProvider } from "../suggestions/continuation-provider";
-import type { LinkCompletion } from "../suggestions/link-rows";
-import {
-  setAcceptTrigger,
-  suggestionStateExtensions,
-  wikilinkContinuationField,
-} from "../suggestions/state";
-import { insertMenuExtension } from "../suggestions/slash-menu";
-import { insertGateExtensions } from "../insert/engine";
-import { insertPlaceholderExtension } from "../insert/placeholder";
-
-// `acceptCompletion` returns false while no tooltip is open, so the binding
-// falls through to the editor's own Tab handling (indent, table navigation).
-function acceptWithTab(view: EditorView): boolean {
-  if (view.composing || view.compositionStarted) return false;
-  if (completionStatus(view.state) !== "active") return false;
-  const selected = selectedCompletion(view.state) as LinkCompletion | null;
-  const continues = selected?.continueOnTab === true;
-  if (continues) view.dispatch({ effects: setAcceptTrigger.of("tab") });
-  const accepted = acceptCompletion(view);
-  if (!accepted) {
-    if (continues) view.dispatch({ effects: setAcceptTrigger.of(null) });
-    return false;
-  }
-  if (continues) {
-    queueMicrotask(() => {
-      if (!view.state.field(wikilinkContinuationField, false)) return;
-      if (view.state.readOnly) return;
-      startCompletion(view);
-    });
-  }
-  return true;
+/** IME composition owns the keystroke: the commit keys decline while a
+ *  composition is in flight. */
+function isComposing(view: EditorView): boolean {
+  return view.composing || view.compositionStarted;
 }
 
+function selectedLinkCompletion(view: EditorView): LinkCompletion | null {
+  return selectedCompletion(view.state) as LinkCompletion | null;
+}
+
+/** Enter commits the current stage and closes; an empty query has no row to
+ *  commit, so Enter is swallowed instead of inserting a newline. */
+function acceptWithEnter(view: EditorView): boolean {
+  if (isComposing(view)) return false;
+  if (completionStatus(view.state) !== "active") return false;
+  if ((selectedCompletionIndex(view.state) ?? -1) < 0) return true;
+  return acceptCompletion(view);
+}
+
+/** Shift+Enter links the raw query even when partial matches are shown. */
+function createFromRawQuery(view: EditorView): boolean {
+  if (isComposing(view)) return false;
+  if (completionStatus(view.state) !== "active") return false;
+  const link = wikilinkContextAt(view.state, view.state.selection.main.head);
+  if (!link || link.stage !== "target") return false;
+  const raw = link.query.trim();
+  if (!raw) return false;
+  return applyLinkAcceptance(view, link, link.targetFrom, link.targetTo, raw, [
+    setAcceptTrigger.of(null),
+    clearWikilinkContinuation.of(null),
+  ]);
+}
+
+/** Tab accepts and advances target → subpath → alias. */
+function acceptWithTab(view: EditorView): boolean {
+  if (isComposing(view)) return false;
+  if (completionStatus(view.state) !== "active") return false;
+  const selected = selectedLinkCompletion(view);
+  if (selected?.stage && !selected.unresolved) {
+    view.dispatch({ effects: setAcceptTrigger.of("tab") });
+  }
+  const accepted = acceptCompletion(view);
+  if (!accepted && selected?.stage) {
+    view.dispatch({ effects: setAcceptTrigger.of(null) });
+  }
+  return accepted;
+}
+
+/** `#` / `^` accept the highlighted target and advance into the subpath stage. */
+function acceptIntoSubpath(
+  view: EditorView,
+  trigger: "hash" | "block",
+): boolean {
+  if (isComposing(view)) return false;
+  if (completionStatus(view.state) !== "active") return false;
+  const selected = selectedLinkCompletion(view);
+  if (selected?.stage !== "target" || selected.unresolved) return false;
+  const link = wikilinkContextAt(view.state, view.state.selection.main.head);
+  if (!link || link.stage !== "target" || link.subpath !== null) return false;
+  view.dispatch({ effects: setAcceptTrigger.of(trigger) });
+  const accepted = acceptCompletion(view);
+  if (!accepted) view.dispatch({ effects: setAcceptTrigger.of(null) });
+  return accepted;
+}
+
+// Enter/Tab are owned here (not the default completion keymap) so IME
+// composition and the empty-query no-selection rule hold for every commit key.
 const acceptCompletionKeymap = Prec.highest(
-  keymap.of([{ key: "Tab", run: acceptWithTab }]),
+  keymap.of([
+    { key: "Enter", run: acceptWithEnter },
+    { key: "Shift-Enter", run: createFromRawQuery },
+    { key: "Tab", run: acceptWithTab },
+    { key: "#", run: (view) => acceptIntoSubpath(view, "hash") },
+    { key: "^", run: (view) => acceptIntoSubpath(view, "block") },
+    ...completionKeymap.filter(
+      (binding) => !("key" in binding) || binding.key !== "Enter",
+    ),
+  ]),
+);
+
+/**
+ * An empty query (`[[`, `[[#`, `[[#^`) has no preselected row, so Enter has
+ * nothing to commit and the first row becomes active only after an explicit
+ * arrow key. Runs after the transaction that opened the tooltip, once per
+ * query: an arrow-key selection of row 0 is left alone afterwards.
+ */
+const noEmptyQueryPreselect = ViewPlugin.fromClass(
+  class {
+    private clearedFor: string | null = null;
+
+    update(update: ViewUpdate): void {
+      if (completionStatus(update.state) !== "active") {
+        this.clearedFor = null;
+        return;
+      }
+      if (selectedCompletionIndex(update.state) !== 0) return;
+      const link = wikilinkContextAt(
+        update.state,
+        update.state.selection.main.head,
+      );
+      if (!link) return;
+      const query = link.stage === "target" ? link.query : link.subpathQuery;
+      if (query !== "") {
+        this.clearedFor = null;
+        return;
+      }
+      const key = `${link.stage}:${link.open}:${link.inner}`;
+      if (this.clearedFor === key) return;
+      this.clearedFor = key;
+      queueMicrotask(() => {
+        const view = update.view;
+        if (completionStatus(view.state) !== "active") return;
+        if (selectedCompletionIndex(view.state) !== 0) return;
+        const current = wikilinkContextAt(
+          view.state,
+          view.state.selection.main.head,
+        );
+        if (!current) return;
+        const currentQuery =
+          current.stage === "target" ? current.query : current.subpathQuery;
+        if (currentQuery !== "") return;
+        view.dispatch({ effects: setSelectedCompletion(-1) });
+      });
+    }
+  },
 );
 
 function linkKindIcon(completion: unknown): Node | null {
@@ -182,8 +288,10 @@ export function createSuggestionsPlugin(
       tooltipClass: () => SUGGESTIONS_TOOLTIP_CLASS,
       icons: false,
       interactionDelay: 0,
+      defaultKeymap: false,
       addToOptions: [{ render: linkKindIcon, position: 10 }],
     }),
     acceptCompletionKeymap,
+    noEmptyQueryPreselect,
   ];
 }

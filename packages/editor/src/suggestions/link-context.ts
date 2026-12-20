@@ -8,6 +8,8 @@ export interface WikilinkContext {
   readonly close: number | null;
   readonly inner: string;
   readonly caret: number;
+  /** Which segment the caret is editing. */
+  readonly stage: "target" | "subpath";
   readonly target: string;
   readonly targetFrom: number;
   readonly targetTo: number;
@@ -76,6 +78,7 @@ export function wikilinkContextAt(
       close,
       inner,
       caret,
+      stage: "subpath",
       target: inner.slice(0, hashIndex),
       targetFrom: open + 2,
       targetTo: open + 2 + hashIndex,
@@ -93,6 +96,7 @@ export function wikilinkContextAt(
     close,
     inner,
     caret,
+    stage: "target",
     target: inner.slice(0, targetEndRel),
     targetFrom: open + 2,
     targetTo: open + 2 + targetEndRel,

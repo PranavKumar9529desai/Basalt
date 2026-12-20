@@ -6,12 +6,15 @@ import {
   stemOf,
 } from "@workspace/utils";
 import type { LinkSuggestion, LinkSuggestionKind } from "../types";
+import type { LinkStage } from "./link-accept";
 
 export interface LinkCompletion extends Completion {
   readonly linkKind?: LinkSuggestionKind;
   readonly linkMatch?: readonly number[];
-  /** Tab accepts into the brackets and opens the link-continuation picker. */
-  readonly continueOnTab?: boolean;
+  /** Which part of the link this row writes. */
+  readonly stage?: LinkStage;
+  /** The create/unresolved row: no target to accept into a subpath or alias. */
+  readonly unresolved?: boolean;
 }
 
 export interface LinkRow {

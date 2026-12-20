@@ -1,6 +1,12 @@
 import { EditorSelection, Prec, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { startCompletion } from "@codemirror/autocomplete";
+import {
+  acceptCompletion,
+  selectedCompletion,
+  startCompletion,
+} from "@codemirror/autocomplete";
+import type { LinkCompletion } from "../suggestions/link-rows";
+import { setAcceptTrigger } from "../suggestions/state";
 import {
   isHighlightBlockedAt,
   isOpeningHighlightDelimiter,
@@ -42,6 +48,21 @@ const EMPTY_PAIR_INSERTS: Record<
   _: { insert: "__", cursorOffset: 1 },
 };
 
+/** Fullwidth bracket sequences a CJK layout produces, longest first so
+ *  `！【【` wins over `【【`. */
+const FULLWIDTH_BRACKETS: readonly (readonly [RegExp, string])[] = [
+  [/！【【/g, "![["],
+  [/【【/g, "[["],
+  [/】】/g, "]]"],
+];
+
+function normalizeFullwidthBrackets(text: string): string {
+  let next = text;
+  for (const [pattern, replacement] of FULLWIDTH_BRACKETS)
+    next = next.replace(pattern, replacement);
+  return next;
+}
+
 /**
  * Delimiter Engine (ADR-Obsidian Parity):
  * Intercepts text insertion via EditorView.inputHandler to provide:
@@ -58,10 +79,55 @@ const EMPTY_PAIR_INSERTS: Record<
  */
 export const delimiterEngineExtension: Extension = Prec.high(
   EditorView.inputHandler.of((view, from, to, text) => {
-    // 1. Guard against active IME / CJK / dead-key composition sessions
-    if (view.composing) return false;
+    // 1. Guard against active IME / CJK / dead-key composition sessions. The
+    //    final composed text is flushed after compositionend (compositionStarted
+    //    is false again), so post-composition normalization still sees it.
+    if (view.composing || view.compositionStarted) return false;
 
     const { state } = view;
+
+    // 2. Fullwidth bracket sequences from a CJK layout become wikilink
+    //    delimiters as one edit. A sequence completed by the current stroke
+    //    rewrites the preceding characters too, so `！【【` still lands as
+    //    `![[` in a single undoable transaction.
+    if (from === to && /^[【】！]+$/.test(text)) {
+      const prefixLen = Math.min(2, from);
+      const prefix = state.doc.sliceString(from - prefixLen, from);
+      const combined = prefix + text;
+      const normalized = normalizeFullwidthBrackets(combined);
+      if (normalized !== combined) {
+        view.dispatch({
+          changes: { from: from - prefixLen, to, insert: normalized },
+          selection: EditorSelection.cursor(
+            from - prefixLen + normalized.length,
+          ),
+          userEvent: "input.type",
+        });
+        return true;
+      }
+    }
+    const normalizedText = normalizeFullwidthBrackets(text);
+    if (normalizedText !== text) {
+      view.dispatch({
+        changes: { from, to, insert: normalizedText },
+        selection: EditorSelection.cursor(from + normalizedText.length),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    // 3. `|` accepts a highlighted resolved target/subpath and opens the alias.
+    //    With no resolved row it falls through as a literal pipe.
+    if (text === "|" && from === to) {
+      const selected = selectedCompletion(state) as LinkCompletion | null;
+      if (selected?.stage && !selected.unresolved) {
+        view.dispatch({ effects: setAcceptTrigger.of("pipe") });
+        if (acceptCompletion(view)) return true;
+        view.dispatch({ effects: setAcceptTrigger.of(null) });
+      }
+      return false;
+    }
+
     const hasSelection = state.selection.ranges.some((r) => !r.empty);
 
     // Case A: Selection wrapping

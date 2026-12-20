@@ -1,8 +1,8 @@
 import { StateEffect, StateField } from "@codemirror/state";
 
-/** How the current completion option was accepted. Tab continues inside the
- *  brackets; Enter commits and closes. */
-export type AcceptTrigger = "enter" | "tab";
+/** How the current completion option was accepted. Enter commits and closes;
+ *  Tab advances stages; `|` opens the alias; `#`/`^` enter the subpath. */
+export type AcceptTrigger = "tab" | "pipe" | "hash" | "block";
 
 export const setAcceptTrigger = StateEffect.define<AcceptTrigger | null>();
 

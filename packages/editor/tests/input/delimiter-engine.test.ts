@@ -3,9 +3,14 @@ import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree } from "@codemirror/language";
+import { history, undo } from "@codemirror/commands";
 import { delimiterEngineExtension } from "../../src/input/delimiter-engine";
 import { markdownPairDeletionKeymap } from "../../src/input/markdown-pair-deletion";
-import { simulateInput } from "../_helpers/input-handler";
+import {
+  parseTableSource,
+  serializeTableSource,
+} from "../../src/tables/model";
+import { simulateInput, typeInput } from "../_helpers/input-handler";
 
 if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -42,6 +47,7 @@ function createTestEditor(
     selection: sel,
     extensions: [
       EditorState.allowMultipleSelections.of(true),
+      history(),
       markdown({ base: markdownLanguage }),
       delimiterEngineExtension,
       keymap.of([...markdownPairDeletionKeymap]),
@@ -303,6 +309,58 @@ describe("delimiterEngineExtension", () => {
       expect(handled).toBe(true);
       expect(view.state.doc.toString()).toBe("`foo`");
       expect(view.state.selection.main.head).toBe(5);
+    });
+  });
+
+  describe("fullwidth bracket normalization", () => {
+    it("turns a composed 【【 into [[ as one undoable edit", () => {
+      const view = createTestEditor("");
+      expect(simulateInput(view, "【【")).toBe(true);
+      expect(view.state.doc.toString()).toBe("[[");
+      expect(view.state.selection.main.head).toBe(2);
+      undo(view);
+      expect(view.state.doc.toString()).toBe("");
+    });
+
+    it("turns 】】 into ]] and ！【【 into ![[", () => {
+      const closes = createTestEditor("");
+      expect(simulateInput(closes, "】】")).toBe(true);
+      expect(closes.state.doc.toString()).toBe("]]");
+
+      const embed = createTestEditor("");
+      expect(simulateInput(embed, "！【【")).toBe(true);
+      expect(embed.state.doc.toString()).toBe("![[");
+      expect(embed.state.selection.main.head).toBe(3);
+    });
+
+    it("completes a sequence across strokes and rewrites it in one edit", () => {
+      const view = createTestEditor("");
+      expect(typeInput(view, "！")).toBe(false);
+      expect(typeInput(view, "【")).toBe(false);
+      expect(view.state.doc.toString()).toBe("！【");
+      expect(typeInput(view, "【")).toBe(true);
+      expect(view.state.doc.toString()).toBe("![[");
+      expect(view.state.selection.main.head).toBe(3);
+    });
+
+    it("declines during IME composition", () => {
+      const view = createTestEditor("");
+      view.contentDOM.dispatchEvent(
+        new CompositionEvent("compositionstart", { bubbles: true }),
+      );
+      expect(simulateInput(view, "【【")).toBe(false);
+      view.contentDOM.dispatchEvent(
+        new CompositionEvent("compositionend", { bubbles: true }),
+      );
+      expect(view.state.doc.toString()).toBe("");
+    });
+  });
+
+  describe("table write-back", () => {
+    it("keeps \\| escaping for an aliased link in a cell", () => {
+      const model = parseTableSource("| [[Note\\|Alias]] |\n| --- |");
+      expect(model).not.toBeNull();
+      expect(serializeTableSource(model!)).toContain("[[Note\\|Alias]]");
     });
   });
 

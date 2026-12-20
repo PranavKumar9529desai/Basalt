@@ -506,15 +506,13 @@ export class EditorController {
       onDismissHover: () => this.hoverPopoverManager.dismiss(),
       onFetchNoteOutline: async (target) => {
         const resolved = target ? this.services.findLinkTarget(target, this.currentTab?.path) : null;
-        const sameFile = !target || resolved?.path === this.currentTab?.path;
-        const text = sameFile
-          ? (this.view?.state.doc.toString() ?? null)
-          : resolved?.type === "note" && resolved.path
-            ? await this.io.readFile(resolved.path)
-            : null;
-        return text
-          ? collectNoteOutline(text, scanNoteOutlineSync)
-          : { headings: [], blocks: [] };
+        if (!target || resolved?.path === this.currentTab?.path)
+          return collectNoteOutline(this.view?.state.doc.toString() ?? "", scanNoteOutlineSync);
+        if (resolved?.type !== "note" || !resolved.path) return { headings: [], blocks: [] };
+        // Unsaved edits in any pane are canonical; fall back to disk (ADR-0140).
+        const text = getEditorControllerRegistry()?.getLatestDocText(resolved.path, this.leafId)
+          ?? this.getLoadedDocTextForPath(resolved.path) ?? await this.io.readFile(resolved.path);
+        return collectNoteOutline(text, scanNoteOutlineSync);
       },
       onOpenLink: this.handleOpenLink,
       onOpenTag: this.handleOpenTag,

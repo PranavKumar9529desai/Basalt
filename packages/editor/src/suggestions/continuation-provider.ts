@@ -6,8 +6,12 @@ import type { NoteOutline } from "../preview/outline";
 import type { SuggestionProvider } from "./types";
 import type { LinkCompletion } from "./link-rows";
 import { wikilinkContextAt } from "./link-context";
-import { applyLinkAcceptance, acceptEffects } from "./link-accept";
-import { wikilinkContinuationField } from "./state";
+import { acceptLinkRow, applyLinkAcceptance } from "./link-accept";
+import {
+  clearWikilinkContinuation,
+  setAcceptTrigger,
+  wikilinkContinuationField,
+} from "./state";
 
 /** Continuation after Tab: headings/blocks of the accepted target or an alias. */
 export function createWikilinkContinuationProvider(
@@ -25,27 +29,26 @@ export function createWikilinkContinuationProvider(
       );
       if (!continuation) return null;
       const link = wikilinkContextAt(context.state, context.pos);
-      if (!link || link.subpath !== null || link.query !== continuation.target)
+      if (!link || link.stage !== "target" || link.query !== continuation.target)
         return null;
       const target = continuation.target;
       const outline = await onFetchNoteOutline(target);
-      const effects = (view: Parameters<typeof acceptEffects>[0]) =>
-        acceptEffects(view, false, target).effects;
+      const accept = (
+        view: Parameters<typeof applyLinkAcceptance>[0],
+        insert: string,
+        from: number,
+        to: number,
+      ) => {
+        acceptLinkRow(view, link, from, to, "subpath", insert);
+      };
       const options: LinkCompletion[] = [];
-      for (const heading of outline.headings.slice(0, 20)) {
+      for (const path of (outline.headingPaths ?? outline.headings).slice(0, 20)) {
         options.push({
-          label: `#${heading}`,
+          label: `#${path}`,
           detail: "Heading",
-          continueOnTab: false,
+          stage: "subpath",
           apply: (view, _completion, from, to) => {
-            applyLinkAcceptance(
-              view,
-              link,
-              from,
-              to,
-              `${target}#${heading}`,
-              effects(view),
-            );
+            accept(view, `${target}#${path}`, from, to);
           },
         });
       }
@@ -53,16 +56,9 @@ export function createWikilinkContinuationProvider(
         options.push({
           label: `#^${block}`,
           detail: "Block",
-          continueOnTab: false,
+          stage: "subpath",
           apply: (view, _completion, from, to) => {
-            applyLinkAcceptance(
-              view,
-              link,
-              from,
-              to,
-              `${target}#^${block}`,
-              effects(view),
-            );
+            accept(view, `${target}#^${block}`, from, to);
           },
         });
       }
@@ -70,7 +66,7 @@ export function createWikilinkContinuationProvider(
         options.push({
           label: "| Alias / display text",
           detail: "Display text",
-          continueOnTab: false,
+          stage: "alias",
           apply: (view, _completion, from, to) => {
             applyLinkAcceptance(
               view,
@@ -78,7 +74,10 @@ export function createWikilinkContinuationProvider(
               from,
               to,
               `${target}|`,
-              effects(view),
+              [
+                setAcceptTrigger.of(null),
+                clearWikilinkContinuation.of(null),
+              ],
               true,
             );
           },

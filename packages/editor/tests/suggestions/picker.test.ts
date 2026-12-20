@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   completionStatus,
   currentCompletions,
+  selectedCompletionIndex,
   startCompletion,
 } from "@codemirror/autocomplete";
 import {
@@ -9,6 +10,8 @@ import {
   destroyKeymapEditor,
   dispatchKeyEvent,
 } from "../_helpers/keymap-harness";
+import { typeInput } from "../_helpers/input-handler";
+import type { NoteOutline } from "../../src/preview/outline";
 
 afterEach(destroyKeymapEditor);
 
@@ -25,7 +28,11 @@ function mount(
     folder?: string;
     ambiguous?: boolean;
   }> = [{ name: "Note.md", path: "Note.md" }],
-  outline = { headings: ["Heading One"], blocks: ["abc123"] },
+  outline: NoteOutline = {
+    headings: ["Heading One"],
+    headingPaths: ["Heading One"],
+    blocks: ["abc123"],
+  },
 ) {
   return buildKeymapEditor(doc, pos, undefined, {
     onFetchLinks: async () => links,
@@ -97,6 +104,7 @@ describe("wikilink picker — Tab continuation", () => {
   it("keeps the caret before ]] and supports adding an alias", async () => {
     const { view } = mount("[[No]]", 4, undefined, {
       headings: [],
+      headingPaths: [],
       blocks: [],
     });
     startCompletion(view);
@@ -110,81 +118,184 @@ describe("wikilink picker — Tab continuation", () => {
     expect(view.state.selection.main.head).toBe(7);
     view.destroy();
   });
+
+  it("advances a subpath row into the alias stage", async () => {
+    const { view } = mount("[[No]]", 4);
+    startCompletion(view);
+    await settle();
+    dispatchKeyEvent(view, "Tab");
+    await settle();
+    dispatchKeyEvent(view, "Tab");
+    expect(view.state.doc.toString()).toBe("[[Note#Heading One|]]");
+    expect(view.state.selection.main.head).toBe(19);
+    view.destroy();
+  });
 });
 
-describe("wikilink picker — canonical targets", () => {
-  it("uses a vault-relative path without .md for ambiguous notes", async () => {
-    const { view } = mount("[[Ma]]", 4, [
-      {
-        name: "Map.md",
-        path: "DSA/Map.md",
-        title: "Map",
-        folder: "DSA",
-        ambiguous: true,
-      },
-    ]);
+describe("wikilink picker — | acceptance", () => {
+  it("accepts the selected target, opens the alias and keeps the caret before ]]", async () => {
+    const { view } = mount("[[No]]", 4);
     startCompletion(view);
     await settle();
-    dispatchKeyEvent(view, "Enter");
-    expect(view.state.doc.toString()).toBe("[[DSA/Map]]");
+    expect(typeInput(view, "|")).toBe(true);
+    expect(view.state.doc.toString()).toBe("[[Note|]]");
+    expect(view.state.selection.main.head).toBe(7);
+    expect(completionStatus(view.state)).toBe(null);
     view.destroy();
   });
 
-  it("adds the trailing slash for folders", async () => {
-    const { view } = mount("[[do]]", 4, [
-      { name: "docs", path: "docs", type: "folder", title: "docs" },
-    ]);
+  it("accepts a highlighted subpath and opens the alias", async () => {
+    const { view } = mount("[[Note#he]]", 9);
     startCompletion(view);
     await settle();
-    dispatchKeyEvent(view, "Enter");
-    expect(view.state.doc.toString()).toBe("[[docs/]]");
+    expect(typeInput(view, "|")).toBe(true);
+    expect(view.state.doc.toString()).toBe("[[Note#Heading One|]]");
+    expect(view.state.selection.main.head).toBe(19);
     view.destroy();
   });
 
-  it("keeps an asset's extension", async () => {
-    const { view } = mount("[[Pr]]", 4, [
-      {
-        name: "Projects.base",
-        path: "Projects.base",
-        type: "asset",
-        title: "Projects.base",
-      },
-    ]);
-    startCompletion(view);
-    await settle();
-    dispatchKeyEvent(view, "Enter");
-    expect(view.state.doc.toString()).toBe("[[Projects.base]]");
+  it("falls through literally when no popup is open", async () => {
+    const { view } = mount("[[No]]", 4);
+    expect(typeInput(view, "|")).toBe(false);
+    expect(view.state.doc.toString()).toBe("[[No|]]");
     view.destroy();
   });
 
-  it("preserves an existing alias when replacing the target", async () => {
-    const { view } = mount("x [[Old|Shown]]", 7, [
+  it("falls through literally on the create row", async () => {
+    const { view } = mount("[[Brand New]]", 11, []);
+    startCompletion(view);
+    await settle();
+    expect(typeInput(view, "|")).toBe(false);
+    expect(view.state.doc.toString()).toBe("[[Brand New|]]");
+    view.destroy();
+  });
+
+  it("does not insert a second pipe when an alias already exists", async () => {
+    const { view } = mount("[[Old|Shown]]", 5, [
+      { name: "New.md", path: "New.md" },
+    ]);
+    startCompletion(view);
+    await settle();
+    expect(typeInput(view, "|")).toBe(true);
+    expect(view.state.doc.toString()).toBe("[[New|Shown]]");
+    expect(view.state.selection.main.head).toBe(5);
+    view.destroy();
+  });
+});
+
+describe("wikilink picker — # and ^ advance", () => {
+  it("accepts the target on # and reopens on the subpath stage", async () => {
+    const { view } = mount("[[No]]", 4);
+    startCompletion(view);
+    await settle();
+    expect(dispatchKeyEvent(view, "#")).toBe(true);
+    expect(view.state.doc.toString()).toBe("[[Note#]]");
+    expect(view.state.selection.main.head).toBe(7);
+    await settle();
+    expect(completionStatus(view.state)).toBe("active");
+    expect(selectedCompletionIndex(view.state)).toBeNull();
+    expect(currentCompletions(view.state).map((c) => c.label)).toContain(
+      "#Heading One",
+    );
+    dispatchKeyEvent(view, "ArrowDown");
+    dispatchKeyEvent(view, "Enter");
+    expect(view.state.doc.toString()).toBe("[[Note#Heading One]]");
+    view.destroy();
+  });
+
+  it("accepts the target on ^ and reopens with block choices", async () => {
+    const { view } = mount("[[No]]", 4);
+    startCompletion(view);
+    await settle();
+    expect(dispatchKeyEvent(view, "^")).toBe(true);
+    expect(view.state.doc.toString()).toBe("[[Note#^]]");
+    expect(view.state.selection.main.head).toBe(8);
+    await settle();
+    expect(currentCompletions(view.state).map((c) => c.label)).toContain(
+      "#^abc123",
+    );
+    view.destroy();
+  });
+});
+
+describe("wikilink picker — staged rules", () => {
+  it("has no preselected row for an empty query and Enter commits nothing", async () => {
+    const { view } = mount("[[", 2);
+    startCompletion(view);
+    await settle();
+    expect(completionStatus(view.state)).toBe("active");
+    expect(selectedCompletionIndex(view.state)).toBeNull();
+    expect(dispatchKeyEvent(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toBe("[[");
+    view.destroy();
+  });
+
+  it("shows the create row only when nothing matches", async () => {
+    const matched = mount("[[No]]", 4);
+    startCompletion(matched.view);
+    await settle();
+    expect(
+      currentCompletions(matched.view.state).map((c) => c.label),
+    ).not.toContain("Create link “No”");
+    matched.view.destroy();
+
+    const empty = mount("[[No]]", 4, []);
+    startCompletion(empty.view);
+    await settle();
+    expect(
+      currentCompletions(empty.view.state).map((c) => c.label),
+    ).toContain("Create link “No”");
+    empty.view.destroy();
+  });
+
+  it("Shift+Enter links the raw query even when matches exist", async () => {
+    const { view } = mount("[[Brand New]]", 11);
+    startCompletion(view);
+    await settle();
+    expect(currentCompletions(view.state).length).toBeGreaterThan(0);
+    expect(dispatchKeyEvent(view, "Enter", { shift: true })).toBe(true);
+    expect(view.state.doc.toString()).toBe("[[Brand New]]");
+    expect(completionStatus(view.state)).toBe(null);
+    view.destroy();
+  });
+
+  it("replacing the target preserves an existing subpath", async () => {
+    const { view } = mount("[[Old#Head]]", 4, [
       { name: "New.md", path: "New.md" },
     ]);
     startCompletion(view);
     await settle();
     dispatchKeyEvent(view, "Enter");
-    expect(view.state.doc.toString()).toBe("x [[New|Shown]]");
-    expect(view.state.selection.main.head).toBe(15);
+    expect(view.state.doc.toString()).toBe("[[New#Head]]");
     view.destroy();
   });
+});
 
-  it("offers a create-link row when nothing matches", async () => {
-    const { view } = mount("[[Brand New]]", 11, []);
+describe("wikilink picker — IME composition", () => {
+  const compose = (view: ReturnType<typeof mount>["view"], type: "start" | "end") =>
+    view.contentDOM.dispatchEvent(
+      new CompositionEvent(`composition${type}`, { bubbles: true }),
+    );
+
+  it("guards Enter while composing", async () => {
+    const { view } = mount("[[No]]", 4);
     startCompletion(view);
     await settle();
-    const labels = currentCompletions(view.state).map((c) => c.label);
-    expect(labels).toContain("Create link “Brand New”");
+    compose(view, "start");
     dispatchKeyEvent(view, "Enter");
-    expect(view.state.doc.toString()).toBe("[[Brand New]]");
+    expect(view.state.doc.toString()).not.toContain("Note");
+    compose(view, "end");
     view.destroy();
   });
 
-  it("does not open inside a fenced code block", async () => {
-    const { view } = mount("```\n[[No]]\n```", 9);
+  it("keeps | literal while composing", async () => {
+    const { view } = mount("[[No]]", 4);
     startCompletion(view);
     await settle();
-    expect(completionStatus(view.state)).toBe(null);
+    compose(view, "start");
+    typeInput(view, "|");
+    expect(view.state.doc.toString()).toBe("[[No|]]");
+    compose(view, "end");
     view.destroy();
   });
 });
