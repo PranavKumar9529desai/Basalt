@@ -1,4 +1,4 @@
-import { renderIconDescriptor } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/ui/components/icons";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import { describe, expect, it } from "vitest";
 
@@ -20,17 +20,14 @@ function result(overrides: Partial<FileResult>): FileResult {
 
 function leadingGlyph(candidate: ReturnType<typeof toPickerCandidate>) {
   const leading = candidate.leading;
-  expect(leading).toMatchObject({ kind: "glyph" });
-  if (!leading || leading.kind !== "glyph") {
-    throw new Error("expected a glyph leading descriptor");
-  }
+  expect(leading).toBeTruthy();
+  if (!leading) throw new Error("expected a leading icon name");
   return leading;
 }
 
 function renderLeading(candidate: ReturnType<typeof toPickerCandidate>) {
-  const host = document.createElement("div");
-  host.appendChild(renderIconDescriptor(candidate.leading));
-  return host.querySelector("svg");
+  const icon = createIconSvg(candidate.leading, { size: 16, stroke: 1.5 });
+  return icon;
 }
 
 describe("toPickerCandidate", () => {
@@ -40,11 +37,7 @@ describe("toPickerCandidate", () => {
     );
     expect(candidate.title).toBe("daily");
     expect(candidate.badge).toBeUndefined();
-    expect(leadingGlyph(candidate)).toMatchObject({
-      name: "file-text",
-      size: 16,
-      stroke: 1.5,
-    });
+    expect(leadingGlyph(candidate)).toBe("file-text");
     expect(renderLeading(candidate)).not.toBeNull();
   });
 
@@ -54,7 +47,7 @@ describe("toPickerCandidate", () => {
     );
     expect(candidate.title).toBe("Projects.base");
     expect(candidate.badge).toBeUndefined();
-    expect(leadingGlyph(candidate).kind).toBe("glyph");
+    expect(leadingGlyph(candidate)).toBeTruthy();
   });
 
   it("keeps extension highlights on asset rows (title basis)", () => {
@@ -154,7 +147,7 @@ describe("toPickerCandidate", () => {
       result({ path: "board.md", leafKind: "kanban" }),
     );
     expect(candidate.badge).toBeUndefined();
-    expect(leadingGlyph(candidate).name).toBe("kanban");
+    expect(leadingGlyph(candidate)).toBe("kanban");
   });
 
   it("renders a leading icon for every row kind", () => {

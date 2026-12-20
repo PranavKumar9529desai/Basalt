@@ -9,6 +9,7 @@ import {
   type AccordionValueChangeReason,
 } from "@ui-sdk/react/accordion";
 import { cn } from "@workspace/ui/lib/utils";
+import { Icon } from "../icons";
 import type * as React from "react";
 import type { ChangeDetails, PartRender } from "./popup-placement";
 
@@ -166,19 +167,7 @@ function AccordionTrigger({
       {...props}
     >
       {children}
-      <svg
-        width="12"
-        height="12"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="m6 9 6 6 6-6" />
-      </svg>
+      <Icon name="chevron-down" size={12} stroke={2} aria-hidden="true" />
     </AccordionTriggerPrimitive>
   );
 }

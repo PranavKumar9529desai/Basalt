@@ -54,7 +54,7 @@ export function createVaultPaletteStep(): CommandPaletteStep {
         category: vault.path,
         badge: vault.path === activeVaultPath ? "active" : undefined,
         isRecent: true,
-        icon: { kind: "glyph", name: "folder", size: 16 },
+        icon: "folder",
         // Same no-op guard as the modal: re-selecting the active vault would
         // run a full pre-drain + cache reload for nothing.
         onSelect: () => {
@@ -67,7 +67,7 @@ export function createVaultPaletteStep(): CommandPaletteStep {
         id: "vault:browse",
         name: "Open folder as vault…",
         category: "Browse local file system",
-        icon: { kind: "glyph", name: "folder-plus", size: 16 },
+        icon: "folder-plus",
         onSelect: () =>
           void pickAndSetVault().catch((err) =>
             console.error("[vaultPaletteStep] Failed to open vault:", err),

@@ -1,5 +1,5 @@
 import type { PromptRowHandle, PromptRowViewState } from "../prompt/PromptList";
-import { renderIconDescriptor, type IconDescriptor } from "../icons";
+import { createIconSvg, type IconName } from "../icons";
 import { createHighlightedTextElement } from "../prompt/highlightDom";
 import { buttonVariants } from "../ui/button";
 import { mountVanillaButton } from "../ui/vanilla-primitive";
@@ -34,6 +34,7 @@ function contentSignature(candidate: PickerCandidate, query: string): string {
     candidate.badge ?? null,
     candidate.trailing ?? null,
     candidate.stacked ?? false,
+    candidate.leading ?? null,
     candidate.highlights?.join(",") ?? null,
     query,
   ]);
@@ -49,7 +50,7 @@ export function createPickerRow(
   let optionId = initialState.optionId;
   let selected = initialState.selected;
   let lastContentKey = "";
-  let lastLeading: IconDescriptor | symbol | undefined = Symbol("unset");
+  let lastLeading: IconName | symbol | undefined = Symbol("unset");
   const selectRow = initialState.select;
 
   const button = mountVanillaButton({
@@ -67,7 +68,13 @@ export function createPickerRow(
   function buildContent(candidate: PickerCandidate, query: string): void {
     const children: Node[] = [];
     if (candidate.leading !== undefined && candidate.leading !== null) {
-      children.push(renderIconDescriptor(candidate.leading));
+      if (candidate.leading !== lastLeading) lastLeading = candidate.leading;
+      const icon = createIconSvg(candidate.leading, {
+        size: 16,
+        stroke: 1.5,
+        className: "size-4 shrink-0 text-[var(--sat-text-muted)]",
+      });
+      if (icon) children.push(icon);
     }
     const badge = candidate.badge
       ? (() => {

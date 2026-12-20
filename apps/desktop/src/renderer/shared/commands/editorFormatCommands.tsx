@@ -33,17 +33,6 @@ const highlightColorCommands: EditorCommandDef[] = HIGHLIGHT_COLORS.map(
     id: `editor:highlight-${color.id}`,
     name: `Highlight: ${color.label}`,
     category: "Format",
-    icon: (
-      <span
-        className="inline-block size-3.5 rounded-full"
-        style={{
-          backgroundColor: color.swatch || "transparent",
-          boxShadow: color.swatch
-            ? "none"
-            : "inset 0 0 0 1px var(--sat-layout-border)",
-        }}
-      />
-    ),
     contextMenu: {
       group: "editor",
       submenu: "highlight",

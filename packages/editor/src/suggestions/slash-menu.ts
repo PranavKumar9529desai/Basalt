@@ -5,7 +5,7 @@ import {
   keymap,
   type ViewUpdate,
 } from "@codemirror/view";
-import { glyphSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/ui/components/icons";
 import { insertEntriesInGroup, searchInsertEntries } from "../insert/catalogue";
 import {
   insertComposingField,
@@ -298,7 +298,9 @@ class InsertMenuPlugin {
     cell.dataset.insertIndex = String(index);
     if (index === selected) cell.classList.add("is-selected");
     const glyph = element("span", "basalt-insert-glyph");
-    glyph.innerHTML = glyphSvg(entry.icon, 16);
+    glyph.replaceChildren(
+      createIconSvg(entry.icon, { size: 16, stroke: 2 }) ?? document.createDocumentFragment(),
+    );
     cell.appendChild(glyph);
     cell.addEventListener("mousemove", () => this.hover(index));
     cell.addEventListener("mousedown", (event) => event.preventDefault());
@@ -313,7 +315,9 @@ class InsertMenuPlugin {
     row.dataset.insertIndex = String(index);
     if (index === selected) row.classList.add("is-selected");
     const glyph = element("span", "basalt-insert-glyph");
-    glyph.innerHTML = glyphSvg(entry.icon, 16);
+    glyph.replaceChildren(
+      createIconSvg(entry.icon, { size: 16, stroke: 2 }) ?? document.createDocumentFragment(),
+    );
     const label = element("span", "basalt-insert-label");
     label.textContent = entry.label;
     row.append(glyph, label);

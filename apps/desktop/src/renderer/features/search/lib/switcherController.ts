@@ -5,7 +5,6 @@ import {
   type PickerSource,
 } from "@workspace/ui/components/file-picker";
 import {
-  createGlyphSvg,
   isComposingKey,
   type PromptFooterHint,
   type PromptKeyEvent,
@@ -38,38 +37,16 @@ export interface QuickSwitcherControllerCallbacks {
   getRecentPaths?: () => string[];
 }
 
-function keyHint(...parts: string[]): HTMLSpanElement {
-  const span = document.createElement("span");
-  span.className =
-    "flex items-center rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-0.5 sat-type-micro font-mono leading-none";
-  // Preserve the previous React child boundaries (one text node per part).
-  span.append(...parts.map((part) => document.createTextNode(part)));
-  return span;
-}
-
 function switcherFooterHints(): PromptFooterHint[] {
   const modKey = isMacUserAgent() ? "\u2318" : "Ctrl";
   const altKey = isMacUserAgent() ? "\u2325" : "Alt";
-  const arrows = document.createElement("span");
-  arrows.className = "flex items-center gap-0.5";
-  arrows.appendChild(createGlyphSvg("arrow-up", { size: 10 }));
-  arrows.appendChild(createGlyphSvg("arrow-down", { size: 10 }));
   return [
-    { icon: { kind: "node", node: arrows }, label: "navigate" },
-    {
-      icon: {
-        kind: "node",
-        node: createGlyphSvg("corner-down-left", { size: 10 }),
-      },
-      label: "open",
-    },
-    { icon: { kind: "node", node: keyHint(modKey, "\u21b5") }, label: "new tab" },
-    {
-      icon: { kind: "node", node: keyHint(modKey, altKey, "\u21b5") },
-      label: "split",
-    },
-    { icon: { kind: "node", node: keyHint("\u21e7\u21b5") }, label: "create" },
-    { icon: { kind: "node", node: keyHint("esc") }, label: "dismiss" },
+    { icons: ["arrow-up", "arrow-down"], label: "navigate" },
+    { icon: "corner-down-left", label: "open" },
+    { keys: [modKey, "\u21b5"], keysStyle: "chip", label: "new tab" },
+    { keys: [modKey, altKey, "\u21b5"], keysStyle: "chip", label: "split" },
+    { keys: ["\u21e7", "\u21b5"], keysStyle: "chip", label: "create" },
+    { keys: ["esc"], keysStyle: "chip", label: "dismiss" },
   ];
 }
 

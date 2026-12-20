@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { glyphSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/ui/components/icons";
 import { outermostCallout, type CalloutInfo } from "./callouts";
 import {
   clearCalloutRaw,
@@ -30,8 +30,6 @@ export const CALLOUT_SOURCE_CLASS = "cm-callout-source";
 /** Set on `.cm-content` while the callout chip is up; widget chips hide under
  *  it so two source controls can never be visible at once. */
 export const CALLOUT_CHIP_ACTIVE_CLASS = "cm-callout-chip-active";
-
-const SOURCE_ICON = glyphSvg("code-2", 14);
 
 /** The rendered row a position lives in: a text line, or the shell wrapping a
  *  block widget (which replaces its lines, so no `.cm-line` exists there). */
@@ -315,7 +313,10 @@ class CalloutChrome {
     const title = "Edit as raw Markdown";
     button.title = title;
     button.setAttribute("aria-label", title);
-    button.innerHTML = SOURCE_ICON;
+    button.replaceChildren(
+      createIconSvg("code-2", { size: 14, stroke: 2 }) ??
+        document.createDocumentFragment(),
+    );
     button.addEventListener("mousedown", (e) => {
       e.preventDefault();
       e.stopPropagation();

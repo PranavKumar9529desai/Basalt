@@ -6,7 +6,7 @@ import {
   pathWithoutExt,
 } from "@workspace/utils";
 
-import { leafIconDescriptor } from "./leafIcon";
+import { leafIconName } from "./leafIcon";
 import type { FileResult } from "../types";
 
 /**
@@ -77,7 +77,7 @@ function candidate(parts: {
     id: parts.path,
     title: parts.title,
     subtitle: parts.subtitle,
-    leading: leafIconDescriptor(parts.path, parts.leafKind),
+    leading: leafIconName(parts.path, parts.leafKind),
     highlights: parts.highlights,
   };
 }

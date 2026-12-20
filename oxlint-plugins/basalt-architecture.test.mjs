@@ -1751,15 +1751,38 @@ describe("basalt/no-react-in-imperative-prompt", () => {
       ).toHaveLength(0);
     }
   });
-});
 
-describe("basalt/no-adhoc-prompt-icon-dom", () => {
-  const rule = plugin.rules["no-adhoc-prompt-icon-dom"];
-  const PROMPT =
-    "/home/user/Basalt/packages/ui/src/components/prompt/PromptFooter.ts";
+  it("reports the React Icon adapter import in imperative prompt modules", () => {
+    for (const [source, imported] of [
+      ["../icons", "Icon"],
+      ["../icons/Icon", "Icon"],
+      ["../icons/ObsidianIcons", "FilesViewIcon"],
+    ]) {
+      const reported = run(
+        "ImportDeclaration",
+        {
+          source: literal(source),
+          specifiers: [
+            {
+              type: "ImportSpecifier",
+              imported: { type: "Identifier", name: imported },
+              local: { type: "Identifier", name: imported },
+            },
+          ],
+        },
+      );
+      expect(reported, `${source} ${imported}`).toHaveLength(1);
+      expect(reported[0].message).toContain("React icon adapter");
+    }
+  });
+});
+describe("basalt/no-adhoc-icon-dom", () => {
+  const rule = plugin.rules["no-adhoc-icon-dom"];
+  const APP =
+    "/home/user/Basalt/apps/desktop/src/renderer/features/editor/components/contextMenuDom.ts";
   const literal = (value) => ({ type: "Literal", value });
 
-  const run = (handler, node, filename = PROMPT) => {
+  const run = (handler, node, filename = APP) => {
     const reported = [];
     const listeners = rule.create({
       filename,
@@ -1769,7 +1792,7 @@ describe("basalt/no-adhoc-prompt-icon-dom", () => {
     return reported;
   };
 
-  it("reports raw SVG DOM creation and markup sinks in the prompt stack", () => {
+  it("reports raw SVG DOM construction and SVG markup sinks", () => {
     const call = (method, args = []) => ({
       callee: {
         type: "MemberExpression",
@@ -1778,77 +1801,63 @@ describe("basalt/no-adhoc-prompt-icon-dom", () => {
       arguments: args,
     });
     expect(run("CallExpression", call("createElementNS"))).toHaveLength(1);
-    expect(run("CallExpression", call("createElement", [literal("svg")]))).toHaveLength(1);
-    expect(run("CallExpression", call("insertAdjacentHTML"))).toHaveLength(1);
     expect(
-      run("AssignmentExpression", {
-        left: {
-          type: "MemberExpression",
-          property: { type: "Identifier", name: "innerHTML" },
-        },
+      run("CallExpression", call("createElement", [literal("svg")])),
+    ).toHaveLength(1);
+    expect(
+      run("CallExpression", call("insertAdjacentHTML", [
+        literal("beforeend"),
+        literal("<svg><path d=\"M0 0\"></path></svg>"),
+      ])),
+    ).toHaveLength(1);
+    expect(run("Literal", literal("<svg viewBox=\"0 0 24 24\"></svg>"))).toHaveLength(1);
+    expect(
+      run("TemplateLiteral", {
+        type: "TemplateLiteral",
+        quasis: [{ value: { cooked: "<svg><path d=\"M0 0\"></path></svg>", raw: "" } }],
       }),
     ).toHaveLength(1);
     expect(
-      run("AssignmentExpression", {
-        left: {
-          type: "MemberExpression",
-          property: { type: "Identifier", name: "outerHTML" },
-        },
+      run("JSXOpeningElement", {
+        name: { type: "JSXIdentifier", name: "svg" },
       }),
     ).toHaveLength(1);
   });
 
-  it("reports legacy icon markup imports and the React Icon adapter", () => {
-    for (const entry of [
-      {
-        source: "../icons",
-        specifiers: [
-          {
-            type: "ImportSpecifier",
-            imported: { type: "Identifier", name: "glyphSvg" },
-            local: { type: "Identifier", name: "glyphSvg" },
-          },
-        ],
-      },
-      {
-        source: "../icons/glyphs",
-        specifiers: [
-          {
-            type: "ImportSpecifier",
-            imported: { type: "Identifier", name: "glyphMarkup" },
-            local: { type: "Identifier", name: "glyphMarkup" },
-          },
-        ],
-      },
-      {
-        source: "../icons/Icon",
-        specifiers: [],
-      },
-      {
-        source: "../icons",
-        specifiers: [
-          {
-            type: "ImportSpecifier",
-            imported: { type: "Identifier", name: "Icon" },
-            local: { type: "Identifier", name: "Icon" },
-          },
-        ],
-      },
+  it("reports removed icon helpers and their imports", () => {
+    for (const name of [
+      "glyphSvg",
+      "glyphMarkup",
+      "OBSIDIAN_GLYPH_MARKUP",
+      "obsidianIconSvg",
+      "dockToggleSvg",
+      "basaltMarkSvg",
+      "IconDescriptor",
+      "renderIconDescriptor",
+      "createGlyphSvg",
     ]) {
-      const reported = run("ImportDeclaration", {
-        source: literal(entry.source),
-        specifiers: entry.specifiers,
-      });
-      expect(reported, entry.source).toHaveLength(1);
-      expect(reported[0].message).toContain("shared seam");
+      const importNode = {
+        source: literal("../icons"),
+        specifiers: [
+          {
+            type: "ImportSpecifier",
+            imported: { type: "Identifier", name },
+            local: { type: "Identifier", name },
+          },
+        ],
+      };
+      const reported = run("ImportDeclaration", importNode);
+      expect(reported, name).toHaveLength(1);
+      expect(reported[0].message).toContain("Ad-hoc icon SVG");
+      expect(run("CallExpression", { callee: { type: "Identifier", name } })).toHaveLength(1);
     }
   });
 
-  it("allows the canonical descriptor helpers and ordinary DOM elements", () => {
-    for (const source of ["../icons", "./glyphDom"]) {
-      for (const name of ["createIconSvg", "renderIconDescriptor", "createGlyphSvg", "IconDescriptor"]) {
-        const reported = run("ImportDeclaration", {
-          source: literal(source),
+  it("allows the canonical DOM/React adapters and ordinary DOM elements", () => {
+    for (const name of ["createIconSvg", "Icon", "IconName", "resolveIcon", "resolveIconName"]) {
+      expect(
+        run("ImportDeclaration", {
+          source: literal("../icons"),
           specifiers: [
             {
               type: "ImportSpecifier",
@@ -1856,9 +1865,8 @@ describe("basalt/no-adhoc-prompt-icon-dom", () => {
               local: { type: "Identifier", name },
             },
           ],
-        });
-        expect(reported, `${source} ${name}`).toHaveLength(0);
-      }
+        }),
+      ).toHaveLength(0);
     }
     expect(
       run("CallExpression", {
@@ -1869,13 +1877,23 @@ describe("basalt/no-adhoc-prompt-icon-dom", () => {
         arguments: [literal("div")],
       }),
     ).toHaveLength(0);
+    expect(
+      run("JSXOpeningElement", {
+        name: { type: "JSXIdentifier", name: "div" },
+      }),
+    ).toHaveLength(0);
   });
 
-  it("ignores tests, React hosts and icon implementation files", () => {
+  it("ignores tests, icon/brand implementation modules, examples and allowlisted structural SVG", () => {
     for (const filename of [
       "/home/user/Basalt/packages/ui/src/components/prompt/PromptList.test.ts",
-      "/home/user/Basalt/packages/ui/src/components/prompt/PromptHeaderHost.tsx",
       "/home/user/Basalt/packages/ui/src/components/icons/dom.ts",
+      "/home/user/Basalt/packages/ui/src/components/brand/BasaltMark.tsx",
+      "/home/user/Basalt/apps/plugins/examples/pomodoro/ui/src/components/AnalogClock.tsx",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/folder-view/components/FolderShape.tsx",
+      "/home/user/Basalt/packages/editor/src/preview/inline-marks.ts",
+      "/home/user/Basalt/packages/views/src/lib/preview-svg.ts",
+      "/home/user/Basalt/packages/ui/src/components/icons/Icon.tsx",
     ]) {
       expect(
         run(
@@ -1889,8 +1907,14 @@ describe("basalt/no-adhoc-prompt-icon-dom", () => {
           },
           filename,
         ),
+        filename,
       ).toHaveLength(0);
     }
+  });
+
+  it("does not flag non-SVG DOM/HTML strings", () => {
+    expect(run("Literal", literal("<span>plain</span>"))).toHaveLength(0);
+    expect(run("Literal", literal("svg"))).toHaveLength(0);
   });
 });
 

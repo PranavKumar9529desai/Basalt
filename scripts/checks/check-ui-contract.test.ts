@@ -74,6 +74,21 @@ describe("check-ui-contract", () => {
     expect(result.stderr).toContain("nodeDom.ts");
   });
 
+  it("fails when the deleted prompt glyph wrapper reappears", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/components/prompt/glyphDom.ts",
+      "export const createGlyphSvg = () => null;\n",
+    );
+
+    const result = run(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("DELETED_MODULE_STILL_EXISTS");
+    expect(result.stderr).toContain("glyphDom.ts");
+  });
+
   it("fails when the deleted custom promptVirtualizer reappears", () => {
     const root = freshRoot();
     writeFixture(

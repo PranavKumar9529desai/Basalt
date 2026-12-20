@@ -1,4 +1,5 @@
 import type { CommandGlyphElement } from "./glyphs";
+import type { IconFrame } from "./geometry";
 
 /** One SVG child part; `text` is an optional `<text>` content node. */
 export type CustomSvgPart =
@@ -8,6 +9,9 @@ export type CustomSvgPart =
       Readonly<Record<string, string>>,
       string,
     ];
+
+const INPUT_CLEAR_DISC =
+  "M6 12C9.31371 12 12 9.31371 12 6C12 2.68629 9.31371 0 6 0C2.68629 0 0 2.68629 0 6C0 9.31371 2.68629 12 6 12ZM3.8705 3.09766L6.00003 5.22718L8.12955 3.09766L8.9024 3.8705L6.77287 6.00003L8.9024 8.12955L8.12955 8.9024L6.00003 6.77287L3.8705 8.9024L3.09766 8.12955L5.22718 6.00003L3.09766 3.8705L3.8705 3.09766Z";
 
 const DOCUMENT_OUTLINE: readonly CustomSvgPart[] = [
   ["path", { d: "M14 3v4a1 1 0 0 0 1 1h4" }],
@@ -65,7 +69,38 @@ export const STATIC_CUSTOM_ICONS = {
     ["path", { d: "M9 4v16" }],
     ["path", { d: "m4 20 16-16" }],
   ],
+  "folder-filled": [
+    [
+      "path",
+      {
+        d: "M2 6.5A2.5 2.5 0 0 1 4.5 4h3.6c.5 0 1 .2 1.4.6L11 6h8.5A2.5 2.5 0 0 1 22 8.5v9A2.5 2.5 0 0 1 19.5 20h-15A2.5 2.5 0 0 1 2 17.5z",
+      },
+    ],
+  ],
+  "input-clear": [
+    [
+      "path",
+      {
+        d: INPUT_CLEAR_DISC,
+        "fill-rule": "evenodd",
+        "clip-rule": "evenodd",
+      },
+    ],
+  ],
 } as const satisfies Record<string, readonly CustomSvgPart[]>;
+
+/** Frame overrides for custom icons that are not 24x24 outline glyphs. */
+export const CUSTOM_ICON_FRAMES: Readonly<Record<string, Partial<IconFrame>>> = {
+  "folder-filled": {
+    fill: "currentColor",
+    stroke: null,
+  },
+  "input-clear": {
+    viewBox: "0 0 12 12",
+    fill: "currentColor",
+    stroke: null,
+  },
+};
 
 /** Names that reuse a shared glyph instead of carrying their own geometry. */
 export const CUSTOM_ICON_ALIASES = {

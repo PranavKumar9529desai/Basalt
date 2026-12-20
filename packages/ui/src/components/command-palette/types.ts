@@ -1,9 +1,9 @@
-import type { IconDescriptor } from "../icons";
+import type { IconName } from "../icons";
 
 export interface CommandItemProps {
   id: string;
   name: string;
-  icon?: IconDescriptor;
+  icon?: IconName;
   shortcut?: string;
   category?: string;
   badge?: string;

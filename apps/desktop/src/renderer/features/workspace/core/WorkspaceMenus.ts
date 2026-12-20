@@ -1,11 +1,7 @@
-import { glyphSvg } from "@workspace/ui/components/icons";
+import { createIconSvg, type IconName } from "@workspace/ui/components/icons";
 import { DisposableStore } from "@workspace/utils";
 import { createDomElement } from "./WorkspaceItem";
-import {
-  renderTabGlyphSvg,
-  type TabGlyphName,
-  type WorkspaceLeaf,
-} from "./WorkspaceLeaf";
+import { type WorkspaceLeaf } from "./WorkspaceLeaf";
 import type { WorkspaceTabs } from "./WorkspaceTabs";
 
 /** Resolve the leaf a tab-strip event targets (null for close buttons). */
@@ -133,7 +129,9 @@ export function createHeaderNewTabButton(
     "button",
     "workspace-tab-header-new-tab basalt-no-drag-region sat-type-compact",
   );
-  button.innerHTML = glyphSvg("plus", 16, 2);
+  button.replaceChildren(
+    createIconSvg("plus", { size: 16, stroke: 2 }) ?? document.createDocumentFragment(),
+  );
   button.type = "button";
   button.dataset.headerSlot = "new-tab";
   button.setAttribute("aria-label", "New tab");
@@ -150,7 +148,9 @@ export function createHeaderOverflowButton(
     "button",
     "workspace-tab-overflow-button workspace-tab-header-tab-list basalt-no-drag-region sat-type-compact",
   );
-  button.innerHTML = glyphSvg("chevron-down", 14, 1.75);
+  button.replaceChildren(
+    createIconSvg("chevron-down", { size: 14, stroke: 1.75 }) ?? document.createDocumentFragment(),
+  );
   const badge = createDomElement(
     "span",
     "workspace-tab-overflow-badge sat-type-label",
@@ -275,7 +275,7 @@ export interface OverflowMenuOptions {
 
 function overflowEntry(
   label: string,
-  icon: TabGlyphName | null,
+  icon: IconName | null,
   leafId: string | null,
 ): HTMLButtonElement {
   const item = createDomElement(
@@ -284,7 +284,9 @@ function overflowEntry(
   );
   if (icon) {
     const iconEl = createDomElement("span", "workspace-tab-overflow-icon");
-    iconEl.innerHTML = renderTabGlyphSvg(icon, 14, 1.75);
+    iconEl.replaceChildren(
+      createIconSvg(icon, { size: 14, stroke: 1.75 }) ?? document.createDocumentFragment(),
+    );
     iconEl.setAttribute("aria-hidden", "true");
     item.append(iconEl);
   }

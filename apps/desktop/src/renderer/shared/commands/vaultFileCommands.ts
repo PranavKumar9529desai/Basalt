@@ -90,7 +90,7 @@ function folderOption(id: string, name: string): CommandPaletteOption {
     id,
     name,
     category: "Folder",
-    icon: { kind: "glyph", name: "folder", size: 16 },
+    icon: "folder",
     onSelect: () => void moveActiveNote(isVaultRootFolder(id) ? "" : id),
   };
 }

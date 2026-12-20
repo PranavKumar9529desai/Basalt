@@ -5,7 +5,6 @@ import {
   type CommandPaletteStep,
 } from "@workspace/commands";
 import type { EditorView } from "@codemirror/view";
-import type React from "react";
 import {
   resolveActiveController,
   resolveActiveTab,
@@ -64,7 +63,6 @@ export interface EditorCommandDef extends CommandGuardOptions {
   id: string;
   name: string;
   category: string;
-  icon?: React.ReactNode;
   callback?: () => void | Promise<void>;
   contextMenu?: CommandContextMenuConfig;
   available?: () => boolean;
@@ -84,7 +82,6 @@ export function editorCommandDeclarations(
       allowFindPanel,
       available,
       callback,
-      icon: _icon,
       ...rest
     } = def;
     return commandDeclaration(def.id as CommandDeclaration["id"], {

@@ -1,7 +1,4 @@
-import {
-  resolveIconName,
-  type IconDescriptor,
-} from "@workspace/ui/components/icons";
+import { resolveIconName, type IconName } from "@workspace/ui/components/icons";
 import { extensionOf } from "@workspace/utils";
 import { getViewServices } from "@workspace/views";
 
@@ -21,8 +18,7 @@ const DOCUMENT_ICON_BY_EXTENSION: Record<string, string> = {
   ods: "file-spreadsheet",
 };
 
-const FILE_TEXT_ICON = "file-text";
-const DEFAULT_LEAF_ICON_CLASS = "size-4 shrink-0 text-[var(--sat-text-muted)]";
+const FILE_TEXT_ICON: IconName = "file-text";
 
 /**
  * Resolves the shared icon-registry name for a note or document surface,
@@ -31,7 +27,7 @@ const DEFAULT_LEAF_ICON_CLASS = "size-4 shrink-0 text-[var(--sat-text-muted)]";
 export function leafIconName(
   path: string,
   leafKind?: string | null,
-): string {
+): IconName {
   const explicitKind =
     leafKind && leafKind !== "markdown" ? leafKind : null;
   const documentName =
@@ -47,19 +43,4 @@ export function leafIconName(
     resolveIconName(descriptor?.glyph) ??
     FILE_TEXT_ICON
   );
-}
-
-/** Framework-free leading-icon descriptor for the imperative picker rows. */
-export function leafIconDescriptor(
-  path: string,
-  leafKind?: string | null,
-  options: { size?: number; stroke?: number; className?: string } = {},
-): IconDescriptor {
-  return {
-    kind: "glyph",
-    name: leafIconName(path, leafKind),
-    size: options.size ?? 16,
-    stroke: options.stroke ?? 1.5,
-    className: options.className ?? DEFAULT_LEAF_ICON_CLASS,
-  };
 }

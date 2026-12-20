@@ -37,8 +37,7 @@ import {
   updateEmbedSyntaxWithWidth,
 } from "../input/embed-resize";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
-import { CODE_TOGGLE_ICON } from "./code-toggle-button";
-import { glyphSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/ui/components/icons";
 
 export type MediaKind = "image" | "audio" | "video" | "pdf";
 
@@ -55,8 +54,6 @@ const EMBED_DEFAULT_IMAGE_HEIGHT = 200;
 const naturalSizeCache = createBoundedCache<{ width: number; height: number }>(
   256,
 );
-
-const ZOOM_ICON = glyphSvg("zoom-in", 14);
 
 /** A markdown image may carry its own URL. Vault targets resolve through the
  *  host; `data:`/`asset:`/`file:` are already loadable and are not remapped. */
@@ -215,7 +212,10 @@ function buildChrome(
   sourceBtn.className = "cm-embed-action cm-embed-action-source";
   sourceBtn.title = "Edit this block";
   sourceBtn.setAttribute("aria-label", "Edit this block");
-  sourceBtn.innerHTML = CODE_TOGGLE_ICON;
+  sourceBtn.replaceChildren(
+    createIconSvg("code-2", { size: 14, stroke: 2 }) ??
+      document.createDocumentFragment(),
+  );
   sourceBtn.addEventListener("mousedown", (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -239,7 +239,10 @@ function buildChrome(
     zoomBtn.className = "cm-embed-action cm-embed-action-zoom";
     zoomBtn.title = "Zoom in";
     zoomBtn.setAttribute("aria-label", "Zoom in");
-    zoomBtn.innerHTML = ZOOM_ICON;
+    zoomBtn.replaceChildren(
+      createIconSvg("zoom-in", { size: 14, stroke: 2 }) ??
+        document.createDocumentFragment(),
+    );
     zoomBtn.addEventListener("mousedown", (event) => {
       event.preventDefault();
       event.stopPropagation();

@@ -4,13 +4,10 @@ import {
   type ReactNode,
   type SVGProps,
 } from "react";
-import { COMMAND_ICON_GLYPHS, GLYPHS, type GlyphName } from "./glyphs";
-import { customIconParts, type CustomIconName } from "./customIcons";
-import {
-  OBSIDIAN_GLYPH_MARKUP,
-  type ObsidianGlyphName,
-} from "./ObsidianIcons";
-import { resolveIconTarget, type ResolvedIcon } from "./target";
+import { COMMAND_ICON_GLYPHS, type GlyphName, type ObsidianGlyphName } from "./glyphs";
+import { type CustomIconName } from "./customIcons";
+import { type IconGeometry } from "./geometry";
+import { resolveIconTarget } from "./target";
 
 export interface IconProps
   extends Omit<SVGProps<SVGSVGElement>, "stroke" | "width" | "height"> {
@@ -18,40 +15,13 @@ export interface IconProps
   stroke?: number;
 }
 
-function SvgFrame({
-  size = 16,
-  stroke = 1.75,
-  strokeWidth,
-  fill,
-  strokeLinecap,
-  strokeLinejoin,
-  children,
-  ...rest
-}: IconProps & { children: ReactNode }) {
-  return (
-    <svg
-      {...rest}
-      aria-hidden={rest["aria-hidden"] ?? true}
-      xmlns="http://www.w3.org/2000/svg"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill={fill ?? "none"}
-      stroke="currentColor"
-      strokeWidth={strokeWidth ?? stroke}
-      strokeLinecap={strokeLinecap ?? "round"}
-      strokeLinejoin={strokeLinejoin ?? "round"}
-    >
-      {children}
-    </svg>
-  );
-}
-
 const REACT_SVG_ATTR_NAMES: Record<string, string> = {
   "text-anchor": "textAnchor",
   "font-size": "fontSize",
   "font-weight": "fontWeight",
   "font-family": "fontFamily",
+  "fill-rule": "fillRule",
+  "clip-rule": "clipRule",
   "stroke-width": "strokeWidth",
   "stroke-linecap": "strokeLinecap",
   "stroke-linejoin": "strokeLinejoin",
@@ -67,36 +37,48 @@ function reactSvgAttrs(
   return mapped;
 }
 
-function IconTarget({
-  resolved,
-  ...props
-}: IconProps & { resolved: ResolvedIcon }) {
+function SvgFrame({
+  geometry,
+  size = 16,
+  stroke = 1.75,
+  strokeWidth,
+  fill,
+  strokeLinecap,
+  strokeLinejoin,
+  viewBox,
+  children,
+  ...rest
+}: IconProps & { geometry: IconGeometry; children: ReactNode }) {
+  const hasStroke = geometry.frame.stroke !== null;
   return (
-    <SvgFrame {...props}>
-      {resolved.kind === "glyph"
-        ? GLYPHS[resolved.name].map(([tag, attrs], index) =>
-            createElement(tag, { key: index, ...attrs }),
-          )
-        : resolved.kind === "obsidian"
-          ? (
-              <g
-                dangerouslySetInnerHTML={{
-                  __html: OBSIDIAN_GLYPH_MARKUP[resolved.name],
-                }}
-              />
-            )
-          : (customIconParts(resolved.name) ?? []).map((part, index) => {
-              const [tag, attrs, text] = part as readonly [
-                string,
-                Readonly<Record<string, string>>,
-                string | undefined,
-              ];
-              return createElement(
-                tag,
-                { key: index, ...reactSvgAttrs(attrs) },
-                text,
-              );
-            })}
+    <svg
+      {...rest}
+      aria-hidden={rest["aria-hidden"] ?? true}
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox={viewBox ?? geometry.frame.viewBox}
+      fill={fill ?? geometry.frame.fill}
+      stroke={hasStroke ? (geometry.frame.stroke ?? undefined) : undefined}
+      strokeWidth={hasStroke ? (strokeWidth ?? stroke) : undefined}
+      strokeLinecap={hasStroke ? (strokeLinecap ?? "round") : undefined}
+      strokeLinejoin={hasStroke ? (strokeLinejoin ?? "round") : undefined}
+    >
+      {children}
+    </svg>
+  );
+}
+
+function IconTarget({ geometry, ...props }: IconProps & { geometry: IconGeometry }) {
+  return (
+    <SvgFrame geometry={geometry} {...props}>
+      {geometry.parts.map(([tag, attrs, text], index) =>
+        createElement(
+          tag,
+          { key: index, ...reactSvgAttrs(attrs) },
+          text,
+        ),
+      )}
     </SvgFrame>
   );
 }
@@ -109,11 +91,11 @@ export type IconName =
 
 const iconComponents = new Map<string, ComponentType<IconProps>>();
 
-function componentForTarget(target: ResolvedIcon): ComponentType<IconProps> {
-  const key = `${target.kind}:${target.name}`;
+function componentForTarget(target: IconGeometry): ComponentType<IconProps> {
+  const key = target.name;
   let component = iconComponents.get(key);
   if (!component) {
-    component = (props: IconProps) => <IconTarget resolved={target} {...props} />;
+    component = (props: IconProps) => <IconTarget geometry={target} {...props} />;
     iconComponents.set(key, component);
   }
   return component;

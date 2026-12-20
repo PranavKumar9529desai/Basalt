@@ -1,4 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { Icon } from "../icons";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef } from "react";
 import { FileTreeNode, TREE_ROW_HEIGHT } from "./FileTreeNode";
@@ -7,21 +8,12 @@ import type { FileNode, FileTreeProps } from "./types";
 function EmptyState() {
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-12 px-4 h-full">
-      <svg
-        width="32"
-        height="32"
-        viewBox="0 0 24 24"
-        fill="none"
-        aria-hidden="true"
+      <Icon
+        name="folder"
+        size={32}
+        stroke={1.5}
         className="text-[var(--sat-text-muted)]"
-      >
-        <path
-          d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          fill="none"
-        />
-      </svg>
+      />
       <p className="sat-type-compact text-[var(--sat-text-muted)] text-center leading-relaxed">
         No markdown files found.
         <br />

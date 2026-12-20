@@ -1,6 +1,6 @@
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { GLYPHS, type GlyphName } from "@workspace/ui/components/icons";
+import { createIconSvg, type GlyphName } from "@workspace/ui/components/icons";
 import { BUILTIN_BLOCK_LANGUAGES } from "../syntax/block-language-data";
 import { blockWidgetSpecsFacet, type BlockWidgetSpec } from "./registry";
 
@@ -45,29 +45,6 @@ export const THUMBNAIL_STUB_THEME = EditorView.baseTheme({
   },
 });
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-function buildGlyphSvgElement(name: GlyphName, size = 14): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("width", String(size));
-  svg.setAttribute("height", String(size));
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "2");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  for (const [tag, attrs] of GLYPHS[name]) {
-    const child = document.createElementNS(SVG_NS, tag);
-    for (const [key, value] of Object.entries(attrs)) {
-      child.setAttribute(key, String(value));
-    }
-    svg.appendChild(child);
-  }
-  return svg;
-}
-
 function createThumbnailStubSpec(
   id: string,
   nodeName: string,
@@ -87,7 +64,8 @@ function createThumbnailStubSpec(
       const icon = document.createElement("span");
       icon.className = "cm-thumbnail-block-stub-icon";
       icon.setAttribute("aria-hidden", "true");
-      icon.appendChild(buildGlyphSvgElement(meta.icon, 14));
+      const glyph = createIconSvg(meta.icon, { size: 14, stroke: 2 });
+      if (glyph) icon.appendChild(glyph);
 
       const label = document.createElement("span");
       label.className = "cm-thumbnail-block-stub-label";

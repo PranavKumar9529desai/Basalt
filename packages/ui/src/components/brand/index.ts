@@ -6,7 +6,7 @@ export {
 } from "./BasaltWordmark";
 export {
   BasaltMark,
-  basaltMarkSvg,
+  createBasaltMarkIcon,
   type BasaltMarkProps,
   type MarkSize,
 } from "./BasaltMark";

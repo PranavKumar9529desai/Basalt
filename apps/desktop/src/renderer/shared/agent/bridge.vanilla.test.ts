@@ -235,67 +235,52 @@ describe("migrated prompt surfaces through the UI SDK bridge tools", () => {
       expect(header.inputElement.value).toBe("");
       expect(changes).toEqual(["abc", ""]);
 
-      const leadNode = document.createElement("span");
-      leadNode.dataset.test = "lead";
-      leadNode.textContent = "L";
-      const leading = { kind: "node", node: leadNode } as const;
-      header.update({ leadingIcon: leading });
-      expect(header.element.querySelector('[data-test="lead"]')).not.toBeNull();
+      const slotIcons = () =>
+        Array.from(header.element.querySelectorAll("svg")).filter(
+          (svg) => !svg.closest('[data-slot="input-clear-button"]'),
+        );
+      header.update({ leadingIcon: "search" });
+      expect(slotIcons()).toHaveLength(1);
       expect(header.inputElement.className).toContain("px-3");
       expect(header.inputElement.className).not.toContain("px-4");
 
       header.update({ leadingIcon: undefined });
-      expect(header.element.querySelector('[data-test="lead"]')).toBeNull();
+      expect(slotIcons()).toHaveLength(0);
       expect(header.inputElement.className).toContain("px-4");
 
-      header.update({ leadingIcon: leading });
-      expect(header.element.querySelectorAll('[data-test="lead"]')).toHaveLength(1);
+      header.update({ leadingIcon: "search" });
+      expect(slotIcons()).toHaveLength(1);
       header.update({ leadingIcon: undefined });
-      expect(header.element.querySelector('[data-test="lead"]')).toBeNull();
+      expect(slotIcons()).toHaveLength(0);
 
       header.update({
-        leadingIcon: { kind: "glyph", name: "search", size: 14 },
+        leadingIcon: "search",
+        trailing: "folder",
       });
-      expect(header.element.querySelector("svg")).not.toBeNull();
+      expect(slotIcons()).toHaveLength(2);
       expect(header.inputElement.className).toContain("px-3");
-      header.update({
-        leadingIcon: undefined,
-        trailing: {
-          kind: "node",
-          node: (() => {
-            const trail = document.createElement("span");
-            trail.dataset.test = "trail";
-            trail.textContent = "T";
-            return trail;
-          })(),
-        },
-      });
-      expect(header.element.querySelector('[data-test="trail"]')).not.toBeNull();
-      expect(header.inputElement.className).toContain("px-4");
       header.update({ trailing: undefined });
-      expect(header.element.querySelector('[data-test="trail"]')).toBeNull();
+      expect(slotIcons()).toHaveLength(1);
+      header.update({ leadingIcon: undefined });
+      expect(slotIcons()).toHaveLength(0);
     } finally {
       header.destroy();
     }
   });
 
   it("rebuilds PromptFooter hints when an icon changes under the same label", () => {
-    const first = document.createElement("span");
-    first.dataset.icon = "first";
-    const second = document.createElement("span");
-    second.dataset.icon = "second";
-    const firstIcon = { kind: "node", node: first } as const;
-    const secondIcon = { kind: "node", node: second } as const;
-    const footer = new PromptFooter([{ icon: firstIcon, label: "Open" }]);
+    const footer = new PromptFooter([{ icon: "folder", label: "Open" }]);
     document.body.appendChild(footer.element);
     try {
-      expect(footer.element.querySelector('[data-icon="first"]')).not.toBeNull();
-      footer.setHints([{ icon: secondIcon, label: "Open" }]);
-      expect(footer.element.querySelector('[data-icon="first"]')).toBeNull();
-      expect(footer.element.querySelector('[data-icon="second"]')).not.toBeNull();
-      footer.setHints([{ icon: { kind: "glyph", name: "folder" }, label: "Open" }]);
-      expect(footer.element.querySelector('[data-icon="second"]')).toBeNull();
+      const firstHtml = footer.element.innerHTML;
       expect(footer.element.querySelector("svg")).not.toBeNull();
+      footer.setHints([{ icon: "search", label: "Open" }]);
+      expect(footer.element.innerHTML).not.toBe(firstHtml);
+      const secondHtml = footer.element.innerHTML;
+      expect(footer.element.querySelector("svg")).not.toBeNull();
+      footer.setHints([{ keys: ["esc"], label: "Open" }]);
+      expect(footer.element.innerHTML).not.toBe(secondHtml);
+      expect(footer.element.textContent).toContain("esc");
     } finally {
       footer.destroy();
     }

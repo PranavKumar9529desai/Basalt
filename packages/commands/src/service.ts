@@ -45,16 +45,10 @@ export class CommandService {
       console.warn(`Command "${cmd.id}" is already registered. Overwriting.`);
     }
     const meta = this.metadataById.get(cmd.id);
-    const iconName = cmd.icon
-      ? undefined
-      : meta?.icon
-        ? resolveIconName(meta.icon)
-        : undefined;
+    const iconName = resolveIconName(cmd.icon) ?? resolveIconName(meta?.icon);
     const resolved: Command = {
       ...cmd,
-      icon:
-        cmd.icon ??
-        (iconName ? { kind: "glyph", name: iconName, size: meta?.iconSize ?? 16 } : undefined),
+      icon: iconName,
     };
     this.commands.set(cmd.id, resolved);
     if (!this.metadataById.has(cmd.id)) {

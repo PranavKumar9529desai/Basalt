@@ -1,6 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
+import { createIconSvg } from "@workspace/ui/components/icons";
 import type { SyntaxNode, SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "./types";
 import { renderModeFacet } from "./render-mode";
@@ -52,7 +53,8 @@ export class CodeFlairWidget extends WidgetType {
     } else {
       const icon = document.createElement("span");
       icon.className = "cm-code-flair-icon";
-      icon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
+      const copy = createIconSvg("copy", { size: 12, stroke: 2 });
+      if (copy) icon.appendChild(copy);
       flair.appendChild(icon);
     }
 

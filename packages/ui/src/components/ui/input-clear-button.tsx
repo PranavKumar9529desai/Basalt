@@ -1,21 +1,16 @@
 import { cn } from "@workspace/ui/lib/utils";
 import * as React from "react";
-
-const CLEAR_GLYPH_PATH =
-  "M6 12C9.31371 12 12 9.31371 12 6C12 2.68629 9.31371 0 6 0C2.68629 0 0 2.68629 0 6C0 9.31371 2.68629 12 6 12ZM3.8705 3.09766L6.00003 5.22718L8.12955 3.09766L8.9024 3.8705L6.77287 6.00003L8.9024 8.12955L8.12955 8.9024L6.00003 6.77287L3.8705 8.9024L3.09766 8.12955L5.22718 6.00003L3.09766 3.8705L3.8705 3.09766Z";
+import { createIconSvg, Icon } from "../icons";
 
 /** Filled-disc glyph shared by every clear affordance. */
 export function InputClearGlyph({ size = "sm" }: { size?: "sm" | "md" }) {
   return (
-    <svg
-      aria-hidden="true"
+    <Icon
+      name="input-clear"
+      size={12}
       focusable="false"
-      viewBox="0 0 12 12"
-      fill="currentColor"
       className={size === "md" ? "size-[17px]" : "size-[13px]"}
-    >
-      <path fillRule="evenodd" clipRule="evenodd" d={CLEAR_GLYPH_PATH} />
-    </svg>
+    />
   );
 }
 
@@ -89,20 +84,12 @@ export function createInputClearButtonElement(
   button.addEventListener("mousedown", preventFocusLoss);
   button.addEventListener("pointerdown", preventFocusLoss);
   button.addEventListener("click", () => options.onClick?.());
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("aria-hidden", "true");
+  const svg = createIconSvg("input-clear", {
+    size: 12,
+    className: options.size === "md" ? "size-[17px]" : "size-[13px]",
+  });
+  if (!svg) throw new Error("input-clear icon is missing from the registry");
   svg.setAttribute("focusable", "false");
-  svg.setAttribute("viewBox", "0 0 12 12");
-  svg.setAttribute("fill", "currentColor");
-  svg.setAttribute(
-    "class",
-    options.size === "md" ? "size-[17px]" : "size-[13px]",
-  );
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("fill-rule", "evenodd");
-  path.setAttribute("clip-rule", "evenodd");
-  path.setAttribute("d", CLEAR_GLYPH_PATH);
-  svg.appendChild(path);
   button.appendChild(svg);
   return button;
 }

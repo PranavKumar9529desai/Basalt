@@ -56,73 +56,73 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
   const coreTopItems: WorkspaceRibbonItem[] = [
     {
       id: "new-note",
-      icon: { kind: "obsidian", name: "file-plus" },
+      icon: "file-plus",
       label: "New note",
       onClick: () => void commandService.execute("app:new-file"),
     },
     {
       id: "backlinks",
-      icon: { kind: "obsidian", name: "links-coming-in" },
+      icon: "links-coming-in",
       label: "Backlinks",
       onClick: () => toggleRightDockView(workspace, "backlinks"),
     },
     {
       id: "tags",
-      icon: { kind: "obsidian", name: "tags" },
+      icon: "tags",
       label: "Tags",
       onClick: () => toggleRightDockView(workspace, "tags"),
     },
     {
       id: "search",
-      icon: { kind: "obsidian", name: "search" },
+      icon: "search",
       label: "Search",
       onClick: () => void commandService.execute("search:open"),
     },
     {
       id: "canvas",
-      icon: { kind: "obsidian", name: "layout-dashboard" },
+      icon: "layout-dashboard",
       label: "New canvas",
       onClick: () => void commandService.execute("app:new-canvas"),
     },
     {
       id: "graph",
-      icon: { kind: "obsidian", name: "git-fork" },
+      icon: "git-fork",
       label: "Open graph view",
       onClick: () => void commandService.execute("graph:open"),
     },
     {
       id: "templates",
-      icon: { kind: "obsidian", name: "book-template" },
+      icon: "book-template",
       label: "Insert template",
       onClick: () => void commandService.execute("templates:insert"),
     },
     {
       id: "dailies",
-      icon: { kind: "obsidian", name: "calendar-check" },
+      icon: "calendar-check",
       label: "Open today's daily note",
       onClick: () => void commandService.execute("dailies:open-today"),
     },
     {
       id: "daily-calendar",
-      icon: { kind: "obsidian", name: "calendar-days" },
+      icon: "calendar-days",
       label: "Open calendar",
       onClick: () => toggleRightDockView(workspace, "daily-calendar"),
     },
     {
       id: "drawing",
-      icon: { kind: "glyph", name: "pencil" },
+      icon: "pencil",
       label: "New drawing",
       onClick: () => void commandService.execute("app:new-drawing"),
     },
     {
       id: "board",
-      icon: { kind: "glyph", name: "layout-kanban" },
+      icon: "layout-kanban",
       label: "New board",
       onClick: () => void commandService.execute("kanban:create-board"),
     },
     {
       id: "new-calendar",
-      icon: { kind: "glyph", name: "calendar-plus" },
+      icon: "calendar-plus",
       label: "New calendar",
       onClick: () => void commandService.execute("calendar:new"),
     },
@@ -131,13 +131,13 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
   const bottomItems: WorkspaceRibbonItem[] = [
     {
       id: "brand",
-      icon: { kind: "brand" },
+      icon: "brand",
       label: "Basalt",
       onClick: () => void commandService.execute("app:open-settings"),
     },
     {
       id: "settings",
-      icon: { kind: "obsidian", name: "settings" },
+      icon: "settings",
       label: "Settings",
       onClick: () => void commandService.execute("app:open-settings"),
     },
@@ -147,7 +147,7 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
     const items: WorkspaceRibbonItem[] =
       getPluginRegistrySnapshot().ribbonItems.map((item) => ({
         id: `plugin-${item.pluginId}-${item.commandId}`,
-        icon: { kind: "glyph", name: "plug" },
+        icon: "plug",
         label: item.tooltip || item.commandId,
         onClick: () => void commandService.execute(item.commandId),
       }));

@@ -235,17 +235,14 @@ describe("FilePicker seam", () => {
     expect(createRow.closest("button")?.querySelector("svg")).not.toBeNull();
   });
 
-  it("renders a candidate's leading adornment before its title", async () => {
-    const leadingNode = document.createElement("span");
-    leadingNode.dataset.testid = "leaf-icon";
-    leadingNode.textContent = "icon";
+  it("renders a candidate's leading icon before its title", async () => {
     const injected = source({
       query: vi.fn().mockResolvedValue([
         {
           id: "Projects.base",
           title: "Projects",
           badge: "BASE",
-          leading: { kind: "node", node: leadingNode },
+          leading: "file-text",
         },
       ]),
     });
@@ -258,22 +255,22 @@ describe("FilePicker seam", () => {
       />,
     );
     const option = await screen.findByRole("option", { name: /Projects/ });
-    expect(option.querySelector('[data-testid="leaf-icon"]')).not.toBeNull();
+    expect(option.querySelector("svg")).not.toBeNull();
     expect(option.textContent).toContain("BASE");
   });
 
-  it("renders a glyph descriptor leading adornment and ignores unknown glyphs", async () => {
+  it("renders a known leading icon and ignores unknown names", async () => {
     const injected = source({
       query: vi.fn().mockResolvedValue([
         {
           id: "notes/alpha.md",
           title: "alpha",
-          leading: { kind: "glyph", name: "file-text", size: 16 },
+          leading: "file-text",
         },
         {
           id: "notes/unknown.md",
           title: "unknown",
-          leading: { kind: "glyph", name: "not-a-real-glyph", size: 16 },
+          leading: "not-a-real-glyph",
         },
       ]),
     });

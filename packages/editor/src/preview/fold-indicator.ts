@@ -13,6 +13,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { foldedRanges, language, unfoldEffect } from "@codemirror/language";
+import { createIconSvg } from "@workspace/ui/components/icons";
 import {
   foldOwnedFacet,
   foldProviderFacet,
@@ -36,19 +37,12 @@ import {
  * decorations here. The shared fold state stays in `@codemirror/language`.
  */
 function createChevronIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("width", "10");
-  svg.setAttribute("height", "10");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("class", "svg-icon right-triangle");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "4");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M3 8L12 17L21 8");
-  svg.appendChild(path);
+  const svg = createIconSvg("chevron-down", {
+    size: 10,
+    stroke: 4,
+    className: "svg-icon right-triangle",
+  });
+  if (!svg) throw new Error("chevron-down icon is missing from the registry");
   return svg;
 }
 

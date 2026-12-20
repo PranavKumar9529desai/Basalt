@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view";
 import { highlightTree } from "@lezer/highlight";
-import { glyphSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/ui/components/icons";
 import type { BlockSource, BlockWidgetSpec } from "./registry";
 import { codeSyntaxHighlighter } from "../syntax/code-highlight-style";
 import { matchCodeLanguage } from "../syntax/code-languages";
@@ -127,7 +127,10 @@ export const codeCardSpec: BlockWidgetSpec<Node[]> = {
     copy.className = "cm-code-card-copy";
     copy.title = "Copy";
     copy.setAttribute("aria-label", "Copy");
-    copy.innerHTML = glyphSvg("copy", 14);
+    copy.replaceChildren(
+      createIconSvg("copy", { size: 14, stroke: 2 }) ??
+        document.createDocumentFragment(),
+    );
     copy.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();

@@ -1,11 +1,8 @@
 import { EditorView, WidgetType } from "@codemirror/view";
-import { glyphSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/ui/components/icons";
 import { renderInlineText } from "../markdown/inline";
 import { calloutTypeName, calloutTypeDef } from "./callout-data";
 import { setCalloutFold } from "./callout-fold";
-
-/** lucide `chevron-down`, the fold glyph Obsidian rotates when collapsed. */
-const CHEVRON_DOWN = glyphSvg("chevron-down");
 
 /**
  * The callout header is the only replaced line of a callout: body lines stay
@@ -47,7 +44,10 @@ export class CalloutHeaderWidget extends WidgetType {
     const iconWrapper = document.createElement("span");
     iconWrapper.className = "cm-callout-icon";
     // Static geometry from the shared glyph registry (not user input).
-    iconWrapper.innerHTML = glyphSvg(calloutTypeDef(typeName).glyph);
+    iconWrapper.replaceChildren(
+      createIconSvg(calloutTypeDef(typeName).glyph, { stroke: 2 }) ??
+        document.createDocumentFragment(),
+    );
     header.appendChild(iconWrapper);
 
     const titleSpan = document.createElement("span");
@@ -68,7 +68,10 @@ export class CalloutHeaderWidget extends WidgetType {
         : "cm-callout-fold";
       foldBtn.setAttribute("role", "button");
       foldBtn.setAttribute("aria-expanded", String(!this.collapsed));
-      foldBtn.innerHTML = CHEVRON_DOWN;
+      foldBtn.replaceChildren(
+        createIconSvg("chevron-down", { stroke: 2 }) ??
+          document.createDocumentFragment(),
+      );
       foldBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();

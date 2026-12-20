@@ -1,6 +1,6 @@
 import { COMMANDS, type MenuItemNode } from "@workspace/commands";
 import { HIGHLIGHT_COLORS } from "@workspace/editor";
-import { GLYPHS, glyphSvg, resolveIconName } from "@workspace/ui/components/icons";
+import { createIconSvg, resolveIconName } from "@workspace/ui/components/icons";
 import { placePanel } from "../lib/contextMenuPlacement";
 import { createTableSizePicker } from "./tableSizePicker";
 
@@ -30,11 +30,10 @@ interface Panel {
 
 const commandMetadata = new Map(COMMANDS.map((command) => [command.id, command]));
 
-function iconMarkup(node: ContextMenuDomNode): string | null {
-  let iconName: string | undefined;
-  if (node.type === "submenu" && node.icon && typeof node.icon === "object" && "props" in node.icon) {
-    const name = (node.icon as { props?: { name?: unknown } }).props?.name;
-    if (typeof name === "string") iconName = resolveIconName(name);
+function iconNode(node: ContextMenuDomNode): Node | null {
+  let iconName: ReturnType<typeof resolveIconName>;
+  if (node.type === "submenu") {
+    iconName = resolveIconName(node.icon);
   } else if (node.type === "action") {
     iconName = resolveIconName(node.icon);
   } else if (node.type === "command") {
@@ -46,16 +45,12 @@ function iconMarkup(node: ContextMenuDomNode): string | null {
       swatch.className = "context-menu-swatch";
       swatch.style.backgroundColor = highlight.swatch || "transparent";
       if (!highlight.swatch) swatch.style.boxShadow = "inset 0 0 0 1px var(--sat-layout-border)";
-      return swatch.outerHTML;
+      return swatch;
     }
-    const icon = node.command.icon;
-    const descriptorName = icon?.kind === "glyph" ? icon.name : undefined;
     const metadataName = commandMetadata.get(node.command.id)?.icon;
-    iconName = resolveIconName(descriptorName ?? metadataName);
+    iconName = resolveIconName(node.command.icon ?? metadataName);
   }
-  return iconName && iconName in GLYPHS
-    ? glyphSvg(iconName as keyof typeof GLYPHS, 16, 1.75)
-    : null;
+  return iconName ? createIconSvg(iconName, { size: 16, stroke: 1.75 }) : null;
 }
 
 function labelOf(node: Exclude<ContextMenuDomNode, { type: "separator" }>): string {
@@ -206,7 +201,8 @@ export function mountContextMenu({
 
       const iconSlot = document.createElement("span");
       iconSlot.className = "context-menu-icon";
-      iconSlot.innerHTML = iconMarkup(node) ?? "";
+      const icon = iconNode(node);
+      if (icon) iconSlot.appendChild(icon);
       const label = document.createElement("span");
       label.className = "context-menu-label";
       label.textContent = labelOf(node);
@@ -215,14 +211,18 @@ export function mountContextMenu({
       if (checked !== undefined) {
         const check = document.createElement("span");
         check.className = "context-menu-check";
-        if (checked) check.innerHTML = glyphSvg("check", 16, 1.75);
+        if (checked) {
+          const checkIcon = createIconSvg("check", { size: 16, stroke: 1.75 });
+          if (checkIcon) check.appendChild(checkIcon);
+        }
         row.append(check);
       }
 
       if (hasSubmenu) {
         const arrow = document.createElement("span");
         arrow.className = "context-menu-arrow";
-        arrow.innerHTML = glyphSvg("chevron-right", 16, 1.75);
+        const arrowIcon = createIconSvg("chevron-right", { size: 16, stroke: 1.75 });
+        if (arrowIcon) arrow.appendChild(arrowIcon);
         row.append(arrow);
         row.setAttribute("aria-haspopup", "menu");
         row.setAttribute("aria-expanded", "false");

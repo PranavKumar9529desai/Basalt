@@ -1,4 +1,4 @@
-import { glyphSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/ui/components/icons";
 import { leafModeOrDefault } from "@workspace/utils";
 import type { OpenLinkFn } from "./query-types";
 import type { BlockUi } from "./registry";
@@ -16,7 +16,9 @@ export function revealButton(ui: BlockUi<unknown>): HTMLButtonElement {
   const title = "Edit as raw Markdown";
   btn.title = title;
   btn.setAttribute("aria-label", title);
-  btn.innerHTML = glyphSvg("code-2", 14);
+  btn.replaceChildren(
+    createIconSvg("code-2", { size: 14, stroke: 2 }) ?? document.createDocumentFragment(),
+  );
   btn.addEventListener("mousedown", (event) => {
     event.preventDefault();
     event.stopPropagation();

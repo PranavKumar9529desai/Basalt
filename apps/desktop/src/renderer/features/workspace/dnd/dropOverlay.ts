@@ -206,7 +206,11 @@ export class DropOverlay {
       const tabIcon = leaf.tabHeaderEl.querySelector(
         ".workspace-tab-header-inner-icon",
       );
-      if (tabIcon) icon.innerHTML = tabIcon.innerHTML;
+      if (tabIcon) {
+        icon.replaceChildren(
+          ...Array.from(tabIcon.childNodes).map((node) => node.cloneNode(true)),
+        );
+      }
       const title = createDomElement(
         "span",
         "workspace-drag-ghost-title sat-type-compact",

@@ -1,10 +1,7 @@
 import {
-  GLYPHS,
-  OBSIDIAN_GLYPH_MARKUP,
-  glyphSvg,
-  obsidianIconSvg,
-  type GlyphName,
-  type ObsidianGlyphName,
+  createIconSvg,
+  resolveIconName,
+  type IconName,
 } from "@workspace/ui/components/icons";
 import { Emitter, basenameWithoutMd, type Event } from "@workspace/utils";
 import { LeafHistory } from "./LeafHistory";
@@ -16,9 +13,18 @@ import {
 } from "./WorkspaceItem";
 import type { SerializedWorkspaceLeaf } from "../persistence/schema";
 
-export type TabGlyphName = GlyphName | ObsidianGlyphName;
+const DEFAULT_TAB_GLYPH: IconName = "file-text";
 
-const DEFAULT_TAB_GLYPH: TabGlyphName = "file-text";
+function setIconElement(
+  el: Element,
+  name: IconName,
+  size: number,
+  stroke: number,
+): void {
+  el.replaceChildren(
+    createIconSvg(name, { size, stroke }) ?? document.createDocumentFragment(),
+  );
+}
 
 /** Back/forward entries retained per leaf; only this window is persisted. */
 export const LEAF_HISTORY_LIMIT = 20;
@@ -40,22 +46,6 @@ export function leafHistoryWindow<T>(
     entries: list.slice(start, start + LEAF_HISTORY_LIMIT),
     index: current - start,
   };
-}
-
-function resolveGlyph(name: string | undefined): TabGlyphName {
-  if (name && name in OBSIDIAN_GLYPH_MARKUP) return name as ObsidianGlyphName;
-  if (name && name in GLYPHS) return name as GlyphName;
-  return DEFAULT_TAB_GLYPH;
-}
-
-export function renderTabGlyphSvg(
-  glyph: TabGlyphName,
-  size: number,
-  strokeWidth = 1.75,
-): string {
-  return glyph in OBSIDIAN_GLYPH_MARKUP
-    ? obsidianIconSvg(glyph as ObsidianGlyphName, size, strokeWidth)
-    : glyphSvg(glyph as GlyphName, size, strokeWidth);
 }
 
 export interface WorkspaceLeafOptions {
@@ -115,7 +105,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
   private explicitTitle: string | null;
   private getIconResolver: (viewType: string) => string | undefined;
   private getTitleResolver: (viewType: string) => string | undefined;
-  private tabGlyph: TabGlyphName | null = null;
+  private tabGlyph: IconName | null = null;
   private readonly changeEmitter = new Emitter<void>();
   private _stateVersion = 0;
   private suppressHistoryVersion = false;
@@ -150,7 +140,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
       "button",
       "view-header-close-button sat-type-compact",
     );
-    closeButton.innerHTML = glyphSvg("x", 14, 1.75);
+    setIconElement(closeButton, "x", 14, 1.75);
     closeButton.type = "button";
     closeButton.setAttribute("aria-label", "Close view");
     closeButton.addEventListener("click", () => this.requestClose());
@@ -180,7 +170,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
       "workspace-tab-header-status-container",
     );
     this.tabPinEl = createDomElement("span", "workspace-tab-pin-mark");
-    this.tabPinEl.innerHTML = glyphSvg("pin", 12, 1.75);
+    setIconElement(this.tabPinEl, "pin", 12, 1.75);
     this.tabPinEl.setAttribute("aria-hidden", "true");
     this.tabStatusEl.append(this.tabPinEl);
     this.tabCloseEl = createDomElement(
@@ -188,7 +178,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
       "workspace-tab-header-inner-close-button sat-type-compact",
     );
     this.tabCloseEl.type = "button";
-    this.tabCloseEl.innerHTML = glyphSvg("x", 14, 1.75);
+    setIconElement(this.tabCloseEl, "x", 14, 1.75);
     this.tabCloseEl.addEventListener("click", (event) => {
       event.stopPropagation();
       this.requestClose();
@@ -230,8 +220,8 @@ export class WorkspaceLeaf extends WorkspaceItem {
     return this.viewType;
   }
 
-  getIcon(): TabGlyphName {
-    return resolveGlyph(this.getIconResolver(this.viewType));
+  getIcon(): IconName {
+    return resolveIconName(this.getIconResolver(this.viewType)) ?? DEFAULT_TAB_GLYPH;
   }
 
   /** Wire registry-backed glyph/title lookups; updates the header in place. */
@@ -311,7 +301,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
     const glyph = this.getIcon();
     if (glyph !== this.tabGlyph) {
       this.tabGlyph = glyph;
-      this.tabIconEl.innerHTML = renderTabGlyphSvg(glyph, 15, 1.75);
+      setIconElement(this.tabIconEl, glyph, 15, 1.75);
     }
     this.tabPinEl.hidden = !this.pinned;
     this.tabStatusEl.hidden = !this.pinned;

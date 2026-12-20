@@ -6,6 +6,7 @@ import {
   type EditorConfig,
 } from "@workspace/editor";
 import type { KeybindingService, Scope } from "@workspace/keybindings";
+import { createIconSvg } from "@workspace/ui/components/icons";
 import {
   DisposableStore,
   leafModeOrDefault,
@@ -205,33 +206,11 @@ export class HoverPopoverManager {
     const titleGroup = document.createElement("div");
     titleGroup.className = "cm-wikilink-preview-title";
 
-    const iconSvg = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "svg",
-    );
-    iconSvg.setAttribute("class", "cm-wikilink-preview-icon");
-    iconSvg.setAttribute("viewBox", "0 0 24 24");
-    iconSvg.setAttribute("fill", "none");
-    iconSvg.setAttribute("stroke", "currentColor");
-    iconSvg.setAttribute("stroke-width", "2");
-    iconSvg.setAttribute("stroke-linecap", "round");
-    iconSvg.setAttribute("stroke-linejoin", "round");
-
-    const pathEl = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "path",
-    );
-    pathEl.setAttribute(
-      "d",
-      "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z",
-    );
-    const polylineEl = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "polyline",
-    );
-    polylineEl.setAttribute("points", "14 2 14 8 20 8");
-    iconSvg.append(pathEl, polylineEl);
-    titleGroup.appendChild(iconSvg);
+    const iconSvg = createIconSvg("file-text", {
+      stroke: 2,
+      className: "cm-wikilink-preview-icon",
+    });
+    if (iconSvg) titleGroup.appendChild(iconSvg);
 
     const nameSpan = document.createElement("span");
     nameSpan.className = "cm-wikilink-preview-name";
@@ -256,39 +235,11 @@ export class HoverPopoverManager {
     openBtn.className = "cm-wikilink-preview-open";
     openBtn.setAttribute("aria-label", "Open note");
 
-    const openIconSvg = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "svg",
-    );
-    openIconSvg.setAttribute("class", "cm-wikilink-preview-open-icon");
-    openIconSvg.setAttribute("viewBox", "0 0 24 24");
-    openIconSvg.setAttribute("fill", "none");
-    openIconSvg.setAttribute("stroke", "currentColor");
-    openIconSvg.setAttribute("stroke-width", "2");
-    openIconSvg.setAttribute("stroke-linecap", "round");
-    openIconSvg.setAttribute("stroke-linejoin", "round");
-
-    const openBoxPath = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "path",
-    );
-    openBoxPath.setAttribute(
-      "d",
-      "M12 6h-6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6",
-    );
-    const openArrowPath = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "path",
-    );
-    openArrowPath.setAttribute("d", "M11 13l9-9");
-    const openHeadPath = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "path",
-    );
-    openHeadPath.setAttribute("d", "M15 4h5v5");
-
-    openIconSvg.append(openBoxPath, openArrowPath, openHeadPath);
-    openBtn.appendChild(openIconSvg);
+    const openIconSvg = createIconSvg("external-link", {
+      stroke: 2,
+      className: "cm-wikilink-preview-open-icon",
+    });
+    if (openIconSvg) openBtn.appendChild(openIconSvg);
 
     const handleOpen = (e: MouseEvent) => {
       e.preventDefault();

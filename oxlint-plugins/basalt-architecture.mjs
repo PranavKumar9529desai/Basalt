@@ -2144,9 +2144,9 @@ const noDuplicateViewMetadata = {
  * The prompt stack (`packages/ui/src/components/prompt|file-picker|command-palette`)
  * is imperative DOM driven by vanilla primitive mounts (ADR-0136 amendment).
  * ReactNode props forced a hand-rolled React renderer into imperative rows;
- * the stack now consumes `IconDescriptor` and DOM icon helpers. Only the named
- * thin React hosts may import React/JSX; the icon DOM implementation files stay
- * React-free as well.
+ * the stack now consumes semantic icon names and the DOM icon adapter. Only
+ * the named thin React hosts may import React/JSX or the React icon adapter;
+ * the framework-free icon implementation files stay React-free as well.
  */
 const PROMPT_STACK_SCOPES = [
   "/packages/ui/src/components/prompt/",
@@ -2161,9 +2161,14 @@ const REACT_FREE_ICON_SUFFIXES = [
   "/packages/ui/src/components/icons/dom.ts",
   "/packages/ui/src/components/icons/target.ts",
   "/packages/ui/src/components/icons/customIcons.ts",
+  "/packages/ui/src/components/icons/geometry.ts",
+  "/packages/ui/src/components/icons/special.ts",
 ];
 const REACT_FREE_ICON_GLYPHS_SCOPE = "/packages/ui/src/components/icons/glyphs/";
 const PROMPT_REACT_MODULE = /^(?:react(?:\/|$)|react-dom(?:\/|$))/;
+const PROMPT_REACT_ICON_MODULE =
+  /(?:^|\/)icons\/(?:Icon|ObsidianIcons)(?:\.tsx?)?$/;
+const PROMPT_ICON_BARREL_SOURCE = /(?:^|\/)icons(?:\/index(?:\.ts)?)?$/;
 
 function inPromptStackScope(file) {
   return !isTestFile(file) && PROMPT_STACK_SCOPES.some((scope) => file.includes(scope));
@@ -2213,11 +2218,34 @@ const noReactInImperativePrompt = {
         message:
           `React import "${source}" in the imperative prompt stack. ` +
           `These modules stay framework-free DOM (ADR-0136 amendment); ` +
-          `pass IconDescriptor values and build intersections with the DOM ` +
-          `icon helpers. Only PromptHeaderHost.tsx and FilePicker.tsx are ` +
-          `React hosts. Type-only React imports are banned too — ReactNode ` +
-          `props are the contract this seam replaced.`,
+          `pass semantic icon names and use the DOM icon adapter. Only ` +
+          `PromptHeaderHost.tsx and FilePicker.tsx are React hosts. Type-only ` +
+          `React imports are banned too — ReactNode props are the contract ` +
+          `this seam replaced.`,
       });
+    };
+
+    const reportReactIconImport = (node, source) => {
+      if (!isImperativePromptFile(file) || typeof source !== "string") return;
+      const importsIcon = (node.specifiers ?? []).some((specifier) => {
+        const name =
+          specifier.imported?.name ??
+          specifier.imported?.value ??
+          specifier.local?.name;
+        return name === "Icon";
+      });
+      if (
+        PROMPT_REACT_ICON_MODULE.test(source) ||
+        (PROMPT_ICON_BARREL_SOURCE.test(source) && importsIcon)
+      ) {
+        context.report({
+          node,
+          message:
+            `React icon adapter in the imperative prompt stack. ` +
+            `These modules stay framework-free DOM (ADR-0136 amendment); ` +
+            `use createIconSvg from the icons module instead.`,
+        });
+      }
     };
 
     const reportJsx = (node) => {
@@ -2233,6 +2261,7 @@ const noReactInImperativePrompt = {
     return {
       ImportDeclaration(node) {
         reportModule(node, node.source);
+        reportReactIconImport(node, promptModuleSourceString(node.source));
       },
       ExportNamedDeclaration(node) {
         if (node.source) reportModule(node, node.source);
@@ -2262,111 +2291,133 @@ const noReactInImperativePrompt = {
 };
 
 /**
- * Rule: no-adhoc-prompt-icon-dom
+ * Rule: no-adhoc-icon-dom
  *
- * Prompt rows, headers and footers consume the shared icon seam
- * (`IconDescriptor`, `createIconSvg`, `createGlyphSvg`, `renderIconDescriptor`).
- * Hand-built SVG nodes, raw glyph markup strings and innerHTML sinks bypass the
- * shared geometry and clone semantics, so the imperative prompt stack is kept
- * on the icon module's DOM adapter.
+ * Every app/package source renders icons through the shared icon module:
+ * semantic names plus the React or DOM adapter. Hand-built SVG markup, raw
+ * SVG DOM construction, and legacy icon helpers bypass the one resolver and
+ * geometry table. The icon module, brand module, and a small allowlist of
+ * genuine structural/illustrative SVG are exempt.
  */
-const LEGACY_ICON_MARKUP_IMPORTS = new Set([
+const REMOVED_ICON_SYMBOLS = new Set([
   "glyphSvg",
   "glyphMarkup",
   "OBSIDIAN_GLYPH_MARKUP",
   "obsidianIconSvg",
+  "dockToggleSvg",
+  "basaltMarkSvg",
+  "IconDescriptor",
+  "renderIconDescriptor",
+  "createGlyphSvg",
+  "GlyphIconDescriptor",
+  "NodeIconDescriptor",
 ]);
-const REACT_ICON_ADAPTER_SOURCE =
-  /(?:^|\/)icons\/(?:Icon|ObsidianIcons)(?:\.tsx?)?$/;
-const ICON_BARREL_SOURCE = /(?:^|\/)icons(?:\/index(?:\.ts)?)?$/;
+const NON_ICON_SVG_ALLOWLIST = [
+  "/apps/desktop/src/renderer/features/canvas/components/CanvasPreviewStage.tsx",
+  "/apps/desktop/src/renderer/features/canvas/components/GuidelineLines.tsx",
+  "/apps/desktop/src/renderer/features/canvas/nodes/GhostCardNode.tsx",
+  "/apps/desktop/src/renderer/features/folder-view/components/FolderShape.tsx",
+  "/apps/desktop/src/renderer/features/vault/components/VaultSplash.tsx",
+  "/packages/editor/src/perf/fixtures.ts",
+  "/packages/editor/src/preview/inline-marks.ts",
+  "/packages/views/src/lib/preview-svg.ts",
+];
 
-const noAdhocPromptIconDom = {
+function isIconImplementationFile(file) {
+  return (
+    file.includes("/packages/ui/src/components/icons/") ||
+    file.includes("/packages/ui/src/components/brand/")
+  );
+}
+
+function isIconDomRuleFile(file) {
+  if (isTestFile(file) || isIconImplementationFile(file)) return false;
+  if (file.includes("/apps/plugins/examples/")) return false;
+  if (!file.includes("/apps/") && !file.includes("/packages/")) return false;
+  return !NON_ICON_SVG_ALLOWLIST.some((suffix) => file.endsWith(suffix));
+}
+
+function hasSvgMarkupText(value) {
+  return typeof value === "string" && /<\s*svg\b/i.test(value);
+}
+
+const noAdhocIconDom = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    if (!isImperativePromptFile(file)) return {};
+    if (!isIconDomRuleFile(file)) return {};
 
-    const reportImport = (node, name) => {
+    const report = (node, label) => {
       context.report({
         node,
         message:
-          `Prompt icon construction uses the shared seam, not ${name}. ` +
-          `Use IconDescriptor with createIconSvg/createGlyphSvg/` +
-          `renderIconDescriptor from @workspace/ui/components/icons.`,
+          `Ad-hoc icon SVG (${label}). Use a semantic icon name with the React ` +
+          `Icon adapter or createIconSvg from @workspace/ui/components/icons; ` +
+          `raw SVG DOM, markup strings and legacy helpers bypass the shared ` +
+          `resolver and geometry table.`,
       });
     };
 
-    const inspectSpecifiers = (node, source) => {
-      const importedNames = [];
+    const inspectImport = (node) => {
       for (const specifier of node.specifiers ?? []) {
         const name =
           specifier.imported?.name ??
           specifier.imported?.value ??
           specifier.local?.name;
-        if (typeof name === "string") importedNames.push({ specifier, name });
-      }
-      if (REACT_ICON_ADAPTER_SOURCE.test(source)) {
-        reportImport(node, `"${source}"`);
-        return;
-      }
-      for (const { specifier, name } of importedNames) {
-        if (LEGACY_ICON_MARKUP_IMPORTS.has(name)) {
-          reportImport(specifier, `"${name}"`);
-          return;
-        }
-        if (ICON_BARREL_SOURCE.test(source) && name === "Icon") {
-          reportImport(specifier, `"Icon" from the icons barrel`);
+        if (typeof name === "string" && REMOVED_ICON_SYMBOLS.has(name)) {
+          report(specifier, `removed icon helper "${name}"`);
           return;
         }
       }
-    };
-
-    const checkSource = (node) => {
-      const source = promptModuleSourceString(node?.source);
-      if (typeof source === "string") inspectSpecifiers(node, source);
-    };
-
-    const reportSink = (node, label) => {
-      context.report({
-        node,
-        message:
-          `Ad-hoc prompt icon/markup sink (${label}). Prompt adornments ` +
-          `flow through IconDescriptor + createIconSvg/renderIconDescriptor; ` +
-          `a raw SVG or innerHTML path also bypasses the node clone seam.`,
-      });
     };
 
     return {
-      ImportDeclaration: checkSource,
+      ImportDeclaration: inspectImport,
       ExportNamedDeclaration(node) {
-        if (!node.source) return;
-        checkSource(node);
+        if (node.source) inspectImport(node);
       },
       CallExpression(node) {
         const callee = node.callee;
+        if (callee?.type === "Identifier" && REMOVED_ICON_SYMBOLS.has(callee.name)) {
+          report(node, `removed icon helper "${callee.name}"`);
+          return;
+        }
         if (callee?.type !== "MemberExpression") return;
         const method = memberPropertyName(callee);
         if (method === "createElementNS") {
-          reportSink(node, "createElementNS");
-          return;
-        }
-        if (method === "insertAdjacentHTML") {
-          reportSink(node, "insertAdjacentHTML");
+          report(node, "createElementNS");
           return;
         }
         if (method === "createElement") {
           const tag = node.arguments?.[0];
           if (tag?.type === "Literal" && tag.value === "svg") {
-            reportSink(node, 'createElement("svg")');
+            report(node, 'createElement("svg")');
+            return;
+          }
+        }
+        if (method === "insertAdjacentHTML") {
+          const html = node.arguments?.[1];
+          if (html?.type === "Literal" && hasSvgMarkupText(html.value)) {
+            report(node, "insertAdjacentHTML with SVG markup");
           }
         }
       },
-      AssignmentExpression(node) {
-        const left = node.left;
-        if (left?.type !== "MemberExpression") return;
-        const property = memberPropertyName(left);
-        if (property === "innerHTML" || property === "outerHTML") {
-          reportSink(node, property);
+      Literal(node) {
+        if (hasSvgMarkupText(node.value)) report(node, "SVG markup string");
+      },
+      TemplateLiteral(node) {
+        const hasSvg = (node.quasis ?? []).some((quasi) =>
+          hasSvgMarkupText(quasi.value?.cooked) ||
+          hasSvgMarkupText(quasi.value?.raw),
+        );
+        if (hasSvg) report(node, "SVG markup template");
+      },
+      JSXOpeningElement(node) {
+        if (
+          node.name?.type === "JSXIdentifier" &&
+          node.name.name === "svg"
+        ) {
+          report(node, "inline <svg>");
         }
       },
     };
@@ -2525,7 +2576,7 @@ export default {
     "no-json-stringify-in-portal-render": noJsonStringifyInPortalRender,
     "no-duplicate-view-metadata": noDuplicateViewMetadata,
     "no-react-in-imperative-prompt": noReactInImperativePrompt,
-    "no-adhoc-prompt-icon-dom": noAdhocPromptIconDom,
+    "no-adhoc-icon-dom": noAdhocIconDom,
     "no-adhoc-prompt-virtualizer": noAdhocPromptVirtualizer,
   },
 };

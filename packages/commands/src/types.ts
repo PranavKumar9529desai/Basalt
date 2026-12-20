@@ -1,5 +1,4 @@
-import type React from "react";
-import type { IconDescriptor } from "@workspace/ui/components/icons";
+import type { IconName } from "@workspace/ui/components/icons";
 
 /** Menu sections, rendered in this order with a separator between them. */
 export const CONTEXT_MENU_GROUP_ORDER = [
@@ -17,13 +16,12 @@ export interface CommandMetadata {
   name: string;
   category?: string;
   icon?: string;
-  iconSize?: number;
 }
 
 export interface CommandPaletteOption {
   id: string;
   name: string;
-  icon?: IconDescriptor;
+  icon?: IconName;
   category?: string;
   isRecent?: boolean;
   /** Optional inline badge rendered after the name (e.g. the active vault). */
@@ -52,7 +50,7 @@ export interface RankedCommand {
 export interface ContextSubmenuDefinition {
   id: string;
   title: string;
-  icon?: React.ReactNode;
+  icon?: IconName;
   /** Section of a top-level submenu; ignored when `parent` is set. */
   group?: CommandContextMenuGroup;
   /** Position within its section, or within its parent submenu. */
@@ -99,7 +97,7 @@ export interface CommandContextMenuConfig<TCtx = unknown> {
 }
 
 export interface Command extends Omit<CommandMetadata, "icon"> {
-  icon?: IconDescriptor;
+  icon?: IconName;
   available: () => boolean;
   action: (...args: unknown[]) => void | Promise<void>;
   getPaletteStep?: () => CommandPaletteStep;
@@ -116,5 +114,5 @@ export type MenuItemNode =
       checked?: boolean;
       disabled?: boolean;
     }
-  | { type: "submenu"; id: string; title: string; icon?: React.ReactNode; children: MenuItemNode[] }
+  | { type: "submenu"; id: string; title: string; icon?: IconName; children: MenuItemNode[] }
   | { type: "separator" };

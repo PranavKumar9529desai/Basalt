@@ -32,10 +32,10 @@ function item(overrides: Partial<CommandItemProps> = {}): CommandItemProps {
 }
 
 describe("CommandItemRow", () => {
-  it("renders glyph descriptors and ignores unknown or legacy icon values", () => {
+  it("renders semantic icon names and ignores unknown or legacy icon values", () => {
     const glyph = createCommandRow(
       {
-        item: item({ icon: { kind: "glyph", name: "folder", size: 16 } }),
+        item: item({ icon: "folder" }),
         index: 0,
         optionId: "cmd-row",
         selected: false,
@@ -50,7 +50,7 @@ describe("CommandItemRow", () => {
       {
         item: item({
           name: "Unknown: Icon",
-          icon: { kind: "glyph", name: "not-a-real-glyph" },
+          icon: "not-a-real-glyph" as CommandItemProps["icon"],
         }),
         index: 0,
         optionId: "cmd-unknown",

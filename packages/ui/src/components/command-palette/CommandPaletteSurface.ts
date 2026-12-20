@@ -1,11 +1,10 @@
-import type { IconDescriptor } from "../icons";
+import type { IconName } from "../icons";
 import { createCommandRow } from "./commandRowDom";
 import type { CommandItemProps } from "./types";
 import { createPromptFooter, type PromptFooterHint } from "../prompt/PromptFooter";
 import { createPromptHeader, type PromptHeader } from "../prompt/PromptHeader";
 import { createPromptList, type PromptList } from "../prompt/PromptList";
 import { createPromptShell, type PromptShell } from "../prompt/PromptShell";
-import { createGlyphSvg } from "../prompt/glyphDom";
 import type { PromptScrollRequest } from "../prompt/PromptNav";
 
 const LIST_ID = "command-palette-results";
@@ -21,7 +20,7 @@ export interface CommandPaletteSurfaceOptions {
   placeholder?: string;
   emptyText?: string;
   isLoading?: boolean;
-  leadingIcon?: IconDescriptor;
+  leadingIcon?: IconName;
   onOpenChange?: (open: boolean) => void;
   onQueryChange?: (query: string) => void;
   onSelect?: (item: CommandItemProps) => void;
@@ -31,18 +30,10 @@ export interface CommandPaletteSurfaceOptions {
 }
 
 function commandFooterHints(): PromptFooterHint[] {
-  const arrows = document.createElement("span");
-  arrows.className = "flex items-center gap-0.5";
-  arrows.appendChild(createGlyphSvg("arrow-up", { size: 10 }));
-  arrows.appendChild(createGlyphSvg("arrow-down", { size: 10 }));
-  const enter = createGlyphSvg("corner-down-left", { size: 10 });
-  const esc = document.createElement("span");
-  esc.className = "px-1.5 py-0.5 rounded sat-type-micro uppercase";
-  esc.textContent = "esc";
   return [
-    { icon: { kind: "node", node: arrows }, label: "to navigate" },
-    { icon: { kind: "node", node: enter }, label: "to use" },
-    { icon: { kind: "node", node: esc }, label: "to dismiss" },
+    { icons: ["arrow-up", "arrow-down"], label: "to navigate" },
+    { icon: "corner-down-left", label: "to use" },
+    { keys: ["esc"], label: "to dismiss" },
   ];
 }
 

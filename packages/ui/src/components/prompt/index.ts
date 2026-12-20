@@ -33,7 +33,6 @@ export {
   type PromptSelectionSource,
 } from "./PromptNav";
 export { createHighlightedTextElement } from "./highlightDom";
-export { createGlyphSvg, type GlyphDomOptions } from "./glyphDom";
 export { PromptHeaderHost } from "./PromptHeaderHost";
 export {
   TemplatePickerSurface,

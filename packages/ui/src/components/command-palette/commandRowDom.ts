@@ -1,5 +1,4 @@
-import { renderIconDescriptor } from "../icons";
-import { createGlyphSvg } from "../prompt/glyphDom";
+import { createIconSvg } from "../icons";
 import { createHighlightedTextElement, createTextSpan } from "../prompt/highlightDom";
 import type { PromptRowHandle, PromptRowViewState } from "../prompt/PromptList";
 import { toggleClassName } from "../ui/toggle";
@@ -66,13 +65,16 @@ function toggleClass(pinned: boolean, selected: boolean): string {
   return toggleClassName("icon-xs", cn(TOGGLE_EXTRA, stateClass));
 }
 
-function createBookmarkSvg(pinned: boolean): SVGSVGElement {
-  return createGlyphSvg("bookmark", {
+function createBookmarkSvg(pinned: boolean, label?: string): SVGSVGElement {
+  const svg = createIconSvg("bookmark", {
     size: 14,
     stroke: 1.75,
     className: "size-3.5",
     fill: pinned ? "currentColor" : "none",
+    ariaLabel: label,
   });
+  if (!svg) throw new Error("bookmark icon is missing from the registry");
+  return svg;
 }
 
 export function createCommandRow(
@@ -118,17 +120,20 @@ export function createCommandRow(
       item.name,
       item.indices,
       item.badge,
-      item.icon === undefined ? null : item.id,
+      item.icon ?? null,
     ]);
     if (signature !== leftSignature) {
       leftSignature = signature;
       left.replaceChildren();
       if (item.icon !== undefined && item.icon !== null) {
-        const iconSpan = document.createElement("span");
-        iconSpan.className =
-          "flex h-4 w-4 shrink-0 items-center opacity-70";
-        iconSpan.appendChild(renderIconDescriptor(item.icon));
-        left.appendChild(iconSpan);
+        const icon = createIconSvg(item.icon, { size: 16, stroke: 1.75 });
+        if (icon) {
+          const iconSpan = document.createElement("span");
+          iconSpan.className =
+            "flex h-4 w-4 shrink-0 items-center opacity-70";
+          iconSpan.appendChild(icon);
+          left.appendChild(iconSpan);
+        }
       }
       nameSpan = document.createElement("span");
       nameSpan.className = "truncate text-[var(--sat-text-primary)]";
@@ -231,15 +236,14 @@ export function createCommandRow(
       right.appendChild(shortcut);
     }
     if (pinned && !showToggle) {
-      right.appendChild(
-        createGlyphSvg("bookmark", {
-          size: 14,
-          stroke: 1.75,
-          className: "size-3.5 text-[var(--sat-accent-primary)]",
-          fill: "currentColor",
-          ariaLabel: "Pinned",
-        }),
-      );
+      const pinnedIcon = createIconSvg("bookmark", {
+        size: 14,
+        stroke: 1.75,
+        className: "size-3.5 text-[var(--sat-accent-primary)]",
+        fill: "currentColor",
+        ariaLabel: "Pinned",
+      });
+      if (pinnedIcon) right.appendChild(pinnedIcon);
     }
     if (selected) {
       const enter = document.createElement("kbd");

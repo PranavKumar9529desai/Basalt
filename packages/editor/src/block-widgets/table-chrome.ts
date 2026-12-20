@@ -1,3 +1,4 @@
+import { createIconSvg } from "@workspace/ui/components/icons";
 import type { EditorCapabilities } from "../capabilities";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { setTableRawMode } from "./table-state";
@@ -23,9 +24,6 @@ import type { TableRenderCallbacks } from "../tables/render";
 // table box, exactly like Obsidian's `.table-wrapper`.
 // ---------------------------------------------------------------------------
 
-const PLUS_ICON =
-  '<span class="cm-table-add-icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></span>';
-
 function appendEdgeStrip(
   container: HTMLElement,
   className: string,
@@ -38,7 +36,11 @@ function appendEdgeStrip(
   strip.setAttribute("aria-label", tooltip);
   // Chip tooltip, same convention as the floating formatting toolbar.
   strip.dataset.tooltip = tooltip;
-  strip.innerHTML = PLUS_ICON;
+  const iconWrap = document.createElement("span");
+  iconWrap.className = "cm-table-add-icon";
+  const icon = createIconSvg("plus", { size: 12, stroke: 2.5 });
+  if (icon) iconWrap.appendChild(icon);
+  strip.replaceChildren(iconWrap);
   strip.addEventListener("mousedown", (e) => {
     e.preventDefault();
     e.stopPropagation();

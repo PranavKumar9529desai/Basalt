@@ -85,7 +85,7 @@ export function defineCommand(
     id: declaration.id,
     name: declaration.name,
     category: declaration.category,
-    icon: iconName ? { kind: "glyph", name: iconName, size: 16 } : undefined,
+    icon: iconName,
     available: declaration.available,
     action: declaration.action,
     contextMenu: declaration.contextMenu,

@@ -1,10 +1,8 @@
-import { basaltMarkSvg } from "@workspace/ui/components/brand";
+import { createBasaltMarkIcon } from "@workspace/ui/components/brand";
 import {
-  dockToggleSvg,
-  glyphSvg,
-  obsidianIconSvg,
-  type GlyphName,
-  type ObsidianGlyphName,
+  createDockToggleIcon,
+  createIconSvg,
+  type IconName,
 } from "@workspace/ui/components/icons";
 import { DisposableStore } from "@workspace/utils";
 import { createDomElement } from "./WorkspaceItem";
@@ -39,7 +37,7 @@ export function createDockToggleControl(options: {
     }
     if (currentExpanded !== expanded || !el.firstElementChild) {
       currentExpanded = expanded;
-      el.innerHTML = dockToggleSvg(options.side, expanded, 16);
+      el.replaceChildren(createDockToggleIcon(options.side, expanded, 16));
     }
   };
   refresh(options.initialExpanded);
@@ -61,25 +59,15 @@ export interface RibbonButtonOptions {
   onClick: () => void;
 }
 
-/**
- * Ribbon icon identity: a glyph id resolved to SVG by the ribbon itself.
- * Raw SVG strings stay out of the item API (callers are the shell's own
- * glyph helpers), and plugin items carry the fixed `plug` glyph id.
- */
-export type RibbonItemIcon =
-  | { kind: "glyph"; name: GlyphName }
-  | { kind: "obsidian"; name: ObsidianGlyphName }
-  | { kind: "brand" };
+/** Semantic ribbon icon identity; `brand` is the non-glyph brand mark. */
+export type RibbonItemIcon = IconName | "brand";
 
-function ribbonIconSvg(icon: RibbonItemIcon): string {
-  switch (icon.kind) {
-    case "glyph":
-      return glyphSvg(icon.name, 16, 2);
-    case "obsidian":
-      return obsidianIconSvg(icon.name, 16, 2);
-    case "brand":
-      return basaltMarkSvg(20);
-  }
+function createRibbonIcon(icon: RibbonItemIcon): Node {
+  if (icon === "brand") return createBasaltMarkIcon(20);
+  return (
+    createIconSvg(icon, { size: 16, stroke: 2 }) ??
+    document.createDocumentFragment()
+  );
 }
 
 export interface WorkspaceRibbonItem {
@@ -282,7 +270,7 @@ export class WorkspaceRibbon {
       "workspace-ribbon-button basalt-no-drag-region sat-type-label",
       options.text,
     );
-    if (options.icon) button.innerHTML = ribbonIconSvg(options.icon);
+    if (options.icon) button.replaceChildren(createRibbonIcon(options.icon));
     button.type = "button";
     button.dataset.ribbonItemId = options.id;
     button.setAttribute("aria-label", options.label);

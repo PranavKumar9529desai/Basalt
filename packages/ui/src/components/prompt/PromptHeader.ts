@@ -1,4 +1,4 @@
-import { renderIconDescriptor, type IconDescriptor } from "../icons";
+import { createIconSvg, type IconName } from "../icons";
 import { createInputClearButtonElement } from "../ui/input-clear-button";
 import {
   mountVanillaInput,
@@ -34,8 +34,8 @@ export interface PromptHeaderOptions {
   listboxId?: string;
   expanded?: boolean;
   activeDescendant?: string;
-  leadingIcon?: IconDescriptor;
-  trailing?: IconDescriptor;
+  leadingIcon?: IconName;
+  trailing?: IconName;
   hasValue?: boolean;
   onClear?: () => void;
   onClose?: () => void;
@@ -54,6 +54,10 @@ function toAttributeValue(value: unknown): string | number | boolean | null {
   return null;
 }
 
+function renderHeaderIcon(name: IconName | undefined): Node {
+  return createIconSvg(name) ?? document.createDocumentFragment();
+}
+
 export class PromptHeader {
   readonly element: HTMLDivElement;
   readonly inputElement: HTMLInputElement;
@@ -63,8 +67,8 @@ export class PromptHeader {
   private trailingWrap: HTMLSpanElement | null = null;
   private spinner: HTMLSpanElement | null = null;
   private clearButton: HTMLButtonElement | null = null;
-  private leadingSource: IconDescriptor | undefined = undefined;
-  private trailingSource: IconDescriptor | undefined = undefined;
+  private leadingSource: IconName | undefined = undefined;
+  private trailingSource: IconName | undefined = undefined;
   private attrKeys = new Set<string>();
   private attrSignature = "";
   private controlled: boolean;
@@ -79,7 +83,7 @@ export class PromptHeader {
       this.leadingWrap.className =
         "flex shrink-0 items-center pl-4 text-[var(--sat-text-muted)]";
       this.leadingSource = options.leadingIcon;
-      this.leadingWrap.appendChild(renderIconDescriptor(options.leadingIcon));
+      this.leadingWrap.appendChild(renderHeaderIcon(options.leadingIcon));
       this.element.appendChild(this.leadingWrap);
     }
 
@@ -112,7 +116,7 @@ export class PromptHeader {
       this.trailingWrap = document.createElement("span");
       this.trailingWrap.className = "contents";
       this.trailingSource = options.trailing;
-      this.trailingWrap.appendChild(renderIconDescriptor(options.trailing));
+      this.trailingWrap.appendChild(renderHeaderIcon(options.trailing));
       this.element.appendChild(this.trailingWrap);
     }
 
@@ -239,7 +243,7 @@ export class PromptHeader {
     }
   }
 
-  private setLeading(icon: IconDescriptor | undefined): void {
+  private setLeading(icon: IconName | undefined): void {
     if (icon === this.leadingSource) return;
     this.leadingSource = icon;
     if (icon === undefined || icon === null) {
@@ -256,11 +260,11 @@ export class PromptHeader {
       this.leadingWrap = wrap;
       this.element.insertBefore(wrap, this.inputElement);
     }
-    wrap.replaceChildren(renderIconDescriptor(icon));
+    wrap.replaceChildren(renderHeaderIcon(icon));
     this.input.update({ className: this.inputClassName() });
   }
 
-  private setTrailing(node: IconDescriptor | undefined): void {
+  private setTrailing(node: IconName | undefined): void {
     if (node === this.trailingSource) return;
     this.trailingSource = node;
     if (node === undefined || node === null) {
@@ -275,7 +279,7 @@ export class PromptHeader {
       this.trailingWrap = wrap;
       this.element.insertBefore(wrap, this.clearButton ?? this.spinner);
     }
-    wrap.replaceChildren(renderIconDescriptor(node));
+    wrap.replaceChildren(renderHeaderIcon(node));
   }
 
   setQuery(value: string): void {

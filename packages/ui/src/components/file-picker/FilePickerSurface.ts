@@ -1,3 +1,4 @@
+import { createIconSvg } from "../icons";
 import { FilePickerController } from "./FilePickerController";
 import { createPickerRow } from "./pickerRowDom";
 import type {
@@ -5,7 +6,6 @@ import type {
   PickerCandidate,
   PickerControllerState,
 } from "./types";
-import { createGlyphSvg } from "../prompt/glyphDom";
 import { createPromptFooter } from "../prompt/PromptFooter";
 import {
   createPromptHeader,
@@ -332,11 +332,12 @@ export class FilePickerSurface {
       },
     });
     (this.createRow.button.element as HTMLButtonElement).disabled = isCreating;
-    const icon = createGlyphSvg("file-plus", {
-      size: 16,
-      stroke: 1.75,
-      className: "size-4 shrink-0 text-[var(--sat-text-muted)]",
-    });
+    const icon =
+      createIconSvg("file-plus", {
+        size: 16,
+        stroke: 1.75,
+        className: "size-4 shrink-0 text-[var(--sat-text-muted)]",
+      }) ?? document.createDocumentFragment();
     const text = document.createElement("span");
     text.className =
       "min-w-0 flex-1 text-left sat-type-body font-medium";

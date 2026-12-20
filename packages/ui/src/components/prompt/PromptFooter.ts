@@ -1,47 +1,65 @@
-import {
-  createIconSvg,
-  renderIconDescriptor,
-  type IconDescriptor,
-} from "../icons";
+import { createIconSvg, type IconName } from "../icons";
 
 export interface PromptFooterHint {
-  icon: IconDescriptor;
   label: string;
+  icon?: IconName;
+  icons?: readonly IconName[];
+  keys?: readonly string[];
+  keysStyle?: "plain" | "chip";
 }
 
-function iconNode(
-  name: Parameters<typeof createIconSvg>[0],
-  size = 10,
-): SVGElement {
-  const icon = createIconSvg(name, { size });
-  if (!icon) throw new Error(`Unknown prompt icon: ${name}`);
-  return icon;
+function appendIcons(row: HTMLElement, hints: readonly IconName[]): void {
+  if (hints.length === 0) return;
+  if (hints.length === 1) {
+    const icon = createIconSvg(hints[0], { size: 10 });
+    if (icon) row.appendChild(icon);
+    return;
+  }
+  const group = document.createElement("span");
+  group.className = "flex items-center gap-0.5";
+  for (const name of hints) {
+    const icon = createIconSvg(name, { size: 10 });
+    if (icon) group.appendChild(icon);
+  }
+  if (group.childNodes.length > 0) row.appendChild(group);
 }
 
-let cachedDefaultHints: readonly PromptFooterHint[] | null = null;
+function appendKeys(
+  row: HTMLElement,
+  keys: readonly string[],
+  style: "plain" | "chip" = "plain",
+): void {
+  if (keys.length === 0) return;
+  const key = document.createElement("span");
+  key.className =
+    style === "chip"
+      ? "flex items-center rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-0.5 sat-type-micro font-mono leading-none"
+      : "px-1.5 py-0.5 rounded sat-type-micro uppercase";
+  key.textContent = keys.join("");
+  row.appendChild(key);
+}
 
-function defaultHints(): readonly PromptFooterHint[] {
-  if (cachedDefaultHints) return cachedDefaultHints;
-  const arrows = document.createElement("span");
-  arrows.className = "flex items-center gap-0.5";
-  arrows.appendChild(iconNode("arrow-up"));
-  arrows.appendChild(iconNode("arrow-down"));
-  const enter = createIconSvg("corner-down-left", { size: 10 });
-  const esc = document.createElement("span");
-  esc.className = "px-1 py-0.5 rounded sat-type-micro uppercase";
-  esc.textContent = "esc";
-  cachedDefaultHints = [
-    { icon: { kind: "node", node: arrows }, label: "to navigate" },
-    {
-      icon: {
-        kind: "node",
-        node: enter ?? document.createDocumentFragment(),
-      },
-      label: "to open",
-    },
-    { icon: { kind: "node", node: esc }, label: "to dismiss" },
-  ];
-  return cachedDefaultHints;
+const DEFAULT_HINTS: readonly PromptFooterHint[] = [
+  { icons: ["arrow-up", "arrow-down"], label: "to navigate" },
+  { icon: "corner-down-left", label: "to open" },
+  { keys: ["esc"], label: "to dismiss" },
+];
+
+function sameHints(
+  a: readonly PromptFooterHint[],
+  b: readonly PromptFooterHint[],
+): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((hint, index) => {
+    const other = b[index];
+    return (
+      hint.label === other.label &&
+      hint.icon === other.icon &&
+      hint.icons?.join(",") === other.icons?.join(",") &&
+      hint.keys?.join(",") === other.keys?.join(",") &&
+      hint.keysStyle === other.keysStyle
+    );
+  });
 }
 
 export class PromptFooter {
@@ -52,7 +70,7 @@ export class PromptFooter {
     this.element = document.createElement("div");
     this.element.className =
       "flex shrink-0 flex-wrap justify-center items-center gap-x-6 gap-y-1 px-4 py-2.5 w-full";
-    this.hints = hints ?? defaultHints();
+    this.hints = hints ?? DEFAULT_HINTS;
     this.render();
   }
 
@@ -62,7 +80,8 @@ export class PromptFooter {
       const row = document.createElement("div");
       row.className =
         "flex items-center gap-1.5 sat-type-micro text-muted-foreground font-medium";
-      row.appendChild(renderIconDescriptor(hint.icon));
+      appendIcons(row, hint.icons ?? (hint.icon ? [hint.icon] : []));
+      appendKeys(row, hint.keys ?? [], hint.keysStyle);
       if (hint.label) {
         const label = document.createElement("span");
         label.textContent = hint.label;
@@ -74,17 +93,8 @@ export class PromptFooter {
   }
 
   setHints(hints?: readonly PromptFooterHint[]): void {
-    const next = hints ?? defaultHints();
-    if (
-      next.length === this.hints.length &&
-      next.every(
-        (hint, index) =>
-          hint.label === this.hints[index]?.label &&
-          hint.icon === this.hints[index]?.icon,
-      )
-    ) {
-      return;
-    }
+    const next = hints ?? DEFAULT_HINTS;
+    if (sameHints(next, this.hints)) return;
     this.hints = next;
     this.render();
   }

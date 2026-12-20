@@ -22,6 +22,7 @@ import {
   type HighlightColorId,
 } from "../pure/highlight-colors";
 import { DisposableStore } from "@workspace/utils";
+import { createIconSvg, type IconName } from "@workspace/ui/components/icons";
 
 interface ToolbarSubAction {
   id: string;
@@ -37,7 +38,8 @@ interface ToolbarAction {
   id: string;
   label: string;
   shortcut?: string;
-  iconHtml: string;
+  iconName: IconName;
+  iconStroke?: number;
   run?: (view: EditorView) => boolean;
   popover?: ToolbarSubAction[];
   dividerBefore?: boolean;
@@ -52,35 +54,36 @@ const TOOLBAR_ACTIONS: ToolbarAction[] = [
     id: "bold",
     label: "Bold",
     shortcut: `${mod}B`,
-    iconHtml: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"></path><path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"></path></svg>`,
+    iconName: "bold",
+    iconStroke: 2.5,
     run: formatBold,
   },
   {
     id: "italic",
     label: "Italic",
     shortcut: `${mod}I`,
-    iconHtml: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="4" x2="10" y2="4"></line><line x1="14" y1="20" x2="5" y2="20"></line><line x1="15" y1="4" x2="9" y2="20"></line></svg>`,
+    iconName: "italic",
     run: formatItalic,
   },
   {
     id: "strikethrough",
     label: "Strikethrough",
     shortcut: isMac ? "⌘⇧X" : "Ctrl+Shift+X",
-    iconHtml: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4H9a3 3 0 0 0-2.83 4"></path><path d="M14 12a4 4 0 0 1 0 8H6"></path><line x1="4" y1="12" x2="20" y2="12"></line></svg>`,
+    iconName: "strikethrough",
     run: formatStrikethrough,
   },
   {
     id: "code",
     label: "Inline code",
     shortcut: "`",
-    iconHtml: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>`,
+    iconName: "code",
     run: formatCode,
   },
   {
     id: "highlight",
     label: "Highlight",
     shortcut: "==",
-    iconHtml: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h3l6-6"></path><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path></svg>`,
+    iconName: "highlight",
     popover: HIGHLIGHT_COLORS.map((color) => ({
       id: `highlight-${color.id}`,
       label: color.label,
@@ -95,14 +98,14 @@ const TOOLBAR_ACTIONS: ToolbarAction[] = [
     id: "link",
     label: "Link",
     shortcut: `${mod}L`,
-    iconHtml: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>`,
+    iconName: "link",
     run: formatLink,
   },
   {
     id: "heading",
     label: "Heading",
     shortcut: "H1-H3",
-    iconHtml: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h12"></path><path d="M6 4v16"></path><path d="M18 4v16"></path></svg>`,
+    iconName: "heading",
     run: formatHeading,
     dividerBefore: true,
   },
@@ -347,7 +350,12 @@ class FloatingToolbarPlugin implements PluginValue {
       const tooltip = action.shortcut ? `${action.label} (${action.shortcut})` : action.label;
       btn.dataset.tooltip = tooltip;
       btn.setAttribute("aria-label", tooltip);
-      btn.innerHTML = action.iconHtml;
+      btn.replaceChildren(
+        createIconSvg(action.iconName, {
+          size: 14,
+          stroke: action.iconStroke ?? 2,
+        }) ?? document.createDocumentFragment(),
+      );
 
       const activate = (e: Event) => {
         e.preventDefault();
