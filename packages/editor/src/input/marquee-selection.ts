@@ -28,6 +28,7 @@ import {
   MARQUEE_BOX_CLASS,
   MARQUEE_THEME,
 } from "./marquee-theme";
+import { MarqueeAutoScroller } from "./marquee-autoscroll";
 
 /** Pointer travel before a press becomes a marquee drag. */
 export const MARQUEE_DRAG_THRESHOLD = 4;
@@ -77,9 +78,20 @@ interface BodyBlock extends Rect, Span {
   to: number;
 }
 
+interface ScrollMetrics {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  scrollLeft: number;
+  scrollTop: number;
+}
+
 interface PendingOrigin {
   x: number;
   y: number;
+  originScrollX: number;
+  originScrollY: number;
   startSelection: { anchor: number; head: number };
   target: Element;
   detail: number;
@@ -117,6 +129,30 @@ function elementRect(el: Element): Rect | null {
 
 function hasVerticalSize(rect: Rect): boolean {
   return rect.bottom > rect.top;
+}
+
+function scrollMetrics(scroll: HTMLElement): ScrollMetrics {
+  const rect = elementRect(scroll);
+  const left = rect?.left ?? 0;
+  const top = rect?.top ?? 0;
+  return {
+    left,
+    top,
+    right: rect?.right ?? left,
+    bottom: rect?.bottom ?? top,
+    scrollLeft: scroll.scrollLeft || 0,
+    scrollTop: scroll.scrollTop || 0,
+  };
+}
+
+/** Convert a viewport (client) rect into the scroller's scroll-space. */
+function toScrollSpace(rect: Rect, metrics: ScrollMetrics): Rect {
+  return {
+    left: rect.left - metrics.left + metrics.scrollLeft,
+    right: rect.right - metrics.left + metrics.scrollLeft,
+    top: rect.top - metrics.top + metrics.scrollTop,
+    bottom: rect.bottom - metrics.top + metrics.scrollTop,
+  };
 }
 
 function interactiveTarget(
@@ -285,10 +321,12 @@ function collectBodyBlocks(view: EditorView): BodyBlock[] {
 function contentColumn(
   view: EditorView,
   blocks: readonly BodyBlock[],
+  metrics: ScrollMetrics,
 ): { left: number; right: number } | null {
   const rect = elementRect(view.contentDOM);
   if (rect && rect.right > rect.left) {
-    return { left: rect.left, right: rect.right };
+    const inScroll = toScrollSpace(rect, metrics);
+    return { left: inScroll.left, right: inScroll.right };
   }
   let left = Number.POSITIVE_INFINITY;
   let right = Number.NEGATIVE_INFINITY;
@@ -300,7 +338,8 @@ function contentColumn(
   if (left < right) return { left, right };
   const scroller = elementRect(view.scrollDOM);
   if (scroller && scroller.right > scroller.left) {
-    return { left: scroller.left, right: scroller.right };
+    const inScroll = toScrollSpace(scroller, metrics);
+    return { left: inScroll.left, right: inScroll.right };
   }
   return null;
 }
@@ -385,18 +424,29 @@ class MarqueeSelectionPlugin implements PluginValue {
   private active = false;
   private replaying = false;
   private box: HTMLElement | null = null;
+  private pointer: { clientX: number; clientY: number } | null = null;
+  private anchorPos: number | null = null;
+  private headPos: number | null = null;
+  private dragForward: boolean | null = null;
+  private readonly autoScroller: MarqueeAutoScroller;
   private readonly win: Window;
   private destroyed = false;
 
   constructor(readonly view: EditorView) {
     const doc = view.dom.ownerDocument;
     this.win = doc.defaultView ?? window;
+    this.autoScroller = new MarqueeAutoScroller(view, () => {
+      this.refreshActiveMarquee();
+    });
     view.dom.addEventListener("mousedown", this.onMouseDown, true);
     this.win.addEventListener("mousemove", this.onMouseMove, true);
     this.win.addEventListener("mouseup", this.onMouseUp, true);
+    this.win.addEventListener("pointerup", this.onPointerUp, true);
+    this.win.addEventListener("pointercancel", this.onPointerCancel, true);
     this.win.addEventListener("keydown", this.onKeyDown, true);
     this.win.addEventListener("dragstart", this.onDragStart, true);
     this.win.addEventListener("blur", this.onBlur);
+    view.scrollDOM.addEventListener("scroll", this.onScroll, { passive: true });
   }
 
   private readonly onMouseDown = (event: MouseEvent): void => {
@@ -410,9 +460,14 @@ class MarqueeSelectionPlugin implements PluginValue {
     if (isTextOriginStart(this.view, event)) return;
 
     const main = this.view.state.selection.main;
+    const x = Number.isFinite(event.clientX) ? event.clientX : 0;
+    const y = Number.isFinite(event.clientY) ? event.clientY : 0;
+    const metrics = scrollMetrics(this.view.scrollDOM);
     this.origin = {
-      x: event.clientX,
-      y: event.clientY,
+      x,
+      y,
+      originScrollX: x - metrics.left + metrics.scrollLeft,
+      originScrollY: y - metrics.top + metrics.scrollTop,
       startSelection: { anchor: main.anchor, head: main.head },
       target,
       detail: event.detail,
@@ -450,9 +505,15 @@ class MarqueeSelectionPlugin implements PluginValue {
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
-    const rect = this.activeRect(event);
-    this.paintBox(rect);
-    this.applyMarquee(rect, event.clientY < origin.y);
+    const clientX = Number.isFinite(event.clientX)
+      ? event.clientX
+      : origin.x;
+    const clientY = Number.isFinite(event.clientY)
+      ? event.clientY
+      : origin.y;
+    this.pointer = { clientX, clientY };
+    this.refreshActiveMarquee();
+    this.autoScroller.updatePointer(clientY);
   };
 
   private readonly onMouseUp = (event: MouseEvent): void => {
@@ -467,6 +528,22 @@ class MarqueeSelectionPlugin implements PluginValue {
     }
     this.endDrag();
     this.replayMouseDown(origin);
+  };
+
+  private readonly onPointerUp = (): void => {
+    if (!this.origin) return;
+    this.autoScroller.stop();
+    if (this.active) this.endDrag();
+  };
+
+  private readonly onPointerCancel = (): void => {
+    this.autoScroller.stop();
+    if (this.origin) this.endDrag();
+  };
+
+  private readonly onScroll = (): void => {
+    if (!this.active || this.destroyed) return;
+    this.refreshActiveMarquee();
   };
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
@@ -500,6 +577,8 @@ class MarqueeSelectionPlugin implements PluginValue {
 
   private beginDrag(): void {
     this.active = true;
+    this.pointer = null;
+    this.resetDocumentTracking();
     this.view.focus();
     this.view.scrollDOM.classList.add(MARQUEE_ACTIVE_CLASS);
     if (!this.box) {
@@ -516,51 +595,106 @@ class MarqueeSelectionPlugin implements PluginValue {
     }
   }
 
-  private activeRect(event: MouseEvent): Rect {
-    const origin = this.origin!;
-    const x = Number.isFinite(event.clientX) ? event.clientX : origin.x;
-    const y = Number.isFinite(event.clientY) ? event.clientY : origin.y;
-    return {
-      left: Math.min(origin.x, x),
-      right: Math.max(origin.x, x),
-      top: Math.min(origin.y, y),
-      bottom: Math.max(origin.y, y),
+  private resetDocumentTracking(): void {
+    this.anchorPos = null;
+    this.headPos = null;
+    this.dragForward = null;
+  }
+
+  private refreshActiveMarquee(): void {
+    const origin = this.origin;
+    const pointer = this.pointer;
+    if (!origin || !pointer || !this.active || this.destroyed) return;
+    const metrics = scrollMetrics(this.view.scrollDOM);
+    const pointerScrollX =
+      pointer.clientX - metrics.left + metrics.scrollLeft;
+    const pointerScrollY =
+      pointer.clientY - metrics.top + metrics.scrollTop;
+    const rect: Rect = {
+      left: Math.min(origin.originScrollX, pointerScrollX),
+      right: Math.max(origin.originScrollX, pointerScrollX),
+      top: Math.min(origin.originScrollY, pointerScrollY),
+      bottom: Math.max(origin.originScrollY, pointerScrollY),
     };
+    this.paintBox(rect);
+    this.applyMarquee(origin, rect, pointerScrollY, metrics);
   }
 
   private paintBox(rect: Rect): void {
     if (!this.box) return;
-    const scroll = this.view.scrollDOM;
-    const scrollerRect = elementRect(scroll);
-    const left =
-      rect.left - (scrollerRect?.left ?? 0) + (scroll.scrollLeft || 0);
-    const top = rect.top - (scrollerRect?.top ?? 0) + (scroll.scrollTop || 0);
-    this.box.style.left = `${left}px`;
-    this.box.style.top = `${top}px`;
+    this.box.style.left = `${rect.left}px`;
+    this.box.style.top = `${rect.top}px`;
     this.box.style.width = `${Math.max(0, rect.right - rect.left)}px`;
     this.box.style.height = `${Math.max(0, rect.bottom - rect.top)}px`;
   }
 
-  private applyMarquee(rect: Rect, upward: boolean): void {
-    const blocks = collectBodyBlocks(this.view);
-    const column = contentColumn(this.view, blocks);
+  private applyMarquee(
+    origin: PendingOrigin,
+    rect: Rect,
+    pointerScrollY: number,
+    metrics: ScrollMetrics,
+  ): void {
+    const viewportBlocks = collectBodyBlocks(this.view);
+    const blocks = viewportBlocks.map((block) => {
+      const inScroll = toScrollSpace(block, metrics);
+      return {
+        from: block.from,
+        to: block.to,
+        left: inScroll.left,
+        right: inScroll.right,
+        top: inScroll.top,
+        bottom: inScroll.bottom,
+      };
+    });
+    const column = contentColumn(this.view, blocks, metrics);
     const entered =
       !!column && rect.right >= column.left && rect.left <= column.right;
     if (!entered) {
+      this.resetDocumentTracking();
       this.clearAppliedSelection();
       return;
     }
-    let from = Number.POSITIVE_INFINITY;
-    let to = Number.NEGATIVE_INFINITY;
+    let visibleFrom = Number.POSITIVE_INFINITY;
+    let visibleTo = Number.NEGATIVE_INFINITY;
+    let hitCount = 0;
     for (const block of blocks) {
       if (block.bottom <= rect.top || block.top >= rect.bottom) continue;
-      if (block.from < from) from = block.from;
-      if (block.to > to) to = block.to;
+      hitCount++;
+      if (block.from < visibleFrom) visibleFrom = block.from;
+      if (block.to > visibleTo) visibleTo = block.to;
     }
+    if (
+      hitCount === 0 ||
+      !Number.isFinite(visibleFrom) ||
+      !Number.isFinite(visibleTo) ||
+      visibleTo <= visibleFrom
+    ) {
+      this.resetDocumentTracking();
+      this.clearAppliedSelection();
+      return;
+    }
+
+    // Anchor the marquee origin in document coordinates. Blocks that scroll
+    // out of CodeMirror's virtualized viewport stay selected because the range
+    // runs from the persisted origin-side anchor to the current pointer-side
+    // head, with atomic callout/fence spans expanded while still mounted.
+    const forward = pointerScrollY >= origin.originScrollY;
+    if (this.dragForward !== forward) {
+      this.dragForward = forward;
+      this.anchorPos = forward ? visibleFrom : visibleTo;
+    } else if (this.anchorPos === null) {
+      this.anchorPos = forward ? visibleFrom : visibleTo;
+    }
+    this.headPos = forward ? visibleTo : visibleFrom;
+    const anchorPos = this.anchorPos;
+    const headPos = this.headPos;
+    const from = Math.min(anchorPos, headPos);
+    const to = Math.max(anchorPos, headPos);
     if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) {
       this.clearAppliedSelection();
       return;
     }
+    const upward = !forward;
     const anchor = upward ? to : from;
     const head = upward ? from : to;
     const state = this.view.state;
@@ -638,11 +772,12 @@ class MarqueeSelectionPlugin implements PluginValue {
   }
 
   private endDrag(): void {
+    this.autoScroller.stop();
     this.origin = null;
     this.active = false;
-    if (!this.destroyed) {
-      this.view.scrollDOM.classList.remove(MARQUEE_ACTIVE_CLASS);
-    }
+    this.pointer = null;
+    this.resetDocumentTracking();
+    this.view.scrollDOM.classList.remove(MARQUEE_ACTIVE_CLASS);
     this.box?.remove();
     this.box = null;
   }
@@ -658,13 +793,17 @@ class MarqueeSelectionPlugin implements PluginValue {
 
   destroy(): void {
     this.destroyed = true;
+    this.autoScroller.destroy();
     this.endDrag();
     this.view.dom.removeEventListener("mousedown", this.onMouseDown, true);
     this.win.removeEventListener("mousemove", this.onMouseMove, true);
     this.win.removeEventListener("mouseup", this.onMouseUp, true);
+    this.win.removeEventListener("pointerup", this.onPointerUp, true);
+    this.win.removeEventListener("pointercancel", this.onPointerCancel, true);
     this.win.removeEventListener("keydown", this.onKeyDown, true);
     this.win.removeEventListener("dragstart", this.onDragStart, true);
     this.win.removeEventListener("blur", this.onBlur);
+    this.view.scrollDOM.removeEventListener("scroll", this.onScroll);
   }
 }
 
