@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use basalt_parser::canonical_inline_key;
 use basalt_parser::query::SourceFilter;
 use basalt_types::{
     inline_str_to_typed, CompactString, DecodedFrontmatterProperty, FrontmatterDecodeError,
@@ -24,6 +25,9 @@ pub struct PageRow {
     /// Files linking to this file (Obsidian `file.backlinks`).
     pub backlinks: Vec<String>,
     pub frontmatter: Vec<DecodedFrontmatterProperty>,
+    /// Property keys projected from note-body or task-line inline fields on
+    /// this row (frontmatter collisions are not included).
+    pub inline_field_keys: HashSet<String>,
     /// File size in bytes when known (assets carry it in the asset index).
     pub size: Option<u64>,
     /// Modification / creation times, seconds since the Unix epoch.
@@ -54,38 +58,18 @@ impl PageRow {
     }
 }
 
-/// Canonical Dataview lookup key: lowercase with whitespace runs collapsed to `-`.
-pub fn canonical_inline_key(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut prev_dash = false;
-    for c in raw.trim().chars() {
-        if c.is_whitespace() {
-            if !prev_dash && !out.is_empty() {
-                out.push('-');
-                prev_dash = true;
-            }
-        } else {
-            for lc in c.to_lowercase() {
-                out.push(lc);
-            }
-            prev_dash = c == '-';
-        }
-    }
-    out
-}
-
 fn push_inline_entry(
     frontmatter_vals: &mut Vec<DecodedFrontmatterProperty>,
     fm_len: usize,
     key: &str,
     tv: TypedValue,
     pool: &FrontmatterPool,
-) {
+) -> bool {
     if frontmatter_vals[..fm_len]
         .iter()
         .any(|property| property.key == key || canonical_inline_key(&property.key) == key)
     {
-        return;
+        return false;
     }
     if let Some(property) = frontmatter_vals[fm_len..]
         .iter_mut()
@@ -107,6 +91,7 @@ fn push_inline_entry(
             value: tv,
         });
     }
+    true
 }
 
 /// Merge inline fields into frontmatter values. Frontmatter keys win on exact
@@ -116,10 +101,11 @@ pub fn merge_inline_fields(
     inline_fields: &InlineFields,
     projected: Option<&HashSet<String>>,
     pool: &FrontmatterPool,
-) {
+) -> HashSet<String> {
+    let mut inline_keys = HashSet::new();
     if let Some(set) = projected {
         if set.is_empty() {
-            return;
+            return inline_keys;
         }
     }
     let fm_len = frontmatter_vals.len();
@@ -132,13 +118,14 @@ pub fn merge_inline_fields(
             continue;
         }
         let tv = inline_str_to_typed(raw_val);
-        if want_raw {
-            push_inline_entry(frontmatter_vals, fm_len, raw_key, tv.clone(), pool);
+        if want_raw && push_inline_entry(frontmatter_vals, fm_len, raw_key, tv.clone(), pool) {
+            inline_keys.insert(raw_key.to_string());
         }
-        if want_canon {
-            push_inline_entry(frontmatter_vals, fm_len, &canon, tv, pool);
+        if want_canon && push_inline_entry(frontmatter_vals, fm_len, &canon, tv, pool) {
+            inline_keys.insert(canon);
         }
     }
+    inline_keys
 }
 
 /// Matches a vault-relative folder against a pattern, including subfolders.
@@ -186,14 +173,16 @@ pub(crate) fn build_page_row(
         }
         _ => Vec::new(),
     };
-    if !meta.inline_fields.is_empty() {
+    let inline_field_keys = if !meta.inline_fields.is_empty() {
         merge_inline_fields(
             &mut frontmatter,
             &meta.inline_fields,
             projected_frontmatter,
             vault.frontmatter_pool(),
-        );
-    }
+        )
+    } else {
+        HashSet::new()
+    };
     let (embeds, size, mtime, ctime) = if needs_stats {
         let (mtime, ctime) = vault.get_timestamps(path).unwrap_or((None, None));
         (
@@ -219,6 +208,7 @@ pub(crate) fn build_page_row(
         },
         embeds,
         frontmatter,
+        inline_field_keys,
         size,
         mtime,
         ctime,
@@ -237,6 +227,7 @@ pub fn build_page_row_full(
     meta: Option<&basalt_types::FileMetadata>,
 ) -> Result<PageRow, PageRowError> {
     let mut frontmatter = Vec::new();
+    let mut inline_field_keys = HashSet::new();
     let mut tags = Vec::new();
     let mut links = Vec::new();
     let mut embeds = Vec::new();
@@ -255,7 +246,7 @@ pub fn build_page_row_full(
             }
         }
         if !meta.inline_fields.is_empty() {
-            merge_inline_fields(
+            inline_field_keys = merge_inline_fields(
                 &mut frontmatter,
                 &meta.inline_fields,
                 None,
@@ -278,6 +269,7 @@ pub fn build_page_row_full(
         // Filled once per query by the caller from `Vault::all_backlinks()`.
         backlinks: Vec::new(),
         frontmatter,
+        inline_field_keys,
         size,
         mtime,
         ctime,

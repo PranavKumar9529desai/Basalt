@@ -65,6 +65,18 @@ describe("property catalog helpers", () => {
     expect(propertyKind(result, "missing")).toBeUndefined();
   });
 
+  it("accepts editable InlineField descriptors in the generated catalog type", () => {
+    const inlineResult = {
+      properties: [
+        { id: "rating", label: "Rating", kind: "number", group: "frontmatter", icon: "math", editable: true, identity: false, origin: "inlinefield" },
+      ],
+      columns: [{ id: "rating", name: "Rating", kind: "number", editable: true }],
+    } as BaseResult;
+    expect(collectAvailableProperties(inlineResult)).toEqual(["rating"]);
+    expect(formatPropertyLabel("rating", inlineResult)).toBe("Rating");
+    expect(propertyKind(inlineResult, "rating")).toBe("number");
+  });
+
   it("builds prioritized flat picker options with resolvable icons", () => {
     const options = catalogPickerOptions(result);
     // Catalog order is the priority order: task fields first on a tasks

@@ -5,12 +5,19 @@
 //! comments, multi-line list indentation, and markdown body content are
 //! preserved byte-for-byte, and returns key-scoped undo/redo payloads.
 
-use basalt_parser::{extract_metadata, parse_frontmatter};
+use std::ops::Range;
+
+use basalt_parser::{
+    canonical_inline_key, extract_metadata, locate_inline_fields, parse_frontmatter,
+    recognize_task_line, InlineFieldForm, InlineFieldMatch,
+};
 use basalt_task::{
     build_task_line, parse_task_line, priority_from_name, status_from_name, status_from_symbol,
     TaskLineParts, TaskOverrides,
 };
-use basalt_types::{frontmatter_bounds, FrontmatterDiagnosticKind, TaskStatus, TypedValue};
+use basalt_types::{
+    frontmatter_bounds, inline_str_to_typed, FrontmatterDiagnosticKind, TaskStatus, TypedValue,
+};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -30,6 +37,17 @@ pub enum PropertyMutationOp {
     Clear,
 }
 
+/// Which surface a row-property mutation resolved to, and the replay hint
+/// carried on undo/redo so a cleared inline field returns inline instead of
+/// leaking into frontmatter (or vice versa).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub enum PropertyTarget {
+    Frontmatter,
+    InlineBody,
+    InlineTask,
+}
+
 /// Key-scoped inverse/forward payload for undo and redo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +61,10 @@ pub struct PropertyUndoPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub expected_line: Option<String>,
+    /// Surface the edit actually wrote; undo/redo forwards it as a hint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub target: Option<PropertyTarget>,
     pub key: String,
     #[ts(optional = nullable)]
     pub previous_value: Option<TypedValue>,
@@ -64,6 +86,9 @@ pub struct NotePropertyEdit {
     /// Inline `#tags` found in the markdown body when mutating `tags`/`file.tags`.
     /// Body `#tags` are never modified by the mutator and remain read-only.
     pub read_only_body_tags: Vec<String>,
+    /// Resolved write surface; `None` for task grammar edits that a target
+    /// hint does not govern.
+    pub target: Option<PropertyTarget>,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -94,12 +119,9 @@ impl MutatorError {
     }
 }
 
-/// Normalize a Base property identifier into the canonical frontmatter key.
-///
-/// - `note.<prop>` -> `<prop>`
-/// - `file.tags` -> `tags`
-/// - Any other `file.*` or `formula.*` -> `MutatorError::ReadOnlyProperty`
-pub fn resolve_mutable_property_key(property: &str) -> Result<String, MutatorError> {
+/// Resolve the namespace part of a Base property identifier without requiring
+/// the key to be valid YAML (inline fields allow spaces and wrappers).
+fn resolve_property_input(property: &str) -> Result<String, MutatorError> {
     let trimmed = property.trim();
     if trimmed.is_empty() {
         return Err(MutatorError::EmptyProperty);
@@ -114,6 +136,16 @@ pub fn resolve_mutable_property_key(property: &str) -> Result<String, MutatorErr
     if key.is_empty() {
         return Err(MutatorError::EmptyProperty);
     }
+    Ok(key)
+}
+
+/// Normalize a Base property identifier into the canonical frontmatter key.
+///
+/// - `note.<prop>` -> `<prop>`
+/// - `file.tags` -> `tags`
+/// - Any other `file.*` or `formula.*` -> `MutatorError::ReadOnlyProperty`
+pub fn resolve_mutable_property_key(property: &str) -> Result<String, MutatorError> {
+    let key = resolve_property_input(property)?;
     if !is_valid_frontmatter_key(&key) {
         return Err(MutatorError::InvalidValue(format!(
             "invalid frontmatter key '{key}'"
@@ -178,6 +210,7 @@ pub fn mutate_frontmatter_property(
             new_value: target_value,
             line_description: None,
             read_only_body_tags,
+            target: Some(PropertyTarget::Frontmatter),
         });
     }
 
@@ -190,6 +223,7 @@ pub fn mutate_frontmatter_property(
         new_value: target_value,
         line_description: None,
         read_only_body_tags,
+        target: Some(PropertyTarget::Frontmatter),
     })
 }
 
@@ -235,11 +269,386 @@ pub fn mutate_row_property_guarded(
     op: &PropertyMutationOp,
     expected_line: Option<&str>,
 ) -> Result<NotePropertyEdit, MutatorError> {
+    mutate_row_property_guarded_with_target(input, row_id, property, op, expected_line, None)
+}
+
+/// [`mutate_row_property_guarded`] with an optional target hint from undo/redo.
+pub fn mutate_row_property_guarded_with_target(
+    input: &str,
+    row_id: &str,
+    property: &str,
+    op: &PropertyMutationOp,
+    expected_line: Option<&str>,
+    target: Option<PropertyTarget>,
+) -> Result<NotePropertyEdit, MutatorError> {
     let (_path, line) = parse_row_id(row_id);
     match line {
-        None => mutate_frontmatter_property(input, property, op),
+        None => mutate_file_row_property(input, property, op, target),
         Some(line) => mutate_task_row_property(input, line, property, op, expected_line),
     }
+}
+
+/// File-row mutation with an optional target hint (no stale-line guard).
+pub fn mutate_file_row_property(
+    input: &str,
+    property: &str,
+    op: &PropertyMutationOp,
+    target: Option<PropertyTarget>,
+) -> Result<NotePropertyEdit, MutatorError> {
+    let key = resolve_property_input(property)?;
+    let inline_matches = inline_occurrences(input, &key);
+    let frontmatter_has_key = frontmatter_contains_exact_key(input, &key);
+    let builtin_file_tags = property.trim() == "file.tags";
+    let route = if builtin_file_tags {
+        PropertyTarget::Frontmatter
+    } else {
+        match target {
+            Some(PropertyTarget::Frontmatter) => PropertyTarget::Frontmatter,
+            Some(PropertyTarget::InlineBody) if !frontmatter_has_key => PropertyTarget::InlineBody,
+            _ if frontmatter_has_key => PropertyTarget::Frontmatter,
+            _ if !inline_matches.is_empty() => PropertyTarget::InlineBody,
+            _ => PropertyTarget::Frontmatter,
+        }
+    };
+    match route {
+        PropertyTarget::Frontmatter => mutate_frontmatter_property(input, property, op),
+        PropertyTarget::InlineBody => {
+            mutate_inline_field_occurrences(input, inline_matches, &key, op)
+        }
+        PropertyTarget::InlineTask => unreachable!("file rows never resolve to a task-line target"),
+    }
+}
+
+fn frontmatter_contains_exact_key(input: &str, key: &str) -> bool {
+    parse_frontmatter(input)
+        .entries
+        .iter()
+        .any(|entry| entry.key == key)
+}
+
+fn inline_occurrences(input: &str, key: &str) -> Vec<InlineFieldMatch> {
+    let all = locate_inline_fields(input);
+    let canonical_key = canonical_inline_key(key);
+    if key == canonical_key {
+        all.into_iter()
+            .filter(|occurrence| occurrence.canonical_key == canonical_key)
+            .collect()
+    } else {
+        let exact: Vec<InlineFieldMatch> = all
+            .iter()
+            .filter(|occurrence| occurrence.raw_key == key)
+            .cloned()
+            .collect();
+        if !exact.is_empty() {
+            exact
+        } else {
+            all.into_iter()
+                .filter(|occurrence| occurrence.canonical_key == canonical_key)
+                .collect()
+        }
+    }
+}
+
+fn inline_projected_value(occurrences: &[InlineFieldMatch]) -> Option<TypedValue> {
+    match occurrences {
+        [] => None,
+        [only] => Some(inline_str_to_typed(&only.value)),
+        many => Some(TypedValue::List {
+            items: many
+                .iter()
+                .map(|occurrence| inline_str_to_typed(&occurrence.value))
+                .collect(),
+        }),
+    }
+}
+
+fn normalize_inline_scalar(
+    value: &TypedValue,
+    multi_list_refused: bool,
+) -> Result<Option<TypedValue>, MutatorError> {
+    match value {
+        TypedValue::Null => Ok(None),
+        TypedValue::Text { value } if value.is_empty() => Ok(None),
+        TypedValue::Number { value } if !value.is_finite() => {
+            Err(MutatorError::InvalidValue("non-finite number".to_string()))
+        }
+        TypedValue::List { items } => {
+            if items.is_empty() {
+                Ok(None)
+            } else if items.len() == 1 {
+                normalize_inline_scalar(&items[0], multi_list_refused)
+            } else if multi_list_refused {
+                Err(MutatorError::InvalidValue(
+                    "inline fields do not support multi-item list set".to_string(),
+                ))
+            } else {
+                Err(MutatorError::InvalidValue(
+                    "inline field list operations require a scalar item".to_string(),
+                ))
+            }
+        }
+        TypedValue::Duration { .. } | TypedValue::Object { .. } => Err(MutatorError::InvalidValue(
+            "unsupported inline field value type".to_string(),
+        )),
+        other => Ok(Some(other.clone())),
+    }
+}
+
+fn format_inline_token(value: &TypedValue) -> Result<String, MutatorError> {
+    let token = match value {
+        TypedValue::Text { value } => value.clone(),
+        TypedValue::Number { value } => {
+            if !value.is_finite() {
+                return Err(MutatorError::InvalidValue("non-finite number".to_string()));
+            }
+            if value.fract() == 0.0 && *value >= i64::MIN as f64 && *value <= i64::MAX as f64 {
+                format!("{}", *value as i64)
+            } else {
+                format!("{value}")
+            }
+        }
+        TypedValue::Checkbox { value } => {
+            if *value {
+                "true".to_string()
+            } else {
+                "false".to_string()
+            }
+        }
+        TypedValue::Date { value } | TypedValue::DateTime { value } => value.clone(),
+        TypedValue::Link { name, path } => {
+            if name.is_empty() || name == path {
+                format!("[[{path}]]")
+            } else {
+                format!("[[{path}|{name}]]")
+            }
+        }
+        TypedValue::Null => String::new(),
+        TypedValue::List { .. } | TypedValue::Duration { .. } | TypedValue::Object { .. } => {
+            return Err(MutatorError::InvalidValue(
+                "unsupported inline field value type".to_string(),
+            ));
+        }
+    };
+    reject_control_chars(&token, "inline field value")?;
+    Ok(token)
+}
+
+fn is_inline_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t')
+}
+
+fn removal_edit_for(input: &str, occurrence: &InlineFieldMatch) -> (Range<usize>, String) {
+    match occurrence.form {
+        InlineFieldForm::Bare => {
+            let line = &input[occurrence.line_range.clone()];
+            let content = line
+                .strip_suffix("\r\n")
+                .or_else(|| line.strip_suffix('\n'))
+                .unwrap_or(line);
+            if let Some(checkbox) = recognize_task_line(content) {
+                let start = occurrence.line_range.start + checkbox.content_start;
+                let end = occurrence.line_range.start + content.len();
+                (start..end, String::new())
+            } else {
+                (occurrence.line_range.clone(), String::new())
+            }
+        }
+        InlineFieldForm::Bracket | InlineFieldForm::Parenthesis => {
+            let token = occurrence.token_range.clone();
+            let bytes = input.as_bytes();
+            let mut start = token.start;
+            let mut end = token.end;
+            if end < bytes.len() && is_inline_space(bytes[end]) {
+                end += 1;
+            } else if start > 0 && is_inline_space(bytes[start - 1]) {
+                start -= 1;
+            }
+            (start..end, String::new())
+        }
+    }
+}
+
+fn apply_text_edits(input: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
+    edits.sort_by_key(|(range, _)| (range.start, range.end));
+    let mut merged: Vec<(Range<usize>, String)> = Vec::with_capacity(edits.len());
+    for (range, replacement) in edits {
+        if let Some((last_range, last_replacement)) = merged.last_mut() {
+            if range.start <= last_range.end
+                && last_replacement.is_empty()
+                && replacement.is_empty()
+            {
+                last_range.end = last_range.end.max(range.end);
+                continue;
+            }
+        }
+        merged.push((range, replacement));
+    }
+    let mut result = input.to_string();
+    for (range, replacement) in merged.into_iter().rev() {
+        result.replace_range(range, &replacement);
+    }
+    result
+}
+
+fn append_bare_inline_field(input: &str, key: &str, token: &str) -> Result<String, MutatorError> {
+    if key.is_empty()
+        || !key.chars().any(|c| c.is_alphanumeric())
+        || !key
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-'))
+    {
+        return Err(MutatorError::InvalidValue(format!(
+            "invalid inline field key '{key}'"
+        )));
+    }
+    let line = format!("{key}:: {token}");
+    let nl = detect_newline(input);
+    if input.is_empty() {
+        Ok(line)
+    } else if input.ends_with('\n') {
+        Ok(format!("{input}{line}{nl}"))
+    } else {
+        Ok(format!("{input}{nl}{line}"))
+    }
+}
+
+fn append_after_line_edit(
+    input: &str,
+    occurrence: &InlineFieldMatch,
+    token: &str,
+) -> (Range<usize>, String) {
+    let line = &input[occurrence.line_range.clone()];
+    let nl = if line.ends_with("\r\n") {
+        "\r\n"
+    } else if line.ends_with('\n') {
+        "\n"
+    } else {
+        detect_newline(input)
+    };
+    let trimmed = line.trim_start_matches([' ', '\t']);
+    let indent = &line[..line.len() - trimmed.len()];
+    let new_line = format!("{indent}{}:: {token}", occurrence.raw_key);
+    if line.ends_with('\n') {
+        (
+            occurrence.line_range.end..occurrence.line_range.end,
+            format!("{new_line}{nl}"),
+        )
+    } else {
+        (
+            occurrence.line_range.end..occurrence.line_range.end,
+            format!("{nl}{new_line}"),
+        )
+    }
+}
+
+fn finish_inline_edit(
+    input: &str,
+    updated: String,
+    key: &str,
+    previous_value: Option<TypedValue>,
+) -> NotePropertyEdit {
+    let changed = updated != input;
+    let new_value = if changed {
+        inline_projected_value(&inline_occurrences(&updated, key))
+    } else {
+        previous_value.clone()
+    };
+    NotePropertyEdit {
+        key: key.to_string(),
+        content: updated,
+        changed,
+        previous_value,
+        new_value,
+        line_description: None,
+        read_only_body_tags: Vec::new(),
+        target: Some(PropertyTarget::InlineBody),
+    }
+}
+
+fn mutate_inline_field_occurrences(
+    input: &str,
+    occurrences: Vec<InlineFieldMatch>,
+    key: &str,
+    op: &PropertyMutationOp,
+) -> Result<NotePropertyEdit, MutatorError> {
+    let previous_value = inline_projected_value(&occurrences);
+    let mut edits: Vec<(Range<usize>, String)> = Vec::new();
+    match op {
+        PropertyMutationOp::Set { value } => match normalize_inline_scalar(value, true)? {
+            None => {
+                for occurrence in &occurrences {
+                    edits.push(removal_edit_for(input, occurrence));
+                }
+            }
+            Some(normalized) => {
+                let token = format_inline_token(&normalized)?;
+                if occurrences.is_empty() {
+                    let updated = append_bare_inline_field(input, key, &token)?;
+                    return Ok(finish_inline_edit(input, updated, key, previous_value));
+                }
+                edits.push((occurrences[0].value_range.clone(), token));
+                for occurrence in occurrences.iter().skip(1) {
+                    edits.push(removal_edit_for(input, occurrence));
+                }
+            }
+        },
+        PropertyMutationOp::Clear => {
+            for occurrence in &occurrences {
+                edits.push(removal_edit_for(input, occurrence));
+            }
+        }
+        PropertyMutationOp::ListAdd { item } => {
+            let Some(normalized) = normalize_inline_scalar(item, false)? else {
+                return Ok(finish_inline_edit(
+                    input,
+                    input.to_string(),
+                    key,
+                    previous_value,
+                ));
+            };
+            let token = format_inline_token(&normalized)?;
+            let token_value = inline_str_to_typed(&token);
+            if occurrences.iter().any(|occurrence| {
+                occurrence.value == token || inline_str_to_typed(&occurrence.value) == token_value
+            }) {
+                return Ok(finish_inline_edit(
+                    input,
+                    input.to_string(),
+                    key,
+                    previous_value,
+                ));
+            }
+            if let Some(last) = occurrences.last() {
+                edits.push(append_after_line_edit(input, last, &token));
+            } else {
+                let updated = append_bare_inline_field(input, key, &token)?;
+                return Ok(finish_inline_edit(input, updated, key, previous_value));
+            }
+        }
+        PropertyMutationOp::ListRemove { item } => {
+            let Some(normalized) = normalize_inline_scalar(item, false)? else {
+                return Ok(finish_inline_edit(
+                    input,
+                    input.to_string(),
+                    key,
+                    previous_value,
+                ));
+            };
+            let token = format_inline_token(&normalized)?;
+            for occurrence in &occurrences {
+                if occurrence.value == token || inline_str_to_typed(&occurrence.value) == normalized
+                {
+                    edits.push(removal_edit_for(input, occurrence));
+                }
+            }
+        }
+    }
+    let updated = if edits.is_empty() {
+        input.to_string()
+    } else {
+        apply_text_edits(input, edits)
+    };
+    Ok(finish_inline_edit(input, updated, key, previous_value))
 }
 
 fn task_value_text(value: &TypedValue) -> Option<String> {
@@ -648,6 +1057,7 @@ fn mutate_task_row_property(
             new_value: previous_value,
             line_description: Some(parsed.description.clone()),
             read_only_body_tags: Vec::new(),
+            target: None,
         });
     }
     let reparsed = parse_task_line(&new_line);
@@ -670,6 +1080,7 @@ fn mutate_task_row_property(
         new_value,
         line_description,
         read_only_body_tags: Vec::new(),
+        target: None,
     })
 }
 
@@ -1672,6 +2083,591 @@ mod tests {
         assert_eq!(
             MutatorError::StaleRow("task row line 2 is out of range".to_string()).to_string(),
             "task row line 2 is out of range"
+        );
+    }
+
+    fn set_op(value: TypedValue) -> PropertyMutationOp {
+        PropertyMutationOp::Set { value }
+    }
+
+    #[test]
+    fn inline_fields_edit_all_forms_and_preserve_non_target_bytes() {
+        let input = "Intro\r\nRating:: 3\r\nA [genre:: sci-fi] here and (mood:: calm).\r\nAuthor Name:: Ada\r\n";
+        let bare = mutate_row_property(
+            input,
+            "a.md",
+            "Rating",
+            &set_op(TypedValue::Number { value: 5.0 }),
+        )
+        .unwrap();
+        assert_eq!(
+            bare.content,
+            "Intro\r\nRating:: 5\r\nA [genre:: sci-fi] here and (mood:: calm).\r\nAuthor Name:: Ada\r\n"
+        );
+        assert_eq!(bare.previous_value, Some(TypedValue::Number { value: 3.0 }));
+        assert_eq!(bare.new_value, Some(TypedValue::Number { value: 5.0 }));
+        assert_eq!(bare.target, Some(PropertyTarget::InlineBody));
+
+        let bracket = mutate_row_property(
+            &bare.content,
+            "a.md",
+            "genre",
+            &set_op(TypedValue::Text {
+                value: "fantasy".to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            bracket.content,
+            "Intro\r\nRating:: 5\r\nA [genre:: fantasy] here and (mood:: calm).\r\nAuthor Name:: Ada\r\n"
+        );
+
+        let paren = mutate_row_property(
+            &bracket.content,
+            "a.md",
+            "mood",
+            &set_op(TypedValue::Text {
+                value: "focused".to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            paren.content,
+            "Intro\r\nRating:: 5\r\nA [genre:: fantasy] here and (mood:: focused).\r\nAuthor Name:: Ada\r\n"
+        );
+
+        // Canonical alias edits the raw field without rewriting its key spelling.
+        let canonical = mutate_row_property(
+            &paren.content,
+            "a.md",
+            "author-name",
+            &set_op(TypedValue::Text {
+                value: "Grace".to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            canonical.content,
+            "Intro\r\nRating:: 5\r\nA [genre:: fantasy] here and (mood:: focused).\r\nAuthor Name:: Grace\r\n"
+        );
+        assert_eq!(
+            canonical.new_value,
+            Some(TypedValue::Text {
+                value: "Grace".to_string()
+            })
+        );
+    }
+
+    #[test]
+    fn inline_field_clears_preserve_prose_and_task_checkbox_lines() {
+        let input = "Sentence with (mood:: calm).\nLink [rating:: 5] here\n- [ ] Priority:: High\nKeep prose\n";
+        let mood = mutate_row_property(input, "a.md", "mood", &PropertyMutationOp::Clear).unwrap();
+        assert_eq!(
+            mood.content,
+            "Sentence with.\nLink [rating:: 5] here\n- [ ] Priority:: High\nKeep prose\n"
+        );
+
+        let rating =
+            mutate_row_property(&mood.content, "a.md", "rating", &PropertyMutationOp::Clear)
+                .unwrap();
+        assert_eq!(
+            rating.content,
+            "Sentence with.\nLink here\n- [ ] Priority:: High\nKeep prose\n"
+        );
+
+        let task = mutate_row_property(
+            &rating.content,
+            "a.md",
+            "Priority",
+            &PropertyMutationOp::Clear,
+        )
+        .unwrap();
+        assert_eq!(
+            task.content,
+            "Sentence with.\nLink here\n- [ ]\nKeep prose\n"
+        );
+        assert_eq!(
+            task.previous_value,
+            Some(TypedValue::Text {
+                value: "High".to_string()
+            })
+        );
+        assert_eq!(task.new_value, None);
+
+        let bare = mutate_row_property(
+            "Title:: Old\nBody\n",
+            "a.md",
+            "Title",
+            &PropertyMutationOp::Clear,
+        )
+        .unwrap();
+        assert_eq!(bare.content, "Body\n");
+        assert_eq!(
+            bare.previous_value,
+            Some(TypedValue::Text {
+                value: "Old".to_string()
+            })
+        );
+    }
+
+    #[test]
+    fn inline_field_operations_ignore_code_fences_and_inline_code() {
+        let input = "Real:: old\n`Ignored:: code`\n```\nFenced:: code\n```\n";
+        let edit = mutate_row_property(
+            input,
+            "a.md",
+            "Real",
+            &set_op(TypedValue::Text {
+                value: "new".to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            edit.content,
+            "Real:: new\n`Ignored:: code`\n```\nFenced:: code\n```\n"
+        );
+
+        let fallback = mutate_row_property(
+            input,
+            "a.md",
+            "Ignored",
+            &set_op(TypedValue::Text {
+                value: "new".to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            fallback.content,
+            "---\nIgnored: new\n---\nReal:: old\n`Ignored:: code`\n```\nFenced:: code\n```\n"
+        );
+    }
+
+    #[test]
+    fn inline_field_repeated_keys_collapse_append_and_remove() {
+        let input = "Tag:: one\n  Tag:: two\nTail\n";
+        let added = mutate_row_property(
+            input,
+            "a.md",
+            "Tag",
+            &PropertyMutationOp::ListAdd {
+                item: TypedValue::Text {
+                    value: "three".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            added.content,
+            "Tag:: one\n  Tag:: two\n  Tag:: three\nTail\n"
+        );
+        assert_eq!(
+            added.previous_value,
+            Some(TypedValue::List {
+                items: vec![
+                    TypedValue::Text {
+                        value: "one".to_string()
+                    },
+                    TypedValue::Text {
+                        value: "two".to_string()
+                    },
+                ]
+            })
+        );
+        assert_eq!(
+            added.new_value,
+            Some(TypedValue::List {
+                items: vec![
+                    TypedValue::Text {
+                        value: "one".to_string()
+                    },
+                    TypedValue::Text {
+                        value: "two".to_string()
+                    },
+                    TypedValue::Text {
+                        value: "three".to_string()
+                    },
+                ]
+            })
+        );
+
+        let duplicate = mutate_row_property(
+            &added.content,
+            "a.md",
+            "Tag",
+            &PropertyMutationOp::ListAdd {
+                item: TypedValue::Text {
+                    value: "two".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert!(!duplicate.changed);
+        assert_eq!(duplicate.content, added.content);
+
+        let removed = mutate_row_property(
+            &added.content,
+            "a.md",
+            "Tag",
+            &PropertyMutationOp::ListRemove {
+                item: TypedValue::Text {
+                    value: "two".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(removed.content, "Tag:: one\n  Tag:: three\nTail\n");
+        assert_eq!(
+            removed.new_value,
+            Some(TypedValue::List {
+                items: vec![
+                    TypedValue::Text {
+                        value: "one".to_string()
+                    },
+                    TypedValue::Text {
+                        value: "three".to_string()
+                    },
+                ]
+            })
+        );
+
+        let collapsed = mutate_row_property(
+            input,
+            "a.md",
+            "Tag",
+            &set_op(TypedValue::Text {
+                value: "solo".to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(collapsed.content, "Tag:: solo\nTail\n");
+        assert_eq!(
+            collapsed.new_value,
+            Some(TypedValue::Text {
+                value: "solo".to_string()
+            })
+        );
+
+        let empty_set = mutate_row_property(
+            input,
+            "a.md",
+            "Tag",
+            &set_op(TypedValue::Text {
+                value: String::new(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(empty_set.content, "Tail\n");
+        assert_eq!(empty_set.new_value, None);
+
+        let refused = mutate_row_property(
+            input,
+            "a.md",
+            "Tag",
+            &set_op(TypedValue::List {
+                items: vec![
+                    TypedValue::Text {
+                        value: "a".to_string(),
+                    },
+                    TypedValue::Text {
+                        value: "b".to_string(),
+                    },
+                ],
+            }),
+        )
+        .unwrap_err();
+        assert!(matches!(refused, MutatorError::InvalidValue(_)));
+    }
+
+    #[test]
+    fn inline_field_list_operations_work_on_delimited_occurrences() {
+        let input = "See [tags:: a] in prose\n";
+        let added = mutate_row_property(
+            input,
+            "a.md",
+            "tags",
+            &PropertyMutationOp::ListAdd {
+                item: TypedValue::Text {
+                    value: "b".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(added.content, "See [tags:: a] in prose\ntags:: b\n");
+        assert_eq!(
+            added.new_value,
+            Some(TypedValue::List {
+                items: vec![
+                    TypedValue::Text {
+                        value: "a".to_string()
+                    },
+                    TypedValue::Text {
+                        value: "b".to_string()
+                    },
+                ]
+            })
+        );
+
+        let removed = mutate_row_property(
+            input,
+            "a.md",
+            "tags",
+            &PropertyMutationOp::ListRemove {
+                item: TypedValue::Text {
+                    value: "a".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(removed.content, "See in prose\n");
+        assert_eq!(removed.new_value, None);
+    }
+
+    #[test]
+    fn inline_field_precedence_shadow_reveal_unknown_create_and_target_hints() {
+        let note = "---\nrating: 10\n---\n# Note\nrating:: 5\n";
+        let frontmatter = mutate_row_property(
+            note,
+            "a.md",
+            "rating",
+            &set_op(TypedValue::Number { value: 7.0 }),
+        )
+        .unwrap();
+        assert_eq!(
+            frontmatter.content,
+            "---\nrating: 7\n---\n# Note\nrating:: 5\n"
+        );
+        assert_eq!(frontmatter.target, Some(PropertyTarget::Frontmatter));
+
+        let cleared = mutate_row_property(
+            &frontmatter.content,
+            "a.md",
+            "rating",
+            &PropertyMutationOp::Clear,
+        )
+        .unwrap();
+        assert_eq!(cleared.content, "---\n---\n# Note\nrating:: 5\n");
+        assert_eq!(
+            cleared.previous_value,
+            Some(TypedValue::Number { value: 7.0 })
+        );
+        assert_eq!(cleared.target, Some(PropertyTarget::Frontmatter));
+
+        let restored = mutate_row_property_guarded_with_target(
+            &cleared.content,
+            "a.md",
+            "rating",
+            &set_op(TypedValue::Number { value: 10.0 }),
+            None,
+            Some(PropertyTarget::Frontmatter),
+        )
+        .unwrap();
+        assert_eq!(
+            restored.content,
+            "---\nrating: 10\n---\n# Note\nrating:: 5\n"
+        );
+        assert_eq!(restored.target, Some(PropertyTarget::Frontmatter));
+
+        let cleared_inline =
+            mutate_row_property("rating:: 5\n", "a.md", "rating", &PropertyMutationOp::Clear)
+                .unwrap();
+        assert_eq!(cleared_inline.content, "");
+        assert_eq!(cleared_inline.target, Some(PropertyTarget::InlineBody));
+        let restored_inline = mutate_row_property_guarded_with_target(
+            &cleared_inline.content,
+            "a.md",
+            "rating",
+            &set_op(TypedValue::Number { value: 5.0 }),
+            None,
+            Some(PropertyTarget::InlineBody),
+        )
+        .unwrap();
+        assert_eq!(restored_inline.content, "rating:: 5");
+        assert_eq!(restored_inline.target, Some(PropertyTarget::InlineBody));
+        assert_eq!(
+            restored_inline.new_value,
+            Some(TypedValue::Number { value: 5.0 })
+        );
+
+        // A hint only wins while its surface still matches; frontmatter wins
+        // over an inline-body replay hint once the key exists there.
+        let fallback = mutate_row_property_guarded_with_target(
+            "---\nrating: 1\n---\n",
+            "a.md",
+            "rating",
+            &set_op(TypedValue::Number { value: 5.0 }),
+            None,
+            Some(PropertyTarget::InlineBody),
+        )
+        .unwrap();
+        assert_eq!(fallback.content, "---\nrating: 5\n---\n");
+        assert_eq!(fallback.target, Some(PropertyTarget::Frontmatter));
+
+        let unknown = mutate_row_property(
+            "# Note\n",
+            "a.md",
+            "newProp",
+            &set_op(TypedValue::Text {
+                value: "v".to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(unknown.content, "---\nnewProp: v\n---\n# Note\n");
+
+        let created = mutate_row_property_guarded_with_target(
+            "",
+            "a.md",
+            "newProp",
+            &set_op(TypedValue::Text {
+                value: "v".to_string(),
+            }),
+            None,
+            Some(PropertyTarget::InlineBody),
+        )
+        .unwrap();
+        assert_eq!(created.content, "newProp:: v");
+        assert_eq!(created.target, Some(PropertyTarget::InlineBody));
+    }
+
+    #[test]
+    fn inline_field_values_render_as_plain_reparse_tokens() {
+        let input = "Key:: old\n";
+        let text_number = mutate_row_property(
+            input,
+            "a.md",
+            "Key",
+            &set_op(TypedValue::Text {
+                value: "123".to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(text_number.content, "Key:: 123\n");
+        assert_eq!(
+            text_number.new_value,
+            Some(TypedValue::Number { value: 123.0 })
+        );
+
+        let number = mutate_row_property(
+            input,
+            "a.md",
+            "Key",
+            &set_op(TypedValue::Number { value: 5.0 }),
+        )
+        .unwrap();
+        assert_eq!(number.content, "Key:: 5\n");
+
+        let boolean = mutate_row_property(
+            input,
+            "a.md",
+            "Key",
+            &set_op(TypedValue::Checkbox { value: true }),
+        )
+        .unwrap();
+        assert_eq!(boolean.content, "Key:: true\n");
+        assert_eq!(
+            boolean.new_value,
+            Some(TypedValue::Checkbox { value: true })
+        );
+
+        let date = mutate_row_property(
+            input,
+            "a.md",
+            "Key",
+            &set_op(TypedValue::Date {
+                value: "2026-12-20".to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(date.content, "Key:: 2026-12-20\n");
+        assert_eq!(
+            date.new_value,
+            Some(TypedValue::Date {
+                value: "2026-12-20".to_string()
+            })
+        );
+
+        let link = mutate_row_property(
+            input,
+            "a.md",
+            "Key",
+            &set_op(TypedValue::Link {
+                name: "Home".to_string(),
+                path: "Home".to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(link.content, "Key:: [[Home]]\n");
+        assert_eq!(
+            link.new_value,
+            Some(TypedValue::Link {
+                name: "Home".to_string(),
+                path: "Home".to_string()
+            })
+        );
+
+        for bad in ["bad\nvalue", "bad\tvalue"] {
+            let rejected = mutate_row_property(
+                input,
+                "a.md",
+                "Key",
+                &set_op(TypedValue::Text {
+                    value: bad.to_string(),
+                }),
+            )
+            .unwrap_err();
+            assert!(matches!(rejected, MutatorError::InvalidValue(_)), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn inline_fields_preserve_multibyte_prose_and_literal_tag_values() {
+        let input = "Café [note:: naïve] – 日本語\n";
+        let edit = mutate_row_property(
+            input,
+            "a.md",
+            "note",
+            &set_op(TypedValue::Text {
+                value: "souhaité".to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(edit.content, "Café [note:: souhaité] – 日本語\n");
+        assert_eq!(
+            edit.previous_value,
+            Some(TypedValue::Text {
+                value: "naïve".to_string()
+            })
+        );
+        assert_eq!(
+            edit.new_value,
+            Some(TypedValue::Text {
+                value: "souhaité".to_string()
+            })
+        );
+
+        let tags = mutate_row_property(
+            "Tags:: #work\nKey:: x\n",
+            "a.md",
+            "Tags",
+            &PropertyMutationOp::ListAdd {
+                item: TypedValue::Text {
+                    value: "#home".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(tags.content, "Tags:: #work\nTags:: #home\nKey:: x\n");
+        assert_eq!(
+            tags.new_value,
+            Some(TypedValue::List {
+                items: vec![
+                    TypedValue::Text {
+                        value: "#work".to_string()
+                    },
+                    TypedValue::Text {
+                        value: "#home".to_string()
+                    },
+                ]
+            })
         );
     }
 }

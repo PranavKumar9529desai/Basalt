@@ -49,13 +49,18 @@ export type PropertyMutationOp =
   | { op: "listRemove"; item: BaseCellValue }
   | { op: "clear" };
 
+export type PropertyTarget = "frontmatter" | "inlineBody" | "inlineTask";
+
 export interface NotePropertyMutation {
   path: string;
   /** Row identity (`path#line` for task rows); defaults to `path`. */
   rowId?: string | null;
+  /** Task-row stale-line guard. */
   expectedLine?: string | null;
   property: string;
   op: PropertyMutationOp;
+  /** Optional write-surface replay hint for undo/redo. */
+  target?: PropertyTarget | null;
 }
 
 export interface MutateBasePropertiesArgs {
@@ -67,6 +72,8 @@ export interface PropertyUndoPayload {
   /** Row the edit belongs to (`path#line` for task rows); absent for files. */
   rowId?: string;
   expectedLine?: string;
+  /** Surface the edit wrote; replay hint for undo/redo. */
+  target?: PropertyTarget;
   key: string;
   previousValue?: BaseCellValue | null;
   newValue?: BaseCellValue | null;

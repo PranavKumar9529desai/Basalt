@@ -154,7 +154,9 @@ fn task_row(
     }
     // Inline fields on the task line are task-scoped; they override the
     // signifier-derived dates and expose `p`, `annotation`, ...
+    let mut inline_field_keys = HashSet::new();
     for (raw_key, raw_value) in task.inline_fields() {
+        inline_field_keys.insert(raw_key.to_string());
         frontmatter.push(DecodedFrontmatterProperty {
             key_id: pool.get(raw_key),
             key: raw_key.to_string(),
@@ -175,6 +177,7 @@ fn task_row(
             page.links.clone()
         },
         frontmatter,
+        inline_field_keys,
         size: page.size,
         mtime: page.mtime,
         ctime: page.ctime,

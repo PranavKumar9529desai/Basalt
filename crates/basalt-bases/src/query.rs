@@ -334,6 +334,10 @@ pub fn run_base_with_search(
         None
     };
     let (collected, errors) = collect_vault_rows(vault, config.base_source(), backlinks.as_ref());
+    let inline_keys: HashSet<String> = collected
+        .iter()
+        .flat_map(|c| c.row.inline_field_keys.iter().cloned())
+        .collect();
     let candidates: Vec<CandidateRow> = collected
         .into_iter()
         .map(|c| CandidateRow {
@@ -348,7 +352,6 @@ pub fn run_base_with_search(
         this.backlinks = vault.backlink_sources(&this.path);
     }
 
-    let inline_keys = inline_task_keys(vault, config.base_source());
     evaluate_base(
         source,
         view_name,
@@ -631,29 +634,6 @@ struct EvaluatedResultInput<'a> {
     count: usize,
     page: usize,
     page_size: usize,
-}
-
-/// Lowercased inline task-field keys across the vault (tasks row source
-/// only). These shadow host frontmatter on task rows but must stay
-/// read-only in Bases: the mutator has no generic inline-field write, so
-/// editing one would silently write the host note's frontmatter instead.
-fn inline_task_keys(vault: &Vault, source: BaseSource) -> HashSet<String> {
-    if source != BaseSource::Tasks {
-        return HashSet::new();
-    }
-    // Collect borrowed spellings first: the unique set is tiny, so lowercasing
-    // runs once per distinct key instead of once per occurrence.
-    let mut raw: HashSet<&str> = HashSet::new();
-    for (_id, _path, meta) in vault.notes() {
-        for task in &meta.tasks {
-            for (key, _) in task.inline_fields() {
-                raw.insert(key.as_str());
-            }
-        }
-    }
-    raw.into_iter()
-        .map(|key| key.to_ascii_lowercase())
-        .collect()
 }
 
 /// Column derivation shared by the stateless slice and the cached session:
@@ -1098,7 +1078,6 @@ pub struct BaseQuerySession {
     total_matched: usize,
     columns: Vec<BaseColumn>,
     properties: Vec<PropertyDescriptor>,
-    inline_keys: HashSet<String>,
     groups: Vec<BaseGroup>,
     grouped: Vec<(String, usize)>,
     summaries: BTreeMap<String, TypedValue>,
@@ -1133,7 +1112,6 @@ impl BaseQuerySession {
             total_matched: 0,
             columns: Vec::new(),
             properties: Vec::new(),
-            inline_keys: HashSet::new(),
             groups: Vec::new(),
             grouped: Vec::new(),
             summaries: BTreeMap::new(),
@@ -1410,7 +1388,6 @@ impl BaseQuerySession {
         self.vault_props.clear();
         self.vault_prop_idx.clear();
         self.errors.clear();
-        self.inline_keys = inline_task_keys(vault, self.stage1.config.base_source());
         if !self.this.path.is_empty() {
             self.this.backlinks = vault.backlink_sources(&self.this.path);
         }
@@ -1851,12 +1828,17 @@ impl BaseQuerySession {
             .map(|(gid, rel_idx)| (gid, self.limited_indices[rel_idx]))
             .collect();
 
+        let inline_keys: HashSet<String> = self
+            .candidates
+            .iter()
+            .flat_map(|candidate| candidate.row.inline_field_keys.iter().cloned())
+            .collect();
         let (columns, properties) = derive_columns(
             &self.stage1.config,
             view,
             &self.stage1.formulas,
             &self.vault_props,
-            &self.inline_keys,
+            &inline_keys,
         );
         self.summaries = crate::summaries::compute_summaries_rows(
             &self.stage1.config,
@@ -3054,5 +3036,51 @@ mod tests {
         session.apply_file_delta(&vault, "a.md").unwrap();
         assert_eq!(session.last_rebuilt_count(), 2, "a.md's two task rows");
         assert_eq!(session.window(0, 50).unwrap().total, 3);
+    }
+
+    #[test]
+    fn files_catalog_marks_projected_inline_fields_origin_without_hiding_frontmatter_winners() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "# A\nInlineOnly:: value\nAuthor Name:: Ada\n");
+        vault.add_note("b.md", "---\nrating: 10\n---\n# B\nRating:: 5\n");
+        let source = "views:\n  - name: T\n    type: table\n";
+
+        let check = |result: &BaseResult| {
+            let by_id = |id: &str| {
+                result
+                    .properties
+                    .iter()
+                    .find(|property| property.id == id)
+                    .unwrap_or_else(|| panic!("missing property {id}"))
+            };
+            let inline_only = by_id("InlineOnly");
+            assert_eq!(
+                inline_only.origin,
+                crate::catalog::PropertyOrigin::InlineField
+            );
+            assert!(inline_only.editable);
+            assert_eq!(
+                inline_only.group,
+                crate::catalog::PropertyGroup::Frontmatter
+            );
+            let author = by_id("Author Name");
+            assert_eq!(author.origin, crate::catalog::PropertyOrigin::InlineField);
+            assert!(author.editable);
+            let alias = by_id("author-name");
+            assert_eq!(alias.origin, crate::catalog::PropertyOrigin::InlineField);
+            assert!(alias.editable);
+            // The frontmatter `rating` descriptor is the visible winner on b.md;
+            // its raw inline `Rating` counterpart is tracked under its own key.
+            let rating = by_id("rating");
+            assert_eq!(rating.origin, crate::catalog::PropertyOrigin::Frontmatter);
+            assert!(rating.editable);
+        };
+
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        check(&result);
+
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let window = session.window(0, 50).unwrap();
+        check(&window);
     }
 }

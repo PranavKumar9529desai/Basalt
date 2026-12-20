@@ -76,6 +76,10 @@ pub struct NotePropertyMutation {
     pub expected_line: Option<String>,
     pub property: String,
     pub op: basalt_bases::PropertyMutationOp,
+    /// Optional write-surface replay hint (undo/redo of inline edits).
+    #[ts(optional = nullable)]
+    #[serde(default)]
+    pub target: Option<basalt_bases::PropertyTarget>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -195,10 +199,7 @@ pub fn mutate_base_properties(
                 row_id: row_id.clone(),
                 property: mutation.property.clone(),
                 code: PropertyMutationSkipCode::StaleRow,
-                message: format!(
-                    "row id '{row_id}' does not belong to '{}'",
-                    mutation.path
-                ),
+                message: format!("row id '{row_id}' does not belong to '{}'", mutation.path),
             });
             continue;
         }
@@ -239,12 +240,13 @@ pub fn mutate_base_properties(
         let (_, _, current) = note_buffers
             .get_mut(&rel)
             .expect("inserted buffer just above");
-        let edit = match basalt_bases::mutate_row_property_guarded(
+        let edit = match basalt_bases::mutate_row_property_guarded_with_target(
             current,
             &row_id,
             &mutation.property,
             &mutation.op,
             mutation.expected_line.as_deref(),
+            mutation.target,
         ) {
             Ok(edit) => edit,
             Err(error) => {
@@ -271,6 +273,7 @@ pub fn mutate_base_properties(
                     .clone()
                     .filter(|id| basalt_bases::parse_row_id(id).1.is_some()),
                 expected_line: edit.line_description.clone(),
+                target: edit.target,
                 key: edit.key,
                 previous_value: edit.previous_value,
                 new_value: edit.new_value,
@@ -456,13 +459,10 @@ mod tests {
         .unwrap();
         // Lane asset-only leg: stamp row + body bump, no note row.
         assert_eq!(session.body_revision(), body_before + 1);
-        let stamps = crate::core::write_choke::resolve_or_open_vault_db(
-            &session.vault_db,
-            &root,
-        )
-        .expect("db opens")
-        .get_all_stamps()
-        .unwrap();
+        let stamps = crate::core::write_choke::resolve_or_open_vault_db(&session.vault_db, &root)
+            .expect("db opens")
+            .get_all_stamps()
+            .unwrap();
         assert_eq!(
             stamps.get("tasks.base"),
             basalt_vault::indexer::file_stamp(&root.join("tasks.base")).as_ref()
