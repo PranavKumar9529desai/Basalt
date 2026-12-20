@@ -1,6 +1,6 @@
 # Agent tool layer
 
-You are an agent. Call these tools; do not write CDP, WebSocket or `Runtime.evaluate` code.
+You are an agent. Call these tools; do not write CDP, WebSocket or `Runtime.evaluate` code in tracked scripts. If an exploratory scenario cannot be triggered through an existing tool, write a throwaway script in the shared scratch store (`AGENTS.md` §7), never inside the repository or a worktree's `.basalt`.
 
 Each section names the command that checks it; `check:agent-docs` holds this file to the
 catalog and runs as part of `bun run lint`.
@@ -477,13 +477,17 @@ can only be answered by eye — or by a throwaway CDP script — is a missing pr
 add or extend the tool in the same change, then update this file and
 `.agents/skills/basalt-agent-tools/SKILL.md` (the `agent:list` catalog, this
 table, `check:agent-docs` and the skill's verification loop are one contract).
+An exploratory script may live in the shared scratch store
+([`docs/conventions/scratch.md`](../../docs/conventions/scratch.md)) while you
+investigate, but it does not replace that obligation when the check becomes
+durable proof.
 Coverage is meant to track the product: a new leaf, render mode, or editor
 behavior should arrive with the probe that proves it, which is how the layer
 stays able to test anything in Basalt as Basalt grows.
 
 ## Do not
 
-- Write WebSocket or CDP code in a script. `scripts/agent/cdp.ts` owns the protocol.
+- Write WebSocket or CDP code in a tracked script. `scripts/agent/cdp.ts` owns the protocol. Exploratory throwaway scripts belong in the shared scratch store (`AGENTS.md` §7), never in the repository.
 - Read the DOM. The stores the UI renders from are the same facts, without the markup.
 - Dynamic-import renderer modules (`/@fs/...`) to reach internals: those URLs exist only
   while Vite serves that exact path, and break on restart and in bench builds.

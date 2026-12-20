@@ -6,7 +6,9 @@ description: "Inspect and control the running Basalt app from a terminal: agent:
 # Driving the running app with agent tools
 
 The app exposes named tools over the DevTools port. Use them instead of writing
-CDP code. Full contract: `scripts/agent/README.md`. Both `dev` and `VITE_BENCH=1`
+CDP code. If an exploratory scenario cannot be triggered through them, write a
+throwaway script in the shared scratch store (`AGENTS.md` §7), never in a tracked
+script or a worktree's `.basalt`. Full contract: `scripts/agent/README.md`. Both `dev` and `VITE_BENCH=1`
 packaged builds expose `window.__basaltAgent`; isolate failing benchmark surfaces
 with `agent:dev` / `agent:call` or `bench:prod -- --bench <surface> --tier <id>`
 after checking `bun run bench:doctor` (see `scripts/bench/README.md`).
@@ -420,7 +422,9 @@ extend the tool in the same change, then update the catalog,
 `scripts/agent/README.md`, and the loop above — they are one contract enforced
 by `bun run check:agent-docs`. New surfaces should arrive with the probe that
 proves them, so agent coverage keeps pace with the product instead of lagging
-behind it.
+behind it. An exploratory script may live in the shared scratch store
+(`docs/conventions/scratch.md`) while investigating; it does not replace the
+probe once the check becomes durable proof.
 
 ## Adding a tool
 

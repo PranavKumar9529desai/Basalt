@@ -14,6 +14,7 @@
 | [02-visual-canvas-excalidraw-pdf.md](./02-visual-canvas-excalidraw-pdf.md) | **Visual & Research Studio:** Disconnected `.canvas` vs. `.excalidraw.md` worlds, graph-connected Canvas edges, keyboard branching, Excalidraw perf ceilings, native PDF full-text search (Rust/Tantivy), and PDF annotation + Canvas extraction. |
 | [03-editor-polish-architecture-scale.md](./03-editor-polish-architecture-scale.md) | **Daily Driver & Desktop Scale:** "Obsidian fatigue," editable transclusions, Callout/Table/WYSIWYG friction, Outliner & Object Schemas, Nested YAML, Templates/Forms, Multi-Window Sidebars, Folder Hoisting, Search/Quick Capture, and Plugin Sandboxing. |
 | [04-out-of-scope-and-watch-list.md](./04-out-of-scope-and-watch-list.md) | **Deferred Cloud/Team Domains:** Real-time multiplayer, Obsidian Publish/Web client, Sync reliability/pricing, and local-first compromises (e.g., single-note static export) that don't require cloud infrastructure. |
+| [STATUS.md](./STATUS.md) | **Implementation Status (living):** What Basalt has actually shipped from these directions, verified against code. Starts with Category A (Bases/tasks/inline fields). |
 
 ---
 

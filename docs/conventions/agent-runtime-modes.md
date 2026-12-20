@@ -34,6 +34,10 @@ bun run agent:dev --prune                  # clean stale markers and orphaned ru
 - **Port isolation**: Free Vite and CDP ports are allocated dynamically at startup (`BASALT_STRICT_NEW_VITE=1` prevents silent collisions).
 - **Process group**: Spawned in a dedicated process group (`-pgid`), logging to `<worktree>/.basalt/instances/<id>.log`.
 
+Scratch probes are separate from instance state: markers and logs remain
+worktree-local under `.basalt/instances`, while exploratory scripts go to the
+shared scratch store described in [`scratch.md`](./scratch.md).
+
 ## 3. Tool Auto-Discovery
 
 All `agent:*` tools (`agent:doctor`, `agent:list`, `agent:call`, `agent:run`, `agent:profile`, `agent:witness`) resolve their CDP target automatically:

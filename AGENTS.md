@@ -19,6 +19,7 @@
 | packaged benchmarks / 25k vaults; performance work / falsification probes | [`scripts/bench/README.md`](./scripts/bench/README.md), [`docs/conventions/performance-work.md`](./docs/conventions/performance-work.md) |
 | naming a concept, domain vocabulary | [`GLOSSARY.md`](./GLOSSARY.md) |
 | dev instances / agent runtime modes | [`docs/conventions/agent-runtime-modes.md`](./docs/conventions/agent-runtime-modes.md) |
+| throwaway exploratory probes / scratch scripts | [`docs/conventions/scratch.md`](./docs/conventions/scratch.md) |
 | issues, triage, or domain docs | [`docs/agents/issue-tracker.md`](./docs/agents/issue-tracker.md), [`docs/agents/triage-labels.md`](./docs/agents/triage-labels.md), [`docs/agents/domain.md`](./docs/agents/domain.md) |
 | orientation, quick start | [`README.md`](./README.md) |
 
@@ -79,7 +80,7 @@ Pointer: [`docs/conventions/performance-work.md`](./docs/conventions/performance
 
 ## 7. Inspecting the running app
 
-Pointer: [`scripts/agent/README.md`](./scripts/agent/README.md) + the `basalt-agent-tools` skill. Use the agent tool layer (`agent:doctor/list/call/screenshot/run/dev/stop`, §3), not CDP scripts or DOM dumps. Tools are dev/`VITE_BENCH=1` only; adding a tool means updating the catalog, `scripts/agent/README.md`, and the skill in the same change. Recovery after a server restart or cancellation notice starts with the recovery checklist in that skill, before spawning or editing.
+Pointer: [`scripts/agent/README.md`](./scripts/agent/README.md) + the `basalt-agent-tools` skill. Use the agent tool layer (`agent:doctor/list/call/screenshot/run/dev/stop`, §3) first, not tracked CDP scripts or DOM dumps. When a scenario cannot be triggered through an existing tool, write the throwaway CDP script under the shared scratch store at `~/.local/share/basalt/scratch/PranavKumar9529desai-Basalt/<session>/` (one folder per session), never inside the repository or a worktree's `.basalt`. Scratch scripts are exploratory and untracked; never promote them as-is. If the check becomes durable proof, add or extend an agent tool instead. Tools are dev/`VITE_BENCH=1` only; adding a tool means updating the catalog, `scripts/agent/README.md`, and the skill in the same change. Recovery after a server restart or cancellation notice starts with the recovery checklist in that skill, before spawning or editing.
 
 ## 8. Packaging & Windows invariants
 
