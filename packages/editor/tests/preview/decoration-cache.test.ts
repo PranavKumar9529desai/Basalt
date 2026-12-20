@@ -14,10 +14,12 @@ import {
   livePreviewPlugin,
   previewBuildModeFacet,
   rebuildPreview,
+  setPreviewFocus,
   setPreviewWindow,
 } from "../../src/preview/live-preview";
 import { commonBlockWidgetExtensions } from "../../src/editor-groups";
 import { renderModeFacet } from "../../src/preview/render-mode";
+import { inspectPreview } from "../../src/preview/inspect";
 import { buildPreviewWindow } from "../../src/preview/collector";
 import { unparsedPlaceholder } from "../../src/preview/unparsed-placeholder";
 import { setComposing } from "../../src/preview/composition";
@@ -168,6 +170,32 @@ describe("cached preview decorations", () => {
       expect(rebuildStats.builds).toBe(0);
       view.dispatch({ selection: { anchor: 32 } });
       expect(rebuildStats.builds).toBe(0);
+    } finally {
+      unmount(view);
+    }
+  });
+
+  it("rebuilds when the caret enters a wikilink reveal span on the same line", () => {
+    const doc = "see [[Note|Alias]] tail";
+    const view = mount(doc);
+    try {
+      view.dispatch({ effects: setPreviewFocus.of(true) });
+      view.dispatch({ selection: { anchor: 0 } });
+      const outside = inspectPreview(
+        view.state,
+        view.state.field(livePreviewField),
+        { domFocus: true },
+      );
+      expect(outside.counts.concealed).toBeGreaterThan(0);
+      resetRebuildStats();
+      view.dispatch({ selection: { anchor: 8 } });
+      expect(rebuildStats.builds).toBeGreaterThan(0);
+      const inside = inspectPreview(
+        view.state,
+        view.state.field(livePreviewField),
+        { domFocus: true },
+      );
+      expect(inside.counts.concealed).toBe(0);
     } finally {
       unmount(view);
     }

@@ -251,6 +251,28 @@ function inlineLineSignature(
   return parts.join(",");
 }
 
+/** Marks whose visibility depends on whether the caret touches their span
+ *  (wikilinks, emphasis, highlights, inline code). */
+function selectionCrossesRevealMark(
+  value: PreviewDecorationCache,
+  before: EditorSelection,
+  after: EditorSelection,
+): boolean {
+  let changed = false;
+  value.decorations.between(0, 1e9, (from, to, deco) => {
+    if (changed || from === to) return;
+    const cls = (deco.spec as { class?: unknown }).class;
+    if (typeof cls !== "string" || cls.length === 0) return;
+    if (
+      selectionTouches(before, from, to) !==
+      selectionTouches(after, from, to)
+    ) {
+      changed = true;
+    }
+  });
+  return changed;
+}
+
 /** Caret reveal switches when the head crosses a revealable widget or moves
  *  to a line with different caret-sensitive marks. Plain-prose caret motion
  *  keeps the cached sets. */
@@ -292,6 +314,7 @@ function selectionInvalidates(
     }
   });
   if (widgetChanged) return true;
+  if (selectionCrossesRevealMark(value, before, after)) return true;
 
   return (
     inlineLineSignature(value.decorations, tr.startState, before.main.head) !==
