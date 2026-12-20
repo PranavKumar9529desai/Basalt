@@ -772,6 +772,14 @@ _Avoid_: table dialog, table wizard, table grid popup
 The scroller-injected slot that hosts the `inline title` above the content row and publishes the gutter width; the caller owns the React root mounted into it.
 _Avoid_: editor header, title bar
 
+**marquee selection**:
+A rubber-band drag in live preview starting from empty editor space or a non-interactive widget surface that selects a contiguous vertical span of body blocks and widgets, backed directly by their raw Markdown selection range.
+_Avoid_: box select, lasso selection, block-ID selection
+
+**widget selection overlay**:
+The universal tinted highlight and subtle border ring rendered on any block or inline widget whose raw Markdown span is covered by a non-empty editor selection, regardless of whether the selection came from marquee drag, text drag, keyboard or click.
+_Avoid_: embed outline, marquee-only highlight
+
 ## Markdown syntax
 
 **WYSIWYM**:
