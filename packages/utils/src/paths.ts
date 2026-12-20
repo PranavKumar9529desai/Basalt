@@ -242,6 +242,48 @@ export function normalizePath(path: string): string {
     .replace(/^\/+|\/+$/g, "");
 }
 
+/** True when `path` names `root` itself or a descendant inside folder `root`. */
+export function isSameOrDescendantPath(path: string, root: string): boolean {
+  const target = normalizePath(path);
+  const ancestor = normalizePath(root);
+  if (!ancestor) return false;
+  return target === ancestor || target.startsWith(`${ancestor}/`);
+}
+
+/** One file/folder move on disk: the old path and where it landed. */
+export interface PathMove {
+  from: string;
+  to: string;
+}
+
+/**
+ * Resolve `path` after a set of disk moves/renames. Folder URIs are resolved
+ * through their inner folder path and re-wrapped; descendants follow their
+ * moved ancestor. Returns undefined when no move touches `path`.
+ */
+export function movedPath(
+  path: string,
+  moves: readonly PathMove[],
+): string | undefined {
+  if (isFolderUri(path)) {
+    const moved = movedPath(folderPathFromUri(path), moves);
+    return moved !== undefined ? folderUriFor(moved) : undefined;
+  }
+  const exact = moves.find((move) => move.from === path);
+  if (exact) return exact.to;
+  const segments = segmentsOf(path);
+  for (const { from, to } of moves) {
+    const source = segmentsOf(from);
+    if (source.length === 0 || source.length > segments.length) continue;
+    if (!source.every((segment, index) => segments[index] === segment)) {
+      continue;
+    }
+    const suffix = segments.slice(source.length).join("/");
+    return suffix ? joinPath(to, suffix) : joinPath(to, basename(from));
+  }
+  return undefined;
+}
+
 /** Join a vault-relative child onto a parent directory (root kept absolute). */
 export function joinPath(parent: string, child: string): string {
   const tail = normalizePath(child);

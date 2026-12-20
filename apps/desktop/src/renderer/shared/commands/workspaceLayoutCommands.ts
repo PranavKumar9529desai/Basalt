@@ -3,7 +3,6 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import { applyLeafHistoryEntry } from "../actions/leafHistoryNav";
 import {
   adjacentTabs,
   applyWorkspacePreset,
@@ -59,13 +58,9 @@ export function workspaceLayoutDeclarations(): CommandDeclaration[] {
 
   declarations.push(
     commandDeclaration("tabs:navigate-back", {
-      available: () => workspace()?.activeLeaf?.history.canGoBack() ?? false,
+      available: () => workspace()?.activeLeaf?.canGoBack() ?? false,
       action: () => {
-        const ws = workspace();
-        const active = ws?.activeLeaf ?? null;
-        if (!ws || !active || !active.history.canGoBack()) return;
-        const entry = active.history.back();
-        if (entry) applyLeafHistoryEntry(active, entry);
+        workspace()?.activeLeaf?.goBack();
       },
       defaultBindings: [
         { key: "Alt+ArrowLeft", when: "!editorFocused" },
@@ -74,13 +69,9 @@ export function workspaceLayoutDeclarations(): CommandDeclaration[] {
       ],
     }),
     commandDeclaration("tabs:navigate-forward", {
-      available: () => workspace()?.activeLeaf?.history.canGoForward() ?? false,
+      available: () => workspace()?.activeLeaf?.canGoForward() ?? false,
       action: () => {
-        const ws = workspace();
-        const active = ws?.activeLeaf ?? null;
-        if (!ws || !active || !active.history.canGoForward()) return;
-        const entry = active.history.forward();
-        if (entry) applyLeafHistoryEntry(active, entry);
+        workspace()?.activeLeaf?.goForward();
       },
       defaultBindings: [
         { key: "Alt+ArrowRight", when: "!editorFocused" },

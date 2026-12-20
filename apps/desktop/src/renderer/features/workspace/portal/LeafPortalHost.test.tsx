@@ -468,23 +468,30 @@ describe("imperative workspace + LeafPortalHost", () => {
     expect(reused).toBe(fresh);
 
     act(() => {
-      leafC.history.push({ path: "x.md" });
-      leafC.setViewState({ state: { path: "y.md" } });
+      leafC.navigate({ viewType: "markdown", state: { path: "x.md" } });
+      leafC.navigate({ viewType: "markdown", state: { path: "y.md" } });
     });
     expect(leafC.history.current?.path).toBe("y.md");
-    expect(leafC.history.back()?.path).toBe("x.md");
-    expect(leafC.history.canGoForward()).toBe(true);
-    expect(leafC.history.forward()?.path).toBe("y.md");
+    act(() => {
+      expect(leafC.goBack()).toBe(true);
+    });
+    expect(leafC.state.path).toBe("x.md");
+    expect(leafC.canGoForward()).toBe(true);
+    act(() => {
+      expect(leafC.goForward()).toBe(true);
+    });
+    expect(leafC.state.path).toBe("y.md");
 
     act(() => workspace.moveLeafToSide(leafC, "right"));
     expect(leafC.history.current?.path).toBe("y.md");
     expect(leafC.history.length).toBe(3);
     act(() => workspace.moveLeafToSide(leafC, "main"));
-    expect(leafC.history.back()?.path).toBe("x.md");
+    act(() => {
+      expect(leafC.goBack()).toBe(true);
+    });
+    expect(leafC.state.path).toBe("x.md");
 
-    const restored = LeafHistory.deserialize<Record<string, unknown>>(
-      leafC.history.serialize(),
-    );
+    const restored = LeafHistory.deserialize(leafC.history.serialize());
     expect(restored?.current?.path).toBe("x.md");
     expect(restored?.canGoForward()).toBe(true);
   });

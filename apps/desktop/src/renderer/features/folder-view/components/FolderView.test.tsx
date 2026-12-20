@@ -150,11 +150,12 @@ function resultFor(args: { search?: string | null; offset?: number; count?: numb
   };
 }
 
-function renderView() {
+function renderView(leaf?: Parameters<typeof FolderView>[0]["leaf"]) {
   return render(
     <FolderView
       leafId="leaf-1"
       tab={{ id: "tab-1", path: "folder://projects", title: "projects", viewType: "folder" }}
+      leaf={leaf}
     />,
   );
 }
@@ -263,6 +264,58 @@ describe("FolderView (folder:// leaf)", () => {
       mode: "current",
       sourceTabId: "tab-1",
     });
+  });
+
+  it("resets folder-local search state when navigation changes the folder path", async () => {
+    const view = renderView();
+    await waitFor(() => expect(screen.getByText("alpha")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Search this folder" }));
+    expect(screen.getByLabelText("Search in folder")).toBeInTheDocument();
+
+    view.rerender(
+      <FolderView
+        leafId="leaf-1"
+        tab={{
+          id: "tab-1",
+          path: "folder://projects/sub",
+          title: "sub",
+          viewType: "folder",
+        }}
+      />,
+    );
+    expect(screen.queryByLabelText("Search in folder")).toBeNull();
+  });
+
+  it("binds the shared Back/Forward controls to its hosting leaf", async () => {
+    const goBack = vi.fn(() => true);
+    const goForward = vi.fn(() => true);
+    const goToHistory = vi.fn(() => true);
+    const leaf = {
+      canGoBack: () => true,
+      canGoForward: () => false,
+      goBack,
+      goForward,
+      goToHistory,
+      getHistorySnapshot: () => ({
+        entries: [
+          { viewType: "folder", path: "folder://projects", title: "projects" },
+          { viewType: "folder", path: "folder://projects/sub", title: "sub" },
+        ],
+        index: 1,
+      }),
+      getTitle: () => "sub",
+    };
+    renderView(leaf);
+    await waitFor(() => expect(screen.getByText("alpha")).toBeInTheDocument());
+
+    const back = screen.getByRole("button", { name: "Back" });
+    const forward = screen.getByRole("button", { name: "Forward" });
+    expect(back).not.toBeDisabled();
+    expect(forward).toBeDisabled();
+    fireEvent.click(back);
+    expect(goBack).toHaveBeenCalledTimes(1);
+    fireEvent.click(forward);
+    expect(goForward).not.toHaveBeenCalled();
   });
 
   it("switches Cards <-> List optimistically while patch_folder_view is pending", async () => {

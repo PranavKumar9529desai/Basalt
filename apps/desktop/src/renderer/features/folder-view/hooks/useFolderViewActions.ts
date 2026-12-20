@@ -72,20 +72,20 @@ export function useFolderViewActions(
         return;
       }
       const mode = modeForEvent(event as ReactMouseEvent | undefined);
-      void services.openNote(entry.path, { mode });
+      void services.openNote(
+        entry.path,
+        mode === "current" ? { mode, sourceTabId: tabId } : { mode },
+      );
     },
-    [navigateFolder, services],
+    [navigateFolder, services, tabId],
   );
 
   const openTarget = useCallback(
     (target: string, mode: LeafMode) => {
-      if (isFolderUri(target)) {
-        if (mode === "current")
-          void services.openNote(target, { mode, sourceTabId: tabId });
-        else void services.openNote(target, { mode });
-        return;
-      }
-      void services.openNote(target, { mode });
+      void services.openNote(
+        target,
+        mode === "current" ? { mode, sourceTabId: tabId } : { mode },
+      );
     },
     [services, tabId],
   );
@@ -97,10 +97,13 @@ export function useFolderViewActions(
         .then(expectSuccess);
       await services.refreshVaultTree?.();
       await refresh();
-      void services.openNote(created.path, { mode: "current" });
+      void services.openNote(created.path, {
+        mode: "current",
+        sourceTabId: tabId,
+      });
       return created;
     },
-    [parentFolder, refresh, services],
+    [parentFolder, refresh, services, tabId],
   );
 
   const createSubfolder = useCallback(

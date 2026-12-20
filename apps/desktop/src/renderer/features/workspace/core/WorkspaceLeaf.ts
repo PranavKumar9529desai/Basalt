@@ -3,8 +3,23 @@ import {
   resolveIconName,
   type IconName,
 } from "@workspace/ui/components/icons";
-import { Emitter, basenameWithoutMd, type Event } from "@workspace/utils";
+import {
+  Emitter,
+  basenameWithoutMd,
+  isFolderUri,
+  label,
+  type Event,
+  type PathMove,
+} from "@workspace/utils";
 import { LeafHistory } from "./LeafHistory";
+import { historyEntryFromState } from "./LeafNavigation";
+import {
+  navigateLeaf,
+  navigateLeafHistory,
+  pruneLeafHistory,
+  repointLeafPaths,
+  setLeafViewState,
+} from "./leafNavigationOps";
 import {
   WorkspaceItem,
   cloneStateRecord,
@@ -26,28 +41,6 @@ function setIconElement(
   );
 }
 
-/** Back/forward entries retained per leaf; only this window is persisted. */
-export const LEAF_HISTORY_LIMIT = 20;
-
-/** The bounded window around `index` kept in memory and on disk. */
-export function leafHistoryWindow<T>(
-  entries: readonly T[],
-  index: number,
-): { entries: T[]; index: number } {
-  const list = [...entries];
-  const safeIndex = Number.isFinite(index) && index >= 0 ? Math.min(Math.floor(index), list.length - 1) : list.length - 1;
-  if (list.length <= LEAF_HISTORY_LIMIT) return { entries: list, index: safeIndex };
-  const current = safeIndex;
-  const start = Math.min(
-    Math.max(current - Math.floor(LEAF_HISTORY_LIMIT / 2), 0),
-    list.length - LEAF_HISTORY_LIMIT,
-  );
-  return {
-    entries: list.slice(start, start + LEAF_HISTORY_LIMIT),
-    index: current - start,
-  };
-}
-
 export interface WorkspaceLeafOptions {
   id: string;
   viewType: string;
@@ -62,6 +55,11 @@ export interface WorkspaceLeafOptions {
 
 export interface SetViewStateOptions {
   pushHistory?: boolean;
+}
+
+export interface NavigationTarget {
+  viewType: string;
+  state: Record<string, unknown>;
 }
 
 interface TabsParentLike {
@@ -84,7 +82,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
   viewType: string;
   state: Record<string, unknown>;
   pinned: boolean;
-  readonly history = new LeafHistory<Record<string, unknown>>();
+  readonly history = new LeafHistory();
   /** Re-entrancy guard against overlapping view operations. */
   working = false;
   /** Set by the owning tabs/workspace: handle a close affordance click. */
@@ -102,14 +100,12 @@ export class WorkspaceLeaf extends WorkspaceItem {
   private readonly tabPinEl: HTMLElement;
   private readonly tabCloseEl: HTMLButtonElement;
 
-  private explicitTitle: string | null;
   private getIconResolver: (viewType: string) => string | undefined;
   private getTitleResolver: (viewType: string) => string | undefined;
   private tabGlyph: IconName | null = null;
   private readonly changeEmitter = new Emitter<void>();
   private _stateVersion = 0;
-  private suppressHistoryVersion = false;
-  private historySubscription: { dispose(): void } | null = null;
+  private _navigationVersion = 0;
 
   readonly onDidChange: Event<void> = this.changeEmitter.event;
 
@@ -117,13 +113,18 @@ export class WorkspaceLeaf extends WorkspaceItem {
     return this._stateVersion;
   }
 
+  /** Bumps on every synchronous navigation so async opens can fence stale work. */
+  get navigationVersion(): number {
+    return this._navigationVersion;
+  }
+
   constructor(options: WorkspaceLeafOptions) {
     const containerEl = createDomElement("div", "workspace-leaf");
     super(options.id, containerEl);
     this.viewType = options.viewType;
     this.state = cloneStateRecord(options.state ?? {});
+    if (options.title) this.state.title = options.title;
     this.pinned = options.pinned ?? false;
-    this.explicitTitle = options.title ?? null;
     this.getIconResolver = options.getIcon ?? (() => undefined);
     this.getTitleResolver = options.getTitle ?? (() => undefined);
     containerEl.dataset.leafId = options.id;
@@ -193,17 +194,11 @@ export class WorkspaceLeaf extends WorkspaceItem {
 
     this.contentEl = createDomElement("div", "view-content");
     containerEl.append(this.viewHeaderEl, this.contentEl);
-    this.history.seed(cloneStateRecord(this.state));
-    this.historySubscription = this.history.onDidChange(() => {
-      if (this.suppressHistoryVersion) return;
-      this._stateVersion += 1;
-      this.changeEmitter.fire();
-    });
+    this.history.seed(historyEntryFromState(this.viewType, this.state));
     this.updateTabHeader();
   }
 
   getTitle(): string {
-    if (this.explicitTitle) return this.explicitTitle;
     const fromState = this.state.title;
     if (typeof fromState === "string" && fromState.length > 0) return fromState;
     const path = this.state.path;
@@ -212,7 +207,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
       path.length > 0 &&
       !path.startsWith("view://")
     ) {
-      return basenameWithoutMd(path);
+      return isFolderUri(path) ? label(path) : basenameWithoutMd(path);
     }
     if (this.viewType === "empty") return "New tab";
     const registered = this.getTitleResolver(this.viewType);
@@ -235,8 +230,9 @@ export class WorkspaceLeaf extends WorkspaceItem {
   }
 
   setTitle(title: string): void {
+    this.state = { ...this.state, title };
+    this.history.replaceCurrent(historyEntryFromState(this.viewType, this.state));
     this._stateVersion += 1;
-    this.explicitTitle = title;
     this.updateTabHeader();
     this.changeEmitter.fire();
   }
@@ -249,27 +245,69 @@ export class WorkspaceLeaf extends WorkspaceItem {
     return this.getState();
   }
 
+  /**
+   * Open a new view state on this leaf and record it as a history stop.
+   * Transient fields (line, subpath, rename/focus flags) stay on the live
+   * state only; only the persistent fields travel into history.
+   */
+  navigate(target: NavigationTarget): void {
+    navigateLeaf(this, target);
+  }
+
   setViewState(
     next: { type?: string; state?: Record<string, unknown> },
     options: SetViewStateOptions = {},
   ): void {
+    setLeafViewState(this, next, options);
+  }
+
+  canGoBack(): boolean {
+    return this.history.canGoBack();
+  }
+
+  canGoForward(): boolean {
+    return this.history.canGoForward();
+  }
+
+  getHistorySnapshot() {
+    return this.history.serialize();
+  }
+
+  goBack(): boolean {
+    return navigateLeafHistory(this, this.history.index - 1);
+  }
+
+  goForward(): boolean {
+    return navigateLeafHistory(this, this.history.index + 1);
+  }
+
+  goToHistory(index: number): boolean {
+    return navigateLeafHistory(this, index);
+  }
+
+  /** Repoint this leaf's path and every history stop after a disk move. */
+  repointPaths(moves: readonly PathMove[]): boolean {
+    return repointLeafPaths(this, moves);
+  }
+
+  /** Drop dead paths from this leaf's history after a delete/rename. */
+  pruneHistory(deletedPaths: readonly string[]): boolean {
+    return pruneLeafHistory(this, deletedPaths);
+  }
+
+  applyNavigationState(
+    viewType: string,
+    state: Record<string, unknown>,
+    navigation: boolean,
+  ): void {
+    this.viewType = viewType;
+    this.state = state;
+    if (navigation) this._navigationVersion += 1;
+    this.commitStateChange();
+  }
+
+  commitStateChange(): void {
     this._stateVersion += 1;
-    if (next.type !== undefined) this.viewType = next.type;
-    if (next.state !== undefined) this.state = cloneStateRecord(next.state);
-    if (options.pushHistory !== false) {
-      this.suppressHistoryVersion = true;
-      try {
-        this.history.push(cloneStateRecord(this.state));
-        if (this.history.length > LEAF_HISTORY_LIMIT) {
-          const snapshot = this.history.serialize();
-          this.history.restore(
-            leafHistoryWindow(snapshot.entries, snapshot.index),
-          );
-        }
-      } finally {
-        this.suppressHistoryVersion = false;
-      }
-    }
     this.updateTabHeader();
     this.changeEmitter.fire();
     this.notifyLayoutChanged();
@@ -373,11 +411,10 @@ export class WorkspaceLeaf extends WorkspaceItem {
     const viewState = this.getState();
     if (this.history.length > 1) {
       const snapshot = this.history.serialize();
-      const snap = leafHistoryWindow(snapshot.entries, snapshot.index);
       viewState.state = {
         ...viewState.state,
-        history: snap.entries,
-        historyIndex: snap.index,
+        history: snapshot.entries,
+        historyIndex: snapshot.index,
       };
     }
     const leaf: SerializedWorkspaceLeaf = {
@@ -394,9 +431,6 @@ export class WorkspaceLeaf extends WorkspaceItem {
   }
 
   dispose(): void {
-    this.historySubscription?.dispose();
-    this.historySubscription = null;
-    this.history.dispose();
     this.changeEmitter.dispose();
     this.tabHeaderEl.remove();
     this.onCloseRequest = null;
@@ -419,69 +453,4 @@ export class WorkspaceLeaf extends WorkspaceItem {
       delete this.containerEl.dataset.path;
     }
   }
-}
-
-/**
- * Targeted scroll preservation for drag-move reparenting. Captures only the
- * containers that scroll inside a leaf, so a move is O(scroll containers), not
- * O(descendants).
- */
-
-export interface ScrollOffset {
-  top: number;
-  left: number;
-}
-
-/** Scroll offsets keyed by element identity, so they follow a live DOM move. */
-export type ScrollSnapshot = WeakMap<HTMLElement, ScrollOffset>;
-
-const SCROLL_CONTAINER_SELECTOR =
-  ".view-content, .cm-scroller, [data-scroll-preserve]";
-
-function collectScrollRoots(root: HTMLElement): HTMLElement[] {
-  const out: HTMLElement[] = [root];
-  root
-    .querySelectorAll<HTMLElement>(SCROLL_CONTAINER_SELECTOR)
-    .forEach((node) => out.push(node));
-  return out;
-}
-
-/** True when an element can actually scroll on at least one axis. */
-export function isScrollableElement(el: HTMLElement): boolean {
-  return (
-    el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth
-  );
-}
-
-/**
- * Snapshot the scroll offsets of the root plus the containers that scroll
- * inside a leaf: `.view-content` panes, CodeMirror scrollers, and elements
- * opting in with `data-scroll-preserve`.
- */
-export function snapshotScrollOffsets(root: HTMLElement): ScrollSnapshot {
-  const snapshot: ScrollSnapshot = new WeakMap();
-  for (const el of collectScrollRoots(root)) {
-    snapshot.set(el, { top: el.scrollTop, left: el.scrollLeft });
-  }
-  return snapshot;
-}
-
-export function restoreScrollOffsets(
-  root: HTMLElement,
-  snapshot: ScrollSnapshot,
-): void {
-  for (const el of collectScrollRoots(root)) {
-    const offset = snapshot.get(el);
-    if (!offset) continue;
-    if (el.scrollTop !== offset.top) el.scrollTop = offset.top;
-    if (el.scrollLeft !== offset.left) el.scrollLeft = offset.left;
-  }
-}
-
-/** Run `fn` (typically `appendChild` moves) with scroll restored afterwards. */
-export function withScrollPreservation<T>(root: HTMLElement, fn: () => T): T {
-  const snapshot = snapshotScrollOffsets(root);
-  const result = fn();
-  restoreScrollOffsets(root, snapshot);
-  return result;
 }

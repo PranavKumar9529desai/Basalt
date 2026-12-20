@@ -1,14 +1,5 @@
 import type { ViewTabInfo } from "@workspace/views";
 import {
-  basename,
-  folderPathFromUri,
-  folderUriFor,
-  isFolderUri,
-  joinPath,
-  label,
-  segmentsOf,
-} from "@workspace/utils";
-import {
   Workspace,
   WorkspaceLeaf,
   WorkspaceSidedock,
@@ -17,11 +8,9 @@ import {
 import type { PathMove } from "./repointPaths";
 
 /**
- * Structural tab record projected from a live leaf for legacy `ViewProps`
- * consumers (commands, headers, agent tools). Supersedes the deleted tabs
- * feature's `TabModel`: identity and history come from the leaf itself
- * (`leaf.id`, `leaf.history`, `leaf.state.history` for hydrated legacy
- * snapshots).
+ * Structural tab record projected from a live leaf for `ViewProps`
+ * consumers (commands, headers, agent tools): identity and history come
+ * from the leaf itself (`leaf.id`, `leaf.history`).
  */
 export interface LeafTabModel {
   id: string;
@@ -31,7 +20,6 @@ export interface LeafTabModel {
   viewMode?: "edit" | "reading";
   isPinned: boolean;
   createdAt: number;
-  history?: Array<{ path: string; title: string; viewType: string }>;
   historyIndex?: number;
   /** Opaque persisted leaf view state (`leaf.state.viewState`). */
   viewState?: { type?: string; [key: string]: unknown };
@@ -93,7 +81,7 @@ export function leafTabInfo(leaf: WorkspaceLeaf): ViewTabInfo {
         : undefined,
     line: numberState(leaf, "line"),
     subpath: stringState(leaf, "subpath"),
-    historyIndex: numberState(leaf, "historyIndex"),
+    historyIndex: leaf.history.length > 0 ? leaf.history.index : undefined,
     docEpoch: numberState(leaf, "docEpoch"),
     focusOnOpen: leaf.state.focusOnOpen === true,
     renameOnOpen: leaf.state.renameOnOpen === true,
@@ -103,10 +91,9 @@ export function leafTabInfo(leaf: WorkspaceLeaf): ViewTabInfo {
   };
 }
 
-/** Structural tab projection of a leaf for legacy store readers. */
+/** Structural tab projection of a leaf. */
 export function leafToTabModel(leaf: WorkspaceLeaf): LeafTabModel {
   const info = leafTabInfo(leaf);
-  const history = leaf.state.history;
   return {
     id: leaf.id,
     path: info.path,
@@ -115,100 +102,26 @@ export function leafToTabModel(leaf: WorkspaceLeaf): LeafTabModel {
     viewMode: info.viewMode,
     isPinned: leaf.pinned,
     createdAt: numberState(leaf, "createdAt") ?? 0,
-    history: Array.isArray(history)
-      ? (history as LeafTabModel["history"])
-      : undefined,
     historyIndex: info.historyIndex,
     viewState: info.viewState as LeafTabModel["viewState"],
   };
 }
 
-export function movedPath(path: string, moves: PathMove[]): string | undefined {
-  if (isFolderUri(path)) {
-    const moved = movedPath(folderPathFromUri(path), moves);
-    return moved !== undefined ? folderUriFor(moved) : undefined;
-  }
-  const exact = moves.find((move) => move.from === path);
-  if (exact) return exact.to;
-  const segments = segmentsOf(path);
-  for (const { from, to } of moves) {
-    const source = segmentsOf(from);
-    if (source.length === 0 || source.length > segments.length) continue;
-    if (!source.every((segment, index) => segments[index] === segment))
-      continue;
-    const suffix = segments.slice(source.length).join("/");
-    return suffix ? joinPath(to, suffix) : joinPath(to, basename(from));
-  }
-  return undefined;
-}
-
-/** Repoint every leaf (and both of its histories) after a disk move. */
+/** Repoint every leaf and its history stops after a disk move. */
 export function repointLeafPaths(
   workspace: Workspace,
   moves: PathMove[],
 ): void {
-  const moveEntryPath = (entryPath: string): string | undefined =>
-    movedPath(entryPath, moves);
-  for (const leaf of workspace.getAllLeaves()) {
-    const path = leafPath(leaf);
-    const nextPath = path ? movedPath(path, moves) : undefined;
-    const history = leaf.state.history;
-    let nextHistory = history;
-    if (Array.isArray(history)) {
-      let changed = false;
-      nextHistory = history.map((entry) => {
-        if (
-          !entry ||
-          typeof entry !== "object" ||
-          typeof (entry as { path?: unknown }).path !== "string"
-        ) {
-          return entry;
-        }
-        const entryPath = (entry as { path: string }).path;
-        const moved = moveEntryPath(entryPath);
-        if (!moved) return entry;
-        changed = true;
-        return { ...entry, path: moved, title: label(moved) };
-      });
-      if (!changed) nextHistory = history;
-    }
-    // The live `LeafHistory` stack is what back/forward actually walk;
-    // `leaf.state.history` above is only the hydrated legacy projection.
-    // Repoint its entries directly or navigation resurrects dead paths.
-    const historySnapshot = leaf.history.serialize();
-    let historyChanged = false;
-    const nextEntries = historySnapshot.entries.map((entry) => {
-      if (
-        !entry ||
-        typeof entry !== "object" ||
-        typeof entry.path !== "string"
-      ) {
-        return entry;
-      }
-      const moved = movedPath(entry.path, moves);
-      if (!moved) return entry;
-      historyChanged = true;
-      return { ...entry, path: moved, title: label(moved) };
-    });
-    if (!nextPath && nextHistory === history && !historyChanged) continue;
-    if (historyChanged) {
-      leaf.history.restore({
-        entries: nextEntries,
-        index: historySnapshot.index,
-      });
-    }
-    leaf.setViewState(
-      {
-        state: {
-          ...leaf.state,
-          ...(nextPath ? { path: nextPath, title: label(nextPath) } : {}),
-          ...(nextHistory !== history ? { history: nextHistory } : {}),
-        },
-      },
-      { pushHistory: false },
-    );
-    if (nextPath) leaf.setTitle(label(nextPath));
-  }
+  for (const leaf of workspace.getAllLeaves()) leaf.repointPaths(moves);
+}
+
+/** Prune deleted paths from every leaf's history stops. */
+export function pruneLeafHistories(
+  workspace: Workspace,
+  deletedPaths: readonly string[],
+): void {
+  if (deletedPaths.length === 0) return;
+  for (const leaf of workspace.getAllLeaves()) leaf.pruneHistory(deletedPaths);
 }
 
 /** Open (or reveal) a tool view in a sidedock without touching main panes. */
@@ -397,5 +310,15 @@ export function pruneLeavesMissingFromTree(
     const path = leafPath(leaf);
     if (!path || path.startsWith("view://")) continue;
     if (!validPaths.has(path)) workspace.closeLeaf(leaf);
+  }
+  for (const leaf of workspace.getAllLeaves()) {
+    const missing: string[] = [];
+    for (const entry of leaf.history.serialize().entries) {
+      const path = entry.path;
+      if (path && !path.startsWith("view://") && !validPaths.has(path)) {
+        missing.push(path);
+      }
+    }
+    if (missing.length > 0) leaf.pruneHistory(missing);
   }
 }

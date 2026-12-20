@@ -7,18 +7,15 @@ import type {
   DirectTransport,
   EndpointTables,
 } from "@workspace/platform";
-import type { LeafMode } from "@workspace/utils";
+import type { LeafMode, PathMove } from "@workspace/utils";
 import type { PastedImageData, RenameResult } from "./view-props";
 import type { ResolvedViewDescriptor } from "./descriptor";
 import type { EntryFacts } from "./entry";
 import type { ViewStateRegistry } from "../registry/viewStateRegistry";
 import type { WorkingCopyRegistry } from "../registry/workingCopyRegistry";
 import type { DocumentAuthority } from "../document/authority";
-/** One file/folder move on disk: the old path and where it landed. */
-export interface PathMove {
-  from: string;
-  to: string;
-}
+
+export type { PathMove };
 
 export interface FileChangeItem {
   path: string;

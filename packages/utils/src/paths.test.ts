@@ -16,6 +16,8 @@ import {
   isKanbanPath,
   isMarkdownPath,
   isNotePath,
+  isSameOrDescendantPath,
+  movedPath,
   normalizePath,
   segmentsOf,
   stemOf,
@@ -283,5 +285,25 @@ describe("migrateLegacyVaultPath", () => {
     expect(folderUriFor("/projects/sub/")).toBe("folder://projects/sub");
     expect(label("folder://projects/v1.0")).toBe("v1.0");
     expect(label("folder://")).toBe("Vault");
+  });
+});
+
+describe("move and containment helpers", () => {
+  it("resolves exact moves, descendant moves, and folder:// URIs", () => {
+    expect(movedPath("a.md", [{ from: "a.md", to: "b.md" }])).toBe("b.md");
+    expect(movedPath("docs/a.md", [{ from: "docs", to: "notes" }])).toBe(
+      "notes/a.md",
+    );
+    expect(
+      movedPath("folder://docs/sub", [{ from: "docs", to: "notes" }]),
+    ).toBe("folder://notes/sub");
+    expect(movedPath("other.md", [{ from: "docs", to: "notes" }])).toBeUndefined();
+  });
+
+  it("matches only the root itself or its descendants", () => {
+    expect(isSameOrDescendantPath("docs", "docs")).toBe(true);
+    expect(isSameOrDescendantPath("docs/a.md", "docs")).toBe(true);
+    expect(isSameOrDescendantPath("docs-extra", "docs")).toBe(false);
+    expect(isSameOrDescendantPath("a.md", "")).toBe(false);
   });
 });

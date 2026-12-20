@@ -24,6 +24,9 @@ export type {
   ViewLinkTarget,
   ViewPlacement,
   ViewPriority,
+  ViewHistoryEntry,
+  ViewHistorySnapshot,
+  ViewLeafHistory,
   ViewProps,
   OpenNoteOptions,
   PastePolicy,
@@ -114,6 +117,11 @@ export {
 } from "./components/PreviewFrame";
 
 export { DocumentConflictBanner } from "./components/DocumentConflictBanner";
+
+export {
+  LeafHistoryControls,
+  type LeafHistoryControlsProps,
+} from "./components/LeafHistoryControls";
 
 export {
   normalizePreviewSvg,

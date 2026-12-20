@@ -10,6 +10,9 @@ export type {
 export type {
   PastedImageData,
   RenameResult,
+  ViewHistoryEntry,
+  ViewHistorySnapshot,
+  ViewLeafHistory,
   ViewProps,
   ViewTabInfo,
 } from "./view-props";

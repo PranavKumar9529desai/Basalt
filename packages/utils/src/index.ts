@@ -27,12 +27,15 @@ export {
   isDrawingPath,
   isKanbanPath,
   isMarkdownPath,
+  isSameOrDescendantPath,
   joinPath,
   label,
+  movedPath,
   normalizePath,
   pathWithoutExt,
   segmentsOf,
   stemOf,
+  type PathMove,
 } from "./paths";
 
 export {

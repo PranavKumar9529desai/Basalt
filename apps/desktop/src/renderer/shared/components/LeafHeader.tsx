@@ -13,16 +13,14 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
-import { cn } from "@workspace/ui/lib/utils";
-import { basename, folderPathFromUri, isFolderUri } from "@workspace/utils";
-import type { RenameResult } from "@workspace/views";
+import { folderPathFromUri, isFolderUri } from "@workspace/utils";
+import { LeafHistoryControls, type RenameResult } from "@workspace/views";
 import { useRenameSignalStore } from "../../features/editor";
 import {
   type Workspace,
   type WorkspaceLeaf,
   WorkspaceSplit,
 } from "../../features/workspace";
-import { navigateLeafToHistoryIndex } from "../actions/leafHistoryNav";
 import {
   leafTabInfo,
   tabsOfLeaf,
@@ -43,20 +41,6 @@ export interface LeafHeaderProps {
   onRevealFolder?: (relPath: string) => void;
 }
 
-function historyEntryLabel(entry: Record<string, unknown>, fallback: string): {
-  title: string;
-  path: string;
-} {
-  const path = typeof entry.path === "string" ? entry.path : "";
-  const title =
-    typeof entry.title === "string" && entry.title.length > 0
-      ? entry.title
-      : path
-        ? (stemOf(basename(path)) || path)
-        : fallback;
-  return { title, path };
-}
-
 /**
  * Per-leaf `.view-header` bar portalled into `leaf.viewHeaderEl`: back/forward
  * history controls + context menus, folder breadcrumbs & inline rename title,
@@ -74,11 +58,7 @@ export function LeafHeader({
 }: LeafHeaderProps) {
   "use no memo";
   const [menuOpen, setMenuOpen] = useState(false);
-  const [backMenuOpen, setBackMenuOpen] = useState(false);
-  const [forwardMenuOpen, setForwardMenuOpen] = useState(false);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
-  const backBtnRef = useRef<HTMLButtonElement>(null);
-  const forwardBtnRef = useRef<HTMLButtonElement>(null);
 
   const tab = leafTabInfo(leaf);
   const isPinned = leaf.pinned;
@@ -87,23 +67,6 @@ export function LeafHeader({
   const hasMultiplePanes =
     workspace.rootSplit.children.length > 1 ||
     workspace.rootSplit.children.some((child) => child instanceof WorkspaceSplit);
-
-  const snap = leaf.history.serialize();
-  const canGoBack = snap.index > 0;
-  const canGoForward = snap.index >= 0 && snap.index < snap.entries.length - 1;
-  const previousEntries = snap.entries
-    .slice(0, Math.max(0, snap.index))
-    .map((entry, actualIndex) => ({
-      actualIndex,
-      ...historyEntryLabel(entry, tab.title),
-    }))
-    .reverse();
-  const forwardEntries = snap.entries
-    .slice(snap.index + 1)
-    .map((entry, idx) => ({
-      actualIndex: snap.index + 1 + idx,
-      ...historyEntryLabel(entry, tab.title),
-    }));
 
   const { breadcrumbs, nameStem, displayTitle } = useMemo(() => {
     if (leaf.viewType === "graph" || tab.path === "view://graph") {
@@ -172,143 +135,7 @@ export function LeafHeader({
       data-header-key={headerKey}
       className="flex h-full w-full items-center gap-2 px-3 text-[var(--sat-text-primary)]"
     >
-      <div className="flex shrink-0 items-center gap-1">
-        <ContextMenu open={backMenuOpen} onOpenChange={setBackMenuOpen}>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  ref={backBtnRef}
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Back"
-                  disabled={!canGoBack}
-                  onClick={() => {
-                    if (canGoBack) navigateLeafToHistoryIndex(leaf, snap.index - 1);
-                  }}
-                  onContextMenu={(e) => {
-                    if (previousEntries.length > 0) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setBackMenuOpen(true);
-                    }
-                  }}
-                  className={cn(
-                    "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-                    !canGoBack && "pointer-events-none opacity-40",
-                  )}
-                >
-                  <Icon name="chevron-left" size={14} />
-                </Button>
-              }
-            />
-            <TooltipContent side="bottom">
-              <span>
-                {canGoBack
-                  ? `Back (${previousEntries[0]?.title ?? "Previous note"})`
-                  : "Back"}
-              </span>
-            </TooltipContent>
-          </Tooltip>
-          {backMenuOpen && (
-            <ContextMenuContent
-              anchor={backBtnRef.current ?? undefined}
-              side="bottom"
-              align="start"
-              className="max-w-xs p-1"
-            >
-              {previousEntries.map((entry) => (
-                <ContextMenuItem
-                  key={`${entry.path}-${entry.actualIndex}`}
-                  onClick={() => {
-                    navigateLeafToHistoryIndex(leaf, entry.actualIndex);
-                    setBackMenuOpen(false);
-                  }}
-                  className="flex flex-col items-start gap-0.5"
-                >
-                  <span className="max-w-full truncate sat-type-compact font-medium">
-                    {entry.title}
-                  </span>
-                  {entry.path && (
-                    <span className="max-w-full truncate sat-type-micro text-[var(--sat-text-muted)]">
-                      {entry.path}
-                    </span>
-                  )}
-                </ContextMenuItem>
-              ))}
-            </ContextMenuContent>
-          )}
-        </ContextMenu>
-
-        <ContextMenu open={forwardMenuOpen} onOpenChange={setForwardMenuOpen}>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  ref={forwardBtnRef}
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Forward"
-                  disabled={!canGoForward}
-                  onClick={() => {
-                    if (canGoForward) navigateLeafToHistoryIndex(leaf, snap.index + 1);
-                  }}
-                  onContextMenu={(e) => {
-                    if (forwardEntries.length > 0) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setForwardMenuOpen(true);
-                    }
-                  }}
-                  className={cn(
-                    "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-                    !canGoForward && "pointer-events-none opacity-40",
-                  )}
-                >
-                  <Icon name="chevron-right" size={14} />
-                </Button>
-              }
-            />
-            <TooltipContent side="bottom">
-              <span>
-                {canGoForward
-                  ? `Forward (${forwardEntries[0]?.title ?? "Next note"})`
-                  : "Forward"}
-              </span>
-            </TooltipContent>
-          </Tooltip>
-          {forwardMenuOpen && (
-            <ContextMenuContent
-              anchor={forwardBtnRef.current ?? undefined}
-              side="bottom"
-              align="start"
-              className="max-w-xs p-1"
-            >
-              {forwardEntries.map((entry) => (
-                <ContextMenuItem
-                  key={`${entry.path}-${entry.actualIndex}`}
-                  onClick={() => {
-                    navigateLeafToHistoryIndex(leaf, entry.actualIndex);
-                    setForwardMenuOpen(false);
-                  }}
-                  className="flex flex-col items-start gap-0.5"
-                >
-                  <span className="max-w-full truncate sat-type-compact font-medium">
-                    {entry.title}
-                  </span>
-                  {entry.path && (
-                    <span className="max-w-full truncate sat-type-micro text-[var(--sat-text-muted)]">
-                      {entry.path}
-                    </span>
-                  )}
-                </ContextMenuItem>
-              ))}
-            </ContextMenuContent>
-          )}
-        </ContextMenu>
-      </div>
+      <LeafHistoryControls leaf={leaf} />
 
       <div
         data-basalt-leaf-title-row=""

@@ -72,16 +72,17 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
   // it so a stale api from a torn-down leaf can't satisfy a bench poll.
   useEffect(() => () => setActiveDrawing(null), []);
 
+  const docKey = `${tab.id}:${tab.path}:${tab.docEpoch ?? 0}`;
   const viewportRef = useRef<{
-    tabId: string;
+    docKey: string;
     viewport: DrawingViewportState | null;
   }>({
-    tabId: tab.id,
+    docKey,
     viewport: viewportFromViewState(tab.viewState),
   });
-  if (viewportRef.current.tabId !== tab.id) {
+  if (viewportRef.current.docKey !== docKey) {
     viewportRef.current = {
-      tabId: tab.id,
+      docKey,
       viewport: viewportFromViewState(tab.viewState),
     };
   }

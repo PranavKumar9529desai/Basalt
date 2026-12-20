@@ -31,7 +31,17 @@ import { KanbanArchive } from "./KanbanArchive";
 import { Board } from "./Board";
 import { KanbanSettings } from "./KanbanSettings";
 
-export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
+/** Remount the board surface on doc change to reset transient UI state. */
+export const KanbanView = memo(function KanbanView(props: ViewProps) {
+  return (
+    <KanbanViewContent
+      key={`${props.tab.path}:${props.tab.docEpoch ?? 0}`}
+      {...props}
+    />
+  );
+});
+
+const KanbanViewContent = memo(function KanbanViewContent({ tab }: ViewProps) {
   const {
     board,
     isLoaded,

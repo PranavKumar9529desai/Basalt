@@ -64,8 +64,8 @@ function makeController(
   } as unknown as EditorController;
 }
 
-function openTab(path: string): string {
-  return openTabForTest({ path });
+function openTab(path: string, viewType = "markdown"): string {
+  return openTabForTest({ path, viewType });
 }
 
 function leafOf(id: string) {
@@ -138,58 +138,28 @@ describe("repointPaths", () => {
   it("rewrites history entries so back-navigation never targets a dead path", async () => {
     const id = openTab("docs/a.md");
     const leaf = leafOf(id);
-    leaf.setViewState(
-      {
-        state: {
-          ...leaf.state,
-          path: "docs/b.md",
-          title: "b",
-          history: [
-            { path: "docs/a.md", title: "a", viewType: "markdown" },
-            { path: "docs/b.md", title: "b", viewType: "markdown" },
-          ],
-        },
-      },
-      { pushHistory: false },
-    );
+    leaf.setViewState({
+      state: { path: "docs/b.md", title: "b" },
+    });
 
     await repointPaths(
       async () => [{ from: "docs/a.md", to: "notes/a.md" }],
       vi.fn().mockResolvedValue(undefined),
     );
 
-    const history =
-      (leafOf(id).state.history as Array<{ path: string }>)?.map(
-        (entry) => entry.path,
-      ) ?? [];
-    expect(history).toContain("notes/a.md");
-    expect(history).not.toContain("docs/a.md");
-    // The live LeafHistory stack (what back/forward walk) repoints too.
-    const liveHistory = leafOf(id)
+    const history = leafOf(id)
       .history.serialize()
       .entries.map((entry) => entry.path);
-    expect(liveHistory).toContain("notes/a.md");
-    expect(liveHistory).not.toContain("docs/a.md");
+    expect(history).toContain("notes/a.md");
+    expect(history).not.toContain("docs/a.md");
   });
 
   it("keeps a stable id so a recycled path opens a separate tab", async () => {
     const oldId = openTab("Untitled 4.md");
     const oldLeaf = leafOf(oldId);
-    oldLeaf.setViewState(
-      {
-        state: {
-          ...oldLeaf.state,
-          history: [
-            {
-              path: "Untitled 4.md",
-              title: "Untitled 4",
-              viewType: "markdown",
-            },
-          ],
-        },
-      },
-      { pushHistory: false },
-    );
+    oldLeaf.setViewState({
+      state: { path: "new temp file.md", title: "new temp file" },
+    });
     await repointPaths(
       async () => [{ from: "Untitled 4.md", to: "new temp file.md" }],
       vi.fn().mockResolvedValue(undefined),
@@ -199,9 +169,9 @@ describe("repointPaths", () => {
     expect(newId).not.toBe(oldId);
     expect(leafOf(newId).state.path).toBe("Untitled 4.md");
     expect(leafOf(oldId).state.path).toBe("new temp file.md");
-    expect(
-      (leafOf(oldId).state.history as Array<{ path: string }>).at(-1)?.path,
-    ).toBe("new temp file.md");
+    expect(leafOf(oldId).history.serialize().entries.at(-1)?.path).toBe(
+      "new temp file.md",
+    );
   });
 
   it("does not bump the version when no tab matches a move", async () => {
@@ -219,26 +189,11 @@ describe("repointPaths", () => {
 
   it("repoints folder:// tabs and history entries when a folder is renamed or moved", async () => {
     openTab("keep.md");
-    const id = openTab("folder://projects");
+    const id = openTab("folder://projects", "folder");
     const leaf = leafOf(id);
-    leaf.setViewState(
-      {
-        state: {
-          ...leaf.state,
-          path: "folder://projects/sub",
-          title: "sub",
-          history: [
-            {
-              path: "folder://projects",
-              title: "projects",
-              viewType: "folder",
-            },
-            { path: "folder://projects/sub", title: "sub", viewType: "folder" },
-          ],
-        },
-      },
-      { pushHistory: false },
-    );
+    leaf.setViewState({
+      state: { path: "folder://projects/sub", title: "sub" },
+    });
 
     await repointPaths(
       async () => [{ from: "projects", to: "archive/projects" }],
@@ -246,10 +201,11 @@ describe("repointPaths", () => {
     );
 
     const updated = leafOf(id);
+    expect(updated.viewType).toBe("folder");
     expect(updated.state.path).toBe("folder://archive/projects/sub");
     expect(leafTitle(updated)).toBe("sub");
     expect(
-      (updated.state.history as Array<{ path: string }>).map((e) => e.path),
+      updated.history.serialize().entries.map((e) => e.path),
     ).toEqual(["folder://archive/projects", "folder://archive/projects/sub"]);
   });
 });

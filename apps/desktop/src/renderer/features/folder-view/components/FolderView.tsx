@@ -4,14 +4,23 @@ import { useViewServices, type ViewProps } from "@workspace/views";
 import { useFolderEntrySelection } from "../hooks/useFolderEntrySelection";
 import { useFolderView } from "../hooks/useFolderView";
 import { useFolderViewActions } from "../hooks/useFolderViewActions";
-import { tabHistoryFlags } from "../lib/tabHistoryFlags";
 import type { FolderViewEntry, FolderViewSort } from "../types";
 import { FolderCardsBody } from "./FolderCardsBody";
 import { FolderEntryDialogs } from "./FolderEntryDialogs";
 import { FolderListBody } from "./FolderListBody";
 import { FolderToolbar } from "./FolderToolbar";
 
-export function FolderView({ tab }: ViewProps) {
+/** Remount the folder surface on doc change to reset transient UI state. */
+export function FolderView(props: ViewProps) {
+  return (
+    <FolderViewContent
+      key={`${props.tab.path}:${props.tab.docEpoch ?? 0}`}
+      {...props}
+    />
+  );
+}
+
+function FolderViewContent({ tab, leaf }: ViewProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const services = useViewServices();
   const [notice, setNotice] = useState<string | null>(null);
@@ -48,8 +57,6 @@ export function FolderView({ tab }: ViewProps) {
     onError: setNotice,
     openEntry: actions.openEntry,
   });
-
-  const historyFlags = tabHistoryFlags(tab);
 
   const handleLayoutChange = useCallback(
     (next: "cards" | "list") => {
@@ -184,8 +191,7 @@ export function FolderView({ tab }: ViewProps) {
             ? (path) => services.revealFolder?.(path)
             : undefined
         }
-        canGoBack={historyFlags.canGoBack}
-        canGoForward={historyFlags.canGoForward}
+        leaf={leaf}
         onNotice={setNotice}
         currentOrder={items.map((e) => e.path)}
         selection={

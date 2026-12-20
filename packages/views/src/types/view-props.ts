@@ -40,6 +40,31 @@ export interface ViewTabInfo {
   viewState?: unknown;
 }
 
+/** One stop in a leaf's back/forward history, exposed to view chrome. */
+export interface ViewHistoryEntry {
+  viewType: string;
+  path?: string;
+  title?: string;
+  viewMode?: "edit" | "reading";
+  viewState?: unknown;
+}
+
+export interface ViewHistorySnapshot {
+  entries: ViewHistoryEntry[];
+  index: number;
+}
+
+/** Structural leaf-owned navigation handle a view may use for its chrome. */
+export interface ViewLeafHistory {
+  canGoBack(): boolean;
+  canGoForward(): boolean;
+  goBack(): boolean;
+  goForward(): boolean;
+  goToHistory(index: number): boolean;
+  getHistorySnapshot(): ViewHistorySnapshot;
+  getTitle(): string;
+}
+
 export interface ViewProps {
   tab: ViewTabInfo;
   /**
@@ -56,6 +81,8 @@ export interface ViewProps {
   paneId?: string;
   /** The pane container hosting the leaf, where the host provides it. */
   pane?: { id: string } | null;
+  /** Host leaf handle for leaf-owned chrome (shared history controls). */
+  leaf?: ViewLeafHistory;
 }
 
 /** Result of a view-initiated note rename (inline title commit). */

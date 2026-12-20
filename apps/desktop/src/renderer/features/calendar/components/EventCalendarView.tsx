@@ -62,7 +62,17 @@ function isEditableElement(target: EventTarget | null): boolean {
   );
 }
 
-export const EventCalendarView = memo(function EventCalendarView({
+/** Remount the calendar surface on doc change to reset transient UI state. */
+export const EventCalendarView = memo(function EventCalendarView(props: ViewProps) {
+  return (
+    <EventCalendarViewContent
+      key={`${props.tab.path}:${props.tab.docEpoch ?? 0}`}
+      {...props}
+    />
+  );
+});
+
+const EventCalendarViewContent = memo(function EventCalendarViewContent({
   tab,
 }: ViewProps) {
   let openNote: ((path: string) => Promise<string | null>) | undefined;

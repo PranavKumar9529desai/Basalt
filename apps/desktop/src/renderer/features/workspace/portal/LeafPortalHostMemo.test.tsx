@@ -235,8 +235,13 @@ describe("LeafPortalHost memoization", () => {
     );
     expect(leafA.stateVersion).toBeGreaterThan(pinned);
 
+    act(() =>
+      leafA.navigate({ viewType: "markdown", state: { path: "b.md" } }),
+    );
     const applied = leafA.stateVersion;
-    act(() => leafA.history.back());
+    act(() => {
+      leafA.goBack();
+    });
     expect(leafA.stateVersion).toBeGreaterThan(applied);
   });
 

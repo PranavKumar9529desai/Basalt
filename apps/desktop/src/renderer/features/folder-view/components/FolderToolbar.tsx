@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { commandService } from "@workspace/commands";
+import {
+  LeafHistoryControls,
+  type ViewLeafHistory,
+} from "@workspace/views";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -42,8 +45,7 @@ export interface FolderToolbarProps {
   onCreateNote: () => Promise<unknown> | void;
   onCreateFolder: (name: string) => Promise<unknown> | void;
   onRevealFolder?: (folderPath: string) => void;
-  canGoBack?: boolean;
-  canGoForward?: boolean;
+  leaf?: ViewLeafHistory;
   onNotice: (message: string) => void;
   selection?: FolderToolbarSelection;
   currentOrder?: string[];
@@ -88,20 +90,7 @@ export function FolderToolbar(props: FolderToolbarProps) {
     <div className="shrink-0">
       <div data-folder-toolbar="true" className="flex h-9 items-center gap-1.5 px-3">
         <div className="flex min-w-0 items-center gap-1">
-          <Button
-            type="button" variant="ghost" size="icon-xs" aria-label="Back"
-            disabled={props.canGoBack !== true}
-            onClick={() => void commandService.execute("tabs:navigate-back")}
-          >
-            <Icon name="chevron-left" size={14} />
-          </Button>
-          <Button
-            type="button" variant="ghost" size="icon-xs" aria-label="Forward"
-            disabled={props.canGoForward !== true}
-            onClick={() => void commandService.execute("tabs:navigate-forward")}
-          >
-            <Icon name="chevron-right" size={14} />
-          </Button>
+          {props.leaf ? <LeafHistoryControls leaf={props.leaf} /> : null}
           <FolderBreadcrumbs folderPath={props.folderPath} onNavigate={props.onNavigateFolder} />
           <span className="truncate sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
             {props.totalCount} {props.totalCount === 1 ? "item" : "items"}

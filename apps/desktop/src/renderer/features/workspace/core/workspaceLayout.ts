@@ -1,5 +1,7 @@
 import { WorkspaceItem, WorkspaceParent, withSuppressedPruning } from "./WorkspaceItem";
-import { WorkspaceLeaf, leafHistoryWindow, restoreScrollOffsets, snapshotScrollOffsets, withScrollPreservation } from "./WorkspaceLeaf";
+import { LeafHistory } from "./LeafHistory";
+import { WorkspaceLeaf } from "./WorkspaceLeaf";
+import { restoreScrollOffsets, snapshotScrollOffsets, withScrollPreservation } from "./scrollPreservation";
 import type { GetLeafOptions, Workspace, WorkspacePaneDirection, WorkspaceSide } from "./Workspace";
 import { WorkspaceSidedock, type SidedockSide } from "./WorkspaceSidedock";
 import { WorkspaceRoot, WorkspaceSplit, type SplitDirection } from "./WorkspaceSplit";
@@ -220,29 +222,27 @@ export function insertPaneBeside(
 }
 
 function buildLeaf(node: SerializedWorkspaceLeaf): WorkspaceLeaf {
-  // Strip session-local `docEpoch` from persisted state so a new session's
-  // first `nextDocEpoch()` cannot collide with a saved epoch and trigger a
-  // false rename rekey in EditorController.
-  const { docEpoch: _persistedDocEpoch, ...restoredState } = node.state.state;
+  // Persisted history rides in view state (`state.history` / `historyIndex`);
+  // strip it (plus session-local `docEpoch`) before seeding the live leaf so
+  // history stays out of state and cannot collide with a new session's epoch.
+  const {
+    docEpoch: _persistedDocEpoch,
+    history: rawHistory,
+    historyIndex: rawIndex,
+    ...restoredState
+  } = node.state.state;
   const leaf = new WorkspaceLeaf({
     id: node.id,
     viewType: node.state.type,
     state: restoredState,
     pinned: node.pinned ?? false,
   });
-  // Persisted back/forward stacks ride in the view state
-  // (`state.history` / `state.historyIndex`, see migrateV3ToV4).
-  const rawHistory = node.state.state.history;
   if (Array.isArray(rawHistory) && rawHistory.length > 0) {
-    const entries = rawHistory.filter(
-      (entry): entry is Record<string, unknown> =>
-        typeof entry === "object" && entry !== null && !Array.isArray(entry),
+    const restored = LeafHistory.deserialize(
+      { entries: rawHistory, index: rawIndex },
+      node.state.type,
     );
-    if (entries.length > 0) {
-      const rawIndex = node.state.state.historyIndex;
-      const index = typeof rawIndex === "number" ? rawIndex : entries.length - 1;
-      leaf.history.restore(leafHistoryWindow(entries.map((entry) => ({ ...entry })), index));
-    }
+    if (restored) leaf.history.restore(restored.serialize());
   }
   return leaf;
 }

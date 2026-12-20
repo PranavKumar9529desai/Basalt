@@ -36,10 +36,14 @@ import {
   prefetchNote,
 } from "../../features/editor";
 import { resolveActiveTab } from "./activeEditor";
-import { nextDocEpoch } from "./leafHistoryNav";
 import { repointPaths, type PathMove } from "./repointPaths";
 import { getAppRuntime } from "./appRuntimeRef";
-import { leafPath, openDockView } from "./workspaceLeaves";
+import {
+  leafPath,
+  openDockView,
+  pruneLeafHistories,
+} from "./workspaceLeaves";
+import type { WorkspaceLeaf } from "../../features/workspace";
 
 /**
  * Monotonic intent counter: only the newest in-place open may repoint a tab
@@ -62,6 +66,13 @@ export async function openNote(
   lineOrOptions?: number | OpenNoteOptions,
 ): Promise<string | null> {
   const requestId = ++latestOpenRequest;
+  const runtimeAtStart = getAppRuntime();
+  const startNavigationVersions = new Map<string, number>();
+  if (runtimeAtStart) {
+    for (const leaf of runtimeAtStart.workspace.getAllLeaves()) {
+      startNavigationVersions.set(leaf.id, leaf.navigationVersion);
+    }
+  }
   const opts: OpenNoteOptions =
     typeof lineOrOptions === "number"
       ? { line: lineOrOptions }
@@ -135,23 +146,17 @@ export async function openNote(
     const state: Record<string, unknown> = {
       path: targetPath,
       title,
-      docEpoch: nextDocEpoch(),
       ...(line !== undefined ? { line } : {}),
       ...(subpath !== undefined ? { subpath } : {}),
       ...(viewState !== undefined ? { viewState } : {}),
       focusOnOpen: !isFolder,
       ...(renameOnOpen ? { renameOnOpen } : {}),
     };
-    const reuseLeaf = (
-      leaf: typeof workspace.activeLeaf,
-    ): typeof workspace.activeLeaf => {
-      if (!leaf) return null;
-      leaf.setViewState({ type: route.type, state });
-      leaf.setTitle(title);
-      workspace.revealLeaf(leaf);
-      return leaf;
+    const navigatedDuringOpen = (leaf: WorkspaceLeaf): boolean => {
+      const started = startNavigationVersions.get(leaf.id);
+      return started !== undefined && leaf.navigationVersion !== started;
     };
-    let leaf: NonNullable<typeof workspace.activeLeaf> | null = null;
+    let leaf: WorkspaceLeaf | null = null;
     if (mode === "split") {
       leaf = workspace.getLeaf({
         viewType: route.type,
@@ -163,10 +168,12 @@ export async function openNote(
       leaf = workspace.getLeaf({ viewType: route.type, state, newTab: true });
     } else if (sourceTabId) {
       const source = workspace.getLeafById(sourceTabId);
-      leaf =
-        source && !source.pinned
-          ? reuseLeaf(source)
-          : workspace.getLeaf({ viewType: route.type, state, newTab: true });
+      if (source && !source.pinned) {
+        if (navigatedDuringOpen(source)) return null;
+        leaf = source;
+      } else {
+        leaf = workspace.getLeaf({ viewType: route.type, state, newTab: true });
+      }
     } else {
       const candidate = [
         workspace.activeLeaf,
@@ -177,12 +184,17 @@ export async function openNote(
           !candidateLeaf.pinned &&
           workspace.isNavigationView(candidateLeaf.viewType),
       );
-      leaf = candidate
-        ? reuseLeaf(candidate)
-        : workspace.getLeaf({ viewType: route.type, state, newTab: true });
+      if (candidate) {
+        if (navigatedDuringOpen(candidate)) return null;
+        leaf = candidate;
+      } else {
+        leaf = workspace.getLeaf({ viewType: route.type, state, newTab: true });
+      }
     }
-    leaf?.setTitle(title);
-    return leaf?.id ?? null;
+    if (!leaf) return null;
+    leaf.navigate({ viewType: route.type, state });
+    if (mode === "current") workspace.revealLeaf(leaf);
+    return leaf.id;
   }
 
   return null;
@@ -409,6 +421,7 @@ export async function confirmDeleteEntries(): Promise<boolean> {
           runtime.workspace.closeLeaf(leaf);
         }
       }
+      pruneLeafHistories(runtime.workspace, paths);
     }
     return true;
   } catch (err) {

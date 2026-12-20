@@ -268,6 +268,19 @@ describe("active leaf validity notifications", () => {
 });
 
 describe("LeafHistory hydration", () => {
+  function singleLeafWorkspace(
+    viewType: string,
+    state: Record<string, unknown>,
+  ): { ws: Workspace; leaf: WorkspaceLeaf } {
+    const ws = makeWorkspace(
+      makeSnapshot({
+        active: "leaf-main",
+        mainLeaves: [leafNode("leaf-main", viewType, state)],
+      }),
+    );
+    return { ws, leaf: mustLeaf(ws, "leaf-main") };
+  }
+
   it("restores history entries and index from persisted view state", () => {
     const ws = makeWorkspace(
       makeSnapshot({
@@ -294,6 +307,207 @@ describe("LeafHistory hydration", () => {
     const second = mustLeaf(ws, "leaf-second");
     expect(second.history.length).toBe(1);
     expect(second.history.index).toBe(0);
+  });
+
+  it("infers viewType for legacy history entries from folder:// and view:// paths", () => {
+    const ws = makeWorkspace(
+      makeSnapshot({
+        active: "leaf-main",
+        mainLeaves: [
+          leafNode("leaf-main", "folder", {
+            path: "folder://projects",
+            history: [
+              { path: "folder://projects" },
+              { path: "view://graph" },
+              { path: "folder://projects/sub", viewType: "folder" },
+            ],
+            historyIndex: 2,
+          }),
+        ],
+      }),
+    );
+    try {
+      const leaf = mustLeaf(ws, "leaf-main");
+      expect(leaf.history.serialize().entries.map((e) => e.viewType)).toEqual([
+        "folder",
+        "graph",
+        "folder",
+      ]);
+    } finally {
+      ws.dispose();
+    }
+  });
+
+  it("restores viewType across folder -> markdown -> back and drops transient fields", () => {
+    const { ws, leaf } = singleLeafWorkspace("folder", {
+      path: "folder://projects",
+      title: "projects",
+    });
+    try {
+      leaf.navigate({
+        viewType: "markdown",
+        state: {
+          path: "projects/alpha.md",
+          title: "alpha",
+          viewMode: "reading",
+          line: 42,
+          subpath: "h1",
+          focusOnOpen: true,
+          renameOnOpen: true,
+        },
+      });
+      expect(leaf.viewType).toBe("markdown");
+      expect(leaf.goBack()).toBe(true);
+      expect(leaf.viewType).toBe("folder");
+      expect(leaf.state).toEqual({
+        path: "folder://projects",
+        title: "projects",
+        docEpoch: expect.any(Number),
+      });
+      expect(leaf.getTitle()).toBe("projects");
+      expect(leaf.goForward()).toBe(true);
+      expect(leaf.viewType).toBe("markdown");
+      expect(leaf.state.path).toBe("projects/alpha.md");
+      expect(leaf.state.viewMode).toBe("reading");
+      expect(leaf.state.line).toBeUndefined();
+      expect(leaf.state.subpath).toBeUndefined();
+      expect(leaf.state.renameOnOpen).toBeUndefined();
+      expect(leaf.history.index).toBe(1);
+      expect(leaf.goToHistory(0)).toBe(true);
+      expect(leaf.viewType).toBe("folder");
+    } finally {
+      ws.dispose();
+    }
+  });
+
+  it("switches markdown <-> base without leaking the previous view's state or title", () => {
+    const { ws, leaf } = singleLeafWorkspace("markdown", {
+      path: "note.md",
+      title: "Note",
+    });
+    try {
+      leaf.navigate({
+        viewType: "base",
+        state: {
+          path: "DSA.base",
+          title: "DSA",
+          viewState: { type: "base", tableScroll: 20 },
+        },
+      });
+      expect(leaf.goBack()).toBe(true);
+      expect(leaf.viewType).toBe("markdown");
+      expect(leaf.state.path).toBe("note.md");
+      expect(leaf.getTitle()).toBe("Note");
+      expect(leaf.state.viewState).toBeUndefined();
+
+      expect(leaf.goForward()).toBe(true);
+      expect(leaf.viewType).toBe("base");
+      expect(leaf.state.path).toBe("DSA.base");
+      expect(leaf.state.title).toBe("DSA");
+      expect(leaf.state.viewState).toEqual({ type: "base", tableScroll: 20 });
+      expect(leaf.canGoBack()).toBe(true);
+      expect(leaf.canGoForward()).toBe(false);
+    } finally {
+      ws.dispose();
+    }
+  });
+
+  it("returns to an empty tab with its own title instead of keeping the previous title", () => {
+    const { ws, leaf } = singleLeafWorkspace("empty", {
+      path: "view://empty",
+      title: "New tab",
+    });
+    try {
+      leaf.navigate({
+        viewType: "folder",
+        state: { path: "folder://projects", title: "projects" },
+      });
+      expect(leaf.goBack()).toBe(true);
+      expect(leaf.viewType).toBe("empty");
+      expect(leaf.getTitle()).toBe("New tab");
+    } finally {
+      ws.dispose();
+    }
+  });
+
+  it("deduplicates consecutive identical stops and truncates forward stops on new navigation", () => {
+    const { ws, leaf } = singleLeafWorkspace("markdown", {
+      path: "a.md",
+      title: "a",
+    });
+    try {
+      leaf.navigate({ viewType: "markdown", state: { path: "a.md", title: "a" } });
+      expect(leaf.history.length).toBe(1);
+      expect(leaf.canGoBack()).toBe(false);
+
+      leaf.navigate({ viewType: "markdown", state: { path: "b.md", title: "b" } });
+      expect(leaf.goBack()).toBe(true);
+      expect(leaf.state.path).toBe("a.md");
+      leaf.navigate({ viewType: "markdown", state: { path: "c.md", title: "c" } });
+      expect(leaf.history.serialize().entries.map((e) => e.path)).toEqual([
+        "a.md",
+        "c.md",
+      ]);
+      expect(leaf.canGoForward()).toBe(false);
+      expect(leaf.history.index).toBe(1);
+    } finally {
+      ws.dispose();
+    }
+  });
+
+  it("updates the current history stop on non-navigating view-state edits", () => {
+    const { ws, leaf } = singleLeafWorkspace("markdown", {
+      path: "a.md",
+      title: "a",
+    });
+    try {
+      leaf.setViewState(
+        {
+          state: {
+            ...leaf.state,
+            viewMode: "reading",
+            viewState: { type: "markdown", scrollTop: 120 },
+          },
+        },
+        { pushHistory: false },
+      );
+      leaf.navigate({ viewType: "markdown", state: { path: "b.md", title: "b" } });
+      expect(leaf.goBack()).toBe(true);
+      expect(leaf.state.viewMode).toBe("reading");
+      expect(leaf.state.viewState).toEqual({ type: "markdown", scrollTop: 120 });
+    } finally {
+      ws.dispose();
+    }
+  });
+
+  it("prunes dead paths from history while keeping the current index stable", () => {
+    const { ws, leaf } = singleLeafWorkspace("markdown", {
+      path: "docs/a.md",
+      title: "a",
+    });
+    try {
+      leaf.navigate({
+        viewType: "markdown",
+        state: { path: "docs/folder/b.md", title: "b" },
+      });
+      leaf.navigate({
+        viewType: "markdown",
+        state: { path: "other.md", title: "other" },
+      });
+      expect(leaf.pruneHistory(["docs/folder"])).toBe(true);
+      expect(leaf.history.serialize()).toMatchObject({
+        index: 1,
+        entries: [
+          { path: "docs/a.md", viewType: "markdown" },
+          { path: "other.md", viewType: "markdown" },
+        ],
+      });
+      expect(leaf.state.path).toBe("other.md");
+      expect(leaf.goBack()).toBe(true);
+      expect(leaf.state.path).toBe("docs/a.md");
+    } finally {
+      ws.dispose();
+    }
   });
 
   it("ignores malformed persisted history", () => {

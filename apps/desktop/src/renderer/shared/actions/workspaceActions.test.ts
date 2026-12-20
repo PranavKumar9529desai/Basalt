@@ -10,16 +10,21 @@ import {
 import { leafTitle } from "./workspaceLeaves";
 import { openNote } from "./workspaceActions";
 
+const { classifyEntryMock, getFileViewStateMock } = vi.hoisted(() => ({
+  classifyEntryMock: vi.fn(async () => ({
+    ok: true,
+    value: { document: "markdown", content: "text" },
+  })),
+  getFileViewStateMock: vi.fn(async () => ({ ok: true, value: null })),
+}));
+
 vi.mock("@workspace/platform", async (importOriginal) => {
   const original = await importOriginal<typeof import("@workspace/platform")>();
   return {
     ...original,
     queries: {
-      classify_entry: vi.fn(async () => ({
-        ok: true,
-        value: { document: "markdown", content: "text" },
-      })),
-      get_file_view_state: vi.fn(async () => ({ ok: true, value: null })),
+      classify_entry: classifyEntryMock,
+      get_file_view_state: getFileViewStateMock,
     },
   };
 });
@@ -38,6 +43,12 @@ const noop = () => null;
 describe("workspaceActions folder:// navigation", () => {
   beforeEach(() => {
     resetEmptyTestWorkspace();
+    classifyEntryMock.mockClear();
+    getFileViewStateMock.mockClear();
+    classifyEntryMock.mockImplementation(async () => ({
+      ok: true,
+      value: { document: "markdown", content: "text" },
+    }));
     useVaultTreeStore.getState().setTreeNodes([
       {
         kind: "folder",
@@ -59,6 +70,7 @@ describe("workspaceActions folder:// navigation", () => {
         path: "projects/alpha.md",
         depth: 1,
         childCount: 0,
+        leafKind: "markdown",
       },
     ]);
     const viewRegistry = new ViewRegistry();
@@ -110,6 +122,74 @@ describe("workspaceActions folder:// navigation", () => {
       "folder://projects",
       "folder://projects/v1.0",
     ]);
+  });
+
+  it("restores the folder view type and drops transient fields across folder -> file -> back", async () => {
+    const tabId = await openNote("folder://projects");
+    const leaf = getTestWorkspace().getLeafById(tabId!)!;
+    await openNote("projects/alpha.md", {
+      mode: "current",
+      sourceTabId: tabId!,
+      line: 12,
+    });
+    expect(leaf.viewType).toBe("markdown");
+    expect(leaf.state.path).toBe("projects/alpha.md");
+    expect(leaf.state.line).toBe(12);
+
+    expect(leaf.goBack()).toBe(true);
+    expect(leaf.viewType).toBe("folder");
+    expect(leaf.state.path).toBe("folder://projects");
+    expect(leaf.state.title).toBe("projects");
+    expect(leaf.state.line).toBeUndefined();
+    expect(leaf.state.subpath).toBeUndefined();
+
+    expect(leaf.goForward()).toBe(true);
+    expect(leaf.viewType).toBe("markdown");
+    expect(leaf.state.path).toBe("projects/alpha.md");
+    expect(leaf.state.line).toBeUndefined();
+  });
+
+  it("cancels an in-flight in-place open when the leaf navigates back first", async () => {
+    const runtime = getAppRuntime()!;
+    const app = runtime.app as {
+      endpoints?: { queries: Record<string, unknown> };
+    };
+    const originalEndpoints = app.endpoints;
+    let resolveClassify!: (value: {
+      ok: boolean;
+      value: { document: string; content: string };
+    }) => void;
+    app.endpoints = {
+      queries: {
+        classify_entry: () =>
+          new Promise((resolve) => {
+            resolveClassify = resolve;
+          }),
+      },
+    };
+    try {
+      const tabId = await openNote("folder://projects");
+      const leaf = getTestWorkspace().getLeafById(tabId!)!;
+      const pending = openNote("projects/new-file.md", {
+        mode: "current",
+        sourceTabId: tabId!,
+        line: 5,
+      });
+      await Promise.resolve();
+      expect(typeof resolveClassify).toBe("function");
+      expect(leaf.goBack()).toBe(true);
+      expect(leaf.state.path).toBe("view://empty");
+      resolveClassify({
+        ok: true,
+        value: { document: "markdown", content: "text" },
+      });
+      await expect(pending).resolves.toBeNull();
+      expect(leaf.state.path).toBe("view://empty");
+      expect(leaf.viewType).toBe("empty");
+      expect(leaf.canGoForward()).toBe(true);
+    } finally {
+      app.endpoints = originalEndpoints;
+    }
   });
 
   it("reconcileRestoredTabs keeps existing folder:// tabs and prunes deleted folders", () => {

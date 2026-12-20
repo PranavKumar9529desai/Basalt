@@ -71,7 +71,10 @@ import {
 } from "../shared/actions/appRuntimeRef";
 import { flushBeforeQuit } from "../shared/actions/quitFlush";
 import { startEditorContextSync } from "../shared/actions/activeEditor";
-import { pruneLeavesMissingFromTree } from "../shared/actions/workspaceLeaves";
+import {
+  pruneLeafHistories,
+  pruneLeavesMissingFromTree,
+} from "../shared/actions/workspaceLeaves";
 import { bindWorkspaceRibbon } from "./bindWorkspaceRibbon";
 import { trackClosedLeaves } from "../shared/actions/closedLeaves";
 import { startPluginBridge } from "../shared/session/pluginBridge";
@@ -358,6 +361,7 @@ export function createAppRuntime(
     for (const path of useRecentsStore.getState().paths) {
       if (removed.has(path)) useRecentsStore.getState().removeRecent(path);
     }
+    pruneLeafHistories(workspace, [...removed]);
   };
   for (const off of [
     app.events.on("vault:changed", (batch) =>
