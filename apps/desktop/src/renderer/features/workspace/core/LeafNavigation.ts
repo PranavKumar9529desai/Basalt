@@ -1,5 +1,13 @@
-import { isObjectRecord } from "@workspace/utils";
-import { isFolderUri } from "@workspace/utils";
+import {
+  isBasePath,
+  isCalendarPath,
+  isCanvasPath,
+  isDrawingPath,
+  isFolderUri,
+  isKanbanPath,
+  isMarkdownPath,
+  isObjectRecord,
+} from "@workspace/utils";
 
 /** One persisted/serialized stop in a leaf's back/forward stack. */
 export interface LeafHistoryEntry {
@@ -26,15 +34,15 @@ export function nextDocEpoch(): number {
   return docEpochSeq;
 }
 
-function cloneEntry(entry: LeafHistoryEntry): LeafHistoryEntry {
+export function cloneLeafHistoryEntry(
+  entry: LeafHistoryEntry,
+): LeafHistoryEntry {
   try {
     return JSON.parse(JSON.stringify(entry)) as LeafHistoryEntry;
   } catch {
     return { ...entry };
   }
 }
-
-export { cloneEntry as cloneLeafHistoryEntry };
 
 /** One history stop from the persistent subset of a live leaf state. */
 export function historyEntryFromState(
@@ -59,11 +67,12 @@ export function historyEntryFromState(
 export function stateFromHistoryEntry(
   entry: LeafHistoryEntry,
 ): Record<string, unknown> {
+  const cloned = cloneLeafHistoryEntry(entry);
   const state: Record<string, unknown> = {};
-  if (entry.path !== undefined) state.path = entry.path;
-  if (entry.title !== undefined) state.title = entry.title;
-  if (entry.viewMode !== undefined) state.viewMode = entry.viewMode;
-  if (entry.viewState !== undefined) state.viewState = entry.viewState;
+  if (cloned.path !== undefined) state.path = cloned.path;
+  if (cloned.title !== undefined) state.title = cloned.title;
+  if (cloned.viewMode !== undefined) state.viewMode = cloned.viewMode;
+  if (cloned.viewState !== undefined) state.viewState = cloned.viewState;
   return state;
 }
 
@@ -71,12 +80,17 @@ function inferViewType(
   path: string | undefined,
   fallbackViewType: string,
 ): string {
-  if (path) {
-    if (isFolderUri(path)) return "folder";
-    if (path.startsWith("view://")) {
-      return path.slice("view://".length) || fallbackViewType;
-    }
+  if (!path) return fallbackViewType;
+  if (isFolderUri(path)) return "folder";
+  if (path.startsWith("view://")) {
+    return path.slice("view://".length) || fallbackViewType;
   }
+  if (isDrawingPath(path)) return "drawing";
+  if (isKanbanPath(path)) return "kanban";
+  if (isCalendarPath(path)) return "calendar";
+  if (isCanvasPath(path)) return "canvas";
+  if (isBasePath(path)) return "base";
+  if (isMarkdownPath(path)) return "markdown";
   return fallbackViewType;
 }
 
@@ -98,7 +112,13 @@ export function normalizeHistoryEntry(
     typeof value.viewType === "string" && value.viewType.length > 0
       ? value.viewType
       : undefined;
-  if (!rawViewType && path === undefined && title === undefined) return null;
+  if (!rawViewType && path === undefined && title === undefined) {
+    const hasPersistentPayload =
+      value.viewMode !== undefined || value.viewState !== undefined;
+    return hasPersistentPayload
+      ? null
+      : cloneLeafHistoryEntry({ viewType: "empty" });
+  }
   const entry: LeafHistoryEntry = {
     viewType: rawViewType ?? inferViewType(path, fallbackViewType),
   };
@@ -108,7 +128,7 @@ export function normalizeHistoryEntry(
     entry.viewMode = value.viewMode;
   }
   if (value.viewState !== undefined) entry.viewState = value.viewState;
-  return cloneEntry(entry);
+  return cloneLeafHistoryEntry(entry);
 }
 
 function sameViewState(a: unknown, b: unknown): boolean {

@@ -238,6 +238,28 @@ describe("EventCalendarView", () => {
     );
   });
 
+  it("resets transient dialog state when the same leaf navigates to another calendar", async () => {
+    const view = render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
+    await screen.findByText("Design sync");
+
+    fireEvent.click(screen.getByText("Pick day"));
+    expect(await screen.findByLabelText("Title")).toBeTruthy();
+
+    view.rerender(
+      <EventCalendarView
+        tab={{
+          ...TAB,
+          path: "Calendars/Personal.md",
+          title: "Personal",
+          docEpoch: 2,
+        }}
+        leafId="leaf-1"
+      />,
+    );
+    await waitFor(() => expect(screen.queryByLabelText("Title")).toBeNull());
+    expect(await screen.findByText("Design sync")).toBeTruthy();
+  });
+
   it("scopes keyboard shortcuts away from outside focus, contenteditable, and dialogs", async () => {
     render(
       <div>

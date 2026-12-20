@@ -489,6 +489,14 @@ describe("createAppRuntime", () => {
     runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     try {
       useRecentsStore.getState().setRecents(["a.md", "b.md", "c.md"]);
+      const leaf = runtime.workspace.getLeaf({
+        viewType: "markdown",
+        state: { path: "c.md", title: "c" },
+        newTab: true,
+      });
+      leaf.navigate({ viewType: "markdown", state: { path: "a.md", title: "a" } });
+      leaf.navigate({ viewType: "markdown", state: { path: "b.md", title: "b" } });
+      leaf.navigate({ viewType: "markdown", state: { path: "c.md", title: "c" } });
       const change = (kind: string, path: string, oldPath: string | null) => ({
         path,
         oldPath,
@@ -516,6 +524,12 @@ describe("createAppRuntime", () => {
       } as never);
 
       expect(useRecentsStore.getState().paths).toEqual(["c.md"]);
+      const historyPaths = leaf.history
+        .serialize()
+        .entries.map((entry) => entry.path);
+      expect(historyPaths).not.toContain("a.md");
+      expect(historyPaths).not.toContain("b.md");
+      expect(leaf.state.path).toBe("c.md");
     } finally {
       useRecentsStore.getState().clearRecents();
     }

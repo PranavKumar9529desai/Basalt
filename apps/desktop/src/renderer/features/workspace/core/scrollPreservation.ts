@@ -1,8 +1,4 @@
-/**
- * Targeted scroll preservation for drag-move reparenting. Captures only the
- * containers that scroll inside a leaf, so a move is O(scroll containers), not
- * O(descendants).
- */
+/** Targeted scroll preservation for drag-move reparenting within a leaf. */
 
 export interface ScrollOffset {
   top: number;

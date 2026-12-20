@@ -1,33 +1,43 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "./appRuntimeRef";
-import { useVaultTreeStore } from "../../features/vault";
+import { useVaultExplorerStore, useVaultTreeStore } from "../../features/vault";
 import { reconcileRestoredTabs } from "../session/reconcileRestoredTabs";
 import {
   getTestWorkspace,
   resetEmptyTestWorkspace,
 } from "../commands/testUtils";
 import { leafTitle } from "./workspaceLeaves";
-import { openNote } from "./workspaceActions";
+import { confirmDeleteEntries, openNote } from "./workspaceActions";
 
-const { classifyEntryMock, getFileViewStateMock } = vi.hoisted(() => ({
-  classifyEntryMock: vi.fn(async () => ({
-    ok: true,
-    value: { document: "markdown", content: "text" },
-  })),
-  getFileViewStateMock: vi.fn(async () => ({ ok: true, value: null })),
-}));
+const { classifyEntryMock, getFileViewStateMock, trashPathsMock } = vi.hoisted(
+  () => ({
+    classifyEntryMock: vi.fn(async () => ({
+      ok: true,
+      value: { document: "markdown", content: "text" },
+    })),
+    getFileViewStateMock: vi.fn(async () => ({ ok: true, value: null })),
+    trashPathsMock: vi.fn(async (_endpoints: unknown, _paths: string[]) => ({
+      success: true,
+    })),
+  }),
+);
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   const original = await importOriginal<typeof import("@workspace/platform")>();
   return {
     ...original,
+    trashPaths: trashPathsMock,
     queries: {
       classify_entry: classifyEntryMock,
       get_file_view_state: getFileViewStateMock,
     },
   };
 });
+
+vi.mock("../../features/vault/lib/refreshTree", () => ({
+  refreshVaultTree: vi.fn(async () => undefined),
+}));
 
 vi.mock("../../features/editor", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../features/editor")>();
@@ -45,6 +55,7 @@ describe("workspaceActions folder:// navigation", () => {
     resetEmptyTestWorkspace();
     classifyEntryMock.mockClear();
     getFileViewStateMock.mockClear();
+    trashPathsMock.mockClear();
     classifyEntryMock.mockImplementation(async () => ({
       ok: true,
       value: { document: "markdown", content: "text" },
@@ -192,6 +203,42 @@ describe("workspaceActions folder:// navigation", () => {
     }
   });
 
+  it("confirmDeleteEntries closes deleted leaves and prunes dead history stops", async () => {
+    const workspace = getTestWorkspace();
+    const surviving = workspace.getLeaf({
+      viewType: "folder",
+      state: { path: "folder://projects", title: "projects" },
+      newTab: true,
+    });
+    surviving.navigate({
+      viewType: "markdown",
+      state: { path: "projects/alpha.md", title: "alpha" },
+    });
+    surviving.navigate({
+      viewType: "folder",
+      state: { path: "folder://projects", title: "projects" },
+    });
+    const doomed = workspace.getLeaf({
+      viewType: "markdown",
+      state: { path: "projects/alpha.md", title: "alpha" },
+      newTab: true,
+    });
+    useVaultExplorerStore.getState().requestDelete(["projects/alpha.md"], "alpha");
+    try {
+      await expect(confirmDeleteEntries()).resolves.toBe(true);
+      expect(trashPathsMock.mock.calls[0]?.[1]).toEqual(["projects/alpha.md"]);
+      expect(workspace.getLeafById(doomed.id)).toBeNull();
+      expect(workspace.getLeafById(surviving.id)).toBe(surviving);
+      const paths = surviving.history
+        .serialize()
+        .entries.map((entry) => entry.path);
+      expect(paths).not.toContain("projects/alpha.md");
+      expect(paths).toContain("folder://projects");
+    } finally {
+      useVaultExplorerStore.getState().clearDeleteConfirm();
+    }
+  });
+
   it("reconcileRestoredTabs keeps existing folder:// tabs and prunes deleted folders", () => {
     const workspace = getTestWorkspace();
     const kept = workspace.getLeaf({
@@ -209,5 +256,29 @@ describe("workspaceActions folder:// navigation", () => {
 
     expect(workspace.getLeafById(kept.id)).not.toBeNull();
     expect(workspace.getLeafById(gone.id)).toBeNull();
+  });
+
+  it("reconcileRestoredTabs prunes missing paths from surviving leaves' history", () => {
+    const workspace = getTestWorkspace();
+    const kept = workspace.getLeaf({
+      viewType: "folder",
+      state: { path: "folder://projects", title: "projects" },
+      newTab: true,
+    });
+    kept.navigate({
+      viewType: "markdown",
+      state: { path: "projects/gone.md", title: "gone" },
+    });
+    kept.navigate({
+      viewType: "folder",
+      state: { path: "folder://projects", title: "projects" },
+    });
+
+    reconcileRestoredTabs(useVaultTreeStore.getState().treeNodes);
+
+    expect(workspace.getLeafById(kept.id)).toBe(kept);
+    const paths = kept.history.serialize().entries.map((entry) => entry.path);
+    expect(paths).not.toContain("projects/gone.md");
+    expect(paths).toContain("folder://projects");
   });
 });

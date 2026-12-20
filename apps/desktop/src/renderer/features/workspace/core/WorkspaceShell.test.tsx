@@ -309,6 +309,82 @@ describe("LeafHistory hydration", () => {
     expect(second.history.index).toBe(0);
   });
 
+  it("infers legacy file viewTypes from path extensions over the leaf fallback", () => {
+    const ws = makeWorkspace(
+      makeSnapshot({
+        active: "leaf-main",
+        mainLeaves: [
+          leafNode("leaf-main", "folder", {
+            path: "folder://projects",
+            history: [
+              { path: "note.md" },
+              { path: "DSA.base" },
+              { path: "drawing.excalidraw.md" },
+              { path: "board.kanban.md" },
+              { path: "calendar.calendar.md" },
+              { path: "canvas.canvas" },
+            ],
+            historyIndex: 5,
+          }),
+        ],
+      }),
+    );
+    try {
+      const leaf = mustLeaf(ws, "leaf-main");
+      expect(leaf.history.serialize().entries.map((e) => e.viewType)).toEqual([
+        "markdown",
+        "base",
+        "drawing",
+        "kanban",
+        "calendar",
+        "canvas",
+      ]);
+      expect(leaf.history.index).toBe(5);
+    } finally {
+      ws.dispose();
+    }
+  });
+
+  it("keeps legacy empty stops and remaps the persisted index past malformed entries", () => {
+    const ws = makeWorkspace(
+      makeSnapshot({
+        active: "leaf-main",
+        mainLeaves: [
+          leafNode("leaf-main", "markdown", {
+            path: "a.md",
+            history: [{}, { path: "a.md" }, { path: "b.md" }],
+            historyIndex: 1,
+          }),
+          leafNode("leaf-second", "markdown", {
+            path: "c.md",
+            history: [{ path: "a.md" }, "malformed", { path: "c.md" }],
+            historyIndex: 2,
+          }),
+        ],
+      }),
+    );
+    try {
+      const main = mustLeaf(ws, "leaf-main");
+      expect(main.history.serialize().entries.map((e) => e.viewType)).toEqual([
+        "empty",
+        "markdown",
+        "markdown",
+      ]);
+      expect(main.history.index).toBe(1);
+      expect(main.history.current?.path).toBe("a.md");
+
+      const second = mustLeaf(ws, "leaf-second");
+      expect(second.history.serialize().entries.map((e) => e.path)).toEqual([
+        "a.md",
+        "c.md",
+      ]);
+      expect(second.history.index).toBe(1);
+      expect(second.history.current?.path).toBe("c.md");
+    } finally {
+      ws.dispose();
+    }
+  });
+
   it("infers viewType for legacy history entries from folder:// and view:// paths", () => {
     const ws = makeWorkspace(
       makeSnapshot({
@@ -475,6 +551,32 @@ describe("LeafHistory hydration", () => {
       expect(leaf.goBack()).toBe(true);
       expect(leaf.state.viewMode).toBe("reading");
       expect(leaf.state.viewState).toEqual({ type: "markdown", scrollTop: 120 });
+    } finally {
+      ws.dispose();
+    }
+  });
+
+  it("clones viewState so mutating live leaf state cannot corrupt stored history", () => {
+    const { ws, leaf } = singleLeafWorkspace("markdown", {
+      path: "a.md",
+      title: "a",
+    });
+    try {
+      leaf.navigate({
+        viewType: "markdown",
+        state: {
+          path: "a.md",
+          title: "a",
+          viewState: { type: "markdown", scrollTop: 1 },
+        },
+      });
+      leaf.navigate({ viewType: "markdown", state: { path: "b.md", title: "b" } });
+      expect(leaf.goBack()).toBe(true);
+      const live = leaf.state.viewState as { scrollTop: number };
+      live.scrollTop = 999;
+      expect(leaf.goForward()).toBe(true);
+      expect(leaf.goBack()).toBe(true);
+      expect((leaf.state.viewState as { scrollTop: number }).scrollTop).toBe(1);
     } finally {
       ws.dispose();
     }

@@ -1,6 +1,5 @@
 import {
   folderPathFromUri,
-  isFolderUri,
   isSameOrDescendantPath,
   label,
   movedPath,
@@ -23,11 +22,10 @@ function isDeletedEntryPath(
   deletedPaths: readonly string[],
 ): boolean {
   if (path.startsWith("view://")) return false;
-  const target = isFolderUri(path) ? folderPathFromUri(path) : path;
-  return deletedPaths.some((deleted) => {
-    const root = isFolderUri(deleted) ? folderPathFromUri(deleted) : deleted;
-    return isSameOrDescendantPath(target, root);
-  });
+  const target = folderPathFromUri(path);
+  return deletedPaths.some((deleted) =>
+    isSameOrDescendantPath(target, folderPathFromUri(deleted)),
+  );
 }
 
 /**
@@ -85,18 +83,6 @@ export class LeafHistory {
       return;
     }
     this.entries[this.position] = cloneLeafHistoryEntry(entry);
-  }
-
-  back(): LeafHistoryEntry | undefined {
-    if (!this.canGoBack()) return this.current;
-    this.position -= 1;
-    return this.current;
-  }
-
-  forward(): LeafHistoryEntry | undefined {
-    if (!this.canGoForward()) return this.current;
-    this.position += 1;
-    return this.current;
   }
 
   goTo(index: number): LeafHistoryEntry | undefined {
@@ -170,15 +156,30 @@ export class LeafHistory {
     const record = value as { entries?: unknown; index?: unknown };
     if (!Array.isArray(record.entries)) return null;
     const entries: LeafHistoryEntry[] = [];
-    for (const raw of record.entries) {
+    const originalIndexes: number[] = [];
+    record.entries.forEach((raw, originalIndex) => {
       const entry = normalizeHistoryEntry(raw, fallbackViewType);
-      if (entry) entries.push(entry);
-    }
+      if (!entry) return;
+      entries.push(entry);
+      originalIndexes.push(originalIndex);
+    });
     if (entries.length === 0) return null;
-    const index =
-      typeof record.index === "number"
-        ? record.index
+    const rawIndex =
+      typeof record.index === "number" && Number.isFinite(record.index)
+        ? Math.floor(record.index)
         : entries.length - 1;
+    let index = entries.length - 1;
+    if (rawIndex >= 0 && rawIndex < record.entries.length) {
+      const exact = originalIndexes.indexOf(rawIndex);
+      if (exact !== -1) {
+        index = exact;
+      } else {
+        const previous = originalIndexes.findLastIndex(
+          (originalIndex) => originalIndex <= rawIndex,
+        );
+        index = previous !== -1 ? previous : 0;
+      }
+    }
     const history = new LeafHistory();
     history.restore(leafHistoryWindow(entries, index));
     return history;
