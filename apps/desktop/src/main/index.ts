@@ -118,7 +118,7 @@ app.on('second-instance', () => {
 /** The core owns the active vault; main only mirrors the boot result for the
  *  asset protocol, so the window pump never reads `config.json`. */
 function getActiveVaultRoot(): string | null {
-  return coreHost.activeVaultPath;
+  return coreHost.activeVaultRoot();
 }
 
 /**

@@ -71,6 +71,9 @@ class FakeCore {
         const result = VAULT_COMMANDS.has(String(message.command))
           ? { vault_path: payload?.path ?? this.vaultPath }
           : { generation: 1, revision: 1 };
+        if (VAULT_COMMANDS.has(String(message.command))) {
+          queueMicrotask(() => this.emit("message", { type: "active-vault", path: (result as {vault_path:string|null}).vault_path }));
+        }
         queueMicrotask(() =>
           this.emit("message", { type: "rpc-result", id, ok: true, result }),
         );
@@ -99,6 +102,10 @@ class FakeCore {
 }
 
 const VAULT_COMMANDS = new Set(["boot", "set_vault", "open_vault"]);
+
+function emitActiveVault(child: FakeCore, path: string | null): void {
+  child.emit("message", { type: "active-vault", path });
+}
 
 function fakeWindow(): BrowserWindow {
   return {
@@ -136,7 +143,19 @@ describe("core supervisor recovery", () => {
     await expect(host.call("boot")).resolves.toMatchObject({
       vault_path: "/vault/one",
     });
-    expect(host.activeVaultPath).toBe("/vault/one");
+    expect(host.activeVaultRoot()).toBe("/vault/one");
+  });
+
+  it("updates root from active-vault announcement (transport-independent)", async () => {
+    const host = new CoreHost();
+    host.start();
+    await host.whenReady();
+
+    emitActiveVault(children[0], "/vault/direct");
+    expect(host.activeVaultRoot()).toBe("/vault/direct");
+
+    emitActiveVault(children[0], null);
+    expect(host.activeVaultRoot()).toBeNull();
   });
 
   it("re-attaches the active vault and brokers a port after a crash", async () => {
@@ -147,7 +166,7 @@ describe("core supervisor recovery", () => {
     host.start();
     await host.whenReady();
     await host.call("boot");
-    expect(host.activeVaultPath).toBe("/vault/one");
+    expect(host.activeVaultRoot()).toBe("/vault/one");
     expect(children).toHaveLength(1);
 
     children[0].emit("exit", 1);

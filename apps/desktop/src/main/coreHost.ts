@@ -15,13 +15,6 @@ type Pending = {
   reject: (error: Error) => void;
 };
 
-/** Commands whose result names the vault the core attached to. */
-const VAULT_BEARING_COMMANDS: ReadonlySet<string> = new Set([
-  "boot",
-  "set_vault",
-  "open_vault",
-]);
-
 /**
  * Supervisor for the native core process (ADR-091 §1).
  *
@@ -45,10 +38,10 @@ export class CoreHost {
   /** In-flight post-respawn vault re-attach; external RPCs wait on this. */
   private recoveryPromise: Promise<void> | null = null;
 
-  /** Active vault root, maintained from boot / set_vault results for the
-   *  asset protocol. This replaces the old synchronous `config.json` read on
-   *  the window pump. */
-  activeVaultPath: string | null = null;
+  /** Active vault root mirrored from the core's explicit `active-vault`
+   *  announcements. The core owns the session; main only reads this mirror
+   *  for asset/widget containment and respawn re-attach. */
+  private activeVaultPath: string | null = null;
 
   setWindow(window: BrowserWindow): void {
     this.window = window;
@@ -159,6 +152,10 @@ export class CoreHost {
         this.readyResolve = null;
         return;
       }
+      case "active-vault": {
+        this.activeVaultPath = typeof data.path === "string" ? data.path : null;
+        return;
+      }
       case "event": {
         const event = data.event as CoreEvent["event"] | undefined;
         if (event) this.eventSink?.(event, data.payload);
@@ -241,17 +238,16 @@ export class CoreHost {
     }
   }
 
+  activeVaultRoot(): string | null {
+    return this.activeVaultPath;
+  }
+
   /** Post one RPC without the recovery wait (internal re-attach path). */
   private async callInternal<T = unknown>(
     command: string,
     payload: unknown = {},
   ): Promise<T> {
-    const result = (await this.postCommand(command, payload, "rpc")) as T;
-    if (VAULT_BEARING_COMMANDS.has(command)) {
-      const vaultPath = (result as { vault_path?: unknown } | null)?.vault_path;
-      if (typeof vaultPath === "string") this.activeVaultPath = vaultPath;
-    }
-    return result;
+    return (await this.postCommand(command, payload, "rpc")) as T;
   }
 
   private async postCommand(

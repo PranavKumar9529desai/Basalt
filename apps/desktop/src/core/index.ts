@@ -60,6 +60,17 @@ function reply(message: Record<string, unknown>): void {
   parentPort.postMessage(message);
 }
 
+function announceActiveVaultFromResult(result: unknown): void {
+  if (typeof result !== "object" || result === null || !("vault_path" in result)) {
+    return;
+  }
+  const path = (result as { vault_path?: unknown }).vault_path;
+  reply({
+    type: "active-vault",
+    path: typeof path === "string" ? path : null,
+  });
+}
+
 // Frames post as structured clones. Electron's `MessagePortMain` transfer list
 // only accepts other ports (`ParentPort` has no transfer argument at all), and
 // its deserializer rejects transferred buffers, so listing one would throw and
@@ -69,7 +80,18 @@ async function serveFrame(port: CorePort, data: unknown): Promise<void> {
   // error reply for anything undecodable (a coded reply, no silent drop).
   const frame = await answerDirectRequest(
     data as ArrayBuffer | ArrayBufferView,
-    directSurface,
+    {
+      ...directSurface,
+      async invokeCoded(command, args) {
+        const result = await directSurface.invokeCoded(command, args);
+        announceActiveVaultFromResult(
+          typeof result === "object" && result !== null && (result as { ok?: unknown }).ok === true
+            ? (result as { value?: unknown }).value
+            : result,
+        );
+        return result;
+      },
+    },
     { binaryCommands: DIRECT_BINARY_COMMANDS },
   );
   if (process.env.BASALT_DEBUG_IPC) {
@@ -97,7 +119,10 @@ parentPort.on("message", (event) => {
       const id = data.id;
       void addon
         .invoke(data.command ?? "", data.payload ?? {})
-        .then((result) => reply({ type: "rpc-result", id, ok: true, result }))
+        .then((result) => {
+          announceActiveVaultFromResult(result);
+          reply({ type: "rpc-result", id, ok: true, result });
+        })
         .catch((error: unknown) =>
           reply({ type: "rpc-result", id, ok: false, error: String(error) }),
         );

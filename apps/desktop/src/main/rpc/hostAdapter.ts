@@ -260,7 +260,7 @@ export async function handleHostCommand(
       // vault-relative `.html`, symlink, oversize, no vault) is "not a
       // widget", so the caller gets `null` and falls back to the card.
       const relativePath = args.path as string;
-      const vaultRoot = coreHost.activeVaultPath;
+      const vaultRoot = coreHost.activeVaultRoot();
       if (!relativePath || !vaultRoot) return null;
       try {
         return widgetUrl(await mintWidget(vaultRoot, relativePath));

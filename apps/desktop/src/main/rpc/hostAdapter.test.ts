@@ -20,7 +20,7 @@ vi.mock("electron", () => ({
   shell: { openPath: mocks.openPath, trashItem: mocks.trashItem },
 }));
 vi.mock("../lifecycle", () => ({ handleFlushAndClose: vi.fn() }));
-vi.mock("../coreHost", () => ({ coreHost: { activeVaultPath: null, call: mocks.call } }));
+vi.mock("../coreHost", () => ({ coreHost: { activeVaultRoot: () => null, call: mocks.call } }));
 vi.mock("../spellcheck", () => ({ applySessionSpellcheckLanguages: vi.fn() }));
 vi.mock("../widgetScheme", () => ({
   mintWidget: vi.fn(),
