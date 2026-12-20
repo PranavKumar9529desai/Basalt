@@ -1206,3 +1206,87 @@ describe("deriveValueOptions", () => {
     ]);
   });
 });
+
+
+describe("usePropertyEditor inline-field target hints", () => {
+  beforeEach(() => {
+    mutateBasePropertiesMock.mockReset();
+    installViewServices({
+      getOpenTabPaths: () => new Set<string>(),
+      flushNoteIfDirty: vi.fn().mockResolvedValue(undefined),
+      reloadNote: vi.fn(),
+      emitLifecycleEvent: vi.fn(),
+    } as unknown as ViewServices);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("allows an InlineField descriptor edit and forwards target hints on undo and redo", async () => {
+    mutateBasePropertiesMock.mockResolvedValue({
+      applied: 1,
+      undoEntries: [
+        {
+          path: "notes/inline.md",
+          target: "inlineBody",
+          key: "rating",
+          previousValue: { type: "number", value: 3 },
+          newValue: { type: "number", value: 5 },
+        },
+      ],
+      bodyTagsReadOnly: [],
+      skipped: [],
+    });
+    const row = (rating: number): BaseRow =>
+      makeRow("notes/inline.md", { rating: { type: "number", value: rating } });
+    const { result, rerender } = renderHook(
+      ({ rows }: { rows: BaseRow[] }) =>
+        usePropertyEditor({ rows, editablePropertyIds: new Set(["rating"]) }),
+      { initialProps: { rows: [row(3)] } },
+    );
+
+    await act(async () => {
+      await result.current.apply({
+        propertyId: "rating",
+        rowKeys: ["notes/inline.md"],
+        edit: { kind: "set", value: { type: "number", value: 5 } },
+      });
+    });
+    const firstMutation = mutateBasePropertiesMock.mock.calls[0][0].mutations[0];
+    expect(firstMutation).toMatchObject({
+      path: "notes/inline.md",
+      property: "rating",
+      op: { op: "set", value: { type: "number", value: 5 } },
+    });
+    expect(firstMutation).not.toHaveProperty("target");
+
+    rerender({ rows: [row(5)] });
+    let undone = false;
+    await act(async () => {
+      undone = await result.current.undo();
+    });
+    expect(undone).toBe(true);
+    const undoMutation = mutateBasePropertiesMock.mock.calls[1][0].mutations[0];
+    expect(undoMutation).toMatchObject({
+      path: "notes/inline.md",
+      property: "rating",
+      target: "inlineBody",
+      op: { op: "set", value: { type: "number", value: 3 } },
+    });
+
+    rerender({ rows: [row(3)] });
+    let redone = false;
+    await act(async () => {
+      redone = await result.current.redo();
+    });
+    expect(redone).toBe(true);
+    const redoMutation = mutateBasePropertiesMock.mock.calls[2][0].mutations[0];
+    expect(redoMutation).toMatchObject({
+      path: "notes/inline.md",
+      property: "rating",
+      target: "inlineBody",
+      op: { op: "set", value: { type: "number", value: 5 } },
+    });
+  });
+});

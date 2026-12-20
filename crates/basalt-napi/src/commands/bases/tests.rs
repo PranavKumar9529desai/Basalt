@@ -39,8 +39,14 @@ fn temp_vault_create_open_save_query_flow() {
 
     // Unknown keys and comments survive a save untouched.
     let edited = "# keep me\nfutureKey: yes\nviews:\n  - name: Table\n    type: table\n";
-    save_base(created.path.clone(), edited.to_string(), ExpectedRev::Blind, false, &state)
-        .expect("save");
+    save_base(
+        created.path.clone(),
+        edited.to_string(),
+        ExpectedRev::Blind,
+        false,
+        &state,
+    )
+    .expect("save");
     assert_eq!(
         std::fs::read_to_string(root.join("Untitled.base")).unwrap(),
         edited
@@ -178,8 +184,14 @@ fn create_base_item_applies_filter_derived_frontmatter() {
     let (root, state) = temp_vault();
     let created = create_base(None, &state).unwrap();
     let source = "views:\n  - name: Table\n    type: table\n    filters:\n      and:\n        - 'status == \"done\"'\n        - 'file.hasProperty(\"priority\")'\n";
-    save_base(created.path.clone(), source.to_string(), ExpectedRev::Blind, false, &state)
-        .unwrap();
+    save_base(
+        created.path.clone(),
+        source.to_string(),
+        ExpectedRev::Blind,
+        false,
+        &state,
+    )
+    .unwrap();
 
     let item = create_base_item(created.path.clone(), None, &state).unwrap();
     assert!(
@@ -227,7 +239,6 @@ fn run_base_window_serves_continuous_windows_and_generation_isolates_cache() {
     assert_eq!(slice.offset, Some(200));
     assert!(slice.has_more);
 
-
     // Swap VaultSession to a new generation: old cached entries must not bleed across.
     let (_root2, state2) = temp_vault();
     let created2 = create_base(None, &state2).expect("create2");
@@ -257,16 +268,15 @@ fn patch_base_refreshes_session_cache_and_returns_updated_initial_window() {
         }"#,
     )
     .unwrap();
-    let (saved, window) =
-        patch::patch_base_and_query(
-            created.path.clone(),
-            patch,
-            Some(50),
-            None,
-            ExpectedRev::Blind,
-            &state,
-        )
-            .expect("patch_base_and_query");
+    let (saved, window) = patch::patch_base_and_query(
+        created.path.clone(),
+        patch,
+        Some(50),
+        None,
+        ExpectedRev::Blind,
+        &state,
+    )
+    .expect("patch_base_and_query");
     assert!(saved.saved);
     let result = window.expect("refreshed initial window");
     assert_eq!(result.view_type, "table");
@@ -298,8 +308,7 @@ fn mutate_then_requery_serves_updated_row_without_watcher_nudge() {
         session.vault.write().add_note("task.md", &content);
     }
     let status_of = |rows: &[basalt_bases::BaseRow]| {
-        rows
-            .iter()
+        rows.iter()
             .find(|row| row.path == "task.md")
             .and_then(|row| row.cells.get("status"))
             .cloned()
@@ -317,6 +326,7 @@ fn mutate_then_requery_serves_updated_row_without_watcher_nudge() {
             row_id: None,
             expected_line: None,
             property: "status".to_string(),
+            target: None,
             op: basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
                     value: "done".to_string(),
@@ -357,6 +367,7 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
                 row_id: None,
                 expected_line: None,
                 property: "file.tags".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::ListAdd {
                     item: basalt_types::TypedValue::Text {
                         value: "urgent".to_string(),
@@ -368,6 +379,7 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
                 row_id: None,
                 expected_line: None,
                 property: "status".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "done".to_string(),
@@ -417,6 +429,7 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
             row_id: beta_undo.row_id.clone(),
             expected_line: beta_undo.expected_line.clone(),
             property: beta_undo.key.clone(),
+            target: None,
             op: undo_op,
         }],
         &state,
@@ -445,6 +458,7 @@ fn mutate_base_properties_skips_refused_mutations_and_applies_valid_ones() {
                 row_id: None,
                 expected_line: None,
                 property: "file.name".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "nope".to_string(),
@@ -456,6 +470,7 @@ fn mutate_base_properties_skips_refused_mutations_and_applies_valid_ones() {
                 row_id: None,
                 expected_line: None,
                 property: "status".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "archived".to_string(),
@@ -467,6 +482,7 @@ fn mutate_base_properties_skips_refused_mutations_and_applies_valid_ones() {
                 row_id: Some("tasks.md#2".to_string()),
                 expected_line: Some("Missing".to_string()),
                 property: "status".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "done".to_string(),
@@ -478,6 +494,7 @@ fn mutate_base_properties_skips_refused_mutations_and_applies_valid_ones() {
                 row_id: Some("tasks.md#1".to_string()),
                 expected_line: Some("One".to_string()),
                 property: "due".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "2026-02-30".to_string(),
@@ -550,6 +567,7 @@ fn mutate_base_properties_skips_non_markdown_and_counts_applied_mutations() {
                 row_id: None,
                 expected_line: None,
                 property: "status".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "archived".to_string(),
@@ -561,6 +579,7 @@ fn mutate_base_properties_skips_non_markdown_and_counts_applied_mutations() {
                 row_id: None,
                 expected_line: None,
                 property: "status".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "archived".to_string(),
@@ -572,6 +591,7 @@ fn mutate_base_properties_skips_non_markdown_and_counts_applied_mutations() {
                 row_id: None,
                 expected_line: None,
                 property: "priority".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Number { value: 5.0 },
                 },
@@ -615,6 +635,7 @@ fn mutate_base_properties_skips_mismatched_and_unguarded_rows_and_applies_siblin
                 row_id: None,
                 expected_line: None,
                 property: "status".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "archived".to_string(),
@@ -626,6 +647,7 @@ fn mutate_base_properties_skips_mismatched_and_unguarded_rows_and_applies_siblin
                 row_id: Some("alpha.md#1".to_string()),
                 expected_line: Some("One".to_string()),
                 property: "status".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "done".to_string(),
@@ -637,6 +659,7 @@ fn mutate_base_properties_skips_mismatched_and_unguarded_rows_and_applies_siblin
                 row_id: None,
                 expected_line: None,
                 property: "priority".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Number { value: 2.0 },
                 },
@@ -646,6 +669,7 @@ fn mutate_base_properties_skips_mismatched_and_unguarded_rows_and_applies_siblin
                 row_id: Some("tasks.md#1".to_string()),
                 expected_line: None,
                 property: "status".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "done".to_string(),
@@ -659,7 +683,12 @@ fn mutate_base_properties_skips_mismatched_and_unguarded_rows_and_applies_siblin
 
     assert_eq!(res.applied, 2, "two applied mutations");
     let skip_codes: Vec<&str> = res.skipped.iter().map(|skip| skip.code.as_str()).collect();
-    assert_eq!(skip_codes, vec!["staleRow", "staleRow"], "{:?}", res.skipped);
+    assert_eq!(
+        skip_codes,
+        vec!["staleRow", "staleRow"],
+        "{:?}",
+        res.skipped
+    );
     assert_eq!(res.skipped[0].path, "beta.md");
     assert_eq!(res.skipped[0].row_id, "alpha.md#1");
     assert_eq!(res.skipped[0].property, "status");
@@ -698,6 +727,7 @@ fn mutate_base_properties_same_file_mutations_compose_and_undo_in_request_order(
                 row_id: None,
                 expected_line: None,
                 property: "status".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "archived".to_string(),
@@ -709,6 +739,7 @@ fn mutate_base_properties_same_file_mutations_compose_and_undo_in_request_order(
                 row_id: None,
                 expected_line: None,
                 property: "priority".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Number { value: 5.0 },
                 },
@@ -755,6 +786,7 @@ fn mutate_base_properties_write_failure_rolls_back_all_touched_files() {
                 row_id: None,
                 expected_line: None,
                 property: "status".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "archived".to_string(),
@@ -766,6 +798,7 @@ fn mutate_base_properties_write_failure_rolls_back_all_touched_files() {
                 row_id: None,
                 expected_line: None,
                 property: "status".to_string(),
+                target: None,
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
                         value: "done".to_string(),
@@ -803,6 +836,7 @@ fn mutate_base_properties_task_row_rewrites_only_that_line() {
             row_id: Some("tasks.md#2".to_string()),
             expected_line: Some("Two".to_string()),
             property: "status".to_string(),
+            target: None,
             op: basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
                     value: "done".to_string(),
@@ -833,6 +867,7 @@ fn mutate_base_properties_task_row_rewrites_only_that_line() {
             row_id: undo_entry.row_id.clone(),
             expected_line: undo_entry.expected_line.clone(),
             property: undo_entry.key.clone(),
+            target: None,
             op: undo_op,
         }],
         &state,
@@ -857,6 +892,7 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
             row_id: Some("tasks.md#2".to_string()),
             expected_line: Some("Two".to_string()),
             property: "status".to_string(),
+            target: None,
             op: basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
                     value: "done".to_string(),
@@ -884,6 +920,7 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
             row_id: Some("tasks.md#2".to_string()),
             expected_line: None,
             property: "status".to_string(),
+            target: None,
             op: basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
                     value: "done".to_string(),
@@ -905,6 +942,7 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
             row_id: Some("tasks.md#2".to_string()),
             expected_line: None,
             property: "status".to_string(),
+            target: None,
             op: basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
                     value: "done".to_string(),
@@ -1165,9 +1203,1085 @@ fn patch_base_cas_stale_conflicts_fresh_lands_and_blind_preserves_legacy() {
     assert!(source.contains("limit: 1"), "{source}");
 
     // Legacy blind patch (omitted expected_rev on the wire) still lands.
-    patch_base(created.path.clone(), patch(2), ExpectedRev::Blind, &state)
-        .expect("blind patch");
-    assert!(std::fs::read_to_string(&abs)
-        .unwrap()
-        .contains("limit: 2"));
+    patch_base(created.path.clone(), patch(2), ExpectedRev::Blind, &state).expect("blind patch");
+    assert!(std::fs::read_to_string(&abs).unwrap().contains("limit: 2"));
+}
+
+fn mutation(
+    path: &str,
+    property: &str,
+    op: basalt_bases::PropertyMutationOp,
+) -> NotePropertyMutation {
+    NotePropertyMutation {
+        path: path.to_string(),
+        row_id: None,
+        expected_line: None,
+        property: property.to_string(),
+        op,
+        target: None,
+    }
+}
+
+#[test]
+fn mutate_base_properties_edits_inline_fields_on_disk_and_requeries() {
+    let (root, state) = temp_vault();
+    let book = "# Book\nRating:: 3\nA [genre:: sci-fi] here.\nAuthor Name:: Ada\n";
+    std::fs::write(root.join("book.md"), book).unwrap();
+    std::fs::write(
+        root.join("books.base"),
+        "views:\n  - name: T\n    type: table\n    order:\n      - file.name\n      - Rating\n      - genre\n      - author-name\n",
+    )
+    .unwrap();
+    {
+        let session = state.session().unwrap();
+        let mut vault = session.vault.write();
+        vault.add_note("book.md", book);
+        vault.add_note(
+            "books.base",
+            &std::fs::read_to_string(root.join("books.base")).unwrap(),
+        );
+    }
+
+    let res = mutate_base_properties(
+        vec![
+            mutation(
+                "book.md",
+                "Rating",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Number { value: 5.0 },
+                },
+            ),
+            mutation(
+                "book.md",
+                "genre",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "fantasy".to_string(),
+                    },
+                },
+            ),
+            mutation(
+                "book.md",
+                "author-name",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "Grace".to_string(),
+                    },
+                },
+            ),
+        ],
+        &state,
+    )
+    .expect("inline batch");
+    assert_eq!(res.applied, 3);
+    assert!(res.skipped.is_empty(), "{:?}", res.skipped);
+    assert_eq!(
+        std::fs::read_to_string(root.join("book.md")).unwrap(),
+        "# Book\nRating:: 5\nA [genre:: fantasy] here.\nAuthor Name:: Grace\n"
+    );
+    assert_eq!(res.undo_entries.len(), 3);
+    assert!(res
+        .undo_entries
+        .iter()
+        .all(|entry| entry.target == Some(basalt_bases::PropertyTarget::InlineBody)));
+
+    let window = run_base_window("books.base".to_string(), None, 0, 20, None, &state).unwrap();
+    let row = window
+        .rows
+        .iter()
+        .find(|row| row.path == "book.md")
+        .expect("book row");
+    assert_eq!(
+        row.cells.get("Rating"),
+        Some(&basalt_types::TypedValue::Number { value: 5.0 })
+    );
+    assert_eq!(
+        row.cells.get("genre"),
+        Some(&basalt_types::TypedValue::Text {
+            value: "fantasy".to_string()
+        })
+    );
+    assert_eq!(
+        row.cells.get("author-name"),
+        Some(&basalt_types::TypedValue::Text {
+            value: "Grace".to_string()
+        })
+    );
+    let descriptor = window
+        .properties
+        .iter()
+        .find(|property| property.id == "genre")
+        .expect("genre descriptor");
+    assert_eq!(descriptor.origin, basalt_bases::PropertyOrigin::InlineField);
+    assert!(descriptor.editable);
+    let rating = window
+        .properties
+        .iter()
+        .find(|property| property.id == "Rating")
+        .expect("Rating descriptor");
+    assert_eq!(rating.origin, basalt_bases::PropertyOrigin::InlineField);
+    assert!(rating.editable);
+}
+
+#[test]
+fn mutate_base_properties_inline_clear_undo_returns_to_inline_target() {
+    let (root, state) = temp_vault();
+    std::fs::write(root.join("inline.md"), "Key:: old\n").unwrap();
+    {
+        let session = state.session().unwrap();
+        session.vault.write().add_note("inline.md", "Key:: old\n");
+    }
+
+    let cleared = mutate_base_properties(
+        vec![mutation(
+            "inline.md",
+            "Key",
+            basalt_bases::PropertyMutationOp::Clear,
+        )],
+        &state,
+    )
+    .expect("clear inline");
+    assert_eq!(cleared.applied, 1);
+    assert_eq!(std::fs::read_to_string(root.join("inline.md")).unwrap(), "");
+    let undo = &cleared.undo_entries[0];
+    assert_eq!(undo.target, Some(basalt_bases::PropertyTarget::InlineBody));
+    assert_eq!(
+        undo.previous_value,
+        Some(basalt_types::TypedValue::Text {
+            value: "old".to_string()
+        })
+    );
+    assert_eq!(undo.new_value, None);
+
+    let undo_op = basalt_bases::PropertyMutationOp::Set {
+        value: undo.previous_value.clone().expect("previous value"),
+    };
+    let restored = mutate_base_properties(
+        vec![NotePropertyMutation {
+            path: undo.path.clone(),
+            row_id: undo.row_id.clone(),
+            expected_line: undo.expected_line.clone(),
+            property: undo.key.clone(),
+            op: undo_op,
+            target: undo.target,
+        }],
+        &state,
+    )
+    .expect("undo inline");
+    assert_eq!(restored.applied, 1);
+    assert!(restored.skipped.is_empty(), "{:?}", restored.skipped);
+    assert_eq!(
+        std::fs::read_to_string(root.join("inline.md")).unwrap(),
+        "Key:: old"
+    );
+    assert_eq!(
+        restored.undo_entries[0].target,
+        Some(basalt_bases::PropertyTarget::InlineBody)
+    );
+}
+
+#[test]
+fn mutate_base_properties_inline_skip_codes_and_wire_target() {
+    let (root, state) = temp_vault();
+    let original = "Key:: old\n";
+    std::fs::write(root.join("inline.md"), original).unwrap();
+    {
+        let session = state.session().unwrap();
+        session.vault.write().add_note("inline.md", original);
+    }
+
+    let res = mutate_base_properties(
+        vec![
+            mutation(
+                "inline.md",
+                "Key",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::List {
+                        items: vec![
+                            basalt_types::TypedValue::Text {
+                                value: "a".to_string(),
+                            },
+                            basalt_types::TypedValue::Text {
+                                value: "b".to_string(),
+                            },
+                        ],
+                    },
+                },
+            ),
+            mutation(
+                "inline.md",
+                "Key",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "bad\nvalue".to_string(),
+                    },
+                },
+            ),
+            mutation(
+                "inline.md",
+                "file.name",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Number { value: 1.0 },
+                },
+            ),
+        ],
+        &state,
+    )
+    .expect("refused inline mutations are typed skips");
+    assert_eq!(res.applied, 0);
+    assert!(res.undo_entries.is_empty());
+    assert_eq!(
+        res.skipped
+            .iter()
+            .map(|skip| skip.code.as_str())
+            .collect::<Vec<_>>(),
+        vec!["invalidValue", "invalidValue", "readOnlyProperty"]
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("inline.md")).unwrap(),
+        original
+    );
+
+    let with_target: NotePropertyMutation = serde_json::from_str(
+        r#"{"path":"inline.md","property":"Key","op":{"op":"clear"},"target":"inlineBody"}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        with_target.target,
+        Some(basalt_bases::PropertyTarget::InlineBody)
+    );
+    let without_target: NotePropertyMutation =
+        serde_json::from_str(r#"{"path":"inline.md","property":"Key","op":{"op":"clear"}}"#)
+            .unwrap();
+    assert_eq!(without_target.target, None);
+    let wire_undo = serde_json::to_value(&res.undo_entries).unwrap();
+    assert_eq!(wire_undo, serde_json::json!([]));
+}
+
+#[test]
+fn mutate_base_properties_frontmatter_wins_and_clear_reveals_inline_on_requery() {
+    let (root, state) = temp_vault();
+    let shadow = "---\nrating: 10\n---\n# Shadow\nrating:: 5\n";
+    std::fs::write(root.join("shadow.md"), shadow).unwrap();
+    std::fs::write(
+        root.join("shadow.base"),
+        "views:\n  - name: T\n    type: table\n    order:\n      - file.name\n      - rating\n",
+    )
+    .unwrap();
+    {
+        let session = state.session().unwrap();
+        session.vault.write().add_note("shadow.md", shadow);
+    }
+    let rating_of = |rows: &[basalt_bases::BaseRow]| {
+        rows.iter()
+            .find(|row| row.path == "shadow.md")
+            .and_then(|row| row.cells.get("rating"))
+            .cloned()
+    };
+    let before = run_base_window("shadow.base".to_string(), None, 0, 20, None, &state).unwrap();
+    assert_eq!(
+        rating_of(&before.rows),
+        Some(basalt_types::TypedValue::Number { value: 10.0 })
+    );
+
+    let cleared = mutate_base_properties(
+        vec![mutation(
+            "shadow.md",
+            "rating",
+            basalt_bases::PropertyMutationOp::Clear,
+        )],
+        &state,
+    )
+    .expect("clear frontmatter winner");
+    assert_eq!(cleared.applied, 1);
+    assert_eq!(
+        cleared.undo_entries[0].target,
+        Some(basalt_bases::PropertyTarget::Frontmatter)
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("shadow.md")).unwrap(),
+        "---\n---\n# Shadow\nrating:: 5\n"
+    );
+
+    let after = run_base_window("shadow.base".to_string(), None, 0, 20, None, &state).unwrap();
+    assert_eq!(
+        rating_of(&after.rows),
+        Some(basalt_types::TypedValue::Number { value: 5.0 })
+    );
+    let descriptor = after
+        .properties
+        .iter()
+        .find(|property| property.id == "rating")
+        .expect("rating descriptor");
+    assert_eq!(descriptor.origin, basalt_bases::PropertyOrigin::InlineField);
+    assert!(descriptor.editable);
+}
+
+fn task_row_mutation(
+    path: &str,
+    row_id: &str,
+    expected_line: &str,
+    property: &str,
+    op: basalt_bases::PropertyMutationOp,
+    target: Option<basalt_bases::PropertyTarget>,
+) -> NotePropertyMutation {
+    NotePropertyMutation {
+        path: path.to_string(),
+        row_id: Some(row_id.to_string()),
+        expected_line: Some(expected_line.to_string()),
+        property: property.to_string(),
+        op,
+        target,
+    }
+}
+
+#[test]
+fn mutate_base_properties_edits_inline_task_fields_and_requeries() {
+    let (root, state) = temp_vault();
+    let tasks_note = "---\nproject: page\n---\n- [ ] Pay 📅 2026-01-01 [due:: 2026-12-25] [project:: task] [custom:: one] (mood:: calm)\n- [ ] Other [custom:: zero]\n";
+    std::fs::write(root.join("tasks.md"), tasks_note).unwrap();
+    std::fs::write(
+        root.join("tasks.base"),
+        "source: tasks\nviews:\n  - name: T\n    type: table\n    order:\n      - description\n      - project\n      - due\n      - custom\n      - mood\n",
+    )
+    .unwrap();
+    {
+        let session = state.session().unwrap();
+        let mut vault = session.vault.write();
+        vault.add_note("tasks.md", tasks_note);
+        vault.add_note(
+            "tasks.base",
+            &std::fs::read_to_string(root.join("tasks.base")).unwrap(),
+        );
+    }
+
+    let window = run_base_window("tasks.base".to_string(), None, 0, 20, None, &state).unwrap();
+    let pay = window
+        .rows
+        .iter()
+        .find(|row| {
+            matches!(
+                row.cells.get("custom"),
+                Some(basalt_types::TypedValue::Text { value }) if value == "one"
+            )
+        })
+        .expect("pay task row")
+        .clone();
+    let other = window
+        .rows
+        .iter()
+        .find(|row| {
+            matches!(
+                row.cells.get("custom"),
+                Some(basalt_types::TypedValue::Text { value }) if value == "zero"
+            )
+        })
+        .expect("other task row")
+        .clone();
+    let pay_row_id = pay.row_id.clone().expect("pay row id");
+    let pay_guard = pay.line_description.clone().expect("pay guard");
+    let other_row_id = other.row_id.clone().expect("other row id");
+    let other_guard = other.line_description.clone().expect("other guard");
+    assert_eq!(
+        pay.cells.get("project"),
+        Some(&basalt_types::TypedValue::Text {
+            value: "task".to_string()
+        })
+    );
+    assert_eq!(
+        pay.cells.get("due"),
+        Some(&basalt_types::TypedValue::Date {
+            value: "2026-12-25".to_string()
+        })
+    );
+    assert_eq!(
+        pay.cells.get("mood"),
+        Some(&basalt_types::TypedValue::Text {
+            value: "calm".to_string()
+        })
+    );
+    let custom_descriptor = window
+        .properties
+        .iter()
+        .find(|property| property.id == "custom")
+        .expect("custom descriptor");
+    assert_eq!(
+        custom_descriptor.origin,
+        basalt_bases::PropertyOrigin::InlineTask
+    );
+    assert!(custom_descriptor.editable);
+    assert_eq!(custom_descriptor.group, basalt_bases::PropertyGroup::Task);
+    let due_descriptor = window
+        .properties
+        .iter()
+        .find(|property| property.id == "due")
+        .expect("due descriptor");
+    assert_eq!(due_descriptor.origin, basalt_bases::PropertyOrigin::Builtin);
+    assert!(due_descriptor.editable);
+    assert!(
+        !window
+            .properties
+            .iter()
+            .find(|property| property.id == "fullyCompleted")
+            .expect("fullyCompleted descriptor")
+            .editable
+    );
+    assert!(
+        !window
+            .properties
+            .iter()
+            .find(|property| property.id == "line")
+            .expect("line descriptor")
+            .editable
+    );
+
+    // Two task rows in one note compose in request order on the shared buffer.
+    let res = mutate_base_properties(
+        vec![
+            task_row_mutation(
+                "tasks.md",
+                &pay_row_id,
+                &pay_guard,
+                "custom",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "two".to_string(),
+                    },
+                },
+                None,
+            ),
+            task_row_mutation(
+                "tasks.md",
+                &other_row_id,
+                &other_guard,
+                "custom",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Number { value: 7.0 },
+                },
+                None,
+            ),
+        ],
+        &state,
+    )
+    .expect("task inline batch");
+    assert_eq!(res.applied, 2);
+    assert!(res.skipped.is_empty(), "{:?}", res.skipped);
+    assert_eq!(res.undo_entries.len(), 2);
+    assert!(res
+        .undo_entries
+        .iter()
+        .all(|entry| entry.target == Some(basalt_bases::PropertyTarget::InlineTask)));
+    assert_eq!(
+        std::fs::read_to_string(root.join("tasks.md")).unwrap(),
+        "---\nproject: page\n---\n- [ ] Pay 📅 2026-01-01 [due:: 2026-12-25] [project:: task] [custom:: two] (mood:: calm)\n- [ ] Other [custom:: 7]\n"
+    );
+
+    // Requery gives the edited values from the task line, then edit the
+    // signifier-overridden date, parent shadow, and clear a delimited token.
+    let window = run_base_window("tasks.base".to_string(), None, 0, 20, None, &state).unwrap();
+    let pay = window
+        .rows
+        .iter()
+        .find(|row| row.row_id.as_deref() == Some(pay_row_id.as_str()))
+        .expect("updated pay row")
+        .clone();
+    assert_eq!(
+        pay.cells.get("custom"),
+        Some(&basalt_types::TypedValue::Text {
+            value: "two".to_string()
+        })
+    );
+    let guard = pay.line_description.clone().expect("guard");
+    // Same-row inline edits are sequential requests: each request supplies
+    // the guard from the prior result (the batch command does not rewrite
+    // caller-supplied guards).
+    let due_update = mutate_base_properties(
+        vec![task_row_mutation(
+            "tasks.md",
+            &pay_row_id,
+            &guard,
+            "due",
+            basalt_bases::PropertyMutationOp::Set {
+                value: basalt_types::TypedValue::Date {
+                    value: "2026-12-26".to_string(),
+                },
+            },
+            None,
+        )],
+        &state,
+    )
+    .expect("due inline task update");
+    assert_eq!(due_update.applied, 1, "skipped: {:?}", due_update.skipped);
+    let guard = due_update.undo_entries[0]
+        .expected_line
+        .clone()
+        .expect("updated guard");
+    let project_update = mutate_base_properties(
+        vec![task_row_mutation(
+            "tasks.md",
+            &pay_row_id,
+            &guard,
+            "project",
+            basalt_bases::PropertyMutationOp::Set {
+                value: basalt_types::TypedValue::Text {
+                    value: "updated".to_string(),
+                },
+            },
+            None,
+        )],
+        &state,
+    )
+    .expect("project inline task update");
+    assert_eq!(
+        project_update.applied, 1,
+        "skipped: {:?}",
+        project_update.skipped
+    );
+    let guard = project_update.undo_entries[0]
+        .expected_line
+        .clone()
+        .expect("updated guard");
+    let mood_update = mutate_base_properties(
+        vec![task_row_mutation(
+            "tasks.md",
+            &pay_row_id,
+            &guard,
+            "mood",
+            basalt_bases::PropertyMutationOp::Clear,
+            None,
+        )],
+        &state,
+    )
+    .expect("mood inline task clear");
+    assert_eq!(mood_update.applied, 1, "skipped: {:?}", mood_update.skipped);
+    assert!(due_update.skipped.is_empty());
+    assert!(project_update.skipped.is_empty());
+    assert!(mood_update.skipped.is_empty());
+    assert_eq!(
+        std::fs::read_to_string(root.join("tasks.md")).unwrap(),
+        "---\nproject: page\n---\n- [ ] Pay 📅 2026-01-01 [due:: 2026-12-26] [project:: updated] [custom:: two]\n- [ ] Other [custom:: 7]\n"
+    );
+    let window = run_base_window("tasks.base".to_string(), None, 0, 20, None, &state).unwrap();
+    let pay = window
+        .rows
+        .iter()
+        .find(|row| row.row_id.as_deref() == Some(pay_row_id.as_str()))
+        .expect("requeried pay row");
+    assert_eq!(
+        pay.cells.get("due"),
+        Some(&basalt_types::TypedValue::Date {
+            value: "2026-12-26".to_string()
+        })
+    );
+    assert_eq!(
+        pay.cells.get("project"),
+        Some(&basalt_types::TypedValue::Text {
+            value: "updated".to_string()
+        })
+    );
+    assert_eq!(pay.cells.get("mood"), None);
+    assert_eq!(
+        std::fs::read_to_string(root.join("tasks.md"))
+            .unwrap()
+            .lines()
+            .nth(1),
+        Some("project: page"),
+        "task-line inline edits must not touch parent frontmatter"
+    );
+}
+
+#[test]
+fn mutate_base_properties_task_inline_grammar_fallback_and_undo() {
+    let (root, state) = temp_vault();
+    let note = "---\nproject: page\n---\n- [ ] Task [p:: old] [project:: task]\n";
+    std::fs::write(root.join("tasks.md"), note).unwrap();
+    {
+        let session = state.session().unwrap();
+        session.vault.write().add_note("tasks.md", note);
+    }
+    // line 4 is the task row.
+    let guard = "Task [p:: old] [project:: task]";
+    let grammar = mutate_base_properties(
+        vec![task_row_mutation(
+            "tasks.md",
+            "tasks.md#4",
+            guard,
+            "status",
+            basalt_bases::PropertyMutationOp::Set {
+                value: basalt_types::TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+            None,
+        )],
+        &state,
+    )
+    .expect("task grammar edit");
+    assert_eq!(grammar.applied, 1, "skipped: {:?}", grammar.skipped);
+    assert_eq!(grammar.undo_entries[0].target, None);
+    let after_grammar = std::fs::read_to_string(root.join("tasks.md")).unwrap();
+    assert!(
+        after_grammar.contains("- [x] Task [p:: old] [project:: task]"),
+        "{after_grammar}"
+    );
+
+    let current_guard = grammar.undo_entries[0]
+        .expected_line
+        .clone()
+        .unwrap_or_else(|| guard.to_string());
+    let parent = mutate_base_properties(
+        vec![task_row_mutation(
+            "tasks.md",
+            "tasks.md#4",
+            &current_guard,
+            "owner",
+            basalt_bases::PropertyMutationOp::Set {
+                value: basalt_types::TypedValue::Text {
+                    value: "me".to_string(),
+                },
+            },
+            None,
+        )],
+        &state,
+    )
+    .expect("parent frontmatter fallback");
+    assert_eq!(parent.applied, 1, "skipped: {:?}", parent.skipped);
+    assert_eq!(
+        parent.undo_entries[0].target,
+        Some(basalt_bases::PropertyTarget::Frontmatter)
+    );
+    let disk = std::fs::read_to_string(root.join("tasks.md")).unwrap();
+    assert!(disk.contains("owner: me\n---\n"), "{disk}");
+    assert!(
+        disk.contains("- [x] Task [p:: old] [project:: task]\n"),
+        "{disk}"
+    );
+
+    // Adding the parent frontmatter key shifted the task down one line;
+    // requery semantics use the new row identity for the task-line edit.
+    let current_guard = parent.undo_entries[0]
+        .expected_line
+        .clone()
+        .unwrap_or(current_guard);
+    let cleared = mutate_base_properties(
+        vec![task_row_mutation(
+            "tasks.md",
+            "tasks.md#5",
+            &current_guard,
+            "p",
+            basalt_bases::PropertyMutationOp::Clear,
+            None,
+        )],
+        &state,
+    )
+    .expect("clear task inline");
+    assert_eq!(cleared.applied, 1, "skipped: {:?}", cleared.skipped);
+    let undo = &cleared.undo_entries[0];
+    assert_eq!(undo.target, Some(basalt_bases::PropertyTarget::InlineTask));
+    let disk = std::fs::read_to_string(root.join("tasks.md")).unwrap();
+    assert!(disk.ends_with("- [x] Task [project:: task]\n"), "{disk}");
+
+    let restored = mutate_base_properties(
+        vec![NotePropertyMutation {
+            path: undo.path.clone(),
+            row_id: undo.row_id.clone(),
+            expected_line: undo.expected_line.clone(),
+            property: undo.key.clone(),
+            op: basalt_bases::PropertyMutationOp::Set {
+                value: undo.previous_value.clone().expect("previous value"),
+            },
+            target: undo.target,
+        }],
+        &state,
+    )
+    .expect("undo task inline");
+    assert_eq!(restored.applied, 1, "skipped: {:?}", restored.skipped);
+    assert_eq!(
+        restored.undo_entries[0].target,
+        Some(basalt_bases::PropertyTarget::InlineTask)
+    );
+    let disk = std::fs::read_to_string(root.join("tasks.md")).unwrap();
+    assert!(
+        disk.starts_with("---\nproject: page\nowner: me\n---\n- [x] Task "),
+        "{disk}"
+    );
+    assert!(disk.contains("[p:: old]"), "{disk}");
+    assert!(disk.contains("[project:: task]"), "{disk}");
+}
+
+#[test]
+fn mutate_base_properties_task_inline_bare_clear_undo_and_skip_codes() {
+    let (root, state) = temp_vault();
+    let note = "- [ ] Priority:: High\n";
+    std::fs::write(root.join("tasks.md"), note).unwrap();
+    std::fs::write(
+        root.join("tasks.base"),
+        "source: tasks\nviews:\n  - name: T\n    type: table\n    order:\n      - description\n      - priority\n",
+    )
+    .unwrap();
+    {
+        let session = state.session().unwrap();
+        let mut vault = session.vault.write();
+        vault.add_note("tasks.md", note);
+        vault.add_note(
+            "tasks.base",
+            &std::fs::read_to_string(root.join("tasks.base")).unwrap(),
+        );
+    }
+    let window = run_base_window("tasks.base".to_string(), None, 0, 20, None, &state).unwrap();
+    let row = window
+        .rows
+        .iter()
+        .find(|row| row.path == "tasks.md")
+        .expect("task row")
+        .clone();
+    let row_id = row.row_id.clone().unwrap();
+    let guard = row.line_description.clone().unwrap();
+
+    let skipped = mutate_base_properties(
+        vec![
+            task_row_mutation(
+                "tasks.md",
+                &row_id,
+                "Wrong line",
+                "Priority",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "Low".to_string(),
+                    },
+                },
+                None,
+            ),
+            task_row_mutation(
+                "tasks.md",
+                &row_id,
+                &guard,
+                "line",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Number { value: 9.0 },
+                },
+                None,
+            ),
+            task_row_mutation(
+                "tasks.md",
+                &row_id,
+                &guard,
+                "Priority",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::List {
+                        items: vec![
+                            basalt_types::TypedValue::Text {
+                                value: "a".to_string(),
+                            },
+                            basalt_types::TypedValue::Text {
+                                value: "b".to_string(),
+                            },
+                        ],
+                    },
+                },
+                None,
+            ),
+        ],
+        &state,
+    )
+    .expect("task inline skip codes");
+    assert_eq!(skipped.applied, 0);
+    assert!(skipped.undo_entries.is_empty());
+    assert_eq!(
+        skipped
+            .skipped
+            .iter()
+            .map(|skip| skip.code.as_str())
+            .collect::<Vec<_>>(),
+        vec!["staleRow", "readOnlyProperty", "invalidValue"]
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("tasks.md")).unwrap(),
+        note
+    );
+
+    let cleared = mutate_base_properties(
+        vec![task_row_mutation(
+            "tasks.md",
+            &row_id,
+            &guard,
+            "Priority",
+            basalt_bases::PropertyMutationOp::Clear,
+            None,
+        )],
+        &state,
+    )
+    .expect("clear bare task inline");
+    assert_eq!(cleared.applied, 1, "skipped: {:?}", cleared.skipped);
+    assert_eq!(
+        std::fs::read_to_string(root.join("tasks.md")).unwrap(),
+        "- [ ]\n"
+    );
+    let undo = &cleared.undo_entries[0];
+    assert_eq!(undo.target, Some(basalt_bases::PropertyTarget::InlineTask));
+    assert_eq!(
+        undo.previous_value,
+        Some(basalt_types::TypedValue::Text {
+            value: "High".to_string()
+        })
+    );
+    assert_eq!(undo.new_value, None);
+    let undo_guard = undo.expected_line.clone().unwrap_or_default();
+
+    let restored = mutate_base_properties(
+        vec![task_row_mutation(
+            "tasks.md",
+            &row_id,
+            &undo_guard,
+            &undo.key,
+            basalt_bases::PropertyMutationOp::Set {
+                value: undo.previous_value.clone().expect("previous value"),
+            },
+            undo.target,
+        )],
+        &state,
+    )
+    .expect("undo bare task inline");
+    assert_eq!(restored.applied, 1, "skipped: {:?}", restored.skipped);
+    assert_eq!(
+        std::fs::read_to_string(root.join("tasks.md")).unwrap(),
+        "- [ ] Priority:: High\n"
+    );
+    let window = run_base_window("tasks.base".to_string(), None, 0, 20, None, &state).unwrap();
+    let row = window
+        .rows
+        .iter()
+        .find(|row| row.path == "tasks.md")
+        .expect("restored row");
+    assert_eq!(
+        row.cells.get("priority"),
+        Some(&basalt_types::TypedValue::Text {
+            value: "High".to_string()
+        })
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn mutate_base_properties_inline_write_failure_rolls_back_all_touched_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (root, state) = temp_vault();
+    std::fs::create_dir_all(root.join("locked")).unwrap();
+    let first = "# Book\nRating:: 3\nAuthor Name:: Ada\n";
+    let second = "# Locked\nRating:: 7\n";
+    std::fs::write(root.join("inline-a.md"), first).unwrap();
+    std::fs::write(root.join("locked/inline-b.md"), second).unwrap();
+    {
+        let session = state.session().unwrap();
+        let mut vault = session.vault.write();
+        vault.add_note("inline-a.md", first);
+        vault.add_note("locked/inline-b.md", second);
+    }
+
+    std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o555)).unwrap();
+    let res = mutate_base_properties(
+        vec![
+            mutation(
+                "inline-a.md",
+                "Rating",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Number { value: 5.0 },
+                },
+            ),
+            mutation(
+                "inline-a.md",
+                "author-name",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "Grace".to_string(),
+                    },
+                },
+            ),
+            mutation(
+                "locked/inline-b.md",
+                "Rating",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Number { value: 9.0 },
+                },
+            ),
+        ],
+        &state,
+    );
+    std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert!(
+        matches!(res.unwrap_err(), AppError::Io(_)),
+        "write-phase failure is an error, not a skip"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("inline-a.md")).unwrap(),
+        first,
+        "earlier inline edits rolled back"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("locked/inline-b.md")).unwrap(),
+        second
+    );
+}
+
+#[test]
+fn mutate_base_properties_task_bare_inline_list_add_and_requery() {
+    let (root, state) = temp_vault();
+    let note = "- [ ] Priority:: High\n- [ ] Other\n";
+    std::fs::write(root.join("tasks.md"), note).unwrap();
+    std::fs::write(
+        root.join("tasks.base"),
+        "source: tasks\nviews:\n  - name: T\n    type: table\n    order:\n      - description\n      - priority\n",
+    )
+    .unwrap();
+    {
+        let session = state.session().unwrap();
+        let mut vault = session.vault.write();
+        vault.add_note("tasks.md", note);
+        vault.add_note(
+            "tasks.base",
+            &std::fs::read_to_string(root.join("tasks.base")).unwrap(),
+        );
+    }
+
+    let window = run_base_window("tasks.base".to_string(), None, 0, 20, None, &state).unwrap();
+    let row = window
+        .rows
+        .iter()
+        .find(|row| row.path == "tasks.md")
+        .expect("task row")
+        .clone();
+    let row_id = row.row_id.clone().unwrap();
+    let guard = row.line_description.clone().unwrap();
+
+    let res = mutate_base_properties(
+        vec![task_row_mutation(
+            "tasks.md",
+            &row_id,
+            &guard,
+            "priority",
+            basalt_bases::PropertyMutationOp::ListAdd {
+                item: basalt_types::TypedValue::Text {
+                    value: "Low".to_string(),
+                },
+            },
+            None,
+        )],
+        &state,
+    )
+    .expect("bare task inline list add");
+    assert_eq!(res.applied, 1, "skipped: {:?}", res.skipped);
+    assert!(res.skipped.is_empty(), "{:?}", res.skipped);
+    assert_eq!(
+        std::fs::read_to_string(root.join("tasks.md")).unwrap(),
+        "- [ ] [Priority:: High] [Priority:: Low]\n- [ ] Other\n"
+    );
+    let undo = &res.undo_entries[0];
+    assert_eq!(undo.target, Some(basalt_bases::PropertyTarget::InlineTask));
+    assert_eq!(
+        undo.new_value,
+        Some(basalt_types::TypedValue::List {
+            items: vec![
+                basalt_types::TypedValue::Text {
+                    value: "High".to_string(),
+                },
+                basalt_types::TypedValue::Text {
+                    value: "Low".to_string(),
+                },
+            ]
+        })
+    );
+
+    let window = run_base_window("tasks.base".to_string(), None, 0, 20, None, &state).unwrap();
+    let row = window
+        .rows
+        .iter()
+        .find(|row| row.path == "tasks.md")
+        .expect("requeried task row");
+    assert_eq!(
+        row.cells.get("priority"),
+        Some(&basalt_types::TypedValue::List {
+            items: vec![
+                basalt_types::TypedValue::Text {
+                    value: "High".to_string(),
+                },
+                basalt_types::TypedValue::Text {
+                    value: "Low".to_string(),
+                },
+            ]
+        })
+    );
+}
+
+#[test]
+fn mutate_base_properties_canonical_frontmatter_wins_and_clear_reveals_inline() {
+    let (root, state) = temp_vault();
+    let note = "---\nAuthor Name: Ada\n---\nBody [author-name:: Bob]\n";
+    std::fs::write(root.join("inline.md"), note).unwrap();
+    std::fs::write(
+        root.join("inline.base"),
+        "views:\n  - name: T\n    type: table\n    order:\n      - file.name\n      - author-name\n",
+    )
+    .unwrap();
+    {
+        let session = state.session().unwrap();
+        let mut vault = session.vault.write();
+        vault.add_note("inline.md", note);
+        vault.add_note(
+            "inline.base",
+            &std::fs::read_to_string(root.join("inline.base")).unwrap(),
+        );
+    }
+
+    let edited = mutate_base_properties(
+        vec![mutation(
+            "inline.md",
+            "author-name",
+            basalt_bases::PropertyMutationOp::Set {
+                value: basalt_types::TypedValue::Text {
+                    value: "Grace".to_string(),
+                },
+            },
+        )],
+        &state,
+    )
+    .expect("edit canonical frontmatter winner");
+    assert_eq!(edited.applied, 1, "skipped: {:?}", edited.skipped);
+    assert!(edited.skipped.is_empty(), "{:?}", edited.skipped);
+    assert_eq!(
+        std::fs::read_to_string(root.join("inline.md")).unwrap(),
+        "---\nAuthor Name: Grace\n---\nBody [author-name:: Bob]\n"
+    );
+    assert_eq!(
+        edited.undo_entries[0].target,
+        Some(basalt_bases::PropertyTarget::Frontmatter)
+    );
+
+    let cleared = mutate_base_properties(
+        vec![mutation(
+            "inline.md",
+            "author-name",
+            basalt_bases::PropertyMutationOp::Clear,
+        )],
+        &state,
+    )
+    .expect("clear canonical frontmatter winner");
+    assert_eq!(cleared.applied, 1, "skipped: {:?}", cleared.skipped);
+    assert_eq!(
+        std::fs::read_to_string(root.join("inline.md")).unwrap(),
+        "---\n---\nBody [author-name:: Bob]\n"
+    );
+    let window = run_base_window("inline.base".to_string(), None, 0, 20, None, &state).unwrap();
+    let row = window
+        .rows
+        .iter()
+        .find(|row| row.path == "inline.md")
+        .expect("inline row");
+    assert_eq!(
+        row.cells.get("author-name"),
+        Some(&basalt_types::TypedValue::Text {
+            value: "Bob".to_string()
+        })
+    );
 }

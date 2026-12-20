@@ -1,17 +1,30 @@
 //! The single Rust write lane (spec #510, Cluster A step 2).
 //!
-//! Every document-shaped save commits through [`WriteState::commit`], which
-//! owns the tail each save twin used to re-sequence by hand, in order:
-//! canonical path resolution, per-path lock, one disk read shared by the CAS
+//! Every document-shaped save commits through [`WriteState::commit`], and every
+//! multi-file content mutation through [`WriteState::commit_batch`]. Both own
+//! the tail each save twin used to re-sequence by hand, in order: canonical
+//! path resolution, per-path lock(s), one disk read per file shared by the CAS
 //! check and the adapter's shape guard/serializer, self-write registration
 //! (with rollback on write failure), atomic write, vault cache update,
 //! search-index or asset-index upsert per [`IndexPolicy`], the vault-db
-//! transaction carrying the file stamp, body-revision bump, and recovery
-//! capture. Adapters keep only serialize/validate/lint work: they resolve
-//! their shape-specific path rules, obtain the per-path lock handle, and pass
-//! a `prepare` closure that maps the lane's single read of the existing
-//! bytes to the final content (shape guard + serialization on those same
-//! bytes — no second read, no TOCTOU split between CAS and guard).
+//! transaction carrying the file stamps, body-revision bump, Base-session
+//! notification and recovery capture. Adapters keep only serialize/validate/
+//! lint work: they resolve their shape-specific path rules, obtain the
+//! per-path lock handle, and pass a `prepare` closure that maps the lane's
+//! single read of the existing bytes to the final content (shape guard +
+//! serialization on those same bytes — no second read, no TOCTOU split
+//! between CAS and guard).
+//!
+//! [`WriteState::commit_batch`] is strictly for in-place content commits (no
+//! rename/move/delete): it resolves and sorts every target, holds all
+//! per-path locks for the whole transaction (one global lock order, so
+//! concurrent batches cannot deadlock), reads/CAS/prepares each file before
+//! any disk write, and on a mid-batch I/O error restores every already
+//! written file to its exact pre-batch bytes (removing files it created)
+//! before rolling back the remaining self-write markers. Derived state is
+//! then committed in batched passes: one vault write lock, one
+//! `VaultDb` transaction, one search write lock, one recovery transaction,
+//! and one body-revision bump.
 //!
 //! Invariants: a CAS conflict (or a `prepare` refusal) mutates nothing —
 //! bytes, index, db, stamp and body revision are all untouched because the
@@ -19,24 +32,33 @@
 //! stamp-write failure is logged inside the db layer and never fails a
 //! committed save. Recovery capture failure is logged, never fatal.
 //!
-//! This module is a sibling of [`super::write_choke`] (which keeps the
-//! `WriteState` handle and the index/db helper fns) because the lane is a
-//! distinct concern with its own contract tests; folding it into
-//! `write_choke.rs` would push that file past the size budget.
+//! This file is the lane root: the batch transaction lives in
+//! [`batch`] and the shared commit tail in [`tail`]. It is a sibling of
+//! [`super::write_choke`] (which keeps the `WriteState` handle and the
+//! index/db helper fns) because the lane is a distinct concern with its own
+//! contract tests; folding it into `write_choke.rs` would push that file past
+//! the size budget.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use basalt_vault::asset_index::compute_md5;
 use parking_lot::Mutex;
 
-use crate::core::session::BODY_CACHE_MAX_NOTE_BYTES;
 use crate::core::write_choke::{
-    index_upsert_on, index_upsert_with_tags_on, register_self_writes_on, rollback_self_write_on,
-    ExpectedRev, WriteState,
+    register_self_writes_on, rollback_self_write_on, ExpectedRev, WriteState,
 };
 use crate::error::{AppError, AppResult};
+
+mod batch;
+mod tail;
+
+#[cfg(test)]
+mod tests;
+
+use batch::{rollback_pending_markers, rollback_written_files, BatchTarget, WrittenFile};
+pub(crate) use batch::{BatchCommitItem, BatchCommitOptions, BatchCommitRequest, PrepareOutcome};
+use tail::run_commit_tail;
 
 /// What the lane does with the search/vault indexes after the atomic write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,7 +93,12 @@ pub(crate) struct CommitRequest {
 }
 
 impl CommitRequest {
-    pub(crate) fn new(abs: PathBuf, expected: ExpectedRev, force: bool, index: IndexPolicy) -> Self {
+    pub(crate) fn new(
+        abs: PathBuf,
+        expected: ExpectedRev,
+        force: bool,
+        index: IndexPolicy,
+    ) -> Self {
         Self {
             abs,
             expected,
@@ -105,14 +132,20 @@ pub(crate) struct CommitOutcome {
     pub content: String,
 }
 
-/// Atomically write content to disk: temp file in the same directory, then
-/// rename over the target. `std::fs::write` truncates in place, so a crash or
-/// ENOSPC mid-write leaves the file empty or half-written.
-///
-/// The temp file inherits the target's permissions when it exists — a fresh
-/// `NamedTempFile` is 0600 on Unix, and persisting it over a note would silently
-/// tighten (or on Windows alter) the ACLs of a file the user chose.
-pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
+/// One committed file handed to the shared commit tail.
+struct PreparedWrite {
+    abs: PathBuf,
+    relative_path: String,
+    content: String,
+    index: IndexPolicy,
+    touch_timestamps: bool,
+    cache_body: bool,
+}
+
+/// Atomically write raw bytes to disk: temp file in the same directory, then
+/// rename over the target. Kept byte-typed so a rollback can restore exact
+/// pre-batch bytes even when the old file was not valid UTF-8.
+pub(crate) fn atomic_write_bytes(path: &Path, content: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     if !parent.exists() {
@@ -122,10 +155,21 @@ pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<(
     if let Ok(existing) = std::fs::metadata(path) {
         temp.as_file().set_permissions(existing.permissions())?;
     }
-    temp.write_all(content.as_bytes())?;
+    temp.write_all(content)?;
     temp.as_file().sync_data()?;
     temp.persist(path).map_err(|e| e.error)?;
     Ok(())
+}
+
+/// Atomically write text content to disk.
+///
+/// `std::fs::write` truncates in place, so a crash or ENOSPC mid-write leaves
+/// the file empty or half-written. The temp file inherits the target's
+/// permissions when it exists — a fresh `NamedTempFile` is 0600 on Unix, and
+/// persisting it over a note would silently tighten (or on Windows alter) the
+/// ACLs of a file the user chose.
+pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
+    atomic_write_bytes(path, content.as_bytes())
 }
 
 /// Compare a save's expected revision against the current on-disk MD5 inside
@@ -161,27 +205,40 @@ pub(crate) fn cas_check(
     Err(AppError::Conflict(reason))
 }
 
-/// Variant of recovery capture for writers holding owned state handles
-/// (`WriteState` lane / `spawn_blocking` adapters). Identical content never
-/// creates a new row; the decision happens in one transaction.
-pub(crate) fn capture_recovery_version_on(
-    workspace_db: &parking_lot::RwLock<Option<crate::core::workspace::WorkspaceDb>>,
-    path: &str,
-    content: &str,
-    reason: &str,
-) -> AppResult<Option<u64>> {
-    if !crate::core::workspace::is_recovery_text_leaf(path) {
-        return Ok(None);
+/// Single read shared by CAS and `prepare`; absent is `None`, every other
+/// error aborts the save.
+fn read_existing(abs: &Path, noun: &str) -> AppResult<Option<Vec<u8>>> {
+    match std::fs::read(abs) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(AppError::Io(format!("failed to read {noun}: {err}"))),
     }
-    let Some(db) = workspace_db.read().clone() else {
-        return Ok(None);
-    };
-    let now_ms = std::time::SystemTime::now()
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
-        .as_millis() as u64;
-    db.capture_version(path, content, reason, now_ms, false)
-        .map_err(|error| AppError::Other(error.to_string()))
+        .as_millis() as u64
+}
+
+/// Batch recovery capture for writers holding owned state handles: one
+/// `WorkspaceDb` write transaction for every applied file. Non-leaf paths are
+/// skipped inside; failure is logged, never fatal (the disk write committed).
+fn capture_recovery_versions_on(
+    workspace_db: &parking_lot::RwLock<Option<crate::core::workspace::WorkspaceDb>>,
+    items: &[(&str, &str)],
+    reason: &str,
+) {
+    if items.is_empty() {
+        return;
+    }
+    let Some(db) = workspace_db.read().clone() else {
+        return;
+    };
+    if let Err(error) = db.capture_versions_batch(items, reason, now_ms(), false) {
+        eprintln!("[recovery] failed to capture batch: {error}");
+    }
 }
 
 fn canonical_vault_root(vault_path: &Path) -> PathBuf {
@@ -204,9 +261,9 @@ fn canonical_write_path(abs: &Path, vault_root: &Path) -> AppResult<PathBuf> {
         }
         let canonical_ancestor = basalt_types::path_utils::canonicalize(ancestor)
             .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
-        let suffix = abs.strip_prefix(ancestor).map_err(|_| {
-            AppError::Validation("path is outside the current vault".to_string())
-        })?;
+        let suffix = abs
+            .strip_prefix(ancestor)
+            .map_err(|_| AppError::Validation("path is outside the current vault".to_string()))?;
         canonical_ancestor.join(suffix)
     };
     if resolved.starts_with(vault_root) {
@@ -272,16 +329,7 @@ impl WriteState {
         let _guard = lock.lock();
 
         // Single disk read shared by the CAS compare and `prepare`.
-        let existing = match std::fs::read(&canonical_abs) {
-            Ok(bytes) => Some(bytes),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-            Err(err) => {
-                return Err(AppError::Io(format!(
-                    "failed to read {}: {err}",
-                    req.error_noun
-                )))
-            }
-        };
+        let existing = read_existing(&canonical_abs, req.error_noun)?;
         let disk_rev = existing.as_deref().map(compute_md5);
         cas_check(disk_rev, &req.expected, req.force, &relative_path)?;
 
@@ -306,80 +354,75 @@ impl WriteState {
             )));
         }
 
-        match req.index {
-            IndexPolicy::Note => {
-                let meta = {
-                    let mut vault = self.vault.write();
-                    vault.add_note(&relative_path, &content);
-                    if req.touch_timestamps {
-                        let (mtime, ctime) = basalt_vault::tree::path_timestamps(&canonical_abs);
-                        vault.set_timestamps(&relative_path, mtime, ctime);
-                    }
-                    vault.metadata(&relative_path).cloned()
-                };
-                match &meta {
-                    Some(m) => index_upsert_with_tags_on(
-                        &self.search,
-                        &relative_path,
-                        &content,
-                        &m.tags.join(" "),
-                    ),
-                    None => index_upsert_on(&self.search, &relative_path, &content),
-                }
-                // Note row + file stamp in one db transaction; a stamp
-                // failure is logged inside and never fails this save.
-                if let Some(m) = &meta {
-                    self.sync_note_to_db(&relative_path, &canonical_abs, m);
-                }
-            }
-            IndexPolicy::AssetOnly => {
-                if let Some(info) = basalt_vault::build_asset_info(&canonical_abs, &vault_root) {
-                    self.vault.write().upsert_asset(info);
-                }
-                self.sync_stamp_only(&relative_path, &canonical_abs);
-            }
-        }
-
-        self.body_revision.fetch_add(1, Ordering::AcqRel);
-
-        if req.cache_body {
-            if content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
-                self.body_cache
-                    .insert(relative_path.clone(), Arc::from(content.as_str()));
-            } else {
-                self.body_cache.invalidate(&relative_path);
-            }
-        }
-
-        if let Some(reason) = req.recovery_reason {
-            if let Err(error) =
-                capture_recovery_version_on(&self.workspace_db, &relative_path, &content, reason)
-            {
-                eprintln!("[recovery] failed to capture {relative_path}: {error}");
-            }
-        }
-
-        Ok(CommitOutcome {
-            rev: compute_md5(content.as_bytes()),
+        let write = PreparedWrite {
+            abs: canonical_abs,
             relative_path,
             content,
+            index: req.index,
+            touch_timestamps: req.touch_timestamps,
+            cache_body: req.cache_body,
+        };
+        self.commit_tail(std::slice::from_ref(&write), req.recovery_reason);
+
+        Ok(CommitOutcome {
+            rev: compute_md5(write.content.as_bytes()),
+            relative_path: write.relative_path,
+            content: write.content,
         })
     }
 
-    /// Stamp row only, for asset-shaped writes that carry no note metadata.
-    /// Failure is logged, never propagated: the disk write already committed.
-    fn sync_stamp_only(&self, relative_path: &str, abs: &Path) {
-        let Some(db) =
-            crate::core::write_choke::resolve_or_open_vault_db(&self.vault_db, &self.vault_path)
-        else {
-            return;
-        };
-        let stamp = basalt_vault::indexer::file_stamp(abs);
-        if let Err(e) = db.set_stamp(relative_path, stamp) {
-            eprintln!("[vault-db] stamp save failed for {relative_path}: {e}");
+    /// Write every `Apply` target of an already-prepared batch, keeping the
+    /// written/position bookkeeping. On an I/O error it restores the files this
+    /// batch already wrote, rolls back the remaining markers, and returns the
+    /// failure with the rollback status.
+    fn write_batch_files(
+        &self,
+        targets: &mut [BatchTarget],
+    ) -> AppResult<(Vec<usize>, Vec<PreparedWrite>)> {
+        let mut written: Vec<WrittenFile> = Vec::new();
+        let mut writes: Vec<PreparedWrite> = Vec::new();
+        let mut positions: Vec<usize> = Vec::new();
+        for position in 0..targets.len() {
+            let Some(action) = targets[position].action.take() else {
+                continue;
+            };
+            let PrepareOutcome::Apply(content) = action else {
+                continue;
+            };
+            if let Err(error) = atomic_write_file(&targets[position].abs, &content) {
+                let rollback_failures = rollback_written_files(&written, &self.self_writes);
+                rollback_pending_markers(&targets[position..], &self.self_writes);
+                let detail = if rollback_failures.is_empty() {
+                    "batch rolled back".to_string()
+                } else {
+                    format!("rollback incomplete: {}", rollback_failures.join("; "))
+                };
+                return Err(AppError::Io(format!(
+                    "failed to write {} {}: {error} ({detail})",
+                    targets[position].request.error_noun, targets[position].relative_path
+                )));
+            }
+            written.push(WrittenFile {
+                abs: targets[position].abs.clone(),
+                previous: targets[position].existing.take(),
+            });
+            positions.push(targets[position].position);
+            writes.push(PreparedWrite {
+                abs: targets[position].abs.clone(),
+                relative_path: targets[position].relative_path.clone(),
+                content,
+                index: IndexPolicy::Note,
+                touch_timestamps: true,
+                cache_body: true,
+            });
         }
+        Ok((positions, writes))
+    }
+
+    /// The one commit tail: vault index, `VaultDb`, search, recovery, body
+    /// cache and Base-session notification for a set of already-written files.
+    /// The body lives in [`tail`]; this stays the lane's method surface.
+    fn commit_tail(&self, writes: &[PreparedWrite], recovery_reason: Option<&str>) {
+        run_commit_tail(self, writes, recovery_reason);
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -2,6 +2,6 @@
 import type { TypedValue } from "./TypedValue";
 
 /**
- * Operation to apply to a single frontmatter property on one note.
+ * Operation to apply to a single base property on one note.
  */
 export type PropertyMutationOp = { "op": "set", value: TypedValue, } | { "op": "listAdd", item: TypedValue, } | { "op": "listRemove", item: TypedValue, } | { "op": "clear" };

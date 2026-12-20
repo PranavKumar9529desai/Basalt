@@ -154,6 +154,7 @@ dependencies = [
 name = "basalt-bases"
 version = "0.1.0"
 dependencies = [
+ "basalt-mutate",
  "basalt-parser",
  "basalt-tables",
  "basalt-task",
@@ -254,6 +255,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "basalt-mutate"
+version = "0.1.0"
+dependencies = [
+ "basalt-parser",
+ "basalt-task",
+ "basalt-types",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ts-rs",
+]
+
+[[package]]
 name = "basalt-napi"
 version = "0.1.0"
 dependencies = [
@@ -265,6 +279,7 @@ dependencies = [
  "basalt-graph",
  "basalt-kanban",
  "basalt-media",
+ "basalt-mutate",
  "basalt-onboarding",
  "basalt-parser",
  "basalt-paste",
@@ -332,6 +347,7 @@ dependencies = [
 name = "basalt-paste"
 version = "0.1.0"
 dependencies = [
+ "basalt-types",
  "htmd",
  "markup5ever",
  "markup5ever_rcdom",

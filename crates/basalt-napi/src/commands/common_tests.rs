@@ -122,3 +122,32 @@ mod resolve_md_path_tests {
         assert!(err_missing.is_err());
     }
 }
+
+#[cfg(test)]
+mod moved_embed_rewrite_tests {
+    use super::temp_vault;
+    use crate::commands::common::rewrite_moved_asset_embeds;
+
+    /// The embed rewrite is recomputed by the lane on the bytes read under
+    /// the note's write lock; the pre-scan only selects the candidate.
+    #[test]
+    fn moved_asset_embeds_rewrite_through_the_lane() {
+        let (root, state) = temp_vault();
+        std::fs::write(root.join("a.md"), "![[img]]\n").unwrap();
+        state
+            .session()
+            .unwrap()
+            .vault
+            .write()
+            .add_note("a.md", "![[img]]\n");
+        let moved = vec![("img.png".to_string(), "moved.png".to_string())];
+
+        let count = rewrite_moved_asset_embeds(&state, &root, &moved).unwrap();
+
+        assert_eq!(count, 1);
+        assert_eq!(
+            std::fs::read_to_string(root.join("a.md")).unwrap(),
+            "![[moved]]\n"
+        );
+    }
+}

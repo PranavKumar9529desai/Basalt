@@ -14,11 +14,11 @@ use crate::error::{AppError, AppResult};
 
 use super::args::ExpectedRev;
 use super::common::{
-    canonical_vault_path, ensure_inside_vault, index_upsert, register_self_write,
-    relative_vault_path, resolve_md_path, resolve_vault_path, rollback_self_write,
+    canonical_vault_path, ensure_inside_vault, register_self_write, relative_vault_path,
+    resolve_md_path, resolve_vault_path, rollback_self_write,
 };
 use crate::core::write_choke::WriteState;
-use crate::core::write_lane::{CommitRequest, IndexPolicy};
+use crate::core::write_lane::{atomic_write_bytes, CommitRequest, IndexPolicy};
 use basalt_vault::linter::{lint_note, LintOptions};
 
 /// Result of duplicating a vault file (`<stem> copy[.<ext>]` or `copy N`).
@@ -110,6 +110,11 @@ fn next_sibling_copy_path(
 
 /// Duplicate any vault file (Markdown, Canvas, `.base`, PDF, images, etc.) in the
 /// same folder with collision-safe `<stem> copy[.<ext>]` / `copy N` naming.
+///
+/// Text leaves commit through the write lane (per-path lock, atomic write,
+/// vault/search/VaultDb updates, body-cache refresh). Binary attachments cannot
+/// ride the text lane, so they keep the canonical asset-write primitives: a
+/// self-write marker before the atomic byte copy, then an asset-index refresh.
 pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFileResult> {
     let vault_root = canonical_vault_path(state)?;
     let src_abs = resolve_vault_path(&path, state)?;
@@ -137,42 +142,50 @@ pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFile
     ensure_inside_vault(&dst_abs, &vault_root)?;
     let src_rel = relative_vault_path(&src_abs, &vault_root)?;
 
-    // 1. Self-write marker BEFORE disk copy so watcher stays silent.
-    register_self_write(state, &dst_abs);
-    if let Err(error) = std::fs::copy(&src_abs, &dst_abs) {
-        rollback_self_write(state, &dst_abs);
-        return Err(AppError::Io(format!("failed to duplicate file: {error}")));
-    }
-
-    let dst_abs = basalt_types::path_utils::canonicalize(&dst_abs)
-        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
-    let dst_rel = relative_vault_path(&dst_abs, &vault_root)?;
-
-    // 2. Update in-memory vault cache + search index + VaultDb.
     let session = state.session()?;
-    let note_content = if basalt_types::is_note_path(&dst_abs) {
-        std::fs::read_to_string(&dst_abs).ok().filter(|content| {
-            basalt_types::sniff_content(content.as_bytes()) == basalt_types::ContentKind::Text
-        })
-    } else {
-        None
-    };
+    let lock = session.note_write_lock(&dst_abs);
+    let st = WriteState::from_session(&session);
+    let bytes = std::fs::read(&src_abs)
+        .map_err(|error| AppError::Io(format!("failed to read source file: {error}")))?;
 
-    if let Some(content) = note_content {
-        let saved_meta = {
-            let mut vault = session.vault.write();
-            vault.add_note(&dst_rel, &content);
-            let (mtime, ctime) = basalt_vault::tree::path_timestamps(&dst_abs);
-            vault.set_timestamps(&dst_rel, mtime, ctime);
-            vault.metadata(&dst_rel).cloned()
-        };
-        index_upsert(state, &dst_rel, &content);
-        if let Some(meta) = saved_meta {
-            state.sync_note_to_db(&dst_rel, &dst_abs, &meta);
+    let dst_rel = match String::from_utf8(bytes) {
+        Ok(content) => {
+            let is_note = basalt_types::is_note_path(&dst_abs)
+                && basalt_types::sniff_content(content.as_bytes())
+                    == basalt_types::ContentKind::Text;
+            let index = if is_note {
+                IndexPolicy::Note
+            } else {
+                IndexPolicy::AssetOnly
+            };
+            // `Absent` closes the name-choice race: a concurrent duplicate that
+            // lost the name gets a conflict instead of silently overwriting.
+            let mut req = CommitRequest::new(dst_abs.clone(), ExpectedRev::Absent, false, index);
+            req.touch_timestamps = is_note;
+            req.cache_body = is_note;
+            st.commit(&lock, req, |_existing| Ok(content))?
+                .relative_path
         }
-    } else if let Some(info) = basalt_vault::build_asset_info(&dst_abs, &vault_root) {
-        session.vault.write().upsert_asset(info);
-    }
+        Err(error) => {
+            // Binary leaf: exact bytes, never lossy text.
+            let bytes = error.into_bytes();
+            let _guard = lock.lock();
+            register_self_write(state, &dst_abs);
+            if let Err(write_error) = atomic_write_bytes(&dst_abs, &bytes) {
+                rollback_self_write(state, &dst_abs);
+                return Err(AppError::Io(format!(
+                    "failed to duplicate file: {write_error}"
+                )));
+            }
+            let dst_abs = basalt_types::path_utils::canonicalize(&dst_abs)
+                .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
+            let dst_rel = relative_vault_path(&dst_abs, &vault_root)?;
+            if let Some(info) = basalt_vault::build_asset_info(&dst_abs, &vault_root) {
+                session.vault.write().upsert_asset(info);
+            }
+            dst_rel
+        }
+    };
 
     if let Some(db) = state.current_workspace_db() {
         if let Err(error) = db.insert_duplicate_in_folder_view(&src_rel, &dst_rel) {

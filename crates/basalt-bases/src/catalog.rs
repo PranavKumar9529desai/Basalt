@@ -35,6 +35,7 @@ pub enum PropertyGroup {
 pub enum PropertyOrigin {
     Builtin,
     Frontmatter,
+    InlineField,
     InlineTask,
     Formula,
 }
@@ -281,20 +282,24 @@ pub fn build_catalog(
         if lower == "file.name" {
             continue;
         }
-        let inline = source == BaseSource::Tasks && inline_keys.contains(&lower);
+        let inline_task = source == BaseSource::Tasks
+            && inline_keys.iter().any(|key| key.eq_ignore_ascii_case(id));
+        let inline_body = source == BaseSource::Files && inline_keys.contains(id);
         let descriptor = PropertyDescriptor {
             id: id.clone(),
             label: display_label(config, id, &humanize_property_id(id)),
             kind: *kind,
-            group: if inline {
+            group: if inline_task {
                 PropertyGroup::Task
             } else {
                 PropertyGroup::Frontmatter
             },
-            icon: kind_icon(*kind, inline).to_string(),
-            editable: !inline,
+            icon: kind_icon(*kind, inline_task).to_string(),
+            editable: true,
             identity: false,
-            origin: if inline {
+            origin: if inline_body {
+                PropertyOrigin::InlineField
+            } else if inline_task {
                 PropertyOrigin::InlineTask
             } else {
                 PropertyOrigin::Frontmatter

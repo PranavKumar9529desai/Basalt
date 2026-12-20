@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+pub use basalt_types::de_canonicalize;
 use serde_yaml_ng::{Mapping, Value};
 
 /// Schema generation this parser implements. The format had two breaking
@@ -1228,21 +1229,6 @@ fn parse_string_map(
         result.insert(name.to_string(), source.to_string());
     }
     Ok(result)
-}
-
-/// Obsidian's `M3`: stored files use short keys for plain note properties.
-/// Namespaced ids keep their prefix, and `file.file` becomes `file`.
-pub fn de_canonicalize(id: &str) -> String {
-    if id == "file.file" {
-        return "file".to_string();
-    }
-    if let Some(rest) = id.strip_prefix("note.") {
-        let namespace = rest.split('.').next().unwrap_or("");
-        if !matches!(namespace, "file" | "formula" | "note") {
-            return rest.to_string();
-        }
-    }
-    id.to_string()
 }
 
 /// A filter is a string expression or an object with **exactly one** of

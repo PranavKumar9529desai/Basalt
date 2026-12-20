@@ -16,6 +16,7 @@
 //!
 //! Both transforms are line-local, deterministic and idempotent.
 
+use basalt_types::split_line_ending;
 use htmd::element_handler::{HandlerResult, Handlers};
 use htmd::{Element, Node};
 use markup5ever_rcdom::NodeData;
@@ -177,17 +178,6 @@ fn is_sub_list_of(parent: &str, child: &str) -> bool {
     indent > indent_of(parent)
         && indent >= content_column(parent)
         && indent < content_column(parent) + 4
-}
-
-/// The line's text and its original ending (`\n`, `\r\n`, or none).
-fn split_line_ending(line: &str) -> (&str, &str) {
-    if let Some(text) = line.strip_suffix("\r\n") {
-        (text, "\r\n")
-    } else if let Some(text) = line.strip_suffix('\n') {
-        (text, "\n")
-    } else {
-        (line, "")
-    }
 }
 
 /// `<marker><padding>[ ]` → `<marker> [ ]`, so the task scanner sees one space.

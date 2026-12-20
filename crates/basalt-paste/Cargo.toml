@@ -5,6 +5,7 @@ edition = "2021"
 description = "Pure HTML-to-Markdown paste ingest for Basalt"
 
 [dependencies]
+basalt-types = { path = "../basalt-types" }
 htmd = "0.5"
 # Same DOM crate htmd parses into: asset planning walks that one tree instead of
 # re-parsing the HTML with a second parser.

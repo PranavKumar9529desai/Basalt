@@ -9,3 +9,4 @@
 | [0071](0071-tree-rendering.md) | Depth-bounded traversal + windowed projection for 25k nodes |
 | [0083](0083-config-import.md) | Rust-owned plan, two-tier settings, default-only revert |
 | [0107](0107-change-propagation.md) | Coalesced watcher → one publisher → store-owned derived state |
+| [0143](0143-unified-note-mutation-and-batch-write-lane.md) | One note mutator, one batch write lane, session-owned Base deltas |

@@ -72,8 +72,7 @@ fn channel_ticket(
 /// to the given path when resolution fails.
 fn canonical_lock_path(path: &Path) -> PathBuf {
     if path.exists() {
-        return basalt_types::path_utils::canonicalize(path)
-            .unwrap_or_else(|_| path.to_path_buf());
+        return basalt_types::path_utils::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     }
     let mut ancestor = path;
     while std::fs::symlink_metadata(ancestor).is_err() {
@@ -117,11 +116,15 @@ pub struct VaultSession {
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
     pub(crate) body_cache: moka::sync::Cache<String, Arc<str>>,
     /// Revision-keyed backlink query cache (`(link_revision, body_revision, rel_path)`).
-    pub(crate) backlinks_cache: moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::BacklinkContext>>,
+    pub(crate) backlinks_cache:
+        moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::BacklinkContext>>,
     /// Revision-keyed outgoing-link query cache (`(link_revision, body_revision, rel_path)`).
-    pub(crate) outgoing_links_cache: moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::OutgoingLink>>,
+    pub(crate) outgoing_links_cache:
+        moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::OutgoingLink>>,
     /// Per-canonical-path write locks serializing concurrent in-app writes to one note.
     note_write_locks: Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>,
+    /// Vault-scoped cached `base query session` LRU (ADR-0128, ADR-0143).
+    pub(crate) base_sessions: Arc<Mutex<crate::commands::bases::BaseSessionCache>>,
 }
 impl VaultSession {
     pub fn new(path: PathBuf, token: GenerationToken) -> Self {
@@ -136,6 +139,7 @@ impl VaultSession {
             vault.set_change_sink(Arc::new(move |change| publisher.record_app(change)));
             vault
         };
+        let base_sessions = Arc::new(Mutex::new(crate::commands::bases::BaseSessionCache::new()));
         Self {
             token,
             path,
@@ -160,13 +164,10 @@ impl VaultSession {
                 .max_capacity(BODY_CACHE_MAX_BYTES)
                 .weigher(|_key, val: &Arc<str>| val.len().min(u32::MAX as usize) as u32)
                 .build(),
-            backlinks_cache: moka::sync::Cache::builder()
-                .max_capacity(256)
-                .build(),
-            outgoing_links_cache: moka::sync::Cache::builder()
-                .max_capacity(256)
-                .build(),
+            backlinks_cache: moka::sync::Cache::builder().max_capacity(256).build(),
+            outgoing_links_cache: moka::sync::Cache::builder().max_capacity(256).build(),
             note_write_locks: Mutex::new(HashMap::new()),
+            base_sessions,
         }
     }
 
@@ -298,10 +299,54 @@ impl VaultSession {
         self.graph_tree_revision.fetch_add(1, Ordering::AcqRel);
     }
 
+    /// Query one viewport window from this session's cached `base query session`.
+    /// Queued relative-path delta notifications are applied lazily here, before
+    /// serving the window, so inactive sessions pay no rebuild cost.
+    #[allow(clippy::too_many_arguments)]
+    pub fn query_base_window(
+        &self,
+        vault: &Vault,
+        path: &str,
+        source: &str,
+        view: Option<&str>,
+        search: Option<&str>,
+        offset: usize,
+        count: usize,
+    ) -> Result<basalt_bases::BaseResult, basalt_bases::BaseError> {
+        self.base_sessions
+            .lock()
+            .query_window(vault, path, source, view, search, offset, count)
+    }
+
+    /// Mark cached Base query sessions dirty for the given vault-relative
+    /// changed/deleted paths, which are known to account for every vault
+    /// revision in `from..=through` (the write lane captures that span under
+    /// its vault write lock). This queues lazy delta work for the next window
+    /// query and performs no query work on inactive sessions.
+    pub fn notify_base_sessions_changed<I, S>(
+        &self,
+        from: basalt_vault::VaultGraphRevision,
+        through: basalt_vault::VaultGraphRevision,
+        paths: I,
+    ) where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.base_sessions
+            .lock()
+            .mark_write_paths_changed(from, through, paths);
+    }
+
+    /// Drop every cached Base query session owned by this session.
+    pub fn clear_base_sessions(&self) {
+        self.base_sessions.lock().clear();
+    }
+
     /// Disarm watcher and flag the session as cancelled so background batches exit immediately.
     pub fn cancel(&self) {
         *self.watcher.write() = None;
         self.is_cancelled.store(true, Ordering::Relaxed);
+        self.clear_base_sessions();
     }
 
     /// Open and retain the workspace database for the session's vault path.
@@ -377,8 +422,7 @@ mod tests {
         let (_again_seq, _again_ticket) = session.content_search_ticket(Some(""));
         assert!(default_seq.is_superseded(default_ticket));
         let (unknown_seq, unknown_ticket) = session.content_search_ticket(Some("bogus"));
-        let (_next_default_seq, _next_default_ticket) =
-            session.content_search_ticket(None);
+        let (_next_default_seq, _next_default_ticket) = session.content_search_ticket(None);
         assert!(unknown_seq.is_superseded(unknown_ticket));
     }
 

@@ -8,6 +8,7 @@ pub mod frontmatter;
 pub mod frontmatter_bounds;
 pub mod generation;
 pub mod leaf_kind;
+pub mod line_ending;
 pub mod link_key;
 pub mod metadata;
 pub mod search;
@@ -26,6 +27,7 @@ pub use entry::{sniff_content, ContentKind, EntryFacts, SNIFF_BYTES};
 pub use error_code::{CodedError, ErrorCode};
 pub use generation::{GenerationKeyed, GenerationSource, GenerationToken, StaleGenerationError};
 pub use leaf_kind::DocumentKind;
+pub use line_ending::split_line_ending;
 
 pub use frontmatter::{
     decode_frontmatter_pairs, decode_frontmatter_pairs_projected,
@@ -49,6 +51,7 @@ pub use task::{
     RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
 };
 pub mod path_utils;
+pub mod property;
 pub mod value;
 pub mod wikilink;
 pub mod workspace;
@@ -78,10 +81,11 @@ pub use path_utils::{
     is_note_path, is_office_doc_path, is_pdf_path, is_searchable_path, mtime_secs,
     parse_frontmatter_timestamps, resolve_creation_path, stem_lower, stem_of, PathError, VaultPath,
 };
+pub use property::de_canonicalize;
 pub use text_extract::push_unique_text;
 pub use value::{
     compare_typed, inline_str_to_typed, parse_date_ts, parse_datetime_ts, type_tier, yaml_to_typed,
     yaml_to_typed_pairs, DurationUnitSetter, DurationValue, TypedValue,
 };
-pub use wikilink::{wikilink_target, wikilink_target_owned};
+pub use wikilink::{wikilink_alias_and_target_owned, wikilink_target, wikilink_target_owned};
 pub use workspace::{FileSortOrder, TabsWorkspaceSnapshot, WorkspaceSnapshot};

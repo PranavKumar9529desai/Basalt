@@ -1,9 +1,16 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use basalt_types::frontmatter_bounds;
 use serde::Serialize;
 
 use crate::app_state::AppState;
+use crate::core::session::VaultSession;
+use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{
+    BatchCommitItem, BatchCommitOptions, BatchCommitRequest, PrepareOutcome,
+};
 use crate::error::{AppError, AppResult};
 
 /// Undo keeps the previous bytes in memory; past this the operation simply has
@@ -59,14 +66,30 @@ fn validate_tag_name(raw: &str) -> AppResult<String> {
     Ok(name)
 }
 
+/// Commit every planned rewrite through one write-lane batch: the lane owns
+/// the per-path locks, markers, atomic writes and batched tail; `prepare` runs
+/// inside that transaction on the bytes read under each per-path lock.
+fn commit_rewrites<F>(
+    session: &Arc<VaultSession>,
+    requests: Vec<BatchCommitRequest>,
+    prepare: F,
+) -> AppResult<Vec<BatchCommitItem>>
+where
+    F: FnMut(&BatchCommitRequest, Option<&[u8]>) -> AppResult<PrepareOutcome>,
+{
+    if requests.is_empty() {
+        return Ok(Vec::new());
+    }
+    let st = WriteState::from_session(session);
+    st.commit_batch(requests, BatchCommitOptions::default(), prepare)
+}
+
 /// Rename `old_tag` → `new_tag` across every note in the vault.
 ///
 /// For each cached note: the inline `#old` hashtags in the body (plus nested
 /// `#old/child` hashtags, which follow the parent) and the frontmatter
-/// `tags:` list are rewritten to `new_tag`. Per-file writes are atomic
-/// (self-write markers + rollback on failure); the vault cache and search
-/// index are updated through the canonical write choke point; the watcher
-/// stays silent.
+/// `tags:` list are rewritten to `new_tag`. Every rewritten note commits
+/// through one write-lane batch; the watcher stays silent.
 ///
 /// Returns the number of notes rewritten.
 pub fn tag_rename(old_tag: String, new_tag: String, state: &AppState) -> AppResult<u64> {
@@ -79,10 +102,10 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
     let session = state.session()?;
     let vault_root = session.path.clone();
 
-    // Scan (read lock): candidate notes from the indexed paths — no disk
-    // write happens while the read guard is alive; every mutation below
-    // needs a write guard and would self-deadlock on it.
-    let mut changed: Vec<(String, PathBuf, String, String)> = Vec::new();
+    // Scan (read lock): candidate notes whose current text carries the tag.
+    // This is only a filter for the batch below: the rewrite itself runs in
+    // `prepare`, on the bytes read under the per-path write lock.
+    let mut candidates: Vec<(String, PathBuf)> = Vec::new();
     {
         let vault = session.vault.read();
         for path in vault.note_paths() {
@@ -95,51 +118,60 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
                 // skip it rather than aborting the whole rename.
                 continue;
             };
-            let next = transform_note_content(&content, old_tag, new_tag);
-            if next != content {
-                changed.push((path, fs_path, content, next));
+            if transform_note_content(&content, old_tag, new_tag) != content {
+                candidates.push((path, fs_path));
             }
         }
     }
 
-    if changed.is_empty() {
+    if candidates.is_empty() {
         return Ok(0);
     }
 
-    // One lane commit per rewritten note: per-path lock, atomic write, vault
-    // + search indexes, and the VaultDb note+stamp transaction.
-    let st = crate::core::write_choke::WriteState::from_session(&session);
-    for (path, fs_path, _, content) in &changed {
-        let lock = session.note_write_lock(fs_path);
-        st.commit(
-            &lock,
-            crate::core::write_lane::CommitRequest::new(
-                fs_path.clone(),
-                crate::core::write_choke::ExpectedRev::Blind,
-                false,
-                crate::core::write_lane::IndexPolicy::Note,
-            ),
-            |_existing| Ok(content.clone()),
-        )
-        .map_err(|e| AppError::Io(format!("failed to write '{path}': {e}")))?;
+    // One request per canonical file: the vault can hold one note under a
+    // relative and an absolute key, and the batch rejects duplicate targets.
+    let mut relative_by_abs: HashMap<PathBuf, String> = HashMap::new();
+    for (path, fs_path) in candidates {
+        let abs = basalt_types::path_utils::canonicalize(&fs_path).unwrap_or(fs_path);
+        relative_by_abs.entry(abs).or_insert(path);
     }
+    let requests: Vec<BatchCommitRequest> = relative_by_abs
+        .keys()
+        .map(|abs| BatchCommitRequest::new(abs.clone()))
+        .collect();
+    // Undo snapshot: the locked bytes of every note actually rewritten.
+    let mut previous: Vec<(String, String)> = Vec::new();
+    commit_rewrites(&session, requests, |request, existing| {
+        let Some(existing) = existing else {
+            return Ok(PrepareOutcome::Skip);
+        };
+        let Ok(content) = std::str::from_utf8(existing) else {
+            return Ok(PrepareOutcome::Skip);
+        };
+        let next = transform_note_content(content, old_tag, new_tag);
+        if next == content {
+            return Ok(PrepareOutcome::Skip);
+        }
+        if let Some(path) = relative_by_abs.get(&request.abs) {
+            previous.push((path.clone(), content.to_string()));
+        }
+        Ok(PrepareOutcome::Apply(next))
+    })?;
 
     // Undo snapshot: the previous bytes of every rewritten note. Over the
     // cap the slot is cleared rather than offering a partial restore.
-    let total: usize = changed
+    let total: usize = previous
         .iter()
-        .map(|(path, _, previous, _)| path.len() + previous.len())
+        .map(|(path, content)| path.len() + content.len())
         .sum();
+    let rewritten = previous.len() as u64;
     let snapshot = (total <= UNDO_MAX_BYTES).then(|| crate::app_state::TagUndoSnapshot {
         vault_root: vault_root.clone(),
-        entries: changed
-            .iter()
-            .map(|(path, _, previous, _)| (path.clone(), previous.clone()))
-            .collect(),
+        entries: previous,
     });
     *state.tag_undo.write() = snapshot;
 
-    Ok(changed.len() as u64)
+    Ok(rewritten)
 }
 
 /// What a rename would touch, without writing anything.
@@ -217,30 +249,37 @@ fn undo_tag_rename_impl(state: &AppState) -> AppResult<u64> {
         ));
     }
 
-    let paths: Vec<PathBuf> = snapshot
-        .entries
-        .iter()
-        .map(|(path, _)| match basalt_types::VaultPath::new(path) {
+    let mut contents: HashMap<PathBuf, String> = HashMap::new();
+    let mut requests = Vec::with_capacity(snapshot.entries.len());
+    for (path, content) in &snapshot.entries {
+        let fs_path = match basalt_types::VaultPath::new(path) {
             Ok(vp) => vp.to_fs_path(&session.path),
             Err(_) => PathBuf::from(path),
-        })
-        .collect();
-    let st = crate::core::write_choke::WriteState::from_session(&session);
-    for ((path, content), fs_path) in snapshot.entries.iter().zip(&paths) {
-        let lock = session.note_write_lock(fs_path);
-        st.commit(
-            &lock,
-            crate::core::write_lane::CommitRequest::new(
-                fs_path.clone(),
-                crate::core::write_choke::ExpectedRev::Blind,
-                false,
-                crate::core::write_lane::IndexPolicy::Note,
-            ),
-            |_existing| Ok(content.clone()),
-        )
-        .map_err(|error| AppError::Io(format!("failed to restore '{path}': {error}")))?;
+        };
+        let key =
+            basalt_types::path_utils::canonicalize(&fs_path).unwrap_or_else(|_| fs_path.clone());
+        contents.insert(key.clone(), content.clone());
+        requests.push(BatchCommitRequest::new(key));
     }
-    Ok(snapshot.entries.len() as u64)
+
+    // Restore inside the lane's `prepare`, on the locked bytes: unchanged
+    // files are skipped instead of blindly overwritten.
+    let items = commit_rewrites(&session, requests, |request, existing| {
+        let Some(existing) = existing else {
+            return Ok(PrepareOutcome::Skip);
+        };
+        let Some(content) = contents.get(&request.abs) else {
+            return Ok(PrepareOutcome::Skip);
+        };
+        if existing == content.as_bytes() {
+            return Ok(PrepareOutcome::Skip);
+        }
+        Ok(PrepareOutcome::Apply(content.clone()))
+    })?;
+    Ok(items
+        .iter()
+        .filter(|item| matches!(item, BatchCommitItem::Applied(_)))
+        .count() as u64)
 }
 
 /// Delete `tag` from every note in the vault (inline + frontmatter).
@@ -254,12 +293,11 @@ fn tag_delete_impl(tag: &str, state: &AppState) -> AppResult<u64> {
     tag_rename_impl(tag, "", state)
 }
 
-/// Maps a strict leaf-crate byte offset onto the `content.lines()` view the
-/// rewrite helper uses.
+/// Maps a strict leaf-crate byte offset onto the `content.lines()` view.
 fn line_at_byte(content: &str, byte: usize) -> usize {
     content.as_bytes()[..byte]
         .iter()
-        .filter(|&&b| b == b'\n')
+        .filter(|b| **b == b'\n')
         .count()
 }
 

@@ -2,68 +2,43 @@
 //! (`.canvas`, `.excalidraw`, `.base`).
 
 use crate::app_state::AppState;
-use crate::error::{AppError, AppResult};
+use crate::core::write_choke::{ExpectedRev, WriteState};
+use crate::core::write_lane::{CommitRequest, IndexPolicy};
+use crate::error::AppResult;
 
-use super::super::common::{
-    atomic_write_file, canonical_vault_path, ensure_inside_vault, index_upsert,
-    missing_restore_parents, register_self_write, register_self_writes, relative_vault_path,
-    resolve_vault_path, rollback_self_write, rollback_self_writes,
-};
+use super::super::common::resolve_vault_path;
 
 /// Write a restored `.canvas`, `.excalidraw`, or `.base` leaf atomically and
 /// synchronize vault, search, and asset indices without altering raw content.
+///
+/// The restore commits through the write lane like every other save: per-path
+/// lock, atomic write, vault/search/VaultDb updates, body-cache refresh and
+/// revision bump. The caller records the restore version afterwards.
 pub(super) fn write_non_md_recovery_version(
     path: &str,
     content: &str,
     state: &AppState,
 ) -> AppResult<()> {
     let abs = resolve_vault_path(path, state)?;
-    let vault_root = canonical_vault_path(state)?;
-    ensure_inside_vault(&abs, &vault_root)?;
-
-    let created_parents = missing_restore_parents(&abs, &vault_root)?;
-    if !created_parents.is_empty() {
-        register_self_writes(state, &created_parents);
-        for parent in &created_parents {
-            if let Err(error) = std::fs::create_dir_all(parent) {
-                rollback_self_writes(state, &created_parents);
-                return Err(AppError::Io(format!(
-                    "failed to create recovery folder: {error}"
-                )));
-            }
-        }
-    }
-
-    register_self_write(state, &abs);
-    if let Err(error) = atomic_write_file(&abs, content) {
-        rollback_self_write(state, &abs);
-        return Err(AppError::Io(format!("failed to write file: {error}")));
-    }
-
-    let abs = basalt_types::path_utils::canonicalize(&abs)
-        .map_err(|error| AppError::Io(format!("canonicalize failed: {error}")))?;
-    let relative_path = relative_vault_path(&abs, &vault_root)?;
-    let session = state.session()?;
-
-    if basalt_types::is_note_path(&abs) {
-        let saved_meta = {
-            let mut vault = session.vault.write();
-            vault.add_note(&relative_path, content);
-            let (mtime, ctime) = basalt_vault::tree::path_timestamps(&abs);
-            vault.set_timestamps(&relative_path, mtime, ctime);
-            vault.metadata(&relative_path).cloned()
-        };
-        index_upsert(state, &relative_path, content);
-        if let Some(meta) = saved_meta {
-            state.sync_note_to_db(&relative_path, &abs, &meta);
-        }
-        session.invalidate_cached_note(&relative_path);
+    let is_note = basalt_types::is_note_path(&abs);
+    let index = if is_note {
+        IndexPolicy::Note
     } else {
-        if let Some(info) = basalt_vault::build_asset_info(&abs, &vault_root) {
-            session.vault.write().upsert_asset(info);
-        }
+        IndexPolicy::AssetOnly
+    };
+
+    let session = state.session()?;
+    let lock = session.note_write_lock(&abs);
+    let st = WriteState::from_session(&session);
+    let mut req = CommitRequest::new(abs, ExpectedRev::Blind, false, index).noun("file");
+    req.touch_timestamps = is_note;
+    req.cache_body = is_note;
+    st.commit(&lock, req, |_existing| Ok(content.to_string()))?;
+
+    // The tree payload is generation-cached; asset restores emit no watcher
+    // event, so their node must invalidate the cache itself.
+    if !is_note {
         state.invalidate_tree_cache();
     }
-
     Ok(())
 }

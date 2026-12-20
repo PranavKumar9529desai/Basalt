@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::{
     app_state::AppState,
@@ -9,12 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use super::resolve_base_path;
 use crate::commands::args::{deserialize_some, ExpectedRev};
-use crate::commands::common::{
-    atomic_write_file, canonical_vault_path, index_upsert, register_self_writes,
-    relative_vault_path, resolve_vault_path, rollback_self_writes,
-};
+use crate::commands::common::{canonical_vault_path, relative_vault_path, resolve_vault_path};
 use crate::core::write_choke::WriteState;
-use crate::core::write_lane::{CommitRequest, IndexPolicy};
+use crate::core::write_lane::{
+    BatchCommitOptions, BatchCommitRequest, CommitRequest, IndexPolicy, PrepareOutcome,
+};
 
 #[derive(Debug, Serialize, ts_rs::TS)]
 pub struct SaveBaseResult {
@@ -76,6 +75,10 @@ pub struct NotePropertyMutation {
     pub expected_line: Option<String>,
     pub property: String,
     pub op: basalt_bases::PropertyMutationOp,
+    /// Optional write-surface replay hint (undo/redo of inline edits).
+    #[ts(optional = nullable)]
+    #[serde(default)]
+    pub target: Option<basalt_bases::PropertyTarget>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
@@ -104,28 +107,41 @@ pub enum PropertyMutationSkipCode {
 }
 
 impl PropertyMutationSkipCode {
+    /// The shared mutator skip this wire code projects, if any.
+    fn shared(self) -> Option<basalt_mutate::MutationSkipCode> {
+        use basalt_mutate::MutationSkipCode;
+        Some(match self {
+            Self::StaleRow => MutationSkipCode::StaleRow,
+            Self::ReadOnlyProperty => MutationSkipCode::ReadOnlyProperty,
+            Self::InvalidValue => MutationSkipCode::InvalidValue,
+            Self::InvalidFrontmatter => MutationSkipCode::InvalidFrontmatter,
+            Self::EmptyProperty => MutationSkipCode::EmptyProperty,
+            Self::NotMarkdown => return None,
+        })
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::StaleRow => "staleRow",
-            Self::ReadOnlyProperty => "readOnlyProperty",
-            Self::InvalidValue => "invalidValue",
-            Self::InvalidFrontmatter => "invalidFrontmatter",
-            Self::EmptyProperty => "emptyProperty",
-            Self::NotMarkdown => "notMarkdown",
+        self.shared().map_or("notMarkdown", |code| code.as_str())
+    }
+}
+
+impl From<basalt_mutate::MutationSkipCode> for PropertyMutationSkipCode {
+    fn from(code: basalt_mutate::MutationSkipCode) -> Self {
+        use basalt_mutate::MutationSkipCode;
+        match code {
+            MutationSkipCode::StaleRow => Self::StaleRow,
+            MutationSkipCode::ReadOnlyProperty => Self::ReadOnlyProperty,
+            MutationSkipCode::InvalidValue => Self::InvalidValue,
+            MutationSkipCode::InvalidFrontmatter => Self::InvalidFrontmatter,
+            MutationSkipCode::EmptyProperty => Self::EmptyProperty,
         }
     }
 }
 
 impl From<&basalt_bases::MutatorError> for PropertyMutationSkipCode {
     fn from(error: &basalt_bases::MutatorError) -> Self {
-        match error {
-            basalt_bases::MutatorError::StaleRow(_) => Self::StaleRow,
-            basalt_bases::MutatorError::ReadOnlyProperty(_) => Self::ReadOnlyProperty,
-            basalt_bases::MutatorError::InvalidValue(_) => Self::InvalidValue,
-            basalt_bases::MutatorError::InvalidFrontmatter(_) => Self::InvalidFrontmatter,
-            basalt_bases::MutatorError::EmptyProperty => Self::EmptyProperty,
-        }
+        basalt_mutate::MutationSkipCode::from(error).into()
     }
 }
 
@@ -149,229 +165,264 @@ pub struct MutateBasePropertiesResult {
     pub skipped: Vec<PropertyMutationSkip>,
 }
 
-struct PreparedNoteWrite {
+/// One note's queued mutations in request order, each tagged with its index in
+/// the caller's request vector so results and undo payloads keep that order.
+struct NoteMutationPlan {
     rel_path: String,
     abs_path: PathBuf,
-    original: String,
-    updated: String,
+    mutations: Vec<(usize, NotePropertyMutation)>,
 }
 
-/// Mutate frontmatter properties across one or many markdown notes through
-/// the canonical span mutator and ADR-063 write choke point. A mutation the
-/// mutator refuses (stale row, read-only property, invalid value or
-/// frontmatter) is collected as a typed skip in request order and the rest
-/// of the batch still applies; the write phase stays all-or-nothing.
+/// Per-request outcome slots plus the note-keyed read-only body tags. Every
+/// slot is indexed by the caller's original request position, so grouping
+/// mutations by note never reorders the response.
+struct MutationReport {
+    skipped: Vec<Option<PropertyMutationSkip>>,
+    undo: Vec<Option<basalt_bases::PropertyUndoPayload>>,
+    body_tags: BTreeMap<String, Vec<String>>,
+}
+
+impl MutationReport {
+    fn new(total: usize) -> Self {
+        Self {
+            skipped: vec![None; total],
+            undo: vec![None; total],
+            body_tags: BTreeMap::new(),
+        }
+    }
+
+    fn into_result(self, total: usize) -> MutateBasePropertiesResult {
+        let skipped: Vec<PropertyMutationSkip> = self.skipped.into_iter().flatten().collect();
+        MutateBasePropertiesResult {
+            applied: total - skipped.len(),
+            undo_entries: self.undo.into_iter().flatten().collect(),
+            body_tags_read_only: self
+                .body_tags
+                .into_iter()
+                .map(|(path, tags)| BodyTagsReadOnlyNote { path, tags })
+                .collect(),
+            skipped,
+        }
+    }
+}
+
+/// Mutate properties across one or many markdown notes. Each touched note is
+/// planned once by [`basalt_mutate::NoteMutationBatch`] (one scan for all of
+/// its mutations) and every note commits atomically through
+/// [`WriteState::commit_batch`], which owns the per-path locks, rollback, index
+/// and database updates, recovery capture, body cache and revision bump. A
+/// mutation the mutator refuses (stale row, read-only property, invalid value
+/// or frontmatter) is a typed skip in request order; the rest of the batch
+/// still applies, while the write phase stays all-or-nothing.
 pub fn mutate_base_properties(
     mutations: Vec<NotePropertyMutation>,
     state: &AppState,
 ) -> AppResult<MutateBasePropertiesResult> {
+    let total = mutations.len();
+    let mut report = MutationReport::new(total);
     if mutations.is_empty() {
-        return Ok(MutateBasePropertiesResult {
-            applied: 0,
-            undo_entries: Vec::new(),
-            body_tags_read_only: Vec::new(),
-            skipped: Vec::new(),
-        });
+        return Ok(report.into_result(total));
     }
 
-    let total_mutations = mutations.len();
     let vault_root = canonical_vault_path(state)?;
-    let mut note_buffers: HashMap<String, (PathBuf, String, String)> = HashMap::new();
-    let mut buffer_order: Vec<String> = Vec::new();
-    let mut undo_entries: Vec<basalt_bases::PropertyUndoPayload> =
-        Vec::with_capacity(mutations.len());
-    let mut skipped: Vec<PropertyMutationSkip> = Vec::new();
-    let mut body_tags_map: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let plans = plan_note_mutations(mutations, &mut report, state, &vault_root)?;
+    if !plans.is_empty() {
+        commit_note_mutations(plans, &mut report, &vault_root, state)?;
+    }
+    Ok(report.into_result(total))
+}
 
-    for mutation in mutations {
+/// Validate every request, record its typed skip when it can never apply, and
+/// group the rest by resolved note path (request order kept inside a group).
+fn plan_note_mutations(
+    mutations: Vec<NotePropertyMutation>,
+    report: &mut MutationReport,
+    state: &AppState,
+    vault_root: &Path,
+) -> AppResult<Vec<NoteMutationPlan>> {
+    let mut plans: Vec<NoteMutationPlan> = Vec::new();
+    let mut plan_index: HashMap<String, usize> = HashMap::new();
+
+    for (index, mutation) in mutations.into_iter().enumerate() {
         let row_id = mutation
             .row_id
             .clone()
             .unwrap_or_else(|| mutation.path.clone());
-        let file_path = basalt_bases::parse_row_id(&row_id).0;
+        let (file_path, line) = basalt_bases::parse_row_id(&row_id);
         if file_path != mutation.path {
-            skipped.push(PropertyMutationSkip {
-                path: mutation.path.clone(),
-                row_id: row_id.clone(),
-                property: mutation.property.clone(),
+            let message = format!("row id '{row_id}' does not belong to '{}'", mutation.path);
+            report.skipped[index] = Some(PropertyMutationSkip {
+                path: mutation.path,
+                row_id,
+                property: mutation.property,
                 code: PropertyMutationSkipCode::StaleRow,
-                message: format!(
-                    "row id '{row_id}' does not belong to '{}'",
-                    mutation.path
-                ),
+                message,
             });
             continue;
         }
-        if basalt_bases::parse_row_id(&row_id).1.is_some() && mutation.expected_line.is_none() {
-            skipped.push(PropertyMutationSkip {
-                path: mutation.path.clone(),
-                row_id: row_id.clone(),
-                property: mutation.property.clone(),
+        if line.is_some() && mutation.expected_line.is_none() {
+            let message =
+                format!("task row mutation for '{row_id}' requires an expected_line guard");
+            report.skipped[index] = Some(PropertyMutationSkip {
+                path: mutation.path,
+                row_id,
+                property: mutation.property,
                 code: PropertyMutationSkipCode::StaleRow,
-                message: format!(
-                    "task row mutation for '{row_id}' requires an expected_line guard"
-                ),
+                message,
             });
             continue;
         }
         let abs = resolve_vault_path(&file_path, state)?;
         if abs.extension().and_then(|e| e.to_str()) != Some("md") {
-            skipped.push(PropertyMutationSkip {
-                path: mutation.path.clone(),
-                row_id: row_id.clone(),
-                property: mutation.property.clone(),
+            let message = format!(
+                "only markdown notes can have frontmatter properties mutated: {}",
+                mutation.path
+            );
+            report.skipped[index] = Some(PropertyMutationSkip {
+                path: mutation.path,
+                row_id,
+                property: mutation.property,
                 code: PropertyMutationSkipCode::NotMarkdown,
-                message: format!(
-                    "only markdown notes can have frontmatter properties mutated: {}",
-                    mutation.path
-                ),
+                message,
             });
             continue;
         }
-        let rel = relative_vault_path(&abs, &vault_root)?;
-        if !note_buffers.contains_key(&rel) {
-            let original = std::fs::read_to_string(&abs)
-                .map_err(|e| AppError::Io(format!("failed to read '{rel}': {e}")))?;
-            buffer_order.push(rel.clone());
-            note_buffers.insert(rel.clone(), (abs, original.clone(), original));
-        }
-
-        let (_, _, current) = note_buffers
-            .get_mut(&rel)
-            .expect("inserted buffer just above");
-        let edit = match basalt_bases::mutate_row_property_guarded(
-            current,
-            &row_id,
-            &mutation.property,
-            &mutation.op,
-            mutation.expected_line.as_deref(),
-        ) {
-            Ok(edit) => edit,
-            Err(error) => {
-                skipped.push(PropertyMutationSkip {
-                    path: mutation.path.clone(),
-                    row_id: row_id.clone(),
-                    property: mutation.property.clone(),
-                    code: PropertyMutationSkipCode::from(&error),
-                    message: error.to_string(),
-                });
-                continue;
-            }
-        };
-
-        if !edit.read_only_body_tags.is_empty() {
-            body_tags_map.insert(rel.clone(), edit.read_only_body_tags);
-        }
-        if edit.changed {
-            *current = edit.content;
-            undo_entries.push(basalt_bases::PropertyUndoPayload {
-                path: rel,
-                row_id: mutation
-                    .row_id
-                    .clone()
-                    .filter(|id| basalt_bases::parse_row_id(id).1.is_some()),
-                expected_line: edit.line_description.clone(),
-                key: edit.key,
-                previous_value: edit.previous_value,
-                new_value: edit.new_value,
+        let rel = relative_vault_path(&abs, vault_root)?;
+        let position = *plan_index.entry(rel.clone()).or_insert_with(|| {
+            plans.push(NoteMutationPlan {
+                rel_path: rel,
+                abs_path: abs,
+                mutations: Vec::new(),
             });
-        }
-    }
-
-    let mut writes: Vec<PreparedNoteWrite> = Vec::new();
-    for rel_path in buffer_order {
-        let Some((abs_path, original, updated)) = note_buffers.remove(&rel_path) else {
-            continue;
-        };
-        if original != updated {
-            writes.push(PreparedNoteWrite {
-                rel_path,
-                abs_path,
-                original,
-                updated,
-            });
-        }
-    }
-
-    if writes.is_empty() {
-        return Ok(MutateBasePropertiesResult {
-            applied: total_mutations - skipped.len(),
-            undo_entries,
-            body_tags_read_only: body_tags_map
-                .into_iter()
-                .map(|(path, tags)| BodyTagsReadOnlyNote { path, tags })
-                .collect(),
-            skipped,
+            plans.len() - 1
         });
+        plans[position].mutations.push((index, mutation));
     }
+    Ok(plans)
+}
 
-    let abs_paths: Vec<PathBuf> = writes.iter().map(|w| w.abs_path.clone()).collect();
-    register_self_writes(state, &abs_paths);
-
-    let mut written_indices: Vec<usize> = Vec::with_capacity(writes.len());
-    for (idx, w) in writes.iter().enumerate() {
-        if let Err(err) = atomic_write_file(&w.abs_path, &w.updated) {
-            for prev_idx in written_indices {
-                let prev = &writes[prev_idx];
-                if let Err(rollback_err) = atomic_write_file(&prev.abs_path, &prev.original) {
-                    eprintln!(
-                        "[bases] failed to roll back '{}': {rollback_err}",
-                        prev.rel_path
-                    );
-                }
-            }
-            rollback_self_writes(state, &abs_paths);
-            return Err(AppError::Io(format!(
-                "failed to write '{}': {err}",
-                w.rel_path
-            )));
-        }
-        written_indices.push(idx);
-    }
-
+/// Commit every planned note through the write lane. `prepare` runs once per
+/// note inside the batch transaction, so all of a note's mutations share one
+/// [`basalt_mutate::NoteMutationBatch`] scan and one pre-batch stale-row
+/// snapshot.
+fn commit_note_mutations(
+    plans: Vec<NoteMutationPlan>,
+    report: &mut MutationReport,
+    vault_root: &Path,
+    state: &AppState,
+) -> AppResult<()> {
     let session = state.session()?;
     let write_state = WriteState::from_session(&session);
-    let mut updated_meta: Vec<(String, PathBuf, basalt_types::FileMetadata)> =
-        Vec::with_capacity(writes.len());
-    {
-        let mut vault = session.vault.write();
-        for w in &writes {
-            vault.add_note(&w.rel_path, &w.updated);
-            // Self-write watcher echo is suppressed, so update timestamps here or
-            // the vault revision never moves and query sessions serve stale rows.
-            let (mtime, ctime) = basalt_vault::tree::path_timestamps(&w.abs_path);
-            vault.set_timestamps(&w.rel_path, mtime, ctime);
-            if let Some(meta) = vault.metadata(&w.rel_path) {
-                updated_meta.push((w.rel_path.clone(), w.abs_path.clone(), meta.clone()));
+
+    let mut plan_index: HashMap<String, usize> = HashMap::with_capacity(plans.len());
+    let requests: Vec<BatchCommitRequest> = plans
+        .iter()
+        .enumerate()
+        .map(|(index, plan)| {
+            plan_index.insert(plan.rel_path.clone(), index);
+            BatchCommitRequest::new(plan.abs_path.clone()).noun("note")
+        })
+        .collect();
+    let mut plans: Vec<Option<NoteMutationPlan>> = plans.into_iter().map(Some).collect();
+
+    write_state.commit_batch(
+        requests,
+        BatchCommitOptions::recovery(crate::commands::recovery::REASON_EDITED),
+        |request, existing| {
+            let relative = relative_vault_path(&request.abs, vault_root)?;
+            let position = plan_index
+                .get(&relative)
+                .copied()
+                .ok_or_else(|| AppError::Other(format!("unplanned note in batch: {relative}")))?;
+            let plan = plans[position]
+                .take()
+                .ok_or_else(|| AppError::Other(format!("note planned twice: {relative}")))?;
+            prepare_note_mutation(plan, existing, report)
+        },
+    )?;
+    Ok(())
+}
+
+/// Plan one note's whole mutation list in a single scan and materialize it.
+/// Mutator refusals become typed skips; only a note that cannot be read as
+/// UTF-8 aborts the batch, matching the pre-lane read failure.
+fn prepare_note_mutation(
+    plan: NoteMutationPlan,
+    existing: Option<&[u8]>,
+    report: &mut MutationReport,
+) -> AppResult<PrepareOutcome> {
+    let Some(existing) = existing else {
+        return Err(AppError::Io(format!(
+            "failed to read '{}': file not found",
+            plan.rel_path
+        )));
+    };
+    let source = std::str::from_utf8(existing)
+        .map_err(|error| AppError::Io(format!("failed to read '{}': {error}", plan.rel_path)))?;
+
+    let mut batch = basalt_mutate::NoteMutationBatch::new(source);
+    for (index, mutation) in plan.mutations {
+        apply_note_mutation(&mut batch, index, mutation, &plan.rel_path, report);
+    }
+    let result = batch.finish();
+    if result.changed {
+        Ok(PrepareOutcome::Apply(result.content))
+    } else {
+        Ok(PrepareOutcome::Skip)
+    }
+}
+
+/// Apply one mutation to the note's batch and file its outcome into the
+/// request-order report slots.
+fn apply_note_mutation(
+    batch: &mut basalt_mutate::NoteMutationBatch<'_>,
+    index: usize,
+    mutation: NotePropertyMutation,
+    rel_path: &str,
+    report: &mut MutationReport,
+) {
+    let row_id = mutation
+        .row_id
+        .clone()
+        .unwrap_or_else(|| mutation.path.clone());
+    let request = basalt_bases::RowPropertyRequest {
+        row_id: &row_id,
+        property: &mutation.property,
+        op: &mutation.op,
+        expected_line: mutation.expected_line.as_deref(),
+        target: mutation.target,
+    };
+    match batch.apply(&request) {
+        Ok(applied) => {
+            if !applied.read_only_body_tags.is_empty() {
+                report
+                    .body_tags
+                    .insert(rel_path.to_string(), applied.read_only_body_tags);
+            }
+            if applied.changed {
+                report.undo[index] = Some(basalt_bases::PropertyUndoPayload {
+                    path: rel_path.to_string(),
+                    row_id: mutation
+                        .row_id
+                        .filter(|id| basalt_bases::parse_row_id(id).1.is_some()),
+                    expected_line: applied.line_description,
+                    target: applied.target,
+                    key: applied.key,
+                    previous_value: applied.previous_value,
+                    new_value: applied.new_value,
+                });
             }
         }
-    }
-    for (rel_path, abs_path, meta) in &updated_meta {
-        write_state.sync_note_to_db(rel_path, abs_path, meta);
-    }
-    for w in &writes {
-        index_upsert(state, &w.rel_path, &w.updated);
-        if let Err(error) = crate::commands::recovery::capture_recovery_version(
-            state,
-            &w.rel_path,
-            &w.updated,
-            crate::commands::recovery::REASON_EDITED,
-        ) {
-            eprintln!("[recovery] failed to capture {}: {error}", w.rel_path);
+        Err(error) => {
+            report.skipped[index] = Some(PropertyMutationSkip {
+                path: mutation.path,
+                row_id,
+                property: mutation.property,
+                code: PropertyMutationSkipCode::from(&error),
+                message: error.to_string(),
+            });
         }
     }
-
-    super::invalidate_base_sessions();
-
-    Ok(MutateBasePropertiesResult {
-        applied: total_mutations - skipped.len(),
-        undo_entries,
-        body_tags_read_only: body_tags_map
-            .into_iter()
-            .map(|(path, tags)| BodyTagsReadOnlyNote { path, tags })
-            .collect(),
-        skipped,
-    })
 }
 
 /// Validate a `.base` document, then write the **raw source** unchanged.
@@ -381,7 +432,6 @@ pub fn mutate_base_properties(
 /// The write follows the ADR-063 choke point: self-write marker, atomic disk
 /// write with rollback on failure, then asset-index refresh. No search-index
 /// write: `.base` files are not searchable.
-#[must_use]
 pub fn save_base(
     path: String,
     content: String,
@@ -456,13 +506,10 @@ mod tests {
         .unwrap();
         // Lane asset-only leg: stamp row + body bump, no note row.
         assert_eq!(session.body_revision(), body_before + 1);
-        let stamps = crate::core::write_choke::resolve_or_open_vault_db(
-            &session.vault_db,
-            &root,
-        )
-        .expect("db opens")
-        .get_all_stamps()
-        .unwrap();
+        let stamps = crate::core::write_choke::resolve_or_open_vault_db(&session.vault_db, &root)
+            .expect("db opens")
+            .get_all_stamps()
+            .unwrap();
         assert_eq!(
             stamps.get("tasks.base"),
             basalt_vault::indexer::file_stamp(&root.join("tasks.base")).as_ref()
@@ -477,5 +524,242 @@ mod tests {
                 .as_deref(),
             Some(yaml)
         );
+    }
+
+    fn mutation(
+        path: &str,
+        row_id: Option<&str>,
+        expected_line: Option<&str>,
+        property: &str,
+        op: basalt_bases::PropertyMutationOp,
+    ) -> NotePropertyMutation {
+        NotePropertyMutation {
+            path: path.to_string(),
+            row_id: row_id.map(str::to_string),
+            expected_line: expected_line.map(str::to_string),
+            property: property.to_string(),
+            op,
+            target: None,
+        }
+    }
+
+    fn text(value: &str) -> basalt_types::TypedValue {
+        basalt_types::TypedValue::Text {
+            value: value.to_string(),
+        }
+    }
+
+    fn read(root: &Path, path: &str) -> String {
+        std::fs::read_to_string(root.join(path)).unwrap()
+    }
+
+    /// Two edits to one task row are planned by one batch: the second guard
+    /// still sees the pre-batch line even though the first edit renamed it,
+    /// and the note commits with a single revision bump.
+    #[test]
+    fn multi_mutation_single_note_plans_once_and_bumps_revision_once() {
+        let (root, state) = temp_vault();
+        std::fs::write(root.join("tasks.md"), "- [ ] One\n").unwrap();
+        {
+            let session = state.session().unwrap();
+            let content = read(&root, "tasks.md");
+            session.vault.write().add_note("tasks.md", &content);
+        }
+        let rev_before = state.session().unwrap().body_revision();
+
+        let res = mutate_base_properties(
+            vec![
+                mutation(
+                    "tasks.md",
+                    Some("tasks.md#1"),
+                    Some("One"),
+                    "description",
+                    basalt_bases::PropertyMutationOp::Set {
+                        value: text("Renamed"),
+                    },
+                ),
+                mutation(
+                    "tasks.md",
+                    Some("tasks.md#1"),
+                    Some("One"),
+                    "status",
+                    basalt_bases::PropertyMutationOp::Set {
+                        value: text("done"),
+                    },
+                ),
+            ],
+            &state,
+        )
+        .expect("same-row batch");
+
+        assert_eq!(res.applied, 2);
+        assert!(res.skipped.is_empty(), "{:?}", res.skipped);
+        assert_eq!(res.undo_entries.len(), 2);
+        assert_eq!(
+            res.undo_entries
+                .iter()
+                .map(|entry| entry.key.as_str())
+                .collect::<Vec<_>>(),
+            vec!["description", "status"],
+        );
+        let disk = read(&root, "tasks.md");
+        assert_eq!(disk, "- [x] Renamed\n");
+        let session = state.session().unwrap();
+        assert_eq!(
+            session.body_revision(),
+            rev_before + 1,
+            "one bump for the whole batch"
+        );
+        assert_eq!(
+            session.get_cached_note("tasks.md").as_deref(),
+            Some(disk.as_str())
+        );
+    }
+
+    /// One lane transaction for several notes: every file lands, undo stays in
+    /// request order, and the session bumps its body revision once.
+    #[test]
+    fn multi_note_batch_commits_atomically_with_one_revision_bump() {
+        let (root, state) = temp_vault();
+        let rev_before = state.session().unwrap().body_revision();
+
+        let res = mutate_base_properties(
+            vec![
+                mutation(
+                    "a.md",
+                    None,
+                    None,
+                    "status",
+                    basalt_bases::PropertyMutationOp::Set {
+                        value: text("done"),
+                    },
+                ),
+                mutation(
+                    "b.md",
+                    None,
+                    None,
+                    "priority",
+                    basalt_bases::PropertyMutationOp::Set {
+                        value: basalt_types::TypedValue::Number { value: 2.0 },
+                    },
+                ),
+                mutation(
+                    "a.md",
+                    None,
+                    None,
+                    "owner",
+                    basalt_bases::PropertyMutationOp::Set { value: text("ada") },
+                ),
+            ],
+            &state,
+        )
+        .expect("multi-note batch");
+
+        assert_eq!(res.applied, 3);
+        assert!(res.skipped.is_empty(), "{:?}", res.skipped);
+        assert_eq!(
+            res.undo_entries
+                .iter()
+                .map(|entry| (entry.path.as_str(), entry.key.as_str()))
+                .collect::<Vec<_>>(),
+            vec![("a.md", "status"), ("b.md", "priority"), ("a.md", "owner")],
+            "undo follows request order, not commit order",
+        );
+        assert!(read(&root, "a.md").contains("owner: ada"));
+        assert!(read(&root, "b.md").contains("priority: 2"));
+        let session = state.session().unwrap();
+        assert_eq!(session.body_revision(), rev_before + 1);
+        for path in ["a.md", "b.md"] {
+            let disk = read(&root, path);
+            assert_eq!(
+                session.get_cached_note(path).as_deref(),
+                Some(disk.as_str())
+            );
+        }
+    }
+
+    /// Mid-batch I/O failure rolls every already written note back to its
+    /// pre-batch bytes and leaves the body revision untouched.
+    #[cfg(unix)]
+    #[test]
+    fn write_failure_rolls_back_the_batch_and_keeps_revision() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let (root, state) = temp_vault();
+        std::fs::create_dir_all(root.join("locked")).unwrap();
+        std::fs::write(
+            root.join("locked/gamma.md"),
+            "---\nstatus: todo\n---\n# Gamma",
+        )
+        .unwrap();
+        let before_a = read(&root, "a.md");
+        let before_gamma = read(&root, "locked/gamma.md");
+        let rev_before = state.session().unwrap().body_revision();
+
+        std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o555))
+            .unwrap();
+        let res = mutate_base_properties(
+            vec![
+                mutation(
+                    "a.md",
+                    None,
+                    None,
+                    "status",
+                    basalt_bases::PropertyMutationOp::Set {
+                        value: text("done"),
+                    },
+                ),
+                mutation(
+                    "locked/gamma.md",
+                    None,
+                    None,
+                    "status",
+                    basalt_bases::PropertyMutationOp::Set {
+                        value: text("archived"),
+                    },
+                ),
+            ],
+            &state,
+        );
+        std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+
+        assert!(
+            matches!(res, Err(AppError::Io(_))),
+            "write-phase failure is an error, not a skip"
+        );
+        assert_eq!(read(&root, "a.md"), before_a, "written note rolled back");
+        assert_eq!(read(&root, "locked/gamma.md"), before_gamma);
+        assert_eq!(state.session().unwrap().body_revision(), rev_before);
+    }
+
+    /// Refused mutations stay typed skips and never touch disk or the body
+    /// revision, even when they are the whole batch.
+    #[test]
+    fn all_skipped_batch_writes_nothing_and_keeps_revision() {
+        let (root, state) = temp_vault();
+        let before = read(&root, "a.md");
+        let rev_before = state.session().unwrap().body_revision();
+
+        let res = mutate_base_properties(
+            vec![mutation(
+                "a.md",
+                None,
+                None,
+                "file.name",
+                basalt_bases::PropertyMutationOp::Set {
+                    value: text("nope"),
+                },
+            )],
+            &state,
+        )
+        .expect("refusal is a skip");
+
+        assert_eq!(res.applied, 0);
+        assert_eq!(res.skipped.len(), 1);
+        assert_eq!(res.skipped[0].code.as_str(), "readOnlyProperty");
+        assert!(res.undo_entries.is_empty());
+        assert_eq!(read(&root, "a.md"), before);
+        assert_eq!(state.session().unwrap().body_revision(), rev_before);
     }
 }

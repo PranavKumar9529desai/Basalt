@@ -17,6 +17,9 @@ mod tags;
 mod tests;
 
 pub(crate) use inline_fields::scan_inline_fields;
+pub use inline_fields::{
+    canonical_inline_key, locate_inline_fields, InlineFieldForm, InlineFieldMatch,
+};
 use links::scan_wikilink_or_embed;
 use tags::scan_tag;
 

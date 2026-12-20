@@ -6,6 +6,126 @@ use super::super::{WorkspaceDb, WorkspaceDbError};
 use super::codec::*;
 use super::*;
 
+/// The four recovery tables opened together for a capture write transaction.
+struct RecoveryTables<'txn> {
+    rows: redb::Table<'txn, &'static str, &'static [u8]>,
+    index: redb::Table<'txn, &'static str, &'static [u8]>,
+    by_ts: redb::Table<'txn, &'static str, &'static [u8]>,
+    pending: redb::Table<'txn, &'static str, u64>,
+}
+
+impl<'txn> RecoveryTables<'txn> {
+    fn open(txn: &'txn redb::WriteTransaction) -> Result<Self, WorkspaceDbError> {
+        Ok(Self {
+            rows: txn.open_table(FILE_RECOVERY_TABLE).map_err(storage_error)?,
+            index: txn.open_table(FILE_RECOVERY_INDEX).map_err(storage_error)?,
+            by_ts: txn.open_table(FILE_RECOVERY_BY_TS).map_err(storage_error)?,
+            pending: txn
+                .open_table(FILE_RECOVERY_PENDING)
+                .map_err(storage_error)?,
+        })
+    }
+
+    /// Deduplicate and throttle one capture against the transaction snapshot,
+    /// recording it only when the window allows. Returns the stored timestamp.
+    fn capture(
+        &mut self,
+        path: &str,
+        content: &str,
+        reason: &str,
+        now: u64,
+        force: bool,
+    ) -> Result<Option<u64>, WorkspaceDbError> {
+        let value = read_index(&self.index, path)?;
+        let latest_ts = value.latest_ts;
+        let previous = if latest_ts != 0 && content.len() as u32 == value.latest_size {
+            Some(read_body(&self.rows, path, latest_ts)?)
+        } else {
+            None
+        };
+        if previous.as_deref() == Some(content) {
+            self.pending.remove(path).map_err(storage_error)?;
+            return Ok(None);
+        }
+        if !force && latest_ts != 0 && now.saturating_sub(latest_ts) < RECOVERY_INTERVAL_MS {
+            self.pending.insert(path, now).map_err(storage_error)?;
+            return Ok(None);
+        }
+        let timestamp = self.append_known(
+            path,
+            content,
+            reason_code(reason),
+            now,
+            latest_ts,
+            previous.as_deref(),
+        )?;
+        Ok(Some(timestamp))
+    }
+
+    /// Append a version unconditionally (deleted captures bypass throttle/dedup).
+    fn append(
+        &mut self,
+        path: &str,
+        content: &str,
+        reason: u8,
+        now: u64,
+    ) -> Result<u64, WorkspaceDbError> {
+        let latest_ts = read_index(&self.index, path)?.latest_ts;
+        self.append_known(path, content, reason, now, latest_ts, None)
+    }
+
+    fn append_known(
+        &mut self,
+        path: &str,
+        content: &str,
+        reason: u8,
+        now: u64,
+        latest_ts: u64,
+        previous: Option<&str>,
+    ) -> Result<u64, WorkspaceDbError> {
+        let stats = if latest_ts == 0 {
+            (0, 0, false)
+        } else {
+            let prev_owned;
+            let prev = match previous {
+                Some(body) => body,
+                None => {
+                    prev_owned = read_body(&self.rows, path, latest_ts)?;
+                    prev_owned.as_str()
+                }
+            };
+            if prev.len() <= RECOVERY_DIFF_LIMIT && content.len() <= RECOVERY_DIFF_LIMIT {
+                let (added, removed) = line_counts(prev, content);
+                (added, removed, true)
+            } else {
+                (0, 0, false)
+            }
+        };
+        let mut timestamp = now;
+        while self
+            .rows
+            .get(version_key(path, timestamp).as_str())
+            .map_err(storage_error)?
+            .is_some()
+        {
+            timestamp += 1;
+        }
+        write_version(
+            &mut self.rows,
+            &mut self.index,
+            &mut self.by_ts,
+            &mut self.pending,
+            path,
+            timestamp,
+            latest_ts,
+            content,
+            reason,
+            stats,
+        )?;
+        Ok(timestamp)
+    }
+}
+
 impl WorkspaceDb {
     /// Record one version, throttled and deduplicated, in a single
     /// transaction: the index read, the identical-content check, and the row
@@ -24,10 +144,6 @@ impl WorkspaceDb {
         if !is_recovery_text_leaf(path) {
             return Ok(None);
         }
-        enum Outcome {
-            Skip,
-            Record(u64),
-        }
         let mut txn = self
             .db
             .begin_write()
@@ -35,86 +151,49 @@ impl WorkspaceDb {
         // Autosave pays this commit; fsync per save would double the note's
         // own sync_data. Eventual still reaches disk before a process restart.
         txn.set_durability(redb::Durability::Eventual);
-        let outcome = {
-            let mut rows = txn.open_table(FILE_RECOVERY_TABLE).map_err(storage_error)?;
-            let mut index = txn.open_table(FILE_RECOVERY_INDEX).map_err(storage_error)?;
-            let mut by_ts = txn.open_table(FILE_RECOVERY_BY_TS).map_err(storage_error)?;
-            let mut pending = txn
-                .open_table(FILE_RECOVERY_PENDING)
-                .map_err(storage_error)?;
-
-            let index_value = read_index(&index, path)?;
-            let (latest_ts, latest_size) = (index_value.latest_ts, index_value.latest_size);
-
-            let mut prev_body: Option<String> = None;
-            let identical = latest_ts != 0 && content.len() as u32 == latest_size && {
-                let body = read_body(&rows, path, latest_ts)?;
-                prev_body = Some(body.clone());
-                body == content
-            };
-            if identical {
-                pending.remove(path).map_err(storage_error)?;
-                Outcome::Skip
-            } else if !force
-                && latest_ts != 0
-                && now.saturating_sub(latest_ts) < RECOVERY_INTERVAL_MS
-            {
-                pending.insert(path, now).map_err(storage_error)?;
-                Outcome::Skip
-            } else {
-                let mut timestamp = now;
-                while rows
-                    .get(version_key(path, timestamp).as_str())
-                    .map_err(storage_error)?
-                    .is_some()
-                {
-                    timestamp += 1;
-                }
-                let stats = if latest_ts == 0 {
-                    (0, 0, false)
-                } else {
-                    let prev = match prev_body {
-                        Some(body) => body,
-                        None => read_body(&rows, path, latest_ts)?,
-                    };
-                    if prev.len() <= RECOVERY_DIFF_LIMIT && content.len() <= RECOVERY_DIFF_LIMIT {
-                        let (added, removed) = line_counts(&prev, content);
-                        (added, removed, true)
-                    } else {
-                        (0, 0, false)
-                    }
-                };
-                write_version(
-                    &mut rows,
-                    &mut index,
-                    &mut by_ts,
-                    &mut pending,
-                    path,
-                    timestamp,
-                    latest_ts,
-                    content,
-                    reason_code(reason),
-                    stats,
-                )?;
-                Outcome::Record(timestamp)
-            }
-        };
+        let outcome = RecoveryTables::open(&txn)?.capture(path, content, reason, now, force)?;
         txn.commit()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        Ok(match outcome {
-            Outcome::Record(timestamp) => Some(timestamp),
-            Outcome::Skip => None,
-        })
+        Ok(outcome)
+    }
+
+    /// Capture recovery versions for a slice of `(path, content)` items in one
+    /// write transaction. Non-leaf paths are skipped; an empty or leaf-free
+    /// slice never opens the transaction. The returned vector aligns with
+    /// `items` and carries each stored timestamp, or `None` when skipped.
+    pub fn capture_versions_batch(
+        &self,
+        items: &[(&str, &str)],
+        reason: &str,
+        now: u64,
+        force: bool,
+    ) -> Result<Vec<Option<u64>>, WorkspaceDbError> {
+        let mut outcomes = vec![None; items.len()];
+        if !items.iter().any(|(path, _)| is_recovery_text_leaf(path)) {
+            return Ok(outcomes);
+        }
+        let mut txn = self
+            .db
+            .begin_write()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        txn.set_durability(redb::Durability::Eventual);
+        {
+            let mut tables = RecoveryTables::open(&txn)?;
+            for (outcome, (path, content)) in outcomes.iter_mut().zip(items) {
+                if is_recovery_text_leaf(path) {
+                    *outcome = tables.capture(path, content, reason, now, force)?;
+                }
+            }
+        }
+        txn.commit()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        Ok(outcomes)
     }
 
     /// Capture the content of text leaves removed by a delete, in one transaction:
     /// a folder delete must not pay a durable commit per file.
     pub fn record_deleted_files(&self, files: &[(String, String)]) -> Result<(), WorkspaceDbError> {
-        let leaf_files: Vec<&(String, String)> = files
-            .iter()
-            .filter(|(path, _)| is_recovery_text_leaf(path))
-            .collect();
-        if leaf_files.is_empty() {
+        if !files.iter().any(|(path, _)| is_recovery_text_leaf(path)) {
             return Ok(());
         }
         let now = crate::commands::recovery::now_ms();
@@ -124,45 +203,11 @@ impl WorkspaceDb {
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         txn.set_durability(redb::Durability::Eventual);
         {
-            let mut rows = txn.open_table(FILE_RECOVERY_TABLE).map_err(storage_error)?;
-            let mut index = txn.open_table(FILE_RECOVERY_INDEX).map_err(storage_error)?;
-            let mut by_ts = txn.open_table(FILE_RECOVERY_BY_TS).map_err(storage_error)?;
-            let mut pending = txn
-                .open_table(FILE_RECOVERY_PENDING)
-                .map_err(storage_error)?;
-            for (path, content) in leaf_files {
-                let value = read_index(&index, path)?;
-                let stats = if value.latest_ts == 0 {
-                    (0, 0, false)
-                } else {
-                    let prev = read_body(&rows, path, value.latest_ts)?;
-                    if prev.len() <= RECOVERY_DIFF_LIMIT && content.len() <= RECOVERY_DIFF_LIMIT {
-                        let (added, removed) = line_counts(&prev, content);
-                        (added, removed, true)
-                    } else {
-                        (0, 0, false)
-                    }
-                };
-                let mut timestamp = now;
-                while rows
-                    .get(version_key(path, timestamp).as_str())
-                    .map_err(storage_error)?
-                    .is_some()
-                {
-                    timestamp += 1;
+            let mut tables = RecoveryTables::open(&txn)?;
+            for (path, content) in files {
+                if is_recovery_text_leaf(path) {
+                    tables.append(path, content, CODE_DELETED, now)?;
                 }
-                write_version(
-                    &mut rows,
-                    &mut index,
-                    &mut by_ts,
-                    &mut pending,
-                    path,
-                    timestamp,
-                    value.latest_ts,
-                    content,
-                    CODE_DELETED,
-                    stats,
-                )?;
             }
         }
         txn.commit()
@@ -370,5 +415,131 @@ impl WorkspaceDb {
         txn.commit()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         Ok(count)
+    }
+}
+
+#[cfg(test)]
+mod capture_batch_tests {
+    use super::*;
+
+    const T0: u64 = 1_700_000_000_000;
+
+    fn open() -> (tempfile::TempDir, WorkspaceDb) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db = WorkspaceDb::open_or_create(&dir.path().join("workspace.redb")).expect("open");
+        (dir, db)
+    }
+
+    fn batch(db: &WorkspaceDb, items: &[(&str, &str)], now: u64) -> Vec<Option<u64>> {
+        db.capture_versions_batch(items, REASON_EDITED, now, false)
+            .unwrap()
+    }
+
+    fn body(db: &WorkspaceDb, path: &str, timestamp: u64) -> Option<String> {
+        db.get_recovery_version(path, timestamp).unwrap()
+    }
+
+    #[test]
+    fn batch_capture_records_every_text_leaf_atomically() {
+        let (_dir, db) = open();
+        let outcomes = batch(
+            &db,
+            &[
+                ("notes/a.md", "alpha"),
+                ("notes/b.canvas", "{\"x\":1}"),
+                ("img.png", "raw"),
+            ],
+            T0,
+        );
+        assert_eq!(outcomes, vec![Some(T0), Some(T0), None]);
+        assert_eq!(body(&db, "notes/a.md", T0).as_deref(), Some("alpha"));
+        assert_eq!(
+            body(&db, "notes/b.canvas", T0).as_deref(),
+            Some("{\"x\":1}")
+        );
+        assert_eq!(
+            db.list_recovery_files().unwrap(),
+            vec!["notes/a.md", "notes/b.canvas"]
+        );
+    }
+
+    #[test]
+    fn batch_capture_rolls_back_when_any_item_fails() {
+        let (_dir, db) = open();
+        {
+            let txn = db.db.begin_write().unwrap();
+            {
+                let mut index = txn.open_table(FILE_RECOVERY_INDEX).unwrap();
+                index.insert("broken.md", b"bad".as_slice()).unwrap();
+            }
+            txn.commit().unwrap();
+        }
+        let result = db.capture_versions_batch(
+            &[("ok.md", "ok"), ("broken.md", "boom")],
+            REASON_EDITED,
+            T0,
+            false,
+        );
+        assert!(result.is_err());
+        assert!(db.list_recovery_versions("ok.md").unwrap().is_empty());
+        assert_eq!(body(&db, "ok.md", T0), None);
+        assert_eq!(db.list_recovery_files().unwrap(), vec!["broken.md"]);
+    }
+
+    #[test]
+    fn batch_capture_keeps_dedup_and_throttle_semantics() {
+        let (_dir, db) = open();
+        assert_eq!(
+            batch(&db, &[("a.md", "one"), ("b.md", "base")], T0),
+            vec![Some(T0), Some(T0)]
+        );
+        assert_eq!(
+            batch(
+                &db,
+                &[("a.md", "one"), ("b.md", "changed-in-window")],
+                T0 + 1_000
+            ),
+            vec![None, None]
+        );
+        assert_eq!(db.list_recovery_versions("a.md").unwrap().len(), 1);
+        assert_eq!(db.pending_paths().unwrap(), vec!["b.md"]);
+        let later = T0 + RECOVERY_INTERVAL_MS;
+        assert_eq!(
+            batch(&db, &[("b.md", "changed-in-window")], later),
+            vec![Some(later)]
+        );
+        assert!(db.pending_paths().unwrap().is_empty());
+        assert_eq!(db.list_recovery_versions("a.md").unwrap().len(), 1);
+        assert_eq!(db.list_recovery_versions("b.md").unwrap().len(), 2);
+    }
+
+    #[test]
+    fn batch_capture_empty_or_non_leaf_is_a_no_op() {
+        let (_dir, db) = open();
+        assert!(batch(&db, &[], T0).is_empty());
+        assert_eq!(
+            batch(&db, &[("photo.png", "bytes"), ("folder", "x")], T0),
+            vec![None, None]
+        );
+        assert!(db.list_recovery_files().unwrap().is_empty());
+        assert!(db.pending_paths().unwrap().is_empty());
+    }
+
+    #[test]
+    fn batch_capture_retention_prunes_expired_versions_and_rebuilds_indexes() {
+        let (_dir, db) = open();
+        let now = crate::commands::recovery::now_ms();
+        let old = now.saturating_sub(10 * 60 * 1000);
+        batch(&db, &[("a.md", "a-old"), ("b.md", "b-old")], old);
+        batch(&db, &[("a.md", "a-new"), ("b.md", "b-new")], now);
+        assert_eq!(db.purge_expired_versions(7 * 60).unwrap(), 2);
+        for (path, expected) in [("a.md", "a-new"), ("b.md", "b-new")] {
+            let versions = db.list_recovery_versions(path).unwrap();
+            assert_eq!(versions.len(), 1);
+            assert_eq!(versions[0].timestamp, now);
+            assert_eq!(body(&db, path, now).as_deref(), Some(expected));
+            assert_eq!(body(&db, path, old), None);
+        }
+        assert_eq!(batch(&db, &[("a.md", "a-new")], now + 1_000), vec![None]);
     }
 }

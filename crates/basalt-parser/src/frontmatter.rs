@@ -183,22 +183,21 @@ fn parse_key_line(line: &str) -> Option<(String, &str, usize)> {
             colon = Some(i);
             break;
         }
-        if c == ' ' || c == '\t' {
-            return None;
-        }
     }
     let colon = colon?;
     let key = &line[..colon];
-    if key.is_empty() {
+    if key.is_empty() || key.starts_with([' ', '\t']) || key.ends_with([' ', '\t']) {
         return None;
     }
     let first = key.chars().next().unwrap();
     if !first.is_alphanumeric() && first != '_' && first != '-' {
         return None;
     }
+    // YAML plain keys may contain internal spaces (e.g. `Author Name: Ada`);
+    // the same key spelling is what inline-field collision checks use.
     if !key
         .chars()
-        .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+        .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ' ' | '\t'))
     {
         return None;
     }
@@ -535,5 +534,26 @@ mod tests {
             prop_assert!(bare.entries.is_empty());
             prop_assert!(bare.diagnostics.is_empty());
         }
+    }
+}
+
+#[cfg(test)]
+mod spaced_key_tests {
+    use super::parse_frontmatter;
+    use basalt_types::TypedValue;
+
+    #[test]
+    fn plain_key_with_internal_spaces_has_spans_and_value() {
+        let input = "---\nAuthor Name: Ada\n---\nBody\n";
+        let model = parse_frontmatter(input);
+        assert!(model.diagnostics.is_empty(), "{:?}", model.diagnostics);
+        assert_eq!(model.entries.len(), 1);
+        assert_eq!(model.entries[0].key, "Author Name");
+        assert_eq!(
+            model.entries[0].value,
+            TypedValue::Text {
+                value: "Ada".to_string()
+            }
+        );
     }
 }

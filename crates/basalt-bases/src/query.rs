@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use basalt_parser::query::Expr;
-use basalt_tables::{build_page_row_full, eval_with_scope, EvalCtx, PageRow, Value};
+use basalt_tables::{build_page_row_full, eval_with_scope, EvalCtx, PageRow, PageRowError, Value};
 use basalt_types::TypedValue;
 use basalt_vault::Vault;
 use serde::Serialize;
@@ -185,16 +185,41 @@ fn collect_task_rows(
     vault: &Vault,
     backlinks: Option<&HashMap<String, Vec<String>>>,
 ) -> (Vec<CollectedRow>, Vec<BaseRowError>) {
-    let mut collected = Vec::new();
-    let mut errors = Vec::new();
     let (rows, page_errors) =
         basalt_tables::build_task_rows_collecting(vault, None, None, None, true, true, None);
-    for error in page_errors {
-        errors.push(BaseRowError {
+    finish_task_rows(vault, rows, page_errors, backlinks)
+}
+
+/// Task rows for one note path only, without decoding the rest of the vault.
+fn collect_task_rows_for_path(
+    vault: &Vault,
+    path: &str,
+    backlinks: Option<&HashMap<String, Vec<String>>>,
+) -> (Vec<CollectedRow>, Vec<BaseRowError>) {
+    let (rows, page_errors) =
+        match basalt_tables::collect_task_rows_for_path(vault, path, None, None, true, true) {
+            Ok(rows) => (rows, Vec::new()),
+            Err(error) => (Vec::new(), vec![error]),
+        };
+    finish_task_rows(vault, rows, page_errors, backlinks)
+}
+
+/// Shared page-error mapping and candidate decoration for full-vault and
+/// per-path task collection.
+fn finish_task_rows(
+    vault: &Vault,
+    rows: Vec<PageRow>,
+    page_errors: Vec<PageRowError>,
+    backlinks: Option<&HashMap<String, Vec<String>>>,
+) -> (Vec<CollectedRow>, Vec<BaseRowError>) {
+    let mut collected = Vec::new();
+    let errors = page_errors
+        .into_iter()
+        .map(|error| BaseRowError {
             path: error.path.clone(),
             message: error.to_string(),
-        });
-    }
+        })
+        .collect();
     for mut row in rows {
         if let Some(backlinks) = backlinks {
             if let Some(sources) = backlinks.get(&row.path) {
@@ -334,6 +359,10 @@ pub fn run_base_with_search(
         None
     };
     let (collected, errors) = collect_vault_rows(vault, config.base_source(), backlinks.as_ref());
+    let inline_keys: HashSet<String> = collected
+        .iter()
+        .flat_map(|c| c.row.inline_field_keys.iter().cloned())
+        .collect();
     let candidates: Vec<CandidateRow> = collected
         .into_iter()
         .map(|c| CandidateRow {
@@ -348,7 +377,6 @@ pub fn run_base_with_search(
         this.backlinks = vault.backlink_sources(&this.path);
     }
 
-    let inline_keys = inline_task_keys(vault, config.base_source());
     evaluate_base(
         source,
         view_name,
@@ -631,29 +659,6 @@ struct EvaluatedResultInput<'a> {
     count: usize,
     page: usize,
     page_size: usize,
-}
-
-/// Lowercased inline task-field keys across the vault (tasks row source
-/// only). These shadow host frontmatter on task rows but must stay
-/// read-only in Bases: the mutator has no generic inline-field write, so
-/// editing one would silently write the host note's frontmatter instead.
-fn inline_task_keys(vault: &Vault, source: BaseSource) -> HashSet<String> {
-    if source != BaseSource::Tasks {
-        return HashSet::new();
-    }
-    // Collect borrowed spellings first: the unique set is tiny, so lowercasing
-    // runs once per distinct key instead of once per occurrence.
-    let mut raw: HashSet<&str> = HashSet::new();
-    for (_id, _path, meta) in vault.notes() {
-        for task in &meta.tasks {
-            for (key, _) in task.inline_fields() {
-                raw.insert(key.as_str());
-            }
-        }
-    }
-    raw.into_iter()
-        .map(|key| key.to_ascii_lowercase())
-        .collect()
 }
 
 /// Column derivation shared by the stateless slice and the cached session:
@@ -1098,7 +1103,6 @@ pub struct BaseQuerySession {
     total_matched: usize,
     columns: Vec<BaseColumn>,
     properties: Vec<PropertyDescriptor>,
-    inline_keys: HashSet<String>,
     groups: Vec<BaseGroup>,
     grouped: Vec<(String, usize)>,
     summaries: BTreeMap<String, TypedValue>,
@@ -1133,7 +1137,6 @@ impl BaseQuerySession {
             total_matched: 0,
             columns: Vec::new(),
             properties: Vec::new(),
-            inline_keys: HashSet::new(),
             groups: Vec::new(),
             grouped: Vec::new(),
             summaries: BTreeMap::new(),
@@ -1260,10 +1263,8 @@ impl BaseQuerySession {
     }
 
     /// Tasks-source 1-file delta: rebuild only `path`'s task rows in the
-    /// session (ADR-0140 §51). Materialization goes through the tables
-    /// collector, which has no per-path entry point; only rows for `path`
-    /// are evaluated and upserted here, and stale rows for `path` are
-    /// removed.
+    /// session (ADR-0140 §51) through the tables per-path collector, so no
+    /// other note is decoded. Stale rows for `path` are removed.
     fn apply_task_file_delta(&mut self, vault: &Vault, path: &str) {
         let backlinks = if self.stage1.needs_backlinks {
             let sources = vault.backlink_sources(path);
@@ -1275,18 +1276,14 @@ impl BaseQuerySession {
         } else {
             None
         };
-        let (collected, errors) = collect_vault_rows(vault, BaseSource::Tasks, backlinks.as_ref());
+        let (collected, errors) = collect_task_rows_for_path(vault, path, backlinks.as_ref());
         self.errors.retain(|existing| existing.path != path);
-        self.errors
-            .extend(errors.into_iter().filter(|e| e.path == path));
+        self.errors.extend(errors);
 
-        let mut new_ids: Vec<String> = Vec::new();
+        let mut new_ids: HashSet<String> = HashSet::new();
         let mut rebuilt = 0usize;
         for c in collected {
-            if c.row.path != path {
-                continue;
-            }
-            new_ids.push(c.row_id.clone());
+            new_ids.insert(c.row_id.clone());
             let cand = evaluate_candidate(
                 &self.stage1,
                 &self.this,
@@ -1410,7 +1407,6 @@ impl BaseQuerySession {
         self.vault_props.clear();
         self.vault_prop_idx.clear();
         self.errors.clear();
-        self.inline_keys = inline_task_keys(vault, self.stage1.config.base_source());
         if !self.this.path.is_empty() {
             self.this.backlinks = vault.backlink_sources(&self.this.path);
         }
@@ -1595,8 +1591,8 @@ impl BaseQuerySession {
     /// revision moved (or that newly carry tasks) have their task rows
     /// rebuilt; unchanged notes keep their candidates, and link-only
     /// changes refresh backlinks in place. Row materialization goes
-    /// through the tables collector (there is no per-path entry point),
-    /// but only dirty paths' rows enter the session.
+    /// through the tables per-path collector, so only dirty paths are
+    /// decoded.
     fn sync_task_candidates(
         &mut self,
         vault: &Vault,
@@ -1669,21 +1665,19 @@ impl BaseQuerySession {
         }
 
         if !dirty_paths.is_empty() {
-            let (collected, errors) =
-                collect_vault_rows(vault, BaseSource::Tasks, backlinks.as_ref());
+            let mut collected = Vec::new();
+            let mut errors = Vec::new();
+            for path in &dirty_paths {
+                let (path_rows, path_errors) =
+                    collect_task_rows_for_path(vault, path, backlinks.as_ref());
+                collected.extend(path_rows);
+                errors.extend(path_errors);
+            }
             self.errors
                 .retain(|existing| !dirty_paths.contains(&existing.path));
-            self.errors
-                .extend(errors.into_iter().filter(|e| dirty_paths.contains(&e.path)));
-            let new_ids: HashSet<String> = collected
-                .iter()
-                .filter(|c| dirty_paths.contains(&c.row.path))
-                .map(|c| c.row_id.clone())
-                .collect();
+            self.errors.extend(errors);
+            let new_ids: HashSet<String> = collected.iter().map(|c| c.row_id.clone()).collect();
             for c in collected {
-                if !dirty_paths.contains(&c.row.path) {
-                    continue;
-                }
                 let cand = evaluate_candidate(
                     &self.stage1,
                     &self.this,
@@ -1783,7 +1777,30 @@ impl BaseQuerySession {
         }
     }
 
+    /// Drop discovered properties no current candidate carries anymore: a
+    /// delta-rebuilt session must derive the same column set a fresh session
+    /// would, so a cleared inline field cannot linger as a `Null` column.
+    fn prune_discovered_props(&mut self) {
+        let mut live: HashSet<String> = HashSet::new();
+        for candidate in &self.candidates {
+            for property in &candidate.row.frontmatter {
+                live.insert(property.key.to_ascii_lowercase());
+            }
+        }
+        self.vault_props
+            .retain(|(id, _)| live.contains(&id.to_ascii_lowercase()));
+        self.vault_prop_idx = self
+            .vault_props
+            .iter()
+            .enumerate()
+            .map(|(index, (id, _))| (id.to_ascii_lowercase(), index))
+            .collect();
+    }
+
     fn run_stage3(&mut self) -> Result<(), BaseError> {
+        if self.last_rebuilt_count > 0 {
+            self.prune_discovered_props();
+        }
         let view = select_view(&self.stage1.config, self.requested_view.as_deref())?;
         let tokens = search_tokens(self.search.as_deref());
         let mut matched_indices: Vec<usize> = self
@@ -1851,12 +1868,17 @@ impl BaseQuerySession {
             .map(|(gid, rel_idx)| (gid, self.limited_indices[rel_idx]))
             .collect();
 
+        let inline_keys: HashSet<String> = self
+            .candidates
+            .iter()
+            .flat_map(|candidate| candidate.row.inline_field_keys.iter().cloned())
+            .collect();
         let (columns, properties) = derive_columns(
             &self.stage1.config,
             view,
             &self.stage1.formulas,
             &self.vault_props,
-            &self.inline_keys,
+            &inline_keys,
         );
         self.summaries = crate::summaries::compute_summaries_rows(
             &self.stage1.config,
@@ -2180,6 +2202,142 @@ mod tests {
         assert_eq!(number(&second.rows[0], "tasks.total"), 3.0);
         assert_eq!(number(&second.rows[0], "tasks.done"), 2.0);
         assert_eq!(number(&second.rows[0], "tasks.open"), 1.0);
+    }
+
+    #[test]
+    fn task_file_delta_adds_updates_empties_and_deletes_against_a_fresh_query() {
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n    order: [file.name, description, status]\n    sort:\n      - property: description\n        direction: ASC\n    groupBy:\n      property: status\n      direction: ASC\n";
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] A1\n- [ ] A2\n");
+        vault.add_note("b.md", "- [x] B1\n");
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+
+        let snapshot = |result: &BaseResult| {
+            let rows: Vec<_> = result
+                .rows
+                .iter()
+                .map(|row| {
+                    (
+                        row.row_id.clone(),
+                        row.line_description.clone(),
+                        row.group.clone(),
+                        row.cells.clone(),
+                    )
+                })
+                .collect();
+            let groups: Vec<_> = result
+                .groups
+                .iter()
+                .map(|group| (group.label.clone(), group.count))
+                .collect();
+            (rows, groups, result.total)
+        };
+        let assert_parity = |session: &mut BaseQuerySession, vault: &Vault, label: &str| {
+            let fresh = run_base(vault, source, None, None, 0, 50).unwrap();
+            let window = session.window(0, 50).unwrap();
+            assert_eq!(
+                snapshot(&window),
+                snapshot(&fresh),
+                "parity drift at {label}"
+            );
+        };
+
+        assert_parity(&mut session, &vault, "initial");
+
+        // Add: a new note with two tasks appears without touching the rest.
+        vault.add_note("c.md", "- [ ] C1\n- [x] C2\n");
+        session.apply_file_delta(&vault, "c.md").unwrap();
+        assert_eq!(session.last_rebuilt_count(), 2);
+        let ids: Vec<String> = session
+            .window(0, 50)
+            .unwrap()
+            .rows
+            .iter()
+            .filter_map(|row| row.row_id.clone())
+            .collect();
+        assert!(ids.contains(&"c.md#1".to_string()));
+        assert!(ids.contains(&"c.md#2".to_string()));
+        assert_parity(&mut session, &vault, "after add");
+
+        // Update: b.md grows from one completed task to three, replacing only
+        // b.md's rows (stale b.md#1 is refreshed, new lines added).
+        vault.add_note("b.md", "- [x] B1\n- [ ] B2\n- [/] B3\n");
+        session.apply_file_delta(&vault, "b.md").unwrap();
+        assert_eq!(session.last_rebuilt_count(), 3);
+        let fresh = session.window(0, 50).unwrap();
+        let b_ids: Vec<&str> = fresh
+            .rows
+            .iter()
+            .filter(|row| row.path == "b.md")
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        assert_eq!(b_ids.len(), 3, "old b rows are replaced, not duplicated");
+        assert_parity(&mut session, &vault, "after update");
+
+        // Empty file: removing all tasks in a.md clears every a.md row.
+        vault.add_note("a.md", "No tasks here anymore.\n");
+        session.apply_file_delta(&vault, "a.md").unwrap();
+        assert_eq!(
+            session.last_rebuilt_count(),
+            2,
+            "two stale a.md rows removed"
+        );
+        assert!(
+            session
+                .window(0, 50)
+                .unwrap()
+                .rows
+                .iter()
+                .all(|row| row.path != "a.md"),
+            "emptied note keeps no stale task rows"
+        );
+        assert_parity(&mut session, &vault, "after empty");
+
+        // Delete: removing the note file removes all of its cached rows.
+        vault.remove_note("c.md");
+        session.apply_file_delta(&vault, "c.md").unwrap();
+        assert_eq!(
+            session.last_rebuilt_count(),
+            2,
+            "two stale c.md rows removed"
+        );
+        assert!(
+            session
+                .window(0, 50)
+                .unwrap()
+                .rows
+                .iter()
+                .all(|row| row.path != "c.md"),
+            "deleted note keeps no stale task rows"
+        );
+        assert_parity(&mut session, &vault, "after delete");
+    }
+
+    #[test]
+    fn sync_with_vault_tasks_path_uses_per_path_rows_and_matches_fresh_query() {
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n    order: [file.name, description, status]\n    sort:\n      - property: description\n        direction: ASC\n";
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] A1\n");
+        vault.add_note("b.md", "- [x] B1\n- [ ] B2\n");
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+
+        vault.add_note("a.md", "- [ ] A1\n- [ ] A2\n");
+        vault.add_note("c.md", "- [/] C1\n");
+        session
+            .sync_with_vault(&vault, source, None, None, None)
+            .unwrap();
+
+        let fresh = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let window = session.window(0, 50).unwrap();
+        let rows = |result: &BaseResult| {
+            result
+                .rows
+                .iter()
+                .map(|row| (row.row_id.clone(), row.cells.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rows(&window), rows(&fresh));
+        assert_eq!(window.total, fresh.total);
     }
 
     #[test]
@@ -3054,5 +3212,135 @@ mod tests {
         session.apply_file_delta(&vault, "a.md").unwrap();
         assert_eq!(session.last_rebuilt_count(), 2, "a.md's two task rows");
         assert_eq!(session.window(0, 50).unwrap().total, 3);
+    }
+
+    #[test]
+    fn files_catalog_marks_projected_inline_fields_origin_without_hiding_frontmatter_winners() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "# A\nInlineOnly:: value\nAuthor Name:: Ada\n");
+        vault.add_note("b.md", "---\nrating: 10\n---\n# B\nRating:: 5\n");
+        let source = "views:\n  - name: T\n    type: table\n";
+
+        let check = |result: &BaseResult| {
+            let by_id = |id: &str| {
+                result
+                    .properties
+                    .iter()
+                    .find(|property| property.id == id)
+                    .unwrap_or_else(|| panic!("missing property {id}"))
+            };
+            let inline_only = by_id("InlineOnly");
+            assert_eq!(
+                inline_only.origin,
+                crate::catalog::PropertyOrigin::InlineField
+            );
+            assert!(inline_only.editable);
+            assert_eq!(
+                inline_only.group,
+                crate::catalog::PropertyGroup::Frontmatter
+            );
+            let author = by_id("Author Name");
+            assert_eq!(author.origin, crate::catalog::PropertyOrigin::InlineField);
+            assert!(author.editable);
+            let alias = by_id("author-name");
+            assert_eq!(alias.origin, crate::catalog::PropertyOrigin::InlineField);
+            assert!(alias.editable);
+            // The frontmatter `rating` descriptor is the visible winner on b.md;
+            // its raw inline `Rating` counterpart is tracked under its own key.
+            let rating = by_id("rating");
+            assert_eq!(rating.origin, crate::catalog::PropertyOrigin::Frontmatter);
+            assert!(rating.editable);
+        };
+
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        check(&result);
+
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let window = session.window(0, 50).unwrap();
+        check(&window);
+    }
+
+    #[test]
+    fn tasks_catalog_exposes_editable_inline_task_fields_and_projection_winner() {
+        let mut vault = Vault::new();
+        vault.add_note(
+            "notes/tasks.md",
+            "---\nproject: page\ntasks.total: 99\n---\n# T\n\n- [ ] Ship 📅 2026-01-01 [due:: 2026-12-25] [project:: task] [Author Name:: Ada] [tag:: a] [tag:: b]\n",
+        );
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n    order:\n      - description\n      - project\n      - due\n      - Author Name\n      - tag\n";
+
+        let check = |result: &BaseResult| {
+            assert_eq!(result.rows.len(), 1);
+            let row = &result.rows[0];
+            assert_eq!(
+                row.cells.get("due"),
+                Some(&TypedValue::Date {
+                    value: "2026-12-25".to_string()
+                })
+            );
+            assert_eq!(
+                row.cells.get("project"),
+                Some(&TypedValue::Text {
+                    value: "task".to_string()
+                })
+            );
+            assert_eq!(
+                row.cells.get("Author Name"),
+                Some(&TypedValue::Text {
+                    value: "Ada".to_string()
+                })
+            );
+            assert_eq!(
+                row.cells.get("tag"),
+                Some(&TypedValue::List {
+                    items: vec![
+                        TypedValue::Text {
+                            value: "a".to_string()
+                        },
+                        TypedValue::Text {
+                            value: "b".to_string()
+                        },
+                    ]
+                })
+            );
+
+            let by_id = |id: &str| {
+                result
+                    .properties
+                    .iter()
+                    .find(|property| property.id == id)
+                    .unwrap_or_else(|| panic!("missing property {id}"))
+            };
+            for id in ["project", "Author Name", "tag"] {
+                let descriptor = by_id(id);
+                assert_eq!(
+                    descriptor.origin,
+                    crate::catalog::PropertyOrigin::InlineTask,
+                    "{id}"
+                );
+                assert!(descriptor.editable, "{id}");
+                assert_eq!(
+                    descriptor.group,
+                    crate::catalog::PropertyGroup::Task,
+                    "{id}"
+                );
+            }
+            // Signifier-derived field descriptors stay builtin; inline values
+            // still win in projection and routing.
+            let due = by_id("due");
+            assert_eq!(due.origin, crate::catalog::PropertyOrigin::Builtin);
+            assert!(due.editable);
+            // Derived/internal properties remain read-only.
+            assert!(!by_id("fullyCompleted").editable);
+            assert!(!by_id("line").editable);
+            assert!(!by_id("tasks.total").editable);
+        };
+
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        check(&result);
+
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let window = session.window(0, 50).unwrap();
+        check(&window);
     }
 }

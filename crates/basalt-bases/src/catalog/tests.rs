@@ -162,11 +162,11 @@ fn dynamic_merge_inline_and_collision_rules() {
     let depends = by_id("dependsOn").expect("dependsOn");
     assert_eq!(depends.group, PropertyGroup::Advanced);
     assert!(!depends.editable);
-    // Genuine inline field: Task group, read-only, humanised label.
+    // Genuine inline field: Task group, editable, humanised label.
     let custom = by_id("customField").expect("customField");
     assert_eq!(custom.group, PropertyGroup::Task);
     assert_eq!(custom.origin, PropertyOrigin::InlineTask);
-    assert!(!custom.editable);
+    assert!(custom.editable);
     assert_eq!(custom.label, "Custom field");
     // Genuine frontmatter: editable, Frontmatter group.
     let area = by_id("area").expect("area");
@@ -219,4 +219,32 @@ fn humanize_splits_separators_and_camel_case() {
     assert_eq!(humanize_property_id("my-field"), "My field");
     assert_eq!(humanize_property_id("status"), "Status");
     assert_eq!(humanize_property_id("rating2"), "Rating2");
+}
+
+#[test]
+fn files_inline_fields_are_editable_inline_origin_without_changing_presentation() {
+    let cfg = config();
+    let found = discovered(&[("inlineOnly", Text), ("rating", Number), ("front", Text)]);
+    let inline_keys: HashSet<String> = ["inlineOnly", "rating"]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let catalog = build_catalog(&cfg, BaseSource::Files, &found, &inline_keys, &[]);
+    let by_id = |id: &str| catalog.iter().find(|d| d.id == id).expect(id);
+
+    let inline = by_id("inlineOnly");
+    assert_eq!(inline.origin, PropertyOrigin::InlineField);
+    assert!(inline.editable);
+    assert_eq!(inline.group, PropertyGroup::Frontmatter);
+    assert_eq!(inline.icon, "type");
+    assert_eq!(inline.label, "Inline only");
+
+    let rating = by_id("rating");
+    assert_eq!(rating.origin, PropertyOrigin::InlineField);
+    assert!(rating.editable);
+    assert_eq!(rating.icon, "math");
+
+    let front = by_id("front");
+    assert_eq!(front.origin, PropertyOrigin::Frontmatter);
+    assert!(front.editable);
 }

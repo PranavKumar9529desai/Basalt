@@ -1,16 +1,20 @@
 //! Note rename: file move and wikilink rewriting (attachment relocation lives in `rename_attachments`).
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
-
 use crate::app_state::AppState;
+use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{
+    BatchCommitItem, BatchCommitOptions, BatchCommitRequest, PrepareOutcome,
+};
 use crate::error::{AppError, AppResult};
 
 use super::rename_attachments::rename_attachments_for_note;
 use super::RenameNoteResult;
 use crate::commands::common::{
-    canonical_vault_path, index_remove, index_upsert, register_self_write, register_self_writes,
-    resolve_md_path, rollback_self_write, rollback_self_writes, validate_name,
+    canonical_vault_path, index_remove, index_upsert, register_self_writes, resolve_md_path,
+    rollback_self_writes, validate_name,
 };
 use basalt_parser::{rewrite_markdown_links, rewrite_wikilinks, NoteRename};
 use basalt_types::path_utils::{leaf_suffix, stem_of};
@@ -28,16 +32,26 @@ fn sanitize_name(raw: &str) -> AppResult<String> {
     validate_name(name.trim_end())
 }
 
+/// One candidate planned into the rewrite batch: the file to commit, the vault
+/// key it is indexed under, and whether it is the renamed note itself (always
+/// re-indexed, even when its text is untouched).
+struct PlannedRewrite {
+    key: String,
+    is_target: bool,
+}
+
 /// Rename a note in place (same folder) and keep the vault consistent with
 /// itself: the note file moves, every other note that wikilinks it gets its
 /// links rewritten, the graph + search index follow, and the watcher stays
 /// silent for the whole operation.
 ///
 /// Follows the write choke point contract (see the module header):
-///   1. Self-write markers for the old and new path BEFORE touching disk; each
-///      candidate rewrite registers its own at its write site (step 4).
-///   2. Rewritten files are written directly (markers cover them).
-///   3. Vault cache + search index updated directly.
+///   1. Self-write markers for the old and new path BEFORE the structural move.
+///   2. The move itself, and the workspace-db path migrations, stay outside the
+///      write lane.
+///   3. Rewritten backlinking notes commit through one
+///      [`WriteState::commit_batch`], which owns their per-path locks, atomic
+///      writes, markers, and the batched vault/search/db/body-cache tail.
 ///   4. Emits NOTHING — the frontend initiated this and refreshes its own
 ///      tree; `vault://file-changed` stays "external change only".
 pub fn rename_note(
@@ -145,7 +159,9 @@ fn rename_note_impl(
     }
     if let Some(db) = state.current_workspace_db() {
         if let Err(error) = db.migrate_folder_view_move(&old_rel, &new_rel, false) {
-            eprintln!("[folder_view] failed to migrate note rename {old_rel} -> {new_rel}: {error}");
+            eprintln!(
+                "[folder_view] failed to migrate note rename {old_rel} -> {new_rel}: {error}"
+            );
         }
         if let Err(error) = db.migrate_recovery_paths(&[(old_rel.clone(), new_rel.clone())]) {
             eprintln!("[recovery] failed to migrate note rename {old_rel} -> {new_rel}: {error}");
@@ -177,10 +193,14 @@ fn rename_note_impl(
         });
     }
 
-    // 4. Read + rewrite each candidate's content (no vault lock held).
-    //    `rewritten` maps final on-disk path -> content to re-index.
-    let mut rewritten: Vec<(String, String)> = Vec::new();
-    let mut updated_files: Vec<String> = Vec::new();
+    // 4. Plan the rewrites (no vault lock held): candidates whose text will
+    //    change, plus the renamed note itself so its new path is re-indexed
+    //    even when its text is untouched. The lane re-reads each file and
+    //    re-applies the rewrite at commit time, so an attachment rewrite in
+    //    step 5 is never clobbered.
+    let mut planned: HashMap<PathBuf, PlannedRewrite> = HashMap::new();
+    let mut planned_order: Vec<PathBuf> = Vec::new();
+    let mut target_planned = false;
     for c in &candidates {
         let is_target = *c == old_path_str || *c == old_rel;
         let (disk, key) = if is_target {
@@ -196,52 +216,92 @@ fn rename_note_impl(
             continue;
         };
         let next = rewrite_markdown_links(&rewrite_wikilinks(&content, &rename), &rename);
-        if next != content {
-            register_self_write(state, &disk);
-            if let Err(e) = std::fs::write(&disk, &next) {
-                rollback_self_write(state, &disk);
-                return Err(AppError::Io(format!("failed to update '{c}': {e}")));
-            }
+        if is_target {
+            target_planned = true;
         }
-        if next != content {
-            updated_files.push(key.clone());
-        }
-        // Re-index the renamed note even when its text is untouched (new
-        // path); only re-index other candidates when they actually changed.
         if is_target || next != content {
-            rewritten.push((key, next));
+            planned_order.push(disk.clone());
+            planned.insert(disk.clone(), PlannedRewrite { key, is_target });
         }
     }
+
     // 5. Rename attachments when `renameAttachmentsWithNote` is on.
-    //    Run BEFORE the vault cache update so the old note's embeds_by
-    //    references are still present in the asset index. Updates index paths;
-    //    step 6 re-registers references against the renamed note.
+    //    Run BEFORE the vault reindex so the old note's embeds_by references
+    //    are still present in the asset index. Updates index paths; the lane
+    //    below re-registers references against the renamed note.
     rename_attachments_for_note(state, settings, &old_abs, &new_abs)?;
 
-    // 6. Vault cache: drop the old node, (re)insert rewritten contents.
+    // 6. Retire the old key(s), then hand every rewritten note to the lane:
+    //    it owns the per-path locks, atomic writes, self-write markers and the
+    //    batched vault/search/VaultDb/body-cache tail.
+    let session = state.session()?;
+    session.invalidate_cached_note(&old_path_str);
+    session.invalidate_cached_note(&old_rel);
     {
-        let session = state.session()?;
-        session.invalidate_cached_note(&old_path_str);
-        session.invalidate_cached_note(&old_rel);
-        for (p, content) in &rewritten {
-            session.cache_note(p.clone(), content);
-        }
         let mut vault = session.vault.write();
         vault.remove_note(&old_path_str);
         vault.remove_note(&old_rel);
-        for (p, content) in &rewritten {
-            if p == &preferred_key {
-                vault.replace_path(&old_rel, p);
-            }
-            vault.add_note(p, content);
+        if target_planned {
+            vault.replace_path(&old_rel, &preferred_key);
         }
     }
-
-    // 7. Search index: remove the old path, upsert every rewritten doc.
     index_remove(state, &old_path_str);
     index_remove(state, &old_rel);
-    for (p, content) in &rewritten {
-        index_upsert(state, p, content);
+
+    let mut updated_files: Vec<String> = Vec::new();
+    if !planned_order.is_empty() {
+        let requests: Vec<BatchCommitRequest> = planned_order
+            .iter()
+            .map(|abs| BatchCommitRequest::new(abs.clone()))
+            .collect();
+        let st = WriteState::from_session(&session);
+        let mut changed_keys: Vec<String> = Vec::new();
+        let items = st.commit_batch(
+            requests,
+            BatchCommitOptions::default(),
+            |request, existing| {
+                let Some(plan) = planned.get(&request.abs) else {
+                    return Ok(PrepareOutcome::Skip);
+                };
+                let Some(existing) = existing else {
+                    return Ok(PrepareOutcome::Skip);
+                };
+                let Ok(content) = std::str::from_utf8(existing) else {
+                    return Ok(PrepareOutcome::Skip);
+                };
+                let next = rewrite_markdown_links(&rewrite_wikilinks(content, &rename), &rename);
+                if next != content {
+                    changed_keys.push(plan.key.clone());
+                }
+                if plan.is_target || next != content {
+                    Ok(PrepareOutcome::Apply(next))
+                } else {
+                    Ok(PrepareOutcome::Skip)
+                }
+            },
+        )?;
+        updated_files = changed_keys;
+        // The lane indexes under canonical vault-relative paths. A vault that
+        // keys notes by absolute path keeps its existing key: move the
+        // committed entry back so its metadata (and search doc) stay reachable.
+        for (abs, item) in planned_order.into_iter().zip(items) {
+            let BatchCommitItem::Applied(outcome) = item else {
+                continue;
+            };
+            let Some(plan) = planned.get(&abs) else {
+                continue;
+            };
+            if plan.key == outcome.relative_path {
+                continue;
+            }
+            {
+                let mut vault = session.vault.write();
+                vault.remove_note(&outcome.relative_path);
+                vault.add_note(&plan.key, &outcome.content);
+            }
+            index_remove(state, &outcome.relative_path);
+            index_upsert(state, &plan.key, &outcome.content);
+        }
     }
 
     Ok(RenameNoteResult {

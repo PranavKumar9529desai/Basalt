@@ -29,7 +29,7 @@ pub fn run_base(
     };
     let offset = page.unwrap_or(0).saturating_mul(effective_size);
     query_cached_window(
-        &session.token,
+        &session,
         &vault,
         &path,
         &content,
@@ -58,7 +58,7 @@ pub fn run_base_window(
     let session = state.session()?;
     let vault = session.vault.read();
     query_cached_window(
-        &session.token,
+        &session,
         &vault,
         &path,
         &content,

@@ -403,7 +403,7 @@ export function usePropertyEditor({
                 ? previousText
                 : undefined;
             return {
-              path: entry.path,
+              path: entry.path, ...(entry.target ? { target: entry.target } : {}),
               rowId: entry.rowId,
               expectedLine: redoTextGuard ?? entry.expectedLine,
               property: entry.key,

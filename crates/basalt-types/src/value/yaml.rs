@@ -2,7 +2,7 @@
 //! engine and DQL.
 
 use super::{is_iso_date_string, is_iso_datetime_string, TypedValue};
-use crate::wikilink::wikilink_target_owned;
+use crate::wikilink::{wikilink_alias_and_target_owned, wikilink_target_owned};
 
 /// Convert a `serde_yaml_ng::Value` to a `TypedValue`.
 ///
@@ -71,11 +71,8 @@ pub fn inline_str_to_typed(s: &str) -> TypedValue {
             return TypedValue::Number { value: n };
         }
     }
-    if let Some(target) = wikilink_target_owned(trimmed) {
-        return TypedValue::Link {
-            name: target.clone(),
-            path: target,
-        };
+    if let Some((name, target)) = wikilink_alias_and_target_owned(trimmed) {
+        return TypedValue::Link { name, path: target };
     }
     if is_iso_datetime_string(trimmed) {
         return TypedValue::DateTime {
