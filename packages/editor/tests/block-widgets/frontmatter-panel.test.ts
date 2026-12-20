@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { EditorView } from "@codemirror/view";
 import type { BlockUi } from "../../src/block-widgets/contract";
 import { mountFrontmatter } from "../../src/frontmatter/widget";
@@ -46,5 +46,67 @@ describe("frontmatter panel collapse state", () => {
     );
     expect(el.classList.contains("is-collapsed")).toBe(true);
     expect(changes).toEqual([true]);
+  });
+});
+
+describe("frontmatter tag suggestions", () => {
+  it("promotes suggestions to a top-layer popover anchored to the list", async () => {
+    const el = mountFrontmatter(
+      {
+        entries: [
+          {
+            key: "tags",
+            value: { type: "list", items: [{ type: "text", value: "basalt" }] },
+            keySpan: { start: 0, end: 0 },
+            valueSpan: { start: 0, end: 0 },
+          },
+        ],
+        diagnostics: [],
+        blockSpan: null,
+      },
+      { fetch: { onFetchTags: async () => ["alpha", "beta"] } },
+      ui(),
+    );
+    document.body.append(el);
+    try {
+      const add = el.querySelector<HTMLInputElement>(".cm-fm-list-add")!;
+      const wrap = el.querySelector<HTMLElement>(".cm-fm-list")!;
+      const suggestions =
+        el.querySelector<HTMLElement>(".cm-fm-suggestions")!;
+      const show = vi.fn();
+      const hide = vi.fn();
+      Object.defineProperty(suggestions, "showPopover", {
+        value: show,
+        configurable: true,
+      });
+      Object.defineProperty(suggestions, "hidePopover", {
+        value: hide,
+        configurable: true,
+      });
+
+      expect(suggestions.getAttribute("popover")).toBe("manual");
+      expect(wrap.style.getPropertyValue("anchor-name")).toMatch(
+        /^--cm-fm-suggestions-\d+$/,
+      );
+      expect(suggestions.style.getPropertyValue("position-anchor")).toBe(
+        wrap.style.getPropertyValue("anchor-name"),
+      );
+      expect(suggestions.hidden).toBe(true);
+
+      add.dispatchEvent(new FocusEvent("focus"));
+      await vi.waitFor(() => expect(show).toHaveBeenCalledOnce());
+      expect(suggestions.hidden).toBe(false);
+      expect(
+        [...suggestions.querySelectorAll(".cm-fm-suggestion")].map(
+          (option) => option.textContent,
+        ),
+      ).toEqual(["alpha", "beta"]);
+
+      suggestions.querySelector<HTMLButtonElement>(".cm-fm-suggestion")!.click();
+      expect(hide).toHaveBeenCalledOnce();
+      expect(suggestions.hidden).toBe(true);
+    } finally {
+      el.remove();
+    }
   });
 });

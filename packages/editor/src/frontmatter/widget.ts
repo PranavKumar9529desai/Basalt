@@ -14,6 +14,8 @@ import {
   type BlockUi,
 } from "../block-widgets/registry";
 
+let nextSuggestionsAnchor = 0;
+
 /** Render `text`, tinting the first query match like the editor completion. */
 function appendMatchedSuggestion(
   el: HTMLElement,
@@ -269,7 +271,37 @@ class FrontmatterPanel {
       add.setAttribute("aria-autocomplete", "list");
       const suggestions = document.createElement("div");
       suggestions.className = "cm-fm-suggestions";
+      // A manual popover renders the list in the browser top layer, outside
+      // the Properties widget's containment stacking context and later block
+      // widgets' paint order. Anchor positioning tracks the editor scroll.
+      suggestions.setAttribute("popover", "manual");
       suggestions.hidden = true;
+      const anchorName = `--cm-fm-suggestions-${++nextSuggestionsAnchor}`;
+      wrap.style.setProperty("anchor-name", anchorName);
+      suggestions.style.setProperty("position-anchor", anchorName);
+      let shown = false;
+      let popoverOpen = false;
+      const showSuggestions = () => {
+        if (shown) return;
+        shown = true;
+        suggestions.hidden = false;
+        if (
+          suggestions.isConnected &&
+          typeof suggestions.showPopover === "function"
+        ) {
+          suggestions.showPopover();
+          popoverOpen = true;
+        }
+      };
+      const hideSuggestions = () => {
+        if (!shown) return;
+        shown = false;
+        if (popoverOpen) {
+          popoverOpen = false;
+          suggestions.hidePopover();
+        }
+        suggestions.hidden = true;
+      };
       // Autocomplete is a host call (a vault `invoke` per keystroke), so it
       // is debounced and generation-guarded: a slow early response must not
       // overwrite the list for what the user has since typed.
@@ -305,12 +337,13 @@ class FrontmatterPanel {
               option.addEventListener("click", () => {
                 add.value = o;
                 add.focus();
-                suggestions.hidden = true;
+                hideSuggestions();
               });
               return option;
             }),
         );
-        suggestions.hidden = suggestions.childElementCount === 0;
+        if (suggestions.childElementCount === 0) hideSuggestions();
+        else showSuggestions();
       };
       add.addEventListener("focus", populate);
       add.addEventListener("input", () => {
@@ -320,9 +353,7 @@ class FrontmatterPanel {
       add.addEventListener("blur", () => {
         window.clearTimeout(debounce);
         gen++; // drop an in-flight fetch for a field being left
-        window.setTimeout(() => {
-          suggestions.hidden = true;
-        }, 120);
+        window.setTimeout(hideSuggestions, 120);
       });
       wrap.appendChild(suggestions);
     }
