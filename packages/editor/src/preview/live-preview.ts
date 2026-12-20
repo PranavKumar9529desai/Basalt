@@ -66,6 +66,7 @@ import { REMOTE_IMAGE_THEME } from "./remote-image";
 import { TABLES_THEME } from "./tables";
 import { HR_THEME } from "./collector";
 import type { PreviewWindow } from "./collector";
+import { buildPreviewWindow } from "./collector";
 import {
   WINDOW_HYSTERESIS_LINES,
   OVERSCAN_LINES,
@@ -90,6 +91,7 @@ import {
   setComposing,
 } from "./composition";
 import { calloutFoldField } from "./callout-fold";
+import { isTreeCompleteFor } from "./reveal-policy";
 import { endSpan, startSpan } from "../perf/lens/spans";
 
 export const LIVE_PREVIEW_THEME = [
@@ -270,6 +272,7 @@ export const livePreviewField = StateField.define<PreviewDecorationCache>({
         coverage,
         hasFocus,
         mode,
+        rebuilt: false,
         style: previewDecorationStyle(tr.state, mode, hasFocus),
       });
     }
@@ -282,7 +285,9 @@ export const livePreviewField = StateField.define<PreviewDecorationCache>({
       }) === "map"
     ) {
       return finishSpan(
-        tr.docChanged ? mapDecorationCache(value, tr.changes) : value,
+        tr.docChanged
+          ? mapDecorationCache(value, tr.changes)
+          : { ...value, rebuilt: false },
       );
     }
 
@@ -302,6 +307,7 @@ export const livePreviewField = StateField.define<PreviewDecorationCache>({
         hasFocus,
         mode,
         complete: false,
+        rebuilt: false,
         style,
       });
     }
@@ -311,11 +317,11 @@ export const livePreviewField = StateField.define<PreviewDecorationCache>({
 
   provide: (field) => [
     EditorView.decorations.from(field, (value) => value.blockDecorations),
-    // Replaced spans are atoms for cursor motion: ArrowUp/Down skip a block
-    // widget in one step rather than sneaking through hidden positions, and a
-    // concealed syntax run has no geometry to land in. Empty while a block is
-    // raw (cursor on it), so the caret can still enter to edit.
-    EditorView.atomicRanges.of((view) => view.state.field(field).atomicRanges),
+    // Block-tier atoms only. Concealed inline runs are atoms of the inline
+    // tier's own provider, so no range is claimed by both.
+    EditorView.atomicRanges.of(
+      (view) => view.state.field(field).blockAtomicRanges,
+    ),
   ],
 });
 
@@ -346,9 +352,15 @@ class WindowSyncPlugin {
     viewportChanged: boolean;
     docChanged: boolean;
     selectionSet: boolean;
+    focusChanged: boolean;
     state: EditorState;
   }): void {
-    if (update.viewportChanged || update.docChanged || update.selectionSet) {
+    if (
+      update.viewportChanged ||
+      update.docChanged ||
+      update.selectionSet ||
+      update.focusChanged
+    ) {
       this.schedule();
     }
   }
@@ -366,25 +378,24 @@ class WindowSyncPlugin {
       const window = previewWindowFor(view, mode);
       const coverage = coverageRangeFor(view);
       const current = view.state.field(livePreviewField, false);
-      if (
-        current &&
-        current.mode === mode &&
-        sameWindow(current.window, window)
-      ) {
-        return;
+      // A view can mount already focused (or swap state while focused), and
+      // then no focus-change event ever fires. Sync the field from the live
+      // view so the first caret move reveals immediately instead of needing
+      // a blur/focus cycle. A StateField cannot read the view, so this timer
+      // is the bridge.
+      const effects = [];
+      if (current && current.hasFocus !== view.hasFocus) {
+        effects.push(setPreviewFocus.of(view.hasFocus));
       }
-      // Scrolling that stays inside the decorated window must not re-walk the
-      // note: the window already carries OVERSCAN_LINES of slack per side.
       if (
-        current &&
-        current.mode === mode &&
-        withinRequestedBand(view.state.doc, current.window, coverage, mode)
+        !current ||
+        current.mode !== mode ||
+        (!sameWindow(current.window, window) &&
+          !withinRequestedBand(view.state.doc, current.window, coverage, mode))
       ) {
-        return;
+        effects.push(setPreviewWindow.of({ window, coverage, mode }));
       }
-      view.dispatch({
-        effects: setPreviewWindow.of({ window, coverage, mode }),
-      });
+      if (effects.length) view.dispatch({ effects });
     });
   }
 }
@@ -420,6 +431,8 @@ function scheduleIdle(run: () => void): IdleTask {
 class ParsePublicationPlugin {
   private destroyed = false;
   private stalled = false;
+  /** A deferral gate was active on the previous update. */
+  private gated = false;
   private task: IdleTask | null = null;
 
   constructor(readonly view: EditorView) {}
@@ -433,12 +446,21 @@ class ParsePublicationPlugin {
   update(update: ViewUpdate): void {
     const field = update.state.field(livePreviewField, false);
     if (!field || field.mode === "document") return;
-    if (
-      update.state.facet(renderModeFacet) === "source" ||
-      update.state.field(compositionField, false) ||
-      update.state.field(pointerHoldField, false)
-    ) {
+    if (update.state.facet(renderModeFacet) === "source") return;
+    const gated =
+      (update.state.field(compositionField, false) ?? false) ||
+      update.view.composing ||
+      (update.state.field(pointerHoldField, false) ?? false);
+    if (gated) {
+      this.gated = true;
       return;
+    }
+    // A deferral gate released: whatever progress was missed while the DOM had
+    // to stay still is retried now instead of leaving the parse permanently
+    // stalled.
+    if (this.gated) {
+      this.gated = false;
+      this.stalled = false;
     }
     if (
       update.docChanged ||
@@ -450,7 +472,7 @@ class ParsePublicationPlugin {
     }
     if (this.stalled || this.task) return;
     const target = Math.max(field.window.to, update.view.viewport.to);
-    if (syntaxTree(update.state).length >= target) return;
+    if (isTreeCompleteFor(update.state, target)) return;
     this.schedule();
   }
 
@@ -459,10 +481,20 @@ class ParsePublicationPlugin {
       this.task = null;
       if (this.destroyed || this.stalled) return;
       const view = this.view;
+      // Re-check the gates at run time: composition may have started after the
+      // task was scheduled, and dispatching then would mutate the DOM under
+      // the IME.
+      if (
+        view.state.field(compositionField, false) ||
+        view.state.field(pointerHoldField, false)
+      ) {
+        this.gated = true;
+        return;
+      }
       const field = view.state.field(livePreviewField, false);
       if (!field || field.mode === "document") return;
       const target = Math.max(field.window.to, view.viewport.to);
-      if (syntaxTree(view.state).length >= target) return;
+      if (isTreeCompleteFor(view.state, target)) return;
       const before = syntaxTree(view.state);
       // The transaction commits the advanced language tree and republishes
       // both decoration tiers in one state update.
@@ -475,56 +507,194 @@ class ParsePublicationPlugin {
 
 const parsePublication = ViewPlugin.fromClass(ParsePublicationPlugin);
 
-class InlineDecorationsPlugin {
+/** Visible document window: the union of the view's visible ranges, with the
+ *  viewport as fallback before the first measure. Inline decorations need no
+ *  overscan — they carry no block geometry. */
+function visibleWindowFor(view: EditorView): PreviewWindow {
+  const doc = view.state.doc;
+  let from = Number.POSITIVE_INFINITY;
+  let to = Number.NEGATIVE_INFINITY;
+  for (const range of view.visibleRanges) {
+    from = Math.min(from, range.from);
+    to = Math.max(to, range.to);
+  }
+  if (!Number.isFinite(from) || !Number.isFinite(to)) {
+    from = view.viewport.from;
+    to = view.viewport.to;
+  }
+  if (to <= from) {
+    from = 0;
+    to = Math.min(doc.length, 4096);
+  }
+  return {
+    from: Math.max(0, Math.min(from, doc.length)),
+    to: Math.max(0, Math.min(to, doc.length)),
+  };
+}
+
+/** Replaced spans that are atoms for cursor motion: widget-less concealments.
+ *  Block-widget atoms belong to the block tier, so the two providers stay
+ *  disjoint. */
+function inlineAtomics(
+  atomic: DecorationSet,
+  segments: readonly PreviewWindow[],
+): DecorationSet {
+  const ranges: Range<Decoration>[] = [];
+  atomic.between(0, 1e9, (from, to, deco) => {
+    if (deco.spec.widget !== undefined) return;
+    if (
+      segments.length > 0 &&
+      !segments.some((segment) => from <= segment.to && to >= segment.from)
+    ) {
+      return;
+    }
+    ranges.push(deco.range(from, to));
+  });
+  return ranges.length ? Decoration.set(ranges, true) : Decoration.none;
+}
+
+/**
+ * Tier 1 (InlineRevealPlugin) — owns inline marks, line classes, delimiter
+ * hides and inline atomic ranges.
+ *
+ * It rebuilds directly over `view.visibleRanges` with the live
+ * `view.hasFocus`, on selection/document/viewport/tree/focus/reveal changes.
+ * Mapping happens strictly while composing, while the pointer is held, or
+ * while the parse does not cover the viewport: those are the only states where
+ * mutating DOM under the interaction or trusting a partial tree is worse than
+ * a stale decoration.
+ *
+ * The one fused windowed walk stays the cost model: when the block tier has
+ * already walked this transaction, this tier reuses that inline slice sliced
+ * to the viewport instead of walking twice. When the block tier mapped, this
+ * tier is the walk that sees the new selection and focus.
+ */
+class InlineRevealPlugin {
   decorations: DecorationSet = Decoration.none;
-  private lastBuild: PreviewDecorationCache | undefined;
+  atomicRanges: DecorationSet = Decoration.none;
+  /** A gated update happened; reconcile as soon as the gate releases. */
+  private pendingReconcile = false;
+  /** Explicit focus signal from `setPreviewFocus` (the state-level mirror).
+   *  Honored until the DOM focus state changes; in the app both agree. */
+  private explicitFocus: boolean | undefined;
 
   constructor(readonly view: EditorView) {
-    this.rebuild();
+    this.reconcile(
+      view.state.field(livePreviewField, false),
+      visibleWindowFor(view),
+    );
   }
 
   update(update: ViewUpdate): void {
-    const build = update.state.field(livePreviewField, false);
-    if (!build) return;
-    const composing = update.state.field(compositionField, false) ?? false;
+    const field = update.state.field(livePreviewField, false);
+    for (const tr of update.transactions) {
+      for (const effect of tr.effects) {
+        if (effect.is(setPreviewFocus)) this.explicitFocus = effect.value;
+      }
+    }
+    if (update.focusChanged) this.explicitFocus = undefined;
+    const hasFocus = this.explicitFocus ?? update.view.hasFocus;
+
+    const composing =
+      (update.state.field(compositionField, false) ?? false) ||
+      update.view.composing;
     const pointerHeld = update.state.field(pointerHoldField, false) ?? false;
-    const incomplete =
-      syntaxTree(update.state).length < update.view.viewport.to;
-    if (composing || pointerHeld || incomplete) {
+    const window = visibleWindowFor(update.view);
+    // One completeness contract across tiers: judge the same requested window
+    // the block tier serves (at least what the viewport can show).
+    const completenessTarget = Math.max(window.to, field?.window.to ?? 0);
+    if (
+      composing ||
+      pointerHeld ||
+      !isTreeCompleteFor(update.state, completenessTarget)
+    ) {
       this.decorations = this.decorations.map(update.changes);
-      this.lastBuild = build;
+      this.atomicRanges = this.atomicRanges.map(update.changes);
+      this.pendingReconcile = true;
       return;
     }
-    if (build === this.lastBuild && !update.changes.length) return;
-    this.rebuild(build, update.view);
-    this.lastBuild = build;
+
+    const treeChanged =
+      syntaxTree(update.state) !== syntaxTree(update.startState);
+    const revealEffect = update.transactions.some((tr) =>
+      tr.effects.some(
+        (effect) => !effect.is(setComposing) && !effect.is(setPointerHold),
+      ),
+    );
+    if (
+      !this.pendingReconcile &&
+      !update.selectionSet &&
+      !update.docChanged &&
+      !update.viewportChanged &&
+      !treeChanged &&
+      !update.focusChanged &&
+      !revealEffect
+    ) {
+      return;
+    }
+
+    this.pendingReconcile = false;
+    this.reconcile(field, window, hasFocus);
   }
 
-  private rebuild(
-    build: PreviewDecorationCache | undefined = this.view.state.field(
-      livePreviewField,
-      false,
-    ),
-    view: EditorView = this.view,
+  private reconcile(
+    field: PreviewDecorationCache | undefined,
+    visible: PreviewWindow,
+    hasFocus = this.explicitFocus ?? this.view.hasFocus,
   ): void {
-    if (!build) return;
+    if (
+      field?.rebuilt &&
+      field.hasFocus === hasFocus &&
+      field.window.from <= visible.from &&
+      field.window.to >= visible.to
+    ) {
+      this.project(field);
+    } else {
+      this.rebuild(visible, hasFocus);
+    }
+  }
+
+  /** Re-slice an inline set the fused walk just produced for this state. */
+  private project(field: PreviewDecorationCache): void {
+    const segments = this.segmentsFor(field);
     const ranges: Range<Decoration>[] = [];
-    const segments = view.visibleRanges.length
-      ? view.visibleRanges
-      : [{ from: build.window.from, to: build.window.to }];
     for (const segment of segments) {
-      build.inlineDecorations.between(segment.from, segment.to, (from, to, deco) => {
-        ranges.push(deco.range(from, to));
-      });
+      field.inlineDecorations.between(
+        segment.from,
+        segment.to,
+        (from, to, deco) => {
+          ranges.push(deco.range(from, to));
+        },
+      );
     }
     this.decorations = ranges.length
       ? Decoration.set(ranges, true)
       : Decoration.none;
+    this.atomicRanges = inlineAtomics(field.atomicRanges, segments);
+  }
+
+  private rebuild(window: PreviewWindow, hasFocus: boolean): void {
+    const build = buildPreviewWindow(this.view.state, window, {
+      hasFocus,
+      mode: this.view.state.facet(previewBuildModeFacet),
+    });
+    this.decorations = build.inlineDecorations;
+    this.atomicRanges = inlineAtomics(build.atomicRanges, [window]);
+  }
+
+  private segmentsFor(field: PreviewDecorationCache): readonly PreviewWindow[] {
+    return this.view.visibleRanges.length
+      ? this.view.visibleRanges
+      : [{ from: field.window.from, to: field.window.to }];
   }
 }
 
-export const inlineDecorations = ViewPlugin.fromClass(InlineDecorationsPlugin, {
+export const inlineDecorations = ViewPlugin.fromClass(InlineRevealPlugin, {
   decorations: (plugin) => plugin.decorations,
+  provide: (plugin) =>
+    EditorView.atomicRanges.of(
+      (view) => view.plugin(plugin)?.atomicRanges ?? Decoration.none,
+    ),
 });
 
 const focusTracking = EditorView.focusChangeEffect.of((_state, focusing) =>

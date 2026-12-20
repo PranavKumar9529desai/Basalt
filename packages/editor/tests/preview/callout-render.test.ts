@@ -9,7 +9,7 @@ import {
 } from "../../src/editor";
 import { setCalloutRaw } from "../../src/preview/callout-raw";
 import { enclosingCallout } from "../../src/preview/callouts";
-import { rebuildPreview } from "../../src/preview/live-preview";
+import { rebuildPreview, setPreviewFocus } from "../../src/preview/live-preview";
 import type { EditorConfig } from "../../src/types";
 
 /**
@@ -39,6 +39,8 @@ function mount(doc: string, anchor = 0) {
   });
   const view = new EditorView({ state });
   forceCompleteParse(view);
+  // Raw source overrides are focus-gated: a background pane stays rendered.
+  view.dispatch({ effects: setPreviewFocus.of(true) });
   return view;
 }
 

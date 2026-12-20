@@ -114,7 +114,8 @@ describe("non-empty reveal gate", () => {
     const view = mount(doc);
 
     // Collapsed caret strictly inside reveals source + beside-source preview.
-    view.dispatch({ selection: { anchor: embed.from + 5 } });
+    // Anchor on the wikilink start: the embed marker `!` is its own span.
+    view.dispatch({ selection: { anchor: embed.from + 1 } });
     expect(
       view.dom.querySelector('.cm-embed-media[aria-hidden="true"]'),
     ).not.toBeNull();
@@ -140,13 +141,18 @@ describe("non-empty reveal gate", () => {
     const html = spanOf(doc, "![[widget.html]]");
     const view = mount(doc);
 
-    // Collapsed caret on the line reveals raw source for the revealable
-    // widgets; the remote-image chip has no reveal state and stays rendered.
+    // Collapsed caret elsewhere on the line: inline math is span-granular, so
+    // its widget stays rendered; the revealable embeds go raw on the line and
+    // the remote-image chip has no reveal state and stays rendered.
     view.dispatch({ selection: { anchor: 0 } });
-    expect(view.dom.querySelector(".cm-math-inline")).toBeNull();
+    expect(view.dom.querySelector(".cm-math-inline")).not.toBeNull();
     expect(view.dom.querySelector(".cm-embed-chip")).toBeNull();
     expect(view.dom.querySelector(".cm-embed-html-card")).toBeNull();
     expect(view.dom.querySelector(".cm-remote-image")).not.toBeNull();
+
+    // A caret touching the math span reveals its source.
+    view.dispatch({ selection: { anchor: math.from + 2 } });
+    expect(view.dom.querySelector(".cm-math-inline")).toBeNull();
 
     // Non-empty selection across the widgets keeps every inline widget.
     select(view, math.from, html.to);
@@ -162,7 +168,7 @@ describe("non-empty reveal gate", () => {
     const view = mount(doc);
     // Collapsed caret strictly inside reveals raw source (inline placement has
     // no beside-source preview, unlike a line-anchored block embed).
-    view.dispatch({ selection: { anchor: embed.from + 5 } });
+    view.dispatch({ selection: { anchor: embed.from + 1 } });
     expect(view.dom.querySelector(".cm-embed-media")).toBeNull();
     expect(view.contentDOM.textContent).toContain("![[photo.png]]");
 

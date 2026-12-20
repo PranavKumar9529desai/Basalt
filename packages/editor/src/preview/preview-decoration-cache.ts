@@ -17,11 +17,12 @@ import type {
   ChangeDesc,
   EditorSelection,
   EditorState,
+  Range,
   Text,
   Transaction,
 } from "@codemirror/state";
 import type { SyntaxNode, Tree } from "@lezer/common";
-import type { DecorationSet } from "@codemirror/view";
+import { Decoration, type DecorationSet } from "@codemirror/view";
 import {
   blockHostFacet,
   blockWidgetsFor,
@@ -62,6 +63,17 @@ export interface PreviewDecorationCache extends PreviewBuild {
   readonly tree: Tree;
   /** Facet identity that produced the sets. */
   readonly style: PreviewDecorationStyle;
+  /**
+   * True only when the fused walk ran for this value. Mapping sets it to
+   * false: the inline tier then knows the walk did not see the current
+   * selection/focus and re-derives its reveal-sensitive decorations itself.
+   */
+  readonly rebuilt: boolean;
+  /**
+   * Atomic ranges owned by the block tier: widget replaces only. Concealments
+   * are atoms of the inline tier's provider, so the two sets stay disjoint.
+   */
+  readonly blockAtomicRanges: DecorationSet;
 }
 
 export function previewDecorationStyle(
@@ -96,13 +108,32 @@ function sameStyle(a: PreviewDecorationStyle, b: PreviewDecorationStyle): boolea
   );
 }
 
+/** Atomic ranges the block tier owns: widget replaces only. Concealments are
+ *  atoms of the inline tier, so filtering them here keeps the two providers
+ *  disjoint instead of stacking duplicate atoms on every hidden delimiter. */
+function blockAtomics(set: DecorationSet): DecorationSet {
+  const ranges: Range<Decoration>[] = [];
+  set.between(0, 1e9, (from, to, deco) => {
+    if (deco.spec.widget !== undefined) ranges.push(deco.range(from, to));
+  });
+  return ranges.length ? Decoration.set(ranges, true) : Decoration.none;
+}
+
 export function decorateCache(
   build: PreviewBuild,
   coverage: PreviewWindow,
   tree: Tree,
   style: PreviewDecorationStyle,
+  rebuilt = true,
 ): PreviewDecorationCache {
-  return { ...build, coverage, tree, style };
+  return {
+    ...build,
+    coverage,
+    tree,
+    style,
+    rebuilt,
+    blockAtomicRanges: blockAtomics(build.atomicRanges),
+  };
 }
 
 /** Rebuild the sets for a window and adopt the resulting tree identity. */
@@ -142,12 +173,15 @@ export function mapDecorationCache(
     inlineDecorations: value.inlineDecorations.map(changes),
     blockDecorations: value.blockDecorations.map(changes),
     atomicRanges: value.atomicRanges.map(changes),
+    blockAtomicRanges: value.blockAtomicRanges.map(changes),
     codeBlockRanges: value.codeBlockRanges.map((range) => ({
       from: changes.mapPos(range.from, -1),
       to: changes.mapPos(range.to, 1),
     })),
     window: mapWindow(value.window, changes),
     coverage: mapWindow(value.coverage, changes),
+    // A mapped value was not produced by a walk in this transaction.
+    rebuilt: false,
   };
   return mapped;
 }
@@ -170,6 +204,24 @@ function stackAt(tree: Tree, pos: number, side: -1 | 1): string {
   return names.join("/");
 }
 
+/** Containers whose node type alone fully determines the decoration output of
+ *  an edit inside them. Anything else (a heading, highlight, wikilink, code
+ *  block, table, callout, …) can change its decorations without changing the
+ *  node-type stack: a highlight color emoji, a marker-only heading gaining a
+ *  title, `[[]]` gaining a target. Those edits rebuild instead of mapping. */
+const INERT_STACK_TYPES = new Set(["Document", "Paragraph"]);
+
+function isInertAt(tree: Tree, pos: number, side: -1 | 1): boolean {
+  if (tree.length === 0) return true;
+  const at = Math.max(0, Math.min(pos, tree.length));
+  let node: SyntaxNode | null = tree.resolveInner(at, side);
+  while (node) {
+    if (!INERT_STACK_TYPES.has(node.type.name)) return false;
+    node = node.parent;
+  }
+  return true;
+}
+
 function sameRelevantTree(
   before: Tree,
   after: Tree,
@@ -177,10 +229,23 @@ function sameRelevantTree(
 ): boolean {
   let same = true;
   changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+    if (!same) return;
+    // Structural identity at both edit edges…
     if (
-      same &&
-      (stackAt(before, fromA, 1) !== stackAt(after, fromB, 1) ||
-        stackAt(before, toA, -1) !== stackAt(after, toB, -1))
+      stackAt(before, fromA, 1) !== stackAt(after, fromB, 1) ||
+      stackAt(before, toA, -1) !== stackAt(after, toB, -1)
+    ) {
+      same = false;
+      return;
+    }
+    // …plus content-insensitive ancestry: an edit inside an attribute-bearing
+    // construct (highlight color, heading title, wikilink target, fence info)
+    // keeps the same stack but changes what the construct renders.
+    if (
+      !isInertAt(before, fromA, 1) ||
+      !isInertAt(before, toA, -1) ||
+      !isInertAt(after, fromB, 1) ||
+      !isInertAt(after, toB, -1)
     ) {
       same = false;
     }
@@ -230,53 +295,33 @@ function hasNonEmptyRange(selection: EditorSelection): boolean {
   return selection.ranges.some((range) => !range.empty);
 }
 
-/** Caret-sensitive decorations on one line, in document order. */
-function inlineLineSignature(
-  set: DecorationSet,
-  state: EditorState,
-  head: number,
-): string {
-  const line = state.doc.lineAt(head);
-  const parts: string[] = [];
-  set.between(line.from, line.to, (from, to, deco) => {
-    const spec = deco.spec as { class?: string; widget?: unknown };
-    const kind =
-      typeof spec.class === "string"
-        ? spec.class
-        : spec.widget === undefined
-          ? "hide"
-          : "widget";
-    parts.push(`${from}:${to}:${kind}`);
-  });
-  return parts.join(",");
-}
-
-/** Marks whose visibility depends on whether the caret touches their span
- *  (wikilinks, emphasis, highlights, inline code). */
-function selectionCrossesRevealMark(
-  value: PreviewDecorationCache,
-  before: EditorSelection,
-  after: EditorSelection,
+/** Line-granular caret reveal: an empty caret on any line the span covers. */
+function caretOnSpanLines(
+  selection: EditorSelection,
+  doc: Text,
+  from: number,
+  to: number,
 ): boolean {
-  let changed = false;
-  value.decorations.between(0, 1e9, (from, to, deco) => {
-    if (changed || from === to) return;
-    const cls = (deco.spec as { class?: unknown }).class;
-    if (typeof cls !== "string" || cls.length === 0) return;
-    if (
-      selectionTouches(before, from, to) !==
-      selectionTouches(after, from, to)
-    ) {
-      changed = true;
-    }
+  const first = doc.lineAt(Math.min(from, doc.length)).number;
+  const last = doc.lineAt(Math.min(to, doc.length)).number;
+  return selection.ranges.some((range) => {
+    if (!range.empty) return false;
+    const line = doc.lineAt(range.from).number;
+    return line >= first && line <= last;
   });
-  return changed;
 }
 
-/** Caret reveal switches when the head crosses a revealable widget or moves
- *  to a line with different caret-sensitive marks. Plain-prose caret motion
- *  keeps the cached sets. */
-function selectionInvalidates(
+/** Block-widget reveal invalidation. Inline reveal no longer lives in this
+ *  cache: the inline tier re-derives it from the viewport with live focus, so
+ *  only block spans (and the keep-rendered non-empty selection gate) can
+ *  invalidate the block set here.
+ *
+ *  Runs on every selection change, including document changes that also move
+ *  the selection: pressing Enter beside a widget, backspace joining lines, or
+ *  undo/redo can cross a block reveal boundary in the same transaction.
+ *  Spans are compared in current coordinates, so an edit that moves the
+ *  widget and the caret together is judged on where they end up. */
+function blockSelectionInvalidates(
   value: PreviewDecorationCache,
   tr: Transaction,
 ): boolean {
@@ -284,7 +329,7 @@ function selectionInvalidates(
   const after = tr.state.selection;
   if (before.eq(after) || !value.hasFocus) return false;
   // Starting or ending any non-empty selection switches the keep-rendered
-  // gate for block and inline widgets; rebuild once at the transition.
+  // gate for block widgets; rebuild once at the transition.
   if (hasNonEmptyRange(before) !== hasNonEmptyRange(after)) return true;
 
   let widgetChanged = false;
@@ -300,26 +345,30 @@ function selectionInvalidates(
         };
       }
     ).widget?.descriptor;
-    if (!descriptor || descriptor.reveal === "never") return;
+    if (descriptor?.reveal === "never") return;
     // A beside-source preview is a point widget: its reveal follows the
-    // source span, not the point where it is mounted.
-    const span = descriptor.span ?? { from, to };
+    // source span, not the point where it is mounted. Descriptor-less
+    // replaces (the multi-line highlight collapse) are caret-sensitive over
+    // their own range.
+    const span = descriptor?.span ?? { from, to };
+    const mapped = {
+      from: tr.changes.mapPos(span.from, -1),
+      to: tr.changes.mapPos(span.to, 1),
+    };
     if (
       selectionTouches(before, span.from, span.to) !==
-        selectionTouches(after, span.from, span.to) ||
+        selectionTouches(after, mapped.from, mapped.to) ||
       selectionInside(before, span.from, span.to) !==
-        selectionInside(after, span.from, span.to)
+        selectionInside(after, mapped.from, mapped.to) ||
+      // Line-granular widgets (embeds, code headers) reveal from the whole
+      // line, so a caret entering any covered line is a reveal boundary too.
+      caretOnSpanLines(before, tr.startState.doc, span.from, span.to) !==
+        caretOnSpanLines(after, tr.state.doc, mapped.from, mapped.to)
     ) {
       widgetChanged = true;
     }
   });
-  if (widgetChanged) return true;
-  if (selectionCrossesRevealMark(value, before, after)) return true;
-
-  return (
-    inlineLineSignature(value.decorations, tr.startState, before.main.head) !==
-    inlineLineSignature(value.decorations, tr.state, after.main.head)
-  );
+  return widgetChanged;
 }
 
 export interface InvalidationInput {
@@ -345,12 +394,15 @@ export function decorationInvalidation(
   if (!covers(mapWindow(value.window, tr.changes), required)) return "rebuild";
 
   if (!tr.docChanged) {
-    if (selectionInvalidates(value, tr)) return "rebuild";
+    if (blockSelectionInvalidates(value, tr)) return "rebuild";
     // Background parse growth replaces the tree without a document edit. That
     // is the catch-up that resolves placeholders and extends atomic ranges.
     return tree === value.tree ? "map" : "rebuild";
   }
   if (touchesWidget(value.blockDecorations, tr.changes)) return "rebuild";
+  // A document change can also move the caret across a block reveal boundary
+  // (Enter beside a widget, backspace joining lines, undo/redo).
+  if (blockSelectionInvalidates(value, tr)) return "rebuild";
   return sameRelevantTree(value.tree, tree, tr.changes) ? "map" : "rebuild";
 }
 

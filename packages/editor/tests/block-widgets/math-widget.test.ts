@@ -392,10 +392,25 @@ describe("handleInlineMathNode", () => {
     ).toBe("MathInlineWidget");
   });
 
-  it("does not replace when cursor is on the same line (live mode reveal)", () => {
+  it("replaces when the cursor is elsewhere on the same line (span-granular reveal)", () => {
     const { ctx } = makeContext("Line 1: $E=mc^2$\nLine 2: other", {
       headPos: 2,
-    }); // cursor on line 1
+    }); // cursor on line 1, outside the math span 8..16
+    const collector = makeCollector();
+
+    const handled = handleInlineMathNode(
+      mockNode("InlineMath", 8, 16),
+      ctx,
+      collector,
+    );
+    expect(handled).toBe(true);
+    expect(collector.replaces).toHaveLength(1);
+  });
+
+  it("does not replace when the cursor touches the math span", () => {
+    const { ctx } = makeContext("Line 1: $E=mc^2$\nLine 2: other", {
+      headPos: 12,
+    }); // cursor inside 8..16
     const collector = makeCollector();
 
     const handled = handleInlineMathNode(

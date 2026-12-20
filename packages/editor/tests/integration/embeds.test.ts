@@ -189,7 +189,9 @@ describe("live-preview real media", () => {
   it("keeps the raw source and mounts the beside-source preview on the embed line", () => {
     const doc = "![[attachments/photo.png]]";
     const { report } = testMarkdownFixture(doc, {
-      selection: 20, // inside the embed span
+      // Inside the embed span, anchored on the wikilink start so the embed
+      // marker itself is revealed too (each delimiter has its own span).
+      selection: 1,
       extensions: [mediaExtensions],
     });
     // No replace over the span: the source stays editable.
