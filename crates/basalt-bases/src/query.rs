@@ -1777,7 +1777,30 @@ impl BaseQuerySession {
         }
     }
 
+    /// Drop discovered properties no current candidate carries anymore: a
+    /// delta-rebuilt session must derive the same column set a fresh session
+    /// would, so a cleared inline field cannot linger as a `Null` column.
+    fn prune_discovered_props(&mut self) {
+        let mut live: HashSet<String> = HashSet::new();
+        for candidate in &self.candidates {
+            for property in &candidate.row.frontmatter {
+                live.insert(property.key.to_ascii_lowercase());
+            }
+        }
+        self.vault_props
+            .retain(|(id, _)| live.contains(&id.to_ascii_lowercase()));
+        self.vault_prop_idx = self
+            .vault_props
+            .iter()
+            .enumerate()
+            .map(|(index, (id, _))| (id.to_ascii_lowercase(), index))
+            .collect();
+    }
+
     fn run_stage3(&mut self) -> Result<(), BaseError> {
+        if self.last_rebuilt_count > 0 {
+            self.prune_discovered_props();
+        }
         let view = select_view(&self.stage1.config, self.requested_view.as_deref())?;
         let tokens = search_tokens(self.search.as_deref());
         let mut matched_indices: Vec<usize> = self
