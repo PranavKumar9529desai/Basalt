@@ -17,10 +17,11 @@ use parking_lot::{Mutex, RwLock};
 use crate::app_state::AppState;
 use crate::core::session::VaultSession;
 
-/// How the write lane notifies this session's cached Base query sessions:
-/// queued vault-relative paths, applied lazily on their next window query.
-/// A boxed callback (rather than the cache type) keeps this module free of
-/// the Bases command surface and lets tests observe the notification.
+/// How a write reports changed vault-relative paths: the owning session's
+/// cached Base query sessions are marked directly with the write's revision
+/// span, and this callback stays as the detached/observable path (tests
+/// override it to observe the notification). A boxed callback (rather than
+/// the cache type) keeps this module free of the Bases command surface.
 type BasePathsChanged = Arc<dyn Fn(&[String]) + Send + Sync>;
 
 /// Three-state compare-and-swap expectation for document saves: the wire
@@ -68,10 +69,10 @@ pub(crate) struct WriteState {
     /// The owning session, weakly: batch commits need its canonical per-path
     /// lock identity, and long-lived holders (the watcher context) already
     /// live inside the session, so a strong Arc here would form a cycle.
-    #[allow(dead_code)] // read by commit_batch once T7–T10 migrate its callers
     pub(crate) session: std::sync::Weak<VaultSession>,
-    /// Queues changed paths for lazy Base-session deltas (overridable in
-    /// tests to observe the notification).
+    /// Queues changed paths for lazy Base-session deltas: the owning session
+    /// marks its cache with the write's revision span first, then this callback
+    /// runs (overridable in tests to observe the notification).
     pub(crate) notify_base_paths: BasePathsChanged,
 }
 

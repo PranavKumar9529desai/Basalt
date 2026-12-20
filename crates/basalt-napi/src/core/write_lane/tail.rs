@@ -1,0 +1,226 @@
+//! The shared commit tail: every derived-state update for files whose bytes
+//! are already on disk. Post-disk failures are logged inside their layer,
+//! never propagated: the bytes are committed and the caller must not see an
+//! error.
+
+use std::path::Path;
+use std::sync::atomic::Ordering;
+
+use crate::core::session::BODY_CACHE_MAX_NOTE_BYTES;
+use crate::core::write_choke::{
+    index_upsert_batch_on, resolve_or_open_vault_db, IndexedNote, WriteState,
+};
+
+use super::{canonical_vault_root, capture_recovery_versions_on, IndexPolicy, PreparedWrite};
+
+/// One stat pass per written file, shared by the vault timestamps and the db
+/// row.
+struct FileStat {
+    timestamps: (Option<u64>, Option<u64>),
+    stamp: Option<basalt_vault::indexer::FileStamp>,
+}
+
+/// The vault-index pass result: note rows to index and the revision span the
+/// batch's own writes cover (Base sessions use it to trust their deltas).
+struct VaultPass {
+    note_rows: Vec<(usize, basalt_types::FileMetadata)>,
+    revision_from: basalt_vault::VaultGraphRevision,
+    revision_through: basalt_vault::VaultGraphRevision,
+}
+
+pub(super) fn run_commit_tail(
+    st: &WriteState,
+    writes: &[PreparedWrite],
+    recovery_reason: Option<&str>,
+) {
+    if writes.is_empty() {
+        return;
+    }
+    let vault_root = canonical_vault_root(&st.vault_path);
+    let stats = stat_writes(writes);
+    let pass = apply_vault_and_db(st, writes, &stats, &vault_root);
+    for write in writes {
+        if write.index == IndexPolicy::AssetOnly {
+            stamp_only(st, &write.relative_path, &write.abs);
+        }
+    }
+    apply_search_index(st, writes, &pass.note_rows);
+    if let Some(reason) = recovery_reason {
+        capture_recovery(st, writes, reason);
+    }
+    refresh_body_cache(st, writes);
+    st.body_revision.fetch_add(1, Ordering::AcqRel);
+    notify_changed_paths(st, writes, &pass);
+}
+
+fn stat_writes(writes: &[PreparedWrite]) -> Vec<FileStat> {
+    writes
+        .iter()
+        .map(|write| FileStat {
+            timestamps: basalt_vault::tree::path_timestamps(&write.abs),
+            stamp: basalt_vault::indexer::file_stamp(&write.abs),
+        })
+        .collect()
+}
+
+/// (a) one vault write lock for every note/asset update and (b) one `VaultDb`
+/// transaction for every note row + its file stamp.
+fn apply_vault_and_db(
+    st: &WriteState,
+    writes: &[PreparedWrite],
+    stats: &[FileStat],
+    vault_root: &Path,
+) -> VaultPass {
+    let mut note_rows: Vec<(usize, basalt_types::FileMetadata)> = Vec::new();
+    let mut vault = st.vault.write();
+    let revision_from = vault.graph_revision();
+    for (index, write) in writes.iter().enumerate() {
+        match write.index {
+            IndexPolicy::Note => {
+                vault.add_note(&write.relative_path, &write.content);
+                if write.touch_timestamps {
+                    let (mtime, ctime) = stats[index].timestamps;
+                    vault.set_timestamps(&write.relative_path, mtime, ctime);
+                }
+            }
+            IndexPolicy::AssetOnly => {
+                if let Some(info) = basalt_vault::build_asset_info(&write.abs, vault_root) {
+                    vault.upsert_asset(info);
+                }
+            }
+        }
+    }
+    for (index, write) in writes.iter().enumerate() {
+        if write.index == IndexPolicy::Note {
+            if let Some(meta) = vault.metadata(&write.relative_path) {
+                note_rows.push((index, meta.clone()));
+            }
+        }
+    }
+    let revision_through = vault.graph_revision();
+    if !note_rows.is_empty() {
+        if let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) {
+            upsert_note_rows(&db, writes, stats, &note_rows, vault.frontmatter_pool());
+        }
+    }
+    VaultPass {
+        note_rows,
+        revision_from,
+        revision_through,
+    }
+}
+
+/// One `VaultDb` transaction for the whole batch; a failure is logged because
+/// the disk write already committed.
+fn upsert_note_rows(
+    db: &basalt_vault::VaultDb,
+    writes: &[PreparedWrite],
+    stats: &[FileStat],
+    note_rows: &[(usize, basalt_types::FileMetadata)],
+    pool: &basalt_types::FrontmatterPool,
+) {
+    let upserts: Vec<_> = note_rows
+        .iter()
+        .map(|(index, meta)| {
+            let write = &writes[*index];
+            let (mtime, ctime) = stats[*index].timestamps;
+            (
+                write.relative_path.as_str(),
+                mtime.unwrap_or(0),
+                ctime,
+                stats[*index].stamp,
+                meta,
+            )
+        })
+        .collect();
+    if let Err(error) = db.apply_batch_changes_with_ctimes_and_stamps(&upserts, &[], Some(pool)) {
+        eprintln!("[vault-db] batch note save failed: {error}");
+    }
+}
+
+/// (c) one search write lock for the batch, tags reused from the fresh
+/// `FileMetadata` (never a second metadata parse), one flush check.
+fn apply_search_index(
+    st: &WriteState,
+    writes: &[PreparedWrite],
+    note_rows: &[(usize, basalt_types::FileMetadata)],
+) {
+    let tags: Vec<String> = note_rows
+        .iter()
+        .map(|(_, meta)| meta.tags.join(" "))
+        .collect();
+    let indexed: Vec<IndexedNote<'_>> = note_rows
+        .iter()
+        .zip(&tags)
+        .map(|((index, _), tags)| IndexedNote {
+            path: &writes[*index].relative_path,
+            content: &writes[*index].content,
+            tags,
+        })
+        .collect();
+    if !indexed.is_empty() {
+        index_upsert_batch_on(&st.search, &indexed);
+    }
+}
+
+/// (d) one recovery transaction for every applied text leaf.
+fn capture_recovery(st: &WriteState, writes: &[PreparedWrite], reason: &str) {
+    let items: Vec<(&str, &str)> = writes
+        .iter()
+        .map(|write| (write.relative_path.as_str(), write.content.as_str()))
+        .collect();
+    capture_recovery_versions_on(&st.workspace_db, &items, reason);
+}
+
+/// (e) body cache stays coherent for every note-shaped write.
+fn refresh_body_cache(st: &WriteState, writes: &[PreparedWrite]) {
+    for write in writes {
+        if !write.cache_body || write.index != IndexPolicy::Note {
+            continue;
+        }
+        if write.content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
+            st.body_cache.insert(
+                write.relative_path.clone(),
+                std::sync::Arc::from(write.content.as_str()),
+            );
+        } else {
+            st.body_cache.invalidate(&write.relative_path);
+        }
+    }
+}
+
+/// (f) lazy O(K) Base-session delta: queue the changed paths with the exact
+/// revision span this batch's writes cover, so a later query can tell its
+/// deltas account for every vault change since it last synced. Every written
+/// path is queued (assets included) because the span covers the vault's
+/// note, link and asset revisions alike. The plain callback stays as the
+/// detached/observable path.
+fn notify_changed_paths(st: &WriteState, writes: &[PreparedWrite], pass: &VaultPass) {
+    let changed: Vec<String> = writes
+        .iter()
+        .map(|write| write.relative_path.clone())
+        .collect();
+    if changed.is_empty() {
+        return;
+    }
+    if let Some(session) = st.session.upgrade() {
+        session.base_sessions.lock().mark_write_paths_changed(
+            pass.revision_from,
+            pass.revision_through,
+            &changed,
+        );
+    }
+    (st.notify_base_paths)(&changed);
+}
+
+/// Stamp row only, for asset-shaped writes that carry no note metadata.
+/// Failure is logged, never propagated: the disk write already committed.
+pub(super) fn stamp_only(st: &WriteState, relative_path: &str, abs: &Path) {
+    let Some(db) = resolve_or_open_vault_db(&st.vault_db, &st.vault_path) else {
+        return;
+    };
+    let stamp = basalt_vault::indexer::file_stamp(abs);
+    if let Err(e) = db.set_stamp(relative_path, stamp) {
+        eprintln!("[vault-db] stamp save failed for {relative_path}: {e}");
+    }
+}

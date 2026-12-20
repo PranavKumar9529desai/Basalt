@@ -88,21 +88,4 @@ impl PluginPorts {
             prompt_bridge: state.plugin_prompts.clone(),
         }
     }
-
-    pub(crate) fn sync_note_to_db(
-        &self,
-        path_str: &str,
-        abs: &std::path::Path,
-        meta: &basalt_types::FileMetadata,
-    ) {
-        let vault = self.vault.read();
-        crate::core::write_choke::sync_note_to_vault_db(
-            &self.vault_db,
-            &self.vault_path,
-            path_str,
-            abs,
-            meta,
-            vault.frontmatter_pool(),
-        );
-    }
 }
