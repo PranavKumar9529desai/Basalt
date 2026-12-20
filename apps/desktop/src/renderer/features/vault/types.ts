@@ -110,7 +110,14 @@ export interface LinkTarget {
 export interface LinkSuggestion {
   name: string;
   path: string;
-  type: LinkTargetType;
+  type: LinkTargetType | "asset";
+  title?: string;
+  folder?: string;
+  ambiguous?: boolean;
+  leafKind?: string | null;
+  backlinks?: number;
+  indices?: readonly number[];
+  indicesBasis?: "title" | "path";
 }
 
 /**

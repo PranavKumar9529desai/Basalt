@@ -16,6 +16,7 @@ import {
   resolveSuggestionResult,
 } from "../../src/suggestions/registry";
 import type { SuggestionProvider } from "../../src/suggestions/types";
+import { canonicalWikilinkTarget } from "../../src/suggestions/link-rows";
 
 function createView(
   doc: string,
@@ -56,6 +57,62 @@ const subpathProvider = createWikilinkSubpathProvider(async () => ({
 }));
 
 describe("wikilink target provider", () => {
+  it("renders the canonical title/folder and match ranges from the suggest row", async () => {
+    const provider = createWikilinkTargetProvider(async () => [
+      {
+        name: "Map.md",
+        path: "DSA/Map.md",
+        type: "note",
+        title: "Map",
+        folder: "DSA",
+        ambiguous: true,
+        indices: [0, 2],
+        indicesBasis: "title",
+      },
+    ]);
+    const view = createView("[[ma");
+    const resolved = (await provider.provide(
+      contextAt(view),
+    )) as CompletionResult;
+    const option = resolved.options[0] as Completion & {
+      linkKind?: string;
+      linkMatch?: readonly number[];
+    };
+    expect(option.label).toBe("Map");
+    expect(option.detail).toBe("DSA");
+    expect(option.linkKind).toBe("note");
+    expect(option.linkMatch).toEqual([0, 1, 2, 3]);
+    expect(resolved.getMatch?.(option)).toEqual([0, 1, 2, 3]);
+    view.destroy();
+  });
+
+  it("uses a vault-relative path for ambiguous notes, adds folder slash, keeps asset extension", () => {
+    expect(
+      canonicalWikilinkTarget({
+        name: "Map.md",
+        path: "DSA/Map.md",
+        title: "Map",
+        ambiguous: true,
+      }),
+    ).toBe("DSA/Map");
+    expect(
+      canonicalWikilinkTarget({
+        name: "docs",
+        path: "docs",
+        type: "folder",
+        title: "docs",
+      }),
+    ).toBe("docs/");
+    expect(
+      canonicalWikilinkTarget({
+        name: "Projects.base",
+        path: "Projects.base",
+        type: "asset",
+        title: "Projects.base",
+      }),
+    ).toBe("Projects.base");
+  });
+
   it("offers notes/folders from the fetch callback without touching labels", async () => {
     const provider = createWikilinkTargetProvider(async () => [
       { name: "Note.md", path: "Note.md" },
@@ -70,7 +127,7 @@ describe("wikilink target provider", () => {
     expect(resolved.from).toBe(6);
     expect(resolved.options.map((option) => option.label)).toEqual([
       "Note",
-      "Folder · docs",
+      "docs",
       "meeting",
     ]);
     expect(resolved.options[1].detail).toBeUndefined();
@@ -93,8 +150,8 @@ describe("wikilink target provider", () => {
       view.state.selection.main.head,
     );
 
-    expect(view.state.doc.toString()).toBe("See [[Note.md]]");
-    expect(view.state.selection.main.head).toBe(15);
+    expect(view.state.doc.toString()).toBe("See [[Note]]");
+    expect(view.state.selection.main.head).toBe(12);
     view.destroy();
   });
 
@@ -108,8 +165,8 @@ describe("wikilink target provider", () => {
     )) as CompletionResult;
     applyOption(resolved.options[0], view, resolved.from, 8);
 
-    expect(view.state.doc.toString()).toBe("See [[Note.md]]");
-    expect(view.state.selection.main.head).toBe(15);
+    expect(view.state.doc.toString()).toBe("See [[Note]]");
+    expect(view.state.selection.main.head).toBe(12);
     view.destroy();
   });
 });
@@ -121,7 +178,7 @@ describe("wikilink subpath provider", () => {
       contextAt(view),
     )) as CompletionResult;
 
-    expect(resolved.from).toBe(2);
+    expect(resolved.from).toBe(7);
     expect(resolved.options.map((option) => option.label)).toEqual([
       "#Heading One",
     ]);
@@ -183,6 +240,17 @@ describe("wikilink subpath provider", () => {
       view.state.selection.main.head,
     );
     expect(view.state.doc.toString()).toBe("[[Note#^abc123]]");
+    view.destroy();
+  });
+
+  it("preserves an existing alias when replacing the subpath", async () => {
+    const view = createView("[[Note#he|Shown]]", [], 9);
+    const resolved = (await subpathProvider.provide(
+      contextAt(view, 9),
+    )) as CompletionResult;
+    applyOption(resolved.options[0], view, resolved.from, 9);
+    expect(view.state.doc.toString()).toBe("[[Note#Heading One|Shown]]");
+    expect(view.state.selection.main.head).toBe(26);
     view.destroy();
   });
 });

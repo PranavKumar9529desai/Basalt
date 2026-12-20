@@ -30,7 +30,7 @@ describe("createSuggestionsPlugin", () => {
     const view = createView();
     expect(
       suggestionProviderList(view.state).map((provider) => provider.id),
-    ).toEqual(["wikilink-subpath", "wikilink-target", "tag"]);
+    ).toEqual(["wikilink-continuation", "wikilink-subpath", "wikilink-target", "tag"]);
     view.destroy();
   });
 

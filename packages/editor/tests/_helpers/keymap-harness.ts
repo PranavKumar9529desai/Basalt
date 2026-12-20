@@ -6,6 +6,7 @@
 import { EditorSelection, type SelectionRange } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensionGroups } from "../../src/editor-groups";
+import type { EditorConfig } from "../../src/types";
 import { setPreviewFocus } from "../../src/preview/live-preview";
 import { forceCompleteParse } from "./force-complete-parse";
 import {
@@ -22,6 +23,9 @@ export function buildKeymapEditor(
   doc: string,
   selection?: EditorSelection | { anchor: number; head?: number } | number,
   settings?: Partial<EditorSettings>,
+  overrides?: Partial<
+    Pick<EditorConfig, "onFetchLinks" | "onFetchNoteOutline">
+  >,
 ) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
@@ -35,6 +39,7 @@ export function buildKeymapEditor(
     onFetchLinks: async () => [],
     onFetchTags: async () => [],
     onOpenLink: () => {},
+    ...overrides,
   });
 
   let editorSelection: EditorSelection | SelectionRange;

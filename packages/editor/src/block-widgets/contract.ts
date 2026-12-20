@@ -186,6 +186,9 @@ export interface BlockWidgetSpec<T = unknown> {
    *  `mount` it is the preview. A predicate declines the preview for a source
    *  that has nothing to render (e.g. an empty `$$ $$`). */
   readonly previewWhileEditing?: boolean | ((source: BlockSource) => boolean);
+  /** Inline nodes keep their normal inline rendering; only the revealed
+   *  beside-source copy below the line is mounted from this spec. */
+  readonly besideSourceOnly?: boolean;
   /** The widget participates in the embed keyboard layer: selection from the
    *  edges, field targeting, resize, open, delete. Kernel widgets expose the
    *  same interaction surface (`from`/`to`/`fields`/`open`/`resize`) the

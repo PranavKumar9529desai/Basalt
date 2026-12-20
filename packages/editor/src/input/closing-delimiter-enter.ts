@@ -1,5 +1,6 @@
 import type { EditorState, StateCommand } from "@codemirror/state";
 import type { EditorView, KeyBinding } from "@codemirror/view";
+import { completionStatus } from "@codemirror/autocomplete";
 import { insertNewlineAndIndent } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
@@ -86,6 +87,7 @@ export const closingDelimiterEnterKeymap: KeyBinding[] = [
     run(view) {
       const { state } = view;
       if (state.readOnly || view.composing) return false;
+      if (completionStatus(state) === "active") return false;
       if (state.selection.ranges.length !== 1) return false;
       const range = state.selection.main;
       if (!range.empty) return false;

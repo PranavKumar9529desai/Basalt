@@ -29,9 +29,28 @@ export type {
   OpenImageLightboxFn,
   SpellcheckLookup,
 } from "./facets";
-export type FetchLinksFn = (
-  query: string,
-) => Promise<Array<{ name: string; path: string; type?: "note" | "folder" }>>;
+export type LinkSuggestionKind = "note" | "folder" | "asset";
+
+/** One row from the vault suggest index, carried through the host fetch seam. */
+export interface LinkSuggestion {
+  name: string;
+  path: string;
+  type?: LinkSuggestionKind;
+  /** Canonical display title from the suggest index (stem for notes, full name
+   *  for folders/assets). */
+  title?: string;
+  /** Parent folder, empty at the vault root. */
+  folder?: string;
+  /** Another candidate shares this title, so the bare title is ambiguous. */
+  ambiguous?: boolean;
+  leafKind?: string | null;
+  backlinks?: number;
+  /** UTF-8 byte offsets of matched characters into `indicesBasis`. */
+  indices?: readonly number[];
+  indicesBasis?: "title" | "path";
+}
+
+export type FetchLinksFn = (query: string) => Promise<LinkSuggestion[]>;
 export type FetchTagsFn = (query: string) => Promise<string[]>;
 
 /**

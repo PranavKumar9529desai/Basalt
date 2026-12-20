@@ -88,6 +88,7 @@ import {
 import { mathBlockSpec } from "./block-widgets/math-widget";
 import { MATH_WIDGET_THEME } from "./block-widgets/math-theme";
 import { mediaBlockSpec, MEDIA_WIDGET_THEME } from "./block-widgets/media-widget";
+import { wikilinkPreviewSpec } from "./block-widgets/wikilink-preview-widget";
 import { HTML_CARD_THEME } from "./preview/html-card";
 import {
   drawingBlockSpec,
@@ -211,6 +212,7 @@ export function commonBlockWidgetExtensions(
     // preview while the caret reveals the source, one chrome with source+zoom.
     blockWidgetSpecsFacet.of(mediaBlockSpec),
     MEDIA_WIDGET_THEME,
+    blockWidgetSpecsFacet.of(wikilinkPreviewSpec),
     HTML_CARD_THEME,
     // Drawing embeds (`![[drawing]]` → rendered SVG) + theme. Registered only
     // when the host can resolve an SVG; otherwise `claim` has no way to

@@ -1,6 +1,13 @@
-import { acceptCompletion, autocompletion } from "@codemirror/autocomplete";
+import {
+  acceptCompletion,
+  autocompletion,
+  completionStatus,
+  selectedCompletion,
+  startCompletion,
+} from "@codemirror/autocomplete";
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import { createIconSvg } from "@workspace/ui/components/icons";
 
 /** Marker class on the completion tooltip, applied through
  *  `autocompletion({ tooltipClass })`. Every rule below hangs off it, so the
@@ -53,6 +60,15 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
   [`${SUGGESTIONS_SCOPE} .cm-completionIcon`]: {
     display: "none", // The default type icon renders as a missing glyph box.
   },
+  [`${SUGGESTIONS_SCOPE} .cm-wikilink-kind`]: {
+    display: "inline-flex",
+    alignItems: "center",
+    flexShrink: "0",
+    color: "var(--sat-text-muted)",
+  },
+  [`${SUGGESTIONS_SCOPE} .cm-wikilink-kind svg`]: {
+    display: "block",
+  },
   [`${SUGGESTIONS_SCOPE} .cm-completionLabel`]: {
     flex: "0 1 auto",
     minWidth: "0",
@@ -87,15 +103,57 @@ import {
   createWikilinkSubpathProvider,
   createWikilinkTargetProvider,
 } from "../suggestions/providers";
+import { createWikilinkContinuationProvider } from "../suggestions/continuation-provider";
+import type { LinkCompletion } from "../suggestions/link-rows";
+import {
+  setAcceptTrigger,
+  suggestionStateExtensions,
+  wikilinkContinuationField,
+} from "../suggestions/state";
 import { insertMenuExtension } from "../suggestions/slash-menu";
 import { insertGateExtensions } from "../insert/engine";
 import { insertPlaceholderExtension } from "../insert/placeholder";
 
 // `acceptCompletion` returns false while no tooltip is open, so the binding
 // falls through to the editor's own Tab handling (indent, table navigation).
+function acceptWithTab(view: EditorView): boolean {
+  if (view.composing || view.compositionStarted) return false;
+  if (completionStatus(view.state) !== "active") return false;
+  const selected = selectedCompletion(view.state) as LinkCompletion | null;
+  const continues = selected?.continueOnTab === true;
+  if (continues) view.dispatch({ effects: setAcceptTrigger.of("tab") });
+  const accepted = acceptCompletion(view);
+  if (!accepted) {
+    if (continues) view.dispatch({ effects: setAcceptTrigger.of(null) });
+    return false;
+  }
+  if (continues) {
+    queueMicrotask(() => {
+      if (!view.state.field(wikilinkContinuationField, false)) return;
+      if (view.state.readOnly) return;
+      startCompletion(view);
+    });
+  }
+  return true;
+}
+
 const acceptCompletionKeymap = Prec.highest(
-  keymap.of([{ key: "Tab", run: acceptCompletion }]),
+  keymap.of([{ key: "Tab", run: acceptWithTab }]),
 );
+
+function linkKindIcon(completion: unknown): Node | null {
+  const kind = (completion as LinkCompletion).linkKind;
+  if (!kind) return null;
+  const span = document.createElement("span");
+  span.className = "cm-wikilink-kind";
+  span.setAttribute("aria-hidden", "true");
+  const glyph = createIconSvg(
+    kind === "folder" ? "folder" : kind === "asset" ? "file-code" : "file-text",
+    { size: 14, stroke: 2 },
+  );
+  if (glyph) span.appendChild(glyph);
+  return span;
+}
 
 export function createSuggestionsPlugin(
   onFetchLinks?: FetchLinksFn,
@@ -104,6 +162,7 @@ export function createSuggestionsPlugin(
 ) {
   const providers: SuggestionProvider[] = [];
   if (onFetchNoteOutline) {
+    providers.push(createWikilinkContinuationProvider(onFetchNoteOutline));
     providers.push(createWikilinkSubpathProvider(onFetchNoteOutline));
   }
   if (onFetchLinks) providers.push(createWikilinkTargetProvider(onFetchLinks));
@@ -111,6 +170,7 @@ export function createSuggestionsPlugin(
 
   return [
     SUGGESTIONS_THEME,
+    ...suggestionStateExtensions,
     ...insertGateExtensions,
     insertPlaceholderExtension,
     insertMenuExtension,
@@ -120,6 +180,9 @@ export function createSuggestionsPlugin(
       maxRenderedOptions: 50,
       override: [resolveSuggestionResult],
       tooltipClass: () => SUGGESTIONS_TOOLTIP_CLASS,
+      icons: false,
+      interactionDelay: 0,
+      addToOptions: [{ render: linkKindIcon, position: 10 }],
     }),
     acceptCompletionKeymap,
   ];

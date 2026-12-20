@@ -8,7 +8,7 @@ import {
   type EditorConfig,
   type QueryResult,
 } from "@workspace/editor";
-import { expectSuccess, openUrl, suggestFiles } from "@workspace/platform";
+import { expectSuccess, openUrl, suggestFiles, toLinkSuggestions } from "@workspace/platform";
 import {
   useViewServices,
   type ViewServices,
@@ -87,11 +87,7 @@ export function CanvasCardEditor({
           limit: 20,
         },
       );
-      return suggestions.map((s) => ({
-        name: s.name,
-        path: s.path,
-        type: s.kind === "folder" ? ("folder" as const) : ("note" as const), // asset = file target
-      }));
+      return toLinkSuggestions(suggestions);
     } catch {
       return [];
     }

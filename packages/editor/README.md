@@ -390,6 +390,12 @@ edited.
   reloaded on key change); collapsed widgets still rebuild on content change.
 - A predicate form (`(source) => boolean`) declines the preview for sources
   with nothing to render, e.g. empty `$$ $$`.
+- `besideSourceOnly` covers inline nodes that keep their normal inline
+  rendering: plain `[[wikilink]]` emits only the revealed copy below its line
+  (the same `.cm-live-wikilink` DOM, `aria-hidden`), never a replacement at
+  rest. Enter commits a picked link after `]]`; Tab keeps the caret inside the
+  brackets and opens the link-continuation choices (`#` heading, `^` block,
+  alias/display text).
 
 Callouts are deliberately **not** a block widget (ADR-104): the handler in
 `preview/callouts.ts` paints line classes, replaces only the header line, and

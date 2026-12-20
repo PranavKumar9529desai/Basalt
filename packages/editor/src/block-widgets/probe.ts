@@ -128,6 +128,17 @@ function previewPlacement(
   return anchored ? { pos: last.to, block: true } : null;
 }
 
+/** Reveal placement for an inline beside-source preview: its own row directly
+ *  below the containing line, where a block widget is legal. */
+function inlinePreviewPlacement(
+  doc: EditorState["doc"],
+  span: { readonly from: number; readonly to: number },
+): { pos: number; block: boolean } | null {
+  if (span.from >= span.to) return null;
+  const line = doc.lineAt(Math.max(span.from, span.to - 1));
+  return { pos: line.to, block: true };
+}
+
 /**
  * Dispatch one syntax node to the registered specs. The first spec whose
  * `claim` returns true consumes the node; remaining specs never see it.
@@ -263,6 +274,36 @@ export function handleBlockWidgetsNode(
         request,
       });
     };
+
+    if (spec.besideSourceOnly) {
+      if (
+        reveal !== "never" &&
+        source.mode === "live" &&
+        touched &&
+        spec.previewWhileEditing !== undefined
+      ) {
+        let wantsPreview = false;
+        try {
+          wantsPreview =
+            typeof spec.previewWhileEditing === "function"
+              ? spec.previewWhileEditing(source)
+              : spec.previewWhileEditing;
+        } catch {
+          disabledSpecs.add(spec);
+        }
+        if (wantsPreview) {
+          const placement = inlinePreviewPlacement(doc, span);
+          if (placement) {
+            const preview = buildWidget({ ...source, revealed: true });
+            if (preview) {
+              rebuildStats.widgets += 1;
+              collector.addPoint?.(placement.pos, preview, placement.block);
+            }
+          }
+        }
+      }
+      return { claimed: true, widgeted: false };
+    }
 
     if (reveal !== "never" && source.mode === "live" && touched) {
       // A spec that opts in keeps its rendered output on screen while the

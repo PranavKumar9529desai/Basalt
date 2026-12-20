@@ -3,16 +3,18 @@ import type {
   CompletionContext,
   CompletionResult,
 } from "@codemirror/autocomplete";
-import { dirname, stemOf } from "@workspace/utils";
 import type { FetchLinksFn, FetchTagsFn } from "../types";
 import type { NoteOutline } from "../preview/outline";
 import type { SuggestionProvider } from "./types";
 import { applyWrite } from "../write";
+import { wikilinkContextAt } from "./link-context";
+import { linkRow, type LinkCompletion } from "./link-rows";
+import { acceptEffects, applyLinkAcceptance } from "./link-accept";
+import { clearWikilinkContinuation, setAcceptTrigger } from "./state";
 
-const LINK_PATTERN = /\[\[([^\]]*)/;
 const TAG_PATTERN = /#([^\s]*)/;
 
-/** `[[query` — notes and folders. */
+/** `[[query` — notes, folders and assets. */
 export function createWikilinkTargetProvider(
   onFetchLinks: FetchLinksFn,
 ): SuggestionProvider {
@@ -22,33 +24,62 @@ export function createWikilinkTargetProvider(
     async provide(
       context: CompletionContext,
     ): Promise<CompletionResult | null> {
-      const linkMatch = context.matchBefore(LINK_PATTERN);
-      if (!linkMatch) return null;
-      const results = await onFetchLinks(linkMatch.text.slice(2));
+      const link = wikilinkContextAt(context.state, context.pos);
+      if (!link || link.subpath !== null) return null;
+      const query = link.query;
+      const results = await onFetchLinks(query);
+      const options: LinkCompletion[] = results.map((res) => {
+        const row = linkRow(res, query);
+        return {
+          label: row.label,
+          type: row.kind,
+          detail: row.detail,
+          linkKind: row.kind,
+          linkMatch: row.match,
+          continueOnTab: true,
+          apply: (view, _completion, from, to) => {
+            const { effects, keepInside } = acceptEffects(
+              view,
+              true,
+              row.insert,
+            );
+            applyLinkAcceptance(
+              view,
+              link,
+              from,
+              to,
+              row.insert,
+              effects,
+              keepInside,
+            );
+          },
+        };
+      });
+
+      const raw = query.trim();
+      if (options.length === 0 && raw) {
+        options.push({
+          label: `Create link “${raw}”`,
+          type: "note",
+          detail: "Unresolved link",
+          linkKind: "note",
+          continueOnTab: false,
+          apply: (view, _completion, from, to) => {
+            applyLinkAcceptance(view, link, from, to, raw, [
+              setAcceptTrigger.of(null),
+              clearWikilinkContinuation.of(null),
+            ]);
+          },
+        });
+      }
+
       return {
-        from: linkMatch.from + 2, // Start replacing after `[[`
-        options: results.map((res) => {
-          // Obsidian parity: the label is the name without its extension, and
-          // the muted second line is the *folder*, shown only when the entry
-          // is nested. A vault-root note therefore renders as one clean line
-          // instead of repeating its own filename underneath.
-          const folder = dirname(res.path);
-          return {
-            label:
-              res.type === "folder" ? `Folder · ${res.name}` : stemOf(res.name),
-            type: "text",
-            detail: folder || undefined,
-            apply: (view, _completion, from, to) => {
-              applyWrite(view, {
-                changes: [{ from, to, insert: res.name }],
-                selection: "after-last",
-                postfix: "close-brackets",
-                userEvent: "input.complete",
-              });
-            },
-          } as Completion;
-        }),
+        from: link.targetFrom,
+        to: link.targetTo,
+        options,
         filter: false,
+        getMatch: (completion) =>
+          (completion as LinkCompletion).linkMatch ?? [],
       };
     },
   };
@@ -64,48 +95,41 @@ export function createWikilinkSubpathProvider(
     async provide(
       context: CompletionContext,
     ): Promise<CompletionResult | null> {
-      const linkMatch = context.matchBefore(LINK_PATTERN);
-      if (!linkMatch || !linkMatch.text.includes("#")) return null;
-      const linkText = linkMatch.text.slice(2);
-      const hash = linkText.indexOf("#");
-      const target = linkText.slice(0, hash);
-      const rawQuery = linkText.slice(hash + 1);
-      // The user may type `#^` to reach block ids; the ids themselves are
-      // stored without the caret.
-      const query = rawQuery.replace(/^\^/, "").toLowerCase();
+      const link = wikilinkContextAt(context.state, context.pos);
+      if (!link || link.subpath === null) return null;
+      const target = link.target;
+      const query = link.subpathQuery;
       const outline = await onFetchNoteOutline(target);
+      const accept = (
+        view: Parameters<typeof applyLinkAcceptance>[0],
+        insert: string,
+        from: number,
+        to: number,
+      ) => {
+        const { effects } = acceptEffects(view, false, `${target}${insert}`);
+        applyLinkAcceptance(view, link, from, to, insert, effects);
+      };
       const options: Completion[] = [
         ...outline.headings
           .filter((value) => value.toLowerCase().includes(query))
-          .map((heading): Completion => ({
+          .map((heading): LinkCompletion => ({
             label: `#${heading}`,
             detail: "Heading",
-            apply: (view, _completion, from, to) => {
-              applyWrite(view, {
-                changes: [{ from, to, insert: `${target}#${heading}` }],
-                selection: "after-last",
-                postfix: "close-brackets",
-                userEvent: "input.complete",
-              });
-            },
+            apply: (view, _completion, from, to) =>
+              accept(view, heading, from, to),
           })),
         ...outline.blocks
           .filter((value) => value.toLowerCase().includes(query))
-          .map((block): Completion => ({
+          .map((block): LinkCompletion => ({
             label: `#^${block}`,
             detail: "Block",
-            apply: (view, _completion, from, to) => {
-              applyWrite(view, {
-                changes: [{ from, to, insert: `${target}#^${block}` }],
-                selection: "after-last",
-                postfix: "close-brackets",
-                userEvent: "input.complete",
-              });
-            },
+            apply: (view, _completion, from, to) =>
+              accept(view, `^${block}`, from, to),
           })),
       ];
       return {
-        from: linkMatch.from + 2,
+        from: link.subpathFrom,
+        to: link.subpathTo,
         options,
         filter: false,
       };
@@ -114,7 +138,9 @@ export function createWikilinkSubpathProvider(
 }
 
 /** `#tag` — tags already present in the vault. */
-export function createTagProvider(onFetchTags: FetchTagsFn): SuggestionProvider {
+export function createTagProvider(
+  onFetchTags: FetchTagsFn,
+): SuggestionProvider {
   return {
     id: "tag",
     priority: 10,

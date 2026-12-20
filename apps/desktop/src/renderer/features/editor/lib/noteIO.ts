@@ -4,6 +4,7 @@ import {
   materializePasteArtifact,
   materializePasteAssets,
   suggestFiles,
+  toLinkSuggestions,
   type DirectTransport,
   type EndpointTables,
   type MaterializedPasteAsset,
@@ -294,11 +295,7 @@ export function createNoteIO({
           mode: "link",
           limit: 20,
         });
-        return suggestions.map((s) => ({
-          name: s.name,
-          path: s.path,
-          type: s.kind === "folder" ? "folder" : "note", // asset (`.base`) = file target
-        }));
+        return toLinkSuggestions(suggestions);
       } catch (err) {
         // A rejected wire contract must not look like "this vault has no matches".
         console.error("[noteIO] suggest failed:", err);

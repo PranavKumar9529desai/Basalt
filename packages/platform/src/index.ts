@@ -26,6 +26,8 @@ import type { Suggestion } from "./generated/types/Suggestion";
 import type { ClipboardPayload } from "./hostEndpoints";
 import { expectSuccess, TransportCallError } from "./directTransport";
 import { setIpcTimingListener, type PlatformIpcTiming } from "./ipcTiming";
+export { toLinkSuggestion, toLinkSuggestions } from "./linkSuggestions";
+export type { LinkSuggestionView } from "./linkSuggestions";
 
 export type { PlatformBridge, UnlistenFn };
 export { setIpcTimingListener, type PlatformIpcTiming };
