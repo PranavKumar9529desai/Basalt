@@ -50,6 +50,7 @@ export const drawingBlockSpec: BlockWidgetSpec<string> = {
   height: () => 240,
   events: "own",
   reveal: "never",
+  selectable: true,
   mount: (source, ui) => {
     const path = source.info.slice(1);
     const wrapper = document.createElement("div");
@@ -63,9 +64,12 @@ export const drawingBlockSpec: BlockWidgetSpec<string> = {
     holder.style.display = "none";
     holder.addEventListener("click", (e) => {
       const mode = leafModeOrDefault(e);
-      if (mode === "current") return;
       e.preventDefault();
       e.stopPropagation();
+      if (mode === "current") {
+        ui.select?.();
+        return;
+      }
       ui.host.openLink?.(path, { mode });
     });
     holder.addEventListener("dblclick", (e) => {

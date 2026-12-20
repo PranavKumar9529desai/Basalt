@@ -47,17 +47,21 @@ export function marqueeAutoScrollVelocity(
   }
   const topDistance = pointerY - top;
   const bottomDistance = bottom - pointerY;
-  const topActive = topDistance >= 0 && topDistance <= edge;
-  const bottomActive = bottomDistance >= 0 && bottomDistance <= edge;
+  const topActive = topDistance <= edge;
+  const bottomActive = bottomDistance <= edge;
   if (!topActive && !bottomActive) return 0;
 
-  const topProximity = topActive ? 1 - topDistance / edge : -1;
-  const bottomProximity = bottomActive ? 1 - bottomDistance / edge : -1;
+  const topProximity = topActive
+    ? Math.min(1, Math.max(0, 1 - topDistance / edge))
+    : -1;
+  const bottomProximity = bottomActive
+    ? Math.min(1, Math.max(0, 1 - bottomDistance / edge))
+    : -1;
   const proximity = Math.max(topProximity, bottomProximity);
   if (proximity <= 0) return 0;
 
   // Quadratic falloff gives fine control near the zone boundary and a
-  // predictable, capped speed at the edge.
+  // predictable, capped speed at and beyond the scroller edge.
   const magnitude = maxSpeed * proximity * proximity;
   return topProximity >= bottomProximity ? -magnitude : magnitude;
 }

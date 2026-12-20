@@ -8,7 +8,7 @@
 import type { EditorState } from "@codemirror/state";
 import { livePreviewField } from "../preview/live-preview";
 import { isEmbedInteraction, type EmbedWidget } from "./embed-contract";
-import { embedSelectionField } from "./embed-state";
+import { projectedEmbedSelection } from "./embed-state";
 
 /**
  * The embed replace widget at `pos`, or one whose span starts/ends there.
@@ -46,7 +46,7 @@ export function findEmbedWidget(
 /** The selected embed, resolved against the current decorations so a stale
  *  range (or a rebuilt widget) can never act on the wrong span. */
 export function selectedEmbed(state: EditorState): EmbedWidget | null {
-  const selection = state.field(embedSelectionField, false);
+  const selection = projectedEmbedSelection(state);
   if (!selection) return null;
   const widget = findEmbedWidget(state, selection.from, "from");
   if (!widget) return null;

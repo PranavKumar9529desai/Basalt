@@ -15,12 +15,10 @@ import {
   embedFieldsFor,
   type EmbedDimensions,
 } from "../input/embed-utils";
-import {
-  EMBED_SELECTED_CLASS,
-  type EmbedField,
-} from "../input/embed-contract";
+import type { EmbedField } from "../input/embed-contract";
 import { materializeRemoteImageFacet } from "../facets";
 import {
+  WIDGET_SELECTION_CLASS,
   setWidgetSpan,
   syncWidgetSelection,
 } from "../input/widget-selection-overlay";
@@ -122,7 +120,7 @@ export class RemoteImageChipWidget extends WidgetType {
    *  in-flight state that a rebuild would drop). */
   updateDOM(dom: HTMLElement): boolean {
     if (dom.dataset.remoteUrl !== this.url) return false;
-    dom.classList.toggle(EMBED_SELECTED_CLASS, this.selected);
+    dom.classList.toggle(WIDGET_SELECTION_CLASS, this.selected);
     setWidgetSpan(dom, this.from, this.to);
     return true;
   }
@@ -140,7 +138,7 @@ export class RemoteImageChipWidget extends WidgetType {
     el.dataset.remoteUrl = this.url;
     setWidgetSpan(el, this.from, this.to);
     syncWidgetSelection(el, view.state, this.from, this.to);
-    el.classList.toggle(EMBED_SELECTED_CLASS, this.selected);
+    el.classList.toggle(WIDGET_SELECTION_CLASS, this.selected);
     el.setAttribute("role", "button");
     el.tabIndex = 0;
     el.title = `${this.url} — remote images are not loaded in place`;

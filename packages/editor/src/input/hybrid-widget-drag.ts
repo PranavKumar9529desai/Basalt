@@ -17,14 +17,21 @@ import {
   type PluginValue,
   type ViewUpdate,
 } from "@codemirror/view";
+import { DisposableStore } from "@workspace/utils";
 import { renderModeFacet } from "../preview/render-mode";
+import {
+  WIDGET_SELECTOR,
+  eventTargetElement,
+  hasTextOutsideWidgets,
+  isFrontmatterElement,
+  pointOnLineText,
+  widgetSpan,
+  type Span,
+} from "./widget-drag-geometry";
 
 /** Class on the scroller root while a hybrid text-origin drag is active. */
 export const HYBRID_WIDGET_DRAG_CLASS = "cm-hybrid-widget-drag";
 
-const SPAN_FROM_ATTR = "data-widget-from";
-const SPAN_TO_ATTR = "data-widget-to";
-const WIDGET_SELECTOR = `[${SPAN_FROM_ATTR}][${SPAN_TO_ATTR}]`;
 const INTERACTIVE_SELECTOR =
   "button, input, textarea, select, option, [contenteditable='true'], [contenteditable=''], [role='button'], .cm-embed-resize-handle";
 
@@ -40,8 +47,6 @@ const HYBRID_WIDGET_DRAG_THEME = EditorView.baseTheme({
   [`.${HYBRID_WIDGET_DRAG_CLASS} ${WIDGET_SELECTOR} *`]: USER_SELECT_NONE,
 });
 
-type Span = { from: number; to: number };
-
 interface WidgetTarget {
   el: HTMLElement;
   span: Span;
@@ -52,38 +57,6 @@ type PointerHit =
   | ({ kind: "widget" } & WidgetTarget)
   | ({ kind: "excluded" } & WidgetTarget)
   | { kind: "text"; pos: number };
-
-function eventTargetElement(event: Event): Element | null {
-  const target = event.target;
-  if (typeof Element !== "undefined" && target instanceof Element)
-    return target;
-  if (typeof Node !== "undefined" && target instanceof Node)
-    return target.parentElement;
-  return null;
-}
-
-function widgetSpan(view: EditorView, el: HTMLElement): Span | null {
-  const from = Number(el.getAttribute(SPAN_FROM_ATTR));
-  const to = Number(el.getAttribute(SPAN_TO_ATTR));
-  const length = view.state.doc.length;
-  if (
-    !Number.isFinite(from) ||
-    !Number.isFinite(to) ||
-    from < 0 ||
-    to > length ||
-    from >= to
-  ) {
-    return null;
-  }
-  return { from, to };
-}
-
-function isFrontmatterWidget(el: HTMLElement): boolean {
-  if (el.matches(".cm-frontmatter-properties")) return true;
-  if (el.querySelector(".cm-frontmatter-properties")) return true;
-  const frame = el.closest(".cm-block-frame");
-  return !!frame?.querySelector(".cm-frontmatter-properties");
-}
 
 function widgetElementAt(view: EditorView, el: Element): HTMLElement | null {
   if (!view.contentDOM.contains(el)) return null;
@@ -101,7 +74,7 @@ function widgetTargetFromElement(
   if (!widget) return null;
   const span = widgetSpan(view, widget);
   if (!span) return null;
-  return { el: widget, span, excluded: isFrontmatterWidget(widget) };
+  return { el: widget, span, excluded: isFrontmatterElement(widget) };
 }
 
 function widgetTargetByRect(
@@ -148,7 +121,7 @@ function widgetTargetContainingPos(
       best = {
         el,
         span,
-        excluded: isFrontmatterWidget(el),
+        excluded: isFrontmatterElement(el),
       };
     }
   }
@@ -185,7 +158,7 @@ function widgetTargetAtEvent(
   if (rectEl) {
     const span = widgetSpan(view, rectEl);
     if (span) {
-      return { el: rectEl, span, excluded: isFrontmatterWidget(rectEl) };
+      return { el: rectEl, span, excluded: isFrontmatterElement(rectEl) };
     }
   }
   return null;
@@ -231,45 +204,6 @@ function posAtEvent(
   return bySide() ?? byPos();
 }
 
-function pointOnLineText(
-  view: EditorView,
-  line: Element,
-  event: MouseEvent,
-): boolean {
-  const { clientX, clientY } = event;
-  if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return true;
-  try {
-    const range = view.dom.ownerDocument.createRange();
-    range.selectNodeContents(line);
-    const rect = range.getBoundingClientRect();
-    if (!(rect.width > 0 && rect.height > 0)) return true;
-    return (
-      clientX >= rect.left - 1 &&
-      clientX <= rect.right + 1 &&
-      clientY >= rect.top - 1 &&
-      clientY <= rect.bottom + 1
-    );
-  } catch {
-    return true;
-  }
-}
-
-function hasTextOutsideWidgets(line: Element): boolean {
-  const stack: Node[] = Array.from(line.childNodes);
-  while (stack.length > 0) {
-    const node = stack.pop()!;
-    if (node.nodeType === 3) {
-      if ((node.nodeValue ?? "").length > 0) return true;
-      continue;
-    }
-    if (node.nodeType !== 1) continue;
-    const element = node as Element;
-    if (element.matches(WIDGET_SELECTOR)) continue;
-    for (const child of Array.from(element.childNodes)) stack.push(child);
-  }
-  return false;
-}
-
 function startTargetElement(
   view: EditorView,
   event: MouseEvent,
@@ -300,7 +234,7 @@ function isTextStart(view: EditorView, event: MouseEvent): boolean {
   if (target.closest(WIDGET_SELECTOR)) return false;
   const interactive = target.closest(INTERACTIVE_SELECTOR);
   if (interactive && interactive !== view.contentDOM) return false;
-  const line = target.closest(".cm-line");
+  const line = target.closest<HTMLElement>(".cm-line");
   if (!line || !view.contentDOM.contains(line)) return false;
   if (line.closest(WIDGET_SELECTOR)) return false;
   if (!hasTextOutsideWidgets(line)) return false;
@@ -342,16 +276,21 @@ function headForHit(hit: PointerHit, anchor: number): number {
 
 class HybridWidgetDragPlugin implements PluginValue {
   private dragAnchor: number | null = null;
-  private readonly win: Window;
+  private crossedWidget = false;
+  private readonly disposables = new DisposableStore();
   private destroyed = false;
 
   constructor(readonly view: EditorView) {
-    const doc = view.dom.ownerDocument;
-    this.win = doc.defaultView ?? window;
-    this.win.addEventListener("mousemove", this.onMouseMove, true);
-    this.win.addEventListener("mouseup", this.onMouseUpCapture, true);
-    this.win.addEventListener("mouseup", this.onWinMouseUp, false);
-    this.win.addEventListener("blur", this.onBlur);
+    const win = view.dom.ownerDocument.defaultView ?? window;
+    this.disposables.addEventListener(win, "mousemove", this.onMouseMove, true);
+    this.disposables.addEventListener(
+      win,
+      "mouseup",
+      this.onMouseUpCapture,
+      true,
+    );
+    this.disposables.addEventListener(win, "mouseup", this.onWinMouseUp, false);
+    this.disposables.addEventListener(win, "blur", this.onBlur);
   }
 
   onMouseDown(event: MouseEvent): boolean {
@@ -365,6 +304,7 @@ class HybridWidgetDragPlugin implements PluginValue {
       ? this.view.state.selection.main.anchor
       : startPos;
     this.dragAnchor = anchor;
+    this.crossedWidget = false;
     this.view.scrollDOM.classList.add(HYBRID_WIDGET_DRAG_CLASS);
     return false;
   }
@@ -372,6 +312,13 @@ class HybridWidgetDragPlugin implements PluginValue {
   private readonly onMouseMove = (event: MouseEvent): void => {
     const hit = this.activeHit(event);
     if (!hit) return;
+    if (hit.kind === "widget" || hit.kind === "excluded") {
+      this.crossedWidget = true;
+    }
+    if (!this.crossedWidget) {
+      // Pure-text drag: let CodeMirror's native drag & edge scrolling run.
+      return;
+    }
     this.applySelection(hit, event);
     event.stopPropagation();
   };
@@ -415,6 +362,7 @@ class HybridWidgetDragPlugin implements PluginValue {
     }
     this.view.dispatch({
       selection: { anchor, head },
+      scrollIntoView: true,
       userEvent: "select.pointer",
     });
   }
@@ -425,12 +373,15 @@ class HybridWidgetDragPlugin implements PluginValue {
       return;
     }
     const hit = this.activeHit(event);
-    if (hit) this.applySelection(hit, event);
+    if (hit && (this.crossedWidget || hit.kind !== "text")) {
+      this.applySelection(hit, event);
+    }
     this.endDrag();
   }
 
   private endDrag(): void {
     this.dragAnchor = null;
+    this.crossedWidget = false;
     this.view.scrollDOM.classList.remove(HYBRID_WIDGET_DRAG_CLASS);
   }
 
@@ -448,10 +399,7 @@ class HybridWidgetDragPlugin implements PluginValue {
   destroy(): void {
     this.destroyed = true;
     this.endDrag();
-    this.win.removeEventListener("mousemove", this.onMouseMove, true);
-    this.win.removeEventListener("mouseup", this.onMouseUpCapture, true);
-    this.win.removeEventListener("mouseup", this.onWinMouseUp, false);
-    this.win.removeEventListener("blur", this.onBlur);
+    this.disposables.dispose();
   }
 }
 

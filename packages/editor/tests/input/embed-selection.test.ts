@@ -19,11 +19,7 @@ import {
 } from "../../src/input/embed-utils";
 import { findEmbedWidget } from "../../src/input/embed-lookup";
 import { contextMenuExtension } from "../../src/input/context-menu";
-import {
-  WIDGET_SELECTION_CLASS,
-  WIDGET_SELECTION_LEGACY_CLASS,
-  WIDGET_SELECTION_OVERLAY_CLASS,
-} from "../../src/input/widget-selection-overlay";
+import { isSelected as isOverlaySelected } from "../_helpers/widget-selection";
 import {
   blockHostFacet,
   blockWidgetKernel,
@@ -89,16 +85,6 @@ function selection(view: EditorView): { from: number; to: number } | null {
 
 function press(view: EditorView, key: string): boolean {
   return dispatchKeyEvent(view, key);
-}
-
-function isOverlaySelected(el: Element | null): boolean {
-  return (
-    !!el &&
-    el.classList.contains(WIDGET_SELECTION_CLASS) &&
-    el.classList.contains(WIDGET_SELECTION_OVERLAY_CLASS) &&
-    el.classList.contains(WIDGET_SELECTION_LEGACY_CLASS) &&
-    el.getAttribute("data-widget-selected") === "true"
-  );
 }
 
 function mediaFrame(view: EditorView): HTMLElement | null {

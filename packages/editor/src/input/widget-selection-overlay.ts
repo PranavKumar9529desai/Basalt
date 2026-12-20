@@ -27,9 +27,6 @@ export const widgetSelectionOverlayFacet = Facet.define<boolean, boolean>({
 
 /** Class on a widget DOM root while a non-empty selection covers its span. */
 export const WIDGET_SELECTION_CLASS = "cm-widget-selected";
-/** Semantic alias for the same selected state (unified with embed styling). */
-export const WIDGET_SELECTION_OVERLAY_CLASS = "cm-widget-selection-overlay";
-export const WIDGET_SELECTION_LEGACY_CLASS = "is-widget-selected";
 
 const SPAN_FROM_ATTR = "data-widget-from";
 const SPAN_TO_ATTR = "data-widget-to";
@@ -110,19 +107,13 @@ export const WIDGET_SELECTION_OVERLAY_THEME = EditorView.baseTheme({
   },
 });
 
-const WIDGET_SELECTION_CLASSES = [
-  WIDGET_SELECTION_CLASS,
-  WIDGET_SELECTION_OVERLAY_CLASS,
-  WIDGET_SELECTION_LEGACY_CLASS,
-] as const;
-
 export function markWidgetSelected(el: HTMLElement): void {
-  for (const cls of WIDGET_SELECTION_CLASSES) el.classList.add(cls);
+  el.classList.add(WIDGET_SELECTION_CLASS);
   el.dataset.widgetSelected = "true";
 }
 
 export function clearWidgetSelected(el: HTMLElement): void {
-  for (const cls of WIDGET_SELECTION_CLASSES) el.classList.remove(cls);
+  el.classList.remove(WIDGET_SELECTION_CLASS);
   delete el.dataset.widgetSelected;
 }
 

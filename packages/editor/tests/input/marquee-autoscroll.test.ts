@@ -22,11 +22,7 @@ import {
   MARQUEE_AUTOSCROLL_EDGE,
   marqueeAutoScrollVelocity,
 } from "../../src/input/marquee-autoscroll";
-import {
-  WIDGET_SELECTION_CLASS,
-  WIDGET_SELECTION_LEGACY_CLASS,
-  WIDGET_SELECTION_OVERLAY_CLASS,
-} from "../../src/input/widget-selection-overlay";
+import { isSelected } from "../_helpers/widget-selection";
 import type { FrontmatterModel, ParseFrontmatterFn } from "../../src/types";
 import {
   ensureCompleteParse,
@@ -299,16 +295,6 @@ function spanOf(doc: string, needle: string): { from: number; to: number } {
   const from = doc.indexOf(needle);
   if (from < 0) throw new Error(`missing ${needle}`);
   return { from, to: from + needle.length };
-}
-
-function isSelected(el: Element | null): boolean {
-  return (
-    !!el &&
-    el.classList.contains(WIDGET_SELECTION_CLASS) &&
-    el.classList.contains(WIDGET_SELECTION_OVERLAY_CLASS) &&
-    el.classList.contains(WIDGET_SELECTION_LEGACY_CLASS) &&
-    el.getAttribute("data-widget-selected") === "true"
-  );
 }
 
 function pointerHarness(view: EditorView) {

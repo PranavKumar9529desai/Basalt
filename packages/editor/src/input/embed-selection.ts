@@ -30,7 +30,7 @@ import {
   embedFieldRanges,
   embedSpanAt,
 } from "./embed-utils";
-import { embedSelectionField } from "./embed-state";
+import { renderModeFacet } from "../preview/render-mode";
 import { findEmbedWidget, selectedEmbed } from "./embed-lookup";
 
 interface SelectionSpan {
@@ -193,6 +193,7 @@ function editAlias(view: EditorView): boolean {
  *  selection cleanly to the start of its range. */
 function exitEmbed(view: EditorView): boolean {
   const state = view.state;
+  if (state.facet(renderModeFacet) !== "live") return false;
   const editing = editingSpan(state);
   if (editing) {
     selectEmbedSpan(view, editing);
@@ -244,7 +245,4 @@ const embedKeymap = Prec.highest(
   ]),
 );
 
-export const embedSelectionExtension: Extension = [
-  embedSelectionField,
-  embedKeymap,
-];
+export const embedSelectionExtension: Extension = [embedKeymap];

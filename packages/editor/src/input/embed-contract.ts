@@ -9,7 +9,6 @@
  */
 import type { EditorState } from "@codemirror/state";
 import type { EditorView, WidgetType } from "@codemirror/view";
-import { WIDGET_SELECTION_CLASS } from "./widget-selection-overlay";
 
 /** One editable source segment of an embed, in absolute document offsets.
  *  `url` is the link target, `alias` the caption/alt or wikilink alias,
@@ -52,10 +51,6 @@ export interface EmbedInteraction {
  *  uses to reserve the box before the source is drawn. */
 export type EmbedWidget = WidgetType &
   EmbedInteraction & { readonly from: number; readonly to: number };
-
-/** Compatibility name for the unified widget selection overlay class
- *  (`cm-widget-selected`); there is no separate embed outline styling. */
-export const EMBED_SELECTED_CLASS = WIDGET_SELECTION_CLASS;
 
 /** Duck-typed rather than `instanceof`: the widgets live in two modules
  *  (media, remote-image) and more may join without this file learning them. */

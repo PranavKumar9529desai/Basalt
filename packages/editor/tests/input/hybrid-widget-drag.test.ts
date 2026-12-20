@@ -9,11 +9,8 @@ import { undo } from "@codemirror/commands";
 import { createEditorExtensions, readingExtensions } from "../../src/editor";
 import { renderModeFacet } from "../../src/preview/render-mode";
 import { HYBRID_WIDGET_DRAG_CLASS } from "../../src/input/hybrid-widget-drag";
-import {
-  WIDGET_SELECTION_CLASS,
-  WIDGET_SELECTION_LEGACY_CLASS,
-  WIDGET_SELECTION_OVERLAY_CLASS,
-} from "../../src/input/widget-selection-overlay";
+import { WIDGET_SELECTION_CLASS } from "../../src/input/widget-selection-overlay";
+import { isSelected } from "../_helpers/widget-selection";
 import type { FrontmatterModel, ParseFrontmatterFn } from "../../src/types";
 import {
   ensureCompleteParse,
@@ -128,16 +125,6 @@ function frameFor(view: EditorView, selector: string): HTMLElement {
     ?.closest<HTMLElement>(".cm-block-frame");
   if (!frame) throw new Error(`missing widget frame for ${selector}`);
   return frame;
-}
-
-function isSelected(el: Element | null): boolean {
-  return (
-    !!el &&
-    el.classList.contains(WIDGET_SELECTION_CLASS) &&
-    el.classList.contains(WIDGET_SELECTION_OVERLAY_CLASS) &&
-    el.classList.contains(WIDGET_SELECTION_LEGACY_CLASS) &&
-    el.getAttribute("data-widget-selected") === "true"
-  );
 }
 
 interface PointerHarness {
