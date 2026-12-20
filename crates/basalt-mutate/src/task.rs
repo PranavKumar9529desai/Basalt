@@ -192,57 +192,94 @@ fn apply_grammar_op(
     parts: &mut TaskLineParts<'_>,
     fields: &mut OwnedFields,
 ) -> Result<(), MutatorError> {
-    match (key, op) {
-        ("description", PropertyMutationOp::Set { value }) => {
-            let text = task_value_text(value).ok_or_else(|| {
-                MutatorError::InvalidValue("task description must be text".to_string())
-            })?;
-            if text.trim().is_empty() {
-                return Err(MutatorError::InvalidValue(
-                    "task description cannot be empty".to_string(),
-                ));
+    match key {
+        "description" => apply_description_op(op, fields),
+        "status" => apply_status_op(op, parts),
+        "checked" | "completed" => apply_checkbox_op(op, parts),
+        "priority" => apply_priority_op(op, parts),
+        "due" | "created" | "start" | "scheduled" | "completion" => {
+            apply_date_op(key, op, parts, fields)
+        }
+        "recurrence" => apply_recurrence_op(op, parts, fields),
+        "tags" => apply_tags_op(op, parsed, fields),
+        _ => {
+            if TASK_INTERNAL_KEYS.contains(&key) {
+                return Err(MutatorError::ReadOnlyProperty(key.to_string()));
             }
-            reject_control_chars(&text, "task description")?;
-            fields.description = Some(text);
+            Ok(())
         }
-        ("description", _) => {
-            return Err(MutatorError::InvalidValue(
-                "task description cannot be cleared or listed".to_string(),
-            ));
+    }
+}
+
+fn apply_description_op(
+    op: &PropertyMutationOp,
+    fields: &mut OwnedFields,
+) -> Result<(), MutatorError> {
+    let PropertyMutationOp::Set { value } = op else {
+        return Err(MutatorError::InvalidValue(
+            "task description cannot be cleared or listed".to_string(),
+        ));
+    };
+    let text = task_value_text(value)
+        .ok_or_else(|| MutatorError::InvalidValue("task description must be text".to_string()))?;
+    if text.trim().is_empty() {
+        return Err(MutatorError::InvalidValue(
+            "task description cannot be empty".to_string(),
+        ));
+    }
+    reject_control_chars(&text, "task description")?;
+    fields.description = Some(text);
+    Ok(())
+}
+
+fn apply_status_op(
+    op: &PropertyMutationOp,
+    parts: &mut TaskLineParts<'_>,
+) -> Result<(), MutatorError> {
+    let PropertyMutationOp::Set { value } = op else {
+        return Err(MutatorError::InvalidValue(
+            "task status cannot be cleared or listed".to_string(),
+        ));
+    };
+    parts.status = task_status_value(value)?;
+    Ok(())
+}
+
+fn apply_checkbox_op(
+    op: &PropertyMutationOp,
+    parts: &mut TaskLineParts<'_>,
+) -> Result<(), MutatorError> {
+    let PropertyMutationOp::Set { value } = op else {
+        return Err(MutatorError::InvalidValue(
+            "task checkbox cannot be cleared or listed".to_string(),
+        ));
+    };
+    let status_name = match value {
+        TypedValue::Text { value: text } => {
+            status_from_name(&text.trim().to_lowercase().replace('-', "_"))
         }
-        ("status", PropertyMutationOp::Set { value }) => {
-            parts.status = task_status_value(value)?;
-        }
-        ("status", _) => {
-            return Err(MutatorError::InvalidValue(
-                "task status cannot be cleared or listed".to_string(),
-            ));
-        }
-        ("checked" | "completed", PropertyMutationOp::Set { value }) => {
-            let status_name = match value {
-                TypedValue::Text { value: text } => {
-                    status_from_name(&text.trim().to_lowercase().replace('-', "_"))
-                }
-                _ => None,
+        _ => None,
+    };
+    match status_name {
+        Some(status) => parts.status = status,
+        None => {
+            let checked = task_bool_value(value)?;
+            parts.status = if checked {
+                TaskStatus::Done
+            } else {
+                TaskStatus::Todo
             };
-            match status_name {
-                Some(status) => parts.status = status,
-                None => {
-                    let checked = task_bool_value(value)?;
-                    parts.status = if checked {
-                        TaskStatus::Done
-                    } else {
-                        TaskStatus::Todo
-                    };
-                }
-            }
         }
-        ("checked" | "completed", _) => {
-            return Err(MutatorError::InvalidValue(
-                "task checkbox cannot be cleared or listed".to_string(),
-            ));
-        }
-        ("priority", PropertyMutationOp::Set { value }) => {
+    }
+    Ok(())
+}
+
+fn apply_priority_op(
+    op: &PropertyMutationOp,
+    parts: &mut TaskLineParts<'_>,
+) -> Result<(), MutatorError> {
+    match op {
+        PropertyMutationOp::Set { value } => {
             let text = task_value_text(value).ok_or_else(|| {
                 MutatorError::InvalidValue("task priority must be text".to_string())
             })?;
@@ -255,17 +292,26 @@ fn apply_grammar_op(
                         MutatorError::InvalidValue(format!("invalid task priority '{text}'"))
                     })?);
             }
+            Ok(())
         }
-        ("priority", PropertyMutationOp::Clear) => parts.priority = None,
-        ("priority", _) => {
-            return Err(MutatorError::InvalidValue(
-                "task priority does not support list operations".to_string(),
-            ));
+        PropertyMutationOp::Clear => {
+            parts.priority = None;
+            Ok(())
         }
-        (
-            "due" | "created" | "start" | "scheduled" | "completion",
-            PropertyMutationOp::Set { value },
-        ) => {
+        _ => Err(MutatorError::InvalidValue(
+            "task priority does not support list operations".to_string(),
+        )),
+    }
+}
+
+fn apply_date_op(
+    key: &str,
+    op: &PropertyMutationOp,
+    parts: &mut TaskLineParts<'_>,
+    fields: &mut OwnedFields,
+) -> Result<(), MutatorError> {
+    match op {
+        PropertyMutationOp::Set { value } => {
             let text = task_value_text(value).ok_or_else(|| {
                 MutatorError::InvalidValue("task date must be a YYYY-MM-DD value".to_string())
             })?;
@@ -275,8 +321,9 @@ fn apply_grammar_op(
                 )));
             }
             fields.date = Some(text);
+            Ok(())
         }
-        ("due" | "created" | "start" | "scheduled" | "completion", PropertyMutationOp::Clear) => {
+        PropertyMutationOp::Clear => {
             match key {
                 "due" => parts.due = None,
                 "created" => parts.created = None,
@@ -284,13 +331,21 @@ fn apply_grammar_op(
                 "scheduled" => parts.scheduled = None,
                 _ => parts.done = None,
             }
+            Ok(())
         }
-        ("due" | "created" | "start" | "scheduled" | "completion", _) => {
-            return Err(MutatorError::InvalidValue(
-                "task dates do not support list operations".to_string(),
-            ));
-        }
-        ("recurrence", PropertyMutationOp::Set { value }) => {
+        _ => Err(MutatorError::InvalidValue(
+            "task dates do not support list operations".to_string(),
+        )),
+    }
+}
+
+fn apply_recurrence_op(
+    op: &PropertyMutationOp,
+    parts: &mut TaskLineParts<'_>,
+    fields: &mut OwnedFields,
+) -> Result<(), MutatorError> {
+    match op {
+        PropertyMutationOp::Set { value } => {
             let text = task_value_text(value).ok_or_else(|| {
                 MutatorError::InvalidValue("task recurrence must be text".to_string())
             })?;
@@ -302,19 +357,29 @@ fn apply_grammar_op(
             reject_control_chars(&text, "task recurrence")?;
             fields.recurrence = Some(text);
         }
-        ("recurrence", PropertyMutationOp::Clear) => parts.recurrence = None,
-        ("tags", PropertyMutationOp::Set { value }) => {
+        PropertyMutationOp::Clear => parts.recurrence = None,
+        _ => {}
+    }
+    Ok(())
+}
+
+fn apply_tags_op(
+    op: &PropertyMutationOp,
+    parsed: &TaskLineRef<'_>,
+    fields: &mut OwnedFields,
+) -> Result<(), MutatorError> {
+    match op {
+        PropertyMutationOp::Set { value } => {
             let items = match value {
-                TypedValue::List { items } => items.iter().map(task_tag_text).collect::<Result<
-                    Vec<String>,
-                    MutatorError,
-                >>(
-                )?,
+                TypedValue::List { items } => items
+                    .iter()
+                    .map(task_tag_text)
+                    .collect::<Result<Vec<String>, MutatorError>>()?,
                 other => vec![task_tag_text(other)?],
             };
             fields.tags = Some(items);
         }
-        ("tags", PropertyMutationOp::ListAdd { item }) => {
+        PropertyMutationOp::ListAdd { item } => {
             let tag = task_tag_text(item)?;
             let mut tags: Vec<String> = parsed
                 .signifiers
@@ -327,7 +392,7 @@ fn apply_grammar_op(
             }
             fields.tags = Some(tags);
         }
-        ("tags", PropertyMutationOp::ListRemove { item }) => {
+        PropertyMutationOp::ListRemove { item } => {
             let tag = task_tag_text(item)?;
             fields.tags = Some(
                 parsed
@@ -339,12 +404,7 @@ fn apply_grammar_op(
                     .collect(),
             );
         }
-        ("tags", PropertyMutationOp::Clear) => fields.tags = Some(Vec::new()),
-        _ => {
-            if TASK_INTERNAL_KEYS.contains(&key) {
-                return Err(MutatorError::ReadOnlyProperty(key.to_string()));
-            }
-        }
+        PropertyMutationOp::Clear => fields.tags = Some(Vec::new()),
     }
     Ok(())
 }

@@ -24,6 +24,7 @@ pub use types::parse_row_id;
 pub use types::{
     resolve_mutable_property_key, MutationSkipCode, MutatorError, NotePropertyEdit,
     PropertyMutationOp, PropertyTarget, PropertyUndoPayload, RowPropertyRequest,
+    TASK_INTERNAL_KEYS,
 };
 
 #[cfg(test)]

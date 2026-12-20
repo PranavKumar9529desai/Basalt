@@ -146,7 +146,7 @@ impl MutationSkipCode {
 }
 
 /// Keys a task row exposes but no edit may target.
-pub(crate) const TASK_INTERNAL_KEYS: &[&str] = &[
+pub const TASK_INTERNAL_KEYS: &[&str] = &[
     "line",
     "path",
     "task",

@@ -258,8 +258,8 @@ fn undo_tag_rename_impl(state: &AppState) -> AppResult<u64> {
         };
         let key =
             basalt_types::path_utils::canonicalize(&fs_path).unwrap_or_else(|_| fs_path.clone());
-        contents.insert(key, content.clone());
-        requests.push(BatchCommitRequest::new(fs_path));
+        contents.insert(key.clone(), content.clone());
+        requests.push(BatchCommitRequest::new(key));
     }
 
     // Restore inside the lane's `prepare`, on the locked bytes: unchanged

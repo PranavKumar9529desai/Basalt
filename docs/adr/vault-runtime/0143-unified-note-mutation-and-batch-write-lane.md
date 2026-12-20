@@ -113,9 +113,11 @@ threshold, phase, sampling rule or assertion was edited).
 | 3 | Full-vault task scan | 691.500–3381.560 / 726.436–5269.968 | 1.725–1.949 / 2.260–3.072 | improved, 400.95–1735.07x p50 |
 | 4 | Structural drift | — | 64-byte `FileMetadata` (≤ 80-byte cap), 0 new external crates vs `bd33e20a1`, 0 bypassed content-write tails | Pass in both runs |
 
-Probe 2's absolute ranges overlap because run 1 ran under cold-cache
-contention (35.9 s wall for the suite vs 8.2 s in run 2, inflating both sides);
-its paired ratio is > 1 in both runs. No metric is `worsened`.
+Probe 2's unpaired absolute ranges overlap across runs (`run-1.txt` suite
+duration 33.61 s vs `run-2.txt` 7.91 s [measured]; run-to-run variance is
+unattributed without a reverted-side A/B comparison [hypothesis]), while its
+paired p50 ratio is `improved` in both runs (3.55x and 4.56x [measured]). No
+metric is `worsened` [measured].
 
 ## Consequences
 

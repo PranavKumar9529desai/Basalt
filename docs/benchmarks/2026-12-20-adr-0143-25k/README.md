@@ -31,13 +31,14 @@ side is the unified lane.
 Directions, per the [scorecard rules](../../../docs/conventions/performance-work.md#scorecard-rules):
 
 - probe 1 p50/p95: **improved** (probe range wholly below baseline).
-- probe 2 p50/p95: **mixed** as an unpaired range (run 1 ran under cold-cache
-  contention: 35.9 s wall for the suite vs 8.2 s in run 2, so its absolute
-  baseline and probe values are both inflated). The **paired** ratio is
-  `improved` in both runs (3.55x, 4.56x), so the probe wins within each run.
+- probe 2 p50/p95: **mixed** as an unpaired absolute range (`run-1.txt` suite
+  duration 33.61 s vs `run-2.txt` 7.91 s [measured]; cause of the run-to-run
+  shift is unattributed without a reverted-side A/B comparison [hypothesis]).
+  Within each run, the **paired** p50 ratio is `improved` (3.55x in `run-1.txt`,
+  4.56x in `run-2.txt` [measured]).
 - probe 3 p50/p95: **improved**.
-- No metric is `worsened`; probe 2's mixed range is the only overlap, and it is
-  an absolute-range artifact, not a paired regression.
+- No metric is `worsened`; probe 2's unpaired absolute range overlaps across
+  runs while both individual runs show paired improvement [measured].
 
 ## Archived Reports
 
