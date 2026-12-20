@@ -1,7 +1,8 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "./types";
-import { isSelectionTouchingSpan } from "./mark-hiding";
+import { INLINE_REVEAL, revealContextFor } from "./mark-hiding";
+import { isRevealed } from "./reveal-policy";
 
 export const LISTS_THEME = EditorView.baseTheme({
   ".cm-live-list-bullet": {
@@ -126,11 +127,15 @@ export function handleListNode(
         ? node.to + 1
         : node.to;
 
-    // A list marker is raw source only for a focused caret/selection: a
-    // background pane keeps the rendered bullet or checkbox.
-    const isTouching =
-      ctx.hasFocus && isSelectionTouchingSpan(node.from, node.to, ctx);
-    if (isTouching) return true;
+    // A list marker is raw source only when the reveal policy says so (a
+    // focused caret/selection touching it, or a search hit): a background pane
+    // keeps the rendered bullet or checkbox.
+    const revealed = isRevealed(
+      revealContextFor(ctx),
+      { from: node.from, to: node.to },
+      INLINE_REVEAL,
+    );
+    if (revealed) return true;
 
     if (isTask) {
       // In task lists, the checkbox widget replaces the bullet entirely.

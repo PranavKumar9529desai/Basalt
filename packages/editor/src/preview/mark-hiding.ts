@@ -4,6 +4,14 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import { isSyntaxHiddenMark, syntaxHiddenMarks } from "../syntax/registry";
 import { COLOR_EMOJIS, isCloserAloneOnLine, isMultilineHighlight } from "../input/formatting";
 import type { DecorationCollector, DecorationContext } from "./types";
+import {
+  deriveRevealContext,
+  isEmptyWikilink,
+  isMarkerOnlyLine,
+  isRevealed,
+  type RevealContext,
+  type RevealRule,
+} from "./reveal-policy";
 
 /** Zero-size widget that replaces `"\n" + "=="` where a multi-line highlight's
  *  closer sits alone on its line. A replace supplied by a `StateField` may cross
@@ -21,19 +29,6 @@ class HighlightCollapseWidget extends WidgetType {
   }
 }
 const highlightCollapseWidget = new HighlightCollapseWidget();
-
-/**
- * True when the marker's line holds nothing but the marker itself (`###`).
- *
- * A marker-only heading line stays readable instead of being concealed: hiding
- * the marker on an otherwise empty heading leaves a blank line the user cannot
- * see or click into.
- */
-function isMarkerOnlyLine(node: SyntaxNodeRef, state: EditorState): boolean {
-  const line = state.doc.lineAt(node.from);
-  const mark = state.sliceDoc(node.from, node.to).trim();
-  return mark.length > 0 && line.text.trim() === mark;
-}
 
 /** Count trailing spaces after a position on the same line (no sliceString calls). */
 function skipTrailingSpaces(pos: number, state: EditorState): number {
@@ -78,59 +73,102 @@ export const MARK_HIDING_THEME = EditorView.baseTheme({
 });
 
 /**
- * Handles WYSIWYM mark hiding — hides syntax markers (like #, >, **, etc.)
- * when the cursor is NOT on that line. Shows them when the cursor IS on the line.
- *
- * Special handling for HeaderMark and QuoteMark: also hides the trailing space
- * after the marker character.
- *
- * Returns true if the node was handled.
+ * Line-granular reveal for block markers, escapes, and multi-line highlight
+ * delimiter lines. A non-empty selection keeps the rendered presentation
+ * (ADR-061); every selection range participates, so multi-cursor reveals on
+ * any touched line.
  */
-/** True when the node sits entirely on the line the cursor is on. */
-function isNodeOnActiveLine(
-  node: SyntaxNodeRef,
-  ctx: DecorationContext,
-): boolean {
-  return ctx.activeLine
-    ? node.from >= ctx.activeLine.from && node.to <= ctx.activeLine.to
-    : false;
+export const LINE_REVEAL: RevealRule = {
+  granularity: "line",
+  selectionMode: "caret-only",
+};
+
+/**
+ * Span-granular reveal with inclusive boundaries for inline delimiters. A
+ * caret or selection touching either boundary reveals.
+ */
+export const INLINE_REVEAL: RevealRule = {
+  granularity: "span",
+  selectionMode: "caret-or-range",
+};
+
+/**
+ * Inline math reveal, shared by the `$` delimiter marks and the inline math
+ * widget so both agree: a collapsed caret touching the math span shows the
+ * raw source (delimiters included), anything else keeps the widget.
+ */
+export const INLINE_MATH_REVEAL: RevealRule = {
+  granularity: "span",
+  selectionMode: "caret-only",
+};
+
+/**
+ * Wikilink target/alias concealment: a range selection keeps the alias
+ * rendered (ADR-061), so only a collapsed caret reveals the source.
+ */
+export const LINK_REVEAL: RevealRule = {
+  granularity: "span",
+  selectionMode: "caret-only",
+};
+
+const revealCache = new WeakMap<DecorationContext, RevealContext>();
+
+/**
+ * The reveal snapshot for one walk. T6 threads a `RevealContext` through
+ * `DecorationContext` as `reveal`; until every caller provides it, derive one
+ * from the editor state plus focus and cache it per context (the context is an
+ * immutable per-build snapshot, so the cache cannot go stale).
+ */
+export function revealContextFor(ctx: DecorationContext): RevealContext {
+  const carried = (ctx as DecorationContext & { reveal?: RevealContext })
+    .reveal;
+  if (carried) return carried;
+  let reveal = revealCache.get(ctx);
+  if (!reveal) {
+    reveal = deriveRevealContext(ctx.state, { hasFocus: ctx.hasFocus });
+    revealCache.set(ctx, reveal);
+  }
+  return reveal;
 }
 
-/** True when any selection range touches `[from, to]`. */
-export function selectionTouchesSpan(
-  state: EditorState | undefined,
-  from: number,
-  to: number,
-): boolean {
-  const ranges = state?.selection?.ranges;
-  if (!ranges || ranges.length === 0) return false;
-  for (const range of ranges) {
-    const touches = range.empty
-      ? range.head >= from && range.head <= to
-      : Math.max(from, range.from) <= Math.min(to, range.to);
-    if (touches) return true;
-  }
-  return false;
-}
+/** Inline containers whose delimiters reveal as one nested unit. */
+const INLINE_SPAN_PARENTS = new Set([
+  "Emphasis",
+  "StrongEmphasis",
+  "Strikethrough",
+  "Highlight",
+  "InlineCode",
+  "Link",
+  "WikiLink",
+  "InlineMath",
+  "BlockMath",
+]);
 
-export function isSelectionTouchingSpan(
-  from: number,
-  to: number,
-  ctx: DecorationContext,
-): boolean {
-  if (!ctx.state) return false;
-  const ranges = ctx.state.selection?.ranges;
-  if (!ranges || ranges.length === 0) {
-    return ctx.headPos >= from && ctx.headPos <= to;
+/**
+ * The enclosing inline formatting span of a delimiter mark: walk up contiguous
+ * inline containers so touching the outer or inner construct of
+ * `***bold italic***` / `**bold [[link]]**` reveals the whole run coherently.
+ */
+function enclosingInlineSpan(node: SyntaxNodeRef): {
+  from: number;
+  to: number;
+} {
+  let from = node.from;
+  let to = node.to;
+  let parent = node.node?.parent ?? null;
+  while (parent && INLINE_SPAN_PARENTS.has(parent.name)) {
+    from = Math.min(from, parent.from);
+    to = Math.max(to, parent.to);
+    parent = parent.parent;
   }
-  return selectionTouchesSpan(ctx.state, from, to);
+  return { from, to };
 }
 
 /**
  * Backslash escapes (`\*`, `\_`, `\#`).
  *
  * The backslash is concealed and the escaped character stays visible. Line
- * granularity: the backslash reappears while the cursor is on its line. The
+ * granularity: the backslash reappears while the caret is on its line. The
  * Lezer node spans `backslash + escaped char`, so only the first character is
  * concealed.
  */
@@ -139,13 +177,26 @@ export function handleEscapeNode(
   ctx: DecorationContext,
   collector: DecorationCollector,
 ): boolean {
-  if (!isNodeOnActiveLine(node, ctx)) {
+  const revealed = isRevealed(
+    revealContextFor(ctx),
+    { from: node.from, to: node.to },
+    LINE_REVEAL,
+  );
+  if (!revealed) {
     const end = Math.min(node.from + 1, node.to);
     if (end > node.from) collector.addHide(node.from, end);
   }
   return true;
 }
 
+/**
+ * Handles WYSIWYM mark hiding through the shared reveal policy: a marker is
+ * muted as raw source while the policy reveals its line or span, and concealed
+ * otherwise. HeaderMark and QuoteMark also absorb the trailing space after the
+ * marker.
+ *
+ * Returns true if the node was handled.
+ */
 export function handleMarkHidingNode(
   node: SyntaxNodeRef,
   ctx: DecorationContext,
@@ -156,21 +207,35 @@ export function handleMarkHidingNode(
   // register after load, so consult the live registry too.
   if (!HIDE_MARKS.has(name) && !isSyntaxHiddenMark(name)) return false;
 
-  const onActiveLine = isNodeOnActiveLine(node, ctx);
-
+  const reveal = revealContextFor(ctx);
   const isBlockMark = name === "HeaderMark" || name === "QuoteMark";
 
   if (isBlockMark) {
     // A heading marker alone on its line stays raw text — no decoration —
-    // wherever the cursor is.
-    if (name === "HeaderMark" && isMarkerOnlyLine(node, ctx.state)) return true;
-    if (onActiveLine) {
-      const markTo = skipTrailingSpaces(node.to, ctx.state);
-      collector.addMark(node.from, markTo, "cm-live-block-mark");
+    // wherever the caret is.
+    if (
+      name === "HeaderMark" &&
+      isMarkerOnlyLine(ctx.state.doc, node.from, node.to)
+    ) {
       return true;
     }
-    const hideTo = skipTrailingSpaces(node.to, ctx.state);
-    collector.addHide(node.from, hideTo);
+    const markTo = skipTrailingSpaces(node.to, ctx.state);
+    if (isRevealed(reveal, { from: node.from, to: markTo }, LINE_REVEAL)) {
+      collector.addMark(node.from, markTo, "cm-live-block-mark");
+    } else {
+      collector.addHide(node.from, markTo);
+    }
+    return true;
+  }
+
+  // An empty wikilink (`[[]]`) keeps both bracket pairs visible: concealing
+  // them would swallow the link syntax into nothing.
+  const parent = node.node?.parent;
+  if (
+    name === "WikiLinkMark" &&
+    parent?.name === "WikiLink" &&
+    isEmptyWikilink(ctx.state.doc, parent.from, parent.to)
+  ) {
     return true;
   }
 
@@ -180,55 +245,54 @@ export function handleMarkHidingNode(
   // the highlight reads as one block instead of gaining a highlighted blank
   // line (ADR-103). Line-granular on purpose — a span-granular reveal would
   // re-lay out the block on every keystroke typed inside the highlight. The
-  // reveal also rides `activeLine`, which ADR-061 clears during a selection,
-  // so dragging or Shift-selecting never reflows the block.
-  const parent = node.node?.parent;
-  // A multi-line highlight's `==` marks reveal only from their own line: a
-  // span-granular reveal would re-render another line on every keystroke
-  // anywhere in the block.
+  // reveal also rides the line rule, which a non-empty selection does not
+  // satisfy, so dragging or Shift-selecting keeps the block stable.
   const isMultilineMark =
     name === "HighlightMark" &&
     parent != null &&
     isMultilineHighlight(ctx.state, parent);
 
   if (
-    name === "HighlightMark" &&
-    parent &&
     isMultilineMark &&
+    parent &&
     node.from > parent.from &&
     isCloserAloneOnLine(ctx.state, node)
   ) {
-      if (onActiveLine) {
-        collector.addMark(node.from, node.to, "cm-live-inline-mark");
-      } else {
-        const line = ctx.state.doc.lineAt(node.from);
-        // The whole line, prefix included: a blockquote marker or indentation
-        // belongs to the collapsed line, and trailing spaces must not survive.
-        collector.addReplace(
-          line.from - 1,
-          line.to,
-          highlightCollapseWidget,
-        );
-      }
+    const revealed = isRevealed(
+      reveal,
+      { from: node.from, to: node.to },
+      LINE_REVEAL,
+    );
+    if (revealed) {
+      collector.addMark(node.from, node.to, "cm-live-inline-mark");
+    } else {
+      const line = ctx.state.doc.lineAt(node.from);
+      // The whole line, prefix included: a blockquote marker or indentation
+      // belongs to the collapsed line, and trailing spaces must not survive.
+      collector.addReplace(line.from - 1, line.to, highlightCollapseWidget);
+    }
     return true;
   }
 
-  // Inline mark: token-level scoping.
-  // Delimiters only reveal when cursor/selection intersects the formatted span
-  // in a focused editor — a background pane keeps the rendered presentation
-  // (same gate as the block-widget caret reveal, block-widgets/probe.ts).
-  const spanFrom = parent ? parent.from : node.from;
-  const spanTo = parent ? parent.to : node.to;
-  const isTouching = isMultilineMark
-    ? onActiveLine
-    : ctx.hasFocus && isSelectionTouchingSpan(spanFrom, spanTo, ctx);
+  // Inline mark: token-level scoping over the enclosing formatting run. A
+  // multi-line highlight's non-closer marks stay line-granular so typing
+  // inside the block never re-renders another line.
+  const span = enclosingInlineSpan(node);
+  const revealed = isMultilineMark
+    ? isRevealed(reveal, { from: node.from, to: node.to }, LINE_REVEAL)
+    : isRevealed(reveal, span, INLINE_REVEAL);
 
-  if (isTouching) {
+  if (revealed) {
     collector.addMark(node.from, node.to, "cm-live-inline-mark");
   } else {
     let hideTo = node.to;
     // Hide color emoji alongside opening delimiter so raw emoji circle never renders in text
-    if (name === "HighlightMark" && node.from === spanFrom && ctx.state) {
+    if (
+      name === "HighlightMark" &&
+      parent &&
+      node.from === parent.from &&
+      ctx.state
+    ) {
       const after = ctx.state.sliceDoc(node.to, node.to + 4);
       for (const emoji of COLOR_EMOJIS) {
         if (after.startsWith(emoji)) {

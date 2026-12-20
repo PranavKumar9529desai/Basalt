@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
-import { RangeSetBuilder } from "@codemirror/state";
+import { RangeSetBuilder, type EditorState } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -462,20 +462,30 @@ class InlineChipWidget extends WidgetType {
 // Decoration builder
 // ---------------------------------------------------------------------------
 
-function buildTaskDecorations(view: EditorView) {
+/**
+ * Build task decorations over `ranges` only (the view's visible window). The
+ * syntax-tree walk is scoped per range, so cost follows what is on screen, not
+ * document length. Exported so window scoping is testable without a laid-out
+ * view.
+ */
+export function buildTaskDecorationsInRanges(
+  state: EditorState,
+  ranges: readonly { from: number; to: number }[],
+): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
+  const tree = syntaxTree(state);
 
-  for (const range of view.visibleRanges) {
-    syntaxTree(view.state).iterate({
+  for (const range of ranges) {
+    tree.iterate({
       from: range.from,
       to: range.to,
       enter: (node) => {
         if (node.type.name !== "TaskMarker") return;
-        const marker = view.state.doc.sliceString(node.from, node.to);
+        const marker = state.doc.sliceString(node.from, node.to);
         // Done and cancelled render as struck-through (Obsidian parity).
         const struckThrough = checkboxState(marker[1] ?? " ").struckThrough;
 
-        const line = view.state.doc.lineAt(node.from);
+        const line = state.doc.lineAt(node.from);
         const signifiers = parseTaskSignifiers(line.text);
 
         // Replace checkbox with interactive widget
@@ -512,6 +522,10 @@ function buildTaskDecorations(view: EditorView) {
   }
 
   return builder.finish();
+}
+
+function buildTaskDecorations(view: EditorView) {
+  return buildTaskDecorationsInRanges(view.state, view.visibleRanges);
 }
 
 /**
