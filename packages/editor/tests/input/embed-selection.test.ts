@@ -27,7 +27,10 @@ import {
 } from "../../src/block-widgets/registry";
 import { mediaBlockSpec } from "../../src/block-widgets/media-widget";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
-import { dispatchKeyEvent } from "../_helpers/keymap-harness";
+import {
+  dispatchKeyEvent,
+  focusPreview,
+} from "../_helpers/keymap-harness";
 
 const ASSETS: Record<string, string> = {
   "pic.png": "asset:///vault/pic.png",
@@ -441,6 +444,82 @@ describe("embed field editing", () => {
     press(view, "Enter");
     expect(press(view, "Enter")).toBe(true);
     expect(selection(view)).toEqual({ from: 0, to: 12 });
+  });
+});
+
+describe("embed selection after mapped edits", () => {
+  const EMBED = "![[pic.png]]";
+
+  /** Insert above the embed (mid-line, so the decoration set maps instead of
+   *  rebuilding) and return the embed's mapped span. */
+  function shiftAbove(view: EditorView): { from: number; to: number } {
+    view.dispatch({ changes: { from: 2, insert: "X" } });
+    const from = view.state.doc.toString().indexOf(EMBED);
+    return { from, to: from + EMBED.length };
+  }
+
+  /** Select the embed, then edit above it: the decoration maps, so the
+   *  selection span moves while the widget instance keeps the old one. */
+  function selectThenShift(
+    view: EditorView,
+  ): { from: number; to: number } {
+    const initial = view.state.doc.toString().indexOf(EMBED);
+    view.dispatch({
+      selection: { anchor: initial, head: initial + EMBED.length },
+    });
+    const span = shiftAbove(view);
+    expect(view.state.selection.main.from).toBe(span.from);
+    expect(view.state.selection.main.to).toBe(span.to);
+    return span;
+  }
+
+  it("lookup returns the mapped span after an edit above", () => {
+    const view = mount(`above\n${EMBED}`, 0);
+    const span = shiftAbove(view);
+
+    const widget = findEmbedWidget(view.state, span.from, "from");
+    expect(widget).not.toBeNull();
+    expect(widget?.from).toBe(span.from);
+    expect(widget?.to).toBe(span.to);
+  });
+
+  it("Enter-to-edit selects the URL inside the mapped span", () => {
+    const view = mount(`above\n${EMBED}`, 0);
+    const span = selectThenShift(view);
+
+    expect(press(view, "Enter")).toBe(true);
+    expect(view.state.selection.main.from).toBe(span.from + 3);
+    expect(view.state.selection.main.to).toBe(span.from + 10);
+  });
+
+  it("selectedWidget actions (resize) rewrite the mapped span", () => {
+    const view = mount(`above\n${EMBED}`, 0);
+    selectThenShift(view);
+
+    expect(press(view, "+")).toBe(true);
+    expect(view.state.doc.toString()).toBe("abXove\n![[pic.png|325]]");
+  });
+
+  it("keeps a beside-source point widget's descriptor mapped", () => {
+    const view = mount(`above\n${EMBED}`, 8);
+    focusPreview(view);
+    view.dispatch({ selection: { anchor: 8 } });
+    // The beside-source preview is a point at the end of the embed's line.
+    expect(findEmbedWidget(view.state, 18, "from")).not.toBeNull();
+
+    view.dispatch({ changes: { from: 2, insert: "X" } });
+
+    const widget = findEmbedWidget(view.state, 19, "from");
+    expect(widget?.from).toBe(7);
+    expect(widget?.to).toBe(19);
+  });
+
+  it("keeps the mounted widget's DOM span in lockstep", () => {
+    const view = mount(`above\n${EMBED}`, 0);
+    const span = shiftAbove(view);
+    const frame = mediaFrame(view);
+    expect(frame?.dataset.widgetFrom).toBe(String(span.from));
+    expect(frame?.dataset.widgetTo).toBe(String(span.to));
   });
 });
 

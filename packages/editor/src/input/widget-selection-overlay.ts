@@ -52,6 +52,129 @@ export function setWidgetSpan(
   el.dataset.widgetTo = String(to);
 }
 
+interface LiveSpan {
+  from: number;
+  to: number;
+}
+
+function validSpan(view: EditorView, from: number, to: number): LiveSpan | null {
+  const length = view.state.doc.length;
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
+  if (from < 0 || to > length || from >= to) return null;
+  return { from, to };
+}
+
+function attributeSpan(view: EditorView, el: HTMLElement): LiveSpan | null {
+  return validSpan(
+    view,
+    Number(el.dataset.widgetFrom),
+    Number(el.dataset.widgetTo),
+  );
+}
+
+function elementPos(view: EditorView, el: HTMLElement): number | null {
+  try {
+    const pos = view.posAtDOM(el);
+    return Number.isFinite(pos) ? pos : null;
+  } catch {
+    return null;
+  }
+}
+
+interface WidgetDecoration {
+  from: number;
+  to: number;
+  widget: unknown;
+}
+
+/** First widget decoration starting at `pos` in the state-carried sets.
+ *  Inline widgets are supplied by a ViewPlugin and are not in state; their
+ *  spans are resolved from the DocView instead. */
+function widgetDecorationAt(
+  view: EditorView,
+  pos: number,
+): WidgetDecoration | null {
+  let hit: WidgetDecoration | null = null;
+  for (const value of view.state.facet(EditorView.decorations)) {
+    let set;
+    try {
+      set = typeof value === "function" ? value(view) : value;
+    } catch {
+      continue;
+    }
+    set.between(pos, pos + 1, (from, to, decoration) => {
+      if (hit || from !== pos) return;
+      if (decoration.spec?.widget === undefined) return;
+      hit = { from, to, widget: decoration.spec.widget };
+      return false;
+    });
+    if (hit) break;
+  }
+  return hit;
+}
+
+function widgetFieldSpan(widget: unknown): LiveSpan | null {
+  const candidate = widget as { from?: unknown; to?: unknown } | null;
+  if (
+    !candidate ||
+    typeof candidate.from !== "number" ||
+    typeof candidate.to !== "number"
+  ) {
+    return null;
+  }
+  return { from: candidate.from, to: candidate.to };
+}
+
+/** Position just past `el`, read from the DocView instead of the stamp. */
+function domEnd(
+  view: EditorView,
+  el: HTMLElement,
+  from: number,
+): number | null {
+  const parent = el.parentElement;
+  if (!parent) return null;
+  const index = Array.prototype.indexOf.call(parent.childNodes, el);
+  if (index < 0) return null;
+  try {
+    const after = view.posAtDOM(parent, index + 1);
+    if (!Number.isFinite(after) || after <= from) return null;
+    // A block widget's tile carries the line break that follows it; the
+    // decoration span stops before that break.
+    if (
+      !el.closest(".cm-line") &&
+      view.state.doc.sliceString(after - 1, after) === "\n"
+    ) {
+      return after - 1 > from ? after - 1 : null;
+    }
+    return after;
+  } catch {
+    return null;
+  }
+}
+
+/** Current document span of a widget root. The DOM stamp is only a fallback:
+ *  mapped decorations move the DOM without rewriting the widget instance that
+ *  produced it. */
+function liveWidgetSpan(view: EditorView, el: HTMLElement): LiveSpan | null {
+  const stamped = attributeSpan(view, el);
+  const from = elementPos(view, el);
+  if (from === null) return stamped;
+  const decoration = widgetDecorationAt(view, from);
+  if (decoration) {
+    if (decoration.to > decoration.from) {
+      return validSpan(view, decoration.from, decoration.to) ?? stamped;
+    }
+    // Point widget (beside-source preview): the kernel keeps the mounted
+    // descriptor remapped, so the widget's own fields are the source span.
+    const fieldSpan = widgetFieldSpan(decoration.widget);
+    if (fieldSpan) return validSpan(view, fieldSpan.from, fieldSpan.to) ?? stamped;
+    return stamped;
+  }
+  const end = domEnd(view, el, from);
+  if (end !== null) return validSpan(view, from, end) ?? stamped;
+  return stamped ? validSpan(view, from, from + (stamped.to - stamped.from)) : null;
+}
+
 /** True when any non-empty selection range intersects `[from, to]`. */
 export function nonEmptySelectionOverlaps(
   state: EditorState,
@@ -178,24 +301,19 @@ class WidgetSelectionOverlay {
         `[${SPAN_FROM_ATTR}][${SPAN_TO_ATTR}]`,
       );
       for (const el of elements) {
-        const metaFrom = Number(el.dataset.widgetFrom);
-        const metaTo = Number(el.dataset.widgetTo);
-        if (!Number.isFinite(metaFrom) || !Number.isFinite(metaTo)) continue;
-        const length = metaTo - metaFrom;
-        if (length <= 0) continue;
-        let from = metaFrom;
-        try {
-          from = this.view.posAtDOM(el);
-        } catch {
-          continue;
+        const span = liveWidgetSpan(this.view, el);
+        if (!span) continue;
+        if (el.dataset.widgetFrom !== String(span.from)) {
+          el.dataset.widgetFrom = String(span.from);
         }
-        if (!Number.isFinite(from)) from = metaFrom;
-        const to = from + length;
-        if (from !== metaFrom) {
-          el.dataset.widgetFrom = String(from);
-          el.dataset.widgetTo = String(to);
+        if (el.dataset.widgetTo !== String(span.to)) {
+          el.dataset.widgetTo = String(span.to);
         }
-        if (ranges.some((range) => range.from < to && range.to > from)) {
+        if (
+          ranges.some(
+            (range) => range.from < span.to && range.to > span.from,
+          )
+        ) {
           next.add(el);
         }
       }

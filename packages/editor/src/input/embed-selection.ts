@@ -36,7 +36,7 @@ import {
   embedSpanAt,
 } from "./embed-utils";
 import { renderModeFacet } from "../preview/render-mode";
-import { findEmbedWidget, selectedEmbed } from "./embed-lookup";
+import { embedWidgetAtSpan, findEmbedWidget } from "./embed-lookup";
 
 interface SelectionSpan {
   from: number;
@@ -50,15 +50,14 @@ function selectedRange(state: EditorState): SelectionSpan | null {
   return main.empty ? null : { from: main.from, to: main.to };
 }
 
-/** The selectable embed whose exact raw span is the current selection. */
-function selectedWidget(state: EditorState): ReturnType<typeof selectedEmbed> {
+/** The selectable embed whose exact raw span is the current selection.
+ *  Resolved from the decoration set, never from a widget's stored fields: an
+ *  edit above the selection maps both the range and the decoration, while the
+ *  widget instance may still carry the pre-edit span. */
+function selectedWidget(state: EditorState): ReturnType<typeof embedWidgetAtSpan> {
   const range = selectedRange(state);
   if (!range) return null;
-  const widget = selectedEmbed(state);
-  if (!widget || widget.from !== range.from || widget.to !== range.to) {
-    return null;
-  }
-  return widget;
+  return embedWidgetAtSpan(state, range.from, range.to);
 }
 
 /** Only a single selected media embed gets resize shortcuts; remote chips

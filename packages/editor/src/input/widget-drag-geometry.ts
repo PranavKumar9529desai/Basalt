@@ -11,6 +11,7 @@ import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import type { EditorView } from "@codemirror/view";
 import { outermostCallout } from "../preview/callouts";
+import { livePreviewField } from "../preview/live-preview";
 import { isBasaltFencedBlockNode } from "../syntax/fenced-blocks";
 
 export const WIDGET_SPAN_FROM_ATTR = "data-widget-from";
@@ -95,9 +96,7 @@ export function toScrollSpace(rect: Rect, metrics: ScrollMetrics): Rect {
   };
 }
 
-export function widgetSpan(view: EditorView, el: HTMLElement): Span | null {
-  const from = Number(el.getAttribute(WIDGET_SPAN_FROM_ATTR));
-  const to = Number(el.getAttribute(WIDGET_SPAN_TO_ATTR));
+function validSpan(view: EditorView, from: number, to: number): Span | null {
   const length = view.state.doc.length;
   if (
     !Number.isFinite(from) ||
@@ -109,6 +108,67 @@ export function widgetSpan(view: EditorView, el: HTMLElement): Span | null {
     return null;
   }
   return { from, to };
+}
+
+function stampedSpan(view: EditorView, el: HTMLElement): Span | null {
+  return validSpan(
+    view,
+    Number(el.getAttribute(WIDGET_SPAN_FROM_ATTR)),
+    Number(el.getAttribute(WIDGET_SPAN_TO_ATTR)),
+  );
+}
+
+function elementPos(view: EditorView, el: HTMLElement): number | null {
+  try {
+    const pos = view.posAtDOM(el);
+    return Number.isFinite(pos) ? pos : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Live span of the widget decoration starting at `pos`. The decoration set
+ *  is mapped on ordinary edits; the widget instance attached to it is not, so
+ *  its own fields are only used for point decorations (beside-source previews,
+ *  which the kernel keeps remapped). */
+function decorationSpanAt(view: EditorView, pos: number): Span | null {
+  const build = view.state.field(livePreviewField, false);
+  if (!build) return null;
+  const found: Span[] = [];
+  build.decorations.between(pos, pos + 1, (from, to, decoration) => {
+    if (found.length > 0 || from !== pos || decoration.spec?.widget === undefined) {
+      return;
+    }
+    if (to > from) {
+      found.push({ from, to });
+      return;
+    }
+    const widget = decoration.spec.widget as {
+      from?: unknown;
+      to?: unknown;
+    };
+    if (
+      typeof widget.from === "number" &&
+      typeof widget.to === "number" &&
+      widget.to > widget.from
+    ) {
+      found.push({ from: widget.from, to: widget.to });
+    }
+  });
+  return found.length > 0 ? validSpan(view, found[0].from, found[0].to) : null;
+}
+
+export function widgetSpan(view: EditorView, el: HTMLElement): Span | null {
+  const stamped = stampedSpan(view, el);
+  const from = elementPos(view, el);
+  if (from === null) return stamped;
+  const live = decorationSpanAt(view, from);
+  if (live) return live;
+  // No decoration at the element's live start: keep the stamped length but
+  // anchor it at the position the DocView reports.
+  return stamped
+    ? validSpan(view, from, from + (stamped.to - stamped.from))
+    : null;
 }
 
 export function isFrontmatterElement(el: Element): boolean {
