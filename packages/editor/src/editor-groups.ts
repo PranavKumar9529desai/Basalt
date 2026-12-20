@@ -40,6 +40,7 @@ import {
 } from "./tables/navigation";
 import { outlinerKeymap } from "./input/outliner-keymap";
 import { documentStartKeymap } from "./input/document-start";
+import { selectAllKeymap } from "./input/select-all";
 import { delimiterEngineExtension } from "./input/delimiter-engine";
 import { markdownPairDeletionKeymap } from "./input/markdown-pair-deletion";
 import { closingDelimiterEnterKeymap } from "./input/closing-delimiter-enter";
@@ -317,6 +318,10 @@ export function createEditorExtensionGroups(
       // `markdownKeymap` for Enter; this binding declines outside its narrow
       // condition, so it costs the other Enter handlers nothing.
       Prec.highest(keymap.of(closingDelimiterEnterKeymap)),
+      // Two-step Select All (Mod-a): the note body first, the whole file
+      // including the hidden Properties block on the second press. Highest so
+      // it runs ahead of `defaultKeymap`'s one-step `selectAll`.
+      Prec.highest(keymap.of(selectAllKeymap)),
       editorSettingsCompartment.of(editorSettingsExtensions(settings)),
       bracketMatching(),
       indentOnInput(),
