@@ -46,6 +46,7 @@ import { closingDelimiterEnterKeymap } from "./input/closing-delimiter-enter";
 import { pasteExtension } from "./input/paste-extension";
 import { embedSelectionExtension } from "./input/embed-selection";
 import { widgetSelectionOverlayExtension } from "./input/widget-selection-overlay";
+import { hybridWidgetDragExtension } from "./input/hybrid-widget-drag";
 import { createSuggestionsPlugin } from "./input/suggestions";
 import { composerExtension } from "./composer/plugin";
 import { editorCapabilitiesExtension } from "./capabilities";
@@ -371,6 +372,8 @@ export function createEditorExtensionGroups(
       embedSelectionExtension,
       // Universal widget selection overlay (ADR-0142): live render mode only.
       widgetSelectionOverlayExtension,
+      // Hybrid text-origin drag across block widgets (ADR-0142): live mode only.
+      hybridWidgetDragExtension,
     ],
     livePreview: [
       LIVE_PREVIEW_THEME,
