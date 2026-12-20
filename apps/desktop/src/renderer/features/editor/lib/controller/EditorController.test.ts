@@ -8,6 +8,7 @@ import {
   type EditorSettings,
 } from "@workspace/editor";
 import { EditorView } from "@codemirror/view";
+import { subpathFlashField } from "@workspace/editor/live-preview";
 import { DocumentAuthority, type ViewServices, type ViewTabInfo } from "@workspace/views";
 import { createEndpointTables } from "@workspace/platform";
 import { describe, expect, it, vi } from "vitest";
@@ -22,6 +23,7 @@ const conflictError = () =>
     message: "note changed on disk before save: /v/a.md",
   });
 import { openLinkedNote } from "./linkFetch";
+import { resolveSubpathSync } from "../wikilink-wasm";
 import {
   EditorControllerRegistry,
   setEditorControllerRegistryForTest,
@@ -42,6 +44,10 @@ vi.mock("../frontmatter-wasm", () => ({
 vi.mock("../../lib/frontmatter", () => ({
   initFrontmatterWasm: vi.fn().mockResolvedValue(undefined),
   editFrontmatter: vi.fn(),
+}));
+vi.mock("../wikilink-wasm", () => ({
+  resolveSubpathSync: vi.fn(() => null),
+  scanNoteOutlineSync: vi.fn(() => ({ headings: [], blocks: [] })),
 }));
 
 if (typeof Range !== "undefined") {
@@ -250,6 +256,45 @@ describe("EditorController", () => {
     expect(view.dom.querySelector(".cm-lineNumbers")).not.toBeNull();
 
     view.destroy();
+    parent.remove();
+  });
+
+  it("reveals an opened note's subpath at the canonical range", async () => {
+    const doc = "# Alpha\n## Beta\nbody\n";
+    vi.mocked(resolveSubpathSync).mockImplementation((text, subpath) =>
+      subpath === "#beta"
+        ? {
+            kind: "heading",
+            from: text.indexOf("## Beta"),
+            to: text.length,
+            label: "Beta",
+            dedent: 0,
+            marker: null,
+            text: "",
+          }
+        : null,
+    );
+    const tab: ViewTabInfo = {
+      id: "tab-subpath",
+      path: "/v/subpath.md",
+      title: "subpath",
+      subpath: "#beta",
+    };
+    const { controller } = makeController(tab, {
+      readFile: vi.fn().mockResolvedValue(doc),
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state: controller.initialState, parent });
+    controller.setView(view);
+    await vi.waitFor(() =>
+      expect(controller.getAppliedDocPath()).toBe(tab.path),
+    );
+    // The reveal re-asserts after render settles.
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(view.state.selection.main.head).toBe(doc.indexOf("## Beta"));
+    expect(view.state.field(subpathFlashField).size).toBeGreaterThan(0);
+    controller.destroy();
     parent.remove();
   });
 

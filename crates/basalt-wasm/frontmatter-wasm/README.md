@@ -29,6 +29,10 @@ All functions are `#[no_mangle]` `extern "C"`:
 | `fm_parse(ptr, len)` | Parse the frontmatter at `ptr`/`len`; returns the JSON byte length, 0 = no model, or a negative error code (below); JSON is read via `fm_ptr()` |
 | `fm_ptr()`     | Get the output JSON pointer (wasm-linear-memory offset); 0 when there is no result |
 | `fm_len()`     | Get the output JSON byte length                     |
+| `wl_alloc_selector(cap)` | Allocate the subpath selector buffer (second live buffer, since a resolve needs document text and selector together) |
+| `wl_resolve(ptr, len, sel_ptr, sel_len)` | Resolve a wikilink subpath against the document; returns JSON byte length, `0` = no match, or a negative error code; JSON is `{kind, from, to, label, dedent, marker, text}` with UTF-16 offsets |
+| `wl_outline(ptr, len)` | Scan headings and block ids; JSON `{headings: [{text, level, line}], blocks}` |
+| `wl_heading_link(ptr, len)` | Clean heading text for writing inside `[[#...]]`; JSON string |
 
 `fm_parse` error codes (ADR-0140 decision 33 — errors, never panics, since
 the artifact aborts on panic): `-1` = called before any successful
@@ -39,6 +43,13 @@ corrected call on the same instance succeeds.
 `fm_parse` returns a JSON-serialized `FrontmatterModel`
 (from `basalt-types`). `thread_local!` buffers hold the input document and
 JSON result so the JS side can copy them in/out via `fm_ptr`/`fm_len`.
+
+The `wl_*` entry points expose the canonical wikilink subpath recognizer and
+note outline scanner (`basalt_parser::subpath`, ADR-0145) from the same
+artifact: `-3` = called before `wl_alloc_selector`, `-4` = selector offset
+mismatch, `0` = the subpath selected nothing. Marshalling lives once in
+`packages/editor` (`createSubpathRecognizer`); the desktop binding is
+`apps/desktop/src/renderer/features/editor/lib/wikilink-wasm.ts`.
 
 ## Build & verify
 

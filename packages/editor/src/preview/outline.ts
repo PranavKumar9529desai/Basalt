@@ -1,11 +1,12 @@
 /**
  * Note outline for link completion (`[[#Heading]]`, `[[#^block]]`).
  *
- * This is a per-note text scan, deliberately not a vault-wide index: the
- * completion only needs the target note's headings/blocks, and the host
- * already reads that note's text.
+ * The canonical scan lives in the Rust recognizer
+ * (`basalt_parser::subpath::scan_outline`, ADR-0145) and reaches the renderer
+ * through the WASM seam; this module only maps the result onto the completion
+ * shape.
  */
-import { isHighlightOnlyUnderline } from "../syntax/setext-guard";
+import type { NoteOutlineScanner } from "../types";
 
 export interface NoteOutline {
   headings: string[];
@@ -20,25 +21,18 @@ export function headingText(line: string, setext = false): string | null {
   return text || null;
 }
 
-export function collectNoteOutline(text: string): NoteOutline {
-  const headings: string[] = [];
-  const blocks: string[] = [];
-  const lines = text.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const atx = headingText(line);
-    if (atx) {
-      headings.push(atx);
-    } else if (
-      line.trim() &&
-      i + 1 < lines.length &&
-      /^\s{0,3}(=+|-+)\s*$/.test(lines[i + 1]) &&
-      !isHighlightOnlyUnderline(lines[i + 1])
-    ) {
-      headings.push(line.trim());
-    }
-    const block = /(?:^|\s)\^([A-Za-z][A-Za-z0-9-]*)\s*$/.exec(line);
-    if (block) blocks.push(block[1]);
-  }
-  return { headings, blocks };
+/**
+ * Completion outline from the host-injected canonical scanner. `scan` is
+ * required: without it there is no rule set to fall back to (a local scan
+ * would be a second implementation).
+ */
+export function collectNoteOutline(
+  text: string,
+  scan: NoteOutlineScanner,
+): NoteOutline {
+  const outline = scan(text);
+  return {
+    headings: outline.headings.map((heading) => heading.text),
+    blocks: outline.blocks,
+  };
 }

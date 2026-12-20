@@ -55,4 +55,47 @@ const json = new TextDecoder().decode(new Uint8Array(e.memory.buffer, e.fm_ptr()
 if (len === 0 || JSON.stringify(JSON.parse(json)) !== JSON.stringify(EXPECTED)) {
   throw new Error(`${wasmPath}: frontmatter fixture parsed to an unexpected model: ${json}`);
 }
-console.log(`[artifact] ${wasmPath} — frontmatter fixture unchanged (${len} JSON bytes)`);
+
+// Canonical subpath recognizer shares this artifact (ADR-0145). Same
+// alloc → write → call → read contract as the frontmatter entry points.
+const DOC = "# Parent\n## Child\n- a\n  - b ^blk\n";
+const docBytes = new TextEncoder().encode(DOC);
+const docPtr = e.fm_alloc(docBytes.length);
+new Uint8Array(e.memory.buffer, docPtr, docBytes.length).set(docBytes);
+
+const readResult = (resultLen) =>
+  JSON.parse(new TextDecoder().decode(new Uint8Array(e.memory.buffer, e.fm_ptr(), resultLen)));
+
+const selector = new TextEncoder().encode("Parent#Child");
+const selectorPtr = e.wl_alloc_selector(selector.length);
+new Uint8Array(e.memory.buffer, selectorPtr, selector.length).set(selector);
+const headingLen = e.wl_resolve(docPtr, docBytes.length, selectorPtr, selector.length);
+const heading = readResult(headingLen);
+if (heading.kind !== "heading" || heading.label !== "Child" || heading.from !== 9) {
+  throw new Error(`${wasmPath}: nested heading resolved incorrectly: ${JSON.stringify(heading)}`);
+}
+
+const blockSelector = new TextEncoder().encode("^blk");
+const blockPtr = e.wl_alloc_selector(blockSelector.length);
+new Uint8Array(e.memory.buffer, blockPtr, blockSelector.length).set(blockSelector);
+const blockLen = e.wl_resolve(docPtr, docBytes.length, blockPtr, blockSelector.length);
+const block = readResult(blockLen);
+if (block.kind !== "block" || block.text !== "- b") {
+  throw new Error(`${wasmPath}: list block resolved incorrectly: ${JSON.stringify(block)}`);
+}
+
+const outlineLen = e.wl_outline(docPtr, docBytes.length);
+const outline = readResult(outlineLen);
+if (outline.headings.map((h) => h.text).join(",") !== "Parent,Child" || outline.blocks.join(",") !== "blk") {
+  throw new Error(`${wasmPath}: outline scan diverged: ${JSON.stringify(outline)}`);
+}
+
+const headingText = new TextEncoder().encode("A: B # C");
+const headingPtr = e.fm_alloc(headingText.length);
+new Uint8Array(e.memory.buffer, headingPtr, headingText.length).set(headingText);
+const cleanedLen = e.wl_heading_link(headingPtr, headingText.length);
+const cleaned = readResult(cleanedLen);
+if (cleaned !== "A B C") {
+  throw new Error(`${wasmPath}: heading-link cleanup diverged: ${JSON.stringify(cleaned)}`);
+}
+console.log(`[artifact] ${wasmPath} — frontmatter fixture unchanged (${len} JSON bytes); subpath/outline ABI verified`);

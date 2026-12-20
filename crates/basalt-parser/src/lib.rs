@@ -3,6 +3,7 @@ pub mod link_rewrite;
 pub mod markdown_links;
 pub mod metadata;
 pub mod query;
+pub mod subpath;
 pub mod task_scan;
 mod utf16;
 
@@ -17,4 +18,9 @@ pub use metadata::{
     locate_inline_fields, InlineFieldForm, InlineFieldMatch,
 };
 pub use query::{parse_query, ParseError};
+pub use subpath::{
+    heading_link_text, line_of_offset, normalize_heading, resolve_subpath, scan_outline,
+    subpath_components, subpath_text, NoteOutline, OutlineHeading, SubpathKind, SubpathMatch,
+};
 pub use task_scan::{recognize_task_line, TaskCheckbox};
+pub use utf16::SpanCursor;

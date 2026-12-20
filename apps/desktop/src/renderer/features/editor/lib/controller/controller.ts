@@ -21,7 +21,6 @@ import {
   buildPluginExtensions,
   captureFoldInfo,
   collectNoteOutline,
-  findSubpathOffset,
   foldSettingsCompartment,
   foldSettingsConfig,
   foldSettingsExtensions,
@@ -33,6 +32,13 @@ import {
   readingModeExtras,
   requestPreviewRebuild,
 } from "@workspace/editor";
+import {
+  revealSubpathInView,
+  subpathFlashField,
+  subpathFlashTheme,
+  subpathResolverFacet,
+} from "@workspace/editor/live-preview";
+import { resolveSubpathSync, scanNoteOutlineSync } from "../wikilink-wasm";
 import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
 import {
@@ -435,6 +441,11 @@ export class EditorController {
       ...groups.base,
       ...groups.syntax,
       ...groups.livePreview,
+      // Canonical subpath matching (ADR-0145) plus the reveal flash; present in
+      // both edit and reading mode so links behave the same in each.
+      subpathResolverFacet.of(resolveSubpathSync),
+      subpathFlashField,
+      subpathFlashTheme,
       contextMenuExtension(options.setContextMenuState),
       EditorView.updateListener.of((update) => {
         const persist = update.transactions.some((transaction) =>
@@ -501,7 +512,9 @@ export class EditorController {
           : resolved?.type === "note" && resolved.path
             ? await this.io.readFile(resolved.path)
             : null;
-        return text ? collectNoteOutline(text) : { headings: [], blocks: [] };
+        return text
+          ? collectNoteOutline(text, scanNoteOutlineSync)
+          : { headings: [], blocks: [] };
       },
       onOpenLink: this.handleOpenLink,
       onOpenTag: this.handleOpenTag,
@@ -660,21 +673,10 @@ export class EditorController {
   /** Reveal a tab's subpath once; a later link to the same tab with a new
    *  subpath still reveals (the stored value differs). */
   private revealSubpathOnce(tab: ViewTabInfo): void {
-    if (!tab.subpath) return;
+    if (!tab.subpath || !this.view) return;
     if (this.consumedSubpathRef.get(tab.id) === tab.subpath) return;
     this.consumedSubpathRef.set(tab.id, tab.subpath);
-    this.revealSubpath(tab.subpath);
-  }
-
-  /** Scroll to and select a wiki-link subpath (`#Heading` / `#^block`). */
-  private revealSubpath(subpath: string): void {
-    if (!this.view) return;
-    const offset = findSubpathOffset(this.view.state, subpath);
-    if (offset === null) return;
-    this.view.dispatch({
-      selection: { anchor: offset },
-      effects: EditorView.scrollIntoView(offset, { y: "start" }),
-    });
+    revealSubpathInView(this.view, tab.subpath);
   }
 
   private restoreFolds(path: string): void {

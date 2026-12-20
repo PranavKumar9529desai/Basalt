@@ -1,3 +1,4 @@
+import { resolveSubpathText } from "@workspace/editor/live-preview";
 import { frontmatterBounds } from "@workspace/editor/pure";
 import { expectSuccess } from "@workspace/platform";
 import {
@@ -44,63 +45,20 @@ function stripFrontmatter(markdown: string): string {
 }
 
 /**
- * Extract a `#heading` section or `^blockid` block from markdown content.
- * When `subpath` is omitted, returns the frontmatter-stripped body.
+ * Extract a `#heading` section, `^blockid` block or footnote from markdown
+ * content through the canonical recognizer (ADR-0145). When `subpath` is
+ * omitted, returns the frontmatter-stripped body. Unresolved subpaths return
+ * an empty string so callers render their missing-section fallback.
  */
 export function extractSubpathContent(
   markdown: string,
   subpath?: string,
 ): string {
-  const body = stripFrontmatter(markdown).replace(/\r\n/g, "\n");
   const cleanSubpath = subpath?.trim();
-  if (!cleanSubpath) return body.trim();
-
-  const lines = body.split("\n");
-
-  // Block-id reference (`^blockid`)
-  if (cleanSubpath.startsWith("^")) {
-    const blockId = cleanSubpath.slice(1).trim();
-    if (!blockId) return "";
-    const escaped = blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const suffixRe = new RegExp(`\\s+\\^${escaped}\\s*$`);
-    for (const line of lines) {
-      if (suffixRe.test(line)) {
-        return line.replace(suffixRe, "").trim();
-      }
-    }
-    return "";
+  if (!cleanSubpath) {
+    return stripFrontmatter(markdown).replace(/\r\n/g, "\n").trim();
   }
-
-  // Heading reference (`Heading` or `#Heading`)
-  const targetHeading = cleanSubpath
-    .replace(/^#+\s*/, "")
-    .trim()
-    .toLowerCase();
-  if (!targetHeading) return body.trim();
-
-  let startIdx = -1;
-  let targetLevel = 0;
-
-  for (let i = 0; i < lines.length; i++) {
-    const m = /^(#{1,6})\s+(.+?)\s*$/.exec(lines[i]);
-    if (!m) continue;
-    const level = m[1].length;
-    const text = m[2]
-      .replace(/\s+#+\s*$/, "")
-      .trim()
-      .toLowerCase();
-    if (startIdx === -1) {
-      if (text === targetHeading) {
-        startIdx = i;
-        targetLevel = level;
-      }
-    } else if (level <= targetLevel) {
-      return lines.slice(startIdx, i).join("\n").trim();
-    }
-  }
-
-  if (startIdx === -1) return "";
-  return lines.slice(startIdx).join("\n").trim();
+  return resolveSubpathText(markdown, cleanSubpath)?.text.trim() ?? "";
 }
 
 /**

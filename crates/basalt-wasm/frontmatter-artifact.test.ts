@@ -11,6 +11,15 @@ interface FmExports {
   fm_parse(offset: number, length: number): number;
   fm_ptr(): number;
   fm_len(): number;
+  wl_alloc_selector(capacity: number): number;
+  wl_resolve(
+    inputOffset: number,
+    inputLen: number,
+    selectorOffset: number,
+    selectorLen: number,
+  ): number;
+  wl_outline(inputOffset: number, inputLen: number): number;
+  wl_heading_link(inputOffset: number, inputLen: number): number;
 }
 
 const ARTIFACT = fileURLToPath(
@@ -53,6 +62,56 @@ describe("committed frontmatter artifact", () => {
     expect(len).toBeGreaterThan(0);
     const json = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.fm_ptr(), len));
     expect(JSON.parse(json)).toEqual(EXPECTED);
+  });
+
+  it("exposes the canonical subpath/outline recognizer", async () => {
+    // Same rules as basalt_parser::subpath's public API tests: this proves the
+    // renderer entry is the same implementation, not a reimplementation.
+    const { instance } = await WebAssembly.instantiate(readFileSync(ARTIFACT), {});
+    const ex = instance.exports as unknown as FmExports;
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const result = (len: number) =>
+      JSON.parse(decoder.decode(new Uint8Array(ex.memory.buffer, ex.fm_ptr(), len)));
+
+    const doc = "# Parent\n## Child\n- a\n  - b ^blk\n";
+    const docBytes = encoder.encode(doc);
+    const docPtr = ex.fm_alloc(docBytes.length);
+    new Uint8Array(ex.memory.buffer, docPtr, docBytes.length).set(docBytes);
+
+    const writeSelector = (text: string) => {
+      const bytes = encoder.encode(text);
+      const ptr = ex.wl_alloc_selector(bytes.length);
+      new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+      return { ptr, len: bytes.length };
+    };
+
+    const headingSelector = writeSelector("Parent#Child");
+    const heading = result(
+      ex.wl_resolve(docPtr, docBytes.length, headingSelector.ptr, headingSelector.len),
+    );
+    expect(heading.kind).toBe("heading");
+    expect(heading.label).toBe("Child");
+    expect(heading.from).toBe(9);
+
+    const blockSelector = writeSelector("^BLK");
+    const block = result(
+      ex.wl_resolve(docPtr, docBytes.length, blockSelector.ptr, blockSelector.len),
+    );
+    expect(block.kind).toBe("block");
+    expect(block.text).toBe("- b");
+
+    const outline = result(ex.wl_outline(docPtr, docBytes.length));
+    expect(outline.headings.map((h: { text: string }) => h.text)).toEqual([
+      "Parent",
+      "Child",
+    ]);
+    expect(outline.blocks).toEqual(["blk"]);
+
+    const headingText = encoder.encode("A: B # C");
+    const headingPtr = ex.fm_alloc(headingText.length);
+    new Uint8Array(ex.memory.buffer, headingPtr, headingText.length).set(headingText);
+    expect(result(ex.wl_heading_link(headingPtr, headingText.length))).toBe("A B C");
   });
 
   it("returns error codes for ABI misuse instead of trapping, then recovers", async () => {

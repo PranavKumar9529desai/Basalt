@@ -368,3 +368,71 @@ export interface EditorConfig {
     state: { inTable: boolean; row: number; col: number } | null,
   ) => void;
 }
+
+/** What a wikilink subpath selected in the target note (ADR-0145). */
+export type SubpathKind = "heading" | "block" | "footnote";
+
+/**
+ * Canonical subpath resolution result. Offsets are UTF-16 code units
+ * (CodeMirror positions); `text` is the rendered section with block markers
+ * excluded and list blocks de-indented.
+ */
+export interface SubpathResolution {
+  kind: SubpathKind;
+  from: number;
+  to: number;
+  label: string;
+  dedent: number;
+  marker: readonly [number, number] | null;
+  text: string;
+}
+
+/** Host-injected canonical recognizer (`basalt_parser::subpath` over WASM). */
+export type SubpathResolver = (
+  text: string,
+  subpath: string,
+) => SubpathResolution | null;
+
+/** One heading in a scanned note outline. */
+export interface OutlineHeading {
+  text: string;
+  level: number;
+  line: number;
+}
+
+/** Canonical outline scan result. */
+export interface ScannedNoteOutline {
+  headings: OutlineHeading[];
+  blocks: string[];
+}
+
+/** Host-injected canonical outline scanner. */
+export type NoteOutlineScanner = (text: string) => ScannedNoteOutline;
+
+/**
+ * Raw C-ABI surface of the editor WASM artifact for the subpath recognizer
+ * (ADR-0145). The host owns loading the artifact; `createSubpathRecognizer`
+ * owns marshalling, so the two sides share one rule set.
+ */
+export interface SubpathWasmExports {
+  fm_alloc(capacity: number): number;
+  fm_ptr(): number;
+  fm_len(): number;
+  wl_alloc_selector(capacity: number): number;
+  wl_resolve(
+    inputOffset: number,
+    inputLen: number,
+    selectorOffset: number,
+    selectorLen: number,
+  ): number;
+  wl_outline(inputOffset: number, inputLen: number): number;
+  wl_heading_link(inputOffset: number, inputLen: number): number;
+  memory: WebAssembly.Memory;
+}
+
+/** The three canonical operations the renderer needs from the recognizer. */
+export interface CanonicalSubpathRecognizer {
+  resolve: SubpathResolver;
+  scanOutline: NoteOutlineScanner;
+  headingLinkText: (raw: string) => string | null;
+}

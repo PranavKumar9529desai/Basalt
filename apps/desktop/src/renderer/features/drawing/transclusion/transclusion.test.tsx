@@ -1,5 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  createSubpathRecognizer,
+  setHostSubpathResolver,
+} from "@workspace/editor/live-preview";
+import type { SubpathWasmExports } from "@workspace/editor/types";
 vi.mock("@excalidraw/excalidraw", () => ({
   Excalidraw: () => null,
 }));
@@ -17,6 +24,35 @@ import {
   formatTransclusionLink,
   parseTransclusionRef,
 } from "./types";
+
+// The loader delegates section extraction to the canonical recognizer; drive
+// it with the committed WASM artifact so these tests exercise the same rules
+// the app ships instead of a test-local parser.
+let wasmExports: SubpathWasmExports | null = null;
+
+beforeAll(async () => {
+  const artifact = [
+    "apps/desktop/src/renderer/features/editor/components/frontmatter.wasm",
+    "src/renderer/features/editor/components/frontmatter.wasm",
+  ]
+    .map((candidate) => resolve(process.cwd(), candidate))
+    .find((candidate) => existsSync(candidate));
+  if (!artifact) throw new Error("committed frontmatter.wasm not found");
+  const { instance } = await WebAssembly.instantiate(
+    readFileSync(artifact),
+    {},
+  );
+  wasmExports = instance.exports as unknown as SubpathWasmExports;
+});
+
+beforeEach(() => {
+  const recognizer = wasmExports ? createSubpathRecognizer(wasmExports) : null;
+  setHostSubpathResolver(recognizer ? recognizer.resolve : null);
+});
+
+afterAll(() => {
+  setHostSubpathResolver(null);
+});
 
 describe("transclusion/types", () => {
   it("parses ![[note]], ![[note#heading]], ![[note#^block|alias]], and basalt://transclude/ links", () => {

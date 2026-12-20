@@ -2,9 +2,15 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
   readingExtensions,
-  findSubpathOffset,
   type EditorConfig,
 } from "@workspace/editor";
+import {
+  revealSubpathRange,
+  subpathFlashField,
+  subpathFlashTheme,
+  subpathResolverFacet,
+} from "@workspace/editor/live-preview";
+import { resolveSubpathSync } from "../wikilink-wasm";
 import type { KeybindingService, Scope } from "@workspace/keybindings";
 import { createIconSvg } from "@workspace/ui/components/icons";
 import {
@@ -351,6 +357,9 @@ export class HoverPopoverManager {
         }),
         EditorState.readOnly.of(true),
         EditorView.editable.of(false),
+        subpathResolverFacet.of(resolveSubpathSync),
+        subpathFlashField,
+        subpathFlashTheme,
       ],
     });
 
@@ -358,11 +367,13 @@ export class HoverPopoverManager {
     this.childView = childView;
 
     if (subpath) {
-      const offset = findSubpathOffset(state, subpath);
-      if (offset !== null) {
+      const resolution = resolveSubpathSync(text, subpath);
+      if (resolution) {
+        revealSubpathRange(childView, resolution.from, resolution.to);
+      } else {
         childView.dispatch({
-          selection: { anchor: offset },
-          effects: EditorView.scrollIntoView(offset, { y: "start" }),
+          selection: { anchor: 0 },
+          effects: EditorView.scrollIntoView(0, { y: "start" }),
         });
       }
     }

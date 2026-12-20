@@ -1,15 +1,24 @@
 import init from "../components/frontmatter.wasm?init";
 import type { FrontmatterModel } from "@workspace/editor/types";
 
-type FmExports = {
+export type EditorWasmExports = {
   fm_alloc(capacity: number): number;
   fm_parse(input_offset: number, input_len: number): number;
   fm_ptr(): number;
   fm_len(): number;
+  wl_alloc_selector(capacity: number): number;
+  wl_resolve(
+    input_offset: number,
+    input_len: number,
+    selector_offset: number,
+    selector_len: number,
+  ): number;
+  wl_outline(input_offset: number, input_len: number): number;
+  wl_heading_link(input_offset: number, input_len: number): number;
   memory: WebAssembly.Memory;
 };
 
-let ex: FmExports | null = null;
+let ex: EditorWasmExports | null = null;
 let ready: Promise<void> | null = null;
 let failed = false;
 
@@ -28,8 +37,8 @@ export async function initFrontmatterWasm(): Promise<void> {
     // C-ABI functions (and `memory`) live on `instance.exports`.
     const instance = (await init()) as unknown as WebAssembly.Instance;
     ex =
-      (instance.exports as unknown as FmExports) ??
-      (instance as unknown as FmExports);
+      (instance.exports as unknown as EditorWasmExports) ??
+      (instance as unknown as EditorWasmExports);
     failed = false;
   })().catch((err) => {
     ready = null;
@@ -94,4 +103,9 @@ export function parseFrontmatterSync(text: string): FrontmatterModel | null {
     }
     return null;
   }
+}
+
+/** The loaded editor WASM instance, or `null` before init / after a trap. */
+export function editorWasmExports(): EditorWasmExports | null {
+  return ex;
 }

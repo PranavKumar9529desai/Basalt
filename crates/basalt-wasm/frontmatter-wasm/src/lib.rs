@@ -1,9 +1,10 @@
-//! Minimal WASM bridge for the YAML frontmatter engine — the synchronous
-//! keystroke-path parser, so per-keystroke frontmatter parsing never blocks
-//! on a round trip to the main process.
+//! Minimal WASM bridge for the synchronous frontmatter parser and the
+//! canonical wikilink subpath/outline recognizer (ADR-0145) — keystroke-path
+//! work that must not block on a round trip to the main process.
 //!
-//! Exposes a C-ABI surface consumed by `frontmatter-wasm.ts` via
-//! vite-plugin-wasm `?init` (same path as `crates/graph-wasm`). Build with
+//! Exposes a C-ABI surface consumed by `frontmatter-wasm.ts` and
+//! `wikilink-wasm.ts` via vite-plugin-wasm `?init` (same path as
+//! `crates/graph-wasm`). Build with
 //! `cargo build --target wasm32-unknown-unknown --release` from this crate's
 //! directory (see scripts/build/build-frontmatter-wasm.sh).
 //!
@@ -20,10 +21,18 @@
 
 use std::cell::RefCell;
 
+use basalt_parser::SpanCursor;
+
 /// `fm_parse` was called before any successful `fm_alloc`.
 pub const FM_ERR_NOT_ALLOCATED: i32 = -1;
 /// `fm_parse` offset does not match the base of the buffer `fm_alloc` returned.
 pub const FM_ERR_OFFSET_MISMATCH: i32 = -2;
+/// A subpath call ran before `wl_alloc_selector`.
+pub const WL_ERR_SELECTOR_NOT_ALLOCATED: i32 = -3;
+/// A subpath call's selector offset does not match its owned buffer.
+pub const WL_ERR_SELECTOR_OFFSET_MISMATCH: i32 = -4;
+/// The subpath selected nothing in the document.
+pub const WL_NO_MATCH: i32 = 0;
 
 /// Largest input `fm_alloc` will reserve in wasm linear memory. A single
 /// note's text is orders of magnitude smaller; the cap exists so a bogus
@@ -36,11 +45,15 @@ thread_local! {
     // Input buffer written from JS via `fm_alloc` (bytes of the document text
     // as UTF-8). Held in a `thread_local!` (never a `static mut`) so the pointer
     // returned to JS stays valid for the alloc→write→parse sequence.
-    static INPUT: RefCell<Option<Vec<u8>>> = RefCell::new(None);
+    static INPUT: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
     // Serialized JSON result of the last parse, read back via `fm_ptr` +
     // `fm_len`. One parse result at a time is enough — reads happen on the
     // same synchronous call stack.
-    static RESULT: RefCell<Option<Vec<u8>>> = RefCell::new(None);
+    static RESULT: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
+    // The subpath selector written by `wl_alloc_selector` (UTF-8). Separate
+    // from INPUT because a resolve needs the document text and the selector
+    // alive at the same time.
+    static SELECTOR: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
 }
 
 /// Allocate `capacity` bytes of wasm linear memory for the JS side to write
@@ -113,13 +126,227 @@ pub extern "C" fn fm_len() -> u32 {
     RESULT.with(|r| r.borrow().as_ref().map(|b| b.len() as u32).unwrap_or(0))
 }
 
+fn fail(code: i32) -> i32 {
+    RESULT.with(|r| *r.borrow_mut() = None);
+    code
+}
+
+fn publish(bytes: Vec<u8>) -> i32 {
+    let len = i32::try_from(bytes.len()).unwrap_or(i32::MAX);
+    RESULT.with(|r| *r.borrow_mut() = Some(bytes));
+    len
+}
+
+/// Read the document text from the `fm_alloc` buffer, validating the offset.
+fn document_text(offset: u32, len: u32) -> Result<String, i32> {
+    INPUT.with(|input| {
+        let input = input.borrow();
+        let Some(buf) = input.as_ref() else {
+            return Err(FM_ERR_NOT_ALLOCATED);
+        };
+        if offset != buf.as_ptr() as u32 {
+            return Err(FM_ERR_OFFSET_MISMATCH);
+        }
+        Ok(String::from_utf8_lossy(&buf[..(len as usize).min(buf.len())]).into_owned())
+    })
+}
+
+/// Allocate the selector (subpath) buffer for `wl_resolve`. Returns 0 above
+/// [`FM_MAX_INPUT_BYTES`].
+#[no_mangle]
+pub extern "C" fn wl_alloc_selector(capacity: u32) -> u32 {
+    if capacity > FM_MAX_INPUT_BYTES {
+        return 0;
+    }
+    SELECTOR.with(|selector| {
+        let buf = vec![0u8; capacity as usize];
+        let ptr = buf.as_ptr() as u32;
+        *selector.borrow_mut() = Some(buf);
+        ptr
+    })
+}
+
+fn selector_text(offset: u32, len: u32) -> Result<String, i32> {
+    SELECTOR.with(|selector| {
+        let selector = selector.borrow();
+        let Some(buf) = selector.as_ref() else {
+            return Err(WL_ERR_SELECTOR_NOT_ALLOCATED);
+        };
+        if offset != buf.as_ptr() as u32 {
+            return Err(WL_ERR_SELECTOR_OFFSET_MISMATCH);
+        }
+        Ok(String::from_utf8_lossy(&buf[..(len as usize).min(buf.len())]).into_owned())
+    })
+}
+
+/// Resolve `[[Note#subpath]]` against the document text in the `fm_alloc`
+/// buffer. Returns the byte length of `{kind, from, to, label, dedent, marker,
+/// text}` with UTF-16 offsets, [`WL_NO_MATCH`] when the subpath selects
+/// nothing, or a negative ABI error code.
+#[no_mangle]
+pub extern "C" fn wl_resolve(
+    input_offset: u32,
+    input_len: u32,
+    selector_offset: u32,
+    selector_len: u32,
+) -> i32 {
+    let text = match document_text(input_offset, input_len) {
+        Ok(text) => text,
+        Err(code) => return fail(code),
+    };
+    let subpath = match selector_text(selector_offset, selector_len) {
+        Ok(subpath) => subpath,
+        Err(code) => return fail(code),
+    };
+    let Some(matched) = basalt_parser::subpath::resolve_subpath(&text, &subpath) else {
+        return fail(WL_NO_MATCH);
+    };
+    let mut cursor = SpanCursor::new();
+    cursor.advance_to(matched.from, &text);
+    let from = cursor.utf16_idx;
+    let marker = matched.marker.map(|(start, end)| {
+        cursor.advance_to(start, &text);
+        let start = cursor.utf16_idx;
+        cursor.advance_to(end, &text);
+        (start, cursor.utf16_idx)
+    });
+    cursor.advance_to(matched.to, &text);
+    let to = cursor.utf16_idx;
+    let kind = match matched.kind {
+        basalt_parser::SubpathKind::Heading => "heading",
+        basalt_parser::SubpathKind::Block => "block",
+        basalt_parser::SubpathKind::Footnote => "footnote",
+    };
+    let rendered = basalt_parser::subpath_text(&text, &matched);
+    publish(
+        serde_json::to_vec(&serde_json::json!({
+            "kind": kind,
+            "from": from,
+            "to": to,
+            "label": matched.label,
+            "dedent": matched.dedent,
+            "marker": marker,
+            "text": rendered,
+        }))
+        .unwrap_or_default(),
+    )
+}
+
+/// Scan the document text in the `fm_alloc` buffer for headings and block ids.
+/// Returns the byte length of `{headings, blocks}` JSON or a negative error.
+#[no_mangle]
+pub extern "C" fn wl_outline(input_offset: u32, input_len: u32) -> i32 {
+    let text = match document_text(input_offset, input_len) {
+        Ok(text) => text,
+        Err(code) => return fail(code),
+    };
+    let outline = basalt_parser::subpath::scan_outline(&text);
+    let headings: Vec<_> = outline
+        .headings
+        .into_iter()
+        .map(|heading| {
+            serde_json::json!({
+                "text": heading.text,
+                "level": heading.level,
+                "line": heading.line,
+            })
+        })
+        .collect();
+    publish(
+        serde_json::to_vec(&serde_json::json!({
+            "headings": headings,
+            "blocks": outline.blocks,
+        }))
+        .unwrap_or_default(),
+    )
+}
+
+/// Clean heading text for writing inside `[[#...]]`: JSON string result.
+#[no_mangle]
+pub extern "C" fn wl_heading_link(input_offset: u32, input_len: u32) -> i32 {
+    let text = match document_text(input_offset, input_len) {
+        Ok(text) => text,
+        Err(code) => return fail(code),
+    };
+    let cleaned = basalt_parser::subpath::heading_link_text(&text);
+    publish(serde_json::to_vec(&cleaned).unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn reset() {
         INPUT.with(|i| *i.borrow_mut() = None);
+        SELECTOR.with(|s| *s.borrow_mut() = None);
         RESULT.with(|r| *r.borrow_mut() = None);
+    }
+
+    fn write(buf: &mut [u8], bytes: &[u8]) {
+        // SAFETY: `buf` is the live allocation the ABI just returned and
+        // `bytes` fits inside it; wasm linear memory is the only target.
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf.as_mut_ptr(), bytes.len()) }
+    }
+
+    fn read_result() -> String {
+        RESULT.with(|r| {
+            r.borrow()
+                .as_ref()
+                .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+                .unwrap_or_default()
+        })
+    }
+
+    #[test]
+    fn resolve_returns_utf16_range_and_rendered_text() {
+        reset();
+        let doc = "Intro\n# Héad\nbody ^blk\n";
+        let doc_bytes = doc.as_bytes();
+        let input = fm_alloc(doc_bytes.len() as u32);
+        INPUT.with(|i| write(i.borrow_mut().as_mut().unwrap(), doc_bytes));
+        let selector = wl_alloc_selector(6);
+        SELECTOR.with(|s| write(s.borrow_mut().as_mut().unwrap(), b"^BLK"));
+
+        let len = wl_resolve(input, doc_bytes.len() as u32, selector, 4);
+        assert!(len > 0);
+        assert_eq!(fm_len() as i32, len);
+        let json: serde_json::Value = serde_json::from_str(&read_result()).unwrap();
+        assert_eq!(json["kind"], "block");
+        assert_eq!(json["text"], "body");
+        assert_eq!(json["from"], 13);
+        assert_eq!(json["to"], 17);
+    }
+
+    #[test]
+    fn resolve_misses_are_zero_and_abi_errors_are_negative() {
+        reset();
+        assert_eq!(wl_resolve(0, 0, 0, 0), FM_ERR_NOT_ALLOCATED);
+        let input = fm_alloc(4);
+        INPUT.with(|i| write(i.borrow_mut().as_mut().unwrap(), b"# A\n"));
+        assert_eq!(wl_resolve(input, 4, 0, 0), WL_ERR_SELECTOR_NOT_ALLOCATED);
+        let selector = wl_alloc_selector(4);
+        SELECTOR.with(|s| write(s.borrow_mut().as_mut().unwrap(), b"nope"));
+        assert_eq!(wl_resolve(input, 4, selector + 1, 4), WL_ERR_SELECTOR_OFFSET_MISMATCH);
+        assert_eq!(wl_resolve(input, 4, selector, 4), WL_NO_MATCH);
+        assert_eq!(fm_ptr(), 0);
+    }
+
+    #[test]
+    fn outline_and_heading_link_use_the_canonical_recognizer() {
+        reset();
+        let doc = "# Real\n\nPara ^id\n";
+        let input = fm_alloc(doc.len() as u32);
+        INPUT.with(|i| write(i.borrow_mut().as_mut().unwrap(), doc.as_bytes()));
+        assert!(wl_outline(input, doc.len() as u32) > 0);
+        let json: serde_json::Value = serde_json::from_str(&read_result()).unwrap();
+        assert_eq!(json["headings"][0]["text"], "Real");
+        assert_eq!(json["blocks"][0], "id");
+
+        let raw = "A: B # C";
+        let input = fm_alloc(raw.len() as u32);
+        INPUT.with(|i| write(i.borrow_mut().as_mut().unwrap(), raw.as_bytes()));
+        assert!(wl_heading_link(input, raw.len() as u32) > 0);
+        assert_eq!(read_result(), "\"A B C\"");
     }
 
     #[test]

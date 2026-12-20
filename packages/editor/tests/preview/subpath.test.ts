@@ -1,41 +1,51 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createEditorState } from "../_helpers/parse-markdown";
-import { findSubpathOffset } from "../../src/preview/subpath";
+import {
+  findSubpathOffset,
+  findSubpathResolution,
+  subpathResolverFacet,
+} from "../../src/preview/subpath";
+import type { SubpathResolution } from "../../src/types";
 
-const DOC = [
-  "# Alpha",
-  "",
-  "## Beta Section",
-  "",
-  "Body ^block-1",
-  "",
-  "Setext",
-  "------",
-].join("\n");
+const DOC = "# Alpha\n\n## Beta Section\n\nBody\n";
+
+const resolution = (from: number, to = from + 7): SubpathResolution => ({
+  kind: "heading",
+  from,
+  to,
+  label: "Alpha",
+  dedent: 0,
+  marker: null,
+  text: "",
+});
 
 describe("findSubpathOffset", () => {
-  it("resolves ATX and setext headings case-insensitively", () => {
+  it("returns null when the host has not injected a canonical resolver", () => {
     const state = createEditorState(DOC);
-    expect(findSubpathOffset(state, "#alpha")).toBe(0);
-    expect(findSubpathOffset(state, "Beta Section")).toBe(
-      state.doc.line(3).from,
+    expect(findSubpathOffset(state, "#alpha")).toBeNull();
+    expect(findSubpathResolution(state, "#alpha")).toBeNull();
+  });
+
+  it("delegates the whole document and subpath to the canonical resolver", () => {
+    const resolve = vi.fn((_text: string, subpath: string) =>
+      subpath === "#alpha" ? resolution(2) : null,
     );
+    const state = createEditorState(DOC, {
+      extensions: [subpathResolverFacet.of(resolve)],
+    });
+
+    expect(findSubpathOffset(state, "#alpha")).toBe(2);
+    expect(resolve).toHaveBeenCalledWith(DOC, "#alpha");
+    expect(findSubpathResolution(state, "#beta")).toBeNull();
   });
 
-  it("does not resolve a lone == line as a heading", () => {
-    const state = createEditorState(["==word==", "=="].join("\n"));
-    expect(findSubpathOffset(state, "#==word==")).toBeNull();
-  });
-
-  it("resolves a block id", () => {
-    const state = createEditorState(DOC);
-    expect(findSubpathOffset(state, "#^block-1")).toBe(state.doc.line(5).from);
-  });
-
-  it("returns null for missing targets", () => {
-    const state = createEditorState(DOC);
-    expect(findSubpathOffset(state, "#nope")).toBeNull();
-    expect(findSubpathOffset(state, "#^nope")).toBeNull();
-    expect(findSubpathOffset(state, "")).toBeNull();
+  it("exposes the full resolved range, not only its start", () => {
+    const state = createEditorState(DOC, {
+      extensions: [
+        subpathResolverFacet.of(() => resolution(2, 30)),
+      ],
+    });
+    expect(findSubpathResolution(state, "whatever")).toEqual(resolution(2, 30));
+    expect(findSubpathOffset(state, "whatever")).toBe(2);
   });
 });

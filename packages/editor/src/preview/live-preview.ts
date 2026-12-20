@@ -41,6 +41,20 @@ import {
 } from "./render-mode";
 import { PARSE_BUDGET_MS } from "./collector/constants";
 export { previewBuildModeFacet } from "./render-mode";
+export {
+  coveringFolds,
+  createSubpathRecognizer,
+  revealSubpathInView,
+  findSubpathResolution,
+  resolveSubpathText,
+  revealSubpathRange,
+  setHostSubpathResolver,
+  subpathFlashEffect,
+  subpathFlashField,
+  subpathFlashTheme,
+  subpathResolverFacet,
+  SUBPATH_FLASH_MS,
+} from "./subpath";
 import {
   Decoration,
   DecorationSet,

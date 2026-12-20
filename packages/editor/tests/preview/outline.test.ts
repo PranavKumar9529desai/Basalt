@@ -1,37 +1,25 @@
-import { describe, expect, it } from "vitest";
-import { collectNoteOutline } from "../../src/preview/outline";
+import { describe, expect, it, vi } from "vitest";
+import { collectNoteOutline, headingText } from "../../src/preview/outline";
 
 describe("collectNoteOutline", () => {
-  it("collects ATX/setext headings and block ids in order", () => {
-    const outline = collectNoteOutline(
-      [
-        "# Alpha",
-        "",
-        "Setext Heading",
-        "--------------",
-        "",
-        "Paragraph ^block-1",
-        "## Beta ##",
-      ].join("\n"),
-    );
-    expect(outline.headings).toEqual([
-      "Alpha",
-      "Setext Heading",
-      "Beta",
-    ]);
-    expect(outline.blocks).toEqual(["block-1"]);
+  it("maps the canonical scan onto the completion shape", () => {
+    const scan = vi.fn(() => ({
+      headings: [
+        { text: "Alpha", level: 1, line: 1 },
+        { text: "Beta", level: 2, line: 4 },
+      ],
+      blocks: ["block-1"],
+    }));
+    expect(collectNoteOutline("# Alpha\n\n## Beta", scan)).toEqual({
+      headings: ["Alpha", "Beta"],
+      blocks: ["block-1"],
+    });
+    expect(scan).toHaveBeenCalledWith("# Alpha\n\n## Beta");
   });
 
-  it("does not treat a lone == line as a heading underline", () => {
-    const outline = collectNoteOutline(["==word==", "==", "", "Real", "===="].join("\n"));
-    expect(outline.headings).toEqual(["Real"]);
-  });
-
-  it("ignores indented code and inline carets", () => {
-    const outline = collectNoteOutline(
-      ["    # not a heading", "E = mc^2", "text ^not-a-block more"].join("\n"),
-    );
-    expect(outline.headings).toEqual([]);
-    expect(outline.blocks).toEqual([]);
+  it("keeps the shared line-level heading helper", () => {
+    expect(headingText("## Beta ##")).toBe("Beta");
+    expect(headingText("plain", true)).toBe("plain");
+    expect(headingText("plain")).toBeNull();
   });
 });

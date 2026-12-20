@@ -1,5 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditorView } from "@codemirror/view";
 import { HoverPopoverManager, type HoverPopoverDeps } from "./manager";
+import { resolveSubpathSync } from "../wikilink-wasm";
+
+vi.mock("../wikilink-wasm", () => ({
+  resolveSubpathSync: vi.fn(() => null),
+  scanNoteOutlineSync: vi.fn(() => ({ headings: [], blocks: [] })),
+}));
+
+// jsdom has no layout; CodeMirror's reveal measurement needs these.
+if (typeof Range !== "undefined") {
+  if (!Range.prototype.getClientRects) {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  }
+  if (!Range.prototype.getBoundingClientRect) {
+    Range.prototype.getBoundingClientRect = () =>
+      ({
+        bottom: 0,
+        height: 0,
+        left: 0,
+        right: 0,
+        top: 0,
+        width: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      }) as DOMRect;
+  }
+}
 
 describe("HoverPopoverManager", () => {
   let deps: HoverPopoverDeps;
@@ -145,6 +173,34 @@ describe("HoverPopoverManager", () => {
 
     const subpath = document.querySelector(".cm-wikilink-preview-subpath");
     expect(subpath?.textContent).toBe("#Intro");
+  });
+
+  it("reveals the subpath through the canonical resolver", async () => {
+    vi.mocked(resolveSubpathSync).mockReturnValue({
+      kind: "heading",
+      from: 6,
+      to: 20,
+      label: "Intro",
+      dedent: 0,
+      marker: null,
+      text: "",
+    });
+    manager.show({
+      target: "FoundNote",
+      subpath: "Intro",
+      anchorEl,
+      event: new MouseEvent("mouseover"),
+    });
+
+    await vi.runAllTimersAsync();
+
+    expect(resolveSubpathSync).toHaveBeenCalledWith(
+      "# Hello from FoundNote\nSome body text",
+      "Intro",
+    );
+    const editorDom = document.querySelector(".cm-editor") as HTMLElement;
+    const child = EditorView.findFromDOM(editorDom);
+    expect(child?.state.selection.main.head).toBe(6);
   });
 
   it("renders Note not found state when link target does not exist", async () => {

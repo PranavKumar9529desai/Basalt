@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use basalt_graph::NodeId;
 use basalt_parser::metadata::fence_ranges;
-use basalt_parser::task_scan::atx_heading;
+use basalt_parser::subpath::{line_of_offset, resolve_subpath, SubpathKind};
 use basalt_parser::{markdown_note_target, scan_markdown_link, scan_wikilinks};
 use basalt_types::frontmatter_bounds;
 use basalt_types::link_key::{
@@ -859,13 +859,17 @@ where
         })
         .flatten()
         .and_then(|content| {
-            if let Some(id) = subpath.strip_prefix('^') {
-                block_line(&content, id)
-                    .map(|line| (OutgoingSubpathKind::Block, id.to_string(), line))
-            } else {
-                heading_line(&content, subpath)
-                    .map(|(line, text)| (OutgoingSubpathKind::Heading, text, line))
-            }
+            let matched = resolve_subpath(&content, subpath)?;
+            let line = line_of_offset(&content, matched.from);
+            let kind = match matched.kind {
+                SubpathKind::Block => OutgoingSubpathKind::Block,
+                SubpathKind::Heading | SubpathKind::Footnote => OutgoingSubpathKind::Heading,
+            };
+            let display = match matched.kind {
+                SubpathKind::Footnote => format!("[^{}]", matched.label),
+                SubpathKind::Heading | SubpathKind::Block => matched.label,
+            };
+            Some((kind, display, line))
         });
 
     match anchored {
@@ -888,55 +892,6 @@ where
             target_line: None,
         },
     }
-}
-
-/// 1-based line and matched text of the first ATX heading equal to `want`
-/// (exact first, then case-insensitive so cosmetic edits keep links working).
-/// Setext headings are not matched.
-fn heading_line(content: &str, want: &str) -> Option<(u32, String)> {
-    let want = want.trim();
-    for (idx, line) in content.lines().enumerate() {
-        if let Some(text) = atx_heading(line.trim_start()) {
-            if text == want {
-                return Some(((idx + 1) as u32, text.to_string()));
-            }
-        }
-    }
-    for (idx, line) in content.lines().enumerate() {
-        if let Some(text) = atx_heading(line.trim_start()) {
-            if text.eq_ignore_ascii_case(want) {
-                return Some(((idx + 1) as u32, text.to_string()));
-            }
-        }
-    }
-    None
-}
-
-/// 1-based line carrying the `^id` block marker. A standalone `^id` line
-/// attaches to the block above it, so that block's last non-empty line is the
-/// target; an inline trailing ` ^id` points at its own line.
-fn block_line(content: &str, id: &str) -> Option<u32> {
-    let marker = format!("^{id}");
-    let lines: Vec<&str> = content.lines().collect();
-    for (idx, line) in lines.iter().enumerate() {
-        let trimmed = line.trim_end();
-        if trimmed == marker {
-            let mut above = idx;
-            while above > 0 {
-                above -= 1;
-                if !lines[above].trim().is_empty() {
-                    return Some((above + 1) as u32);
-                }
-            }
-            return Some((idx + 1) as u32);
-        }
-        if let Some(head) = trimmed.strip_suffix(&marker) {
-            if head.is_empty() || head.ends_with(' ') {
-                return Some((idx + 1) as u32);
-            }
-        }
-    }
-    None
 }
 
 /// Longest name window, in words, scanned for unlinked mentions. Note titles

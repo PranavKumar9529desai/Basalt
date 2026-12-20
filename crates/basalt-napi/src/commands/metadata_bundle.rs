@@ -62,101 +62,24 @@ pub struct MetadataBundleResult {
     pub backlinks: Vec<basalt_vault::BacklinkContext>,
 }
 
-/// Level for a setext underline line, mirroring the editor outline scan:
-/// at most 3 spaces of indent, then only `=` or only `-`, with trailing
-/// whitespace ignored. A line holding exactly `==` is the highlight
-/// delimiter, not an underline.
-fn setext_underline_level(line: &str) -> Option<u32> {
-    let trimmed_start = line.trim_start();
-    if line.len() - trimmed_start.len() > 3 {
-        return None;
-    }
-    let core = trimmed_start.trim_end();
-    if core.is_empty() || core == "==" {
-        return None;
-    }
-    if core.chars().all(|c| c == '=') {
-        Some(1)
-    } else if core.chars().all(|c| c == '-') {
-        Some(2)
-    } else {
-        None
-    }
-}
-
-/// Scan note text for headings and `^block` ids in one pass.
+/// Scan note text for headings and `^block` ids.
 ///
-/// Frontmatter lines and fenced code blocks never yield headings; ATX
-/// headings follow `basalt_parser::task_scan::atx_heading` (the canonical
-/// recognizer) with the editor's ≤3-space indent rule.
+/// The recognizer is `basalt_parser::subpath::scan_outline` (ADR-0145) — the
+/// same one the renderer reaches through the WASM seam and the outgoing-links
+/// panel uses for subpath matching. This function only maps its result onto
+/// the bundle's wire shape.
 pub fn scan_outline(content: &str) -> (Vec<NoteHeading>, Vec<String>) {
-    let body_start_line = basalt_types::frontmatter_bounds(content).map_or(1usize, |b| {
-        1 + content[..b.body_start].matches('\n').count()
-    });
-    let lines: Vec<&str> = content.lines().collect();
-    let mut headings: Vec<NoteHeading> = Vec::new();
-    let mut blocks: Vec<String> = Vec::new();
-    let mut fence: Option<char> = None;
-    for (index, line) in lines.iter().enumerate() {
-        let lineno = index + 1;
-        if lineno < body_start_line {
-            continue;
-        }
-        let trimmed = line.trim_start();
-        let indent = line.len() - trimmed.len();
-        if indent <= 3 {
-            if let Some(marker) = trimmed.chars().next().filter(|c| *c == '`' || *c == '~') {
-                if trimmed.starts_with(&marker.to_string().repeat(3)) {
-                    match fence {
-                        Some(open) if open == marker => fence = None,
-                        None => fence = Some(marker),
-                        _ => {}
-                    }
-                    continue;
-                }
-            }
-        }
-        if fence.is_some() {
-            continue;
-        }
-        if indent <= 3 {
-            if let Some(text) = basalt_parser::task_scan::atx_heading(trimmed) {
-                let level = trimmed.chars().take_while(|c| *c == '#').count() as u32;
-                headings.push(NoteHeading {
-                    text: text.trim().to_string(),
-                    level,
-                    line: lineno as u32,
-                });
-            } else if !trimmed.trim().is_empty()
-                && lines.get(index + 1).is_some_and(|next| {
-                    setext_underline_level(next).is_some()
-                })
-            {
-                let level = setext_underline_level(lines[index + 1]).unwrap_or(2);
-                headings.push(NoteHeading {
-                    text: trimmed.trim().to_string(),
-                    level,
-                    line: lineno as u32,
-                });
-            }
-        }
-        if let Some(block) = trailing_block_ref(line.trim_end()) {
-            blocks.push(block);
-        }
-    }
-    (headings, blocks)
-}
-
-fn trailing_block_ref(line: &str) -> Option<String> {
-    let caret = line.rfind('^')?;
-    if caret != 0 && !line[..caret].ends_with(|c: char| c.is_whitespace()) {
-        return None;
-    }
-    let id = &line[caret + 1..];
-    let valid = !id.is_empty()
-        && id.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-    valid.then(|| id.to_string())
+    let outline = basalt_parser::subpath::scan_outline(content);
+    let headings = outline
+        .headings
+        .into_iter()
+        .map(|heading| NoteHeading {
+            text: heading.text,
+            level: heading.level,
+            line: heading.line,
+        })
+        .collect();
+    (headings, outline.blocks)
 }
 
 fn vault_relative_path(state: &AppState, args_path: &str) -> AppResult<String> {
