@@ -88,12 +88,21 @@ export function blockRevealTouched(
 
 export const WIDGET_SELECTION_OVERLAY_THEME = EditorView.baseTheme({
   [`.${WIDGET_SELECTION_CLASS}`]: {
-    backgroundColor: "var(--sat-editor-selection)",
+    position: "relative",
     borderRadius: "var(--sat-radius-sm)",
     outline: "1px solid var(--sat-editor-accent)",
     outlineOffset: "1px",
     userSelect: "none",
     WebkitUserSelect: "none",
+  },
+  [`.${WIDGET_SELECTION_CLASS}::after`]: {
+    content: '""',
+    position: "absolute",
+    inset: "0",
+    backgroundColor: "var(--sat-editor-selection)",
+    borderRadius: "inherit",
+    pointerEvents: "none",
+    zIndex: "2",
   },
   [`.${WIDGET_SELECTION_CLASS} *`]: {
     userSelect: "none",
