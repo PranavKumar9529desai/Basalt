@@ -58,6 +58,37 @@ impl PageRow {
     }
 }
 
+/// Append one inline value to an existing projected property value:
+/// first occurrence stays scalar, repeats collapse into a list in document
+/// order. Shared by row projection and the mutator's post-edit projection.
+#[must_use]
+fn append_inline_value(existing: Option<TypedValue>, next: TypedValue) -> TypedValue {
+    match existing {
+        None => next,
+        Some(TypedValue::List { mut items }) => {
+            items.push(next);
+            TypedValue::List { items }
+        }
+        Some(previous) => TypedValue::List {
+            items: vec![previous, next],
+        },
+    }
+}
+
+/// Project raw inline-field value strings for one key into its `TypedValue`:
+/// one value stays scalar, repeated values collapse into a list, no values
+/// is `None`. Both row projection and the mutator use this single shape.
+#[must_use]
+pub fn project_inline_values<'a>(values: impl IntoIterator<Item = &'a str>) -> Option<TypedValue> {
+    let mut projected: Option<TypedValue> = None;
+    for raw in values {
+        let next = inline_str_to_typed(raw);
+        let existing = projected.take();
+        projected = Some(append_inline_value(existing, next));
+    }
+    projected
+}
+
 fn push_inline_entry(
     frontmatter_vals: &mut Vec<DecodedFrontmatterProperty>,
     fm_len: usize,
@@ -75,20 +106,13 @@ fn push_inline_entry(
         .iter_mut()
         .find(|property| property.key == key)
     {
-        match &mut property.value {
-            TypedValue::List { items } => items.push(tv),
-            other => {
-                let prev = std::mem::replace(other, TypedValue::Null);
-                *other = TypedValue::List {
-                    items: vec![prev, tv],
-                };
-            }
-        }
+        let previous = std::mem::replace(&mut property.value, TypedValue::Null);
+        property.value = append_inline_value(Some(previous), tv);
     } else {
         frontmatter_vals.push(DecodedFrontmatterProperty {
             key_id: pool.get(key),
             key: key.to_string(),
-            value: tv,
+            value: append_inline_value(None, tv),
         });
     }
     true

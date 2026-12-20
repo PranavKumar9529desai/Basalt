@@ -365,4 +365,22 @@ mod tests {
         assert!(!is_iso_datetime_string("2026-12-31 23:59:59"));
         assert!(!is_iso_datetime_string("short"));
     }
+
+    #[test]
+    fn inline_wikilink_preserves_alias_and_target() {
+        assert_eq!(
+            inline_str_to_typed("[[Home|Alias]]"),
+            TypedValue::Link {
+                name: "Alias".to_string(),
+                path: "Home".to_string(),
+            }
+        );
+        assert_eq!(
+            inline_str_to_typed("[[Home]]"),
+            TypedValue::Link {
+                name: "Home".to_string(),
+                path: "Home".to_string(),
+            }
+        );
+    }
 }

@@ -40,9 +40,9 @@ pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
 pub use mutator::{
     mutate_file_row_property, mutate_frontmatter_property, mutate_row_property,
-    mutate_row_property_guarded, mutate_row_property_guarded_with_target, parse_row_id,
+    mutate_row_property_guarded, mutate_row_property_request, parse_row_id,
     resolve_mutable_property_key, MutatorError, NotePropertyEdit, PropertyMutationOp,
-    PropertyTarget, PropertyUndoPayload,
+    PropertyTarget, PropertyUndoPayload, RowPropertyRequest,
 };
 pub use new_item::{derive_new_item, frontmatter_yaml, plan_matches, NewItemPlan};
 pub use query::{

@@ -26,7 +26,8 @@ Legend: ✅ done · ◐ partial · ❌ not done (deliberately deferred or unstar
 **Verdict:** the sub-file data direction is shipped: tasks as rows, derived task
 aggregates, and editable inline fields on both the Files source (note-body inline
 fields) and the Tasks source (task-line inline fields). Per-note single-scan
-mutation batching remains deferred follow-up work.
+mutation batching remains deferred follow-up work [derived] (scope decision in
+#532; the per-mutation loop is preserved).
 
 #### A1.1 Tasks as rows (`source: tasks`) — ✅ Done
 
@@ -87,7 +88,8 @@ mutation batching remains deferred follow-up work.
   rules for bare `key:: value`, `[key:: value]`, `(key:: value)`, list prefixes,
   wrappers, code fences, inline code, and task-line slices, returning exact byte
   ranges without persisting spans in `FileMetadata` (the 80-byte layout invariant is
-  untouched).
+  untouched) [derived] (`crates/basalt-types/src/metadata.rs` layout test;
+  `basalt-parser` locator tests).
 - `crates/basalt-bases/src/catalog.rs`: note-body inline properties carry
   `PropertyOrigin::InlineField` and task-line inline properties carry
   `PropertyOrigin::InlineTask`; both are `editable: true` in their existing groups
@@ -96,7 +98,7 @@ mutation batching remains deferred follow-up work.
 - `crates/basalt-tables/src/page_row.rs` and `task_row.rs` record projected inline
   provenance; task-line inline fields win over signifier-derived fields and the
   containing note's frontmatter, and repeated inline keys collapse into a list.
-- `crates/basalt-bases/src/mutator.rs` routes each row/key from current text:
+- `crates/basalt-bases/src/mutator.rs` (+ `mutator/frontmatter.rs`, `mutator/inline.rs`, `mutator/inline/edit.rs`, `mutator/task.rs`) routes each row/key from current text:
   - **Task row:** task-line inline field first (including signifier-date overrides
     and parent-frontmatter shadows), then the built-in task grammar serializer, then
     containing-note frontmatter; internal keys remain read-only.
@@ -116,29 +118,33 @@ mutation batching remains deferred follow-up work.
   `catalog::tests::files_inline_fields_are_editable_inline_origin_without_changing_presentation`,
   `query::tests::files_catalog_marks_projected_inline_fields_origin_without_hiding_frontmatter_winners`,
   `query::tests::tasks_catalog_exposes_editable_inline_task_fields_and_projection_winner`,
-  `mutator::tests::inline_fields_edit_all_forms_and_preserve_non_target_bytes`,
-  `mutator::tests::task_inline_fields_edit_forms_and_preserve_prose_and_crlf`,
-  `mutator::tests::task_inline_precedence_grammar_fallback_and_readonly_matrix`,
-  `mutator::tests::task_inline_list_operations_target_hint_undo_and_stale_guard`,
+  `mutator::tests::inline::inline_fields_edit_all_forms_and_preserve_non_target_bytes`,
+  `mutator::tests::task_inline::task_inline_fields_edit_forms_and_preserve_prose_and_crlf`,
+  `mutator::tests::task_inline::task_inline_precedence_grammar_fallback_and_readonly_matrix`,
+  `mutator::tests::task_inline::task_inline_list_operations_target_hint_undo_and_stale_guard`,
   NAPI `mutate_base_properties_edits_inline_fields_on_disk_and_requeries`,
   `mutate_base_properties_edits_inline_task_fields_and_requeries`,
   `mutate_base_properties_task_inline_bare_clear_undo_and_skip_codes`, and renderer
   `usePropertyEditor inline-field target hints`.
 - **Deferred follow-up:** batch all mutations targeting one buffered note into one
   locator scan + single rewrite pass. Current correctness keeps the per-mutation
-  path; no new dependencies, ropes, or Markdown AST rewrite crates were added.
+  path [derived] (story 38 of #532 defers single-scan batching; per-mutation tests
+  cover the shipped behavior); no new external crates, ropes, or Markdown AST
+  rewrite crates were added [derived] (Cargo manifest diff; `basalt-paste` reuses
+  the shared `basalt-types` line-ending splitter).
 
 #### A1.5 Inline table editing + write-back — ✅ Done for file rows, task rows, and inline fields
 
 - **File rows → YAML frontmatter:** cell edits go through the single mutator
-  `mutate_frontmatter_property` (`basalt-bases/src/mutator.rs`) via the batched NAPI
-  command `mutate_base_properties` (`crates/basalt-napi/src/commands/bases/write.rs`,
-  which calls `mutate_row_property_guarded`). It preserves comments/unrelated keys,
+  `mutate_frontmatter_property` (`basalt-bases/src/mutator/frontmatter.rs`) via the
+  batched NAPI command `mutate_base_properties`
+  (`crates/basalt-napi/src/commands/bases/write.rs`, which calls
+  `mutate_row_property_request` with a `RowPropertyRequest`). It preserves comments/unrelated keys,
   supports all seven property types, creates frontmatter when missing, removes keys
   on clear, and returns key-scoped undo metadata. The renderer gates editable cells on
   the catalog's `editable` flag (`editablePropertyIds` in `useBasesController`,
   `usePropertyEditor`, `BaseTableGrid`, `BulkEditBar`).
-  Tests (passing): `mutator::tests::sets_text_property_preserving_comments_and_unrelated_keys`,
+  Tests (passing): `mutator::tests::frontmatter::sets_text_property_preserving_comments_and_unrelated_keys`,
   `supports_all_seven_property_types_and_roundtrips_through_parser`,
   `creates_frontmatter_when_missing_and_removes_key_on_empty_or_last_list_remove`,
   `key_scoped_undo_preserves_concurrent_unrelated_edits`,

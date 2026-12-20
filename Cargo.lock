@@ -332,6 +332,7 @@ dependencies = [
 name = "basalt-paste"
 version = "0.1.0"
 dependencies = [
+ "basalt-types",
  "htmd",
  "markup5ever",
  "markup5ever_rcdom",

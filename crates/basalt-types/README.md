@@ -17,7 +17,7 @@ Dependencies: `serde` (derive), `thiserror`, `serde_yaml_ng`, `serde_json`,
 `chrono` (serde/std only). Pure native Rust (no wasm). This is the leaf
 crate — it depends on no other `crates/` crate, and is consumed by
 `basalt-parser`, `basalt-vault`, `basalt-search`, `basalt-tables`,
-`basalt-task`, `basalt-graph`, and `basalt-drawing`.
+`basalt-task`, `basalt-graph`, `basalt-paste`, and `basalt-drawing`.
 
 ## Modules
 
@@ -27,11 +27,12 @@ crate — it depends on no other `crates/` crate, and is consumed by
 | `metadata`   | `FileMetadata` + `Span` — tags/links/embeds/aliases, UTF-16 `Span`s (headings, tags, links, block IDs), extracted `tasks`, and the `leaf_kind` wire field |
 | `frontmatter`| `PropertyType`, `FrontmatterEntry`, `FrontmatterDiagnostic`, `FrontmatterDiagnosticKind`, `FrontmatterModel`; `FrontmatterValue` is a type alias for `TypedValue` (ADR-023) |
 | `leaf_kind`  | `DocumentKind` — closed document-surface set: `Markdown` / `Drawing` / `Canvas` / `Kanban` / `Calendar` (ADR-044, extended by ADR-051). `ContentKind`, `EntryFacts`, `sniff_content` answer the content-level facts for one path |
+| `line_ending`| `split_line_ending` — one line-ending splitter for byte-surgical editors (`basalt-bases`, `basalt-paste`) |
 | `task`       | `TaskData`, `TaskStatus`, `TaskPriority` — checkbox task lines with signifiers (ADR-040 Phase 1)          |
 | `value`      | `TypedValue`, `compare_typed`, `type_tier`, `parse_date_ts`, `parse_datetime_ts`, `yaml_to_typed`, `yaml_to_typed_pairs` (ADR-023) |
 | `search`     | `Highlight`, `ContextLine`, `LineMatch`, `FileMatch`, `SearchContentResult`, `FileResult`                 |
 | `path_utils` | `stem_of`, `stem_lower`, `is_md_path`, `is_canvas_path`, `is_drawing_path`, `is_note_path`, `is_pdf_path`, `is_searchable_path`, `mtime_secs`, `parse_frontmatter_timestamps`, `resolve_creation_path`, `PathError` |
-| `wikilink`   | `wikilink_target`, `wikilink_target_owned` — canonical wikilink target extraction                        |
+| `wikilink`   | `wikilink_target`, `wikilink_target_owned`, `wikilink_alias_and_target_owned` — canonical wikilink target extraction |
 
 ## Notes
 
