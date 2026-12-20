@@ -21,6 +21,7 @@ basalt-types ─────────────────── leaf: sha
                    basalt-kanban · basalt-calendar · basalt-types
   basalt-tables ◀── basalt-task · basalt-parser · basalt-graph · basalt-vault · basalt-types
   basalt-bases ◀── basalt-tables · basalt-parser · basalt-vault · basalt-types
+  basalt-mutate ◀── basalt-task · basalt-parser · basalt-types
   basalt-search ◀── basalt-vault · basalt-types
 
   wasm bridges (standalone workspaces — not workspace members):
@@ -54,6 +55,7 @@ The **WASM plugin ecosystem does not live here** — it moved to `apps/plugins/`
 | `basalt-vault` | In-memory `Vault`, fused parallel disk indexing (`prepare_note_batch`), incremental reindex, persistent ACID `VaultDb` cache (`redb` — per-note rows, not a whole-vault dump; ADR-052), debounced file watcher, flat tree, graph snapshot, leaf-kind classification, wikilink backlink contexts (ADR-052, 044, 052, 060) |
 | `basalt-tables` | DQL query execution (FROM / WHERE / SORT / GROUP BY / FLATTEN / aggregates) + task query execution (collect, filter, sort, panel). `QueryResult` wire types for the frontend (ADR-020, 028, 045, 048) |
 | `basalt-bases` | Obsidian Bases (`.base`) engine: order/unknown-key-preserving YAML config, Bases filters lowered into the shared DQL `Expr`, and full-vault row building + filter/sort/page returning one page with honest totals. A `.base` is a vault asset, never a note |
+| `basalt-mutate` | Pure-Rust structured note mutator: single-scan `NoteMutationBatch` logical overlay for frontmatter properties, inline fields, and task lines with cumulative ordered edits, per-mutation undo payloads, and single-pass byte-patch emission. No filesystem I/O, no database, no search |
 | `basalt-search` | Tantivy BM25 full-text + Nucleo fuzzy filename search, lazy/batched commit policy (ADR-006) |
 | `basalt-wasm/` | Standalone directory: `frontmatter-wasm` (sync frontmatter parse C-ABI bridge) and `graph-wasm` (Barnes-Hut force layout C-ABI bridge). Each is its own workspace (ADR-007, 020, 021, 022, 044) |
 
