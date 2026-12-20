@@ -27,6 +27,13 @@ import {
   type Extension,
 } from "@codemirror/state";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import {
+  SearchQuery,
+  openSearchPanel,
+  search,
+  setSearchQuery,
+} from "@codemirror/search";
+import { EditorView } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { describe, expect, it } from "vitest";
 import {
@@ -40,15 +47,23 @@ import {
   testMarkdownFixture,
 } from "../_helpers";
 
-function stateFor(doc: string, headPos: number, extra: Extension[] = []) {
+function stateFor(
+  doc: string,
+  headPos: number,
+  extra: Extension[] = [],
+  selection?: { anchor: number; head: number },
+) {
   return EditorState.create({
     doc,
-    selection: EditorSelection.cursor(headPos),
+    selection: selection
+      ? EditorSelection.single(selection.anchor, selection.head)
+      : EditorSelection.cursor(headPos),
     extensions: [
       markdown({
         base: markdownLanguage,
         extensions: basaltMarkdownExtensions,
       }),
+      search(),
       ...extra,
     ],
   });
@@ -70,13 +85,34 @@ function codeNode(state: EditorState, name: string): SyntaxNode {
   return node!;
 }
 
+interface InvokeOptions {
+  focused?: boolean;
+  selection?: { anchor: number; head: number };
+  /** Open the find panel with this query before running the handler. */
+  search?: string;
+}
+
+/** Open the find panel (the highlighter paints only then) and set a query. */
+function withSearch(state: EditorState, query: string): EditorState {
+  const view = new EditorView({ state });
+  openSearchPanel(view);
+  view.dispatch({
+    effects: setSearchQuery.of(new SearchQuery({ search: query })),
+  });
+  const next = view.state;
+  view.destroy();
+  return next;
+}
+
 function invoke(
   doc: string,
   headPos: number,
   nodeName: string,
   extra: Extension[] = [],
+  opts: InvokeOptions = {},
 ) {
-  const state = stateFor(doc, headPos, extra);
+  let state = stateFor(doc, headPos, extra, opts.selection);
+  if (opts.search !== undefined) state = withSearch(state, opts.search);
   const node = codeNode(state, nodeName);
   const ranges: { from: number; to: number }[] = [];
   const ctx = {
@@ -84,7 +120,7 @@ function invoke(
     headPos,
     window: { from: 0, to: state.doc.length },
     state,
-    hasFocus: true,
+    hasFocus: opts.focused ?? true,
     codeBlockRanges: ranges,
   };
   const c = makeCollector();
@@ -142,6 +178,33 @@ describe("handleCodeBlockNode — FencedCode (js)", () => {
     expect(points).toHaveLength(1);
     expect(points[0].pos).toBe(12);
     expect(points[0].widget).toBeInstanceOf(CodeFlairWidget);
+  });
+
+  it("keeps the fence concealed in a blurred pane", () => {
+    const doc = "```js\ncode\n```";
+    const { hides, points } = invoke(doc, 5, "FencedCode", [], {
+      focused: false,
+    });
+    expect(hides).toHaveLength(2);
+    expect(points).toHaveLength(1);
+  });
+
+  it("keeps the fence concealed during a non-empty drag selection (ADR-0142)", () => {
+    const doc = "```js\ncode\n```";
+    const { hides } = invoke(doc, 5, "FencedCode", [], {
+      selection: { anchor: 0, head: doc.length },
+    });
+    expect(hides).toHaveLength(2);
+  });
+
+  it("reveals the fence when a find match overlaps the block", () => {
+    const doc = "before\n```js\ncode\n```\nafter";
+    // Caret outside the block: the fences are concealed...
+    expect(invoke(doc, 0, "FencedCode").hides).toHaveLength(2);
+    // ...unless an active find match sits inside it.
+    const searched = invoke(doc, 0, "FencedCode", [], { search: "code" });
+    expect(searched.hides).toHaveLength(0);
+    expect(searched.points).toHaveLength(0);
   });
 
   it("shows the language name as the flair and the icon only for an untagged fence", () => {
