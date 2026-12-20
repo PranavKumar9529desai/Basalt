@@ -1,0 +1,532 @@
+/**
+ * Note embeds: the `![[…]]` block widget that renders another note's content
+ * through the read-only reading surface, slices subpath sections, keeps the raw
+ * source above the rendered embed while editing, and falls back to a compact
+ * card for cycles, depth limits, missing notes and missing sections.
+ */
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BlockHost } from "../../src/block-widgets/contract";
+import {
+  blockHostFacet,
+  blockWidgetKernel,
+  blockWidgetSpecsFacet,
+} from "../../src/block-widgets/registry";
+import { noteEmbedBlockSpec } from "../../src/block-widgets/note-embed-widget";
+import { livePreviewPlugin, setPreviewFocus } from "../../src/preview/live-preview";
+import { renderModeReading } from "../../src/preview/render-mode";
+import { readingExtensions } from "../../src/editor";
+import { tableBlockSpec } from "../../src/block-widgets/table-widget";
+import { resolveAssetFacet } from "../../src/facets";
+import { mediaBlockSpec } from "../../src/block-widgets/media-widget";
+import type { SubpathResolver } from "../../src/types";
+import {
+  createEditorState,
+  forceCompleteParse,
+  testMarkdownFixture,
+} from "../_helpers";
+
+const TARGET_TEXT = [
+  "---",
+  "title: hidden title",
+  "---",
+  "# Intro",
+  "",
+  "Intro body with [[Other]] and #topic.",
+  "",
+  "## Section",
+  "",
+  "Section body.",
+  "",
+  "- [ ] todo item",
+  "",
+  "# Other heading",
+  "",
+  "Other body.",
+].join("\n");
+
+const SOURCES: Record<string, string> = {
+  "Host.md": "# Host\n",
+  "Target.md": TARGET_TEXT,
+  "Other.md": "# Other\n\nOther body.",
+};
+
+function resolveTarget(
+  target: string,
+  sourcePath?: string,
+): { path: string; type: "note" } | undefined {
+  if (!target) {
+    return sourcePath ? { path: sourcePath, type: "note" } : undefined;
+  }
+  const key = target.endsWith(".md") ? target : `${target}.md`;
+  return SOURCES[key] !== undefined ? { path: key, type: "note" } : undefined;
+}
+
+/** Stand-in for the canonical recognizer: the widget renders its result
+ *  instead of re-slicing the note itself. */
+const sectionResolver: SubpathResolver = (text, subpath) => {
+  const from = text.indexOf("## Section");
+  const to = text.indexOf("# Other heading");
+  if (subpath !== "Section" || from < 0 || to < 0) return null;
+  return {
+    kind: "heading",
+    from,
+    to,
+    label: "Section",
+    dedent: 0,
+    marker: null,
+    text: text.slice(from, to).trimEnd(),
+  };
+};
+
+function makeHost(overrides: Partial<BlockHost> = {}): BlockHost {
+  return {
+    sourcePath: () => "Host.md",
+    findLinkTarget: resolveTarget,
+    readNoteText: async (path) => SOURCES[path] ?? null,
+    resolveSubpath: sectionResolver,
+    openLink: vi.fn(),
+    openLinkFrom: vi.fn(),
+    openLinkToEdit: vi.fn(),
+    openTag: vi.fn(),
+    openExternalLink: vi.fn(),
+    onHoverLink: vi.fn(),
+    onHoverLeave: vi.fn(),
+    onDismissHover: vi.fn(),
+    resolveAsset: () => null,
+    getDrawingSvg: async () => null,
+    ...overrides,
+  };
+}
+
+function extensionsFor(host: BlockHost) {
+  return [
+    livePreviewPlugin,
+    blockWidgetSpecsFacet.of(noteEmbedBlockSpec),
+    blockHostFacet.of(host),
+    blockWidgetKernel,
+  ];
+}
+
+function mountEditor(
+  doc: string,
+  host: BlockHost,
+  selection = 0,
+): EditorView {
+  const parent = document.createElement("div");
+  document.body.appendChild(parent);
+  const state = createEditorState(doc, {
+    selection,
+    extensions: extensionsFor(host),
+  });
+  const view = new EditorView({ state, parent });
+  forceCompleteParse(view);
+  view.dispatch({ effects: setPreviewFocus.of(true) });
+  return view;
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.useRealTimers();
+});
+
+describe("note embed decoration", () => {
+  it("claims a resolved note embed and replaces the whole ![[…]] span", () => {
+    const doc = "![[Target]]";
+    const { report } = testMarkdownFixture(doc, {
+      selection: 0,
+      extensions: extensionsFor(makeHost()),
+    });
+    expect(report.replaces).toContainEqual(
+      expect.objectContaining({ from: 0, to: doc.length, widget: "BlockWidget" }),
+    );
+  });
+
+  it("keeps raw source and mounts the identical widget below while the caret is inside", () => {
+    const doc = "![[Target]]";
+    const { report } = testMarkdownFixture(doc, {
+      selection: 4,
+      extensions: extensionsFor(makeHost()),
+    });
+    expect(report.replaces.some((entry) => entry.from < entry.to)).toBe(false);
+    const points = report.replaces.filter(
+      (entry) => entry.from === entry.to && entry.widget === "BlockWidget",
+    );
+    expect(points).toHaveLength(1);
+    expect(points[0].from).toBe(doc.length);
+  });
+
+  it("leaves media embeds to the media widget", () => {
+    const host = makeHost({
+      resolveAsset: () => "asset:///vault/photo.png",
+    });
+    const { report } = testMarkdownFixture("![[photo.png]]", {
+      selection: 0,
+      extensions: [
+        resolveAssetFacet.of(host.resolveAsset!),
+        ...extensionsFor(host),
+        blockWidgetSpecsFacet.of(mediaBlockSpec),
+      ],
+    });
+    // One replace only: media claimed it, so note-embed did not see the node.
+    expect(report.replaces).toHaveLength(1);
+    expect(report.replaces[0].widget).toBe("BlockWidget");
+  });
+
+  it("stays inline-replaced but block-level mid-paragraph", async () => {
+    const doc = "before ![[Target]] after";
+    const view = mountEditor(doc, makeHost());
+    await tick();
+    const embed = view.dom.querySelector(".cm-note-embed");
+    expect(embed).not.toBeNull();
+    expect(view.state.doc.toString()).toBe(doc);
+    view.destroy();
+  });
+
+  it("keeps table cells on the existing inline path", () => {
+    const doc = "| a |\n| --- |\n| ![[Target]] |";
+    const { report } = testMarkdownFixture(doc, {
+      selection: 0,
+      extensions: [
+        ...extensionsFor(makeHost()),
+        blockWidgetSpecsFacet.of(tableBlockSpec),
+      ],
+    });
+    // The table widget claims the whole table before its children are walked.
+    expect(report.replaces).toHaveLength(1);
+    expect(report.replaces[0].from).toBe(0);
+    expect(report.replaces[0].to).toBe(doc.length);
+  });
+});
+
+describe("note embed rendering", () => {
+  it("renders a whole-note embed with a basename title row and no frontmatter", async () => {
+    const view = mountEditor("![[Target]]", makeHost());
+    await tick();
+    expect(
+      view.dom.querySelector(".cm-note-embed-title-label")?.textContent,
+    ).toBe("Target");
+    const body = view.dom.querySelector(".cm-note-embed-body");
+    expect(body).not.toBeNull();
+    expect(body?.textContent).toContain("Intro body");
+    expect(body?.textContent).not.toContain("hidden title");
+    expect(view.dom.querySelector(".cm-note-embed-loading")).toBeNull();
+    view.destroy();
+  });
+
+  it("renders only the resolved section and no title bar for a section embed", async () => {
+    const view = mountEditor("![[Target#Section]]", makeHost());
+    await tick();
+    expect(view.dom.querySelector(".cm-note-embed-title")).toBeNull();
+    const body = view.dom.querySelector(".cm-note-embed-body");
+    expect(body?.textContent).toContain("Section body");
+    expect(body?.textContent).not.toContain("Intro body");
+    view.destroy();
+  });
+
+  it("mounts the beside-source copy with the same chrome as the collapsed one", async () => {
+    const view = mountEditor("![[Target]]", makeHost(), 4);
+    await tick();
+    const beside = view.dom.querySelector(
+      ".cm-note-embed[data-beside-source='true']",
+    );
+    expect(beside).not.toBeNull();
+    expect(
+      beside?.querySelector(".cm-note-embed-title-label")?.textContent,
+    ).toBe("Target");
+    expect(beside?.querySelector(".cm-note-embed-open")).not.toBeNull();
+    // Raw source line is still the editable document text above it.
+    expect(view.state.doc.toString()).toBe("![[Target]]");
+    view.destroy();
+  });
+
+  it("renders nested embeds inside the nested surface", async () => {
+    const texts: Record<string, string> = {
+      ...SOURCES,
+      "Target.md": `${TARGET_TEXT}\n\n![[Other]]`,
+    };
+    const host = makeHost({
+      findLinkTarget: (target, sourcePath) => {
+        if (!target) {
+          return sourcePath ? { path: sourcePath, type: "note" } : undefined;
+        }
+        const key = target.endsWith(".md") ? target : `${target}.md`;
+        return texts[key] !== undefined
+          ? { path: key, type: "note" }
+          : undefined;
+      },
+      readNoteText: async (path) => texts[path] ?? null,
+    });
+    const view = mountEditor("![[Target]]", host);
+    await vi.waitFor(() => {
+      expect(
+        view.dom.querySelectorAll(".cm-note-embed").length,
+      ).toBeGreaterThan(1);
+    });
+    view.destroy();
+  });
+
+  it("delegates block and footnote subpaths to the canonical resolver", async () => {
+    const resolve = vi.fn<SubpathResolver>((_text, subpath) => {
+      if (subpath === "^block") {
+        return {
+          kind: "block",
+          from: 0,
+          to: 3,
+          label: "block",
+          dedent: 2,
+          marker: [1, 2],
+          text: "block body",
+        };
+      }
+      if (subpath === "[^note]") {
+        return {
+          kind: "footnote",
+          from: 0,
+          to: 3,
+          label: "note",
+          dedent: 0,
+          marker: null,
+          text: "footnote body",
+        };
+      }
+      return null;
+    });
+    const view = mountEditor(
+      "![[Target#^block]]\n\n![[Target#[^note] ]]",
+      makeHost({ resolveSubpath: resolve }),
+    );
+    await tick();
+    expect(resolve).toHaveBeenCalledWith(TARGET_TEXT, "^block");
+    expect(resolve).toHaveBeenCalledWith(TARGET_TEXT, "[^note]");
+    expect(view.dom.textContent).toContain("block body");
+    expect(view.dom.textContent).toContain("footnote body");
+    view.destroy();
+  });
+
+  it("renders through the same widget in a reading-mode surface", async () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({
+      state: EditorState.create({
+        doc: "![[Target]]",
+        extensions: [
+          ...readingExtensions({}),
+          // readingExtensions has no config slot for note-read capabilities;
+          // the host facet is the one bundle every surface shares.
+          blockHostFacet.of(makeHost()),
+          renderModeReading,
+        ],
+      }),
+      parent,
+    });
+    await tick();
+    expect(view.dom.querySelector(".cm-note-embed")).not.toBeNull();
+    expect(
+      view.dom.querySelector(".cm-note-embed-title-label")?.textContent,
+    ).toBe("Target");
+    view.destroy();
+  });
+
+  it("selects the raw source span when a non-interactive area is clicked", async () => {
+    const view = mountEditor("![[Target]]", makeHost(), 4);
+    await tick();
+    const line = view.dom.querySelector(".cm-note-embed-body .cm-line");
+    line?.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    const selection = view.state.selection.main;
+    expect(selection.from).toBe(0);
+    expect(selection.to).toBe("![[Target]]".length);
+    view.destroy();
+  });
+
+  it("opens the source note at the subpath in edit mode with modifier leaf modes", async () => {
+    const host = makeHost();
+    const view = mountEditor("![[Target#Section]]", host);
+    await tick();
+    const open = view.dom.querySelector<HTMLElement>(".cm-note-embed-open");
+    open?.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        ctrlKey: true,
+      }),
+    );
+    expect(host.openLinkToEdit).toHaveBeenCalledWith("Target.md", {
+      mode: "tab",
+      subpath: "Section",
+    });
+    view.destroy();
+  });
+});
+
+describe("note embed fallbacks", () => {
+  it("stops a self embed with a cycle card", async () => {
+    const view = mountEditor(
+      "![[Target]]",
+      makeHost({ sourcePath: () => "Target.md" }),
+    );
+    await tick();
+    const card = view.dom.querySelector(".cm-note-embed-fallback");
+    expect(card?.getAttribute("data-note-embed-fallback")).toBe("cycle");
+    expect(view.dom.querySelector(".cm-note-embed-body")).toBeNull();
+    view.destroy();
+  });
+
+  it("stops an ancestor cycle", async () => {
+    const view = mountEditor(
+      "![[Target]]",
+      makeHost({
+        noteEmbedContext: { ancestors: ["Host.md", "Target.md"], depth: 1 },
+      }),
+    );
+    await tick();
+    expect(
+      view.dom
+        .querySelector(".cm-note-embed-fallback")
+        ?.getAttribute("data-note-embed-fallback"),
+    ).toBe("cycle");
+    view.destroy();
+  });
+
+  it("stops at the depth cap", async () => {
+    const view = mountEditor(
+      "![[Target]]",
+      makeHost({ noteEmbedContext: { ancestors: ["A.md"], depth: 3 } }),
+    );
+    await tick();
+    expect(
+      view.dom
+        .querySelector(".cm-note-embed-fallback")
+        ?.getAttribute("data-note-embed-fallback"),
+    ).toBe("depth");
+    view.destroy();
+  });
+
+  it("renders an unresolved note as a recoverable card that opens/creates on click", async () => {
+    const host = makeHost();
+    const view = mountEditor("![[Missing]]", host);
+    await tick();
+    const card =
+      view.dom.querySelector<HTMLElement>(".cm-note-embed-fallback");
+    expect(card?.getAttribute("data-note-embed-fallback")).toBe("unresolved");
+    card?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    expect(host.openLink).toHaveBeenCalledWith("Missing", {
+      mode: "current",
+      subpath: undefined,
+    });
+    view.destroy();
+  });
+
+  it("renders a missing note when the read fails", async () => {
+    const view = mountEditor(
+      "![[Target]]",
+      makeHost({ readNoteText: async () => null }),
+    );
+    await tick();
+    expect(
+      view.dom
+        .querySelector(".cm-note-embed-fallback")
+        ?.getAttribute("data-note-embed-fallback"),
+    ).toBe("missing");
+    view.destroy();
+  });
+
+  it("renders a missing-section card when the resolver selects nothing", async () => {
+    const view = mountEditor(
+      "![[Target#Nope]]",
+      makeHost(),
+    );
+    await tick();
+    expect(
+      view.dom
+        .querySelector(".cm-note-embed-fallback")
+        ?.getAttribute("data-note-embed-fallback"),
+    ).toBe("missing-section");
+    view.destroy();
+  });
+});
+
+describe("note embed interactions", () => {
+  it("keeps links interactive with the embedded note as source", async () => {
+    const host = makeHost();
+    const view = mountEditor("![[Target]]", host);
+    await tick();
+    const link = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-live-wikilink",
+    );
+    expect(link).not.toBeNull();
+    // jsdom has no layout; the click handler's coordinate path is exercised in
+    // the real app, its text fallback here.
+    const posSpy = vi
+      .spyOn(EditorView.prototype, "posAtCoords")
+      .mockReturnValue(null);
+    link?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    expect(host.openLinkFrom).toHaveBeenCalledWith(
+      "Other.md",
+      "Target.md",
+      { mode: "current" },
+    );
+    posSpy.mockRestore();
+    view.destroy();
+  });
+
+  it("keeps tags interactive", async () => {
+    const host = makeHost();
+    const view = mountEditor("![[Target]]", host);
+    await tick();
+    const tag = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-live-tag",
+    );
+    tag?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    expect(host.openTag).toHaveBeenCalledWith("topic");
+    view.destroy();
+  });
+
+  it("renders task checkboxes inert", async () => {
+    const view = mountEditor("![[Target]]", makeHost());
+    await tick();
+    const checkbox = view.dom.querySelector<HTMLInputElement>(
+      ".cm-note-embed-body .cm-task-checkbox-input",
+    );
+    expect(checkbox).not.toBeNull();
+    checkbox!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    expect(checkbox!.checked).toBe(false);
+    view.destroy();
+  });
+
+  it("gives links inside the embed normal hover previews, and none to the wrapper", async () => {
+    const host = makeHost();
+    const view = mountEditor("![[Target]]", host);
+    await tick();
+    vi.useFakeTimers();
+    const link = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-live-wikilink",
+    );
+    link?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    vi.advanceTimersByTime(400);
+    expect(host.onHoverLink).toHaveBeenCalledWith(
+      expect.objectContaining({ target: "Other.md" }),
+    );
+    const wrapper = view.dom.querySelector(".cm-note-embed");
+    expect(wrapper?.classList.contains("cm-live-wikilink")).toBe(false);
+    wrapper?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    vi.advanceTimersByTime(400);
+    expect(host.onHoverLink).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+    view.destroy();
+  });
+});

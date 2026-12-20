@@ -7,6 +7,15 @@
  */
 import type { LinkTargetKind } from "@workspace/editor";
 import type { ViewServices } from "@workspace/views";
+import type { LeafMode } from "@workspace/utils";
+import { getEditorControllerRegistry } from "../registry";
+import { resolveSubpathSync } from "../wikilink-wasm";
+import { openLinkedNote } from "./linkFetch";
+
+interface LinkOpenOptions {
+  mode?: LeafMode;
+  subpath?: string;
+}
 
 export function linkSurfaceConfig(
   services: ViewServices,
@@ -15,6 +24,21 @@ export function linkSurfaceConfig(
   notePath: () => string | null,
 ) {
   const saveRemoteImage = services.materializeRemoteImage;
+  const openFrom = (
+    target: string,
+    sourcePath: string | undefined,
+    options?: LinkOpenOptions,
+  ): void => {
+    openLinkedNote(
+      target,
+      services,
+      (status) => {
+        if (status) services.showNotice?.(status);
+      },
+      sourcePath,
+      options,
+    );
+  };
   return {
     resolveAsset: services.resolveAsset,
     // Absent service = no fetch seam; the chip reports "Unavailable" rather
@@ -26,6 +50,45 @@ export function linkSurfaceConfig(
      *  from the spelled target. */
     resolveLinkTargetKind: (target: string): LinkTargetKind =>
       services.findLinkTarget(target)?.type ?? "unresolved",
+    /** The same lookup with the resolved path, for note embeds. */
+    findLinkTarget: (target: string, sourcePath?: string) =>
+      services.findLinkTarget(target, sourcePath),
+    /** The editing note: relative embed/link targets resolve against it. */
+    sourcePath: notePath,
     getDrawingSvg: services.getDrawingSvg,
+    /** Canonical note text for embeds: live editor buffers first, then the
+     *  existing preview read. No store and no subscription. */
+    readNoteText: async (path: string): Promise<string | null> => {
+      // Only an open note can hold unsaved edits. A closed note's registry
+      // entry can be a stale cache left by tab repointing, so disk is the
+      // canonical source there.
+      if (services.getOpenTabPaths?.().has(path)) {
+        const live = getEditorControllerRegistry()?.getLatestDocText(path);
+        if (live !== undefined) return live;
+      }
+      try {
+        return (await services.readPreviewText?.(path)) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    /** Canonical subpath recognizer (ADR-0145) for embed section slicing. */
+    resolveSubpath: resolveSubpathSync,
+    /** Links inside an embedded note resolve and create against that note. */
+    openLinkFrom: openFrom,
+    /** Embed open action: the note at its subpath, in edit mode. */
+    openLinkToEdit: (target: string, options?: LinkOpenOptions): void => {
+      const sourcePath = notePath() ?? undefined;
+      const resolved = services.findLinkTarget(target, sourcePath);
+      if (resolved?.type === "note") {
+        void services.openNote(resolved.path, {
+          mode: options?.mode,
+          subpath: options?.subpath,
+          viewMode: "edit",
+        });
+        return;
+      }
+      openFrom(target, sourcePath, options);
+    },
   };
 }

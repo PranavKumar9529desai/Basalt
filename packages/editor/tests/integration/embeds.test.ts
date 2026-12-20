@@ -13,8 +13,11 @@ import {
   blockHostFacet,
   blockWidgetKernel,
   blockWidgetSpecsFacet,
+  type BlockHost,
 } from "../../src/block-widgets/registry";
 import { mediaBlockSpec } from "../../src/block-widgets/media-widget";
+import { noteEmbedBlockSpec } from "../../src/block-widgets/note-embed-widget";
+import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import { testMarkdownFixture } from "../_helpers";
 
 describe("embed chip reveal — live mode", () => {
@@ -181,5 +184,51 @@ describe("live-preview real media", () => {
       extensions: [never],
     });
     expect(offLine.report).toHaveReplace(11, 25, "EmbedChipWidget");
+  });
+});
+
+describe("note embeds in the single walk", () => {
+  const host: BlockHost = {
+    sourcePath: () => "Host.md",
+    findLinkTarget: (target) =>
+      target === "Note" ? { path: "Note.md", type: "note" } : undefined,
+    readNoteText: async () => "# Note title\n\nBody",
+    resolveSubpath: () => null,
+  };
+  const noteExtensions: Extension[] = [
+    blockWidgetSpecsFacet.of(noteEmbedBlockSpec),
+    blockHostFacet.of(host),
+    blockWidgetKernel,
+  ];
+
+  it("renders a resolved note embed as a block widget instead of a chip", () => {
+    const { report } = testMarkdownFixture("![[Note]]", {
+      selection: 0,
+      extensions: noteExtensions,
+    });
+    expect(report).toHaveReplace(0, 9, "BlockWidget");
+  });
+
+  it("keeps the chip for an unresolved media target", () => {
+    const { report } = testMarkdownFixture("line above\n![[photo.png]]", {
+      selection: 0,
+      extensions: noteExtensions,
+    });
+    expect(report).toHaveReplace(11, 25, "EmbedChipWidget");
+  });
+
+  it("keeps a note embed in a table cell on the table widget's inline path", () => {
+    const doc = "| a |\n| --- |\n| ![[Note]] |";
+    const { report } = testMarkdownFixture(doc, {
+      selection: 0,
+      extensions: [
+        ...noteExtensions,
+        blockWidgetSpecsFacet.of(tableBlockSpec),
+      ],
+    });
+    // One replace for the table; its cells stay out of the note-embed spec.
+    expect(report.replaces).toHaveLength(1);
+    expect(report.replaces[0].widget).toBe("BlockWidget");
+    expect(report.replaces[0].to).toBe(doc.length);
   });
 });

@@ -15,6 +15,8 @@ export type { BlockShellClassProvider } from "./contract";
 export type {
   AnyBlockWidgetSpec,
   BlockHost,
+  BlockLinkOpenOptions,
+  BlockLinkTarget,
   BlockProbe,
   BlockSource,
   BlockUi,
@@ -22,6 +24,7 @@ export type {
   DataRequest,
   DataState,
   Mounted,
+  NoteEmbedContext,
 } from "./contract";
 export { handleBlockWidgetsNode } from "./probe";
 export {

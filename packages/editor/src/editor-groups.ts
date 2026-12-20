@@ -94,6 +94,10 @@ import {
   drawingBlockSpec,
   DRAWING_WIDGET_THEME,
 } from "./block-widgets/drawing-widget";
+import {
+  noteEmbedBlockSpec,
+  NOTE_EMBED_THEME,
+} from "./block-widgets/note-embed-widget";
 import { tableRawModeField } from "./block-widgets/table-state";
 import { CODE_TOGGLE_BUTTON_THEME } from "./block-widgets/code-toggle-button";
 import {
@@ -164,6 +168,17 @@ export function commonBlockWidgetExtensions(
     | "isIndexing"
     | "isMermaidTrusted"
     | "trustMermaidVault"
+    | "sourcePath"
+    | "findLinkTarget"
+    | "readNoteText"
+    | "resolveSubpath"
+    | "openLinkFrom"
+    | "openLinkToEdit"
+    | "openExternalLink"
+    | "onOpenTag"
+    | "onHoverLink"
+    | "onHoverLeave"
+    | "onDismissHover"
   > & {
     stubAsyncBlocks?: boolean;
   } = {},
@@ -182,6 +197,17 @@ export function commonBlockWidgetExtensions(
     isIndexing: config.isIndexing,
     isMermaidTrusted: config.isMermaidTrusted,
     trustMermaidVault: config.trustMermaidVault,
+    sourcePath: config.sourcePath,
+    findLinkTarget: config.findLinkTarget,
+    readNoteText: config.readNoteText,
+    resolveSubpath: config.resolveSubpath,
+    openLinkFrom: config.openLinkFrom,
+    openLinkToEdit: config.openLinkToEdit,
+    openTag: config.onOpenTag,
+    openExternalLink: config.openExternalLink,
+    onHoverLink: config.onHoverLink,
+    onHoverLeave: config.onHoverLeave,
+    onDismissHover: config.onDismissHover,
   };
   const blockLanguageExtensions = config.stubAsyncBlocks
     ? thumbnailBlockStubExtensions()
@@ -224,6 +250,10 @@ export function commonBlockWidgetExtensions(
           DRAWING_WIDGET_THEME,
         ]
       : []),
+    // Note embeds claim last: media, drawing and HTML keep their widgets, and
+    // `claim` declines every surface without note-read/resolve capabilities.
+    blockWidgetSpecsFacet.of(noteEmbedBlockSpec),
+    NOTE_EMBED_THEME,
     blockHostFacet.of(host),
     blockWidgetKernel,
   ];
@@ -438,6 +468,17 @@ export function createEditorExtensionGroups(
         isIndexing: config.isIndexing,
         isMermaidTrusted: config.isMermaidTrusted,
         trustMermaidVault: config.trustMermaidVault,
+        sourcePath: config.sourcePath,
+        findLinkTarget: config.findLinkTarget,
+        readNoteText: config.readNoteText,
+        resolveSubpath: config.resolveSubpath,
+        openLinkFrom: config.openLinkFrom,
+        openLinkToEdit: config.openLinkToEdit,
+        openExternalLink: config.openExternalLink,
+        onOpenTag: config.onOpenTag,
+        onHoverLink: config.onHoverLink,
+        onHoverLeave: config.onHoverLeave,
+        onDismissHover: config.onDismissHover,
       }),
     ],
   };

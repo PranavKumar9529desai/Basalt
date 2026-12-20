@@ -24,6 +24,7 @@ const conflictError = () =>
     message: "note changed on disk before save: /v/a.md",
   });
 import { openLinkedNote } from "./linkFetch";
+import { linkSurfaceConfig } from "./linkSurface";
 import { resolveSubpathSync, scanNoteOutlineSync } from "../wikilink-wasm";
 import {
   EditorControllerRegistry,
@@ -2097,5 +2098,107 @@ describe("dirty settling after authority saves", () => {
       editorControllerRegistry.clear();
       vi.useRealTimers();
     }
+  });
+});
+
+describe("note embed host capabilities", () => {
+  it("reads live buffer text from another pane before the preview read", async () => {
+    editorControllerRegistry.clear();
+    const path = "/v/live.md";
+    const readPreviewText = vi.fn();
+    const config = linkSurfaceConfig(
+      makeStubServices({
+        readPreviewText,
+        getOpenTabPaths: () => new Set([path]),
+      }),
+      () => "/v/host.md",
+    );
+    const { controller: holder } = makeController(
+      { ...tabB, path, title: "live" },
+      {},
+      {},
+      "leaf-holder",
+    );
+    vi.spyOn(holder, "getLoadedDocTextForPath").mockReturnValue("live text");
+    editorControllerRegistry.register("leaf-holder", holder);
+    try {
+      await expect(config.readNoteText(path)).resolves.toBe("live text");
+      expect(readPreviewText).not.toHaveBeenCalled();
+    } finally {
+      editorControllerRegistry.clear();
+    }
+  });
+
+  it("ignores a closed note's registry text in favor of the preview read", async () => {
+    editorControllerRegistry.clear();
+    const path = "/v/closed.md";
+    const readPreviewText = vi.fn(async () => "disk preview");
+    const config = linkSurfaceConfig(
+      makeStubServices({ readPreviewText, getOpenTabPaths: () => new Set() }),
+      () => "/v/host.md",
+    );
+    const { controller: holder } = makeController(
+      { ...tabB, path, title: "closed" },
+      {},
+      {},
+      "leaf-closed",
+    );
+    vi.spyOn(holder, "getLoadedDocTextForPath").mockReturnValue("stale cache");
+    editorControllerRegistry.register("leaf-closed", holder);
+    try {
+      await expect(config.readNoteText(path)).resolves.toBe("disk preview");
+    } finally {
+      editorControllerRegistry.clear();
+    }
+  });
+
+  it("falls back to the preview read, then null", async () => {
+    editorControllerRegistry.clear();
+    const readPreviewText = vi.fn(async () => "disk preview");
+    const config = linkSurfaceConfig(
+      makeStubServices({ readPreviewText }),
+      () => null,
+    );
+    await expect(config.readNoteText("/v/a.md")).resolves.toBe("disk preview");
+    readPreviewText.mockRejectedValueOnce(new Error("gone"));
+    await expect(config.readNoteText("/v/gone.md")).resolves.toBeNull();
+  });
+
+  it("opens a resolved note at its subpath in edit mode with the leaf mode", () => {
+    const openNote = vi.fn();
+    const config = linkSurfaceConfig(
+      makeStubServices({
+        openNote,
+        findLinkTarget: () => ({
+          type: "note" as const,
+          path: "Projects/Target.md",
+          name: "Target",
+        }),
+      }),
+      () => "/v/host.md",
+    );
+    config.openLinkToEdit("Target", { mode: "split", subpath: "Section" });
+    expect(openNote).toHaveBeenCalledWith("Projects/Target.md", {
+      mode: "split",
+      subpath: "Section",
+      viewMode: "edit",
+    });
+  });
+
+  it("creates an unresolved embed target through the shared note flow", () => {
+    const createNoteFromQuery = vi.fn(async () => true);
+    const config = linkSurfaceConfig(
+      makeStubServices({ findLinkTarget: () => undefined, createNoteFromQuery }),
+      () => "/v/host.md",
+    );
+    config.openLinkToEdit("Missing", { mode: "tab", subpath: "Heading" });
+    expect(createNoteFromQuery).toHaveBeenCalledWith(
+      "Missing",
+      expect.objectContaining({
+        sourcePath: "/v/host.md",
+        mode: "tab",
+        subpath: "Heading",
+      }),
+    );
   });
 });

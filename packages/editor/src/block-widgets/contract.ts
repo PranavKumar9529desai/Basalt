@@ -3,11 +3,14 @@
  * kernel guarantees them. No behaviour lives here.
  */
 import { Facet, type EditorState, type Extension } from "@codemirror/state";
+import type { LeafMode } from "@workspace/utils";
 import type {
   FrontmatterEditFn,
   FrontmatterFetch,
+  LinkHoverTarget,
   OpenLinkFn,
   ParseFrontmatterFn,
+  SubpathResolver,
 } from "../types";
 import type { LinkTargetKind } from "../facets";
 import type { TaskQuery } from "./task-query-types";
@@ -90,6 +93,26 @@ export interface BlockFrontmatterHost {
   readonly setCollapsed?: (collapsed: boolean) => void;
 }
 
+/** Resolved link identity, as much as a block widget needs: where the target
+ *  lives and whether it is a note or a folder. */
+export interface BlockLinkTarget {
+  path: string;
+  type?: "note" | "folder";
+}
+
+/** Options carried by a link open from widget chrome. */
+export interface BlockLinkOpenOptions {
+  mode?: LeafMode;
+  subpath?: string;
+}
+
+/** Recursion context for note embeds: the notes containing this surface,
+ *  outermost first, and how many embeds deep it already is. */
+export interface NoteEmbedContext {
+  readonly ancestors: readonly string[];
+  readonly depth: number;
+}
+
 /** The one capability bundle. Assembled once per editor from `EditorConfig`;
  *  specs reach it through `ui.host` and never read facets directly. */
 export interface BlockHost {
@@ -105,6 +128,41 @@ export interface BlockHost {
   readonly resolveAsset?: (target: string) => string | null;
   readonly getDrawingSvg?: (path: string) => Promise<string | null>;
   readonly linkTargetKind?: (target: string) => LinkTargetKind;
+  /** Note this surface is editing: scopes relative link resolution and seeds
+   *  the note-embed ancestor set. */
+  readonly sourcePath?: () => string | null;
+  /** Source-aware link identity lookup (same tree index as `linkTargetKind`). */
+  readonly findLinkTarget?: (
+    target: string,
+    sourcePath?: string,
+  ) => BlockLinkTarget | undefined;
+  /** Canonical note text for embeds: live editor buffers first, then disk.
+   *  `null` when the note cannot be read. */
+  readonly readNoteText?: (path: string) => Promise<string | null>;
+  /** Canonical subpath recognizer (ADR-0145) for embed section slicing. */
+  readonly resolveSubpath?: SubpathResolver;
+  /** Open a link from inside an embedded note, resolving relative targets and
+   *  creating unresolved ones against that note instead of the host. */
+  readonly openLinkFrom?: (
+    target: string,
+    sourcePath: string,
+    options?: BlockLinkOpenOptions,
+  ) => void;
+  /** Open a note at a subpath in edit mode (embed open-to-edit action). */
+  readonly openLinkToEdit?: (
+    target: string,
+    options?: BlockLinkOpenOptions,
+  ) => void;
+  /** Tag pill click from inside an embedded note. */
+  readonly openTag?: (tag: string) => void;
+  /** External URL open from inside an embedded note. */
+  readonly openExternalLink?: (url: string) => void;
+  /** Normal hover-preview callbacks for links inside an embedded note. */
+  readonly onHoverLink?: (hover: LinkHoverTarget) => void;
+  readonly onHoverLeave?: (anchorEl: HTMLElement) => void;
+  readonly onDismissHover?: () => void;
+  /** Recursion guard context; absent on a top-level editor. */
+  readonly noteEmbedContext?: NoteEmbedContext;
   readonly isIndexing?: () => boolean;
   readonly isMermaidTrusted?: () => boolean;
   readonly trustMermaidVault?: () => void;

@@ -367,6 +367,33 @@ export interface EditorConfig {
   onTableCursorChange?: (
     state: { inTable: boolean; row: number; col: number } | null,
   ) => void;
+  /** The note this surface edits: scopes relative link resolution and seeds
+   *  the note-embed ancestor set. */
+  sourcePath?: () => string | null;
+  /** Resolve a link target to its vault entry (note or folder), scoped to the
+   *  source note when given. Backed by the same tree index as
+   *  `resolveLinkTargetKind`. */
+  findLinkTarget?: (
+    target: string,
+    sourcePath?: string,
+  ) => { path: string; type?: "note" | "folder" } | undefined;
+  /** Read a note's canonical text for note embeds: live editor buffers first,
+   *  then disk. `null` when the note cannot be read. */
+  readNoteText?: (path: string) => Promise<string | null>;
+  /** Canonical subpath recognizer (ADR-0145) for embed section slicing. */
+  resolveSubpath?: SubpathResolver;
+  /** Open a link from inside an embedded note, resolving relative targets and
+   *  creating unresolved ones against that note instead of the host. */
+  openLinkFrom?: (
+    target: string,
+    sourcePath: string,
+    options?: Parameters<OpenLinkFn>[1],
+  ) => void;
+  /** Open a note at a subpath in edit mode (note-embed open-to-edit action). */
+  openLinkToEdit?: (
+    target: string,
+    options?: Parameters<OpenLinkFn>[1],
+  ) => void;
 }
 
 /** What a wikilink subpath selected in the target note (ADR-0145). */
