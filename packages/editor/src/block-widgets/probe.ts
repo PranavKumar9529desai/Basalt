@@ -7,7 +7,7 @@ import type { EditorState } from "@codemirror/state";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
 import { previewBuildModeFacet, renderModeFacet } from "../preview/render-mode";
-import { revealContextFor } from "../preview/callouts";
+import { revealContextFor } from "../preview/mark-hiding";
 import { isRevealed, type RevealRule } from "../preview/reveal-policy";
 import {
   containerPrefixAt,
@@ -249,6 +249,13 @@ export function handleBlockWidgetsNode(
     // Focus is part of the gate: a background pane keeps its rendered
     // presentation instead of showing half-edited markdown.
     const reveal = spec.reveal ?? "caret";
+    if (reveal !== "never") {
+      // Recorded whether the widget is emitted or omitted: the block cache
+      // compares these spans on selection changes, so leaving a revealed
+      // widget (or entering a beside-source spec, which emits nothing while
+      // untouched) rebuilds the block set.
+      collector.addRevealSpan?.(span.from, span.to, reveal);
+    }
     const touched =
       reveal !== "never" &&
       isRevealed(

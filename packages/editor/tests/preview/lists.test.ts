@@ -203,6 +203,31 @@ describe("handleListNode — reveal policy", () => {
     expect(out.replaces).toHaveLength(0);
   });
 
+  it("keeps the ordered number widget during a non-empty drag selection (ADR-0142)", () => {
+    const { ctx, state } = makeContext("1. a\n2. b", { headPos: 8 });
+    const dragged = state.update({
+      selection: EditorSelection.range(0, state.doc.length),
+    }).state;
+    const mark = listNodes(state, ["ListMark"])[1]; // "2."
+    const out = handle(mark, { ...ctx, state: dragged, headPos: 8 });
+    expect(out.handled).toBe(true);
+    expect(out.replaces).toHaveLength(1);
+    expect(out.replaces[0].widget).toBeInstanceOf(ListNumberWidget);
+  });
+
+  it("keeps the bullet rendered during a non-empty drag selection (ADR-0142)", () => {
+    const { ctx, state } = makeContext("- a\n- b", { headPos: 6 });
+    const dragged = state.update({
+      selection: EditorSelection.range(0, state.doc.length),
+    }).state;
+    const mark = listNodes(state, ["ListMark"])[0];
+    const out = handle(mark, { ...ctx, state: dragged, headPos: 6 });
+    expect(out.marks).toEqual([
+      { from: 0, to: 1, className: "cm-live-list-bullet" },
+    ]);
+    expect(out.hides).toHaveLength(0);
+  });
+
   it("reveals a marker overlapped by an active search hit", () => {
     const { ctx, state } = makeContext("- a\n- b", { headPos: 0 });
     const mark = listNodes(state, ["ListMark"])[1]; // "- b" mark 4..5

@@ -458,21 +458,16 @@ function markNodes(
 function contextFor(
   state: EditorState,
   headPos: number,
-  focused = true,
   keepSelection = false,
 ): DecorationContext {
   const effective = keepSelection
     ? state
     : state.update({ selection: EditorSelection.cursor(headPos) }).state;
-  const line = effective.doc.lineAt(headPos);
   return {
     window: { from: 0, to: effective.doc.length },
-    activeLine: focused
-      ? { from: line.from, to: line.to, number: line.number }
-      : null,
     headPos,
     state: effective,
-    hasFocus: focused,
+    hasFocus: true,
     codeBlockRanges: [],
   };
 }
@@ -540,7 +535,7 @@ describe("handleMarkHidingNode multi-cursor", () => {
         EditorSelection.cursor(doc.indexOf("em")), // inside *em*
       ]),
     }).state;
-    const ctx = contextFor(state, 3, true, true);
+    const ctx = contextFor(state, 3, true);
     for (const mark of markNodes(tree, "EmphasisMark")) {
       const collector = makeCollector();
       handleMarkHidingNode(mark, ctx, collector);
@@ -560,7 +555,7 @@ describe("handleMarkHidingNode multi-cursor", () => {
         EditorSelection.cursor(12),
       ]),
     }).state;
-    const ctx = contextFor(state, 9, true, true);
+    const ctx = contextFor(state, 9, true);
     for (const mark of markNodes(tree, "EmphasisMark")) {
       const collector = makeCollector();
       handleMarkHidingNode(mark, ctx, collector);
@@ -589,6 +584,42 @@ describe("handleMarkHidingNode carried RevealContext", () => {
     expect(collector.marks).toEqual([
       { from: 3, to: 5, className: "cm-live-inline-mark" },
     ]);
+  });
+});
+
+describe("handleMarkHidingNode selection modes", () => {
+  it("keeps a wikilink's brackets concealed during a non-empty selection (ADR-0142)", () => {
+    const doc = "see [[target|alias]] pls";
+    const { tree, state } = parseMarkdown(doc, { pipes: false });
+    const marks = markNodes(tree, "WikiLinkMark");
+    expect(marks.length).toBeGreaterThan(0);
+    const dragged = state.update({
+      selection: EditorSelection.range(0, doc.length),
+    }).state;
+    const ctx = contextFor(dragged, 0, true);
+    for (const mark of marks) {
+      const collector = makeCollector();
+      handleMarkHidingNode(mark, ctx, collector);
+      expect(collector.marks).toHaveLength(0);
+      expect(collector.hides).toHaveLength(1);
+    }
+  });
+
+  it("keeps inline math's $ marks concealed during a non-empty selection", () => {
+    const doc = "text $x$ more";
+    const { tree, state } = parseMarkdown(doc);
+    const marks = markNodes(tree, "InlineMathMark");
+    expect(marks).toHaveLength(2);
+    const dragged = state.update({
+      selection: EditorSelection.range(0, doc.length),
+    }).state;
+    const ctx = contextFor(dragged, 0, true);
+    for (const mark of marks) {
+      const collector = makeCollector();
+      handleMarkHidingNode(mark, ctx, collector);
+      expect(collector.marks).toHaveLength(0);
+      expect(collector.hides).toHaveLength(1);
+    }
   });
 });
 

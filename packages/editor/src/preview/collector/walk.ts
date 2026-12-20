@@ -25,7 +25,6 @@ import { editorBenchmarkState } from "../../perf/benchmarkState";
 import { logWalkBenchmark } from "./walk-benchmark";
 import { renderModeFacet } from "../render-mode";
 import { makeDecorationContext } from "./context";
-import { pointerHoldField } from "../pointer-hold";
 import { handleCodeBlockNode } from "../code-blocks";
 import { isBasaltFencedBlockNode } from "../../syntax/fenced-blocks";
 import { handleFrontmatterFallback } from "../frontmatter";
@@ -62,6 +61,13 @@ export interface PreviewBuildOptions {
   mode?: "window" | "document";
   /** Include tag marks in the same build (default true). */
   tags?: boolean;
+  /**
+   * "all" (default) produces every decoration set. "inline" is the Tier 1
+   * rebuild: it skips block-widget probing and construction (and the block
+   * output sets entirely), so the inline provider can re-derive its viewport
+   * slice without paying for widget work the block tier already did.
+   */
+  tier?: "all" | "inline";
 }
 
 /**
@@ -84,7 +90,7 @@ export function buildPreviewWindow(
   const doc = state.doc;
   const w = clampWindow(doc.length, window);
   const documentMode = opts.mode === "document";
-  const headPos = state.selection.main.head;
+  const inlineOnly = opts.tier === "inline";
   const renderMode = state.facet(renderModeFacet);
 
   // Source mode: raw markdown, syntax highlighting only. The preview engine
@@ -95,6 +101,7 @@ export function buildPreviewWindow(
       inlineDecorations: Decoration.none,
       blockDecorations: Decoration.none,
       atomicRanges: Decoration.none,
+      revealSpans: [],
       codeBlockRanges: [],
       window: w,
       hasFocus: opts.hasFocus ?? false,
@@ -133,6 +140,7 @@ export function buildPreviewWindow(
       inlineDecorations: Decoration.none,
       blockDecorations: Decoration.none,
       atomicRanges: Decoration.none,
+      revealSpans: [],
       codeBlockRanges: [],
       window: w,
       hasFocus: opts.hasFocus ?? false,
@@ -150,21 +158,15 @@ export function buildPreviewWindow(
     finishInline,
     finishBlock,
     replacedRanges,
-  } = makeCollector(frontier);
+    revealSpans,
+  } = makeCollector(frontier, { inlineOnly });
 
-  // Reading mode never reveals raw syntax, regardless of caret/focus — force
-  // activeLine to null so mark-hiding, heading-7, and other reveal logic always
-  // render the rich presentation (see render-mode.ts).
+  // Reading mode never reveals raw syntax, regardless of caret/focus. The
+  // reveal snapshot carries that: mark-hiding, heading-7 and every other
+  // handler reads `reveal` instead of a pre-computed active line (see
+  // render-mode.ts).
   const fullyRendered = renderMode === "reading";
-  const pointerHold = state.field(pointerHoldField, false) ?? false;
-  const ctx = makeDecorationContext(
-    state,
-    opts.hasFocus ?? false,
-    headPos,
-    fullyRendered,
-    pointerHold,
-    w,
-  );
+  const ctx = makeDecorationContext(state, opts.hasFocus ?? false, w);
 
   // Block-widget specs are read once per rebuild (ADR-012 rule 2 — dispatch
   // happens inside this single walk). New widget types contribute here; they
@@ -229,13 +231,16 @@ export function buildPreviewWindow(
       name === "CodeBlock" ||
       isBasaltFencedBlockNode(name)
     ) {
-      const handled = handleBlockWidgetsNode(
-        node,
-        ctx,
-        collector,
-        specs,
-        host,
-      );
+      if (inlineOnly && isBasaltFencedBlockNode(name)) {
+        // Block-widget-owned fence: the block tier renders the widget or its
+        // raw reveal. Recording the range keeps tags out of it and keeps the
+        // inline tier from painting chrome under a widget it did not build.
+        ctx.codeBlockRanges.push({ from: node.from, to: node.to });
+        return false;
+      }
+      const handled = inlineOnly
+        ? { claimed: false, widgeted: false }
+        : handleBlockWidgetsNode(node, ctx, collector, specs, host);
       if (handled.widgeted) return false;
       if (handleCodeBlockNode(node, w.from, w.to, ctx, collector)) {
         return false;
@@ -265,6 +270,7 @@ export function buildPreviewWindow(
         specs,
         host,
         markFrontmatterWidget,
+        inlineOnly,
       )
     ) {
       return false;
@@ -314,11 +320,18 @@ export function buildPreviewWindow(
     // The regex cannot know what the tree decided to render, so block it from
     // every range whose text is no longer (or not yet) live source: code
     // blocks, widget replaces (frontmatter, embeds, fences) and callouts
-    // toggled to raw source. All sorted by `from` for the binary search.
+    // toggled to raw source. A raw callout only shows its source while the
+    // reveal policy says so (focused, not pointer-held, live mode) — a blurred
+    // pane renders the card, so its body tags must stay styled. All sorted by
+    // `from` for the binary search.
+    const rawCalloutsVisible =
+      ctx.hasFocus &&
+      !(ctx.reveal?.pointerHold ?? false) &&
+      (ctx.reveal?.renderMode ?? "live") === "live";
     const tagBlockedRanges = [
       ...ctx.codeBlockRanges,
       ...replacedRanges(),
-      ...(ctx.reveal?.calloutRawRanges ?? []),
+      ...(rawCalloutsVisible ? (ctx.reveal?.calloutRawRanges ?? []) : []),
     ].sort((a, b) => a.from - b.from);
 
     const startLine = doc.lineAt(w.from);
@@ -337,17 +350,19 @@ export function buildPreviewWindow(
 
   logWalkBenchmark(state, doc, t0);
   editorBenchmarkState.onTraceMark?.("preview-walk end");
-  return finishSpanned({
-    decorations: finish(),
+  const finished: PreviewBuild = {
+    decorations: inlineOnly ? Decoration.none : finish(),
     inlineDecorations: finishInline(),
-    blockDecorations: finishBlock(),
+    blockDecorations: inlineOnly ? Decoration.none : finishBlock(),
     atomicRanges: finishAtomic(),
+    revealSpans: revealSpans(),
     codeBlockRanges: ctx.codeBlockRanges,
     window: w,
     hasFocus: opts.hasFocus ?? false,
     mode: documentMode ? "document" : "window",
     complete,
-  });
+  };
+  return finishSpanned(finished);
 }
 
 /**

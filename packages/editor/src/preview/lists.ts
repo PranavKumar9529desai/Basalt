@@ -1,8 +1,15 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "./types";
-import { INLINE_REVEAL, revealContextFor } from "./mark-hiding";
-import { isRevealed } from "./reveal-policy";
+import { revealContextFor } from "./mark-hiding";
+import { isRevealed, type RevealRule } from "./reveal-policy";
+
+/** A list marker reveals only for a collapsed caret: a non-empty drag keeps
+ *  the rendered bullet or number (ADR-0142). */
+const LIST_MARK_REVEAL: RevealRule = {
+  granularity: "span",
+  selectionMode: "caret-only",
+};
 
 export const LISTS_THEME = EditorView.baseTheme({
   ".cm-live-list-bullet": {
@@ -127,14 +134,23 @@ export function handleListNode(
         ? node.to + 1
         : node.to;
 
+    const parentName = node.node.parent?.parent?.name ?? "";
+    const isOrdered = parentName === "OrderedList";
+
     // A list marker is raw source only when the reveal policy says so (a
-    // focused caret/selection touching it, or a search hit): a background pane
+    // focused collapsed caret touching it, or a search hit): a background pane
     // keeps the rendered bullet or checkbox.
     const revealed = isRevealed(
       revealContextFor(ctx),
       { from: node.from, to: node.to },
-      INLINE_REVEAL,
+      LIST_MARK_REVEAL,
     );
+    if (isOrdered) {
+      // The number widget is a block replace and disappears while the raw
+      // marker is revealed: record the span so leaving it re-renders the
+      // widget (a mapped block set cannot see an omitted decoration).
+      collector.addRevealSpan?.(node.from, markEnd, "caret");
+    }
     if (revealed) return true;
 
     if (isTask) {
@@ -143,9 +159,6 @@ export function handleListNode(
       collector.addHide(node.from, markEnd);
       return true;
     }
-
-    const parentName = node.node.parent?.parent?.name ?? "";
-    const isOrdered = parentName === "OrderedList";
 
     if (isOrdered) {
       let number = 1;

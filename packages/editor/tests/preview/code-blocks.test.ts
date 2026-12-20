@@ -116,7 +116,6 @@ function invoke(
   const node = codeNode(state, nodeName);
   const ranges: { from: number; to: number }[] = [];
   const ctx = {
-    activeLine: null as never,
     headPos,
     window: { from: 0, to: state.doc.length },
     state,
@@ -280,7 +279,6 @@ describe("handleCodeBlockNode — non-code node", () => {
     const state = stateFor("plain", 0);
     const ranges: { from: number; to: number }[] = [];
     const ctx = {
-      activeLine: null as never,
       hasFocus: true,
       headPos: 0,
       window: { from: 0, to: state.doc.length },

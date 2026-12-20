@@ -3,16 +3,33 @@ import type { WidgetType } from "@codemirror/view";
 import type { RevealContext } from "./reveal-policy";
 
 /**
+ * A source span whose widget/raw presentation flips with the selection.
+ *
+ * Recorded for every reveal-eligible replace even when the replace itself was
+ * omitted (the source is revealed): the block cache evaluates these on
+ * selection changes, so leaving a revealed widget rebuilds it back in.
+ */
+export interface RevealSpan {
+  from: number;
+  to: number;
+  /** Mirrors the rule that governs the span: a collapsed caret touching it
+   *  (`caret`), a collapsed caret strictly inside it (`inside`), or a collapsed
+   *  caret on any line it covers (`line`). */
+  reveal: "caret" | "inside" | "line";
+}
+
+/**
  * Shared context passed to all decoration handlers during the single tree walk.
  * Created once per decoration build cycle and shared across all handlers.
  */
 export interface DecorationContext {
   /** The window this walk was scoped to (viewport + overscan + selection). */
   window: { from: number; to: number };
-  /** The currently focused line (null if editor not focused) */
-  activeLine: { from: number; to: number; number: number } | null;
   /** Cursor head position */
   headPos: number;
+  /** Fixture-only compatibility slot: production derives every reveal from
+   *  `reveal`; the shared mock context under `tests/_helpers` still fills it. */
+  activeLine?: { from: number; to: number; number: number } | null;
   /** The editor state (doc, selection, facets) — never a view: builders must
    *  be callable from StateField updates, where no view is available. */
   state: EditorState;
@@ -23,9 +40,7 @@ export interface DecorationContext {
   /** Accumulated code block ranges (populated by code-blocks handler during the walk) */
   codeBlockRanges: { from: number; to: number }[];
   /** Unified reveal snapshot for this walk (focus, selection, active search
-   *  matches, pointer hold, composition, render mode, raw overrides). Handlers
-   *  moving to `isRevealed` read this; `activeLine`/`hasFocus` stay for the
-   *  legacy predicates until they are migrated. */
+   *  matches, pointer hold, composition, render mode, raw overrides). */
   reveal?: RevealContext;
 }
 
@@ -62,6 +77,11 @@ export interface DecorationCollector {
   /** Add a widget at `pos`. `block` renders it on its own line, so `pos` must
    *  be a line boundary (the beside-source preview below a revealed block). */
   addPoint?(pos: number, widget: WidgetType, block?: boolean): void;
+  /** Record a reveal-eligible source span even when the replace it governs was
+   *  omitted because the source is revealed. Selection-driven invalidation of
+   *  the block tier reads these; optional so plain recording collectors stay
+   *  valid. */
+  addRevealSpan?(from: number, to: number, reveal: RevealSpan["reveal"]): void;
 }
 
 /**

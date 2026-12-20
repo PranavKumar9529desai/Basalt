@@ -9,13 +9,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, type DecorationSet } from "@codemirror/view";
-import { forceParsing } from "@codemirror/language";
+import { forceParsing, syntaxTree } from "@codemirror/language";
 import { createEditorExtensions } from "../../src/editor";
 import {
   inlineDecorations,
   livePreviewField,
   rebuildPreview,
   setPreviewFocus,
+  setPreviewWindow,
 } from "../../src/preview/live-preview";
 import { setComposing } from "../../src/preview/composition";
 import { rebuildStats, resetRebuildStats } from "../../src/perf/rebuild-stats";
@@ -161,7 +162,7 @@ describe("InlineRevealPlugin", () => {
     }
   });
 
-  it("reveals a wikilink on the same line without a block-field rebuild", () => {
+  it("mounts the beside-source preview when the caret enters a wikilink", () => {
     const doc = "see [[Note|Alias]] tail";
     const view = mount(doc, 0);
     try {
@@ -172,10 +173,13 @@ describe("InlineRevealPlugin", () => {
       view.dispatch({ selection: { anchor: doc.indexOf("Note") } });
 
       expect(hidesInDoc(view)).toBe(0);
-      // Inline reveal is the ViewPlugin's job: the block set did not move.
-      expect(view.state.field(livePreviewField).blockDecorations).toBe(
+      // The beside-source copy is a block widget: the caret entering the link
+      // span is a block reveal boundary, so the block set rebuilds and mounts
+      // the rendered link below the line.
+      expect(view.state.field(livePreviewField).blockDecorations).not.toBe(
         blockBefore,
       );
+      expect(view.dom.querySelector(".cm-beside-source-wikilink")).not.toBeNull();
     } finally {
       unmount(view);
     }
@@ -308,19 +312,61 @@ describe("InlineRevealPlugin", () => {
     }
   });
 
-  it("defers while the tree is incomplete and catches up when it grows", () => {
+  it("defers while the visible tree is incomplete and catches up when it grows", () => {
     const sections: string[] = [];
     for (let i = 0; i < 400; i += 1) {
       sections.push(`## Section ${i}\n\nword word word word\n\n`);
     }
     const view = mount(sections.join(""), 0, { complete: false });
     try {
+      // The inline tier only needs the tree to cover what the viewport shows;
+      // pretend the whole document is visible so the parse frontier really is
+      // short of it.
+      Object.defineProperty(view, "visibleRanges", {
+        configurable: true,
+        get: () => [{ from: 0, to: view.state.doc.length }],
+      });
       resetRebuildStats();
       view.dispatch({ selection: { anchor: 10 } });
       expect(rebuildStats.builds).toBe(0);
 
       forceParsing(view, view.state.doc.length, 10_000);
       view.dispatch({ effects: rebuildPreview.of(null) });
+      expect(rebuildStats.builds).toBeGreaterThan(0);
+    } finally {
+      unmount(view);
+    }
+  });
+
+  it("rebuilds when the tree covers the visible ranges even if overscan is incomplete", () => {
+    const sections: string[] = [];
+    for (let i = 0; i < 400; i += 1) {
+      sections.push(`## Section ${i}\n\nword word word word\n\n`);
+    }
+    const view = mount(sections.join(""), 0, { complete: false });
+    try {
+      const parsed = syntaxTree(view.state).length;
+      expect(parsed).toBeGreaterThan(0);
+      expect(parsed).toBeLessThan(view.state.doc.length);
+      // What the user can see is parsed; the block tier's overscan is not.
+      Object.defineProperty(view, "visibleRanges", {
+        configurable: true,
+        get: () => [{ from: 0, to: parsed }],
+      });
+      view.dispatch({
+        effects: setPreviewWindow.of({
+          window: { from: 0, to: view.state.doc.length },
+          coverage: { from: 0, to: view.state.doc.length },
+          mode: "window",
+        }),
+      });
+      expect(view.state.field(livePreviewField).window.to).toBe(
+        view.state.doc.length,
+      );
+
+      resetRebuildStats();
+      view.dispatch({ selection: { anchor: 10 } });
+      // The inline tier judges its own visible window, not the block overscan.
       expect(rebuildStats.builds).toBeGreaterThan(0);
     } finally {
       unmount(view);

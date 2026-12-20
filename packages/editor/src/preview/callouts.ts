@@ -1,5 +1,4 @@
 import { syntaxTree } from "@codemirror/language";
-import { getSearchQuery, searchPanelOpen } from "@codemirror/search";
 import type { EditorState, Text } from "@codemirror/state";
 import type { SyntaxNode, SyntaxNodeRef } from "@lezer/common";
 import { WidgetType, type EditorView } from "@codemirror/view";
@@ -8,13 +7,15 @@ import { CALLOUT_RE, calloutTitleFallback, calloutTypeName } from "./callout-dat
 import { calloutFoldOverride, setCalloutFold } from "./callout-fold";
 import { CalloutHeaderWidget } from "./callout-header";
 import { foldOwnedFacet } from "./folds";
-import {
-  deriveRevealContext,
-  isRevealed,
-  type RevealContext,
-  type RevealRule,
-} from "./reveal-policy";
+import { isRevealed, type RevealRule } from "./reveal-policy";
 import { renderModeFacet } from "./render-mode";
+import { revealContextFor } from "./mark-hiding";
+
+// The canonical snapshot lives in mark-hiding.ts (with the inline reveal
+// rules). This module used to own a second derivation; code-blocks/embeds
+// still import it through here, so the one implementation is re-exported
+// instead of duplicated.
+export { revealContextFor } from "./mark-hiding";
 
 /**
  * Callouts are line-decorated live-preview blocks, not a monolithic widget:
@@ -22,73 +23,6 @@ import { renderModeFacet } from "./render-mode";
  * construct (display math, GFM tables, mermaid, embeds, nested lists, nested
  * callouts, query fences) renders through the normal pipeline.
  */
-
-/** Slack around the walk window for search matches: the find highlighter
- *  paints per visible range with this margin, so a match straddling the
- *  window edge still counts as active. */
-const SEARCH_HIGHLIGHT_MARGIN = 250;
-
-interface CachedRevealContext {
-  readonly hasFocus: boolean;
-  readonly from: number;
-  readonly to: number;
-  readonly context: RevealContext;
-}
-
-const revealContextCache = new WeakMap<EditorState, CachedRevealContext>();
-
-/**
- * Matches the find panel is currently painting, clamped to `window`.
- *
- * Empty while the panel is closed: without a panel `getSearchQuery` falls back
- * to the selection text, and an ordinary drag selection would otherwise force
- * raw source (ADR-0142).
- */
-function searchHighlightRanges(
-  state: EditorState,
-  window: DecorationContext["window"],
-): { from: number; to: number }[] {
-  if (!searchPanelOpen(state)) return [];
-  const query = getSearchQuery(state);
-  if (!query.valid || query.search.length === 0) return [];
-
-  const from = Math.max(0, window.from - SEARCH_HIGHLIGHT_MARGIN);
-  const to = Math.min(state.doc.length, window.to + SEARCH_HIGHLIGHT_MARGIN);
-  const ranges: { from: number; to: number }[] = [];
-  const cursor = query.getCursor(state, from, to);
-  for (let next = cursor.next(); !next.done; next = cursor.next()) {
-    ranges.push({ from: next.value.from, to: next.value.to });
-  }
-  return ranges;
-}
-
-/**
- * The shared `RevealPolicy` snapshot for one decoration walk: editor state
- * plus focus, with the active find highlights attached. Memoized per state
- * (states are immutable), so every handler in a walk reuses one derivation.
- */
-export function revealContextFor(ctx: DecorationContext): RevealContext {
-  const cached = revealContextCache.get(ctx.state);
-  if (
-    cached &&
-    cached.hasFocus === ctx.hasFocus &&
-    cached.from === ctx.window.from &&
-    cached.to === ctx.window.to
-  ) {
-    return cached.context;
-  }
-  const context = deriveRevealContext(ctx.state, {
-    hasFocus: ctx.hasFocus,
-    searchHighlightRanges: searchHighlightRanges(ctx.state, ctx.window),
-  });
-  revealContextCache.set(ctx.state, {
-    hasFocus: ctx.hasFocus,
-    from: ctx.window.from,
-    to: ctx.window.to,
-    context,
-  });
-  return context;
-}
 
 /** Whole-callout raw source: the chip override or a find match. A plain
  *  selection does not open it — the body's constructs own their own reveals. */
@@ -99,10 +33,11 @@ const CALLOUT_RAW_RULE: RevealRule = {
 };
 
 /** Header editing reveal, inline-mark style: the header line shows its source
- *  while the selection touches it. */
+ *  while a collapsed caret touches it. A drag selection keeps the header
+ *  rendered (ADR-0142) so unfolding cannot race the drag. */
 const CALLOUT_HEADER_RULE: RevealRule = {
   granularity: "line",
-  selectionMode: "caret-or-range",
+  selectionMode: "caret-only",
 };
 
 class CalloutFoldedWidget extends WidgetType {
@@ -412,27 +347,36 @@ export function handleCalloutNode(
 
   // A replaced range under the caret leaves the caret hidden: the body stays
   // visible while the caret is inside it, and the chevron reports that state.
-  // Once the caret leaves, the requested fold applies.
+  // Once the caret leaves, the requested fold applies. Reading mode and a
+  // blurred pane keep the fold: there is no caret editing the source there, so
+  // the requested fold is the presentation.
+  const editingBody = ctx.hasFocus && reveal.renderMode !== "reading";
   const collapsed =
     wantsCollapsed &&
     bodyFrom !== null &&
-    !(ctx.headPos >= bodyFrom && ctx.headPos <= nodeRef.to);
+    !(editingBody && ctx.headPos >= bodyFrom && ctx.headPos <= nodeRef.to);
+  if (wantsCollapsed && bodyFrom !== null) {
+    collector.addRevealSpan?.(bodyFrom, endLine.to, "caret");
+  }
 
+  const headerInWindow =
+    firstLine.from >= ctx.window.from && firstLine.from <= ctx.window.to;
   const caretInHeader = isRevealed(
     reveal,
     { from: firstLine.from, to: firstLine.to },
     CALLOUT_HEADER_RULE,
   );
-  if (
-    !caretInHeader &&
-    firstLine.from >= ctx.window.from &&
-    firstLine.from <= ctx.window.to
-  ) {
-    collector.addReplace(
-      firstLine.from,
-      firstLine.to,
-      new CalloutHeaderWidget(rawType, title, foldMarker, collapsed, firstLine.from),
-    );
+  if (headerInWindow) {
+    // Recorded even while the header is raw: the block cache then rebuilds the
+    // widget when the caret leaves the line.
+    collector.addRevealSpan?.(firstLine.from, firstLine.to, "line");
+    if (!caretInHeader) {
+      collector.addReplace(
+        firstLine.from,
+        firstLine.to,
+        new CalloutHeaderWidget(rawType, title, foldMarker, collapsed, firstLine.from),
+      );
+    }
   }
 
   if (collapsed && bodyFrom !== null) {
