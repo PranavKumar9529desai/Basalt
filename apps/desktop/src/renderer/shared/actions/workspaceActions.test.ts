@@ -1,14 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "./appRuntimeRef";
-import { useVaultExplorerStore, useVaultTreeStore } from "../../features/vault";
+import {
+  refreshVaultTree,
+  useVaultExplorerStore,
+  useVaultTreeStore,
+} from "../../features/vault";
 import { reconcileRestoredTabs } from "../session/reconcileRestoredTabs";
 import {
   getTestWorkspace,
   resetEmptyTestWorkspace,
 } from "../commands/testUtils";
 import { leafTitle } from "./workspaceLeaves";
-import { confirmDeleteEntries, openNote } from "./workspaceActions";
+import {
+  confirmDeleteEntries,
+  createNoteFromQuery,
+  openNote,
+} from "./workspaceActions";
+import {
+  SETTINGS_DEFAULTS,
+  useSettingsStore,
+} from "../../features/settings";
 
 const { classifyEntryMock, getFileViewStateMock, trashPathsMock } = vi.hoisted(
   () => ({
@@ -280,5 +292,169 @@ describe("workspaceActions folder:// navigation", () => {
     const paths = kept.history.serialize().entries.map((entry) => entry.path);
     expect(paths).not.toContain("projects/gone.md");
     expect(paths).toContain("folder://projects");
+  });
+});
+
+function installCreateEndpoints(
+  createNote: (...args: unknown[]) => Promise<unknown>,
+): () => void {
+  const app = getAppRuntime()!.app as { endpoints?: unknown };
+  const previous = app.endpoints;
+  app.endpoints = {
+    queries: {
+      create_note: createNote,
+      classify_entry: classifyEntryMock,
+      get_file_view_state: getFileViewStateMock,
+    },
+  };
+  return () => {
+    app.endpoints = previous;
+  };
+}
+
+describe("createNoteFromQuery", () => {
+  beforeEach(() => {
+    useSettingsStore.setState({ values: { ...SETTINGS_DEFAULTS } });
+    vi.mocked(refreshVaultTree).mockClear();
+  });
+
+  it("creates an unresolved target at the vault root and opens it in edit mode with the requested subpath and leaf mode", async () => {
+    const createNote = vi.fn(async () => ({
+      ok: true,
+      value: { path: "Missing.md", name: "Missing" },
+    }));
+    const restore = installCreateEndpoints(createNote);
+    try {
+      const leavesBefore = getTestWorkspace().getAllLeaves().length;
+      await expect(
+        createNoteFromQuery("Missing", {
+          sourcePath: "projects/Alpha.md",
+          subpath: "Heading",
+          mode: "tab",
+        }),
+      ).resolves.toBe(true);
+      expect(createNote).toHaveBeenCalledWith({
+        name: "Missing.md",
+        parent: null,
+      });
+      expect(getTestWorkspace().getAllLeaves().length).toBe(leavesBefore + 1);
+      const leaf = getTestWorkspace()
+        .getAllLeaves()
+        .find((candidate) => candidate.state.path === "Missing.md");
+      expect(leaf?.state.viewMode).toBe("edit");
+      expect(leaf?.state.subpath).toBe("Heading");
+      expect(refreshVaultTree).toHaveBeenCalled();
+    } finally {
+      restore();
+    }
+  });
+
+  it.each([
+    ["vault-root", null],
+    ["same-folder", "projects"],
+    ["specified-folder", null],
+    ["not-a-real-location", null],
+  ] as const)(
+    "resolves defaultNoteLocation %s to parent %s",
+    async (location, parent) => {
+      useSettingsStore.setState({
+        values: { ...SETTINGS_DEFAULTS, defaultNoteLocation: location },
+      });
+      const createNote = vi.fn(async () => ({
+        ok: true,
+        value: { path: "Missing.md", name: "Missing" },
+      }));
+      const restore = installCreateEndpoints(createNote);
+      try {
+        await createNoteFromQuery("Missing", {
+          sourcePath: "projects/Alpha.md",
+          mode: "tab",
+        });
+        expect(createNote).toHaveBeenCalledWith({
+          name: "Missing.md",
+          parent,
+        });
+      } finally {
+        restore();
+      }
+    },
+  );
+
+  it("resolves a leading / target from the vault root", async () => {
+    const createNote = vi.fn(async () => ({
+      ok: true,
+      value: { path: "Rooted.md", name: "Rooted" },
+    }));
+    const restore = installCreateEndpoints(createNote);
+    try {
+      await createNoteFromQuery("/Rooted", {
+        sourcePath: "projects/Alpha.md",
+        mode: "tab",
+      });
+      expect(createNote).toHaveBeenCalledWith({
+        name: "Rooted.md",
+        parent: null,
+      });
+    } finally {
+      restore();
+    }
+  });
+
+  it.each(["./Nested/Note", "../Sibling"])(
+    "rejects the unresolved relative target %s with a notice",
+    async (target) => {
+      const createNote = vi.fn();
+      const restore = installCreateEndpoints(createNote);
+      const notice = vi.fn();
+      try {
+        await expect(
+          createNoteFromQuery(target, {
+            sourcePath: "projects/Alpha.md",
+            notice,
+          }),
+        ).resolves.toBe(false);
+        expect(createNote).not.toHaveBeenCalled();
+        expect(notice).toHaveBeenCalledTimes(1);
+      } finally {
+        restore();
+      }
+    },
+  );
+
+  it.each(["", "   ", "/", "a/../b", "bad*name", "back\\slash"])(
+    "rejects %j with a notice and creates nothing",
+    async (target) => {
+      const createNote = vi.fn();
+      const restore = installCreateEndpoints(createNote);
+      const notice = vi.fn();
+      try {
+        await expect(
+          createNoteFromQuery(target, { notice }),
+        ).resolves.toBe(false);
+        expect(createNote).not.toHaveBeenCalled();
+        expect(notice).toHaveBeenCalledTimes(1);
+      } finally {
+        restore();
+      }
+    },
+  );
+
+  it("surfaces a failed create mutation as a notice, not a silent open", async () => {
+    const createNote = vi.fn(async () => ({
+      ok: false,
+      error: { code: "validation", message: "already exists" },
+    }));
+    const restore = installCreateEndpoints(createNote);
+    const notice = vi.fn();
+    try {
+      await expect(
+        createNoteFromQuery("Missing", { notice }),
+      ).resolves.toBe(false);
+      expect(notice).toHaveBeenCalledWith(
+        expect.stringContaining('Could not create note "Missing"'),
+      );
+    } finally {
+      restore();
+    }
   });
 });

@@ -4,22 +4,45 @@ import type { LeafMode } from "@workspace/utils";
 
 export function openLinkedNote(
   linkName: string,
-  services: Pick<ViewServices, "findLinkTarget" | "openNote" | "revealFolder">,
+  services: Pick<
+    ViewServices,
+    | "findLinkTarget"
+    | "openNote"
+    | "revealFolder"
+    | "createNoteFromQuery"
+    | "showNotice"
+  >,
   setStatus: (status: string | null) => void,
   sourcePath?: string,
   options?: { mode?: LeafMode; subpath?: string },
 ): void {
   const target = services.findLinkTarget(linkName, sourcePath);
-  if (!target) {
+  if (target) {
+    if (target.type === "folder") services.revealFolder(target.path);
+    else
+      services.openNote(target.path, {
+        mode: options?.mode,
+        subpath: options?.subpath,
+      });
+    return;
+  }
+  // Unresolved target: create the note through the same helper Outgoing Links
+  // uses, then open it in edit mode at the requested leaf/subpath. The tree
+  // refresh inside the helper rebuilds unresolved embed fallbacks.
+  const create = services.createNoteFromQuery;
+  if (!create) {
     setStatus(`Could not find linked note or folder: "${linkName}"`);
     return;
   }
-  if (target.type === "folder") services.revealFolder(target.path);
-  else
-    services.openNote(target.path, {
-      mode: options?.mode,
-      subpath: options?.subpath,
-    });
+  void create(linkName, {
+    sourcePath,
+    subpath: options?.subpath,
+    mode: options?.mode,
+    notice: (message) => {
+      if (services.showNotice) services.showNotice(message);
+      else setStatus(message);
+    },
+  });
 }
 
 /** Open an external http(s) link in the system browser through the host

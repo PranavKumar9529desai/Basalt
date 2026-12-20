@@ -68,11 +68,25 @@ export interface OpenNoteOptions {
   /** Obsidian leaf resolution: replace the active unpinned tab (default),
    *  open a new tab, or split to the right. */
   mode?: LeafMode;
+  /** Pin the opened leaf's view mode (create flows open in edit mode). */
+  viewMode?: "edit" | "reading";
   /** Transient: enter the title-rename flow on open (note creation). */
   renameOnOpen?: boolean;
   /** When set with `mode: "current"`, navigate this specific tab in-place
    *  instead of activating a matching tab elsewhere (folder drill-down). */
   sourceTabId?: string;
+}
+
+/** Options for creating a missing note from a link/quick-switcher target. */
+export interface CreateNoteFromQueryOptions {
+  /** Note the target was clicked in: scopes `same-folder`. */
+  sourcePath?: string;
+  /** Subpath to reveal once the created note opens. */
+  subpath?: string;
+  /** Leaf resolution for the open after creation. */
+  mode?: LeafMode;
+  /** Rejected/failed targets surface here instead of creating silently. */
+  notice?: (message: string) => void;
 }
 
 /**
@@ -91,6 +105,13 @@ export interface ViewServices {
   directTransport?: DirectTransport;
   /** Open a vault path through the single dispatch: registered view in a tab, or the OS. */
   openNote: (path: string, options?: OpenNoteOptions) => Promise<string | null>;
+  /** Create a missing note through the canonical create mutation and open it
+   *  (unresolved link/embed clicks). Honours the `defaultNoteLocation`
+   *  setting; `notice` receives rejected or failed targets. */
+  createNoteFromQuery?: (
+    name: string,
+    options?: CreateNoteFromQueryOptions,
+  ) => Promise<boolean>;
   /** Flip a tab's dirty flag in the tabs store. */
   markTabDirty: (tabId: string, dirty: boolean) => void;
   /** Clear the transient `renameOnOpen` flag once the owning rename surface consumes it. */

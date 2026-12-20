@@ -881,6 +881,95 @@ describe("EditorController", () => {
     expect(openNote).not.toHaveBeenCalled();
   });
 
+  it("opens a resolved note with the requested subpath and leaf mode", () => {
+    const openNote = vi.fn();
+    const findLinkTarget = vi.fn(() => ({
+      type: "note" as const,
+      path: "Projects/Active.md",
+      name: "Active",
+    }));
+    openLinkedNote(
+      "Active",
+      { findLinkTarget, openNote, revealFolder: vi.fn() },
+      vi.fn(),
+      "Projects/Overview.md",
+      { mode: "split", subpath: "Heading" },
+    );
+    expect(openNote).toHaveBeenCalledWith("Projects/Active.md", {
+      mode: "split",
+      subpath: "Heading",
+    });
+  });
+
+  it("creates an unresolved link through the shared helper, preserving subpath and leaf mode", () => {
+    const createNoteFromQuery = vi.fn(async () => true);
+    const openNote = vi.fn();
+    openLinkedNote(
+      "Missing",
+      {
+        findLinkTarget: () => undefined,
+        openNote,
+        revealFolder: vi.fn(),
+        createNoteFromQuery,
+      },
+      vi.fn(),
+      "Projects/Overview.md",
+      { mode: "tab", subpath: "Heading" },
+    );
+    expect(createNoteFromQuery).toHaveBeenCalledWith(
+      "Missing",
+      expect.objectContaining({
+        sourcePath: "Projects/Overview.md",
+        mode: "tab",
+        subpath: "Heading",
+      }),
+    );
+    expect(openNote).not.toHaveBeenCalled();
+  });
+
+  it("routes create rejections to the notice service", () => {
+    const showNotice = vi.fn();
+    const createNoteFromQuery = vi.fn(
+      async (
+        _name: string,
+        options?: { notice?: (message: string) => void },
+      ) => {
+        options?.notice?.("Cannot create a note with an empty name");
+        return false;
+      },
+    );
+    openLinkedNote(
+      "..",
+      {
+        findLinkTarget: () => undefined,
+        openNote: vi.fn(),
+        revealFolder: vi.fn(),
+        showNotice,
+        createNoteFromQuery,
+      },
+      vi.fn(),
+    );
+    expect(showNotice).toHaveBeenCalledWith(
+      "Cannot create a note with an empty name",
+    );
+  });
+
+  it("falls back to the status bar when creation is unavailable", () => {
+    const setStatus = vi.fn();
+    openLinkedNote(
+      "Missing",
+      {
+        findLinkTarget: () => undefined,
+        openNote: vi.fn(),
+        revealFolder: vi.fn(),
+      },
+      setStatus,
+    );
+    expect(setStatus).toHaveBeenCalledWith(
+      'Could not find linked note or folder: "Missing"',
+    );
+  });
+
   it("saveTab on a BACKGROUND tab uses the cached doc and no saving banner", async () => {
     const { controller, io } = makeController(tabA);
     const { view } = makeFakeView();

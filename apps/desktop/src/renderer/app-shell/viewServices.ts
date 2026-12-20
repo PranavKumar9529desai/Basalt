@@ -46,6 +46,7 @@ import { refreshVaultTree, useVaultTreeStore } from "../features/vault";
 import { openInSystem } from "../shared/actions/openEntry";
 import { repointPaths } from "../shared/actions/repointPaths";
 import {
+  createNoteFromQuery,
   findLinkTarget,
   openNote,
   renameTabNote,
@@ -188,6 +189,8 @@ export function createViewServices(
       return vaultPath;
     },
     openNote,
+    createNoteFromQuery: (name, options) =>
+      createNoteFromQuery(name, options),
     markTabDirty: () => {
       // The imperative tab chrome has no dirty-dot surface and no reader of
       // per-tab dirty flags remains: dirty truth lives in

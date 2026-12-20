@@ -21,8 +21,10 @@ import {
   isFolderUri,
   joinPath,
   segmentsOf,
+  type LeafMode,
 } from "@workspace/utils";
 import type { OpenNoteOptions, RenameResult } from "@workspace/views";
+import { getSetting } from "../../features/settings";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault modules only; the barrel re-exports dialogs that pull ui-popup into the boot graph
 import { refreshVaultTree } from "../../features/vault/lib/refreshTree";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault store only; the barrel re-exports dialogs that pull ui-popup into the boot graph
@@ -77,7 +79,7 @@ export async function openNote(
     typeof lineOrOptions === "number"
       ? { line: lineOrOptions }
       : (lineOrOptions ?? {});
-  const { line, subpath, mode = "current", renameOnOpen, sourceTabId } = opts;
+  const { line, subpath, mode = "current", renameOnOpen, sourceTabId, viewMode } = opts;
   const { treeIndex } = useVaultTreeStore.getState();
   const targetPath = isFolderUri(path)
     ? folderUriFor(folderPathFromUri(path))
@@ -149,6 +151,7 @@ export async function openNote(
       ...(line !== undefined ? { line } : {}),
       ...(subpath !== undefined ? { subpath } : {}),
       ...(viewState !== undefined ? { viewState } : {}),
+      ...(viewMode !== undefined ? { viewMode } : {}),
       focusOnOpen: !isFolder,
       ...(renameOnOpen ? { renameOnOpen } : {}),
     };
@@ -437,28 +440,60 @@ export async function refreshTree(): Promise<void> {
   await refreshVaultTree();
 }
 
-/**
- * Quick-switcher "Create new note: <query>" (Obsidian parity): create the
- * named note at the vault root, refresh the tree, and open it.
- */
-export async function createNoteFromQuery(name: string): Promise<boolean> {
+/** Create a note from a wiki/quick-switcher query through the canonical
+ *  `create_note` mutation, then open it in edit mode. Outgoing Links and
+ *  unresolved link/embed clicks share this one creation path. */
+export async function createNoteFromQuery(
+  name: string,
+  options: {
+    sourcePath?: string;
+    subpath?: string;
+    mode?: LeafMode;
+    notice?: (message: string) => void;
+  } = {},
+): Promise<boolean> {
   const query = name.trim();
-  if (!query) return false;
-  const fileName = isMarkdownPath(query) ? query : `${query}.md`;
-  let result: CreateNoteResult | null = null;
+  if (!query) {
+    options.notice?.("Cannot create a note with an empty name");
+    return false;
+  }
+  const target = query.startsWith("/") ? query.replace(/^\/+/, "") : query;
+  // The mutation validates again; this keeps rejected targets off the wire.
+  if (
+    !target ||
+    /[<>:"|?*\\]/.test(target) ||
+    target.split("/").some((segment) => segment === ".." || segment === ".")
+  ) {
+    options.notice?.(`Cannot create a note at an invalid path: "${query}"`);
+    return false;
+  }
+  const fileName = isMarkdownPath(target) ? target : `${target}.md`;
+  let result!: CreateNoteResult;
   try {
     result = await getSharedEndpoints().queries
       .create_note({
         name: fileName,
-        parent: null,
+        // `same-folder` follows the source; other values fall back to root.
+        parent:
+          !query.startsWith("/") &&
+          getSetting("defaultNoteLocation") === "same-folder" &&
+          options.sourcePath
+            ? dirname(options.sourcePath) || null
+            : null,
       })
       .then(expectSuccess);
   } catch (err) {
     console.error("[workspaceActions] create_note failed:", err);
+    options.notice?.(`Could not create note "${query}"`);
     return false;
   }
-  if (!result) return false;
+  // The tree refresh is the existing invalidation that rebuilds unresolved
+  // link/embed fallbacks in every open editor.
   await refreshVaultTree();
-  void openNote(result.path);
+  await openNote(result.path, {
+    mode: options.mode,
+    subpath: options.subpath,
+    viewMode: "edit",
+  });
   return true;
 }
