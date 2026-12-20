@@ -143,8 +143,14 @@ export function buildPreviewWindow(
 
   /** End of parsed input; ranges at/after it may be truncated. */
   const frontier = complete ? Number.POSITIVE_INFINITY : tree.length;
-  const { collector, finish, finishAtomic, finishInline, finishBlock } =
-    makeCollector(frontier);
+  const {
+    collector,
+    finish,
+    finishAtomic,
+    finishInline,
+    finishBlock,
+    replacedRanges,
+  } = makeCollector(frontier);
 
   // Reading mode never reveals raw syntax, regardless of caret/focus — force
   // activeLine to null so mark-hiding, heading-7, and other reveal logic always
@@ -189,22 +195,18 @@ export function buildPreviewWindow(
       return;
     }
 
-    // Track potential heading-7 lines when encountering Paragraph nodes (ADR-012)
+    // Track potential heading-7 lines when encountering Paragraph nodes (ADR-012).
+    // CommonMark allows 0–3 leading spaces before a block marker, so the whole
+    // indent band is matched consistently: `#######` after 2–3 spaces is the
+    // same paragraph shape as after 0–1 and reaches the line scan too.
     if (name === "Paragraph") {
-      if (node.from < node.to) {
-        const sample = doc.sliceString(
-          node.from,
-          Math.min(node.to, node.from + 9),
-        );
-        noteDocBytes(sample.length);
-        if (sample.startsWith("#######") || sample.startsWith(" #######")) {
-          (heading7Candidates ??= []).push(doc.lineAt(node.from).number);
-        }
+      const firstLine = doc.lineAt(node.from);
+      noteDocBytes(firstLine.text.length);
+      if (node.from < node.to && /^ {0,3}#######/.test(firstLine.text)) {
+        (heading7Candidates ??= []).push(firstLine.number);
       }
       // Footnote definitions share the Paragraph node; the line class is the
       // whole presentation (no auto-numbered list yet).
-      const firstLine = doc.lineAt(node.from);
-      noteDocBytes(firstLine.text.length);
       if (/^\[\^[^\]]+\]:/.test(firstLine.text)) {
         for (
           let ln = firstLine.number;
@@ -269,6 +271,11 @@ export function buildPreviewWindow(
     }
   });
 
+  // Pre-order traversal emits ranges in document order, but every consumer
+  // below binary-searches them via isInCodeBlock, so sort once here instead of
+  // trusting traversal order at each call site.
+  sortCodeBlockRanges(ctx.codeBlockRanges);
+
   // Reading mode can safely reserve space for a window the parser has not
   // reached yet: replace the unparsed tail with a fixed-height placeholder so
   // layout does not jump when the tree grows. Editing surfaces never do this —
@@ -304,6 +311,16 @@ export function buildPreviewWindow(
   // Tag marks are a regex over the same window's lines — folded into this
   // build so there is no second viewport pass or cross-plugin ordering hazard.
   if (opts.tags !== false) {
+    // The regex cannot know what the tree decided to render, so block it from
+    // every range whose text is no longer (or not yet) live source: code
+    // blocks, widget replaces (frontmatter, embeds, fences) and callouts
+    // toggled to raw source. All sorted by `from` for the binary search.
+    const tagBlockedRanges = [
+      ...ctx.codeBlockRanges,
+      ...replacedRanges(),
+      ...(ctx.reveal?.calloutRawRanges ?? []),
+    ].sort((a, b) => a.from - b.from);
+
     const startLine = doc.lineAt(w.from);
     const endLine = doc.lineAt(w.to);
     let line = startLine;
@@ -311,16 +328,13 @@ export function buildPreviewWindow(
       const lineText = line.text;
       noteDocBytes(lineText.length);
       if (lineText.includes("#")) {
-        handleTagsInLine(line.from, lineText, ctx.codeBlockRanges, collector);
+        handleTagsInLine(line.from, lineText, tagBlockedRanges, collector);
       }
       if (line.number >= endLine.number || line.to >= doc.length) break;
       line = doc.lineAt(line.to + 1);
     }
   }
 
-  // Pre-order traversal emits ranges in document order, but the binary-search
-  // contract of isInCodeBlock deserves a cheap defensive sort.
-  sortCodeBlockRanges(ctx.codeBlockRanges);
   logWalkBenchmark(state, doc, t0);
   editorBenchmarkState.onTraceMark?.("preview-walk end");
   return finishSpanned({

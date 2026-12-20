@@ -159,5 +159,14 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
     return Decoration.set(blockRanges, true);
   }
 
-  return { collector, finish, finishAtomic, finishInline, finishBlock };
+  return {
+    collector,
+    finish,
+    finishAtomic,
+    finishInline,
+    finishBlock,
+    /** Widget-replaced spans emitted so far. The tag scan runs after the walk
+     *  and consults this so regex tags stay off text a widget owns. */
+    replacedRanges: (): readonly { from: number; to: number }[] => replaceSpans,
+  };
 }

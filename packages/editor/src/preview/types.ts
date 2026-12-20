@@ -1,5 +1,6 @@
 import type { EditorState } from "@codemirror/state";
 import type { WidgetType } from "@codemirror/view";
+import type { RevealContext } from "./reveal-policy";
 
 /**
  * Shared context passed to all decoration handlers during the single tree walk.
@@ -21,6 +22,11 @@ export interface DecorationContext {
   hasFocus: boolean;
   /** Accumulated code block ranges (populated by code-blocks handler during the walk) */
   codeBlockRanges: { from: number; to: number }[];
+  /** Unified reveal snapshot for this walk (focus, selection, active search
+   *  matches, pointer hold, composition, render mode, raw overrides). Handlers
+   *  moving to `isRevealed` read this; `activeLine`/`hasFocus` stay for the
+   *  legacy predicates until they are migrated. */
+  reveal?: RevealContext;
 }
 
 /** Collected decoration ranges from all handlers, sorted later via Decoration.set(..., true) */
