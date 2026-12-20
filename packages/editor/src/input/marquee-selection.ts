@@ -20,6 +20,7 @@ import {
 } from "@codemirror/view";
 import { DisposableStore } from "@workspace/utils";
 import { renderModeFacet } from "../preview/render-mode";
+import { pointerHoldField, setPointerHold } from "../preview/pointer-hold";
 import {
   MARQUEE_ACTIVE_CLASS,
   MARQUEE_BOX_CLASS,
@@ -496,6 +497,11 @@ class MarqueeSelectionPlugin implements PluginValue {
       );
     } finally {
       this.replaying = false;
+      // This mousedown was replayed inside mouseup, so no matching mouseup
+      // will follow if PointerHoldTracker's capture listener already ran.
+      if (this.view.state.field(pointerHoldField, false)) {
+        this.view.dispatch({ effects: setPointerHold.of(false) });
+      }
     }
   }
 

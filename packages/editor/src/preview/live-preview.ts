@@ -495,15 +495,6 @@ class InlineDecorationsPlugin {
       this.lastBuild = build;
       return;
     }
-    if (
-      update.selectionSet &&
-      !update.docChanged &&
-      !update.viewportChanged &&
-      update.transactions.every((tr) => tr.effects.length === 0)
-    ) {
-      this.lastBuild = build;
-      return;
-    }
     if (build === this.lastBuild && !update.changes.length) return;
     this.rebuild(build, update.view);
     this.lastBuild = build;

@@ -8,6 +8,7 @@ import { setPointerHold, pointerHoldField } from "../../src/preview/pointer-hold
 import { basaltMarkdownExtensions } from "../_helpers";
 import { clickableLinksPlugin } from "../../src/syntax/wiki-links";
 import { clickableTagsPlugin } from "../../src/syntax/tags";
+import { marqueeSelectionExtension } from "../../src/input/marquee-selection";
 
 function marksIn(state: EditorState, from: number, to: number): string[] {
   const field = buildPreviewState(state, true);
@@ -249,6 +250,54 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     tagSpan.dispatchEvent(event);
 
     expect(onOpenTag).not.toHaveBeenCalled();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("does not leave pointerHold stuck true when marquee replays mousedown inside mouseup", () => {
+    // Match controller.ts mount order: livePreviewPlugin (PointerHoldTracker)
+    // is registered before marqueeSelectionExtension.
+    const state = EditorState.create({
+      doc: "# Heading\n",
+      selection: { anchor: 0 },
+      extensions: [
+        markdown({
+          base: markdownLanguage,
+          extensions: basaltMarkdownExtensions,
+        }),
+        livePreviewPlugin,
+        marqueeSelectionExtension,
+      ],
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+    view.posAndSideAtCoords = () => ({ pos: 0, assoc: 1 });
+    view.posAtCoords = () => 0;
+
+    const line = view.contentDOM.querySelector(".cm-line")!;
+    line.dispatchEvent(
+      new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        detail: 1,
+        clientX: 400,
+        clientY: 10,
+      }),
+    );
+    window.dispatchEvent(
+      new MouseEvent("mouseup", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        detail: 1,
+        clientX: 400,
+        clientY: 10,
+      }),
+    );
+
+    expect(view.state.field(pointerHoldField)).toBe(false);
     view.destroy();
     parent.remove();
   });
