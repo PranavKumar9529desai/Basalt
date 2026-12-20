@@ -23,7 +23,12 @@ import {
   type EditorState,
   type Extension,
 } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import {
+  EditorView,
+  ViewPlugin,
+  keymap,
+  type ViewUpdate,
+} from "@codemirror/view";
 import type { EmbedFieldId } from "./embed-contract";
 import {
   embedFieldInsertPos,
@@ -245,4 +250,57 @@ const embedKeymap = Prec.highest(
   ]),
 );
 
-export const embedSelectionExtension: Extension = [embedKeymap];
+const SINGLE_EMBED_SELECTED_ATTR = "singleEmbedSelected";
+
+function syncSingleEmbedSelectedAttr(view: EditorView): void {
+  const active =
+    view.state.facet(renderModeFacet) === "live" &&
+    selectedWidget(view.state) !== null;
+  if (active) {
+    view.contentDOM.dataset[SINGLE_EMBED_SELECTED_ATTR] = "true";
+  } else {
+    delete view.contentDOM.dataset[SINGLE_EMBED_SELECTED_ATTR];
+  }
+}
+
+class SingleEmbedSelectionAttrPlugin {
+  constructor(private readonly view: EditorView) {
+    queueMicrotask(() => syncSingleEmbedSelectedAttr(this.view));
+  }
+
+  update(_update: ViewUpdate): void {
+    // Decoration sets settle right after plugin updates; the updateListener
+    // below keeps the attribute in sync post-update.
+  }
+
+  destroy(): void {
+    delete this.view.contentDOM.dataset[SINGLE_EMBED_SELECTED_ATTR];
+  }
+}
+
+const SINGLE_EMBED_SELECTION_THEME = EditorView.baseTheme({
+  ".cm-content[data-single-embed-selected='true']": {
+    // Hide the stray native caret Chromium draws next to a selected
+    // contenteditable="false" embed when drawSelection() is disabled.
+    caretColor: "transparent",
+  },
+});
+
+const singleEmbedSelectionAttrPlugin = ViewPlugin.fromClass(
+  SingleEmbedSelectionAttrPlugin,
+);
+
+export const embedSelectionExtension: Extension = [
+  embedKeymap,
+  SINGLE_EMBED_SELECTION_THEME,
+  singleEmbedSelectionAttrPlugin,
+  EditorView.updateListener.of((update) => {
+    if (
+      update.docChanged ||
+      update.selectionSet ||
+      update.transactions.some((tr) => tr.effects.length > 0)
+    ) {
+      syncSingleEmbedSelectedAttr(update.view);
+    }
+  }),
+];

@@ -6,10 +6,10 @@ export const MARQUEE_ACTIVE_CLASS = "cm-marquee-active";
 export const MARQUEE_BOX_CLASS = "cm-marquee-box";
 
 /**
- * Marquee selection chrome (ADR-0142). The tint and border come from the
- * shared `--sat-*` editor tokens so every theme paints the same translucent
- * box as the widget selection overlay; native user-select is suppressed while
- * the drag owns the pointer.
+ * Marquee selection chrome (ADR-0142). The tint comes from the shared
+ * `--sat-*` editor tokens so every theme paints a translucent rectangle
+ * without a border; native user-select is suppressed while the drag owns the
+ * pointer.
  */
 export const MARQUEE_THEME = EditorView.baseTheme({
   [`.${MARQUEE_ACTIVE_CLASS}`]: {
@@ -37,7 +37,6 @@ export const MARQUEE_THEME = EditorView.baseTheme({
     pointerEvents: "none",
     boxSizing: "border-box",
     backgroundColor: "var(--sat-editor-selection)",
-    border: "1px solid var(--sat-editor-accent)",
     borderRadius: "var(--sat-radius-sm)",
   },
 });

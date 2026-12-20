@@ -343,3 +343,75 @@ export function contentColumn(
   }
   return null;
 }
+
+/**
+ * Resolve the caret position for a plain click in the outer scroller margins
+ * (outside `.cm-content`): line/block start on the left, end on the right,
+ * document end below the last rendered block, or `main.from` when no block
+ * layout is available and a non-empty selection is active.
+ */
+export function marginClickPos(
+  view: EditorView,
+  clientX: number,
+  clientY: number,
+): number | null {
+  const metrics = scrollMetrics(view.scrollDOM);
+  const scrollX = clientX - metrics.left + metrics.scrollLeft;
+  const scrollY = clientY - metrics.top + metrics.scrollTop;
+  const blocks = collectBodyBlocks(view).map((block) => ({
+    ...block,
+    ...toScrollSpace(block, metrics),
+  }));
+  const column = contentColumn(view, blocks, metrics);
+  const side: "left" | "right" | "center" = !column
+    ? "center"
+    : scrollX < column.left
+      ? "left"
+      : scrollX > column.right
+        ? "right"
+        : "center";
+
+  if (blocks.length === 0) {
+    const main = view.state.selection.main;
+    return main.empty ? null : main.from;
+  }
+
+  let minTop = Number.POSITIVE_INFINITY;
+  let maxBottom = Number.NEGATIVE_INFINITY;
+  let firstBlock = blocks[0];
+  let hit: BodyBlock | null = null;
+  let nearest = blocks[0];
+  let nearestDist = Number.POSITIVE_INFINITY;
+
+  for (const block of blocks) {
+    if (block.top < minTop) {
+      minTop = block.top;
+      firstBlock = block;
+    }
+    if (block.bottom > maxBottom) maxBottom = block.bottom;
+
+    if (scrollY >= block.top && scrollY <= block.bottom) {
+      if (!hit || block.to - block.from < hit.to - hit.from) hit = block;
+    }
+    const dist =
+      scrollY < block.top
+        ? block.top - scrollY
+        : scrollY > block.bottom
+          ? scrollY - block.bottom
+          : 0;
+    if (dist < nearestDist) {
+      nearestDist = dist;
+      nearest = block;
+    }
+  }
+
+  if (hit) {
+    if (side === "left") return hit.from;
+    if (side === "right") return hit.to;
+    const main = view.state.selection.main;
+    return main.empty ? hit.from : main.from;
+  }
+  if (scrollY > maxBottom) return view.state.doc.length;
+  if (scrollY < minTop) return firstBlock.from;
+  return side === "right" ? nearest.to : nearest.from;
+}

@@ -190,11 +190,20 @@ describe("embed selection", () => {
     expect(isOverlaySelected(mediaFrame(view))).toBe(true);
     expect(view.dom.querySelector(".is-embed-selected")).toBeNull();
     expect(view.dom.classList.contains("cm-embed-selected")).toBe(false);
+    expect(view.contentDOM.dataset.singleEmbedSelected).toBe("true");
 
     expect(press(view, "ArrowRight")).toBe(true);
     expect(view.state.selection.main.head).toBe(12);
     expect(selection(view)).toBeNull();
     expect(isOverlaySelected(mediaFrame(view))).toBe(false);
+    expect(view.contentDOM.dataset.singleEmbedSelected).toBeUndefined();
+  });
+
+  it("omits data-single-embed-selected for multi-block selections", () => {
+    const view = mount("hello\n![[pic.png]]");
+    view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } });
+    expect(isOverlaySelected(mediaFrame(view))).toBe(true);
+    expect(view.contentDOM.dataset.singleEmbedSelected).toBeUndefined();
   });
 
   it("mirrors on ArrowLeft from the end edge", () => {

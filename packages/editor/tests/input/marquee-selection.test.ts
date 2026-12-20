@@ -1005,6 +1005,88 @@ describe("marquee selection integration with CodeMirror", () => {
     expect(view.state.selection.main.empty).toBe(true);
     expect(view.state.selection.main.head).toBe(clickPos);
   });
+
+  it("clicking the left or right outer scroller margin clears the selection to that block edge", () => {
+    const doc = "first line\nsecond line";
+    const view = mount(doc);
+    const laid = layout(view);
+    const first = blockFor(laid, (b) => b.text.includes("first"), "first");
+    const second = blockFor(laid, (b) => b.text.includes("second"), "second");
+    const pointer = pointerHarness(view);
+    const firstLine = view.state.doc.line(1);
+    const secondLine = view.state.doc.line(2);
+
+    // Drag to create a marquee selection across both lines.
+    pointer.drag(
+      view.scrollDOM,
+      20,
+      first.spec.top + first.spec.height / 2,
+      450,
+      second.spec.top + second.spec.height / 2,
+    );
+    expect(view.state.selection.main.empty).toBe(false);
+
+    // Left margin beside line 2 collapses to line 2's start.
+    const y2 = second.spec.top + second.spec.height / 2;
+    pointer.down(view.scrollDOM, 20, y2);
+    pointer.up(20, y2);
+    expect(view.state.selection.main.empty).toBe(true);
+    expect(view.state.selection.main.head).toBe(secondLine.from);
+
+    // Select again, then click the right margin beside line 1 -> line 1's end.
+    pointer.drag(
+      view.scrollDOM,
+      750,
+      first.spec.top + first.spec.height / 2,
+      450,
+      second.spec.top + second.spec.height / 2,
+    );
+    expect(view.state.selection.main.empty).toBe(false);
+    const y1 = first.spec.top + first.spec.height / 2;
+    pointer.down(view.scrollDOM, 750, y1);
+    pointer.up(750, y1);
+    expect(view.state.selection.main.empty).toBe(true);
+    expect(view.state.selection.main.head).toBe(firstLine.to);
+
+    // Select again, then click the margin below the last block -> doc end.
+    pointer.drag(
+      view.scrollDOM,
+      20,
+      first.spec.top + first.spec.height / 2,
+      450,
+      second.spec.top + second.spec.height / 2,
+    );
+    expect(view.state.selection.main.empty).toBe(false);
+    const belowY = second.spec.top + second.spec.height + 80;
+    pointer.down(view.scrollDOM, 20, belowY);
+    pointer.up(20, belowY);
+    expect(view.state.selection.main.empty).toBe(true);
+    expect(view.state.selection.main.head).toBe(doc.length);
+  });
+
+  it("does not collapse selection when clicking inside the inline title slot", () => {
+    const view = mount("first line\nsecond line");
+    const laid = layout(view);
+    const first = blockFor(laid, (b) => b.text.includes("first"), "first");
+    const second = blockFor(laid, (b) => b.text.includes("second"), "second");
+    const titleSlot = document.createElement("div");
+    titleSlot.className = "cm-scroller-title";
+    view.scrollDOM.insertBefore(titleSlot, view.scrollDOM.firstChild);
+
+    const pointer = pointerHarness(view);
+    pointer.drag(
+      view.scrollDOM,
+      20,
+      first.spec.top + first.spec.height / 2,
+      450,
+      second.spec.top + second.spec.height / 2,
+    );
+    expect(view.state.selection.main.empty).toBe(false);
+
+    pointer.down(titleSlot, 20, 10);
+    pointer.up(20, 10);
+    expect(view.state.selection.main.empty).toBe(false);
+  });
 });
 
 describe("marquee mode scope", () => {

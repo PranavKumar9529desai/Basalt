@@ -55,6 +55,21 @@ describe("live task list signifiers", () => {
     view.destroy();
   });
 
+  it("cycles from the live status after CodeMirror reuses the checkbox DOM", () => {
+    const { view, parent } = mountTaskLine("- [ ] Ship");
+    const input = parent.querySelector<HTMLInputElement>(
+      ".cm-task-checkbox-input",
+    )!;
+    input.click();
+    expect(view.state.doc.toString()).toBe("- [/] Ship");
+    expect(
+      parent.querySelector<HTMLInputElement>(".cm-task-checkbox-input"),
+    ).toBe(input);
+    input.click();
+    expect(view.state.doc.toString()).toBe("- [x] Ship");
+    view.destroy();
+  });
+
   it("keeps unrecognised signifiers in the line when a checkbox is cycled", () => {
     const { view, parent } = mountTaskLine("- [/] Ship 🎉 📅 2024-01-07");
     parent.querySelector<HTMLInputElement>(".cm-task-checkbox-input")!.click();

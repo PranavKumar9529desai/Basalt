@@ -487,14 +487,11 @@ export const MEDIA_WIDGET_THEME = EditorView.baseTheme({
     transition: "opacity 0.15s ease",
     zIndex: "50",
   },
-  ".cm-embed-media:hover .cm-embed-actions": {
-    opacity: "1",
-    pointerEvents: "auto",
-  },
-  ".cm-embed-media.is-resizing .cm-embed-actions": {
-    opacity: "1",
-    pointerEvents: "auto",
-  },
+  ".cm-embed-media:hover .cm-embed-actions, .cm-embed-media.is-resizing .cm-embed-actions, .cm-content[data-single-embed-selected='true'] .cm-widget-selected .cm-embed-actions":
+    {
+      opacity: "1",
+      pointerEvents: "auto",
+    },
   ".cm-embed-media .cm-embed-action": {
     display: "inline-flex",
     alignItems: "center",
@@ -523,7 +520,7 @@ export const MEDIA_WIDGET_THEME = EditorView.baseTheme({
     opacity: "0",
     transition: "opacity 150ms ease",
   },
-  ".cm-embed-media:hover .cm-embed-resize-handle, .cm-embed-media.is-resizing .cm-embed-resize-handle":
+  ".cm-embed-media:hover .cm-embed-resize-handle, .cm-embed-media.is-resizing .cm-embed-resize-handle, .cm-content[data-single-embed-selected='true'] .cm-widget-selected .cm-embed-resize-handle":
     {
       opacity: "1",
     },

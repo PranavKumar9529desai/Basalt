@@ -137,6 +137,110 @@ function isOverdue(dateStr: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Checkbox interaction controller
+// ---------------------------------------------------------------------------
+
+/** Task markers are `[x]` — bracket, one schema status char, bracket. */
+const MARKER_LENGTH = 3;
+
+interface MarkerSpan {
+  from: number;
+  to: number;
+  text: string;
+}
+
+function readMarker(view: EditorView, from: number): MarkerSpan | null {
+  if (from < 0 || from + MARKER_LENGTH > view.state.doc.length) return null;
+  const text = view.state.doc.sliceString(from, from + MARKER_LENGTH);
+  if (text[0] !== "[" || text[2] !== "]" || !statusRowForChar(text[1] ?? "")) {
+    return null;
+  }
+  return { from, to: from + MARKER_LENGTH, text };
+}
+
+function resolveLiveMarker(
+  view: EditorView,
+  wrapper: HTMLElement,
+  fallbackFrom: number,
+): MarkerSpan | null {
+  try {
+    const livePos = view.posAtDOM(wrapper);
+    if (typeof livePos === "number") {
+      const live = readMarker(view, livePos);
+      if (live) return live;
+    }
+  } catch {
+    // Fall back to the widget range if the DOM node is detached.
+  }
+  return readMarker(view, fallbackFrom);
+}
+
+/**
+ * Per-DOM interaction controller (ADR-0099): CodeMirror reuses a widget's DOM
+ * through `updateDOM` for a new widget instance, so event listeners must not
+ * close over widget fields. The controller resolves the status from the live
+ * document on every click and receives the current fallback range from
+ * `updateDOM`.
+ */
+class TaskCheckboxController {
+  private fallbackFrom: number;
+
+  constructor(
+    private readonly view: EditorView,
+    private readonly wrapper: HTMLElement,
+    private readonly input: HTMLInputElement,
+    from: number,
+  ) {
+    this.fallbackFrom = from;
+    this.input.addEventListener("mousedown", this.onMouseDown);
+    this.input.addEventListener("click", this.onClick);
+  }
+
+  updateRange(from: number): void {
+    this.fallbackFrom = from;
+  }
+
+  dispose(): void {
+    this.input.removeEventListener("mousedown", this.onMouseDown);
+    this.input.removeEventListener("click", this.onClick);
+  }
+
+  private readonly onMouseDown = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  private readonly onClick = (event: MouseEvent) => {
+    event.preventDefault();
+    const marker = resolveLiveMarker(this.view, this.wrapper, this.fallbackFrom);
+    if (!marker) return;
+
+    const currentStatus = statusFromCheckboxChar(marker.text[1] ?? " ");
+    // Ctrl/Cmd+click fast-toggles done (Obsidian parity): in_progress
+    // and on_hold go straight to done, done/cancelled back to todo.
+    const fastToggle = event.ctrlKey || event.metaKey;
+    const nextStatus = fastToggle
+      ? currentStatus === "done" || currentStatus === "cancelled"
+        ? "todo"
+        : "done"
+      : cycleStatus(currentStatus);
+    this.view.dispatch({
+      changes: {
+        from: marker.from,
+        to: marker.to,
+        insert: `[${statusToCheckboxChar(nextStatus)}]`,
+      },
+    });
+    this.view.focus();
+  };
+}
+
+const taskCheckboxControllers = new WeakMap<
+  HTMLElement,
+  TaskCheckboxController
+>();
+
+// ---------------------------------------------------------------------------
 // Widget
 // ---------------------------------------------------------------------------
 
@@ -157,6 +261,8 @@ class TaskCheckboxWidget extends WidgetType {
   eq(other: TaskCheckboxWidget) {
     return (
       other.marker === this.marker &&
+      other.from === this.from &&
+      other.to === this.to &&
       other.signifiers?.priority === this.signifiers?.priority &&
       other.signifiers?.status === this.signifiers?.status
     );
@@ -167,7 +273,8 @@ class TaskCheckboxWidget extends WidgetType {
     const input = dom.querySelector<HTMLInputElement>(
       ".cm-task-checkbox-input",
     );
-    if (!box || !input) return false;
+    const controller = taskCheckboxControllers.get(dom);
+    if (!box || !input || !controller) return false;
 
     // If priority badge presence changed, let toDOM recreate
     const hasBadge = !!dom.querySelector(".cm-task-priority-badge");
@@ -203,7 +310,15 @@ class TaskCheckboxWidget extends WidgetType {
         }
       }
     }
+    controller.updateRange(this.from);
     return true;
+  }
+
+  destroy(dom: HTMLElement): void {
+    const controller = taskCheckboxControllers.get(dom);
+    if (!controller) return;
+    controller.dispose();
+    taskCheckboxControllers.delete(dom);
   }
 
   toDOM(view: EditorView) {
@@ -233,55 +348,10 @@ class TaskCheckboxWidget extends WidgetType {
       input.title = title;
     }
 
-    input.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-    });
-
-    input.addEventListener("click", (event) => {
-      event.preventDefault();
-      const currentStatus =
-        this.signifiers?.status ?? statusFromCheckboxChar(this.statusChar);
-      // Ctrl/Cmd+click fast-toggles done (Obsidian parity): in_progress
-      // and on_hold go straight to done, done/cancelled back to todo.
-      const fastToggle = event.ctrlKey || event.metaKey;
-      const nextStatus = fastToggle
-        ? currentStatus === "done" || currentStatus === "cancelled"
-          ? "todo"
-          : "done"
-        : cycleStatus(currentStatus);
-      const newChar = statusToCheckboxChar(nextStatus);
-      const replacement = `[${newChar}]`;
-
-      // Resolve live document position through the DOM node so position
-      // shifts from preceding edits don't dispatch to stale offsets.
-      let from = this.from;
-      let to = this.to;
-      try {
-        const livePos = view.posAtDOM(wrapper);
-        if (
-          typeof livePos === "number" &&
-          livePos >= 0 &&
-          livePos + this.marker.length <= view.state.doc.length
-        ) {
-          const slice = view.state.doc.sliceString(
-            livePos,
-            livePos + this.marker.length,
-          );
-          if (slice.startsWith("[") && slice.endsWith("]")) {
-            from = livePos;
-            to = livePos + this.marker.length;
-          }
-        }
-      } catch {
-        // Fallback to static from/to if detached
-      }
-
-      view.dispatch({
-        changes: { from, to, insert: replacement },
-      });
-      view.focus();
-    });
+    taskCheckboxControllers.set(
+      wrapper,
+      new TaskCheckboxController(view, wrapper, input, this.from),
+    );
 
     box.appendChild(input);
     wrapper.appendChild(box);

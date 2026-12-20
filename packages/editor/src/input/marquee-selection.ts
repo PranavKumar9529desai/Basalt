@@ -11,7 +11,7 @@
  * one range. Callouts and fenced code blocks expand atomically; Frontmatter /
  * Properties stays excluded. Live render mode only.
  */
-import type { Extension } from "@codemirror/state";
+import { EditorSelection, type Extension } from "@codemirror/state";
 import {
   EditorView,
   ViewPlugin,
@@ -31,6 +31,7 @@ import {
   collectBodyBlocks,
   contentColumn,
   eventTargetElement,
+  marginClickPos,
   pointOnLineText,
   scrollMetrics,
   toScrollSpace,
@@ -240,6 +241,10 @@ class MarqueeSelectionPlugin implements PluginValue {
       return;
     }
     this.endDrag();
+    if (!this.view.contentDOM.contains(origin.target)) {
+      this.handleMarginClick(origin);
+      return;
+    }
     this.replayMouseDown(origin);
   };
 
@@ -441,6 +446,30 @@ class MarqueeSelectionPlugin implements PluginValue {
     }
     this.view.dispatch({
       selection: { anchor: pos, head: pos },
+      userEvent: "select.pointer",
+    });
+  }
+
+  private handleMarginClick(origin: PendingOrigin): void {
+    if (origin.target.closest(".cm-scroller-title")) return;
+    const scroller = this.view.scrollDOM;
+    const metrics = scrollMetrics(scroller);
+    if (
+      (scroller.clientWidth > 0 && origin.x >= metrics.left + scroller.clientWidth) ||
+      (scroller.clientHeight > 0 && origin.y >= metrics.top + scroller.clientHeight)
+    ) {
+      return;
+    }
+    const pos = marginClickPos(this.view, origin.x, origin.y);
+    if (pos === null) return;
+    this.view.focus();
+    const state = this.view.state;
+    const main = state.selection.main;
+    if (state.selection.ranges.length === 1 && main.empty && main.head === pos) {
+      return;
+    }
+    this.view.dispatch({
+      selection: EditorSelection.cursor(pos),
       userEvent: "select.pointer",
     });
   }

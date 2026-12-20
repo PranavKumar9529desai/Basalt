@@ -2,7 +2,7 @@
  * Universal widget selection overlay (ADR-0142).
  *
  * A block or inline widget whose raw Markdown span is covered by a non-empty
- * CodeMirror selection paints the same translucent `--sat-*` tint and subtle
+ * CodeMirror selection paints the same translucent `--sat-*` tint without a
  * border ring. The selection stays CodeMirror's raw `[from, to]` range, so
  * delete/copy/cut/typing/undo work uniformly across mixed text and widgets
  * without a parallel selection model. Native primary text `::selection` is
@@ -87,8 +87,6 @@ export const WIDGET_SELECTION_OVERLAY_THEME = EditorView.baseTheme({
   [`.${WIDGET_SELECTION_CLASS}`]: {
     position: "relative",
     borderRadius: "var(--sat-radius-sm)",
-    outline: "1px solid var(--sat-editor-accent)",
-    outlineOffset: "1px",
     userSelect: "none",
     WebkitUserSelect: "none",
   },
