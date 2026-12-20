@@ -107,6 +107,7 @@ export function editorDomAudit(args: {
   const build = view.state.field(livePreviewField, false);
   const previewOverlaps = build
     ? inspectPreview(view.state, build, {
+        view,
         domFocus: view.hasFocus,
         limit: 20,
       }).overlaps.length
