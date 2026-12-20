@@ -162,11 +162,11 @@ fn dynamic_merge_inline_and_collision_rules() {
     let depends = by_id("dependsOn").expect("dependsOn");
     assert_eq!(depends.group, PropertyGroup::Advanced);
     assert!(!depends.editable);
-    // Genuine inline field: Task group, read-only, humanised label.
+    // Genuine inline field: Task group, editable, humanised label.
     let custom = by_id("customField").expect("customField");
     assert_eq!(custom.group, PropertyGroup::Task);
     assert_eq!(custom.origin, PropertyOrigin::InlineTask);
-    assert!(!custom.editable);
+    assert!(custom.editable);
     assert_eq!(custom.label, "Custom field");
     // Genuine frontmatter: editable, Frontmatter group.
     let area = by_id("area").expect("area");

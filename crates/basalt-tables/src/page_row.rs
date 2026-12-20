@@ -4,7 +4,7 @@ use basalt_parser::canonical_inline_key;
 use basalt_parser::query::SourceFilter;
 use basalt_types::{
     inline_str_to_typed, CompactString, DecodedFrontmatterProperty, FrontmatterDecodeError,
-    FrontmatterPool, InlineFields, TagKey, TagPattern, TypedValue,
+    FrontmatterPool, TagKey, TagPattern, TypedValue,
 };
 use basalt_vault::Vault;
 #[derive(Debug, thiserror::Error)]
@@ -98,7 +98,7 @@ fn push_inline_entry(
 /// collision; multiple inline fields sharing a key collapse into `TypedValue::List`.
 pub fn merge_inline_fields(
     frontmatter_vals: &mut Vec<DecodedFrontmatterProperty>,
-    inline_fields: &InlineFields,
+    inline_fields: &[(CompactString, CompactString)],
     projected: Option<&HashSet<String>>,
     pool: &FrontmatterPool,
 ) -> HashSet<String> {

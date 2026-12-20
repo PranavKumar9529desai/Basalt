@@ -295,7 +295,7 @@ pub fn build_catalog(
                 PropertyGroup::Frontmatter
             },
             icon: kind_icon(*kind, inline_task).to_string(),
-            editable: !inline_task,
+            editable: true,
             identity: false,
             origin: if inline_body {
                 PropertyOrigin::InlineField

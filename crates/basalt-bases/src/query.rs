@@ -3083,4 +3083,88 @@ mod tests {
         let window = session.window(0, 50).unwrap();
         check(&window);
     }
+
+    #[test]
+    fn tasks_catalog_exposes_editable_inline_task_fields_and_projection_winner() {
+        let mut vault = Vault::new();
+        vault.add_note(
+            "notes/tasks.md",
+            "---\nproject: page\ntasks.total: 99\n---\n# T\n\n- [ ] Ship 📅 2026-01-01 [due:: 2026-12-25] [project:: task] [Author Name:: Ada] [tag:: a] [tag:: b]\n",
+        );
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n    order:\n      - description\n      - project\n      - due\n      - Author Name\n      - tag\n";
+
+        let check = |result: &BaseResult| {
+            assert_eq!(result.rows.len(), 1);
+            let row = &result.rows[0];
+            assert_eq!(
+                row.cells.get("due"),
+                Some(&TypedValue::Date {
+                    value: "2026-12-25".to_string()
+                })
+            );
+            assert_eq!(
+                row.cells.get("project"),
+                Some(&TypedValue::Text {
+                    value: "task".to_string()
+                })
+            );
+            assert_eq!(
+                row.cells.get("Author Name"),
+                Some(&TypedValue::Text {
+                    value: "Ada".to_string()
+                })
+            );
+            assert_eq!(
+                row.cells.get("tag"),
+                Some(&TypedValue::List {
+                    items: vec![
+                        TypedValue::Text {
+                            value: "a".to_string()
+                        },
+                        TypedValue::Text {
+                            value: "b".to_string()
+                        },
+                    ]
+                })
+            );
+
+            let by_id = |id: &str| {
+                result
+                    .properties
+                    .iter()
+                    .find(|property| property.id == id)
+                    .unwrap_or_else(|| panic!("missing property {id}"))
+            };
+            for id in ["project", "Author Name", "tag"] {
+                let descriptor = by_id(id);
+                assert_eq!(
+                    descriptor.origin,
+                    crate::catalog::PropertyOrigin::InlineTask,
+                    "{id}"
+                );
+                assert!(descriptor.editable, "{id}");
+                assert_eq!(
+                    descriptor.group,
+                    crate::catalog::PropertyGroup::Task,
+                    "{id}"
+                );
+            }
+            // Signifier-derived field descriptors stay builtin; inline values
+            // still win in projection and routing.
+            let due = by_id("due");
+            assert_eq!(due.origin, crate::catalog::PropertyOrigin::Builtin);
+            assert!(due.editable);
+            // Derived/internal properties remain read-only.
+            assert!(!by_id("fullyCompleted").editable);
+            assert!(!by_id("line").editable);
+            assert!(!by_id("tasks.total").editable);
+        };
+
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        check(&result);
+
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let window = session.window(0, 50).unwrap();
+        check(&window);
+    }
 }

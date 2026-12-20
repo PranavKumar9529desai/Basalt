@@ -6,15 +6,15 @@
 //! here by materializing one synthetic [`PageRow`] per task, so the shared
 //! expression evaluator resolves task fields and page fields identically.
 
-use std::collections::BTreeMap;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
-use basalt_types::{
-    inline_str_to_typed, DecodedFrontmatterProperty, FileMetadata, TaskData, TypedValue,
-};
+use basalt_types::{DecodedFrontmatterProperty, FileMetadata, TaskData, TypedValue};
 use basalt_vault::Vault;
 
-use crate::page_row::{build_page_row, matches_source_with, OutgoingMap, PageRow, PageRowError};
+use crate::page_row::{
+    build_page_row, matches_source_with, merge_inline_fields, OutgoingMap, PageRow, PageRowError,
+};
+use basalt_parser::canonical_inline_key;
 use basalt_parser::query::SourceFilter;
 
 /// Keys owned by the task object. Page frontmatter never shadows these —
@@ -133,13 +133,31 @@ fn task_row(
     needs_links: bool,
 ) -> PageRow {
     let pool = vault.frontmatter_pool();
+    let mut inline_properties: Vec<DecodedFrontmatterProperty> = Vec::new();
+    let inline_field_keys = if !task.inline_fields().is_empty() {
+        merge_inline_fields(&mut inline_properties, task.inline_fields(), None, pool)
+    } else {
+        HashSet::new()
+    };
+    let inline_property_keys: HashSet<String> = inline_properties
+        .iter()
+        .map(|property| property.key.clone())
+        .collect();
+    let inline_canonical_keys: HashSet<String> = task
+        .inline_fields()
+        .iter()
+        .map(|(key, _)| canonical_inline_key(key))
+        .collect();
+
     let mut fields = task_fields(task, &page.path);
     let mut task_keys: HashSet<String> = fields.iter().map(|(key, _)| key.clone()).collect();
-    task_keys.extend(task.inline_fields().iter().map(|(key, _)| key.to_string()));
+    task_keys.extend(inline_property_keys.iter().cloned());
+    // Task-line inline fields win over signifier-derived task fields.
+    fields.retain(|(key, _)| !inline_property_keys.contains(key));
 
     // Page frontmatter for keys the task does not own, in page order.
     let mut frontmatter: Vec<DecodedFrontmatterProperty> = fields
-        .drain(..)
+        .into_iter()
         .map(|(key, value)| DecodedFrontmatterProperty {
             key_id: pool.get(&key),
             key,
@@ -147,22 +165,16 @@ fn task_row(
         })
         .collect();
     for property in &page.frontmatter {
-        if task_keys.contains(&property.key) {
+        if task_keys.contains(&property.key)
+            || inline_canonical_keys.contains(&canonical_inline_key(&property.key))
+        {
             continue;
         }
         frontmatter.push(property.clone());
     }
-    // Inline fields on the task line are task-scoped; they override the
-    // signifier-derived dates and expose `p`, `annotation`, ...
-    let mut inline_field_keys = HashSet::new();
-    for (raw_key, raw_value) in task.inline_fields() {
-        inline_field_keys.insert(raw_key.to_string());
-        frontmatter.push(DecodedFrontmatterProperty {
-            key_id: pool.get(raw_key),
-            key: raw_key.to_string(),
-            value: inline_str_to_typed(raw_value),
-        });
-    }
+    // Inline fields on the task line are task-scoped and override both the
+    // signifier-derived fields above and the containing note's frontmatter.
+    frontmatter.extend(inline_properties);
 
     PageRow {
         path: page.path.clone(),

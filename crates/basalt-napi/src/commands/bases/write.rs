@@ -186,6 +186,10 @@ pub fn mutate_base_properties(
         Vec::with_capacity(mutations.len());
     let mut skipped: Vec<PropertyMutationSkip> = Vec::new();
     let mut body_tags_map: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    // Same-batch task-line edits update the buffered row's description while
+    // preserving its line number; let later mutations for that row reuse the
+    // guard they planned against before this batch started.
+    let mut task_row_guards: HashMap<(String, String), (String, String)> = HashMap::new();
 
     for mutation in mutations {
         let row_id = mutation
@@ -237,6 +241,22 @@ pub fn mutate_base_properties(
             note_buffers.insert(rel.clone(), (abs, original.clone(), original));
         }
 
+        let is_task_row = basalt_bases::parse_row_id(&row_id).1.is_some();
+        let effective_expected_line = if is_task_row {
+            match task_row_guards.get(&(rel.clone(), row_id.clone())) {
+                Some((original, latest))
+                    if mutation
+                        .expected_line
+                        .as_deref()
+                        .is_some_and(|supplied| supplied == original || supplied == latest) =>
+                {
+                    Some(latest.clone())
+                }
+                _ => mutation.expected_line.clone(),
+            }
+        } else {
+            mutation.expected_line.clone()
+        };
         let (_, _, current) = note_buffers
             .get_mut(&rel)
             .expect("inserted buffer just above");
@@ -245,7 +265,7 @@ pub fn mutate_base_properties(
             &row_id,
             &mutation.property,
             &mutation.op,
-            mutation.expected_line.as_deref(),
+            effective_expected_line.as_deref(),
             mutation.target,
         ) {
             Ok(edit) => edit,
@@ -261,6 +281,22 @@ pub fn mutate_base_properties(
             }
         };
 
+        if is_task_row && edit.target != Some(basalt_bases::PropertyTarget::Frontmatter) {
+            if let Some(description) = edit.line_description.clone() {
+                let entry = task_row_guards
+                    .entry((rel.clone(), row_id.clone()))
+                    .or_insert_with(|| {
+                        (
+                            mutation
+                                .expected_line
+                                .clone()
+                                .unwrap_or_else(|| description.clone()),
+                            description.clone(),
+                        )
+                    });
+                entry.1 = description;
+            }
+        }
         if !edit.read_only_body_tags.is_empty() {
             body_tags_map.insert(rel.clone(), edit.read_only_body_tags);
         }
