@@ -181,7 +181,7 @@ export function PropertiesPickerPopover({
         )}
 
         {mode === "formula" && (
-          <div className="flex w-64 flex-col gap-2 p-1">
+          <div className="flex w-64 flex-col gap-2 p-2.5">
             <div className="flex items-center justify-between">
               <Button
                 type="button"
@@ -223,8 +223,8 @@ export function PropertiesPickerPopover({
         )}
 
         {mode === "config" && (
-          <div className="flex w-64 flex-col gap-3 p-1">
-            <div className="flex items-center justify-between border-b border-[var(--sat-layout-border)] pb-1">
+          <div className="flex w-64 flex-col">
+            <div className="flex items-center justify-between border-b border-[var(--sat-layout-border)] px-2.5 py-2">
               <Button
                 type="button"
                 variant="ghost"
@@ -238,60 +238,62 @@ export function PropertiesPickerPopover({
               </Button>
             </div>
 
-            <div className="flex flex-col gap-1">
-              <Label
-                htmlFor="prop-display-name"
-                className="sat-type-label font-normal text-[var(--sat-text-secondary)]"
-              >
-                Display name
-              </Label>
-              <Input
-                id="prop-display-name"
-                aria-label="Display name"
-                value={displayNameDraft}
-                placeholder={formatPropertyLabel(configPropId, result)}
-                onChange={(event) => setDisplayNameDraft(event.target.value)}
-                onBlur={() => {
-                  const next = displayNameDraft.trim();
-                  if (next === displayNameSeed.trim()) return;
-                  setDisplayNameSeed(next);
-                  run({
-                    properties: {
-                      [configPropId]: {
-                        displayName: next || null,
+            <div className="flex flex-col gap-3 p-2.5">
+              <div className="flex flex-col gap-1">
+                <Label
+                  htmlFor="prop-display-name"
+                  className="sat-type-label font-normal text-[var(--sat-text-secondary)]"
+                >
+                  Display name
+                </Label>
+                <Input
+                  id="prop-display-name"
+                  aria-label="Display name"
+                  value={displayNameDraft}
+                  placeholder={formatPropertyLabel(configPropId, result)}
+                  onChange={(event) => setDisplayNameDraft(event.target.value)}
+                  onBlur={() => {
+                    const next = displayNameDraft.trim();
+                    if (next === displayNameSeed.trim()) return;
+                    setDisplayNameSeed(next);
+                    run({
+                      properties: {
+                        [configPropId]: {
+                          displayName: next || null,
+                        },
                       },
-                    },
-                  });
-                }}
-                className="h-7 sat-type-compact"
-              />
-            </div>
+                    });
+                  }}
+                  className="h-7 sat-type-compact"
+                />
+              </div>
 
-            <div className="flex flex-col gap-1">
-              <span className="sat-type-label text-[var(--sat-text-secondary)]">
-                Summary
-              </span>
-              <div className="flex flex-wrap gap-1">
-                {SUMMARY_AGGREGATES.map((agg) => (
-                  <Button
-                    key={agg || "none"}
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() =>
-                      run({
-                        summaries: { [configPropId]: agg || null },
-                      })
-                    }
-                  >
-                    {agg || "None"}
-                  </Button>
-                ))}
+              <div className="flex flex-col gap-1">
+                <span className="sat-type-label text-[var(--sat-text-secondary)]">
+                  Summary
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {SUMMARY_AGGREGATES.map((agg) => (
+                    <Button
+                      key={agg || "none"}
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() =>
+                        run({
+                          summaries: { [configPropId]: agg || null },
+                        })
+                      }
+                    >
+                      {agg || "None"}
+                    </Button>
+                  ))}
+                </div>
               </div>
             </div>
 
             {configPropId.startsWith("formula.") && (
-              <div className="flex flex-col gap-1 border-t border-[var(--sat-layout-border)] pt-1.5">
+              <div className="flex flex-col gap-1 border-t border-[var(--sat-layout-border)] px-2.5 py-2">
                 <Label
                   htmlFor="prop-formula-expr"
                   className="sat-type-label font-normal text-[var(--sat-text-secondary)]"

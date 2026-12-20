@@ -48,6 +48,43 @@ describe("TableBody column alignment and interactions", () => {
     expect(row.style.padding).toBe("0px");
   });
 
+  it("portals the column drag ghost to the body and tracks the pointer on both axes", async () => {
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
+    ];
+    const virtualizer = {
+      getVirtualItems: () => [],
+      getTotalSize: () => 0,
+    };
+    const { container } = render(
+      <TableBody
+        items={[]}
+        virtualizer={virtualizer as never}
+        columns={columns}
+        gridTemplateColumns="180px 140px"
+        onRowClick={() => {}}
+      />,
+    );
+
+    const nameHeader = container.querySelector('[data-reflow-key="file.name"]') as HTMLElement;
+    const statusHeader = container.querySelector('[data-reflow-key="status"]') as HTMLElement;
+    nameHeader.getBoundingClientRect = () =>
+      ({ width: 180, height: 28, left: 0, top: 0, right: 180, bottom: 28, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    statusHeader.getBoundingClientRect = () =>
+      ({ width: 140, height: 28, left: 180, top: 0, right: 320, bottom: 28, x: 180, y: 0, toJSON: () => ({}) }) as DOMRect;
+
+    fireEvent.pointerDown(statusHeader, { button: 0, clientX: 200, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 250, clientY: 70 });
+
+    await waitFor(() => {
+      const ghost = document.body.querySelector('[data-column-drag-ghost="status"]') as HTMLElement | null;
+      expect(ghost).not.toBeNull();
+      expect(container.contains(ghost)).toBe(false);
+      expect(ghost?.style.transform).toContain("translate3d(230px, 60px, 0)");
+    });
+  });
+
   it("paints every column and row boundary from the shared sash, never layout-border opacity", () => {
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text", editable: false },

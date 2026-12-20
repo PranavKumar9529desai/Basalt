@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { prefersReducedMotion } from "@workspace/ui/lib/reducedMotion";
 import type { ColumnGhost } from "../hooks/useColumnDrag";
 
@@ -53,25 +54,31 @@ export function ColumnDragGhost({ ghost, onSettleComplete }: ColumnDragGhostProp
     return () => cancelAnimationFrame(rafId);
   }, [isSettling, onSettleComplete]);
 
+  if (typeof document === "undefined") return null;
+
   let tx: number;
+  let ty: number;
   let scale = 1;
   let transition = "none";
   if (isSettling) {
     tx = expanded ? (ghost.settleLeft ?? ghost.left) : ghost.left + ghost.dx;
+    ty = expanded ? ghost.top : ghost.top + ghost.dy;
     scale = expanded ? 0.92 : 1;
     if (expanded) {
       transition = `transform ${SETTLE_MS}ms ${FLIP_EASING}, opacity ${SETTLE_MS}ms ease-out`;
     }
   } else if (!collapsed) {
     tx = ghost.left;
+    ty = ghost.top;
     scale = 0.92;
   } else {
     tx = ghost.left + ghost.dx;
+    ty = ghost.top + ghost.dy;
     scale = 1;
     if (!tracking) transition = `transform ${PICKUP_MS}ms ${FLIP_EASING}`;
   }
 
-  return (
+  return createPortal(
     <div
       data-column-drag-ghost={ghost.columnId}
       aria-hidden="true"
@@ -86,7 +93,8 @@ export function ColumnDragGhost({ ghost, onSettleComplete }: ColumnDragGhostProp
       style={{
         width: ghost.width,
         height: ghost.height,
-        transform: `translate3d(${tx}px, ${ghost.top}px, 0) scale(${scale})`,
+        transform: `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`,
+        transformOrigin: "top left",
         transition,
         opacity: isSettling && expanded ? 0 : 0.97,
         willChange: "transform, opacity",
@@ -95,6 +103,7 @@ export function ColumnDragGhost({ ghost, onSettleComplete }: ColumnDragGhostProp
       <span className="truncate sat-type-compact font-medium text-[var(--sat-text-primary)]">
         {ghost.label}
       </span>
-    </div>
+    </div>,
+    document.body,
   );
 }

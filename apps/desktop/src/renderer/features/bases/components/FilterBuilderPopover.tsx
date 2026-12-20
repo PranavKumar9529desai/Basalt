@@ -405,9 +405,9 @@ export function FilterBuilderPopover({ result, patch, onNotice }: FilterBuilderP
           </Button>
         }
       />
-      <PopoverContent align="end" className="min-w-[300px] max-w-[calc(100vw-24px)] p-2.5">
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-col gap-1 border-b border-[var(--sat-layout-border)] pb-2">
+      <PopoverContent align="end" className="min-w-[300px] max-w-[calc(100vw-24px)] p-0">
+        <div className="flex flex-col">
+          <div className="flex flex-col gap-1 border-b border-[var(--sat-layout-border)] px-2.5 py-2">
             <Button
               type="button"
               variant="ghost"
@@ -431,7 +431,7 @@ export function FilterBuilderPopover({ result, patch, onNotice }: FilterBuilderP
               />
             )}
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 p-2.5">
             <Button
               type="button"
               variant="ghost"

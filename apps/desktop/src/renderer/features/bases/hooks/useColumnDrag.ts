@@ -14,6 +14,7 @@ export interface ColumnGhost {
   width: number;
   height: number;
   dx: number;
+  dy: number;
   phase: "tracking" | "settling";
   /** Viewport x of the slot the pill settles into (settling only). */
   settleLeft: number | null;
@@ -191,12 +192,14 @@ export function useColumnDrag(options: UseColumnDragOptions) {
             top: current.origin.top,
             width: current.origin.width,
             height: current.origin.height,
-            dx: 0,
+            dx,
+            dy,
             phase: "tracking",
             settleLeft: null,
           });
+        } else {
+          setGhost((prev) => (prev ? { ...prev, dx, dy } : prev));
         }
-        setGhost((prev) => (prev ? { ...prev, dx } : prev));
         const target = targetIndexForSlots(current.slots, moveEvent.clientX, current.fromIndex);
         if (target !== current.fromIndex) {
           current.previewIds = reorderIds(current.previewIds, current.fromIndex, target);

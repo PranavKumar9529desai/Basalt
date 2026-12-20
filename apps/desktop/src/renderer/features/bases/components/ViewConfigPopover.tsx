@@ -261,7 +261,7 @@ export function ViewConfigPopover({
         )}
 
         {mode === "create" && (
-          <div className="flex flex-col gap-2 p-1">
+          <div className="flex flex-col gap-2 p-2.5">
             <div className="flex items-center justify-between gap-1">
               <Button
                 type="button"
@@ -320,8 +320,8 @@ export function ViewConfigPopover({
         )}
 
         {mode === "configure" && (
-          <div className="flex w-[264px] flex-col gap-2 p-1">
-            <div className="flex items-center justify-between gap-1 border-b border-[var(--sat-layout-border)] pb-1.5">
+          <div className="flex w-[264px] flex-col">
+            <div className="flex items-center justify-between gap-1 border-b border-[var(--sat-layout-border)] px-2.5 py-2">
               <Button
                 type="button"
                 variant="ghost"
@@ -361,72 +361,74 @@ export function ViewConfigPopover({
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 py-0.5">
-              <Label
-                htmlFor="configure-view-name"
-                className="shrink-0 whitespace-nowrap sat-type-compact font-normal text-[var(--sat-text-secondary)]"
-              >
-                Name
-              </Label>
-              <Input
-                id="configure-view-name"
-                aria-label="View name"
-                value={draftName}
-                onChange={(event) => setDraftName(event.target.value)}
-                onBlur={commitRename}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") commitRename();
-                }}
-                className="h-7 w-36 sat-type-compact"
-              />
-            </div>
-
-            <BaseSourcePicker
-              source={result?.source ?? "files"}
-              onSelect={(next) => run({ source: next === "files" ? null : next })}
-            />
-
-            <div className="flex items-center justify-between gap-3 py-0.5">
-              <span className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">
-                Layout
-              </span>
-              <Popover open={layoutPickerOpen} onOpenChange={setLayoutPickerOpen}>
-                <PopoverTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      aria-label="Layout selector"
-                      className="h-7 w-36 justify-between"
-                    />
-                  }
+            <div className="flex flex-col gap-2 p-2.5">
+              <div className="flex items-center justify-between gap-3 py-0.5">
+                <Label
+                  htmlFor="configure-view-name"
+                  className="shrink-0 whitespace-nowrap sat-type-compact font-normal text-[var(--sat-text-secondary)]"
                 >
-                  <span className="flex min-w-0 items-center gap-1.5 truncate">
-                    <Icon name={currentLayout.icon} size={12} className="shrink-0" />
-                    <span className="truncate">{currentLayout.label}</span>
-                  </span>
-                  <Icon name="chevron-down" size={12} className="shrink-0" />
-                </PopoverTrigger>
-                <PopoverContent align="end" className="p-0">
-                  <SearchablePicker
-                    className="py-1.5"
-                    options={BASE_LAYOUT_DEFINITIONS.map((def) => ({
-                      id: def.id,
-                      label: def.label,
-                      icon: def.icon,
-                    }))}
-                    selectedId={currentLayout.id}
-                    searchPlaceholder="Layout…"
-                    listLabel="Layout"
-                    onSelect={(opt) => handleSelectLayout(opt.id as BaseLayoutId)}
-                    onEscape={() => setLayoutPickerOpen(false)}
-                  />
-                </PopoverContent>
-              </Popover>
+                  Name
+                </Label>
+                <Input
+                  id="configure-view-name"
+                  aria-label="View name"
+                  value={draftName}
+                  onChange={(event) => setDraftName(event.target.value)}
+                  onBlur={commitRename}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") commitRename();
+                  }}
+                  className="h-7 w-36 sat-type-compact"
+                />
+              </div>
+
+              <BaseSourcePicker
+                source={result?.source ?? "files"}
+                onSelect={(next) => run({ source: next === "files" ? null : next })}
+              />
+
+              <div className="flex items-center justify-between gap-3 py-0.5">
+                <span className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">
+                  Layout
+                </span>
+                <Popover open={layoutPickerOpen} onOpenChange={setLayoutPickerOpen}>
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        aria-label="Layout selector"
+                        className="h-7 w-36 justify-between"
+                      />
+                    }
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5 truncate">
+                      <Icon name={currentLayout.icon} size={12} className="shrink-0" />
+                      <span className="truncate">{currentLayout.label}</span>
+                    </span>
+                    <Icon name="chevron-down" size={12} className="shrink-0" />
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="p-0">
+                    <SearchablePicker
+                      className="py-1.5"
+                      options={BASE_LAYOUT_DEFINITIONS.map((def) => ({
+                        id: def.id,
+                        label: def.label,
+                        icon: def.icon,
+                      }))}
+                      selectedId={currentLayout.id}
+                      searchPlaceholder="Layout…"
+                      listLabel="Layout"
+                      onSelect={(opt) => handleSelectLayout(opt.id as BaseLayoutId)}
+                      onEscape={() => setLayoutPickerOpen(false)}
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
             </div>
 
-            <div className="flex flex-col gap-0.5 border-t border-[var(--sat-layout-border)] pt-1.5">
+            <div className="flex flex-col gap-0.5 border-t border-[var(--sat-layout-border)] px-2.5 py-2">
               {currentLayout.getViewOptions().map(renderOptionField)}
             </div>
           </div>

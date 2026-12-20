@@ -61,7 +61,7 @@ export function DatePresetPopover({
         side="top"
         align="start"
         aria-label={`Date presets for ${columnName}`}
-        className="flex-row gap-1 p-1.5 data-open:animate-none"
+        className="flex-row gap-1 p-2.5 data-open:animate-none"
       >
         {DATE_PRESETS.map((preset) => (
           <Button
