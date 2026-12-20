@@ -16,7 +16,9 @@ use basalt_types::VaultPath;
 
 use crate::app_state::AppState;
 use crate::core::write_choke::WriteState;
-use crate::core::write_lane::{BatchCommitOptions, BatchCommitRequest, PrepareOutcome};
+use crate::core::write_lane::{
+    BatchCommitItem, BatchCommitOptions, BatchCommitRequest, PrepareOutcome,
+};
 use crate::error::{AppError, AppResult};
 
 pub(crate) use crate::core::write_choke::{
@@ -72,7 +74,9 @@ pub(super) fn index_remove(state: &AppState, path_str: &str) {
 /// Rewrite `![[old]]` embeds to their moved asset paths across every note that
 /// references one, under the ADR-063 choke point: the whole rewrite set commits
 /// as one write-lane batch (sorted per-path locks, atomic writes, one batched
-/// vault cache + search index + VaultDb tail).
+/// vault cache + search index + VaultDb tail). The pre-scan only selects
+/// candidates; each rewrite is recomputed in `prepare` on the bytes read under
+/// the note's write lock.
 ///
 /// `moved` holds `(old, new)` vault-relative asset paths and is shared by the
 /// bulk reorganize and single-note rename flows. Returns the number of notes
@@ -94,51 +98,68 @@ pub(super) fn rewrite_moved_asset_embeds(
         .filter(|p| p.ends_with(".md"))
         .collect();
 
-    let rewritten = scan_moved_embed_rewrites(&candidates, vault_root, moved);
-    if rewritten.is_empty() {
+    let candidates = scan_moved_embed_candidates(&candidates, vault_root, moved);
+    if candidates.is_empty() {
         return Ok(0);
     }
 
     // Every rewrite commits in one batch: per-path locks, atomic writes, and
     // one batched vault/search/VaultDb/cache tail instead of one per note.
     let st = WriteState::from_session(&session);
-    let by_abs: std::collections::HashMap<PathBuf, String> = rewritten.into_iter().collect();
-    let requests: Vec<BatchCommitRequest> = by_abs
-        .keys()
-        .map(|abs| BatchCommitRequest::new(abs.clone()))
+    let requests: Vec<BatchCommitRequest> = candidates
+        .into_iter()
+        .map(BatchCommitRequest::new)
         .collect();
-    st.commit_batch(requests, BatchCommitOptions::default(), |req, _existing| {
-        Ok(match by_abs.get(&req.abs) {
-            Some(next) => PrepareOutcome::Apply(next.clone()),
+    let items = st.commit_batch(requests, BatchCommitOptions::default(), |_req, existing| {
+        let Some(existing) = existing else {
+            return Ok(PrepareOutcome::Skip);
+        };
+        let Ok(content) = std::str::from_utf8(existing) else {
+            return Ok(PrepareOutcome::Skip);
+        };
+        Ok(match rewrite_moved_embeds(content, moved) {
+            Some(next) => PrepareOutcome::Apply(next),
             None => PrepareOutcome::Skip,
         })
     })?;
 
-    Ok(by_abs.len() as u32)
+    Ok(items
+        .iter()
+        .filter(|item| matches!(item, BatchCommitItem::Applied(_)))
+        .count() as u32)
 }
 
 /// Read every candidate once and keep the notes whose embeds follow a moved
-/// asset: a note referencing several moved assets keeps the final rewritten
-/// content so the lane writes it exactly once.
-fn scan_moved_embed_rewrites(
+/// asset: a note referencing several moved assets gets selected once. This is
+/// only a filter for the batch, which re-reads and re-rewrites under lock.
+fn scan_moved_embed_candidates(
     candidates: &[String],
     vault_root: &Path,
     moved: &[(String, String)],
-) -> Vec<(PathBuf, String)> {
-    let mut rewritten: Vec<(PathBuf, String)> = Vec::new();
-    for note_path in candidates {
-        let note_fs = match VaultPath::new(note_path) {
+) -> Vec<PathBuf> {
+    // The vault can hold one file under several keys (relative and absolute
+    // spellings); the batch rejects duplicate targets, so resolve and dedupe.
+    let mut unique: Vec<PathBuf> = candidates
+        .iter()
+        .map(|note_path| match VaultPath::new(note_path) {
             Ok(vp) => vp.to_fs_path(vault_root),
             Err(_) => PathBuf::from(note_path),
-        };
+        })
+        .map(|path| basalt_types::path_utils::canonicalize(&path).unwrap_or(path))
+        .collect();
+    unique.sort();
+    unique.dedup();
+
+    let mut matching: Vec<PathBuf> = Vec::new();
+    for note_fs in unique {
         let Ok(content) = std::fs::read_to_string(&note_fs) else {
             continue;
         };
-        if let Some(next) = rewrite_moved_embeds(&content, moved) {
-            rewritten.push((note_fs, next));
+        if rewrite_moved_embeds(&content, moved).is_some() {
+            matching.push(note_fs);
         }
     }
-    rewritten
+    matching
 }
 
 /// Apply every moved asset rename to `content`; `None` when nothing matched.

@@ -72,8 +72,7 @@ fn channel_ticket(
 /// to the given path when resolution fails.
 fn canonical_lock_path(path: &Path) -> PathBuf {
     if path.exists() {
-        return basalt_types::path_utils::canonicalize(path)
-            .unwrap_or_else(|_| path.to_path_buf());
+        return basalt_types::path_utils::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     }
     let mut ancestor = path;
     while std::fs::symlink_metadata(ancestor).is_err() {
@@ -117,9 +116,11 @@ pub struct VaultSession {
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
     pub(crate) body_cache: moka::sync::Cache<String, Arc<str>>,
     /// Revision-keyed backlink query cache (`(link_revision, body_revision, rel_path)`).
-    pub(crate) backlinks_cache: moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::BacklinkContext>>,
+    pub(crate) backlinks_cache:
+        moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::BacklinkContext>>,
     /// Revision-keyed outgoing-link query cache (`(link_revision, body_revision, rel_path)`).
-    pub(crate) outgoing_links_cache: moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::OutgoingLink>>,
+    pub(crate) outgoing_links_cache:
+        moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::OutgoingLink>>,
     /// Per-canonical-path write locks serializing concurrent in-app writes to one note.
     note_write_locks: Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>,
     /// Vault-scoped cached `base query session` LRU (ADR-0128, ADR-0143).
@@ -139,7 +140,6 @@ impl VaultSession {
             vault
         };
         let base_sessions = Arc::new(Mutex::new(crate::commands::bases::BaseSessionCache::new()));
-        crate::commands::bases::register_base_session_cache(&token, Arc::downgrade(&base_sessions));
         Self {
             token,
             path,
@@ -164,12 +164,8 @@ impl VaultSession {
                 .max_capacity(BODY_CACHE_MAX_BYTES)
                 .weigher(|_key, val: &Arc<str>| val.len().min(u32::MAX as usize) as u32)
                 .build(),
-            backlinks_cache: moka::sync::Cache::builder()
-                .max_capacity(256)
-                .build(),
-            outgoing_links_cache: moka::sync::Cache::builder()
-                .max_capacity(256)
-                .build(),
+            backlinks_cache: moka::sync::Cache::builder().max_capacity(256).build(),
+            outgoing_links_cache: moka::sync::Cache::builder().max_capacity(256).build(),
             note_write_locks: Mutex::new(HashMap::new()),
             base_sessions,
         }
@@ -323,14 +319,22 @@ impl VaultSession {
     }
 
     /// Mark cached Base query sessions dirty for the given vault-relative
-    /// changed/deleted paths. This queues lazy delta work for the next window
+    /// changed/deleted paths, which are known to account for every vault
+    /// revision in `from..=through` (the write lane captures that span under
+    /// its vault write lock). This queues lazy delta work for the next window
     /// query and performs no query work on inactive sessions.
-    pub fn notify_base_sessions_changed<I, S>(&self, paths: I)
-    where
+    pub fn notify_base_sessions_changed<I, S>(
+        &self,
+        from: basalt_vault::VaultGraphRevision,
+        through: basalt_vault::VaultGraphRevision,
+        paths: I,
+    ) where
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
-        self.base_sessions.lock().mark_paths_changed(paths);
+        self.base_sessions
+            .lock()
+            .mark_write_paths_changed(from, through, paths);
     }
 
     /// Drop every cached Base query session owned by this session.
@@ -418,8 +422,7 @@ mod tests {
         let (_again_seq, _again_ticket) = session.content_search_ticket(Some(""));
         assert!(default_seq.is_superseded(default_ticket));
         let (unknown_seq, unknown_ticket) = session.content_search_ticket(Some("bogus"));
-        let (_next_default_seq, _next_default_ticket) =
-            session.content_search_ticket(None);
+        let (_next_default_seq, _next_default_ticket) = session.content_search_ticket(None);
         assert!(unknown_seq.is_superseded(unknown_ticket));
     }
 

@@ -81,7 +81,7 @@ pub(super) fn patch_base_and_query(
         let vault = session.vault.read();
         let effective_count = count.unwrap_or(basalt_bases::DEFAULT_PAGE_LIMIT);
         Some(query_cached_window(
-            &session.token,
+            &session,
             &vault,
             &saved.path,
             &written,

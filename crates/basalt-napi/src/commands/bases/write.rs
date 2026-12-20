@@ -107,28 +107,41 @@ pub enum PropertyMutationSkipCode {
 }
 
 impl PropertyMutationSkipCode {
+    /// The shared mutator skip this wire code projects, if any.
+    fn shared(self) -> Option<basalt_mutate::MutationSkipCode> {
+        use basalt_mutate::MutationSkipCode;
+        Some(match self {
+            Self::StaleRow => MutationSkipCode::StaleRow,
+            Self::ReadOnlyProperty => MutationSkipCode::ReadOnlyProperty,
+            Self::InvalidValue => MutationSkipCode::InvalidValue,
+            Self::InvalidFrontmatter => MutationSkipCode::InvalidFrontmatter,
+            Self::EmptyProperty => MutationSkipCode::EmptyProperty,
+            Self::NotMarkdown => return None,
+        })
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::StaleRow => "staleRow",
-            Self::ReadOnlyProperty => "readOnlyProperty",
-            Self::InvalidValue => "invalidValue",
-            Self::InvalidFrontmatter => "invalidFrontmatter",
-            Self::EmptyProperty => "emptyProperty",
-            Self::NotMarkdown => "notMarkdown",
+        self.shared().map_or("notMarkdown", |code| code.as_str())
+    }
+}
+
+impl From<basalt_mutate::MutationSkipCode> for PropertyMutationSkipCode {
+    fn from(code: basalt_mutate::MutationSkipCode) -> Self {
+        use basalt_mutate::MutationSkipCode;
+        match code {
+            MutationSkipCode::StaleRow => Self::StaleRow,
+            MutationSkipCode::ReadOnlyProperty => Self::ReadOnlyProperty,
+            MutationSkipCode::InvalidValue => Self::InvalidValue,
+            MutationSkipCode::InvalidFrontmatter => Self::InvalidFrontmatter,
+            MutationSkipCode::EmptyProperty => Self::EmptyProperty,
         }
     }
 }
 
 impl From<&basalt_bases::MutatorError> for PropertyMutationSkipCode {
     fn from(error: &basalt_bases::MutatorError) -> Self {
-        match error {
-            basalt_bases::MutatorError::StaleRow(_) => Self::StaleRow,
-            basalt_bases::MutatorError::ReadOnlyProperty(_) => Self::ReadOnlyProperty,
-            basalt_bases::MutatorError::InvalidValue(_) => Self::InvalidValue,
-            basalt_bases::MutatorError::InvalidFrontmatter(_) => Self::InvalidFrontmatter,
-            basalt_bases::MutatorError::EmptyProperty => Self::EmptyProperty,
-        }
+        basalt_mutate::MutationSkipCode::from(error).into()
     }
 }
 

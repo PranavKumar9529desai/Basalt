@@ -355,3 +355,71 @@ fn fence_shape_matrix_undo_restores_original_bytes() {
         );
     }
 }
+
+/// The batch's `prepare` sees the bytes read under the per-path lock, and the
+/// rewrite is computed from those bytes (never from an earlier unlocked read).
+#[test]
+fn commit_rewrites_prepares_from_the_locked_bytes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let state = state_with_notes(root, &[("a.md", "#old on disk\n")]);
+    let session = state.session().unwrap();
+    let abs = root.join("a.md");
+    let seen = std::cell::RefCell::new(Vec::new());
+
+    let items = commit_rewrites(
+        &session,
+        vec![BatchCommitRequest::new(abs.clone())],
+        |_request, existing| {
+            seen.borrow_mut().push(existing.map(<[u8]>::to_vec));
+            let Some(existing) = existing else {
+                return Ok(PrepareOutcome::Skip);
+            };
+            let content = std::str::from_utf8(existing).expect("utf8 note");
+            Ok(PrepareOutcome::Apply(transform_note_content(
+                content, "old", "new",
+            )))
+        },
+    )
+    .unwrap();
+
+    assert_eq!(
+        seen.borrow().as_slice(),
+        &[Some(b"#old on disk\n".to_vec())],
+        "prepare receives exactly the locked file bytes"
+    );
+    assert!(matches!(items.as_slice(), [BatchCommitItem::Applied(_)]));
+    assert_eq!(fs::read_to_string(&abs).unwrap(), "#new on disk\n");
+}
+
+/// A note whose locked bytes no longer carry the tag is skipped instead of
+/// being overwritten from the pre-lock scan.
+#[test]
+fn commit_rewrites_skips_when_locked_bytes_are_unchanged() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let state = state_with_notes(root, &[("a.md", "#other\n")]);
+    let session = state.session().unwrap();
+    let abs = root.join("a.md");
+
+    let items = commit_rewrites(
+        &session,
+        vec![BatchCommitRequest::new(abs.clone())],
+        |_request, existing| {
+            let Some(existing) = existing else {
+                return Ok(PrepareOutcome::Skip);
+            };
+            let content = std::str::from_utf8(existing).expect("utf8 note");
+            let next = transform_note_content(content, "old", "new");
+            if next == content {
+                Ok(PrepareOutcome::Skip)
+            } else {
+                Ok(PrepareOutcome::Apply(next))
+            }
+        },
+    )
+    .unwrap();
+
+    assert!(matches!(items.as_slice(), [BatchCommitItem::Skipped]));
+    assert_eq!(fs::read_to_string(&abs).unwrap(), "#other\n");
+}
