@@ -210,7 +210,9 @@ fn notify_changed_paths(st: &WriteState, writes: &[PreparedWrite], pass: &VaultP
             &changed,
         );
     }
-    (st.notify_base_paths)(&changed);
+    if let Some(notify) = &st.notify_base_paths {
+        notify(&changed);
+    }
 }
 
 /// Stamp row only, for asset-shaped writes that carry no note metadata.

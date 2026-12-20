@@ -132,7 +132,7 @@ fn write_lane_for(ports: &PluginPorts, abs: &Path) -> (WriteState, Arc<Mutex<()>
         vault_path: ports.vault_path.clone(),
         session_token: basalt_types::GenerationSource::default().token(),
         session: std::sync::Weak::new(),
-        notify_base_paths: Arc::new(|_: &[String]| {}),
+        notify_base_paths: None,
     };
     (st, Arc::clone(&DETACHED_LOCK))
 }

@@ -232,9 +232,9 @@ fn batch_commit_refreshes_cache_bumps_once_and_notifies_committed_paths() {
     let mut st = WriteState::from_session(&session);
     let seen = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&seen);
-    st.notify_base_paths = Arc::new(move |paths: &[String]| {
+    st.notify_base_paths = Some(Arc::new(move |paths: &[String]| {
         sink.lock().extend(paths.iter().cloned());
-    });
+    }));
     session
         .body_cache
         .insert("a.md".to_string(), Arc::from("stale"));
@@ -342,9 +342,9 @@ fn single_commit_shares_the_batch_tail() {
     let mut st = WriteState::from_session(&session);
     let seen = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&seen);
-    st.notify_base_paths = Arc::new(move |paths: &[String]| {
+    st.notify_base_paths = Some(Arc::new(move |paths: &[String]| {
         sink.lock().extend(paths.iter().cloned());
-    });
+    }));
     let abs = root.join("single.md");
     let lock = session.note_write_lock(&abs);
     let rev_before = session.body_revision();

@@ -70,15 +70,14 @@ pub(crate) struct WriteState {
     /// lock identity, and long-lived holders (the watcher context) already
     /// live inside the session, so a strong Arc here would form a cycle.
     pub(crate) session: std::sync::Weak<VaultSession>,
-    /// Queues changed paths for lazy Base-session deltas: the owning session
-    /// marks its cache with the write's revision span first, then this callback
-    /// runs (overridable in tests to observe the notification).
-    pub(crate) notify_base_paths: BasePathsChanged,
+    /// Optional observer callback invoked with changed vault-relative paths
+    /// after the owning session's `base_sessions` cache is marked (used in
+    /// tests to observe notifications without double-locking in production).
+    pub(crate) notify_base_paths: Option<BasePathsChanged>,
 }
 
 impl WriteState {
     pub(crate) fn from_session(session: &Arc<VaultSession>) -> Self {
-        let base_sessions = Arc::clone(&session.base_sessions);
         Self {
             vault: Arc::clone(&session.vault),
             search: Arc::clone(&session.search),
@@ -90,9 +89,7 @@ impl WriteState {
             vault_path: session.path.clone(),
             session_token: session.token.clone(),
             session: Arc::downgrade(session),
-            notify_base_paths: Arc::new(move |paths: &[String]| {
-                base_sessions.lock().mark_paths_changed(paths);
-            }),
+            notify_base_paths: None,
         }
     }
 
