@@ -241,23 +241,6 @@ pub(super) fn query_cached_window(
     result
 }
 
-pub(super) fn invalidate_base_sessions() {
-    // Expand-phase shim for unmigrated global invalidation call sites: clear
-    // every live VaultSession-owned cache until T7/T11 replace these calls with
-    // per-path notifications.
-    let caches: Vec<_> = {
-        let mut registry = BASE_SESSION_CACHE_REGISTRY.lock();
-        registry.retain(|(_, weak)| weak.strong_count() > 0);
-        registry
-            .iter()
-            .filter_map(|(_, weak)| weak.upgrade())
-            .collect()
-    };
-    for cache in caches {
-        cache.lock().clear();
-    }
-}
-
 pub(super) fn resolve_base_path(path: &str, state: &AppState) -> AppResult<std::path::PathBuf> {
     if Path::new(path).extension().and_then(|e| e.to_str()) != Some("base") {
         return Err(AppError::Validation(

@@ -383,10 +383,11 @@ pub(super) fn write_markdown_note(
 #[path = "common_tests.rs"]
 pub(crate) mod tests;
 
-/// The atomic write + CAS primitives live in the write lane
-/// (`core::write_lane`); re-exported so existing `common::` call sites keep
-/// one spelling while the lane owns the only implementation.
-pub(crate) use crate::core::write_lane::atomic_write_file;
+/// Ignored 25k-note timing probes for ADR-0143; see the module docs for the
+/// exact release-mode command.
+#[cfg(test)]
+#[path = "write_lane_probes.rs"]
+mod write_lane_probes;
 
 pub(crate) fn missing_restore_parents(file: &Path, vault_root: &Path) -> AppResult<Vec<PathBuf>> {
     let parent = file

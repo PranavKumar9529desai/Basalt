@@ -240,8 +240,12 @@ The host's authoritative in-memory repository — string arena, link and tag gra
 _Avoid_: cache, metadata_cache
 
 **write choke point**:
-The mandatory contract for every backend note or asset write: register a self-write marker, do disk I/O, update the `vault index` and search state, then roll back the marker on failure. Its one implementation of the tail is the write lane (`WriteState::commit`): per-path lock, one disk read shared by the CAS compare and the adapter's shape guard, atomic temp-file rename, index and `VaultDb` updates with the `file stamp` in the same transaction, `body revision` bump and recovery capture.
+The mandatory contract for every backend note or asset write: register a self-write marker, do disk I/O, update the `vault index` and search state, then roll back the marker on failure. Its one implementation of the tail is the `write lane`.
 _Avoid_: write-behind cache, ad-hoc `fs::write`
+
+**write lane**:
+The one implementation of the `write choke point` tail in `WriteState`: `commit` for one document save and `commit_batch` for an all-or-nothing multi-file content transaction — sorted per-path locks, one read/CAS/prepare pass before any disk write, rollback of written bytes on I/O failure, then batched `vault index`, `VaultDb`, search, recovery, body-cache and `body revision` updates. Rename, move and delete stay structural operations and compose the lane for their content-rewrite phase.
+_Avoid_: write queue, generic filesystem transaction, per-note tail
 
 ## Asset model
 
@@ -494,15 +498,19 @@ A `VaultSession`-owned cached query pipeline for an active base view that update
 _Avoid_: paged base query, query cache, full-vault rescan
 
 **base property mutator**:
-The canonical Rust frontmatter mutation surface that applies single-note or batch typed property edits with key-scoped undo and open-tab coordination.
+The canonical Rust frontmatter mutation surface that applies single-note or batch typed property edits with key-scoped undo and open-tab coordination; a thin Bases-facing surface over the `note mutator`.
 _Avoid_: frontmatter string splitter, cell editor writer
+
+**note mutator**:
+The pure-Rust, I/O-free structured mutation engine (`basalt-mutate`): one scan of a note into a logical overlay over frontmatter, inline fields and task lines, cumulative ordered edits with per-mutation undo payloads, and one byte-patch materialization. Shared by Bases, Tasks, Kanban, Calendar and future write-backs.
+_Avoid_: frontmatter splitter, per-edit reparse, mutator crate per surface
 
 **value options**:
 The ordered set of suggested values presented while editing one base property: canonical values first where the property's value set is closed, then values observed in the current rows, with free-text entry still allowed where the set is open.
 _Avoid_: autosuggestion list, dropdown values
 
 **cell editor**:
-The in-place control that edits one base property cell, committing through the base property mutator without remounting the row or jumping scroll.
+The in-place control that edits one base property cell, committing through the base property mutator into the note mutator without remounting the row or jumping scroll.
 _Avoid_: cell writer, inline form
 
 **bulk apply**:
