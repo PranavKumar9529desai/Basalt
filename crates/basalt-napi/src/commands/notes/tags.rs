@@ -1,9 +1,14 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use basalt_types::frontmatter_bounds;
 use serde::Serialize;
 
 use crate::app_state::AppState;
+use crate::core::session::VaultSession;
+use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{BatchCommitOptions, BatchCommitRequest, PrepareOutcome};
 use crate::error::{AppError, AppResult};
 
 /// Undo keeps the previous bytes in memory; past this the operation simply has
@@ -59,14 +64,42 @@ fn validate_tag_name(raw: &str) -> AppResult<String> {
     Ok(name)
 }
 
+/// Commit every rewritten note through one write-lane batch. The lane owns
+/// the per-path locks, self-write markers, atomic writes and the batched
+/// vault/search/db/recovery/body-cache tail that each note used to repeat.
+fn commit_rewrites(session: &Arc<VaultSession>, rewrites: &[(PathBuf, String)]) -> AppResult<()> {
+    if rewrites.is_empty() {
+        return Ok(());
+    }
+    let contents: HashMap<&std::path::Path, &str> = rewrites
+        .iter()
+        .map(|(path, content)| (path.as_path(), content.as_str()))
+        .collect();
+    let requests = rewrites
+        .iter()
+        .map(|(path, _)| BatchCommitRequest::new(path.clone()))
+        .collect();
+    let st = WriteState::from_session(session);
+    st.commit_batch(
+        requests,
+        BatchCommitOptions::default(),
+        |request, _existing| {
+            let content = contents.get(request.abs.as_path()).ok_or_else(|| {
+                AppError::Other(format!("missing rewrite for {}", request.abs.display()))
+            })?;
+            Ok(PrepareOutcome::Apply((*content).to_string()))
+        },
+    )?;
+    Ok(())
+}
+
 /// Rename `old_tag` → `new_tag` across every note in the vault.
 ///
 /// For each cached note: the inline `#old` hashtags in the body (plus nested
 /// `#old/child` hashtags, which follow the parent) and the frontmatter
-/// `tags:` list are rewritten to `new_tag`. Per-file writes are atomic
-/// (self-write markers + rollback on failure); the vault cache and search
-/// index are updated through the canonical write choke point; the watcher
-/// stays silent.
+/// `tags:` list are rewritten to `new_tag`. Every rewritten note commits
+/// through one write-lane batch (atomic writes, self-write markers, and the
+/// batched vault/search/db/body-cache tail); the watcher stays silent.
 ///
 /// Returns the number of notes rewritten.
 pub fn tag_rename(old_tag: String, new_tag: String, state: &AppState) -> AppResult<u64> {
@@ -106,23 +139,14 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
         return Ok(0);
     }
 
-    // One lane commit per rewritten note: per-path lock, atomic write, vault
-    // + search indexes, and the VaultDb note+stamp transaction.
-    let st = crate::core::write_choke::WriteState::from_session(&session);
-    for (path, fs_path, _, content) in &changed {
-        let lock = session.note_write_lock(fs_path);
-        st.commit(
-            &lock,
-            crate::core::write_lane::CommitRequest::new(
-                fs_path.clone(),
-                crate::core::write_choke::ExpectedRev::Blind,
-                false,
-                crate::core::write_lane::IndexPolicy::Note,
-            ),
-            |_existing| Ok(content.clone()),
-        )
-        .map_err(|e| AppError::Io(format!("failed to write '{path}': {e}")))?;
-    }
+    // One lane batch for every rewritten note: it holds all per-path locks,
+    // writes atomically, and updates the vault, search, VaultDb and body-cache
+    // state in batched passes.
+    let rewrites: Vec<(PathBuf, String)> = changed
+        .iter()
+        .map(|(_, fs_path, _, next)| (fs_path.clone(), next.clone()))
+        .collect();
+    commit_rewrites(&session, &rewrites)?;
 
     // Undo snapshot: the previous bytes of every rewritten note. Over the
     // cap the slot is cleared rather than offering a partial restore.
@@ -225,21 +249,13 @@ fn undo_tag_rename_impl(state: &AppState) -> AppResult<u64> {
             Err(_) => PathBuf::from(path),
         })
         .collect();
-    let st = crate::core::write_choke::WriteState::from_session(&session);
-    for ((path, content), fs_path) in snapshot.entries.iter().zip(&paths) {
-        let lock = session.note_write_lock(fs_path);
-        st.commit(
-            &lock,
-            crate::core::write_lane::CommitRequest::new(
-                fs_path.clone(),
-                crate::core::write_choke::ExpectedRev::Blind,
-                false,
-                crate::core::write_lane::IndexPolicy::Note,
-            ),
-            |_existing| Ok(content.clone()),
-        )
-        .map_err(|error| AppError::Io(format!("failed to restore '{path}': {error}")))?;
-    }
+    let rewrites: Vec<(PathBuf, String)> = snapshot
+        .entries
+        .iter()
+        .zip(&paths)
+        .map(|((_, content), fs_path)| (fs_path.clone(), content.clone()))
+        .collect();
+    commit_rewrites(&session, &rewrites)?;
     Ok(snapshot.entries.len() as u64)
 }
 
