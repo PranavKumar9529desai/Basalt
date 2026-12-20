@@ -254,9 +254,11 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     parent.remove();
   });
 
-  it("does not leave pointerHold stuck true when marquee replays mousedown inside mouseup", () => {
-    // Match controller.ts mount order: livePreviewPlugin (PointerHoldTracker)
-    // is registered before marqueeSelectionExtension.
+  const ORDERS = ["hold-first", "marquee-first"] as const;
+
+  function mountGesture(order: (typeof ORDERS)[number]) {
+    // Production mounts livePreviewPlugin (which carries PointerHoldTracker)
+    // before marqueeSelectionExtension; cover the reverse order too.
     const state = EditorState.create({
       doc: "# Heading\n",
       selection: { anchor: 0 },
@@ -265,8 +267,9 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
           base: markdownLanguage,
           extensions: basaltMarkdownExtensions,
         }),
-        livePreviewPlugin,
-        marqueeSelectionExtension,
+        ...(order === "hold-first"
+          ? [livePreviewPlugin, marqueeSelectionExtension]
+          : [marqueeSelectionExtension, livePreviewPlugin]),
       ],
     });
     const parent = document.createElement("div");
@@ -274,31 +277,104 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     const view = new EditorView({ state, parent });
     view.posAndSideAtCoords = () => ({ pos: 0, assoc: 1 });
     view.posAtCoords = () => 0;
-
     const line = view.contentDOM.querySelector(".cm-line")!;
-    line.dispatchEvent(
-      new MouseEvent("mousedown", {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        detail: 1,
-        clientX: 400,
-        clientY: 10,
-      }),
-    );
-    window.dispatchEvent(
-      new MouseEvent("mouseup", {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        detail: 1,
-        clientX: 400,
-        clientY: 10,
-      }),
-    );
+    const down = (target: EventTarget = line) =>
+      target.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          detail: 1,
+          clientX: 400,
+          clientY: 10,
+        }),
+      );
+    const up = () =>
+      window.dispatchEvent(
+        new MouseEvent("mouseup", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          detail: 1,
+          clientX: 400,
+          clientY: 10,
+        }),
+      );
+    return { view, parent, line, down, up };
+  }
 
+  it.each(ORDERS)("clears pointerHold on mouseup (%s)", (order) => {
+    const { view, parent, down, up } = mountGesture(order);
+    down();
+    expect(view.state.field(pointerHoldField)).toBe(true);
+    up();
     expect(view.state.field(pointerHoldField)).toBe(false);
     view.destroy();
+    parent.remove();
+  });
+
+  it.each(ORDERS)("clears pointerHold on pointercancel (%s)", (order) => {
+    const { view, parent, down } = mountGesture(order);
+    down();
+    expect(view.state.field(pointerHoldField)).toBe(true);
+    window.dispatchEvent(new Event("pointercancel"));
+    expect(view.state.field(pointerHoldField)).toBe(false);
+    view.destroy();
+    parent.remove();
+  });
+
+  it.each(ORDERS)("clears pointerHold on window blur (%s)", (order) => {
+    const { view, parent, down } = mountGesture(order);
+    down();
+    expect(view.state.field(pointerHoldField)).toBe(true);
+    window.dispatchEvent(new Event("blur"));
+    expect(view.state.field(pointerHoldField)).toBe(false);
+    view.destroy();
+    parent.remove();
+  });
+
+  it.each(ORDERS)(
+    "clears pointerHold when a marquee drag ends, regardless of mount order (%s)",
+    (order) => {
+      const { view, parent, down } = mountGesture(order);
+      down(view.contentDOM);
+      window.dispatchEvent(
+        new MouseEvent("mousemove", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 1,
+          clientX: 420,
+          clientY: 10,
+        }),
+      );
+      expect(view.state.field(pointerHoldField)).toBe(true);
+      // pointerup ends the drag, so the following mouseup is suppressed. The
+      // hold is already cleared even if the marquee capture listener stopped
+      // immediate propagation before PointerHoldTracker saw mouseup.
+      window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+      window.dispatchEvent(
+        new MouseEvent("mouseup", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          detail: 1,
+          clientX: 420,
+          clientY: 10,
+        }),
+      );
+      expect(view.state.field(pointerHoldField)).toBe(false);
+      view.destroy();
+      parent.remove();
+    },
+  );
+
+  it("clears pointerHold when the view is destroyed", () => {
+    const { view, parent, down } = mountGesture("hold-first");
+    down();
+    expect(view.state.field(pointerHoldField)).toBe(true);
+    view.destroy();
+    expect(view.state.field(pointerHoldField)).toBe(false);
     parent.remove();
   });
 });

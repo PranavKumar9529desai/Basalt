@@ -11,7 +11,7 @@
  * one range. Callouts and fenced code blocks expand atomically; Frontmatter /
  * Properties stays excluded. Live render mode only.
  */
-import { EditorSelection, type Extension } from "@codemirror/state";
+import type { Extension } from "@codemirror/state";
 import {
   EditorView,
   ViewPlugin,
@@ -20,7 +20,7 @@ import {
 } from "@codemirror/view";
 import { DisposableStore } from "@workspace/utils";
 import { renderModeFacet } from "../preview/render-mode";
-import { pointerHoldField, setPointerHold } from "../preview/pointer-hold";
+import { beginPointerHold, endPointerHold } from "../preview/pointer-hold";
 import {
   MARQUEE_ACTIVE_CLASS,
   MARQUEE_BOX_CLASS,
@@ -83,11 +83,6 @@ interface PendingOrigin {
   originScrollY: number;
   startSelection: { anchor: number; head: number };
   target: Element;
-  detail: number;
-  ctrlKey: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-  metaKey: boolean;
 }
 
 function interactiveTarget(
@@ -117,7 +112,6 @@ function isTextOriginStart(view: EditorView, event: MouseEvent): boolean {
 class MarqueeSelectionPlugin implements PluginValue {
   private origin: PendingOrigin | null = null;
   private active = false;
-  private replaying = false;
   private suppressNextMouseUp = false;
   private box: HTMLElement | null = null;
   private pointer: { clientX: number; clientY: number } | null = null;
@@ -158,7 +152,6 @@ class MarqueeSelectionPlugin implements PluginValue {
 
   private readonly onMouseDown = (event: MouseEvent): void => {
     this.suppressNextMouseUp = false;
-    if (this.replaying) return;
     this.endDrag();
     if (event.button !== 0 || event.detail > 1) return;
     if (this.view.state.facet(renderModeFacet) !== "live") return;
@@ -178,15 +171,10 @@ class MarqueeSelectionPlugin implements PluginValue {
       originScrollY: y - metrics.top + metrics.scrollTop,
       startSelection: { anchor: main.anchor, head: main.head },
       target,
-      detail: event.detail,
-      ctrlKey: event.ctrlKey,
-      shiftKey: event.shiftKey,
-      altKey: event.altKey,
-      metaKey: event.metaKey,
     };
-    // Defer the press until we know whether it becomes a marquee drag. The
-    // widget/editor handlers (HTML card reveal, CodeMirror caret placement,
-    // hybrid text drag) replay on mouseup for a sub-threshold click.
+    // Defer the press until we know whether it becomes a marquee drag. A
+    // sub-threshold release routes its click intent directly on mouseup
+    // instead of replaying a synthetic mousedown after the button is up.
     event.preventDefault();
     event.stopPropagation();
   };
@@ -243,10 +231,10 @@ class MarqueeSelectionPlugin implements PluginValue {
     }
     this.endDrag();
     if (!this.view.contentDOM.contains(origin.target)) {
-      this.handleMarginClick(origin);
+      this.handleMarginClick(origin, event.shiftKey);
       return;
     }
-    this.replayMouseDown(origin);
+    this.placeCaret(origin, event.shiftKey);
   };
 
   private readonly onPointerUp = (): void => {
@@ -301,6 +289,9 @@ class MarqueeSelectionPlugin implements PluginValue {
     this.active = true;
     this.pointer = null;
     this.resetDocumentTracking();
+    // ADR-061: freeze syntax reveal for the whole drag, independently of
+    // whether the pointer-hold extension mounted before or after this one.
+    beginPointerHold(this.view);
     this.view.focus();
     this.view.scrollDOM.classList.add(MARQUEE_ACTIVE_CLASS);
     if (!this.box) {
@@ -451,7 +442,7 @@ class MarqueeSelectionPlugin implements PluginValue {
     });
   }
 
-  private handleMarginClick(origin: PendingOrigin): void {
+  private handleMarginClick(origin: PendingOrigin, shiftKey: boolean): void {
     if (origin.target.closest(".cm-scroller-title")) return;
     const scroller = this.view.scrollDOM;
     const metrics = scrollMetrics(scroller);
@@ -466,43 +457,53 @@ class MarqueeSelectionPlugin implements PluginValue {
     this.view.focus();
     const state = this.view.state;
     const main = state.selection.main;
-    if (state.selection.ranges.length === 1 && main.empty && main.head === pos) {
+    const anchor = shiftKey ? main.anchor : pos;
+    if (
+      state.selection.ranges.length === 1 &&
+      main.anchor === anchor &&
+      main.head === pos
+    ) {
       return;
     }
     this.view.dispatch({
-      selection: EditorSelection.cursor(pos),
+      selection: { anchor, head: pos },
       userEvent: "select.pointer",
     });
   }
 
-  private replayMouseDown(origin: PendingOrigin): void {
+  /**
+   * Place the caret for a sub-threshold press on a non-text surface inside
+   * the content column. This replaces the old synthetic mousedown replay:
+   * the click intent is applied directly, with shift extending the existing
+   * selection exactly like CodeMirror's own mousedown handler.
+   */
+  private placeCaret(origin: PendingOrigin, shiftKey: boolean): void {
     if (!origin.target.isConnected) return;
     this.view.focus();
-    this.replaying = true;
+    let pos: number | null = null;
     try {
-      origin.target.dispatchEvent(
-        new MouseEvent("mousedown", {
-          bubbles: true,
-          cancelable: true,
-          button: 0,
-          buttons: 1,
-          detail: origin.detail,
-          clientX: origin.x,
-          clientY: origin.y,
-          ctrlKey: origin.ctrlKey,
-          shiftKey: origin.shiftKey,
-          altKey: origin.altKey,
-          metaKey: origin.metaKey,
-        }),
-      );
-    } finally {
-      this.replaying = false;
-      // This mousedown was replayed inside mouseup, so no matching mouseup
-      // will follow if PointerHoldTracker's capture listener already ran.
-      if (this.view.state.field(pointerHoldField, false)) {
-        this.view.dispatch({ effects: setPointerHold.of(false) });
-      }
+      pos = this.view.posAtCoords({ x: origin.x, y: origin.y });
+    } catch {
+      pos = null;
     }
+    if (pos === null) {
+      pos = marginClickPos(this.view, origin.x, origin.y);
+    }
+    if (pos === null) return;
+    const state = this.view.state;
+    const main = state.selection.main;
+    const anchor = shiftKey ? main.anchor : pos;
+    if (
+      state.selection.ranges.length === 1 &&
+      main.anchor === anchor &&
+      main.head === pos
+    ) {
+      return;
+    }
+    this.view.dispatch({
+      selection: { anchor, head: pos },
+      userEvent: "select.pointer",
+    });
   }
 
   private cancelDrag(restore: boolean): void {
@@ -533,6 +534,7 @@ class MarqueeSelectionPlugin implements PluginValue {
     this.view.scrollDOM.classList.remove(MARQUEE_ACTIVE_CLASS);
     this.box?.remove();
     this.box = null;
+    endPointerHold(this.view);
   }
 
   update(update: ViewUpdate): void {

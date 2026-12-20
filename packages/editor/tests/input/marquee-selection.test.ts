@@ -732,6 +732,63 @@ describe("4 px threshold and interactive passthrough", () => {
   });
 });
 
+describe("sub-threshold click placement", () => {
+  it("never replays a synthetic mousedown inside mouseup", () => {
+    const doc = "short\nnext line";
+    const view = mount(doc);
+    const laid = layout(view);
+    const first = blockFor(laid, (b) => b.text.includes("short"), "short");
+    const pointer = pointerHarness(view);
+    const mousedowns: MouseEvent[] = [];
+    view.dom.addEventListener(
+      "mousedown",
+      (event) => mousedowns.push(event as MouseEvent),
+      true,
+    );
+    const y = first.spec.top + first.spec.height / 2;
+
+    pointer.down(first.el, 500, y);
+    expect(mousedowns).toHaveLength(1);
+    pointer.up(502, y);
+    expect(mousedowns).toHaveLength(1);
+  });
+
+  it("extends the selection on a shift-click off text", () => {
+    const doc = "first line\nsecond line";
+    const view = mount(doc, { selection: { anchor: 2, head: 2 } });
+    const laid = layout(view);
+    const second = blockFor(laid, (b) => b.text.includes("second"), "second");
+    view.posAtCoords = (() => 8) as EditorView["posAtCoords"];
+    const y = second.spec.top + second.spec.height / 2;
+
+    second.el.dispatchEvent(
+      new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        detail: 1,
+        clientX: 500,
+        clientY: y,
+        shiftKey: true,
+      }),
+    );
+    window.dispatchEvent(
+      new MouseEvent("mouseup", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        detail: 1,
+        clientX: 500,
+        clientY: y,
+        shiftKey: true,
+      }),
+    );
+
+    expect(view.state.selection.main.anchor).toBe(2);
+    expect(view.state.selection.main.head).toBe(8);
+  });
+});
+
 describe("marquee selection range", () => {
   it("selects a contiguous vertical band including narrow embeds sandwiched between wide paragraphs", () => {
     const doc = "wide paragraph one\n\n![[photo.png]]\n\nwide paragraph two";
