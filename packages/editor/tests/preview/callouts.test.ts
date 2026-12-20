@@ -36,6 +36,7 @@ import {
 import { calloutRawField, isCalloutRaw, setCalloutRaw } from "../../src/preview/callout-raw";
 import { handleCalloutNode } from "../../src/preview/callouts";
 import { rebuildPreview, livePreviewPlugin } from "../../src/preview/live-preview";
+import { renderModeFacet } from "../../src/preview/render-mode";
 import { handleBlockWidgetsNode } from "../../src/block-widgets/registry";
 import type { BlockWidgetSpec } from "../../src/block-widgets/registry";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
@@ -50,7 +51,10 @@ import {
 } from "../_helpers";
 
 function firstCalloutNode(state: EditorState): SyntaxNode | null {
-  const tree = syntaxTree(state);
+  // Force full coverage: under suite load CM's create-time parse budget can
+  // leave a prefix, and a nested callout would then be missing.
+  const tree =
+    ensureSyntaxTree(state, state.doc.length, 10_000) ?? syntaxTree(state);
   let node: SyntaxNode | null = null;
   tree.iterate({
     enter(n) {
@@ -70,6 +74,8 @@ interface RunOptions {
   search?: string;
   /** Dispatch this raw-callout override first. */
   raw?: { from: number; to: number };
+  /** Use a non-empty selection instead of the collapsed `headPos` caret. */
+  selection?: { anchor: number; head: number };
 }
 
 /** Open the find panel (the highlighter paints only then) and set a query,
@@ -87,11 +93,13 @@ function withSearch(state: EditorState, query: string): EditorState {
 
 function run(doc: string, headPos: number, opts: RunOptions = {}) {
   const { ctx: base, state: initial } = makeContext(doc, {
-    headPos,
+    headPos: opts.selection?.head ?? headPos,
     focused: opts.focused,
     extensions: [calloutRawField, search(), ...(opts.extensions ?? [])],
   });
-  let state = initial;
+  let state = opts.selection
+    ? initial.update({ selection: opts.selection }).state
+    : initial;
   if (opts.raw) {
     state = state.update({ effects: setCalloutRaw.of(opts.raw) }).state;
   }
@@ -180,6 +188,31 @@ describe("handleCalloutNode", () => {
 
     const inside = run(doc, doc.indexOf("> body") + 3);
     expect(inside.handled.collapsed).toBe(false);
+  });
+
+  it("keeps a folded callout folded when the caret sits in its body but the pane is blurred", () => {
+    const doc = "before\n\n> [!tip]- Folded\n> body\n\nafter";
+    const blurred = run(doc, doc.indexOf("body"), { focused: false });
+    expect(blurred.handled.collapsed).toBe(true);
+    expect(blurred.replaces.some((r) => r.block)).toBe(true);
+  });
+
+  it("keeps a folded callout folded in reading mode even with the caret in its body", () => {
+    const doc = "before\n\n> [!tip]- Folded\n> body\n\nafter";
+    const reading = run(doc, doc.indexOf("body"), {
+      extensions: [renderModeFacet.of("reading")],
+    });
+    expect(reading.handled.collapsed).toBe(true);
+  });
+
+  it("keeps the header rendered during a non-empty drag selection (ADR-0142)", () => {
+    const doc = "> [!note] Title\n> body line";
+    const { replaces } = run(doc, 0, {
+      selection: { anchor: 0, head: doc.indexOf("Title") + 2 },
+    });
+    expect(
+      replaces.some((r) => r.widget instanceof CalloutHeaderWidget),
+    ).toBe(true);
   });
 
   it("paints a nested callout's rows with the parent card", () => {
@@ -355,7 +388,6 @@ describe("raw table reveal policy", () => {
     const result = handleBlockWidgetsNode(
       { from: node.from, to: node.to, type: { name: "Table" }, node } as never,
       {
-        activeLine: null,
         headPos: 4,
         window: { from: 0, to: doc.length },
         state,
@@ -402,7 +434,6 @@ describe("block widget reveal policy", () => {
     const result = handleBlockWidgetsNode(
       { from: node.from, to: node.to, type: { name: "Paragraph" }, node } as never,
       {
-        activeLine: null,
         headPos: typeof selection === "number" ? selection : selection.head,
         window: { from: 0, to: doc.length },
         state,

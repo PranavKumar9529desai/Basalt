@@ -3,6 +3,10 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { isSyntaxHiddenMark, syntaxHiddenMarks } from "../syntax/registry";
 import { COLOR_EMOJIS, isCloserAloneOnLine, isMultilineHighlight } from "../input/formatting";
+import {
+  SEARCH_HIGHLIGHT_MARGIN,
+  searchHighlightRanges,
+} from "../search/find-unfold";
 import type { DecorationCollector, DecorationContext } from "./types";
 import {
   deriveRevealContext,
@@ -114,18 +118,29 @@ export const LINK_REVEAL: RevealRule = {
 const revealCache = new WeakMap<DecorationContext, RevealContext>();
 
 /**
- * The reveal snapshot for one walk. T6 threads a `RevealContext` through
- * `DecorationContext` as `reveal`; until every caller provides it, derive one
- * from the editor state plus focus and cache it per context (the context is an
- * immutable per-build snapshot, so the cache cannot go stale).
+ * The reveal snapshot for one walk, backed by the `RevealContext` the walk
+ * already derived into `DecorationContext.reveal`. Handlers reuse it per node
+ * instead of re-deriving: one snapshot serves the whole build, so a find
+ * highlight, focus gate or pointer hold applies identically everywhere. Bare
+ * contexts built by fixtures without `reveal` fall back to a derivation
+ * cached per context (the context is an immutable per-build snapshot, so the
+ * cache cannot go stale).
  */
 export function revealContextFor(ctx: DecorationContext): RevealContext {
-  const carried = (ctx as DecorationContext & { reveal?: RevealContext })
-    .reveal;
+  const carried = ctx.reveal;
   if (carried) return carried;
   let reveal = revealCache.get(ctx);
   if (!reveal) {
-    reveal = deriveRevealContext(ctx.state, { hasFocus: ctx.hasFocus });
+    reveal = deriveRevealContext(ctx.state, {
+      hasFocus: ctx.hasFocus,
+      // Direct handler calls (unit fixtures) have no walk-built snapshot; keep
+      // the find-match input so their search-reveal behaviour matches it.
+      searchHighlightRanges: searchHighlightRanges(
+        ctx.state,
+        ctx.window,
+        SEARCH_HIGHLIGHT_MARGIN,
+      ),
+    });
     revealCache.set(ctx, reveal);
   }
   return reveal;
@@ -276,11 +291,21 @@ export function handleMarkHidingNode(
 
   // Inline mark: token-level scoping over the enclosing formatting run. A
   // multi-line highlight's non-closer marks stay line-granular so typing
-  // inside the block never re-renders another line.
+  // inside the block never re-renders another line. Math delimiters share the
+  // widget's caret-only rule, and a wikilink's brackets keep the rendered
+  // alias during a drag selection (ADR-0142) instead of half-revealing it.
   const span = enclosingInlineSpan(node);
   const revealed = isMultilineMark
     ? isRevealed(reveal, { from: node.from, to: node.to }, LINE_REVEAL)
-    : isRevealed(reveal, span, INLINE_REVEAL);
+    : isRevealed(
+        reveal,
+        span,
+        name === "InlineMathMark"
+          ? INLINE_MATH_REVEAL
+          : name === "WikiLinkMark"
+            ? LINK_REVEAL
+            : INLINE_REVEAL,
+      );
 
   if (revealed) {
     collector.addMark(node.from, node.to, "cm-live-inline-mark");

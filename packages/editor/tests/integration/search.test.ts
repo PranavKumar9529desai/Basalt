@@ -251,10 +251,10 @@ describe("search reveal inputs", () => {
       { from: 11, to: 16 },
     ]);
 
-    // Collapse the selection back to a caret so the legacy activeLine gate is
-    // exercised alongside the new reveal snapshot.
+    // Collapse the selection back to a caret so the reveal snapshot is
+    // exercised from a plain cursor.
     view.dispatch({ selection: { anchor: 0 } });
-    const ctx = makeDecorationContext(view.state, true, 0, false, false, {
+    const ctx = makeDecorationContext(view.state, true, {
       from: 0,
       to: state.doc.length,
     });
@@ -262,9 +262,8 @@ describe("search reveal inputs", () => {
       { from: 0, to: 5 },
       { from: 11, to: 16 },
     ]);
-    // The pre-RevealContext fields stay populated for existing handlers.
     expect(ctx.hasFocus).toBe(true);
-    expect(ctx.activeLine).toEqual({ from: 0, to: 16, number: 1 });
+    expect(ctx.headPos).toBe(0);
   });
 
   it("scopes matches to the walk window", async () => {
@@ -303,6 +302,27 @@ describe("search reveal inputs", () => {
 
     expect(searchHighlightRanges(view.state)).toEqual([]);
   });
+
+  it("reveals the concealed target of an aliased wikilink on a find match", async () => {
+    const doc = "see [[target|alias]] tail";
+    const { view } = buildView(doc);
+    openFind(view);
+    type(searchInput(view), "target");
+    await Promise.resolve();
+
+    const report = dumpDecorations(view.state);
+    const hiddenFrom = doc.indexOf("[[") + 2;
+    const hiddenTo = doc.indexOf("|") + 1;
+    // The target and pipe stay in the DOM: the hit is inside the concealed run.
+    expect(
+      report.replaces.filter(
+        (entry) =>
+          entry.hidden &&
+          entry.from < hiddenTo &&
+          entry.to > hiddenFrom,
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe("preview tag scan", () => {
@@ -325,6 +345,20 @@ describe("preview tag scan", () => {
 
     const report = dumpDecorations(raw);
     expect(tagTexts(doc, report.marks)).toEqual(["#real"]);
+  });
+
+  it("styles tags inside a raw callout in a blurred pane", () => {
+    // Raw source is focus-gated: a background pane renders the card, so its
+    // body text is live source and its tags stay styled.
+    const doc = "> [!note] #head\n> body #body\n\n#real";
+    const state = createEditorState(doc, { extensions: [calloutRawField] });
+    const raw = state.update({
+      effects: setCalloutRaw.of({ from: 0, to: doc.indexOf("\n\n") }),
+    }).state;
+
+    const report = dumpDecorations(raw, false);
+    expect(tagTexts(doc, report.marks)).toContain("#body");
+    expect(tagTexts(doc, report.marks)).toContain("#real");
   });
 
   it("does not decorate tags inside a widget-replaced frontmatter block", () => {

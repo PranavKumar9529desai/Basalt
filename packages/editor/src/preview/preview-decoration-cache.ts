@@ -41,6 +41,7 @@ import { compositionField } from "./composition";
 import { pointerHoldField } from "./pointer-hold";
 import { renderModeFacet, type PreviewBuildMode } from "./render-mode";
 import { PARSE_LOOKAHEAD_CHARS } from "./collector/constants";
+import type { RevealSpan } from "./types";
 
 /** Facet-derived inputs that change decoration output without a tree edit. */
 export interface PreviewDecorationStyle {
@@ -178,6 +179,11 @@ export function mapDecorationCache(
       from: changes.mapPos(range.from, -1),
       to: changes.mapPos(range.to, 1),
     })),
+    revealSpans: value.revealSpans.map((span) => ({
+      from: changes.mapPos(span.from, -1),
+      to: changes.mapPos(span.to, 1),
+      reveal: span.reveal,
+    })),
     window: mapWindow(value.window, changes),
     coverage: mapWindow(value.coverage, changes),
     // A mapped value was not produced by a walk in this transaction.
@@ -311,6 +317,38 @@ function caretOnSpanLines(
   });
 }
 
+/** Whether one recorded reveal span flips its reveal state across `tr`.
+ *  Spans are compared in current coordinates: the recorded span describes the
+ *  pre-transaction document, so it is mapped first, exactly like the caret. */
+function revealSpanInvalidates(
+  span: RevealSpan,
+  before: EditorSelection,
+  after: EditorSelection,
+  tr: Transaction,
+): boolean {
+  const mapped = {
+    from: tr.changes.mapPos(span.from, -1),
+    to: tr.changes.mapPos(span.to, 1),
+  };
+  switch (span.reveal) {
+    case "line":
+      return (
+        caretOnSpanLines(before, tr.startState.doc, span.from, span.to) !==
+        caretOnSpanLines(after, tr.state.doc, mapped.from, mapped.to)
+      );
+    case "inside":
+      return (
+        selectionInside(before, span.from, span.to) !==
+        selectionInside(after, mapped.from, mapped.to)
+      );
+    case "caret":
+      return (
+        selectionTouches(before, span.from, span.to) !==
+        selectionTouches(after, mapped.from, mapped.to)
+      );
+  }
+}
+
 /** Block-widget reveal invalidation. Inline reveal no longer lives in this
  *  cache: the inline tier re-derives it from the viewport with live focus, so
  *  only block spans (and the keep-rendered non-empty selection gate) can
@@ -331,6 +369,13 @@ function blockSelectionInvalidates(
   // Starting or ending any non-empty selection switches the keep-rendered
   // gate for block widgets; rebuild once at the transition.
   if (hasNonEmptyRange(before) !== hasNonEmptyRange(after)) return true;
+
+  // Recorded spans are the ones the emitted set cannot show: a widget omitted
+  // while its source was revealed, or a beside-source spec that emits nothing
+  // while untouched. Leaving (or entering) any of them is a rebuild.
+  for (const span of value.revealSpans) {
+    if (revealSpanInvalidates(span, before, after, tr)) return true;
+  }
 
   let widgetChanged = false;
   value.blockDecorations.between(0, 1e9, (from, to, deco) => {

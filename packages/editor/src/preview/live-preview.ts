@@ -600,13 +600,14 @@ class InlineRevealPlugin {
       update.view.composing;
     const pointerHeld = update.state.field(pointerHoldField, false) ?? false;
     const window = visibleWindowFor(update.view);
-    // One completeness contract across tiers: judge the same requested window
-    // the block tier serves (at least what the viewport can show).
-    const completenessTarget = Math.max(window.to, field?.window.to ?? 0);
+    // The inline tier only needs the tree to cover what it renders: the
+    // visible window. Overscan belongs to the block tier's window; waiting on
+    // it here would map (and leave stale marks) while the visible text is
+    // fully parsed.
     if (
       composing ||
       pointerHeld ||
-      !isTreeCompleteFor(update.state, completenessTarget)
+      !isTreeCompleteFor(update.state, window.to)
     ) {
       this.decorations = this.decorations.map(update.changes);
       this.atomicRanges = this.atomicRanges.map(update.changes);
@@ -674,9 +675,13 @@ class InlineRevealPlugin {
   }
 
   private rebuild(window: PreviewWindow, hasFocus: boolean): void {
+    // Inline tier: no block-widget probing/construction, no block output. The
+    // block tier already built (or mapped) the widget set; this walk only
+    // re-derives the marks, concealments and inline atoms the viewport shows.
     const build = buildPreviewWindow(this.view.state, window, {
       hasFocus,
       mode: this.view.state.facet(previewBuildModeFacet),
+      tier: "inline",
     });
     this.decorations = build.inlineDecorations;
     this.atomicRanges = inlineAtomics(build.atomicRanges, [window]);

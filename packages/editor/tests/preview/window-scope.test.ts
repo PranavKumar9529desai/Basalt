@@ -355,3 +355,38 @@ describe("unparsed window placeholder", () => {
     expect(hasPlaceholder(live, 0, doc.length)).toBe(false);
   });
 });
+
+describe("inline tier", () => {
+  it("builds only inline output and counts no block widget", () => {
+    const doc =
+      "prose **bold** #tag\n\n```mermaid\ngraph TD;\n```\n\n> [!note] Title\n> body\n";
+    const state = stateFor(doc);
+    const window = { from: 0, to: doc.length };
+
+    resetRebuildStats();
+    const all = buildPreviewWindow(state, window, { hasFocus: true });
+    expect(rebuildStats.widgetRanges).toBeGreaterThan(0);
+
+    resetRebuildStats();
+    const inline = buildPreviewWindow(state, window, {
+      hasFocus: true,
+      tier: "inline",
+    });
+    // No block widget was constructed, so the block tier's count is not
+    // duplicated.
+    expect(rebuildStats.widgetRanges).toBe(0);
+    expect(inline.blockDecorations.size).toBe(0);
+    expect(inline.decorations.size).toBe(0);
+    expect(inline.inlineDecorations.size).toBeGreaterThan(0);
+
+    // The inline slice is exactly what the full walk produces for this state.
+    const keys = (set: typeof all.inlineDecorations): string[] => {
+      const out: string[] = [];
+      set.between(0, 1e9, (from, to, deco) => {
+        out.push(`${from}:${to}:${String(deco.spec.class ?? "")}`);
+      });
+      return out;
+    };
+    expect(keys(inline.inlineDecorations)).toEqual(keys(all.inlineDecorations));
+  });
+});
