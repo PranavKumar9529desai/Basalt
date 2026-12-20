@@ -5,6 +5,7 @@ edition = "2021"
 description = "Obsidian Bases (.base) config, filter lowering, and table query engine"
 
 [dependencies]
+basalt-mutate = { path = "../basalt-mutate" }
 basalt-parser = { path = "../basalt-parser" }
 basalt-tables = { path = "../basalt-tables" }
 basalt-task = { path = "../basalt-task" }
