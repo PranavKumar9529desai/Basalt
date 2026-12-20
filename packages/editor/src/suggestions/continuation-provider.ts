@@ -32,27 +32,9 @@ export function createWikilinkContinuationProvider(
       const effects = (view: Parameters<typeof acceptEffects>[0]) =>
         acceptEffects(view, false, target).effects;
       const options: LinkCompletion[] = [];
-      if (link.alias === null) {
-        options.push({
-          label: "| Alias / display text",
-          detail: "Display text",
-          continueOnTab: false,
-          apply: (view, _completion, from, to) => {
-            applyLinkAcceptance(
-              view,
-              link,
-              from,
-              to,
-              `${target}|`,
-              effects(view),
-              true,
-            );
-          },
-        });
-      }
       for (const heading of outline.headings.slice(0, 20)) {
         options.push({
-          label: `# ${heading}`,
+          label: `#${heading}`,
           detail: "Heading",
           continueOnTab: false,
           apply: (view, _completion, from, to) => {
@@ -69,7 +51,7 @@ export function createWikilinkContinuationProvider(
       }
       for (const block of outline.blocks.slice(0, 20)) {
         options.push({
-          label: `^ ${block}`,
+          label: `#^${block}`,
           detail: "Block",
           continueOnTab: false,
           apply: (view, _completion, from, to) => {
@@ -80,6 +62,24 @@ export function createWikilinkContinuationProvider(
               to,
               `${target}#^${block}`,
               effects(view),
+            );
+          },
+        });
+      }
+      if (link.alias === null) {
+        options.push({
+          label: "| Alias / display text",
+          detail: "Display text",
+          continueOnTab: false,
+          apply: (view, _completion, from, to) => {
+            applyLinkAcceptance(
+              view,
+              link,
+              from,
+              to,
+              `${target}|`,
+              effects(view),
+              true,
             );
           },
         });

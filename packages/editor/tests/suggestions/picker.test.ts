@@ -55,6 +55,21 @@ describe("wikilink picker — Enter", () => {
     expect(view.state.selection.main.head).toBe(12);
     view.destroy();
   });
+
+  it("treats a mouse click on a row like Enter", async () => {
+    const { view } = mount("[[No]]", 4);
+    startCompletion(view);
+    await settle();
+    const option = document.querySelector(".cm-tooltip-autocomplete li");
+    expect(option).not.toBeNull();
+    option!.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+    );
+    expect(view.state.doc.toString()).toBe("[[Note]]");
+    expect(view.state.selection.main.head).toBe(8);
+    expect(completionStatus(view.state)).toBe(null);
+    view.destroy();
+  });
 });
 
 describe("wikilink picker — Tab continuation", () => {
@@ -68,10 +83,11 @@ describe("wikilink picker — Tab continuation", () => {
     await settle();
     expect(completionStatus(view.state)).toBe("active");
     const labels = currentCompletions(view.state).map((c) => c.label);
-    expect(labels).toContain("| Alias / display text");
-    expect(labels).toContain("# Heading One");
-    // Alias is first; move to the heading and accept with Enter.
-    dispatchKeyEvent(view, "ArrowDown");
+    expect(labels).toEqual([
+      "#Heading One",
+      "#^abc123",
+      "| Alias / display text",
+    ]);
     dispatchKeyEvent(view, "Enter");
     expect(view.state.doc.toString()).toBe("See [[Note#Heading One]]");
     expect(view.state.selection.main.head).toBe(view.state.doc.length);
@@ -79,7 +95,10 @@ describe("wikilink picker — Tab continuation", () => {
   });
 
   it("keeps the caret before ]] and supports adding an alias", async () => {
-    const { view } = mount("[[No]]", 4);
+    const { view } = mount("[[No]]", 4, undefined, {
+      headings: [],
+      blocks: [],
+    });
     startCompletion(view);
     await settle();
     dispatchKeyEvent(view, "Tab");
