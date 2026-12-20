@@ -17,6 +17,12 @@ use parking_lot::{Mutex, RwLock};
 use crate::app_state::AppState;
 use crate::core::session::VaultSession;
 
+/// How the write lane notifies this session's cached Base query sessions:
+/// queued vault-relative paths, applied lazily on their next window query.
+/// A boxed callback (rather than the cache type) keeps this module free of
+/// the Bases command surface and lets tests observe the notification.
+type BasePathsChanged = Arc<dyn Fn(&[String]) + Send + Sync>;
+
 /// Three-state compare-and-swap expectation for document saves: the wire
 /// field is absent for legacy blind writers, `null` for expected-absent, or
 /// the MD5 hex of the disk bytes the caller loaded. The document hook always
@@ -59,10 +65,19 @@ pub(crate) struct WriteState {
     /// switch between snapshot and write fails loudly instead of landing
     /// in the previous vault's session state.
     pub(crate) session_token: basalt_types::GenerationToken,
+    /// The owning session, weakly: batch commits need its canonical per-path
+    /// lock identity, and long-lived holders (the watcher context) already
+    /// live inside the session, so a strong Arc here would form a cycle.
+    #[allow(dead_code)] // read by commit_batch once T7–T10 migrate its callers
+    pub(crate) session: std::sync::Weak<VaultSession>,
+    /// Queues changed paths for lazy Base-session deltas (overridable in
+    /// tests to observe the notification).
+    pub(crate) notify_base_paths: BasePathsChanged,
 }
 
 impl WriteState {
-    pub(crate) fn from_session(session: &VaultSession) -> Self {
+    pub(crate) fn from_session(session: &Arc<VaultSession>) -> Self {
+        let base_sessions = Arc::clone(&session.base_sessions);
         Self {
             vault: Arc::clone(&session.vault),
             search: Arc::clone(&session.search),
@@ -73,6 +88,10 @@ impl WriteState {
             body_revision: Arc::clone(&session.body_revision),
             vault_path: session.path.clone(),
             session_token: session.token.clone(),
+            session: Arc::downgrade(session),
+            notify_base_paths: Arc::new(move |paths: &[String]| {
+                base_sessions.lock().mark_paths_changed(paths);
+            }),
         }
     }
 
@@ -166,6 +185,14 @@ pub(crate) fn rollback_self_write_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>,
     self_writes.lock().remove(path);
 }
 
+/// One search-index upsert in a batched write: the path, the raw content the
+/// search projection reads, and the tags already parsed into `FileMetadata`.
+pub(crate) struct IndexedNote<'a> {
+    pub path: &'a str,
+    pub content: &'a str,
+    pub tags: &'a str,
+}
+
 pub(crate) fn index_upsert_on(
     search: &Arc<RwLock<Option<SearchState>>>,
     path: &str,
@@ -181,11 +208,37 @@ pub(crate) fn index_upsert_with_tags_on(
     content: &str,
     tags: &str,
 ) {
+    index_upsert_batch_on(
+        search,
+        &[IndexedNote {
+            path,
+            content,
+            tags,
+        }],
+    );
+}
+
+/// One search write lock for a whole batch: every update lands, then a single
+/// `flush_if_due` (the per-file helpers this replaces took the lock and
+/// checked the flush once per note).
+pub(crate) fn index_upsert_batch_on(
+    search: &Arc<RwLock<Option<SearchState>>>,
+    notes: &[IndexedNote<'_>],
+) {
     let mut guard = search.write();
-    if let Some(search) = guard.as_mut() {
-        let _ = search.update(path, basalt_search::SearchUpdate::Raw { content, tags });
-        let _ = search.flush_if_due();
+    let Some(search) = guard.as_mut() else {
+        return;
+    };
+    for note in notes {
+        let _ = search.update(
+            note.path,
+            basalt_search::SearchUpdate::Raw {
+                content: note.content,
+                tags: note.tags,
+            },
+        );
     }
+    let _ = search.flush_if_due();
 }
 
 pub(crate) fn index_remove_on(search: &Arc<RwLock<Option<SearchState>>>, path: &str) {
