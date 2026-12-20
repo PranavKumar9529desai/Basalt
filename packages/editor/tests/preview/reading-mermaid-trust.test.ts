@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { readingExtensions } from "../../src/editor";
-import { clearMermaidCache } from "../../src/block-widgets/mermaid-widget";
+import { clearMermaidCache } from "../../src/pure/mermaid-cache";
 import { ensureCompleteParse, forceCompleteParse } from "../_helpers/force-complete-parse";
 
 const DOC = "```mermaid\ngraph TD\n  A-->B\n```\n\nBelow text";
