@@ -3,7 +3,12 @@ import { EditorView } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector } from "./types";
 import { isInCodeBlock } from "./types";
-import { selectionTouchesSpan } from "./mark-hiding";
+import { LINK_REVEAL } from "./mark-hiding";
+import {
+  deriveRevealContext,
+  isRevealed,
+  type RevealContext,
+} from "./reveal-policy";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import { linkTargetKindFacet } from "../facets";
 import { HIGHLIGHT_COLOR_BY_EMOJI, isCloserAloneOnLine, isMultilineHighlight } from "../input/formatting";
@@ -159,12 +164,17 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
  * `hasFocus` (default true) gates the caret reveal: a background pane keeps
  * the rendered presentation, so the concealed alias target of a wikilink does
  * not reappear just because a selection happens to sit inside it.
+ *
+ * `reveal` lets a caller pass the walk's shared `RevealContext`; without it one
+ * is derived from `state` + `hasFocus` (the same snapshot `RevealPolicy` uses
+ * everywhere else).
  */
 export function handleInlineNode(
   node: SyntaxNodeRef,
   collector: DecorationCollector,
   state?: EditorState,
   hasFocus = true,
+  reveal?: RevealContext,
 ): boolean {
   const doc = state?.doc;
   const name = node.type.name;
@@ -220,11 +230,11 @@ export function handleInlineNode(
     // source visible: hiding the target would leave nothing to render.
     const pipe = raw.indexOf("|");
     const alias = pipe > 0 ? raw.slice(pipe + 1) : "";
-    const collapsed = state?.selection.main.empty ?? false;
+    const revealCtx =
+      reveal ?? (state ? deriveRevealContext(state, { hasFocus }) : undefined);
     const editing =
-      hasFocus &&
-      collapsed &&
-      selectionTouchesSpan(state, node.from, node.to);
+      revealCtx !== undefined &&
+      isRevealed(revealCtx, { from: node.from, to: node.to }, LINK_REVEAL);
     if (alias.trim().length > 0 && !editing) {
       collector.addHide(node.from + 2, node.from + 2 + pipe + 1);
     }

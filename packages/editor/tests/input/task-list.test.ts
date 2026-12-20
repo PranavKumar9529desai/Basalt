@@ -3,6 +3,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
 import { createEditorExtensions } from "../../src/editor";
+import { buildTaskDecorationsInRanges } from "../../src/input/task-list";
 import {
   ensureCompleteParse,
   forceCompleteParse,
@@ -101,10 +102,53 @@ describe("live task list signifiers", () => {
       const badge = parent.querySelector<HTMLElement>(
         ".cm-task-priority-badge",
       );
-      expect([...(badge?.textContent ?? "")].map((c) => c.codePointAt(0))).toEqual(
-        [...row.emoji].map((c) => c.codePointAt(0)),
-      );
+      expect(
+        [...(badge?.textContent ?? "")].map((c) => c.codePointAt(0)),
+      ).toEqual([...row.emoji].map((c) => c.codePointAt(0)));
       view.destroy();
     }
+  });
+
+  it("keeps the checkbox rendered and the selection put when clicked", () => {
+    const { view, parent } = mountTaskLine("- [ ] Ship");
+    const input = parent.querySelector<HTMLInputElement>(
+      ".cm-task-checkbox-input",
+    )!;
+    const before = view.state.selection.main;
+    input.click();
+    expect(parent.querySelector(".cm-task-checkbox")).not.toBeNull();
+    expect(view.state.selection.main.eq(before)).toBe(true);
+    // The marker stays replaced by the widget; raw `[x]` does not leak.
+    expect(parent.textContent).not.toContain("[x]");
+    view.destroy();
+  });
+});
+
+describe("task list window scoping", () => {
+  function decorationStarts(doc: string, from: number, to: number) {
+    const state = EditorState.create({
+      doc,
+      extensions: createEditorExtensions({}),
+    });
+    ensureCompleteParse(state);
+    const decorations = buildTaskDecorationsInRanges(state, [{ from, to }]);
+    const starts: number[] = [];
+    decorations.between(0, doc.length, (pos) => {
+      starts.push(pos);
+      return true;
+    });
+    return starts;
+  }
+
+  it("decorates only task markers inside the supplied visible window", () => {
+    const doc = "- [ ] first\n\n- [ ] second";
+    const second = doc.indexOf("- [ ] second");
+    expect(decorationStarts(doc, 0, doc.length)).toEqual([2, second + 2]);
+    expect(decorationStarts(doc, second, doc.length)).toEqual([second + 2]);
+    expect(decorationStarts(doc, 0, second - 1)).toEqual([2]);
+  });
+
+  it("emits nothing for a window with no task markers", () => {
+    expect(decorationStarts("- [ ] task", 8, 8)).toEqual([]);
   });
 });

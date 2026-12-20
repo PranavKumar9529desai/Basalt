@@ -19,6 +19,7 @@ import {
 } from "../../src/preview/inline-marks";
 import { EditorState } from "@codemirror/state";
 import { linkTargetKindFacet } from "../../src/facets";
+import { deriveRevealContext } from "../../src/preview/reveal-policy";
 import { makeCollector } from "../_helpers";
 import { parseMarkdown } from "../_helpers/parse-markdown";
 import type { SyntaxNodeRef } from "@lezer/common";
@@ -130,6 +131,28 @@ describe("handleInlineNode", () => {
       state,
     );
     expect(collector.hides).not.toHaveLength(0);
+  });
+
+  it("reveals the target through a carried RevealContext search hit", () => {
+    // The active find match overlaps the link, so the alias source shows even
+    // though the caret sits outside it.
+    const doc = "see [[note|Alias]] pls";
+    const { tree, state } = parseMarkdown(doc, { pipes: false });
+    const node = firstNode(tree, "WikiLink");
+    expect(node).not.toBeNull();
+    const reveal = {
+      ...deriveRevealContext(state, { hasFocus: true }),
+      searchHighlightRanges: [{ from: node!.from, to: node!.to }],
+    };
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "WikiLink"),
+      collector,
+      state,
+      true,
+      reveal,
+    );
+    expect(collector.hides).toHaveLength(0);
   });
 
   it("keeps the source visible for an empty alias", () => {

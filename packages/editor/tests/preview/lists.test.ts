@@ -15,10 +15,9 @@
 import { describe, expect, it } from "vitest";
 import type { SyntaxNode } from "@lezer/common";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import {
-  ListNumberWidget,
-  handleListNode,
-} from "../../src/preview/lists";
+import { EditorSelection, EditorState } from "@codemirror/state";
+import { ListNumberWidget, handleListNode } from "../../src/preview/lists";
+import { deriveRevealContext } from "../../src/preview/reveal-policy";
 import { makeContext, makeCollector } from "../_helpers";
 
 function listNodes(
@@ -182,6 +181,39 @@ describe("handleListNode — ListMark ordered", () => {
     expect(first.replaces[0].widget).toBeInstanceOf(ListNumberWidget);
     expect(first.replaces[0].from).toBe(0);
     expect(first.replaces[0].to).toBe(3);
+  });
+});
+
+describe("handleListNode — reveal policy", () => {
+  it("reveals a marker touched by any cursor in a multi-cursor selection", () => {
+    const { ctx, state } = makeContext("- a\n- b", {
+      headPos: 0,
+      extensions: [EditorState.allowMultipleSelections.of(true)],
+    });
+    const multi = state.update({
+      selection: EditorSelection.create([
+        EditorSelection.cursor(0),
+        EditorSelection.cursor(4),
+      ]),
+    }).state;
+    const mark = listNodes(state, ["ListMark"])[1]; // "- b" mark 4..5
+    const out = handle(mark, { ...ctx, state: multi });
+    expect(out.handled).toBe(true);
+    expect(out.marks).toHaveLength(0);
+    expect(out.replaces).toHaveLength(0);
+  });
+
+  it("reveals a marker overlapped by an active search hit", () => {
+    const { ctx, state } = makeContext("- a\n- b", { headPos: 0 });
+    const mark = listNodes(state, ["ListMark"])[1]; // "- b" mark 4..5
+    const reveal = {
+      ...deriveRevealContext(state, { hasFocus: true }),
+      searchHighlightRanges: [{ from: mark.from, to: mark.to }],
+    };
+    const out = handle(mark, { ...ctx, reveal } as typeof ctx);
+    expect(out.handled).toBe(true);
+    expect(out.marks).toHaveLength(0);
+    expect(out.replaces).toHaveLength(0);
   });
 });
 
