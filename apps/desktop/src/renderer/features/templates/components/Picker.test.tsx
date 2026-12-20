@@ -22,22 +22,29 @@ const EMPTY_TEXT = "No templates yet — add Markdown files to your template fol
 
 class ResizeObserverStub {
   private cb: ResizeObserverCallback;
+  private firing = false;
   constructor(cb: ResizeObserverCallback) {
     this.cb = cb;
   }
   observe(el: Element) {
-    this.cb(
-      [
-        {
-          target: el,
-          contentRect: el.getBoundingClientRect(),
-          borderBoxSize: [],
-          contentBoxSize: [],
-          devicePixelContentBoxSize: [],
-        } as unknown as ResizeObserverEntry,
-      ],
-      this as unknown as ResizeObserver,
-    );
+    if (this.firing) return;
+    this.firing = true;
+    try {
+      this.cb(
+        [
+          {
+            target: el,
+            contentRect: el.getBoundingClientRect(),
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
+          } as unknown as ResizeObserverEntry,
+        ],
+        this as unknown as ResizeObserver,
+      );
+    } finally {
+      this.firing = false;
+    }
   }
   unobserve() {}
   disconnect() {}

@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import type { IconDescriptor } from "../icons";
 import { createCommandRow } from "./commandRowDom";
 import type { CommandItemProps } from "./types";
-import { createPromptFooter } from "../prompt/PromptFooter";
+import { createPromptFooter, type PromptFooterHint } from "../prompt/PromptFooter";
 import { createPromptHeader, type PromptHeader } from "../prompt/PromptHeader";
 import { createPromptList, type PromptList } from "../prompt/PromptList";
 import { createPromptShell, type PromptShell } from "../prompt/PromptShell";
@@ -21,7 +21,7 @@ export interface CommandPaletteSurfaceOptions {
   placeholder?: string;
   emptyText?: string;
   isLoading?: boolean;
-  leadingIcon?: ReactNode;
+  leadingIcon?: IconDescriptor;
   onOpenChange?: (open: boolean) => void;
   onQueryChange?: (query: string) => void;
   onSelect?: (item: CommandItemProps) => void;
@@ -30,7 +30,7 @@ export interface CommandPaletteSurfaceOptions {
   onKeyDown?: (event: KeyboardEvent) => void;
 }
 
-function commandFooterHints() {
+function commandFooterHints(): PromptFooterHint[] {
   const arrows = document.createElement("span");
   arrows.className = "flex items-center gap-0.5";
   arrows.appendChild(createGlyphSvg("arrow-up", { size: 10 }));
@@ -40,9 +40,9 @@ function commandFooterHints() {
   esc.className = "px-1.5 py-0.5 rounded sat-type-micro uppercase";
   esc.textContent = "esc";
   return [
-    { icon: arrows, label: "to navigate" },
-    { icon: enter, label: "to use" },
-    { icon: esc, label: "to dismiss" },
+    { icon: { kind: "node", node: arrows }, label: "to navigate" },
+    { icon: { kind: "node", node: enter }, label: "to use" },
+    { icon: { kind: "node", node: esc }, label: "to dismiss" },
   ];
 }
 

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef } from "react";
+import type { IconDescriptor } from "../icons";
 import {
   PromptHeader,
   type PromptHeaderInputProps,
@@ -18,8 +19,8 @@ export interface PromptHeaderHostProps {
   listboxId?: string;
   expanded?: boolean;
   activeDescendant?: string;
-  leadingIcon?: ReactNode;
-  trailing?: ReactNode;
+  leadingIcon?: IconDescriptor;
+  trailing?: IconDescriptor;
   hasValue?: boolean;
   onClear?: () => void;
   onClose?: () => void;

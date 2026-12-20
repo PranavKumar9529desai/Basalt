@@ -55,12 +55,21 @@ function switcherFooterHints(): PromptFooterHint[] {
   arrows.appendChild(createGlyphSvg("arrow-up", { size: 10 }));
   arrows.appendChild(createGlyphSvg("arrow-down", { size: 10 }));
   return [
-    { icon: arrows, label: "navigate" },
-    { icon: createGlyphSvg("corner-down-left", { size: 10 }), label: "open" },
-    { icon: keyHint(modKey, "\u21b5"), label: "new tab" },
-    { icon: keyHint(modKey, altKey, "\u21b5"), label: "split" },
-    { icon: keyHint("\u21e7\u21b5"), label: "create" },
-    { icon: keyHint("esc"), label: "dismiss" },
+    { icon: { kind: "node", node: arrows }, label: "navigate" },
+    {
+      icon: {
+        kind: "node",
+        node: createGlyphSvg("corner-down-left", { size: 10 }),
+      },
+      label: "open",
+    },
+    { icon: { kind: "node", node: keyHint(modKey, "\u21b5") }, label: "new tab" },
+    {
+      icon: { kind: "node", node: keyHint(modKey, altKey, "\u21b5") },
+      label: "split",
+    },
+    { icon: { kind: "node", node: keyHint("\u21e7\u21b5") }, label: "create" },
+    { icon: { kind: "node", node: keyHint("esc") }, label: "dismiss" },
   ];
 }
 

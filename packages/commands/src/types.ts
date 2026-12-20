@@ -1,4 +1,5 @@
 import type React from "react";
+import type { IconDescriptor } from "@workspace/ui/components/icons";
 
 /** Menu sections, rendered in this order with a separator between them. */
 export const CONTEXT_MENU_GROUP_ORDER = [
@@ -22,7 +23,7 @@ export interface CommandMetadata {
 export interface CommandPaletteOption {
   id: string;
   name: string;
-  icon?: React.ReactNode;
+  icon?: IconDescriptor;
   category?: string;
   isRecent?: boolean;
   /** Optional inline badge rendered after the name (e.g. the active vault). */
@@ -98,7 +99,7 @@ export interface CommandContextMenuConfig<TCtx = unknown> {
 }
 
 export interface Command extends Omit<CommandMetadata, "icon"> {
-  icon?: React.ReactNode;
+  icon?: IconDescriptor;
   available: () => boolean;
   action: (...args: unknown[]) => void | Promise<void>;
   getPaletteStep?: () => CommandPaletteStep;

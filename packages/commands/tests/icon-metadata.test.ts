@@ -26,7 +26,7 @@ describe("command icon metadata", () => {
     }
   });
 
-  it("applies metadata icons to commands registered without a React node", () => {
+  it("applies metadata icons to commands registered without an icon", () => {
     const service = new CommandService();
     const id = "editor:cut";
     service.register({

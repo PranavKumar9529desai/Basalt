@@ -1,4 +1,3 @@
-import { createElement, forwardRef } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAgent } from "../ui/agent";
@@ -33,22 +32,53 @@ function item(overrides: Partial<CommandItemProps> = {}): CommandItemProps {
 }
 
 describe("CommandItemRow", () => {
-  it("rejects unsupported component types in row icons", () => {
-    const ForwardIcon = forwardRef<SVGSVGElement>(function ForwardIcon(_props, ref) {
-      return createElement("svg", { ref });
-    });
-    expect(() =>
-      createCommandRow(
-        {
-          item: item({ icon: createElement(ForwardIcon) }),
-          index: 0,
-          optionId: "cmd-row",
-          selected: false,
-          select: vi.fn(),
-        },
-        { onSelect: vi.fn() },
-      ),
-    ).toThrow(/unsupported React element type/);
+  it("renders glyph descriptors and ignores unknown or legacy icon values", () => {
+    const glyph = createCommandRow(
+      {
+        item: item({ icon: { kind: "glyph", name: "folder", size: 16 } }),
+        index: 0,
+        optionId: "cmd-row",
+        selected: false,
+        select: vi.fn(),
+      },
+      { onSelect: vi.fn() },
+    );
+    cleanups.push(() => glyph.destroy?.());
+    expect(glyph.element.querySelector("svg")).not.toBeNull();
+
+    const unknown = createCommandRow(
+      {
+        item: item({
+          name: "Unknown: Icon",
+          icon: { kind: "glyph", name: "not-a-real-glyph" },
+        }),
+        index: 0,
+        optionId: "cmd-unknown",
+        selected: false,
+        select: vi.fn(),
+      },
+      { onSelect: vi.fn() },
+    );
+    cleanups.push(() => unknown.destroy?.());
+    expect(unknown.element.querySelector("svg")).toBeNull();
+    expect(unknown.element.textContent).toContain("Unknown: Icon");
+
+    const legacy = createCommandRow(
+      {
+        item: item({
+          name: "Legacy: Icon",
+          icon: { $$typeof: Symbol.for("react.memo"), type: () => null, props: {} } as unknown as CommandItemProps["icon"],
+        }),
+        index: 0,
+        optionId: "cmd-legacy",
+        selected: false,
+        select: vi.fn(),
+      },
+      { onSelect: vi.fn() },
+    );
+    cleanups.push(() => legacy.destroy?.());
+    expect(legacy.element.querySelector("svg")).toBeNull();
+    expect(legacy.element.textContent).toContain("Legacy: Icon");
   });
 
   it("splits the first ': ' into prefix and remainder spans with adjusted highlight offsets", () => {

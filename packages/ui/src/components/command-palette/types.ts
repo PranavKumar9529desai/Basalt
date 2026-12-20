@@ -1,9 +1,9 @@
-import type React from "react";
+import type { IconDescriptor } from "../icons";
 
 export interface CommandItemProps {
   id: string;
   name: string;
-  icon?: React.ReactNode;
+  icon?: IconDescriptor;
   shortcut?: string;
   category?: string;
   badge?: string;

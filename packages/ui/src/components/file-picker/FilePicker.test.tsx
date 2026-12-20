@@ -236,13 +236,16 @@ describe("FilePicker seam", () => {
   });
 
   it("renders a candidate's leading adornment before its title", async () => {
+    const leadingNode = document.createElement("span");
+    leadingNode.dataset.testid = "leaf-icon";
+    leadingNode.textContent = "icon";
     const injected = source({
       query: vi.fn().mockResolvedValue([
         {
           id: "Projects.base",
           title: "Projects",
           badge: "BASE",
-          leading: <span data-testid="leaf-icon">icon</span>,
+          leading: { kind: "node", node: leadingNode },
         },
       ]),
     });
@@ -257,6 +260,36 @@ describe("FilePicker seam", () => {
     const option = await screen.findByRole("option", { name: /Projects/ });
     expect(option.querySelector('[data-testid="leaf-icon"]')).not.toBeNull();
     expect(option.textContent).toContain("BASE");
+  });
+
+  it("renders a glyph descriptor leading adornment and ignores unknown glyphs", async () => {
+    const injected = source({
+      query: vi.fn().mockResolvedValue([
+        {
+          id: "notes/alpha.md",
+          title: "alpha",
+          leading: { kind: "glyph", name: "file-text", size: 16 },
+        },
+        {
+          id: "notes/unknown.md",
+          title: "unknown",
+          leading: { kind: "glyph", name: "not-a-real-glyph", size: 16 },
+        },
+      ]),
+    });
+    render(
+      <FilePicker
+        open
+        source={injected}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const alpha = await screen.findByRole("option", { name: /alpha/ });
+    expect(alpha.querySelector("svg")).not.toBeNull();
+    const unknown = screen.getByRole("option", { name: /unknown/ });
+    expect(unknown.querySelector("svg")).toBeNull();
+    expect(unknown.textContent).toContain("unknown");
   });
 
   it("trusts the caller's canCreate even when a row title equals the query", async () => {

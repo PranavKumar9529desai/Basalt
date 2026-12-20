@@ -1,4 +1,3 @@
-import { createElement } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createCommandPaletteSurface,
@@ -236,7 +235,10 @@ describe("migrated prompt surfaces through the UI SDK bridge tools", () => {
       expect(header.inputElement.value).toBe("");
       expect(changes).toEqual(["abc", ""]);
 
-      const leading = createElement("span", { "data-test": "lead" }, "L");
+      const leadNode = document.createElement("span");
+      leadNode.dataset.test = "lead";
+      leadNode.textContent = "L";
+      const leading = { kind: "node", node: leadNode } as const;
       header.update({ leadingIcon: leading });
       expect(header.element.querySelector('[data-test="lead"]')).not.toBeNull();
       expect(header.inputElement.className).toContain("px-3");
@@ -252,9 +254,24 @@ describe("migrated prompt surfaces through the UI SDK bridge tools", () => {
       expect(header.element.querySelector('[data-test="lead"]')).toBeNull();
 
       header.update({
-        trailing: createElement("span", { "data-test": "trail" }, "T"),
+        leadingIcon: { kind: "glyph", name: "search", size: 14 },
+      });
+      expect(header.element.querySelector("svg")).not.toBeNull();
+      expect(header.inputElement.className).toContain("px-3");
+      header.update({
+        leadingIcon: undefined,
+        trailing: {
+          kind: "node",
+          node: (() => {
+            const trail = document.createElement("span");
+            trail.dataset.test = "trail";
+            trail.textContent = "T";
+            return trail;
+          })(),
+        },
       });
       expect(header.element.querySelector('[data-test="trail"]')).not.toBeNull();
+      expect(header.inputElement.className).toContain("px-4");
       header.update({ trailing: undefined });
       expect(header.element.querySelector('[data-test="trail"]')).toBeNull();
     } finally {
@@ -267,13 +284,18 @@ describe("migrated prompt surfaces through the UI SDK bridge tools", () => {
     first.dataset.icon = "first";
     const second = document.createElement("span");
     second.dataset.icon = "second";
-    const footer = new PromptFooter([{ icon: first, label: "Open" }]);
+    const firstIcon = { kind: "node", node: first } as const;
+    const secondIcon = { kind: "node", node: second } as const;
+    const footer = new PromptFooter([{ icon: firstIcon, label: "Open" }]);
     document.body.appendChild(footer.element);
     try {
       expect(footer.element.querySelector('[data-icon="first"]')).not.toBeNull();
-      footer.setHints([{ icon: second, label: "Open" }]);
+      footer.setHints([{ icon: secondIcon, label: "Open" }]);
       expect(footer.element.querySelector('[data-icon="first"]')).toBeNull();
       expect(footer.element.querySelector('[data-icon="second"]')).not.toBeNull();
+      footer.setHints([{ icon: { kind: "glyph", name: "folder" }, label: "Open" }]);
+      expect(footer.element.querySelector('[data-icon="second"]')).toBeNull();
+      expect(footer.element.querySelector("svg")).not.toBeNull();
     } finally {
       footer.destroy();
     }

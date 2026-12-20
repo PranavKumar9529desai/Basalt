@@ -49,12 +49,9 @@ function iconMarkup(node: ContextMenuDomNode): string | null {
       return swatch.outerHTML;
     }
     const icon = node.command.icon;
-    const props = icon && typeof icon === "object" && "props" in icon ? icon.props : undefined;
-    const elementName = props && typeof props === "object" && "name" in props ? props.name : undefined;
+    const descriptorName = icon?.kind === "glyph" ? icon.name : undefined;
     const metadataName = commandMetadata.get(node.command.id)?.icon;
-    iconName = resolveIconName(
-      metadataName ?? (typeof elementName === "string" ? elementName : undefined),
-    );
+    iconName = resolveIconName(descriptorName ?? metadataName);
   }
   return iconName && iconName in GLYPHS
     ? glyphSvg(iconName as keyof typeof GLYPHS, 16, 1.75)

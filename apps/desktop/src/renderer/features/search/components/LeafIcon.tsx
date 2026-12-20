@@ -1,7 +1,6 @@
 import { resolveIcon } from "@workspace/ui/components/icons";
-import { extensionOf } from "@workspace/utils";
 import { createElement, memo } from "react";
-import { getViewServices } from "@workspace/views";
+import { leafIconName } from "../lib/leafIcon";
 
 export interface LeafIconProps {
   path: string;
@@ -12,32 +11,6 @@ export interface LeafIconProps {
 }
 
 const FILE_TEXT_ICON = resolveIcon("file-text")!;
-
-/**
- * Document formats share the generic asset view, whose photo icon would
- * mislabel them as images in a picker row. Resolve them by extension to
- * their own document glyphs instead.
- */
-const DOCUMENT_ICON_BY_EXTENSION: Record<string, string> = {
-  pdf: "file-pdf",
-  doc: "file-word",
-  docx: "file-word",
-  odt: "file-word",
-  pptx: "presentation",
-  odp: "presentation",
-  xlsx: "file-spreadsheet",
-  ods: "file-spreadsheet",
-};
-
-const DOCUMENT_ICONS: Record<
-  string,
-  NonNullable<ReturnType<typeof resolveIcon>>
-> = Object.fromEntries(
-  Object.entries(DOCUMENT_ICON_BY_EXTENSION).flatMap(([ext, name]) => {
-    const icon = resolveIcon(name);
-    return icon ? [[ext, icon]] : [];
-  }),
-);
 
 /**
  * Generic leading icon for note and document surfaces in search/switcher.
@@ -51,18 +24,7 @@ export const LeafIcon = memo(function LeafIcon({
   size = 16,
   stroke = 1.5,
 }: LeafIconProps) {
-  "use no memo";
-  const explicitKind =
-    leafKind && leafKind !== "markdown" ? leafKind : null;
-  const documentIcon =
-    explicitKind == null ? DOCUMENT_ICONS[extensionOf(path)] : undefined;
-  const views = getViewServices()?.views;
-  const viewType =
-    explicitKind ?? views?.viewTypeForPath(path) ?? leafKind ?? "markdown";
-  const descriptor = views?.get(viewType);
-  const icon =
-    documentIcon ?? resolveIcon(descriptor?.glyph) ?? FILE_TEXT_ICON;
-
+  const icon = resolveIcon(leafIconName(path, leafKind)) ?? FILE_TEXT_ICON;
   return createElement(icon, {
     className,
     size,

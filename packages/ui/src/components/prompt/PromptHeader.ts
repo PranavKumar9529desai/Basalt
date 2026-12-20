@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { renderIconDescriptor, type IconDescriptor } from "../icons";
 import { createInputClearButtonElement } from "../ui/input-clear-button";
 import {
   mountVanillaInput,
@@ -7,7 +7,6 @@ import {
 } from "../ui/vanilla-primitive";
 import { deriveSearchLabel } from "../../lib/search-label";
 import { cn } from "../../lib/utils";
-import { renderReactNode } from "./nodeDom";
 
 export const commandInputClassName =
   "bg-transparent dark:bg-transparent flex-1 w-full sat-type-title h-10 rounded-none border-0 border-none outline-hidden focus:ring-0 focus:outline-hidden focus-visible:ring-0 focus-visible:border-transparent shadow-none disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-[var(--sat-text-muted)]";
@@ -35,8 +34,8 @@ export interface PromptHeaderOptions {
   listboxId?: string;
   expanded?: boolean;
   activeDescendant?: string;
-  leadingIcon?: ReactNode;
-  trailing?: ReactNode;
+  leadingIcon?: IconDescriptor;
+  trailing?: IconDescriptor;
   hasValue?: boolean;
   onClear?: () => void;
   onClose?: () => void;
@@ -64,8 +63,8 @@ export class PromptHeader {
   private trailingWrap: HTMLSpanElement | null = null;
   private spinner: HTMLSpanElement | null = null;
   private clearButton: HTMLButtonElement | null = null;
-  private leadingSource: ReactNode = undefined;
-  private trailingSource: ReactNode = undefined;
+  private leadingSource: IconDescriptor | undefined = undefined;
+  private trailingSource: IconDescriptor | undefined = undefined;
   private attrKeys = new Set<string>();
   private attrSignature = "";
   private controlled: boolean;
@@ -80,7 +79,7 @@ export class PromptHeader {
       this.leadingWrap.className =
         "flex shrink-0 items-center pl-4 text-[var(--sat-text-muted)]";
       this.leadingSource = options.leadingIcon;
-      this.leadingWrap.appendChild(renderReactNode(options.leadingIcon));
+      this.leadingWrap.appendChild(renderIconDescriptor(options.leadingIcon));
       this.element.appendChild(this.leadingWrap);
     }
 
@@ -113,7 +112,7 @@ export class PromptHeader {
       this.trailingWrap = document.createElement("span");
       this.trailingWrap.className = "contents";
       this.trailingSource = options.trailing;
-      this.trailingWrap.appendChild(renderReactNode(options.trailing));
+      this.trailingWrap.appendChild(renderIconDescriptor(options.trailing));
       this.element.appendChild(this.trailingWrap);
     }
 
@@ -240,7 +239,7 @@ export class PromptHeader {
     }
   }
 
-  private setLeading(icon: ReactNode | undefined): void {
+  private setLeading(icon: IconDescriptor | undefined): void {
     if (icon === this.leadingSource) return;
     this.leadingSource = icon;
     if (icon === undefined || icon === null) {
@@ -257,11 +256,11 @@ export class PromptHeader {
       this.leadingWrap = wrap;
       this.element.insertBefore(wrap, this.inputElement);
     }
-    wrap.replaceChildren(renderReactNode(icon));
+    wrap.replaceChildren(renderIconDescriptor(icon));
     this.input.update({ className: this.inputClassName() });
   }
 
-  private setTrailing(node: ReactNode | undefined): void {
+  private setTrailing(node: IconDescriptor | undefined): void {
     if (node === this.trailingSource) return;
     this.trailingSource = node;
     if (node === undefined || node === null) {
@@ -276,7 +275,7 @@ export class PromptHeader {
       this.trailingWrap = wrap;
       this.element.insertBefore(wrap, this.clearButton ?? this.spinner);
     }
-    wrap.replaceChildren(renderReactNode(node));
+    wrap.replaceChildren(renderIconDescriptor(node));
   }
 
   setQuery(value: string): void {

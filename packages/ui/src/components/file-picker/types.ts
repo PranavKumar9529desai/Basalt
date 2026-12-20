@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { IconDescriptor } from "../icons";
 import type { PromptKeyEvent } from "../prompt/PromptNav";
 import type { PromptFooterHint } from "../prompt/PromptFooter";
 
@@ -13,7 +13,7 @@ export interface PickerCandidate {
   /** Match offsets into `title`, as emitted by the suggest matcher. */
   highlights?: readonly number[];
   /** Optional leading adornment (e.g. a leaf icon) rendered before the title. */
-  leading?: ReactNode;
+  leading?: IconDescriptor;
   /** Stacked rows put the subtitle below the title; default is one line. */
   stacked?: boolean;
 }
@@ -31,7 +31,7 @@ export interface PickerSource {
   /** Whether the create row is available; the caller owns canonical detection. */
   canCreate?: boolean;
   footerHints?: readonly PromptFooterHint[];
-  leadingIcon?: ReactNode;
+  leadingIcon?: IconDescriptor;
   /** Rows moved by PageUp/PageDown in the results list. */
   pageSize?: number;
   /**

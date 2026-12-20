@@ -1,5 +1,5 @@
-import { render } from "@testing-library/react";
-import { isValidElement, type ReactElement } from "react";
+import { renderIconDescriptor } from "@workspace/ui/components/icons";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import { describe, expect, it } from "vitest";
 
 import type { FileResult } from "../types";
@@ -18,11 +18,19 @@ function result(overrides: Partial<FileResult>): FileResult {
   };
 }
 
-function leadingProps(candidate: ReturnType<typeof toPickerCandidate>) {
+function leadingGlyph(candidate: ReturnType<typeof toPickerCandidate>) {
   const leading = candidate.leading;
-  expect(isValidElement(leading)).toBe(true);
-  return (leading as ReactElement<{ path: string; leafKind?: string | null }>)
-    .props;
+  expect(leading).toMatchObject({ kind: "glyph" });
+  if (!leading || leading.kind !== "glyph") {
+    throw new Error("expected a glyph leading descriptor");
+  }
+  return leading;
+}
+
+function renderLeading(candidate: ReturnType<typeof toPickerCandidate>) {
+  const host = document.createElement("div");
+  host.appendChild(renderIconDescriptor(candidate.leading));
+  return host.querySelector("svg");
 }
 
 describe("toPickerCandidate", () => {
@@ -32,9 +40,12 @@ describe("toPickerCandidate", () => {
     );
     expect(candidate.title).toBe("daily");
     expect(candidate.badge).toBeUndefined();
-    expect(leadingProps(candidate).path).toBe("notes/daily.md");
-    const { container } = render(<>{candidate.leading}</>);
-    expect(container.querySelector("svg")).toBeInTheDocument();
+    expect(leadingGlyph(candidate)).toMatchObject({
+      name: "file-text",
+      size: 16,
+      stroke: 1.5,
+    });
+    expect(renderLeading(candidate)).not.toBeNull();
   });
 
   it("shows the extension in a .base row's title (no badge repeating it)", () => {
@@ -43,7 +54,7 @@ describe("toPickerCandidate", () => {
     );
     expect(candidate.title).toBe("Projects.base");
     expect(candidate.badge).toBeUndefined();
-    expect(leadingProps(candidate).path).toBe("Projects.base");
+    expect(leadingGlyph(candidate).kind).toBe("glyph");
   });
 
   it("keeps extension highlights on asset rows (title basis)", () => {
@@ -132,22 +143,24 @@ describe("toPickerCandidate", () => {
   });
 
   it("carries leafKind so a renamed marker-note keeps its leaf icon", () => {
+    installViewServices({
+      views: {
+        viewTypeForPath: () => null,
+        get: (type: string) =>
+          type === "kanban" ? { type, glyph: "kanban" } : undefined,
+      },
+    } as unknown as ViewServices);
     const candidate = toPickerCandidate(
       result({ path: "board.md", leafKind: "kanban" }),
     );
     expect(candidate.badge).toBeUndefined();
-    expect(leadingProps(candidate)).toMatchObject({
-      path: "board.md",
-      leafKind: "kanban",
-    });
+    expect(leadingGlyph(candidate).name).toBe("kanban");
   });
 
   it("renders a leading icon for every row kind", () => {
     for (const path of ["a.md", "a.base", "a.canvas", "a.pdf", "a.tldraw"]) {
       const candidate = toPickerCandidate(result({ path }));
-      const { container, unmount } = render(<>{candidate.leading}</>);
-      expect(container.querySelector("svg"), path).toBeInTheDocument();
-      unmount();
+      expect(renderLeading(candidate), path).not.toBeNull();
     }
   });
 });
@@ -158,8 +171,7 @@ describe("toPickerCandidateForPath", () => {
     expect(candidate.id).toBe("notes/daily.md");
     expect(candidate.title).toBe("daily");
     expect(candidate.subtitle).toBe("notes");
-    const { container } = render(<>{candidate.leading}</>);
-    expect(container.querySelector("svg")).toBeInTheDocument();
+    expect(renderLeading(candidate)).not.toBeNull();
   });
 
   it("gives a root Markdown recent no folder subtitle", () => {
@@ -187,9 +199,7 @@ describe("toPickerCandidateForPath", () => {
   it("renders a leading icon for every recent kind", () => {
     for (const path of ["a.md", "a.base", "a.pdf", "a.docx"]) {
       const candidate = toPickerCandidateForPath(path);
-      const { container, unmount } = render(<>{candidate.leading}</>);
-      expect(container.querySelector("svg"), path).toBeInTheDocument();
-      unmount();
+      expect(renderLeading(candidate as ReturnType<typeof toPickerCandidate>), path).not.toBeNull();
     }
   });
 });

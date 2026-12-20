@@ -1,5 +1,11 @@
+import {
+  Virtualizer,
+  elementScroll,
+  observeElementOffset,
+  observeElementRect,
+  type VirtualItem,
+} from "@tanstack/virtual-core";
 import { ListReflow } from "../../lib/listReflow";
-import { PromptVirtualizer } from "../../lib/promptVirtualizer";
 import type { PromptScrollRequest } from "./PromptNav";
 
 export interface PromptRowViewState<Item> {
@@ -73,7 +79,8 @@ const EMISSIVE_STYLE = {
 export class PromptList<Item> {
   readonly element: HTMLDivElement;
   private readonly options: PromptListOptions<Item>;
-  private readonly virtualizer: PromptVirtualizer;
+  private readonly virtualizer: Virtualizer<HTMLDivElement, HTMLDivElement>;
+  private readonly detachVirtualizer: () => void;
   private readonly reflow = new ListReflow();
   private readonly rows = new Map<string, RowRecord<Item>>();
   private readonly extras = new Map<string, ExtraRecord>();
@@ -123,18 +130,27 @@ export class PromptList<Item> {
     this.element.className =
       "min-h-0 shrink overflow-y-auto overflow-x-hidden basalt-slim-scroll [scrollbar-gutter:stable]";
     this.element.style.maxHeight = `${this.maxHeight}px`;
-    this.virtualizer = new PromptVirtualizer({
-      estimateSize: options.estimateSize ?? 40,
+    const estimateSize = options.estimateSize ?? 40;
+    this.virtualizer = new Virtualizer<HTMLDivElement, HTMLDivElement>({
+      count: 0,
+      getScrollElement: () => this.element,
+      estimateSize: () => estimateSize,
+      measureElement: (element) =>
+        Math.max(estimateSize, element.getBoundingClientRect().height),
       overscan: 8,
       paddingStart: 4,
       paddingEnd: 4,
       initialRect: { width: 600, height: this.maxHeight },
+      observeElementRect,
+      observeElementOffset,
+      scrollToFn: elementScroll,
       onChange: () => this.handleVirtualizerChange(),
     });
     this.element.addEventListener("pointermove", this.onPointerMove);
     this.element.addEventListener("mousemove", this.onMouseMove);
     this.patch();
-    this.virtualizer.attach(this.element);
+    this.detachVirtualizer = this.virtualizer._didMount();
+    this.virtualizer._willUpdate();
     this.installResizeObserver();
   }
 
@@ -150,6 +166,31 @@ export class PromptList<Item> {
       this.patch();
       guard += 1;
     }
+  }
+
+  private setCount(count: number): void {
+    this.virtualizer.setOptions({ ...this.virtualizer.options, count });
+  }
+
+  private syncScrollRect(): void {
+    const width = Math.round(this.element.offsetWidth);
+    const height = Math.round(this.element.offsetHeight);
+    if (width === 0 && height === 0) return;
+    const rect = this.virtualizer.scrollRect;
+    if (rect?.width === width && rect.height === height) return;
+    this.virtualizer.scrollRect = { width, height };
+  }
+
+  private resetScroll(): void {
+    this.virtualizer.scrollOffset = 0;
+    this.virtualizer.isScrolling = false;
+    // The canonical Virtualizer keeps scrollAdjustments private and resets it
+    // only from its scroll observer; a programmatic empty-list reset clears it
+    // alongside the public offset to preserve the previous list semantics.
+    (this.virtualizer as unknown as { scrollAdjustments: number }).scrollAdjustments = 0;
+    if (this.element.scrollTop !== 0) this.element.scrollTop = 0;
+    this.virtualizer.scrollToOffset(0);
+    this.virtualizer.calculateRange();
   }
 
   private hoverIndexAt(target: EventTarget | null): number | null {
@@ -265,7 +306,7 @@ export class PromptList<Item> {
     }
   }
 
-  private reconcileRows(virtualItems: ReturnType<PromptVirtualizer["getVirtualItems"]>): void {
+  private reconcileRows(virtualItems: VirtualItem[]): void {
     const activeKeys = new Set<string>();
     const createdRows: RowRecord<Item>[] = [];
     const ordered: Array<{ record: RowRecord<Item>; start: number; index: number }> = [];
@@ -330,11 +371,11 @@ export class PromptList<Item> {
 
     for (const [key, record] of this.rows) {
       if (activeKeys.has(key)) continue;
-      this.virtualizer.unmeasureElement(record.wrapper);
       record.handle.destroy?.();
       record.wrapper.remove();
       this.rows.delete(key);
     }
+    this.virtualizer.measureElement(null);
 
     if (this.spacer) {
       let position = 0;
@@ -374,7 +415,7 @@ export class PromptList<Item> {
     const totalRows = this.items.length + this.extrasList.length;
     if (index < 0 || index >= totalRows) return;
     if (index < this.items.length) {
-      const range = this.virtualizer.getRange();
+      const range = this.virtualizer.calculateRange();
       const inView =
         range !== null && index >= range.startIndex && index <= range.endIndex;
       if (!inView) this.virtualizer.scrollToIndex(index, { align: "auto" });
@@ -404,7 +445,7 @@ export class PromptList<Item> {
     const totalRows = this.items.length + this.extrasList.length;
     if (index < 0 || index >= totalRows) return;
     if (index < this.items.length) {
-      const range = this.virtualizer.getRange();
+      const range = this.virtualizer.calculateRange();
       if (
         range &&
         index >= range.startIndex &&
@@ -447,11 +488,11 @@ export class PromptList<Item> {
       if (!itemsEmpty) this.reconcileRows(virtualItems);
       else {
         for (const [key, record] of this.rows) {
-          this.virtualizer.unmeasureElement(record.wrapper);
           record.handle.destroy?.();
           record.wrapper.remove();
           this.rows.delete(key);
         }
+        this.virtualizer.measureElement(null);
       }
       this.updateAria();
     } finally {
@@ -487,13 +528,13 @@ export class PromptList<Item> {
       ? state.items.map((item) => this.options.getItemKey(item))
       : this.keys;
     this.requestControlled = state.scrollRequest !== undefined;
-    if (state.items.length === 0) this.virtualizer.resetScroll();
-    this.virtualizer.syncScrollRect();
+    if (state.items.length === 0) this.resetScroll();
+    this.syncScrollRect();
 
     this.patching = true;
     try {
       if (itemsChanged) {
-        this.virtualizer.setCount(state.items.length);
+        this.setCount(state.items.length);
       }
       this.patch();
     } finally {
@@ -530,18 +571,18 @@ export class PromptList<Item> {
   }
 
   destroy(): void {
-    this.virtualizer.dispose();
+    this.detachVirtualizer();
     this.reflow.dispose();
     this.element.removeEventListener("pointermove", this.onPointerMove);
     this.element.removeEventListener("mousemove", this.onMouseMove);
     this.resizeObserver?.disconnect();
     if (this.resizeFrame !== null) cancelAnimationFrame(this.resizeFrame);
     for (const record of this.rows.values()) {
-      this.virtualizer.unmeasureElement(record.wrapper);
       record.handle.destroy?.();
       record.wrapper.remove();
     }
     this.rows.clear();
+    this.virtualizer.measureElement(null);
     for (const record of this.extras.values()) record.wrapper.remove();
     this.extras.clear();
     this.element.remove();

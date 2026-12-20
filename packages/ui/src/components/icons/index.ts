@@ -30,6 +30,13 @@ export type { PenLineIconProps } from "./PenLineIcon";
 
 export { Icon, resolveIcon, resolveIconName } from "./Icon";
 export type { IconProps, IconName } from "./Icon";
+export { createIconSvg, renderIconDescriptor } from "./dom";
+export type {
+  GlyphIconDescriptor,
+  NodeIconDescriptor,
+  IconDescriptor,
+  IconDomOptions,
+} from "./dom";
 
 export {
   GLYPHS,

@@ -7,22 +7,31 @@ import { afterEach } from "vitest";
 // own setup replaces this default.
 class ResizeObserverStub {
   private cb: ResizeObserverCallback;
+  private firing = false;
   constructor(cb: ResizeObserverCallback) {
     this.cb = cb;
   }
   observe(el: Element) {
-    this.cb(
-      [
-        {
-          target: el,
-          contentRect: el.getBoundingClientRect(),
-          borderBoxSize: [],
-          contentBoxSize: [],
-          devicePixelContentBoxSize: [],
-        } as unknown as ResizeObserverEntry,
-      ],
-      this as unknown as ResizeObserver,
-    );
+    // Guard the synchronous stub's re-entrant callback so
+    // @tanstack/virtual-core can cache the observed row before measuring it.
+    if (this.firing) return;
+    this.firing = true;
+    try {
+      this.cb(
+        [
+          {
+            target: el,
+            contentRect: el.getBoundingClientRect(),
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
+          } as unknown as ResizeObserverEntry,
+        ],
+        this as unknown as ResizeObserver,
+      );
+    } finally {
+      this.firing = false;
+    }
   }
   unobserve() {}
   disconnect() {}

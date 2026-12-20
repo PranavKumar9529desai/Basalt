@@ -1,0 +1,127 @@
+import type { CommandGlyphElement } from "./glyphs";
+
+/** One SVG child part; `text` is an optional `<text>` content node. */
+export type CustomSvgPart =
+  | CommandGlyphElement
+  | readonly [
+      string,
+      Readonly<Record<string, string>>,
+      string,
+    ];
+
+const DOCUMENT_OUTLINE: readonly CustomSvgPart[] = [
+  ["path", { d: "M14 3v4a1 1 0 0 0 1 1h4" }],
+  [
+    "path",
+    {
+      d: "M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2",
+    },
+  ],
+];
+
+/** Custom glyphs that are not part of the shared geometric tables. */
+export const STATIC_CUSTOM_ICONS = {
+  "close-tab": [
+    ["rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }],
+    ["path", { d: "M9 4v4" }],
+    ["path", { d: "M15 4v4" }],
+    ["path", { d: "m9 12 6 6" }],
+    ["path", { d: "m15 12-6 6" }],
+  ],
+  "close-pane": [
+    ["rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }],
+    ["path", { d: "M11 4v16" }],
+    ["path", { d: "m14 10 4 4" }],
+    ["path", { d: "m18 10-4 4" }],
+  ],
+  markdown: [
+    ["path", { d: "M4 6v12" }],
+    ["path", { d: "M4 12l4 4 4-4" }],
+    ["path", { d: "M14 6v12" }],
+    ["path", { d: "M14 12l3 3 3-3" }],
+  ],
+  "file-pdf": [
+    ...DOCUMENT_OUTLINE,
+    ["path", { d: "M8 18v-5" }],
+    ["path", { d: "M8 13h2.2a2.5 2.5 0 0 1 0 5H8" }],
+    ["path", { d: "M12.5 18v-5" }],
+    ["path", { d: "M12.5 13H14a2.5 2.5 0 0 1 0 5h-1.5" }],
+    ["path", { d: "M16.5 18v-5h2.5" }],
+    ["path", { d: "M16.5 15.8h2" }],
+  ],
+  "file-word": [
+    ...DOCUMENT_OUTLINE,
+    ["path", { d: "M7.5 13.5l1.8 5 2.2-4.5 2.2 4.5 1.8-5" }],
+  ],
+  presentation: [
+    ["rect", { x: "3", y: "4", width: "18", height: "12", rx: "2" }],
+    ["path", { d: "M12 16v2" }],
+    ["path", { d: "M7 21l5-5 5 5" }],
+    ["path", { d: "M9.8 18.8h4.4" }],
+  ],
+  "table-off": [
+    ["rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }],
+    ["path", { d: "M3 10h18" }],
+    ["path", { d: "M9 4v16" }],
+    ["path", { d: "m4 20 16-16" }],
+  ],
+} as const satisfies Record<string, readonly CustomSvgPart[]>;
+
+/** Names that reuse a shared glyph instead of carrying their own geometry. */
+export const CUSTOM_ICON_ALIASES = {
+  "close-others": "copy-x",
+  "close-right": "panel-right-close",
+  "split-view": "between-vertical-start",
+  "split-right": "panel-right",
+  "split-down": "panels-top-bottom",
+  "quick-open": "file-search",
+} as const;
+
+export type StaticCustomIconName = keyof typeof STATIC_CUSTOM_ICONS;
+export type CustomIconAliasName = keyof typeof CUSTOM_ICON_ALIASES;
+export type TabNumberIconName =
+  | "tab-1"
+  | "tab-2"
+  | "tab-3"
+  | "tab-4"
+  | "tab-5"
+  | "tab-6"
+  | "tab-7"
+  | "tab-8"
+  | "tab-9";
+export type CustomIconName =
+  | StaticCustomIconName
+  | CustomIconAliasName
+  | TabNumberIconName;
+
+function tabNumberParts(number: number): readonly CustomSvgPart[] {
+  return [
+    ["rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }],
+    ["path", { d: "M8 4v4" }],
+    ["path", { d: "M16 4v4" }],
+    [
+      "text",
+      {
+        x: "12",
+        y: "16.5",
+        "text-anchor": "middle",
+        fill: "currentColor",
+        stroke: "none",
+        "font-size": "10",
+        "font-weight": "600",
+        "font-family": "var(--sat-font-sans)",
+      },
+      String(number),
+    ],
+  ];
+}
+
+export function customIconParts(
+  name: string,
+): readonly CustomSvgPart[] | undefined {
+  if (name in STATIC_CUSTOM_ICONS) {
+    return STATIC_CUSTOM_ICONS[name as StaticCustomIconName];
+  }
+  const tab = /^tab-([1-9])$/.exec(name);
+  return tab ? tabNumberParts(Number(tab[1])) : undefined;
+}

@@ -1,8 +1,7 @@
 import type { IDisposable } from "@workspace/utils";
-import { createElement } from "react";
 import COMMANDS from "./commands.json";
 import type { CommandId } from "./command-ids.generated";
-import { resolveIcon } from "@workspace/ui/components/icons";
+import { resolveIconName } from "@workspace/ui/components/icons";
 import type { CommandService } from "./service";
 import type {
   CommandContextMenuConfig,
@@ -78,7 +77,7 @@ export function defineCommand(
   declaration: CommandDeclaration,
   services: CommandDeclarationServices,
 ): IDisposable {
-  const IconComponent = resolveIcon(declaration.icon);
+  const iconName = resolveIconName(declaration.icon);
   if (declaration.paletteStep) {
     services.service.registerStepProvider(declaration.id, declaration.paletteStep);
   }
@@ -86,7 +85,7 @@ export function defineCommand(
     id: declaration.id,
     name: declaration.name,
     category: declaration.category,
-    icon: IconComponent ? createElement(IconComponent, { size: 16 }) : undefined,
+    icon: iconName ? { kind: "glyph", name: iconName, size: 16 } : undefined,
     available: declaration.available,
     action: declaration.action,
     contextMenu: declaration.contextMenu,

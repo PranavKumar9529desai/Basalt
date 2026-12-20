@@ -1,16 +1,21 @@
-import type { ReactNode } from "react";
-import { glyphSvg } from "../icons";
-import { renderReactNode } from "./nodeDom";
+import {
+  createIconSvg,
+  renderIconDescriptor,
+  type IconDescriptor,
+} from "../icons";
 
 export interface PromptFooterHint {
-  icon: ReactNode | Node;
+  icon: IconDescriptor;
   label: string;
 }
 
-function iconNode(name: Parameters<typeof glyphSvg>[0], size = 10): HTMLElement {
-  const wrap = document.createElement("span");
-  wrap.innerHTML = glyphSvg(name, size, 1.75);
-  return wrap.firstElementChild as HTMLElement;
+function iconNode(
+  name: Parameters<typeof createIconSvg>[0],
+  size = 10,
+): SVGElement {
+  const icon = createIconSvg(name, { size });
+  if (!icon) throw new Error(`Unknown prompt icon: ${name}`);
+  return icon;
 }
 
 let cachedDefaultHints: readonly PromptFooterHint[] | null = null;
@@ -21,15 +26,20 @@ function defaultHints(): readonly PromptFooterHint[] {
   arrows.className = "flex items-center gap-0.5";
   arrows.appendChild(iconNode("arrow-up"));
   arrows.appendChild(iconNode("arrow-down"));
-  const enter = document.createElement("span");
-  enter.innerHTML = glyphSvg("corner-down-left", 10, 1.75);
+  const enter = createIconSvg("corner-down-left", { size: 10 });
   const esc = document.createElement("span");
   esc.className = "px-1 py-0.5 rounded sat-type-micro uppercase";
   esc.textContent = "esc";
   cachedDefaultHints = [
-    { icon: arrows, label: "to navigate" },
-    { icon: enter.firstElementChild as HTMLElement, label: "to open" },
-    { icon: esc, label: "to dismiss" },
+    { icon: { kind: "node", node: arrows }, label: "to navigate" },
+    {
+      icon: {
+        kind: "node",
+        node: enter ?? document.createDocumentFragment(),
+      },
+      label: "to open",
+    },
+    { icon: { kind: "node", node: esc }, label: "to dismiss" },
   ];
   return cachedDefaultHints;
 }
@@ -52,11 +62,7 @@ export class PromptFooter {
       const row = document.createElement("div");
       row.className =
         "flex items-center gap-1.5 sat-type-micro text-muted-foreground font-medium";
-      if (hint.icon instanceof Node) {
-        row.appendChild(hint.icon.cloneNode(true));
-      } else {
-        row.appendChild(renderReactNode(hint.icon as ReactNode));
-      }
+      row.appendChild(renderIconDescriptor(hint.icon));
       if (hint.label) {
         const label = document.createElement("span");
         label.textContent = hint.label;

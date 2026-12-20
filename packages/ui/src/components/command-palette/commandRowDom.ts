@@ -1,4 +1,4 @@
-import { renderReactNode } from "../prompt/nodeDom";
+import { renderIconDescriptor } from "../icons";
 import { createGlyphSvg } from "../prompt/glyphDom";
 import { createHighlightedTextElement, createTextSpan } from "../prompt/highlightDom";
 import type { PromptRowHandle, PromptRowViewState } from "../prompt/PromptList";
@@ -127,7 +127,7 @@ export function createCommandRow(
         const iconSpan = document.createElement("span");
         iconSpan.className =
           "flex h-4 w-4 shrink-0 items-center opacity-70";
-        iconSpan.appendChild(renderReactNode(item.icon));
+        iconSpan.appendChild(renderIconDescriptor(item.icon));
         left.appendChild(iconSpan);
       }
       nameSpan = document.createElement("span");

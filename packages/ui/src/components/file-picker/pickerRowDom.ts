@@ -1,5 +1,5 @@
 import type { PromptRowHandle, PromptRowViewState } from "../prompt/PromptList";
-import { renderReactNode } from "../prompt/nodeDom";
+import { renderIconDescriptor, type IconDescriptor } from "../icons";
 import { createHighlightedTextElement } from "../prompt/highlightDom";
 import { buttonVariants } from "../ui/button";
 import { mountVanillaButton } from "../ui/vanilla-primitive";
@@ -49,7 +49,7 @@ export function createPickerRow(
   let optionId = initialState.optionId;
   let selected = initialState.selected;
   let lastContentKey = "";
-  let lastLeading: unknown = Symbol("unset");
+  let lastLeading: IconDescriptor | symbol | undefined = Symbol("unset");
   const selectRow = initialState.select;
 
   const button = mountVanillaButton({
@@ -67,7 +67,7 @@ export function createPickerRow(
   function buildContent(candidate: PickerCandidate, query: string): void {
     const children: Node[] = [];
     if (candidate.leading !== undefined && candidate.leading !== null) {
-      children.push(renderReactNode(candidate.leading));
+      children.push(renderIconDescriptor(candidate.leading));
     }
     const badge = candidate.badge
       ? (() => {

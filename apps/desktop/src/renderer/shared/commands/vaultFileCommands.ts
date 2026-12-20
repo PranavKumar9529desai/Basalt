@@ -8,8 +8,6 @@ import { expectSuccess } from "@workspace/platform";
 import { getSharedEndpoints } from "../session/bootTransport";
 import { basename, dirname, type LeafMode } from "@workspace/ui";
 import { joinPath } from "@workspace/utils";
-import { resolveIcon } from "@workspace/ui/components/icons";
-import { createElement } from "react";
 import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { repointPaths } from "../actions/repointPaths";
@@ -88,12 +86,11 @@ async function moveActiveNote(destination: string): Promise<void> {
 }
 
 function folderOption(id: string, name: string): CommandPaletteOption {
-  const Icon = resolveIcon("folder");
   return {
     id,
     name,
     category: "Folder",
-    icon: Icon ? createElement(Icon, { size: 16 }) : undefined,
+    icon: { kind: "glyph", name: "folder", size: 16 },
     onSelect: () => void moveActiveNote(isVaultRootFolder(id) ? "" : id),
   };
 }

@@ -6,7 +6,7 @@ import {
   pathWithoutExt,
 } from "@workspace/utils";
 
-import { LeafIcon } from "../components/LeafIcon";
+import { leafIconDescriptor } from "./leafIcon";
 import type { FileResult } from "../types";
 
 /**
@@ -21,8 +21,8 @@ function displayPath(path: string): string {
 
 /**
  * Project one suggest result into the file picker's declarative row shape.
- * Every row carries the path's `LeafIcon` (honoring `leafKind` first, then
- * the registered view for the path). No format badge: the title already
+ * Every row carries the path's leaf-icon descriptor (honoring `leafKind` first,
+ * then the registered view for the path). No format badge: the title already
  * names the format — Markdown rows show the clean stem, non-Markdown rows
  * keep their extension (`Projects.base`, `paper.pdf`) — repeating it as a
  * badge would say the same thing twice in one row.
@@ -77,7 +77,7 @@ function candidate(parts: {
     id: parts.path,
     title: parts.title,
     subtitle: parts.subtitle,
-    leading: <LeafIcon path={parts.path} leafKind={parts.leafKind} />,
+    leading: leafIconDescriptor(parts.path, parts.leafKind),
     highlights: parts.highlights,
   };
 }

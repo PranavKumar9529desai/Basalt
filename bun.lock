@@ -204,6 +204,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@tanstack/react-virtual": "^3.13.19",
+        "@tanstack/virtual-core": "^3.13.19",
         "@ui-sdk/core": "catalog:default",
         "@ui-sdk/react": "catalog:default",
         "@workspace/theme": "workspace:*",

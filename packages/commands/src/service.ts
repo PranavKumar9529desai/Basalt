@@ -1,7 +1,6 @@
 import type { IDisposable } from "@workspace/utils";
-import { createElement } from "react";
 import COMMANDS from "./commands.json";
-import { resolveIcon } from "@workspace/ui/components/icons";
+import { resolveIconName } from "@workspace/ui/components/icons";
 import type {
   Command,
   CommandMetadata,
@@ -46,14 +45,16 @@ export class CommandService {
       console.warn(`Command "${cmd.id}" is already registered. Overwriting.`);
     }
     const meta = this.metadataById.get(cmd.id);
-    const IconComponent = cmd.icon ? undefined : meta?.icon ? resolveIcon(meta.icon) : undefined;
+    const iconName = cmd.icon
+      ? undefined
+      : meta?.icon
+        ? resolveIconName(meta.icon)
+        : undefined;
     const resolved: Command = {
       ...cmd,
       icon:
         cmd.icon ??
-        (IconComponent
-          ? createElement(IconComponent, { size: meta?.iconSize ?? 16 })
-          : undefined),
+        (iconName ? { kind: "glyph", name: iconName, size: meta?.iconSize ?? 16 } : undefined),
     };
     this.commands.set(cmd.id, resolved);
     if (!this.metadataById.has(cmd.id)) {
