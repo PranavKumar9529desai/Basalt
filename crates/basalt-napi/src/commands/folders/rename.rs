@@ -3,8 +3,11 @@
 
 use std::path::PathBuf;
 
-
 use crate::app_state::AppState;
+use crate::core::write_choke::WriteState;
+use crate::core::write_lane::{
+    BatchCommitItem, BatchCommitOptions, BatchCommitRequest, PrepareOutcome,
+};
 use crate::error::{AppError, AppResult};
 
 use super::common::{
@@ -161,7 +164,10 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
 
     if is_folder {
         if let Ok(session) = state.session() {
-            session.vault.write().rekey_empty_dir_prefix(&old_rel, &new_rel);
+            session
+                .vault
+                .write()
+                .rekey_empty_dir_prefix(&old_rel, &new_rel);
         }
         state.invalidate_tree_cache();
     }
@@ -231,7 +237,9 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
     let mut updated_files: Vec<String> = Vec::new();
     let mut rewritten: Vec<(String, String)> = Vec::new();
     let session = state.session()?;
-    let st = crate::core::write_choke::WriteState::from_session(&session);
+    let st = WriteState::from_session(&session);
+    let mut disks: Vec<String> = Vec::with_capacity(candidates.len());
+    let mut requests: Vec<BatchCommitRequest> = Vec::with_capacity(candidates.len());
     for c in &candidates {
         // A candidate that moved is read/rewritten at its NEW path.
         let disk = descendants
@@ -243,27 +251,30 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
             Ok(vp) => vp.to_fs_path(&vault_root),
             Err(_) => PathBuf::from(&disk),
         };
-        let Ok(content) = std::fs::read_to_string(&disk_fs) else {
-            continue;
+        disks.push(disk);
+        requests.push(BatchCommitRequest::new(disk_fs));
+    }
+    // Every rewrite commits in one batch: sorted per-path locks, one atomic
+    // write per changed note, and one batched vault/search/VaultDb/cache tail
+    // instead of a per-note commit.
+    let outcomes = st.commit_batch(requests, BatchCommitOptions::default(), |_req, existing| {
+        let Some(bytes) = existing else {
+            return Ok(PrepareOutcome::Skip);
         };
-        let next = rewrite_wikilinks_path(&content, &path_rename);
-        if next != content {
-            // The rewrite goes through the write lane: per-path lock, atomic
-            // write, vault + search indexes and the VaultDb note+stamp row.
-            let lock = session.note_write_lock(&disk_fs);
-            st.commit(
-                &lock,
-                crate::core::write_lane::CommitRequest::new(
-                    disk_fs.clone(),
-                    crate::core::write_choke::ExpectedRev::Blind,
-                    false,
-                    crate::core::write_lane::IndexPolicy::Note,
-                ),
-                |_existing| Ok(next.clone()),
-            )
-            .map_err(|e| AppError::Io(format!("failed to update '{disk}': {e}")))?;
+        let Ok(content) = std::str::from_utf8(bytes) else {
+            return Ok(PrepareOutcome::Skip);
+        };
+        let next = rewrite_wikilinks_path(content, &path_rename);
+        if next == content {
+            Ok(PrepareOutcome::Skip)
+        } else {
+            Ok(PrepareOutcome::Apply(next))
+        }
+    })?;
+    for (disk, outcome) in disks.into_iter().zip(outcomes) {
+        if let BatchCommitItem::Applied(applied) = outcome {
             updated_files.push(disk.clone());
-            rewritten.push((disk, next));
+            rewritten.push((disk, applied.content));
         }
     }
 
@@ -306,36 +317,29 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
             if let Some(suffix) = old_asset.strip_prefix(&prefix_rel) {
                 let new_asset = format!("{new_rel}/{suffix}");
                 if let Some(mut info) = vault.asset_index.remove(&old_asset) {
-                    info.file_name =
-                        new_asset.rsplit('/').next().unwrap_or(&new_asset).to_string();
+                    info.file_name = new_asset
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or(&new_asset)
+                        .to_string();
                     info.path = new_asset;
                     vault.asset_index.upsert(info);
                 }
             }
         }
-        for (disk, next) in &rewritten {
-            session.invalidate_cached_note(disk);
-            if !descendants.iter().any(|(_, d)| d == disk) {
-                vault.add_note(disk, next);
-            }
-        }
     }
 
-    // 5. Search index follows every moved document and rewritten external note.
+    // 5. Search index follows every moved document. Rewritten notes were
+    //    already reindexed by the rewrite batch.
     for (old_d, new_d, content) in &contents {
         index_remove(state, old_d);
         index_upsert(state, new_d, content);
     }
-    for (disk, next) in &rewritten {
-        if !descendants.iter().any(|(_, d)| d == disk) {
-            index_upsert(state, disk, next);
-        }
-    }
 
-    // 6. Sync updated notes to VaultDb: moved documents change key, so drop
-    //    the old one and upsert the new; external rewrites keep their key.
-    //    Metadata is collected under the read guard so the redb fsync below
-    //    does not hold the vault lock.
+    // 6. Sync moved documents to VaultDb: they change key, so drop the old
+    //    one and upsert the new. Rewritten notes were already stamped by the
+    //    rewrite batch. Metadata is collected under the read guard so the
+    //    redb fsync below does not hold the vault lock.
     if let Ok(session) = state.session() {
         let abs_of = |rel: &str| match VaultPath::new(rel) {
             Ok(vp) => vp.to_fs_path(&vault_root),
@@ -347,14 +351,6 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
             for (old_d, new_d, _) in &contents {
                 if let Some(meta) = vault.metadata(new_d).cloned() {
                     plan.push((Some(old_d.clone()), new_d.clone(), abs_of(new_d), meta));
-                }
-            }
-            for (disk, _) in &rewritten {
-                if descendants.iter().any(|(_, d)| d == disk) {
-                    continue;
-                }
-                if let Some(meta) = vault.metadata(disk).cloned() {
-                    plan.push((None, disk.clone(), abs_of(disk), meta));
                 }
             }
             plan
