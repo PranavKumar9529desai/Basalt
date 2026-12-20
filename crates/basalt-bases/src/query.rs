@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use basalt_parser::query::Expr;
-use basalt_tables::{build_page_row_full, eval_with_scope, EvalCtx, PageRow, Value};
+use basalt_tables::{build_page_row_full, eval_with_scope, EvalCtx, PageRow, PageRowError, Value};
 use basalt_types::TypedValue;
 use basalt_vault::Vault;
 use serde::Serialize;
@@ -185,16 +185,41 @@ fn collect_task_rows(
     vault: &Vault,
     backlinks: Option<&HashMap<String, Vec<String>>>,
 ) -> (Vec<CollectedRow>, Vec<BaseRowError>) {
-    let mut collected = Vec::new();
-    let mut errors = Vec::new();
     let (rows, page_errors) =
         basalt_tables::build_task_rows_collecting(vault, None, None, None, true, true, None);
-    for error in page_errors {
-        errors.push(BaseRowError {
+    finish_task_rows(vault, rows, page_errors, backlinks)
+}
+
+/// Task rows for one note path only, without decoding the rest of the vault.
+fn collect_task_rows_for_path(
+    vault: &Vault,
+    path: &str,
+    backlinks: Option<&HashMap<String, Vec<String>>>,
+) -> (Vec<CollectedRow>, Vec<BaseRowError>) {
+    let (rows, page_errors) =
+        match basalt_tables::collect_task_rows_for_path(vault, path, None, None, true, true) {
+            Ok(rows) => (rows, Vec::new()),
+            Err(error) => (Vec::new(), vec![error]),
+        };
+    finish_task_rows(vault, rows, page_errors, backlinks)
+}
+
+/// Shared page-error mapping and candidate decoration for full-vault and
+/// per-path task collection.
+fn finish_task_rows(
+    vault: &Vault,
+    rows: Vec<PageRow>,
+    page_errors: Vec<PageRowError>,
+    backlinks: Option<&HashMap<String, Vec<String>>>,
+) -> (Vec<CollectedRow>, Vec<BaseRowError>) {
+    let mut collected = Vec::new();
+    let errors = page_errors
+        .into_iter()
+        .map(|error| BaseRowError {
             path: error.path.clone(),
             message: error.to_string(),
-        });
-    }
+        })
+        .collect();
     for mut row in rows {
         if let Some(backlinks) = backlinks {
             if let Some(sources) = backlinks.get(&row.path) {
@@ -1238,10 +1263,8 @@ impl BaseQuerySession {
     }
 
     /// Tasks-source 1-file delta: rebuild only `path`'s task rows in the
-    /// session (ADR-0140 §51). Materialization goes through the tables
-    /// collector, which has no per-path entry point; only rows for `path`
-    /// are evaluated and upserted here, and stale rows for `path` are
-    /// removed.
+    /// session (ADR-0140 §51) through the tables per-path collector, so no
+    /// other note is decoded. Stale rows for `path` are removed.
     fn apply_task_file_delta(&mut self, vault: &Vault, path: &str) {
         let backlinks = if self.stage1.needs_backlinks {
             let sources = vault.backlink_sources(path);
@@ -1253,18 +1276,14 @@ impl BaseQuerySession {
         } else {
             None
         };
-        let (collected, errors) = collect_vault_rows(vault, BaseSource::Tasks, backlinks.as_ref());
+        let (collected, errors) = collect_task_rows_for_path(vault, path, backlinks.as_ref());
         self.errors.retain(|existing| existing.path != path);
-        self.errors
-            .extend(errors.into_iter().filter(|e| e.path == path));
+        self.errors.extend(errors);
 
-        let mut new_ids: Vec<String> = Vec::new();
+        let mut new_ids: HashSet<String> = HashSet::new();
         let mut rebuilt = 0usize;
         for c in collected {
-            if c.row.path != path {
-                continue;
-            }
-            new_ids.push(c.row_id.clone());
+            new_ids.insert(c.row_id.clone());
             let cand = evaluate_candidate(
                 &self.stage1,
                 &self.this,
@@ -1572,8 +1591,8 @@ impl BaseQuerySession {
     /// revision moved (or that newly carry tasks) have their task rows
     /// rebuilt; unchanged notes keep their candidates, and link-only
     /// changes refresh backlinks in place. Row materialization goes
-    /// through the tables collector (there is no per-path entry point),
-    /// but only dirty paths' rows enter the session.
+    /// through the tables per-path collector, so only dirty paths are
+    /// decoded.
     fn sync_task_candidates(
         &mut self,
         vault: &Vault,
@@ -1646,21 +1665,19 @@ impl BaseQuerySession {
         }
 
         if !dirty_paths.is_empty() {
-            let (collected, errors) =
-                collect_vault_rows(vault, BaseSource::Tasks, backlinks.as_ref());
+            let mut collected = Vec::new();
+            let mut errors = Vec::new();
+            for path in &dirty_paths {
+                let (path_rows, path_errors) =
+                    collect_task_rows_for_path(vault, path, backlinks.as_ref());
+                collected.extend(path_rows);
+                errors.extend(path_errors);
+            }
             self.errors
                 .retain(|existing| !dirty_paths.contains(&existing.path));
-            self.errors
-                .extend(errors.into_iter().filter(|e| dirty_paths.contains(&e.path)));
-            let new_ids: HashSet<String> = collected
-                .iter()
-                .filter(|c| dirty_paths.contains(&c.row.path))
-                .map(|c| c.row_id.clone())
-                .collect();
+            self.errors.extend(errors);
+            let new_ids: HashSet<String> = collected.iter().map(|c| c.row_id.clone()).collect();
             for c in collected {
-                if !dirty_paths.contains(&c.row.path) {
-                    continue;
-                }
                 let cand = evaluate_candidate(
                     &self.stage1,
                     &self.this,
@@ -2162,6 +2179,142 @@ mod tests {
         assert_eq!(number(&second.rows[0], "tasks.total"), 3.0);
         assert_eq!(number(&second.rows[0], "tasks.done"), 2.0);
         assert_eq!(number(&second.rows[0], "tasks.open"), 1.0);
+    }
+
+    #[test]
+    fn task_file_delta_adds_updates_empties_and_deletes_against_a_fresh_query() {
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n    order: [file.name, description, status]\n    sort:\n      - property: description\n        direction: ASC\n    groupBy:\n      property: status\n      direction: ASC\n";
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] A1\n- [ ] A2\n");
+        vault.add_note("b.md", "- [x] B1\n");
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+
+        let snapshot = |result: &BaseResult| {
+            let rows: Vec<_> = result
+                .rows
+                .iter()
+                .map(|row| {
+                    (
+                        row.row_id.clone(),
+                        row.line_description.clone(),
+                        row.group.clone(),
+                        row.cells.clone(),
+                    )
+                })
+                .collect();
+            let groups: Vec<_> = result
+                .groups
+                .iter()
+                .map(|group| (group.label.clone(), group.count))
+                .collect();
+            (rows, groups, result.total)
+        };
+        let assert_parity = |session: &mut BaseQuerySession, vault: &Vault, label: &str| {
+            let fresh = run_base(vault, source, None, None, 0, 50).unwrap();
+            let window = session.window(0, 50).unwrap();
+            assert_eq!(
+                snapshot(&window),
+                snapshot(&fresh),
+                "parity drift at {label}"
+            );
+        };
+
+        assert_parity(&mut session, &vault, "initial");
+
+        // Add: a new note with two tasks appears without touching the rest.
+        vault.add_note("c.md", "- [ ] C1\n- [x] C2\n");
+        session.apply_file_delta(&vault, "c.md").unwrap();
+        assert_eq!(session.last_rebuilt_count(), 2);
+        let ids: Vec<String> = session
+            .window(0, 50)
+            .unwrap()
+            .rows
+            .iter()
+            .filter_map(|row| row.row_id.clone())
+            .collect();
+        assert!(ids.contains(&"c.md#1".to_string()));
+        assert!(ids.contains(&"c.md#2".to_string()));
+        assert_parity(&mut session, &vault, "after add");
+
+        // Update: b.md grows from one completed task to three, replacing only
+        // b.md's rows (stale b.md#1 is refreshed, new lines added).
+        vault.add_note("b.md", "- [x] B1\n- [ ] B2\n- [/] B3\n");
+        session.apply_file_delta(&vault, "b.md").unwrap();
+        assert_eq!(session.last_rebuilt_count(), 3);
+        let fresh = session.window(0, 50).unwrap();
+        let b_ids: Vec<&str> = fresh
+            .rows
+            .iter()
+            .filter(|row| row.path == "b.md")
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        assert_eq!(b_ids.len(), 3, "old b rows are replaced, not duplicated");
+        assert_parity(&mut session, &vault, "after update");
+
+        // Empty file: removing all tasks in a.md clears every a.md row.
+        vault.add_note("a.md", "No tasks here anymore.\n");
+        session.apply_file_delta(&vault, "a.md").unwrap();
+        assert_eq!(
+            session.last_rebuilt_count(),
+            2,
+            "two stale a.md rows removed"
+        );
+        assert!(
+            session
+                .window(0, 50)
+                .unwrap()
+                .rows
+                .iter()
+                .all(|row| row.path != "a.md"),
+            "emptied note keeps no stale task rows"
+        );
+        assert_parity(&mut session, &vault, "after empty");
+
+        // Delete: removing the note file removes all of its cached rows.
+        vault.remove_note("c.md");
+        session.apply_file_delta(&vault, "c.md").unwrap();
+        assert_eq!(
+            session.last_rebuilt_count(),
+            2,
+            "two stale c.md rows removed"
+        );
+        assert!(
+            session
+                .window(0, 50)
+                .unwrap()
+                .rows
+                .iter()
+                .all(|row| row.path != "c.md"),
+            "deleted note keeps no stale task rows"
+        );
+        assert_parity(&mut session, &vault, "after delete");
+    }
+
+    #[test]
+    fn sync_with_vault_tasks_path_uses_per_path_rows_and_matches_fresh_query() {
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n    order: [file.name, description, status]\n    sort:\n      - property: description\n        direction: ASC\n";
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] A1\n");
+        vault.add_note("b.md", "- [x] B1\n- [ ] B2\n");
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+
+        vault.add_note("a.md", "- [ ] A1\n- [ ] A2\n");
+        vault.add_note("c.md", "- [/] C1\n");
+        session
+            .sync_with_vault(&vault, source, None, None, None)
+            .unwrap();
+
+        let fresh = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let window = session.window(0, 50).unwrap();
+        let rows = |result: &BaseResult| {
+            result
+                .rows
+                .iter()
+                .map(|row| (row.row_id.clone(), row.cells.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rows(&window), rows(&fresh));
+        assert_eq!(window.total, fresh.total);
     }
 
     #[test]

@@ -85,43 +85,97 @@ pub fn build_task_rows_collecting(
     let mut rows = Vec::new();
     let mut errors = Vec::new();
     for (_node_id, path, meta) in vault.notes() {
-        if meta.tasks.is_empty() {
-            continue;
-        }
-        let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
-        if source.is_some_and(|source| {
-            !matches_source_with(
-                Some(path),
-                folder,
-                &meta.tags,
-                &meta.links,
-                source,
-                outgoing,
-            )
-        }) {
-            continue;
-        }
-        let page = match build_page_row(
+        match build_file_task_rows(
             vault,
             path,
             meta,
+            source,
             projected_frontmatter,
             projected_ids,
             needs_tags,
             needs_links,
-            true,
+            outgoing,
         ) {
-            Ok(page) => page,
-            Err(error) => {
-                errors.push(error);
-                continue;
-            }
-        };
-        for task in &meta.tasks {
-            rows.push(task_row(vault, &page, meta, task, needs_tags, needs_links));
+            Ok(file_rows) => rows.extend(file_rows),
+            Err(error) => errors.push(error),
         }
     }
     (rows, errors)
+}
+
+/// Collect the task rows of one note only, without walking the rest of the
+/// vault. Runs the exact per-file extraction [`build_task_rows_collecting`]
+/// uses, so a single-path delta cannot drift from a full-vault build. A path
+/// absent from the vault (deleted or never indexed) yields no rows.
+pub fn collect_task_rows_for_path(
+    vault: &Vault,
+    path: &str,
+    projected_frontmatter: Option<&HashSet<String>>,
+    projected_ids: Option<&HashSet<u32>>,
+    needs_tags: bool,
+    needs_links: bool,
+) -> Result<Vec<PageRow>, PageRowError> {
+    match vault.metadata(path) {
+        Some(meta) => build_file_task_rows(
+            vault,
+            path,
+            meta,
+            None,
+            projected_frontmatter,
+            projected_ids,
+            needs_tags,
+            needs_links,
+            None,
+        ),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// The one place a note's tasks become rows: source matching, page-row build,
+/// and one task row per task. Shared by full-vault and single-path collection.
+#[allow(clippy::too_many_arguments)]
+fn build_file_task_rows(
+    vault: &Vault,
+    path: &str,
+    meta: &FileMetadata,
+    source: Option<&SourceFilter>,
+    projected_frontmatter: Option<&HashSet<String>>,
+    projected_ids: Option<&HashSet<u32>>,
+    needs_tags: bool,
+    needs_links: bool,
+    outgoing: Option<&OutgoingMap>,
+) -> Result<Vec<PageRow>, PageRowError> {
+    if meta.tasks.is_empty() {
+        return Ok(Vec::new());
+    }
+    let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
+    if source.is_some_and(|source| {
+        !matches_source_with(
+            Some(path),
+            folder,
+            &meta.tags,
+            &meta.links,
+            source,
+            outgoing,
+        )
+    }) {
+        return Ok(Vec::new());
+    }
+    let page = build_page_row(
+        vault,
+        path,
+        meta,
+        projected_frontmatter,
+        projected_ids,
+        needs_tags,
+        needs_links,
+        true,
+    )?;
+    Ok(meta
+        .tasks
+        .iter()
+        .map(|task| task_row(vault, &page, meta, task, needs_tags, needs_links))
+        .collect())
 }
 
 fn task_row(
@@ -450,6 +504,100 @@ mod tests {
         assert_eq!(rows[0].ctime, full.ctime);
         assert_eq!(rows[0].embeds, full.embeds);
         assert_eq!(rows[0].embeds, vec!["x.png".to_string()]);
+    }
+
+    fn row_snapshot(row: &PageRow) -> String {
+        let frontmatter: Vec<String> = row
+            .frontmatter
+            .iter()
+            .map(|property| format!("{}={:?}", property.key, property.value))
+            .collect();
+        let mut inline: Vec<String> = row.inline_field_keys.iter().cloned().collect();
+        inline.sort();
+        format!(
+            "path={} tags={:?} links={:?} embeds={:?} size={:?} mtime={:?} ctime={:?} inline={:?} frontmatter={:?}",
+            row.path,
+            row.tags,
+            row.links,
+            row.embeds,
+            row.size,
+            row.mtime,
+            row.ctime,
+            inline,
+            frontmatter
+        )
+    }
+
+    #[test]
+    fn collect_task_rows_for_path_matches_full_vault_rows() {
+        let mut vault = basalt_vault::Vault::new();
+        vault.add_note(
+            "notes/a.md",
+            "---\nstatus: doing\nowner: ana\n---\n# A\n- [ ] One [due:: 2026-01-02]\n- [x] Two #work\n",
+        );
+        vault.add_note("notes/b.md", "- [/] Three [[a]]\n");
+        vault.add_note("notes/plain.md", "No tasks here.\n");
+
+        let (full, full_errors) =
+            build_task_rows_collecting(&vault, None, None, None, true, true, None);
+        assert!(full_errors.is_empty());
+        for path in ["notes/a.md", "notes/b.md", "notes/plain.md"] {
+            let expected: Vec<String> = full
+                .iter()
+                .filter(|row| row.path == path)
+                .map(row_snapshot)
+                .collect();
+            let single = collect_task_rows_for_path(&vault, path, None, None, true, true)
+                .expect("single-path rows");
+            let actual: Vec<String> = single.iter().map(row_snapshot).collect();
+            assert_eq!(actual, expected, "parity failed for {path}");
+        }
+    }
+
+    #[test]
+    fn collect_task_rows_for_path_tracks_add_update_delete_and_empty_file() {
+        let mut vault = basalt_vault::Vault::new();
+        // Add.
+        vault.add_note("notes/a.md", "- [ ] One\n- [ ] Two\n");
+        let added = collect_task_rows_for_path(&vault, "notes/a.md", None, None, true, true)
+            .expect("added rows");
+        assert_eq!(added.len(), 2);
+
+        // Update (task edited, one completed, one removed).
+        vault.add_note("notes/a.md", "- [x] One\n- [ ] Three\n");
+        let updated = collect_task_rows_for_path(&vault, "notes/a.md", None, None, true, true)
+            .expect("updated rows");
+        let texts: Vec<String> = updated
+            .iter()
+            .map(|row| {
+                row.frontmatter
+                    .iter()
+                    .find(|property| property.key == "text")
+                    .map(|property| format!("{:?}", property.value))
+                    .unwrap_or_default()
+            })
+            .collect();
+        assert_eq!(updated.len(), 2);
+        assert!(texts[0].contains("One"));
+        assert!(texts[1].contains("Three"));
+
+        // Empty file (tasks removed in place).
+        vault.add_note("notes/a.md", "No tasks anymore.\n");
+        let emptied = collect_task_rows_for_path(&vault, "notes/a.md", None, None, true, true)
+            .expect("emptied rows");
+        assert!(emptied.is_empty());
+
+        // Delete.
+        vault.remove_note("notes/a.md");
+        let deleted = collect_task_rows_for_path(&vault, "notes/a.md", None, None, true, true)
+            .expect("deleted rows");
+        assert!(deleted.is_empty());
+
+        // Never-indexed path.
+        let missing =
+            collect_task_rows_for_path(&vault, "notes/missing.md", None, None, true, true)
+                .expect("missing rows");
+        assert!(missing.is_empty());
     }
 }
 
