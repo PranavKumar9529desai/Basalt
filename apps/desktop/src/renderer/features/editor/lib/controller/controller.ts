@@ -336,7 +336,7 @@ export class EditorController {
     this.editorSettings =
       options.services.getEditorSettings?.() ?? DEFAULT_EDITOR_SETTINGS;
     this.hoverPopoverManager = new HoverPopoverManager({
-      findLinkTarget: (target) => this.services.findLinkTarget(target),
+      findLinkTarget: (target) => this.services.findLinkTarget(target, this.currentTab?.path),
       readFile: (path) => this.io.readFile(path),
       onOpenLink: this.handleOpenLink,
       onOpenTag: this.handleOpenTag,
@@ -494,7 +494,7 @@ export class EditorController {
       onHoverLeave: (anchorEl) => this.hoverPopoverManager.onLeave(anchorEl),
       onDismissHover: () => this.hoverPopoverManager.dismiss(),
       onFetchNoteOutline: async (target) => {
-        const resolved = target ? this.services.findLinkTarget(target) : null;
+        const resolved = target ? this.services.findLinkTarget(target, this.currentTab?.path) : null;
         const sameFile = !target || resolved?.path === this.currentTab?.path;
         const text = sameFile
           ? (this.view?.state.doc.toString() ?? null)
@@ -564,12 +564,7 @@ export class EditorController {
     linkName: string,
     options?: { mode?: LeafMode; subpath?: string },
   ) => {
-    openLinkedNote(
-      linkName,
-      this.services,
-      (status) => this.io.setStatus(status),
-      options,
-    );
+    openLinkedNote(linkName, this.services, (status) => this.io.setStatus(status), this.currentTab?.path, options);
   };
 
   /**

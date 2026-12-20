@@ -1,5 +1,4 @@
-import { dirname } from "@workspace/ui";
-import { segmentsOf } from "@workspace/utils";
+import { dirname, segmentsOf } from "@workspace/utils";
 import type { FlatTreeNode, LinkTarget } from "../types";
 
 /** A node that claims a link key, with the rank Rust assigned to that key. */
@@ -7,6 +6,13 @@ interface LinkCandidate {
   node: FlatTreeNode;
   rank: number;
 }
+
+/**
+ * Highest rank that still spells the whole vault path
+ * (`LinkRank::PathWithoutExtension`). Name and tail ranks cannot answer a
+ * vault-root (`/…`) or source-relative (`./`, `../`) lookup.
+ */
+const EXACT_PATH_MAX_RANK = 1;
 
 /**
  * High-performance, immutable O(1) index over vault tree nodes.
@@ -78,80 +84,150 @@ export class VaultTreeIndex {
    * Resolve a wikilink or path reference.
    *
    * The target is normalized to a lookup key (`|alias` and `#anchor` dropped,
-   * lowercased — the same normalization Rust applies) and matched against the
-   * spellings carried by the tree. Multiple files answering the same spelling
-   * are disambiguated by directory proximity to `sourcePath`, then by rank.
+   * escaped pipe and NBSP repaired, NFC, lowercased — the same normalization
+   * Rust applies) and matched against the spellings carried by the tree.
+   * `sourcePath` scopes the lookup: an empty target names the source note,
+   * `./`/`../` resolve against its folder, `/` is vault-root exact with no
+   * suffix fallback, and multiple files answering one spelling are
+   * disambiguated by directory proximity, then shortest path.
    */
   findLinkTarget(name: string, sourcePath?: string): LinkTarget | undefined {
     const key = normalizeLinkKey(name);
-    if (!key) return undefined;
-    const candidates = this.byLinkKey.get(key);
+    if (!key) {
+      const source = sourcePath ? this.byPath.get(sourcePath) : undefined;
+      return source ? toLinkTarget(source) : undefined;
+    }
+    const scoped = scopeLinkKey(key, sourcePath);
+    const candidates = this.byLinkKey.get(scoped.key);
     if (!candidates || candidates.length === 0) return undefined;
-
+    const eligible = scoped.exact
+      ? candidates.filter((candidate) => candidate.rank <= EXACT_PATH_MAX_RANK)
+      : candidates;
+    if (eligible.length === 0) return undefined;
     const node =
-      candidates.length === 1
-        ? candidates[0]!.node
-        : disambiguateByProximity(
-            candidates.map((candidate) => candidate.node),
-            sourcePath,
-          );
-    return {
-      type: node.kind === "folder" ? "folder" : "note",
-      path: node.path,
-      name: node.name,
-    };
+      eligible.length === 1
+        ? eligible[0]!.node
+        : disambiguateByProximity(eligible, sourcePath);
+    return toLinkTarget(node);
   }
+}
+
+function toLinkTarget(node: FlatTreeNode): LinkTarget {
+  return {
+    type: node.kind === "folder" ? "folder" : "note",
+    path: node.path,
+    name: node.name,
+  };
 }
 
 /**
- * Normalize raw link text into the lookup-key form: drop the `|alias` and
- * `#anchor` parts, trim, lowercase. Mirrors
- * `basalt_types::link_key::normalize_link_target` — the extension knowledge
- * that used to live beside this function now lives only in Rust, in the keys
- * the tree ships.
+ * Normalize raw link text into the lookup-key form: NFC, NBSP as space, trim,
+ * drop the `|alias` (and the `\` escaping it), then the `#anchor`, lowercase.
+ * Mirrors `basalt_types::link_key::normalize_link_target`; the extension
+ * knowledge that used to live beside this function now lives only in Rust, in
+ * the keys the tree ships.
  */
 export function normalizeLinkKey(raw: string): string {
-  const end = raw.search(/[|#]/);
-  const target = end === -1 ? raw : raw.slice(0, end);
-  return target.replace(/\\/g, "/").trim().toLowerCase();
+  const canonical = raw.normalize("NFC").replace(/\u00a0/g, " ").trim();
+  const aliasEnd = canonical.indexOf("|");
+  let target = (aliasEnd === -1 ? canonical : canonical.slice(0, aliasEnd)).trim();
+  if (target.endsWith("\\")) target = target.slice(0, -1);
+  const anchor = target.indexOf("#");
+  if (anchor !== -1) target = target.slice(0, anchor);
+  return target.trim().toLowerCase();
 }
 
-/** Disambiguate multiple notes with the same spelling by directory proximity to the source file */
+interface ScopedKey {
+  key: string;
+  /** Only whole-path spellings may answer (vault-root or relative). */
+  exact: boolean;
+}
+
+/**
+ * Map a normalized link onto the key the tree indexes. The scoping rules are
+ * Rust's (`basalt_types::link_key::link_lookup`); this only applies the source
+ * path the renderer already knows.
+ */
+function scopeLinkKey(key: string, sourcePath?: string): ScopedKey {
+  if (key.startsWith("/")) {
+    return { key: key.replace(/^\/+/, ""), exact: true };
+  }
+  const relative =
+    key === "." || key === ".." || key.startsWith("./") || key.startsWith("../");
+  if (relative && sourcePath) {
+    return { key: relativePathFrom(sourcePath, key), exact: true };
+  }
+  return { key, exact: false };
+}
+
+function relativePathFrom(sourcePath: string, target: string): string {
+  const segments = segmentsOf(sourcePath).slice(0, -1);
+  for (const part of target.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") segments.pop();
+    else segments.push(part);
+  }
+  let resolved = segments.join("/");
+  if (target.endsWith("/") && resolved) resolved += "/";
+  return resolved.toLowerCase();
+}
+
+/** Proximity class, best first: same folder, ancestor, descendant, elsewhere. */
+type ProximityClass = 0 | 1 | 2 | 3;
+
+function dirDepth(dir: string): number {
+  return dir ? segmentsOf(dir).length : 0;
+}
+
+function isAncestorDir(ancestor: string, of: string): boolean {
+  if (ancestor === of) return true;
+  if (!ancestor) return true;
+  return of.startsWith(ancestor + "/");
+}
+
+function proximity(
+  sourcePath: string,
+  candidatePath: string,
+): [ProximityClass, number] {
+  const sourceDir = dirname(sourcePath);
+  const candidateDir = dirname(candidatePath);
+  if (sourceDir === candidateDir) return [0, 0];
+  const sourceDepth = dirDepth(sourceDir);
+  const candidateDepth = dirDepth(candidateDir);
+  if (isAncestorDir(candidateDir, sourceDir)) {
+    return [1, sourceDepth - candidateDepth];
+  }
+  if (isAncestorDir(sourceDir, candidateDir)) {
+    return [2, candidateDepth - sourceDepth];
+  }
+  return [3, candidateDepth];
+}
+
+/** Mirrors `basalt_types::link_key::compare_link_candidates`. */
+function compareCandidates(
+  sourcePath: string,
+  a: LinkCandidate,
+  b: LinkCandidate,
+): number {
+  const [aClass, aDistance] = proximity(sourcePath, a.node.path);
+  const [bClass, bDistance] = proximity(sourcePath, b.node.path);
+  return (
+    aClass - bClass ||
+    aDistance - bDistance ||
+    a.node.depth - b.node.depth ||
+    a.rank - b.rank ||
+    (a.node.path < b.node.path ? -1 : a.node.path > b.node.path ? 1 : 0)
+  );
+}
+
 function disambiguateByProximity(
-  candidates: readonly FlatTreeNode[],
+  candidates: readonly LinkCandidate[],
   sourcePath?: string,
 ): FlatTreeNode {
-  if (!sourcePath || candidates.length === 1) return candidates[0]!;
-  const sourceDir = dirname(sourcePath);
-  const sourceDepth = Math.max(0, segmentsOf(sourcePath).length - 1);
-
+  if (!sourcePath || candidates.length === 1) return candidates[0]!.node;
   let best = candidates[0]!;
-  let bestScore = -1;
-
-  for (let i = 0; i < candidates.length; i++) {
-    const candidate = candidates[i]!;
-    const candidateDir = dirname(candidate.path);
-
-    let score = 0;
-    if (candidateDir === sourceDir) {
-      score = 1000;
-    } else if (
-      sourceDir &&
-      candidateDir &&
-      (sourceDir === candidateDir ||
-        sourceDir.startsWith(candidateDir + "/") ||
-        candidateDir.startsWith(sourceDir + "/"))
-    ) {
-      score = 500 - Math.abs(candidate.depth - sourceDepth);
-    } else {
-      score = 100 - candidate.depth;
-    }
-
-    if (score > bestScore) {
-      bestScore = score;
-      best = candidate;
-    }
+  for (const candidate of candidates) {
+    if (compareCandidates(sourcePath, candidate, best) < 0) best = candidate;
   }
-
-  return best;
+  return best.node;
 }

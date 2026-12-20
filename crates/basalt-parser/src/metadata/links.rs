@@ -66,6 +66,19 @@ pub(crate) fn scan_wikilink_or_embed(
         } else {
             meta.links.push(CompactString::from(target));
         }
+    } else {
+        // A same-note subpath link (`[[#Heading]]`, `[[#^block]]`) has an
+        // empty path but is still an edge to the note itself; keep the
+        // anchor so the resolver can see it.
+        let inner = link_content.trim();
+        let anchor = &inner[..inner.find('|').unwrap_or(inner.len())];
+        if anchor.starts_with('#') && anchor.len() > 1 {
+            if is_embed {
+                meta.embeds.push(CompactString::from(anchor));
+            } else {
+                meta.links.push(CompactString::from(anchor));
+            }
+        }
     }
 
     Some(end_byte)

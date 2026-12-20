@@ -5,12 +5,15 @@
 
 /// Extract the target from the content inside `[[...]]`.
 ///
-/// Splits at the first `|` (alias) or `#` (anchor) and trims whitespace.
-/// For `[[Note|Alias]]` returns `"Note"`. For `[[folder/Note#Section|Alias]]`
-/// returns `"folder/Note"`.
+/// The one split rule for every consumer: drop the `|alias` first, strip the
+/// trailing `\` an escaped pipe leaves behind (`[[Note\|Alias]]`), then drop
+/// the `#anchor`, and trim. For `[[Note|Alias]]` returns `"Note"`; for
+/// `[[folder/Note#Section|Alias]]`, `"folder/Note"`.
 #[inline]
 pub fn wikilink_target(content: &str) -> &str {
-    content.split(['|', '#']).next().unwrap_or("").trim()
+    let before_alias = content.split('|').next().unwrap_or("").trim();
+    let unescaped = before_alias.strip_suffix('\\').unwrap_or(before_alias);
+    unescaped.split('#').next().unwrap_or("").trim()
 }
 
 /// The content between the first `[[` and its closing `]]`.
@@ -54,4 +57,23 @@ pub fn wikilink_alias_and_target_owned(content: &str) -> Option<(String, String)
         .filter(|alias| !alias.is_empty())
         .unwrap_or(target);
     Some((name.to_string(), target.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wikilink_target;
+
+    #[test]
+    fn alias_then_anchor_split() {
+        assert_eq!(wikilink_target("Note#Heading|Alias"), "Note");
+        assert_eq!(wikilink_target("Note|Alias#not-an-anchor"), "Note");
+        assert_eq!(wikilink_target(" folder/Note # Section "), "folder/Note");
+    }
+
+    #[test]
+    fn escaped_pipe_and_trailing_backslash_are_stripped() {
+        assert_eq!(wikilink_target("Note\\|Alias"), "Note");
+        assert_eq!(wikilink_target("Note\\"), "Note");
+        assert_eq!(wikilink_target("Note\\\\|Alias"), "Note\\");
+    }
 }

@@ -176,4 +176,88 @@ describe("VaultTreeIndex", () => {
     const target = index.findLinkTarget("readme");
     expect(target?.path).toBe("README.md");
   });
+
+  it("resolves an empty target to the source note", () => {
+    const index = VaultTreeIndex.from(createSampleNodes());
+    expect(index.findLinkTarget("#Heading", "Projects/Active.md")?.path).toBe(
+      "Projects/Active.md",
+    );
+    expect(index.findLinkTarget("|alias", "Projects/Active.md")?.path).toBe(
+      "Projects/Active.md",
+    );
+    expect(index.findLinkTarget("#Heading")).toBeUndefined();
+  });
+
+  it("resolves relative targets against the source folder", () => {
+    const index = VaultTreeIndex.from(createSampleNodes());
+    expect(index.findLinkTarget("./Active", "Projects/Overview.md")?.path).toBe(
+      "Projects/Active.md",
+    );
+    expect(
+      index.findLinkTarget("../Active", "Projects/Archive/Old.md")?.path,
+    ).toBe("Projects/Active.md");
+    expect(index.findLinkTarget("./Missing", "Projects/Overview.md")).toBeUndefined();
+  });
+
+  it("resolves leading-root targets exactly without suffix fallback", () => {
+    const index = VaultTreeIndex.from(createSampleNodes());
+    expect(index.findLinkTarget("/Projects/Archive/Active")?.path).toBe(
+      "Projects/Archive/Active.md",
+    );
+    expect(index.findLinkTarget("/Active")).toBeUndefined();
+    expect(index.findLinkTarget("/Projects/Active.md")?.path).toBe(
+      "Projects/Active.md",
+    );
+  });
+
+  it("repairs escaped pipes, NBSP and decomposed accents before lookup", () => {
+    const nodes: FlatTreeNode[] = [
+      {
+        name: "My Note.md",
+        path: "My Note.md",
+        kind: "file",
+        depth: 0,
+        childCount: 0,
+        linkKeys: [key("my note.md", 0), key("my note", 1)],
+      },
+      {
+        name: "Café.md",
+        path: "Café.md",
+        kind: "file",
+        depth: 0,
+        childCount: 0,
+        linkKeys: [key("café.md", 0), key("café", 1)],
+      },
+      {
+        name: "Active.md",
+        path: "Active.md",
+        kind: "file",
+        depth: 0,
+        childCount: 0,
+        linkKeys: [key("active.md", 0), key("active", 1)],
+      },
+    ];
+    const index = VaultTreeIndex.from(nodes);
+    expect(index.findLinkTarget("My\u00a0Note")?.path).toBe("My Note.md");
+    expect(index.findLinkTarget("Cafe\u0301")?.path).toBe("Café.md");
+    expect(index.findLinkTarget("Active\\|alias")?.path).toBe("Active.md");
+  });
+
+  it("prefers unrelated notes by shortest path after proximity", () => {
+    const node = (path: string, depth: number): FlatTreeNode => ({
+      name: path.split("/").at(-1)!,
+      path,
+      kind: "file",
+      depth,
+      childCount: 0,
+      linkKeys: [key("plan", 3)],
+    });
+    const index = VaultTreeIndex.from([
+      node("other/plan.md", 1),
+      node("other/deep/plan.md", 2),
+    ]);
+    expect(index.findLinkTarget("plan", "team/source.md")?.path).toBe(
+      "other/plan.md",
+    );
+  });
 });

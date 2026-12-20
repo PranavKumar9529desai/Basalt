@@ -95,8 +95,10 @@ export interface ViewServices {
   markTabDirty: (tabId: string, dirty: boolean) => void;
   /** Clear the transient `renameOnOpen` flag once the owning rename surface consumes it. */
   clearRenameOnOpen?: (tabId: string) => void;
-  /** Resolve a link target (note or folder) by name. Folders take precedence. */
-  findLinkTarget: (name: string) => ViewLinkTarget | undefined;
+  /** Resolve a link target (note or folder) by name. Folders take precedence.
+   *  `sourcePath` scopes relative (`./`, `../`), vault-root (`/`) and
+   *  same-note (empty) targets and proximity disambiguation. */
+  findLinkTarget: (name: string, sourcePath?: string) => ViewLinkTarget | undefined;
   /** Reveal a folder in the File Explorer (open folder, select node, activate left dock). */
   revealFolder: (relPath: string) => void;
   /** Return vault-relative paths for all folders in the vault. */

@@ -687,18 +687,20 @@ describe("EditorController", () => {
   it("opens folder links by revealing them", () => {
     const openNote = vi.fn();
     const revealFolder = vi.fn();
+    const findLinkTarget = vi.fn(() => ({
+      type: "folder" as const,
+      path: "Projects/Active",
+      name: "Active",
+    }));
     openLinkedNote(
       "Projects/Active",
-      {
-        findLinkTarget: () => ({
-          type: "folder",
-          path: "Projects/Active",
-          name: "Active",
-        }),
-        openNote,
-        revealFolder,
-      },
+      { findLinkTarget, openNote, revealFolder },
       vi.fn(),
+      "Projects/Overview.md",
+    );
+    expect(findLinkTarget).toHaveBeenCalledWith(
+      "Projects/Active",
+      "Projects/Overview.md",
     );
     expect(revealFolder).toHaveBeenCalledWith("Projects/Active");
     expect(openNote).not.toHaveBeenCalled();

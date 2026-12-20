@@ -6,9 +6,10 @@ export function openLinkedNote(
   linkName: string,
   services: Pick<ViewServices, "findLinkTarget" | "openNote" | "revealFolder">,
   setStatus: (status: string | null) => void,
+  sourcePath?: string,
   options?: { mode?: LeafMode; subpath?: string },
 ): void {
-  const target = services.findLinkTarget(linkName);
+  const target = services.findLinkTarget(linkName, sourcePath);
   if (!target) {
     setStatus(`Could not find linked note or folder: "${linkName}"`);
     return;

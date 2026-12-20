@@ -17,7 +17,10 @@ use basalt_parser::metadata::fence_ranges;
 use basalt_parser::task_scan::atx_heading;
 use basalt_parser::{markdown_note_target, scan_markdown_link, scan_wikilinks};
 use basalt_types::frontmatter_bounds;
-use basalt_types::link_key::{link_keys, normalize_link_target};
+use basalt_types::link_key::{
+    compare_link_candidates, link_keys, link_lookup, link_matches_path, normalize_link_target,
+    LinkLookup, LinkRank,
+};
 use basalt_types::path_utils::{is_md_path, stem_of};
 use basalt_types::{CompactString, VaultPath};
 use rayon::prelude::*;
@@ -37,12 +40,88 @@ const MIN_UNLINKED_TERM_LEN: usize = 3;
 const EXCERPT_BEFORE: usize = 40;
 const EXCERPT_AFTER: usize = 120;
 
-/// Every spelling a wikilink may use to name the note at `path`.
-fn accepted_keys(path: &str) -> HashSet<String> {
-    link_keys(path, false)
-        .into_iter()
-        .map(|entry| entry.key)
-        .collect()
+/// One note's claim on a link key, with the rank Rust assigned that spelling.
+#[derive(Clone, Copy)]
+struct Claim<'a> {
+    path: &'a str,
+    rank: LinkRank,
+}
+
+/// Vault-wide link identity: every note's published keys and frontmatter
+/// aliases, so a link resolves from the position of the note that wrote it
+/// (same folder, ancestor, descendant, then shortest path) instead of by
+/// global rank alone.
+struct LinkClaims<'a> {
+    by_key: HashMap<String, Vec<Claim<'a>>>,
+    by_alias: HashMap<String, Vec<&'a str>>,
+}
+
+impl<'a> LinkClaims<'a> {
+    fn build(vault: &'a Vault) -> Self {
+        let mut by_key: HashMap<String, Vec<Claim<'a>>> = HashMap::new();
+        let mut by_alias: HashMap<String, Vec<&'a str>> = HashMap::new();
+        for (_, path, meta) in vault.notes() {
+            for entry in link_keys(path, false) {
+                by_key.entry(entry.key).or_default().push(Claim {
+                    path,
+                    rank: entry.rank,
+                });
+            }
+            for alias in &meta.aliases {
+                by_alias
+                    .entry(normalize_link_target(alias))
+                    .or_default()
+                    .push(path);
+            }
+        }
+        Self { by_key, by_alias }
+    }
+
+    /// Best claimant of `key` for a link written in `source`; `exact` keeps
+    /// only whole-path spellings (vault-root and relative lookups).
+    fn best(&self, key: &str, source: &str, exact: bool) -> Option<&'a str> {
+        self.by_key
+            .get(key)?
+            .iter()
+            .filter(|claim| !exact || claim.rank.is_exact_path())
+            .min_by(|a, b| compare_link_candidates(source, (a.path, a.rank), (b.path, b.rank)))
+            .map(|claim| claim.path)
+    }
+
+    fn best_alias(&self, key: &str, source: &str) -> Option<&'a str> {
+        self.by_alias.get(key)?.iter().copied().min_by(|a, b| {
+            compare_link_candidates(source, (a, LinkRank::ExactName), (b, LinkRank::ExactName))
+        })
+    }
+
+    /// Best note for `raw` written in `source`, borrowing both from the vault.
+    /// An empty path answers the source note; a bare key falls back to a
+    /// frontmatter alias. `None` when nothing answers.
+    fn resolve_in_vault<'b>(&'b self, raw: &str, source: &'b str) -> Option<&'b str>
+    where
+        'a: 'b,
+    {
+        match link_lookup(raw, Some(source)) {
+            LinkLookup::SourceNote => Some(source),
+            LinkLookup::ExactPath(key) => self.best(&key, source, true),
+            LinkLookup::Key(key) => self
+                .best(&key, source, false)
+                .or_else(|| self.best_alias(&key, source)),
+        }
+    }
+
+    /// Owned form for callers whose `source` outlives no vault borrow (the
+    /// outgoing-links plan is built per request edge).
+    fn resolve_owned(&self, raw: &str, source: &str) -> Option<String> {
+        match link_lookup(raw, Some(source)) {
+            LinkLookup::SourceNote => Some(source.to_string()),
+            LinkLookup::ExactPath(key) => self.best(&key, source, true).map(str::to_string),
+            LinkLookup::Key(key) => self
+                .best(&key, source, false)
+                .or_else(|| self.best_alias(&key, source))
+                .map(str::to_string),
+        }
+    }
 }
 
 /// True when `aliases` declares `key` (already normalized link text).
@@ -154,116 +233,64 @@ impl Vault {
     /// — arbitrary casing like `[[ProjecT]]` must resolve, and the interned
     /// set is exactly the set of targets notes actually wrote.
     pub fn backlink_sources(&self, path: &str) -> Vec<String> {
-        let keys = accepted_keys(path);
-        if keys.is_empty() {
-            return Vec::new();
-        }
-        let meta = self.metadata(path);
-        let aliases: &[CompactString] = meta.map_or(&[][..], |m| m.aliases.as_slice());
-
-        let mut ids: HashSet<NodeId> = HashSet::new();
-        for (id, s) in self.arena.all_strings().enumerate() {
-            let norm = normalize_link_target(s);
-            if !(keys.contains(&norm) || alias_matches(aliases, &norm)) {
-                continue;
-            }
-            if let Some(back) = self.graph.get_back_links(NodeId::new(id as u32)) {
-                ids.extend(back.iter().copied());
-            }
-        }
-
-        let mut out: Vec<String> = ids
-            .into_iter()
-            .filter_map(|id| self.arena.get_string(id).cloned())
-            .filter(|src| src != path)
-            .collect();
-        out.sort();
-        out
+        self.backlinks_for_paths([path])
+            .remove(path)
+            .unwrap_or_default()
     }
 
     /// Every note's backlinks in a single pass. Bases builds a row per file,
     /// so calling `backlink_sources` per row would rescan the whole arena for
     /// every row (O(n²)); this is O(notes + links).
     pub fn all_backlinks(&self) -> HashMap<String, Vec<String>> {
-        let mut targets: HashMap<String, Vec<NodeId>> = HashMap::new();
-        for (id, path, _) in self.notes() {
-            self.index_backlink_targets(id, path, &mut targets);
-        }
-        self.collect_backlinks_for_targets(targets)
+        let paths: Vec<&str> = self.notes().map(|(_, path, _)| path).collect();
+        self.backlinks_for_paths(paths)
     }
 
     /// Backlinks for a bounded subset of note paths (e.g. one folder) in a
-    /// single pass, without allocating target keys for the entire vault.
+    /// single pass. Each link counts only for the note it resolves to from
+    /// its own source folder, so an ambiguous `[[plan]]` cannot list the same
+    /// source under every `plan.md`.
     pub fn backlinks_for_paths<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a str>,
     ) -> HashMap<String, Vec<String>> {
-        let mut targets: HashMap<String, Vec<NodeId>> = HashMap::new();
-        for path in paths {
-            if let Some(id) = self.arena.get_id(path) {
-                self.index_backlink_targets(id, path, &mut targets);
-            }
-        }
-        if targets.is_empty() {
+        let wanted: HashSet<&str> = paths.into_iter().collect();
+        if wanted.is_empty() {
             return HashMap::new();
         }
-        self.collect_backlinks_for_targets(targets)
-    }
-
-    fn index_backlink_targets(
-        &self,
-        id: NodeId,
-        path: &str,
-        targets: &mut HashMap<String, Vec<NodeId>>,
-    ) {
-        for key in accepted_keys(path) {
-            targets.entry(key).or_default().push(id);
-        }
-        if let Some(meta) = self.metadata(path) {
-            for alias in &meta.aliases {
-                targets
-                    .entry(normalize_link_target(alias))
-                    .or_default()
-                    .push(id);
-            }
-        }
-    }
-
-    fn collect_backlinks_for_targets(
-        &self,
-        targets: HashMap<String, Vec<NodeId>>,
-    ) -> HashMap<String, Vec<String>> {
-        let mut out: HashMap<String, Vec<String>> = HashMap::new();
+        let claims = LinkClaims::build(self);
+        let mut out: HashMap<&str, Vec<&str>> = HashMap::new();
         for (string_id, raw) in self.arena.all_strings().enumerate() {
-            let Some(ids) = targets.get(&normalize_link_target(raw)) else {
+            let Some(sources) = self.graph.get_back_links(NodeId::new(string_id as u32)) else {
                 continue;
             };
-            let sources: Vec<String> = self
-                .graph
-                .get_back_links(NodeId::new(string_id as u32))
-                .into_iter()
-                .flatten()
-                .filter_map(|id| self.arena.get_string(*id).cloned())
-                .collect();
-            if sources.is_empty() {
-                continue;
-            }
-            for target_id in ids {
-                let Some(path) = self.arena.get_string(*target_id) else {
+            let alias_key = normalize_link_target(raw);
+            for &source_id in sources {
+                let Some(source) = self.arena.get_string(source_id) else {
                     continue;
                 };
-                let entry = out.entry(path.clone()).or_default();
-                for source in &sources {
-                    if source != path && !entry.contains(source) {
-                        entry.push(source.clone());
+                if let Some(target) = claims.resolve_in_vault(raw, source) {
+                    if target != source && wanted.contains(target) {
+                        out.entry(target).or_default().push(source);
+                    }
+                }
+                for target in claims.by_alias.get(&alias_key).into_iter().flatten() {
+                    if *target != source && wanted.contains(*target) {
+                        out.entry(target).or_default().push(source);
                     }
                 }
             }
         }
-        for sources in out.values_mut() {
-            sources.sort();
+        let mut result = HashMap::with_capacity(out.len());
+        for (target, mut sources) in out {
+            sources.sort_unstable();
+            sources.dedup();
+            result.insert(
+                target.to_string(),
+                sources.into_iter().map(str::to_string).collect(),
+            );
         }
-        out
+        result
     }
 
     /// Like [`Vault::backlink_sources`], but with the concrete mention lines
@@ -305,7 +332,7 @@ impl Vault {
             .par_iter()
             .filter_map(|src| {
                 let content = read_note(src)?;
-                let mentions = mention_lines(&content, path, aliases);
+                let mentions = mention_lines(&content, path, src, aliases);
                 let name = Path::new(src)
                     .file_name()
                     .and_then(|n| n.to_str())
@@ -340,11 +367,12 @@ impl Vault {
     pub fn unresolved_links(
         &self,
     ) -> std::collections::HashMap<String, std::collections::HashMap<String, usize>> {
+        let claims = LinkClaims::build(self);
         let mut unresolved = std::collections::HashMap::new();
         for (_, src_path, meta) in self.notes() {
             let mut file_unresolved = std::collections::HashMap::new();
             for link in &meta.links {
-                if !self.resolves_to_note(link) {
+                if claims.resolve_in_vault(link, src_path).is_none() {
                     *file_unresolved.entry(link.to_string()).or_insert(0) += 1;
                 }
             }
@@ -355,7 +383,9 @@ impl Vault {
         unresolved
     }
 
-    /// Check if a link target resolves to any note in the vault.
+    /// Check if a link target resolves to any note in the vault. Source-less:
+    /// callers that know where the link was written resolve through
+    /// [`LinkClaims`] instead.
     pub fn resolves_to_note(&self, target: &str) -> bool {
         let key = normalize_link_target(target);
         if key.is_empty() {
@@ -453,9 +483,7 @@ impl Vault {
         path: &str,
         vault_root: Option<&Path>,
     ) -> Vec<OutgoingLink> {
-        self.outgoing_links_with_reader(path, &mut |target| {
-            read_note_with_root(target, vault_root)
-        })
+        self.outgoing_links_with_reader(path, &mut |target| read_note_with_root(target, vault_root))
     }
 
     /// Pre-resolved outgoing-link metadata for [`Vault::resolve_outgoing_links_plan`].
@@ -469,35 +497,7 @@ impl Vault {
             .collect();
         let edge_keys: HashSet<String> =
             raw_edges.iter().map(|t| normalize_link_target(t)).collect();
-
-        let mut claims: HashMap<String, (u8, u8, u16, String)> = HashMap::new();
-        let mut claim = |key: String, note_path: &str, kind: u8, rank: u8| {
-            let depth = note_path.split('/').count() as u16;
-            let candidate = (kind, rank, depth, note_path.to_string());
-            let better = match claims.get(&key) {
-                None => true,
-                Some(current) => {
-                    (candidate.0, candidate.1, candidate.2, candidate.3.as_str())
-                        < (current.0, current.1, current.2, current.3.as_str())
-                }
-            };
-            if better {
-                claims.insert(key, candidate);
-            }
-        };
-        for (_, note_path, note_meta) in self.notes() {
-            for entry in link_keys(note_path, false) {
-                if edge_keys.contains(&entry.key) {
-                    claim(entry.key, note_path, 0, entry.rank.as_wire());
-                }
-            }
-            for alias in &note_meta.aliases {
-                let key = normalize_link_target(alias);
-                if edge_keys.contains(&key) {
-                    claim(key, note_path, 1, 0);
-                }
-            }
-        }
+        let claims = LinkClaims::build(self);
 
         let source_dir = Path::new(path)
             .parent()
@@ -509,8 +509,8 @@ impl Vault {
             if resolved_edges.contains_key(&norm) {
                 continue;
             }
-            if let Some((_, _, _, claimed)) = claims.get(&norm) {
-                resolved_edges.insert(norm, (Some(claimed.clone()), true));
+            if let Some(claimed) = claims.resolve_owned(raw, path) {
+                resolved_edges.insert(norm, (Some(claimed.to_string()), true));
             } else {
                 let asset = self
                     .asset_index
@@ -544,10 +544,7 @@ impl Vault {
         } = plan;
         let resolve = |raw: &str| -> (Option<String>, bool) {
             let norm = normalize_link_target(raw);
-            resolved_edges
-                .get(&norm)
-                .cloned()
-                .unwrap_or((None, false))
+            resolved_edges.get(&norm).cloned().unwrap_or((None, false))
         };
 
         let content = read_note(&path);
@@ -645,11 +642,7 @@ impl Vault {
 
     /// Like [`Vault::outgoing_links_with_root`], using a caller-supplied reader
     /// (e.g. an in-memory body cache backed by disk) to avoid redundant I/O.
-    pub fn outgoing_links_with_reader<F>(
-        &self,
-        path: &str,
-        read_note: &mut F,
-    ) -> Vec<OutgoingLink>
+    pub fn outgoing_links_with_reader<F>(&self, path: &str, read_note: &mut F) -> Vec<OutgoingLink>
     where
         F: FnMut(&str) -> Option<String>,
     {
@@ -982,10 +975,15 @@ fn word_ranges(line: &str) -> Vec<(usize, usize)> {
 }
 
 /// True when a raw wikilink target (as written inside `[[...]]`, before any
-/// `|` alias or `#` anchor) resolves to the note named by `keys`.
-fn target_resolves_to(target: &str, keys: &HashSet<String>, aliases: &[CompactString]) -> bool {
-    let norm = normalize_link_target(target);
-    !norm.is_empty() && (keys.contains(&norm) || alias_matches(aliases, &norm))
+/// `|` alias or `#` anchor) names `path` from `source_path`.
+fn target_resolves_to(
+    target: &str,
+    source_path: &str,
+    path: &str,
+    aliases: &[CompactString],
+) -> bool {
+    link_matches_path(target, Some(source_path), path, false)
+        || alias_matches(aliases, &normalize_link_target(target))
 }
 
 /// Trimmed excerpt of `line`, ellipsized to `[match-BEFORE, match+AFTER)`.
@@ -1005,11 +1003,15 @@ fn excerpt_around(line: &str, from: usize, to: usize) -> String {
 }
 
 /// Collect the lines of `content` that mention `path`, up to `MENTION_CAP`.
-fn mention_lines(content: &str, path: &str, aliases: &[CompactString]) -> Vec<BacklinkMention> {
+fn mention_lines(
+    content: &str,
+    path: &str,
+    source_path: &str,
+    aliases: &[CompactString],
+) -> Vec<BacklinkMention> {
     // YAML frontmatter is metadata, not prose — a `[[link]]` inside a
     // property still forms a graph edge (backlink_sources), but never
     // surfaces as mention context (mirrors `fm_bounds` delimiters).
-    let keys = accepted_keys(path);
     let body_start = body_start_line(content);
     let mut out = Vec::new();
     for (idx, line) in content.lines().enumerate() {
@@ -1017,7 +1019,13 @@ fn mention_lines(content: &str, path: &str, aliases: &[CompactString]) -> Vec<Ba
             continue;
         }
         let wiki_mentions = scan_wikilinks(line).into_iter().filter_map(|spec| {
-            target_resolves_to(&line[spec.target_from..spec.target_to], &keys, aliases).then_some((
+            target_resolves_to(
+                &line[spec.target_from..spec.target_to],
+                source_path,
+                path,
+                aliases,
+            )
+            .then_some((
                 spec.target_from.saturating_sub(2),
                 spec.target_to.saturating_add(2).min(line.len()),
             ))
@@ -1025,7 +1033,8 @@ fn mention_lines(content: &str, path: &str, aliases: &[CompactString]) -> Vec<Ba
         let markdown_mentions = line.match_indices('[').filter_map(|(start, _)| {
             let spec = scan_markdown_link(line, start)?;
             let target = markdown_note_target(&line[spec.target_from..spec.target_to])?;
-            target_resolves_to(target, &keys, aliases).then_some((spec.link_from, spec.link_to))
+            target_resolves_to(target, source_path, path, aliases)
+                .then_some((spec.link_from, spec.link_to))
         });
         let Some((from, to)) = wiki_mentions
             .chain(markdown_mentions)
@@ -1815,5 +1824,121 @@ mod tests {
         assert_eq!(rows[0].display, "C#");
         assert_eq!(rows[1].display, "C sharp");
         assert_eq!(rows[1].target_line, Some(3));
+    }
+
+    /// Index paths exactly as written (no temp dir), so vault-root and
+    /// source-relative forms can be exercised against production-shaped
+    /// vault-relative paths.
+    fn indexed(files: &[(&str, &str)]) -> Vault {
+        let mut vault = Vault::new();
+        for (path, content) in files {
+            vault.add_note(path, content);
+        }
+        vault
+    }
+
+    #[test]
+    fn ambiguous_names_resolve_from_the_source_folder() {
+        let vault = indexed(&[
+            ("projects/source.md", "[[plan]]"),
+            ("projects/plan.md", "near"),
+            ("archive/plan.md", "far"),
+        ]);
+        assert_eq!(
+            vault.backlink_sources("projects/plan.md"),
+            vec!["projects/source.md"]
+        );
+        assert!(vault.backlink_sources("archive/plan.md").is_empty());
+    }
+
+    #[test]
+    fn unrelated_candidates_prefer_the_shortest_path() {
+        let vault = indexed(&[
+            ("source.md", "[[plan]]"),
+            ("deep/nested/plan.md", ""),
+            ("plan.md", ""),
+        ]);
+        assert_eq!(vault.backlink_sources("plan.md"), vec!["source.md"]);
+        assert!(vault.backlink_sources("deep/nested/plan.md").is_empty());
+    }
+
+    #[test]
+    fn leading_root_links_match_only_the_exact_path() {
+        let vault = indexed(&[
+            ("source.md", "[[/notes/b]]"),
+            ("notes/b.md", ""),
+            ("deep/notes/b.md", ""),
+        ]);
+        assert_eq!(vault.backlink_sources("notes/b.md"), vec!["source.md"]);
+        assert!(vault.backlink_sources("deep/notes/b.md").is_empty());
+    }
+
+    #[test]
+    fn relative_links_resolve_from_the_source_folder() {
+        let vault = indexed(&[
+            ("notes/sub/source.md", "[[./local]] [[../up]]"),
+            ("notes/sub/local.md", ""),
+            ("notes/up.md", ""),
+            ("up.md", ""),
+        ]);
+        assert_eq!(
+            vault.backlink_sources("notes/sub/local.md"),
+            vec!["notes/sub/source.md"]
+        );
+        assert_eq!(
+            vault.backlink_sources("notes/up.md"),
+            vec!["notes/sub/source.md"]
+        );
+        assert!(vault.backlink_sources("up.md").is_empty());
+    }
+
+    #[test]
+    fn nfc_nbsp_and_escaped_pipe_spellings_resolve() {
+        let vault = indexed(&[
+            (
+                "source.md",
+                "[[Cafe\u{301}]] [[My\u{a0}Note]] [[Note\\|alias]]",
+            ),
+            ("Caf\u{e9}.md", ""),
+            ("My Note.md", ""),
+            ("Note.md", ""),
+        ]);
+        for target in ["Caf\u{e9}.md", "My Note.md", "Note.md"] {
+            assert_eq!(
+                vault.backlink_sources(target),
+                vec!["source.md"],
+                "{target}"
+            );
+        }
+    }
+
+    #[test]
+    fn same_note_anchor_links_are_kept_and_resolve_to_the_source() {
+        let vault = indexed(&[("notes/a.md", "See [[#Intro]] and [[#^blk]]")]);
+        let meta = vault.metadata("notes/a.md").expect("indexed");
+        assert_eq!(meta.links.as_slice(), ["#Intro", "#^blk"]);
+        let rows = vault.outgoing_links_with_reader("notes/a.md", &mut |_| {
+            Some("See [[#Intro]] and [[#^blk]]".to_string())
+        });
+        let resolved: Vec<(Option<&str>, &str)> = rows
+            .iter()
+            .map(|r| (r.resolved_path.as_deref(), r.subpath.as_str()))
+            .collect();
+        assert_eq!(
+            resolved,
+            vec![(Some("notes/a.md"), "Intro"), (Some("notes/a.md"), "^blk")]
+        );
+    }
+
+    #[test]
+    fn outgoing_links_prefer_the_near_duplicate() {
+        let vault = indexed(&[
+            ("team/source.md", "[[plan]]"),
+            ("team/plan.md", "near"),
+            ("plan.md", "far"),
+        ]);
+        let rows = vault.outgoing_links_with_root("team/source.md", None);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].resolved_path.as_deref(), Some("team/plan.md"));
     }
 }

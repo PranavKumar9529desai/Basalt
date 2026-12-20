@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { FlatTreeNode } from "../types";
 import { VaultTreeIndex } from "./treeIndex";
 
-const findLinkTarget = (nodes: FlatTreeNode[], name: string) =>
-  VaultTreeIndex.from(nodes).findLinkTarget(name);
+const findLinkTarget = (
+  nodes: FlatTreeNode[],
+  name: string,
+  sourcePath?: string,
+) => VaultTreeIndex.from(nodes).findLinkTarget(name, sourcePath);
 
 const folder: FlatTreeNode = {
   path: "Projects/Active",
@@ -57,5 +60,70 @@ describe("findLinkTarget", () => {
 
   it("returns note path", () => {
     expect(findLinkTarget([note], "Active")?.path).toBe("Active.md");
+  });
+
+  it("prefers the same-folder note for an ambiguous name", () => {
+    const near: FlatTreeNode = {
+      ...note,
+      path: "Projects/Active.md",
+      depth: 1,
+      linkKeys: [
+        { key: "projects/active.md", rank: 0 },
+        { key: "projects/active", rank: 1 },
+        { key: "active.md", rank: 2 },
+        { key: "active", rank: 3 },
+      ],
+    };
+    const far: FlatTreeNode = {
+      ...near,
+      path: "Archive/Active.md",
+      linkKeys: [
+        { key: "archive/active.md", rank: 0 },
+        { key: "archive/active", rank: 1 },
+        { key: "active.md", rank: 2 },
+        { key: "active", rank: 3 },
+      ],
+    };
+    expect(
+      findLinkTarget([far, near], "Active", "Projects/Overview.md")?.path,
+    ).toBe("Projects/Active.md");
+    expect(
+      findLinkTarget([far, near], "Active", "Archive/Old.md")?.path,
+    ).toBe("Archive/Active.md");
+  });
+
+  it("resolves relative and leading-root forms from the source", () => {
+    const projectNote: FlatTreeNode = {
+      ...note,
+      path: "Projects/Active.md",
+      depth: 1,
+      linkKeys: [
+        { key: "projects/active.md", rank: 0 },
+        { key: "projects/active", rank: 1 },
+        { key: "active.md", rank: 2 },
+        { key: "active", rank: 3 },
+      ],
+    };
+    const archiveNote: FlatTreeNode = {
+      ...projectNote,
+      path: "Projects/Archive/Active.md",
+      depth: 2,
+      linkKeys: [
+        { key: "projects/archive/active.md", rank: 0 },
+        { key: "projects/archive/active", rank: 1 },
+        { key: "active.md", rank: 2 },
+        { key: "active", rank: 3 },
+        { key: "archive/active.md", rank: 6 },
+        { key: "archive/active", rank: 6 },
+      ],
+    };
+    const nodes = [projectNote, archiveNote];
+    expect(
+      findLinkTarget(nodes, "../Active", "Projects/Archive/Old.md")?.path,
+    ).toBe("Projects/Active.md");
+    expect(findLinkTarget(nodes, "/Projects/Archive/Active")?.path).toBe(
+      "Projects/Archive/Active.md",
+    );
+    expect(findLinkTarget(nodes, "/Active", "Projects/Archive/Old.md")).toBeUndefined();
   });
 });

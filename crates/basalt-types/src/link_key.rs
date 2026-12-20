@@ -7,8 +7,16 @@
 //! stripping) must never be re-written per surface, which is exactly how
 //! `![[Record Format.excalidraw]]` used to resolve in one place and not
 //! another.
+//!
+//! The same table owns path scoping: a leading `/` is vault-root exact, `./`
+//! and `../` are relative to the linking note, and an empty path names the
+//! linking note itself. Sources that know where a link was written pass that
+//! path in; source-less callers keep the bare-key behaviour.
+
+use unicode_normalization::UnicodeNormalization;
 
 use crate::path_utils::stem_of;
+use crate::wikilink::wikilink_target;
 
 /// Rank of a link key. Lower wins when two files claim the same spelling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -54,6 +62,13 @@ impl LinkRank {
     pub fn as_wire(self) -> u8 {
         self as u8
     }
+
+    /// True when the key spells the whole vault path, so a vault-root or
+    /// source-relative lookup may answer it. Name and tail keys never do.
+    #[must_use]
+    pub fn is_exact_path(self) -> bool {
+        self <= Self::PathWithoutExtension
+    }
 }
 
 /// One spelling a wikilink may use to name a file, plus its precedence rank.
@@ -63,13 +78,83 @@ pub struct LinkKey {
     pub rank: LinkRank,
 }
 
-/// Normalize raw link text into the comparable key form: drop the `|alias` and
-/// `#anchor` parts, trim, lowercase. No extension handling — that lives in
-/// [`link_keys`], the only place that knows a file's spellings.
+/// Canonical text form shared by link targets and the keys files publish:
+/// NFC, NBSP as a plain space, trimmed. Case is preserved.
+#[must_use]
+pub fn canonical_link_text(raw: &str) -> String {
+    let nfc: String = raw
+        .nfc()
+        .map(|ch| if ch == '\u{a0}' { ' ' } else { ch })
+        .collect();
+    nfc.trim().to_string()
+}
+
+/// What a normalized link path selects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinkLookup {
+    /// Empty path: the link names the note it was written in.
+    SourceNote,
+    /// A vault-root (`/…`) or source-relative (`./`, `../`) path. Only exact
+    /// path spellings may answer it — never a name or a tail.
+    ExactPath(String),
+    /// A bare target: every published spelling may answer it.
+    Key(String),
+}
+
+/// Classify raw link text, resolving source-relative forms against the note
+/// that wrote them. `source_path` is `None` where the caller cannot know it.
+#[must_use]
+pub fn link_lookup(raw: &str, source_path: Option<&str>) -> LinkLookup {
+    let key = normalize_link_target(raw);
+    if key.is_empty() {
+        return match source_path {
+            Some(source) if !source.is_empty() => LinkLookup::SourceNote,
+            _ => LinkLookup::Key(key),
+        };
+    }
+    if let Some(root) = key.strip_prefix('/') {
+        return LinkLookup::ExactPath(root.trim_start_matches('/').to_string());
+    }
+    let relative = key == "." || key == ".." || key.starts_with("./") || key.starts_with("../");
+    if relative {
+        if let Some(source) = source_path {
+            return LinkLookup::ExactPath(relative_path_from(source, &key));
+        }
+    }
+    LinkLookup::Key(key)
+}
+
+/// Resolve `target` (`./x`, `../x`) against the folder holding `source_path`.
+/// Segments above the vault root are dropped; a trailing slash is kept so
+/// folder links stay distinguishable.
+#[must_use]
+pub fn relative_path_from(source_path: &str, target: &str) -> String {
+    let source = canonical_link_text(&source_path.replace('\\', "/")).to_lowercase();
+    let mut segments: Vec<&str> = source.split('/').filter(|part| !part.is_empty()).collect();
+    segments.pop();
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            other => segments.push(other),
+        }
+    }
+    let mut out = segments.join("/");
+    if target.ends_with('/') && !out.is_empty() {
+        out.push('/');
+    }
+    out
+}
+
+/// Normalize raw link text into the comparable key form: NFC, NBSP as space,
+/// trim, drop the `|alias` (and the `\` escaping it), then drop the `#anchor`,
+/// lowercase. No extension handling — that lives in [`link_keys`], the only
+/// place that knows a file's spellings.
 #[must_use]
 pub fn normalize_link_target(raw: &str) -> String {
-    let end = raw.find(['|', '#']).unwrap_or(raw.len());
-    raw[..end].trim().to_lowercase()
+    canonical_link_text(wikilink_target(raw)).to_lowercase()
 }
 
 /// Every spelling `link_keys` accepts for `path`, best rank first, deduped.
@@ -78,7 +163,7 @@ pub fn normalize_link_target(raw: &str) -> String {
 /// (`[[docs/]]`). Keys are always forward-slash, lowercased.
 #[must_use]
 pub fn link_keys(path: &str, is_folder: bool) -> Vec<LinkKey> {
-    let normalized = path.replace('\\', "/");
+    let normalized = canonical_link_text(&path.replace('\\', "/"));
     let path = normalized.trim_matches('/');
     if path.is_empty() {
         return Vec::new();
@@ -158,16 +243,109 @@ fn strip_final_extension(name: &str) -> Option<&str> {
     Some(&name[..dot])
 }
 
-/// Does `target` (raw link text) name the file at `path`?
+/// Does `target` (raw link text, written in `source_path` when known) name the
+/// file at `path`? Source-relative and vault-root forms only accept exact-path
+/// keys; a bare target accepts every published spelling.
 #[must_use]
-pub fn link_matches_path(target: &str, path: &str, is_folder: bool) -> bool {
-    let key = normalize_link_target(target);
-    if key.is_empty() {
-        return false;
+pub fn link_matches_path(
+    target: &str,
+    source_path: Option<&str>,
+    path: &str,
+    is_folder: bool,
+) -> bool {
+    match link_lookup(target, source_path) {
+        LinkLookup::SourceNote => source_path.is_some_and(|source| {
+            canonical_link_text(&source.replace('\\', "/")).to_lowercase()
+                == canonical_link_text(&path.replace('\\', "/")).to_lowercase()
+        }),
+        LinkLookup::ExactPath(key) => {
+            !key.is_empty()
+                && link_keys(path, is_folder)
+                    .iter()
+                    .any(|entry| entry.rank.is_exact_path() && entry.key == key)
+        }
+        LinkLookup::Key(key) => {
+            !key.is_empty()
+                && link_keys(path, is_folder)
+                    .iter()
+                    .any(|entry| entry.key == key)
+        }
     }
-    link_keys(path, is_folder)
-        .iter()
-        .any(|entry| entry.key == key)
+}
+
+/// Where a candidate sits relative to the note that linked it, best first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LinkProximity {
+    SameFolder = 0,
+    /// The candidate's folder contains the source's.
+    Ancestor = 1,
+    /// The candidate's folder sits inside the source's.
+    Descendant = 2,
+    Elsewhere = 3,
+}
+
+/// Proximity class plus distance: folder levels between the two notes, or the
+/// candidate's depth when they are unrelated.
+#[must_use]
+pub fn link_proximity(source_path: &str, candidate_path: &str) -> (LinkProximity, usize) {
+    let source_dir = parent_dir(source_path);
+    let candidate_dir = parent_dir(candidate_path);
+    if source_dir == candidate_dir {
+        return (LinkProximity::SameFolder, 0);
+    }
+    let source_depth = dir_depth(source_dir);
+    let candidate_depth = dir_depth(candidate_dir);
+    if is_ancestor_dir(candidate_dir, source_dir) {
+        return (LinkProximity::Ancestor, source_depth - candidate_depth);
+    }
+    if is_ancestor_dir(source_dir, candidate_dir) {
+        return (LinkProximity::Descendant, candidate_depth - source_depth);
+    }
+    (LinkProximity::Elsewhere, candidate_depth)
+}
+
+/// Deterministic order between two notes answering the same link written in
+/// `source_path`: proximity first (same folder, ancestor, descendant), then
+/// shortest path, then Rust's spelling rank, then path.
+#[must_use]
+pub fn compare_link_candidates(
+    source_path: &str,
+    a: (&str, LinkRank),
+    b: (&str, LinkRank),
+) -> std::cmp::Ordering {
+    let (a_class, a_distance) = link_proximity(source_path, a.0);
+    let (b_class, b_distance) = link_proximity(source_path, b.0);
+    a_class
+        .cmp(&b_class)
+        .then(a_distance.cmp(&b_distance))
+        .then(dir_depth(parent_dir(a.0)).cmp(&dir_depth(parent_dir(b.0))))
+        .then(a.1.cmp(&b.1))
+        .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+}
+
+fn parent_dir(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn dir_depth(dir: &str) -> usize {
+    if dir.is_empty() {
+        0
+    } else {
+        dir.split('/').count()
+    }
+}
+
+/// `ancestor` is a strict-or-equal folder prefix of `of`; the vault root (`""`)
+/// contains every folder.
+fn is_ancestor_dir(ancestor: &str, of: &str) -> bool {
+    if ancestor == of {
+        return true;
+    }
+    if ancestor.is_empty() {
+        return true;
+    }
+    of.strip_prefix(ancestor)
+        .is_some_and(|rest| rest.starts_with('/'))
 }
 
 #[cfg(test)]
@@ -181,6 +359,14 @@ mod tests {
             .collect()
     }
 
+    fn matches(target: &str, path: &str) -> bool {
+        link_matches_path(target, None, path, false)
+    }
+
+    fn matches_from(target: &str, source: &str, path: &str) -> bool {
+        link_matches_path(target, Some(source), path, false)
+    }
+
     #[test]
     fn excalidraw_shorthand_is_a_key_of_the_md_file() {
         let keys = keys("Record Format.excalidraw.md");
@@ -188,29 +374,25 @@ mod tests {
             "record format.excalidraw".to_string(),
             LinkRank::PathWithoutExtension
         )));
-        assert!(link_matches_path(
+        assert!(matches(
             "Record Format.excalidraw",
-            "Record Format.excalidraw.md",
-            false
+            "Record Format.excalidraw.md"
         ));
-        assert!(link_matches_path(
+        assert!(matches(
             "Record Format.excalidraw.md",
-            "Record Format.excalidraw.md",
-            false
+            "Record Format.excalidraw.md"
         ));
     }
 
     #[test]
     fn nested_excalidraw_shorthand_resolves_case_insensitively() {
-        assert!(link_matches_path(
+        assert!(matches(
             "excalidraw/ASGI Server.excalidraw",
-            "Excalidraw/ASGI Server.excalidraw.md",
-            false
+            "Excalidraw/ASGI Server.excalidraw.md"
         ));
-        assert!(!link_matches_path(
+        assert!(!matches(
             "excalidraw/other",
-            "Excalidraw/ASGI Server.excalidraw.md",
-            false
+            "Excalidraw/ASGI Server.excalidraw.md"
         ));
     }
 
@@ -220,10 +402,9 @@ mod tests {
             normalize_link_target(" Record Format.excalidraw#Heading |shown "),
             "record format.excalidraw"
         );
-        assert!(link_matches_path(
+        assert!(matches(
             "Record Format.excalidraw#Heading|shown",
-            "Record Format.excalidraw.md",
-            false
+            "Record Format.excalidraw.md"
         ));
     }
 
@@ -239,13 +420,9 @@ mod tests {
 
     #[test]
     fn canvas_and_kanban_links_resolve_without_extension() {
-        assert!(link_matches_path("board", "board.canvas", false));
-        assert!(link_matches_path("sprint", "sprint.kanban.md", false));
-        assert!(link_matches_path(
-            "sprint.kanban",
-            "sprint.kanban.md",
-            false
-        ));
+        assert!(matches("board", "board.canvas"));
+        assert!(matches("sprint", "sprint.kanban.md"));
+        assert!(matches("sprint.kanban", "sprint.kanban.md"));
     }
 
     #[test]
@@ -266,18 +443,13 @@ mod tests {
 
     #[test]
     fn relative_path_tails_resolve() {
-        assert!(link_matches_path("notes/b", "deep/notes/b.md", false));
-        assert!(link_matches_path("notes/b.md", "deep/notes/b.md", false));
-        assert!(link_matches_path(
+        assert!(matches("notes/b", "deep/notes/b.md"));
+        assert!(matches("notes/b.md", "deep/notes/b.md"));
+        assert!(matches(
             "Excalidraw/ASGI Server.excalidraw",
-            "Vault/Excalidraw/ASGI Server.excalidraw.md",
-            false
+            "Vault/Excalidraw/ASGI Server.excalidraw.md"
         ));
-        assert!(!link_matches_path(
-            "other/notes/b",
-            "deep/notes/b.md",
-            false
-        ));
+        assert!(!matches("other/notes/b", "deep/notes/b.md"));
     }
 
     #[test]
@@ -290,6 +462,108 @@ mod tests {
         assert!(keys.contains(&"folder/sub/".to_string()));
         assert!(keys.contains(&"sub".to_string()));
         assert!(keys.contains(&"sub/".to_string()));
-        assert!(link_matches_path("Folder/Sub/", "Folder/Sub", true));
+        assert!(link_matches_path("Folder/Sub/", None, "Folder/Sub", true));
+    }
+
+    #[test]
+    fn target_text_normalizes_nfc_nbsp_and_escapes() {
+        assert_eq!(
+            normalize_link_target(" Cafe\u{301} "),
+            normalize_link_target("Caf\u{e9}")
+        );
+        assert_eq!(normalize_link_target("My\u{a0}Note"), "my note");
+        assert_eq!(normalize_link_target("Note\\|Alias"), "note");
+        assert_eq!(normalize_link_target("Note|Alias#Anchor"), "note");
+        assert_eq!(normalize_link_target("Note#Anchor|Alias"), "note");
+    }
+
+    #[test]
+    fn nfc_and_nbsp_spellings_match_the_file() {
+        assert!(matches(" Cafe\u{301} ", "Caf\u{e9}.md"));
+        assert!(matches("My\u{a0}Note", "My Note.md"));
+    }
+
+    #[test]
+    fn empty_path_names_the_source_note() {
+        assert_eq!(
+            link_lookup("#Heading", Some("notes/a.md")),
+            LinkLookup::SourceNote
+        );
+        assert!(matches_from("#Heading", "notes/a.md", "notes/a.md"));
+        assert!(!matches_from("#Heading", "notes/a.md", "notes/b.md"));
+    }
+
+    #[test]
+    fn relative_paths_resolve_from_the_source_folder() {
+        assert_eq!(
+            link_lookup("./b", Some("notes/sub/a.md")),
+            LinkLookup::ExactPath("notes/sub/b".into())
+        );
+        assert_eq!(
+            link_lookup("../b", Some("notes/sub/a.md")),
+            LinkLookup::ExactPath("notes/b".into())
+        );
+        assert!(matches_from("./b", "notes/sub/a.md", "notes/sub/b.md"));
+        assert!(matches_from("../b", "notes/sub/a.md", "notes/b.md"));
+        assert!(!matches_from("../b", "notes/sub/a.md", "deep/notes/b.md"));
+    }
+
+    #[test]
+    fn leading_root_paths_have_no_suffix_fallback() {
+        assert_eq!(
+            link_lookup("/notes/b", Some("deep/source.md")),
+            LinkLookup::ExactPath("notes/b".into())
+        );
+        assert!(matches_from("/notes/b", "deep/source.md", "notes/b.md"));
+        assert!(!matches_from(
+            "/notes/b",
+            "deep/source.md",
+            "deep/notes/b.md"
+        ));
+        assert!(!matches_from("/b", "deep/source.md", "deep/notes/b.md"));
+        assert!(matches_from("/notes/b.md", "deep/source.md", "notes/b.md"));
+    }
+
+    #[test]
+    fn explicit_extension_spellings_stay_exact_under_root_paths() {
+        assert!(matches_from("/notes/b.md", "source.md", "notes/b.md"));
+        assert!(!matches_from("/notes/b.md", "source.md", "notes/b.canvas"));
+    }
+
+    #[test]
+    fn proximity_prefers_same_folder_then_ancestors_descendants_and_depth() {
+        let source = "deep/notes/source.md";
+        assert_eq!(
+            link_proximity(source, "deep/notes/other.md"),
+            (LinkProximity::SameFolder, 0)
+        );
+        assert_eq!(
+            link_proximity(source, "deep/other.md"),
+            (LinkProximity::Ancestor, 1)
+        );
+        assert_eq!(
+            link_proximity(source, "deep/notes/sub/other.md"),
+            (LinkProximity::Descendant, 1)
+        );
+        assert_eq!(
+            link_proximity(source, "elsewhere/other.md"),
+            (LinkProximity::Elsewhere, 1)
+        );
+
+        let mut candidates = vec![
+            ("elsewhere/plan.md", LinkRank::NameWithoutExtension),
+            ("deep/notes/plan.md", LinkRank::NameWithoutExtension),
+            ("deep/plan.md", LinkRank::NameWithoutExtension),
+        ];
+        candidates.sort_by(|a, b| compare_link_candidates(source, *a, *b));
+        assert_eq!(
+            candidates.iter().map(|(path, _)| *path).collect::<Vec<_>>(),
+            vec!["deep/notes/plan.md", "deep/plan.md", "elsewhere/plan.md"]
+        );
+    }
+
+    #[test]
+    fn path_segments_above_the_root_are_dropped() {
+        assert_eq!(relative_path_from("notes/a.md", "../../../b"), "b");
     }
 }
