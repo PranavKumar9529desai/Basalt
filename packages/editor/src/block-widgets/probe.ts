@@ -14,6 +14,7 @@ import {
 } from "../preview/container-prefix";
 import { noteDocBytes, rebuildStats } from "../perf/rebuild-stats";
 import { isTableInRawMode } from "./table-state";
+import { blockRevealTouched } from "../input/widget-selection-overlay";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import { MARKDOWN_IMAGE_RE } from "../input/embed-utils";
 import {
@@ -98,40 +99,6 @@ export function blockBody(text: string): string {
 
 function rawMode(state: EditorState, from: number, to: number): boolean {
   return isTableInRawMode(state, from, to);
-}
-
-function caretTouches(
-  state: EditorState,
-  from: number,
-  to: number,
-): boolean {
-  for (const range of state.selection.ranges) {
-    if (range.from <= to && range.to >= from) return true;
-  }
-  return false;
-}
-
-/** Strictly inside: a selection that only touches an edge (the selected embed
- *  itself) does not reveal, so selecting leaves the rendered widget in place. */
-function caretInside(
-  state: EditorState,
-  from: number,
-  to: number,
-): boolean {
-  for (const range of state.selection.ranges) {
-    if (range.empty) {
-      if (range.from > from && range.to < to) return true;
-      continue;
-    }
-    if (
-      range.from >= from &&
-      range.to <= to &&
-      (range.from !== from || range.to !== to)
-    ) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /**
@@ -244,17 +211,22 @@ export function handleBlockWidgetsNode(
       return { claimed: true, widgeted: false };
     }
 
-    // Kernel-owned caret reveal: in live mode, a focused caret inside the span
-    // shows the raw source by emitting no replace. Every selection range counts
-    // so a multi-cursor selection reveals the block too. Focus is part of the
-    // gate: a background pane keeps its rendered presentation instead of
-    // showing half-edited markdown.
+    // Kernel-owned caret reveal: in live mode, a focused collapsed caret
+    // inside the span shows the raw source by emitting no replace. A non-empty
+    // selection covering or overlapping the span keeps the widget rendered
+    // (ADR-0142): the rendered presentation stays stable mid-selection.
+    // Focus is part of the gate: a background pane keeps its rendered
+    // presentation instead of showing half-edited markdown.
     const reveal = spec.reveal ?? "caret";
     const touched =
       ctx.hasFocus &&
-      (reveal === "inside"
-        ? caretInside(ctx.state, span.from, span.to)
-        : caretTouches(ctx.state, span.from, span.to));
+      reveal !== "never" &&
+      blockRevealTouched(
+        ctx.state,
+        span.from,
+        span.to,
+        reveal === "inside" ? "inside" : "caret",
+      );
 
     const buildWidget = (next: BlockSource): BlockWidget | null => {
       let request: DataRequest<unknown> | null = null;

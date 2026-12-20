@@ -57,6 +57,10 @@ import {
 } from "./controller";
 import { warnOnBlockFrameVerticalMargin } from "./root-geometry";
 import { embedFieldsFor } from "../input/embed-utils";
+import {
+  setWidgetSpan,
+  syncWidgetSelection,
+} from "../input/widget-selection-overlay";
 import type { EmbedField } from "../input/embed-contract";
 import {
   EMBED_MIN_WIDTH,
@@ -231,6 +235,13 @@ export class BlockWidget extends WidgetType {
         this.descriptor.source.to,
       ) ?? null;
     const el = controller.mount(shellClass);
+    setWidgetSpan(el, this.descriptor.span.from, this.descriptor.span.to);
+    syncWidgetSelection(
+      el,
+      view.state,
+      this.descriptor.span.from,
+      this.descriptor.span.to,
+    );
     if (this.embedSelectable) el.dataset.embedFrom = String(this.from);
     if (import.meta.env.DEV) {
       // The controller always returns the kernel frame; a theme or container
@@ -271,6 +282,7 @@ export class BlockWidget extends WidgetType {
     }
     const startedAt = ledgerEnabled() ? performance.now() : 0;
     controller.adopt(this.descriptor);
+    setWidgetSpan(dom, this.descriptor.span.from, this.descriptor.span.to);
     recordWidget(
       "updateDOM",
       this.descriptor.specId,
@@ -320,7 +332,18 @@ class KernelPlugin {
       // CM reuses a tile when `eq` holds and does not call `updateDOM` in that
       // path, so the mounted controller must follow the mapped span itself.
       const live = controllersByView.get(this.view);
-      if (live) for (const controller of live) controller.remap(update.changes);
+      if (live) {
+        for (const controller of live) {
+          controller.remap(update.changes);
+          if (controller.element) {
+            setWidgetSpan(
+              controller.element,
+              controller.descriptor.span.from,
+              controller.descriptor.span.to,
+            );
+          }
+        }
+      }
     }
     let invalidated = false;
     for (const transaction of update.transactions) {

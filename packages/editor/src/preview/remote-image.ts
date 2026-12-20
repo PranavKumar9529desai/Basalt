@@ -20,6 +20,10 @@ import {
   type EmbedField,
 } from "../input/embed-contract";
 import { materializeRemoteImageFacet } from "../facets";
+import {
+  setWidgetSpan,
+  syncWidgetSelection,
+} from "../input/widget-selection-overlay";
 
 /** Class applied to the remote-image chip. */
 const REMOTE_IMAGE_CLASS = "cm-remote-image";
@@ -108,6 +112,7 @@ export class RemoteImageChipWidget extends WidgetType {
       this.url === other.url &&
       this.alt === other.alt &&
       this.selected === other.selected &&
+      this.to - this.from === other.to - other.from &&
       this.dimensions.width === other.dimensions.width &&
       this.dimensions.height === other.dimensions.height
     );
@@ -118,6 +123,7 @@ export class RemoteImageChipWidget extends WidgetType {
   updateDOM(dom: HTMLElement): boolean {
     if (dom.dataset.remoteUrl !== this.url) return false;
     dom.classList.toggle(EMBED_SELECTED_CLASS, this.selected);
+    setWidgetSpan(dom, this.from, this.to);
     return true;
   }
 
@@ -132,6 +138,8 @@ export class RemoteImageChipWidget extends WidgetType {
     const el = document.createElement("span");
     el.className = REMOTE_IMAGE_CLASS;
     el.dataset.remoteUrl = this.url;
+    setWidgetSpan(el, this.from, this.to);
+    syncWidgetSelection(el, view.state, this.from, this.to);
     el.classList.toggle(EMBED_SELECTED_CLASS, this.selected);
     el.setAttribute("role", "button");
     el.tabIndex = 0;

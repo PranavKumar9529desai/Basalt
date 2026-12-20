@@ -2,6 +2,11 @@ import { type EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { BlockWidgetSpec } from "./registry";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
+import {
+  nonEmptySelectionOverlaps,
+  setWidgetSpan,
+  syncWidgetSelection,
+} from "../input/widget-selection-overlay";
 import { revealButton } from "./widget-dom";
 import {
   finishRenderMath,
@@ -101,12 +106,22 @@ export const mathBlockSpec: BlockWidgetSpec<string> = {
 // Inline math widget ($...$)
 
 export class MathInlineWidget extends WidgetType {
-  constructor(private readonly latex: string) {
+  constructor(
+    private readonly latex: string,
+    private readonly from?: number,
+    private readonly to?: number,
+  ) {
     super();
   }
 
+  private get spanLength(): number | undefined {
+    return this.from !== undefined && this.to !== undefined
+      ? this.to - this.from
+      : undefined;
+  }
+
   eq(other: MathInlineWidget): boolean {
-    return this.latex === other.latex;
+    return this.latex === other.latex && this.spanLength === other.spanLength;
   }
 
   get estimatedHeight(): number {
@@ -119,12 +134,15 @@ export class MathInlineWidget extends WidgetType {
     if (dom.innerHTML !== cached) {
       dom.innerHTML = cached;
     }
+    setWidgetSpan(dom, this.from, this.to);
     return true;
   }
 
-  toDOM(_view?: EditorView): HTMLElement {
+  toDOM(view?: EditorView): HTMLElement {
     const span = document.createElement("span");
     span.className = "cm-math-inline";
+    setWidgetSpan(span, this.from, this.to);
+    if (view) syncWidgetSelection(span, view.state, this.from, this.to);
 
     // Synchronous fast path.
     const cached = getMathHtml(this.latex, false);
@@ -178,15 +196,23 @@ export function handleInlineMathNode(
   if (!latex) return false;
 
   // Cursor-aware reveal:
-  // - In live mode: if the cursor is on the same line, show raw source.
+  // - In live mode: if a collapsed caret is on the same line, show raw source.
+  // - A non-empty selection keeps the rendered widget (ADR-0142).
   // - In reading mode: ctx.activeLine is null → always render.
-  if (ctx.activeLine !== null) {
+  if (
+    ctx.activeLine !== null &&
+    !nonEmptySelectionOverlaps(ctx.state, node.from, node.to)
+  ) {
     const nodeLine = ctx.state.doc.lineAt(node.from).number;
     if (ctx.activeLine.number === nodeLine) return false;
   }
 
   // Emit a non-block replace decoration (block:false is default).
   // This swaps the $...$ character range for the rendered MathInlineWidget.
-  collector.addReplace(node.from, node.to, new MathInlineWidget(latex));
+  collector.addReplace(
+    node.from,
+    node.to,
+    new MathInlineWidget(latex, node.from, node.to),
+  );
   return true;
 }

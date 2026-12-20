@@ -204,12 +204,16 @@ function touchesWidget(set: DecorationSet, changes: ChangeDesc): boolean {
   return touched;
 }
 
+/** Collapsed-caret reveal predicates (ADR-0142: non-empty selections keep
+ *  widgets rendered, leaving decoration output unchanged). */
 function selectionTouches(
   selection: EditorSelection,
   from: number,
   to: number,
 ): boolean {
-  return selection.ranges.some((range) => range.from <= to && range.to >= from);
+  return selection.ranges.some(
+    (range) => range.empty && range.from <= to && range.to >= from,
+  );
 }
 
 function selectionInside(
@@ -217,13 +221,13 @@ function selectionInside(
   from: number,
   to: number,
 ): boolean {
-  return selection.ranges.some((range) =>
-    range.empty
-      ? range.from > from && range.to < to
-      : range.from >= from &&
-        range.to <= to &&
-        (range.from !== from || range.to !== to),
+  return selection.ranges.some(
+    (range) => range.empty && range.from > from && range.to < to,
   );
+}
+
+function hasNonEmptyRange(selection: EditorSelection): boolean {
+  return selection.ranges.some((range) => !range.empty);
 }
 
 /** Caret-sensitive decorations on one line, in document order. */
@@ -257,6 +261,9 @@ function selectionInvalidates(
   const before = tr.startState.selection;
   const after = tr.state.selection;
   if (before.eq(after) || !value.hasFocus) return false;
+  // Starting or ending any non-empty selection switches the keep-rendered
+  // gate for block and inline widgets; rebuild once at the transition.
+  if (hasNonEmptyRange(before) !== hasNonEmptyRange(after)) return true;
 
   let widgetChanged = false;
   value.blockDecorations.between(0, 1e9, (from, to, deco) => {

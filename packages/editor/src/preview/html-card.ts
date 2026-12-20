@@ -11,6 +11,10 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import { basename } from "@workspace/utils";
 import { openLinkFacet } from "../facets";
 import { extensionOf, type EmbedDimensions } from "../input/embed-utils";
+import {
+  setWidgetSpan,
+  syncWidgetSelection,
+} from "../input/widget-selection-overlay";
 import { rebuildStats } from "../perf/rebuild-stats";
 
 /** Card that stands in for an `.html` widget asset in the note. */
@@ -95,10 +99,17 @@ export class EmbedHtmlCardWidget extends WidgetType {
     super();
   }
 
+  private get spanLength(): number | undefined {
+    return this.from !== undefined && this.to !== undefined
+      ? this.to - this.from
+      : undefined;
+  }
+
   eq(other: EmbedHtmlCardWidget): boolean {
     if (
       this.target !== other.target ||
       this.isLive !== other.isLive ||
+      this.spanLength !== other.spanLength ||
       this.dimensions?.width !== other.dimensions?.width ||
       this.dimensions?.height !== other.dimensions?.height ||
       this.dimensions?.alt !== other.dimensions?.alt
@@ -107,6 +118,13 @@ export class EmbedHtmlCardWidget extends WidgetType {
     }
     this.from = other.from;
     this.to = other.to;
+    return true;
+  }
+
+  updateDOM(dom: HTMLElement): boolean {
+    if (!dom.classList.contains(HTML_CARD_CLASS)) return false;
+    if (dom.dataset.embedTarget !== this.target) return false;
+    setWidgetSpan(dom, this.from, this.to);
     return true;
   }
 
@@ -122,6 +140,8 @@ export class EmbedHtmlCardWidget extends WidgetType {
     const card = document.createElement("div");
     card.className = HTML_CARD_CLASS;
     card.dataset.embedTarget = this.target;
+    setWidgetSpan(card, this.from, this.to);
+    syncWidgetSelection(card, view.state, this.from, this.to);
     card.setAttribute("role", "group");
     card.setAttribute("aria-label", `HTML widget: ${title}`);
 

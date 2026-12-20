@@ -15,6 +15,11 @@ import {
   isHtmlWidgetTarget,
 } from "./html-card";
 import { isEmbedSelected } from "../input/embed-state";
+import {
+  nonEmptySelectionOverlaps,
+  setWidgetSpan,
+  syncWidgetSelection,
+} from "../input/widget-selection-overlay";
 import { RemoteImageChipWidget } from "./remote-image";
 import { rebuildStats } from "../perf/rebuild-stats";
 
@@ -90,17 +95,38 @@ function createEmbedChip(target: string): HTMLElement {
 
 /** Widget rendering the compact inline embed chip in live preview. */
 class EmbedChipWidget extends WidgetType {
-  constructor(private readonly target: string) {
+  constructor(
+    private readonly target: string,
+    private readonly from?: number,
+    private readonly to?: number,
+  ) {
     super();
   }
 
-  toDOM(): HTMLElement {
-    return createEmbedChip(this.target);
+  private get spanLength(): number | undefined {
+    return this.from !== undefined && this.to !== undefined
+      ? this.to - this.from
+      : undefined;
   }
 
-  /** Two widgets are equal if they display the same target. */
+  toDOM(view?: EditorView): HTMLElement {
+    const el = createEmbedChip(this.target);
+    el.dataset.widgetTarget = this.target;
+    setWidgetSpan(el, this.from, this.to);
+    if (view) syncWidgetSelection(el, view.state, this.from, this.to);
+    return el;
+  }
+
+  updateDOM(dom: HTMLElement): boolean {
+    if (!dom.classList.contains(EMBED_CHIP_CLASS)) return false;
+    if (dom.dataset.widgetTarget !== this.target) return false;
+    setWidgetSpan(dom, this.from, this.to);
+    return true;
+  }
+
+  /** Two widgets are equal if they display the same target and span length. */
   eq(other: EmbedChipWidget): boolean {
-    return this.target === other.target;
+    return this.target === other.target && this.spanLength === other.spanLength;
   }
 }
 
@@ -130,11 +156,14 @@ export function handleEmbedNode(
 
   if (isHtmlWidgetTarget(embed.target)) {
     // Cursor-aware reveal: raw source while the caret is on the embed's line,
-    // the card off it (html-block widget behaviour). `resolveAsset` is never
-    // consulted — it refuses `.html` by design.
-    const onActiveLine = ctx.activeLine
-      ? embed.from >= ctx.activeLine.from && embed.to <= ctx.activeLine.to
-      : false;
+    // the card off it (html-block widget behaviour). A non-empty selection
+    // keeps the card rendered (ADR-0142). `resolveAsset` is never consulted —
+    // it refuses `.html` by design.
+    const onActiveLine =
+      ctx.activeLine !== null &&
+      !nonEmptySelectionOverlaps(ctx.state, embed.from, embed.to)
+        ? embed.from >= ctx.activeLine.from && embed.to <= ctx.activeLine.to
+        : false;
     if (onActiveLine) return true;
     collector.addReplace(
       embed.from,
@@ -148,12 +177,18 @@ export function handleEmbedNode(
     return true;
   }
 
-  const onActiveLine = ctx.activeLine
-    ? embed.from >= ctx.activeLine.from && embed.to <= ctx.activeLine.to
-    : false;
+  const onActiveLine =
+    ctx.activeLine !== null &&
+    !nonEmptySelectionOverlaps(ctx.state, embed.from, embed.to)
+      ? embed.from >= ctx.activeLine.from && embed.to <= ctx.activeLine.to
+      : false;
   if (onActiveLine) return true;
 
-  collector.addReplace(embed.from, embed.to, new EmbedChipWidget(embed.target));
+  collector.addReplace(
+    embed.from,
+    embed.to,
+    new EmbedChipWidget(embed.target, embed.from, embed.to),
+  );
   return true;
 }
 
@@ -205,11 +240,17 @@ export function handleMarkdownImageNode(
     return true;
   }
 
-  const onActiveLine = ctx.activeLine
-    ? node.from >= ctx.activeLine.from && node.to <= ctx.activeLine.to
-    : false;
+  const onActiveLine =
+    ctx.activeLine !== null &&
+    !nonEmptySelectionOverlaps(ctx.state, node.from, node.to)
+      ? node.from >= ctx.activeLine.from && node.to <= ctx.activeLine.to
+      : false;
   if (onActiveLine) return true;
 
-  collector.addReplace(node.from, node.to, new EmbedChipWidget(target));
+  collector.addReplace(
+    node.from,
+    node.to,
+    new EmbedChipWidget(target, node.from, node.to),
+  );
   return true;
 }

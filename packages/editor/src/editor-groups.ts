@@ -45,6 +45,7 @@ import { markdownPairDeletionKeymap } from "./input/markdown-pair-deletion";
 import { closingDelimiterEnterKeymap } from "./input/closing-delimiter-enter";
 import { pasteExtension } from "./input/paste-extension";
 import { embedSelectionExtension } from "./input/embed-selection";
+import { widgetSelectionOverlayExtension } from "./input/widget-selection-overlay";
 import { createSuggestionsPlugin } from "./input/suggestions";
 import { composerExtension } from "./composer/plugin";
 import { editorCapabilitiesExtension } from "./capabilities";
@@ -368,6 +369,8 @@ export function createEditorExtensionGroups(
       // Prec.highest and declines unless an embed is selected, so it sits
       // beside the typing keymaps without changing them.
       embedSelectionExtension,
+      // Universal widget selection overlay (ADR-0142): live render mode only.
+      widgetSelectionOverlayExtension,
     ],
     livePreview: [
       LIVE_PREVIEW_THEME,
