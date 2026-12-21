@@ -184,7 +184,7 @@ export function TableBody({
       <div
         role="rowgroup"
         className={cn(
-          "sticky top-0 z-10 grid bg-[var(--sat-surface-2)] sat-type-compact font-medium text-[var(--sat-text-secondary)]",
+          "sticky top-0 z-10 grid bg-[var(--sat-surface-2)] sat-type-label font-medium text-[var(--sat-text-muted)]",
           sashBorder("bottom"),
         )}
         style={{ gridTemplateColumns, columnGap: 0 }}

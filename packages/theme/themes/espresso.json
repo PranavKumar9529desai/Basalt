@@ -1,0 +1,15 @@
+{
+  "id": "espresso",
+  "label": "Espresso",
+  "mode": "dark",
+  "description": "Warm dark walnut charcoal with soft amber accents for low-glare night writing.",
+  "seed": {
+    "hue": 72,
+    "chroma": 0.14,
+    "surfaceHue": 55,
+    "surfaceChroma": 0.009,
+    "surfaceShift": -0.008,
+    "fillLightness": 0.68,
+    "syntaxWarmth": 0.7
+  }
+}

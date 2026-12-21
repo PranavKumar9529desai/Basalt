@@ -122,6 +122,7 @@ describe("workspaceActions folder:// navigation", () => {
   it("opens folder:// in a folder tab, navigates subfolders in-place with history, and opens new tab on mode=tab", async () => {
     const tabId = await openNote("folder://projects");
     expect(tabId).toBeTruthy();
+    expect(getTestWorkspace().getAllLeaves()).toHaveLength(1);
     const leaf = getTestWorkspace().getLeafById(tabId!);
     expect(leaf?.state.path).toBe("folder://projects");
     expect(leafTitle(leaf!)).toBe("projects");

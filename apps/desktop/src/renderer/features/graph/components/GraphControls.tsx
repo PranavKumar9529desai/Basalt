@@ -31,9 +31,9 @@ function ToggleRow({
         checked={checked}
         onCheckedChange={onChange}
         aria-label={label}
-        className="h-[18px] w-[30px]"
+        className="h-[18px] w-[30px] data-[checked]:bg-[var(--sat-accent-fill)]"
       >
-        <Switch.Thumb className="size-3 translate-x-[3px] bg-[var(--sat-text-muted)] transition-transform data-[checked]:translate-x-[15px] data-[checked]:bg-[var(--sat-text-inverse)]" />
+        <Switch.Thumb className="size-3 translate-x-[3px] bg-[var(--sat-text-muted)] transition-transform data-[checked]:translate-x-[15px] data-[checked]:bg-[var(--sat-surface-1)]/90" />
       </Switch.Root>
       <span>{label}</span>
     </Label>
@@ -67,9 +67,18 @@ function SliderRow({
         value={[value]}
         onValueChange={([next]) => onChange(next ?? min)}
         className="flex-1"
-        thumbLabel={label}
-      />
-      <span className="w-8 text-right tabular-nums text-[var(--sat-text-muted)]">
+      >
+        <Slider.Control>
+          <Slider.Track>
+            <Slider.Indicator className="bg-[var(--sat-accent-fill)]" />
+            <Slider.Thumb
+              aria-label={label}
+              className="size-3.5 border-[var(--sat-layout-border)] bg-[var(--sat-text-primary)]/90"
+            />
+          </Slider.Track>
+        </Slider.Control>
+      </Slider.Root>
+      <span className="w-8 text-right sat-type-compact tabular-nums text-[var(--sat-text-muted)]">
         {format ? format(value) : value}
       </span>
     </div>
@@ -238,8 +247,17 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
                     value={[localDepth]}
                     onValueChange={([next]) => setLocalDepth(next ?? 1)}
                     className="flex-1"
-                    thumbLabel="Depth"
-                  />
+                  >
+                    <Slider.Control>
+                      <Slider.Track>
+                        <Slider.Indicator className="bg-[var(--sat-accent-fill)]" />
+                        <Slider.Thumb
+                          aria-label="Depth"
+                          className="size-3.5 border-[var(--sat-layout-border)] bg-[var(--sat-text-primary)]/90"
+                        />
+                      </Slider.Track>
+                    </Slider.Control>
+                  </Slider.Root>
                   <span className="w-6 text-right tabular-nums">{localDepth}</span>
                 </div>
                 <ToggleRow label="Forelinks" checked={localForelinks} onChange={() => setLocalForelinks(!localForelinks)} />
@@ -329,10 +347,10 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
             />
             {!local && (
               <Button
-                variant="outline"
+                variant="secondary"
                 size="xs"
                 onClick={onAnimate}
-                className="mt-2 w-full sat-type-compact"
+                className="mt-2 w-full border border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] sat-type-compact hover:bg-[var(--sat-surface-3)]/80"
               >
                 Animate
               </Button>

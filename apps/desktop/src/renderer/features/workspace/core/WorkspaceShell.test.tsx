@@ -138,6 +138,68 @@ describe("leaf close affordances", () => {
   });
 });
 
+describe("empty tab placeholder", () => {
+  it("hydrates a zero-leaf main pane with one active New tab leaf", () => {
+    const ws = makeWorkspace(makeSnapshot({ active: null, mainLeaves: [] }));
+    const empties = ws.getLeavesOfType("empty");
+    expect(empties).toHaveLength(1);
+    expect(ws.activeLeaf).toBe(empties[0]);
+    expect(ws.activeLeaf?.getTitle()).toBe("New tab");
+    expect(ws.activeLeaf?.state.path).toBe("view://empty");
+    expect(firstTabsIn(ws.rootSplit)?.leaves).toEqual(empties);
+    const serialized = ws.serialize();
+    expect(serialized.main.type).toBe("tabs");
+    if (serialized.main.type === "tabs") {
+      expect(serialized.main.children).toHaveLength(1);
+    }
+  });
+
+  it("closing the sole leaf replaces it with a New tab leaf and persists it", () => {
+    const ws = makeWorkspace(makeSnapshot({ active: "leaf-main" }));
+    ws.closeLeaf(mustLeaf(ws, "leaf-main"));
+
+    const empties = ws.getLeavesOfType("empty");
+    expect(empties).toHaveLength(1);
+    expect(ws.activeLeaf).toBe(empties[0]);
+    expect(firstTabsIn(ws.rootSplit)?.leaves).toEqual(empties);
+
+    ws.hydrate(ws.serialize());
+    expect(ws.getLeavesOfType("empty")).toHaveLength(1);
+    expect(ws.activeLeaf?.viewType).toBe("empty");
+  });
+
+  it("closing the last leaf of one main pane prunes that pane without a placeholder", () => {
+    const ws = makeWorkspace(makeSnapshot({ active: "leaf-main" }));
+    const main = mustLeaf(ws, "leaf-main");
+    const split = ws.splitLeaf(main, "horizontal");
+
+    ws.closeLeaf(split);
+
+    expect(ws.getLeavesOfType("empty")).toHaveLength(0);
+    expect(ws.rootSplit.children).toHaveLength(1);
+    expect(ws.getLeafById(main.id)).toBe(main);
+  });
+
+  it("reuses the active New tab leaf when a navigation view is opened in place", () => {
+    const ws = makeWorkspace(makeSnapshot({ active: null, mainLeaves: [] }));
+    const empty = ws.activeLeaf;
+    if (!empty) throw new Error("placeholder leaf missing");
+
+    const opened = ws.getLeaf({
+      viewType: "markdown",
+      state: { path: "next.md" },
+    });
+    expect(opened).toBe(empty);
+    opened.navigate({
+      viewType: "markdown",
+      state: { path: "next.md" },
+    });
+
+    expect(opened.viewType).toBe("markdown");
+    expect(ws.getLeavesOfType("empty")).toHaveLength(0);
+  });
+});
+
 describe("Escape handling guards", () => {
   function dockActiveWorkspace(): Workspace {
     const ws = makeWorkspace(

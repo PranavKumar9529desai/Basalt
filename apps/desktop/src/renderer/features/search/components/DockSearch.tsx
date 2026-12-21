@@ -139,9 +139,9 @@ export function DockSearch({
       const row = rows[index];
       if (!row || row.kind === "file-header") return 30;
       return (
-        44 +
+        26 +
         (dockShowMoreContext
-          ? (row.match.contextBefore.length + row.match.contextAfter.length) * 16
+          ? (row.match.contextBefore.length + row.match.contextAfter.length) * 18
           : 0)
       );
     },
@@ -157,7 +157,7 @@ export function DockSearch({
   return (
     <div className="flex h-full min-h-0 flex-col text-[var(--sat-text-primary)]">
       {/* Top Search Controls */}
-      <div className="flex flex-col gap-1.5 p-2 border-b border-[var(--sat-layout-border)]">
+      <div className="flex flex-col gap-1.5 px-2 pt-2 pb-1">
         <SearchInput
           aria-label="Search in vault (dock)"
           placeholder="Search in vault…"
@@ -167,17 +167,23 @@ export function DockSearch({
           clearLabel="Clear search query"
           onClear={clearDockSearch}
           size="default"
-          groupClassName="h-8"
+          groupClassName="h-7"
         />
 
         {/* Action Toolbar */}
         <div className="flex items-center justify-between text-[var(--sat-text-muted)]">
           <div className="flex items-center gap-0.5">
+            <SearchOptionToggles
+              searchOptions={searchOptions}
+              toggleSearchOption={toggleSearchOption}
+            />
+            <Separator orientation="vertical" className="mx-0.5 h-3.5 bg-[var(--sat-layout-border)]" />
             <ToolbarIconButton
               size="icon"
               label={dockCollapseAll ? "Expand all results" : "Collapse all results"}
               onClick={toggleDockCollapseAll}
-              className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
+              disabled={sortedResults.length === 0}
+              className="h-6 w-6 hover:bg-[var(--sat-surface-2)] disabled:opacity-30"
               icon={
                 dockCollapseAll ? (
                   <Icon name="fold-down" size={14} />
@@ -196,11 +202,6 @@ export function DockSearch({
                   "bg-[var(--sat-surface-2)] text-[var(--sat-accent-primary)]",
               )}
               icon={<Icon name="notes" size={14} />}
-            />
-            <Separator orientation="vertical" className="mx-0.5 h-4 bg-[var(--sat-layout-border)]" />
-            <SearchOptionToggles
-              searchOptions={searchOptions}
-              toggleSearchOption={toggleSearchOption}
             />
 
             <DropdownMenu>
@@ -279,7 +280,8 @@ export function DockSearch({
               className="h-6 w-6 hover:bg-[var(--sat-surface-2)] disabled:opacity-30"
               icon={
                 copied ? (
-                  <Icon name="check"
+                  <Icon
+                    name="check"
                     size={14}
                     className="text-[var(--sat-accent-primary)]"
                   />
@@ -292,34 +294,37 @@ export function DockSearch({
         </div>
 
         {/* Results Count / Status */}
-        <div className="flex items-center gap-1.5 px-0.5 sat-type-label text-[var(--sat-text-muted)]">
-          {isDockSearchLoading ? (
-            <span className="flex items-center gap-1.5">
-              <Icon name="loader2" size={12} className="animate-spin" />
-              <span>Searching…</span>
-            </span>
-          ) : dockSearchError ? (
-            <span className="text-[var(--sat-state-danger)]">
-              {dockSearchError}
-            </span>
-          ) : dockSearchQuery.trim().length < 2 ? (
-            <span>Type at least 2 characters to search</span>
-          ) : sortedResults.length === 0 ? (
-            <span>No matches found</span>
-          ) : (
-            <span>
-              {dockSearchTotalHits} {dockSearchTotalHits === 1 ? "note" : "notes"} (
-              {totalLineMatches} {totalLineMatches === 1 ? "match" : "matches"}
-              )
-            </span>
-          )}
-        </div>
+        {(isDockSearchLoading ||
+          dockSearchError ||
+          dockSearchQuery.trim().length >= 2) && (
+          <div className="flex items-center gap-1.5 px-0.5 sat-type-micro text-[var(--sat-text-muted)]">
+            {isDockSearchLoading ? (
+              <span className="flex items-center gap-1.5">
+                <Icon name="loader2" size={12} className="animate-spin" />
+                <span>Searching…</span>
+              </span>
+            ) : dockSearchError ? (
+              <span className="text-[var(--sat-state-danger)]">
+                {dockSearchError}
+              </span>
+            ) : sortedResults.length === 0 ? (
+              <span>No matches found</span>
+            ) : (
+              <span>
+                {dockSearchTotalHits}{" "}
+                {dockSearchTotalHits === 1 ? "note" : "notes"} (
+                {totalLineMatches}{" "}
+                {totalLineMatches === 1 ? "match" : "matches"})
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Results Tree List */}
       <div
         ref={scrollRef}
-        className="flex-1 min-h-0 overflow-y-auto px-1 py-1 basalt-slim-scroll"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2 basalt-slim-scroll"
       >
         {rows.length > 0 && (
           <div

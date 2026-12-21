@@ -96,6 +96,7 @@ pub fn envelope_for<T: Serialize>(result: Result<T, AppError>) -> Value {
     }
 }
 
+#[cfg(test)]
 mod coded_error_tests {
     use super::*;
 

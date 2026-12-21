@@ -143,12 +143,12 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
             "group flex h-[24px] my-[1px] items-center w-full text-left sat-type-body cursor-pointer select-none outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]",
             // Avoid transform transitions causing subpixel antialiasing weirdness:
             "transform-gpu transition-colors duration-75",
-            "rounded-[var(--sat-radius-md)] px-1.5",
+            "rounded-[6px] px-1.5",
             isEditing
               ? "bg-[var(--sat-surface-2)] font-normal"
               : isSelected
-                ? "bg-[color-mix(in_srgb,var(--sat-accent-primary)_15%,var(--sat-surface-2))] text-[var(--sat-text-primary)] font-normal"
-                : "font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
+                ? "bg-[color-mix(in_oklch,var(--sat-accent-fill)_14%,transparent)] text-[var(--sat-text-primary)] font-normal"
+                : "font-normal text-[var(--sat-text-muted)] hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_6%,transparent)] hover:text-[var(--sat-text-primary)]",
             isCut ? "opacity-60" : "",
           )}
           role="treeitem"

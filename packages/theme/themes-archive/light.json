@@ -1,0 +1,10 @@
+{
+  "id": "light",
+  "label": "Light",
+  "mode": "light",
+  "description": "Bright neutral light theme.",
+  "seed": {
+    "hue": 262.9,
+    "chroma": 0.2
+  }
+}

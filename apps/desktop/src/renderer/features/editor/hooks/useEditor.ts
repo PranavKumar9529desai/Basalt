@@ -29,10 +29,8 @@ import {
 } from "../lib/controller";
 import { readNotePayload } from "../lib/controller/saveCas";
 import { decideReconcileAction } from "../lib/reconcile";
-import {
-  getEditorControllerRegistry,
-  scheduleBufferInvalidation,
-} from "../lib/registry";
+import { scheduleBufferInvalidation } from "../lib/controller/bufferInvalidation";
+import { getEditorControllerRegistry } from "../lib/registry";
 import { useTableCursorStore } from "../store";
 
 /**

@@ -1,0 +1,14 @@
+{
+  "id": "slate",
+  "label": "Slate",
+  "mode": "dark",
+  "description": "Soft Nordic blue-slate atmosphere with calm ice-cyan accents.",
+  "seed": {
+    "hue": 215,
+    "chroma": 0.135,
+    "surfaceHue": 245,
+    "surfaceChroma": 0.012,
+    "fillLightness": 0.65,
+    "syntaxWarmth": -0.6
+  }
+}

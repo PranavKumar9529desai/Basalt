@@ -327,18 +327,32 @@ function syncObjectFocusDom(view: EditorView): void {
 class ObjectFocusDomPlugin {
   private readonly onScrollMouseDown = (event: MouseEvent): void => {
     if (event.button !== 0) return;
-    if (!focusedObject(this.view.state)) return;
     const raw = event.target as Node | null;
-    const target =
-      raw instanceof Element ? raw : raw?.parentElement ?? null;
-    if (
-      target?.closest(
-        `.${OBJECT_FOCUS_CLASS}, .cm-embed-actions, .cm-embed-resize-handle`,
-      )
-    ) {
+    const target = raw instanceof Element ? raw : raw?.parentElement ?? null;
+
+    if (focusedObject(this.view.state)) {
+      if (
+        !target?.closest(
+          `.${OBJECT_FOCUS_CLASS}, .cm-embed-actions, .cm-embed-resize-handle`,
+        )
+      ) {
+        this.view.dispatch({ effects: setObjectFocus.of(null) });
+      }
       return;
     }
-    this.view.dispatch({ effects: setObjectFocus.of(null) });
+
+    const session = this.view.state.field(editSessionField, false);
+    if (session && !target?.closest(".cm-line, .cm-block-frame")) {
+      const main = this.view.state.selection.main;
+      const collapse =
+        !main.empty && main.from >= session.from && main.to <= session.to;
+      this.view.dispatch({
+        ...(collapse
+          ? { selection: EditorSelection.cursor(session.from) }
+          : {}),
+        effects: setEditSession.of(null),
+      });
+    }
   };
 
   constructor(private readonly view: EditorView) {

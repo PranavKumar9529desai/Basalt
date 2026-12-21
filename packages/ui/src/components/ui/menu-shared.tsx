@@ -276,10 +276,10 @@ function MenuLabelAdapter({
 // Items
 
 const MENU_ITEM_CLASS =
-  "group/menu-item relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[variant=destructive]:text-[var(--sat-state-danger)] data-[variant=destructive]:data-[highlighted]:bg-[var(--sat-state-danger)]/10 data-[variant=destructive]:data-[highlighted]:text-[var(--sat-state-danger)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "group/menu-item relative flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)] data-[highlighted]:text-[var(--sat-text-primary)] data-[variant=destructive]:text-[var(--sat-state-danger)] data-[variant=destructive]:data-[highlighted]:bg-[var(--sat-state-danger)]/10 data-[variant=destructive]:data-[highlighted]:text-[var(--sat-state-danger)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
 const MENU_CHECKABLE_CLASS =
-  "relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] py-1 pr-8 pl-2 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "relative flex cursor-pointer items-center gap-2 rounded-[6px] py-1 pr-8 pl-2 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)] data-[highlighted]:text-[var(--sat-text-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
 export interface MenuItemAdapterProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect"> {
@@ -520,7 +520,7 @@ function MenuSubAdapter({ onOpenChange, ...props }: MenuSubAdapterProps) {
 }
 
 const MENU_SUB_TRIGGER_CLASS =
-  "group/menu-item flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-open:bg-[var(--sat-surface-3)] data-open:text-[var(--sat-text-primary)] [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "group/menu-item flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)] data-[highlighted]:text-[var(--sat-text-primary)] data-open:bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)] data-open:text-[var(--sat-text-primary)] [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
 export interface MenuSubTriggerAdapterProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect"> {

@@ -115,7 +115,7 @@ export function PropertyCell({
         <UnstyledButton
           data-property-link={rowPath}
           className={cn(
-            "max-w-full truncate text-left sat-type-compact text-[var(--sat-accent-primary)] hover:underline",
+            "max-w-full truncate text-left sat-type-compact font-medium text-[var(--sat-text-primary)] hover:text-[var(--sat-accent-primary)] hover:underline",
             className,
           )}
           onClick={(event) => {
@@ -207,7 +207,7 @@ export function PropertyCell({
         {items.length === 0 &&
           canEdit &&
           !compact && (
-            <span className="sat-type-micro text-[var(--sat-text-faint)]">—</span>
+            <span className="sat-type-micro text-[var(--sat-text-faint)] opacity-50">—</span>
           )}
       </div>
     );
@@ -410,19 +410,30 @@ export function PropertyCell({
   }
 
   const display = formatCell(value);
-  const scalarText = (
-    <span
-      className={cn(
-        "block truncate sat-type-compact",
-        (propType === "number" || propType === "date" || propType === "datetime") &&
-          "tabular-nums",
-        !display && "text-[var(--sat-text-faint)]",
-        className,
-      )}
-    >
-      {display || (compact ? "" : "—")}
-    </span>
-  );
+  const scalarText =
+    column.id === "status" && display ? (
+      <Badge
+        variant="secondary"
+        className={cn(
+          "max-w-full truncate px-2 py-0 sat-type-micro font-medium",
+          className,
+        )}
+      >
+        {display}
+      </Badge>
+    ) : (
+      <span
+        className={cn(
+          "block truncate sat-type-compact",
+          (propType === "number" || propType === "date" || propType === "datetime") &&
+            "tabular-nums",
+          !display && "text-[var(--sat-text-faint)] opacity-50",
+          className,
+        )}
+      >
+        {display || (compact ? "" : "—")}
+      </span>
+    );
 
   if (canEdit && onStartEdit) {
     return (

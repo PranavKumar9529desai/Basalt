@@ -10,7 +10,7 @@ basalt-parser = { path = "../basalt-parser" }
 basalt-task = { path = "../basalt-task" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
-ts-rs = { version = "10", features = ["serde-compat"] }
+ts-rs = { version = "10", features = ["serde-compat", "no-serde-warnings"] }
 
 [dev-dependencies]
 serde_json = "1"

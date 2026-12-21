@@ -1,0 +1,14 @@
+{
+  "id": "basalt",
+  "label": "Basalt",
+  "mode": "dark",
+  "description": "Basalt banner obsidian and graphite dark with magma orange primary.",
+  "seed": {
+    "hue": 44.8,
+    "chroma": 0.2,
+    "surfaceHue": 274.3,
+    "tint": 0.25,
+    "surfaceShift": -0.025,
+    "fillLightness": 0.701
+  }
+}

@@ -157,29 +157,6 @@ impl BaseSessionCache {
         result
     }
 
-    /// Queue an unqualified notification: the paths changed, but no revision
-    /// span says they account for every vault change since the last query, so
-    /// the next query resynchronizes unless every path was already queued by
-    /// a span-carrying notification.
-    pub(crate) fn mark_paths_changed<I, S>(&mut self, paths: I)
-    where
-        I: IntoIterator<Item = S>,
-        S: AsRef<str>,
-    {
-        let Some(paths) = normalize_paths(paths) else {
-            return;
-        };
-        for entry in &mut self.entries {
-            let mut added = false;
-            for path in &paths {
-                added |= entry.dirty_paths.insert(path.clone());
-            }
-            if added {
-                entry.dirty_span = None;
-            }
-        }
-    }
-
     /// Queue the paths a write batch changed, together with the exact vault
     /// revision span its writes cover (captured under the vault write lock).
     /// A later query only trusts its per-path deltas while the span starts at

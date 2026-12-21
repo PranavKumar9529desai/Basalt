@@ -9,8 +9,8 @@ describe("Button", () => {
     const button = screen.getByRole("button", { name: "Save" });
     expect(button.getAttribute("data-slot")).toBe("button");
     expect(button.getAttribute("type")).toBe("button");
-    expect(button.className).toContain("bg-[var(--sat-accent-primary)]");
-    expect(button.className).toContain("text-[var(--sat-text-inverse)]");
+    expect(button.className).toContain("bg-[var(--sat-accent-fill)]");
+    expect(button.className).toContain("text-[var(--sat-text-on-accent)]");
     expect(button.className).toContain("h-[30px]");
   });
 
@@ -19,7 +19,9 @@ describe("Button", () => {
     const button = screen.getByRole("button", { name: "Ghost" });
     expect(button.className).toContain("text-[var(--sat-text-secondary)]");
     expect(button.className).toContain("hover:text-[var(--sat-text-primary)]");
-    expect(button.className).toContain("hover:bg-transparent");
+    expect(button.className).toContain(
+      "hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_6%,transparent)]",
+    );
     expect(button.className).not.toContain("hover:bg-[var(--sat-surface-3)]");
   });
 
@@ -104,7 +106,7 @@ describe("Button", () => {
     expect(link.getAttribute("href")).toBe("#details");
     expect(link.getAttribute("data-slot")).toBe("button");
     expect(link.getAttribute("type")).toBeNull();
-    expect(link.className).toContain("bg-[var(--sat-accent-primary)]");
+    expect(link.className).toContain("bg-[var(--sat-accent-fill)]");
     fireEvent.click(link);
     expect(onClick).toHaveBeenCalledTimes(1);
   });

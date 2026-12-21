@@ -188,7 +188,7 @@ function SliderTrack({ className, render, ...props }: SliderTrackProps) {
       data-slot="slider-track"
       render={render}
       className={cn(
-        "relative h-1.5 w-full rounded-full bg-[var(--sat-surface-3)]",
+        "relative h-1 w-full rounded-full bg-[var(--sat-surface-3)]",
         className,
       )}
       {...props}
@@ -212,7 +212,7 @@ function SliderIndicator({
       data-slot="slider-indicator"
       render={render}
       className={cn(
-        "absolute inset-y-0 rounded-full bg-[var(--sat-accent-primary)]",
+        "absolute inset-y-0 rounded-full bg-[var(--sat-accent-fill)]",
         className,
       )}
       {...props}
@@ -234,7 +234,7 @@ function SliderThumb({ className, index, render, ...props }: SliderThumbProps) {
       index={index}
       render={render}
       className={cn(
-        "block h-4 w-4 rounded-full border border-[var(--sat-layout-border)] bg-[var(--sat-control-thumb-bg)] shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--sat-accent-primary)] has-[:focus-visible]:outline-hidden",
+        "block h-3.5 w-3.5 rounded-full border border-[var(--sat-layout-border)] bg-[var(--sat-control-thumb-bg)] shadow-[var(--sat-shadow-md)] transition-transform hover:scale-110 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--sat-accent-primary)] has-[:focus-visible]:outline-hidden",
         className,
       )}
       {...props}

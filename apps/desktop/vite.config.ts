@@ -6,7 +6,7 @@ import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import wasm from "vite-plugin-wasm";
-import { chunkGroups } from "./vite/manualChunks";
+import { chunkGroups } from "./vite/manualChunks.ts";
 import {
   assertCleanEntryPreload,
   bundleExcalidrawFonts,
@@ -14,7 +14,7 @@ import {
   injectReactProbeEntry,
   resolveTailwindSources,
   severEntryPreloadEdges,
-} from "./vite/plugins";
+} from "./vite/plugins.ts";
 const devPort = Number(process.env.PORT ?? 1425);
 // Absolute so the config is correct regardless of the caller's cwd (Vite
 // resolves a relative `root` against process.cwd(), which differs between
@@ -162,7 +162,10 @@ export default defineConfig(async ({ command, mode }) => {
       // scorecard backs that expectation.
       target: "chrome156",
 
-      chunkSizeWarningLimit: 800,
+      // Lazy vendor chunks (mermaid + excalidraw) are intentionally large and
+      // bounded by per-band ceilings in vite/chunks.test.ts; keep the build
+      // reporter from flagging those known bands on every build.
+      chunkSizeWarningLimit: 4_300,
       // Vite 8 bundles with Rolldown. `codeSplitting` replaces both the
       // deprecated function-form `manualChunks` shim and `advancedChunks`;
       // the verified rule table lives in ./vite/manualChunks.ts. Dependency

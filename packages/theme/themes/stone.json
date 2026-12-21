@@ -1,0 +1,15 @@
+{
+  "id": "stone",
+  "label": "Stone",
+  "mode": "light",
+  "description": "Low-glare warm stone surface with calm forest sage accents.",
+  "seed": {
+    "hue": 155,
+    "chroma": 0.135,
+    "surfaceHue": 95,
+    "surfaceChroma": 0.007,
+    "surfaceShift": -0.024,
+    "fillLightness": 0.52,
+    "syntaxWarmth": 0.2
+  }
+}

@@ -48,7 +48,9 @@ export function resetTestWorkspace(): Workspace {
   clearAppRuntime();
   const editors = new EditorControllerRegistry();
   setEditorControllerRegistryForTest(editors);
-  const workspace = new Workspace();
+  const workspace = new Workspace({
+    views: { isNavigation: (type) => type !== "empty" },
+  });
   workspace.hydrate({
     version: 4,
     main: {
@@ -111,11 +113,6 @@ export function resetTestWorkspace(): Workspace {
 export function resetEmptyTestWorkspace(): Workspace {
   const workspace = resetTestWorkspace();
   for (const leaf of workspace.getAllLeaves()) workspace.closeLeaf(leaf);
-  workspace.getLeaf({
-    viewType: "empty",
-    state: { path: "view://empty", title: "New tab" },
-    newTab: true,
-  });
   return workspace;
 }
 

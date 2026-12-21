@@ -57,16 +57,15 @@ function makeState(text: string, path: string, deps: PreviewDeps): EditorState {
           // Active match line: subtle elevated wash, no left border bar.
           ".cm-search-match-line": {
             backgroundColor: "var(--sat-find-match-line)",
+            borderRadius: "2px",
           },
-          // Query-hit marks: luminous amber pill with crisp border and bright text.
+          // Query-hit marks: clean translucent accent pill without harsh border collision.
           ".cm-search-match-inline": {
             backgroundColor: "var(--sat-find-match-active)",
             color: "var(--sat-text-primary)",
-            border: "1px solid var(--sat-find-match-active-border)",
             fontWeight: "600",
             borderRadius: "3px",
-            padding: "0 3px",
-            margin: "0 -1px",
+            padding: "0 2px",
           },
           ".cm-live-tag .cm-search-match-inline": {
             backgroundColor: "transparent",

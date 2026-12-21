@@ -112,6 +112,7 @@ export class WorkspaceSidedock extends WorkspaceSplit {
 
   override dispose(): void {
     this.onDockStateChange = null;
+    this.containerEl.classList.remove("mod-resizing");
     super.dispose();
     this.sashGestureStore.dispose();
   }
@@ -150,6 +151,7 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     this.containerEl.style.flexGrow = "0";
     this.containerEl.style.flexShrink = "0";
     this.containerEl.style.flexBasis = basis;
+    this.containerEl.style.setProperty("--dock-width", `${this.width}px`);
     this.containerEl.classList.toggle("mod-collapsed", this.collapsed);
     this.containerEl.classList.toggle(
       "is-sidedock-collapsed",
@@ -171,12 +173,17 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     // down the window pointer listeners instead of leaking them.
     const unregisterGesture = this.sashGestureStore.add(gesture);
     gesture.add(unregisterGesture);
+    this.containerEl.classList.add("mod-resizing");
     let latest = startWidth;
     let frame = 0;
     let framePending = false;
     const applyFrame = () => {
       framePending = false;
       this.containerEl.style.flexBasis = `${latest}px`;
+      this.containerEl.style.setProperty(
+        "--dock-width",
+        `${Math.max(latest, MIN_SIDEDOCK_WIDTH)}px`,
+      );
     };
     gesture.addEventListener(window, "pointermove", (moveEvent) => {
       const pointer = moveEvent as PointerEvent;
@@ -196,6 +203,7 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     });
     const finish = (commit: boolean) => {
       gesture.dispose();
+      this.containerEl.classList.remove("mod-resizing");
       if (commit && latest < COLLAPSE_DRAG_THRESHOLD) {
         this.collapse();
         return;

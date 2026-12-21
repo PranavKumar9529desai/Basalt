@@ -153,13 +153,16 @@ describe("<DockBookmarks />", () => {
     expect(screen.getByRole("button", { name: /^roadmap$/ })).toBeInTheDocument();
   });
 
-  it("renders ungrouped items without a fake section header", async () => {
+  it("renders ungrouped items without a fake section header or dead collapse-all button", async () => {
     renderPanel([file("f1", "notes/a.md", "Solo")]);
 
     expect(await screen.findByRole("button", { name: /Solo/ })).toBeInTheDocument();
     expect(headerCount()).toHaveTextContent("1");
     expect(
       screen.queryByRole("button", { name: /Toggle group/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Collapse all groups/ }),
     ).not.toBeInTheDocument();
   });
 

@@ -59,8 +59,9 @@
     "lg": "0 10px 30px rgba(0, 0, 0, 0.3)"
   },
   "font": {
-    "sans": "ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, \"Segoe UI\", Roboto, Inter, \"Apple Color Emoji\", \"Segoe UI Emoji\", sans-serif",
-    "mono": "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"
+    "sans": "\"Inter Variable\", \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, ui-sans-serif, system-ui, \"Apple Color Emoji\", \"Segoe UI Emoji\", sans-serif",
+    "serif": "\"Newsreader Variable\", \"Newsreader\", Georgia, \"Iowan Old Style\", \"Palatino Linotype\", ui-serif, serif",
+    "mono": "\"JetBrains Mono Variable\", \"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", monospace"
   },
   "type": {
     "micro": "10px",
@@ -69,14 +70,14 @@
     "body": "13px",
     "title": "15px",
     "display": "20px",
-    "microTracking": "0.3px",
-    "labelTracking": "0.25px",
-    "compactTracking": "0.15px",
-    "bodyTracking": "0px",
-    "titleTracking": "-0.1px",
-    "displayTracking": "-0.25px",
+    "microTracking": "0.025em",
+    "labelTracking": "0.02em",
+    "compactTracking": "0.01em",
+    "bodyTracking": "-0.005em",
+    "titleTracking": "-0.015em",
+    "displayTracking": "-0.025em",
     "leadingTight": "1.3",
     "leadingNormal": "1.5",
-    "leadingProse": "1.6"
+    "leadingProse": "1.64"
   }
 }

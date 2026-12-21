@@ -54,7 +54,7 @@ function Input({
       controller={controller}
       render={render}
       className={cn(
-        "border-[var(--sat-layout-border)] aria-invalid:ring-[var(--sat-state-danger)]/20 aria-invalid:border-[var(--sat-state-danger)] disabled:bg-[var(--sat-surface-3)]/50 h-[30px] rounded-[5px] border bg-transparent px-2 py-1 sat-type-default text-[var(--sat-text-primary)] transition-colors file:h-6 file:font-medium aria-invalid:ring-3 file:text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] w-full min-w-0 outline-hidden file:inline-flex file:border-0 file:bg-transparent disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
+        "border-[var(--sat-layout-border)] hover:border-[color-mix(in_oklch,var(--sat-text-muted)_45%,var(--sat-layout-border))] focus-visible:border-[var(--sat-accent-fill)] focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-[var(--sat-control-focus-ring)]/40 aria-invalid:ring-[var(--sat-state-danger)]/20 aria-invalid:border-[var(--sat-state-danger)] disabled:bg-[var(--sat-surface-3)]/50 h-[30px] rounded-[6px] border bg-transparent px-2 py-1 sat-type-default text-[var(--sat-text-primary)] transition-colors file:h-6 file:font-medium aria-invalid:ring-3 file:text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] w-full min-w-0 outline-hidden file:inline-flex file:border-0 file:bg-transparent disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -94,7 +94,7 @@ function InputGroup({
       className={cn(
         "relative flex w-full min-w-0 items-center gap-1 transition-colors outline-hidden",
         chrome === "bordered" &&
-          "rounded-[5px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] has-[[data-slot=input]:focus-visible]:ring-[length:var(--sat-focus-width)] has-[[data-slot=input]:focus-visible]:ring-[var(--sat-control-focus-ring)] has-aria-invalid:border-[var(--sat-state-danger)]",
+          "rounded-[6px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] has-[[data-slot=input]:focus-visible]:ring-[length:var(--sat-focus-width)] has-[[data-slot=input]:focus-visible]:ring-[var(--sat-control-focus-ring)] has-aria-invalid:border-[var(--sat-state-danger)]",
         GROUP_HEIGHT[size],
         "[&>[data-slot=input]]:h-full [&>[data-slot=input]]:rounded-none [&>[data-slot=input]]:border-0 [&>[data-slot=input]]:bg-transparent",
         chrome === "bordered" && "[&>[data-slot=input]]:focus-visible:ring-0",

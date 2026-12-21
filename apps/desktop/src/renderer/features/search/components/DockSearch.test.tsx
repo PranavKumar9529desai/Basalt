@@ -220,4 +220,35 @@ describe("DockSearch virtualized results", () => {
 
     expect(onOpenNote).toHaveBeenCalledWith("notes/file-0.md", 3);
   });
+
+  it("highlights exact match spans instead of fuzzy letters across the line", () => {
+    act(() => {
+      useSearchStore.setState({
+        dockSearchQuery: "mainframe",
+        dockSearchResults: [
+          {
+            path: "notes/ibm.md",
+            title: "IBM",
+            leafKind: "markdown",
+            score: 100,
+            matches: [
+              {
+                lineNumber: 13,
+                text: "Important Sub-System In Mainframe",
+                highlights: [{ start: 24, end: 33 }],
+                contextBefore: [],
+                contextAfter: [],
+              },
+            ],
+          },
+        ],
+        dockSearchTotalHits: 1,
+      });
+    });
+
+    render(<DockSearch onOpenNote={vi.fn()} />);
+    const hit = screen.getByText("Mainframe");
+    expect(hit.className).toContain("bg-[var(--sat-find-match)]");
+    expect(screen.queryByText("Ln 13")).toBeNull();
+  });
 });

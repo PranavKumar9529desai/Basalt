@@ -6,6 +6,7 @@ import type { Workspace } from "../../features/workspace";
 import type { App } from "../../shared/app";
 import { openDockView } from "../../shared/actions/workspaceLeaves";
 import { openNote, revealFolder } from "../../shared/actions/workspaceActions";
+import { useActiveNote } from "../../shared/hooks/useActiveNote";
 
 export interface BookmarksViewProps {
   /** Explicit hub prop the registry wrapper passes to every view. */
@@ -16,6 +17,7 @@ export interface BookmarksViewProps {
  * Left-dock Bookmarks section (ADR-011 view registry).
  */
 export function BookmarksView({ app }: BookmarksViewProps = {}) {
+  const activeNote = useActiveNote();
   const setDockSearchQuery = useSearchStore((s) => s.setDockSearchQuery);
   const runDockSearch = useSearchStore((s) => s.runDockSearch);
 
@@ -33,6 +35,7 @@ export function BookmarksView({ app }: BookmarksViewProps = {}) {
   return (
     <DockBookmarks
       app={app}
+      activePath={activeNote?.path}
       onOpenNote={openNote}
       onRevealFolder={revealFolder}
       onOpenSearch={handleOpenSearch}

@@ -111,7 +111,7 @@ function Select({
 }
 
 const SELECT_TRIGGER_CLASS =
-  "flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-[5px] border-0 bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] outline-hidden transition-colors hover:bg-[var(--sat-surface-4)] focus:ring-[length:var(--sat-focus-width)] focus:ring-[var(--sat-control-focus-ring)] data-[disabled]:pointer-events-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50";
+  "flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-[6px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] outline-hidden transition-colors hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_5%,var(--sat-surface-1))] focus:ring-[length:var(--sat-focus-width)] focus:ring-[var(--sat-control-focus-ring)] data-[disabled]:pointer-events-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50";
 
 const SELECT_TRIGGER_SIZE_CLASS = {
   default: "h-[30px] px-2 sat-type-body",
@@ -350,7 +350,7 @@ function SelectContent({
 }
 
 const SELECT_ITEM_CLASS =
-  "flex cursor-pointer items-center justify-between gap-2 rounded-xs px-2 py-1.5 sat-type-compact text-[var(--sat-text-secondary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[selected]:text-[var(--sat-accent-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
+  "flex cursor-pointer items-center justify-between gap-2 rounded-[6px] px-2 py-1.5 sat-type-compact text-[var(--sat-text-secondary)] outline-hidden select-none data-[highlighted]:bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)] data-[highlighted]:text-[var(--sat-text-primary)] data-[selected]:text-[var(--sat-accent-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
 
 export interface SelectItemStateProps {
   highlighted: boolean;

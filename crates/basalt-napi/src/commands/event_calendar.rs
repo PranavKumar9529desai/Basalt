@@ -101,7 +101,7 @@ pub fn save_calendar(
 
 fn save_calendar_impl(
     path: &str,
-    mut model: CalendarModel,
+    model: CalendarModel,
     expected: &ExpectedRev,
     force: bool,
     state: &AppState,

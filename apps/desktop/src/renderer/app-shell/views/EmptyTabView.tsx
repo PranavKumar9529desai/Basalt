@@ -36,23 +36,23 @@ const QUICK_ACTIONS: QuickAction[] = [
 export function EmptyTabView() {
   return (
     <div className="flex h-full w-full items-center justify-center p-6">
-      <div className="flex w-60 flex-col gap-2.5">
+      <div className="flex w-52 flex-col gap-2">
         {QUICK_ACTIONS.map(({ label, icon, command, shortcut }) => (
           <Button
             key={command}
             type="button"
             variant="outline"
             onClick={() => void commandService.execute(command)}
-            className="h-8 w-full justify-start gap-2 rounded-full border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-3 sat-type-body font-normal text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]"
+            className="group h-9 w-full justify-start gap-2.5 rounded-full border-[color-mix(in_oklch,var(--sat-layout-border)_85%,transparent)] bg-transparent px-3.5 sat-type-body font-normal text-[var(--sat-text-primary)] transition-[background-color,border-color,color] duration-150 hover:border-[color-mix(in_oklch,var(--sat-text-muted)_40%,var(--sat-layout-border))] hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_5%,transparent)]"
           >
             <Icon
               name={icon}
               size={15}
-              className="text-[var(--sat-text-secondary)]"
+              className="text-[var(--sat-text-muted)] transition-colors group-hover:text-[var(--sat-text-primary)]"
             />
             <span>{label}</span>
             {shortcut ? (
-              <kbd className="ml-auto font-sans sat-type-compact text-[var(--sat-text-faint)]">
+              <kbd className="ml-auto rounded-full bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)] px-2 py-0.5 font-sans sat-type-micro text-[var(--sat-text-muted)]">
                 {shortcut}
               </kbd>
             ) : null}

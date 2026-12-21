@@ -77,25 +77,31 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 24px;
+  width: 30px;
+  height: 28px;
   flex-shrink: 0;
   border: 0;
-  border-radius: var(--sat-radius-sm, 4px);
+  border-radius: 6px;
   background-color: transparent;
   color: var(--sat-text-muted);
+  opacity: 0.62;
   cursor: pointer;
-  transition: background-color var(--sat-motion-fast) ease, color var(--sat-motion-fast) ease;
+  transition:
+    background-color var(--sat-motion-fast) ease,
+    color var(--sat-motion-fast) ease,
+    opacity var(--sat-motion-fast) ease;
 }
 
 .workspace-ribbon-button:hover {
-  background-color: var(--sat-surface-3);
+  background-color: color-mix(in oklch, var(--sat-text-primary) 7%, transparent);
   color: var(--sat-text-primary);
+  opacity: 1;
 }
 
 .workspace-ribbon-button.mod-active {
-  background-color: var(--sat-surface-3);
+  background-color: color-mix(in oklch, var(--sat-text-primary) 10%, transparent);
   color: var(--sat-text-primary);
+  opacity: 1;
 }
 
 .workspace-ribbon-button:focus-visible,
@@ -175,11 +181,23 @@
 
 .workspace-split.mod-sidedock {
   flex: 0 0 auto;
-  background-color: var(--sat-surface-1);
+  background-color: var(--sat-surface-2);
   overflow: hidden;
+  visibility: visible;
   transition:
-    flex-basis var(--sat-motion-fast) var(--sat-motion-ease-out),
-    width var(--sat-motion-fast) var(--sat-motion-ease-out);
+    flex-basis 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
+}
+
+.workspace-split.mod-sidedock > :not(.workspace-leaf-resize-handle) {
+  width: var(--dock-width, 100%);
+  flex-shrink: 0;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1) 30ms,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .workspace-split.mod-sidedock.mod-collapsed {
@@ -189,16 +207,36 @@
   visibility: hidden;
   pointer-events: none;
   contain: layout paint;
+  transition:
+    flex-basis 170ms cubic-bezier(0.4, 0, 1, 1),
+    width 170ms cubic-bezier(0.4, 0, 1, 1),
+    visibility 0s linear 170ms;
 }
 
-/* Sash drags write geometry every frame (ADR-0140 decision 57): suspend
-   the sidedock size transition and the sash-line transition while a sash
-   is held, so panes track the pointer instead of lagging behind it. The
-   sidedock's own sash drag takes no pointer capture
-   (`WorkspaceSidedock.beginOuterDrag` tracks window pointermove/up), so
-   its `:active` suspension lasts only while the pointer stays over the
-   handle; the drag itself continues regardless. */
+.workspace-split.mod-sidedock.mod-collapsed > :not(.workspace-leaf-resize-handle) {
+  opacity: 0;
+  transition:
+    opacity 100ms ease-out 0s,
+    transform 170ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.workspace-split.mod-sidedock.mod-left-split.mod-collapsed > :not(.workspace-leaf-resize-handle) {
+  transform: translateX(-14px);
+}
+
+.workspace-split.mod-sidedock.mod-right-split.mod-collapsed > :not(.workspace-leaf-resize-handle) {
+  transform: translateX(14px);
+}
+
+/* Suspend all sidedock transitions while actively dragging the resize sash so
+   the pane tracks the pointer 1:1 with zero lag even if the cursor leaves the
+   6px handle mid-drag. */
+.workspace-split.mod-sidedock.mod-resizing,
 .workspace-split.mod-sidedock:has(> .workspace-leaf-resize-handle:active) {
+  transition: none;
+}
+
+.workspace-split.mod-sidedock.mod-resizing > :not(.workspace-leaf-resize-handle) {
   transition: none;
 }
 
@@ -230,9 +268,9 @@
   background-color: var(--sat-sash-idle);
   pointer-events: none;
   transition:
-    background-color var(--sat-motion-fast) ease,
-    width var(--sat-motion-fast) ease,
-    height var(--sat-motion-fast) ease;
+    background-color var(--sat-motion-fast) ease 80ms,
+    width var(--sat-motion-fast) ease 80ms,
+    height var(--sat-motion-fast) ease 80ms;
 }
 
 .workspace-split.mod-horizontal
@@ -427,8 +465,9 @@
   width: 100%;
   min-width: 0;
   height: 100%;
-  padding: 0 6px;
-  border-radius: var(--sat-radius-sm);
+  padding: 0 8px;
+  border-radius: var(--sat-tab-curve);
+  transition: background-color var(--sat-motion-fast) ease, color var(--sat-motion-fast) ease;
 }
 
 .workspace-tab-header {
@@ -443,12 +482,13 @@
   margin-bottom: 0;
   padding: 0 4px;
   border: 0;
-  border-radius: var(--sat-tab-curve) var(--sat-tab-curve) 0 0;
+  border-radius: 6px 6px 0 0;
   background-color: transparent;
   color: var(--sat-text-muted);
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
+  transition: background-color var(--sat-motion-fast) ease, color var(--sat-motion-fast) ease;
 }
 
 .workspace-tab-header[hidden] {
@@ -456,18 +496,18 @@
 }
 
 .workspace-tab-header:not(.is-active) {
-  padding: 2px 4px 4px;
+  padding: 3px 4px 5px;
 }
 
 .workspace-tab-header.is-active {
   z-index: 20;
   background-color: var(--sat-editor-background);
   color: var(--sat-text-primary);
-  /* Top and sides only: the tab opens into the pane, so no bottom ring. */
+  font-weight: 500;
   box-shadow:
-    0 -1px 0 0 var(--sat-sash-idle),
-    -1px 0 0 0 var(--sat-sash-idle),
-    1px 0 0 0 var(--sat-sash-idle);
+    0 -1px 0 0 color-mix(in oklch, var(--sat-sash-idle) 70%, transparent),
+    -1px 0 0 0 color-mix(in oklch, var(--sat-sash-idle) 70%, transparent),
+    1px 0 0 0 color-mix(in oklch, var(--sat-sash-idle) 70%, transparent);
 }
 
 .workspace-tab-header:not(.is-active):hover {
@@ -476,11 +516,11 @@
 }
 
 .workspace-tab-header:not(.is-active):hover .workspace-tab-header-inner {
-  background-color: var(--sat-surface-3);
+  background-color: color-mix(in oklch, var(--sat-text-primary) 5%, transparent);
 }
 
-/* Concave corner fillets: a 2 x curve circle clipped to its lower-inner
-   quarter so only the concave bottom transition shows. */
+/* Quiet concave fillets: tight 6px curve with whisper-soft hairline so the
+   active tab flows seamlessly into the canvas without heavy browser chrome. */
 .workspace-tab-header.is-active::before,
 .workspace-tab-header.is-active::after {
   position: absolute;
@@ -491,7 +531,7 @@
   content: "";
   pointer-events: none;
   box-shadow:
-    inset 0 0 0 1px var(--sat-sash-idle),
+    inset 0 0 0 1px color-mix(in oklch, var(--sat-sash-idle) 70%, transparent),
     0 0 0 calc(var(--sat-tab-curve) * 4) var(--sat-editor-background);
 }
 
@@ -513,9 +553,9 @@
   top: 50%;
   transform: translateY(-50%);
   width: 1px;
-  height: 1em;
+  height: 12px;
   content: "";
-  background-color: color-mix(in srgb, var(--sat-sash-idle) 55%, transparent);
+  background-color: color-mix(in oklch, var(--sat-sash-idle) 40%, transparent);
   pointer-events: none;
 }
 
@@ -587,7 +627,7 @@
 }
 
 .workspace-tab-header-inner-close-button:hover {
-  background-color: var(--sat-surface-4);
+  background-color: color-mix(in oklch, var(--sat-text-primary) 10%, transparent);
   color: var(--sat-text-primary);
 }
 
@@ -859,8 +899,13 @@
   max-width: none;
   margin-bottom: 0;
   padding: 0;
-  border-radius: var(--sat-radius-sm);
+  border-radius: 6px;
   color: var(--sat-text-muted);
+  opacity: 0.68;
+  transition:
+    background-color var(--sat-motion-fast) ease,
+    color var(--sat-motion-fast) ease,
+    opacity var(--sat-motion-fast) ease;
 }
 
 .mod-sidedock .workspace-tab-header:not(.is-active) {
@@ -875,8 +920,9 @@
 }
 
 .mod-sidedock .workspace-tab-header:hover {
-  background-color: var(--sat-surface-3);
+  background-color: color-mix(in oklch, var(--sat-text-primary) 7%, transparent);
   color: var(--sat-text-primary);
+  opacity: 1;
 }
 
 .mod-sidedock .workspace-tab-header:not(.is-active):hover .workspace-tab-header-inner {
@@ -885,8 +931,9 @@
 
 .mod-sidedock .workspace-tab-header.mod-active,
 .mod-sidedock .workspace-tab-header.is-active {
-  background-color: var(--sat-surface-3);
+  background-color: color-mix(in oklch, var(--sat-text-primary) 10%, transparent);
   color: var(--sat-text-primary);
+  opacity: 1;
   box-shadow: none;
 }
 
@@ -961,7 +1008,7 @@
   padding: 10px 4px;
   border: 0;
   border-radius: 0;
-  background-color: var(--sat-editor-background);
+  background-color: var(--sat-surface-2);
   border-inline-end: 1px solid var(--sat-layout-border);
   box-shadow:
     -1px 0 0 0 var(--sat-layout-border),
@@ -980,11 +1027,17 @@
 
 .workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine.is-active {
   z-index: 20;
+  background-color: var(--sat-editor-background);
+  font-weight: 500;
   color: var(--sat-text-primary);
 }
 
 .workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine:hover {
   color: var(--sat-text-primary);
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine:not(.is-active):hover {
+  background-color: color-mix(in oklch, var(--sat-text-primary) 4%, var(--sat-surface-2));
 }
 
 .workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine:not(.is-active):hover
@@ -1019,7 +1072,7 @@
 
 .workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
   .workspace-tab-header-inner-icon:hover {
-  background-color: var(--sat-surface-4);
+  background-color: color-mix(in oklch, var(--sat-text-primary) 10%, transparent);
 }
 
 .workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
@@ -1066,7 +1119,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workspace-split.mod-sidedock {
+  .workspace-split.mod-sidedock,
+  .workspace-split.mod-sidedock > :not(.workspace-leaf-resize-handle) {
     transition: none;
   }
 

@@ -1,0 +1,15 @@
+{
+  "id": "paper",
+  "label": "Paper",
+  "mode": "light",
+  "description": "Warm archival book paper with deep charcoal ink and terracotta accents.",
+  "seed": {
+    "hue": 32,
+    "chroma": 0.155,
+    "surfaceHue": 82,
+    "surfaceChroma": 0.011,
+    "surfaceShift": -0.01,
+    "fillLightness": 0.54,
+    "syntaxWarmth": 0.7
+  }
+}

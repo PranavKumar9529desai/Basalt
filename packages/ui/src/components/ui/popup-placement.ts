@@ -150,7 +150,7 @@ export const POPUP_SCROLL_CLASS =
 
 export function popoverContentClassName(className?: string): string {
   return cn(
-    "flex w-auto max-w-[calc(100vw-1.5rem)] origin-(--transform-origin) flex-col gap-2.5 rounded-lg bg-[var(--sat-surface-2)] p-2.5 sat-type-body text-[var(--sat-text-primary)] shadow-md ring-1 ring-[var(--sat-layout-border)] outline-hidden duration-100",
+    "flex w-auto max-w-[calc(100vw-1.5rem)] origin-(--transform-origin) flex-col gap-2.5 rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-2.5 sat-type-body text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-lg)] outline-hidden duration-100",
     POPUP_ANIMATION_CLASS,
     POPUP_SCROLL_CLASS,
     className,
@@ -161,7 +161,7 @@ export function menuContentClassName(className?: string): string {
   return cn(
     POPUP_ANIMATION_CLASS,
     POPUP_SCROLL_CLASS,
-    "max-w-[min(20rem,calc(100vw-1.5rem))] origin-(--transform-origin) min-w-40 rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1.5 shadow-[var(--sat-shadow-lg)] outline-hidden",
+    "max-w-[min(20rem,calc(100vw-1.5rem))] origin-(--transform-origin) min-w-40 rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 shadow-[var(--sat-shadow-lg)] outline-hidden",
     className,
   );
 }
@@ -170,7 +170,7 @@ export function selectContentClassName(className?: string): string {
   return cn(
     POPUP_ANIMATION_CLASS,
     POPUP_SCROLL_CLASS,
-    "min-w-[160px] max-w-[min(20rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1 shadow-[var(--sat-shadow-lg)] outline-hidden",
+    "min-w-[160px] max-w-[min(20rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 shadow-[var(--sat-shadow-lg)] outline-hidden",
     className,
   );
 }
@@ -179,7 +179,7 @@ export function selectContentClassName(className?: string): string {
 export function tooltipContentClassName(className?: string): string {
   return cn(
     POPUP_ANIMATION_CLASS,
-    "rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] px-3 py-2 sat-type-body leading-normal bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-md)] w-fit max-w-[300px] origin-(--transform-origin)",
+    "rounded-[6px] px-2.5 py-1.5 sat-type-compact leading-normal bg-[var(--sat-editor-popover-bg)] border border-[var(--sat-layout-border)] text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-md)] w-fit max-w-[300px] origin-(--transform-origin)",
     className,
   );
 }

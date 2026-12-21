@@ -16,7 +16,7 @@ napi-derive = "2.16"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-ts-rs = { version = "10", features = ["serde-compat"] }
+ts-rs = { version = "10", features = ["serde-compat", "no-serde-warnings"] }
 libc = "0.2"
 # ADR-091 §3: mimalloc keeps RSS bounded after parallel indexing bursts.
 # `extended` exposes `mi_option_set`/`mi_collect`, which the stock API omits.

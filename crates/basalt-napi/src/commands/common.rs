@@ -410,6 +410,7 @@ pub(crate) mod tests;
 #[path = "write_lane_probes.rs"]
 mod write_lane_probes;
 
+#[cfg(test)]
 pub(crate) fn missing_restore_parents(file: &Path, vault_root: &Path) -> AppResult<Vec<PathBuf>> {
     let parent = file
         .parent()

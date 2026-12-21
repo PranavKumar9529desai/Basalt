@@ -20,7 +20,7 @@
     "fill": "{palette.accent}",
     "strong": "{palette.accentStrong}",
     "secondary": "{palette.accentPurple}",
-    "primaryMuted": "color-mix(in srgb, var(--sat-accent-fill) 70%, var(--sat-surface-1))",
+    "primaryMuted": "color-mix(in oklch, var(--sat-accent-fill) 70%, var(--sat-surface-1))",
     "blue": "{palette.accentBlue}",
     "cyan": "{palette.accentCyan}",
     "green": "{palette.accentGreen}",

@@ -19,6 +19,7 @@ interface DockBookmarksProps {
   ) => void;
   onOpenSearch?: (query: string) => void;
   onRevealFolder?: (path: string) => void;
+  activePath?: string | null;
   app?: BookmarksAppLike;
 }
 
@@ -26,6 +27,7 @@ export function DockBookmarks({
   onOpenNote,
   onOpenSearch,
   onRevealFolder,
+  activePath,
   app,
 }: DockBookmarksProps) {
   const collapseAllGroups = useBookmarksStore((s) => s.collapseAllGroups);
@@ -85,6 +87,10 @@ export function DockBookmarks({
   }, [app, resetPresentation]);
 
   const leafCount = useMemo(() => countBookmarkLeaves(items), [items]);
+  const hasGroups = useMemo(
+    () => bookmarkService.getAllGroupIds(items).length > 0,
+    [items],
+  );
   const collisionKeys = useMemo(() => collectCollisionTitles(items), [items]);
 
   const handleToggleCollapseAll = useCallback(() => {
@@ -118,18 +124,19 @@ export function DockBookmarks({
 
   return (
     <div className="flex h-full min-h-0 flex-col text-[var(--sat-text-primary)]">
-      <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--sat-layout-border)] px-2">
-        <div className="flex min-w-0 items-baseline gap-1.5">
-          <span className="truncate sat-type-body font-medium text-[var(--sat-text-primary)]">
-            Bookmarks
-          </span>
-          <span
-            data-testid="bookmarks-total-count"
-            className="shrink-0 sat-type-micro tabular-nums text-[var(--sat-text-muted)]"
-          >
-            {leafCount}
-          </span>
-        </div>
+      <div className="flex h-8 shrink-0 items-center justify-between gap-2 px-2.5 pt-1 text-[var(--sat-text-muted)]">
+        <span className="sat-type-micro tabular-nums">
+          {leafCount > 0 ? (
+            <>
+              <span data-testid="bookmarks-total-count">{leafCount}</span>{" "}
+              {leafCount === 1 ? "bookmark" : "bookmarks"}
+            </>
+          ) : (
+            <span data-testid="bookmarks-total-count" className="sr-only">
+              0
+            </span>
+          )}
+        </span>
         <div className="flex shrink-0 items-center gap-0.5">
           <ToolbarIconButton
             size="icon"
@@ -138,28 +145,30 @@ export function DockBookmarks({
             className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
             icon={<Icon name="folder-plus" size={14} />}
           />
-          <ToolbarIconButton
-            size="icon"
-            label={allCollapsed ? "Expand all groups" : "Collapse all groups"}
-            onClick={handleToggleCollapseAll}
-            className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
-            icon={
-              allCollapsed ? (
-                <Icon name="fold-down" size={14} />
-              ) : (
-                <Icon name="fold" size={14} />
-              )
-            }
-          />
+          {hasGroups && (
+            <ToolbarIconButton
+              size="icon"
+              label={allCollapsed ? "Expand all groups" : "Collapse all groups"}
+              onClick={handleToggleCollapseAll}
+              className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
+              icon={
+                allCollapsed ? (
+                  <Icon name="fold-down" size={14} />
+                ) : (
+                  <Icon name="fold" size={14} />
+                )
+              }
+            />
+          )}
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-1 py-1.5">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2 basalt-slim-scroll">
         {items.length === 0 ? (
           <div className="flex h-full min-h-0 flex-col items-center justify-center p-4 text-center sat-type-compact text-[var(--sat-text-muted)]">
             <Icon
               name="bookmark"
-              size={28}
+              size={24}
               className="mb-2 opacity-40 text-[var(--sat-text-muted)]"
             />
             <p className="font-medium text-[var(--sat-text-primary)] mb-1">
@@ -174,6 +183,7 @@ export function DockBookmarks({
             items={items}
             onOpen={handleOpenItem}
             collisionKeys={collisionKeys}
+            activePath={activePath}
           />
         )}
       </div>

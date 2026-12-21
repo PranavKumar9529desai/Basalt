@@ -51,7 +51,7 @@ function SwitchRoot({
       controller={controller}
       render={render}
       className={cn(
-        "relative inline-block h-5 w-10 shrink-0 rounded-full bg-[var(--sat-surface-3)] transition-colors data-[checked]:bg-[var(--sat-accent-primary)] focus-visible:outline-hidden focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-[var(--sat-accent-primary)] disabled:cursor-not-allowed disabled:opacity-50",
+        "relative inline-block h-5 w-9 shrink-0 rounded-full bg-[var(--sat-surface-3)] ring-1 ring-inset ring-[var(--sat-layout-border)] transition-colors data-[checked]:bg-[var(--sat-accent-fill)] data-[checked]:ring-transparent focus-visible:outline-hidden focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-[var(--sat-accent-primary)] disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       onCheckedChange={
@@ -78,7 +78,7 @@ function SwitchThumb({ className, render, ...props }: SwitchThumbProps) {
       data-slot="switch-thumb"
       render={render}
       className={cn(
-        "absolute top-1/2 left-0 block h-3.5 w-3.5 -translate-y-1/2 translate-x-[3px] rounded-full bg-[var(--sat-control-thumb-bg)] shadow-sm transition-transform data-[checked]:translate-x-[20px]",
+        "absolute top-1/2 left-0 block h-3.5 w-3.5 -translate-y-1/2 translate-x-[3px] rounded-full bg-[var(--sat-control-thumb-bg)] shadow-sm transition-transform data-[checked]:translate-x-[19px]",
         className,
       )}
       {...props}

@@ -171,6 +171,24 @@ describe("WorkspaceTabs overflow menu", () => {
     expect(ws.getLeafById("leaf-b")).toBeNull();
   });
 
+  it("close-all-tabs leaves one New tab placeholder when no leaf is pinned", () => {
+    const ws = makeWorkspace();
+    const tabs = firstTabsIn(ws.rootSplit);
+    if (!tabs) throw new Error("no tabs");
+    ws.getLeafById("leaf-pinned")?.setPinned(false);
+
+    tabs.showOverflowMenu();
+    const item = tabs.containerEl.querySelector(
+      '[data-pane-action="close-all-tabs"]',
+    );
+    if (!item) throw new Error("close-all-tabs item missing");
+    click(item);
+
+    expect(tabs.leaves).toHaveLength(1);
+    expect(tabs.leaves[0]?.viewType).toBe("empty");
+    expect(ws.activeLeaf).toBe(tabs.leaves[0]);
+  });
+
   it("invokes onPaneAction and falls back to a local toggle when unset", () => {
     const { tabs } = tabsWith(["leaf-1", "leaf-2"]);
     const seen: string[] = [];

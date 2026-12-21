@@ -9,6 +9,7 @@ import {
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
 import { Input } from "@workspace/ui/components/ui/input";
+import { cn } from "@workspace/ui/lib/utils";
 import { useCallback, useRef, useState } from "react";
 import type { LeafMode } from "@workspace/utils";
 import * as bookmarkService from "../lib/bookmarkService";
@@ -19,6 +20,7 @@ interface BookmarkItemRowProps {
   item: BookmarkItem;
   onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
   collisionKeys?: ReadonlySet<string>;
+  activePath?: string | null;
 }
 
 /** Primary row label: a custom title wins, otherwise the item's own name. */
@@ -65,6 +67,7 @@ export function BookmarkItemRow({
   item,
   onOpen,
   collisionKeys,
+  activePath,
 }: BookmarkItemRowProps) {
   const removeBookmark = bookmarkService.removeBookmark;
   const renameBookmark = bookmarkService.renameBookmark;
@@ -79,6 +82,9 @@ export function BookmarkItemRow({
   const collides = titleKey !== null && (collisionKeys?.has(titleKey) ?? false);
   const folderContext = collides ? bookmarkFolderContext(item) : "";
   const typeContext = bookmarkTypeContext(item);
+  const isActive =
+    (item.type === "file" || item.type === "heading") &&
+    Boolean(activePath && item.path === activePath);
 
   const handleStartRename = useCallback(() => {
     cancelledRef.current = false;
@@ -150,7 +156,10 @@ export function BookmarkItemRow({
           type="button"
           variant="ghost"
           onClick={() => onOpen(item)}
-          className="flex w-full items-center gap-1.5 px-2 py-1 h-auto rounded sat-type-compact text-left justify-start font-normal text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-1)] select-none group"
+          className={cn(
+            "flex h-[26px] w-full items-center gap-1.5 rounded-[var(--sat-radius-sm)] px-2 sat-type-compact text-left justify-start font-normal text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] select-none group",
+            isActive && "bg-[var(--sat-surface-2)] font-medium",
+          )}
         >
           <BookmarkIcon item={item} />
           <span className="flex min-w-0 flex-1 items-baseline gap-1">

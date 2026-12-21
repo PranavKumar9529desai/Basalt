@@ -1,9 +1,9 @@
 {
   "layout": {
     "border": "{palette.border}",
-    "divider": "color-mix(in srgb, var(--sat-text-muted) 48%, var(--sat-layout-border))",
-    "sashDivider": "color-mix(in srgb, var(--sat-layout-border) 50%, var(--sat-text-faint))",
-    "borderLight": "color-mix(in srgb, var(--sat-layout-border) 60%, transparent)"
+    "divider": "color-mix(in oklch, var(--sat-text-muted) 28%, var(--sat-layout-border))",
+    "sashDivider": "color-mix(in oklch, var(--sat-layout-border) 50%, var(--sat-text-faint))",
+    "borderLight": "color-mix(in oklch, var(--sat-layout-border) 55%, transparent)"
   },
   "sash": {
     "lineWidth": "1px",
@@ -11,7 +11,7 @@
     "idle": "{layout.sashDivider}",
     "hover": "{accent.primary}",
     "active": "{accent.strong}",
-    "translucentIdle": "color-mix(in srgb, #000000 15%, transparent)"
+    "translucentIdle": "color-mix(in oklch, #000000 12%, transparent)"
   },
   "editor": {
     "background": "{surface.1}",
@@ -25,10 +25,10 @@
     "heading5": "{text.primary}",
     "heading6": "{text.primary}",
     "heading7": "{text.muted}",
-    "titleSize": "2em",
+    "titleSize": "1.875em",
     "titleWeight": "700",
-    "titleLineHeight": "1.15",
-    "titleLetterSpacing": "-0.03em",
+    "titleLineHeight": "1.18",
+    "titleLetterSpacing": "-0.028em",
     "propertyKeyColor": "var(--sat-text-muted)",
     "propertyValueColor": "var(--sat-text-primary)",
     "propertyEmptyColor": "var(--sat-text-muted)",
@@ -66,34 +66,34 @@
     "popoverActiveBg": "{palette.popoverActiveBg}",
     "popoverActiveText": "{palette.popoverActiveText}",
     "taskAccent": "{state.success}",
-    "selection": "color-mix(in srgb, var(--sat-accent-fill) 28%, transparent)",
-    "selectionBlur": "color-mix(in srgb, var(--sat-surface-3) 50%, transparent)",
-    "h1Size": "1.618em",
+    "selection": "color-mix(in oklch, var(--sat-accent-fill) 22%, transparent)",
+    "selectionBlur": "color-mix(in oklch, var(--sat-surface-3) 45%, transparent)",
+    "h1Size": "1.55em",
     "h1Weight": "700",
-    "h1LineHeight": "1.2",
-    "h1LetterSpacing": "-0.015em",
-    "h2Size": "1.462em",
-    "h2Weight": "600",
-    "h2LineHeight": "1.2",
-    "h2LetterSpacing": "-0.011em",
-    "h3Size": "1.318em",
+    "h1LineHeight": "1.22",
+    "h1LetterSpacing": "-0.025em",
+    "h2Size": "1.32em",
+    "h2Weight": "650",
+    "h2LineHeight": "1.26",
+    "h2LetterSpacing": "-0.018em",
+    "h3Size": "1.15em",
     "h3Weight": "600",
     "h3LineHeight": "{type.leadingTight}",
-    "h3LetterSpacing": "-0.008em",
-    "h4Size": "1.188em",
+    "h3LetterSpacing": "-0.012em",
+    "h4Size": "1.05em",
     "h4Weight": "600",
     "h4LineHeight": "1.4",
-    "h4LetterSpacing": "-0.005em",
-    "h5Size": "1.076em",
+    "h4LetterSpacing": "-0.006em",
+    "h5Size": "0.96em",
     "h5Weight": "600",
     "h5LineHeight": "1.5",
-    "h5LetterSpacing": "-0.002em",
-    "h6Size": "1em",
+    "h5LetterSpacing": "0em",
+    "h6Size": "0.9em",
     "h6Weight": "600",
     "h6LineHeight": "{type.leadingNormal}",
-    "h6LetterSpacing": "0em",
+    "h6LetterSpacing": "0.01em",
     "delimiter": "{text.faint}",
-    "placeholder": "color-mix(in srgb, var(--sat-text-faint) 65%, transparent)",
+    "placeholder": "color-mix(in oklch, var(--sat-text-faint) 60%, transparent)",
     "gutterGap": "8px"
   },
   "graph": {
@@ -119,13 +119,13 @@
   },
   "excalidraw": {
     "primary": "{accent.primary}",
-    "primaryDarker": "color-mix(in srgb, var(--sat-accent-fill) 82%, #000000)",
-    "primaryDarkest": "color-mix(in srgb, var(--sat-accent-fill) 68%, #000000)",
-    "primaryHover": "color-mix(in srgb, var(--sat-accent-fill) 88%, #ffffff)",
-    "primaryLight": "color-mix(in srgb, var(--sat-accent-fill) 16%, var(--sat-surface-1))",
-    "primaryContrast": "color-mix(in srgb, var(--sat-accent-fill) 45%, var(--sat-text-primary))",
-    "selectHighlight": "color-mix(in srgb, var(--sat-accent-fill) 40%, transparent)",
-    "focusHighlight": "color-mix(in srgb, var(--sat-accent-fill) 35%, transparent)"
+    "primaryDarker": "color-mix(in oklch, var(--sat-accent-fill) 82%, #000000)",
+    "primaryDarkest": "color-mix(in oklch, var(--sat-accent-fill) 68%, #000000)",
+    "primaryHover": "color-mix(in oklch, var(--sat-accent-fill) 88%, #ffffff)",
+    "primaryLight": "color-mix(in oklch, var(--sat-accent-fill) 14%, var(--sat-surface-1))",
+    "primaryContrast": "color-mix(in oklch, var(--sat-accent-fill) 45%, var(--sat-text-primary))",
+    "selectHighlight": "color-mix(in oklch, var(--sat-accent-fill) 36%, transparent)",
+    "focusHighlight": "color-mix(in oklch, var(--sat-accent-fill) 32%, transparent)"
   },
   "syntax": {
     "keyword": "{palette.codeKeyword}",
@@ -179,7 +179,7 @@
     "width": "24px"
   },
   "tab": {
-    "curve": "10px",
+    "curve": "8px",
     "width": "200px",
     "maxWidth": "320px",
     "stackedPaneWidth": "700px",
@@ -187,14 +187,14 @@
     "stackedShadow": "-8px 0 8px 0 rgba(0, 0, 0, 0.05)"
   },
   "highlight": {
-    "bg": "color-mix(in srgb, oklch(from var(--sat-accent-yellow) 0.86 0.1 h) 30%, transparent)",
+    "bg": "color-mix(in oklch, oklch(from var(--sat-accent-yellow) 0.84 0.1 h) 26%, transparent)",
     "color": "{text.primary}",
-    "blue": "color-mix(in srgb, oklch(from var(--sat-accent-blue) 0.86 0.1 h) 30%, transparent)",
-    "green": "color-mix(in srgb, oklch(from var(--sat-accent-green) 0.86 0.1 h) 30%, transparent)",
-    "orange": "color-mix(in srgb, oklch(from var(--sat-accent-orange) 0.86 0.1 h) 30%, transparent)",
-    "purple": "color-mix(in srgb, oklch(from var(--sat-accent-purple) 0.86 0.1 h) 30%, transparent)",
-    "red": "color-mix(in srgb, oklch(from var(--sat-accent-red) 0.86 0.1 h) 30%, transparent)",
-    "yellow": "color-mix(in srgb, oklch(from var(--sat-accent-yellow) 0.86 0.1 h) 30%, transparent)"
+    "blue": "color-mix(in oklch, oklch(from var(--sat-accent-blue) 0.84 0.1 h) 26%, transparent)",
+    "green": "color-mix(in oklch, oklch(from var(--sat-accent-green) 0.84 0.1 h) 26%, transparent)",
+    "orange": "color-mix(in oklch, oklch(from var(--sat-accent-orange) 0.84 0.1 h) 26%, transparent)",
+    "purple": "color-mix(in oklch, oklch(from var(--sat-accent-purple) 0.84 0.1 h) 26%, transparent)",
+    "red": "color-mix(in oklch, oklch(from var(--sat-accent-red) 0.84 0.1 h) 26%, transparent)",
+    "yellow": "color-mix(in oklch, oklch(from var(--sat-accent-yellow) 0.84 0.1 h) 26%, transparent)"
   },
   "swatch": {
     "blue": "{palette.accentBlue}",
@@ -207,13 +207,13 @@
   "table": {
     "border": "{layout.border}",
     "headerColor": "{text.muted}",
-    "selection": "color-mix(in srgb, var(--sat-accent-fill) 12%, transparent)",
+    "selection": "color-mix(in oklch, var(--sat-accent-fill) 11%, transparent)",
     "focusRing": "{layout.divider}"
   },
   "tag": {
-    "bg": "color-mix(in srgb, var(--sat-accent-fill) 14%, transparent)",
+    "bg": "color-mix(in oklch, var(--sat-accent-fill) 12%, transparent)",
     "color": "{accent.primary}",
-    "hoverBg": "color-mix(in srgb, var(--sat-accent-fill) 24%, transparent)"
+    "hoverBg": "color-mix(in oklch, var(--sat-accent-fill) 20%, transparent)"
   },
   "frontmatter": {
     "fenceColor": "{text.faint}",
@@ -226,68 +226,68 @@
   },
   "callout": {
     "note": {
-      "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-accent-blue) 8%, var(--sat-editor-background))",
       "border": "{accent.blue}"
     },
     "abstract": {
-      "bg": "color-mix(in srgb, var(--sat-accent-cyan) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-accent-cyan) 8%, var(--sat-editor-background))",
       "border": "{accent.cyan}"
     },
     "info": {
-      "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-accent-blue) 8%, var(--sat-editor-background))",
       "border": "{state.info}"
     },
     "todo": {
-      "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-accent-blue) 8%, var(--sat-editor-background))",
       "border": "{accent.blue}"
     },
     "tip": {
-      "bg": "color-mix(in srgb, var(--sat-accent-cyan) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-accent-cyan) 8%, var(--sat-editor-background))",
       "border": "{accent.cyan}"
     },
     "success": {
-      "bg": "color-mix(in srgb, var(--sat-state-success) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-state-success) 8%, var(--sat-editor-background))",
       "border": "{state.success}"
     },
     "question": {
-      "bg": "color-mix(in srgb, var(--sat-accent-yellow) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-accent-yellow) 8%, var(--sat-editor-background))",
       "border": "{accent.yellow}"
     },
     "warning": {
-      "bg": "color-mix(in srgb, var(--sat-state-warning) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-state-warning) 8%, var(--sat-editor-background))",
       "border": "{state.warning}"
     },
     "failure": {
-      "bg": "color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-state-danger) 8%, var(--sat-editor-background))",
       "border": "{state.danger}"
     },
     "danger": {
-      "bg": "color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-state-danger) 8%, var(--sat-editor-background))",
       "border": "{state.danger}"
     },
     "bug": {
-      "bg": "color-mix(in srgb, var(--sat-accent-red) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-accent-red) 8%, var(--sat-editor-background))",
       "border": "{accent.red}"
     },
     "example": {
-      "bg": "color-mix(in srgb, var(--sat-accent-purple) 10%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-accent-purple) 8%, var(--sat-editor-background))",
       "border": "{accent.purple}"
     },
     "quote": {
-      "bg": "color-mix(in srgb, var(--sat-text-muted) 8%, var(--sat-editor-background))",
+      "bg": "color-mix(in oklch, var(--sat-text-muted) 6%, var(--sat-editor-background))",
       "border": "{text.muted}"
     }
   },
   "diff": {
-    "insertBg": "color-mix(in srgb, var(--sat-state-success) 14%, transparent)",
-    "deleteBg": "color-mix(in srgb, var(--sat-state-danger) 14%, transparent)",
-    "insertToken": "color-mix(in srgb, var(--sat-state-success) 34%, transparent)",
-    "deleteToken": "color-mix(in srgb, var(--sat-state-danger) 34%, transparent)"
+    "insertBg": "color-mix(in oklch, var(--sat-state-success) 13%, transparent)",
+    "deleteBg": "color-mix(in oklch, var(--sat-state-danger) 13%, transparent)",
+    "insertToken": "color-mix(in oklch, var(--sat-state-success) 30%, transparent)",
+    "deleteToken": "color-mix(in oklch, var(--sat-state-danger) 30%, transparent)"
   },
   "find": {
-    "match": "color-mix(in srgb, var(--sat-accent-yellow) 12%, transparent)",
-    "matchActive": "color-mix(in srgb, var(--sat-accent-yellow) 22%, transparent)",
-    "matchActiveBorder": "color-mix(in srgb, var(--sat-accent-yellow) 72%, transparent)",
-    "matchLine": "color-mix(in srgb, var(--sat-text-primary) 5%, transparent)"
+    "match": "color-mix(in oklch, var(--sat-accent-yellow) 12%, transparent)",
+    "matchActive": "color-mix(in oklch, var(--sat-accent-yellow) 22%, transparent)",
+    "matchActiveBorder": "color-mix(in oklch, var(--sat-accent-yellow) 68%, transparent)",
+    "matchLine": "color-mix(in oklch, var(--sat-text-primary) 4%, transparent)"
   }
 }

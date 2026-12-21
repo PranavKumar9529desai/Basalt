@@ -162,10 +162,13 @@ same roles, so a theme change lands in both surfaces.
 
 ## Themes
 
-A theme is a **seed**, not a palette. The author picks hue and chroma (the
-engine's `Seed` also accepts a surface `tint`; generated theme metadata carries
-hue and chroma only); the engine derives every colour from the lightness ladder
-in `palette/ladder.ts` (ADR-001):
+A theme is a **seed**, not a palette. The author picks accent hue and chroma;
+the engine's `Seed` also accepts a neutral `surfaceHue` (for brand themes whose
+obsidian neutrals differ from the accent hue), a surface `tint` multiplier, a
+uniform `surfaceShift` to darken the shared ladder, and a `fillLightness` for the
+primary fill. Generated theme metadata carries hue, chroma and `surfaceHue` when
+set; `tint`, `surfaceShift` and `fillLightness` are build-only. The engine derives
+every colour from the lightness ladder in `palette/ladder.ts` (ADR-001):
 
 ```json
 {
@@ -177,9 +180,9 @@ in `palette/ladder.ts` (ADR-001):
 }
 ```
 
-38 themes ship: Basalt's own dark/light baselines plus curated ports
-(Catppuccin, Gruvbox, Nord, Kanagawa, Ayu, Everforest, Horizon, Solarized,
-Tokyo Night, Obsidian community themes, …). The build emits one
+39 themes ship: Basalt's own dark/light baselines, the custom Basalt logo dark
+theme, plus curated ports (Catppuccin, Gruvbox, Nord, Kanagawa, Ayu, Everforest,
+Horizon, Solarized, Tokyo Night, Obsidian community themes, …). The build emits one
 `[data-theme="<id>"]` block per theme carrying only the derived overrides —
 switching themes is a single `data-theme` attribute change on `<html>`, with no
 React re-render. `ThemeProvider` reads the stored theme / system `color-scheme`
@@ -208,9 +211,10 @@ bun run build.ts --report  # 3. per-pair APCA report → contrast-report.md
 ```
 
 The build refuses the theme when it: misses a contrast floor or a surface-depth
-step, shares another theme's accent family (distinctness gate — a seed must own an
-identity, not a copy), or introduces a dead token or literal colour. Adding a rung
-to the *ladder* is a system change (ADR-001); adding a seed is not.
+step, shares another theme's accent family and neutral hue (distinctness gate — a
+seed must own an identity, not a copy), or introduces a dead token or literal
+colour. Adding a rung to the *ladder* is a system change (ADR-001); adding a seed
+is not.
 
 ### Importing themes
 

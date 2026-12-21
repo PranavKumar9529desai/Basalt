@@ -57,23 +57,20 @@ export function ColumnDragGhost({ ghost, onSettleComplete }: ColumnDragGhostProp
   if (typeof document === "undefined") return null;
 
   let tx: number;
-  let ty: number;
+  const ty = ghost.top;
   let scale = 1;
   let transition = "none";
   if (isSettling) {
     tx = expanded ? (ghost.settleLeft ?? ghost.left) : ghost.left + ghost.dx;
-    ty = expanded ? ghost.top : ghost.top + ghost.dy;
     scale = expanded ? 0.92 : 1;
     if (expanded) {
       transition = `transform ${SETTLE_MS}ms ${FLIP_EASING}, opacity ${SETTLE_MS}ms ease-out`;
     }
   } else if (!collapsed) {
     tx = ghost.left;
-    ty = ghost.top;
     scale = 0.92;
   } else {
     tx = ghost.left + ghost.dx;
-    ty = ghost.top + ghost.dy;
     scale = 1;
     if (!tracking) transition = `transform ${PICKUP_MS}ms ${FLIP_EASING}`;
   }

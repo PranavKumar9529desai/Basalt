@@ -131,7 +131,7 @@ export function BasesToolbar({
             variant="secondary"
             size="xs"
             aria-label="New"
-            className="gap-1 px-2.5 font-medium"
+            className="gap-1 border border-[var(--sat-accent-fill)]/25 bg-[var(--sat-accent-fill)]/12 px-2.5 font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-accent-fill)]/20"
             onClick={handleNewItem}
           >
             <Icon name="plus" size={12} />

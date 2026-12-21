@@ -17,6 +17,8 @@ import { subscribeWithSelector } from "zustand/middleware";
 import type { FileSortOrder } from "../../vault/types";
 
 export type { FileSortOrder };
+/** Curated prose typography preset (Modern sans, Editorial serif, Drafting mono). */
+export type WritingVoice = "modern" | "editorial" | "drafting";
 /** Which GPU Chromium should prefer. Applied on the next launch. */
 export type GpuPreference = "auto" | "discrete";
 /** Geometric reveal animation shape for theme transitions (Magic UI). */
@@ -39,6 +41,8 @@ const DEFAULTS = {
   themeTransitionShape: "circle" as ThemeTransitionShape,
   /** −1…+1 text-tier scaling; "0" is the designed ladder. */
   themeContrast: "0",
+  /** Curated prose typography voice (overridden when `textFontFamily` is set). */
+  writingVoice: "modern" as WritingVoice,
   /** `discrete` pins the NVIDIA render node (ANGLE Vulkan rejected on Wayland). */
   gpuPreference: "auto" as GpuPreference,
   /** Folder where pasted/dropped attachments are stored, vault-relative. */

@@ -1,0 +1,14 @@
+{
+  "id": "graphite",
+  "label": "Graphite",
+  "mode": "dark",
+  "description": "Pure achromatic monochrome dark for zero-distraction focus.",
+  "seed": {
+    "hue": 255,
+    "chroma": 0.015,
+    "surfaceHue": 260,
+    "surfaceChroma": 0,
+    "fillLightness": 0.66,
+    "syntaxWarmth": 0
+  }
+}

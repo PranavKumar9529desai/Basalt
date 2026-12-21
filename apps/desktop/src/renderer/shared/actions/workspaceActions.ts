@@ -187,7 +187,8 @@ export async function openNote(
         (candidateLeaf) =>
           candidateLeaf &&
           !candidateLeaf.pinned &&
-          workspace.isNavigationView(candidateLeaf.viewType),
+          (candidateLeaf.viewType === "empty" ||
+            workspace.isNavigationView(candidateLeaf.viewType)),
       );
       if (candidate) {
         if (navigatedDuringOpen(candidate)) return null;

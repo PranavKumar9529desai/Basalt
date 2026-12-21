@@ -82,12 +82,10 @@ import {
 import { invalidateNoteCache } from "../noteIO";
 import { MarkdownDocumentLeases, createCasSaveContext } from "./documentAdapter";
 import { MentionLinkQueue } from "./mentionLinks";
-import {
-  useEditorStatusStore,
-  useLightboxStore,
-} from "../../store/editorStatus";
+import { useEditorStatusStore, useLightboxStore } from "../../store/editorStatus";
 import { benchTrace } from "@workspace/benchmarks";
-import { getEditorControllerRegistry, scheduleBufferInvalidation } from "../registry";
+import { getEditorControllerRegistry } from "../registry";
+import { scheduleBufferInvalidation } from "./bufferInvalidation";
 import { HoverPopoverManager } from "../popover/manager";
 import {
   leafIsActive,

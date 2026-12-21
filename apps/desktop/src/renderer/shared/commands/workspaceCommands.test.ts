@@ -196,9 +196,11 @@ describe("workspace tab commands", () => {
 
   it("tabs:close-all is unavailable when only pinned tabs remain", () => {
     const workspace = getTestWorkspace();
-    for (const leaf of workspace.getAllLeaves()) workspace.closeLeaf(leaf);
     const id = openNote("a.md");
     pinTab(id);
+    for (const leaf of workspace.getAllLeaves()) {
+      if (leaf.id !== id) workspace.closeLeaf(leaf);
+    }
 
     expect(commandService.isAvailable("tabs:close-all")).toBe(false);
     expect(commandService.execute("tabs:close-all")).toBe(false);

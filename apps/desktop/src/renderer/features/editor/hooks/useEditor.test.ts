@@ -134,6 +134,9 @@ vi.mock("../lib/controller/saveCas", () => ({
 
 vi.mock("../lib/registry", () => ({
   getEditorControllerRegistry: () => undefined,
+}));
+
+vi.mock("../lib/controller/bufferInvalidation", () => ({
   scheduleBufferInvalidation: (_view: unknown, path: string) => {
     harness.bufferInvalidations.push(path);
   },

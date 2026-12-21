@@ -7,4 +7,4 @@ description = "Obsidian Kanban plugin board format — byte-identical round-trip
 [dependencies]
 basalt-types = { path = "../basalt-types" }
 serde = { version = "1", features = ["derive"] }
-ts-rs = { version = "10", features = ["serde-compat"] }
+ts-rs = { version = "10", features = ["serde-compat", "no-serde-warnings"] }

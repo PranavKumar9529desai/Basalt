@@ -1,4 +1,5 @@
 import { memo, useMemo, type CSSProperties } from "react";
+import { Icon } from "@workspace/ui/components/icons";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -36,7 +37,7 @@ function windowSnippet(
   };
 }
 
-function HighlightSpans({
+export function HighlightSpans({
   text,
   highlights,
   markClassName,
@@ -84,7 +85,7 @@ export function rowStyle(top: number): CSSProperties {
 }
 
 /** Clean raw markdown symbols so snippets read like natural prose without syntax noise. */
-function cleanMarkdownSnippet(raw: string): string {
+export function cleanMarkdownSnippet(raw: string): string {
   return raw
     .replace(/^#{1,6}\s+/, "")
     .replace(/^\s*[-*+]\s+/, "")
@@ -113,11 +114,13 @@ export const FileRow = memo(function FileRow({
   file,
   top,
   index,
+  isFirst = false,
   measureRef,
 }: {
   file: FileMatch;
   top: number;
   index: number;
+  isFirst?: boolean;
   measureRef: (node: HTMLDivElement | null) => void;
 }) {
   return (
@@ -126,10 +129,16 @@ export const FileRow = memo(function FileRow({
       {...rowAriaProps(index)}
       ref={measureRef}
       style={rowStyle(top)}
-      className="flex items-center gap-2 px-4 pb-1 pt-3"
+      className={cn(
+        "flex items-center gap-2 px-4 pb-1",
+        isFirst ? "pt-2.5" : "pt-4",
+      )}
     >
       <span className="min-w-0 flex-1 truncate sat-type-label font-semibold text-[var(--sat-text-primary)]">
         {file.title}
+      </span>
+      <span className="shrink-0 font-mono sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
+        {file.matches.length}
       </span>
     </div>
   );
@@ -190,17 +199,25 @@ export const MatchRow = memo(function MatchRow({
         className={cn(
           "flex w-full items-center gap-3 rounded-md py-1.5 pl-4 pr-3 transition-colors duration-100",
           selected
-            ? "bg-[var(--sat-surface-2)]"
-            : "group-hover:bg-[var(--sat-surface-2)]/55",
+            ? "bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)]"
+            : "group-hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_4%,transparent)]",
         )}
       >
         <span
           className={cn(
-            "w-8 shrink-0 text-right font-mono sat-type-micro tabular-nums text-[var(--sat-text-muted)] transition-opacity duration-100",
-            selected ? "opacity-80" : "opacity-50",
+            "flex w-8 shrink-0 items-center justify-end font-mono sat-type-micro tabular-nums text-[var(--sat-text-muted)] transition-opacity duration-100",
+            selected ? "opacity-90" : "opacity-55",
           )}
         >
-          {isTitleHit ? "Title" : propertyOnly ? "•" : match.lineNumber}
+          {isTitleHit ? (
+            <span className="rounded-[3px] bg-[var(--sat-surface-3)] px-1 text-[var(--sat-text-secondary)]">
+              T
+            </span>
+          ) : propertyOnly ? (
+            <Icon name="tag" className="size-3" />
+          ) : (
+            match.lineNumber
+          )}
         </span>
         <span
           className={cn(
@@ -216,13 +233,23 @@ export const MatchRow = memo(function MatchRow({
             <HighlightSpans
               text={match.text}
               highlights={match.highlights}
-              markClassName="text-[var(--sat-text-primary)] font-semibold"
+              markClassName={cn(
+                "rounded-[3px] px-0.5 font-semibold text-[var(--sat-text-primary)]",
+                selected
+                  ? "bg-[var(--sat-find-match-active)]"
+                  : "bg-[var(--sat-find-match)]",
+              )}
             />
           ) : (
             <HighlightedText
               text={cleaned || match.text}
               query={query}
-              markClassName="text-[var(--sat-text-primary)] font-semibold"
+              markClassName={cn(
+                "rounded-[3px] px-0.5 font-semibold text-[var(--sat-text-primary)]",
+                selected
+                  ? "bg-[var(--sat-find-match-active)]"
+                  : "bg-[var(--sat-find-match)]",
+              )}
             />
           )}
         </span>

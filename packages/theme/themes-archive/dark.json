@@ -1,0 +1,10 @@
+{
+  "id": "dark",
+  "label": "Dark",
+  "mode": "dark",
+  "description": "Baseline Basalt Volcanic Obsidian & Magma Orange theme.",
+  "seed": {
+    "hue": 44.8,
+    "chroma": 0.2
+  }
+}

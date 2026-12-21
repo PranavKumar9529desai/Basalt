@@ -131,6 +131,20 @@ export const DEPTH_PAIRS: DepthPair[] = [
   { id: "popoverBg-surface.2", raised: "editor.popoverBg", base: "surface.2", minimum: 2.0 },
 ];
 
+export interface ChromaCeiling {
+  id: string;
+  token: string;
+  /** Maximum OKLCH chroma — keeps neutral chrome from looking dyed. */
+  maximum: number;
+}
+
+export const CHROMA_CEILINGS: ChromaCeiling[] = [
+  { id: "chroma:surface.1", token: "surface.1", maximum: 0.018 },
+  { id: "chroma:surface.2", token: "surface.2", maximum: 0.018 },
+  { id: "chroma:surface.3", token: "surface.3", maximum: 0.018 },
+  { id: "chroma:layout.border", token: "layout.border", maximum: 0.02 },
+];
+
 export type Verdict = "pass" | "thin" | "fail" | "skip";
 
 export interface PairReading {
@@ -162,7 +176,7 @@ interface ThemeLike {
   meta: { id: string; mode?: string };
   overrides: Record<string, unknown>;
   /** Seed of a generated theme; identity is read from here when present. */
-  seed?: { hue: number; chroma: number };
+  seed?: { hue: number; chroma: number; surfaceHue?: number };
 }
 
 /**
@@ -216,6 +230,41 @@ function readDepth(theme: ThemeLike, layers: TokenLayers): PairReading[] {
   });
 }
 
+function readChromaCeilings(theme: ThemeLike, layers: TokenLayers): PairReading[] {
+  return CHROMA_CEILINGS.map((gate) => {
+    const hex = effectiveHex(theme, gate.token, layers);
+    if (!hex) {
+      return { id: gate.id, fg: "", bg: "", value: 0, minimum: gate.maximum, preferred: gate.maximum, verdict: "skip" as Verdict };
+    }
+    const lch = hexToLch(hex);
+    if (!lch) {
+      return { id: gate.id, fg: "", bg: "", value: 0, minimum: gate.maximum, preferred: gate.maximum, verdict: "skip" as Verdict };
+    }
+    const verdict: Verdict = lch.c <= gate.maximum ? "pass" : "fail";
+    return {
+      id: gate.id,
+      fg: hex,
+      bg: "",
+      value: lch.c,
+      minimum: gate.maximum,
+      preferred: gate.maximum,
+      verdict,
+    };
+  });
+}
+
+function readAntiHalation(theme: ThemeLike, layers: TokenLayers): PairReading[] {
+  const fg = effectiveHex(theme, "text.primary", layers);
+  const bg = effectiveHex(theme, "surface.1", layers);
+  const maxLc = theme.meta.mode === "light" ? 102 : 98;
+  if (!fg || !bg) {
+    return [{ id: "halation:text.primary/surface.1", fg: "", bg: "", value: 0, minimum: maxLc, preferred: maxLc, verdict: "skip" }];
+  }
+  const value = contrast(fg, bg);
+  const verdict: Verdict = value <= maxLc ? "pass" : "fail";
+  return [{ id: "halation:text.primary/surface.1", fg, bg, value, minimum: maxLc, preferred: maxLc, verdict }];
+}
+
 export function evaluateThemes(
   themes: ThemeLike[],
   layers: TokenLayers,
@@ -223,7 +272,12 @@ export function evaluateThemes(
   return themes.map((theme) => ({
     id: theme.meta.id,
     mode: theme.meta.mode ?? "dark",
-    readings: [...readContrast(theme, layers), ...readDepth(theme, layers)],
+    readings: [
+      ...readContrast(theme, layers),
+      ...readDepth(theme, layers),
+      ...readChromaCeilings(theme, layers),
+      ...readAntiHalation(theme, layers),
+    ],
   }));
 }
 
@@ -311,7 +365,7 @@ export function runGates(options: GateOptions): GateSummary {
   const failingThemes = Object.keys(current);
   const summary: GateSummary = {
     themes: readings.length,
-    pairs: CONTRAST_PAIRS.length + DEPTH_PAIRS.length,
+    pairs: CONTRAST_PAIRS.length + DEPTH_PAIRS.length + CHROMA_CEILINGS.length + 1,
     hardFailures,
     tolerated,
     thin,
@@ -366,23 +420,32 @@ function renderReport(readings: ThemeReading[], regressions: string[]): string {
 }
 
 /**
- * Identity is the accent family. Because every theme shares one lightness ladder
- * and one chroma budget, two themes with the same accent hue and chroma are the
- * same theme: their neutrals and syntax rotation both follow from that hue.
+ * Identity is the accent family plus an explicitly authored neutral hue. Every
+ * theme shares one lightness ladder and one chroma budget, so two themes with
+ * the same accent hue/chroma and the same neutral hue are the same theme. A
+ * brand seed may pair a cold obsidian neutral with a warm accent (Basalt logo).
  */
 const DUPLICATE_HUE_TOLERANCE = 10;
 const DUPLICATE_CHROMA_TOLERANCE = 0.03;
 /** Two near-grey accents collide on chroma alone: a grey accent has no usable hue. */
 const NEUTRAL_CHROMA_PAIR = 0.01;
 
-function accentIdentity(theme: ThemeLike): { hue: number; chroma: number } | null {
+function accentIdentity(
+  theme: ThemeLike,
+): { hue: number; chroma: number; surfaceHue: number } | null {
   // The seed is the identity; a derived accent has its chroma attenuated by the
   // lightness envelope, so comparing derived colours would call clearly different
   // themes identical.
-  if (theme.seed) return { hue: theme.seed.hue, chroma: theme.seed.chroma };
+  if (theme.seed) {
+    return {
+      hue: theme.seed.hue,
+      chroma: theme.seed.chroma,
+      surfaceHue: theme.seed.surfaceHue ?? theme.seed.hue,
+    };
+  }
   const value = theme.overrides["accent.primary"];
   const lch = typeof value === "string" ? hexToLch(value) : null;
-  return lch ? { hue: lch.h, chroma: lch.c } : null;
+  return lch ? { hue: lch.h, chroma: lch.c, surfaceHue: lch.h } : null;
 }
 
 const NEUTRAL_CHROMA = 0.03;
@@ -399,7 +462,13 @@ function hueDistance(a: number, b: number): number {
 export function findDuplicates(
   themes: ThemeLike[],
 ): { keep: string; drop: string; hue: number; chroma: number }[] {
-  const kept: { id: string; mode: string; hue: number; chroma: number }[] = [];
+  const kept: {
+    id: string;
+    mode: string;
+    hue: number;
+    chroma: number;
+    surfaceHue: number;
+  }[] = [];
   const duplicates: { keep: string; drop: string; hue: number; chroma: number }[] = [];
 
   const rank = (id: string) => {
@@ -421,7 +490,12 @@ export function findDuplicates(
       const tolerance = bothNeutral ? NEUTRAL_CHROMA_PAIR : DUPLICATE_CHROMA_TOLERANCE;
       if (Math.abs(other.chroma - identity.chroma) > tolerance) return false;
       // A grey accent has no meaningful hue, so monochrome themes collide on chroma alone.
-      return bothNeutral || hueDistance(other.hue, identity.hue) <= DUPLICATE_HUE_TOLERANCE;
+      if (bothNeutral) return true;
+      if (hueDistance(other.hue, identity.hue) > DUPLICATE_HUE_TOLERANCE) return false;
+      return (
+        hueDistance(other.surfaceHue, identity.surfaceHue) <=
+        DUPLICATE_HUE_TOLERANCE
+      );
     });
     if (clash) {
       duplicates.push({

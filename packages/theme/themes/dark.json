@@ -1,10 +1,15 @@
 {
   "id": "dark",
-  "label": "Dark",
+  "label": "Basalt",
   "mode": "dark",
-  "description": "Baseline Basalt Volcanic Obsidian & Magma Orange theme.",
+  "description": "Cool volcanic obsidian neutrals paired with a restrained magma ember accent.",
   "seed": {
-    "hue": 44.8,
-    "chroma": 0.2
+    "hue": 42,
+    "chroma": 0.165,
+    "surfaceHue": 265,
+    "surfaceChroma": 0.005,
+    "surfaceShift": -0.01,
+    "fillLightness": 0.67,
+    "syntaxWarmth": 0.25
   }
 }

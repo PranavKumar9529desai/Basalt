@@ -1,5 +1,4 @@
 import { isDrawingPath } from "@workspace/ui";
-import { createIconSvg } from "@workspace/ui/components/icons";
 import { leafModeOrDefault } from "@workspace/utils";
 import { EditorView } from "@codemirror/view";
 import type { BlockWidgetSpec } from "./registry";
@@ -100,23 +99,6 @@ export const drawingBlockSpec: BlockWidgetSpec<string> = {
     placeholder.textContent = "Loading drawing…";
     wrapper.append(placeholder, holder);
 
-    if (source.mode === "live" && !source.revealed) {
-      const openBtn = document.createElement("button");
-      openBtn.type = "button";
-      openBtn.className = "cm-embed-drawing-open";
-      openBtn.setAttribute("aria-label", "Open drawing to edit");
-      openBtn.replaceChildren(
-        createIconSvg("pencil", { size: 14, stroke: 2 }) ??
-          document.createDocumentFragment(),
-      );
-      openBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        ui.host.openLink?.(path, { mode: leafModeOrDefault(e) });
-      });
-      wrapper.appendChild(openBtn);
-    }
-
     const paint = (state: typeof ui.state) => {
       if (state.status === "ready") {
         holder.innerHTML = state.value;
@@ -154,35 +136,6 @@ export const DRAWING_WIDGET_THEME = EditorView.baseTheme({
   },
   ".cm-embed-drawing-svg": {
     cursor: "pointer",
-  },
-  ".cm-embed-drawing-open": {
-    position: "absolute",
-    top: "6px",
-    right: "6px",
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: "24px",
-    height: "24px",
-    padding: "0",
-    border: "1px solid var(--sat-layout-border)",
-    borderRadius: "var(--sat-radius-sm, 4px)",
-    background: "var(--sat-surface-2)",
-    color: "var(--sat-text-muted)",
-    cursor: "pointer",
-    opacity: "0",
-    pointerEvents: "none",
-    transition: "opacity 150ms ease",
-    zIndex: "5",
-  },
-  ".cm-embed-drawing:hover .cm-embed-drawing-open, .cm-embed-drawing-open:focus-visible":
-    {
-      opacity: "1",
-      pointerEvents: "auto",
-    },
-  ".cm-embed-drawing-open:hover": {
-    background: "var(--sat-surface-3)",
-    color: "var(--sat-text-primary)",
   },
   ".cm-embed-drawing-svg svg": {
     width: "100%",

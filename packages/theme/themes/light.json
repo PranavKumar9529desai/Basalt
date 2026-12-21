@@ -1,10 +1,14 @@
 {
   "id": "light",
-  "label": "Light",
+  "label": "Alabaster",
   "mode": "light",
-  "description": "Bright neutral light theme.",
+  "description": "Crisp gallery-white writing sheet framed by recessed cool stone chrome.",
   "seed": {
-    "hue": 262.9,
-    "chroma": 0.2
+    "hue": 255,
+    "chroma": 0.175,
+    "surfaceHue": 255,
+    "surfaceChroma": 0.004,
+    "fillLightness": 0.54,
+    "syntaxWarmth": -0.2
   }
 }

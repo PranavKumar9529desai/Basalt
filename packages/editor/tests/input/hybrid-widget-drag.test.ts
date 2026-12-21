@@ -418,7 +418,7 @@ describe("hybrid text-origin drag across block widgets", () => {
     expect(isSelected(mediaFrame)).toBe(false);
   });
 
-  it("does not arm from empty margin or a blank line", () => {
+  it("does not arm from empty scroller margin", () => {
     const doc = "lead\n\n$$\nx^2\n$$\n\ntail";
     const view = mount(doc);
     const mathFrame = frameFor(view, ".cm-math-block");
@@ -433,23 +433,50 @@ describe("hybrid text-origin drag across block widgets", () => {
     pointer.up(mathFrame, doc.indexOf("$$"));
     expect(view.state.selection.main.eq(before)).toBe(true);
     expect(isSelected(mathFrame)).toBe(false);
+  });
 
-    const blankLine = Array.from(
+  it("arms from empty lines above and below a table and selects it in both directions", () => {
+    const tableText = "| A | B |\n|---|---|\n| 1 | 2 |";
+    const doc = `heading\n\n${tableText}\n\ntail`;
+    const table = spanOf(doc, tableText);
+    const view = mount(doc);
+    const tableFrame = frameFor(view, ".cm-table-block");
+    const emptyLines = Array.from(
       view.dom.querySelectorAll<HTMLElement>(".cm-line"),
-    ).find((line) => line.textContent === "");
-    expect(blankLine).not.toBeUndefined();
-    pointer.down(blankLine!, 2);
+    ).filter((line) => line.textContent === "");
+    expect(emptyLines.length).toBeGreaterThanOrEqual(2);
+    const blankAbove = emptyLines[0];
+    const blankBelow = emptyLines[emptyLines.length - 1];
+    const pointer = pointerHarness(view);
+
+    // Top-to-bottom: blank line above -> down over table
+    const abovePos = table.from - 1;
+    pointer.down(blankAbove, abovePos);
+    expect(view.scrollDOM.classList.contains(HYBRID_WIDGET_DRAG_CLASS)).toBe(
+      true,
+    );
+    pointer.move(tableFrame, table.to);
+    expect(view.state.selection.main.anchor).toBe(abovePos);
+    expect(view.state.selection.main.head).toBe(table.to);
+    expect(isSelected(tableFrame)).toBe(true);
+    pointer.up(tableFrame, table.to);
     expect(view.scrollDOM.classList.contains(HYBRID_WIDGET_DRAG_CLASS)).toBe(
       false,
     );
-    pointer.move(mathFrame, doc.indexOf("$$"));
+    expect(isSelected(tableFrame)).toBe(true);
+
+    // Bottom-to-top: blank line below -> up over table
+    const belowPos = table.to + 1;
+    pointer.down(blankBelow, belowPos);
     expect(view.scrollDOM.classList.contains(HYBRID_WIDGET_DRAG_CLASS)).toBe(
-      false,
+      true,
     );
-    pointer.up(mathFrame, doc.indexOf("$$"));
-    expect(view.scrollDOM.classList.contains(HYBRID_WIDGET_DRAG_CLASS)).toBe(
-      false,
-    );
+    pointer.move(tableFrame, table.from);
+    expect(view.state.selection.main.anchor).toBe(belowPos);
+    expect(view.state.selection.main.head).toBe(table.from);
+    expect(isSelected(tableFrame)).toBe(true);
+    pointer.up(tableFrame, table.from);
+    expect(isSelected(tableFrame)).toBe(true);
   });
 
   it("keeps the raw source and beside-source preview when clicking the raw source line", () => {

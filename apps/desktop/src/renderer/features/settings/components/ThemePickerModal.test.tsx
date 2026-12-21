@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { themes } from "@workspace/theme/manifest";
 import { ThemePickerModal } from "./ThemePickerModal";
+
+const defaultDarkLabel =
+  themes.find((t) => t.id === "dark")?.label ?? "Basalt";
 
 // Mock the controller store — everything else (`THEME_PICKER_MODAL_ID`
 // included) stays real, so the component's other imports keep resolving.
@@ -46,7 +50,7 @@ describe("ThemePickerModal", () => {
   it("renders carousel and active theme name when open", () => {
     mockState = { ...mockState, isOpen: true };
     render(<ThemePickerModal />);
-    expect(screen.getByText("Dark")).toBeTruthy();
+    expect(screen.getByText(defaultDarkLabel)).toBeTruthy();
     expect(screen.getAllByText("Basalt Workspace").length).toBeGreaterThan(0);
   });
 
@@ -68,7 +72,7 @@ describe("ThemePickerModal", () => {
     render(<ThemePickerModal />);
 
     const inside = screen.getByRole("button", {
-      name: "Dark theme preview",
+      name: `${defaultDarkLabel} theme preview`,
       hidden: true,
     });
     fireEvent.keyDown(inside, { key: "Escape" });
@@ -80,7 +84,7 @@ describe("ThemePickerModal", () => {
     render(<ThemePickerModal />);
 
     const inside = screen.getByRole("button", {
-      name: "Dark theme preview",
+      name: `${defaultDarkLabel} theme preview`,
       hidden: true,
     });
     fireEvent.keyDown(inside, { key: "Enter" });

@@ -20,6 +20,7 @@ interface BookmarkTreeProps {
   depth?: number;
   onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
   collisionKeys: ReadonlySet<string>;
+  activePath?: string | null;
 }
 
 /** Leaf bookmarks below a node, counting nested groups recursively. */
@@ -57,9 +58,10 @@ export function BookmarkTree({
   depth = 0,
   onOpen,
   collisionKeys,
+  activePath,
 }: BookmarkTreeProps) {
   return (
-    <div className="flex flex-col space-y-0.5">
+    <div className="flex flex-col gap-px">
       {items.map((item) => {
         if (item.type === "group") {
           return (
@@ -69,6 +71,7 @@ export function BookmarkTree({
               depth={depth}
               onOpen={onOpen}
               collisionKeys={collisionKeys}
+              activePath={activePath}
             />
           );
         }
@@ -78,6 +81,7 @@ export function BookmarkTree({
             item={item}
             onOpen={onOpen}
             collisionKeys={collisionKeys}
+            activePath={activePath}
           />
         );
       })}
@@ -90,6 +94,7 @@ interface BookmarkGroupRowProps {
   depth: number;
   onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
   collisionKeys: ReadonlySet<string>;
+  activePath?: string | null;
 }
 
 function BookmarkGroupRow({
@@ -97,6 +102,7 @@ function BookmarkGroupRow({
   depth,
   onOpen,
   collisionKeys,
+  activePath,
 }: BookmarkGroupRowProps) {
   const collapsedGroups = useBookmarksStore((s) => s.collapsedGroups);
   const toggleGroupCollapse = useBookmarksStore((s) => s.toggleGroupCollapse);
@@ -179,13 +185,13 @@ function BookmarkGroupRow({
               </Button>
             </form>
           ) : (
-            <div className="flex items-center gap-1 px-1 py-0.5 rounded hover:bg-[var(--sat-surface-1)] sat-type-compact select-none">
+            <div className="flex h-[26px] items-center gap-0.5 rounded-[var(--sat-radius-sm)] px-1 hover:bg-[var(--sat-surface-2)] sat-type-compact select-none">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 onClick={() => toggleGroupCollapse(group.id)}
-                className="h-5 w-5 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+                className="h-5 w-5 shrink-0 p-0 text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
                 aria-label={`Toggle group "${group.title}"`}
                 aria-expanded={!isCollapsed}
               >
@@ -200,7 +206,7 @@ function BookmarkGroupRow({
                 variant="ghost"
                 onClick={() => toggleGroupCollapse(group.id)}
                 aria-label={`${group.title} ${descendantCount}`}
-                className="flex flex-1 items-center gap-1.5 min-w-0 text-left h-auto py-0.5 px-1 justify-start font-medium text-[var(--sat-text-primary)] hover:bg-transparent"
+                className="flex h-full flex-1 items-center gap-1.5 min-w-0 text-left px-0.5 justify-start font-medium text-[var(--sat-text-primary)] hover:bg-transparent"
               >
                 <Icon
                   name="folder"
@@ -208,7 +214,7 @@ function BookmarkGroupRow({
                   className="shrink-0 text-[var(--sat-text-muted)]"
                 />
                 <span className="min-w-0 flex-1 truncate">{group.title}</span>
-                <span className="ml-auto shrink-0 rounded-full bg-[var(--sat-surface-3)] px-1.5 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
+                <span className="ml-auto shrink-0 pr-1 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
                   {descendantCount}
                 </span>
               </Button>
@@ -255,6 +261,7 @@ function BookmarkGroupRow({
               depth={depth + 1}
               onOpen={onOpen}
               collisionKeys={collisionKeys}
+              activePath={activePath}
             />
           )}
         </div>

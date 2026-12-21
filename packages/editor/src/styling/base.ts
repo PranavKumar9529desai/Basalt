@@ -14,7 +14,7 @@ const baseTheme = EditorView.theme({
     fontSize: "var(--sat-editor-font-size, 16px)",
     fontFamily: "var(--sat-font-sans)",
     fontOpticalSizing: "auto",
-    fontFeatureSettings: '"cv01", "ss01"',
+    fontFeatureSettings: '"cv02", "cv03", "cv04", "cv11"',
     // Layout boundary: prevents editor line geometry/measurement reflows from bubbling up
     // to the parent split-panes, dock, ribbon, or status-bar.
     contain: "layout style",

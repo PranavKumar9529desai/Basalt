@@ -22,36 +22,48 @@
 .sat-type-default {
   font-size: var(--sat-type-body);
   letter-spacing: var(--sat-type-body-tracking);
+  font-optical-sizing: auto;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 .sat-type-micro {
   font-size: var(--sat-type-micro);
   letter-spacing: var(--sat-type-micro-tracking);
+  font-variant-numeric: tabular-nums;
 }
 
 .sat-type-label {
   font-size: var(--sat-type-label);
   letter-spacing: var(--sat-type-label-tracking);
+  font-variant-numeric: tabular-nums;
 }
 
 .sat-type-compact {
   font-size: var(--sat-type-compact);
   letter-spacing: var(--sat-type-compact-tracking);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 .sat-type-body {
   font-size: var(--sat-type-body);
   letter-spacing: var(--sat-type-body-tracking);
+  font-optical-sizing: auto;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 .sat-type-title {
   font-size: var(--sat-type-title);
   letter-spacing: var(--sat-type-title-tracking);
+  font-optical-sizing: auto;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 .sat-type-display {
   font-size: var(--sat-type-display);
   letter-spacing: var(--sat-type-display-tracking);
+  font-optical-sizing: auto;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 /**

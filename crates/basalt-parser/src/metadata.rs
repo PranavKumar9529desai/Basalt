@@ -248,7 +248,14 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
         advance_to!(i + 1);
         i += 1;
     }
-    advance_to!(bytes.len());
+    // Final segment: only flush remaining complete lines for inline fields;
+    // `line_no` and `pos` are not read after this point.
+    let base = pos;
+    for rel in memchr::memchr_iter(b'\n', &bytes[base..]) {
+        let nl = base + rel;
+        complete_line!(line_start, nl);
+        line_start = nl + 1;
+    }
     if line_start < bytes.len() {
         complete_line!(line_start, bytes.len());
     }

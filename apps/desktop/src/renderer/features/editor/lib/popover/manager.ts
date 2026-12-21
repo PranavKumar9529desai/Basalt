@@ -233,6 +233,12 @@ export class HoverPopoverManager {
   ): { popoverEl: HTMLElement; bodyEl: HTMLElement } {
     const popoverEl = document.createElement("div");
     popoverEl.className = "sat-hover-popover cm-wikilink-preview-tooltip";
+    Object.assign(popoverEl.style, {
+      background: "var(--sat-editor-popover-bg)",
+      border: "1px solid var(--sat-layout-border)",
+      borderRadius: "10px",
+      boxShadow: "var(--sat-shadow-lg)",
+    });
 
     const header = document.createElement("div");
     header.className = "cm-wikilink-preview-header";
@@ -264,38 +270,46 @@ export class HoverPopoverManager {
       actionsGroup.appendChild(subpathBadge);
     }
 
-    const openBtn = document.createElement("button");
-    openBtn.type = "button";
-    openBtn.className = "cm-wikilink-preview-open";
-    openBtn.setAttribute("aria-label", "Open note");
-
-    const openIconSvg = createIconSvg("external-link", {
-      stroke: 2,
-      className: "cm-wikilink-preview-open-icon",
-    });
-    if (openIconSvg) openBtn.appendChild(openIconSvg);
-
-    const handleOpen = (e: MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const mode = leafModeOrDefault(e);
+    const openTarget = (mode: LeafMode) => {
       this.dismiss();
       if (this.currentSourcePath && this.deps.openLinkFrom) {
-        this.deps.openLinkFrom(target, this.currentSourcePath, {
-          mode,
-          subpath,
-        });
+        this.deps.openLinkFrom(target, this.currentSourcePath, { mode, subpath });
       } else {
         this.deps.onOpenLink(target, { mode, subpath });
       }
     };
 
-    openBtn.addEventListener("click", handleOpen);
-    openBtn.addEventListener("auxclick", (e) => {
-      if (e.button === 1) handleOpen(e);
-    });
+    const makeActionBtn = (
+      className: string,
+      label: string,
+      icon: "split-view" | "external-link",
+      onClick: (e: MouseEvent) => void,
+      onMiddleClick?: (e: MouseEvent) => void,
+    ) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = className;
+      btn.setAttribute("aria-label", label);
+      const svg = createIconSvg(icon, { stroke: 2, className: "cm-wikilink-preview-open-icon" });
+      if (svg) btn.appendChild(svg);
+      btn.addEventListener("click", onClick);
+      if (onMiddleClick) btn.addEventListener("auxclick", (e) => e.button === 1 && onMiddleClick(e));
+      return btn;
+    };
 
-    actionsGroup.appendChild(openBtn);
+    const handleOpen = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openTarget(leafModeOrDefault(e));
+    };
+    const splitBtn = makeActionBtn("cm-wikilink-preview-split", "Open in split", "split-view", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openTarget("split");
+    });
+    const openBtn = makeActionBtn("cm-wikilink-preview-open", "Open note", "external-link", handleOpen, handleOpen);
+
+    actionsGroup.append(splitBtn, openBtn);
     header.appendChild(actionsGroup);
 
     const bodyEl = document.createElement("div");
@@ -329,34 +343,17 @@ export class HoverPopoverManager {
       this.startGraceTimer();
     });
 
-    const overlayContainer =
-      document.getElementById("workspace-overlays") || document.body;
+    const overlayContainer = document.getElementById("workspace-overlays") || document.body;
     overlayContainer.appendChild(popoverEl);
 
-    // CONVENTIONS.md §1.6 Rule 7: push isolated keybinding scope for overlays
     if (this.deps.keybindingService) {
-      const scope = this.deps.keybindingService.pushScope(
-        undefined,
-        "hover-popover",
-        true,
-      );
-      scope.register("Escape", () => {
-        this.dismiss();
-        return true;
-      });
+      const scope = this.deps.keybindingService.pushScope(undefined, "hover-popover", true);
+      scope.register("Escape", () => { this.dismiss(); return true; });
       this.scope = scope;
     }
 
-    this.windowListeners.addEventListener(
-      window,
-      "blur",
-      this.handleWindowBlur,
-    );
-    this.windowListeners.addEventListener(
-      window,
-      "pointerdown",
-      this.handlePointerDown as EventListener,
-    );
+    this.windowListeners.addEventListener(window, "blur", this.handleWindowBlur);
+    this.windowListeners.addEventListener(window, "pointerdown", this.handlePointerDown as EventListener);
 
     this.positionPopover(popoverEl, anchorEl, measureSize);
     this.popoverEl = popoverEl;

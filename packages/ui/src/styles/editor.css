@@ -38,6 +38,7 @@
   /* Prose face, independent of chrome: the settings text-font override lands here
      (it previously only reached PDF export). Defaults to the UI stack. */
   font-family: var(--sat-font-prose);
+  font-optical-sizing: auto;
   color: var(--sat-text-primary);
   min-height: 50vh;
   padding-bottom: 50vh;
@@ -45,32 +46,35 @@
 
 .cm-line.cm-live-heading-1 {
   color: var(--sat-editor-heading1, var(--sat-text-primary));
-  font-size: var(--sat-editor-h1-size, 1.618em);
+  font-size: var(--sat-editor-h1-size, 1.55em);
   font-weight: var(--sat-editor-h1-weight, 700);
-  line-height: var(--sat-editor-h1-line-height, 1.2);
-  letter-spacing: var(--sat-editor-h1-letter-spacing, -0.02em);
-  padding-top: 1.25rem;
-  padding-bottom: 0.35rem;
+  line-height: var(--sat-editor-h1-line-height, 1.22);
+  letter-spacing: var(--sat-editor-h1-letter-spacing, -0.025em);
+  text-wrap: balance;
+  padding-top: 1.5rem;
+  padding-bottom: 0.3rem;
 }
 
 .cm-line.cm-live-heading-2 {
   color: var(--sat-editor-heading2, var(--sat-text-primary));
-  font-size: var(--sat-editor-h2-size, 1.462em);
-  font-weight: var(--sat-editor-h2-weight, 600);
-  line-height: var(--sat-editor-h2-line-height, 1.2);
-  letter-spacing: var(--sat-editor-h2-letter-spacing, -0.015em);
-  padding-top: 1rem;
-  padding-bottom: 0.3rem;
+  font-size: var(--sat-editor-h2-size, 1.32em);
+  font-weight: var(--sat-editor-h2-weight, 650);
+  line-height: var(--sat-editor-h2-line-height, 1.26);
+  letter-spacing: var(--sat-editor-h2-letter-spacing, -0.018em);
+  text-wrap: balance;
+  padding-top: 1.2rem;
+  padding-bottom: 0.25rem;
 }
 
 .cm-line.cm-live-heading-3 {
   color: var(--sat-editor-heading3, var(--sat-text-primary));
-  font-size: var(--sat-editor-h3-size, 1.318em);
+  font-size: var(--sat-editor-h3-size, 1.15em);
   font-weight: var(--sat-editor-h3-weight, 600);
   line-height: var(--sat-editor-h3-line-height, 1.3);
-  letter-spacing: var(--sat-editor-h3-letter-spacing, -0.01em);
-  padding-top: 0.85rem;
-  padding-bottom: 0.25rem;
+  letter-spacing: var(--sat-editor-h3-letter-spacing, -0.012em);
+  text-wrap: balance;
+  padding-top: 0.95rem;
+  padding-bottom: 0.2rem;
 }
 
 .cm-line.cm-live-heading-4 {
@@ -133,8 +137,9 @@
 :where(.sat-prose) {
   color: var(--sat-text-primary);
   font-family: var(--sat-font-prose, var(--sat-font-sans));
+  font-optical-sizing: auto;
   font-size: 1em;
-  line-height: var(--sat-editor-line-height, 1.6);
+  line-height: var(--sat-editor-line-height, 1.64);
   box-sizing: border-box;
 }
 
@@ -157,28 +162,29 @@
   font-weight: 700;
   line-height: 1.2;
   color: var(--sat-text-primary);
-  margin: 1.4em 0 0.55em;
+  text-wrap: balance;
+  margin: 1.55em 0 0.45em;
 }
 :where(.sat-prose) :where(h1) {
-  font-size: var(--sat-editor-h1-size, 1.618em);
+  font-size: var(--sat-editor-h1-size, 1.55em);
   font-weight: var(--sat-editor-h1-weight, 700);
-  line-height: var(--sat-editor-h1-line-height, 1.2);
+  line-height: var(--sat-editor-h1-line-height, 1.22);
   color: var(--sat-editor-heading1, var(--sat-text-primary));
-  letter-spacing: var(--sat-editor-h1-letter-spacing, -0.02em);
+  letter-spacing: var(--sat-editor-h1-letter-spacing, -0.025em);
 }
 :where(.sat-prose) :where(h2) {
-  font-size: var(--sat-editor-h2-size, 1.462em);
-  font-weight: var(--sat-editor-h2-weight, 600);
-  line-height: var(--sat-editor-h2-line-height, 1.2);
+  font-size: var(--sat-editor-h2-size, 1.32em);
+  font-weight: var(--sat-editor-h2-weight, 650);
+  line-height: var(--sat-editor-h2-line-height, 1.26);
   color: var(--sat-editor-heading2, var(--sat-text-primary));
-  letter-spacing: var(--sat-editor-h2-letter-spacing, -0.015em);
+  letter-spacing: var(--sat-editor-h2-letter-spacing, -0.018em);
 }
 :where(.sat-prose) :where(h3) {
-  font-size: var(--sat-editor-h3-size, 1.318em);
+  font-size: var(--sat-editor-h3-size, 1.15em);
   font-weight: var(--sat-editor-h3-weight, 600);
   line-height: var(--sat-editor-h3-line-height, 1.3);
   color: var(--sat-editor-heading3, var(--sat-text-primary));
-  letter-spacing: var(--sat-editor-h3-letter-spacing, -0.01em);
+  letter-spacing: var(--sat-editor-h3-letter-spacing, -0.012em);
 }
 :where(.sat-prose) :where(h4) {
   font-size: var(--sat-editor-h4-size, 1.188em);
@@ -203,7 +209,8 @@
 }
 
 :where(.sat-prose) :where(p) {
-  margin: 0.9em 0;
+  margin: 0.85em 0;
+  text-wrap: pretty;
 }
 :where(.sat-prose) :where(strong) {
   font-weight: 700;
@@ -219,7 +226,7 @@
 }
 :where(.sat-prose) :where(mark) {
   background-color: color-mix(
-    in srgb,
+    in oklch,
     var(--sat-accent-primary) 25%,
     transparent
   );
@@ -235,7 +242,7 @@
   color: var(--sat-accent-primary);
   text-decoration: underline;
   text-decoration-color: color-mix(
-    in srgb,
+    in oklch,
     var(--sat-accent-primary) 35%,
     transparent
   );
@@ -310,8 +317,9 @@
 :where(.sat-prose) :where(th) {
   font-weight: 700;
   text-align: left;
-  padding: 4px 8px;
+  padding: 5px 10px;
   border: 1px solid var(--sat-table-border, var(--sat-layout-border));
+  background: var(--sat-surface-2);
   color: var(--sat-table-header-color, var(--sat-text-primary));
   min-width: 6ch;
   white-space: normal;
@@ -319,7 +327,7 @@
   word-break: normal;
 }
 :where(.sat-prose) :where(td) {
-  padding: 4px 8px;
+  padding: 5px 10px;
   border: 1px solid var(--sat-table-border, var(--sat-layout-border));
   vertical-align: top;
   min-width: 6ch;
@@ -333,12 +341,13 @@
   font-size: 0.9em;
 }
 :where(.sat-prose) :where(tbody) :where(tr:nth-child(even)) :where(td) {
-  background: var(--sat-surface-2);
+  background: color-mix(in oklch, var(--sat-surface-2) 60%, transparent);
 }
 :where(.sat-prose) :where(td img, td video, th img, th video) {
   max-width: 100%;
   max-height: 360px;
-  border-radius: var(--sat-radius-md, 6px);
+  border-radius: 8px;
+  border: 1px solid color-mix(in oklch, var(--sat-text-primary) 8%, transparent);
   vertical-align: middle;
 }
 :where(.sat-prose) :where(caption) {
@@ -349,7 +358,8 @@
 
 :where(.sat-prose) :where(img, video) {
   max-width: 100%;
-  border-radius: var(--sat-radius-md, 6px);
+  border-radius: 8px;
+  border: 1px solid color-mix(in oklch, var(--sat-text-primary) 8%, transparent);
 }
 :where(.sat-prose) :where(figure) {
   margin: 0.9em 0;
@@ -501,23 +511,48 @@
   color: var(--sat-syntax-inserted, #98c379);
 }
 
-/* Wikilink Hover Preview Popover Tooltip (Obsidian-style) */
+/* Inline note-embed framing — calm hairline + 8px radius matching media */
+.cm-note-embed {
+  border-radius: 8px;
+  border: 1px solid var(--sat-layout-border);
+}
+
+/* Hover-peek popover (wikilink & folder-link preview) */
+@keyframes hover-peek-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .sat-hover-popover,
 .cm-tooltip.cm-wikilink-preview-tooltip {
   position: fixed;
   top: 0;
   left: 0;
-  background-color: var(--sat-surface-1);
+  background-color: var(--sat-editor-popover-bg, var(--sat-surface-1));
   border: 1px solid var(--sat-layout-border);
   color: var(--sat-text-primary);
-  border-radius: var(--sat-radius-md, 8px);
+  border-radius: 10px;
   padding: 0;
   width: 520px;
   max-width: min(520px, calc(100vw - 32px));
-  box-shadow: var(--sat-shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.35));
+  box-shadow: var(--sat-shadow-lg);
   font-family: var(--sat-font-sans);
   z-index: 60;
   overflow: hidden;
+  animation: hover-peek-in 120ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sat-hover-popover,
+  .cm-tooltip.cm-wikilink-preview-tooltip {
+    animation: none;
+  }
 }
 
 .cm-wikilink-preview-header {
@@ -525,9 +560,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px;
-  background-color: var(--sat-surface-2);
-  border-bottom: 1px solid var(--sat-layout-border);
+  padding: 7px 10px 7px 12px;
+  background-color: color-mix(in oklch, var(--sat-text-primary) 3%, var(--sat-editor-popover-bg));
+  border-bottom: 1px solid color-mix(in oklch, var(--sat-layout-border) 75%, transparent);
   font-size: var(--sat-type-compact);
   font-weight: 500;
   color: var(--sat-text-primary);
@@ -545,7 +580,7 @@
 .cm-wikilink-preview-icon {
   width: 14px;
   height: 14px;
-  color: var(--sat-accent-primary);
+  color: var(--sat-text-muted);
   flex-shrink: 0;
 }
 
@@ -557,10 +592,10 @@
 
 .cm-wikilink-preview-subpath {
   font-size: var(--sat-type-label);
-  color: var(--sat-text-muted);
-  background-color: var(--sat-surface-3);
-  padding: 1px 6px;
-  border-radius: var(--sat-radius-sm, 4px);
+  color: var(--sat-accent-primary);
+  background-color: color-mix(in oklch, var(--sat-accent-fill) 12%, transparent);
+  padding: 1px 7px;
+  border-radius: 999px;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -568,33 +603,36 @@
 .cm-wikilink-preview-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
-.cm-wikilink-preview-open {
+.cm-wikilink-preview-open,
+.cm-wikilink-preview-split {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--sat-text-muted);
-  border-radius: var(--sat-radius-sm, 4px);
+  border-radius: 6px;
   cursor: pointer;
-  transition: color 100ms ease, background-color 100ms ease;
+  transition: color 120ms ease, background-color 120ms ease;
   flex-shrink: 0;
 }
 
-.cm-wikilink-preview-open:hover {
+.cm-wikilink-preview-open:hover,
+.cm-wikilink-preview-split:hover {
   color: var(--sat-text-primary);
-  background-color: var(--sat-surface-3);
+  background-color: color-mix(in oklch, var(--sat-text-primary) 8%, transparent);
 }
 
-.cm-wikilink-preview-open:focus-visible {
-  outline: 2px solid var(--sat-accent-primary);
+.cm-wikilink-preview-open:focus-visible,
+.cm-wikilink-preview-split:focus-visible {
+  outline: var(--sat-focus-width) solid var(--sat-control-focus-ring);
   outline-offset: 1px;
 }
 
@@ -640,14 +678,15 @@
 
 .cm-wikilink-preview-body .cm-editor {
   height: 100%;
-  background-color: var(--sat-surface-1);
+  background-color: transparent;
 }
 
 .cm-wikilink-preview-body .cm-scroller {
   height: 100%;
   overflow-y: auto !important;
-  padding: 14px 18px;
+  padding: 14px 18px 20px;
   font-family: var(--sat-font-prose);
+  font-size: 0.92em;
 }
 
 .cm-wikilink-preview-body .cm-content {

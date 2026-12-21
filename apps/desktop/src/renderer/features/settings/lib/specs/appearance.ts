@@ -108,6 +108,29 @@ export const APPEARANCE_SPECS: SettingItemSpec[] = [
     keywords: ["accent", "color", "highlight"],
   },
   {
+    key: "writingVoice",
+    name: "Writing voice",
+    description:
+      "Curated prose typography pairing (overridden if a custom Text font is set).",
+    type: "dropdown",
+    options: [
+      { label: "Modern (Sans)", value: "modern" },
+      { label: "Editorial (Serif)", value: "editorial" },
+      { label: "Drafting (Mono)", value: "drafting" },
+    ],
+    keywords: [
+      "voice",
+      "typography",
+      "serif",
+      "sans",
+      "mono",
+      "editorial",
+      "newsreader",
+      "inter",
+      "prose",
+    ],
+  },
+  {
     key: "fontFamily",
     name: "Interface font",
     description: "Font used for the application interface.",

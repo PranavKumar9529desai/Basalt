@@ -25,14 +25,14 @@ export const FolderNoteCard = memo(function FolderNoteCard({
   return (
     <div
       data-note-card={entry.path}
-      className="group relative flex h-full w-full flex-col overflow-hidden rounded-[var(--sat-radius-xl)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]"
+      className="group relative flex h-full w-full flex-col overflow-hidden rounded-[var(--sat-radius-xl)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] transition-[transform,border-color,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:border-[color-mix(in_oklch,var(--sat-text-muted)_45%,var(--sat-layout-border))] hover:shadow-[var(--sat-shadow-md)] motion-reduce:transition-none"
       style={{ aspectRatio: "5 / 6" }}
     >
       <UnstyledButton
         data-card-surface="true"
         tabIndex={tabIndex}
         aria-label={label}
-        className="relative flex h-full w-full flex-col p-0 text-left font-normal focus-visible:ring-1 focus-visible:ring-[color-mix(in_srgb,var(--sat-text-muted)_45%,transparent)]"
+        className="relative flex h-full w-full flex-col p-0 text-left font-normal focus-visible:ring-1 focus-visible:ring-[color-mix(in_oklch,var(--sat-text-muted)_45%,transparent)]"
         onClick={(event) => onOpen(entry.path, event)}
         onAuxClick={(event) => {
           if (event.button === 1) onOpen(entry.path, event);
@@ -69,7 +69,7 @@ export const FolderNoteCard = memo(function FolderNoteCard({
           size="icon-xs"
           data-entry-menu-trigger="true"
           aria-label={`Actions for ${label}`}
-          className="size-6 rounded-full border border-[var(--sat-layout-border)] bg-[color-mix(in_srgb,var(--sat-surface-2)_90%,transparent)] text-[var(--sat-text-muted)] shadow-xs backdrop-blur-sm hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+          className="size-6 rounded-full border border-[var(--sat-layout-border)] bg-[color-mix(in_oklch,var(--sat-editor-popover-bg)_92%,transparent)] text-[var(--sat-text-muted)] shadow-[var(--sat-shadow-md)] backdrop-blur-sm hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
           onClick={(event) => {
             event.stopPropagation();
             onOpenMenu(entry, event.currentTarget);

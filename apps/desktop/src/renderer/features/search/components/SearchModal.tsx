@@ -1,20 +1,19 @@
 import { Icon } from "@workspace/ui/components/icons";
+import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { PromptHeaderHost } from "@workspace/ui/components/prompt";
-import { basename } from "@workspace/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { DocumentPreview } from "@workspace/views";
 import {
   leafModeOrDefault,
   RunOnceScheduler,
   type LeafMode,
 } from "@workspace/utils";
 import { useSearchStore } from "../store";
-import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
-import { LeafIcon } from "./LeafIcon";
+import { SearchOptionToggles } from "./SearchOptionToggles";
 import { SearchEmptyPane } from "./SearchEmptyPane";
+import { SearchPreviewPane } from "./SearchPreviewPane";
 import { flattenMatchRows, type MatchRow as MatchRowData } from "../lib/resultRows";
 import type {
   FileMatch,
@@ -50,6 +49,8 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
   const previewText = useSearchStore((s) => s.previewText);
   const isPreviewLoading = useSearchStore((s) => s.isPreviewLoading);
   const previewError = useSearchStore((s) => s.previewError);
+  const searchOptions = useSearchStore((s) => s.searchOptions);
+  const toggleSearchOption = useSearchStore((s) => s.toggleSearchOption);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const setInputElement = useCallback((element: HTMLInputElement | null) => {
@@ -263,6 +264,13 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
     }
   };
 
+  const matchSummary = useMemo(() => {
+    if (matchRows.length === 0) return null;
+    const matchCount = matchRows.length;
+    const noteCount = searchResults.length;
+    return `${matchCount} ${matchCount === 1 ? "match" : "matches"} · ${noteCount} ${noteCount === 1 ? "note" : "notes"}`;
+  }, [matchRows.length, searchResults.length]);
+
   return (
     <Dialog
       open={isSearchOpen}
@@ -274,34 +282,57 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
         data-search-dialog=""
         showCloseButton={false}
         overlayClassName="backdrop-blur-[6px] bg-[var(--sat-overlay-scrim)]"
-        className="sm:max-w-[min(92vw,980px)] w-full h-[84vh] p-0 gap-0 overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_auto] bg-[var(--sat-surface-1)] ring-1 ring-[var(--sat-layout-border)] shadow-2xl"
+        className="sm:max-w-[min(92vw,1060px)] w-full h-[84vh] p-0 gap-0 overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_auto] bg-[var(--sat-surface-1)] ring-1 ring-[var(--sat-layout-border)] shadow-2xl"
       >
-        {/* Same field chrome as every other palette. Uncontrolled input —
-            typing costs zero re-renders. */}
-        <PromptHeaderHost
-          onInputElement={setInputElement}
-          onKeyDown={(e) => handleSearchKeys(e, 0)}
-          placeholder="Search in vault…"
-          isLoading={isSearchLoading}
-          hasValue={activeQuery.length > 0}
-          defaultValue={useSearchStore.getState().searchQuery}
-          onInput={handleInput}
-          onValueChange={applyQuery}
-          onClear={handleClear}
-          onClose={handleClose}
-          inputProps={{
-            spellCheck: false,
-            "aria-expanded": matchRows.length > 0,
-            "aria-controls": "search-result-list",
-            "aria-activedescendant": selectedMatch
-              ? `search-result-${searchSelectedIndex}`
-              : undefined,
-            "aria-autocomplete": "list",
-          }}
-        />
+        {/* Header: uncontrolled input + quiet match count, search options, and shared clear/close */}
+        <div className="flex items-center border-b border-[var(--sat-layout-divider)] pr-3">
+          <div className="min-w-0 flex-1">
+            <PromptHeaderHost
+              leadingIcon="search"
+              onInputElement={setInputElement}
+              onKeyDown={(e) => handleSearchKeys(e, 0)}
+              placeholder="Search in vault…"
+              isLoading={isSearchLoading}
+              hasValue={activeQuery.length > 0}
+              defaultValue={useSearchStore.getState().searchQuery}
+              onInput={handleInput}
+              onValueChange={applyQuery}
+              inputProps={{
+                spellCheck: false,
+                "aria-expanded": matchRows.length > 0,
+                "aria-controls": "search-result-list",
+                "aria-activedescendant": selectedMatch
+                  ? `search-result-${searchSelectedIndex}`
+                  : undefined,
+                "aria-autocomplete": "list",
+              }}
+            />
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {matchSummary && (
+              <span className="sat-type-micro font-mono tabular-nums text-[var(--sat-text-muted)] select-none">
+                {matchSummary}
+              </span>
+            )}
+            <SearchOptionToggles
+              searchOptions={searchOptions}
+              toggleSearchOption={toggleSearchOption}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={activeQuery.length > 0 ? "Clear search" : "Close"}
+              className="h-7 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+              onClick={activeQuery.length > 0 ? handleClear : handleClose}
+            >
+              <Icon name="x" size={14} />
+            </Button>
+          </div>
+        </div>
 
         {/* CONTENT: results (left) + preview (right) */}
-        <div className="grid grid-cols-[minmax(0,430px)_minmax(0,1fr)] min-h-0">
+        <div className="grid grid-cols-[minmax(0,440px)_minmax(0,1fr)] min-h-0">
           <div
             ref={scrollRef}
             id="search-result-list"
@@ -311,7 +342,7 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
             role="listbox"
             aria-label="Search results"
             onKeyDown={(e) => handleSearchKeys(e, 1)}
-            className="overflow-y-auto min-h-0 border-r border-[var(--sat-layout-border)] basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
+            className="overflow-y-auto min-h-0 border-r border-[var(--sat-layout-divider)] basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
           >
             {searchError ? (
               <SearchEmptyPane
@@ -347,6 +378,7 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
                         file={item.file}
                         top={vi.start}
                         index={vi.index}
+                        isFirst={vi.index === 0}
                         measureRef={virtualizer.measureElement}
                       />
                     );
@@ -371,84 +403,21 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
           </div>
 
           {/* PREVIEW COLUMN */}
-          <div className="flex flex-col min-h-0 bg-[var(--sat-surface-1)]">
-            {/* One header per pane: the file's identity, stated once. */}
-            <div className="flex items-center justify-between px-6 py-3 bg-[var(--sat-surface-1)]">
-              <div className="flex items-center gap-1.5 sat-type-compact text-[var(--sat-text-muted)] truncate min-w-0">
-                {selectedMatch && (
-                  <LeafIcon
-                    path={selectedMatch.file.path}
-                    leafKind={selectedMatch.file.leafKind}
-                    className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
-                  />
-                )}
-                <span className="truncate">
-                  {selectedMatch
-                    ? basename(selectedMatch.file.path)
-                    : "Preview"}
-                </span>
-              </div>
-            </div>
-
-            {/* Preview Document View */}
-            {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Keyboard-driven preview pane is a Tab stop */}
-            <div
-              ref={previewRef}
-              // Preview is a Tab stop so the keyboard cycle covers all three panes.
-              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the preview pane is part of the three-pane Tab cycle by design
-              tabIndex={0}
-              aria-live="polite"
-              aria-label="Search preview"
-              onKeyDown={(e) => handleSearchKeys(e, 2)}
-              className="overflow-hidden flex-1 min-h-0 relative focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
-            >
-              {previewError ? (
-                <SearchEmptyPane
-                  icon={<Icon name="file-search" className="size-8" />}
-                  text={previewError}
-                />
-              ) : !selectedMatch ? (
-                <SearchEmptyPane
-                  icon={<Icon name="file-search" className="size-8" />}
-                  text="Select a match to preview"
-                />
-              ) : isPreviewLoading ||
-                previewPath !== selectedMatch.file.path ||
-                previewText === null ? (
-                <SearchEmptyPane
-                  icon={<Icon name="file-search" className="size-8" />}
-                  text="Loading preview…"
-                />
-              ) : (
-                <div className="absolute inset-0">
-                  <DocumentPreview
-                    path={selectedMatch.file.path}
-                    variant="full"
-                    leafKind={selectedMatch.file.leafKind}
-                    rawContent={previewText}
-                    focus={{
-                      query: inputRef.current?.value ?? "",
-                      matchLine: selectedMatch.match.lineNumber,
-                      matchText: selectedMatch.match.text,
-                    }}
-                    renderMarkdown={() => (
-                      <PreviewView
-                        text={previewText}
-                        path={selectedMatch.file.path}
-                        matchLine={selectedMatch.match.lineNumber}
-                        highlights={selectedMatch.match.highlights}
-                        deps={previewDeps}
-                      />
-                    )}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
+          <SearchPreviewPane
+            previewRef={previewRef}
+            selectedMatch={selectedMatch}
+            query={inputRef.current?.value ?? activeQuery}
+            previewPath={previewPath}
+            previewText={previewText}
+            isPreviewLoading={isPreviewLoading}
+            previewError={previewError}
+            previewDeps={previewDeps}
+            onKeyDown={(e) => handleSearchKeys(e, 2)}
+          />
         </div>
 
-        {/* FOOTER: Only the essential keybindings */}
-        <div className="h-9 px-5 bg-[var(--sat-surface-1)] flex items-center justify-between sat-type-label text-[var(--sat-text-muted)] select-none">
+        {/* FOOTER: Keycap strip on the same unified overlay surface */}
+        <div className="h-9 px-5 flex items-center justify-between sat-type-label text-[var(--sat-text-muted)] select-none">
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-1.5">
               <span className="font-mono sat-type-micro bg-[var(--sat-surface-3)] px-1 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
@@ -472,6 +441,12 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
               <span>open split</span>
             </span>
           </div>
+          <span className="flex items-center gap-1.5">
+            <span className="font-mono sat-type-micro bg-[var(--sat-surface-3)] px-1.5 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
+              Esc
+            </span>
+            <span>{activeQuery.length > 0 ? "clear" : "close"}</span>
+          </span>
         </div>
       </DialogContent>
     </Dialog>

@@ -12,6 +12,7 @@ import {
   syncLeafSubscriptionsImpl, tabsOfLeaf, topRightTabsIn, topRowTabsIn, walkTree, type AdjacentDirection,
 } from "./workspaceLayout";
 import { WORKSPACE_SNAPSHOT_VERSION, type WorkspaceSnapshotV4, type WorkspaceVaultTree } from "../persistence/schema";
+import { emptyLeafState, ensureMainPaneOccupied } from "./emptyTab";
 
 export interface GetLeafOptions { viewType?: string; state?: Record<string, unknown>; newTab?: boolean; split?: boolean; direction?: SplitDirection; leaf?: WorkspaceLeaf; }
 export type WorkspaceSide = "main" | "left" | "right";
@@ -291,7 +292,7 @@ export class Workspace {
       // One bind walk per tree collects leaves for active repair + subscriptions.
       const leaves = this.trees().flatMap((tree) => this.bindTree(tree));
       for (const tree of this.trees()) tree.pruneDegenerate();
-      if (this.rootSplit.children.length === 0) this.rootSplit.insertChild(this.createTabs());
+      ensureMainPaneOccupied(this);
       this.activeLeaf = null;
       this.mostRecentNavigationLeaf = null;
       this.mountedSignature = "";
@@ -388,7 +389,7 @@ export class Workspace {
     const leaf = new WorkspaceLeaf({
       id: this.createId("leaf"),
       viewType,
-      state: state ?? {},
+      state: viewType === "empty" ? emptyLeafState(state) : state ?? {},
       getIcon: (type) => this.resolveViewIcon(type),
       getTitle: (type) => this.resolveViewTitle(type),
     });
@@ -473,7 +474,7 @@ export class Workspace {
   private notifyLeavesIfChanged(): void { notifyLeavesIfChangedImpl(this); }
   handleLayoutChange(): void {
     if (this.disposed || this.suppressLayoutEvents) return;
-    if (this.rootSplit.children.length === 0) this.ensureRootTabs();
+    ensureMainPaneOccupied(this);
     this.syncActiveLeafValidity();
     this.requestUpdateLayout();
     this.requestLayoutChangeEvents();

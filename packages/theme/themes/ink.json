@@ -1,0 +1,14 @@
+{
+  "id": "ink",
+  "label": "Ink",
+  "mode": "light",
+  "description": "Editorial monochrome paper and pure charcoal ink.",
+  "seed": {
+    "hue": 260,
+    "chroma": 0.012,
+    "surfaceHue": 260,
+    "surfaceChroma": 0,
+    "fillLightness": 0.32,
+    "syntaxWarmth": 0
+  }
+}

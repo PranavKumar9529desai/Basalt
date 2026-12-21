@@ -6,6 +6,7 @@ import { InlineTitle } from "./InlineTitle";
 import { ConflictBanner } from "./ConflictBanner";
 import { ContextMenu } from "./ContextMenu";
 import { Host } from "./Host";
+import { MarginOutlineRail } from "./MarginOutlineRail";
 import { ScrollContainer } from "./ScrollContainer";
 import { StatusLine } from "./StatusLine";
 import { useEditor } from "../hooks/useEditor";
@@ -96,6 +97,7 @@ export function EditorView({ tab, leafId }: ViewProps) {
           onReady={handleReady}
           className="min-h-0 flex-1"
         />
+        <MarginOutlineRail view={view} tabId={tab.id} />
       </ScrollContainer>
       {io.status && <StatusLine status={io.status} />}
       <ContextMenu

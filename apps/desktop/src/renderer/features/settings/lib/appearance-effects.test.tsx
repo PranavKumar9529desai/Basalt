@@ -12,6 +12,7 @@ const FONT_KEYS = [
   "--sat-font-prose",
   "--sat-font-mono",
   "--sat-editor-font-size",
+  "--sat-editor-line-height",
 ];
 const originalValues = useSettingsStore.getState().values;
 
@@ -65,6 +66,32 @@ describe("AppearanceEffects font roles", () => {
     expect(style.getPropertyValue("--sat-font-sans")).toBe("Interface Family");
     expect(style.getPropertyValue("--sat-font-prose")).toBe("");
     expect(style.getPropertyValue("--sat-font-mono")).toBe("Mono Family");
+
+    unmount();
+  });
+
+  it("maps writingVoice presets to prose font/leading and yields to custom textFontFamily", () => {
+    setFontValues({
+      writingVoice: "modern",
+      textFontFamily: "",
+    });
+    const { unmount } = render(<AppearanceEffects />);
+    const style = document.documentElement.style;
+
+    expect(style.getPropertyValue("--sat-font-prose")).toBe("");
+    expect(style.getPropertyValue("--sat-editor-line-height")).toBe("");
+
+    act(() => setFontValues({ writingVoice: "editorial" }));
+    expect(style.getPropertyValue("--sat-font-prose")).toBe("var(--sat-font-serif)");
+    expect(style.getPropertyValue("--sat-editor-line-height")).toBe("1.72");
+
+    act(() => setFontValues({ writingVoice: "drafting" }));
+    expect(style.getPropertyValue("--sat-font-prose")).toBe("var(--sat-font-mono)");
+    expect(style.getPropertyValue("--sat-editor-line-height")).toBe("1.68");
+
+    act(() => setFontValues({ textFontFamily: "Custom Prose" }));
+    expect(style.getPropertyValue("--sat-font-prose")).toBe("Custom Prose");
+    expect(style.getPropertyValue("--sat-editor-line-height")).toBe("");
 
     unmount();
   });

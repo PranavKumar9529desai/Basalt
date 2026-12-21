@@ -73,6 +73,23 @@ function startTargetElement(
   return direct;
 }
 
+function pointInLineRect(line: HTMLElement, event: MouseEvent): boolean {
+  const { clientX: x, clientY: y } = event;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return true;
+  try {
+    const rect = line.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return true;
+    return (
+      x >= rect.left - 1 &&
+      x <= rect.right + 1 &&
+      y >= rect.top - 1 &&
+      y <= rect.bottom + 1
+    );
+  } catch {
+    return true;
+  }
+}
+
 function isTextStart(view: EditorView, event: MouseEvent): boolean {
   const target = startTargetElement(view, event);
   if (!target || !view.contentDOM.contains(target)) return false;
@@ -82,7 +99,7 @@ function isTextStart(view: EditorView, event: MouseEvent): boolean {
   const line = target.closest<HTMLElement>(".cm-line");
   if (!line || !view.contentDOM.contains(line)) return false;
   if (line.closest(WIDGET_SELECTOR)) return false;
-  if (!hasTextOutsideWidgets(line)) return false;
+  if (!hasTextOutsideWidgets(line)) return pointInLineRect(line, event);
   return pointOnLineText(view, line, event);
 }
 

@@ -32,7 +32,7 @@ const PAPER_DROP_FAN = [
   "translateY(-30px) translateX(12px) rotate(6deg)",
 ] as const;
 const ACTION_PILL_CLASS =
-  "size-6 rounded-full border border-[var(--sat-layout-border)] bg-[color-mix(in_srgb,var(--sat-surface-2)_90%,transparent)] text-[var(--sat-text-muted)] shadow-xs backdrop-blur-sm transition-[background-color,color,transform] duration-150 hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] motion-reduce:transition-none";
+  "size-6 rounded-full border border-[var(--sat-layout-border)] bg-[color-mix(in_oklch,var(--sat-editor-popover-bg)_92%,transparent)] text-[var(--sat-text-muted)] shadow-[var(--sat-shadow-md)] backdrop-blur-sm transition-[background-color,color,transform] duration-150 hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] motion-reduce:transition-none";
 
 function BlankSheet() {
   return (
@@ -149,7 +149,7 @@ export const FolderCard = memo(function FolderCard({
         data-card-surface="true"
         tabIndex={tabIndex}
         aria-label={`${label}, ${countLabel}`}
-        className="relative block h-full w-full overflow-visible rounded-none border-0 bg-transparent p-0 text-left font-normal focus-visible:ring-1 focus-visible:ring-[color-mix(in_srgb,var(--sat-text-muted)_45%,transparent)]"
+        className="relative block h-full w-full overflow-visible rounded-none border-0 bg-transparent p-0 text-left font-normal focus-visible:ring-1 focus-visible:ring-[color-mix(in_oklch,var(--sat-text-muted)_45%,transparent)]"
         onPointerDown={() => setIsPressed(true)}
         onPointerUp={() => setIsPressed(false)}
         onPointerLeave={() => setIsPressed(false)}

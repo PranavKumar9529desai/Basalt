@@ -48,7 +48,7 @@ describe("TableBody column alignment and interactions", () => {
     expect(row.style.padding).toBe("0px");
   });
 
-  it("portals the column drag ghost to the body and tracks the pointer on both axes", async () => {
+  it("portals the column drag ghost to the body and locks vertical position to the header row", async () => {
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text", editable: false },
       { id: "status", name: "Status", kind: "text", editable: true },
@@ -81,7 +81,7 @@ describe("TableBody column alignment and interactions", () => {
       const ghost = document.body.querySelector('[data-column-drag-ghost="status"]') as HTMLElement | null;
       expect(ghost).not.toBeNull();
       expect(container.contains(ghost)).toBe(false);
-      expect(ghost?.style.transform).toContain("translate3d(230px, 60px, 0)");
+      expect(ghost?.style.transform).toContain("translate3d(230px, 0px, 0)");
     });
   });
 

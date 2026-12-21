@@ -893,6 +893,10 @@ _Avoid_: card preview, search preview (as a separate implementation)
 
 **preview variant**:
 The presentation mode of a `document preview`: `full` for scrollable inspection with match context (such as search), or `compact` for miniature grid tiles (such as folder view cards).
+
+**hover-peek**:
+The floating read-only note popover opened on link hover (`HoverPopoverManager`), rendering the target note or subpath section in a nested reading surface with one-click open and split actions, dual-hover grace, and `Escape`/blur dismissal.
+_Avoid_: link tooltip, page preview popup, hover card
 _Avoid_: preview mode, thumbnail, pane preview
 
 **preview frame**:

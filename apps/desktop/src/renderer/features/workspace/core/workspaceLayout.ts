@@ -299,15 +299,15 @@ function sideOfLeafImpl(leaf: WorkspaceLeaf): WorkspaceSide {
 export function findReusableLeaf(ws: Workspace, requestedType: string | undefined): WorkspaceLeaf | null {
   for (const candidate of [ws.activeLeaf, ws.mostRecentNavigationLeaf]) {
     if (!candidate || candidate.pinned) continue;
-    if (!ws.isNavigationView(candidate.viewType)) continue;
-    if (requestedType !== undefined && candidate.viewType !== requestedType) continue;
+    if (candidate.viewType !== "empty" && !ws.isNavigationView(candidate.viewType)) continue;
+    if (requestedType !== undefined && candidate.viewType !== requestedType && candidate.viewType !== "empty") continue;
     return candidate;
   }
   return null;
 }
 export function createLeafInActiveTabs(ws: Workspace, viewType: string, state?: Record<string, unknown>): WorkspaceLeaf {
   const activeTabs = ws.activeLeaf ? tabsOfLeaf(ws.activeLeaf) : null;
-  const activeIsNavigation = ws.activeLeaf ? ws.isNavigationView(ws.activeLeaf.viewType) : false;
+  const activeIsNavigation = ws.activeLeaf ? ws.isNavigationView(ws.activeLeaf.viewType) || ws.activeLeaf.viewType === "empty" : false;
   let tabs: WorkspaceTabs | null = null;
   if (activeTabs && (!ws.isNavigationView(viewType) || activeIsNavigation)) tabs = activeTabs;
   if (!tabs && ws.mostRecentNavigationLeaf) tabs = tabsOfLeaf(ws.mostRecentNavigationLeaf);

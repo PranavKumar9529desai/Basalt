@@ -30,6 +30,7 @@ const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
 export function AppearanceEffects() {
   const accentColor = useSetting("accentColor");
+  const writingVoice = useSetting("writingVoice");
   const fontFamily = useSetting("fontFamily");
   const textFontFamily = useSetting("textFontFamily");
   const monospaceFontFamily = useSetting("monospaceFontFamily");
@@ -56,21 +57,39 @@ export function AppearanceEffects() {
     }
   }, [accentColor]);
 
-  // Empty overrides restore the theme defaults and prose inherits the interface font.
+  // Empty overrides restore the theme defaults; Writing voice sets prose font
+  // and line rhythm when no explicit custom `textFontFamily` override is set.
   useLayoutEffect(() => {
-    const style = document.documentElement.style;
-    for (const [property, family] of [
-      ["--sat-font-sans", fontFamily],
-      ["--sat-font-prose", textFontFamily],
-      ["--sat-font-mono", monospaceFontFamily],
-    ] as const) {
-      if (family.trim()) {
-        style.setProperty(property, family);
-      } else {
-        style.removeProperty(property);
-      }
+    const root = document.documentElement;
+    const style = root.style;
+    root.dataset.writingVoice = writingVoice;
+
+    if (fontFamily.trim()) {
+      style.setProperty("--sat-font-sans", fontFamily);
+    } else {
+      style.removeProperty("--sat-font-sans");
     }
-  }, [fontFamily, textFontFamily, monospaceFontFamily]);
+
+    if (monospaceFontFamily.trim()) {
+      style.setProperty("--sat-font-mono", monospaceFontFamily);
+    } else {
+      style.removeProperty("--sat-font-mono");
+    }
+
+    if (textFontFamily.trim()) {
+      style.setProperty("--sat-font-prose", textFontFamily);
+      style.removeProperty("--sat-editor-line-height");
+    } else if (writingVoice === "editorial") {
+      style.setProperty("--sat-font-prose", "var(--sat-font-serif)");
+      style.setProperty("--sat-editor-line-height", "1.72");
+    } else if (writingVoice === "drafting") {
+      style.setProperty("--sat-font-prose", "var(--sat-font-mono)");
+      style.setProperty("--sat-editor-line-height", "1.68");
+    } else {
+      style.removeProperty("--sat-font-prose");
+      style.removeProperty("--sat-editor-line-height");
+    }
+  }, [writingVoice, fontFamily, textFontFamily, monospaceFontFamily]);
 
   // Base font size: scale rem-based sizing proportionally around the
   // 14px default (root 16px today ⇔ fontSize 14 — so the default is
