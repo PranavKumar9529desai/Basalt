@@ -16,6 +16,7 @@ import {
   commandDeclaration,
   type CommandDeclaration,
 } from "@workspace/commands";
+import { parseListLine } from "@workspace/editor/formatting-block";
 import {
   DUE_EMOJI,
   parseTaskSignifiers,
@@ -82,19 +83,64 @@ function replaceMarkerAtCursor(
   view.focus();
 }
 
-function toggleDoneAtCursor(): void {
-  const view = findActiveMarkdownEditor();
-  if (!view) return;
-  const marker = taskMarkerAtCursor(view);
-  if (!marker) return;
-  const status = statusFromCheckboxChar(marker.text[1] ?? " ");
-  const next = status === "done" || status === "cancelled" ? "todo" : "done";
-  replaceMarkerAtCursor(view, marker, next);
+/** Every line touched by any selection range, once, in document order. */
+function selectedLines(
+  view: EditorView,
+): { from: number; to: number; text: string }[] {
+  const seen = new Set<number>();
+  const lines: { from: number; to: number; text: string }[] = [];
+  for (const range of view.state.selection.ranges) {
+    const first = view.state.doc.lineAt(range.from).number;
+    const last = view.state.doc.lineAt(range.to).number;
+    for (let number = first; number <= last; number++) {
+      if (seen.has(number)) continue;
+      seen.add(number);
+      lines.push(view.state.doc.line(number));
+    }
+  }
+  return lines;
 }
 
+/** Checkbox offset and status char on a task line, via the canonical list
+ *  model (quote prefix, `+` bullets, `1)` markers and custom statuses). */
+function taskCheckboxOnLine(line: { from: number; text: string }): {
+  from: number;
+  char: string;
+} | null {
+  const parsed = parseListLine(line.text);
+  if (!parsed.isTask) return null;
+  return {
+    from: line.from + parsed.markerFrom + parsed.markerText.length + 1,
+    char: parsed.taskChar ?? " ",
+  };
+}
+
+/** Toggle every selected task line: done/cancelled become todo, else done. */
+function toggleDoneInSelection(): void {
+  const view = findActiveMarkdownEditor();
+  if (!view) return;
+  const changes: { from: number; to: number; insert: string }[] = [];
+  for (const line of selectedLines(view)) {
+    const checkbox = taskCheckboxOnLine(line);
+    if (!checkbox) continue;
+    const status = statusFromCheckboxChar(checkbox.char);
+    const next = status === "done" || status === "cancelled" ? "todo" : "done";
+    changes.push({
+      from: checkbox.from,
+      to: checkbox.from + 1,
+      insert: statusToCheckboxChar(next),
+    });
+  }
+  if (changes.length === 0) return;
+  view.dispatch({ changes, userEvent: "input" });
+  view.focus();
+}
+
+/** Any line touched by the selection carries a task checkbox. */
 function hasTaskAtCursor(): boolean {
   const view = findActiveMarkdownEditor();
-  return view !== null && taskMarkerAtCursor(view) !== null;
+  if (!view) return false;
+  return selectedLines(view).some((line) => parseListLine(line.text).isTask);
 }
 
 export function taskCommandDeclarations(): CommandDeclaration[] {
@@ -142,13 +188,13 @@ export function taskCommandDeclarations(): CommandDeclaration[] {
   return [
     commandDeclaration("tasks:toggle", {
       available: hasTaskAtCursor,
-      action: toggleDoneAtCursor,
+      action: toggleDoneInSelection,
       defaultKeybinding: "CmdOrCtrl+Enter",
       when: "editorFocused",
     }),
     commandDeclaration("editor:toggle-task", {
       available: hasTaskAtCursor,
-      action: toggleDoneAtCursor,
+      action: toggleDoneInSelection,
     }),
     commandDeclaration("tasks:cycle-status", {
       available: hasTaskAtCursor,

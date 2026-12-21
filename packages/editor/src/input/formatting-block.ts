@@ -8,13 +8,18 @@ import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 import {
-  BULLET_MARKER,
   HEADING_MARKER,
-  NUMBERED_MARKER,
-  TASK_MARKER,
+  parseListLine,
   splitQuotePrefix,
   stripBlockMarkers,
+  type ParsedListLine,
 } from "./block-markers";
+
+// This module is the public editor subpath desktop commands already import,
+// so the canonical list model is re-exported here instead of duplicating
+// marker regexes on the app side.
+export { parseListLine };
+export type { ParsedListLine };
 
 /** Which block construct the caret's line is, for menu check marks. */
 export type BlockType =
@@ -32,13 +37,13 @@ function splitQuote(text: string): { quote: string; body: string } {
 }
 
 export function blockTypeOfLine(text: string): BlockType {
-  const { quote, body } = splitQuote(text);
-  if (quote.trim()) return { kind: "quote" };
-  const heading = HEADING_MARKER.exec(body);
+  const parsed = parseListLine(text);
+  if (parsed.isTask) return { kind: "task-list" };
+  if (parsed.markerKind === "bullet") return { kind: "bullet-list" };
+  if (parsed.markerKind === "ordered") return { kind: "numbered-list" };
+  if (parsed.quoteDepth > 0) return { kind: "quote" };
+  const heading = HEADING_MARKER.exec(text);
   if (heading) return { kind: "heading", level: heading[1].length };
-  if (TASK_MARKER.test(body)) return { kind: "task-list" };
-  if (BULLET_MARKER.test(body)) return { kind: "bullet-list" };
-  if (NUMBERED_MARKER.test(body)) return { kind: "numbered-list" };
   return { kind: "paragraph" };
 }
 
@@ -101,39 +106,62 @@ export function setBody(view: EditorView): boolean {
 
 export function toggleBulletList(view: EditorView): boolean {
   return rewriteLines(view, (text) => {
-    const { quote, body } = splitQuote(text);
-    if (BULLET_MARKER.test(body) && !TASK_MARKER.test(body)) {
-      return `${quote}${body.replace(BULLET_MARKER, "")}`;
+    const parsed = parseListLine(text);
+    if (parsed.markerKind === "bullet" && !parsed.isTask) {
+      return `${parsed.prefix}${parsed.content}`;
     }
-    return `${quote}- ${stripBlockMarkers(body)}`;
+    const body = text.slice(parsed.prefixLength);
+    return `${parsed.prefix}- ${stripBlockMarkers(body)}`;
   });
 }
 
 export function toggleNumberedList(view: EditorView): boolean {
-  return rewriteLines(view, (text, index) => {
-    const { quote, body } = splitQuote(text);
-    if (NUMBERED_MARKER.test(body)) {
-      return `${quote}${body.replace(NUMBERED_MARKER, "")}`;
+  let counter = 0;
+  return rewriteLines(view, (text) => {
+    const parsed = parseListLine(text);
+    if (parsed.markerKind === "ordered") {
+      return `${parsed.prefix}${text.slice(parsed.markerFrom + parsed.markerText.length)}`;
     }
-    return `${quote}${index + 1}. ${stripBlockMarkers(body)}`;
+    // Blank lines neither take a number nor advance the counter.
+    if (text.trim() === "") return text;
+    counter += 1;
+    const body = text.slice(parsed.prefixLength);
+    return `${parsed.prefix}${counter}. ${stripBlockMarkers(body)}`;
   });
 }
 
 export function toggleTaskList(view: EditorView): boolean {
   return rewriteLines(view, (text) => {
-    const { quote, body } = splitQuote(text);
-    if (TASK_MARKER.test(body)) {
-      return `${quote}${body.replace(TASK_MARKER, "- ")}`;
+    const parsed = parseListLine(text);
+    if (parsed.isTask) {
+      return `${parsed.prefix}${parsed.markerText}${parsed.content}`;
     }
-    return `${quote}- [ ] ${stripBlockMarkers(body)}`;
+    const body = text.slice(parsed.prefixLength);
+    return `${parsed.prefix}- [ ] ${stripBlockMarkers(body)}`;
   });
 }
 
+/** Removes the outermost quote level (one `>` plus an optional space). */
+function stripOneQuoteLevel(text: string): string {
+  const { prefix } = splitQuotePrefix(text);
+  const marker = prefix.indexOf(">");
+  if (marker === -1) return text;
+  const after = prefix.slice(marker + 1);
+  const rest = after.startsWith(" ") ? after.slice(1) : after;
+  return prefix.slice(0, marker) + rest + text.slice(prefix.length);
+}
+
 export function toggleQuote(view: EditorView): boolean {
-  const allQuoted = selectedLines(view.state).every((line) =>
-    /^\s*>/.test(line.text),
-  );
-  return rewriteLines(view, (text) =>
-    allQuoted ? text.replace(/^(\s*)>\s?/, "$1") : `> ${text}`,
-  );
+  const lines = selectedLines(view.state);
+  const nonEmpty = lines.filter((line) => line.text.trim() !== "");
+  const allQuoted =
+    nonEmpty.length > 0 &&
+    nonEmpty.every((line) => parseListLine(line.text).quoteDepth > 0);
+  // Without any text to decide on (a blank line), quoting it starts the block.
+  const quoteBlank = nonEmpty.length === 0;
+  return rewriteLines(view, (text) => {
+    if (text.trim() === "") return quoteBlank ? `> ${text}` : text;
+    if (allQuoted) return stripOneQuoteLevel(text);
+    return parseListLine(text).quoteDepth > 0 ? text : `> ${text}`;
+  });
 }
