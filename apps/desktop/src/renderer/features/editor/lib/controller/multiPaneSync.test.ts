@@ -65,12 +65,13 @@ function createPaneController(
   io: NoteIO,
   dirtyTabs: Set<string>,
   registerInRegistry = true,
+  serviceOverrides: Partial<ViewServices> = {},
 ): {
   controller: EditorController;
   parent: HTMLElement;
   view: EditorView;
 } {
-  const services = makeStubServices(dirtyTabs);
+  const services = makeStubServices(dirtyTabs, serviceOverrides);
   const keybindingService = {
     registerAction: vi.fn(),
     unregisterAction: vi.fn(),
@@ -366,5 +367,48 @@ describe("Multi-Pane Document Synchronization (ADR-016)", () => {
     );
 
     pane1.controller.destroy();
+  });
+
+  it("updates an embedded note live from another pane's unsaved edits", async () => {
+    const hostPath = "workspace/host.md";
+    const hostTab: ViewTabInfo = {
+      id: "tab:host",
+      path: hostPath,
+      title: "host",
+    };
+    io.readFile = vi.fn(async (path: string) =>
+      path === hostPath ? "![[idea]]" : "Initial text",
+    );
+    const pane1 = createPaneController("pane-1", tab1, io, dirtyTabs);
+    const pane2 = createPaneController("pane-2", hostTab, io, dirtyTabs, true, {
+      findLinkTarget: (target) =>
+        target === "idea"
+          ? { path: notePath, type: "note", name: "idea" }
+          : undefined,
+      getOpenTabPaths: () => new Set([notePath]),
+    });
+    await flushTicks();
+    const body = () => pane2.view.dom.querySelector(".cm-note-embed-body");
+    expect(body()?.textContent).toContain("Initial text");
+
+    pane1.view.dispatch({ changes: { from: 12, insert: " edited" } });
+    // The registry emits the path only; the pane pulls the live text on the
+    // next frame.
+    await vi.advanceTimersByTimeAsync(20);
+    await flushTicks();
+    expect(body()?.textContent).toContain("Initial text edited");
+
+    // The nested view is patched in place: same editor content DOM.
+    const content = body()?.querySelector(".cm-content");
+    pane1.view.dispatch({ changes: { from: 12, insert: " again" } });
+    await vi.advanceTimersByTimeAsync(20);
+    await flushTicks();
+    expect(body()?.textContent).toContain("again");
+    expect(body()?.querySelector(".cm-content")).toBe(content);
+
+    pane1.controller.destroy();
+    pane1.parent.remove();
+    pane2.controller.destroy();
+    pane2.parent.remove();
   });
 });

@@ -10,6 +10,7 @@
  */
 import type {
   BlockUi,
+  BlockSource,
   BlockWidgetSpec,
   DataState,
   Mounted,
@@ -20,6 +21,17 @@ import {
   syncNoteEmbedRoot,
 } from "./note-embed-fold";
 import {
+  createNoteEmbedBody,
+  type NoteEmbedContent,
+} from "./note-embed-body";
+import {
+  invalidateNoteEmbedPath,
+  noteEmbedCacheKey,
+  noteEmbedRevision,
+  readNoteEmbedCache,
+  writeNoteEmbedCache,
+} from "./note-embed-cache";
+import {
   embedBlockReason,
   isEmbeddableNotePath,
   isNoteLikeTarget,
@@ -28,21 +40,20 @@ import {
   sliceNoteSection,
   type NoteEmbedTarget,
 } from "./note-embed-target";
-import { createNoteEmbedSurface } from "./note-embed-surface";
 
 export { NOTE_EMBED_THEME } from "./note-embed-chrome";
-
-export interface NoteEmbedContent {
-  path: string;
-  subpath: string;
-  title: string;
-  text: string;
-}
+export type { NoteEmbedContent } from "./note-embed-body";
 
 const INTERACTIVE_SELECTOR =
   "a, button, input, textarea, select, label, [role='button'], .cm-live-wikilink, .cm-live-tag, .cm-table-link";
 
 let nextBodyId = 0;
+
+/** Estimated block height until the nested surface measures itself. */
+function noteEmbedEstimatedHeight(source: BlockSource): number {
+  const parsed = source.text.match(/^\[\[(.*?)(?:\|.*)?\]\]$/s);
+  return (parsed?.[1] ?? "").includes("#") ? 140 : 200;
+}
 
 /** Async-ready marker the PDF export waits on: `loading` until the nested
  *  surface is mounted, then `ready`, or `fallback` for a compact card. */
@@ -61,6 +72,27 @@ function ensureBodyId(root: HTMLElement): string {
   return root.dataset.noteEmbedBodyId;
 }
 
+/** Dataset/ARIA identity of the target, refreshed on every update: a rename
+ *  or a created note moves the embed's own attributes with its content. */
+function syncTargetAttributes(
+  root: HTMLElement,
+  target: NoteEmbedTarget | null,
+): void {
+  if (target?.path) {
+    root.dataset.noteEmbedTarget = target.path;
+    if (target.subpath) root.dataset.noteEmbedSubpath = target.subpath;
+    else delete root.dataset.noteEmbedSubpath;
+    root.setAttribute(
+      "aria-label",
+      `${target.label}${target.subpath ? `#${target.subpath}` : ""} embed`,
+    );
+    return;
+  }
+  delete root.dataset.noteEmbedTarget;
+  delete root.dataset.noteEmbedSubpath;
+  root.removeAttribute("aria-label");
+}
+
 function paintTitle(root: HTMLElement, title: string): void {
   let row = root.querySelector<HTMLElement>(".cm-note-embed-title");
   if (!row) {
@@ -70,7 +102,7 @@ function paintTitle(root: HTMLElement, title: string): void {
     label.className = "cm-note-embed-title-label";
     row.appendChild(label);
     const anchor = root.querySelector(
-      ".cm-note-embed-compact, .cm-note-embed-body, .cm-note-embed-loading",
+      ".cm-note-embed-compact, .cm-note-embed-body, .cm-note-embed-loading, .cm-note-embed-placeholder",
     );
     root.insertBefore(row, anchor);
   }
@@ -90,7 +122,7 @@ function paintCompact(
     label.className = "cm-note-embed-compact-label";
     compact.appendChild(label);
     const anchor = root.querySelector(
-      ".cm-note-embed-body, .cm-note-embed-loading",
+      ".cm-note-embed-body, .cm-note-embed-loading, .cm-note-embed-placeholder",
     );
     root.insertBefore(compact, anchor);
   }
@@ -128,18 +160,17 @@ function paint(
   state: DataState<NoteEmbedContent>,
   target: NoteEmbedTarget | null,
   ui: BlockUi<NoteEmbedContent>,
-  mountChild: (data: NoteEmbedContent) => void,
-  clearChild: () => void,
+  body: ReturnType<typeof createNoteEmbedBody>,
 ): void {
   const blocked = target?.path ? embedBlockReason(target.path, ui.host) : null;
   if (!target?.path || blocked) {
-    clearChild();
+    body.clear();
     setState(root, "fallback");
     root.replaceChildren(fallbackCard(blocked ?? "unresolved", target, ui.host));
     return;
   }
   if (state.status === "error") {
-    clearChild();
+    body.clear();
     setState(root, "fallback");
     const reason =
       state.error instanceof NoteEmbedError ? state.error.reason : "missing";
@@ -147,8 +178,21 @@ function paint(
     return;
   }
   if (state.status !== "ready") {
+    // A pull-on-read refresh keeps the rendered body: swapping in a loading
+    // card would flash on every keystroke in another pane and throw away the
+    // nested view's folds and scroll.
+    const previous = state.status === "loading" ? state.previous : undefined;
+    if (previous !== undefined) {
+      body.render(previous);
+      root.querySelector(".cm-note-embed-loading")?.remove();
+      setState(root, "ready");
+      paintCompact(root, target);
+      ensureChrome(root, target, ui);
+      syncNoteEmbedRoot(root);
+      return;
+    }
     if (!root.querySelector(".cm-note-embed-loading")) {
-      clearChild();
+      body.clear();
       setState(root, "loading");
       const loading = document.createElement("div");
       loading.className = "cm-note-embed-loading";
@@ -157,7 +201,7 @@ function paint(
     }
     return;
   }
-  mountChild(state.value);
+  body.render(state.value);
   root.querySelector(".cm-note-embed-loading")?.remove();
   setState(root, "ready");
   // A whole-note embed is titled by the note; a section embed's heading is
@@ -202,21 +246,29 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
       key: `note-embed:${path}#${target.subpath}`,
       load: async (signal) => {
         const text = await host.readNoteText!(path);
+        // The shared flight aborts when its last consumer leaves; a stale
+        // read does not deliver into a disposed widget.
         if (signal.aborted) throw new DOMException("aborted", "AbortError");
-        if (text == null) throw new NoteEmbedError("missing");
-        return {
+        if (text == null) {
+          invalidateNoteEmbedPath(path);
+          throw new NoteEmbedError("missing");
+        }
+        const revision = noteEmbedRevision(text);
+        const key = noteEmbedCacheKey(path, target.subpath, revision);
+        const cached = readNoteEmbedCache<NoteEmbedContent>(key);
+        if (cached) return cached;
+        const content: NoteEmbedContent = {
           path,
           subpath: target.subpath,
           title: target.label,
           text: sliceNoteSection(text, target.subpath, host.resolveSubpath),
-        } satisfies NoteEmbedContent;
+        };
+        writeNoteEmbedCache(key, content);
+        return content;
       },
     };
   },
-  height: (source) => {
-    const parsed = source.text.match(/^\[\[(.*?)(?:\|.*)?\]\]$/s);
-    return (parsed?.[1] ?? "").includes("#") ? 140 : 200;
-  },
+  height: (source) => noteEmbedEstimatedHeight(source),
   reveal: "inside",
   previewWhileEditing: true,
   selectable: true,
@@ -228,47 +280,20 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
     root.dataset.noteEmbedFrom = String(source.from);
     if (source.revealed) root.dataset.besideSource = "true";
 
-    const target = resolveNoteEmbedTarget(source, ui.host);
-    if (target?.path) {
-      root.dataset.noteEmbedTarget = target.path;
-      if (target.subpath) root.dataset.noteEmbedSubpath = target.subpath;
-      root.setAttribute(
-        "aria-label",
-        `${target.label}${target.subpath ? `#${target.subpath}` : ""} embed`,
-      );
-    }
+    const initialTarget = resolveNoteEmbedTarget(source, ui.host);
+    syncTargetAttributes(root, initialTarget);
 
-    let child: ReturnType<typeof createNoteEmbedSurface> | null = null;
-    let surfaceEl: HTMLElement | null = null;
-    let renderedKey = "";
-    const clearChild = () => {
-      child?.destroy();
-      child = null;
-      surfaceEl?.remove();
-      surfaceEl = null;
-      renderedKey = "";
-    };
-    ui.onDispose(clearChild);
+    const body = createNoteEmbedBody({
+      root,
+      host: () => ui.host,
+      viewportGated: source.mode === "live",
+      bodyId: () => ensureBodyId(root),
+      estimateHeight: noteEmbedEstimatedHeight(source),
+      measure: () => ui.measure(),
+      onDispose: (fn) => ui.onDispose(fn),
+    });
 
-    const mountChild = (data: NoteEmbedContent) => {
-      const key = `${data.path}#${data.subpath}\u0000${data.text}`;
-      if (key === renderedKey) return;
-      clearChild();
-      const surface = document.createElement("div");
-      surface.className = "cm-note-embed-body sat-prose";
-      surface.id = ensureBodyId(root);
-      root.appendChild(surface);
-      child = createNoteEmbedSurface(surface, {
-        host: ui.host,
-        path: data.path,
-        text: data.text,
-      });
-      surfaceEl = surface;
-      renderedKey = key;
-      ui.measure();
-    };
-
-    paint(root, ui.state, target, ui, mountChild, clearChild);
+    paint(root, ui.state, initialTarget, ui, body);
 
     // Clicking anywhere non-interactive selects the raw `![[…]]` source so it
     // can be edited; links, tags and checkboxes inside keep their own events.
@@ -290,14 +315,15 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
       el: root,
       update(next, nextUi) {
         root.dataset.noteEmbedFrom = String(next.from);
-        paint(
-          root,
-          nextUi.state,
-          resolveNoteEmbedTarget(next, nextUi.host),
-          nextUi,
-          mountChild,
-          clearChild,
-        );
+        const target = resolveNoteEmbedTarget(next, nextUi.host);
+        const previousPath = root.dataset.noteEmbedTarget;
+        // A rename/repoint makes every cached render of the old key
+        // unreachable; drop it now instead of waiting for LRU eviction.
+        if (previousPath && previousPath !== target?.path) {
+          invalidateNoteEmbedPath(previousPath);
+        }
+        syncTargetAttributes(root, target);
+        paint(root, nextUi.state, target, nextUi, body);
       },
     } satisfies Mounted<NoteEmbedContent>;
   },

@@ -88,6 +88,27 @@ describe("editorControllerRegistry", () => {
     expect(c.applyRemoteChanges).toHaveBeenCalledWith("test.md", dummyChanges);
   });
 
+  it("broadcastChanges emits path-only buffer invalidation to siblings", () => {
+    const a = {
+      applyRemoteChanges: vi.fn(),
+      invalidateBufferPath: vi.fn(),
+    } as unknown as EditorController;
+    const b = {
+      applyRemoteChanges: vi.fn(),
+      invalidateBufferPath: vi.fn(),
+    } as unknown as EditorController;
+    editorControllerRegistry.register("pane-a", a);
+    editorControllerRegistry.register("pane-b", b);
+
+    const dummyChanges = {} as never;
+    editorControllerRegistry.broadcastChanges("test.md", dummyChanges, "pane-a");
+
+    // The source pane already holds the edit; siblings get the path alone.
+    expect(a.invalidateBufferPath).not.toHaveBeenCalled();
+    expect(b.invalidateBufferPath).toHaveBeenCalledTimes(1);
+    expect(b.invalidateBufferPath).toHaveBeenCalledWith("test.md");
+  });
+
   it("getLatestDocText resolves live active view text or cached text", () => {
     const a = {
       getLoadedDocTextForPath: (p: string) =>

@@ -13,13 +13,17 @@ import {
   blockHostFacet,
   blockWidgetKernel,
   blockWidgetSpecsFacet,
+  invalidateBlockWidgets,
 } from "../../src/block-widgets/registry";
 import {
   NOTE_EMBED_THEME,
   noteEmbedBlockSpec,
 } from "../../src/block-widgets/note-embed-widget";
-import { livePreviewPlugin, setPreviewFocus } from "../../src/preview/live-preview";
 import {
+  livePreviewPlugin,
+  requestPreviewRebuild,
+  setPreviewFocus,
+} from "../../src/preview/live-preview";import {
   previewBuildModeFacet,
   renderModeReading,
 } from "../../src/preview/render-mode";
@@ -823,5 +827,180 @@ describe("note embed reading/export parity", () => {
         .noteEmbedState,
     ).toBe("fallback");
     fallback.destroy();
+  });
+});
+describe("note embed freshness and viewport lifecycle", () => {
+  it("patches embedded content in place when the target buffer changes", async () => {
+    let targetText = TARGET_TEXT;
+    const view = mountEditor(
+      "![[Target#Section]]",
+      makeHost({ readNoteText: async () => targetText }),
+    );
+    await tick();
+    const before = view.dom.querySelector(
+      ".cm-note-embed-body .cm-content",
+    );
+    expect(before?.textContent).toContain("Section body.");
+
+    targetText = TARGET_TEXT.replace("Section body.", "Section body edited.");
+    invalidateBlockWidgets(view);
+    await vi.waitFor(() => {
+      expect(
+        view.dom.querySelector(".cm-note-embed-body .cm-content")?.textContent,
+      ).toContain("Section body edited.");
+    });
+
+    // The same nested editor DOM: content was patched, not remounted.
+    expect(view.dom.querySelector(".cm-note-embed-body .cm-content")).toBe(
+      before,
+    );
+    // A pull-on-read refresh does not flash the loading card over content.
+    expect(view.dom.querySelector(".cm-note-embed-loading")).toBeNull();
+    view.destroy();
+  });
+
+  it("keeps inner fold state and scroll across a live content update", async () => {
+    let targetText = TARGET_TEXT;
+    const view = mountEditor(
+      "![[Target]]",
+      makeHost({ readNoteText: async () => targetText }),
+    );
+    await tick();
+    const indicator = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-fold-indicator",
+    );
+    indicator!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await tick();
+    expect(
+      view.dom.querySelector(
+        ".cm-note-embed-body .cm-fold-indicator.is-collapsed",
+      ),
+    ).not.toBeNull();
+    const scroller = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-scroller",
+    )!;
+    scroller.scrollTop = 42;
+
+    targetText = `${TARGET_TEXT}\n\nAppended paragraph.`;
+    invalidateBlockWidgets(view);
+    await vi.waitFor(() => {
+      expect(view.dom.textContent).toContain("Appended paragraph.");
+    });
+
+    expect(scroller.scrollTop).toBe(42);
+    expect(
+      view.dom.querySelector(
+        ".cm-note-embed-body .cm-fold-indicator.is-collapsed",
+      ),
+    ).not.toBeNull();
+    view.destroy();
+  });
+
+  it("re-resolves the target after a rename and falls back after a delete", async () => {
+    const texts: Record<string, string> = {
+      "Target.md": "# Target\n\nOriginal body.",
+      "Renamed.md": "# Renamed\n\nRenamed body.",
+    };
+    let resolved: string | undefined = "Target.md";
+    const host = makeHost({
+      findLinkTarget: () =>
+        resolved ? { path: resolved, type: "note" } : undefined,
+      readNoteText: async (path) => texts[path] ?? null,
+    });
+    const view = mountEditor("![[Target]]", host);
+    await tick();
+    expect(
+      view.dom.querySelector(".cm-note-embed-title-label")?.textContent,
+    ).toBe("Target");
+    expect(view.dom.textContent).toContain("Original body.");
+
+    resolved = "Renamed.md";
+    requestPreviewRebuild(view);
+    await tick();
+    expect(
+      view.dom.querySelector(".cm-note-embed-title-label")?.textContent,
+    ).toBe("Renamed");
+    expect(view.dom.textContent).toContain("Renamed body.");
+    expect(view.dom.textContent).not.toContain("Original body.");
+
+    resolved = undefined;
+    requestPreviewRebuild(view);
+    await tick();
+    expect(
+      view.dom
+        .querySelector(".cm-note-embed-fallback")
+        ?.getAttribute("data-note-embed-fallback"),
+    ).toBe("unresolved");
+    expect(view.dom.querySelector(".cm-note-embed-body")).toBeNull();
+    view.destroy();
+  });
+
+  it("mounts the nested editor only while the embed is in the viewport", async () => {
+    class TestIntersectionObserver {
+      static instances: TestIntersectionObserver[] = [];
+      readonly targets = new Set<Element>();
+      disconnected = false;
+      constructor(
+        private readonly callback: IntersectionObserverCallback,
+      ) {
+        TestIntersectionObserver.instances.push(this);
+      }
+      observe(target: Element): void {
+        this.targets.add(target);
+      }
+      unobserve(target: Element): void {
+        this.targets.delete(target);
+      }
+      disconnect(): void {
+        this.disconnected = true;
+        this.targets.clear();
+      }
+      takeRecords(): IntersectionObserverEntry[] {
+        return [];
+      }
+      notify(isIntersecting: boolean): void {
+        this.callback(
+          [...this.targets].map(
+            (target) =>
+              ({ target, isIntersecting }) as IntersectionObserverEntry,
+          ),
+          this as unknown as IntersectionObserver,
+        );
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", TestIntersectionObserver);
+    try {
+      const view = mountEditor("![[Target#Section]]", makeHost());
+      await tick();
+      const root = view.dom.querySelector<HTMLElement>(".cm-note-embed")!;
+      const observer = TestIntersectionObserver.instances.at(-1)!;
+      expect(observer.targets.has(root)).toBe(true);
+      expect(root.dataset.noteEmbedViewport).toBe("deferred");
+      // Nothing nested is mounted before the first intersection; the frame
+      // keeps the estimated height.
+      expect(root.querySelector(".cm-note-embed-body")).toBeNull();
+      const placeholder = root.querySelector<HTMLElement>(
+        ".cm-note-embed-placeholder",
+      );
+      expect(placeholder).not.toBeNull();
+      expect(placeholder!.style.height).toBe("140px");
+
+      observer.notify(true);
+      await tick();
+      expect(root.querySelector(".cm-note-embed-body")).not.toBeNull();
+      expect(root.querySelector(".cm-note-embed-placeholder")).toBeNull();
+      expect(root.dataset.noteEmbedViewport).toBe("visible");
+
+      observer.notify(false);
+      await tick();
+      expect(root.querySelector(".cm-note-embed-body")).toBeNull();
+      expect(root.querySelector(".cm-note-embed-placeholder")).not.toBeNull();
+      expect(root.dataset.noteEmbedViewport).toBe("deferred");
+
+      view.destroy();
+      expect(observer.disconnected).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

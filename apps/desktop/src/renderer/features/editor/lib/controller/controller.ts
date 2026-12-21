@@ -92,7 +92,7 @@ import {
   useLightboxStore,
 } from "../../store/editorStatus";
 import { benchTrace } from "@workspace/benchmarks";
-import { getEditorControllerRegistry } from "../registry";
+import { getEditorControllerRegistry, scheduleBufferInvalidation } from "../registry";
 import { HoverPopoverManager } from "../popover/manager";
 import {
   leafIsActive,
@@ -1486,6 +1486,11 @@ export class EditorController {
     if (path && this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
       getEditorControllerRegistry()?.cancelScheduledSave(path);
     }
+  }
+
+  /** Path-only buffer invalidation: embeds pull live text on the next frame. */
+  invalidateBufferPath(path: string): void {
+    scheduleBufferInvalidation(this.view, path);
   }
 
   applyRemoteChanges(path: string, changes: ChangeSet): void {
