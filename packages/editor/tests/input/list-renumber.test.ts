@@ -120,14 +120,24 @@ describe("ordered-list renumbering on indent changes", () => {
     ).toBe("1. a\n2. b\n3. c");
   });
 
-  it("renumbers outer siblings after an item is indented", () => {
+  it("starts a newly indented sublist at 1 and closes the outer gap", () => {
     const doc = "1. a\n2. b\n3. c";
     expect(
       apply(doc, {
         changes: { from: pos(doc, "2. b"), insert: "  " },
         userEvent: "input.indent",
       }),
-    ).toBe("1. a\n  2. b\n2. c");
+    ).toBe("1. a\n  1. b\n2. c");
+  });
+
+  it("restores the outer run when the sublist item is outdented", () => {
+    const doc = "1. a\n  1. b\n2. c";
+    expect(
+      apply(doc, {
+        changes: { from: pos(doc, "  1. b"), to: pos(doc, "  1. b") + 2 },
+        userEvent: "delete.dedent",
+      }),
+    ).toBe("1. a\n2. b\n3. c");
   });
 });
 
@@ -154,6 +164,18 @@ describe("ordered-list renumbering on move", () => {
         userEvent: "move.line",
       }),
     ).toBe("1. b\n2. a");
+  });
+});
+
+describe("offset mapping", () => {
+  it("pastes numbered lines into an empty document", () => {
+    expect(type("", { from: 0, insert: "hello\n2. item" })).toBe(
+      "hello\n2. item",
+    );
+  });
+
+  it("inserts lines above a list without remapping past the old doc", () => {
+    expect(type("1. a", { from: 0, insert: "xxxx\n" })).toBe("xxxx\n1. a");
   });
 });
 
@@ -197,6 +219,23 @@ describe("custom starts, delimiters and tasks", () => {
     ).toBe("1. ax\n2) b");
   });
 
+  it("replaces the whole leading-zero digit span when renumbering", () => {
+    expect(
+      type("1. a\n05. b", {
+        from: pos("1. a\n05. b", "a") + 1,
+        insert: "x",
+      }),
+    ).toBe("1. ax\n2. b");
+  });
+
+  it("treats an edit inside a leading-zero marker as authored", () => {
+    // The marker keeps its authored text (`07.`), and the run below follows
+    // the edited number instead of the old start.
+    expect(type("05. a\n9. b", { from: 1, to: 2, insert: "7" })).toBe(
+      "07. a\n8. b",
+    );
+  });
+
   it("keeps task checkboxes while renumbering", () => {
     const doc = "1. [x] a\n2. [/] b\n3. [ ] c";
     const from = pos(doc, "2. [/] b");
@@ -216,6 +255,30 @@ describe("custom starts, delimiters and tasks", () => {
         insert: "\n2. [ ] x",
       }),
     ).toBe("1. [x] a\n2. [ ] x\n3. [/] b");
+  });
+});
+
+describe("downstream runs after a removed item", () => {
+  it("renumbers a loose list after an item is deleted", () => {
+    const doc = "1. a\n\n2. b\n\n\n\n3. c";
+    const from = pos(doc, "2. b");
+    expect(
+      apply(doc, {
+        changes: { from, to: from + "2. b\n".length },
+        userEvent: "delete",
+      }),
+    ).toBe("1. a\n\n\n\n\n2. c");
+  });
+
+  it("renumbers past a nested subtree after an item is deleted", () => {
+    const doc = "2. b\n  - sub\n  - sub2\n3. c";
+    const from = pos(doc, "2. b");
+    expect(
+      apply(doc, {
+        changes: { from, to: from + "2. b\n".length },
+        userEvent: "delete",
+      }),
+    ).toBe("  - sub\n  - sub2\n2. c");
   });
 });
 
@@ -287,6 +350,22 @@ describe("syntax-tree exclusions", () => {
     const from = pos(doc, "3. c");
     expect(type(doc, { from, to: from + 1, insert: "9" })).toBe(
       "1. a\n| h | h\n--- | ---\n9. c | d\n",
+    );
+  });
+
+  it("never renumbers ordered-looking lines inside a fence nested in a list", () => {
+    const doc = "- item\n    ```\n    1. x\n    3. y\n    ```\n";
+    const from = pos(doc, "3. y");
+    expect(type(doc, { from, to: from + 1, insert: "9" })).toBe(
+      "- item\n    ```\n    1. x\n    9. y\n    ```\n",
+    );
+  });
+
+  it("never renumbers ordered-looking lines inside indented code in a list", () => {
+    const doc = "- item\n\n      1. x\n      3. y\n";
+    const from = pos(doc, "3. y");
+    expect(type(doc, { from, to: from + 1, insert: "9" })).toBe(
+      "- item\n\n      1. x\n      9. y\n",
     );
   });
 
