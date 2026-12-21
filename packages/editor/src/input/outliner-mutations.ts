@@ -71,9 +71,10 @@ export interface LineSource {
 
 /**
  * Last line (1-based) of the subtree rooted at `startLine`: following lines
- * with the same blockquote depth and a strictly deeper indent. Blank lines join
- * only when a deeper line follows, so one forward pass decides the range
- * instead of rescanning the rest of the document per blank line.
+ * with the same blockquote depth and a strictly deeper indent. Blank lines and
+ * quote-only lines (`>`, `> `) join only when a deeper line follows, so one
+ * forward pass decides the range instead of rescanning the rest of the
+ * document per blank line.
  */
 export function subtreeEndLine(
   doc: LineSource,
@@ -86,6 +87,13 @@ export function subtreeEndLine(
     const text = doc.line(n).text;
     if (text.trim() === "") continue;
     const parsed = parseListLine(text, tabSize);
+    if (
+      parsed.quoteDepth === root.quoteDepth &&
+      !parsed.isList &&
+      parsed.isEmptyContent
+    ) {
+      continue;
+    }
     if (
       parsed.quoteDepth !== root.quoteDepth ||
       parsed.indentColumns <= root.indentColumns

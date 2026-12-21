@@ -3,49 +3,39 @@
  * quote prefixes, heading/list/task markers, and the text that remains once
  * those markers are stripped. No editor state — callers pass line text in.
  *
- * `parseListLine` is the canonical list-line model Wave 2 features (Enter,
- * Backspace, Smart Home, Outliner, renumbering, formatting, task insert)
- * share. The older regex exports below stay intact while those migrate.
+ * `parseListLine` is the canonical list-line model every list-aware surface
+ * (Enter, Backspace, Smart Home, Outliner, renumbering, formatting, task
+ * insert) shares; the marker helpers below delegate to it.
  */
 import { TASK_CHECKBOX_TOKEN } from "./task-signifier-schema";
 
-export const QUOTE_PREFIX = /^(\s*(?:>\s*)*)/;
 export const HEADING_MARKER = /^(#{1,6})\s+/;
-export const TASK_MARKER = new RegExp(
-  `^[-*+]\\s+${TASK_CHECKBOX_TOKEN.source}\\s+`,
-);
-export const BULLET_MARKER = /^[-*+]\s+/;
-export const NUMBERED_MARKER = /^\d{1,9}[.)]\s+/;
+
+/** Leading whitespace plus the blockquote chain at line start. */
+const QUOTE_PREFIX_AT = /^(\s*(?:>\s*)*)/;
 
 /** Splits a line into its blockquote chain and the body the block markers live on. */
 export function splitQuotePrefix(text: string): {
   prefix: string;
   body: string;
 } {
-  const prefix = QUOTE_PREFIX.exec(text)?.[1] ?? "";
+  const prefix = QUOTE_PREFIX_AT.exec(text)?.[1] ?? "";
   return { prefix, body: text.slice(prefix.length) };
 }
 
-/** Removes heading and list markers from a line body. */
+/** Removes one heading or list marker (including a task checkbox) from a line body. */
 export function stripBlockMarkers(body: string): string {
-  return body
-    .replace(HEADING_MARKER, "")
-    .replace(TASK_MARKER, "")
-    .replace(BULLET_MARKER, "")
-    .replace(NUMBERED_MARKER, "");
+  const rest = body.replace(HEADING_MARKER, "");
+  const parsed = parseListLine(rest);
+  return parsed.isList ? rest.slice(parsed.markerTo) : rest;
 }
 
 /** Length of the heading/list/task marker at the start of `body` (0 = none). */
 export function blockMarkerLength(body: string): number {
   const heading = HEADING_MARKER.exec(body);
   if (heading) return heading[0].length;
-  const task = TASK_MARKER.exec(body);
-  if (task) return task[0].length;
-  const bullet = BULLET_MARKER.exec(body);
-  if (bullet) return bullet[0].length;
-  const numbered = NUMBERED_MARKER.exec(body);
-  if (numbered) return numbered[0].length;
-  return 0;
+  const parsed = parseListLine(body);
+  return parsed.isList ? parsed.markerTo : 0;
 }
 
 /** The line with quote prefix and one block marker removed. */

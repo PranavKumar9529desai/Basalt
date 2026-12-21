@@ -120,7 +120,7 @@ export function toggleNumberedList(view: EditorView): boolean {
   return rewriteLines(view, (text) => {
     const parsed = parseListLine(text);
     if (parsed.markerKind === "ordered") {
-      return `${parsed.prefix}${text.slice(parsed.markerFrom + parsed.markerText.length)}`;
+      return `${parsed.prefix}${parsed.content}`;
     }
     // Blank lines neither take a number nor advance the counter.
     if (text.trim() === "") return text;

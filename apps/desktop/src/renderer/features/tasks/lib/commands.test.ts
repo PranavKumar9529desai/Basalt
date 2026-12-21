@@ -13,12 +13,10 @@ import {
 } from "@workspace/commands";
 import { taskCommandDeclarations } from "./commands";
 
-
 const testCommandServices: CommandDeclarationServices = {
   service: commandService,
   keybindings: { register: () => ({ dispose: () => {} }) },
 };
-
 
 const config: EditorConfig = {
   onFetchLinks: async () => [],
@@ -65,7 +63,9 @@ function buildView(doc: string, anchor: number, head = anchor) {
 }
 
 describe("tasks:toggle with full real extension group", () => {
-  beforeEach(() => defineCommands(taskCommandDeclarations(), testCommandServices));
+  beforeEach(() =>
+    defineCommands(taskCommandDeclarations(), testCommandServices),
+  );
   afterEach(() => {
     document.body.innerHTML = "";
   });
@@ -170,6 +170,53 @@ describe("tasks:toggle with full real extension group", () => {
     view.focus();
 
     expect(commandService.execute("tasks:toggle")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+
+    parent.remove();
+  });
+
+  it("toggles an ordered task through the canonical editor command", () => {
+    const doc = "1. [ ] ordered";
+    const { view, parent } = buildView(doc, doc.length);
+    view.focus();
+
+    expect(commandService.execute("tasks:toggle")).toBe(true);
+    expect(view.state.doc.toString()).toBe("1. [x] ordered");
+
+    parent.remove();
+  });
+
+  it("is unavailable inside a fenced code block", () => {
+    const doc = "```\n- [ ] task\n```";
+    const { view, parent } = buildView(doc, doc.indexOf("[ ]") + 1);
+    view.focus();
+
+    for (const id of ["tasks:toggle", "tasks:cycle-status", "tasks:postpone"]) {
+      expect(commandService.isAvailable(id)).toBe(false);
+    }
+    expect(commandService.execute("tasks:toggle")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+
+    parent.remove();
+  });
+
+  it("is unavailable inside an indented code block", () => {
+    const doc = "    - [ ] task";
+    const { view, parent } = buildView(doc, 7);
+    view.focus();
+
+    expect(commandService.isAvailable("tasks:toggle")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+
+    parent.remove();
+  });
+
+  it("is unavailable inside a table row", () => {
+    const doc = "h | h\n-- | --\n2. [ ] a | b";
+    const { view, parent } = buildView(doc, doc.indexOf("[ ]") + 1);
+    view.focus();
+
+    expect(commandService.isAvailable("tasks:toggle")).toBe(false);
     expect(view.state.doc.toString()).toBe(doc);
 
     parent.remove();

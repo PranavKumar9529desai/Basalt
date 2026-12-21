@@ -13,6 +13,10 @@ import {
   subtreeEndLine,
   type LineEdit,
 } from "./outliner-mutations";
+import {
+  statusFromCheckboxChar,
+  statusToCheckboxChar,
+} from "./task-signifier-schema";
 
 // Outliner keymap — list context operations (obsidian-outliner parity):
 // Tab/Shift-Tab indent/dedent the item plus its subtree, Mod-Shift-Arrow and
@@ -30,14 +34,43 @@ import {
  * nested under a list item is not mistaken for the list's text. */
 const PROTECTED_NODES: ReadonlySet<string> = new Set(["FencedCode", "Table"]);
 
-/** Is `pos` inside a node whose own key handling takes precedence? */
-function insideProtectedNode(state: EditorState, pos: number): boolean {
+/** Nodes whose content is not task text; the task commands ignore them. */
+const TASK_EXCLUDED_NODES: ReadonlySet<string> = new Set([
+  "FencedCode",
+  "CodeBlock",
+  "Table",
+]);
+
+/** Is `pos` inside a node named in `names`? */
+function insideNode(
+  state: EditorState,
+  pos: number,
+  names: ReadonlySet<string>,
+): boolean {
   let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
   while (node) {
-    if (PROTECTED_NODES.has(node.name)) return true;
+    if (names.has(node.name)) return true;
     node = node.parent;
   }
   return false;
+}
+
+/** Offset where a line's own content starts: past the quote chain and indent,
+ * clamped to the line. Resolving there instead of at column 0 catches
+ * indented and quoted fences and tables too. */
+function contentStart(state: EditorState, lineNumber: number): number {
+  const line = state.doc.line(lineNumber);
+  const parsed = parseListLine(line.text, state.tabSize);
+  return Math.min(line.from + parsed.prefixLength, line.to);
+}
+
+/** Does the line's content sit inside one of `names`? */
+function lineInside(
+  state: EditorState,
+  lineNumber: number,
+  names: ReadonlySet<string>,
+): boolean {
+  return insideNode(state, contentStart(state, lineNumber), names);
 }
 
 /** Unique 1-based line numbers every selection range covers. A non-empty
@@ -106,7 +139,7 @@ function indentCommand(view: EditorView, dedent: boolean): boolean {
   let lines: number[];
   if (singleCursor) {
     const line = state.doc.lineAt(state.selection.main.head);
-    if (insideProtectedNode(state, line.from)) return false;
+    if (lineInside(state, line.number, PROTECTED_NODES)) return false;
     if (!parseListLine(line.text, state.tabSize).isList) return false;
     const end = subtreeEndLine(state.doc, line.number, state.tabSize);
     lines = [];
@@ -114,11 +147,11 @@ function indentCommand(view: EditorView, dedent: boolean): boolean {
   } else {
     lines = touchedLines(state);
     if (lines.length === 0) return false;
-    if (lines.some((n) => insideProtectedNode(state, state.doc.line(n).from))) {
+    if (lines.some((n) => lineInside(state, n, PROTECTED_NODES))) {
       return false;
     }
-    const hasListItem = lines.some((n) =>
-      parseListLine(state.doc.line(n).text, state.tabSize).isList,
+    const hasListItem = lines.some(
+      (n) => parseListLine(state.doc.line(n).text, state.tabSize).isList,
     );
     if (!hasListItem) return false;
   }
@@ -151,8 +184,8 @@ function selectedBlockLines(
     return null;
   }
   if (
-    insideProtectedNode(state, state.doc.line(first).from) ||
-    insideProtectedNode(state, state.doc.line(last).from)
+    lineInside(state, first, PROTECTED_NODES) ||
+    lineInside(state, last, PROTECTED_NODES)
   ) {
     return null;
   }
@@ -178,6 +211,14 @@ function siblingLine(
     const text = state.doc.line(n).text;
     if (text.trim() === "") continue;
     const parsed = parseListLine(text, state.tabSize);
+    // A quote-only line at the root's depth is a blank line, not a boundary.
+    if (
+      parsed.quoteDepth === root.quoteDepth &&
+      !parsed.isList &&
+      parsed.isEmptyContent
+    ) {
+      continue;
+    }
     if (parsed.quoteDepth !== root.quoteDepth) return null;
     if (parsed.indentColumns < root.indentColumns) return null;
     if (parsed.indentColumns > root.indentColumns) continue;
@@ -253,31 +294,40 @@ function moveItemDown(view: EditorView): boolean {
   return moveItem(view, 1);
 }
 
-/** Checkbox characters that mean done or cancelled; every other status,
- * including custom signifiers, flips to done. */
-const FINISHED_TASK_CHARS: ReadonlySet<string> = new Set(["x", "X", "-"]);
-
-/** Mod-Enter — flip task checkboxes on the cursor line or every selected
- * line, one edit per line, skipping code. */
-function toggleTaskCheckbox(view: EditorView): boolean {
+/** Mod-Enter and the desktop task commands — flip task checkboxes on the
+ * cursor line or every selected line, one edit per line, skipping code and
+ * tables. Done and cancelled clear to todo; every other status, including
+ * custom signifiers, becomes done. */
+export function toggleTaskCheckbox(view: EditorView): boolean {
   const { state } = view;
   if (state.readOnly || view.composing) return false;
   const changes: ChangeSpec[] = [];
   for (const lineNumber of touchedLines(state)) {
     const line = state.doc.line(lineNumber);
-    if (insideProtectedNode(state, line.from)) continue;
+    if (lineInside(state, lineNumber, PROTECTED_NODES)) continue;
     const parsed = parseListLine(line.text, state.tabSize);
     if (parsed.taskChar === null) continue;
+    const status = statusFromCheckboxChar(parsed.taskChar);
+    const next = status === "done" || status === "cancelled" ? "todo" : "done";
     const from = line.from + parsed.markerFrom + parsed.markerText.length + 1;
     changes.push({
       from,
       to: from + 1,
-      insert: FINISHED_TASK_CHARS.has(parsed.taskChar) ? " " : "x",
+      insert: statusToCheckboxChar(next),
     });
   }
   if (changes.length === 0) return false;
   dispatchMapped(view, changes, "input");
   return true;
+}
+
+/** Does any line touched by the selection hold a task checkbox outside code
+ * and tables? The availability guard for the task commands. */
+export function hasTaskInSelection(state: EditorState): boolean {
+  return touchedLines(state).some((lineNumber) => {
+    if (lineInside(state, lineNumber, TASK_EXCLUDED_NODES)) return false;
+    return parseListLine(state.doc.line(lineNumber).text, state.tabSize).isTask;
+  });
 }
 
 export const outlinerKeymap: KeyBinding[] = [

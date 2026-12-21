@@ -4,6 +4,8 @@ import { EditorView } from "@codemirror/view";
 
 import {
   blockTypeOfLine,
+  setBody,
+  setHeading,
   toggleBulletList,
   toggleNumberedList,
   toggleQuote,
@@ -105,10 +107,30 @@ describe("toggleNumberedList", () => {
     expect(text(view)).toBe("item");
   });
 
-  it("keeps the task checkbox when removing an ordered marker", () => {
+  it("removes an ordered task marker and its checkbox", () => {
     const view = createEditor("1. [ ] task");
     expect(toggleNumberedList(view)).toBe(true);
-    expect(text(view)).toBe("[ ] task");
+    expect(text(view)).toBe("task");
+  });
+});
+
+describe("ordered tasks through the canonical list model", () => {
+  it("turns an ordered task into a bullet without the checkbox", () => {
+    const view = createEditor("1. [ ] task");
+    expect(toggleBulletList(view)).toBe(true);
+    expect(text(view)).toBe("- task");
+  });
+
+  it("strips an ordered task to its body", () => {
+    const view = createEditor("1. [ ] task");
+    expect(setBody(view)).toBe(true);
+    expect(text(view)).toBe("task");
+  });
+
+  it("sets a heading over an ordered task", () => {
+    const view = createEditor("1) [x] task");
+    expect(setHeading(view, 2)).toBe(true);
+    expect(text(view)).toBe("## task");
   });
 });
 

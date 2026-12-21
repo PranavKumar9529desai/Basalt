@@ -51,6 +51,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "foldSettingsExtensions",
   "foldSettingsFacet",
   "handleTagsInLine",
+  "hasTaskInSelection",
   "headingText",
   "invalidateBlockWidgets",
   "isBlockLanguageTag",
@@ -72,6 +73,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "TASK_INSERT_FLOW_ID",
   "targetFromWikiLinkNode",
   "toggleFoldTargets",
+  "toggleTaskCheckbox",
   "unfoldDisabledFolds",
   "unregisterBlockLanguage",
 ].sort();

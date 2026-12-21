@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  BULLET_MARKER,
   bodyWithoutMarkers,
   blockMarkerLength,
   buildListMarker,
   indentColumnsOf,
-  NUMBERED_MARKER,
   parseListLine,
-  QUOTE_PREFIX,
   splitQuotePrefix,
   stripBlockMarkers,
-  TASK_MARKER,
 } from "../../src/input/block-markers";
 import { TASK_SIGNIFIER_SCHEMA } from "../../src/input/task-signifier-schema";
 
@@ -439,14 +435,7 @@ describe("buildListMarker", () => {
   });
 });
 
-describe("block-marker exports stay compatible", () => {
-  it("keeps the quote and marker regexes", () => {
-    expect(QUOTE_PREFIX.exec("> > body")?.[1]).toBe("> > ");
-    expect(BULLET_MARKER.test("- x")).toBe(true);
-    expect(TASK_MARKER.test("- [x] y")).toBe(true);
-    expect(NUMBERED_MARKER.test("1) x")).toBe(true);
-  });
-
+describe("block-marker helpers", () => {
   it("keeps splitQuotePrefix", () => {
     expect(splitQuotePrefix("> > body")).toEqual({
       prefix: "> > ",
@@ -464,14 +453,26 @@ describe("block-marker exports stay compatible", () => {
     expect(stripBlockMarkers("## heading")).toBe("heading");
   });
 
+  it("strips ordered task markers completely", () => {
+    expect(stripBlockMarkers("1. [ ] task")).toBe("task");
+    expect(stripBlockMarkers("1) [x] task")).toBe("task");
+    expect(stripBlockMarkers("12. [/] task")).toBe("task");
+  });
+
   it("keeps blockMarkerLength", () => {
     expect(blockMarkerLength("- [ ] task")).toBe(6);
     expect(blockMarkerLength("## heading")).toBe(3);
     expect(blockMarkerLength("plain")).toBe(0);
   });
 
+  it("measures ordered task markers through the checkbox", () => {
+    expect(blockMarkerLength("1. [ ] task")).toBe(7);
+    expect(blockMarkerLength("1) [x] task")).toBe(7);
+  });
+
   it("keeps bodyWithoutMarkers", () => {
     expect(bodyWithoutMarkers("> 1. item")).toBe("item");
+    expect(bodyWithoutMarkers("> 1. [ ] task")).toBe("task");
     expect(bodyWithoutMarkers("- [x] task")).toBe("task");
   });
 });

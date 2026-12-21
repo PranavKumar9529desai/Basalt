@@ -50,6 +50,10 @@ export { TASK_INSERT_FLOW_ID } from "./composer/flows";
 export { HIGHLIGHT_COLORS } from "./pure/highlight-colors";
 export type { HighlightColor, HighlightColorId } from "./pure/highlight-colors";
 export type { BlockType } from "./input/formatting-block";
+export {
+  hasTaskInSelection,
+  toggleTaskCheckbox,
+} from "./input/outliner-keymap";
 export { openComposerSession } from "./composer/session";
 export type { LinkHoverTarget } from "./types";
 export { linkHoverPlugin } from "./syntax/link-hover-plugin";

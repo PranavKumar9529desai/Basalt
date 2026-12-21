@@ -6,7 +6,11 @@ import {
   DEFAULT_EDITOR_SETTINGS,
   editorSettingsExtensions,
 } from "../../src/editor-settings";
-import { outlinerKeymap } from "../../src/input/outliner-keymap";
+import {
+  outlinerKeymap,
+  hasTaskInSelection,
+  toggleTaskCheckbox,
+} from "../../src/input/outliner-keymap";
 import {
   buildKeymapEditor as buildEditor,
   destroyKeymapEditor,
@@ -71,19 +75,16 @@ describe("Outliner keymap (list subtree operations)", () => {
       ["two spaces", { tabSize: "2" }, "  "],
       ["four spaces", { tabSize: "4" }, "    "],
       ["a tab", { tabSize: "tab" }, "\t"],
-    ] as const)(
-      "indents and dedents with %s",
-      (_label, settings, unit) => {
-        const { view } = buildEditor("- a", 1, settings);
-        dispatchKey(view, "Tab");
-        expect(view.state.doc.toString()).toBe(`${unit}- a`);
-        expect(view.state.selection.main.head).toBe(1 + unit.length);
+    ] as const)("indents and dedents with %s", (_label, settings, unit) => {
+      const { view } = buildEditor("- a", 1, settings);
+      dispatchKey(view, "Tab");
+      expect(view.state.doc.toString()).toBe(`${unit}- a`);
+      expect(view.state.selection.main.head).toBe(1 + unit.length);
 
-        dispatchKey(view, "Tab", { shift: true });
-        expect(view.state.doc.toString()).toBe("- a");
-        expect(view.state.selection.main.head).toBe(1);
-      },
-    );
+      dispatchKey(view, "Tab", { shift: true });
+      expect(view.state.doc.toString()).toBe("- a");
+      expect(view.state.selection.main.head).toBe(1);
+    });
 
     it("keeps a dedent to one configured level", () => {
       const { view } = buildEditor("    - a", 5, { tabSize: "2" });
@@ -201,6 +202,33 @@ describe("Outliner keymap (list subtree operations)", () => {
       dispatchKey(view, "Tab", { shift: true });
       expect(view.state.doc.toString()).toBe("> > - a");
     });
+
+    it("indents a quoted subtree across a quote-only blank line", () => {
+      const doc = "> - a\n>\n>   - child";
+      const { view } = buildEditor(doc, 4);
+      const prevented = dispatchKey(view, "Tab");
+      expect(prevented).toBe(true);
+      expect(view.state.doc.toString()).toBe(">   - a\n>\n>     - child");
+
+      dispatchKey(view, "Tab", { shift: true });
+      expect(view.state.doc.toString()).toBe(doc);
+    });
+
+    it("moves an item down across a quote-only blank line", () => {
+      const doc = "> - a\n>\n> - b";
+      const { view } = buildEditor(doc, 4);
+      const prevented = dispatchKey(view, "ArrowDown", { alt: true });
+      expect(prevented).toBe(true);
+      expect(view.state.doc.toString()).toBe("> - b\n>\n> - a");
+    });
+
+    it("moves an item up across a quote-only blank line", () => {
+      const doc = "> - a\n>\n> - b";
+      const { view } = buildEditor(doc, 10);
+      const prevented = dispatchKey(view, "ArrowUp", { alt: true });
+      expect(prevented).toBe(true);
+      expect(view.state.doc.toString()).toBe("> - b\n>\n> - a");
+    });
   });
 
   describe("code blocks", () => {
@@ -218,6 +246,36 @@ describe("Outliner keymap (list subtree operations)", () => {
       expect(view.state.doc.toString()).toBe(
         "- item\n  ```\n    - nested\n  ```\n- tail",
       );
+    });
+  });
+
+  describe("protected block resolution", () => {
+    it("does not see a task inside a fence nested under a list item", () => {
+      const doc = "- item\n  ```\n  - [ ] nested\n  ```\n- tail";
+      const { view } = buildEditor(doc, doc.indexOf("[ ]") + 1);
+      expect(toggleTaskCheckbox(view)).toBe(false);
+      expect(hasTaskInSelection(view.state)).toBe(false);
+      expect(view.state.doc.toString()).toBe(doc);
+    });
+
+    it("does not see a task inside a quoted fence", () => {
+      const doc = "> ```\n> - [ ] a\n> ```";
+      const { view } = buildEditor(doc, doc.indexOf("[ ]") + 1);
+      expect(toggleTaskCheckbox(view)).toBe(false);
+      expect(hasTaskInSelection(view.state)).toBe(false);
+      expect(view.state.doc.toString()).toBe(doc);
+    });
+
+    it("does not see a task inside a table row", () => {
+      const doc = "h | h\n-- | --\n2. [ ] a | b";
+      const { view } = buildEditor(doc, doc.indexOf("[ ]") + 1);
+      expect(hasTaskInSelection(view.state)).toBe(false);
+    });
+
+    it("does not see a task inside an indented code block", () => {
+      const doc = "    - [ ] a";
+      const { view } = buildEditor(doc, 6);
+      expect(hasTaskInSelection(view.state)).toBe(false);
     });
   });
 
@@ -332,8 +390,22 @@ describe("Outliner keymap (list subtree operations)", () => {
       expect(view.state.doc.toString()).toBe("- [x] wip");
     });
 
+    it("toggles an ordered task checkbox", () => {
+      const { view } = buildEditor("1. [ ] a", 6);
+      expect(toggleTaskCheckbox(view)).toBe(true);
+      expect(view.state.doc.toString()).toBe("1. [x] a");
+    });
+
+    it("reports a task in the selection outside code", () => {
+      const { view } = buildEditor("- [ ] a", 4);
+      expect(hasTaskInSelection(view.state)).toBe(true);
+    });
+
     it("clears done and cancelled statuses", () => {
-      const { view } = buildEditor("- [x] done\n- [-] cancelled\n- [X] done", 0);
+      const { view } = buildEditor(
+        "- [x] done\n- [-] cancelled\n- [X] done",
+        0,
+      );
       view.dispatch({
         selection: { anchor: 0, head: view.state.doc.length },
       });
