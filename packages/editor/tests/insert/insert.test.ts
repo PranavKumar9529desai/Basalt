@@ -7,15 +7,20 @@ import { createBasaltGrammar } from "../../src/syntax/registry";
 import { insertHostFacet } from "../../src/insert/host";
 import {
   INSERT_CATALOGUE,
+  insertGateExtensions,
   insertMenuEntries,
   invokeInsert,
-  insertComposingField,
-  setInsertComposingEffect,
+  slashGateOpen,
   slashLatchField,
   slashTokenAt,
   searchInsertEntries,
   tableSourceForSize,
 } from "../../src/insert";
+import {
+  compositionExtension,
+  compositionField,
+  setComposing,
+} from "../../src/preview/composition";
 import { insertMenuExtension } from "../../src/suggestions/slash-menu";
 import { composerSessionField } from "../../src/composer/session";
 import { composerExtension } from "../../src/composer/plugin";
@@ -53,7 +58,7 @@ function createEditor(
           onComposerStep: (request, resolve) => published.push({ request, resolve }),
           onComposerClose: () => {},
         }),
-        insertComposingField,
+        compositionExtension,
         slashLatchField,
         insertMenuExtension,
         ...(opts.extensions ?? []),
@@ -196,9 +201,27 @@ describe("slash gating", () => {
 
   it("is off while composing", () => {
     const { view } = createEditor("/h1");
-    view.dispatch({ effects: setInsertComposingEffect.of(true) });
+    view.dispatch({ effects: setComposing.of(true) });
+    expect(view.state.field(compositionField)).toBe(true);
     expect(invokeInsert(view, "heading-1", slash(0, 3))).toBe(false);
     expect(view.state.doc.toString()).toBe("/h1");
+  });
+
+  it("mounts the canonical composition field through insertGateExtensions alone", () => {
+    // A standalone editor (suggestions without livePreviewPlugin) gets the
+    // same composition source the preview engine mounts; CM deduplicates it.
+    const state = EditorState.create({
+      doc: "/h1",
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: createBasaltGrammar() }),
+        renderModeFacet.of("live"),
+        ...insertGateExtensions,
+      ],
+    });
+    expect(slashGateOpen(state, 0)).toBe(true);
+    const composing = state.update({ effects: setComposing.of(true) }).state;
+    expect(composing.field(compositionField)).toBe(true);
+    expect(slashGateOpen(composing, 0)).toBe(false);
   });
 });
 
@@ -343,7 +366,7 @@ describe("slash menu (presenter)", () => {
 
   it("stays closed while composing, in reading mode, and mid-word", async () => {
     const composing = await focused("");
-    composing.view.dispatch({ effects: setInsertComposingEffect.of(true) });
+    composing.view.dispatch({ effects: setComposing.of(true) });
     type(composing.view, "/");
     expect(menu()).toBeNull();
     composing.view.destroy();

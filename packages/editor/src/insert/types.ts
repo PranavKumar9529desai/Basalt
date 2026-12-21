@@ -29,6 +29,9 @@ export interface InsertRecipeContext {
   /** The prompt answer (`"3x3"` for the table size picker), the saved image
    *  path, or `undefined` for entries that need neither. */
   readonly answer?: string;
+  /** Whole-document text, materialized lazily on first read and cached for
+   *  the rest of the recipe. Only full-document recipes (footnote numbering)
+   *  read it; everything else works from the line/range fields. */
   readonly docText: string;
   /** Slash token range (mapped through edits while a prompt was open), or
    *  the caret for a menu invocation. */

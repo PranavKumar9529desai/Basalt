@@ -8,7 +8,6 @@ import {
 import { createIconSvg } from "@workspace/ui/components/icons";
 import { insertEntriesInGroup, searchInsertEntries } from "../insert/catalogue";
 import {
-  insertComposingField,
   invokeInsert,
   setSlashLatchEffect,
   slashGateOpen,
@@ -16,6 +15,7 @@ import {
   slashTokenAt,
   type SlashToken,
 } from "../insert/engine";
+import { compositionField } from "../preview/composition";
 import { insertHostFacet } from "../insert/host";
 import { composerSessionField } from "../composer/session";
 import type { InsertEntry } from "../insert/types";
@@ -89,8 +89,8 @@ class InsertMenuPlugin {
 
   update(update: ViewUpdate): void {
     const composingChanged =
-      update.startState.field(insertComposingField, false) !==
-      update.state.field(insertComposingField, false);
+      update.startState.field(compositionField, false) !==
+      update.state.field(compositionField, false);
     // Latch and composer-session effects must re-sync too: Esc from the table
     // picker clears the latch and closes the session in effect-only
     // transactions, and the menu has to reopen from them.

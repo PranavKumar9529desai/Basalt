@@ -17,8 +17,6 @@ export {
   invokeInsert,
   slashGateOpen,
   slashTokenAt,
-  setInsertComposingEffect,
-  insertComposingField,
   setSlashLatchEffect,
   slashLatchField,
   type SlashToken,

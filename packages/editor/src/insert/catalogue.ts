@@ -125,17 +125,18 @@ export const INSERT_CATALOGUE: readonly InsertEntry[] = [
     groups: ["basic"],
     menu: { order: 1 }, hint: "[^1]",
     recipe: (ctx) => {
-      const used = ctx.docText.match(/\[\^(\d+)\]/g) ?? [];
+      const text = ctx.docText;
+      const used = text.match(/\[\^(\d+)\]/g) ?? [];
       const next =
         used.reduce((max, ref) => Math.max(max, Number(ref.slice(2, -1))), 0) + 1;
       const reference = `[^${next}]`;
-      const separator = ctx.docText.endsWith("\n\n")
+      const separator = text.endsWith("\n\n")
         ? ""
-        : ctx.docText.endsWith("\n")
+        : text.endsWith("\n")
           ? "\n"
           : "\n\n";
       const definition = `${separator}[^${next}]: `;
-      const end = ctx.docText.length;
+      const end = text.length;
       return {
         kind: "changes",
         changes: [

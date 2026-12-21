@@ -48,11 +48,21 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from "@codemirror/view";
-import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import {
+  ensureSyntaxTree,
+  foldEffect,
+  syntaxTree,
+  unfoldEffect,
+} from "@codemirror/language";
+import { setSearchQuery } from "@codemirror/search";
 import { BLOCKQUOTES_THEME } from "./blockquotes";
 import { CALLOUTS_THEME } from "./callout-theme";
 import { calloutShellClass } from "./callouts";
-import { calloutRawField } from "./callout-raw";
+import {
+  calloutRawField,
+  clearCalloutRaw,
+  setCalloutRaw,
+} from "./callout-raw";
 import { calloutChromePlugin } from "./callout-chrome";
 import { blockShellClassFacet } from "../block-widgets/registry";
 import { WIDGET_ERROR_THEME } from "../block-widgets/error-theme";
@@ -83,16 +93,12 @@ export { shouldKeepPreviousBuild } from "./preview-decoration-cache";
 import {
   pointerHoldExtension,
   pointerHoldField,
-  setPointerHold,
 } from "./pointer-hold";
-import {
-  compositionExtension,
-  compositionField,
-  setComposing,
-} from "./composition";
-import { calloutFoldField } from "./callout-fold";
+import { compositionExtension, compositionField } from "./composition";
+import { calloutFoldField, setCalloutFold } from "./callout-fold";
 import { isTreeCompleteFor } from "./reveal-policy";
 import { endSpan, startSpan } from "../perf/lens/spans";
+import { setTableRawMode } from "../block-widgets/table-state";
 
 export const LIVE_PREVIEW_THEME = [
   CODE_BLOCKS_THEME,
@@ -196,6 +202,27 @@ export function previewWindowFor(
   return { from: doc.line(startLine).from, to: doc.line(endLine).to };
 }
 
+/**
+ * Effects that can change block-level preview decorations without touching the
+ * document or the syntax tree. Everything else in `tr.effects` (scroll-into-view
+ * from CM itself, the slash latch, composer sessions, suggestion registration,
+ * pointer hold, composition) maps instead of rebuilding: a wildcard here
+ * turned every such transaction into a full window walk.
+ */
+function isPreviewInvalidatingEffect(effect: StateEffect<unknown>): boolean {
+  return (
+    effect.is(setCalloutRaw) ||
+    effect.is(clearCalloutRaw) ||
+    effect.is(setCalloutFold) ||
+    effect.is(setTableRawMode) ||
+    effect.is(foldEffect) ||
+    effect.is(unfoldEffect) ||
+    effect.is(setSearchQuery) ||
+    effect.is(StateEffect.reconfigure) ||
+    effect.is(StateEffect.appendConfig)
+  );
+}
+
 export const livePreviewField = StateField.define<PreviewDecorationCache>({
   // A state can be created without a view (tests, export snapshots), and the
   // viewport is only known after mount. Build the head of the document (or the
@@ -248,12 +275,7 @@ export const livePreviewField = StateField.define<PreviewDecorationCache>({
         hasFocus = effect.value;
       } else if (effect.is(rebuildPreview)) {
         forced = true;
-      } else if (
-        !effect.is(setComposing) &&
-        !effect.is(setPointerHold)
-      ) {
-        // Callout/table raw mode, folds, facet swaps and similar effects
-        // change decoration output without touching the tree or the document.
+      } else if (isPreviewInvalidatingEffect(effect)) {
         forced = true;
       }
     }
@@ -619,7 +641,13 @@ class InlineRevealPlugin {
       syntaxTree(update.state) !== syntaxTree(update.startState);
     const revealEffect = update.transactions.some((tr) =>
       tr.effects.some(
-        (effect) => !effect.is(setComposing) && !effect.is(setPointerHold),
+        (effect) =>
+          isPreviewInvalidatingEffect(effect) ||
+          // Focus and window effects carry state the inline tier reads even
+          // when the DOM event flags (`focusChanged`, `viewportChanged`) did
+          // not fire in this transaction.
+          effect.is(setPreviewFocus) ||
+          effect.is(setPreviewWindow),
       ),
     );
     if (
