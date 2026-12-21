@@ -14,7 +14,7 @@ import { mediaBlockSpec, MEDIA_WIDGET_THEME } from "./media-widget";
 import { HTML_CARD_THEME } from "../preview/html-card";
 import { drawingBlockSpec, DRAWING_WIDGET_THEME } from "./drawing-widget";
 import { htmlBlockSpec, HTML_BLOCK_THEME } from "./html-block";
-import { tableRawModeField } from "./table-state";
+import { editSessionField } from "../preview/edit-session";
 import { CODE_TOGGLE_BUTTON_THEME } from "./code-toggle-button";
 import { builtinBlockLanguages } from "../syntax/block-languages";
 import {
@@ -92,7 +92,7 @@ export function commonBlockWidgetExtensions(
     // Table block widget — renders markdown tables as rich <table> HTML.
     blockWidgetSpecsFacet.of(tableBlockSpec),
     TABLE_BLOCK_THEME,
-    tableRawModeField,
+    editSessionField,
     CODE_TOGGLE_BUTTON_THEME,
     // Query and diagram widgets come from the block-language descriptors: the
     // same list feeds both editor surfaces. They are registered unconditionally

@@ -8,7 +8,7 @@
  */
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState, Text } from "@codemirror/state";
-import { tableRawModeField } from "../block-widgets/table-state";
+import { editSessionField, type EditSession } from "./edit-session";
 import { calloutRawField } from "./callout-raw";
 import { compositionField } from "./composition";
 import { pointerHoldField } from "./pointer-hold";
@@ -32,7 +32,7 @@ export interface RevealContext {
   readonly composing: boolean;
   readonly renderMode: RenderMode;
   readonly calloutRawRanges: readonly RevealRange[];
-  readonly tableRawRange: RevealRange | null;
+  readonly editSession: EditSession | null;
   readonly doc: Text;
 }
 
@@ -58,7 +58,7 @@ export function deriveRevealContext(
     composing: state.field(compositionField, false) ?? false,
     renderMode: state.facet(renderModeFacet),
     calloutRawRanges: state.field(calloutRawField, false) ?? [],
-    tableRawRange: state.field(tableRawModeField, false) ?? null,
+    editSession: state.field(editSessionField, false) ?? null,
     doc: state.doc,
   };
 }
@@ -70,7 +70,7 @@ export type RevealSelectionMode =
   | "caret-only"
   | "search-only";
 
-export type RevealRawOverride = "callout" | "table";
+export type RevealRawOverride = "callout" | "edit-session";
 
 export interface RevealRule {
   readonly granularity: RevealGranularity;
@@ -81,6 +81,11 @@ export interface RevealRule {
 
 function overlapsRange(span: RevealRange, range: RevealRange): boolean {
   return range.from <= span.to && range.to >= span.from;
+}
+
+/** Strict half-open overlap so abutting embeds (`![[a]]![[b]]`) stay isolated. */
+function overlapsStrict(span: RevealRange, range: RevealRange): boolean {
+  return Math.max(span.from, range.from) < Math.min(span.to, range.to);
 }
 
 function overlapsAny(
@@ -139,10 +144,10 @@ export function isRevealed(
     if (overlapsAny(span, ctx.calloutRawRanges)) return true;
   }
   if (
-    rule.allowRawOverride === "table" &&
+    rule.allowRawOverride === "edit-session" &&
     !ctx.pointerHold &&
-    ctx.tableRawRange !== null &&
-    overlapsRange(span, ctx.tableRawRange)
+    ctx.editSession !== null &&
+    overlapsStrict(span, ctx.editSession)
   ) {
     return true;
   }

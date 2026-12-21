@@ -445,7 +445,7 @@ describe("note embed rendering", () => {
     view.destroy();
   });
 
-  it("reveals the raw source with a collapsed caret instead of selecting the widget", async () => {
+  it("opens an edit session and selects the raw embed span on click", async () => {
     const doc = "above\n![[Target]]";
     const embed = "![[Target]]";
     const view = mountEditor(doc, makeHost(), 0);
@@ -456,13 +456,11 @@ describe("note embed rendering", () => {
     );
     await tick();
     const selection = view.state.selection.main;
-    // Collapsed caret inside the raw span, not a whole-span selection.
-    expect(selection.empty).toBe(true);
-    expect(selection.head).toBeGreaterThan(doc.indexOf("![["));
-    expect(selection.head).toBeLessThan(doc.length);
-    // ADR-0142's no-mid-selection-unfold rule would keep the widget tinted.
+    expect(selection.from).toBe(doc.indexOf("![["));
+    expect(selection.to).toBe(doc.length);
+    expect(selection.head).toBe(selection.from);
+    expect(selection.anchor).toBe(selection.to);
     expect(view.dom.querySelector(".cm-widget-selected")).toBeNull();
-    // The raw source is the editable line and the rendered copy is below it.
     expect(view.dom.textContent).toContain(embed);
     const beside = view.dom.querySelector(
       ".cm-note-embed[data-beside-source='true']",

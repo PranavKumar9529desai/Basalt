@@ -72,7 +72,7 @@ const tableSpec: BlockWidgetSpec = {
   mount: () => ({ el: document.createElement("div") }),
   height: () => 40,
   events: "own",
-  reveal: "never",
+  editTrigger: "explicit",
 };
 
 const calloutLikeSpec: BlockWidgetSpec = {
@@ -81,7 +81,7 @@ const calloutLikeSpec: BlockWidgetSpec = {
   mount: () => ({ el: document.createElement("div") }),
   height: () => 40,
   events: "editor",
-  reveal: "never",
+  editTrigger: "explicit",
 };
 
 const offlineSpec: BlockWidgetSpec = {
@@ -317,7 +317,7 @@ describe("data plane", () => {
       },
       height: () => -1,
       events: "own",
-      reveal: "never",
+      editTrigger: "explicit",
     };
     return { spec, statuses, loads: () => loads };
   }
@@ -400,7 +400,7 @@ describe("shared load lifetime", () => {
       },
       height: () => -1,
       events: "own",
-      reveal: "never",
+      editTrigger: "explicit",
     };
     return spec;
   }
@@ -489,7 +489,7 @@ describe("position freshness", () => {
       },
       height: () => -1,
       events: "own",
-      reveal: "never",
+      editTrigger: "explicit",
     };
 
     const doc = "top\n\n```offline\nbody\n```";
@@ -545,7 +545,7 @@ describe("position freshness", () => {
       },
       height: () => -1,
       events: "own",
-      reveal: "never",
+      editTrigger: "explicit",
     };
 
     const doc = "```offline\nbody\n```";
@@ -603,7 +603,7 @@ describe("remount teardown", () => {
       },
       height: () => -1,
       events: "own",
-      reveal: "never",
+      editTrigger: "explicit",
     };
 
     const doc = "```offline\nbody\n```\n\ntail";
@@ -672,7 +672,7 @@ describe("lazy body materialisation", () => {
       },
       height: () => -1,
       events: "own",
-      reveal: "never",
+      editTrigger: "explicit",
     };
     const doc = "```X-Card\nbody\n```\n\ntail";
     const state = createEditorState(doc, {

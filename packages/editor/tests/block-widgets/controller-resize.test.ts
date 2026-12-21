@@ -100,7 +100,7 @@ const spec: BlockWidgetSpec = {
   mount: () => ({ el: document.createElement("div") }),
   height: () => -1,
   events: "own",
-  reveal: "never",
+  editTrigger: "explicit",
 };
 
 function fencedBlocks(count: number): string {

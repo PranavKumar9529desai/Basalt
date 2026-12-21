@@ -9,7 +9,7 @@ import type { TableSource } from "../tables/model";
 import { createBoundedCache } from "../lib/cache";
 import { projectLine } from "../preview/container-prefix";
 import { TABLE_BLOCK_THEME } from "./table-theme";
-import { tableRawModeField } from "./table-state";
+import { editSessionField } from "../preview/edit-session";
 import { buildTableElement, type TableRenderCallbacks } from "../tables/render";
 import { buildInteractiveChrome } from "./table-chrome";
 
@@ -119,8 +119,9 @@ export const tableBlockSpec: BlockWidgetSpec = {
     return Math.max(64, rowCount * 36 + 24);
   },
   events: "own",
-  reveal: "never",
-  theme: [TABLE_BLOCK_THEME, tableRawModeField],
+  editTrigger: "explicit",
+  editSessionKind: "table",
+  theme: [TABLE_BLOCK_THEME, editSessionField],
   mount: (source, ui) => {
     const cacheKey = `${source.mode}\0${source.prefix}\0${source.content}`;
     if (!pendingTableFocus) {
@@ -143,6 +144,21 @@ export const tableBlockSpec: BlockWidgetSpec = {
 
     let activeSource = source;
     let activeUi = ui;
+    // Prevent dead-zone drags in the empty padding around the table and place
+    // the caret after the table when clicking that gutter directly (Obsidian
+    // parity). Mousemove is left untouched so hybrid drag tracks across it.
+    wrapper.addEventListener("pointerdown", (event) => {
+      if (event.target === wrapper && event.button === 0) {
+        event.preventDefault();
+      }
+    });
+    wrapper.addEventListener("click", (event) => {
+      if (event.target !== wrapper || event.button !== 0) return;
+      const length = activeSource.to - activeSource.from;
+      if (length >= 0) {
+        activeUi.reveal(length);
+      }
+    });
     const capabilities = { ...internalBlockCapabilities(ui) };
     const commit = (nextTableText: string): void => {
       const blockLength = activeSource.to - activeSource.from;

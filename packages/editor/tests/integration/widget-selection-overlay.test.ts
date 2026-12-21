@@ -105,18 +105,15 @@ describe("non-empty reveal gate", () => {
     expect(view.dom.querySelector(".cm-math-block")).not.toBeNull();
   });
 
-  it("keeps a reveal:inside media widget rendered under a non-empty selection", () => {
+  it("keeps an explicit-reveal image embed rendered on bare caret and under selection", () => {
     const doc = "above\n\n![[photo.png]]\n\nafter";
     const embed = spanOf(doc, "![[photo.png]]");
     const view = mount(doc);
 
-    // Collapsed caret strictly inside reveals source + beside-source preview.
-    // Anchor on the wikilink start: the embed marker `!` is its own span.
+    // Explicit reveal: bare caret touching the image keeps it rendered.
     view.dispatch({ selection: { anchor: embed.from + 1 } });
-    expect(
-      view.dom.querySelector('.cm-embed-media[aria-hidden="true"]'),
-    ).not.toBeNull();
-    expect(view.contentDOM.textContent).toContain("![[photo.png]]");
+    expect(view.dom.querySelector(".cm-block-frame .cm-embed-media")).not.toBeNull();
+    expect(view.contentDOM.textContent).not.toContain("![[photo.png]]");
 
     // Non-empty selection covering the span keeps the rendered widget.
     select(view, embed.from, embed.to);
@@ -159,15 +156,13 @@ describe("non-empty reveal gate", () => {
     expect(view.dom.querySelector(".cm-embed-html-card")).not.toBeNull();
   });
 
-  it("keeps an inline resolved media embed rendered under a selection", () => {
+  it("keeps an inline resolved image embed rendered on bare caret and under selection", () => {
     const doc = "before ![[photo.png]] after\n\ntail";
     const embed = spanOf(doc, "![[photo.png]]");
     const view = mount(doc);
-    // Collapsed caret strictly inside reveals raw source (inline placement has
-    // no beside-source preview, unlike a line-anchored block embed).
     view.dispatch({ selection: { anchor: embed.from + 1 } });
-    expect(view.dom.querySelector(".cm-embed-media")).toBeNull();
-    expect(view.contentDOM.textContent).toContain("![[photo.png]]");
+    expect(view.dom.querySelector(".cm-embed-media")).not.toBeNull();
+    expect(view.contentDOM.textContent).not.toContain("![[photo.png]]");
 
     select(view, 0, doc.indexOf("\n"));
     expect(
@@ -421,5 +416,27 @@ describe("exact-span editing under a selection", () => {
     expect(view.state.doc.toString()).toBe("before  after");
     expect(undo(view)).toBe(true);
     expect(view.state.doc.toString()).toBe(doc);
+  });
+
+  it("marks a table frame selected and places the caret after the table on gutter click", () => {
+    const tableText = "| A | B |\n|---|---|\n| 1 | 2 |";
+    const doc = `heading\n\n${tableText}\n\ntail`;
+    const table = spanOf(doc, tableText);
+    const view = mount(doc);
+    select(view, table.from, table.to);
+
+    const tableWrapper = view.dom.querySelector<HTMLElement>(".cm-table-block");
+    expect(tableWrapper).not.toBeNull();
+    const frame = tableWrapper!.closest<HTMLElement>(".cm-block-frame");
+    expect(frame).not.toBeNull();
+    expect(isSelected(frame!)).toBe(true);
+    expect(tableWrapper!.querySelector("table.cm-table-rendered")).not.toBeNull();
+
+    // Clicking empty gutter space on `.cm-table-block` places the caret after the table.
+    tableWrapper!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    expect(view.state.selection.main.empty).toBe(true);
+    expect(view.state.selection.main.head).toBe(table.to);
   });
 });

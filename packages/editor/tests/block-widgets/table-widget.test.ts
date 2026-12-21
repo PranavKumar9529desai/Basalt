@@ -20,9 +20,9 @@ import { EditorView } from "@codemirror/view";
 import { defineBlockWidget } from "../../src/block-widgets/registry";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import {
-  setTableRawMode,
-  tableRawModeField,
-} from "../../src/block-widgets/table-state";
+  editSessionField,
+  setEditSession,
+} from "../../src/preview/edit-session";
 import { buildPreviewState } from "../../src/preview/collector";
 import { blockHostFacet } from "../../src/block-widgets/registry";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
@@ -182,14 +182,14 @@ describe("table block widget embeds (ADR-084 part B)", () => {
     expect(th.getAttribute("contenteditable")).toBeNull();
   });
 
-  it("collapses to raw source when setTableRawMode is dispatched, and restores when cursor moves outside", () => {
+  it("collapses to raw source when setEditSession is dispatched, and restores when cursor moves outside", () => {
     const doc = "| Asset |\n|---|\n| ![[photo.png]] |\n\nplain";
     let state = liveTableFixture(doc, 6);
     expect(tableWidgetHtml(state)).not.toBeNull();
 
     // Toggle raw mode for table spanning [0, 27]
     state = state.update({
-      effects: setTableRawMode.of({ from: 0, to: 27 }),
+      effects: setEditSession.of({ from: 0, to: 27, kind: "table" }),
     }).state;
     // Raw override is focus-gated: a blurred pane keeps the rendered table.
     expect(tableWidgetHtml(state)).not.toBeNull();
@@ -310,11 +310,11 @@ describe("table block widget embeds (ADR-084 part B)", () => {
     expect(codeBtn).not.toBeNull();
     expect(codeBtn.parentElement).toBe(container);
 
-    // Clicking code toggle dispatches setTableRawMode
+    // Clicking code toggle dispatches setEditSession
     codeBtn.dispatchEvent(
       new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
     );
-    const rawRange = view.state.field(tableRawModeField, false);
+    const rawRange = view.state.field(editSessionField, false);
     expect(rawRange).not.toBeNull();
     expect(rawRange!.from).toBe(0);
     expect(rawRange!.to).toBe(doc.length);

@@ -114,7 +114,7 @@ import { compositionExtension, compositionField } from "./composition";
 import { calloutFoldField, setCalloutFold } from "./callout-fold";
 import { isTreeCompleteFor } from "./reveal-policy";
 import { endSpan, startSpan } from "../perf/lens/spans";
-import { setTableRawMode } from "../block-widgets/table-state";
+import { editSessionField, setEditSession } from "./edit-session";
 
 export const LIVE_PREVIEW_THEME = [
   CODE_BLOCKS_THEME,
@@ -230,7 +230,7 @@ function isPreviewInvalidatingEffect(effect: StateEffect<unknown>): boolean {
     effect.is(setCalloutRaw) ||
     effect.is(clearCalloutRaw) ||
     effect.is(setCalloutFold) ||
-    effect.is(setTableRawMode) ||
+    effect.is(setEditSession) ||
     effect.is(foldEffect) ||
     effect.is(unfoldEffect) ||
     effect.is(setSearchQuery) ||
@@ -762,9 +762,14 @@ export const inlineDecorations = ViewPlugin.fromClass(InlineRevealPlugin, {
     ),
 });
 
-const focusTracking = EditorView.focusChangeEffect.of((_state, focusing) =>
-  focusing ? setPreviewFocus.of(true) : setPreviewFocus.of(false),
-);
+const focusTracking = [
+  EditorView.focusChangeEffect.of((_state, focusing) =>
+    setPreviewFocus.of(focusing),
+  ),
+  EditorView.focusChangeEffect.of((_state, focusing) =>
+    focusing ? null : setEditSession.of(null),
+  ),
+];
 
 export const livePreviewPlugin = [
   livePreviewField,
@@ -777,6 +782,7 @@ export const livePreviewPlugin = [
   calloutFoldField,
   blockShellClassFacet.of(calloutShellClass),
   calloutRawField,
+  editSessionField,
   calloutChromePlugin,
 ];
 

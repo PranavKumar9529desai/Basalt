@@ -16,7 +16,6 @@ import {
   EmbedHtmlCardWidget,
   isHtmlWidgetTarget,
 } from "./html-card";
-import { isEmbedSelected } from "../input/embed-state";
 import {
   setWidgetSpan,
   syncWidgetSelection,
@@ -43,13 +42,15 @@ const EMBED_CHIP_CLASS = "cm-embed-chip";
 const EMBED_REVEAL_RULE: RevealRule = {
   granularity: "line",
   selectionMode: "caret-only",
+  allowRawOverride: "edit-session",
 };
 
 /** The remote-image chip renders in every caret state (its bytes are not
- *  loaded in place); only a find match opens the source under it. */
+ *  loaded in place); only an active edit session or find match opens source. */
 const EMBED_SEARCH_RULE: RevealRule = {
   granularity: "span",
   selectionMode: "search-only",
+  allowRawOverride: "edit-session",
 };
 
 /** Base theme for the embed chip. */
@@ -244,7 +245,6 @@ export function handleMarkdownImageNode(
         dimensions,
         node.from,
         node.to,
-        isEmbedSelected(ctx.state, node.from, node.to),
       ),
       false,
       // Selectable even before the bytes are local; the chip's Save action

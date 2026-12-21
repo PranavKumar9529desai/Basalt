@@ -11,7 +11,11 @@ import {
   resolveAssetFacet,
 } from "../facets";
 import { collectDocumentImages } from "../input/embed-images";
-import { isEmbedSelected } from "../input/embed-state";
+import { isObjectFocused, setObjectFocus } from "../input/object-focus";
+import {
+  setEditSession,
+  type EditSessionKind,
+} from "../preview/edit-session";
 import {
   extractContextMenuState,
   openContextMenuFacet,
@@ -48,6 +52,7 @@ export interface Descriptor {
   readonly height: number;
   readonly events: "own" | "editor";
   readonly reveal: "caret" | "line" | "never";
+  readonly inline?: boolean;
   readonly host: BlockHost;
   readonly request: DataRequest<unknown> | null;
 }
@@ -265,20 +270,96 @@ export class Controller implements BlockUi<unknown> {
     open(images, index, rect);
   }
 
-  isSelected(): boolean {
+  /** Enter an explicit `edit session` for this block/embed and select its
+   *  editable interior (`contentSpan`, `head: from, anchor: to`), falling back
+   *  to a collapsed caret inside the span when no `contentSpan` is declared. */
+  openEditSession(opts?: {
+    selection?: { from: number; to: number } | { anchor: number; head: number };
+    reservedHeight?: number | null;
+    textRowHeight?: number;
+  }): void {
+    if (this.disposed) return;
     const span = this.descriptor.span;
-    return isEmbedSelected(this.view.state, span.from, span.to);
+    const kind = this.editSessionKind();
+    let selection: { anchor: number; head: number };
+    if (opts?.selection) {
+      if ("anchor" in opts.selection) {
+        selection = opts.selection;
+      } else {
+        selection = { anchor: opts.selection.to, head: opts.selection.from };
+      }
+    } else {
+      const content = this.computeContentSpan();
+      if (content && content.from < content.to) {
+        selection = { anchor: content.to, head: content.from };
+      } else {
+        const at = Math.min(span.from + 1, span.to);
+        selection = { anchor: at, head: at };
+      }
+    }
+    this.view.focus();
+    this.view.dispatch({
+      effects: [
+        setObjectFocus.of(null),
+        setEditSession.of({
+          from: span.from,
+          to: span.to,
+          kind,
+          ...(opts?.reservedHeight !== undefined
+            ? { reservedHeight: opts.reservedHeight }
+            : {}),
+          textRowHeight: opts?.textRowHeight ?? this.view.defaultLineHeight,
+        }),
+      ],
+      selection,
+      scrollIntoView: true,
+    });
   }
 
-  /** Pointer selection selects the raw Markdown span in CodeMirror: the
-   *  universal overlay, copy/cut/delete, replacement and undo all share the
-   *  one native range selection (ADR-0142). */
+  private editSessionKind(): EditSessionKind {
+    const spec = this.descriptor.spec;
+    if (spec.editSessionKind) {
+      return typeof spec.editSessionKind === "function"
+        ? spec.editSessionKind(this.descriptor.source)
+        : spec.editSessionKind;
+    }
+    if (spec.id === "table-block") return "table";
+    if (spec.id === "note-embed") return "note-embed";
+    if (spec.id === "drawing") return "drawing";
+    if (spec.id === "math-block") return "math";
+    return "block";
+  }
+
+  private computeContentSpan(): { from: number; to: number } | null {
+    const spanFn = this.descriptor.spec.contentSpan;
+    if (!spanFn) return null;
+    try {
+      return spanFn(this.descriptor.source);
+    } catch {
+      return null;
+    }
+  }
+
+  isSelected(): boolean {
+    const span = this.descriptor.span;
+    return isObjectFocused(this.view.state, span.from, span.to);
+  }
+
+  /** Focus a single `image embed` via parallel `object focus` state (ADR-0146):
+   *  parks a collapsed caret at its start edge so accidental typing inserts
+   *  before the image and status-bar counts ignore it. */
   select(): void {
-    if (this.disposed || !this.descriptor.spec.selectable) return;
+    if (this.disposed) return;
+    const isSelectable =
+      typeof this.descriptor.spec.selectable === "function"
+        ? this.descriptor.spec.selectable(this.descriptor.source)
+        : this.descriptor.spec.selectable === true;
+    if (!isSelectable) return;
     const span = this.descriptor.span;
     this.view.focus();
     this.view.dispatch({
-      selection: EditorSelection.single(span.from, span.to),
+      selection: EditorSelection.cursor(span.from),
+      effects: [setEditSession.of(null), setObjectFocus.of({ from: span.from, to: span.to })],
       userEvent: "select.pointer",
     });
   }
@@ -286,12 +367,21 @@ export class Controller implements BlockUi<unknown> {
   /** Widget events are ignored by the editor's DOM handlers (`ignoreEvent`),
    *  so a selectable widget forwards its own gesture through the menu facet. */
   contextMenu(event: MouseEvent, kind?: string): void {
-    if (this.disposed || !this.descriptor.spec.selectable) return;
+    const span = this.descriptor.span;
+    const isSelectable =
+      typeof this.descriptor.spec.selectable === "function"
+        ? this.descriptor.spec.selectable(this.descriptor.source)
+        : this.descriptor.spec.selectable === true;
+    if (
+      this.disposed ||
+      (!isSelectable && kind !== "audio" && kind !== "video" && kind !== "pdf")
+    ) {
+      return;
+    }
     const open = this.view.state.facet(openContextMenuFacet);
     if (!open) return;
     event.preventDefault();
     event.stopPropagation();
-    const span = this.descriptor.span;
     const text = this.view.state.doc.sliceString(span.from, span.to);
     const reset = resetEmbedSyntaxWidth(text);
     const embed: ContextMenuEmbedTarget = {
@@ -375,11 +465,7 @@ export class Controller implements BlockUi<unknown> {
       if (!span || span.from >= span.to) return;
       event.preventDefault();
       event.stopPropagation();
-      this.view.dispatch({
-        selection: { anchor: span.to, head: span.from },
-        scrollIntoView: true,
-      });
-      this.view.focus();
+      this.openEditSession({ selection: span });
     };
     this.disposers.addEventListener(el, "mousedown", onMouseDown);
   }
@@ -390,9 +476,12 @@ export class Controller implements BlockUi<unknown> {
    *  matching only widgets a container claimed. */
   private frame(content: HTMLElement): HTMLElement {
     const frame = document.createElement("div");
-    frame.className = this.shellClass
-      ? `${BLOCK_WIDGET_FRAME_CLASS} cm-block-shell ${this.shellClass}`
+    const base = this.descriptor.inline
+      ? `${BLOCK_WIDGET_FRAME_CLASS} cm-block-frame-inline`
       : BLOCK_WIDGET_FRAME_CLASS;
+    frame.className = this.shellClass
+      ? `${base} cm-block-shell ${this.shellClass}`
+      : base;
     frame.appendChild(content);
     this.element = frame;
     return frame;

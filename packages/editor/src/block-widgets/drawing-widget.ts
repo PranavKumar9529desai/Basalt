@@ -1,4 +1,5 @@
 import { isDrawingPath } from "@workspace/ui";
+import { createIconSvg } from "@workspace/ui/components/icons";
 import { leafModeOrDefault } from "@workspace/utils";
 import { EditorView } from "@codemirror/view";
 import type { BlockWidgetSpec } from "./registry";
@@ -24,7 +25,6 @@ export const drawingBlockSpec: BlockWidgetSpec<string> = {
   // `probe.info` is the wikilink target, prefixed with `!` for embeds.
   claim: (probe) =>
     probe.node === "WikiLink" &&
-    !probe.raw &&
     probe.info.startsWith("!") &&
     isDrawingPath(probe.info.slice(1)),
   // The embed starts at `!`, one position before the WikiLink node.
@@ -49,39 +49,73 @@ export const drawingBlockSpec: BlockWidgetSpec<string> = {
   },
   height: () => 240,
   events: "own",
-  reveal: "never",
-  selectable: true,
+  editTrigger: "caret",
+  editSessionKind: "drawing",
+  previewWhileEditing: true,
+  contentSpan: (source) => ({ from: source.from - 1, to: source.to }),
   mount: (source, ui) => {
     const path = source.info.slice(1);
     const wrapper = document.createElement("div");
     wrapper.className = "cm-embed-drawing";
+    if (source.revealed) wrapper.setAttribute("aria-hidden", "true");
 
-    // No hover chrome on the drawing embed: clicking it already opens the
-    // drawing, and a `<>` toggle would reveal Excalidraw JSON rather than
-    // something a reader edits. Table/asset/DQL widgets keep both buttons.
     const holder = document.createElement("div");
     holder.className = "cm-embed-drawing-svg";
     holder.style.display = "none";
-    holder.addEventListener("click", (e) => {
-      const mode = leafModeOrDefault(e);
-      e.preventDefault();
-      e.stopPropagation();
-      if (mode === "current") {
-        ui.select?.();
-        return;
-      }
-      ui.host.openLink?.(path, { mode });
-    });
-    holder.addEventListener("dblclick", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      ui.host.openLink?.(path, { mode: "current" });
-    });
+    if (!source.revealed) {
+      let clickTimer: ReturnType<typeof setTimeout> | null = null;
+      const clearClickTimer = () => {
+        if (clickTimer !== null) {
+          clearTimeout(clickTimer);
+          clickTimer = null;
+        }
+      };
+      ui.onDispose(clearClickTimer);
+      holder.addEventListener("click", (e) => {
+        const mode = leafModeOrDefault(e);
+        e.preventDefault();
+        e.stopPropagation();
+        if (source.mode !== "live" || mode !== "current") {
+          clearClickTimer();
+          ui.host.openLink?.(path, { mode });
+          return;
+        }
+        clearClickTimer();
+        clickTimer = setTimeout(() => {
+          clickTimer = null;
+          if (ui.openEditSession) ui.openEditSession();
+          else ui.reveal();
+        }, 220);
+      });
+      holder.addEventListener("dblclick", (e) => {
+        clearClickTimer();
+        e.preventDefault();
+        e.stopPropagation();
+        ui.host.openLink?.(path, { mode: "current" });
+      });
+    }
 
     const placeholder = document.createElement("div");
     placeholder.className = "cm-embed-drawing-loading";
     placeholder.textContent = "Loading drawing…";
     wrapper.append(placeholder, holder);
+
+    if (source.mode === "live" && !source.revealed) {
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "cm-embed-drawing-open";
+      openBtn.setAttribute("aria-label", "Open drawing to edit");
+      openBtn.replaceChildren(
+        createIconSvg("pencil", { size: 14, stroke: 2 }) ??
+          document.createDocumentFragment(),
+      );
+      openBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        ui.host.openLink?.(path, { mode: leafModeOrDefault(e) });
+      });
+      wrapper.appendChild(openBtn);
+    }
 
     const paint = (state: typeof ui.state) => {
       if (state.status === "ready") {
@@ -120,6 +154,35 @@ export const DRAWING_WIDGET_THEME = EditorView.baseTheme({
   },
   ".cm-embed-drawing-svg": {
     cursor: "pointer",
+  },
+  ".cm-embed-drawing-open": {
+    position: "absolute",
+    top: "6px",
+    right: "6px",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "24px",
+    height: "24px",
+    padding: "0",
+    border: "1px solid var(--sat-layout-border)",
+    borderRadius: "var(--sat-radius-sm, 4px)",
+    background: "var(--sat-surface-2)",
+    color: "var(--sat-text-muted)",
+    cursor: "pointer",
+    opacity: "0",
+    pointerEvents: "none",
+    transition: "opacity 150ms ease",
+    zIndex: "5",
+  },
+  ".cm-embed-drawing:hover .cm-embed-drawing-open, .cm-embed-drawing-open:focus-visible":
+    {
+      opacity: "1",
+      pointerEvents: "auto",
+    },
+  ".cm-embed-drawing-open:hover": {
+    background: "var(--sat-surface-3)",
+    color: "var(--sat-text-primary)",
   },
   ".cm-embed-drawing-svg svg": {
     width: "100%",

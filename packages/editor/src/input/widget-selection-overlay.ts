@@ -198,15 +198,40 @@ export const WIDGET_SELECTION_OVERLAY_THEME = EditorView.baseTheme({
     content: '""',
     position: "absolute",
     inset: "0",
-    backgroundColor: "var(--sat-editor-selection)",
+    backgroundColor: "var(--sat-editor-selection-blur)",
     borderRadius: "inherit",
     pointerEvents: "none",
     zIndex: "2",
+  },
+  [`&.cm-focused .${WIDGET_SELECTION_CLASS}::after`]: {
+    backgroundColor: "var(--sat-editor-selection)",
   },
   [`.${WIDGET_SELECTION_CLASS} *`]: {
     userSelect: "none",
     WebkitUserSelect: "none",
   },
+  // Keep table selection overlays tight around the rendered `<table>` box
+  // (Obsidian parity) instead of painting across the full-width frame row.
+  [`.cm-block-frame.${WIDGET_SELECTION_CLASS}:has(> .cm-table-block)::after`]: {
+    display: "none",
+  },
+  [".cm-table-block table.cm-table-rendered"]: {
+    position: "relative",
+  },
+  [`.cm-block-frame.${WIDGET_SELECTION_CLASS} > .cm-table-block table.cm-table-rendered::after`]:
+    {
+      content: '""',
+      position: "absolute",
+      inset: "0",
+      backgroundColor: "var(--sat-editor-selection-blur)",
+      borderRadius: "var(--sat-radius-sm)",
+      pointerEvents: "none",
+      zIndex: "2",
+    },
+  [`&.cm-focused .cm-block-frame.${WIDGET_SELECTION_CLASS} > .cm-table-block table.cm-table-rendered::after`]:
+    {
+      backgroundColor: "var(--sat-editor-selection)",
+    },
 });
 
 export function markWidgetSelected(el: HTMLElement): void {

@@ -24,9 +24,9 @@ import {
 } from "../../src/preview/composition";
 import { calloutRawField, setCalloutRaw } from "../../src/preview/callout-raw";
 import {
-  setTableRawMode,
-  tableRawModeField,
-} from "../../src/block-widgets/table-state";
+  editSessionField,
+  setEditSession,
+} from "../../src/preview/edit-session";
 import { basaltMarkdownExtensions } from "../_helpers";
 
 const CARET_OR_RANGE_SPAN: RevealRule = {
@@ -71,7 +71,7 @@ function makeContext(overrides: Partial<RevealContext> = {}): RevealContext {
     composing: false,
     renderMode: "live",
     calloutRawRanges: [],
-    tableRawRange: null,
+    editSession: null,
     doc: Text.of(["hello world"]),
     ...overrides,
   };
@@ -89,7 +89,7 @@ describe("deriveRevealContext", () => {
     expect(ctx.composing).toBe(false);
     expect(ctx.renderMode).toBe("live");
     expect(ctx.calloutRawRanges).toEqual([]);
-    expect(ctx.tableRawRange).toBeNull();
+    expect(ctx.editSession).toBeNull();
     expect(ctx.doc).toBe(state.doc);
   });
 
@@ -137,7 +137,7 @@ describe("deriveRevealContext", () => {
         pointerHoldField,
         compositionField,
         calloutRawField,
-        tableRawModeField,
+        editSessionField,
       ],
     });
     const state = live
@@ -146,7 +146,7 @@ describe("deriveRevealContext", () => {
           setPointerHold.of(true),
           setComposing.of(true),
           setCalloutRaw.of({ from: 0, to: 14 }),
-          setTableRawMode.of({ from: 2, to: 8 }),
+          setEditSession.of({ from: 2, to: 8, kind: "table" }),
         ],
       })
       .state;
@@ -155,7 +155,7 @@ describe("deriveRevealContext", () => {
     expect(ctx.pointerHold).toBe(true);
     expect(ctx.composing).toBe(true);
     expect(ctx.calloutRawRanges).toEqual([{ from: 0, to: 14 }]);
-    expect(ctx.tableRawRange).toEqual({ from: 2, to: 8 });
+    expect(ctx.editSession).toEqual({ from: 2, to: 8, kind: "table" });
     expect(ctx.renderMode).toBe("live");
   });
 
@@ -179,7 +179,7 @@ describe("isRevealed — baseline and suppression", () => {
       selectionRanges: [cursor(2)],
       searchHighlightRanges: [{ from: 0, to: 5 }],
       calloutRawRanges: [{ from: 0, to: 5 }],
-      tableRawRange: { from: 0, to: 5 },
+      editSession: { from: 0, to: 5, kind: "table" },
     });
 
     for (const granularity of ["line", "span", "block"] as const) {
@@ -188,7 +188,11 @@ describe("isRevealed — baseline and suppression", () => {
         "caret-only",
         "search-only",
       ] as const) {
-        for (const allowRawOverride of [undefined, "callout", "table"] as const) {
+        for (const allowRawOverride of [
+          undefined,
+          "callout",
+          "edit-session",
+        ] as const) {
           expect(
             isRevealed(ctx, span, {
               granularity,
@@ -207,7 +211,7 @@ describe("isRevealed — baseline and suppression", () => {
       hasFocus: false,
       selectionRanges: [cursor(2), range(1, 4)],
       calloutRawRanges: [{ from: 0, to: 5 }],
-      tableRawRange: { from: 0, to: 5 },
+      editSession: { from: 0, to: 5, kind: "table" },
     });
 
     expect(isRevealed(ctx, span, CARET_OR_RANGE_SPAN)).toBe(false);
@@ -223,7 +227,7 @@ describe("isRevealed — baseline and suppression", () => {
       isRevealed(ctx, span, {
         granularity: "block",
         selectionMode: "caret-only",
-        allowRawOverride: "table",
+        allowRawOverride: "edit-session",
       }),
     ).toBe(false);
     expect(isRevealed(ctx, span, CARET_OR_RANGE_LINE)).toBe(false);
@@ -594,37 +598,38 @@ describe("isRevealed — raw callout and table overrides", () => {
     ).toBe(false);
   });
 
-  it("reveals table raw range while focused and not pointer-held", () => {
+  it("reveals edit-session range while focused and not pointer-held (strict overlap)", () => {
     const ctx = makeContext({
-      tableRawRange: { from: 0, to: 10 },
+      editSession: { from: 0, to: 10, kind: "table" },
     });
     const rule: RevealRule = {
       granularity: "block",
       selectionMode: "caret-only",
-      allowRawOverride: "table",
+      allowRawOverride: "edit-session",
     };
     expect(isRevealed(ctx, span, rule)).toBe(true);
     expect(isRevealed(ctx, { from: 9, to: 12 }, rule)).toBe(true);
+    expect(isRevealed(ctx, { from: 10, to: 15 }, rule)).toBe(false);
     expect(isRevealed(ctx, { from: 11, to: 15 }, rule)).toBe(false);
     expect(
-      isRevealed({ ...ctx, tableRawRange: null }, span, rule),
+      isRevealed({ ...ctx, editSession: null }, span, rule),
     ).toBe(false);
     expect(isRevealed(ctx, span, CARET_ONLY_BLOCK)).toBe(false);
     expect(isRevealed({ ...ctx, pointerHold: true }, span, rule)).toBe(false);
     expect(isRevealed({ ...ctx, hasFocus: false }, span, rule)).toBe(false);
   });
 
-  it("does not cross-apply callout and table overrides", () => {
+  it("does not cross-apply callout and edit-session overrides", () => {
     const calloutCtx = makeContext({
       calloutRawRanges: [{ from: 0, to: 10 }],
     });
     const tableCtx = makeContext({
-      tableRawRange: { from: 0, to: 10 },
+      editSession: { from: 0, to: 10, kind: "table" },
     });
     const tableRule: RevealRule = {
       granularity: "block",
       selectionMode: "caret-only",
-      allowRawOverride: "table",
+      allowRawOverride: "edit-session",
     };
     const calloutRule: RevealRule = {
       granularity: "block",

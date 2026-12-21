@@ -54,7 +54,7 @@ function createThumbnailStubSpec(
     id,
     claim: (probe) => probe.node === nodeName,
     height: () => 36,
-    reveal: "never",
+    editTrigger: "explicit",
     events: "own",
     mount: () => {
       const el = document.createElement("div");

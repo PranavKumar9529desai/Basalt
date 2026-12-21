@@ -86,6 +86,7 @@ export const MARK_HIDING_THEME = EditorView.baseTheme({
 export const LINE_REVEAL: RevealRule = {
   granularity: "line",
   selectionMode: "caret-only",
+  allowRawOverride: "edit-session",
 };
 
 /**

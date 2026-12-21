@@ -41,9 +41,9 @@ import { handleBlockWidgetsNode } from "../../src/block-widgets/registry";
 import type { BlockWidgetSpec } from "../../src/block-widgets/registry";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import {
-  setTableRawMode,
-  tableRawModeField,
-} from "../../src/block-widgets/table-state";
+  editSessionField,
+  setEditSession,
+} from "../../src/preview/edit-session";
 import {
   createEditorState,
   makeContext,
@@ -377,10 +377,10 @@ describe("raw table reveal policy", () => {
   function runTable(opts: { focused?: boolean; search?: string } = {}) {
     let state = createEditorState(doc, {
       selection: 4,
-      extensions: [tableRawModeField, search()],
+      extensions: [editSessionField, search()],
     });
     state = state.update({
-      effects: setTableRawMode.of({ from: 0, to: doc.length }),
+      effects: setEditSession.of({ from: 0, to: doc.length, kind: "table" }),
     }).state;
     if (opts.search !== undefined) state = withSearch(state, opts.search);
     const node = firstNode(state, "Table")!;
@@ -419,7 +419,7 @@ describe("block widget reveal policy", () => {
     claim: () => true,
     height: () => 10,
     events: "editor",
-    reveal: "caret",
+    editTrigger: "caret",
     mount: () => ({ el: document.createElement("div") }),
   };
 

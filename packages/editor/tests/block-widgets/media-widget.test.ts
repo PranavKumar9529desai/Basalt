@@ -91,8 +91,20 @@ describe("media spec — decoration contract", () => {
     expect(report).toHaveReplace(from, doc.length, "BlockWidget");
   });
 
-  it("keeps source and mounts the beside-source copy while the caret is inside", () => {
-    const doc = "![[pic.png]]\n\ntail";
+  it("keeps rendered images on bare caret and mounts beside-source copy for video/audio/pdf", () => {
+    const imgDoc = "![[pic.png]]\n\ntail";
+    const imgFixture = testMarkdownFixture(imgDoc, {
+      selection: 5,
+      extensions: [mediaExtensions],
+    });
+    const imgPreview = buildPreviewState(imgFixture.state, true);
+    let imgReplaced = false;
+    imgPreview.decorations.between(0, imgDoc.length, (from, to, deco) => {
+      if (deco.spec?.widget && from < to) imgReplaced = true;
+    });
+    expect(imgReplaced).toBe(true);
+
+    const doc = "![[clip.mp4]]\n\ntail";
     const fixture = testMarkdownFixture(doc, {
       selection: 5,
       extensions: [mediaExtensions],
@@ -125,8 +137,8 @@ describe("media spec — decoration contract", () => {
     });
   });
 
-  it("does not mount a beside-source copy for an inline embed", () => {
-    const doc = "x ![[pic.png]] y";
+  it("does not mount a beside-source copy for an inline audio/video/pdf embed", () => {
+    const doc = "x ![[clip.mp4]] y";
     const fixture = testMarkdownFixture(doc, {
       selection: 6,
       extensions: [mediaExtensions],
@@ -212,13 +224,14 @@ describe("media spec — DOM", () => {
   });
 
   it("targets the URL segment when the source action fires", () => {
+    const source = wikiSource("[[pic.png|300]]");
+    // url starts at doc offset 12 (`![[` before it; source.from is 10).
+    expect(mediaBlockSpec.contentSpan!(source)).toEqual({ from: 12, to: 19 });
     const { el, fake } = mount("[[pic.png|300]]");
-    const source = el.querySelector(".cm-embed-action-source")!;
-    source.dispatchEvent(
+    el.querySelector(".cm-embed-action-source")!.dispatchEvent(
       new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
     );
-    // url starts at doc offset 13 (`![[` before it); source.from is 10.
-    expect(fake.reveal).toHaveBeenCalledWith(2);
+    expect(fake.reveal).toHaveBeenCalledWith(0);
   });
 
   it("opens the lightbox from the zoom action", () => {

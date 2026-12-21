@@ -45,20 +45,14 @@ export function createCodeToggleButton(
     e.preventDefault();
     e.stopPropagation();
     if (options?.preserveAnchor !== false) {
-      // Snapshot BEFORE the collapse: the widget block is still the fold
-      // anchor here, so the anchor line survives the collapse as the raw
-      // block's first line and CM re-glues the fold to it.
       const snapshot = capabilities.scrollSnapshot();
+      capabilities.focus();
       onToggle(capabilities);
-      // Replay after the collapse so CodeMirror restores the fold to its
-      // pre-click anchor; the browser's near-bottom clamp already ran during
-      // the collapse dispatch, so this either pins the exact position or the
-      // true content floor (nothing below) limits it.
       capabilities.dispatch({ effects: snapshot });
     } else {
+      capabilities.focus();
       onToggle(capabilities);
     }
-    capabilities.focus();
   });
 
   return btn;

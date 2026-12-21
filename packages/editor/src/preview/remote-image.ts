@@ -18,7 +18,6 @@ import {
 import type { EmbedField } from "../input/embed-contract";
 import { materializeRemoteImageFacet } from "../facets";
 import {
-  WIDGET_SELECTION_CLASS,
   setWidgetSpan,
   syncWidgetSelection,
 } from "../input/widget-selection-overlay";
@@ -48,6 +47,10 @@ export const REMOTE_IMAGE_THEME = EditorView.baseTheme({
   [`.${REMOTE_IMAGE_CLASS}:hover`]: {
     backgroundColor: "var(--sat-surface-3, #1e293b)",
     color: "var(--sat-text-primary, #e2e8f0)",
+  },
+  [`&.cm-focused .${REMOTE_IMAGE_CLASS}.is-object-focused`]: {
+    boxShadow:
+      "inset 0 0 0 2px var(--sat-text-muted), inset 0 0 0 4px var(--sat-surface-0)",
   },
   [`.${REMOTE_IMAGE_CLASS}.is-busy`]: {
     opacity: "0.7",
@@ -99,7 +102,6 @@ export class RemoteImageChipWidget extends WidgetType {
     private readonly dimensions: EmbedDimensions,
     public readonly from: number,
     public readonly to: number,
-    private readonly selected: boolean = false,
   ) {
     super();
   }
@@ -109,7 +111,6 @@ export class RemoteImageChipWidget extends WidgetType {
     return (
       this.url === other.url &&
       this.alt === other.alt &&
-      this.selected === other.selected &&
       this.to - this.from === other.to - other.from &&
       this.dimensions.width === other.dimensions.width &&
       this.dimensions.height === other.dimensions.height
@@ -120,7 +121,6 @@ export class RemoteImageChipWidget extends WidgetType {
    *  in-flight state that a rebuild would drop). */
   updateDOM(dom: HTMLElement): boolean {
     if (dom.dataset.remoteUrl !== this.url) return false;
-    dom.classList.toggle(WIDGET_SELECTION_CLASS, this.selected);
     setWidgetSpan(dom, this.from, this.to);
     return true;
   }
@@ -138,7 +138,6 @@ export class RemoteImageChipWidget extends WidgetType {
     el.dataset.remoteUrl = this.url;
     setWidgetSpan(el, this.from, this.to);
     syncWidgetSelection(el, view.state, this.from, this.to);
-    el.classList.toggle(WIDGET_SELECTION_CLASS, this.selected);
     el.setAttribute("role", "button");
     el.tabIndex = 0;
     el.title = `${this.url} — remote images are not loaded in place`;

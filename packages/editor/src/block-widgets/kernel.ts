@@ -61,6 +61,7 @@ import {
   setWidgetSpan,
   syncWidgetSelection,
 } from "../input/widget-selection-overlay";
+import { setObjectFocus } from "../input/object-focus";
 import { setWidgetPlacement } from "../input/widget-placement";
 import type { EmbedField } from "../input/embed-contract";
 import {
@@ -115,7 +116,10 @@ export class BlockWidget extends WidgetType {
   constructor(descriptor: Descriptor) {
     super();
     this.descriptor = descriptor;
-    this.embedSelectable = descriptor.spec.selectable === true;
+    this.embedSelectable =
+      typeof descriptor.spec.selectable === "function"
+        ? descriptor.spec.selectable(descriptor.source)
+        : descriptor.spec.selectable === true;
     recordWidget(
       "construct",
       descriptor.specId,
@@ -179,8 +183,12 @@ export class BlockWidget extends WidgetType {
     if (before === after) return false;
     view.dispatch({
       changes: { from: this.from, to: this.to, insert: after },
+      selection: { anchor: this.from },
+      effects: [
+        setObjectFocus.of({ from: this.from, to: this.from + after.length }),
+        EditorView.scrollIntoView(this.from, { y: "nearest" }),
+      ],
       userEvent: "resize.media",
-      effects: EditorView.scrollIntoView(this.from, { y: "nearest" }),
     });
     return true;
   }

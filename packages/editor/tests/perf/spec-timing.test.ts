@@ -44,7 +44,7 @@ const slowSpec: BlockWidgetSpec = {
   },
   height: () => 40,
   events: "own",
-  reveal: "never",
+  editTrigger: "explicit",
 };
 
 afterEach(() => {

@@ -156,7 +156,7 @@ describe("live-preview walk — plugin widget dispatch", () => {
       mount: () => ({ el: document.createElement("div") }),
       height: () => -1,
       events: "own",
-      reveal: "never",
+      editTrigger: "explicit",
     };
     const state = stateFor(
       "```todoist\nbuy milk\n```\n\n```js\nconst x = 1;\n```",
@@ -175,7 +175,7 @@ describe("live-preview walk — plugin widget dispatch", () => {
       mount: () => ({ el: document.createElement("div") }),
       height: () => -1,
       events: "own",
-      reveal: "never",
+      editTrigger: "explicit",
     };
     const state = stateFor(
       "[text](https://example.com)",
@@ -197,7 +197,7 @@ describe("arbitration", () => {
     mount: () => ({ el: document.createElement("div") }),
     height: () => -1,
     events: "own",
-    reveal: "never",
+    editTrigger: "explicit",
   };
 
   const pluginTier: BlockWidgetSpec = {
@@ -206,7 +206,7 @@ describe("arbitration", () => {
     mount: () => ({ el: document.createElement("div") }),
     height: () => -1,
     events: "own",
-    reveal: "never",
+    editTrigger: "explicit",
   };
 
   it("a first-party spec beats a plugin-tier spec on the same node", () => {

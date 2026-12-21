@@ -20,7 +20,7 @@ const failingSpec: BlockWidgetSpec = {
   },
   height: () => 40,
   events: "own",
-  reveal: "never",
+  editTrigger: "explicit",
 };
 
 interface WidgetLike {

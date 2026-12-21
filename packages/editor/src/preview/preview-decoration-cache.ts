@@ -35,7 +35,7 @@ import {
   type PreviewWindow,
 } from "./collector";
 import type { PreviewBuildOptions } from "./collector/walk";
-import { tableRawModeField, type TableRawRange } from "../block-widgets/table-state";
+import { editSessionField, type EditSession } from "./edit-session";
 import { calloutRawField, type CalloutRange } from "./callout-raw";
 import { compositionField } from "./composition";
 import { pointerHoldField } from "./pointer-hold";
@@ -53,7 +53,7 @@ export interface PreviewDecorationStyle {
   readonly specs: readonly AnyBlockWidgetSpec[];
   readonly host: BlockHost | undefined;
   readonly rawCallouts: readonly CalloutRange[] | undefined;
-  readonly rawTable: TableRawRange | null | undefined;
+  readonly editSession: EditSession | null | undefined;
 }
 
 /** A build plus the identity it is valid for. */
@@ -91,7 +91,7 @@ export function previewDecorationStyle(
     specs: blockWidgetsFor(state),
     host: state.facet(blockHostFacet),
     rawCallouts: state.field(calloutRawField, false),
-    rawTable: state.field(tableRawModeField, false),
+    editSession: state.field(editSessionField, false),
   };
 }
 
@@ -105,7 +105,7 @@ function sameStyle(a: PreviewDecorationStyle, b: PreviewDecorationStyle): boolea
     a.specs === b.specs &&
     a.host === b.host &&
     a.rawCallouts === b.rawCallouts &&
-    a.rawTable === b.rawTable
+    a.editSession === b.editSession
   );
 }
 

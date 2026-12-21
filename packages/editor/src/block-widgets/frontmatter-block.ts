@@ -47,7 +47,7 @@ export const frontmatterBlockWidget: BlockWidgetSpec = {
     return Math.max(64, 40 + Math.max(1, lines - 2) * 32);
   },
   events: "own",
-  reveal: "never",
+  editTrigger: "explicit",
   mount: (source, ui) => {
     const frontmatter = ui.host.frontmatter;
     // The group only registers this spec when a parser is injected; a parser

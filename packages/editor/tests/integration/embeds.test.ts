@@ -190,22 +190,26 @@ describe("live-preview real media", () => {
     expect(report).toHaveReplace(11, 25, "EmbedChipWidget");
   });
 
-  it("keeps the raw source and mounts the beside-source preview on the embed line", () => {
-    const doc = "![[attachments/photo.png]]";
-    const { report } = testMarkdownFixture(doc, {
-      // Inside the embed span, anchored on the wikilink start so the embed
-      // marker itself is revealed too (each delimiter has its own span).
+  it("keeps the rendered image on a bare caret (explicit reveal) and reveals audio/video/pdf beside-source", () => {
+    const imgDoc = "![[attachments/photo.png]]";
+    const imgReport = testMarkdownFixture(imgDoc, {
       selection: 1,
       extensions: [mediaExtensions],
-    });
-    // No replace over the span: the source stays editable.
-    expect(report.replaces.some((entry) => entry.from < entry.to)).toBe(false);
-    // The same widget is mounted as a block point widget at the line end.
-    const preview = report.replaces.filter(
+    }).report;
+    // Images use explicit reveal: bare caret keeps the image rendered inline.
+    expect(imgReport.replaces.some((entry) => entry.from === 0 && entry.to === imgDoc.length)).toBe(true);
+
+    const videoDoc = "![[clip.mp4]]";
+    const videoReport = testMarkdownFixture(videoDoc, {
+      selection: 1,
+      extensions: [mediaExtensions],
+    }).report;
+    expect(videoReport.replaces.some((entry) => entry.from < entry.to)).toBe(false);
+    const preview = videoReport.replaces.filter(
       (entry) => entry.from === entry.to && entry.widget === "BlockWidget",
     );
     expect(preview).toHaveLength(1);
-    expect(preview[0].from).toBe(doc.length);
+    expect(preview[0].from).toBe(videoDoc.length);
   });
 
   it("renders standard markdown images as EmbedMediaWidget in live preview", () => {

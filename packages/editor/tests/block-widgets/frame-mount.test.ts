@@ -197,7 +197,7 @@ const rows: readonly Row[] = [
         },
         height: () => 40,
         events: "own",
-        reveal: "never",
+        editTrigger: "explicit",
       };
       return mount(
         "```offline\nbody\n```\n\nafter",

@@ -97,31 +97,32 @@ export function blockBody(text: string): string {
   return last <= first ? "" : text.slice(first + 1, last);
 }
 
-/** Raw-source override for a block: the table chip or a find match. Focus
- *  gates it, so a background pane conceals raw tables. */
-const TABLE_RAW_RULE: RevealRule = {
+/** Explicit-reveal rule: unfolds on an active edit session or find match. */
+const EXPLICIT_EDIT_RULE: RevealRule = {
   granularity: "block",
   selectionMode: "search-only",
-  allowRawOverride: "table",
+  allowRawOverride: "edit-session",
 };
 
-/** Widget reveal: a collapsed caret shows the source; a non-empty selection
- *  keeps the widget rendered (ADR-0142), and find matches reveal too. */
+/** Widget reveal: a collapsed caret or active `edit session` shows the source;
+ *  a non-empty selection outside an edit session keeps the widget rendered
+ *  (ADR-0142), and find matches reveal too. */
 const CARET_REVEAL_RULE: RevealRule = {
   granularity: "span",
   selectionMode: "caret-only",
+  allowRawOverride: "edit-session",
 };
 
 /** Line-granular reveal for blocks that own their line: a collapsed caret
- *  anywhere on the line shows the raw source, matching Obsidian's inclusive
- *  whole-line embed overlap. */
+ *  anywhere on the line (or an active `edit session`) shows the raw source. */
 const LINE_REVEAL_RULE: RevealRule = {
   granularity: "line",
   selectionMode: "caret-only",
+  allowRawOverride: "edit-session",
 };
 
 function rawMode(ctx: DecorationContext, from: number, to: number): boolean {
-  return isRevealed(revealContextFor(ctx), { from, to }, TABLE_RAW_RULE);
+  return isRevealed(revealContextFor(ctx), { from, to }, EXPLICIT_EDIT_RULE);
 }
 
 /**
@@ -162,11 +163,9 @@ function inlinePreviewPlacement(
   return { pos: line.to, block: true };
 }
 
-/** Resolve a spec's declared reveal mode into the concrete rule and cache
- *  mode. `"line"` owns the whole line when the block anchors at its start and
- *  nothing but whitespace follows it; otherwise it behaves as inclusive span. */
+/** Resolve a spec's `editTrigger` into a rule and cache mode. */
 function resolveBlockReveal(
-  declared: "caret" | "line" | "never",
+  declared: "caret" | "explicit",
   doc: EditorState["doc"],
   source: BlockSource,
   span: { readonly from: number; readonly to: number },
@@ -174,8 +173,8 @@ function resolveBlockReveal(
   reveal: "caret" | "line" | "never";
   rule: RevealRule | null;
 } {
-  if (declared === "never") return { reveal: "never", rule: null };
-  if (declared === "line" && previewPlacement(doc, source, span) !== null) {
+  if (declared === "explicit") return { reveal: "never", rule: EXPLICIT_EDIT_RULE };
+  if (previewPlacement(doc, source, span) !== null) {
     return { reveal: "line", rule: LINE_REVEAL_RULE };
   }
   return { reveal: "caret", rule: CARET_REVEAL_RULE };
@@ -270,8 +269,16 @@ export function handleBlockWidgetsNode(
     // the widget rendered (ADR-0142): the rendered presentation stays stable
     // mid-selection. Focus is part of the gate: a background pane keeps its
     // rendered presentation instead of showing half-edited markdown.
+    const declaredTrigger =
+      typeof spec.editTrigger === "function"
+        ? spec.editTrigger(source)
+        : (spec.editTrigger ?? "caret");
+    const isInlineOnly =
+      typeof spec.inlineOnly === "function"
+        ? spec.inlineOnly(source)
+        : spec.inlineOnly === true;
     const resolvedReveal = resolveBlockReveal(
-      spec.reveal ?? "caret",
+      declaredTrigger,
       doc,
       source,
       span,
@@ -287,7 +294,10 @@ export function handleBlockWidgetsNode(
       resolvedReveal.rule !== null &&
       isRevealed(revealContextFor(ctx), span, resolvedReveal.rule);
 
-    const buildWidget = (next: BlockSource): BlockWidget | null => {
+    const buildWidget = (
+      next: BlockSource,
+      inline: boolean,
+    ): BlockWidget | null => {
       let request: DataRequest<unknown> | null = null;
       if (spec.fetch) {
         try {
@@ -318,14 +328,17 @@ export function handleBlockWidgetsNode(
         height,
         events: spec.events,
         reveal,
+        inline,
         host,
         request,
       });
     };
 
-    if (reveal !== "never" && source.mode === "live" && touched) {
+    if (source.mode === "live" && touched) {
       // A spec that opts in keeps its rendered output on screen while the
       // source is edited: the same widget, mounted as a point below the block.
+      // Explicit-reveal `image embed`s use the floating height-reserved tooltip
+      // instead of an in-flow widget, so they decline `previewWhileEditing`.
       let wantsPreview = false;
       if (spec.previewWhileEditing !== undefined) {
         try {
@@ -343,7 +356,7 @@ export function handleBlockWidgetsNode(
             inlinePreviewPlacement(doc, span))
           : previewPlacement(doc, source, span);
         if (placement) {
-          const preview = buildWidget({ ...source, revealed: true });
+          const preview = buildWidget({ ...source, revealed: true }, false);
           if (preview) {
             rebuildStats.widgets += 1;
             collector.addPoint?.(placement.pos, preview, placement.block);
@@ -353,17 +366,12 @@ export function handleBlockWidgetsNode(
       return { claimed: true, widgeted: false };
     }
 
-    const widget = buildWidget(source);
-    if (!widget) return { claimed: true, widgeted: false };
-    // A block replacement owns whole lines. An embed inside a paragraph is an
-    // inline replacement: a block decoration there splits the surrounding
-    // text into separate lines. The same line-ownership test decides whether
-    // a beside-source preview can be placed below it. Specs that are
-    // block-level by nature (note embeds, ADR-0144) still emit a block
-    // decoration mid-paragraph: the surrounding text stays before/after it.
     const block =
-      spec.blockLevel === true ||
-      previewPlacement(doc, source, span) !== null;
+      !isInlineOnly &&
+      (spec.blockLevel === true ||
+        previewPlacement(doc, source, span) !== null);
+    const widget = buildWidget(source, !block);
+    if (!widget) return { claimed: true, widgeted: false };
     collector.addReplace(span.from, span.to, widget, block, true);
     rebuildStats.widgets += 1;
     return { claimed: true, widgeted: true };

@@ -198,8 +198,16 @@ An inline `[[note]]` link; the source of graph edges and backlinks. Its syntax i
 _Avoid_: internal link, wiki-link token
 
 **embed**:
-A `![[...]]` live rendering of media, a drawing, or another note's section. An `EmbedMark` sibling precedes the `WikiLink` node, parsed before `Image`; the editor renders it through the block-widget kernel or an embed chip when unresolved, and while its raw source is revealed the rendered embed is also shown as a `beside-source preview`.
-_Avoid_: attachment, image embed
+A `![[...]]` or `![alt](url)` construct that renders another file in place—an `image embed`, audio/video/PDF, `drawing`, or `note embed`, or a fallback chip when unresolved.
+_Avoid_: attachment
+
+**image embed**:
+An `embed` of a local or remote image. Unlike other embeds, it stays rendered at adjacent carets (`explicit reveal`), supports `object focus`, and shows a floating height-reserved `beside-source preview` during an `edit session`.
+_Avoid_: attachment widget, media embed (when specifically naming image-only behavior)
+
+**note embed**:
+An `embed` of another note or one of its sections, rendered in place through a nested read-only reading surface. It uses `caret reveal` with an in-flow `beside-source preview`.
+_Avoid_: transclusion, note preview
 
 **backlink**:
 An inbound wikilink to a note. Distinct from `backlink context`, the resolved mention with offsets.
@@ -784,9 +792,17 @@ _Avoid_: editor header, title bar
 A rubber-band drag in live preview starting from empty editor space or a non-interactive widget surface that selects a contiguous vertical span of body blocks and widgets, backed directly by their raw Markdown selection range.
 _Avoid_: box select, lasso selection, block-ID selection
 
+**object focus**:
+The focused state of a single replaced image or object embed (entered by click or edge arrow), backed by a collapsed caret and a dedicated focus record rather than a text range selection; shown as a tight subtle border ring while the editor is focused and cleared on outside click, blur, or `Escape`.
+_Avoid_: embed selection, single-embed overlay, green image highlight
+
 **widget selection overlay**:
-The universal tinted highlight and subtle border ring rendered on any block or inline widget whose raw Markdown span is covered by a non-empty editor selection, regardless of whether the selection came from marquee drag, text drag, keyboard or click.
+The focus-gated translucent selection tint rendered on any block or inline widget whose raw Markdown span is covered by a non-empty document range selection (text drag, `Shift+Arrow`, `Cmd/Ctrl+A`). Distinct from `object focus`.
 _Avoid_: embed outline, marquee-only highlight
+
+**edit session**:
+The single editor-level state marking a block widget or embed explicitly opened for raw-source editing (`</>`, `Enter`/`Tab` on a focused object, or clicking a rendered embed/preview). While active, selections inside its span keep the raw source revealed instead of collapsing back into a widget; clears on `Escape`, blur, or cursor departure.
+_Avoid_: raw override, raw mode, editingSpan
 
 ## Markdown syntax
 
@@ -802,8 +818,16 @@ The WYSIWYM feature that removes `delimiter mark` text from the DOM on inactive 
 _Avoid_: WYSIWYG, source concealment
 
 **syntax reveal**:
-Showing a hidden delimiter again on the caret line when focus or the selection touches its span; distinct from `source mode`, where nothing is decorated.
+Showing raw Markdown syntax again in live preview while editing—either via `caret reveal` or `explicit reveal`; distinct from `source mode`, where nothing is decorated.
 _Avoid_: raw mode, hit reveal
+
+**caret reveal**:
+Automatic `syntax reveal` triggered when a focused collapsed caret touches a construct's line or span (used by inline marks, `note embed`s, drawings, audio/video/PDF embeds, math blocks, and fenced blocks).
+_Avoid_: line reveal, active-line reveal
+
+**explicit reveal**:
+Opt-in `syntax reveal` for object-first constructs (`image embed`s and tables) that stay rendered when a bare caret touches their edge and unfold only during an `edit session` or a search match.
+_Avoid_: never reveal, raw mode override
 
 **highlight syntax**:
 The `==…==` inline construct: a `Highlight` node with `HighlightMark` delimiters that pairs across soft line breaks in one paragraph, with a setext heading guard keeping a lone `==` line from becoming an underline. Unmatched `==` stays plain text.
@@ -908,7 +932,7 @@ The materialised slice handed to a spec after a claim: full text, prefix-strippe
 _Avoid_: widget input, widget props
 
 **beside-source preview**:
-A non-selectable mirror of the same widget mounted below a source line while the caret reveals its raw source, so rendered output stays visible during editing; for an embed, the raw source line sits directly above the rendered embed with no intervening chip or separator. Only embeds (and opted-in math/media widgets) use it; plain wikilinks never mount one, and clicking the preview maps to selecting its source span.
+A live rendered copy kept visible while raw source is revealed during editing: in-flow directly below the source line for `caret reveal` blocks (`note embed`s, drawings, audio/video/PDF, math), or a floating height-reserved preview for an `image embed` during its `edit session`. Plain wikilinks never mount one; clicking an in-flow preview opens an `edit session` selecting its editable source span.
 _Avoid_: live preview, inline preview, ghost
 
 **content recipe**:

@@ -110,7 +110,7 @@ export const codeCardSpec: BlockWidgetSpec<Node[]> = {
     };
   },
   height: () => 120,
-  reveal: "never",
+  editTrigger: "explicit",
   events: "own",
   mount: (source, ui) => {
     let current: BlockSource = source;

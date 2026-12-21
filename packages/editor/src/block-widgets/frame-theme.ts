@@ -23,4 +23,10 @@ export const BLOCK_WIDGET_FRAME_THEME = EditorView.baseTheme({
     boxSizing: "border-box",
     margin: "0",
   },
+  ".cm-block-frame.cm-block-frame-inline": {
+    display: "inline-flex",
+    verticalAlign: "middle",
+    maxWidth: "100%",
+    width: "fit-content",
+  },
 });

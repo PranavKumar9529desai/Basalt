@@ -35,7 +35,7 @@ export const lensTableSpec: BlockWidgetSpec = {
   mount: () => ({ el: document.createElement("div") }),
   height: () => 40,
   events: "own",
-  reveal: "never",
+  editTrigger: "explicit",
 };
 
 /** Production table spec tagged so the same document exercises a real spec. */

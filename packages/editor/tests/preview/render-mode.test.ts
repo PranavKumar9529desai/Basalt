@@ -15,7 +15,7 @@ import { renderModeReading } from "../../src/preview/render-mode";
 import { registerBlockWidget } from "../../src/block-widgets/registry";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import { dqlBlockSpec } from "../../src/block-widgets/dql-widget";
-import { setTableRawMode } from "../../src/block-widgets/table-state";
+import { setEditSession } from "../../src/preview/edit-session";
 import { basaltMarkdownExtensions } from "../_helpers";
 
 function stateFor(
@@ -119,7 +119,7 @@ describe("live preview keeps cursor-reveal (renderMode 'live')", () => {
 
     // Toggling raw mode collapses to raw source
     const rawState = state.update({
-      effects: setTableRawMode.of({ from: 0, to: table.length }),
+      effects: setEditSession.of({ from: 0, to: table.length, kind: "table" }),
     }).state;
     expect(widgetNames(rawState)).not.toContain("table-block");
   });

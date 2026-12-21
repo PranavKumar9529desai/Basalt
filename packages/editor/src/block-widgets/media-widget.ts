@@ -202,11 +202,16 @@ function rewriteSource(
   ui.edit({ from: 0, to: source.text.length, insert, expect: source.text });
 }
 
+function isImageMediaSource(source: BlockSource): boolean {
+  return parseSource(source)?.kind === "image";
+}
+
 function buildChrome(
   parsed: ParsedMedia,
   source: BlockSource,
   ui: BlockUi<null>,
   imageEl: HTMLImageElement | null,
+  wrapper: HTMLElement,
 ): HTMLElement {
   const actions = document.createElement("div");
   actions.className = "cm-embed-actions";
@@ -223,17 +228,24 @@ function buildChrome(
   sourceBtn.addEventListener("mousedown", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    // Target the URL segment: moving the caret into the span is what makes
-    // the kernel reveal the source beside the rendered media.
-    const full = source.info.startsWith("!")
-      ? `!${source.text}`
-      : source.text;
-    const fields = embedFieldRanges(
-      full,
-      source.info.startsWith("!") ? source.from - 1 : source.from,
-    );
-    const url = fields.find((field) => field.id === "url");
-    ui.reveal(url ? url.from - source.from : 0);
+    if (parsed.kind === "image") {
+      const reservedHeight =
+        imageEl?.offsetHeight ||
+        wrapper.offsetHeight ||
+        parseSource(source)?.dimensions.height ||
+        null;
+      if (ui.openEditSession) {
+        ui.openEditSession({ reservedHeight });
+      } else {
+        ui.reveal(0);
+      }
+      return;
+    }
+    if (ui.openEditSession) {
+      ui.openEditSession();
+    } else {
+      ui.reveal(0);
+    }
   });
   actions.appendChild(sourceBtn);
 
@@ -420,7 +432,7 @@ function mountMedia(source: BlockSource, ui: BlockUi<null>): Mounted<null> {
     wrapper.addEventListener("contextmenu", (event) => {
       ui.contextMenu?.(event, parsed.kind);
     });
-    wrapper.appendChild(buildChrome(parsed, source, ui, imageEl));
+    wrapper.appendChild(buildChrome(parsed, source, ui, imageEl, wrapper));
     if (imageEl) {
       wrapper.appendChild(buildResizeHandle(wrapper, imageEl, source, ui));
     }
@@ -491,11 +503,28 @@ export const MEDIA_WIDGET_THEME = EditorView.baseTheme({
     transition: "opacity 0.15s ease",
     zIndex: "50",
   },
-  ".cm-embed-media:hover .cm-embed-actions, .cm-embed-media.is-resizing .cm-embed-actions, .cm-content[data-single-embed-selected='true'] .cm-widget-selected .cm-embed-actions":
+  ".cm-embed-media:hover .cm-embed-actions, .cm-embed-media.is-resizing .cm-embed-actions":
     {
       opacity: "1",
       pointerEvents: "auto",
     },
+  "&.cm-focused .cm-embed-media.is-object-focused .cm-embed-actions, &.cm-focused .cm-embed-media.is-object-focused .cm-embed-resize-handle":
+    {
+      opacity: "1",
+      pointerEvents: "auto",
+    },
+  // Obsidian-style tight subtle inset double ring on focused images only
+  // (no fill tint, gated strictly on `.cm-focused`).
+  "&.cm-focused .cm-embed-media.is-object-focused::after": {
+    content: "''",
+    position: "absolute",
+    inset: "2px 0",
+    borderRadius: "var(--sat-radius-md, 8px)",
+    boxShadow:
+      "inset 0 0 0 2px var(--sat-text-muted), inset 0 0 0 4px var(--sat-surface-0)",
+    pointerEvents: "none",
+    zIndex: "4",
+  },
   ".cm-embed-media .cm-embed-action": {
     display: "inline-flex",
     alignItems: "center",
@@ -524,7 +553,7 @@ export const MEDIA_WIDGET_THEME = EditorView.baseTheme({
     opacity: "0",
     transition: "opacity 150ms ease",
   },
-  ".cm-embed-media:hover .cm-embed-resize-handle, .cm-embed-media.is-resizing .cm-embed-resize-handle, .cm-content[data-single-embed-selected='true'] .cm-widget-selected .cm-embed-resize-handle":
+  ".cm-embed-media:hover .cm-embed-resize-handle, .cm-embed-media.is-resizing .cm-embed-resize-handle":
     {
       opacity: "1",
     },
@@ -562,9 +591,24 @@ export const mediaBlockSpec: BlockWidgetSpec<null> = {
     from: source.info.startsWith("!") ? source.from - 1 : source.from,
     to: source.to,
   }),
-  reveal: "line",
-  previewWhileEditing: true,
-  selectable: true,
+  contentSpan: (source) => {
+    const isWiki = source.info.startsWith("!");
+    const fullFrom = isWiki ? source.from - 1 : source.from;
+    if (!isImageMediaSource(source)) {
+      return { from: fullFrom, to: source.to };
+    }
+    const full = isWiki ? `!${source.text}` : source.text;
+    const url = embedFieldRanges(full, fullFrom).find(
+      (field) => field.id === "url",
+    );
+    return url ? { from: url.from, to: url.to } : { from: fullFrom, to: source.to };
+  },
+  editTrigger: (source) => (isImageMediaSource(source) ? "explicit" : "caret"),
+  editSessionKind: (source) =>
+    isImageMediaSource(source) ? "image" : "media",
+  inlineOnly: isImageMediaSource,
+  previewWhileEditing: (source) => !isImageMediaSource(source),
+  selectable: isImageMediaSource,
   events: "own",
   height: estimatedHeight,
   mount: mountMedia,

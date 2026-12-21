@@ -230,7 +230,7 @@ function paint(
 export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
   id: "note-embed",
   claim: (probe, host) => {
-    if (probe.node !== "WikiLink" || probe.raw) return false;
+    if (probe.node !== "WikiLink") return false;
     if (!probe.info.startsWith("!")) return false;
     if (!host?.findLinkTarget || !host.readNoteText) return false;
     const target = probe.info.slice(1);
@@ -282,7 +282,8 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
     };
   },
   height: (source) => noteEmbedEstimatedHeight(source),
-  reveal: "line",
+  editTrigger: "caret",
+  editSessionKind: "note-embed",
   previewWhileEditing: true,
   blockLevel: true,
   affectedPaths: (source, host) => {
@@ -337,9 +338,11 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
       if (root.dataset.besideSource === "true") return;
       event.preventDefault();
       event.stopPropagation();
-      // Focus first, caret inside `[span.from, span.to]`: reveal is
-      // focus-gated and a collapsed caret on the embed reveals the source.
-      ui.reveal();
+      // Open an edit session selecting the full raw `![[...]]` span so typing
+      // immediately rewrites the embed while the beside-source preview stays
+      // mounted below (ADR-0146).
+      if (ui.openEditSession) ui.openEditSession();
+      else ui.reveal();
     };
     root.addEventListener("mousedown", onMouseDown, true);
     ui.onDispose(() => root.removeEventListener("mousedown", onMouseDown, true));

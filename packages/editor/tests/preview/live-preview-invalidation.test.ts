@@ -37,9 +37,9 @@ import { renderModeFacet } from "../../src/preview/render-mode";
 import { TaskCheckboxWidget } from "../../src/input/task-list";
 import { setCalloutRaw } from "../../src/preview/callout-raw";
 import {
-  setTableRawMode,
-  tableRawModeField,
-} from "../../src/block-widgets/table-state";
+  editSessionField,
+  setEditSession,
+} from "../../src/preview/edit-session";
 import { compositionField, setComposing } from "../../src/preview/composition";
 import {
   setSlashLatchEffect,
@@ -51,7 +51,7 @@ const baseExtensions: Extension[] = [
   markdown({ base: markdownLanguage, extensions: createBasaltGrammar() }),
   codeFolding(),
   search(),
-  tableRawModeField,
+  editSessionField,
   slashLatchField,
   livePreviewPlugin,
 ];
@@ -88,7 +88,7 @@ describe("livePreviewField effect allowlist", () => {
     const state = createState("> [!note] Title\n> body");
     expect(rebuiltAfter(state, setCalloutRaw.of({ from: 0, to: 6 }))).toBe(true);
     // The field already holds null: only the effect allowlist can force this.
-    expect(rebuiltAfter(state, setTableRawMode.of(null))).toBe(true);
+    expect(rebuiltAfter(state, setEditSession.of(null))).toBe(true);
     expect(rebuiltAfter(state, foldEffect.of({ from: 0, to: 5 }))).toBe(true);
     expect(rebuiltAfter(state, unfoldEffect.of({ from: 0, to: 5 }))).toBe(true);
     expect(

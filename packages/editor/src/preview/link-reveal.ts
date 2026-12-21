@@ -21,6 +21,7 @@ import {
 export const LINK_REVEAL: RevealRule = {
   granularity: "span",
   selectionMode: "caret-only",
+  allowRawOverride: "edit-session",
 };
 
 /** True when a wikilink's raw source is currently revealed in `state`. */

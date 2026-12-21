@@ -1,7 +1,7 @@
 import { createIconSvg } from "@workspace/ui/components/icons";
 import type { EditorCapabilities } from "../capabilities";
 import { createCodeToggleButton } from "./code-toggle-button";
-import { setTableRawMode } from "./table-state";
+import { setEditSession } from "../preview/edit-session";
 import type { TableBlockModel } from "../tables/model";
 import type { TableRenderCallbacks } from "../tables/render";
 
@@ -69,7 +69,11 @@ export function buildInteractiveChrome(
         const lineFrom = cap.lineAt(model.from).from;
         const lineTo = cap.lineAt(model.to).to;
         cap.dispatch({
-          effects: setTableRawMode.of({ from: lineFrom, to: lineTo }),
+          effects: setEditSession.of({
+            from: lineFrom,
+            to: lineTo,
+            kind: "table",
+          }),
           selection: { anchor: model.from },
         });
       },

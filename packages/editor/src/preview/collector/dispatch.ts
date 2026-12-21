@@ -148,7 +148,7 @@ export function dispatchNodeCategory(
       // `![[drawing]]` replaces with the rendered SVG, everything else
       // falls through to handleEmbedNode (media/chip) below.
       const handled = probeBlock(node);
-      if (handled.widgeted) return true;
+      if (handled.claimed) return true;
       if (handleEmbedNode(node, ctx, collector)) {
         // The chip/card is a line-granular replace: record the span whether it
         // was emitted or the caret revealed the source.
@@ -218,7 +218,7 @@ export function dispatchNodeCategory(
       // mark-hiding fallback — a plugin spec can claim any node (links,
       // custom inline/container nodes) and render it via the one walk.
       const handled = probeBlock(node);
-      if (handled.widgeted) return true;
+      if (handled.claimed) return true;
       handleMarkHidingNode(node, ctx, collector);
       return false;
     }

@@ -22,7 +22,8 @@ export function revealButton(ui: BlockUi<unknown>): HTMLButtonElement {
   btn.addEventListener("mousedown", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    ui.reveal();
+    if (ui.openEditSession) ui.openEditSession();
+    else ui.reveal();
   });
   return btn;
 }

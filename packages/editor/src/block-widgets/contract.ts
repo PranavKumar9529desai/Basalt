@@ -13,6 +13,7 @@ import type {
   SubpathResolver,
 } from "../types";
 import type { LinkTargetKind } from "../facets";
+import type { EditSessionKind } from "../preview/edit-session";
 import type { TaskQuery } from "./task-query-types";
 import type { QueryResult } from "./query-types";
 
@@ -200,13 +201,22 @@ export interface BlockUi<T> {
   /** Place the caret at a block-relative offset (default: just inside the
    *  block). Out-of-range offsets are rejected. */
   reveal(pos?: number): void;
+  /** Enter an explicit `edit session` for this block/embed and select its
+   *  editable interior (`contentSpan`, `head: from, anchor: to`), falling back
+   *  to a caret inside the span when the spec declares no `contentSpan`. */
+  openEditSession?(opts?: {
+    selection?: { from: number; to: number } | { anchor: number; head: number };
+    reservedHeight?: number | null;
+    textRowHeight?: number;
+  }): void;
   /** Open the media viewer for a target in this block (the image lightbox).
    *  `rect` is the on-screen box the viewer zooms from, when there is one. */
   openImage(target: string, rect?: DOMRect): void;
-  /** Select this embed from a pointer gesture: caret at the start edge,
-   *  selection ring on the widget. Absent for non-selectable widgets. */
+  /** Focus this `image embed` via parallel `object focus` state (ADR-0146):
+   *  parks a collapsed caret at its edge and draws the subtle focus ring.
+   *  Absent for non-image widgets. */
   select?(): void;
-  /** True while this widget is the editor's selected embed. */
+  /** True while this widget holds the editor's parallel `object focus`. */
   isSelected?(): boolean;
   /** Forward a contextmenu gesture to the editor menu. The kernel builds the
    *  menu state, so the spec holds no absolute offsets. */
@@ -238,10 +248,16 @@ export interface BlockWidgetSpec<T = unknown> {
   readonly mount: (source: BlockSource, ui: BlockUi<T>) => Mounted<T>;
   /** REQUIRED. `-1` = unknown (CM substitutes one line height). */
   readonly height: (source: BlockSource) => number;
-  /** When the caret reveals the raw block. `"caret"` includes the block's
-   *  edges; `"line"` reveals on the whole line when the block owns it and on
-   *  the span otherwise; the opt-out mode disables reveal. Default `"caret"`. */
-  readonly reveal?: "caret" | "line" | "never";
+  /** Explicit edit-session kind for this widget (defaults to `"block"`). */
+  readonly editSessionKind?: EditSessionKind | ((source: BlockSource) => EditSessionKind);
+  /** `"caret"` unfolds on a focused collapsed caret or edit session; `"explicit"`
+   *  unfolds only during an edit session or search match. */
+  readonly editTrigger?:
+    | "caret"
+    | "explicit"
+    | ((source: BlockSource) => "caret" | "explicit");
+  /** Force inline replacement (`block: false`) even when alone on a line. */
+  readonly inlineOnly?: boolean | ((source: BlockSource) => boolean);
   /** Live mode only: while the caret reveals this block's raw source, mount
    *  the same widget on its own line directly below the block so the rendered
    *  output stays visible while the source is edited. The beside-source copy is
@@ -261,11 +277,9 @@ export interface BlockWidgetSpec<T = unknown> {
     source: BlockSource,
     host: BlockHost,
   ) => readonly string[];
-  /** The widget participates in the embed keyboard layer: selection from the
-   *  edges, field targeting, resize, open, delete. Kernel widgets expose the
-   *  same interaction surface (`from`/`to`/`fields`/`open`/`resize`) the
-   *  `EmbedMediaWidget` contract used, so `findEmbedWidget` keeps working. */
-  readonly selectable?: boolean;
+  /** The widget participates in the parallel `object focus` + image keyboard
+   *  layer (`image embed`s and remote-image chips only, ADR-0146). */
+  readonly selectable?: boolean | ((source: BlockSource) => boolean);
   /** Content range (delimiters, fences excluded) selected when the
    *  beside-source preview is clicked — the kernel maps the click to "select
    *  the source this preview renders". Absent/`null`: the click is not
