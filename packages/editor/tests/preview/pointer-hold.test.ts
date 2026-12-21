@@ -1,15 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { EditorState, StateEffect } from "@codemirror/state";
+import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { livePreviewPlugin } from "../../src/preview/live-preview";
 import { buildPreviewState } from "../../src/preview/collector";
 import { setPointerHold, pointerHoldField } from "../../src/preview/pointer-hold";
-import { renderModeFacet } from "../../src/preview/render-mode";
 import { basaltMarkdownExtensions } from "../_helpers";
 import { clickableLinksPlugin } from "../../src/syntax/wiki-links";
 import { clickableTagsPlugin } from "../../src/syntax/tags";
-import { marqueeSelectionExtension } from "../../src/input/marquee-selection";
 
 function marksIn(state: EditorState, from: number, to: number): string[] {
   const field = buildPreviewState(state, true);
@@ -189,6 +187,53 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     parent.remove();
   });
 
+  it("keeps plain click on a raw wikilink for caret placement and Mod-click navigating", () => {
+    const onOpen = vi.fn();
+    const doc = "[[TargetNote]]";
+    const state = EditorState.create({
+      doc,
+      selection: { anchor: 2, head: 2 },
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: basaltMarkdownExtensions }),
+        clickableLinksPlugin(onOpen),
+      ],
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+    Object.defineProperty(view, "hasFocus", {
+      configurable: true,
+      get: () => true,
+    });
+    view.posAtCoords = () => 5;
+
+    const linkSpan = document.createElement("span");
+    linkSpan.className = "cm-live-wikilink";
+    linkSpan.textContent = doc;
+    view.contentDOM.appendChild(linkSpan);
+
+    linkSpan.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        button: 0,
+        detail: 1,
+      }),
+    );
+    expect(onOpen).not.toHaveBeenCalled();
+
+    linkSpan.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        button: 0,
+        detail: 1,
+        ctrlKey: true,
+      }),
+    );
+    expect(onOpen).toHaveBeenCalledWith("TargetNote", { mode: "tab" });
+    view.destroy();
+    parent.remove();
+  });
+
   it("opens a new tab on Ctrl/Cmd+Click", () => {
     const onOpen = vi.fn();
     const doc = "[[TargetNote]]";
@@ -255,11 +300,7 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     parent.remove();
   });
 
-  const ORDERS = ["hold-first", "marquee-first"] as const;
-
-  function mountGesture(order: (typeof ORDERS)[number]) {
-    // Production mounts livePreviewPlugin (which carries PointerHoldTracker)
-    // before marqueeSelectionExtension; cover the reverse order too.
+  function mountGesture() {
     const state = EditorState.create({
       doc: "# Heading\n",
       selection: { anchor: 0 },
@@ -268,9 +309,7 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
           base: markdownLanguage,
           extensions: basaltMarkdownExtensions,
         }),
-        ...(order === "hold-first"
-          ? [livePreviewPlugin, marqueeSelectionExtension]
-          : [marqueeSelectionExtension, livePreviewPlugin]),
+        livePreviewPlugin,
       ],
     });
     const parent = document.createElement("div");
@@ -304,8 +343,8 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     return { view, parent, line, down, up };
   }
 
-  it.each(ORDERS)("clears pointerHold on mouseup (%s)", (order) => {
-    const { view, parent, down, up } = mountGesture(order);
+  it("clears pointerHold on mouseup", () => {
+    const { view, parent, down, up } = mountGesture();
     down();
     expect(view.state.field(pointerHoldField)).toBe(true);
     up();
@@ -314,8 +353,8 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     parent.remove();
   });
 
-  it.each(ORDERS)("clears pointerHold on pointercancel (%s)", (order) => {
-    const { view, parent, down } = mountGesture(order);
+  it("clears pointerHold on pointercancel", () => {
+    const { view, parent, down } = mountGesture();
     down();
     expect(view.state.field(pointerHoldField)).toBe(true);
     window.dispatchEvent(new Event("pointercancel"));
@@ -324,8 +363,8 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     parent.remove();
   });
 
-  it.each(ORDERS)("clears pointerHold on window blur (%s)", (order) => {
-    const { view, parent, down } = mountGesture(order);
+  it("clears pointerHold on window blur", () => {
+    const { view, parent, down } = mountGesture();
     down();
     expect(view.state.field(pointerHoldField)).toBe(true);
     window.dispatchEvent(new Event("blur"));
@@ -334,78 +373,12 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     parent.remove();
   });
 
-  it.each(ORDERS)(
-    "clears pointerHold when a marquee drag ends, regardless of mount order (%s)",
-    (order) => {
-      const { view, parent, down } = mountGesture(order);
-      down(view.contentDOM);
-      window.dispatchEvent(
-        new MouseEvent("mousemove", {
-          bubbles: true,
-          cancelable: true,
-          button: 0,
-          buttons: 1,
-          clientX: 420,
-          clientY: 10,
-        }),
-      );
-      expect(view.state.field(pointerHoldField)).toBe(true);
-      // pointerup ends the drag, so the following mouseup is suppressed. The
-      // hold is already cleared even if the marquee capture listener stopped
-      // immediate propagation before PointerHoldTracker saw mouseup.
-      window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
-      window.dispatchEvent(
-        new MouseEvent("mouseup", {
-          bubbles: true,
-          cancelable: true,
-          button: 0,
-          detail: 1,
-          clientX: 420,
-          clientY: 10,
-        }),
-      );
-      expect(view.state.field(pointerHoldField)).toBe(false);
-      view.destroy();
-      parent.remove();
-    },
-  );
-
   it("clears pointerHold when the view is destroyed", () => {
-    const { view, parent, down } = mountGesture("hold-first");
+    const { view, parent, down } = mountGesture();
     down();
     expect(view.state.field(pointerHoldField)).toBe(true);
     view.destroy();
     expect(view.state.field(pointerHoldField)).toBe(false);
-    parent.remove();
-  });
-
-  it("releases pointerHold after a mid-drag switch to reading mode, outside update()", async () => {
-    const { view, parent, down } = mountGesture("hold-first");
-    down(view.contentDOM);
-    window.dispatchEvent(
-      new MouseEvent("mousemove", {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        buttons: 1,
-        clientX: 420,
-        clientY: 10,
-      }),
-    );
-    expect(view.state.field(pointerHoldField)).toBe(true);
-
-    // The marquee plugin tears down from inside update(); dispatching there
-    // is rejected by CodeMirror, so the release happens in a microtask.
-    expect(() =>
-      view.dispatch({
-        effects: StateEffect.appendConfig.of(renderModeFacet.of("reading")),
-      }),
-    ).not.toThrow();
-    expect(view.state.field(pointerHoldField)).toBe(true);
-
-    await Promise.resolve();
-    expect(view.state.field(pointerHoldField)).toBe(false);
-    view.destroy();
     parent.remove();
   });
 });

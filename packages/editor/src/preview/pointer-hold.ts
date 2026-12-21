@@ -26,7 +26,7 @@ export const pointerHoldField = StateField.define<boolean>({
  * Raise the pointer-hold gate for `view`. Idempotent, and a no-op when the
  * pointer-hold extension is not part of the state.
  */
-export function beginPointerHold(view: EditorView): void {
+function beginPointerHold(view: EditorView): void {
   if (view.state.field(pointerHoldField, false)) return;
   view.dispatch({ effects: setPointerHold.of(true) });
 }
@@ -35,7 +35,7 @@ export function beginPointerHold(view: EditorView): void {
  * Lower the pointer-hold gate for `view`. Safe to call from any gesture
  * owner, at any mount order, and while the view is being destroyed.
  */
-export function endPointerHold(view: EditorView): void {
+function endPointerHold(view: EditorView): void {
   try {
     if (!view.state.field(pointerHoldField, false)) return;
     view.dispatch({ effects: setPointerHold.of(false) });

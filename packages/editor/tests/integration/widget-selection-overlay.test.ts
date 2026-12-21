@@ -9,10 +9,7 @@ import { undo } from "@codemirror/commands";
 import { createEditorExtensions, readingExtensions } from "../../src/editor";
 import { renderModeFacet } from "../../src/preview/render-mode";
 import { WIDGET_SELECTION_CLASS } from "../../src/input/widget-selection-overlay";
-import {
-  collectBodyBlocks,
-  widgetSpan,
-} from "../../src/input/widget-drag-geometry";
+import { widgetSpan } from "../../src/input/widget-drag-geometry";
 import { isSelected } from "../_helpers/widget-selection";
 import {
   ensureCompleteParse,
@@ -334,7 +331,7 @@ describe("mapped edits keep overlay and drag geometry live", () => {
     expect(isSelected(mathEl)).toBe(false);
   });
 
-  it("collects mapped block spans for marquee geometry", () => {
+  it("maps block widget spans after edits", () => {
     const doc = "intro\n\n![[photo.png]]\n\ntail";
     const view = mount(doc);
     view.dispatch({ changes: { from: 2, insert: "XY" } });
@@ -345,25 +342,6 @@ describe("mapped edits keep overlay and drag geometry live", () => {
     expect(frame).not.toBeNull();
 
     expect(widgetSpan(view, frame as HTMLElement)).toEqual(next);
-    // jsdom has no layout: give the frame a real box so body-block collection
-    // keeps it (the span assertion above is the geometry under test).
-    frame!.getBoundingClientRect = () =>
-      ({
-        left: 0,
-        right: 100,
-        top: 0,
-        bottom: 20,
-        width: 100,
-        height: 20,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    expect(
-      collectBodyBlocks(view).some(
-        (block) => block.from === next.from && block.to === next.to,
-      ),
-    ).toBe(true);
   });
 });
 

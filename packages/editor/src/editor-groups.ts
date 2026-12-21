@@ -46,7 +46,6 @@ import { closingDelimiterEnterKeymap } from "./input/closing-delimiter-enter";
 import { pasteExtension } from "./input/paste-extension";
 import { embedSelectionExtension } from "./input/embed-selection";
 import { widgetSelectionOverlayExtension } from "./input/widget-selection-overlay";
-import { marqueeSelectionExtension } from "./input/marquee-selection";
 import { hybridWidgetDragExtension } from "./input/hybrid-widget-drag";
 import { createSuggestionsPlugin } from "./input/suggestions";
 import { composerExtension } from "./composer/plugin";
@@ -74,37 +73,13 @@ import { linkHoverPlugin } from "./syntax/link-hover-plugin";
 import { clickableTagsPlugin } from "./syntax/tags";
 import { createBasaltGrammar } from "./syntax/registry";
 import { frontmatterBlockWidgetGroup } from "./block-widgets/frontmatter-block";
-import {
-  htmlBlockSpec,
-  HTML_BLOCK_THEME,
-} from "./block-widgets/html-block";
-import { builtinBlockLanguages } from "./syntax/block-languages";
-import { thumbnailBlockStubExtensions } from "./block-widgets/thumbnail-stubs";
-import {
-  tableBlockSpec,
-  TABLE_BLOCK_THEME,
-} from "./block-widgets/table-widget";
-import { mathBlockSpec } from "./block-widgets/math-widget";
-import { MATH_WIDGET_THEME } from "./block-widgets/math-theme";
-import { mediaBlockSpec, MEDIA_WIDGET_THEME } from "./block-widgets/media-widget";
-import { wikilinkPreviewSpec } from "./block-widgets/wikilink-preview-widget";
-import { HTML_CARD_THEME } from "./preview/html-card";
-import {
-  drawingBlockSpec,
-  DRAWING_WIDGET_THEME,
-} from "./block-widgets/drawing-widget";
+import { commonBlockWidgetExtensions } from "./block-widgets/common";
+export { commonBlockWidgetExtensions } from "./block-widgets/common";
 import {
   noteEmbedBlockSpec,
   NOTE_EMBED_THEME,
 } from "./block-widgets/note-embed-widget";
-import { tableRawModeField } from "./block-widgets/table-state";
-import { CODE_TOGGLE_BUTTON_THEME } from "./block-widgets/code-toggle-button";
-import {
-  blockHostFacet,
-  blockWidgetKernel,
-  blockWidgetSpecsFacet,
-  type BlockHost,
-} from "./block-widgets/registry";
+import { blockWidgetSpecsFacet } from "./block-widgets/registry";
 import type { EditorConfig } from "./types";
 import {
   linkTargetKindFacet,
@@ -144,119 +119,6 @@ export interface EditorExtensionGroups {
   /** Block widgets (ADR-015 rule 14): the inline Properties panel et al. Rendered
    * from live-preview's single walk; this group supplies specs + injected deps. */
   blockWidgets: Extension[];
-}
-
-/**
- * Shared registration for the HTML/table/DQL/tasks block widgets plus their
- * themes. Each block widget registers a spec (via `blockWidgetSpecsFacet.of`)
- * and a base theme. When a `runQuery`/`onOpenLink`/`runTasksQuery` config is
- * supplied, the live-query widgets and dependency facets are included (skip
- * for read-only preview panes).
- */
-export function commonBlockWidgetExtensions(
-  config: Pick<
-    EditorConfig,
-    | "runQuery"
-    | "onOpenLink"
-    | "runTasksQuery"
-    | "onToggleTask"
-    | "onEditTask"
-    | "resolveAsset"
-    | "getDrawingSvg"
-    | "resolveLinkTargetKind"
-    | "isIndexing"
-    | "isMermaidTrusted"
-    | "trustMermaidVault"
-    | "sourcePath"
-    | "findLinkTarget"
-    | "readNoteText"
-    | "resolveSubpath"
-    | "openLinkFrom"
-    | "openLinkToEdit"
-    | "openExternalLink"
-    | "onOpenTag"
-    | "onHoverLink"
-    | "onHoverLeave"
-    | "onDismissHover"
-  > & {
-    stubAsyncBlocks?: boolean;
-  } = {},
-): Extension[] {
-  // One capability bundle for every spec in this group. Frontmatter deps are
-  // contributed by `frontmatterBlockWidgetGroup`; the facet merges both.
-  const host: BlockHost = {
-    runQuery: config.stubAsyncBlocks ? undefined : config.runQuery,
-    runTasksQuery: config.stubAsyncBlocks ? undefined : config.runTasksQuery,
-    openLink: config.onOpenLink,
-    onToggleTask: config.onToggleTask,
-    onEditTask: config.onEditTask,
-    resolveAsset: config.resolveAsset,
-    getDrawingSvg: config.getDrawingSvg,
-    linkTargetKind: config.resolveLinkTargetKind,
-    isIndexing: config.isIndexing,
-    isMermaidTrusted: config.isMermaidTrusted,
-    trustMermaidVault: config.trustMermaidVault,
-    sourcePath: config.sourcePath,
-    findLinkTarget: config.findLinkTarget,
-    readNoteText: config.readNoteText,
-    resolveSubpath: config.resolveSubpath,
-    openLinkFrom: config.openLinkFrom,
-    openLinkToEdit: config.openLinkToEdit,
-    openTag: config.onOpenTag,
-    openExternalLink: config.openExternalLink,
-    onHoverLink: config.onHoverLink,
-    onHoverLeave: config.onHoverLeave,
-    onDismissHover: config.onDismissHover,
-  };
-  const blockLanguageExtensions = config.stubAsyncBlocks
-    ? thumbnailBlockStubExtensions()
-    : builtinBlockLanguages().flatMap((language) => [
-        blockWidgetSpecsFacet.of(language.spec),
-        language.widget.theme,
-      ]);
-  const exts: Extension[] = [
-    // Sanitized HTML block widget + its theme.
-    blockWidgetSpecsFacet.of(htmlBlockSpec),
-    HTML_BLOCK_THEME,
-    // Table block widget — renders markdown tables as rich <table> HTML.
-    blockWidgetSpecsFacet.of(tableBlockSpec),
-    TABLE_BLOCK_THEME,
-    tableRawModeField,
-    CODE_TOGGLE_BUTTON_THEME,
-    // Query and diagram widgets come from the block-language descriptors: the
-    // same list feeds both editor surfaces. They are registered unconditionally
-    // — on a surface that omits the runner, `fetch` returns null, the widget
-    // mounts in the idle state and shows its "engine not available"
-    // presentation. Gating on the capability would leave raw fences on
-    // canvas/embed surfaces, the regression ADR-099 §4 forbids. Thumbnail mode
-    // swaps in static stubs to skip async IPC queries on scrolling card grids.
-    ...blockLanguageExtensions,
-    blockWidgetSpecsFacet.of(mathBlockSpec),
-    MATH_WIDGET_THEME,
-    // Media embeds (image/audio/video/pdf): rendered media with beside-source
-    // preview while the caret reveals the source, one chrome with source+zoom.
-    blockWidgetSpecsFacet.of(mediaBlockSpec),
-    MEDIA_WIDGET_THEME,
-    blockWidgetSpecsFacet.of(wikilinkPreviewSpec),
-    HTML_CARD_THEME,
-    // Drawing embeds (`![[drawing]]` → rendered SVG) + theme. Registered only
-    // when the host can resolve an SVG; otherwise `claim` has no way to
-    // decline and the embed handler's link chip would be replaced by an idle
-    // widget.
-    ...(config.getDrawingSvg
-      ? [
-          blockWidgetSpecsFacet.of(drawingBlockSpec),
-          DRAWING_WIDGET_THEME,
-        ]
-      : []),
-    // Note embeds claim last: media, drawing and HTML keep their widgets, and
-    // `claim` declines every surface without note-read/resolve capabilities.
-    blockWidgetSpecsFacet.of(noteEmbedBlockSpec),
-    NOTE_EMBED_THEME,
-    blockHostFacet.of(host),
-    blockWidgetKernel,
-  ];
-  return exts;
 }
 
 export function createEditorExtensionGroups(
@@ -412,10 +274,6 @@ export function createEditorExtensionGroups(
       embedSelectionExtension,
       // Universal widget selection overlay (ADR-0142): live render mode only.
       widgetSelectionOverlayExtension,
-      // Empty-space / non-interactive-widget marquee selection (ADR-0142):
-      // live mode only. Registered before the hybrid text-origin drag so its
-      // capture listeners own an empty-surface gesture first.
-      marqueeSelectionExtension,
       // Hybrid text-origin drag across block widgets (ADR-0142): live mode only.
       hybridWidgetDragExtension,
     ],
@@ -483,6 +341,8 @@ export function createEditorExtensionGroups(
         onHoverLeave: config.onHoverLeave,
         onDismissHover: config.onDismissHover,
       }),
+      blockWidgetSpecsFacet.of(noteEmbedBlockSpec),
+      NOTE_EMBED_THEME,
     ],
   };
 }
