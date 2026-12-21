@@ -38,11 +38,24 @@ export const subpathResolverFacet = Facet.define<
  * The host installs it once at boot; `null` until then.
  */
 let hostSubpathResolver: SubpathResolver | null = null;
+/** Pending availability of the resolver's backing engine (WASM), when the
+ *  installer knows one. Drawing transclusion awaits this before slicing so a
+ *  restored drawing does not race the lazy editor chunk that used to install
+ *  it. */
+let hostSubpathReady: Promise<void> | null = null;
 
 export function setHostSubpathResolver(
   resolve: SubpathResolver | null,
+  ready?: Promise<void>,
 ): void {
   hostSubpathResolver = resolve;
+  hostSubpathReady = resolve ? (ready ?? null) : null;
+}
+
+/** Wait until the boot-installed resolver's engine is available. Resolves
+ *  immediately when no readiness promise was supplied. */
+export async function ensureHostSubpathResolver(): Promise<void> {
+  await hostSubpathReady;
 }
 
 /** Resolve against the host-installed recognizer; `null` when unavailable. */
@@ -240,38 +253,70 @@ export function createSubpathRecognizer(
 /** Attempts before an unresolved subpath is treated as final. */
 const REVEAL_ATTEMPTS = 5;
 
+/** Bumped to cancel a pending reveal chain for one view. */
+const revealGenerations = new WeakMap<EditorView, number>();
+
+/**
+ * Cancel pending subpath reveal retries for `view` (tab switch, view
+ * destroy). The retry timers are then unable to dispatch a selection into a
+ * document that is no longer the one the reveal was requested for.
+ */
+export function cancelSubpathReveal(view: EditorView): void {
+  revealGenerations.set(view, (revealGenerations.get(view) ?? 0) + 1);
+}
+
 /**
  * Reveal a subpath in a view, retrying while the document/resolver settles.
  * An unresolved subpath lands at the top of the note instead of failing
- * silently.
+ * silently. The retry chain is cancelled by a tab switch, a destroy, a document
+ * change, or a caret move, so it cannot dispatch into a different document or
+ * fight the user.
  */
 export function revealSubpathInView(
   view: EditorView,
   subpath: string,
-  attempt = 0,
 ): void {
-  const resolution = subpath
-    ? findSubpathResolution(view.state, subpath)
-    : null;
-  if (resolution && revealSubpathRange(view, resolution.from, resolution.to)) {
-    if (attempt === 0) {
-      // One re-assert after render settles: the first scroll can run before
-      // block widgets finish measuring.
-      window.setTimeout(() => {
-        if (view.dom.isConnected) revealSubpathInView(view, subpath, 1);
-      }, 60);
+  const generation = (revealGenerations.get(view) ?? 0) + 1;
+  revealGenerations.set(view, generation);
+  const doc = view.state.doc;
+  let expectedSelection = view.state.selection;
+  const isCurrent = (): boolean =>
+    view.dom.isConnected &&
+    revealGenerations.get(view) === generation &&
+    view.state.doc === doc &&
+    view.state.selection.eq(expectedSelection);
+
+  const run = (attempt: number): void => {
+    if (!isCurrent()) return;
+    const resolution = subpath
+      ? findSubpathResolution(view.state, subpath)
+      : null;
+    if (
+      resolution &&
+      revealSubpathRange(view, resolution.from, resolution.to)
+    ) {
+      expectedSelection = view.state.selection;
+      if (attempt === 0) {
+        // One re-assert after render settles: the first scroll can run before
+        // block widgets finish measuring.
+        window.setTimeout(() => {
+          if (!isCurrent()) return;
+          const again = findSubpathResolution(view.state, subpath);
+          if (again) revealSubpathRange(view, again.from, again.to);
+          expectedSelection = view.state.selection;
+        }, 60);
+      }
+      return;
     }
-    return;
-  }
-  if (attempt < REVEAL_ATTEMPTS) {
-    window.setTimeout(
-      () => revealSubpathInView(view, subpath, attempt + 1),
-      40 * (attempt + 1),
-    );
-    return;
-  }
-  view.dispatch({
-    selection: { anchor: 0 },
-    effects: EditorView.scrollIntoView(0, { y: "start" }),
-  });
+    if (attempt < REVEAL_ATTEMPTS) {
+      window.setTimeout(() => run(attempt + 1), 40 * (attempt + 1));
+      return;
+    }
+    view.dispatch({
+      selection: { anchor: 0 },
+      effects: EditorView.scrollIntoView(0, { y: "start" }),
+    });
+    expectedSelection = view.state.selection;
+  };
+  run(0);
 }

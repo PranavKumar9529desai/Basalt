@@ -22,7 +22,11 @@ import {
   filterAssets,
   type AssetFilter,
 } from "../features/assets";
-import { pluginRuntime, type ExtensionSpec } from "../features/editor";
+import {
+  installSubpathResolver,
+  pluginRuntime,
+  type ExtensionSpec,
+} from "../features/editor";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { pluginEventBus } from "../features/plugins/lib/pluginEventBus";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
@@ -150,6 +154,8 @@ export function createViewServices(
   options: CreateViewServicesOptions,
 ): ViewServicesBundle {
   clearAssetUrlCache();
+  // Subpath resolution is a boot capability, not a lazy editor-chunk side effect.
+  installSubpathResolver();
   const { app, workspace, vaultPath } = options;
   const pendingFileViewStates = new Map<string, unknown>();
 

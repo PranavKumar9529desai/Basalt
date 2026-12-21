@@ -395,6 +395,21 @@ export class Controller implements BlockUi<unknown> {
     this.notify();
   }
 
+  /** Whether this widget displays any of the changed vault paths. A
+   *  path-only invalidation uses it to refresh only the affected widgets. */
+  displaysAnyPath(paths: ReadonlySet<string>): boolean {
+    if (paths.size === 0) return false;
+    try {
+      const affected = this.descriptor.spec.affectedPaths?.(
+        this.descriptor.source,
+        this.descriptor.host,
+      );
+      return affected?.some((path) => paths.has(path)) ?? false;
+    } catch {
+      return false;
+    }
+  }
+
   refresh(): void {
     if (this.disposed || this.errored) return;
     if (!this.descriptor.request) return;

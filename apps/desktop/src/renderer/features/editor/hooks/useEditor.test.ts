@@ -24,6 +24,7 @@ const harness = vi.hoisted(() => ({
   widgetInvalidations: 0,
   previewRebuilds: 0,
   invalidatedPaths: [] as string[],
+  bufferInvalidations: [] as string[],
   paneActive: true,
   openPaths: null as Set<string> | null,
   readPromise: null as Promise<DiskPayload> | null,
@@ -133,6 +134,9 @@ vi.mock("../lib/controller/saveCas", () => ({
 
 vi.mock("../lib/registry", () => ({
   getEditorControllerRegistry: () => undefined,
+  scheduleBufferInvalidation: (_view: unknown, path: string) => {
+    harness.bufferInvalidations.push(path);
+  },
 }));
 
 vi.mock("./useNoteIO", () => ({
@@ -223,6 +227,7 @@ beforeEach(() => {
   harness.widgetInvalidations = 0;
   harness.previewRebuilds = 0;
   harness.invalidatedPaths = [];
+  harness.bufferInvalidations = [];
   harness.paneActive = true;
   harness.openPaths = null;
   harness.readPromise = null;
@@ -308,7 +313,7 @@ describe("useEditor external file-change reconciliation", () => {
     expect(harness.reloads).toBe(0);
   });
 
-  it("does zero invalidation work for an unrelated external batch", async () => {
+  it("does no global invalidation work for an unrelated external batch", async () => {
     await mount(tabA);
     const handler = harness.onFileChanged;
     if (!handler) throw new Error("onFileChanged handler was not registered");
@@ -316,8 +321,24 @@ describe("useEditor external file-change reconciliation", () => {
       await handler(batchFor("other.md"));
     });
     expectNoGlobalWork();
-    // `other.md` is not open anywhere, so not even a targeted cache drop.
+    // `other.md` is not open anywhere, so no cache drop; but a mounted embed of
+    // it may exist in this pane, so the path-only embed invalidation is still
+    // scheduled.
     expect(harness.invalidatedPaths).toEqual([]);
+    expect(harness.bufferInvalidations).toEqual(["other.md"]);
+  });
+
+  it("schedules path-only embed invalidation for a non-active embedded target", async () => {
+    await mount(tabA);
+    const handler = harness.onFileChanged;
+    if (!handler) throw new Error("onFileChanged handler was not registered");
+    await act(async () => {
+      await handler(batchFor("embedded.md"));
+    });
+    // The batch does not touch the active tab: no disk read, reload, preview
+    // rebuild or drawing-cache clear. The targeted embed invalidation runs.
+    expect(harness.bufferInvalidations).toEqual(["embedded.md"]);
+    expectNoGlobalWork();
   });
 
   it("defers relevant batches while inactive and catches up once on activation", async () => {

@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
+import { EditorState } from "@codemirror/state";
 import { codeFolding, foldEffect, foldedRanges } from "@codemirror/language";
 import { createEditorState } from "../_helpers/parse-markdown";
 import {
+  cancelSubpathReveal,
   revealSubpathInView,
   subpathFlashField,
   subpathFlashTheme,
@@ -84,6 +86,37 @@ describe("same-note subpath navigation", () => {
     vi.advanceTimersByTime(200);
     expect(view.state.selection.main.head).toBe(beta().from);
     view.destroy();
+  });
+
+  it("does not dispatch into a document switched mid-retry", () => {
+    vi.useFakeTimers();
+    const view = makeView(() => null);
+    revealSubpathInView(view, "#missing");
+    view.setState(
+      EditorState.create({
+        doc: "# Switched\n\nother body\n",
+        selection: { anchor: 5 },
+      }),
+    );
+    vi.advanceTimersByTime(1000);
+    // The retry chain belonged to the old document; the new tab keeps its
+    // own caret instead of being jumped to the top.
+    expect(view.state.selection.main.head).toBe(5);
+    view.destroy();
+  });
+
+  it("cancels retries explicitly and after destroy", () => {
+    vi.useFakeTimers();
+    const view = makeView(() => null);
+    view.dispatch({ selection: { anchor: 7 } });
+    revealSubpathInView(view, "#missing");
+    cancelSubpathReveal(view);
+    vi.advanceTimersByTime(1000);
+    expect(view.state.selection.main.head).toBe(7);
+
+    revealSubpathInView(view, "#missing");
+    view.destroy();
+    expect(() => vi.advanceTimersByTime(1000)).not.toThrow();
   });
 
   it("lands at the top when the subpath never resolves", () => {

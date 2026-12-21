@@ -53,6 +53,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "handleTagsInLine",
   "headingText",
   "invalidateBlockWidgets",
+  "invalidateBlockWidgetsForPaths",
   "isBlockLanguageTag",
   "openComposerSession",
   "isPointInsideSelection",

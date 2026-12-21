@@ -1,4 +1,7 @@
-import { resolveSubpathText } from "@workspace/editor/live-preview";
+import {
+  ensureHostSubpathResolver,
+  resolveSubpathText,
+} from "@workspace/editor/live-preview";
 import { frontmatterBounds } from "@workspace/editor/pure";
 import { expectSuccess } from "@workspace/platform";
 import {
@@ -183,6 +186,10 @@ export async function loadTransclusionContent(
     return missing;
   }
 
+  // The canonical recognizer may still be loading its WASM engine when a
+  // drawing leaf is restored before any editor: wait for the boot-installed
+  // resolver instead of slicing an empty section.
+  await ensureHostSubpathResolver();
   const extracted = extractSubpathContent(rawContent, subpath);
   if (subpath && !extracted) {
     const missingSection: TransclusionContent = {

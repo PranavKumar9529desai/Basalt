@@ -1,7 +1,14 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
-import { buildPrintStyles, sanitizeFileName, waitForNoteEmbeds } from "./pdf";
+import {
+  buildPrintStyles,
+  renderAndPrint,
+  sanitizeFileName,
+  waitForNoteEmbeds,
+} from "./pdf";
 import { DEFAULT_EXPORT_OPTIONS } from "../types";
+import type { PreviewDeps } from "../../search/types";
 
 const options = (over: Partial<typeof DEFAULT_EXPORT_OPTIONS> = {}) => ({
   ...DEFAULT_EXPORT_OPTIONS,
@@ -77,6 +84,38 @@ describe("buildPrintStyles", () => {
     expect(css).toMatch(
       /#export-preview-container \.cm-note-embed-fold,[\s\S]*display: none !important/,
     );
+  });
+});
+
+describe("renderAndPrint", () => {
+  it("renders a note embed through the reading surface before printing", async () => {
+    let printedText = "";
+    let printedHasEmbed = false;
+    const print = vi.spyOn(window, "print").mockImplementation(() => {
+      const container = document.getElementById("export-preview-container");
+      printedText = container?.textContent ?? "";
+      printedHasEmbed = container?.querySelector(".cm-note-embed") !== null;
+    });
+    const deps: PreviewDeps = {
+      parseFrontmatter: () => null,
+      runQuery: async () => ({ columns: [], rows: [], total: 0 }),
+      runTasksQuery: async () => ({ columns: [], rows: [], total: 0 }),
+      resolveAsset: () => null,
+      onOpenLink: () => {},
+      openExternalLink: () => {},
+      sourcePath: () => "Host.md",
+      findLinkTarget: () => ({ path: "Target.md", type: "note" }),
+      readNoteText: async () => "# Target\n\nEmbedded body.",
+      resolveSubpath: () => null,
+    };
+    try {
+      await renderAndPrint("![[Target]]", "note", options(), deps);
+      expect(print).toHaveBeenCalledTimes(1);
+      expect(printedHasEmbed).toBe(true);
+      expect(printedText).toContain("Embedded body.");
+    } finally {
+      print.mockRestore();
+    }
   });
 });
 

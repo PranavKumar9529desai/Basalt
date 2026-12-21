@@ -214,6 +214,35 @@ describe("transclusion/loader", () => {
     );
   });
 
+  it("waits for the resolver engine before slicing a subpath", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const recognizer = wasmExports
+      ? createSubpathRecognizer(wasmExports)
+      : null;
+    // Boot installs the resolver with a readiness promise; a drawing leaf
+    // restored first must wait instead of slicing an empty section.
+    setHostSubpathResolver(recognizer ? recognizer.resolve : null, promise);
+    const loading = loadTransclusionContent(
+      { notePath: "Sample", subpath: "Architecture" },
+      {
+        readNote: async () => sampleDoc,
+        findLinkTarget: () => ({ path: "Sample.md", type: "note" }),
+      },
+    );
+    let settled = false;
+    void loading.then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    resolve();
+    const result = await loading;
+    expect(result.status).toBe("ok");
+    expect(result.markdown).toContain("## Architecture");
+  });
+
   it("loads note markdown and degrades cleanly to missing status on broken links", async () => {
     const readNote = vi.fn(async (path: string) => {
       if (path === "docs/Sample.md") return sampleDoc;

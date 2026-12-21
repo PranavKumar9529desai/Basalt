@@ -1,6 +1,6 @@
 import { Emitter, type Event, type IDisposable } from "@workspace/utils";
 import { EditorView } from "@codemirror/view";
-import { invalidateBlockWidgets } from "@workspace/editor";
+import { invalidateBlockWidgetsForPaths } from "@workspace/editor";
 /**
  * EditorControllerRegistry — per-pane editor controller lookup.
  *
@@ -413,7 +413,7 @@ function flushBufferInvalidations(
 ): void {
   // The leaf may have unmounted while the frame was pending.
   if (!view.dom.isConnected) return;
-  const owners = new Set<EditorView>();
+  const owners = new Map<EditorView, Set<string>>();
   for (const root of view.contentDOM.querySelectorAll<HTMLElement>(
     ".cm-note-embed[data-note-embed-target]",
   )) {
@@ -424,9 +424,16 @@ function flushBufferInvalidations(
     const editor = root.closest(".cm-editor");
     if (!(editor instanceof HTMLElement)) continue;
     const owner = EditorView.findFromDOM(editor);
-    if (owner) owners.add(owner);
+    if (!owner) continue;
+    let changed = owners.get(owner);
+    if (!changed) owners.set(owner, (changed = new Set()));
+    changed.add(target);
   }
-  for (const owner of owners) invalidateBlockWidgets(owner);
+  // Path-only: the kernel refreshes the widgets displaying these paths, not
+  // every embed/query mounted in the owning view.
+  for (const [owner, changed] of owners) {
+    invalidateBlockWidgetsForPaths(owner, changed);
+  }
 }
 
 let activeRegistry: EditorControllerRegistry | null = null;

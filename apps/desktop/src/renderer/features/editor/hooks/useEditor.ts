@@ -29,7 +29,10 @@ import {
 } from "../lib/controller";
 import { readNotePayload } from "../lib/controller/saveCas";
 import { decideReconcileAction } from "../lib/reconcile";
-import { getEditorControllerRegistry } from "../lib/registry";
+import {
+  getEditorControllerRegistry,
+  scheduleBufferInvalidation,
+} from "../lib/registry";
 import { useTableCursorStore } from "../store";
 
 /**
@@ -386,6 +389,16 @@ export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
       // edits.
       invalidateCachedPaths(batch);
 
+      // Every externally changed path gets the same path-only embed
+      // invalidation, even when it is not the active tab: a mounted embed of
+      // that note in THIS pane refreshes. The kernel refreshes only the
+      // widgets displaying the changed path. Structural changes still reach
+      // the preview/tree invalidation below and through `onVaultTreeChanged`.
+      const currentView = viewRef.current;
+      for (const changedPath of batch.paths) {
+        scheduleBufferInvalidation(currentView, changedPath);
+      }
+
       const active = tabRef.current;
       if (!active) return;
       const truncated = batch.truncated === true;
@@ -407,6 +420,7 @@ export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
   }, [
     servicesRef,
     tabRef,
+    viewRef,
     invalidateCachedPaths,
     isLeafActiveNow,
     reconcileExternalBatch,

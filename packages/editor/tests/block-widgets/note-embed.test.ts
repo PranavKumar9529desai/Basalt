@@ -14,6 +14,7 @@ import {
   blockWidgetKernel,
   blockWidgetSpecsFacet,
   invalidateBlockWidgets,
+  invalidateBlockWidgetsForPaths,
 } from "../../src/block-widgets/registry";
 import {
   NOTE_EMBED_THEME,
@@ -188,12 +189,45 @@ describe("note embed decoration", () => {
     expect(report.replaces[0].widget).toBe("BlockWidget");
   });
 
-  it("stays inline-replaced but block-level mid-paragraph", async () => {
+  it("emits a block-level replace for a mid-paragraph note embed", () => {
+    const doc = "before ![[Target]] after";
+    const { report } = testMarkdownFixture(doc, {
+      selection: 0,
+      extensions: extensionsFor(makeHost()),
+    });
+    const replaced = report.replaces.filter((entry) => entry.from < entry.to);
+    expect(replaced).toHaveLength(1);
+    expect(replaced[0]).toMatchObject({
+      from: doc.indexOf("!["),
+      to: doc.indexOf("]]") + 2,
+      widget: "BlockWidget",
+      block: true,
+    });
+  });
+
+  it("keeps the beside-source preview on its own block row mid-paragraph", () => {
+    const doc = "before ![[Target]] after";
+    const { report } = testMarkdownFixture(doc, {
+      selection: doc.indexOf("Target"),
+      extensions: extensionsFor(makeHost()),
+    });
+    // Raw source is revealed (no collapsed replace); the rendered copy is a
+    // block point directly below the line.
+    expect(report.replaces.some((entry) => entry.from < entry.to)).toBe(false);
+    const points = report.replaces.filter(
+      (entry) => entry.from === entry.to && entry.widget === "BlockWidget",
+    );
+    expect(points).toHaveLength(1);
+    expect(points[0]).toMatchObject({ from: doc.length, block: true });
+  });
+
+  it("keeps surrounding text around a mid-paragraph note embed", async () => {
     const doc = "before ![[Target]] after";
     const view = mountEditor(doc, makeHost());
     await tick();
-    const embed = view.dom.querySelector(".cm-note-embed");
-    expect(embed).not.toBeNull();
+    expect(view.dom.querySelector(".cm-note-embed")).not.toBeNull();
+    expect(view.dom.textContent).toContain("before");
+    expect(view.dom.textContent).toContain("after");
     expect(view.state.doc.toString()).toBe(doc);
     view.destroy();
   });
@@ -322,14 +356,24 @@ describe("note embed rendering", () => {
   it("renders through the same widget in a reading-mode surface", async () => {
     const parent = document.createElement("div");
     document.body.appendChild(parent);
+    const host = makeHost();
     const view = new EditorView({
       state: EditorState.create({
         doc: "![[Target]]",
         extensions: [
-          ...readingExtensions({}),
-          // readingExtensions has no config slot for note-read capabilities;
-          // the host facet is the one bundle every surface shares.
-          blockHostFacet.of(makeHost()),
+          // The reading surface forwards the same note-embed capabilities the
+          // editor's live surface injects.
+          ...readingExtensions({
+            findLinkTarget: host.findLinkTarget,
+            readNoteText: host.readNoteText,
+            resolveSubpath: host.resolveSubpath,
+            openLinkToEdit: host.openLinkToEdit,
+            onOpenTag: host.openTag,
+            openExternalLink: host.openExternalLink,
+            onHoverLink: host.onHoverLink,
+            onHoverLeave: host.onHoverLeave,
+            onDismissHover: host.onDismissHover,
+          }),
           renderModeReading,
         ],
       }),
@@ -384,6 +428,61 @@ describe("note embed rendering", () => {
     const selection = view.state.selection.main;
     expect(selection.from).toBe(0);
     expect(selection.to).toBe(doc.length);
+    view.destroy();
+  });
+
+  it("rebinds the open action when the revealed embed is repointed", async () => {
+    const host = makeHost();
+    const view = mountEditor("![[Target]]", host, 4);
+    await tick();
+    const next = "![[Other]]";
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: next },
+      selection: { anchor: 4 },
+    });
+    await vi.waitFor(() => {
+      expect(
+        view.dom.querySelector(
+          ".cm-note-embed[data-beside-source='true'] .cm-note-embed-open",
+        ),
+      ).not.toBeNull();
+    });
+    view.dom
+      .querySelector<HTMLElement>(
+        ".cm-note-embed[data-beside-source='true'] .cm-note-embed-open",
+      )
+      ?.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+        }),
+      );
+    expect(host.openLinkToEdit).toHaveBeenCalledWith("Other.md", {
+      mode: "current",
+    });
+    view.destroy();
+  });
+
+  it("removes the whole-note title row when the embed gains a subpath", async () => {
+    const view = mountEditor("![[Target]]", makeHost(), 4);
+    await tick();
+    expect(
+      view.dom.querySelector(
+        ".cm-note-embed[data-beside-source='true'] .cm-note-embed-title",
+      ),
+    ).not.toBeNull();
+    view.dispatch({
+      changes: {
+        from: 0,
+        to: view.state.doc.length,
+        insert: "![[Target#Section]]",
+      },
+      selection: { anchor: 4 },
+    });
+    await vi.waitFor(() => {
+      expect(view.dom.querySelector(".cm-note-embed-title")).toBeNull();
+    });
     view.destroy();
   });
 
@@ -570,6 +669,67 @@ describe("note embed interactions", () => {
     vi.advanceTimersByTime(400);
     expect(host.onHoverLink).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+    view.destroy();
+  });
+
+  it("forwards tag, external-link and hover callbacks in reading mode", async () => {
+    const host = makeHost({
+      readNoteText: async () =>
+        '# Intro\n\n<div><a href="https://example.com">site</a></div>\n\n[[Other]] #topic',
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({
+      state: EditorState.create({
+        doc: "![[Target]]",
+        extensions: [
+          ...readingExtensions({
+            findLinkTarget: host.findLinkTarget,
+            readNoteText: host.readNoteText,
+            resolveSubpath: host.resolveSubpath,
+            onOpenTag: host.openTag,
+            openExternalLink: host.openExternalLink,
+            onHoverLink: host.onHoverLink,
+            onHoverLeave: host.onHoverLeave,
+            onDismissHover: host.onDismissHover,
+          }),
+          renderModeReading,
+        ],
+      }),
+      parent,
+    });
+    await tick();
+
+    const tag = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-live-tag",
+    );
+    tag?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    expect(host.openTag).toHaveBeenCalledWith("topic");
+
+    const external = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body a[href='https://example.com']",
+    );
+    expect(view.dom.querySelector(".cm-note-embed-body .cm-live-html-block"))
+      .not.toBeNull();
+    expect(external).not.toBeNull();
+    external?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    expect(host.openExternalLink).toHaveBeenCalledWith("https://example.com");
+
+    const link = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-live-wikilink",
+    );
+    link?.dispatchEvent(
+      new MouseEvent("mouseover", { bubbles: true, ctrlKey: true }),
+    );
+    expect(host.onHoverLink).toHaveBeenCalledWith(
+      expect.objectContaining({ target: "Other.md" }),
+    );
+    link?.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+    expect(host.onHoverLeave).toHaveBeenCalledWith(link);
     view.destroy();
   });
 });
@@ -959,6 +1119,34 @@ describe("note embed freshness and viewport lifecycle", () => {
     );
     // A pull-on-read refresh does not flash the loading card over content.
     expect(view.dom.querySelector(".cm-note-embed-loading")).toBeNull();
+    view.destroy();
+  });
+
+  it("refreshes only the embed displaying a changed path", async () => {
+    const reads = new Map<string, number>();
+    const view = mountEditor(
+      "![[Target]]\n\n![[Other]]",
+      makeHost({
+        readNoteText: async (path) => {
+          reads.set(path, (reads.get(path) ?? 0) + 1);
+          return SOURCES[path] ?? null;
+        },
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(
+        view.dom.querySelectorAll(".cm-note-embed-body").length,
+      ).toBe(2);
+    });
+    const targetReads = reads.get("Target.md") ?? 0;
+    const otherReads = reads.get("Other.md") ?? 0;
+
+    invalidateBlockWidgetsForPaths(view, ["Target.md"]);
+    await vi.waitFor(() => {
+      expect(reads.get("Target.md")).toBe(targetReads + 1);
+    });
+    // The unrelated embed was not asked to reload: no IPC/query storm.
+    expect(reads.get("Other.md")).toBe(otherReads);
     view.destroy();
   });
 

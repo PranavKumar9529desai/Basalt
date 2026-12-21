@@ -144,8 +144,8 @@ function paintCompact(
 
 function ensureChrome(
   root: HTMLElement,
-  target: NoteEmbedTarget,
   ui: BlockUi<NoteEmbedContent>,
+  getTarget: () => NoteEmbedTarget | null,
 ): void {
   if (!root.querySelector(".cm-note-embed-fold")) {
     root.prepend(
@@ -156,7 +156,7 @@ function ensureChrome(
     );
   }
   if (!root.querySelector(".cm-note-embed-open")) {
-    root.appendChild(openButton(target, ui.host));
+    root.appendChild(openButton(getTarget, ui.host));
   }
   // A repaint may have recreated the fold control; carry the root's collapsed
   // class onto its fresh aria state until the field sync runs.
@@ -169,6 +169,7 @@ function paint(
   target: NoteEmbedTarget | null,
   ui: BlockUi<NoteEmbedContent>,
   body: ReturnType<typeof createNoteEmbedBody>,
+  getTarget: () => NoteEmbedTarget | null,
 ): void {
   const blocked = target?.path ? embedBlockReason(target.path, ui.host) : null;
   if (!target?.path || blocked) {
@@ -192,10 +193,11 @@ function paint(
     const previous = state.status === "loading" ? state.previous : undefined;
     if (previous !== undefined) {
       body.render(previous);
+      if (target?.subpath) root.querySelector(".cm-note-embed-title")?.remove();
       root.querySelector(".cm-note-embed-loading")?.remove();
       setState(root, "ready");
       paintCompact(root, target);
-      ensureChrome(root, target, ui);
+      ensureChrome(root, ui, getTarget);
       syncNoteEmbedRoot(root);
       return;
     }
@@ -214,9 +216,11 @@ function paint(
   setState(root, "ready");
   // A whole-note embed is titled by the note; a section embed's heading is
   // its title and gets no extra bar, only the compact card when collapsed.
+  // A repoint from a whole note to a section also removes the old row.
   if (!state.value.subpath) paintTitle(root, state.value.title);
+  else root.querySelector(".cm-note-embed-title")?.remove();
   paintCompact(root, target);
-  ensureChrome(root, target, ui);
+  ensureChrome(root, ui, getTarget);
   // Data-driven repaints are not view updates; re-read the session fold here
   // so a remounted copy cannot disagree with the field.
   syncNoteEmbedRoot(root);
@@ -279,6 +283,11 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
   height: (source) => noteEmbedEstimatedHeight(source),
   reveal: "inside",
   previewWhileEditing: true,
+  blockLevel: true,
+  affectedPaths: (source, host) => {
+    const target = resolveNoteEmbedTarget(source, host);
+    return target?.path ? [target.path] : [];
+  },
   events: "own",
   mount: (source, ui) => {
     const root = document.createElement("div");
@@ -288,6 +297,8 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
     if (source.revealed) root.dataset.besideSource = "true";
 
     const initialTarget = resolveNoteEmbedTarget(source, ui.host);
+    let currentTarget: NoteEmbedTarget | null = initialTarget;
+    const getTarget = () => currentTarget;
     syncTargetAttributes(root, initialTarget);
 
     const body = createNoteEmbedBody({
@@ -300,7 +311,7 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
       onDispose: (fn) => ui.onDispose(fn),
     });
 
-    paint(root, ui.state, initialTarget, ui, body);
+    paint(root, ui.state, initialTarget, ui, body, getTarget);
 
     // Clicking anywhere non-interactive reveals the raw `![[…]]` source with a
     // collapsed caret inside it, so the beside-source preview keeps the
@@ -348,6 +359,7 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
       update(next, nextUi) {
         root.dataset.noteEmbedFrom = String(next.from);
         const target = resolveNoteEmbedTarget(next, nextUi.host);
+        currentTarget = target;
         const previousPath = root.dataset.noteEmbedTarget;
         // A rename/repoint makes every cached render of the old key
         // unreachable; drop it now instead of waiting for LRU eviction.
@@ -355,7 +367,7 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
           invalidateNoteEmbedPath(previousPath);
         }
         syncTargetAttributes(root, target);
-        paint(root, nextUi.state, target, nextUi, body);
+        paint(root, nextUi.state, target, nextUi, body, getTarget);
       },
     } satisfies Mounted<NoteEmbedContent>;
   },

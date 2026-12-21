@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { Text } from "@codemirror/state";
-import { describe, expect, it } from "vitest";
+import { EditorView } from "@codemirror/view";
+import { describe, expect, it, vi } from "vitest";
 import type { PreviewDeps } from "../types";
 
 import {
@@ -169,5 +171,29 @@ describe("PreviewView.cachedPreviewState", () => {
     expect(
       cachedPreviewState("content-number-26", "26.md", deps),
     ).toBeDefined();
+  });
+
+  it("renders a note embed when the preview deps carry note-read capabilities", async () => {
+    const embedDeps: PreviewDeps = {
+      ...deps,
+      sourcePath: () => "Host.md",
+      findLinkTarget: () => ({ path: "Target.md", type: "note" }),
+      readNoteText: async () => "# Target\n\nEmbedded body.",
+      resolveSubpath: () => null,
+    };
+    const state = cachedPreviewState("![[Target]]", "Host.md", embedDeps);
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+    try {
+      await vi.waitFor(() => {
+        expect(
+          view.dom.querySelector(".cm-note-embed-body")?.textContent,
+        ).toContain("Embedded body.");
+      });
+    } finally {
+      view.destroy();
+      parent.remove();
+    }
   });
 });

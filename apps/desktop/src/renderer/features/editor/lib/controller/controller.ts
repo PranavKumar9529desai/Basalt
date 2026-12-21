@@ -32,12 +32,7 @@ import {
   readingModeExtras,
   requestPreviewRebuild,
 } from "@workspace/editor";
-import {
-  revealSubpathInView,
-  subpathFlashField,
-  subpathFlashTheme,
-  subpathResolverFacet,
-} from "@workspace/editor/live-preview";
+import { cancelSubpathReveal, revealSubpathInView, subpathFlashField, subpathFlashTheme, subpathResolverFacet } from "@workspace/editor/live-preview";
 import { resolveSubpathSync, scanNoteOutlineSync } from "../wikilink-wasm";
 import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
@@ -631,6 +626,10 @@ export class EditorController {
               onOpenLink: this.handleOpenLink,
               onOpenTag: this.handleOpenTag,
               openExternalLink: this.openExternalLink,
+              onHoverLink: (hover) => this.hoverPopoverManager.show(hover),
+              onHoverLeave: (anchorEl) =>
+                this.hoverPopoverManager.onLeave(anchorEl),
+              onDismissHover: () => this.hoverPopoverManager.dismiss(),
               ...linkSurfaceConfig(
                 this.services,
                 () => this.currentTab?.path ?? null,
@@ -1752,6 +1751,7 @@ export class EditorController {
     this.selectionStatsScheduler.dispose();
     // Unmount: every lease flushes under CAS and unregisters.
     this.documentLeases.dispose();
+    if (this.view) cancelSubpathReveal(this.view);
     this.view?.destroy();
     this.view = this.appliedDoc = null;
   }

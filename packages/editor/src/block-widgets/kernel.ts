@@ -314,12 +314,26 @@ export class BlockWidget extends WidgetType {
 // Invalidation
 // ---------------------------------------------------------------------------
 
-const invalidateBlockWidgetsEffect = StateEffect.define<null>();
+const invalidateBlockWidgetsEffect = StateEffect.define<
+  readonly string[] | null
+>();
 
 /** Re-run every mounted data request of this view. A dispatch (precedent:
  *  `requestPreviewRebuild`), never a module-level instance registry. */
 export function invalidateBlockWidgets(view: EditorView): void {
   view.dispatch({ effects: invalidateBlockWidgetsEffect.of(null) });
+}
+
+/** Re-run only the data requests of widgets that display one of `paths`.
+ *  Path-only buffer invalidation uses this so an edit to one embedded note
+ *  does not re-run every mounted embed/query in the view. */
+export function invalidateBlockWidgetsForPaths(
+  view: EditorView,
+  paths: Iterable<string>,
+): void {
+  const changed = [...paths];
+  if (changed.length === 0) return;
+  view.dispatch({ effects: invalidateBlockWidgetsEffect.of(changed) });
 }
 
 class KernelPlugin {
@@ -346,17 +360,27 @@ class KernelPlugin {
       }
     }
     let invalidated = false;
+    const changedPaths = new Set<string>();
     for (const transaction of update.transactions) {
       for (const effect of transaction.effects) {
-        if (effect.is(invalidateBlockWidgetsEffect)) invalidated = true;
+        if (!effect.is(invalidateBlockWidgetsEffect)) continue;
+        if (effect.value === null) {
+          invalidated = true;
+        } else {
+          for (const path of effect.value) changedPaths.add(path);
+        }
       }
     }
-    if (!invalidated) return;
+    if (!invalidated && changedPaths.size === 0) return;
     const set = controllersByView.get(this.view);
     if (!set) return;
     // Snapshot: `refresh` can synchronously remount, and a remount failure
     // removes the controller from this set.
-    for (const controller of Array.from(set)) controller.refresh();
+    for (const controller of Array.from(set)) {
+      if (invalidated || controller.displaysAnyPath(changedPaths)) {
+        controller.refresh();
+      }
+    }
   }
 
   destroy(): void {

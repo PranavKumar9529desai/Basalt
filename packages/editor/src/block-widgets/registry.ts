@@ -33,5 +33,6 @@ export {
   defineBlockWidget,
   internalBlockCapabilities,
   invalidateBlockWidgets,
+  invalidateBlockWidgetsForPaths,
   registerBlockWidget,
 } from "./kernel";

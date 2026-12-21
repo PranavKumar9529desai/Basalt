@@ -1,7 +1,12 @@
 import type { LeafMode } from "@workspace/utils";
 import type { DocumentKind } from "@workspace/views";
-import type { FrontmatterModel } from "@workspace/editor/types";
-import type { LinkTargetKind, QueryResult, TaskQuery } from "@workspace/editor";
+import type { FrontmatterModel, SubpathResolver } from "@workspace/editor/types";
+import type {
+  LinkHoverTarget,
+  LinkTargetKind,
+  QueryResult,
+  TaskQuery,
+} from "@workspace/editor";
 
 export type SearchSortOrder =
   | "relevance"
@@ -170,4 +175,33 @@ export interface PreviewDeps {
   isMermaidTrusted?: () => boolean;
   /** Persist Mermaid trust for the active vault. */
   trustMermaidVault?: () => void;
+  /** Note this preview renders: scopes relative link resolution and seeds the
+   *  note-embed ancestor set. The search preview knows the hit path. */
+  sourcePath?: () => string | null;
+  /** Source-aware link identity lookup, for note embeds and link kinds. */
+  findLinkTarget?: (
+    target: string,
+    sourcePath?: string,
+  ) => { path: string; type?: "note" | "folder" } | undefined;
+  /** Canonical note text for embeds: live editor buffers first, then disk. */
+  readNoteText?: (path: string) => Promise<string | null>;
+  /** Canonical subpath recognizer (ADR-0145) for embed section slicing. */
+  resolveSubpath?: SubpathResolver;
+  /** Open a link from inside an embedded note, resolving against that note. */
+  openLinkFrom?: (
+    target: string,
+    sourcePath: string,
+    options?: { mode?: LeafMode; subpath?: string },
+  ) => void;
+  /** Open a note at a subpath in edit mode (embed open-to-edit action). */
+  openLinkToEdit?: (
+    target: string,
+    options?: { mode?: LeafMode; subpath?: string },
+  ) => void;
+  /** Tag pill click from inside an embedded note. */
+  onOpenTag?: (tag: string) => void;
+  /** Normal hover-preview callbacks for links inside an embedded note. */
+  onHoverLink?: (hover: LinkHoverTarget) => void;
+  onHoverLeave?: (anchorEl: HTMLElement) => void;
+  onDismissHover?: () => void;
 }

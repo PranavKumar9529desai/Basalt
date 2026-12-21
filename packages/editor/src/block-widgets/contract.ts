@@ -247,6 +247,18 @@ export interface BlockWidgetSpec<T = unknown> {
   /** Inline nodes keep their normal inline rendering; only the revealed
    *  beside-source copy below the line is mounted from this spec. */
   readonly besideSourceOnly?: boolean;
+  /** The widget is block-level even when its raw span shares a line with
+   *  surrounding text (note embeds, ADR-0144): the replacement is emitted as a
+   *  block and the beside-source preview is placed on its own row below the
+   *  line. Surrounding text stays before/after the block. */
+  readonly blockLevel?: boolean;
+  /** Vault paths whose content this widget displays. A path-only buffer
+   *  invalidation refreshes only widgets naming a changed path, so one
+   *  embed's edit does not re-run every mounted query in the view. */
+  readonly affectedPaths?: (
+    source: BlockSource,
+    host: BlockHost,
+  ) => readonly string[];
   /** The widget participates in the embed keyboard layer: selection from the
    *  edges, field targeting, resize, open, delete. Kernel widgets expose the
    *  same interaction surface (`from`/`to`/`fields`/`open`/`resize`) the

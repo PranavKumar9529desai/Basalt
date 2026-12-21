@@ -84,6 +84,9 @@ export function createNoteEmbedSurface(
       onOpenLink: openLink,
       onOpenTag: host.openTag,
       openExternalLink: host.openExternalLink,
+      onHoverLink: host.onHoverLink,
+      onHoverLeave: host.onHoverLeave,
+      onDismissHover: host.onDismissHover,
       resolveAsset: host.resolveAsset,
       resolveLinkTargetKind: (target) =>
         host.findLinkTarget?.(target, path)?.type ??

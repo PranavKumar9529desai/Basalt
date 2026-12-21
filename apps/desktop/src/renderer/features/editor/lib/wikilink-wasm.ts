@@ -2,7 +2,7 @@
  * Renderer binding for the canonical wikilink subpath/outline recognizer
  * (ADR-0145). The artifact and marshalling live elsewhere: this module only
  * hands the loaded WASM exports to the package adapter and installs the host
- * resolver used by drawing transclusion.
+ * resolver.
  */
 import {
   createSubpathRecognizer,
@@ -13,7 +13,7 @@ import type {
   NoteOutlineScanner,
   SubpathResolver,
 } from "@workspace/editor/types";
-import { editorWasmExports } from "./frontmatter-wasm";
+import { editorWasmExports, initFrontmatterWasm } from "./frontmatter-wasm";
 
 function recognizer(): CanonicalSubpathRecognizer | null {
   const exports = editorWasmExports();
@@ -28,4 +28,15 @@ export const resolveSubpathSync: SubpathResolver = (text, subpath) =>
 export const scanNoteOutlineSync: NoteOutlineScanner = (text) =>
   recognizer()?.scanOutline(text) ?? { headings: [], blocks: [] };
 
-setHostSubpathResolver((text, subpath) => resolveSubpathSync(text, subpath));
+/**
+ * Install the host subpath resolver at app boot, independent of which lazy
+ * editor chunk happens to load first. The readiness promise lets drawing
+ * transclusion wait for the WASM engine instead of silently resolving an
+ * empty section when a drawing leaf is restored before any markdown editor.
+ */
+export function installSubpathResolver(): void {
+  setHostSubpathResolver(
+    (text, subpath) => resolveSubpathSync(text, subpath),
+    initFrontmatterWasm(),
+  );
+}

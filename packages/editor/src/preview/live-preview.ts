@@ -42,8 +42,10 @@ import {
 import { PARSE_BUDGET_MS } from "./collector/constants";
 export { previewBuildModeFacet } from "./render-mode";
 export {
+  cancelSubpathReveal,
   coveringFolds,
   createSubpathRecognizer,
+  ensureHostSubpathResolver,
   revealSubpathInView,
   findSubpathResolution,
   resolveSubpathText,

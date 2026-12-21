@@ -15,7 +15,9 @@ import { syntaxHighlighting } from "@codemirror/language";
 
 function languageForPath(path: string, deps: PreviewDeps): Extension {
   if (isMarkdownPath(path)) {
-    return readingExtensions(deps);
+    // The hit path is the source note: relative links and embed ancestors
+    // resolve against it, not against whichever note is active elsewhere.
+    return readingExtensions({ ...deps, sourcePath: () => path });
   }
   const ext = extensionOf(path);
   const desc = languages.find(

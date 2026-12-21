@@ -65,6 +65,9 @@ interface ReadingSurfaceConfig {
   onOpenLink?: EditorConfig["onOpenLink"];
   onOpenTag?: EditorConfig["onOpenTag"];
   openExternalLink?: EditorConfig["openExternalLink"];
+  onHoverLink?: EditorConfig["onHoverLink"];
+  onHoverLeave?: EditorConfig["onHoverLeave"];
+  onDismissHover?: EditorConfig["onDismissHover"];
   resolveAsset?: EditorConfig["resolveAsset"];
   resolveLinkTargetKind?: EditorConfig["resolveLinkTargetKind"];
   getDrawingSvg?: EditorConfig["getDrawingSvg"];
@@ -113,6 +116,11 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
       resolveSubpath: config.resolveSubpath,
       openLinkFrom: config.openLinkFrom,
       openLinkToEdit: config.openLinkToEdit,
+      openExternalLink: config.openExternalLink,
+      onOpenTag: config.onOpenTag,
+      onHoverLink: config.onHoverLink,
+      onHoverLeave: config.onHoverLeave,
+      onDismissHover: config.onDismissHover,
       stubAsyncBlocks: config.thumbnail,
     }),
     // Reading view renders a fenced block as a padded `<pre>` card (Obsidian's

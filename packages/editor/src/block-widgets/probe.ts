@@ -320,7 +320,10 @@ export function handleBlockWidgetsNode(
         }
       }
       if (wantsPreview) {
-        const placement = previewPlacement(doc, source, span);
+        const placement = spec.blockLevel
+          ? (previewPlacement(doc, source, span) ??
+            inlinePreviewPlacement(doc, span))
+          : previewPlacement(doc, source, span);
         if (placement) {
           const preview = buildWidget({ ...source, revealed: true });
           if (preview) {
@@ -337,8 +340,12 @@ export function handleBlockWidgetsNode(
     // A block replacement owns whole lines. An embed inside a paragraph is an
     // inline replacement: a block decoration there splits the surrounding
     // text into separate lines. The same line-ownership test decides whether
-    // a beside-source preview can be placed below it.
-    const block = previewPlacement(doc, source, span) !== null;
+    // a beside-source preview can be placed below it. Specs that are
+    // block-level by nature (note embeds, ADR-0144) still emit a block
+    // decoration mid-paragraph: the surrounding text stays before/after it.
+    const block =
+      spec.blockLevel === true ||
+      previewPlacement(doc, source, span) !== null;
     collector.addReplace(span.from, span.to, widget, block, true);
     rebuildStats.widgets += 1;
     return { claimed: true, widgeted: true };

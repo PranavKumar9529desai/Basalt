@@ -30,6 +30,9 @@ export interface ReplaceEntry {
   widget: string | null;
   /** True when the range is a widget-less replace: no DOM, text is gone. */
   hidden: boolean;
+  /** True when the range is a block replacement (whole-line or a block-level
+   *  widget emitted mid-paragraph). */
+  block: boolean;
   /** True when the range is an atomic range (cursor motion skips it). */
   atomic: boolean;
 }
@@ -88,6 +91,7 @@ function collect(
         to,
         widget,
         hidden: widget === null,
+        block: spec.block === true,
         atomic: atomic.has(`${from}:${to}`),
       });
     }

@@ -56,7 +56,10 @@ export { linkHoverPlugin } from "./syntax/link-hover-plugin";
 
 export type { QueryResult } from "./block-widgets/query-types";
 
-export { invalidateBlockWidgets } from "./block-widgets/registry";
+export {
+  invalidateBlockWidgets,
+  invalidateBlockWidgetsForPaths,
+} from "./block-widgets/registry";
 export { MERMAID_APPEARANCE_EVENT } from "./block-widgets/mermaid-widget";
 export { clearMermaidCache } from "./pure/mermaid-cache";
 export { clearMathCache } from "./math/engine";

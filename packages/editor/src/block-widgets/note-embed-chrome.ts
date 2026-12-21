@@ -19,9 +19,11 @@ import {
 } from "./note-embed-target";
 
 /** Top-right "open to edit" action: opens the source note at its subpath in
- *  edit mode, honoring modifier leaf modes. */
+ *  edit mode, honoring modifier leaf modes. The target is read at click time:
+ *  one button is reused across widget updates, and a repointed embed opens
+ *  what it shows now, not what it showed when the button was created. */
 export function openButton(
-  target: NoteEmbedTarget,
+  getTarget: () => NoteEmbedTarget | null,
   host: BlockHost,
 ): HTMLButtonElement {
   const button = document.createElement("button");
@@ -35,7 +37,8 @@ export function openButton(
   const open = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    if (!target.path) return;
+    const target = getTarget();
+    if (!target?.path) return;
     const options = {
       mode: leafModeOrDefault(event),
       ...(target.subpath ? { subpath: target.subpath } : {}),
