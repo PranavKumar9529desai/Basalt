@@ -91,6 +91,19 @@ function captureTransactions() {
   return { extension, transactions };
 }
 
+/** Run `body` while capturing unhandled promise rejections it triggers. */
+async function captureUnhandledRejections(body: () => Promise<void>) {
+  const seen: unknown[] = [];
+  const listener = (reason: unknown) => seen.push(reason);
+  process.on("unhandledRejection", listener);
+  try {
+    await body();
+  } finally {
+    process.off("unhandledRejection", listener);
+  }
+  return seen;
+}
+
 describe("paste extension landed span", () => {
   it("reports the Markdown upgrade's range and text", async () => {
     const onPasteLanded = vi.fn();
@@ -220,6 +233,76 @@ describe("paste dispatch", () => {
     parent.remove();
   });
 
+  it("places the caret after the provisional plain HTML insert", async () => {
+    const html = deferred<string | null>();
+    const onPasteHtml = vi.fn(() => html.promise);
+    const { view, parent } = makeView([pasteExtension({ onPasteHtml })]);
+
+    dispatchPaste(view, { "text/plain": "shot", "text/html": "<p>shot</p>" });
+
+    expect(view.state.doc.toString()).toBe("shot");
+    expect(view.state.selection.main.empty).toBe(true);
+    expect(view.state.selection.main.head).toBe("shot".length);
+
+    html.resolve(null);
+    await settle();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("places the caret after the Markdown upgrade", async () => {
+    const { view, parent } = makeView([
+      pasteExtension({ onPasteHtml: async () => MARKDOWN }),
+    ]);
+
+    dispatchPaste(view, { "text/plain": "shot", "text/html": "<p>shot</p>" });
+    await vi.waitFor(() => {
+      expect(view.state.doc.toString()).toBe(MARKDOWN);
+    });
+    expect(view.state.selection.main.empty).toBe(true);
+    expect(view.state.selection.main.head).toBe(MARKDOWN.length);
+
+    view.destroy();
+    parent.remove();
+  });
+
+  it("places the caret after a Markdown insert when plain was empty", async () => {
+    const { view, parent } = makeView([
+      pasteExtension({ onPasteHtml: async () => MARKDOWN }),
+    ]);
+
+    dispatchPaste(view, { "text/html": "<p>shot</p>" });
+    await vi.waitFor(() => {
+      expect(view.state.doc.toString()).toBe(MARKDOWN);
+    });
+    expect(view.state.selection.main.empty).toBe(true);
+    expect(view.state.selection.main.head).toBe(MARKDOWN.length);
+
+    view.destroy();
+    parent.remove();
+  });
+
+  it("places the caret after a smart URL wrap", () => {
+    const urlLinkFormatter = vi.fn(
+      (url: string, selected: string) => `[${selected}](${url})`,
+    );
+    const { view, parent } = makeView(
+      [pasteExtension({ urlLinkFormatter })],
+      "click me",
+    );
+    view.dispatch({ selection: { anchor: 0, head: 5 } });
+
+    dispatchPaste(view, { "text/plain": "https://example.com" });
+
+    const insert = "[click](https://example.com)";
+    expect(view.state.doc.toString()).toBe(`${insert} me`);
+    expect(view.state.selection.main.empty).toBe(true);
+    expect(view.state.selection.main.head).toBe(insert.length);
+
+    view.destroy();
+    parent.remove();
+  });
+
   it("image paste replaces the selection", async () => {
     const onPasteImage = vi.fn(async () => "assets/shot.png");
     const { view, parent } = makeView(
@@ -334,6 +417,137 @@ describe("async paste safety", () => {
 
     view.destroy();
   });
+
+  it("a plain-text paste cancels an in-flight image paste", async () => {
+    const image = deferred<string | null>();
+    const onPasteImage = vi.fn(() => image.promise);
+    const { view, parent } = makeView([pasteExtension({ onPasteImage })]);
+
+    dispatchPasteItems(view, [
+      { type: "image/png", getAsFile: () => fakeImageFile("shot.png") },
+    ]);
+    dispatchPaste(view, { "text/plain": "typed" });
+    expect(view.state.doc.toString()).toBe("typed");
+
+    image.resolve("assets/shot.png");
+    await settle();
+
+    expect(view.state.doc.toString()).toBe("typed");
+
+    view.destroy();
+    parent.remove();
+  });
+
+  it("a smart URL wrap cancels an in-flight file paste", async () => {
+    const file = deferred<string | null>();
+    const onPasteFile = vi.fn(() => file.promise);
+    const urlLinkFormatter = (url: string, selected: string) =>
+      `[${selected}](${url})`;
+    const { view, parent } = makeView(
+      [pasteExtension({ onPasteFile, urlLinkFormatter })],
+      "hello",
+    );
+    view.dispatch({ selection: { anchor: 0, head: 5 } });
+
+    dispatchPaste(view, { "text/uri-list": "file:///tmp/report.pdf" });
+    dispatchPaste(view, { "text/plain": "https://example.com" });
+
+    const wrapped = "[hello](https://example.com)";
+    expect(view.state.doc.toString()).toBe(wrapped);
+
+    file.resolve("[[report.pdf]]");
+    await settle();
+
+    expect(view.state.doc.toString()).toBe(wrapped);
+
+    view.destroy();
+    parent.remove();
+  });
+});
+
+describe("async paste failures", () => {
+  it("swallows a rejected image paste", async () => {
+    const onPasteImage = vi.fn(async () => {
+      throw new Error("ipc down");
+    });
+    const { view, parent } = makeView([pasteExtension({ onPasteImage })]);
+
+    const seen = await captureUnhandledRejections(async () => {
+      dispatchPasteItems(view, [
+        { type: "image/png", getAsFile: () => fakeImageFile("shot.png") },
+      ]);
+      await settle();
+    });
+
+    expect(seen).toEqual([]);
+    expect(view.state.doc.toString()).toBe("");
+
+    view.destroy();
+    parent.remove();
+  });
+
+  it("falls back to the plain text when a file paste rejects", async () => {
+    const onPasteFile = vi.fn(async () => {
+      throw new Error("ipc down");
+    });
+    const { view, parent } = makeView([pasteExtension({ onPasteFile })]);
+
+    const seen = await captureUnhandledRejections(async () => {
+      dispatchPaste(view, {
+        "text/uri-list": "file:///tmp/report.pdf",
+        "text/plain": "report",
+      });
+      await settle();
+    });
+
+    expect(seen).toEqual([]);
+    expect(view.state.doc.toString()).toBe("report");
+    expect(view.state.selection.main.head).toBe("report".length);
+
+    view.destroy();
+    parent.remove();
+  });
+
+  it("keeps the provisional plain when the HTML conversion rejects", async () => {
+    const onPasteHtml = vi.fn(async () => {
+      throw new Error("ipc down");
+    });
+    const { view, parent } = makeView([pasteExtension({ onPasteHtml })]);
+
+    const seen = await captureUnhandledRejections(async () => {
+      dispatchPaste(view, {
+        "text/plain": "shot",
+        "text/html": "<p>shot</p>",
+      });
+      await settle();
+    });
+
+    expect(seen).toEqual([]);
+    expect(view.state.doc.toString()).toBe("shot");
+    expect(view.state.selection.main.head).toBe("shot".length);
+
+    view.destroy();
+    parent.remove();
+  });
+
+  it("keeps the selection when a file paste resolves empty with no plain text", async () => {
+    const onPasteFile = vi.fn(async () => null);
+    const { view, parent } = makeView(
+      [pasteExtension({ onPasteFile })],
+      "keep me",
+    );
+    view.dispatch({ selection: { anchor: 0, head: 4 } });
+
+    dispatchPaste(view, { "text/uri-list": "file:///tmp/report.pdf" });
+    await settle();
+
+    expect(view.state.doc.toString()).toBe("keep me");
+    expect(view.state.selection.main.from).toBe(0);
+    expect(view.state.selection.main.to).toBe(4);
+
+    view.destroy();
+    parent.remove();
+  });
 });
 
 describe("per-view Paste-As state", () => {
@@ -370,6 +584,36 @@ describe("per-view Paste-As state", () => {
     paneB.view.destroy();
     paneB.parent.remove();
   });
+
+  it("places the caret after the swap and tags it input.paste", async () => {
+    let resolveChoice: AmbiguousPasteResolver | undefined;
+    const { extension, transactions } = captureTransactions();
+    const { view, parent } = makeView([
+      pasteExtension({
+        onPasteHtml: async () => MARKDOWN,
+        onAmbiguousPaste: (_request, resolve) => {
+          resolveChoice = resolve;
+        },
+      }),
+      extension,
+    ]);
+
+    dispatchPaste(view, { "text/plain": "shot", "text/html": "<p>shot</p>" });
+    await vi.waitFor(() => expect(resolveChoice).toBeTypeOf("function"));
+    transactions.length = 0;
+    resolveChoice?.("plain-text");
+
+    expect(view.state.doc.toString()).toBe("shot");
+    expect(view.state.selection.main.empty).toBe(true);
+    expect(view.state.selection.main.head).toBe("shot".length);
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0].annotation(Transaction.userEvent)).toBe(
+      "input.paste",
+    );
+
+    view.destroy();
+    parent.remove();
+  });
 });
 
 describe("read-only", () => {
@@ -384,6 +628,22 @@ describe("read-only", () => {
     dispatchPaste(view, { "text/plain": "x", "text/html": "<p>x</p>" });
 
     expect(dispatch).not.toHaveBeenCalled();
+    expect(onPasteHtml).not.toHaveBeenCalled();
+    expect(view.state.doc.toString()).toBe("locked");
+
+    view.destroy();
+    parent.remove();
+  });
+
+  it("declines paste when the view is not editable", () => {
+    const onPasteHtml = vi.fn(async () => MARKDOWN);
+    const { view, parent } = makeView(
+      [EditorView.editable.of(false), pasteExtension({ onPasteHtml })],
+      "locked",
+    );
+
+    dispatchPaste(view, { "text/html": "<p>x</p>" });
+
     expect(onPasteHtml).not.toHaveBeenCalled();
     expect(view.state.doc.toString()).toBe("locked");
 
