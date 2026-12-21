@@ -67,6 +67,7 @@ export function previewState(args: {
   const payload: PreviewStatePayload = {
     path,
     ...inspectPreview(view.state, build, {
+      view,
       domFocus: view.hasFocus,
       limit: args.limit,
     }),

@@ -7,14 +7,14 @@ import type { EditorState } from "@codemirror/state";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
 import { previewBuildModeFacet, renderModeFacet } from "../preview/render-mode";
+import { revealContextFor } from "../preview/mark-hiding";
+import { isRevealed, type RevealRule } from "../preview/reveal-policy";
 import {
   containerPrefixAt,
   projectText,
   writeText,
 } from "../preview/container-prefix";
 import { noteDocBytes, rebuildStats } from "../perf/rebuild-stats";
-import { isTableInRawMode } from "./table-state";
-import { blockRevealTouched } from "../input/widget-selection-overlay";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import { MARKDOWN_IMAGE_RE } from "../input/embed-utils";
 import {
@@ -97,8 +97,28 @@ export function blockBody(text: string): string {
   return last <= first ? "" : text.slice(first + 1, last);
 }
 
-function rawMode(state: EditorState, from: number, to: number): boolean {
-  return isTableInRawMode(state, from, to);
+/** Raw-source override for a block: the table chip or a find match. Focus
+ *  gates it, so a background pane conceals raw tables. */
+const TABLE_RAW_RULE: RevealRule = {
+  granularity: "block",
+  selectionMode: "search-only",
+  allowRawOverride: "table",
+};
+
+/** Widget reveal: a collapsed caret shows the source; a non-empty selection
+ *  keeps the widget rendered (ADR-0142), and find matches reveal too. */
+const CARET_REVEAL_RULE: RevealRule = {
+  granularity: "span",
+  selectionMode: "caret-only",
+};
+
+const INSIDE_REVEAL_RULE: RevealRule = {
+  granularity: "span",
+  selectionMode: "inside-caret",
+};
+
+function rawMode(ctx: DecorationContext, from: number, to: number): boolean {
+  return isRevealed(revealContextFor(ctx), { from, to }, TABLE_RAW_RULE);
 }
 
 /**
@@ -166,7 +186,7 @@ export function handleBlockWidgetsNode(
     node: name,
     info: infoFor(name, node, firstLine.text, doc, embed),
     bodyLength: bodyLengthFor(node, firstLine, doc, fenceLine.test(firstLine.text)),
-    raw: rawMode(ctx.state, node.from, node.to),
+    raw: rawMode(ctx, node.from, node.to),
   };
 
   for (const spec of specs) {
@@ -229,14 +249,19 @@ export function handleBlockWidgetsNode(
     // Focus is part of the gate: a background pane keeps its rendered
     // presentation instead of showing half-edited markdown.
     const reveal = spec.reveal ?? "caret";
+    if (reveal !== "never") {
+      // Recorded whether the widget is emitted or omitted: the block cache
+      // compares these spans on selection changes, so leaving a revealed
+      // widget (or entering a beside-source spec, which emits nothing while
+      // untouched) rebuilds the block set.
+      collector.addRevealSpan?.(span.from, span.to, reveal);
+    }
     const touched =
-      ctx.hasFocus &&
       reveal !== "never" &&
-      blockRevealTouched(
-        ctx.state,
-        span.from,
-        span.to,
-        reveal === "inside" ? "inside" : "caret",
+      isRevealed(
+        revealContextFor(ctx),
+        span,
+        reveal === "inside" ? INSIDE_REVEAL_RULE : CARET_REVEAL_RULE,
       );
 
     const buildWidget = (next: BlockSource): BlockWidget | null => {

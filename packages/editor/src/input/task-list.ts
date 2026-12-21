@@ -1,18 +1,8 @@
-import { syntaxTree } from "@codemirror/language";
-import { RangeSetBuilder } from "@codemirror/state";
-import {
-  Decoration,
-  EditorView,
-  ViewPlugin,
-  WidgetType,
-  type DecorationSet,
-  type ViewUpdate,
-} from "@codemirror/view";
+import { EditorView, WidgetType } from "@codemirror/view";
 
 import {
   cycleStatus,
   dateEmoji,
-  parseTaskSignifiers,
   priorityColor,
   priorityEmoji,
   statusAriaLabel,
@@ -27,7 +17,7 @@ import { TASK_CHECKBOX_STYLE } from "../styling/task-checkbox";
 import { escapeHtml } from "../lib/escape";
 
 /** Checkbox visuals keyed on the schema status row. */
-function checkboxState(char: string) {
+export function checkboxState(char: string) {
   const name = statusRowForChar(char)?.name;
   return {
     checked: name === "done",
@@ -105,35 +95,66 @@ export const TASK_CHECKBOX_THEME = EditorView.baseTheme({
 // Format date for display: "Jan 7" or "Jan 7, 2024"
 // ---------------------------------------------------------------------------
 
-function formatDateChip(dateStr: string): string {
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+function formatDateChip(dateStr: string, currentYear: number): string {
   const d = new Date(dateStr + "T00:00:00");
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-  const month = months[d.getMonth()];
+  const month = MONTHS[d.getMonth()];
   const day = d.getDate();
   const year = d.getFullYear();
-  const thisYear = new Date().getFullYear();
-  return year === thisYear ? `${month} ${day}` : `${month} ${day}, ${year}`;
+  return year === currentYear ? `${month} ${day}` : `${month} ${day}, ${year}`;
 }
 
-/** Check if a date string is in the past. */
-function isOverdue(dateStr: string): boolean {
-  const d = new Date(dateStr + "T00:00:00");
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return d < today;
+/** Check if a date string is before today's midnight. */
+function isOverdue(dateStr: string, todayMidnight: number): boolean {
+  return new Date(dateStr + "T00:00:00").getTime() < todayMidnight;
+}
+
+/**
+ * Today's year and midnight timestamp, recomputed only when the clock leaves
+ * the cached calendar day. Validation is an interval check on `Date.now()`
+ * (allocation-free, one per task line); the `Date`s are built once per day, so
+ * this stays correct across midnight and DST and under `vi.useFakeTimers`,
+ * which a module-load constant would not be.
+ */
+let cachedToday: {
+  year: number;
+  midnightMs: number;
+  nextMidnightMs: number;
+} | null = null;
+
+function todaySnapshot(): { year: number; midnightMs: number } {
+  const now = Date.now();
+  if (
+    cachedToday &&
+    now >= cachedToday.midnightMs &&
+    now < cachedToday.nextMidnightMs
+  ) {
+    return cachedToday;
+  }
+  const d = new Date(now);
+  const year = d.getFullYear();
+  const month = d.getMonth();
+  const date = d.getDate();
+  cachedToday = {
+    year,
+    midnightMs: new Date(year, month, date).getTime(),
+    nextMidnightMs: new Date(year, month, date + 1).getTime(),
+  };
+  return cachedToday;
 }
 
 // ---------------------------------------------------------------------------
@@ -244,7 +265,10 @@ const taskCheckboxControllers = new WeakMap<
 // Widget
 // ---------------------------------------------------------------------------
 
-class TaskCheckboxWidget extends WidgetType {
+export class TaskCheckboxWidget extends WidgetType {
+  /** The checkbox reveals from the exact marker span on a collapsed caret;
+   *  the block cache reads this to skip full rebuilds on unrelated moves. */
+  readonly reveal = "caret" as const;
   /** The checkbox status character: ' ', '/', '?', 'x', 'X', '-'. */
   private readonly statusChar: string;
 
@@ -379,62 +403,17 @@ class TaskCheckboxWidget extends WidgetType {
 }
 
 // ---------------------------------------------------------------------------
-// Inline decorations (date chips + tag chips after the task text)
+// Inline chips (date + tag chips after the task text)
 // ---------------------------------------------------------------------------
-
-function buildInlineDecorations(
-  lineEnd: number,
-  signifiers: TaskSignifiers,
-  builder: RangeSetBuilder<Decoration>,
-) {
-
-  // We place inline decorations at the END of the line (after the text)
-  // so they don't interfere with the editable content.
-  // Format: [date chips] [tag chips]
-
-  const chips: Array<{ text: string; className: string }> = [];
-
-  // Date chips — due, scheduled, start in that order; glyphs from the schema.
-  for (const field of ["due", "scheduled", "start"] as const) {
-    const label = dateEmoji(field);
-    const val = signifiers[field];
-    if (typeof val === "string" && val) {
-      const text = `${label} ${formatDateChip(val)}`;
-      const cls =
-        field === "due" && isOverdue(val)
-          ? "cm-task-date-chip cm-task-date-chip-overdue"
-          : "cm-task-date-chip";
-      chips.push({ text, className: cls });
-    }
-  }
-
-  // Tag chips
-  for (const tag of signifiers.tags) {
-    chips.push({ text: tag, className: "cm-task-tag-chip" });
-  }
-
-  if (chips.length === 0) return;
-
-  // Add a space separator + chips as a single decoration at line end
-  const spacerText = " ";
-  const chipHtml = chips
-    .map((c) => `<span class="${c.className}">${escapeHtml(c.text)}</span>`)
-    .join("");
-
-  builder.add(
-    lineEnd,
-    lineEnd,
-    Decoration.widget({
-      widget: new InlineChipWidget(spacerText + chipHtml),
-      side: 1,
-    }),
-  );
-}
 
 /**
  * Inline chip widget (HTML-based, no DOM creation overhead).
  */
-class InlineChipWidget extends WidgetType {
+export class InlineChipWidget extends WidgetType {
+  /** Chips are trailing presentation with no caret reveal, so caret motion
+   *  leaves the block set that carries them untouched. */
+  readonly reveal = "never" as const;
+
   constructor(private readonly html: string) {
     super();
   }
@@ -458,149 +437,43 @@ class InlineChipWidget extends WidgetType {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Decoration builder
-// ---------------------------------------------------------------------------
+/**
+ * The date/tag chip run for a task line, or null when it has none.
+ *
+ * Chips sit at the END of the line (after the text) so they never interfere
+ * with the editable content. One `Date` read serves the whole line: the year
+ * for date labels and today's midnight for overdue styling.
+ */
+export function buildTaskSignifierChips(
+  signifiers: TaskSignifiers,
+): InlineChipWidget | null {
+  const { year, midnightMs } = todaySnapshot();
+  const chips: Array<{ text: string; className: string }> = [];
 
-function buildTaskDecorations(view: EditorView) {
-  const builder = new RangeSetBuilder<Decoration>();
-
-  for (const range of view.visibleRanges) {
-    syntaxTree(view.state).iterate({
-      from: range.from,
-      to: range.to,
-      enter: (node) => {
-        if (node.type.name !== "TaskMarker") return;
-        const marker = view.state.doc.sliceString(node.from, node.to);
-        // Done and cancelled render as struck-through (Obsidian parity).
-        const struckThrough = checkboxState(marker[1] ?? " ").struckThrough;
-
-        const line = view.state.doc.lineAt(node.from);
-        const signifiers = parseTaskSignifiers(line.text);
-
-        // Replace checkbox with interactive widget
-        if (node.from < node.to) {
-          builder.add(
-            node.from,
-            node.to,
-            Decoration.replace({
-              widget: new TaskCheckboxWidget(
-                node.from,
-                node.to,
-                marker,
-                signifiers,
-              ),
-            }),
-          );
-        }
-
-        // Strikethrough on done tasks
-        if (struckThrough && node.to < line.to) {
-          builder.add(
-            node.to,
-            line.to,
-            Decoration.mark({ class: "cm-task-done" }),
-          );
-        }
-
-        // Inline chips (dates, tags) at end of line
-        if (signifiers) {
-          buildInlineDecorations(line.to, signifiers, builder);
-        }
-      },
-    });
+  // Date chips — due, scheduled, start in that order; glyphs from the schema.
+  for (const field of ["due", "scheduled", "start"] as const) {
+    const label = dateEmoji(field);
+    const val = signifiers[field];
+    if (typeof val === "string" && val) {
+      const text = `${label} ${formatDateChip(val, year)}`;
+      const cls =
+        field === "due" && isOverdue(val, midnightMs)
+          ? "cm-task-date-chip cm-task-date-chip-overdue"
+          : "cm-task-date-chip";
+      chips.push({ text, className: cls });
+    }
   }
 
-  return builder.finish();
+  // Tag chips
+  for (const tag of signifiers.tags) {
+    chips.push({ text: tag, className: "cm-task-tag-chip" });
+  }
+
+  if (chips.length === 0) return null;
+
+  const chipHtml = chips
+    .map((c) => `<span class="${c.className}">${escapeHtml(c.text)}</span>`)
+    .join("");
+  // Leading space separates the chips from the task text.
+  return new InlineChipWidget(" " + chipHtml);
 }
-
-/**
- * Fast-path check: returns false if doc changes did not touch any task lines,
- * brackets, or existing task decorations. When false, mapping existing
- * decorations through `update.changes` is completely identical to re-scanning.
- */
-function mightAffectTasks(
-  update: ViewUpdate,
-  decorations: DecorationSet,
-): boolean {
-  let affected = false;
-  update.changes.iterChanges(
-    (
-      fromA: number,
-      toA: number,
-      fromB: number,
-      toB: number,
-      inserted: { toString(): string },
-    ) => {
-      if (affected) return;
-      // 1. Did the edit touch an existing task decoration?
-      decorations.between(fromA, toA, () => {
-        affected = true;
-        return false;
-      });
-      if (affected) return;
-
-      // 2. Did the inserted text contain brackets?
-      const insertedText = inserted.toString();
-      if (insertedText.includes("[") || insertedText.includes("]")) {
-        affected = true;
-        return;
-      }
-
-      // 3. Did the deleted text contain brackets?
-      if (toA > fromA) {
-        const deletedText = update.startState.doc.sliceString(fromA, toA);
-        if (deletedText.includes("[") || deletedText.includes("]")) {
-          affected = true;
-          return;
-        }
-      }
-
-      // 4. Does any line touched by the edit currently contain '['?
-      const doc = update.state.doc;
-      const startLine = doc.lineAt(fromB);
-      const endLine = doc.lineAt(toB);
-      let line = startLine;
-      while (line.number <= endLine.number) {
-        if (line.text.includes("[")) {
-          affected = true;
-          return;
-        }
-        if (line.number >= endLine.number || line.to >= doc.length) break;
-        line = doc.lineAt(line.to + 1);
-      }
-    },
-  );
-  return affected;
-}
-
-// ---------------------------------------------------------------------------
-// View plugin
-// ---------------------------------------------------------------------------
-
-export const taskListPlugin = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
-
-    constructor(view: EditorView) {
-      this.decorations = buildTaskDecorations(view);
-    }
-
-    update(update: ViewUpdate) {
-      if (update.viewportChanged) {
-        this.decorations = buildTaskDecorations(update.view);
-        return;
-      }
-      if (update.docChanged) {
-        if (mightAffectTasks(update, this.decorations)) {
-          this.decorations = buildTaskDecorations(update.view);
-        } else {
-          this.decorations = this.decorations.map(update.changes);
-        }
-      }
-    }
-  },
-  {
-    decorations: (value) => value.decorations,
-  },
-);

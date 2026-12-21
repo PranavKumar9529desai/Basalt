@@ -7,7 +7,14 @@
  * Reading mode renders media without emitting a chip.
  */
 import { describe, expect, it } from "vitest";
-import type { Extension } from "@codemirror/state";
+import type { EditorState, Extension } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import {
+  SearchQuery,
+  openSearchPanel,
+  search,
+  setSearchQuery,
+} from "@codemirror/search";
 import { resolveAssetFacet } from "../../src/facets";
 import {
   blockHostFacet,
@@ -16,10 +23,45 @@ import {
   type BlockHost,
 } from "../../src/block-widgets/registry";
 import { mediaBlockSpec } from "../../src/block-widgets/media-widget";
+import { livePreviewPlugin } from "../../src/preview/live-preview";
 import { noteEmbedBlockSpec } from "../../src/block-widgets/note-embed-widget";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import { previewBuildModeFacet } from "../../src/preview/render-mode";
-import { testMarkdownFixture } from "../_helpers";
+import {
+  createEditorState,
+  dumpDecorations,
+  testMarkdownFixture,
+} from "../_helpers";
+
+/** Open the find panel (the highlighter paints only then) and set a query. */
+function withSearch(state: EditorState, query: string): EditorState {
+  const view = new EditorView({ state });
+  openSearchPanel(view);
+  view.dispatch({
+    effects: setSearchQuery.of(new SearchQuery({ search: query })),
+  });
+  const next = view.state;
+  view.destroy();
+  return next;
+}
+
+/** Full live-preview decoration report for a state built with the find panel. */
+function reportFor(
+  doc: string,
+  selection: number | { anchor: number; head: number },
+  opts: {
+    focused?: boolean;
+    search?: string;
+    extensions?: Extension[];
+  } = {},
+) {
+  let state = createEditorState(doc, {
+    selection,
+    extensions: [livePreviewPlugin, search(), ...(opts.extensions ?? [])],
+  });
+  if (opts.search !== undefined) state = withSearch(state, opts.search);
+  return dumpDecorations(state, opts.focused ?? true);
+}
 
 describe("embed chip reveal — live mode", () => {
   it("renders a chip when the caret is off the embed line", () => {
@@ -78,6 +120,33 @@ describe("embed chip — reading mode (never raw, no chip)", () => {
   });
 });
 
+describe("embed reveal policy", () => {
+  const doc = "line above\n![[attachments/photo.png]]";
+
+  it("keeps the chip rendered under a non-empty drag selection (ADR-0142)", () => {
+    expect(reportFor(doc, { anchor: 5, head: 30 })).toHaveReplace(
+      11,
+      37,
+      "EmbedChipWidget",
+    );
+  });
+
+  it("keeps the chip rendered in a blurred pane", () => {
+    expect(reportFor(doc, 20, { focused: false })).toHaveReplace(
+      11,
+      37,
+      "EmbedChipWidget",
+    );
+  });
+
+  it("reveals the raw embed when a find match overlaps it", () => {
+    const report = reportFor(doc, 0, { search: "photo" });
+    expect(
+      report.replaces.some((r) => r.widget === "EmbedChipWidget"),
+    ).toBe(false);
+  });
+});
+
 describe("live-preview real media", () => {
   const resolveMedia = (target: string): string | null =>
     target.endsWith(".png") ||
@@ -124,7 +193,9 @@ describe("live-preview real media", () => {
   it("keeps the raw source and mounts the beside-source preview on the embed line", () => {
     const doc = "![[attachments/photo.png]]";
     const { report } = testMarkdownFixture(doc, {
-      selection: 20, // inside the embed span
+      // Inside the embed span, anchored on the wikilink start so the embed
+      // marker itself is revealed too (each delimiter has its own span).
+      selection: 1,
       extensions: [mediaExtensions],
     });
     // No replace over the span: the source stays editable.

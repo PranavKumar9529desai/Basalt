@@ -14,6 +14,18 @@
  * under ADR-022.
  */
 import { describe, expect, it } from "vitest";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { createEditorExtensions } from "../../src/editor";
+import {
+  inlineDecorations,
+  livePreviewField,
+  setPreviewFocus,
+} from "../../src/preview/live-preview";
+import {
+  ensureCompleteParse,
+  forceCompleteParse,
+} from "../_helpers/force-complete-parse";
 import { testMarkdownFixture } from "../_helpers";
 
 describe("live-preview full pipeline — default (live) state", () => {
@@ -97,6 +109,49 @@ describe("live-preview full pipeline — default (live) state", () => {
     expect(report.replaces.some((r) => r.widget === "CodeFlairWidget")).toBe(
       false,
     );
+  });
+});
+
+describe("live-preview full pipeline — mounted view", () => {
+  it("renders the inline tier and the block tier from one extension stack", () => {
+    const doc =
+      "# Heading\n\nplain **bold**\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\ntail";
+    const state = EditorState.create({
+      doc,
+      selection: { anchor: doc.length },
+      extensions: createEditorExtensions({
+        onFetchLinks: async () => [],
+        onFetchTags: async () => [],
+        onOpenLink: () => {},
+      }),
+    });
+    ensureCompleteParse(state);
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+    try {
+      forceCompleteParse(view);
+      view.dispatch({ effects: setPreviewFocus.of(true) });
+
+      // Both tiers reached the DOM in the same frame.
+      expect(view.dom.querySelector(".cm-live-heading-1")).not.toBeNull();
+      expect(view.dom.querySelector(".cm-live-strong")).not.toBeNull();
+      expect(view.dom.querySelector(".cm-table-block")).not.toBeNull();
+
+      // Tier split: widget replaces are block decorations; everything else is
+      // the inline plugin's.
+      view.state
+        .field(livePreviewField)
+        .blockDecorations.between(0, doc.length, (_from, _to, deco) => {
+          expect(deco.spec.widget).toBeDefined();
+        });
+      expect(
+        view.plugin(inlineDecorations)!.decorations.size,
+      ).toBeGreaterThan(0);
+    } finally {
+      view.destroy();
+      parent.remove();
+    }
   });
 });
 

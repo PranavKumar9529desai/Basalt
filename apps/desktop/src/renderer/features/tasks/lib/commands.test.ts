@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
+import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import {
@@ -12,12 +13,10 @@ import {
 } from "@workspace/commands";
 import { taskCommandDeclarations } from "./commands";
 
-
 const testCommandServices: CommandDeclarationServices = {
   service: commandService,
   keybindings: { register: () => ({ dispose: () => {} }) },
 };
-
 
 const config: EditorConfig = {
   onFetchLinks: async () => [],
@@ -41,7 +40,7 @@ const config: EditorConfig = {
   editFrontmatter: () => {},
 };
 
-function buildView(doc: string, anchor: number) {
+function buildView(doc: string, anchor: number, head = anchor) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
   const groups = createEditorExtensionGroups(config);
@@ -57,14 +56,16 @@ function buildView(doc: string, anchor: number) {
   const view = new EditorView({
     doc,
     parent,
-    selection: { anchor },
+    selection: { anchor, head },
     extensions,
   });
   return { view, parent };
 }
 
 describe("tasks:toggle with full real extension group", () => {
-  beforeEach(() => defineCommands(taskCommandDeclarations(), testCommandServices));
+  beforeEach(() =>
+    defineCommands(taskCommandDeclarations(), testCommandServices),
+  );
   afterEach(() => {
     document.body.innerHTML = "";
   });
@@ -107,6 +108,116 @@ describe("tasks:toggle with full real extension group", () => {
     expect(view.state.doc.toString()).toBe("- [x] Buy milk");
     expect(commandService.execute("editor:toggle-task")).toBe(true);
     expect(view.state.doc.toString()).toBe("- [ ] Buy milk");
+
+    parent.remove();
+  });
+
+  it("toggles every task line in a multi-line selection", () => {
+    const doc = "- [ ] one\n- [x] two\n- [ ] three";
+    const { view, parent } = buildView(doc, 0, doc.length);
+    view.focus();
+
+    expect(commandService.execute("tasks:toggle")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [x] one\n- [ ] two\n- [x] three");
+
+    parent.remove();
+  });
+
+  it("maps done and cancelled to todo, every other status to done", () => {
+    const doc = "- [-] one\n- [?] two\n- [/] three";
+    const { view, parent } = buildView(doc, 0, doc.length);
+    view.focus();
+
+    expect(commandService.execute("tasks:toggle")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [ ] one\n- [x] two\n- [x] three");
+
+    parent.remove();
+  });
+
+  it("toggles each unique line once across multiple cursors", () => {
+    const doc = "- [ ] one\n- [ ] two\n- [ ] three";
+    const { view, parent } = buildView(doc, 0);
+    const line = (number: number) => view.state.doc.line(number);
+    view.dispatch({
+      selection: EditorSelection.create([
+        EditorSelection.cursor(line(1).from + 2),
+        EditorSelection.cursor(line(1).from + 3),
+        EditorSelection.cursor(line(3).from + 2),
+      ]),
+    });
+    view.focus();
+
+    expect(commandService.execute("tasks:toggle")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [x] one\n- [ ] two\n- [x] three");
+
+    parent.remove();
+  });
+
+  it("toggles a quoted task through its quote prefix", () => {
+    const doc = "> - [ ] quoted";
+    const { view, parent } = buildView(doc, doc.length);
+    view.focus();
+
+    expect(commandService.execute("tasks:toggle")).toBe(true);
+    expect(view.state.doc.toString()).toBe("> - [x] quoted");
+
+    parent.remove();
+  });
+
+  it("is unavailable when the selection touches no task line", () => {
+    const doc = "plain\n- [ ] task";
+    const { view, parent } = buildView(doc, 0);
+    view.focus();
+
+    expect(commandService.execute("tasks:toggle")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+
+    parent.remove();
+  });
+
+  it("toggles an ordered task through the canonical editor command", () => {
+    const doc = "1. [ ] ordered";
+    const { view, parent } = buildView(doc, doc.length);
+    view.focus();
+
+    expect(commandService.execute("tasks:toggle")).toBe(true);
+    expect(view.state.doc.toString()).toBe("1. [x] ordered");
+
+    parent.remove();
+  });
+
+  it("is unavailable inside a fenced code block", () => {
+    const doc = "```\n- [ ] task\n```";
+    const { view, parent } = buildView(doc, doc.indexOf("[ ]") + 1);
+    view.focus();
+
+    for (const id of ["tasks:toggle", "tasks:cycle-status", "tasks:postpone"]) {
+      expect(commandService.isAvailable(id)).toBe(false);
+    }
+    expect(commandService.execute("tasks:toggle")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+
+    parent.remove();
+  });
+
+  it("is unavailable inside an indented code block", () => {
+    const doc = "    - [ ] task";
+    const { view, parent } = buildView(doc, 7);
+    view.focus();
+
+    expect(commandService.isAvailable("tasks:toggle")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+
+    parent.remove();
+  });
+
+  it("is unavailable inside a table row", () => {
+    const doc = "h | h\n-- | --\n2. [ ] a | b";
+    const { view, parent } = buildView(doc, doc.indexOf("[ ]") + 1);
+    view.focus();
+
+    expect(commandService.isAvailable("tasks:toggle")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
 
     parent.remove();
   });

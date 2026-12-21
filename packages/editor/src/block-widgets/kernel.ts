@@ -96,12 +96,24 @@ export function registerBlockWidget<T>(spec: BlockWidgetSpec<T>): Extension {
   return defineBlockWidget(spec);
 }
 
+/**
+ * The widget instance mounted for a controller's DOM. Mapping a decoration set
+ * moves ranges but keeps their widget instances, so the kernel plugin uses this
+ * link to carry the remapped descriptor back onto the widget.
+ */
+const widgetByController = new WeakMap<Controller, BlockWidget>();
+
 export class BlockWidget extends WidgetType {
   /** Kernel-widget half of the embed-interaction contract: only specs that
    *  opt in (`selectable`) become targets of `findEmbedWidget`. */
   readonly embedSelectable: boolean;
-  constructor(readonly descriptor: Descriptor) {
+  /** Follows the mounted controller across mapped edits. Widget instances
+   *  survive `DecorationSet.map`, so without this their `from`/`to` (and
+   *  source offsets) stay at the pre-edit values forever. */
+  descriptor: Descriptor;
+  constructor(descriptor: Descriptor) {
     super();
+    this.descriptor = descriptor;
     this.embedSelectable = descriptor.spec.selectable === true;
     recordWidget(
       "construct",
@@ -228,6 +240,7 @@ export class BlockWidget extends WidgetType {
     // shared function and a per-spec CPU table would be fiction.
     const startedAt = ledgerEnabled() ? performance.now() : 0;
     const controller = new Controller(view, this.descriptor);
+    widgetByController.set(controller, this);
     const shellClass =
       view.state.facet(blockShellClassFacet)?.(
         view.state,
@@ -282,6 +295,7 @@ export class BlockWidget extends WidgetType {
     }
     const startedAt = ledgerEnabled() ? performance.now() : 0;
     controller.adopt(this.descriptor);
+    widgetByController.set(controller, this);
     setWidgetSpan(dom, this.descriptor.span.from, this.descriptor.span.to);
     recordWidget(
       "updateDOM",
@@ -297,6 +311,7 @@ export class BlockWidget extends WidgetType {
   destroy(dom: HTMLElement): void {
     const controller = controllers.get(dom);
     if (!controller) return;
+    widgetByController.delete(controller);
     const startedAt = ledgerEnabled() ? performance.now() : 0;
     controller.dispose();
     recordWidget(
@@ -349,12 +364,22 @@ class KernelPlugin {
       if (live) {
         for (const controller of live) {
           controller.remap(update.changes);
+          const widget = widgetByController.get(controller);
+          if (widget) widget.descriptor = controller.descriptor;
           if (controller.element) {
             setWidgetSpan(
               controller.element,
               controller.descriptor.span.from,
               controller.descriptor.span.to,
             );
+            if (widget?.embedSelectable) {
+              controller.element.dataset.embedFrom = String(
+                controller.descriptor.span.from,
+              );
+            }
+          } else {
+            // The edit consumed the block; `remap` disposed the controller.
+            widgetByController.delete(controller);
           }
         }
       }

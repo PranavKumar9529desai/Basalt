@@ -4,7 +4,7 @@ import { completionStatus } from "@codemirror/autocomplete";
 import { insertNewlineAndIndent } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
-import { insertNewlineContinueMarkup } from "@codemirror/lang-markdown";
+import { listContinueEnterSpec } from "./list-editing";
 
 /**
  * Closing runs an auto-pair leaves after the caret: `==` (highlight), `**` /
@@ -95,10 +95,23 @@ export const closingDelimiterEnterKeymap: KeyBinding[] = [
       const at = closingRunEnd(state, range.head);
       if (at === null) return false;
 
-      // Continue lists and blockquotes from the line end, exactly as Enter
-      // does there. Inside code/HTML it declines, and the default newline
-      // command (indentation, brace handling) takes over from the same point.
-      if (runFromLineEnd(view, at, insertNewlineContinueMarkup)) return true;
+      // Continue lists and blockquotes from the line end with Basalt's own
+      // logic, exactly as Enter does there (custom tasks, ordered tasks and
+      // quote prefixes included). The spec is computed against the shifted
+      // state and dispatched once, so a plain paragraph emits no stray
+      // selection transaction and a list item undoes in one step. It declines
+      // inside code/HTML, and the default newline command (indentation, brace
+      // handling) takes over.
+      const shifted = state.update({ selection: { anchor: at } }).state;
+      const listSpec = listContinueEnterSpec(shifted);
+      if (listSpec) {
+        view.dispatch({
+          ...listSpec,
+          userEvent: "input.type",
+          scrollIntoView: true,
+        });
+        return true;
+      }
       return runFromLineEnd(view, at, insertNewlineAndIndent);
     },
   },

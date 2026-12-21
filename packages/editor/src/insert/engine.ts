@@ -7,7 +7,8 @@ import {
   type EditorState,
   type Extension,
 } from "@codemirror/state";
-import { ViewPlugin, type EditorView } from "@codemirror/view";
+import type { EditorView } from "@codemirror/view";
+import { compositionExtension, compositionField } from "../preview/composition";
 import {
   blockMarkerLength,
   bodyWithoutMarkers,
@@ -77,49 +78,6 @@ export function slashTokenAt(state: EditorState, pos: number): SlashToken | null
   return { from: line.from + index, to: pos, query: before.slice(index + 1) };
 }
 
-/** IME composition flag, mirrored from the DOM by `insertComposingPlugin`
- *  because `CompletionContext` has no view to ask. */
-export const insertComposingField = StateField.define<boolean>({
-  create: () => false,
-  update: (value, tr) => {
-    for (const effect of tr.effects) {
-      if (effect.is(setInsertComposingEffect)) return effect.value;
-    }
-    return value;
-  },
-});
-export const setInsertComposingEffect = StateEffect.define<boolean>();
-
-class ComposingPlugin {
-  private readonly teardown: () => void;
-  constructor(private readonly view: EditorView) {
-    const sync = () => {
-      const composing = view.composing;
-      if (view.state.field(insertComposingField, false) !== composing) {
-        view.dispatch({ effects: setInsertComposingEffect.of(composing) });
-      }
-    };
-    view.dom.addEventListener("compositionstart", sync);
-    view.dom.addEventListener("compositionupdate", sync);
-    view.dom.addEventListener("compositionend", sync);
-    this.teardown = () => {
-      view.dom.removeEventListener("compositionstart", sync);
-      view.dom.removeEventListener("compositionupdate", sync);
-      view.dom.removeEventListener("compositionend", sync);
-    };
-    sync();
-  }
-  destroy(): void {
-    this.teardown();
-  }
-  update(): void {
-    const composing = this.view.composing;
-    if (this.view.state.field(insertComposingField, false) !== composing) {
-      this.view.dispatch({ effects: setInsertComposingEffect.of(composing) });
-    }
-  }
-}
-
 /** Esc latch for the slash menu: the token position whose menu was dismissed.
  *  Held in state so the provider and the table prompt's Esc-return share it.
  *  It ends with the token: deleting the `/` or moving the caret off that token
@@ -145,11 +103,13 @@ export const slashLatchField = StateField.define<number | null>({
 });
 export const setSlashLatchEffect = StateEffect.define<number | null>();
 
-/** Extensions the suggestions plugin installs so gating can read IME state. */
+/** Extensions the suggestions plugin installs so gating can read IME state.
+ *  `compositionExtension` is the one canonical composition source: CM
+ *  deduplicates the `StateField` by identity and the DOM handlers guard on it,
+ *  so mounting this beside `livePreviewPlugin` stays idempotent. */
 export const insertGateExtensions: readonly Extension[] = [
-  insertComposingField,
+  compositionExtension,
   slashLatchField,
-  ViewPlugin.fromClass(ComposingPlugin),
 ];
 
 function selectionGateOpen(state: EditorState): boolean {
@@ -161,7 +121,7 @@ function selectionGateOpen(state: EditorState): boolean {
 /** Shared gating for slash triggering/filtering (menu) — placeholder adds
  *  its own live-mode and emptiness checks on top. */
 export function slashGateOpen(state: EditorState, pos: number): boolean {
-  if (state.field(insertComposingField, false)) return false;
+  if (state.field(compositionField, false)) return false;
   if (!selectionGateOpen(state)) return false;
   if (state.facet(renderModeFacet) === "reading") return false;
   if (state.field(composerSessionField, false)?.session) return false;
@@ -171,44 +131,39 @@ export function slashGateOpen(state: EditorState, pos: number): boolean {
 function computeContext(
   state: EditorState,
   invocation: InsertInvocation,
+  answer?: string,
 ): InsertRecipeContext {
-  const docText = state.doc.toString();
-  if (invocation.kind === "slash") {
-    const { from, to } = invocation.token;
-    const line = state.doc.lineAt(from);
-    const { prefix, body } = splitQuotePrefix(line.text);
-    const markerLength = blockMarkerLength(body);
-    const tokenRel = from - line.from - prefix.length;
-    const bodyBefore = body.slice(markerLength, tokenRel);
-    return {
-      invocation,
-      docText,
-      insertFrom: from,
-      insertTo: to,
-      insertExpect: docText.slice(from, to),
-      lineFrom: line.from,
-      lineTo: line.to,
-      lineText: line.text,
-      prefix,
-      bodyBefore,
-      isBare: bodyBefore.trim() === "",
-    };
-  }
-  const head = state.selection.main.head;
-  const line = state.doc.lineAt(head);
+  const doc = state.doc;
+  // Only recipes that reason about the whole note (footnote numbering) read
+  // this; every other insert stays O(1) because the string is materialized on
+  // first access and cached for the rest of the recipe.
+  let docText: string | undefined;
+  const slash = invocation.kind === "slash";
+  const head = slash ? invocation.token.from : state.selection.main.head;
+  const line = doc.lineAt(head);
   const { prefix, body } = splitQuotePrefix(line.text);
   const markerLength = blockMarkerLength(body);
+  const bodyBefore = body.slice(
+    markerLength,
+    head - line.from - prefix.length,
+  );
+  const insertFrom = slash ? invocation.token.from : head;
+  const insertTo = slash ? invocation.token.to : head;
   return {
     invocation,
-    docText,
-    insertFrom: head,
-    insertTo: head,
+    ...(answer === undefined ? {} : { answer }),
+    get docText(): string {
+      return (docText ??= doc.toString());
+    },
+    insertFrom,
+    insertTo,
+    ...(slash ? { insertExpect: doc.sliceString(insertFrom, insertTo) } : {}),
     lineFrom: line.from,
     lineTo: line.to,
     lineText: line.text,
     prefix,
-    bodyBefore: body.slice(markerLength, head - line.from - prefix.length),
-    isBare: body.slice(markerLength, head - line.from - prefix.length).trim() === "",
+    bodyBefore,
+    isBare: bodyBefore.trim() === "",
   };
 }
 
@@ -339,8 +294,8 @@ function finish(
   answer?: string,
   effects: readonly StateEffect<unknown>[] = [],
 ): boolean {
-  const ctx = computeContext(view.state, invocation);
-  const recipe = entry.recipe(answer === undefined ? ctx : { ...ctx, answer });
+  const ctx = computeContext(view.state, invocation, answer);
+  const recipe = entry.recipe(ctx);
   return compile(view, ctx, recipe, effects);
 }
 

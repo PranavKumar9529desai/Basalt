@@ -177,8 +177,11 @@ describe("deferred parse readiness", () => {
         changes: { from: insertAt, insert: "x" },
         selection: { anchor: insertAt + 1 },
       });
-      expect(rebuildStats.builds).toBe(0);
+      // The block tier maps: its window (with overscan) is still unparsed…
       expect(placeholder(view)).toBeDefined();
+      // …while the inline tier re-walks, because the tree already covers the
+      // visible window it serves.
+      expect(rebuildStats.builds).toBeGreaterThan(0);
 
       // No tree advance and no explicit re-parse signal: growing the viewport
       // is the guaranteed trigger that republishes the cached decorations.

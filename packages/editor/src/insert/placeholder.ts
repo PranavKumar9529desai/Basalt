@@ -8,7 +8,8 @@ import {
 } from "@codemirror/view";
 import { composerSessionField } from "../composer/session";
 import { renderModeFacet } from "../preview/render-mode";
-import { insertComposingField, insertRegionBlocked } from "./engine";
+import { compositionField } from "../preview/composition";
+import { insertRegionBlocked } from "./engine";
 
 class InsertPlaceholderWidget extends WidgetType {
   eq(): boolean {
@@ -50,7 +51,7 @@ class PlaceholderPlugin {
     this.decorations = none;
     if (!this.view.hasFocus) return;
     if (state.facet(renderModeFacet) !== "live") return;
-    if (state.field(insertComposingField, false)) return;
+    if (state.field(compositionField, false)) return;
     if (state.selection.ranges.length !== 1 || !state.selection.main.empty) return;
     if (state.field(composerSessionField, false)?.session) return;
     const line = state.doc.lineAt(state.selection.main.head);

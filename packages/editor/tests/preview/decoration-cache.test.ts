@@ -112,7 +112,7 @@ function unmount(view: EditorView): void {
 }
 
 describe("cached preview decorations", () => {
-  it("maps inline and block decorations through an ordinary prose edit", () => {
+  it("maps the block field through an ordinary prose edit while the inline tier re-walks", () => {
     const doc = "# Heading\n\nplain **bold**\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
     const view = mount(doc);
     try {
@@ -134,16 +134,19 @@ describe("cached preview decorations", () => {
         selection: { anchor: insertAt + 1 },
       });
 
-      expect(rebuildStats.builds).toBe(0);
-      expect(cachedMarks(view)).toContainEqual({
-        from: boldFrom + 1,
-        to: boldFrom + 9,
-        cls: "cm-live-strong",
-      });
+      // The block tier maps (its window, widgets and atomics are unchanged)…
       expect(view.state.field(livePreviewField).blockDecorations.size).toBe(
         blockCount,
       );
       expect(view.dom.querySelector(".cm-table-block")).toBe(tableBefore);
+      // …while the inline tier owns selection reveal and re-walks the
+      // viewport instead of mirroring the field.
+      expect(rebuildStats.builds).toBeGreaterThan(0);
+      expect(projectedMarks(view)).toContainEqual({
+        from: boldFrom + 1,
+        to: boldFrom + 9,
+        cls: "cm-live-strong",
+      });
     } finally {
       unmount(view);
     }
@@ -162,20 +165,20 @@ describe("cached preview decorations", () => {
     }
   });
 
-  it("keeps plain-prose caret motion off the rebuild path", () => {
+  it("keeps the block field's set stable across plain-prose caret motion", () => {
     const view = mount("one plain line\nanother plain line\na third one");
     try {
-      resetRebuildStats();
+      const block = view.state.field(livePreviewField).blockDecorations;
       view.dispatch({ selection: { anchor: 18 } });
-      expect(rebuildStats.builds).toBe(0);
+      expect(view.state.field(livePreviewField).blockDecorations).toBe(block);
       view.dispatch({ selection: { anchor: 32 } });
-      expect(rebuildStats.builds).toBe(0);
+      expect(view.state.field(livePreviewField).blockDecorations).toBe(block);
     } finally {
       unmount(view);
     }
   });
 
-  it("rebuilds when the caret enters a wikilink reveal span on the same line", () => {
+  it("mounts the beside-source wikilink when the caret enters the link", () => {
     const doc = "see [[Note|Alias]] tail";
     const view = mount(doc);
     try {
@@ -184,18 +187,42 @@ describe("cached preview decorations", () => {
       const outside = inspectPreview(
         view.state,
         view.state.field(livePreviewField),
-        { domFocus: true },
+        {
+          domFocus: true,
+          inline: view.plugin(inlineDecorations)!.decorations,
+        },
       );
       expect(outside.counts.concealed).toBeGreaterThan(0);
-      resetRebuildStats();
+
+      const blockBefore = view.state.field(livePreviewField).blockDecorations;
       view.dispatch({ selection: { anchor: 8 } });
-      expect(rebuildStats.builds).toBeGreaterThan(0);
       const inside = inspectPreview(
         view.state,
         view.state.field(livePreviewField),
-        { domFocus: true },
+        {
+          domFocus: true,
+          inline: view.plugin(inlineDecorations)!.decorations,
+        },
       );
       expect(inside.counts.concealed).toBe(0);
+      // Entering the link is a block reveal boundary: the beside-source copy
+      // is a block widget, so the block set rebuilds instead of mapping.
+      expect(view.state.field(livePreviewField).blockDecorations).not.toBe(
+        blockBefore,
+      );
+      expect(
+        view.dom.querySelector(".cm-beside-source-wikilink"),
+      ).not.toBeNull();
+
+      // A mounted caller can hand over the view itself: the report then
+      // follows the rendered tiers instead of the cached build.
+      const viaView = inspectPreview(
+        view.state,
+        view.state.field(livePreviewField),
+        { domFocus: true, view },
+      );
+      expect(viaView.counts.concealed).toBe(inside.counts.concealed);
+      expect(viaView.focus.dom).toBe(view.hasFocus);
     } finally {
       unmount(view);
     }
@@ -414,6 +441,90 @@ describe("cached preview decorations", () => {
       expect(field.blockDecorations.size).toBeGreaterThan(0);
     } finally {
       unmount(documentView);
+    }
+  });
+
+  it("invalidates block reveal on a document change that also moves the caret out", () => {
+    const doc = "$$\nx^2\n$$\n\ntail";
+    const view = mount(doc);
+    try {
+      view.dispatch({ effects: setPreviewFocus.of(true) });
+      view.dispatch({ selection: { anchor: 2 } });
+      // Caret inside the math block reveals the raw source.
+      expect(
+        view.dom.querySelector('.cm-math-block:not([aria-hidden="true"])'),
+      ).toBeNull();
+
+      const tail = doc.indexOf("tail");
+      view.dispatch({
+        changes: { from: tail, insert: "x" },
+        selection: { anchor: tail + 1 },
+      });
+
+      // The edit itself sits in plain prose; only the selection crossing the
+      // math reveal boundary can invalidate the block set.
+      expect(
+        view.dom.querySelector('.cm-math-block:not([aria-hidden="true"])'),
+      ).not.toBeNull();
+    } finally {
+      unmount(view);
+    }
+  });
+
+  it("rebuilds when a block attribute changes under an unchanged node stack", () => {
+    const doc = "> [!note] Title\n> body\n\ntail";
+    const view = mount(doc);
+    try {
+      view.dispatch({ selection: { anchor: doc.indexOf("tail") } });
+      expect(view.dom.querySelector(".cm-callout-note")).not.toBeNull();
+
+      const type = doc.indexOf("note");
+      view.dispatch({
+        changes: { from: type, to: type + 4, insert: "warning" },
+      });
+
+      expect(view.dom.querySelector(".cm-callout-note")).toBeNull();
+      expect(view.dom.querySelector(".cm-callout-warning")).not.toBeNull();
+    } finally {
+      unmount(view);
+    }
+  });
+
+  it("keeps the block tier's atoms disjoint from the inline tier's", () => {
+    const doc = "| A | B |\n|---|---|\n| 1 | 2 |\n\ntail";
+    const view = mount(doc);
+    try {
+      view.dispatch({ selection: { anchor: doc.length } });
+      const field = view.state.field(livePreviewField);
+      const blockKeys = new Set<string>();
+      field.blockAtomicRanges.between(0, doc.length, (from, to) => {
+        blockKeys.add(`${from}:${to}`);
+      });
+      expect(blockKeys.size).toBeGreaterThan(0);
+      // The table widget's span is a block atom.
+      expect(
+        [...blockKeys].some((key) => {
+          const [from, to] = key.split(":").map(Number);
+          return from === 0 && to >= doc.indexOf("| 1 | 2 |");
+        }),
+      ).toBe(true);
+
+      const inlineKeys = new Set<string>();
+      view
+        .plugin(inlineDecorations)!
+        .atomicRanges.between(0, doc.length, (from, to) => {
+          inlineKeys.add(`${from}:${to}`);
+        });
+      for (const key of inlineKeys) expect(blockKeys.has(key)).toBe(false);
+
+      // The full atomic set stays available to inspection consumers.
+      const allKeys = new Set<string>();
+      field.atomicRanges.between(0, doc.length, (from, to) => {
+        allKeys.add(`${from}:${to}`);
+      });
+      for (const key of blockKeys) expect(allKeys.has(key)).toBe(true);
+    } finally {
+      unmount(view);
     }
   });
 });

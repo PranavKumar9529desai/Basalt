@@ -1,10 +1,12 @@
 /**
- * Composition (IME) state for the preview engine.
+ * Composition (IME) state for the preview engine and the insert gate.
  *
  * A `StateField` cannot read `view.composing`, so the DOM composition events
  * mirror it into state, exactly like `pointerHold`. While composing, a
  * decoration rebuild would mutate the DOM under the IME; the engine maps its
- * ranges instead and rebuilds once composition ends.
+ * ranges instead and rebuilds once composition ends. This module is the one
+ * canonical source: `insertGateExtensions` mounts the same extension for
+ * standalone editors, and CM deduplicates the field by identity.
  */
 import { StateEffect, StateField } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";

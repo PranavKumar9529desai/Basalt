@@ -34,8 +34,11 @@ interface PreviewWidget {
 }
 
 /** Grab the first TableBlockWidget instance's rendered DOM, or null. */
-function tableWidgetHtml(state: EditorState): HTMLElement | null {
-  const preview = buildPreviewState(state, false);
+function tableWidgetHtml(
+  state: EditorState,
+  hasFocus = false,
+): HTMLElement | null {
+  const preview = buildPreviewState(state, hasFocus);
   let found: HTMLElement | null = null;
   preview.decorations.between(0, state.doc.length, (_from, _to, deco) => {
     const widget = (
@@ -188,14 +191,16 @@ describe("table block widget embeds (ADR-084 part B)", () => {
     state = state.update({
       effects: setTableRawMode.of({ from: 0, to: 27 }),
     }).state;
-    expect(tableWidgetHtml(state)).toBeNull();
+    // Raw override is focus-gated: a blurred pane keeps the rendered table.
+    expect(tableWidgetHtml(state)).not.toBeNull();
+    expect(tableWidgetHtml(state, true)).toBeNull();
 
     // Move selection outside the table
     const outside = doc.indexOf("plain");
     state = state.update({
       selection: { anchor: outside },
     }).state;
-    expect(tableWidgetHtml(state)).not.toBeNull();
+    expect(tableWidgetHtml(state, true)).not.toBeNull();
   });
 
   it("puts the add-column and add-row strips on the table edges, not on ghost cells", () => {

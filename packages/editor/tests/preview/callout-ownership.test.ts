@@ -7,7 +7,7 @@ import {
 import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions } from "../../src/editor";
-import { rebuildPreview } from "../../src/preview/live-preview";
+import { rebuildPreview, setPreviewFocus } from "../../src/preview/live-preview";
 import {
   calloutRawField,
   clearCalloutRaw,
@@ -50,6 +50,8 @@ function mount(doc: string, anchor = 0, extra: Extension[] = []) {
   });
   const view = new EditorView({ state });
   forceCompleteParse(view);
+  // Raw source overrides are focus-gated: a background pane stays rendered.
+  view.dispatch({ effects: setPreviewFocus.of(true) });
   document.body.appendChild(view.dom);
   return view;
 }

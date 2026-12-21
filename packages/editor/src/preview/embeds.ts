@@ -2,6 +2,8 @@ import { basename } from "@workspace/utils";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { EditorView, WidgetType } from "@codemirror/view";
 import { renderModeFacet } from "./render-mode";
+import { revealContextFor } from "./callouts";
+import { isRevealed, type RevealRule } from "./reveal-policy";
 import type { DecorationCollector, DecorationContext } from "./types";
 import {
   classifyMediaExtension,
@@ -16,7 +18,6 @@ import {
 } from "./html-card";
 import { isEmbedSelected } from "../input/embed-state";
 import {
-  nonEmptySelectionOverlaps,
   setWidgetSpan,
   syncWidgetSelection,
 } from "../input/widget-selection-overlay";
@@ -35,6 +36,21 @@ import { rebuildStats } from "../perf/rebuild-stats";
 
 /** Class applied to the embed chip element. */
 const EMBED_CHIP_CLASS = "cm-embed-chip";
+
+/** Source reveal for an embed: the caret on its line shows the markdown to
+ *  edit. A non-empty selection keeps the rendered widget (ADR-0142), and a
+ *  find match reveals so a hit does not stay hidden behind a widget. */
+const EMBED_REVEAL_RULE: RevealRule = {
+  granularity: "line",
+  selectionMode: "caret-only",
+};
+
+/** The remote-image chip renders in every caret state (its bytes are not
+ *  loaded in place); only a find match opens the source under it. */
+const EMBED_SEARCH_RULE: RevealRule = {
+  granularity: "span",
+  selectionMode: "search-only",
+};
 
 /** Base theme for the embed chip. */
 export const EMBED_PREVIEW_THEME = EditorView.baseTheme({
@@ -154,17 +170,15 @@ export function handleEmbedNode(
 
   if (ctx.state.facet(renderModeFacet) === "reading") return true;
 
+  const reveal = revealContextFor(ctx);
+  const embedSpan = { from: embed.from, to: embed.to };
+
   if (isHtmlWidgetTarget(embed.target)) {
     // Cursor-aware reveal: raw source while the caret is on the embed's line,
     // the card off it (html-block widget behaviour). A non-empty selection
     // keeps the card rendered (ADR-0142). `resolveAsset` is never consulted —
     // it refuses `.html` by design.
-    const onActiveLine =
-      ctx.activeLine !== null &&
-      !nonEmptySelectionOverlaps(ctx.state, embed.from, embed.to)
-        ? embed.from >= ctx.activeLine.from && embed.to <= ctx.activeLine.to
-        : false;
-    if (onActiveLine) return true;
+    if (isRevealed(reveal, embedSpan, EMBED_REVEAL_RULE)) return true;
     collector.addReplace(
       embed.from,
       embed.to,
@@ -177,12 +191,7 @@ export function handleEmbedNode(
     return true;
   }
 
-  const onActiveLine =
-    ctx.activeLine !== null &&
-    !nonEmptySelectionOverlaps(ctx.state, embed.from, embed.to)
-      ? embed.from >= ctx.activeLine.from && embed.to <= ctx.activeLine.to
-      : false;
-  if (onActiveLine) return true;
+  if (isRevealed(reveal, embedSpan, EMBED_REVEAL_RULE)) return true;
 
   collector.addReplace(
     embed.from,
@@ -214,11 +223,16 @@ export function handleMarkdownImageNode(
   const rawAlt = match[1];
   const target = match[2];
   const dimensions = parseEmbedDimensions(rawAlt);
+  const reveal = revealContextFor(ctx);
+  const imageSpan = { from: node.from, to: node.to };
 
   // A remote image is never loaded in place: the production CSP has no
   // `https:` in `img-src`, so the honest surface is a chip whose one action
   // materializes the bytes through the host's allowlisted fetch.
   if (REMOTE_URL_RE.test(target)) {
+    // The chip is the presentation in every caret state; only a find match
+    // opens the source under it.
+    if (isRevealed(reveal, imageSpan, EMBED_SEARCH_RULE)) return true;
     rebuildStats.widgets += 1;
     collector.addReplace(
       node.from,
@@ -240,12 +254,7 @@ export function handleMarkdownImageNode(
     return true;
   }
 
-  const onActiveLine =
-    ctx.activeLine !== null &&
-    !nonEmptySelectionOverlaps(ctx.state, node.from, node.to)
-      ? node.from >= ctx.activeLine.from && node.to <= ctx.activeLine.to
-      : false;
-  if (onActiveLine) return true;
+  if (isRevealed(reveal, imageSpan, EMBED_REVEAL_RULE)) return true;
 
   collector.addReplace(
     node.from,

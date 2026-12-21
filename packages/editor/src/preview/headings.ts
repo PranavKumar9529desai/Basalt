@@ -1,6 +1,8 @@
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "./types";
 import { isInCodeBlock } from "./types";
+import { LINE_REVEAL, revealContextFor } from "./mark-hiding";
+import { isRevealed } from "./reveal-policy";
 
 const HEADING_CLASS: Record<string, string> = {
   ATXHeading1: "cm-live-heading-1",
@@ -47,8 +49,15 @@ export function handleHeading7Lines(
   collector: DecorationCollector,
   candidateLines?: readonly number[],
 ): void {
-  const { state, activeLine, codeBlockRanges } = ctx;
+  const { state, codeBlockRanges } = ctx;
   if (state.doc.length === 0) return;
+  const reveal = revealContextFor(ctx);
+  const hideMarker = (lineFrom: number, markerEnd: number) => {
+    if (isRevealed(reveal, { from: lineFrom, to: markerEnd }, LINE_REVEAL)) {
+      return;
+    }
+    collector.addHide(lineFrom, markerEnd);
+  };
 
   if (candidateLines !== undefined) {
     if (candidateLines.length === 0) return;
@@ -61,12 +70,7 @@ export function handleHeading7Lines(
         const match = HEADING_7_RE.exec(text);
         if (match && !isInCodeBlock(line.from, codeBlockRanges)) {
           collector.addLineClass(line.from, "cm-live-heading-7");
-
-          if (!activeLine || line.number !== activeLine.number) {
-            const markerStart = line.from;
-            const markerEnd = markerStart + match[1].length;
-            collector.addHide(markerStart, markerEnd);
-          }
+          hideMarker(line.from, line.from + match[1].length);
         }
       }
     }
@@ -84,12 +88,7 @@ export function handleHeading7Lines(
       const match = HEADING_7_RE.exec(text);
       if (match && !isInCodeBlock(line.from, codeBlockRanges)) {
         collector.addLineClass(line.from, "cm-live-heading-7");
-
-        if (!activeLine || line.number !== activeLine.number) {
-          const markerStart = line.from;
-          const markerEnd = markerStart + match[1].length;
-          collector.addHide(markerStart, markerEnd);
-        }
+        hideMarker(line.from, line.from + match[1].length);
       }
     }
 

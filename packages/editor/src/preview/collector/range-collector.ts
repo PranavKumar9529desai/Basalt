@@ -3,7 +3,7 @@
  */
 import type { Range } from "@codemirror/state";
 import { Decoration, type DecorationSet } from "@codemirror/view";
-import type { DecorationCollector } from "../types";
+import type { DecorationCollector, RevealSpan } from "../types";
 import { rebuildStats } from "../../perf/rebuild-stats";
 
 const lineDecoCache = new Map<string, Decoration>();
@@ -36,11 +36,20 @@ const hideDeco = Decoration.replace({});
  *   may belong to a truncated construct (an unclosed fence, half a table) —
  *   drop them here so the walk can still decorate everything before it. The
  *   idle scheduler re-walks as the tree grows, so coverage converges.
+ * @param opts.inlineOnly Inline tier: keep the ranges the inline provider
+ *   renders (marks and concealments) and the replace spans concealment
+ *   filtering needs, but emit no block widget range and count no widget.
  */
-export function makeCollector(limit = Number.POSITIVE_INFINITY) {
+export function makeCollector(
+  limit = Number.POSITIVE_INFINITY,
+  opts: { inlineOnly?: boolean } = {},
+) {
+  const inlineOnly = opts.inlineOnly ?? false;
   const decorations: Range<Decoration>[] = [];
   const inlineRanges: Range<Decoration>[] = [];
   const blockRanges: Range<Decoration>[] = [];
+  // Every reveal-eligible span met by the walk, emitted or not.
+  const revealSpans: RevealSpan[] = [];
   // Ranges that are atoms for cursor motion: multi-line block-widget replaces
   // (HTML, frontmatter) and every concealed run. Single-line widgets (HR,
   // callout/code headers) stay non-atomic so the caret can still land on them
@@ -58,6 +67,9 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
    *  CM then compares against last frame. Widget-bearing ranges are counted
    *  separately so "walk built widgets" and "DOM was rebuilt" stay distinct. */
   function emit(range: Range<Decoration>, widget: boolean): void {
+    // The inline tier emits no block widget: the block tier already owns
+    // that output and its count.
+    if (widget && inlineOnly) return;
     decorations.push(range);
     (widget ? blockRanges : inlineRanges).push(range);
     rebuildStats.ranges += 1;
@@ -91,6 +103,7 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
   }
 
   const collector: DecorationCollector = {
+    inlineOnly,
     addLineClass(pos, className) {
       if (pos >= limit) return;
       emit(getLineDeco(className).range(pos, pos), false);
@@ -134,6 +147,10 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
       if (pos > limit) return;
       emit(Decoration.widget({ widget, side: 1, block }).range(pos, pos), true);
     },
+    addRevealSpan(from, to, reveal) {
+      if (from >= to || from >= limit) return;
+      revealSpans.push({ from, to, reveal });
+    },
   };
 
   function finish(): DecorationSet {
@@ -159,5 +176,16 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
     return Decoration.set(blockRanges, true);
   }
 
-  return { collector, finish, finishAtomic, finishInline, finishBlock };
+  return {
+    collector,
+    finish,
+    finishAtomic,
+    finishInline,
+    finishBlock,
+    /** Widget-replaced spans emitted so far. The tag scan runs after the walk
+     *  and consults this so regex tags stay off text a widget owns. */
+    replacedRanges: (): readonly { from: number; to: number }[] => replaceSpans,
+    /** Reveal-eligible spans met by the walk (emitted or omitted). */
+    revealSpans: (): readonly RevealSpan[] => revealSpans,
+  };
 }

@@ -5,12 +5,26 @@
  * opt-in, read-only find, and no dependence on CM's stock `.cm-search` DOM.
  */
 import { afterEach, describe, expect, it } from "vitest";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { closeSearchPanel } from "@codemirror/search";
 import { undo } from "@codemirror/commands";
 import { createEditorExtensions } from "../../src/editor";
 import { openFind } from "../../src/search/find-commands";
+import { searchHighlightRanges } from "../../src/search/find-unfold";
+import { makeDecorationContext } from "../../src/preview/collector/context";
+import {
+  calloutRawField,
+  setCalloutRaw,
+} from "../../src/preview/callout-raw";
+import { frontmatterBlockWidgetGroup } from "../../src/block-widgets/frontmatter-block";
+import type { FrontmatterModel } from "../../src/types";
+import {
+  basaltMarkdownExtensions,
+  createEditorState,
+  dumpDecorations,
+} from "../_helpers";
 
 function buildView(doc: string, readOnly = false): { view: EditorView } {
   const parent = document.createElement("div");
@@ -221,5 +235,167 @@ describe("find panel", () => {
     expect(view.state.selection.main.from).toBeGreaterThan(first);
 
     closeSearchPanel(view);
+  });
+});
+
+describe("search reveal inputs", () => {
+  it("surfaces active find matches on DecorationContext.reveal", async () => {
+    const { view } = buildView("alpha beta alpha");
+    openFind(view);
+    type(searchInput(view), "alpha");
+    await Promise.resolve();
+
+    const state = view.state;
+    expect(searchHighlightRanges(state)).toEqual([
+      { from: 0, to: 5 },
+      { from: 11, to: 16 },
+    ]);
+
+    // Collapse the selection back to a caret so the reveal snapshot is
+    // exercised from a plain cursor.
+    view.dispatch({ selection: { anchor: 0 } });
+    const ctx = makeDecorationContext(view.state, true, {
+      from: 0,
+      to: state.doc.length,
+    });
+    expect(ctx.reveal?.searchHighlightRanges).toEqual([
+      { from: 0, to: 5 },
+      { from: 11, to: 16 },
+    ]);
+    expect(ctx.hasFocus).toBe(true);
+    expect(ctx.headPos).toBe(0);
+  });
+
+  it("scopes matches to the walk window", async () => {
+    const { view } = buildView("alpha beta alpha");
+    openFind(view);
+    type(searchInput(view), "alpha");
+    await Promise.resolve();
+
+    expect(searchHighlightRanges(view.state, { from: 0, to: 10 })).toEqual([
+      { from: 0, to: 5 },
+    ]);
+    expect(
+      searchHighlightRanges(view.state, { from: 6, to: view.state.doc.length }),
+    ).toEqual([{ from: 11, to: 16 }]);
+  });
+
+  it("returns nothing once the find panel closes", async () => {
+    const { view } = buildView("alpha beta alpha");
+    openFind(view);
+    type(searchInput(view), "alpha");
+    await Promise.resolve();
+    expect(searchHighlightRanges(view.state)).toHaveLength(2);
+
+    closeSearchPanel(view);
+    expect(searchHighlightRanges(view.state)).toEqual([]);
+  });
+
+  it("returns nothing for an invalid pattern", async () => {
+    const { view } = buildView("alpha");
+    openFind(view);
+    panel(view)
+      .querySelector<HTMLButtonElement>("[aria-label='Regular expression']")
+      ?.click();
+    type(searchInput(view), "[");
+    await Promise.resolve();
+
+    expect(searchHighlightRanges(view.state)).toEqual([]);
+  });
+
+  it("reveals the concealed target of an aliased wikilink on a find match", async () => {
+    const doc = "see [[target|alias]] tail";
+    const { view } = buildView(doc);
+    openFind(view);
+    type(searchInput(view), "target");
+    await Promise.resolve();
+
+    const report = dumpDecorations(view.state);
+    const hiddenFrom = doc.indexOf("[[") + 2;
+    const hiddenTo = doc.indexOf("|") + 1;
+    // The target and pipe stay in the DOM: the hit is inside the concealed run.
+    expect(
+      report.replaces.filter(
+        (entry) =>
+          entry.hidden &&
+          entry.from < hiddenTo &&
+          entry.to > hiddenFrom,
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("preview tag scan", () => {
+  function tagTexts(doc: string, marks: { from: number; to: number; class: string }[]) {
+    return marks.filter((m) => m.class === "cm-live-tag").map((m) => doc.slice(m.from, m.to));
+  }
+
+  it("does not decorate tags inside fenced code blocks", () => {
+    const doc = "```\n#code\n```\n\n#real";
+    const report = dumpDecorations(createEditorState(doc));
+    expect(tagTexts(doc, report.marks)).toEqual(["#real"]);
+  });
+
+  it("does not decorate tags inside a callout toggled to raw source", () => {
+    const doc = "> [!note] #head\n> body #body\n\n#real";
+    const state = createEditorState(doc, { extensions: [calloutRawField] });
+    const raw = state.update({
+      effects: setCalloutRaw.of({ from: 0, to: doc.indexOf("\n\n") }),
+    }).state;
+
+    const report = dumpDecorations(raw);
+    expect(tagTexts(doc, report.marks)).toEqual(["#real"]);
+  });
+
+  it("styles tags inside a raw callout in a blurred pane", () => {
+    // Raw source is focus-gated: a background pane renders the card, so its
+    // body text is live source and its tags stay styled.
+    const doc = "> [!note] #head\n> body #body\n\n#real";
+    const state = createEditorState(doc, { extensions: [calloutRawField] });
+    const raw = state.update({
+      effects: setCalloutRaw.of({ from: 0, to: doc.indexOf("\n\n") }),
+    }).state;
+
+    const report = dumpDecorations(raw, false);
+    expect(tagTexts(doc, report.marks)).toContain("#body");
+    expect(tagTexts(doc, report.marks)).toContain("#real");
+  });
+
+  it("does not decorate tags inside a widget-replaced frontmatter block", () => {
+    const model: FrontmatterModel = {
+      entries: [],
+      diagnostics: [],
+      blockSpan: null,
+    };
+    const doc = "---\ntitle: note\n#draft\n---\n\nbody #real";
+    const state = EditorState.create({
+      doc,
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: basaltMarkdownExtensions }),
+        frontmatterBlockWidgetGroup({ parseFrontmatter: () => model }),
+      ],
+    });
+
+    const report = dumpDecorations(state);
+    expect(tagTexts(doc, report.marks)).toEqual(["#real"]);
+  });
+});
+
+describe("heading-7 candidates", () => {
+  it.each([0, 1, 2, 3])("detects a %i-space indented ####### heading", (spaces) => {
+    const doc = `${" ".repeat(spaces)}####### deep\nbody`;
+    const report = dumpDecorations(createEditorState(doc));
+    expect(report.lineClasses).toContainEqual({
+      pos: 0,
+      class: "cm-live-heading-7",
+    });
+  });
+
+  it("does not treat a 4-space indented ####### as a heading", () => {
+    const doc = "    ####### indented code";
+    const report = dumpDecorations(createEditorState(doc));
+    expect(
+      report.lineClasses.filter((l) => l.class === "cm-live-heading-7"),
+    ).toEqual([]);
   });
 });

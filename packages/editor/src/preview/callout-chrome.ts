@@ -163,12 +163,21 @@ class CalloutChrome {
     }
     if (!this.hovered) return;
     if (update.docChanged || update.viewportChanged || update.geometryChanged) {
-      const info = outermostCallout(update.state, this.hovered.from);
+      // Positions are pre-edit: map the hover anchor through this update's
+      // changes so an edit above the callout does not move the ring to a
+      // neighbouring card (or off the document).
+      const anchor = update.docChanged
+        ? update.changes.mapPos(this.hovered.from, -1)
+        : this.hovered.from;
+      const info = outermostCallout(update.state, anchor);
       if (!info) {
         this.clear();
         return;
       }
       this.hovered = info;
+      if (update.docChanged) {
+        this.hoverPos = update.changes.mapPos(this.hoverPos, -1);
+      }
       this.position();
     }
   }

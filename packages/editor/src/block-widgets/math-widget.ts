@@ -2,8 +2,9 @@ import { type EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { BlockWidgetSpec } from "./registry";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
+import { INLINE_MATH_REVEAL, revealContextFor } from "../preview/mark-hiding";
+import { isRevealed } from "../preview/reveal-policy";
 import {
-  nonEmptySelectionOverlaps,
   setWidgetSpan,
   syncWidgetSelection,
 } from "../input/widget-selection-overlay";
@@ -173,9 +174,12 @@ export class MathInlineWidget extends WidgetType {
  * Called from collector.ts's single tree walk alongside handleInlineNode().
  * Detects InlineMath nodes produced by our mathMarkdownExtension grammar.
  *
- * When the cursor is NOT on the same line as the expression, replaces the
- * full $...$ range (including delimiters) with a rendered MathInlineWidget.
- * When the cursor IS on the line, returns false — raw source stays visible.
+ * Replaces the full $...$ range (including delimiters) with a rendered
+ * MathInlineWidget unless the reveal policy shows the source. The `$`
+ * delimiter marks in mark-hiding.ts use the same `INLINE_MATH_REVEAL` rule, so
+ * the widget and its delimiters stay in agreement: no bare raw math text
+ * without `$`. A non-empty selection keeps the widget (ADR-0142); reading mode
+ * renders unconditionally.
  *
  * The isInCodeBlock guard in the tree walk runs before this function is called,
  * so we will never fire inside a FencedCode block.
@@ -195,16 +199,16 @@ export function handleInlineMathNode(
   const latex = raw.slice(1, -1).trim();
   if (!latex) return false;
 
-  // Cursor-aware reveal:
-  // - In live mode: if a collapsed caret is on the same line, show raw source.
-  // - A non-empty selection keeps the rendered widget (ADR-0142).
-  // - In reading mode: ctx.activeLine is null → always render.
+  // Reveal the raw source (delimiters included) only when the shared policy
+  // says the math span is touched; anywhere else the widget stays rendered.
   if (
-    ctx.activeLine !== null &&
-    !nonEmptySelectionOverlaps(ctx.state, node.from, node.to)
+    isRevealed(
+      revealContextFor(ctx),
+      { from: node.from, to: node.to },
+      INLINE_MATH_REVEAL,
+    )
   ) {
-    const nodeLine = ctx.state.doc.lineAt(node.from).number;
-    if (ctx.activeLine.number === nodeLine) return false;
+    return false;
   }
 
   // Emit a non-block replace decoration (block:false is default).

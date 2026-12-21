@@ -99,6 +99,7 @@ describe("inspectPreview — kinds survive bundler class renaming", () => {
     const build: PreviewBuild = {
       decorations,
       atomicRanges: Decoration.set([Decoration.replace({}).range(7, 8)]),
+      revealSpans: [],
       codeBlockRanges: [],
       window: { from: 0, to: state.doc.length },
       hasFocus: true,
@@ -129,6 +130,7 @@ describe("inspectPreview — replace overlaps", () => {
         true,
       ),
       atomicRanges: Decoration.none,
+      revealSpans: [],
       codeBlockRanges: [],
       window: { from: 0, to: state.doc.length },
       hasFocus: true,

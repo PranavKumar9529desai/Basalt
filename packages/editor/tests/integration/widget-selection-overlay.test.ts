@@ -9,6 +9,10 @@ import { undo } from "@codemirror/commands";
 import { createEditorExtensions, readingExtensions } from "../../src/editor";
 import { renderModeFacet } from "../../src/preview/render-mode";
 import { WIDGET_SELECTION_CLASS } from "../../src/input/widget-selection-overlay";
+import {
+  collectBodyBlocks,
+  widgetSpan,
+} from "../../src/input/widget-drag-geometry";
 import { isSelected } from "../_helpers/widget-selection";
 import {
   ensureCompleteParse,
@@ -110,7 +114,8 @@ describe("non-empty reveal gate", () => {
     const view = mount(doc);
 
     // Collapsed caret strictly inside reveals source + beside-source preview.
-    view.dispatch({ selection: { anchor: embed.from + 5 } });
+    // Anchor on the wikilink start: the embed marker `!` is its own span.
+    view.dispatch({ selection: { anchor: embed.from + 1 } });
     expect(
       view.dom.querySelector('.cm-embed-media[aria-hidden="true"]'),
     ).not.toBeNull();
@@ -136,13 +141,18 @@ describe("non-empty reveal gate", () => {
     const html = spanOf(doc, "![[widget.html]]");
     const view = mount(doc);
 
-    // Collapsed caret on the line reveals raw source for the revealable
-    // widgets; the remote-image chip has no reveal state and stays rendered.
+    // Collapsed caret elsewhere on the line: inline math is span-granular, so
+    // its widget stays rendered; the revealable embeds go raw on the line and
+    // the remote-image chip has no reveal state and stays rendered.
     view.dispatch({ selection: { anchor: 0 } });
-    expect(view.dom.querySelector(".cm-math-inline")).toBeNull();
+    expect(view.dom.querySelector(".cm-math-inline")).not.toBeNull();
     expect(view.dom.querySelector(".cm-embed-chip")).toBeNull();
     expect(view.dom.querySelector(".cm-embed-html-card")).toBeNull();
     expect(view.dom.querySelector(".cm-remote-image")).not.toBeNull();
+
+    // A caret touching the math span reveals its source.
+    view.dispatch({ selection: { anchor: math.from + 2 } });
+    expect(view.dom.querySelector(".cm-math-inline")).toBeNull();
 
     // Non-empty selection across the widgets keeps every inline widget.
     select(view, math.from, html.to);
@@ -158,7 +168,7 @@ describe("non-empty reveal gate", () => {
     const view = mount(doc);
     // Collapsed caret strictly inside reveals raw source (inline placement has
     // no beside-source preview, unlike a line-anchored block embed).
-    view.dispatch({ selection: { anchor: embed.from + 5 } });
+    view.dispatch({ selection: { anchor: embed.from + 1 } });
     expect(view.dom.querySelector(".cm-embed-media")).toBeNull();
     expect(view.contentDOM.textContent).toContain("![[photo.png]]");
 
@@ -295,6 +305,65 @@ describe("universal widget selection overlay", () => {
     expect(reading.dom.querySelector(`.${WIDGET_SELECTION_CLASS}`)).toBeNull();
     reading.destroy();
     parent.remove();
+  });
+});
+
+describe("mapped edits keep overlay and drag geometry live", () => {
+  it("resolves non-controller widget spans after an edit above", () => {
+    const doc = "intro\n\ninline $a+b$ and ![[ghost.png]] tail";
+    // Caret off the widget line: an on-line caret reveals inline widgets.
+    const view = mount(doc, 0);
+    // Mid-line: the decoration set maps, so the widget instances keep their
+    // pre-edit coordinates while the ranges move.
+    view.dispatch({ changes: { from: 2, insert: "XY" } });
+    const nextDoc = view.state.doc.toString();
+    const math = spanOf(nextDoc, "$a+b$");
+    const ghost = spanOf(nextDoc, "![[ghost.png]]");
+    const mathEl = view.dom.querySelector(".cm-math-inline");
+    const chipEl = view.dom.querySelector(".cm-embed-chip");
+    expect(mathEl).not.toBeNull();
+    expect(chipEl).not.toBeNull();
+
+    expect(widgetSpan(view, mathEl as HTMLElement)).toEqual(math);
+    expect(widgetSpan(view, chipEl as HTMLElement)).toEqual(ghost);
+
+    // The overlay paints the live span and clears the pre-edit one.
+    select(view, math.from, math.to);
+    expect(isSelected(mathEl)).toBe(true);
+    select(view, 0, 4);
+    expect(isSelected(mathEl)).toBe(false);
+  });
+
+  it("collects mapped block spans for marquee geometry", () => {
+    const doc = "intro\n\n![[photo.png]]\n\ntail";
+    const view = mount(doc);
+    view.dispatch({ changes: { from: 2, insert: "XY" } });
+    const next = spanOf(view.state.doc.toString(), "![[photo.png]]");
+    const frame = view.dom
+      .querySelector(".cm-embed-media")
+      ?.closest<HTMLElement>(".cm-block-frame");
+    expect(frame).not.toBeNull();
+
+    expect(widgetSpan(view, frame as HTMLElement)).toEqual(next);
+    // jsdom has no layout: give the frame a real box so body-block collection
+    // keeps it (the span assertion above is the geometry under test).
+    frame!.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        right: 100,
+        top: 0,
+        bottom: 20,
+        width: 100,
+        height: 20,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    expect(
+      collectBodyBlocks(view).some(
+        (block) => block.from === next.from && block.to === next.to,
+      ),
+    ).toBe(true);
   });
 });
 

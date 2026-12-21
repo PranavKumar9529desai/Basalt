@@ -22,7 +22,10 @@ import type { BlockSource } from "../../src/block-widgets/registry";
 function build(overrides: Partial<PreviewBuild> = {}): PreviewBuild {
   return {
     decorations: Decoration.none,
+    inlineDecorations: Decoration.none,
+    blockDecorations: Decoration.none,
     atomicRanges: Decoration.none,
+    revealSpans: [],
     codeBlockRanges: [],
     window: { from: 100, to: 900 },
     hasFocus: false,

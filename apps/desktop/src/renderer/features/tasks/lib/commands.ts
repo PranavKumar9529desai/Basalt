@@ -11,7 +11,11 @@
  */
 import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
-import { findActiveMarkdownEditor } from "@workspace/editor";
+import {
+  findActiveMarkdownEditor,
+  hasTaskInSelection,
+  toggleTaskCheckbox,
+} from "@workspace/editor";
 import {
   commandDeclaration,
   type CommandDeclaration,
@@ -67,8 +71,6 @@ function taskMarkerAtCursor(view: EditorView): TaskMarkerShape | null {
   return target;
 }
 
-
-
 /** Dispatch a checkbox character replacement on the cursor's task line. */
 function replaceMarkerAtCursor(
   view: EditorView,
@@ -82,19 +84,19 @@ function replaceMarkerAtCursor(
   view.focus();
 }
 
-function toggleDoneAtCursor(): void {
+/** Toggle every selected task line through the canonical editor command. */
+function toggleDoneInSelection(): void {
   const view = findActiveMarkdownEditor();
   if (!view) return;
-  const marker = taskMarkerAtCursor(view);
-  if (!marker) return;
-  const status = statusFromCheckboxChar(marker.text[1] ?? " ");
-  const next = status === "done" || status === "cancelled" ? "todo" : "done";
-  replaceMarkerAtCursor(view, marker, next);
+  toggleTaskCheckbox(view);
 }
 
+/** Any line touched by the selection carries a task checkbox outside code
+ *  and tables. */
 function hasTaskAtCursor(): boolean {
   const view = findActiveMarkdownEditor();
-  return view !== null && taskMarkerAtCursor(view) !== null;
+  if (!view) return false;
+  return hasTaskInSelection(view.state);
 }
 
 export function taskCommandDeclarations(): CommandDeclaration[] {
@@ -128,10 +130,7 @@ export function taskCommandDeclarations(): CommandDeclaration[] {
     const due = parseTaskSignifiers(line.text)?.due;
     const insert =
       due !== undefined
-        ? line.text.replace(
-            `${DUE_EMOJI}${due}`,
-            `${DUE_EMOJI}${tomorrow}`,
-          )
+        ? line.text.replace(`${DUE_EMOJI}${due}`, `${DUE_EMOJI}${tomorrow}`)
         : `${line.text} ${DUE_EMOJI}${tomorrow}`;
     view.dispatch({
       changes: { from: line.from, to: line.to, insert },
@@ -142,13 +141,13 @@ export function taskCommandDeclarations(): CommandDeclaration[] {
   return [
     commandDeclaration("tasks:toggle", {
       available: hasTaskAtCursor,
-      action: toggleDoneAtCursor,
+      action: toggleDoneInSelection,
       defaultKeybinding: "CmdOrCtrl+Enter",
       when: "editorFocused",
     }),
     commandDeclaration("editor:toggle-task", {
       available: hasTaskAtCursor,
-      action: toggleDoneAtCursor,
+      action: toggleDoneInSelection,
     }),
     commandDeclaration("tasks:cycle-status", {
       available: hasTaskAtCursor,

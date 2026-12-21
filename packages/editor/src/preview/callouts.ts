@@ -6,9 +6,16 @@ import type { DecorationCollector, DecorationContext } from "./types";
 import { CALLOUT_RE, calloutTitleFallback, calloutTypeName } from "./callout-data";
 import { calloutFoldOverride, setCalloutFold } from "./callout-fold";
 import { CalloutHeaderWidget } from "./callout-header";
-import { isCalloutRaw } from "./callout-raw";
 import { foldOwnedFacet } from "./folds";
+import { isRevealed, type RevealRule } from "./reveal-policy";
 import { renderModeFacet } from "./render-mode";
+import { revealContextFor } from "./mark-hiding";
+
+// The canonical snapshot lives in mark-hiding.ts (with the inline reveal
+// rules). This module used to own a second derivation; code-blocks/embeds
+// still import it through here, so the one implementation is re-exported
+// instead of duplicated.
+export { revealContextFor } from "./mark-hiding";
 
 /**
  * Callouts are line-decorated live-preview blocks, not a monolithic widget:
@@ -16,6 +23,22 @@ import { renderModeFacet } from "./render-mode";
  * construct (display math, GFM tables, mermaid, embeds, nested lists, nested
  * callouts, query fences) renders through the normal pipeline.
  */
+
+/** Whole-callout raw source: the chip override or a find match. A plain
+ *  selection does not open it — the body's constructs own their own reveals. */
+const CALLOUT_RAW_RULE: RevealRule = {
+  granularity: "block",
+  selectionMode: "search-only",
+  allowRawOverride: "callout",
+};
+
+/** Header editing reveal, inline-mark style: the header line shows its source
+ *  while a collapsed caret touches it. A drag selection keeps the header
+ *  rendered (ADR-0142) so unfolding cannot race the drag. */
+const CALLOUT_HEADER_RULE: RevealRule = {
+  granularity: "line",
+  selectionMode: "caret-only",
+};
 
 class CalloutFoldedWidget extends WidgetType {
   constructor(
@@ -239,6 +262,7 @@ export function handleCalloutNode(
   const rawType = match[1];
   const foldMarker = match[2] ?? "";
   const type = calloutTypeName(rawType);
+  const reveal = revealContextFor(ctx);
   // Obsidian synthesizes the title from the type when the marker has none.
   const title = match[3] || calloutTitleFallback(type);
   const endLine = doc.lineAt(nodeRef.to);
@@ -308,7 +332,13 @@ export function handleCalloutNode(
     }
   }
 
-  if (isCalloutRaw(ctx.state, nodeRef.from)) {
+  if (
+    isRevealed(
+      reveal,
+      { from: nodeRef.from, to: nodeRef.to },
+      CALLOUT_RAW_RULE,
+    )
+  ) {
     for (const { pos } of owned) collector.addLineClass(pos, "cm-callout-raw");
     // Raw source: stop at the blockquote so inline marks and every nested
     // block widget stay undecked and the markdown text shows verbatim.
@@ -317,24 +347,36 @@ export function handleCalloutNode(
 
   // A replaced range under the caret leaves the caret hidden: the body stays
   // visible while the caret is inside it, and the chevron reports that state.
-  // Once the caret leaves, the requested fold applies.
+  // Once the caret leaves, the requested fold applies. Reading mode and a
+  // blurred pane keep the fold: there is no caret editing the source there, so
+  // the requested fold is the presentation.
+  const editingBody = ctx.hasFocus && reveal.renderMode !== "reading";
   const collapsed =
     wantsCollapsed &&
     bodyFrom !== null &&
-    !(ctx.headPos >= bodyFrom && ctx.headPos <= nodeRef.to);
+    !(editingBody && ctx.headPos >= bodyFrom && ctx.headPos <= nodeRef.to);
+  if (wantsCollapsed && bodyFrom !== null) {
+    collector.addRevealSpan?.(bodyFrom, endLine.to, "caret");
+  }
 
-  const caretInHeader =
-    ctx.headPos >= firstLine.from && ctx.headPos <= firstLine.to;
-  if (
-    !caretInHeader &&
-    firstLine.from >= ctx.window.from &&
-    firstLine.from <= ctx.window.to
-  ) {
-    collector.addReplace(
-      firstLine.from,
-      firstLine.to,
-      new CalloutHeaderWidget(rawType, title, foldMarker, collapsed, firstLine.from),
-    );
+  const headerInWindow =
+    firstLine.from >= ctx.window.from && firstLine.from <= ctx.window.to;
+  const caretInHeader = isRevealed(
+    reveal,
+    { from: firstLine.from, to: firstLine.to },
+    CALLOUT_HEADER_RULE,
+  );
+  if (headerInWindow) {
+    // Recorded even while the header is raw: the block cache then rebuilds the
+    // widget when the caret leaves the line.
+    collector.addRevealSpan?.(firstLine.from, firstLine.to, "line");
+    if (!caretInHeader) {
+      collector.addReplace(
+        firstLine.from,
+        firstLine.to,
+        new CalloutHeaderWidget(rawType, title, foldMarker, collapsed, firstLine.from),
+      );
+    }
   }
 
   if (collapsed && bodyFrom !== null) {

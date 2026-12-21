@@ -39,6 +39,26 @@ describe("taskLineAt", () => {
     const doc = "```\n- [ ]\n```";
     expect(taskLineAt(stateAt(doc, doc.indexOf("- [ ]") + 5))).toBeNull();
   });
+
+  it.each([
+    ["+ [ ] task", "plus bullet"],
+    ["1) [ ] task", "paren ordered marker"],
+    ["-\t[ ] task", "tab after the marker"],
+    ["-   [ ] task", "several spaces after the marker"],
+    ["> - [ ] task", "quoted task"],
+    ["- [/] task", "custom in-progress status"],
+    ["- [?] task", "custom on-hold status"],
+    ["- [-] task", "custom cancelled status"],
+  ])("recognises %j (%s)", (doc) => {
+    expect(taskLineAt(stateAt(doc, doc.length))).toBe(1);
+  });
+
+  it("uses the quoted checkbox offsets", () => {
+    const doc = "> - [ ] task";
+    // `[` at 4, `]` at 6: inside up to the bracket, description after it.
+    expect(caretOutsideCheckbox(stateAt(doc, 6), 6)).toBe(false);
+    expect(caretOutsideCheckbox(stateAt(doc, 7), 7)).toBe(true);
+  });
 });
 
 describe("caretOutsideCheckbox", () => {

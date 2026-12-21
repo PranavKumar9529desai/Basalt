@@ -4,7 +4,8 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import { createIconSvg } from "@workspace/ui/components/icons";
 import type { SyntaxNode, SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "./types";
-import { renderModeFacet } from "./render-mode";
+import { revealContextFor } from "./callouts";
+import { isRevealed, type RevealRule } from "./reveal-policy";
 import {
   isBasaltFencedBlockNode,
   isBasaltFenceTag,
@@ -262,6 +263,16 @@ function addCodeLineClasses(
 }
 
 /**
+ * Fence chrome reveal: a collapsed caret inside the block edits its source.
+ * A non-empty selection keeps the rendered card (ADR-0142), and find matches
+ * reveal so a hit does not stay hidden behind a concealed fence.
+ */
+const FENCE_REVEAL_RULE: RevealRule = {
+  granularity: "span",
+  selectionMode: "caret-only",
+};
+
+/**
  * Handles FencedCode and CodeBlock nodes:
  * - Records code block ranges in context (for other handlers to check)
  * - Adds cm-live-code line classes for background styling
@@ -318,11 +329,11 @@ export function handleCodeBlockNode(
   // Reading mode always renders the header/footer chrome — the caret must not
   // collapse the block to raw source (see render-mode.ts). A background pane
   // keeps the same presentation: focus is part of the reveal gate.
-  const hasCursor =
-    ctx.hasFocus &&
-    ctx.state.facet(renderModeFacet) === "live" &&
-    ctx.headPos >= node.from &&
-    ctx.headPos <= node.to;
+  const hasCursor = isRevealed(
+    revealContextFor(ctx),
+    { from: node.from, to: node.to },
+    FENCE_REVEAL_RULE,
+  );
 
   // Add line classes for code block background
   addCodeLineClasses(

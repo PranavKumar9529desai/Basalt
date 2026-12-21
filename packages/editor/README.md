@@ -284,7 +284,8 @@ The package ships the two reading pieces the app composes:
 
 - `readingExtensions(config)` — the full reading-mode stack: shared markdown
   grammar + code highlighting + live-preview plugins (same as live mode),
-  plus task chrome (`TASK_CHECKBOX_THEME`, `taskListPlugin`), all block
+  plus task chrome (`TASK_CHECKBOX_THEME`; checkboxes and signifier chips come
+  from the preview walk), all block
   widgets rendered rich, embed media plugin, `readingLinkHandler()`, and
   `EditorView.lineWrapping`, with the `resolveAsset` / `openTag` /
   `openExternalLink` facets injected from the config.
@@ -508,7 +509,7 @@ catch-up for the boot-time WASM parse race.
 
 The live-preview and input engine incorporates three key performance pillars:
 
-- **Change-Filtered Viewport Plugins:** `taskListPlugin` guards edits with regex pre-checks (`mightAffectTasks`); tag marks are folded into the same window build.
+- **Change-Filtered Window Updates:** Task checkboxes and signifier chips (`handleTaskMarkerNode`) and tag marks run inside the single preview walk; ordinary edits map the cached decoration sets through `ChangeDesc` instead of re-traversing the viewport syntax tree.
 - **In-Place DOM Recycling (`updateDOM`):** Custom inline chips, task checkboxes, and math widgets implement `updateDOM` to mutate DOM nodes directly without full rebuilds.
 - **AST Leaf Fast-Exits & Static Singletons:** `walk.ts` skips leaf nodes (`Text`, `CodeText`) to eliminate redundant child checks, while static widgets (`horizontalRuleWidget`, `codeFooterWidget`) reuse cached singletons.
 - **Layout Containment & Height Estimation:** Heavy block widgets specify explicit `estimatedHeight` and are styled with CSS `contain: layout style` to prevent line measurement reflow loops and scroll-anchor jumps.

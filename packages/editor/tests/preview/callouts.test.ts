@@ -17,21 +17,44 @@
  *  - The chevron toggles view state only: the note keeps its authored marker.
  */
 import { describe, expect, it } from "vitest";
-import { syntaxTree } from "@codemirror/language";
-import { EditorState } from "@codemirror/state";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown } from "@codemirror/lang-markdown";
+import {
+  SearchQuery,
+  openSearchPanel,
+  search,
+  setSearchQuery,
+} from "@codemirror/search";
 import type { SyntaxNode } from "@lezer/common";
 import { CalloutHeaderWidget } from "../../src/preview/callout-header";
 import {
   calloutFoldField,
   calloutFoldOverride,
 } from "../../src/preview/callout-fold";
+import { calloutRawField, isCalloutRaw, setCalloutRaw } from "../../src/preview/callout-raw";
 import { handleCalloutNode } from "../../src/preview/callouts";
-import { makeContext, makeCollector } from "../_helpers";
+import { rebuildPreview, livePreviewPlugin } from "../../src/preview/live-preview";
+import { renderModeFacet } from "../../src/preview/render-mode";
+import { handleBlockWidgetsNode } from "../../src/block-widgets/registry";
+import type { BlockWidgetSpec } from "../../src/block-widgets/registry";
+import { tableBlockSpec } from "../../src/block-widgets/table-widget";
+import {
+  setTableRawMode,
+  tableRawModeField,
+} from "../../src/block-widgets/table-state";
+import {
+  createEditorState,
+  makeContext,
+  makeCollector,
+} from "../_helpers";
 
 function firstCalloutNode(state: EditorState): SyntaxNode | null {
-  const tree = syntaxTree(state);
+  // Force full coverage: under suite load CM's create-time parse budget can
+  // leave a prefix, and a nested callout would then be missing.
+  const tree =
+    ensureSyntaxTree(state, state.doc.length, 10_000) ?? syntaxTree(state);
   let node: SyntaxNode | null = null;
   tree.iterate({
     enter(n) {
@@ -44,8 +67,44 @@ function firstCalloutNode(state: EditorState): SyntaxNode | null {
   return node;
 }
 
-function run(doc: string, headPos: number) {
-  const { ctx, state } = makeContext(doc, { headPos });
+interface RunOptions {
+  focused?: boolean;
+  extensions?: Extension[];
+  /** Open the find panel with this query before running the handler. */
+  search?: string;
+  /** Dispatch this raw-callout override first. */
+  raw?: { from: number; to: number };
+  /** Use a non-empty selection instead of the collapsed `headPos` caret. */
+  selection?: { anchor: number; head: number };
+}
+
+/** Open the find panel (the highlighter paints only then) and set a query,
+ *  returning the resulting immutable state. */
+function withSearch(state: EditorState, query: string): EditorState {
+  const view = new EditorView({ state });
+  openSearchPanel(view);
+  view.dispatch({
+    effects: setSearchQuery.of(new SearchQuery({ search: query })),
+  });
+  const next = view.state;
+  view.destroy();
+  return next;
+}
+
+function run(doc: string, headPos: number, opts: RunOptions = {}) {
+  const { ctx: base, state: initial } = makeContext(doc, {
+    headPos: opts.selection?.head ?? headPos,
+    focused: opts.focused,
+    extensions: [calloutRawField, search(), ...(opts.extensions ?? [])],
+  });
+  let state = opts.selection
+    ? initial.update({ selection: opts.selection }).state
+    : initial;
+  if (opts.raw) {
+    state = state.update({ effects: setCalloutRaw.of(opts.raw) }).state;
+  }
+  if (opts.search !== undefined) state = withSearch(state, opts.search);
+  const ctx = { ...base, state };
   const node = firstCalloutNode(state);
   expect(node).not.toBeNull();
   const c = makeCollector();
@@ -56,7 +115,7 @@ function run(doc: string, headPos: number) {
     node,
   } as never;
   const handled = handleCalloutNode(ref, ctx, c);
-  return { handled, lines: c.lines, replaces: c.replaces };
+  return { handled, lines: c.lines, replaces: c.replaces, state };
 }
 
 describe("handleCalloutNode", () => {
@@ -129,6 +188,31 @@ describe("handleCalloutNode", () => {
 
     const inside = run(doc, doc.indexOf("> body") + 3);
     expect(inside.handled.collapsed).toBe(false);
+  });
+
+  it("keeps a folded callout folded when the caret sits in its body but the pane is blurred", () => {
+    const doc = "before\n\n> [!tip]- Folded\n> body\n\nafter";
+    const blurred = run(doc, doc.indexOf("body"), { focused: false });
+    expect(blurred.handled.collapsed).toBe(true);
+    expect(blurred.replaces.some((r) => r.block)).toBe(true);
+  });
+
+  it("keeps a folded callout folded in reading mode even with the caret in its body", () => {
+    const doc = "before\n\n> [!tip]- Folded\n> body\n\nafter";
+    const reading = run(doc, doc.indexOf("body"), {
+      extensions: [renderModeFacet.of("reading")],
+    });
+    expect(reading.handled.collapsed).toBe(true);
+  });
+
+  it("keeps the header rendered during a non-empty drag selection (ADR-0142)", () => {
+    const doc = "> [!note] Title\n> body line";
+    const { replaces } = run(doc, 0, {
+      selection: { anchor: 0, head: doc.indexOf("Title") + 2 },
+    });
+    expect(
+      replaces.some((r) => r.widget instanceof CalloutHeaderWidget),
+    ).toBe(true);
   });
 
   it("paints a nested callout's rows with the parent card", () => {
@@ -230,5 +314,191 @@ describe("handleCalloutNode", () => {
     expect(open.state.doc.line(1).text).toBe("> [!note]+ Title");
     open.destroy();
     open.dom.remove();
+  });
+});
+
+function firstNode(state: EditorState, name: string): SyntaxNode | null {
+  let found: SyntaxNode | null = null;
+  syntaxTree(state).iterate({
+    enter(n) {
+      if (n.name === name) {
+        found = n.node;
+        return false;
+      }
+    },
+  });
+  return found;
+}
+
+describe("callout source reveal policy", () => {
+  const doc = "> [!note] Title\n> body";
+  const raw = { from: 0, to: doc.length };
+
+  it("conceals raw callout source in a blurred pane", () => {
+    const classes = (lines: { className: string }[]) =>
+      lines.map((line) => line.className);
+
+    const focused = run(doc, 2, { raw });
+    expect(classes(focused.lines)).toContain("cm-callout-raw");
+
+    const blurred = run(doc, 2, { raw, focused: false });
+    expect(classes(blurred.lines)).not.toContain("cm-callout-raw");
+    // The card renders again: the header is a widget, not raw text.
+    expect(
+      blurred.replaces.some((r) => r.widget instanceof CalloutHeaderWidget),
+    ).toBe(true);
+  });
+
+  it("forces raw callout source when a find match overlaps it", () => {
+    // A folded callout hides its body behind a block widget; a find hit inside
+    // that body opens the source instead of staying invisible.
+    const folded = "> [!tip]- Folded\n> hidden body";
+    const collapsed = run(folded, 0);
+    expect(collapsed.replaces.some((r) => r.block)).toBe(true);
+
+    const searched = run(folded, 0, { search: "hidden" });
+    expect(searched.lines.map((line) => line.className)).toContain(
+      "cm-callout-raw",
+    );
+    expect(searched.replaces.some((r) => r.block)).toBe(false);
+  });
+
+  it("keeps the header rendered when the callout is blurred", () => {
+    const blurred = run(doc, 2, { focused: false });
+    expect(
+      blurred.replaces.some((r) => r.widget instanceof CalloutHeaderWidget),
+    ).toBe(true);
+  });
+});
+
+describe("raw table reveal policy", () => {
+  const doc = "| a | b |\n|---|---|\n| 1 | 2 |";
+
+  function runTable(opts: { focused?: boolean; search?: string } = {}) {
+    let state = createEditorState(doc, {
+      selection: 4,
+      extensions: [tableRawModeField, search()],
+    });
+    state = state.update({
+      effects: setTableRawMode.of({ from: 0, to: doc.length }),
+    }).state;
+    if (opts.search !== undefined) state = withSearch(state, opts.search);
+    const node = firstNode(state, "Table")!;
+    const collector = makeCollector();
+    const result = handleBlockWidgetsNode(
+      { from: node.from, to: node.to, type: { name: "Table" }, node } as never,
+      {
+        headPos: 4,
+        window: { from: 0, to: doc.length },
+        state,
+        hasFocus: opts.focused ?? true,
+        codeBlockRanges: [],
+      },
+      collector,
+      [tableBlockSpec],
+      {},
+    );
+    return { result, replaces: collector.replaces };
+  }
+
+  it("renders the table in a blurred pane even while raw mode is set", () => {
+    expect(runTable({ focused: true }).result.widgeted).toBe(false);
+    expect(runTable({ focused: false }).result.widgeted).toBe(true);
+  });
+
+  it("forces raw table source when a find match overlaps it", () => {
+    expect(runTable({ focused: false, search: "1" }).result.widgeted).toBe(
+      false,
+    );
+  });
+});
+
+describe("block widget reveal policy", () => {
+  const revealSpec: BlockWidgetSpec = {
+    id: "test-reveal",
+    claim: () => true,
+    height: () => 10,
+    events: "editor",
+    reveal: "caret",
+    mount: () => ({ el: document.createElement("div") }),
+  };
+
+  function runProbe(
+    selection: number | { anchor: number; head: number },
+    focused = true,
+  ) {
+    const doc = "alpha beta gamma";
+    const state = createEditorState(doc, { selection });
+    const node = firstNode(state, "Paragraph")!;
+    const collector = makeCollector();
+    const result = handleBlockWidgetsNode(
+      { from: node.from, to: node.to, type: { name: "Paragraph" }, node } as never,
+      {
+        headPos: typeof selection === "number" ? selection : selection.head,
+        window: { from: 0, to: doc.length },
+        state,
+        hasFocus: focused,
+        codeBlockRanges: [],
+      },
+      collector,
+      [revealSpec],
+      {},
+    );
+    return { result, replaces: collector.replaces };
+  }
+
+  it("reveals the source for a collapsed caret inside the span", () => {
+    expect(runProbe(5).result.widgeted).toBe(false);
+  });
+
+  it("keeps the widget rendered during a non-empty drag selection (ADR-0142)", () => {
+    expect(runProbe({ anchor: 0, head: 10 }).result.widgeted).toBe(true);
+  });
+
+  it("keeps the widget rendered in a blurred pane", () => {
+    expect(runProbe(5, false).result.widgeted).toBe(true);
+  });
+});
+
+describe("callout chrome hover tracking", () => {
+  function mount(doc: string): EditorView {
+    const state = EditorState.create({
+      doc,
+      extensions: [markdown(), livePreviewPlugin],
+    });
+    const view = new EditorView({ state });
+    ensureSyntaxTree(view.state, view.state.doc.length, 10_000);
+    view.dispatch({ effects: rebuildPreview.of(null) });
+    document.body.appendChild(view.dom);
+    return view;
+  }
+
+  it("keeps the hovered callout under the ring after an edit above it", () => {
+    const doc = "> [!note] First\n> one\n\n> [!tip] Second\n> two";
+    const view = mount(doc);
+    const secondStart = doc.indexOf("> [!tip]");
+    const lines = [
+      ...view.dom.querySelectorAll<HTMLElement>(".cm-line.cm-callout"),
+    ];
+    const target = lines.find((line) => view.posAtDOM(line) >= secondStart);
+    expect(target).toBeDefined();
+    target!.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    expect(view.dom.querySelector(".cm-callout-source")).not.toBeNull();
+
+    const inserted = "intro\n\n";
+    view.dispatch({ changes: { from: 0, insert: inserted } });
+
+    const chip = view.dom.querySelector<HTMLElement>(".cm-callout-source");
+    expect(chip).not.toBeNull();
+    chip!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+
+    // The chip toggles the callout that was hovered, mapped to its new
+    // position: the first callout stays rendered.
+    expect(isCalloutRaw(view.state, secondStart + inserted.length)).toBe(true);
+    expect(isCalloutRaw(view.state, doc.indexOf("> [!note]") + inserted.length)).toBe(
+      false,
+    );
+    view.destroy();
+    view.dom.remove();
   });
 });

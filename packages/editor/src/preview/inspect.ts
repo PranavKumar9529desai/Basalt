@@ -13,8 +13,13 @@
  * is null for marks and lines, `isReplace` is set on replace decorations only.
  */
 import type { EditorState } from "@codemirror/state";
-import type { Decoration } from "@codemirror/view";
+import {
+  EditorView,
+  type Decoration,
+  type DecorationSet,
+} from "@codemirror/view";
 import type { PreviewBuild } from "./collector/preview-state";
+import { inlineDecorations, livePreviewField } from "./live-preview";
 import { renderModeFacet } from "./render-mode";
 
 /** A widget-less replace: the source is gone from the DOM. */
@@ -101,20 +106,80 @@ interface ReplaceRow {
   what: string;
 }
 
+export interface InspectPreviewOptions {
+  domFocus: boolean;
+  limit?: number;
+  /**
+   * Rendered inline set from the InlineRevealPlugin. A mounted caller passes
+   * `view.plugin(inlineDecorations)?.decorations`; without it the build's
+   * inline slice (or its whole set) is reported.
+   */
+  inline?: DecorationSet;
+  /** Rendered atomic ranges, if the caller has them. */
+  atomic?: DecorationSet;
+  /**
+   * Mounted view. When given, the report reads the decorations and atoms the
+   * view actually renders through its facets instead of trusting the build.
+   */
+  view?: EditorView;
+}
+
+/** Every preview decoration set the view actually renders: the block tier's
+ *  field output and the inline tier's viewport projection. */
+function renderedSets(view: EditorView): DecorationSet[] {
+  const sets: DecorationSet[] = [];
+  const block = view.state.field(livePreviewField, false);
+  if (block) sets.push(block.blockDecorations);
+  const inline = view.plugin(inlineDecorations);
+  if (inline) sets.push(inline.decorations);
+  return sets;
+}
+
+/** Every preview atomic range the view actually enforces. */
+function renderedAtomics(view: EditorView): DecorationSet[] {
+  const sets: DecorationSet[] = [];
+  const block = view.state.field(livePreviewField, false);
+  if (block) sets.push(block.blockAtomicRanges);
+  const inline = view.plugin(inlineDecorations);
+  if (inline) sets.push(inline.atomicRanges);
+  return sets;
+}
+
 /**
- * Summarize one `PreviewBuild` for `state`. `limit` bounds the concealed rows
- * (the list is the only part that grows with the viewport); `total`/`truncated`
- * keep a clamped answer honest.
+ * Summarize what the preview actually rendered for `state`. `limit` bounds the
+ * concealed rows (the list is the only part that grows with the viewport);
+ * `total`/`truncated` keep a clamped answer honest.
+ *
+ * Backward compatible: with only `build` it reports the build's own sets.
+ * A mounted caller passes `inline` (or the whole `view`) so the report follows
+ * the rendered InlineRevealPlugin + BlockPreviewField output instead of the
+ * cache.
  */
 export function inspectPreview(
   state: EditorState,
   build: PreviewBuild,
-  options: { domFocus: boolean; limit?: number },
+  options: InspectPreviewOptions,
 ): PreviewInspection {
+  const atomicSets = options.view
+    ? renderedAtomics(options.view)
+    : [options.atomic ?? build.atomicRanges];
   const atomicKeys = new Set<string>();
-  build.atomicRanges.between(0, 1e9, (from, to) => {
-    atomicKeys.add(`${from}:${to}`);
-  });
+  for (const set of atomicSets) {
+    set.between(0, 1e9, (from, to) => {
+      atomicKeys.add(`${from}:${to}`);
+    });
+  }
+
+  let sources: DecorationSet[];
+  if (options.view) {
+    sources = renderedSets(options.view);
+  } else {
+    const split = build as Partial<PreviewBuild>;
+    const inline = options.inline ?? split.inlineDecorations ?? build.decorations;
+    const block = split.blockDecorations ?? build.decorations;
+    // A legacy build has one set: walking it twice would double every count.
+    sources = inline === block ? [inline] : [inline, block];
+  }
 
   const counts = {
     lines: 0,
@@ -128,35 +193,47 @@ export function inspectPreview(
   /** Only real replace spans take part in the overlap check: a widget anchor
    *  legitimately sits inside a block's span, and lines/marks are not replaces. */
   const replaceSpans: ReplaceRow[] = [];
+  const seen = new Set<string>();
 
-  build.decorations.between(0, 1e9, (from, to, deco: Decoration) => {
-    const { widget, isReplace } = runtimeFields(deco);
-    if (isReplace) {
-      counts.replaces += 1;
-      if (widget) {
-        replaceSpans.push({ from, to, what: classOf(widget) || "widget" });
+  for (const set of sources) {
+    set.between(0, 1e9, (from, to, deco: Decoration) => {
+      const { widget, isReplace } = runtimeFields(deco);
+      const cls =
+        typeof (deco.spec as { class?: unknown }).class === "string"
+          ? ((deco.spec as { class?: string }).class as string)
+          : "";
+      const key = `${from}:${to}:${isReplace ? "r" : widget ? "w" : widget === null && from === to ? "l" : "m"}:${cls}:${
+        widget ? classOf(widget) : ""
+      }`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (isReplace) {
+        counts.replaces += 1;
+        if (widget) {
+          replaceSpans.push({ from, to, what: classOf(widget) || "widget" });
+          return;
+        }
+        counts.concealed += 1;
+        concealedAll.push({
+          line: state.doc.lineAt(from).number,
+          from,
+          to,
+          text: clip(state.sliceDoc(from, to)),
+          atomic: atomicKeys.has(`${from}:${to}`),
+        });
+        replaceSpans.push({ from, to, what: "hide" });
         return;
       }
-      counts.concealed += 1;
-      concealedAll.push({
-        line: state.doc.lineAt(from).number,
-        from,
-        to,
-        text: clip(state.sliceDoc(from, to)),
-        atomic: atomicKeys.has(`${from}:${to}`),
-      });
-      replaceSpans.push({ from, to, what: "hide" });
-      return;
-    }
-    if (widget) {
-      counts.points += 1;
-      return;
-    }
-    // Marks are never empty; a zero-width, widget-less decoration can only be a
-    // line decoration.
-    if (from === to) counts.lines += 1;
-    else counts.marks += 1;
-  });
+      if (widget) {
+        counts.points += 1;
+        return;
+      }
+      // Marks are never empty; a zero-width, widget-less decoration can only be
+      // a line decoration.
+      if (from === to) counts.lines += 1;
+      else counts.marks += 1;
+    });
+  }
 
   const sorted = [...replaceSpans].sort((a, b) => a.from - b.from || a.to - b.to);
   const overlaps: ReplaceOverlap[] = [];
@@ -178,19 +255,28 @@ export function inspectPreview(
   const head = state.selection.main.head;
   const cursorLine = state.doc.lineAt(head);
   const cursorMarks: string[] = [];
-  build.decorations.between(cursorLine.from, cursorLine.to, (from, to, deco) => {
-    const { widget, isReplace } = runtimeFields(deco);
-    if (isReplace || widget || from === to) return;
-    const spec: { class?: unknown } = deco.spec;
-    if (typeof spec.class === "string" && spec.class.length > 0) {
-      cursorMarks.push(spec.class);
-    }
-  });
+  const seenCursor = new Set<string>();
+  for (const set of sources) {
+    set.between(cursorLine.from, cursorLine.to, (from, to, deco) => {
+      const { widget, isReplace } = runtimeFields(deco);
+      if (isReplace || widget || from === to) return;
+      const spec: { class?: unknown } = deco.spec;
+      if (typeof spec.class === "string" && spec.class.length > 0) {
+        const key = `${from}:${to}:${spec.class}`;
+        if (seenCursor.has(key)) return;
+        seenCursor.add(key);
+        cursorMarks.push(spec.class);
+      }
+    });
+  }
 
   const limit = Math.max(0, options.limit ?? 20);
   const rows = concealedAll.slice(0, limit);
   return {
-    focus: { built: build.hasFocus, dom: options.domFocus },
+    focus: {
+      built: build.hasFocus,
+      dom: options.view ? options.view.hasFocus : options.domFocus,
+    },
     renderMode: state.facet(renderModeFacet),
     mode: build.mode,
     complete: build.complete,

@@ -1,6 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import type { EditorState } from "@codemirror/state";
+import { parseListLine } from "./block-markers";
 import { TASK_CHECKBOX_TOKEN } from "./task-signifiers";
 
 /**
@@ -14,16 +15,16 @@ import { TASK_CHECKBOX_TOKEN } from "./task-signifiers";
  * Tasks suggestor uses (`cursorIsInTaskLineDescription`). Opening a picker
  * while the caret is inside `[ ]` traps the keystrokes meant for the task text.
  */
-const LIST_PREFIX = /^\s*(?:[-*]|\d+\.) /;
 
 /** Index of the checkbox's closing `]` on the line, or null when the line has
  *  no task checkbox. */
 function checkboxCloseIndex(lineText: string): number | null {
-  const prefix = LIST_PREFIX.exec(lineText);
-  if (!prefix) return null;
-  const checkbox = lineText.slice(prefix[0].length).match(TASK_CHECKBOX_TOKEN);
+  const parsed = parseListLine(lineText);
+  if (!parsed.isList) return null;
+  const checkboxStart = parsed.markerFrom + parsed.markerText.length;
+  const checkbox = TASK_CHECKBOX_TOKEN.exec(lineText.slice(checkboxStart));
   if (!checkbox || checkbox.index !== 0) return null;
-  return prefix[0].length + checkbox[0].length - 1;
+  return checkboxStart + checkbox[0].length - 1;
 }
 
 /** The caret sits after the checkbox, in the description position. */
