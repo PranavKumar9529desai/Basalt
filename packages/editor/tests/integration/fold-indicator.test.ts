@@ -17,9 +17,20 @@ import { calloutFoldOwnership } from "../../src/preview/callouts";
 import { isFoldableLine } from "../../src/preview/folds";
 import { createEditorExtensionGroups } from "../../src/editor-groups";
 import {
+  livePreviewPlugin,
+  setPreviewFocus,
+} from "../../src/preview/live-preview";
+import {
+  blockHostFacet,
+  blockWidgetKernel,
+  blockWidgetSpecsFacet,
+} from "../../src/block-widgets/registry";
+import { noteEmbedBlockSpec } from "../../src/block-widgets/note-embed-widget";
+import {
   ensureCompleteParse,
   forceCompleteParse,
 } from "../_helpers/force-complete-parse";
+import { createEditorState } from "../_helpers";
 
 function makeView(doc: string, extra: Extension[] = []) {
   const parent = document.createElement("div");
@@ -149,6 +160,48 @@ describe("fold indicator", () => {
     });
     expect(view.dom.querySelector(".cm-selectionLayer")).not.toBeNull();
     expect(view.dom.querySelector(".cm-cursorLayer")).not.toBeNull();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("keeps an embedded reading surface's fold in its own editor state", async () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const state = createEditorState("![[Target]]", {
+      selection: 0,
+      extensions: [
+        codeFolding(),
+        foldIndicatorExtension,
+        calloutFoldOwnership,
+        livePreviewPlugin,
+        blockWidgetSpecsFacet.of(noteEmbedBlockSpec),
+        blockHostFacet.of({
+          sourcePath: () => "Host.md",
+          findLinkTarget: () => ({ path: "Target.md", type: "note" }),
+          readNoteText: async () => "# Heading\n\nbody\n\n## Next\n\nmore",
+        }),
+        blockWidgetKernel,
+      ],
+    });
+    ensureCompleteParse(state);
+    const view = new EditorView({ parent, state });
+    forceCompleteParse(view);
+    view.dispatch({ effects: setPreviewFocus.of(true) });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const inner = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-fold-indicator",
+    );
+    expect(inner).not.toBeNull();
+    inner!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(
+      view.dom.querySelector(
+        ".cm-note-embed-body .cm-fold-indicator.is-collapsed",
+      ),
+    ).not.toBeNull();
+    // The host note's fold state stays untouched by the embedded fold.
+    expect(foldedRanges(view.state).size).toBe(0);
     view.destroy();
     parent.remove();
   });

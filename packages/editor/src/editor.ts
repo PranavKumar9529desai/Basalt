@@ -75,6 +75,14 @@ interface ReadingSurfaceConfig {
   isIndexing?: EditorConfig["isIndexing"];
   isMermaidTrusted?: EditorConfig["isMermaidTrusted"];
   trustMermaidVault?: EditorConfig["trustMermaidVault"];
+  // Note-embed capabilities (ADR-0144): the same widget renders in reading
+  // mode, so the surface needs the same live-buffer read and link context.
+  sourcePath?: EditorConfig["sourcePath"];
+  findLinkTarget?: EditorConfig["findLinkTarget"];
+  readNoteText?: EditorConfig["readNoteText"];
+  resolveSubpath?: EditorConfig["resolveSubpath"];
+  openLinkFrom?: EditorConfig["openLinkFrom"];
+  openLinkToEdit?: EditorConfig["openLinkToEdit"];
   /** Miniature card thumbnail preset: forces non-interactive reading mode and
    *  stubs heavy async blocks (DQL, tasks, Mermaid) as static placeholders. */
   thumbnail?: boolean;
@@ -99,6 +107,12 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
       isIndexing: config.isIndexing,
       isMermaidTrusted: config.isMermaidTrusted,
       trustMermaidVault: config.trustMermaidVault,
+      sourcePath: config.sourcePath,
+      findLinkTarget: config.findLinkTarget,
+      readNoteText: config.readNoteText,
+      resolveSubpath: config.resolveSubpath,
+      openLinkFrom: config.openLinkFrom,
+      openLinkToEdit: config.openLinkToEdit,
       stubAsyncBlocks: config.thumbnail,
     }),
     // Reading view renders a fenced block as a padded `<pre>` card (Obsidian's

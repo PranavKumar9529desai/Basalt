@@ -5,8 +5,11 @@
  * recursion context. No second Markdown renderer and no new reading config.
  */
 import { EditorState, type Extension } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, ViewPlugin } from "@codemirror/view";
+import { codeFolding } from "@codemirror/language";
 import { readingExtensions } from "../editor";
+import { calloutFoldOwnership } from "../preview/callouts";
+import { foldIndicatorExtension } from "../preview/fold-indicator";
 import { renderModeReading } from "../preview/render-mode";
 import {
   subpathFlashField,
@@ -24,6 +27,35 @@ export interface NoteEmbedSurfaceOptions {
   /** Markdown to render (whole body or one resolved section). */
   text: string;
 }
+
+/**
+ * Embedded task checkboxes are read-only in this slice. They keep their checked
+ * state and label for assistive technology but are removed from the tab order
+ * and marked disabled, instead of looking interactive and swallowing clicks.
+ */
+function markInertTaskCheckboxes(view: EditorView): void {
+  for (const input of view.contentDOM.querySelectorAll<HTMLInputElement>(
+    ".cm-task-checkbox-input",
+  )) {
+    input.disabled = true;
+    input.setAttribute("aria-disabled", "true");
+    input.tabIndex = -1;
+  }
+}
+
+const inertTaskCheckboxPlugin = ViewPlugin.fromClass(
+  class {
+    constructor(private readonly view: EditorView) {
+      queueMicrotask(() => markInertTaskCheckboxes(this.view));
+    }
+
+    update(): void {
+      // Fold/unfold can mount a checkbox widget without a document change;
+      // queue after the view has applied this update's DOM.
+      queueMicrotask(() => markInertTaskCheckboxes(this.view));
+    }
+  },
+);
 
 /**
  * Mount the embedded note's reading surface into `parent`. The returned view
@@ -67,6 +99,15 @@ export function createNoteEmbedSurface(
     renderModeReading,
     EditorState.readOnly.of(true),
     EditorView.editable.of(false),
+    // Embedded prose is a document inside the host note, not a second textbox
+    // nested in the host editor's textbox role.
+    EditorView.contentAttributes.of({ role: "document" }),
+    // Inner folds reuse the same fold authority as the reading view; their
+    // state lives in this nested EditorState, not in the source note's.
+    codeFolding(),
+    ...foldIndicatorExtension,
+    calloutFoldOwnership,
+    inertTaskCheckboxPlugin,
     // The capabilities readingExtensions has no config slot for: this surface
     // resolves links and reads nested notes as the EMBEDDED note, and carries
     // the recursion context into deeper embeds.

@@ -18,6 +18,7 @@ import {
 import { mediaBlockSpec } from "../../src/block-widgets/media-widget";
 import { noteEmbedBlockSpec } from "../../src/block-widgets/note-embed-widget";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
+import { previewBuildModeFacet } from "../../src/preview/render-mode";
 import { testMarkdownFixture } from "../_helpers";
 
 describe("embed chip reveal — live mode", () => {
@@ -215,6 +216,27 @@ describe("note embeds in the single walk", () => {
       extensions: noteExtensions,
     });
     expect(report).toHaveReplace(11, 25, "EmbedChipWidget");
+  });
+
+  it("renders a note embed in reading mode through the same block widget", () => {
+    const { report } = testMarkdownFixture("![[Note]]", {
+      selection: 0,
+      renderMode: "reading",
+      extensions: noteExtensions,
+    });
+    expect(report).toHaveReplace(0, 9, "BlockWidget");
+  });
+
+  it("renders a note embed in document build mode", () => {
+    const { report } = testMarkdownFixture("![[Note]]", {
+      selection: 0,
+      renderMode: "reading",
+      extensions: [
+        ...noteExtensions,
+        previewBuildModeFacet.of("document"),
+      ],
+    });
+    expect(report).toHaveReplace(0, 9, "BlockWidget");
   });
 
   it("keeps a note embed in a table cell on the table widget's inline path", () => {

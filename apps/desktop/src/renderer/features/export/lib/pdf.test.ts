@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { buildPrintStyles, sanitizeFileName } from "./pdf";
+import { buildPrintStyles, sanitizeFileName, waitForNoteEmbeds } from "./pdf";
 import { DEFAULT_EXPORT_OPTIONS } from "../types";
 
 const options = (over: Partial<typeof DEFAULT_EXPORT_OPTIONS> = {}) => ({
@@ -64,5 +64,77 @@ describe("buildPrintStyles", () => {
     expect(css).toContain("#export-preview-container");
     expect(css).toContain("visibility: hidden");
     expect(css).toContain("visibility: visible !important");
+  });
+
+  it("hides note-embed chrome and lifts the inline height clip when printing", () => {
+    const css = buildPrintStyles(options());
+    expect(css).toContain("#export-preview-container .cm-note-embed {");
+    expect(css).toContain("max-height: none !important");
+    expect(css).toContain("overflow: visible !important");
+    expect(css).toContain("#export-preview-container .cm-note-embed-fold");
+    expect(css).toContain("#export-preview-container .cm-note-embed-open");
+    expect(css).toContain("#export-preview-container .cm-note-embed-title");
+    expect(css).toMatch(
+      /#export-preview-container \.cm-note-embed-fold,[\s\S]*display: none !important/,
+    );
+  });
+});
+
+describe("waitForNoteEmbeds", () => {
+  /** The one thing the wait needs from a container: does a loading embed
+   *  still match? A plain object keeps this suite DOM-free. */
+  function containerWith(settled: () => boolean) {
+    const marker = {} as Element;
+    return {
+      querySelector: (selector: string) =>
+        selector.includes("loading") && !settled() ? marker : null,
+    };
+  }
+
+  it("resolves immediately when the surface has no embeds", async () => {
+    await expect(waitForNoteEmbeds(containerWith(() => true))).resolves
+      .toBeUndefined();
+  });
+
+  it("waits for the loading marker to settle", async () => {
+    vi.useFakeTimers();
+    try {
+      let ready = false;
+      let done = false;
+      const waiting = waitForNoteEmbeds(containerWith(() => ready), {
+        timeoutMs: 500,
+        intervalMs: 50,
+      }).then(() => {
+        done = true;
+      });
+
+      await vi.advanceTimersByTimeAsync(100);
+      expect(done).toBe(false);
+
+      ready = true;
+      await vi.advanceTimersByTimeAsync(50);
+      await waiting;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives up at the timeout instead of hanging on a stuck embed", async () => {
+    vi.useFakeTimers();
+    try {
+      let done = false;
+      const waiting = waitForNoteEmbeds(containerWith(() => false), {
+        timeoutMs: 200,
+        intervalMs: 50,
+      }).then(() => {
+        done = true;
+      });
+      await vi.advanceTimersByTimeAsync(250);
+      await waiting;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

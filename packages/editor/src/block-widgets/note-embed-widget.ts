@@ -14,7 +14,11 @@ import type {
   DataState,
   Mounted,
 } from "./contract";
-import { fallbackCard, openButton } from "./note-embed-chrome";
+import { fallbackCard, foldButton, openButton } from "./note-embed-chrome";
+import {
+  applyNoteEmbedFold,
+  syncNoteEmbedRoot,
+} from "./note-embed-fold";
 import {
   embedBlockReason,
   isEmbeddableNotePath,
@@ -38,6 +42,25 @@ export interface NoteEmbedContent {
 const INTERACTIVE_SELECTOR =
   "a, button, input, textarea, select, label, [role='button'], .cm-live-wikilink, .cm-live-tag, .cm-table-link";
 
+let nextBodyId = 0;
+
+/** Async-ready marker the PDF export waits on: `loading` until the nested
+ *  surface is mounted, then `ready`, or `fallback` for a compact card. */
+function setState(
+  root: HTMLElement,
+  state: "loading" | "ready" | "fallback",
+): void {
+  root.dataset.noteEmbedState = state;
+}
+
+function ensureBodyId(root: HTMLElement): string {
+  if (!root.dataset.noteEmbedBodyId) {
+    nextBodyId += 1;
+    root.dataset.noteEmbedBodyId = `cm-note-embed-body-${nextBodyId}`;
+  }
+  return root.dataset.noteEmbedBodyId;
+}
+
 function paintTitle(root: HTMLElement, title: string): void {
   let row = root.querySelector<HTMLElement>(".cm-note-embed-title");
   if (!row) {
@@ -46,10 +69,58 @@ function paintTitle(root: HTMLElement, title: string): void {
     const label = document.createElement("span");
     label.className = "cm-note-embed-title-label";
     row.appendChild(label);
-    root.prepend(row);
+    const anchor = root.querySelector(
+      ".cm-note-embed-compact, .cm-note-embed-body, .cm-note-embed-loading",
+    );
+    root.insertBefore(row, anchor);
   }
   const label = row.querySelector(".cm-note-embed-title-label");
   if (label) label.textContent = title;
+}
+
+function paintCompact(
+  root: HTMLElement,
+  target: NoteEmbedTarget,
+): void {
+  let compact = root.querySelector<HTMLElement>(".cm-note-embed-compact");
+  if (!compact) {
+    compact = document.createElement("div");
+    compact.className = "cm-note-embed-compact";
+    const label = document.createElement("span");
+    label.className = "cm-note-embed-compact-label";
+    compact.appendChild(label);
+    const anchor = root.querySelector(
+      ".cm-note-embed-body, .cm-note-embed-loading",
+    );
+    root.insertBefore(compact, anchor);
+  }
+  const label = compact.querySelector(".cm-note-embed-compact-label");
+  if (label) {
+    label.textContent = target.subpath
+      ? `${target.label}#${target.subpath}`
+      : target.label;
+  }
+}
+
+function ensureChrome(
+  root: HTMLElement,
+  target: NoteEmbedTarget,
+  ui: BlockUi<NoteEmbedContent>,
+): void {
+  if (!root.querySelector(".cm-note-embed-fold")) {
+    root.prepend(
+      foldButton(
+        () => Number(root.dataset.noteEmbedFrom),
+        ensureBodyId(root),
+      ),
+    );
+  }
+  if (!root.querySelector(".cm-note-embed-open")) {
+    root.appendChild(openButton(target, ui.host));
+  }
+  // A repaint may have recreated the fold control; carry the root's collapsed
+  // class onto its fresh aria state until the field sync runs.
+  applyNoteEmbedFold(root, root.classList.contains("is-collapsed"));
 }
 
 function paint(
@@ -63,11 +134,13 @@ function paint(
   const blocked = target?.path ? embedBlockReason(target.path, ui.host) : null;
   if (!target?.path || blocked) {
     clearChild();
+    setState(root, "fallback");
     root.replaceChildren(fallbackCard(blocked ?? "unresolved", target, ui.host));
     return;
   }
   if (state.status === "error") {
     clearChild();
+    setState(root, "fallback");
     const reason =
       state.error instanceof NoteEmbedError ? state.error.reason : "missing";
     root.replaceChildren(fallbackCard(reason, target, ui.host));
@@ -76,6 +149,7 @@ function paint(
   if (state.status !== "ready") {
     if (!root.querySelector(".cm-note-embed-loading")) {
       clearChild();
+      setState(root, "loading");
       const loading = document.createElement("div");
       loading.className = "cm-note-embed-loading";
       loading.textContent = "Loading…";
@@ -85,12 +159,15 @@ function paint(
   }
   mountChild(state.value);
   root.querySelector(".cm-note-embed-loading")?.remove();
+  setState(root, "ready");
   // A whole-note embed is titled by the note; a section embed's heading is
-  // its title and gets no extra bar.
+  // its title and gets no extra bar, only the compact card when collapsed.
   if (!state.value.subpath) paintTitle(root, state.value.title);
-  if (!root.querySelector(".cm-note-embed-open")) {
-    root.prepend(openButton(target, ui.host));
-  }
+  paintCompact(root, target);
+  ensureChrome(root, target, ui);
+  // Data-driven repaints are not view updates; re-read the session fold here
+  // so a remounted copy cannot disagree with the field.
+  syncNoteEmbedRoot(root);
 }
 
 export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
@@ -148,6 +225,7 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
     const root = document.createElement("div");
     root.className = "cm-note-embed";
     root.setAttribute("role", "group");
+    root.dataset.noteEmbedFrom = String(source.from);
     if (source.revealed) root.dataset.besideSource = "true";
 
     const target = resolveNoteEmbedTarget(source, ui.host);
@@ -178,6 +256,7 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
       clearChild();
       const surface = document.createElement("div");
       surface.className = "cm-note-embed-body sat-prose";
+      surface.id = ensureBodyId(root);
       root.appendChild(surface);
       child = createNoteEmbedSurface(surface, {
         host: ui.host,
@@ -210,6 +289,7 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
     return {
       el: root,
       update(next, nextUi) {
+        root.dataset.noteEmbedFrom = String(next.from);
         paint(
           root,
           nextUi.state,

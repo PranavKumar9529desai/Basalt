@@ -89,7 +89,55 @@ export function buildPrintStyles(options: ExportOptions): string {
     #export-preview-container .cm-focused {
       outline: none !important;
     }
+    /* Note embeds print as content: the interactive chrome is hidden and the
+       inline 4000px clip is lifted so the whole embedded section reaches paper. */
+    #export-preview-container .cm-note-embed {
+      max-height: none !important;
+      overflow: visible !important;
+      margin: 0.5em 0 !important;
+      padding: 0 !important;
+      border-left: none !important;
+      background: transparent !important;
+    }
+    #export-preview-container .cm-note-embed-fold,
+    #export-preview-container .cm-note-embed-open,
+    #export-preview-container .cm-note-embed-title {
+      display: none !important;
+    }
+    #export-preview-container .cm-note-embed-body .cm-scroller {
+      overflow: visible !important;
+      max-height: none !important;
+    }
   `;
+}
+
+const NOTE_EMBED_READY_TIMEOUT_MS = 4000;
+const NOTE_EMBED_READY_INTERVAL_MS = 50;
+
+/** The one thing the export wait needs from its container; `HTMLElement`
+ *  satisfies it, and a test double can without a DOM. */
+export interface NoteEmbedWaitRoot {
+  querySelector(selectors: string): Element | null;
+}
+
+/**
+ * Hold export until every note embed has settled. Embeds expose
+ * `data-note-embed-state` (`loading` → `ready` | `fallback`); a surface with no
+ * embeds resolves immediately, and a stuck embed is bounded by the timeout so a
+ * broken embed cannot hang the print dialog.
+ */
+export async function waitForNoteEmbeds(
+  container: NoteEmbedWaitRoot,
+  {
+    timeoutMs = NOTE_EMBED_READY_TIMEOUT_MS,
+    intervalMs = NOTE_EMBED_READY_INTERVAL_MS,
+  }: { timeoutMs?: number; intervalMs?: number } = {},
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (container.querySelector('[data-note-embed-state="loading"]')) {
+    if (Date.now() >= deadline) return;
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
 }
 
 export async function renderAndPrint(
@@ -131,7 +179,9 @@ export async function renderAndPrint(
 
     const view = new EditorView({ state, parent: container });
 
-    // Wait for block widgets (DQL, embeds, etc.) to render
+    // Wait for note embeds to settle, then for the remaining block widgets
+    // (DQL, tasks, diagrams) that only have the fixed settle delay.
+    await waitForNoteEmbeds(container);
     await new Promise((r) => setTimeout(r, 500));
 
     document.title = sanitizeFileName(fileName);

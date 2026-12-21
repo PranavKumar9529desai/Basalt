@@ -84,6 +84,15 @@ describe("readingExtensions({ thumbnail: true })", () => {
     expect(view.dom.querySelector(".cm-mermaid-loading")).toBeNull();
   });
 
+  it("keeps note embeds out of the nested-editor path", () => {
+    const { view } = mountThumbnail("![[Some note]]");
+    views.push(view);
+    // No host link/read capabilities in a thumbnail: the embed stays a plain
+    // reading target instead of mounting another editor per card.
+    expect(view.dom.querySelector(".cm-note-embed")).toBeNull();
+    expect(view.dom.textContent).toContain("Some note");
+  });
+
   it("configures read-only, non-editable reading mode and preserves standard markdown rendering", () => {
     const doc = [
       "# Title",

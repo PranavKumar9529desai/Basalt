@@ -4,6 +4,7 @@
  * source above the rendered embed while editing, and falls back to a compact
  * card for cycles, depth limits, missing notes and missing sections.
  */
+import { foldedRanges } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,9 +14,15 @@ import {
   blockWidgetKernel,
   blockWidgetSpecsFacet,
 } from "../../src/block-widgets/registry";
-import { noteEmbedBlockSpec } from "../../src/block-widgets/note-embed-widget";
+import {
+  NOTE_EMBED_THEME,
+  noteEmbedBlockSpec,
+} from "../../src/block-widgets/note-embed-widget";
 import { livePreviewPlugin, setPreviewFocus } from "../../src/preview/live-preview";
-import { renderModeReading } from "../../src/preview/render-mode";
+import {
+  previewBuildModeFacet,
+  renderModeReading,
+} from "../../src/preview/render-mode";
 import { readingExtensions } from "../../src/editor";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import { resolveAssetFacet } from "../../src/facets";
@@ -105,6 +112,7 @@ function extensionsFor(host: BlockHost) {
     livePreviewPlugin,
     blockWidgetSpecsFacet.of(noteEmbedBlockSpec),
     blockHostFacet.of(host),
+    NOTE_EMBED_THEME,
     blockWidgetKernel,
   ];
 }
@@ -528,5 +536,292 @@ describe("note embed interactions", () => {
     expect(host.onHoverLink).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
     view.destroy();
+  });
+});
+
+describe("note embed whole-embed fold", () => {
+  function embedRoot(view: EditorView): HTMLElement {
+    const root = view.dom.querySelector<HTMLElement>(".cm-note-embed");
+    expect(root).not.toBeNull();
+    return root!;
+  }
+
+  function foldControl(root: HTMLElement): HTMLButtonElement {
+    const button = root.querySelector<HTMLButtonElement>(
+      ".cm-note-embed-fold",
+    );
+    expect(button).not.toBeNull();
+    return button!;
+  }
+
+  it("renders a keyboard-focusable leading control, expanded by default", async () => {
+    const view = mountEditor("![[Target]]", makeHost());
+    await tick();
+    const root = embedRoot(view);
+    const fold = foldControl(root);
+    expect(fold.tagName).toBe("BUTTON");
+    expect(fold.tabIndex).toBe(0);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(fold.getAttribute("aria-label")).toBe("Collapse embed");
+    expect(fold.getAttribute("aria-controls")).toBe(
+      root.querySelector(".cm-note-embed-body")?.id,
+    );
+    expect(root.classList.contains("is-collapsed")).toBe(false);
+    view.destroy();
+  });
+
+  it("collapses to a one-line label card without touching note bytes", async () => {
+    const view = mountEditor("![[Target]]", makeHost());
+    await tick();
+    foldControl(embedRoot(view)).click();
+    await tick();
+    const root = embedRoot(view);
+    expect(root.classList.contains("is-collapsed")).toBe(true);
+    const fold = foldControl(root);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(fold.getAttribute("aria-label")).toBe("Expand embed");
+    expect(
+      root.querySelector(".cm-note-embed-compact-label")?.textContent,
+    ).toBe("Target");
+    // The one-line card keeps the open action and the body stays mounted;
+    // the collapsed class is what hides it.
+    expect(root.querySelector(".cm-note-embed-open")).not.toBeNull();
+    expect(root.querySelector(".cm-note-embed-body")).not.toBeNull();
+    expect(view.state.doc.toString()).toBe("![[Target]]");
+    view.destroy();
+  });
+
+  it("labels a collapsed section embed with its subpath", async () => {
+    const view = mountEditor("![[Target#Section]]", makeHost());
+    await tick();
+    foldControl(embedRoot(view)).click();
+    await tick();
+    expect(
+      embedRoot(view).querySelector(".cm-note-embed-compact-label")
+        ?.textContent,
+    ).toBe("Target#Section");
+    view.destroy();
+  });
+
+  it("maps the fold through edits above the embed", async () => {
+    const view = mountEditor("![[Target]]", makeHost());
+    await tick();
+    foldControl(embedRoot(view)).click();
+    await tick();
+    view.dispatch({ changes: { from: 0, insert: "line above\n" } });
+    await tick();
+    const root = embedRoot(view);
+    expect(root.classList.contains("is-collapsed")).toBe(true);
+    expect(foldControl(root).getAttribute("aria-expanded")).toBe("false");
+    view.destroy();
+  });
+
+  it("shares one fold choice with the beside-source copy", async () => {
+    const view = mountEditor("![[Target]]", makeHost());
+    await tick();
+    foldControl(embedRoot(view)).click();
+    await tick();
+
+    view.focus();
+    view.dispatch({ selection: { anchor: 4 } });
+    await tick();
+    const beside = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed[data-beside-source='true']",
+    );
+    expect(beside).not.toBeNull();
+    expect(beside!.classList.contains("is-collapsed")).toBe(true);
+
+    // Expanding from the beside-source copy is the same session entry.
+    foldControl(beside!).click();
+    await tick();
+    expect(beside!.classList.contains("is-collapsed")).toBe(false);
+
+    view.dispatch({ selection: { anchor: 0 } });
+    await tick();
+    const atRest = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed:not([data-beside-source])",
+    );
+    expect(atRest).not.toBeNull();
+    expect(atRest!.classList.contains("is-collapsed")).toBe(false);
+
+    // Collapsing from the beside-source copy also reaches the at-rest copy.
+    view.dispatch({ selection: { anchor: 4 } });
+    await tick();
+    const besideAgain = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed[data-beside-source='true']",
+    );
+    foldControl(besideAgain!).click();
+    await tick();
+    view.dispatch({ selection: { anchor: 0 } });
+    await tick();
+    expect(
+      view.dom
+        .querySelector<HTMLElement>(
+          ".cm-note-embed:not([data-beside-source])",
+        )!
+        .classList.contains("is-collapsed"),
+    ).toBe(true);
+    view.destroy();
+  });
+
+  it("does not persist the fold into a reopened editor", async () => {
+    const first = mountEditor("![[Target]]", makeHost());
+    await tick();
+    foldControl(embedRoot(first)).click();
+    await tick();
+    expect(embedRoot(first).classList.contains("is-collapsed")).toBe(true);
+    first.destroy();
+
+    const second = mountEditor("![[Target]]", makeHost());
+    await tick();
+    expect(embedRoot(second).classList.contains("is-collapsed")).toBe(false);
+    second.destroy();
+  });
+
+  it("offers no fold on an unresolved fallback card", async () => {
+    const view = mountEditor("![[Missing]]", makeHost());
+    await tick();
+    expect(view.dom.querySelector(".cm-note-embed-fallback")).not.toBeNull();
+    expect(view.dom.querySelector(".cm-note-embed-fold")).toBeNull();
+    view.destroy();
+  });
+});
+
+describe("note embed inner folds", () => {
+  it("folds a heading inside the embed without touching the host fold state", async () => {
+    const view = mountEditor("![[Target]]", makeHost());
+    await tick();
+    const indicator = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-fold-indicator",
+    );
+    expect(indicator).not.toBeNull();
+    indicator!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await tick();
+    expect(
+      view.dom.querySelector(
+        ".cm-note-embed-body .cm-fold-indicator.is-collapsed",
+      ),
+    ).not.toBeNull();
+    // The nested surface owns the fold; the host note keeps its own state.
+    expect(foldedRanges(view.state).size).toBe(0);
+    view.destroy();
+  });
+
+  it("honours an authored callout fold marker inside the embed", async () => {
+    // A leading paragraph keeps the callout header off the nested surface's
+    // caret line, which normally stays raw (the selection starts at 0).
+    const text = "intro\n\n> [!note]- Folded note\n> body text";
+    const view = mountEditor(
+      "![[Target]]",
+      makeHost({
+        findLinkTarget: () => ({ path: "Target.md", type: "note" }),
+        readNoteText: async () => text,
+      }),
+    );
+    await tick();
+    const fold = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-callout-fold",
+    );
+    expect(fold).not.toBeNull();
+    expect(fold!.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      view.dom.querySelector(".cm-note-embed-body .cm-callout-folded"),
+    ).not.toBeNull();
+
+    fold!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await tick();
+    expect(
+      view.dom.querySelector(".cm-note-embed-body .cm-callout-folded"),
+    ).toBeNull();
+    view.destroy();
+  });
+});
+
+describe("note embed accessibility", () => {
+  it("labels the embedded content group", async () => {
+    const view = mountEditor("![[Target#Section]]", makeHost());
+    await tick();
+    const root = view.dom.querySelector(".cm-note-embed");
+    expect(root?.getAttribute("role")).toBe("group");
+    expect(root?.getAttribute("aria-label")).toBe("Target#Section embed");
+    view.destroy();
+  });
+
+  it("exposes embedded prose as a document, not a nested textbox", async () => {
+    const view = mountEditor("![[Target]]", makeHost());
+    await tick();
+    expect(
+      view.dom
+        .querySelector(".cm-note-embed-body .cm-content")
+        ?.getAttribute("role"),
+    ).toBe("document");
+    view.destroy();
+  });
+
+  it("marks task checkboxes inert and out of the tab order", async () => {
+    const view = mountEditor("![[Target]]", makeHost());
+    await tick();
+    const checkbox = view.dom.querySelector<HTMLInputElement>(
+      ".cm-note-embed-body .cm-task-checkbox-input",
+    );
+    expect(checkbox).not.toBeNull();
+    expect(checkbox!.disabled).toBe(true);
+    expect(checkbox!.getAttribute("aria-disabled")).toBe("true");
+    expect(checkbox!.tabIndex).toBe(-1);
+    checkbox!.click();
+    expect(view.state.doc.toString()).toBe("![[Target]]");
+    view.destroy();
+  });
+});
+
+describe("note embed reading/export parity", () => {
+  it("mounts the same widget and fold chrome in document build mode", async () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({
+      state: EditorState.create({
+        doc: "![[Target]]",
+        extensions: [
+          ...readingExtensions({}),
+          blockHostFacet.of(makeHost()),
+          renderModeReading,
+          previewBuildModeFacet.of("document"),
+          EditorState.readOnly.of(true),
+          EditorView.editable.of(false),
+        ],
+      }),
+      parent,
+    });
+    await tick();
+    const root = view.dom.querySelector<HTMLElement>(".cm-note-embed");
+    expect(root).not.toBeNull();
+    expect(
+      root!.querySelector(".cm-note-embed-title-label")?.textContent,
+    ).toBe("Target");
+    expect(root!.querySelector(".cm-note-embed-fold")).not.toBeNull();
+    expect(root!.querySelector(".cm-note-embed-body")).not.toBeNull();
+    view.destroy();
+  });
+
+  it("marks embeds loading, ready and fallback for export readiness", async () => {
+    const loading = mountEditor("![[Target]]", makeHost());
+    expect(
+      loading.dom.querySelector<HTMLElement>(".cm-note-embed")?.dataset
+        .noteEmbedState,
+    ).toBe("loading");
+    await tick();
+    expect(
+      loading.dom.querySelector<HTMLElement>(".cm-note-embed")?.dataset
+        .noteEmbedState,
+    ).toBe("ready");
+    loading.destroy();
+
+    const fallback = mountEditor("![[Missing]]", makeHost());
+    await tick();
+    expect(
+      fallback.dom.querySelector<HTMLElement>(".cm-note-embed")?.dataset
+        .noteEmbedState,
+    ).toBe("fallback");
+    fallback.destroy();
   });
 });
