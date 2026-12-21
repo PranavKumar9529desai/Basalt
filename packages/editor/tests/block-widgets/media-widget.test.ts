@@ -82,11 +82,13 @@ describe("media spec — decoration contract", () => {
   });
 
   it("replaces the embed at rest", () => {
-    const { report } = testMarkdownFixture("![[pic.png]]", {
+    const doc = "above\n![[pic.png]]";
+    const from = doc.indexOf("![[");
+    const { report } = testMarkdownFixture(doc, {
       selection: 0,
       extensions: [mediaExtensions],
     });
-    expect(report).toHaveReplace(0, 12, "BlockWidget");
+    expect(report).toHaveReplace(from, doc.length, "BlockWidget");
   });
 
   it("keeps source and mounts the beside-source copy while the caret is inside", () => {
@@ -142,21 +144,23 @@ describe("media spec — decoration contract", () => {
   });
 
   it("claims markdown images with their dimensions", () => {
-    const doc = "![alt|320x180](pic.png)";
+    const doc = "above\n![alt|320x180](pic.png)";
+    const from = doc.indexOf("![");
     const { report } = testMarkdownFixture(doc, {
       selection: 0,
       extensions: [mediaExtensions],
     });
-    expect(report).toHaveReplace(0, doc.length, "BlockWidget");
+    expect(report).toHaveReplace(from, doc.length, "BlockWidget");
   });
 
   it("renders a data URL image as media", () => {
-    const doc = "![x](data:image/png;base64,AAAA)";
+    const doc = "above\n![x](data:image/png;base64,AAAA)";
+    const from = doc.indexOf("![");
     const { report } = testMarkdownFixture(doc, {
       selection: 0,
       extensions: [mediaExtensions],
     });
-    expect(report).toHaveReplace(0, doc.length, "BlockWidget");
+    expect(report).toHaveReplace(from, doc.length, "BlockWidget");
   });
 
   it("renders media in reading mode and never mounts a preview", () => {

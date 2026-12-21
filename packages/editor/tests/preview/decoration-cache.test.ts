@@ -178,7 +178,7 @@ describe("cached preview decorations", () => {
     }
   });
 
-  it("mounts the beside-source wikilink when the caret enters the link", () => {
+  it("keeps a plain wikilink inline when the caret enters the link", () => {
     const doc = "see [[Note|Alias]] tail";
     const view = mount(doc);
     try {
@@ -205,14 +205,10 @@ describe("cached preview decorations", () => {
         },
       );
       expect(inside.counts.concealed).toBe(0);
-      // Entering the link is a block reveal boundary: the beside-source copy
-      // is a block widget, so the block set rebuilds instead of mapping.
-      expect(view.state.field(livePreviewField).blockDecorations).not.toBe(
+      expect(view.state.field(livePreviewField).blockDecorations).toBe(
         blockBefore,
       );
-      expect(
-        view.dom.querySelector(".cm-beside-source-wikilink"),
-      ).not.toBeNull();
+      expect(view.dom.querySelector(".cm-beside-source-wikilink")).toBeNull();
 
       // A mounted caller can hand over the view itself: the report then
       // follows the rendered tiers instead of the cached build.

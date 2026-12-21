@@ -6,16 +6,17 @@
  * keep their widgets and everything else falls through here. The embedded note
  * renders through {@link createNoteEmbedSurface} (the existing reading
  * surface); while the raw `![[…]]` is edited the kernel's beside-source preview
- * mounts the identical widget below the line (`reveal: "inside"`).
+ * mounts the identical widget below the line (`reveal: "line"`).
  */
-import type {
-  BlockUi,
-  BlockSource,
-  BlockWidgetSpec,
-  DataState,
-  Mounted,
+import {
+  blockWidgetSpecsFacet,
+  type BlockUi,
+  type BlockSource,
+  type BlockWidgetSpec,
+  type DataState,
+  type Mounted,
 } from "./contract";
-import { fallbackCard, foldButton, openButton } from "./note-embed-chrome";
+import { NOTE_EMBED_THEME, fallbackCard, foldButton, openButton } from "./note-embed-chrome";
 import {
   applyNoteEmbedFold,
   syncNoteEmbedRoot,
@@ -41,7 +42,7 @@ import {
   type NoteEmbedTarget,
 } from "./note-embed-target";
 
-export { NOTE_EMBED_THEME } from "./note-embed-chrome";
+export { NOTE_EMBED_THEME };
 export type { NoteEmbedContent } from "./note-embed-body";
 
 const INTERACTIVE_SELECTOR =
@@ -281,7 +282,7 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
     };
   },
   height: (source) => noteEmbedEstimatedHeight(source),
-  reveal: "inside",
+  reveal: "line",
   previewWhileEditing: true,
   blockLevel: true,
   affectedPaths: (source, host) => {
@@ -309,6 +310,10 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
       estimateHeight: noteEmbedEstimatedHeight(source),
       measure: () => ui.measure(),
       onDispose: (fn) => ui.onDispose(fn),
+      extraExtensions: [
+        blockWidgetSpecsFacet.of(noteEmbedBlockSpec),
+        NOTE_EMBED_THEME,
+      ],
     });
 
     paint(root, ui.state, initialTarget, ui, body, getTarget);
@@ -332,8 +337,8 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
       if (root.dataset.besideSource === "true") return;
       event.preventDefault();
       event.stopPropagation();
-      // Focus first, caret strictly inside `[span.from, span.to]`: reveal is
-      // focus-gated and `reveal: "inside"` needs a collapsed caret inside.
+      // Focus first, caret inside `[span.from, span.to]`: reveal is
+      // focus-gated and a collapsed caret on the embed reveals the source.
       ui.reveal();
     };
     root.addEventListener("mousedown", onMouseDown, true);

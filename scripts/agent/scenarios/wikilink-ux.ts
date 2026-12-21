@@ -258,6 +258,51 @@ try {
   );
   check("one widget remains after the reveal ends", reconcealed.counts.replaces === 1, JSON.stringify(reconcealed.counts));
 
+  // Boundary clicks keep the raw line and beside-source preview (inclusive
+  // line reveal, matching Obsidian's whole-line embed overlap).
+  for (const column of [1, embedText.length + 1]) {
+    await api.call("editor_select", { path: hostPath, line: 1, column, focus: true });
+    const atEdge = await waitFor(
+      `embed boundary reveal at column ${column}`,
+      () => preview(hostPath),
+      (state) => state.counts.replaces === 0 && state.counts.points === 1,
+    );
+    check(
+      `embed stays revealed at line boundary column ${column}`,
+      atEdge.counts.replaces === 0 && atEdge.counts.points === 1 && atEdge.overlaps.length === 0,
+      JSON.stringify(atEdge.counts),
+    );
+  }
+  const edgeEditor = await api.call<EditorPayload>("editor_state");
+  equal("boundary reveal keeps a collapsed caret", edgeEditor.selectionChars, 0);
+
+  // Plain wikilinks keep inline reveal only: no beside-source point widget.
+  await setDoc(`[[${TARGET}]]\n\ntail line\n`);
+  await api.call("editor_select", { path: hostPath, line: 3, column: 1, focus: true });
+  const linkConcealed = await waitFor(
+    "plain wikilink conceals its delimiters at rest",
+    () => preview(hostPath),
+    (state) => state.counts.concealed > 0 && state.counts.points === 0,
+  );
+  check(
+    "plain wikilink renders inline at rest without a point preview",
+    linkConcealed.counts.points === 0 && linkConcealed.counts.concealed > 0,
+    JSON.stringify(linkConcealed.counts),
+  );
+  await api.call("editor_select", { path: hostPath, line: 1, column: 3, focus: true });
+  const linkRaw = await waitFor(
+    "plain wikilink reveals raw source in place",
+    () => preview(hostPath),
+    (state) => state.counts.concealed === 0 && state.counts.points === 0,
+  );
+  check(
+    "plain wikilink raw reveal mounts no beside-source copy",
+    linkRaw.counts.points === 0 &&
+      linkRaw.counts.replaces === 0 &&
+      linkRaw.overlaps.length === 0,
+    JSON.stringify(linkRaw.counts),
+  );
+
   // ---------------------------------------------------------------------------
   // 3. Cycle guard and unresolved fallback live update
   // ---------------------------------------------------------------------------

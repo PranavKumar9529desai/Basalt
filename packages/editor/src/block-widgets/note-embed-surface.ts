@@ -7,7 +7,7 @@
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin } from "@codemirror/view";
 import { codeFolding } from "@codemirror/language";
-import { readingExtensions } from "../editor";
+import { readingExtensions } from "../reading-surface";
 import { calloutFoldOwnership } from "../preview/callouts";
 import { foldIndicatorExtension } from "../preview/fold-indicator";
 import { renderModeReading } from "../preview/render-mode";
@@ -26,6 +26,8 @@ export interface NoteEmbedSurfaceOptions {
   path: string;
   /** Markdown to render (whole body or one resolved section). */
   text: string;
+  /** Widget specs the nested reading surface needs for recursive embeds. */
+  extraExtensions?: Extension[];
 }
 
 /**
@@ -63,7 +65,7 @@ const inertTaskCheckboxPlugin = ViewPlugin.fromClass(
  */
 export function createNoteEmbedSurface(
   parent: HTMLElement,
-  { host, path, text }: NoteEmbedSurfaceOptions,
+  { host, path, text, extraExtensions = [] }: NoteEmbedSurfaceOptions,
 ): EditorView {
   const openLink: Parameters<typeof readingExtensions>[0]["onOpenLink"] = (
     link,
@@ -102,7 +104,7 @@ export function createNoteEmbedSurface(
       runTasksQuery: host.runTasksQuery,
       isMermaidTrusted: host.isMermaidTrusted,
       trustMermaidVault: host.trustMermaidVault,
-    }),
+    }, extraExtensions),
     renderModeReading,
     EditorState.readOnly.of(true),
     EditorView.editable.of(false),

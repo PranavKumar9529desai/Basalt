@@ -187,25 +187,6 @@ export function nonEmptySelectionOverlaps(
   return false;
 }
 
-/** Collapsed-caret reveal predicates: non-empty selections keep widgets. */
-export function blockRevealTouched(
-  state: EditorState,
-  from: number,
-  to: number,
-  reveal: "caret" | "inside",
-): boolean {
-  if (nonEmptySelectionOverlaps(state, from, to)) return false;
-  for (const range of state.selection.ranges) {
-    if (!range.empty) continue;
-    if (reveal === "inside") {
-      if (range.from > from && range.to < to) return true;
-    } else if (range.from <= to && range.to >= from) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export const WIDGET_SELECTION_OVERLAY_THEME = EditorView.baseTheme({
   [`.${WIDGET_SELECTION_CLASS}`]: {
     position: "relative",

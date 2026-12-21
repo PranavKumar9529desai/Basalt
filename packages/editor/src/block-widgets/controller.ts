@@ -47,7 +47,7 @@ export interface Descriptor {
   readonly span: { readonly from: number; readonly to: number };
   readonly height: number;
   readonly events: "own" | "editor";
-  readonly reveal: "caret" | "inside" | "never";
+  readonly reveal: "caret" | "line" | "never";
   readonly host: BlockHost;
   readonly request: DataRequest<unknown> | null;
 }

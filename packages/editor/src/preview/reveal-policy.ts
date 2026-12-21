@@ -68,7 +68,6 @@ export type RevealGranularity = "line" | "span" | "block";
 export type RevealSelectionMode =
   | "caret-or-range"
   | "caret-only"
-  | "inside-caret"
   | "search-only";
 
 export type RevealRawOverride = "callout" | "table";
@@ -111,13 +110,6 @@ function selectionReveals(
         !hasNonEmpty &&
         ctx.selectionRanges.some(
           (range) => range.empty && range.from <= to && range.to >= from,
-        )
-      );
-    case "inside-caret":
-      return (
-        !hasNonEmpty &&
-        ctx.selectionRanges.some(
-          (range) => range.empty && range.from > from && range.to < to,
         )
       );
   }

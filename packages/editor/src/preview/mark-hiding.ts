@@ -16,6 +16,7 @@ import {
   type RevealContext,
   type RevealRule,
 } from "./reveal-policy";
+import { LINK_REVEAL } from "./link-reveal";
 
 /** Zero-size widget that replaces `"\n" + "=="` where a multi-line highlight's
  *  closer sits alone on its line. A replace supplied by a `StateField` may cross
@@ -102,15 +103,6 @@ export const INLINE_REVEAL: RevealRule = {
  * raw source (delimiters included), anything else keeps the widget.
  */
 export const INLINE_MATH_REVEAL: RevealRule = {
-  granularity: "span",
-  selectionMode: "caret-only",
-};
-
-/**
- * Wikilink target/alias concealment: a range selection keeps the alias
- * rendered (ADR-061), so only a collapsed caret reveals the source.
- */
-export const LINK_REVEAL: RevealRule = {
   granularity: "span",
   selectionMode: "caret-only",
 };

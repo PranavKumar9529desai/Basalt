@@ -162,7 +162,7 @@ describe("InlineRevealPlugin", () => {
     }
   });
 
-  it("mounts the beside-source preview when the caret enters a wikilink", () => {
+  it("keeps a plain wikilink inline without a beside-source copy when the caret enters it", () => {
     const doc = "see [[Note|Alias]] tail";
     const view = mount(doc, 0);
     try {
@@ -173,13 +173,10 @@ describe("InlineRevealPlugin", () => {
       view.dispatch({ selection: { anchor: doc.indexOf("Note") } });
 
       expect(hidesInDoc(view)).toBe(0);
-      // The beside-source copy is a block widget: the caret entering the link
-      // span is a block reveal boundary, so the block set rebuilds and mounts
-      // the rendered link below the line.
-      expect(view.state.field(livePreviewField).blockDecorations).not.toBe(
+      expect(view.state.field(livePreviewField).blockDecorations).toBe(
         blockBefore,
       );
-      expect(view.dom.querySelector(".cm-beside-source-wikilink")).not.toBeNull();
+      expect(view.dom.querySelector(".cm-beside-source-wikilink")).toBeNull();
     } finally {
       unmount(view);
     }

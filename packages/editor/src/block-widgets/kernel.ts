@@ -61,6 +61,7 @@ import {
   setWidgetSpan,
   syncWidgetSelection,
 } from "../input/widget-selection-overlay";
+import { setWidgetPlacement } from "../input/widget-placement";
 import type { EmbedField } from "../input/embed-contract";
 import {
   EMBED_MIN_WIDTH,
@@ -248,13 +249,7 @@ export class BlockWidget extends WidgetType {
         this.descriptor.source.to,
       ) ?? null;
     const el = controller.mount(shellClass);
-    setWidgetSpan(el, this.descriptor.span.from, this.descriptor.span.to);
-    syncWidgetSelection(
-      el,
-      view.state,
-      this.descriptor.span.from,
-      this.descriptor.span.to,
-    );
+    this.stampPlacement(el, view);
     if (this.embedSelectable) el.dataset.embedFrom = String(this.from);
     if (import.meta.env.DEV) {
       // The controller always returns the kernel frame; a theme or container
@@ -272,6 +267,26 @@ export class BlockWidget extends WidgetType {
       ms,
     );
     return el;
+  }
+
+  /** Only replacement widgets carry a source-span stamp; a beside-source
+   *  preview is a mirror and stays out of pointer/selection geometry. */
+  private stampPlacement(dom: HTMLElement, view?: EditorView): void {
+    const preview = this.descriptor.source.revealed;
+    setWidgetPlacement(dom, preview ? "preview" : "replace");
+    if (preview) {
+      setWidgetSpan(dom, undefined, undefined);
+      return;
+    }
+    setWidgetSpan(dom, this.descriptor.span.from, this.descriptor.span.to);
+    if (view) {
+      syncWidgetSelection(
+        dom,
+        view.state,
+        this.descriptor.span.from,
+        this.descriptor.span.to,
+      );
+    }
   }
 
   updateDOM(dom: HTMLElement): boolean {
@@ -296,7 +311,7 @@ export class BlockWidget extends WidgetType {
     const startedAt = ledgerEnabled() ? performance.now() : 0;
     controller.adopt(this.descriptor);
     widgetByController.set(controller, this);
-    setWidgetSpan(dom, this.descriptor.span.from, this.descriptor.span.to);
+    this.stampPlacement(dom);
     recordWidget(
       "updateDOM",
       this.descriptor.specId,

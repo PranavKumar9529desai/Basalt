@@ -5,6 +5,7 @@ import { tags as t } from "@lezer/highlight";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { InlineContext, MarkdownConfig } from "@lezer/markdown";
 import { leafModeForEvent, type LeafMode } from "@workspace/utils";
+import { isLinkSourceRevealed } from "../preview/link-reveal";
 
 /** Syntax node for the `!` prefix of an `![[embed]]` (sibling of its `WikiLink`). */
 export const EMBED_MARK = "EmbedMark";
@@ -195,7 +196,28 @@ export function clickableLinksPlugin(
 
       const target = event.target as HTMLElement | null;
       if (!target) return false;
-      const rendered = Boolean(target.closest?.(".cm-live-wikilink"));
+      let rendered = Boolean(target.closest?.(".cm-live-wikilink"));
+      if (rendered) {
+        const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        if (pos !== null) {
+          const tree = syntaxTree(view.state);
+          let node = tree.resolveInner(pos, 1);
+          if (node.name !== "WikiLink" && node.parent?.name === "WikiLink") {
+            node = node.parent;
+          }
+          if (
+            node.name === "WikiLink" &&
+            isLinkSourceRevealed(
+              view.state,
+              view.hasFocus,
+              node.from,
+              node.to,
+            )
+          ) {
+            rendered = false;
+          }
+        }
+      }
       const mode = leafModeForEvent(event);
 
       // A raw link (caret inside, brackets visible) keeps plain click for

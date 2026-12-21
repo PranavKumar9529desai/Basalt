@@ -239,10 +239,9 @@ export interface BlockWidgetSpec<T = unknown> {
   /** REQUIRED. `-1` = unknown (CM substitutes one line height). */
   readonly height: (source: BlockSource) => number;
   /** When the caret reveals the raw block. `"caret"` includes the block's
-   *  edges (a click that lands on the boundary reveals); `"inside"` needs the
-   *  selection strictly inside the span, so selecting an embed from its edge
-   *  keeps it rendered. The third mode opts out. Default `"caret"`. */
-  readonly reveal?: "caret" | "inside" | "never";
+   *  edges; `"line"` reveals on the whole line when the block owns it and on
+   *  the span otherwise; the opt-out mode disables reveal. Default `"caret"`. */
+  readonly reveal?: "caret" | "line" | "never";
   /** Live mode only: while the caret reveals this block's raw source, mount
    *  the same widget on its own line directly below the block so the rendered
    *  output stays visible while the source is edited. The beside-source copy is
@@ -250,9 +249,6 @@ export interface BlockWidgetSpec<T = unknown> {
    *  `mount` it is the preview. A predicate declines the preview for a source
    *  that has nothing to render (e.g. an empty `$$ $$`). */
   readonly previewWhileEditing?: boolean | ((source: BlockSource) => boolean);
-  /** Inline nodes keep their normal inline rendering; only the revealed
-   *  beside-source copy below the line is mounted from this spec. */
-  readonly besideSourceOnly?: boolean;
   /** The widget is block-level even when its raw span shares a line with
    *  surrounding text (note embeds, ADR-0144): the replacement is emitted as a
    *  block and the beside-source preview is placed on its own row below the

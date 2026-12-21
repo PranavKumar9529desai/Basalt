@@ -336,11 +336,6 @@ function revealSpanInvalidates(
         caretOnSpanLines(before, tr.startState.doc, span.from, span.to) !==
         caretOnSpanLines(after, tr.state.doc, mapped.from, mapped.to)
       );
-    case "inside":
-      return (
-        selectionInside(before, span.from, span.to) !==
-        selectionInside(after, mapped.from, mapped.to)
-      );
     case "caret":
       return (
         selectionTouches(before, span.from, span.to) !==
@@ -353,9 +348,9 @@ function revealSpanInvalidates(
  *  their kernel descriptor; inline widgets (task checkbox, signifier chips)
  *  have no descriptor and declare it directly. */
 interface WidgetReveal {
-  readonly reveal?: "caret" | "inside" | "never";
+  readonly reveal?: "caret" | "line" | "never";
   readonly descriptor?: {
-    readonly reveal?: "caret" | "inside" | "never";
+    readonly reveal?: "caret" | "line" | "never";
     readonly span?: { readonly from: number; readonly to: number };
   };
 }
@@ -414,10 +409,10 @@ function blockSelectionInvalidates(
       }
       return;
     }
-    if (reveal === "inside") {
+    if (reveal === "line") {
       if (
-        selectionInside(before, span.from, span.to) !==
-        selectionInside(after, mapped.from, mapped.to)
+        caretOnSpanLines(before, tr.startState.doc, span.from, span.to) !==
+        caretOnSpanLines(after, tr.state.doc, mapped.from, mapped.to)
       ) {
         widgetChanged = true;
       }

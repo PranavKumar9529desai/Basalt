@@ -154,13 +154,14 @@ afterEach(() => {
 
 describe("note embed decoration", () => {
   it("claims a resolved note embed and replaces the whole ![[…]] span", () => {
-    const doc = "![[Target]]";
+    const doc = "above\n![[Target]]";
+    const from = doc.indexOf("![[");
     const { report } = testMarkdownFixture(doc, {
       selection: 0,
       extensions: extensionsFor(makeHost()),
     });
     expect(report.replaces).toContainEqual(
-      expect.objectContaining({ from: 0, to: doc.length, widget: "BlockWidget" }),
+      expect.objectContaining({ from, to: doc.length, widget: "BlockWidget" }),
     );
   });
 
@@ -176,6 +177,38 @@ describe("note embed decoration", () => {
     );
     expect(points).toHaveLength(1);
     expect(points[0].from).toBe(doc.length);
+  });
+
+  it("reveals on both inclusive line boundaries when the embed owns its line", () => {
+    const doc = "![[Target]]";
+    for (const selection of [0, doc.length]) {
+      const { report } = testMarkdownFixture(doc, {
+        selection,
+        extensions: extensionsFor(makeHost()),
+      });
+      expect(report.replaces.some((entry) => entry.from < entry.to)).toBe(false);
+      const points = report.replaces.filter(
+        (entry) => entry.from === entry.to && entry.widget === "BlockWidget",
+      );
+      expect(points).toHaveLength(1);
+    }
+  });
+
+  it("keeps a mid-paragraph embed rendered when the caret is outside its span", () => {
+    const doc = "before ![[Target]] after";
+    const start = doc.indexOf("![[");
+    const end = doc.indexOf("]]") + 2;
+    const { report } = testMarkdownFixture(doc, {
+      selection: 1,
+      extensions: extensionsFor(makeHost()),
+    });
+    expect(report.replaces).toContainEqual(
+      expect.objectContaining({
+        from: start,
+        to: end,
+        widget: "BlockWidget",
+      }),
+    );
   });
 
   it("leaves media embeds to the media widget", () => {
@@ -413,7 +446,8 @@ describe("note embed rendering", () => {
   });
 
   it("reveals the raw source with a collapsed caret instead of selecting the widget", async () => {
-    const doc = "![[Target]]";
+    const doc = "above\n![[Target]]";
+    const embed = "![[Target]]";
     const view = mountEditor(doc, makeHost(), 0);
     await tick();
     const line = view.dom.querySelector(".cm-note-embed-body .cm-line");
@@ -422,19 +456,33 @@ describe("note embed rendering", () => {
     );
     await tick();
     const selection = view.state.selection.main;
-    // Collapsed caret strictly inside the raw span, not a whole-span selection.
+    // Collapsed caret inside the raw span, not a whole-span selection.
     expect(selection.empty).toBe(true);
-    expect(selection.head).toBeGreaterThan(0);
+    expect(selection.head).toBeGreaterThan(doc.indexOf("![["));
     expect(selection.head).toBeLessThan(doc.length);
     // ADR-0142's no-mid-selection-unfold rule would keep the widget tinted.
     expect(view.dom.querySelector(".cm-widget-selected")).toBeNull();
     // The raw source is the editable line and the rendered copy is below it.
-    expect(view.dom.querySelector(".cm-line")?.textContent).toContain(doc);
+    expect(view.dom.textContent).toContain(embed);
     const beside = view.dom.querySelector(
       ".cm-note-embed[data-beside-source='true']",
     );
     expect(beside).not.toBeNull();
     expect(beside?.querySelector(".cm-note-embed-body")).not.toBeNull();
+    view.destroy();
+  });
+
+  it("marks beside-source preview frames as non-selectable mirrors", async () => {
+    const view = mountEditor("![[Target]]", makeHost(), 4);
+    await tick();
+    const beside = view.dom.querySelector(
+      ".cm-note-embed[data-beside-source='true']",
+    );
+    expect(beside).not.toBeNull();
+    const frame = beside?.closest<HTMLElement>(".cm-block-frame");
+    expect(frame?.dataset.widgetPlacement).toBe("preview");
+    expect(frame?.dataset.widgetFrom).toBeUndefined();
+    expect(frame?.dataset.widgetTo).toBeUndefined();
     view.destroy();
   });
 
@@ -837,13 +885,15 @@ describe("note embed whole-embed fold", () => {
   });
 
   it("shares one fold choice with the beside-source copy", async () => {
-    const view = mountEditor("![[Target]]", makeHost());
+    const doc = "above\n![[Target]]";
+    const embedAt = doc.indexOf("![[");
+    const view = mountEditor(doc, makeHost(), 0);
     await tick();
     foldControl(embedRoot(view)).click();
     await tick();
 
     view.focus();
-    view.dispatch({ selection: { anchor: 4 } });
+    view.dispatch({ selection: { anchor: embedAt + 4 } });
     await tick();
     const beside = view.dom.querySelector<HTMLElement>(
       ".cm-note-embed[data-beside-source='true']",
@@ -865,7 +915,7 @@ describe("note embed whole-embed fold", () => {
     expect(atRest!.classList.contains("is-collapsed")).toBe(false);
 
     // Collapsing from the beside-source copy also reaches the at-rest copy.
-    view.dispatch({ selection: { anchor: 4 } });
+    view.dispatch({ selection: { anchor: embedAt + 4 } });
     await tick();
     const besideAgain = view.dom.querySelector<HTMLElement>(
       ".cm-note-embed[data-beside-source='true']",
@@ -946,7 +996,7 @@ describe("note embed inner folds", () => {
   });
 
   it("toggles a nested fold from its chevron without revealing the source", async () => {
-    const view = mountEditor("![[Target]]", makeHost(), 0);
+    const view = mountEditor("above\n![[Target]]", makeHost(), 0);
     await tick();
     // jsdom has no layout: CM's own mousedown path would scan coordinates.
     const posSpy = vi
@@ -1223,7 +1273,7 @@ describe("note embed freshness and viewport lifecycle", () => {
         resolved ? { path: resolved, type: "note" } : undefined,
       readNoteText: async (path) => texts[path] ?? null,
     });
-    const view = mountEditor("![[Target]]", host);
+    const view = mountEditor("above\n![[Target]]", host);
     await tick();
     expect(
       view.dom.querySelector(".cm-note-embed-title-label")?.textContent,

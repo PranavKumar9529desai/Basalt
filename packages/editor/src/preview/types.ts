@@ -13,9 +13,8 @@ export interface RevealSpan {
   from: number;
   to: number;
   /** Mirrors the rule that governs the span: a collapsed caret touching it
-   *  (`caret`), a collapsed caret strictly inside it (`inside`), or a collapsed
-   *  caret on any line it covers (`line`). */
-  reveal: "caret" | "inside" | "line";
+   *  (`caret`), or a collapsed caret on any line it covers (`line`). */
+  reveal: "caret" | "line";
 }
 
 /**

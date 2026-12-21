@@ -452,6 +452,29 @@ describe("hybrid text-origin drag across block widgets", () => {
     );
   });
 
+  it("keeps the raw source and beside-source preview when clicking the raw source line", () => {
+    const doc = "![[photo.png]]";
+    const view = mount(doc, { selection: 4 });
+    const line = lineFor(view, "![[photo.png]]");
+    const preview = view.dom.querySelector(
+      '.cm-embed-media[aria-hidden="true"]',
+    );
+    expect(preview).not.toBeNull();
+    const pointer = pointerHarness(view);
+
+    pointer.down(line, 4);
+    pointer.up(line, 4);
+
+    const selection = view.state.selection.main;
+    expect(selection.empty).toBe(true);
+    expect(selection.head).toBe(4);
+    expect(view.contentDOM.textContent).toContain(doc);
+    expect(
+      view.dom.querySelector('.cm-embed-media[aria-hidden="true"]'),
+    ).not.toBeNull();
+    expect(view.dom.querySelector(`.${WIDGET_SELECTION_CLASS}`)).toBeNull();
+  });
+
   it("selects a crossed widget's raw span when the drag lands past it", () => {
     const doc = "lead\n\n$$\nx^2\n$$\n\ntail text";
     const math = spanOf(doc, "$$\nx^2\n$$");

@@ -10,6 +10,7 @@
  * stays complete even off screen.
  */
 import { EditorView } from "@codemirror/view";
+import type { Extension } from "@codemirror/state";
 import type { BlockHost } from "./contract";
 import { createNoteEmbedSurface } from "./note-embed-surface";
 
@@ -29,6 +30,8 @@ export interface NoteEmbedBodyOptions {
   estimateHeight: number;
   measure: () => void;
   onDispose: (fn: () => void) => void;
+  /** Recursive widget specs for the nested reading surface. */
+  extraExtensions?: Extension[];
 }
 
 export interface NoteEmbedBody {
@@ -92,6 +95,7 @@ export function createNoteEmbedBody(options: NoteEmbedBodyOptions): NoteEmbedBod
     estimateHeight,
     measure,
     onDispose,
+    extraExtensions = [],
   } = options;
 
   const placeholder = document.createElement("div");
@@ -162,6 +166,7 @@ export function createNoteEmbedBody(options: NoteEmbedBodyOptions): NoteEmbedBod
       host: host(),
       path: content.path,
       text: content.text,
+      extraExtensions,
     });
     renderedPath = content.path;
     renderedText = content.text;

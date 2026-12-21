@@ -3,7 +3,7 @@ import { EditorView } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector } from "./types";
 import { isInCodeBlock } from "./types";
-import { LINK_REVEAL } from "./mark-hiding";
+import { LINK_REVEAL } from "./link-reveal";
 import {
   deriveRevealContext,
   isRevealed,

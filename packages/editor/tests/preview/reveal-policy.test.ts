@@ -49,10 +49,6 @@ const CARET_ONLY_BLOCK: RevealRule = {
   granularity: "block",
   selectionMode: "caret-only",
 };
-const INSIDE_CARET_SPAN: RevealRule = {
-  granularity: "span",
-  selectionMode: "inside-caret",
-};
 const SEARCH_ONLY_SPAN: RevealRule = {
   granularity: "span",
   selectionMode: "search-only",
@@ -190,7 +186,6 @@ describe("isRevealed — baseline and suppression", () => {
       for (const selectionMode of [
         "caret-or-range",
         "caret-only",
-        "inside-caret",
         "search-only",
       ] as const) {
         for (const allowRawOverride of [undefined, "callout", "table"] as const) {
@@ -217,7 +212,6 @@ describe("isRevealed — baseline and suppression", () => {
 
     expect(isRevealed(ctx, span, CARET_OR_RANGE_SPAN)).toBe(false);
     expect(isRevealed(ctx, span, CARET_ONLY_SPAN)).toBe(false);
-    expect(isRevealed(ctx, span, INSIDE_CARET_SPAN)).toBe(false);
     expect(
       isRevealed(ctx, span, {
         granularity: "block",
@@ -286,7 +280,6 @@ describe("isRevealed — baseline and suppression", () => {
       } as Partial<RevealContext>);
       expect(isRevealed(ctx, span, CARET_OR_RANGE_SPAN)).toBe(false);
       expect(isRevealed(ctx, span, CARET_ONLY_SPAN)).toBe(false);
-      expect(isRevealed(ctx, span, INSIDE_CARET_SPAN)).toBe(false);
       expect(isRevealed(ctx, span, CARET_ONLY_LINE)).toBe(false);
       expect(isRevealed(ctx, span, CARET_ONLY_BLOCK)).toBe(false);
     }
@@ -471,49 +464,35 @@ describe("isRevealed — span and block granularity", () => {
     ).toBe(false);
   });
 
-  it("inside-caret requires a collapsed caret strictly inside the span", () => {
+  it("caret-only line reveal includes both line boundaries and rejects ranges", () => {
+    const doc = Text.of(["hello world", "second"]);
+    const span = { from: 0, to: 5 };
     expect(
       isRevealed(
-        makeContext({ selectionRanges: [cursor(6)] }),
+        makeContext({ doc, selectionRanges: [cursor(0)] }),
         span,
-        INSIDE_CARET_SPAN,
+        CARET_ONLY_LINE,
       ),
     ).toBe(true);
     expect(
       isRevealed(
-        makeContext({ selectionRanges: [cursor(9)] }),
+        makeContext({ doc, selectionRanges: [cursor(10)] }),
         span,
-        INSIDE_CARET_SPAN,
+        CARET_ONLY_LINE,
       ),
     ).toBe(true);
     expect(
       isRevealed(
-        makeContext({ selectionRanges: [cursor(5)] }),
+        makeContext({ doc, selectionRanges: [cursor(12)] }),
         span,
-        INSIDE_CARET_SPAN,
+        CARET_ONLY_LINE,
       ),
     ).toBe(false);
     expect(
       isRevealed(
-        makeContext({ selectionRanges: [cursor(10)] }),
+        makeContext({ doc, selectionRanges: [range(6, 7)] }),
         span,
-        INSIDE_CARET_SPAN,
-      ),
-    ).toBe(false);
-    expect(
-      isRevealed(
-        makeContext({ selectionRanges: [range(6, 7)] }),
-        span,
-        INSIDE_CARET_SPAN,
-      ),
-    ).toBe(false);
-    expect(
-      isRevealed(
-        makeContext({
-          selectionRanges: [cursor(7), range(20, 24)],
-        }),
-        span,
-        INSIDE_CARET_SPAN,
+        CARET_ONLY_LINE,
       ),
     ).toBe(false);
   });

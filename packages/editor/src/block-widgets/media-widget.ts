@@ -562,7 +562,7 @@ export const mediaBlockSpec: BlockWidgetSpec<null> = {
     from: source.info.startsWith("!") ? source.from - 1 : source.from,
     to: source.to,
   }),
-  reveal: "inside",
+  reveal: "line",
   previewWhileEditing: true,
   selectable: true,
   events: "own",

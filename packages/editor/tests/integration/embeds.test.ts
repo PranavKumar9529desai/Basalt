@@ -230,12 +230,13 @@ describe("live-preview real media", () => {
   });
 
   it("renders wikilinks with dimensions as EmbedMediaWidget", () => {
-    const doc = "![[attachments/photo.png|450x300]]";
+    const doc = "above\n![[attachments/photo.png|450x300]]";
+    const from = doc.indexOf("![[");
     const { report } = testMarkdownFixture(doc, {
       selection: 0,
       extensions: [mediaExtensions],
     });
-    expect(report).toHaveReplace(0, 34, "BlockWidget");
+    expect(report).toHaveReplace(from, doc.length, "BlockWidget");
   });
 
   it("keeps the raw source visible under the caret for broken embeds, chip off it", () => {
@@ -274,11 +275,13 @@ describe("note embeds in the single walk", () => {
   ];
 
   it("renders a resolved note embed as a block widget instead of a chip", () => {
-    const { report } = testMarkdownFixture("![[Note]]", {
+    const doc = "above\n![[Note]]";
+    const from = doc.indexOf("![[");
+    const { report } = testMarkdownFixture(doc, {
       selection: 0,
       extensions: noteExtensions,
     });
-    expect(report).toHaveReplace(0, 9, "BlockWidget");
+    expect(report).toHaveReplace(from, doc.length, "BlockWidget");
   });
 
   it("keeps the chip for an unresolved media target", () => {

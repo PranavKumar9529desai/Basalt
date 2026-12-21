@@ -194,7 +194,7 @@ The versioned compact per-note frontmatter encoding stored in redb, with an appe
 _Avoid_: frontmatter cache, resident frontmatter map
 
 **wikilink**:
-An inline `[[note]]` link; the source of graph edges and backlinks. Its syntax is a `WikiLink` node with `WikiLinkMark` delimiters, claimed before the base `Link` parser so `[[` is not stolen.
+An inline `[[note]]` link; the source of graph edges and backlinks. Its syntax is a `WikiLink` node with `WikiLinkMark` delimiters, claimed before the base `Link` parser so `[[` is not stolen. In live preview the brackets are concealed while the caret is off it; a caret on it reveals the raw source in place with no beside-source copy.
 _Avoid_: internal link, wiki-link token
 
 **embed**:
@@ -908,7 +908,7 @@ The materialised slice handed to a spec after a claim: full text, prefix-strippe
 _Avoid_: widget input, widget props
 
 **beside-source preview**:
-A second copy of the same widget mounted below a block while the caret reveals its raw source, so rendered output stays visible during editing; for an embed, the raw source line sits directly above the rendered embed with no intervening chip or separator.
+A non-selectable mirror of the same widget mounted below a source line while the caret reveals its raw source, so rendered output stays visible during editing; for an embed, the raw source line sits directly above the rendered embed with no intervening chip or separator. Only embeds (and opted-in math/media widgets) use it; plain wikilinks never mount one, and clicking the preview maps to selecting its source span.
 _Avoid_: live preview, inline preview, ghost
 
 **content recipe**:

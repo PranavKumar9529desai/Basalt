@@ -112,9 +112,12 @@ const CARET_REVEAL_RULE: RevealRule = {
   selectionMode: "caret-only",
 };
 
-const INSIDE_REVEAL_RULE: RevealRule = {
-  granularity: "span",
-  selectionMode: "inside-caret",
+/** Line-granular reveal for blocks that own their line: a collapsed caret
+ *  anywhere on the line shows the raw source, matching Obsidian's inclusive
+ *  whole-line embed overlap. */
+const LINE_REVEAL_RULE: RevealRule = {
+  granularity: "line",
+  selectionMode: "caret-only",
 };
 
 function rawMode(ctx: DecorationContext, from: number, to: number): boolean {
@@ -157,6 +160,25 @@ function inlinePreviewPlacement(
   if (span.from >= span.to) return null;
   const line = doc.lineAt(Math.max(span.from, span.to - 1));
   return { pos: line.to, block: true };
+}
+
+/** Resolve a spec's declared reveal mode into the concrete rule and cache
+ *  mode. `"line"` owns the whole line when the block anchors at its start and
+ *  nothing but whitespace follows it; otherwise it behaves as inclusive span. */
+function resolveBlockReveal(
+  declared: "caret" | "line" | "never",
+  doc: EditorState["doc"],
+  source: BlockSource,
+  span: { readonly from: number; readonly to: number },
+): {
+  reveal: "caret" | "line" | "never";
+  rule: RevealRule | null;
+} {
+  if (declared === "never") return { reveal: "never", rule: null };
+  if (declared === "line" && previewPlacement(doc, source, span) !== null) {
+    return { reveal: "line", rule: LINE_REVEAL_RULE };
+  }
+  return { reveal: "caret", rule: CARET_REVEAL_RULE };
 }
 
 /**
@@ -243,26 +265,27 @@ export function handleBlockWidgetsNode(
     }
 
     // Kernel-owned caret reveal: in live mode, a focused collapsed caret
-    // inside the span shows the raw source by emitting no replace. A non-empty
-    // selection covering or overlapping the span keeps the widget rendered
-    // (ADR-0142): the rendered presentation stays stable mid-selection.
-    // Focus is part of the gate: a background pane keeps its rendered
-    // presentation instead of showing half-edited markdown.
-    const reveal = spec.reveal ?? "caret";
+    // overlapping the reveal region shows the raw source by emitting no
+    // replace. A non-empty selection covering or overlapping the span keeps
+    // the widget rendered (ADR-0142): the rendered presentation stays stable
+    // mid-selection. Focus is part of the gate: a background pane keeps its
+    // rendered presentation instead of showing half-edited markdown.
+    const resolvedReveal = resolveBlockReveal(
+      spec.reveal ?? "caret",
+      doc,
+      source,
+      span,
+    );
+    const reveal = resolvedReveal.reveal;
     if (reveal !== "never") {
       // Recorded whether the widget is emitted or omitted: the block cache
       // compares these spans on selection changes, so leaving a revealed
-      // widget (or entering a beside-source spec, which emits nothing while
-      // untouched) rebuilds the block set.
+      // widget rebuilds the block set.
       collector.addRevealSpan?.(span.from, span.to, reveal);
     }
     const touched =
-      reveal !== "never" &&
-      isRevealed(
-        revealContextFor(ctx),
-        span,
-        reveal === "inside" ? INSIDE_REVEAL_RULE : CARET_REVEAL_RULE,
-      );
+      resolvedReveal.rule !== null &&
+      isRevealed(revealContextFor(ctx), span, resolvedReveal.rule);
 
     const buildWidget = (next: BlockSource): BlockWidget | null => {
       let request: DataRequest<unknown> | null = null;
@@ -299,36 +322,6 @@ export function handleBlockWidgetsNode(
         request,
       });
     };
-
-    if (spec.besideSourceOnly) {
-      if (
-        reveal !== "never" &&
-        source.mode === "live" &&
-        touched &&
-        spec.previewWhileEditing !== undefined
-      ) {
-        let wantsPreview = false;
-        try {
-          wantsPreview =
-            typeof spec.previewWhileEditing === "function"
-              ? spec.previewWhileEditing(source)
-              : spec.previewWhileEditing;
-        } catch {
-          disabledSpecs.add(spec);
-        }
-        if (wantsPreview) {
-          const placement = inlinePreviewPlacement(doc, span);
-          if (placement) {
-            const preview = buildWidget({ ...source, revealed: true });
-            if (preview) {
-              rebuildStats.widgets += 1;
-              collector.addPoint?.(placement.pos, preview, placement.block);
-            }
-          }
-        }
-      }
-      return { claimed: true, widgeted: false };
-    }
 
     if (reveal !== "never" && source.mode === "live" && touched) {
       // A spec that opts in keeps its rendered output on screen while the

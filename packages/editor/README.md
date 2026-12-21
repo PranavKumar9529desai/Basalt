@@ -391,12 +391,15 @@ edited.
   reloaded on key change); collapsed widgets still rebuild on content change.
 - A predicate form (`(source) => boolean`) declines the preview for sources
   with nothing to render, e.g. empty `$$ $$`.
-- `besideSourceOnly` covers inline nodes that keep their normal inline
-  rendering: plain `[[wikilink]]` emits only the revealed copy below its line
-  (the same `.cm-live-wikilink` DOM, `aria-hidden`), never a replacement at
-  rest. Enter commits a picked link after `]]`; Tab keeps the caret inside the
-  brackets and opens the link-continuation choices (`#` heading, `^` block,
-  alias/display text).
+- Plain `[[wikilink]]` links keep their normal inline rendering only: a caret
+  touching the link reveals the raw source in place and never mounts a
+  beside-source copy. Enter commits a picked link after `]]`; Tab keeps the
+  caret inside the brackets and opens the link-continuation choices (`#`
+  heading, `^` block, alias/display text).
+- A beside-source preview is a non-selectable mirror (`data-widget-placement="preview"`,
+  no `data-widget-from`/`data-widget-to` stamp) mounted only from a real
+  widget spec's `previewWhileEditing` (embeds, math, media). Replacement
+  widgets keep the span stamp and are the only pointer hit-test candidates.
 
 Callouts are deliberately **not** a block widget (ADR-104): the handler in
 `preview/callouts.ts` paints line classes, replaces only the header line, and
@@ -448,7 +451,7 @@ The rules:
 - every grammar node must be covered by `tests/parity/matrix.ts` in every
   container that can host it (`unhandled` must stay empty).
 
-`commonBlockWidgetExtensions(config?)` (`editor-groups.ts:104`) registers the
+`commonBlockWidgetExtensions(config?)` (`block-widgets/common.ts`) registers the
 HTML/table/mermaid/math widgets plus themes unconditionally, and adds DQL
 (needs `runQuery`/`onOpenLink`) and tasks (needs `runTasksQuery`, plus
 `onToggleTask`/`onEditTask` for the row-action seams) when their callbacks
