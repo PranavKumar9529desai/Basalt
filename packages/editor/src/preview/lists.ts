@@ -3,6 +3,12 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "./types";
 import { revealContextFor } from "./mark-hiding";
 import { isRevealed, type RevealRule } from "./reveal-policy";
+import { parseTaskSignifiers } from "../input/task-signifiers";
+import {
+  buildTaskSignifierChips,
+  checkboxState,
+  TaskCheckboxWidget,
+} from "../input/task-list";
 
 /** A list marker reveals only for a collapsed caret: a non-empty drag keeps
  *  the rendered bullet or number (ADR-0142). */
@@ -205,4 +211,59 @@ export function handleListNode(
   }
 
   return false;
+}
+
+/**
+ * Task checkbox (`TaskMarker`, `[ ]` / `[x]` / `[/]` / `[?]` / `[-]`) in the
+ * single-phase walk.
+ *
+ * The marker renders as the interactive checkbox unless the reveal policy says
+ * its source is showing: a focused collapsed caret touching it, or an active
+ * search hit. Reveal is the same rule as the list mark, so `- [ ]` comes back
+ * as one editable run. Strikethrough and the signifier chips follow the line
+ * independently of reveal.
+ */
+export function handleTaskMarkerNode(
+  node: SyntaxNodeRef,
+  ctx: DecorationContext,
+  collector: DecorationCollector,
+): boolean {
+  if (node.type.name !== "TaskMarker") return false;
+
+  const doc = ctx.state.doc;
+  const line = doc.lineAt(node.from);
+  const marker = doc.sliceString(node.from, node.to);
+  const signifiers = parseTaskSignifiers(line.text);
+
+  // Recorded whether or not the widget is emitted: the block cache compares
+  // this span on selection changes, so leaving a revealed marker re-renders
+  // the checkbox (a mapped set cannot see an omitted decoration).
+  collector.addRevealSpan?.(node.from, node.to, "caret");
+  const revealed = isRevealed(
+    revealContextFor(ctx),
+    { from: node.from, to: node.to },
+    LIST_MARK_REVEAL,
+  );
+  if (!revealed) {
+    // A single-line inline widget replace: `block` stays false so the marker
+    // reads as a checkbox in the text flow, not as its own line.
+    collector.addReplace(
+      node.from,
+      node.to,
+      new TaskCheckboxWidget(node.from, node.to, marker, signifiers),
+    );
+  }
+
+  // Done and cancelled render as struck-through (Obsidian parity).
+  if (checkboxState(marker[1] ?? " ").struckThrough && node.to < line.to) {
+    collector.addMark(node.to, line.to, "cm-task-done");
+  }
+
+  // Inline chips (dates, tags) at end of line.
+  if (signifiers) {
+    const chips = buildTaskSignifierChips(signifiers);
+    if (chips) collector.addPoint?.(line.to, chips);
+  }
+
+  return true;
 }

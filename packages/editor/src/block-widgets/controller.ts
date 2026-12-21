@@ -95,6 +95,60 @@ function sameSource(a: BlockSource, b: BlockSource): boolean {
   );
 }
 
+/** One shared `ResizeObserver` per `EditorView`. Every mounted widget of a
+ *  view reports into the same observer, and all of their resize callbacks in
+ *  one frame collapse into a single `view.requestMeasure()`: a note with many
+ *  images/tables/diagrams pays one observer and one measure per frame, not one
+ *  per widget. */
+interface ViewResizeBatcher {
+  readonly observer: ResizeObserver;
+  readonly observed: Set<HTMLElement>;
+  measureFrame?: number;
+}
+
+const resizeBatchers = new WeakMap<EditorView, ViewResizeBatcher>();
+
+function resizeBatcherFor(view: EditorView): ViewResizeBatcher | null {
+  if (typeof ResizeObserver === "undefined") return null;
+  const existing = resizeBatchers.get(view);
+  if (existing) return existing;
+  const batcher: ViewResizeBatcher = {
+    observed: new Set(),
+    observer: new ResizeObserver(() => {
+      if (batcher.measureFrame !== undefined) return;
+      batcher.measureFrame = requestAnimationFrame(() => {
+        batcher.measureFrame = undefined;
+        if (batcher.observed.size > 0 && view.dom.isConnected) {
+          view.requestMeasure();
+        }
+      });
+    }),
+  };
+  resizeBatchers.set(view, batcher);
+  return batcher;
+}
+
+function observeViewSize(view: EditorView, el: HTMLElement): void {
+  const batcher = resizeBatcherFor(view);
+  if (!batcher) return;
+  batcher.observed.add(el);
+  batcher.observer.observe(el, { box: "border-box" });
+}
+
+function unobserveViewSize(view: EditorView, el: HTMLElement): void {
+  const batcher = resizeBatchers.get(view);
+  if (!batcher) return;
+  batcher.observed.delete(el);
+  batcher.observer.unobserve(el);
+  if (batcher.observed.size > 0) return;
+  batcher.observer.disconnect();
+  if (batcher.measureFrame !== undefined) {
+    cancelAnimationFrame(batcher.measureFrame);
+    batcher.measureFrame = undefined;
+  }
+  resizeBatchers.delete(view);
+}
+
 export class Controller implements BlockUi<unknown> {
   descriptor: Descriptor;
   mounted: Mounted<unknown> | null = null;
@@ -110,8 +164,6 @@ export class Controller implements BlockUi<unknown> {
   private errored = false;
   private remounts = 0;
   private shellClass: string | null = null;
-  private resizeObserver?: ResizeObserver;
-  private measureFrame?: number;
   private observedEl: HTMLElement | null = null;
   private readonly disposers = new DisposableStore();
 
@@ -417,33 +469,28 @@ export class Controller implements BlockUi<unknown> {
     controllersByView.get(this.view)?.delete(this);
     // LIFO teardown with per-hook exception isolation (ADR-090).
     this.disposers.dispose();
-    if (this.measureFrame !== undefined) {
-      cancelAnimationFrame(this.measureFrame);
-      this.measureFrame = undefined;
+    if (this.observedEl) {
+      unobserveViewSize(this.view, this.observedEl);
+      this.observedEl = null;
     }
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = undefined;
-    this.observedEl = null;
     this.mounted = null;
     this.element = null;
   }
 
   /** Re-measure whenever the widget's own box changes. Image decode, KaTeX
    *  fonts and diagram layout all resize after mount, and CM's height map only
-   *  learns about it through `requestMeasure`. */
+   *  learns about it through `requestMeasure`. All widgets of a view share one
+   *  observer, so their resizes coalesce into one measure per frame; on a
+   *  remount the previous frame is swapped out for the new one. */
   private observeSize(el: HTMLElement): void {
-    if (typeof ResizeObserver === "undefined") return;
-    this.resizeObserver ??= new ResizeObserver(() => {
-      if (this.disposed || this.measureFrame !== undefined) return;
-      this.measureFrame = requestAnimationFrame(() => {
-        this.measureFrame = undefined;
-        if (!this.disposed) this.view.requestMeasure();
-      });
-    });
     if (this.observedEl === el) return;
-    if (this.observedEl) this.resizeObserver.unobserve(this.observedEl);
+    const previous = this.observedEl;
     this.observedEl = el;
-    this.resizeObserver.observe(el, { box: "border-box" });
+    // Observe the replacement before releasing the old frame: the batcher
+    // tears itself down when its set empties, so the reverse order would
+    // churn a fresh observer on every remount.
+    observeViewSize(this.view, el);
+    if (previous) unobserveViewSize(this.view, previous);
   }
 
   private releaseLoad(): void {

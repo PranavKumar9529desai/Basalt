@@ -51,7 +51,7 @@ import { hybridWidgetDragExtension } from "./input/hybrid-widget-drag";
 import { createSuggestionsPlugin } from "./input/suggestions";
 import { composerExtension } from "./composer/plugin";
 import { editorCapabilitiesExtension } from "./capabilities";
-import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
+import { TASK_CHECKBOX_THEME } from "./input/task-list";
 import { keyRepeatCoalescingExtension } from "./input/key-repeat-coalescing";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { foldIndicatorExtension } from "./preview/fold-indicator";
@@ -129,7 +129,7 @@ export interface EditorExtensionGroups {
   base: Extension[];
   /** Code block syntax highlighting. */
   syntax: Extension[];
-  /** Typing helpers: task checkboxes, close brackets, Enter-based code fences. */
+  /** Typing helpers: close brackets, Enter-based code fences. */
   input: Extension[];
   /** Live-preview mark hiding (headings, bold, …). */
   livePreview: Extension[];
@@ -310,8 +310,6 @@ export function createEditorExtensionGroups(
     ],
     syntax: [codeSyntaxHighlightingExtension()],
     input: [
-      TASK_CHECKBOX_THEME,
-      taskListPlugin,
       keyRepeatCoalescingExtension,
       delimiterEngineExtension,
       // Commits an auto-inserted closing run on the current line. Highest
@@ -392,6 +390,7 @@ export function createEditorExtensionGroups(
       hybridWidgetDragExtension,
     ],
     livePreview: [
+      TASK_CHECKBOX_THEME,
       LIVE_PREVIEW_THEME,
       livePreviewPlugin,
       // Live-preview embeds resolve to real media off the caret's line

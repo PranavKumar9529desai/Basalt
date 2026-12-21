@@ -4,7 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { markdownLanguage } from "@codemirror/lang-markdown";
 import { matchCodeLanguage } from "./syntax/code-languages";
 import { windowedMarkdown } from "./syntax/windowed-parser";
-import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
+import { TASK_CHECKBOX_THEME } from "./input/task-list";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
 import { frontmatterBlockWidgetGroup } from "./block-widgets/frontmatter-block";
@@ -83,7 +83,6 @@ interface ReadingSurfaceConfig {
 function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
   return [
     TASK_CHECKBOX_THEME,
-    taskListPlugin,
     ...frontmatterBlockWidgetGroup({
       parseFrontmatter: config.parseFrontmatter,
       isFrontmatterCollapsed: config.isFrontmatterCollapsed,

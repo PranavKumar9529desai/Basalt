@@ -16,8 +16,13 @@ import { describe, expect, it } from "vitest";
 import type { SyntaxNode } from "@lezer/common";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState } from "@codemirror/state";
-import { ListNumberWidget, handleListNode } from "../../src/preview/lists";
+import { ListNumberWidget, handleListNode, handleTaskMarkerNode } from "../../src/preview/lists";
 import { deriveRevealContext } from "../../src/preview/reveal-policy";
+import { renderModeFacet } from "../../src/preview/render-mode";
+import {
+  InlineChipWidget,
+  TaskCheckboxWidget,
+} from "../../src/input/task-list";
 import { makeContext, makeCollector } from "../_helpers";
 
 function listNodes(
@@ -321,5 +326,96 @@ describe("handleListNode — non-list node", () => {
     expect(handled).toBe(false);
     expect(c.lines).toHaveLength(0);
     expect(c.replaces).toHaveLength(0);
+  });
+});
+
+function handleTaskMarker(
+  n: { from: number; to: number; name: string; node: SyntaxNode },
+  ctx: ReturnType<typeof makeContext>["ctx"],
+) {
+  const c = makeCollector();
+  const handled = handleTaskMarkerNode(
+    {
+      from: n.from,
+      to: n.to,
+      type: { name: n.name } as never,
+      node: n.node,
+    } as never,
+    ctx,
+    c,
+  );
+  return {
+    handled,
+    marks: c.marks,
+    replaces: c.replaces,
+    points: c.points,
+  };
+}
+
+describe("handleTaskMarkerNode", () => {
+  it("replaces the marker with the checkbox widget when the caret is elsewhere", () => {
+    const { ctx, state } = makeContext("- [ ] task", { headPos: 0 });
+    const marker = listNodes(state, ["TaskMarker"])[0];
+    const { handled, replaces, marks } = handleTaskMarker(marker, ctx);
+    expect(handled).toBe(true);
+    expect(replaces).toHaveLength(1);
+    expect(replaces[0].from).toBe(2);
+    expect(replaces[0].to).toBe(5);
+    expect(replaces[0].widget).toBeInstanceOf(TaskCheckboxWidget);
+    expect(marks).toHaveLength(0);
+  });
+
+  it("reveals the raw marker while a focused caret touches it", () => {
+    const { ctx, state } = makeContext("- [ ] task", { headPos: 3 });
+    const marker = listNodes(state, ["TaskMarker"])[0];
+    const { handled, replaces } = handleTaskMarker(marker, ctx);
+    expect(handled).toBe(true);
+    expect(replaces).toHaveLength(0);
+  });
+
+  it("keeps the checkbox in reading mode even with the caret on the marker", () => {
+    const { ctx, state } = makeContext("- [ ] task", {
+      headPos: 3,
+      extensions: [renderModeFacet.of("reading")],
+    });
+    const marker = listNodes(state, ["TaskMarker"])[0];
+    expect(handleTaskMarker(marker, ctx).replaces).toHaveLength(1);
+  });
+
+  it("reveals the marker for an active search hit", () => {
+    const { ctx, state } = makeContext("- [x] task", { headPos: 0 });
+    const marker = listNodes(state, ["TaskMarker"])[0];
+    const reveal = {
+      ...deriveRevealContext(state, { hasFocus: true }),
+      searchHighlightRanges: [{ from: marker.from, to: marker.to }],
+    };
+    expect(
+      handleTaskMarker(marker, { ...ctx, reveal } as typeof ctx).replaces,
+    ).toHaveLength(0);
+  });
+
+  it("marks done and cancelled tasks struck-through to the end of the line", () => {
+    for (const char of ["x", "-"]) {
+      const doc = `- [${char}] task`;
+      const { ctx, state } = makeContext(doc, { headPos: 0 });
+      const marker = listNodes(state, ["TaskMarker"])[0];
+      const { marks } = handleTaskMarker(marker, ctx);
+      expect(marks).toContainEqual({
+        from: 5,
+        to: doc.length,
+        className: "cm-task-done",
+      });
+    }
+  });
+
+  it("adds the signifier chip run at the end of the line", () => {
+    const doc = "- [ ] task 📅 2024-01-07 #tag";
+    const { ctx, state } = makeContext(doc, { headPos: 0 });
+    const marker = listNodes(state, ["TaskMarker"])[0];
+    const { points } = handleTaskMarker(marker, ctx);
+    expect(points).toHaveLength(1);
+    expect(points[0].pos).toBe(doc.length);
+    expect(points[0].block).toBe(false);
+    expect(points[0].widget).toBeInstanceOf(InlineChipWidget);
   });
 });

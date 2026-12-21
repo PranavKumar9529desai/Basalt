@@ -47,6 +47,7 @@ import { noteDocBytes, rebuildStats } from "../../perf/rebuild-stats";
 import { endSpan } from "../../perf/lens/spans";
 import type { PreviewBuild } from "./preview-state";
 import { dispatchNodeCategory } from "./dispatch";
+import { handleTaskMarkerNode } from "../lists";
 import { unparsedPlaceholder } from "../unparsed-placeholder";
 
 export interface PreviewBuildOptions {
@@ -259,7 +260,14 @@ export function buildPreviewWindow(
       return false;
     }
 
-    // 4. Fast category dispatch (ADR-012) — node-type handlers in ./dispatch (true = don't descend)
+    // 4. Task checkboxes are inline list marks: the marker, its strikethrough
+    //    and the signifier chips come from one handler in the same walk.
+    if (name === "TaskMarker") {
+      handleTaskMarkerNode(node, ctx, collector);
+      return false;
+    }
+
+    // 5. Fast category dispatch (ADR-012) — node-type handlers in ./dispatch (true = don't descend)
     if (
       dispatchNodeCategory(
         name,
