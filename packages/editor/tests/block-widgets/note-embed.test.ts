@@ -135,6 +135,12 @@ function mountEditor(
   });
   const view = new EditorView({ state, parent });
   forceCompleteParse(view);
+  // jsdom has no OS focus; keep the view's focus state truthful to the
+  // explicit test signal so WindowSync does not sync it back to false.
+  Object.defineProperty(view, "hasFocus", {
+    configurable: true,
+    get: () => true,
+  });
   view.dispatch({ effects: setPreviewFocus.of(true) });
   return view;
 }

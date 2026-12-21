@@ -253,6 +253,7 @@ describe("task markers through the single preview walk", () => {
         to: 5,
         widget: "TaskCheckboxWidget",
         hidden: false,
+        block: false,
         atomic: false,
       },
     ]);
@@ -339,6 +340,7 @@ describe("task markers through the single preview walk", () => {
       to: doc.length,
       widget: "InlineChipWidget",
       hidden: false,
+      block: false,
       atomic: false,
     });
   });

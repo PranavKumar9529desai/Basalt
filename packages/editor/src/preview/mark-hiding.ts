@@ -294,7 +294,21 @@ export function handleMarkHidingNode(
   // inside the block never re-renders another line. Math delimiters share the
   // widget's caret-only rule, and a wikilink's brackets keep the rendered
   // alias during a drag selection (ADR-0142) instead of half-revealing it.
-  const span = enclosingInlineSpan(node);
+  let span = enclosingInlineSpan(node);
+  // `EmbedMark` is a sibling of its `WikiLink` node, so its own span is only
+  // the single `!`; reveal it together with the adjacent link (and under the
+  // link's caret-only rule) so `![[...]]` raw source appears/recedes as one.
+  let linkReveal = name === "WikiLinkMark";
+  if (name === "EmbedMark") {
+    const wiki = node.node?.nextSibling;
+    if (wiki?.name === "WikiLink") {
+      span = {
+        from: Math.min(span.from, wiki.from),
+        to: Math.max(span.to, wiki.to),
+      };
+      linkReveal = true;
+    }
+  }
   const revealed = isMultilineMark
     ? isRevealed(reveal, { from: node.from, to: node.to }, LINE_REVEAL)
     : isRevealed(
@@ -302,7 +316,7 @@ export function handleMarkHidingNode(
         span,
         name === "InlineMathMark"
           ? INLINE_MATH_REVEAL
-          : name === "WikiLinkMark"
+          : linkReveal
             ? LINK_REVEAL
             : INLINE_REVEAL,
       );
