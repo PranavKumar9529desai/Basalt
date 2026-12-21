@@ -20,6 +20,7 @@ export {
 export type { EditorController } from "./lib/controller";
 export { linkSurfaceConfig } from "./lib/controller/linkSurface";
 export { installSubpathResolver } from "./lib/wikilink-wasm";
+export { HoverPopoverManager } from "./lib/popover/manager";
 export {
   pluginRuntime,
   installPluginRuntime,

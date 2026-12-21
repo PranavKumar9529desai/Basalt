@@ -27,7 +27,7 @@ const previewDeps: PreviewDeps = {
 
 describe("ExportDialog agent snapshot", () => {
   it("labels Page size and Orientation selects and applies setValue", async () => {
-    useExportStore.getState().open("# Note", "note");
+    useExportStore.getState().open("# Note", "note", "note.md");
     render(<ExportDialog previewDeps={previewDeps} />);
 
     const pageSize = agent

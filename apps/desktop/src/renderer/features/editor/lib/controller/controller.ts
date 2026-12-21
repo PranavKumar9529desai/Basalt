@@ -337,13 +337,13 @@ export class EditorController {
     this.editorSettings =
       options.services.getEditorSettings?.() ?? DEFAULT_EDITOR_SETTINGS;
     this.hoverPopoverManager = new HoverPopoverManager({
-      findLinkTarget: (target) => this.services.findLinkTarget(target, this.currentTab?.path),
+      // The same canonical link fragment every editor surface carries:
+      // source-scoped resolution, note-embed reads and subpath slicing.
+      ...linkSurfaceConfig(this.services, () => this.currentTab?.path ?? null),
       readFile: (path) => this.io.readFile(path),
       onOpenLink: this.handleOpenLink,
       onOpenTag: this.handleOpenTag,
       openExternalLink: this.openExternalLink,
-      resolveAsset: this.services.resolveAsset,
-      getDrawingSvg: this.services.getDrawingSvg,
       parseFrontmatter: this.io.parseFrontmatter,
       isMermaidTrusted: this.services.isMermaidTrusted,
       trustMermaidVault: this.services.trustMermaidVault,

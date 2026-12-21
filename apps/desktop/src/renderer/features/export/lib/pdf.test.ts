@@ -117,6 +117,31 @@ describe("renderAndPrint", () => {
       print.mockRestore();
     }
   });
+
+  it("scopes relative media to the note path passed to the export", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    const resolveAsset = vi.fn(() => "asset://pic");
+    const deps: PreviewDeps = {
+      parseFrontmatter: () => null,
+      runQuery: async () => ({ columns: [], rows: [], total: 0 }),
+      runTasksQuery: async () => ({ columns: [], rows: [], total: 0 }),
+      resolveAsset,
+      onOpenLink: () => {},
+      openExternalLink: () => {},
+    };
+    try {
+      await renderAndPrint(
+        "![[./pic.png]]",
+        "note",
+        options(),
+        deps,
+        "notes/Host.md",
+      );
+      expect(resolveAsset).toHaveBeenCalledWith("./pic.png", "notes/Host.md");
+    } finally {
+      print.mockRestore();
+    }
+  });
 });
 
 describe("waitForNoteEmbeds", () => {

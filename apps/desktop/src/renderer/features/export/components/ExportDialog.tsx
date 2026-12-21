@@ -72,6 +72,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
     isOpen,
     noteContent,
     noteName,
+    notePath,
     fileName,
     close,
     setOptions,
@@ -83,6 +84,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
       isOpen: s.isOpen,
       noteContent: s.noteContent,
       noteName: s.noteName,
+      notePath: s.notePath,
       fileName: s.fileName,
       close: s.close,
       setOptions: s.setOptions,
@@ -97,13 +99,19 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
     if (!noteContent || !noteName) return;
     setIsExporting(true);
     try {
-      await renderAndPrint(noteContent, fileName, options, previewDeps);
+      await renderAndPrint(
+        noteContent,
+        fileName,
+        options,
+        previewDeps,
+        notePath,
+      );
     } catch (err) {
       console.error("[export] PDF export failed:", err);
     } finally {
       setIsExporting(false);
     }
-  }, [noteContent, noteName, fileName, options, previewDeps]);
+  }, [noteContent, noteName, notePath, fileName, options, previewDeps]);
 
   return (
     <Dialog

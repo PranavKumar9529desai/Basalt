@@ -14,10 +14,26 @@ import type {
   SubpathResolver,
   SubpathWasmExports,
 } from "@workspace/editor/types";
-import { editorWasmExports, initFrontmatterWasm } from "./frontmatter-wasm";
+import { editorWasmExports, initFrontmatterWasm, onEditorWasmInit } from "./frontmatter-wasm";
 
 let cachedExports: unknown = null;
 let cachedRecognizer: CanonicalSubpathRecognizer | null = null;
+
+/** Latest rules installer handed to `installSubpathResolver`; re-run after
+ *  every successful WASM (re)init so a recovered instance does not leave the
+ *  tree index pinned to dead exports. */
+let rulesInstaller: ((exports: SubpathWasmExports) => void) | null = null;
+let subscribedToWasm = false;
+
+function installLinkRules(exports: SubpathWasmExports): void {
+  if (!rulesInstaller) return;
+  try {
+    rulesInstaller(exports);
+  } catch (err) {
+    // A broken rules adapter does not take boot down with it.
+    console.error("[wikilink-wasm] link rules install failed:", err);
+  }
+}
 
 /** The marshalling adapter is stateless: rebuild it only when the WASM
  *  instance itself changes (init, or a trap replaced it). */
@@ -47,17 +63,17 @@ export function headingLinkTextSync(raw: string): string | null {
 /** Canonical note outline (headings with levels/lines, block ids). Heading
  *  text is cleaned for writing inside `[[#…]]` (per component: a heading
  *  containing `#`, `|`, `^`, `[[`…`]]` or a line break cannot split the link),
- *  so the outline's paths are insertable as-is. */
+ *  so the outline's paths are insertable as-is. A heading whose cleaned text is
+ *  empty (nothing but link-breaking characters) is skipped: inserting it would
+ *  produce a `[[#]]` link that points nowhere. */
 export const scanNoteOutlineSync: NoteOutlineScanner = (text) => {
   const outline = recognizer()?.scanOutline(text);
   if (!outline) return { headings: [], blocks: [] };
-  return {
-    ...outline,
-    headings: outline.headings.map((heading) => ({
-      ...heading,
-      text: headingLinkTextSync(heading.text) || heading.text,
-    })),
-  };
+  const headings = outline.headings.flatMap((heading) => {
+    const cleaned = headingLinkTextSync(heading.text);
+    return cleaned ? [{ ...heading, text: cleaned }] : [];
+  });
+  return { ...outline, headings };
 };
 
 /**
@@ -77,10 +93,17 @@ export function installSubpathResolver(
     (text, subpath) => resolveSubpathSync(text, subpath),
     initFrontmatterWasm(),
   );
-  if (onReady) {
-    void initFrontmatterWasm().then(() => {
-      const exports = editorWasmExports();
-      if (exports) onReady(exports);
-    });
+  if (!onReady) return;
+  // Keep the latest installer and re-run it after every successful init, so a
+  // failed boot or a trap-recovered instance reinstalls the canonical link
+  // rules instead of leaving a null/stale adapter behind.
+  rulesInstaller = onReady;
+  if (!subscribedToWasm) {
+    subscribedToWasm = true;
+    onEditorWasmInit((exports) =>
+      installLinkRules(exports as unknown as SubpathWasmExports),
+    );
   }
+  const loaded = editorWasmExports();
+  if (loaded) installLinkRules(loaded as unknown as SubpathWasmExports);
 }

@@ -6,6 +6,7 @@ import { isInCodeBlock } from "./types";
 import { selectionTouchesSpan } from "./mark-hiding";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import { linkTargetKindFacet } from "../facets";
+import { blockHostFacet } from "../block-widgets/contract";
 import { HIGHLIGHT_COLOR_BY_EMOJI, isCloserAloneOnLine, isMultilineHighlight } from "../input/formatting";
 
 /** Module-scoped regex; `matchAll` uses an internal copy so the `g` flag's
@@ -193,9 +194,15 @@ export function handleInlineNode(
       const target = parseWikiLinkTarget(raw);
       if (target && (target.path || target.subpath)) {
         // Folder links are a Basalt extension: the host's link-identity table
-        // classifies the target (never a trailing-slash/extension guess here).
+        // classifies the target (never a trailing-slash/extension guess here),
+        // scoped to the note this surface renders when it knows one.
         const kind = target.path
-          ? state?.facet(linkTargetKindFacet)?.(target.path)
+          ? state
+              ?.facet(linkTargetKindFacet)
+              ?.(
+                target.path,
+                state.facet(blockHostFacet)?.sourcePath?.() ?? undefined,
+              )
           : undefined;
         isFolderLink = kind === "folder";
         targetAttr = {

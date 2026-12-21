@@ -17,7 +17,11 @@ function languageForPath(path: string, deps: PreviewDeps): Extension {
   if (isMarkdownPath(path)) {
     // The hit path is the source note: relative links and embed ancestors
     // resolve against it, not against whichever note is active elsewhere.
-    return readingExtensions({ ...deps, sourcePath: () => path });
+    return readingExtensions({
+      ...deps,
+      sourcePath: () => path,
+      onOpenLink: (link, _options) => deps.onOpenLink(link, path),
+    });
   }
   const ext = extensionOf(path);
   const desc = languages.find(

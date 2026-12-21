@@ -127,7 +127,16 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
         sceneDataRef.current.elements,
         sceneDataRef.current.appState,
         sceneDataRef.current.files,
-        { background: "theme", theme: detectTheme() },
+        {
+          background: "theme",
+          theme: detectTheme(),
+          // Transclusions inside the drawing resolve relative to the drawing
+          // itself, exactly as they did on screen.
+          transclusionDeps: {
+            findLinkTarget: getViewServices()?.findLinkTarget,
+            sourcePath: tab.path,
+          },
+        },
       );
       const svgString = new XMLSerializer().serializeToString(svg);
       const blob = new Blob([svgString], {
@@ -146,7 +155,14 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
         sceneDataRef.current.elements,
         sceneDataRef.current.appState,
         sceneDataRef.current.files,
-        { background: "theme", theme: detectTheme() },
+        {
+          background: "theme",
+          theme: detectTheme(),
+          transclusionDeps: {
+            findLinkTarget: getViewServices()?.findLinkTarget,
+            sourcePath: tab.path,
+          },
+        },
       );
       const filename = `${stemOf(tab.path) || "drawing"}.png`;
       downloadBlob(blob, filename);
@@ -217,6 +233,7 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
           <ExcalidrawWrapper
             key={`${tab.id}:${sceneEpoch ?? 0}`}
             initialData={initialDataWithViewport}
+            sourcePath={tab.path}
             onChange={onSceneChange}
             onApiReady={handleApiReady}
           />

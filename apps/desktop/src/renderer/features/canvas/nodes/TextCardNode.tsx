@@ -58,6 +58,7 @@ function TextCardNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
               <CanvasCardEditor
                 text={text}
                 isEditing={isEditing}
+                sourcePath={canvas.path}
                 onCommit={handleCommit}
                 onCancel={handleCancel}
               />

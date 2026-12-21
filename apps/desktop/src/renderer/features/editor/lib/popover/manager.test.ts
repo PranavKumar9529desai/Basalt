@@ -259,6 +259,65 @@ describe("HoverPopoverManager", () => {
     expect(document.querySelector(".sat-hover-popover")).toBeNull();
   });
 
+  it("mounts the hovered note as its own source: relative links and embeds resolve against it", async () => {
+    const findLinkTarget = vi.fn(
+      (
+        target: string,
+        sourcePath?: string,
+      ): { path: string; type?: "note" | "folder" } | undefined => {
+        if (target === "FoundNote") {
+          return { path: "notes/FoundNote.md", type: "note" };
+        }
+        if (target === "Embedded" && sourcePath === "notes/FoundNote.md") {
+          return { path: "notes/Embedded.md", type: "note" };
+        }
+        return undefined;
+      },
+    );
+    deps.findLinkTarget = findLinkTarget;
+    deps.readFile = vi.fn(async () => "[[Child]]\n\n![[Embedded]]");
+    deps.readNoteText = vi.fn(async () => "# Embedded\n\nEmbedded body.");
+    deps.openLinkFrom = vi.fn();
+    manager = new HoverPopoverManager(deps);
+
+    manager.show({
+      target: "FoundNote",
+      anchorEl,
+      event: new MouseEvent("mouseover"),
+      sourcePath: "notes/Host.md",
+    });
+    await vi.runAllTimersAsync();
+
+    // The link is resolved from the note that wrote it…
+    expect(findLinkTarget).toHaveBeenCalledWith("FoundNote", "notes/Host.md");
+    // …and the preview body resolves as the hovered note, not the host tab.
+    expect(findLinkTarget).toHaveBeenCalledWith("Child", "notes/FoundNote.md");
+    expect(findLinkTarget).toHaveBeenCalledWith(
+      "Embedded",
+      "notes/FoundNote.md",
+    );
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector(".cm-note-embed-body")?.textContent,
+      ).toContain("Embedded body.");
+    });
+
+    // Clicking a relative link inside the hovered note opens it from that
+    // note's folder, not the host tab's.
+    const childLink = Array.from(
+      document.querySelectorAll<HTMLElement>(".cm-live-wikilink"),
+    ).find((el) => el.textContent?.includes("Child"));
+    childLink?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    expect(deps.openLinkFrom).toHaveBeenCalledWith(
+      "Child",
+      "notes/FoundNote.md",
+      expect.objectContaining({ mode: "current" }),
+    );
+  });
+
   it("dismisses after grace timer when leaving anchor and not entering popover", async () => {
     manager.show({
       target: "FoundNote",

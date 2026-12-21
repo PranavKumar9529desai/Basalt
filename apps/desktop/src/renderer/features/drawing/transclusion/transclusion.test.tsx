@@ -277,7 +277,7 @@ describe("transclusion/loader", () => {
     expect(broken.reason).toContain("DoesNotExist.md");
   });
 
-  it("resolves a relative transclusion target against the note it was written in", async () => {
+  it("resolves a relative transclusion against the note it was written in", async () => {
     const seen: Array<[string, string | undefined]> = [];
     const readNote = vi.fn(async (path: string) => {
       if (path === "drawings/Sub/Sample.md") return sampleDoc;
@@ -300,6 +300,43 @@ describe("transclusion/loader", () => {
     expect(seen).toEqual([["./Sample", "drawings/Sub/Board.excalidraw.md"]]);
     expect(result.status).toBe("ok");
     expect(result.notePath).toBe("drawings/Sub/Sample.md");
+  });
+
+  it("passes the drawing source path from a frame through to link resolution", async () => {
+    // Integration seam: the frame (rendered by ExcalidrawWrapper) must forward
+    // its loader deps unchanged, or relative embeds silently resolve against
+    // nothing in production.
+    const seen: Array<[string, string | undefined]> = [];
+    render(
+      <FrameNode
+        frame={{
+          id: "f-relative",
+          notePath: "./Sample",
+          subpath: "Architecture",
+          x: 0,
+          y: 0,
+          width: 300,
+          height: 180,
+        }}
+        loaderDeps={{
+          sourcePath: "drawings/Sub/Board.excalidraw.md",
+          readNote: async (path) => {
+            if (path === "drawings/Sub/Sample.md") return sampleDoc;
+            throw new Error("ENOENT");
+          },
+          findLinkTarget: (name, sourcePath) => {
+            seen.push([name, sourcePath]);
+            return sourcePath === "drawings/Sub/Board.excalidraw.md"
+              ? { path: "drawings/Sub/Sample.md", type: "note" }
+              : undefined;
+          },
+        }}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByText("• Rust backend")).toBeTruthy();
+    });
+    expect(seen[0]).toEqual(["./Sample", "drawings/Sub/Board.excalidraw.md"]);
   });
 
   it("materializes companion text elements for SVG/PNG export so frames never export as blank boxes", async () => {

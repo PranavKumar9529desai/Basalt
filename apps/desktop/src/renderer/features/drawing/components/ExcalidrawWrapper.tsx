@@ -85,6 +85,9 @@ export function decorateWikiLinks(
 
 export interface ExcalidrawWrapperProps {
   initialData: Partial<ExcalidrawSceneData> | null;
+  /** The drawing file this scene belongs to: relative (`./`, `../`) and
+   *  vault-root (`/`) transclusion targets resolve against it. */
+  sourcePath?: string;
   onChange: (
     elements: readonly ExcalidrawElementStub[],
     appState: Partial<ExcalidrawAppStateStub>,
@@ -108,6 +111,7 @@ const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
 
 export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   initialData,
+  sourcePath,
   onChange,
   onApiReady,
 }: ExcalidrawWrapperProps) {
@@ -124,7 +128,10 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
     scrollY: initialData?.appState?.scrollY ?? 0,
     zoom: initialData?.appState?.zoom?.value ?? 1,
   }));
-  const loaderDeps = useMemo(() => ({ findLinkTarget }), [findLinkTarget]);
+  const loaderDeps = useMemo(
+    () => ({ findLinkTarget, sourcePath }),
+    [findLinkTarget, sourcePath],
+  );
 
   // Captured on first render: a wrapper from a previous cold-open rep keeps
   // its own scope, so a late onChange cannot satisfy the current mount's wait.
@@ -188,18 +195,18 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
       if (typeof link !== "string") return;
       const transclusion = parseTransclusionRef(link);
       if (transclusion) {
-        const found = findLinkTarget(transclusion.notePath);
+        const found = findLinkTarget(transclusion.notePath, sourcePath);
         if (found?.type === "folder") revealFolder(found.path);
         else openNote(found?.path ?? transclusion.notePath);
         return;
       }
       const target = notePathFromUri(link);
       if (target === null) return;
-      const found = findLinkTarget(target);
+      const found = findLinkTarget(target, sourcePath);
       if (found?.type === "folder") revealFolder(found.path);
       else openNote(found?.path ?? target);
     },
-    [findLinkTarget, openNote, revealFolder],
+    [findLinkTarget, openNote, revealFolder, sourcePath],
   );
 
   // File-tree drops arrive via shared/file-dnd at pointerup (the tree uses

@@ -222,3 +222,47 @@ describe("reading-mode link clicks (ADR-084 part D)", () => {
     }
   });
 });
+
+describe("reading surface source scoping", () => {
+  it("defaults link and embed capabilities to the surface's source path", async () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const resolveAsset = vi.fn(() => "asset://pic");
+    const resolveLinkTargetKind = vi.fn(() => "note" as const);
+    const findLinkTarget = vi.fn(() => ({
+      path: "Embedded.md",
+      type: "note" as const,
+    }));
+    const view = new EditorView({
+      state: EditorState.create({
+        doc: "[[Target]]\n\n![[pic.png]]\n\n![[Embedded]]",
+        extensions: [
+          readingExtensions({
+            sourcePath: () => "notes/Host.md",
+            resolveAsset,
+            resolveLinkTargetKind,
+            findLinkTarget,
+            readNoteText: async () => "# Embedded",
+          }),
+        ],
+      }),
+      parent,
+    });
+    try {
+      expect(resolveLinkTargetKind).toHaveBeenCalledWith(
+        "Target",
+        "notes/Host.md",
+      );
+      expect(resolveAsset).toHaveBeenCalledWith("pic.png", "notes/Host.md");
+      await vi.waitFor(() => {
+        expect(findLinkTarget).toHaveBeenCalledWith(
+          "Embedded",
+          "notes/Host.md",
+        );
+      });
+    } finally {
+      view.destroy();
+      parent.remove();
+    }
+  });
+});

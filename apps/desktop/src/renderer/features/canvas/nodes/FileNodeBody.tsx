@@ -67,7 +67,11 @@ export function FileNodeBody({
             </div>
           ) : (
             <div className="flex-1 w-full h-full min-h-0 overflow-hidden">
-              <CanvasCardEditor text={noteContent} isEditing={false} />
+              <CanvasCardEditor
+                text={noteContent}
+                isEditing={false}
+                sourcePath={filePath}
+              />
             </div>
           )
         ) : mediaUrl ? (

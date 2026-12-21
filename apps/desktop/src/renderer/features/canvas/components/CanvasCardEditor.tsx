@@ -12,12 +12,16 @@ import { expectSuccess, openUrl, suggestFiles, toLinkSuggestions } from "@worksp
 import {
   useViewServices,
   type ViewServices,
+  type OpenNoteOptions,
   getViewEndpoints,
 } from "@workspace/views";
 
 export interface CanvasCardEditorProps {
   text: string;
   isEditing: boolean;
+  /** Note (file card) or canvas file this markdown belongs to: scopes
+   *  relative links, embeds and media. */
+  sourcePath?: string;
   onCommit?: (newText: string) => void;
   onCancel?: () => void;
   className?: string;
@@ -55,6 +59,7 @@ const CANVAS_CARD_THEME = EditorView.theme({
 export function CanvasCardEditor({
   text,
   isEditing,
+  sourcePath,
   onCommit,
   onCancel,
   className = "",
@@ -104,11 +109,11 @@ export function CanvasCardEditor({
   }, [services?.endpoints]);
 
   const onOpenLink = useCallback(
-    (target: string) => {
+    (target: string, from: string | undefined, options?: OpenNoteOptions) => {
       if (!services) return;
-      const resolved = services.findLinkTarget(target);
+      const resolved = services.findLinkTarget(target, from);
       if (resolved?.type === "folder") services.revealFolder(resolved.path);
-      else services.openNote(resolved?.path ?? target);
+      else void services.openNote(resolved?.path ?? target, options);
     },
     [services],
   );
@@ -155,15 +160,24 @@ export function CanvasCardEditor({
     const editorConfig: EditorConfig = {
       onFetchLinks,
       onFetchTags,
-      onOpenLink,
+      onOpenLink: (target, options) => onOpenLink(target, sourcePath, options),
       openExternalLink,
       runQuery,
       resolveAsset: services?.resolveAsset,
-      resolveLinkTargetKind: (target) =>
-        services?.findLinkTarget?.(target)?.type ?? "unresolved",
+      resolveLinkTargetKind: (target, from) =>
+        services?.findLinkTarget?.(target, from)?.type ?? "unresolved",
       getDrawingSvg: services?.getDrawingSvg,
       isMermaidTrusted: services?.isMermaidTrusted,
       trustMermaidVault: services?.trustMermaidVault,
+      // The card's own note/canvas scopes relative targets; note embeds get
+      // the same live-text read and subpath slicing the editor surfaces use.
+      sourcePath: sourcePath ? () => sourcePath : undefined,
+      findLinkTarget: services?.findLinkTarget,
+      readNoteText: services?.readPreviewText
+        ? (target) => services.readPreviewText!(target).catch(() => null)
+        : undefined,
+      openLinkFrom: (target, from, options) =>
+        onOpenLink(target, from, options),
     };
 
     let extensions: Extension[];
@@ -244,6 +258,7 @@ export function CanvasCardEditor({
     openExternalLink,
     runQuery,
     services,
+    sourcePath,
     commit,
     cancel,
   ]);

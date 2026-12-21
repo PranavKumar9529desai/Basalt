@@ -175,7 +175,7 @@ export interface PreviewDeps {
     path: string,
     sourcePath?: string,
   ) => Promise<string | null>;
-  onOpenLink: (name: string) => void;
+  onOpenLink: (name: string, sourcePath?: string) => void;
   /** Open an external http(s) link in the system browser (host `host_open_url`). */
   openExternalLink: (url: string) => void;
   /** Whether Mermaid diagrams are trusted in the active vault. */

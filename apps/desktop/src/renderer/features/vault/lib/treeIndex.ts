@@ -48,15 +48,6 @@ export function setLinkKeyRules(rules: LinkKeyRules | null): void {
   linkKeyRules = rules;
 }
 
-/** Canonical link lookup for callers that only need the decoded result
- *  (unresolved-link creation). `null` before the WASM seam is installed. */
-export function canonicalLinkLookup(
-  raw: string,
-  sourcePath?: string,
-): LinkLookup | null {
-  return linkKeyRules?.lookup(raw, sourcePath) ?? null;
-}
-
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -96,30 +87,48 @@ function readResult<T>(ex: SubpathWasmExports): T | null {
  * this adapter only moves strings across the C ABI.
  */
 export function createLinkKeyRules(ex: SubpathWasmExports): LinkKeyRules {
+  // A trapped instance is unusable: short-circuit until a successful WASM
+  // (re)init installs a fresh adapter, instead of throwing a RuntimeError out
+  // of every findLinkTarget caller.
+  let broken = false;
+  const guard = <T>(fallback: T, run: () => T): T => {
+    if (broken) return fallback;
+    try {
+      return run();
+    } catch (err) {
+      broken = true;
+      console.error("[link-rules] WASM call failed:", err);
+      return fallback;
+    }
+  };
   return {
     lookup(raw, sourcePath) {
-      const input = writeInput(ex, raw);
-      if (!input) return null;
-      const source = writeSelector(ex, sourcePath ?? "");
-      if (!source) return null;
-      const len = ex.wl_link_lookup(input.ptr, input.len, source.ptr, source.len);
-      return len > 0 ? readResult<LinkLookup>(ex) : null;
+      return guard<LinkLookup | null>(null, () => {
+        const input = writeInput(ex, raw);
+        if (!input) return null;
+        const source = writeSelector(ex, sourcePath ?? "");
+        if (!source) return null;
+        const len = ex.wl_link_lookup(input.ptr, input.len, source.ptr, source.len);
+        return len > 0 ? readResult<LinkLookup>(ex) : null;
+      });
     },
     compare(sourcePath, a, b) {
-      const input = writeInput(ex, sourcePath);
-      if (!input) return 0;
-      const selector = writeSelector(
-        ex,
-        JSON.stringify([a.path, a.rank, b.path, b.rank]),
-      );
-      if (!selector) return 0;
-      const len = ex.wl_compare_candidates(
-        input.ptr,
-        input.len,
-        selector.ptr,
-        selector.len,
-      );
-      return len > 0 ? (readResult<number>(ex) ?? 0) : 0;
+      return guard(0, () => {
+        const input = writeInput(ex, sourcePath);
+        if (!input) return 0;
+        const selector = writeSelector(
+          ex,
+          JSON.stringify([a.path, a.rank, b.path, b.rank]),
+        );
+        if (!selector) return 0;
+        const len = ex.wl_compare_candidates(
+          input.ptr,
+          input.len,
+          selector.ptr,
+          selector.len,
+        );
+        return len > 0 ? (readResult<number>(ex) ?? 0) : 0;
+      });
     },
   };
 }

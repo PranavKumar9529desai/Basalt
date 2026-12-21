@@ -22,11 +22,13 @@ function loadMarkdownThumbnailModule(): Promise<MarkdownThumbnailModule> {
 
 function MarkdownThumbnailHost({
   doc,
+  path,
   cacheKey,
   cardWidth,
   align,
 }: {
   doc: string;
+  path: string;
   cacheKey: string;
   cardWidth: number;
   align?: PreviewAlign;
@@ -54,15 +56,21 @@ function MarkdownThumbnailHost({
     return mod.mountMarkdownThumbnail(el, {
       doc,
       cacheKey,
+      sourcePath: path,
       resolveAsset: services?.resolveAsset,
       getDrawingSvg: services?.getDrawingSvg,
       resolveLinkTargetKind: services?.findLinkTarget
-        ? (target) => services.findLinkTarget(target)?.type ?? "unresolved"
+        ? (target, sourcePath) =>
+            services.findLinkTarget(target, sourcePath)?.type ?? "unresolved"
+        : undefined,
+      findLinkTarget: services?.findLinkTarget,
+      readNoteText: services?.readPreviewText
+        ? (target) => services.readPreviewText!(target).catch(() => null)
         : undefined,
       isMermaidTrusted: services?.isMermaidTrusted,
       trustMermaidVault: services?.trustMermaidVault,
     });
-  }, [mod, doc, cacheKey]);
+  }, [mod, doc, path, cacheKey]);
 
   return (
     <PreviewFrame
@@ -108,6 +116,7 @@ export function NotePreview({
       renderMarkdown={({ doc, cacheKey }) => (
         <MarkdownThumbnailHost
           doc={doc}
+          path={path}
           cacheKey={cacheKey}
           cardWidth={cardWidth}
           align={align}

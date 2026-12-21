@@ -56,10 +56,14 @@ const naturalSizeCache = createBoundedCache<{ width: number; height: number }>(
 );
 
 /** A markdown image may carry its own URL. Vault targets resolve through the
- *  host; `data:`/`asset:`/`file:` are already loadable and are not remapped. */
+ *  host, scoped to the note this surface renders (`sourcePath`) so relative
+ *  (`./`, `../`) and vault-root (`/`) targets resolve like link clicks.
+ *  `data:`/`asset:`/`file:` are already loadable and are not remapped. */
 function mediaUrl(target: string, host?: BlockHost): string | null {
   if (ABSOLUTE_MEDIA_RE.test(target)) return target;
-  return host?.resolveAsset?.(target) ?? null;
+  return (
+    host?.resolveAsset?.(target, host.sourcePath?.() ?? undefined) ?? null
+  );
 }
 
 function mediaKind(target: string): MediaKind | null {
@@ -544,7 +548,7 @@ export const mediaBlockSpec: BlockWidgetSpec<null> = {
     if (probe.node === "WikiLink") {
       if (!probe.info.startsWith("!")) return false;
       const target = probe.info.slice(1);
-      return mediaKind(target) !== null && Boolean(host?.resolveAsset?.(target));
+      return mediaKind(target) !== null && Boolean(mediaUrl(target, host));
     }
     if (probe.node === "Image") {
       const target = probe.info;

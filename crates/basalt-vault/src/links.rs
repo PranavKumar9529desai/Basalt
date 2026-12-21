@@ -299,18 +299,15 @@ impl Vault {
             let Some(sources) = self.graph.get_back_links(NodeId::new(string_id as u32)) else {
                 continue;
             };
-            let alias_key = normalize_link_target(raw);
             for &source_id in sources {
                 let Some(source) = self.arena.get_string(source_id) else {
                     continue;
                 };
+                // `resolve_in_vault` already falls back to a frontmatter alias
+                // for a bare key, so a second alias pass here would count the
+                // same source twice and list it under every alias claimant.
                 if let Some(target) = claims.resolve_in_vault(raw, source) {
                     if target != source && wanted.contains(target) {
-                        out.entry(target).or_default().push(source);
-                    }
-                }
-                for target in claims.by_alias.get(&alias_key).into_iter().flatten() {
-                    if *target != source && wanted.contains(*target) {
                         out.entry(target).or_default().push(source);
                     }
                 }
@@ -1288,6 +1285,34 @@ mod tests {
             sources,
             vec![_dir.join("a.md").to_str().unwrap().to_string()]
         );
+    }
+
+    #[test]
+    fn filename_wins_over_another_notes_alias_without_double_counting() {
+        // `c.md` exists and `b.md` declares `c` as an alias. `[[c]]` written
+        // by a.md must resolve to the real filename once, and the same answer
+        // must hold for the backlink pane, the all-backlinks graph snapshot
+        // and the outgoing panel.
+        let (_dir, vault) = fixture(&[
+            ("a.md", "[[c]]"),
+            ("b.md", "---\naliases:\n  - c\n---\nhi"),
+            ("c.md", "hi"),
+        ]);
+        let a = _dir.join("a.md").to_str().unwrap().to_string();
+        let b = _dir.join("b.md").to_str().unwrap().to_string();
+        let c = _dir.join("c.md").to_str().unwrap().to_string();
+
+        assert_eq!(vault.backlink_sources(&c), vec![a.clone()]);
+        assert!(vault.backlink_sources(&b).is_empty());
+
+        let all = vault.all_backlinks();
+        assert_eq!(all.get(&c).map(Vec::as_slice), Some([a.clone()].as_slice()));
+        assert!(!all.contains_key(&b));
+
+        let outgoing =
+            vault.outgoing_links_with_reader(&a, &mut |p| std::fs::read_to_string(p).ok());
+        assert_eq!(outgoing.len(), 1);
+        assert_eq!(outgoing[0].resolved_path.as_deref(), Some(c.as_str()));
     }
 
     #[test]

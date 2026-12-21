@@ -1,10 +1,14 @@
 import { ViewPlugin, type ViewUpdate, type EditorView } from "@codemirror/view";
+import { blockHostFacet } from "../block-widgets/contract";
 
 export interface LinkHoverTarget {
   target: string;
   subpath?: string;
   anchorEl: HTMLElement;
   event: MouseEvent;
+  /** Note the hovered link was written in, when the surface knows one:
+   *  relative targets and the preview's own links resolve against it. */
+  sourcePath?: string;
 }
 
 export interface LinkHoverPluginConfig {
@@ -93,6 +97,9 @@ export function linkHoverPlugin(config: LinkHoverPluginConfig = {}) {
             subpath,
             anchorEl: linkEl,
             event,
+            sourcePath:
+              this.view.state.facet(blockHostFacet)?.sourcePath?.() ??
+              undefined,
           });
         };
 

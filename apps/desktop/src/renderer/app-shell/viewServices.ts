@@ -374,7 +374,7 @@ export function createViewServices(
       return getDrawingSvgPreview(
         (p: string) =>
           app.endpoints.queries.read_drawing({ path: p }).then(expectSuccess),
-        path,
+        path, { findLinkTarget },
       );
     },
     readPreviewText: (path) =>

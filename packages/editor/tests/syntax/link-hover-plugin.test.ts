@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { linkHoverPlugin } from "../../src/syntax/link-hover-plugin";
+import { blockHostFacet } from "../../src/block-widgets/registry";
 
 describe("linkHoverPlugin", () => {
   let view: EditorView;
@@ -111,6 +112,37 @@ describe("linkHoverPlugin", () => {
     );
 
     expect(onHoverLeave).not.toHaveBeenCalled();
+  });
+
+  it("reports the surface's source path with the hover", () => {
+    const onHoverLink = vi.fn();
+    view = new EditorView({
+      state: EditorState.create({
+        doc: "hello world",
+        extensions: [
+          blockHostFacet.of({ sourcePath: () => "notes/Host.md" }),
+          linkHoverPlugin({ onHoverLink, dwellTime: 0 }),
+        ],
+      }),
+      parent,
+    });
+
+    const linkSpan = document.createElement("span");
+    linkSpan.className = "cm-live-wikilink";
+    linkSpan.dataset.linkTarget = "./Sibling.md";
+    view.contentDOM.appendChild(linkSpan);
+
+    linkSpan.dispatchEvent(
+      new MouseEvent("mouseover", { bubbles: true, cancelable: true }),
+    );
+    vi.advanceTimersByTime(0);
+
+    expect(onHoverLink).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: "./Sibling.md",
+        sourcePath: "notes/Host.md",
+      }),
+    );
   });
 
   it("dismisses hover on document edit", () => {

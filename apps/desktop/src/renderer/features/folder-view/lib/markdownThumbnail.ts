@@ -1,6 +1,9 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { readingExtensions, type LinkTargetKind } from "@workspace/editor";
+import {
+  readingExtensions,
+  type LinkTargetKind,
+} from "@workspace/editor";
 import {
   emitPreviewEvent,
   PreviewLruCache,
@@ -72,9 +75,22 @@ const THUMBNAIL_EDITOR_THEME = EditorView.theme({
 export interface MountMarkdownThumbnailOptions {
   doc: string;
   cacheKey: string;
-  resolveAsset?: (target: string) => string | null;
-  getDrawingSvg?: (path: string) => Promise<string | null>;
-  resolveLinkTargetKind?: (target: string) => LinkTargetKind;
+  /** Note this thumbnail renders: scopes relative links, embeds and media. */
+  sourcePath?: string;
+  resolveAsset?: (target: string, sourcePath?: string) => string | null;
+  getDrawingSvg?: (
+    path: string,
+    sourcePath?: string,
+  ) => Promise<string | null>;
+  resolveLinkTargetKind?: (
+    target: string,
+    sourcePath?: string,
+  ) => LinkTargetKind;
+  findLinkTarget?: (
+    target: string,
+    sourcePath?: string,
+  ) => { path: string; type?: "note" | "folder" } | undefined;
+  readNoteText?: (path: string) => Promise<string | null>;
   isMermaidTrusted?: () => boolean;
   trustMermaidVault?: () => void;
 }
@@ -144,9 +160,12 @@ export function mountMarkdownThumbnail(
   {
     doc,
     cacheKey,
+    sourcePath,
     resolveAsset,
     getDrawingSvg,
     resolveLinkTargetKind,
+    findLinkTarget,
+    readNoteText,
     isMermaidTrusted,
     trustMermaidVault,
   }: MountMarkdownThumbnailOptions,
@@ -183,9 +202,12 @@ export function mountMarkdownThumbnail(
         extensions: [
           ...readingExtensions({
             thumbnail: true,
+            sourcePath: sourcePath ? () => sourcePath : undefined,
             resolveAsset,
             getDrawingSvg,
             resolveLinkTargetKind,
+            findLinkTarget,
+            readNoteText,
             isMermaidTrusted,
             trustMermaidVault,
           }),

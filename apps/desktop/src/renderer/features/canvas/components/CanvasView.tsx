@@ -130,8 +130,12 @@ function CanvasFlow({ tab, leafId }: ViewProps) {
   // Memoized or every card re-renders on any scene change (context updates
   // bypass React.memo): `scene` is rebuilt each render by design.
   const contextValue = useMemo(
-    () => ({ updateNodeData: scene.updateNodeData, saveNow: scene.saveNow }),
-    [scene.updateNodeData, scene.saveNow],
+    () => ({
+      updateNodeData: scene.updateNodeData,
+      saveNow: scene.saveNow,
+      path: tab.path,
+    }),
+    [scene.updateNodeData, scene.saveNow, tab.path],
   );
 
   return (

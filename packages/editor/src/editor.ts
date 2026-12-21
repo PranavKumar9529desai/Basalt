@@ -91,7 +91,32 @@ interface ReadingSurfaceConfig {
   thumbnail?: boolean;
 }
 
-function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
+/**
+ * Default every source-aware capability to the note this surface renders.
+ * A nested surface (note embed, hover preview) overrides `sourcePath` with its
+ * own note, so `![[./media.png]]`, relative links and section slicing resolve
+ * against the note that wrote them instead of whichever note is active
+ * elsewhere. Callbacks that already receive an explicit source keep it.
+ */
+function sourceScoped(config: ReadingSurfaceConfig): ReadingSurfaceConfig {
+  const sourcePath = () => config.sourcePath?.() ?? undefined;
+  const scoped = <R>(
+    fn: ((target: string, sourcePath?: string) => R) | undefined,
+  ): ((target: string, sourcePath?: string) => R) | undefined => {
+    if (!fn) return undefined;
+    return (target, explicit) => fn(target, explicit ?? sourcePath());
+  };
+  return {
+    ...config,
+    resolveAsset: scoped(config.resolveAsset),
+    resolveLinkTargetKind: scoped(config.resolveLinkTargetKind),
+    getDrawingSvg: scoped(config.getDrawingSvg),
+    findLinkTarget: scoped(config.findLinkTarget),
+  };
+}
+
+function readingCoreExtensions(rawConfig: ReadingSurfaceConfig): Extension[] {
+  const config = sourceScoped(rawConfig);
   return [
     TASK_CHECKBOX_THEME,
     taskListPlugin,

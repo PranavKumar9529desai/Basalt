@@ -145,6 +145,9 @@ export async function renderAndPrint(
   fileName: string,
   options: ExportOptions,
   deps: PreviewDeps,
+  /** Note the markdown was written in: relative links, embeds and media in the
+   *  exported document resolve against it, exactly as in the editor. */
+  sourcePath?: string | null,
 ): Promise<void> {
   const container = document.createElement("div");
   container.id = "export-preview-container";
@@ -156,10 +159,17 @@ export async function renderAndPrint(
   const prevTitle = document.title;
 
   try {
+    const scopedDeps = {
+      ...deps,
+      // The print surface renders the note's own links: open them against the
+      // exported note, not whichever note happens to be active.
+      onOpenLink: (link: string) => deps.onOpenLink(link, sourcePath ?? undefined),
+      ...(sourcePath ? { sourcePath: () => sourcePath } : {}),
+    };
     const state = EditorState.create({
       doc: markdown,
       extensions: [
-        readingExtensions(deps),
+        readingExtensions(scopedDeps),
         // Print/PDF is the one legitimate whole-document consumer: build every
         // block (live-preview editing surfaces are window-scoped).
         previewBuildModeFacet.of("document"),

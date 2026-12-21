@@ -34,6 +34,30 @@ let ex: EditorWasmExports | null = null;
 let ready: Promise<void> | null = null;
 let failed = false;
 
+type WasmInitListener = (exports: EditorWasmExports) => void;
+const initListeners = new Set<WasmInitListener>();
+
+/**
+ * Observe every successful (re)initialization of the WASM instance. A trap
+ * drops the instance and the next init builds a fresh one, so consumers that
+ * hold an instance-bound adapter (the link rules) reinstall from here instead
+ * of pinning the dead exports forever.
+ */
+export function onEditorWasmInit(listener: WasmInitListener): () => void {
+  initListeners.add(listener);
+  return () => initListeners.delete(listener);
+}
+
+function notifyInitListeners(exports: EditorWasmExports): void {
+  for (const listener of initListeners) {
+    try {
+      listener(exports);
+    } catch (err) {
+      console.error("[frontmatter-wasm] init listener failed:", err);
+    }
+  }
+}
+
 /**
  * Load the frontmatter engine WASM (ADR-015 rule 2). Idempotent; safe to call
  * from many tabs. The boot race is handled by awaiting this BEFORE creating an
@@ -52,6 +76,7 @@ export async function initFrontmatterWasm(): Promise<void> {
       (instance.exports as unknown as EditorWasmExports) ??
       (instance as unknown as EditorWasmExports);
     failed = false;
+    notifyInitListeners(ex);
   })().catch((err) => {
     ready = null;
     ex = null;

@@ -80,6 +80,7 @@ export function DrawingPreview({
             .read_drawing({ path: p })
             .then(expectSuccess),
         path,
+        { findLinkTarget: services.findLinkTarget },
       );
       return svg ? normalizePreviewSvg(svg, effectiveAlign) : null;
     },

@@ -160,12 +160,18 @@ function releaseSvgExportSlot(): void {
   activeSvgExports = Math.max(0, activeSvgExports - 1);
 }
 
+export interface DrawingPreviewDeps {
+  /** Source-aware link identity for transclusions inside the drawing. */
+  findLinkTarget?: TransclusionLoaderDeps["findLinkTarget"];
+}
+
 /**
  * Render a saved drawing file to an SVG string for in-note embeds
  * (`![[drawing]]`). Loads the scene via the same `read_drawing` command
  * the drawing leaf uses, then renders offscreen with a transparent
- * background so the preview melts into the note. Returns null when the
- * drawing can't load (missing file, empty scene) — callers fall back to
+ * background so the preview melts into the note. Transclusions inside the
+ * drawing resolve relative to the drawing itself (`path`). Returns null when
+ * the drawing can't load (missing file, empty scene) — callers fall back to
  * the link chip, so embeds never break the note.
  */
 export async function getDrawingSvgPreview(
@@ -173,6 +179,7 @@ export async function getDrawingSvgPreview(
     data_json: string;
   }>,
   path: string,
+  deps: DrawingPreviewDeps = {},
 ): Promise<string | null> {
   try {
     const payload = await loadDrawing(path);
@@ -189,6 +196,7 @@ export async function getDrawingSvgPreview(
       const svg = await exportSceneToSvg(elements, scene.appState, scene.files, {
         background: "none",
         theme: currentTheme,
+        transclusionDeps: { ...deps, sourcePath: path },
       });
       return new XMLSerializer().serializeToString(svg);
     } finally {

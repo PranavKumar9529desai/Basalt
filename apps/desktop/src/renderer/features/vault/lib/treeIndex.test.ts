@@ -1,5 +1,10 @@
-import { beforeAll, describe, expect, it } from "vitest";
-import { VaultTreeIndex } from "./treeIndex";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { SubpathWasmExports } from "@workspace/editor/types";
+import {
+  createLinkKeyRules,
+  setLinkKeyRules,
+  VaultTreeIndex,
+} from "./treeIndex";
 import { installRealLinkKeyRules } from "./linkRulesTestUtils";
 import type { FlatTreeNode, LinkKeyEntry } from "../types";
 
@@ -280,5 +285,36 @@ describe("VaultTreeIndex", () => {
     expect(index.findLinkTarget("plan", "team/source.md")?.path).toBe(
       "other/plan.md",
     );
+  });
+
+  it("degrades to unresolved when a stale WASM instance traps", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const memory = new WebAssembly.Memory({ initial: 1 });
+      setLinkKeyRules(
+        createLinkKeyRules({
+          fm_alloc: () => 8,
+          fm_ptr: () => 0,
+          fm_len: () => 0,
+          wl_alloc_selector: () => 512,
+          wl_link_lookup: () => {
+            throw new Error("RuntimeError: unreachable");
+          },
+          wl_compare_candidates: () => {
+            throw new Error("RuntimeError: unreachable");
+          },
+          memory,
+        } as unknown as SubpathWasmExports),
+      );
+      const index = VaultTreeIndex.from(createSampleNodes());
+      // A trap does not escape findLinkTarget: the link is unresolved until
+      // a successful WASM reinit installs fresh rules.
+      expect(index.findLinkTarget("README")).toBeUndefined();
+      expect(index.findLinkTarget("Active", "Projects/Overview.md")).toBeUndefined();
+      expect(logged).toHaveBeenCalled();
+    } finally {
+      installRealLinkKeyRules();
+      logged.mockRestore();
+    }
   });
 });

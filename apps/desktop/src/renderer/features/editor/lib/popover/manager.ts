@@ -23,6 +23,7 @@ import { createFolderLabel } from "./folderLabel";
 export interface HoverPopoverDeps {
   findLinkTarget: (
     target: string,
+    sourcePath?: string,
   ) => { path: string; type?: "note" | "folder" } | undefined;
   readFile: (path: string) => Promise<string>;
   onOpenLink: (
@@ -31,14 +32,28 @@ export interface HoverPopoverDeps {
   ) => void;
   onOpenTag?: (tag: string) => void;
   openExternalLink?: (url: string) => void;
-  resolveAsset?: (path: string) => string | null;
-  getDrawingSvg?: (path: string) => Promise<string | null>;
+  resolveAsset?: (path: string, sourcePath?: string) => string | null;
+  getDrawingSvg?: (path: string, sourcePath?: string) => Promise<string | null>;
   parseFrontmatter?: EditorConfig["parseFrontmatter"];
   isMermaidTrusted?: EditorConfig["isMermaidTrusted"];
   trustMermaidVault?: EditorConfig["trustMermaidVault"];
   runQuery?: EditorConfig["runQuery"];
   runTasksQuery?: EditorConfig["runTasksQuery"];
   keybindingService?: KeybindingService;
+  /** Note this surface hosts: the default source for a hovered link. */
+  sourcePath?: () => string | null;
+  /** Note-embed capabilities for the hovered note's own reading surface. */
+  readNoteText?: (path: string) => Promise<string | null>;
+  resolveSubpath?: EditorConfig["resolveSubpath"];
+  openLinkFrom?: (
+    target: string,
+    sourcePath: string,
+    options?: { mode?: LeafMode; subpath?: string },
+  ) => void;
+  openLinkToEdit?: (
+    target: string,
+    options?: { mode?: LeafMode; subpath?: string },
+  ) => void;
 }
 
 export interface ShowHoverParams {
@@ -46,6 +61,8 @@ export interface ShowHoverParams {
   subpath?: string;
   anchorEl: HTMLElement;
   event: MouseEvent;
+  /** Note the hovered link was written in, when the caller knows one. */
+  sourcePath?: string;
 }
 
 export class HoverPopoverManager {
@@ -56,6 +73,7 @@ export class HoverPopoverManager {
   private graceTimer: number | null = null;
   private onTarget = false;
   private onPopover = false;
+  private currentSourcePath: string | undefined;
   private scope: Scope | null = null;
   private readonly windowListeners = new DisposableStore();
 
@@ -74,7 +92,10 @@ export class HoverPopoverManager {
     const epoch = ++this.currentEpoch;
 
     void (async () => {
-      const resolved = this.deps.findLinkTarget(params.target);
+      const sourcePath =
+        params.sourcePath ?? this.deps.sourcePath?.() ?? undefined;
+      this.currentSourcePath = sourcePath;
+      const resolved = this.deps.findLinkTarget(params.target, sourcePath);
       // Folder links are a Basalt extension (`[[docs/]]` reveals the folder).
       // They get a compact label, never a preview: there is no document to
       // read, and "Note not found" would report a valid link as broken.
@@ -131,7 +152,13 @@ export class HoverPopoverManager {
         return;
       }
 
-      this.mountPreview(params.anchorEl, params.target, params.subpath, text);
+      this.mountPreview(
+        params.anchorEl,
+        params.target,
+        params.subpath,
+        text,
+        resolved.path,
+      );
     })();
   }
 
@@ -163,6 +190,7 @@ export class HoverPopoverManager {
     this.activeAnchor = null;
     this.onTarget = false;
     this.onPopover = false;
+    this.currentSourcePath = undefined;
   }
 
   private clearGraceTimer(): void {
@@ -252,7 +280,14 @@ export class HoverPopoverManager {
       e.stopPropagation();
       const mode = leafModeOrDefault(e);
       this.dismiss();
-      this.deps.onOpenLink(target, { mode, subpath });
+      if (this.currentSourcePath && this.deps.openLinkFrom) {
+        this.deps.openLinkFrom(target, this.currentSourcePath, {
+          mode,
+          subpath,
+        });
+      } else {
+        this.deps.onOpenLink(target, { mode, subpath });
+      }
     };
 
     openBtn.addEventListener("click", handleOpen);
@@ -332,28 +367,46 @@ export class HoverPopoverManager {
     target: string,
     subpath: string | undefined,
     text: string,
+    previewedPath: string,
   ): void {
     const { bodyEl } = this.createPopoverShell(anchorEl, target, subpath);
+    bodyEl.dataset.sourcePath = previewedPath;
+
+    const openFrom = (
+      link: string,
+      options?: { mode?: LeafMode; subpath?: string },
+    ) => {
+      this.dismiss();
+      if (this.deps.openLinkFrom) this.deps.openLinkFrom(link, previewedPath, options);
+      else this.deps.onOpenLink(link, options);
+    };
 
     const state = EditorState.create({
       doc: text,
       extensions: [
+        // The hovered note is this nested surface's source: relative media,
+        // links and embeds inside it resolve against it.
         readingExtensions({
           runQuery: this.deps.runQuery,
           runTasksQuery: this.deps.runTasksQuery,
-          onOpenLink: (link, opts) => {
-            this.dismiss();
-            this.deps.onOpenLink(link, opts);
-          },
+          onOpenLink: openFrom,
           onOpenTag: this.deps.onOpenTag,
           openExternalLink: this.deps.openExternalLink,
           resolveAsset: this.deps.resolveAsset,
-          resolveLinkTargetKind: (target) =>
-            this.deps.findLinkTarget(target)?.type ?? "unresolved",
+          resolveLinkTargetKind: (target, sourcePath) =>
+            this.deps.findLinkTarget(target, sourcePath ?? previewedPath)
+              ?.type ?? "unresolved",
           getDrawingSvg: this.deps.getDrawingSvg,
           parseFrontmatter: this.deps.parseFrontmatter,
           isMermaidTrusted: this.deps.isMermaidTrusted,
           trustMermaidVault: this.deps.trustMermaidVault,
+          sourcePath: () => previewedPath,
+          findLinkTarget: (target, sourcePath) =>
+            this.deps.findLinkTarget(target, sourcePath ?? previewedPath),
+          readNoteText: this.deps.readNoteText,
+          resolveSubpath: this.deps.resolveSubpath,
+          openLinkFrom: this.deps.openLinkFrom,
+          openLinkToEdit: this.deps.openLinkToEdit,
         }),
         EditorState.readOnly.of(true),
         EditorView.editable.of(false),

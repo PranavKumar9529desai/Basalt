@@ -3,6 +3,7 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
+import { getViewServices } from "@workspace/views";
 import { useExportStore } from "../store";
 
 export function exportCommandDeclarations(): CommandDeclaration[] {
@@ -14,7 +15,11 @@ export function exportCommandDeclarations(): CommandDeclaration[] {
         if (!view) return;
         useExportStore
           .getState()
-          .open(view.state.doc.toString(), activeNoteTitle(view));
+          .open(
+            view.state.doc.toString(),
+            activeNoteTitle(view),
+            getViewServices()?.getActiveNote?.()?.path ?? null,
+          );
       },
       defaultKeybinding: "CmdOrCtrl+Shift+P",
     }),

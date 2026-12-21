@@ -6,7 +6,7 @@
  * again below the line with `source.revealed`; at rest the source is replaced
  * by the widget. Chrome is one container with source + zoom.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Extension } from "@codemirror/state";
 import { resolveAssetFacet } from "../../src/facets";
 import {
@@ -65,6 +65,22 @@ function mount(
 }
 
 describe("media spec — decoration contract", () => {
+  it("resolves media against the surface's source path", () => {
+    const resolve = vi.fn(
+      (target: string, sourcePath?: string) =>
+        `asset:///vault/${sourcePath ?? ""}/${target}`,
+    );
+    const fake = blockUi<null>(
+      { status: "idle" },
+      { resolveAsset: resolve, sourcePath: () => "notes/Host.md" },
+    );
+    const mounted = mediaBlockSpec.mount(wikiSource("[[pic.png]]"), fake.ui);
+    expect(resolve).toHaveBeenCalledWith("pic.png", "notes/Host.md");
+    expect((mounted.el.querySelector("img") as HTMLImageElement).src).toContain(
+      "notes/Host.md/pic.png",
+    );
+  });
+
   it("replaces the embed at rest", () => {
     const { report } = testMarkdownFixture("![[pic.png]]", {
       selection: 0,

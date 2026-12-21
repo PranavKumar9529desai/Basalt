@@ -29,19 +29,20 @@ export const FrameNode = memo(function FrameNode({
 
   const readNote = loaderDeps?.readNote;
   const findLinkTarget = loaderDeps?.findLinkTarget;
+  const sourcePath = loaderDeps?.sourcePath;
 
   useEffect(() => {
     let active = true;
     void loadTransclusionContent(
       { notePath: frame.notePath, subpath: frame.subpath },
-      { readNote, findLinkTarget },
+      { readNote, findLinkTarget, sourcePath },
     ).then((res) => {
       if (active) setContent(res);
     });
     return () => {
       active = false;
     };
-  }, [frame.notePath, frame.subpath, readNote, findLinkTarget]);
+  }, [frame.notePath, frame.subpath, readNote, findLinkTarget, sourcePath]);
 
   const zoom = camera?.zoom ?? 1;
   const left = camera ? (frame.x + camera.scrollX) * zoom : frame.x;
