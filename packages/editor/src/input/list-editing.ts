@@ -14,6 +14,7 @@ import {
   type ChangeSpec,
   type EditorState,
   type SelectionRange,
+  type TransactionSpec,
 } from "@codemirror/state";
 import type { Command, EditorView, KeyBinding } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
@@ -24,9 +25,13 @@ import {
 } from "./block-markers";
 
 /** Syntax containers whose content owns Enter, Backspace and Home itself. */
-const OPAQUE_BLOCKS: Record<string, true> = { FencedCode: true, Table: true };
+const OPAQUE_BLOCKS: Record<string, true> = {
+  FencedCode: true,
+  CodeBlock: true,
+  Table: true,
+};
 
-/** True when `pos` sits inside a fenced code block or a table. */
+/** True when `pos` sits inside a fenced code block, code block or table. */
 function inOpaqueBlock(state: EditorState, pos: number): boolean {
   let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1);
   while (node) {
@@ -119,12 +124,12 @@ function continueEnterForRange(
     if (parsed.quoteDepth > 0) {
       const from = line.from + parsed.quotePrefix.length;
       return {
-        changes: { from, to: range.head },
+        changes: { from, to: line.to },
         range: EditorSelection.cursor(from),
       };
     }
     return {
-      changes: { from: line.from, to: range.head },
+      changes: { from: line.from, to: line.to },
       range: EditorSelection.cursor(line.from),
     };
   }
@@ -133,7 +138,7 @@ function continueEnterForRange(
     if (parsed.isEmptyContent) {
       const quotePrefix = outdentQuotePrefix(parsed.quotePrefix);
       return {
-        changes: { from: line.from, to: range.head, insert: quotePrefix },
+        changes: { from: line.from, to: line.to, insert: quotePrefix },
         range: EditorSelection.cursor(line.from + quotePrefix.length),
       };
     }
@@ -172,12 +177,51 @@ function continueEnterForRange(
   };
 }
 
+/**
+ * Enter continuation as a transaction spec against `state`, or null when no
+ * cursor continues a list or quote. Shared by the keymap command and callers
+ * that run it from a shifted state (closing-delimiter Enter) so the whole edit
+ * stays one transaction.
+ */
+export function listContinueEnterSpec(
+  state: EditorState,
+): TransactionSpec | null {
+  const ranges = state.selection.ranges;
+  if (ranges.some((range) => !range.empty)) return null;
+  const multiple = ranges.length > 1;
+  if (
+    multiple &&
+    ranges.every((range) => continueEnterForRange(state, range) === null)
+  ) {
+    return null;
+  }
+  let handled = false;
+  const spec = state.changeByRange((range) => {
+    const edit = continueEnterForRange(state, range);
+    if (edit) {
+      handled = true;
+      return edit;
+    }
+    if (!multiple) return { range };
+    // CM6 parity: a mixed multi-cursor Enter still splits the plain line or
+    // code block instead of being swallowed by the handled cursor's edit.
+    handled = true;
+    return {
+      changes: { from: range.head, insert: "\n" },
+      range: EditorSelection.cursor(range.head + 1),
+    };
+  });
+  return handled ? spec : null;
+}
+
 /** Enter continues a list item or blockquote; empty items clear, outdent or exit. */
 export const listContinueEnter: Command = (view) => {
   const { state } = view;
   if (state.readOnly || view.composing) return false;
-  if (state.selection.ranges.some((range) => !range.empty)) return false;
-  return runPerRange(view, "input.type", continueEnterForRange);
+  const spec = listContinueEnterSpec(state);
+  if (!spec) return false;
+  view.dispatch(spec, { userEvent: "input.type", scrollIntoView: true });
+  return true;
 };
 
 /** Shift+Enter starts a continuation line aligned to the item text column. */
@@ -237,7 +281,9 @@ function smartHomeTarget(view: EditorView, range: SelectionRange): number {
   const parsed = parseListLine(line.text, state.tabSize);
   if (parsed.contentFrom === 0) return visualStart.head;
   const contentPos = line.from + parsed.contentFrom;
-  return range.head > contentPos ? contentPos : line.from;
+  if (range.head === line.from) return contentPos;
+  if (range.head > contentPos) return contentPos;
+  return line.from;
 }
 
 /** Home maps every range to its Smart Home target, optionally keeping anchors. */

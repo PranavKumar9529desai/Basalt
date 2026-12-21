@@ -144,9 +144,9 @@ describe("Tab / Shift-Tab", () => {
     const doc = "1. a\n2. b\n3. c";
     const { view } = buildKeymapEditor(doc, after(doc, "2. b"));
     expect(dispatchKeyEvent(view, "Tab")).toBe(true);
-    // The nested run keeps its authored start (T6 semantics); the outer
-    // sibling closes the gap, 3 -> 2.
-    expect(view.state.doc.toString()).toBe("1. a\n  2. b\n2. c");
+    // The item opens a new sublist, so it starts at 1; the outer sibling
+    // closes the gap, 3 -> 2.
+    expect(view.state.doc.toString()).toBe("1. a\n  1. b\n2. c");
 
     expect(dispatchKeyEvent(view, "Tab", { shift: true })).toBe(true);
     expect(view.state.doc.toString()).toBe(doc);

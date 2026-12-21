@@ -17,7 +17,6 @@ import {
   EditorState,
   Transaction,
   type Extension,
-  type Text,
 } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 import {
@@ -49,6 +48,12 @@ interface DigitChange {
 }
 
 type NeighborRole = "sibling" | "skip" | "break";
+
+/** One scanned line, classified and parsed once. */
+interface ClassifiedNeighbor {
+  role: NeighborRole;
+  parsed: ParsedListLine;
+}
 
 /** Markdown node names whose contents are off limits for renumbering. */
 const EXCLUDED_BLOCKS = new Set([
@@ -107,19 +112,26 @@ function classifyNeighbor(
   text: string,
   target: RunIdentity,
   tabSize: number,
-): NeighborRole {
+): ClassifiedNeighbor {
   const parsed = parseListLine(text, tabSize);
-  if (parsed.quoteDepth < target.quoteDepth) return "break";
-  if (parsed.quoteDepth > target.quoteDepth) return "skip";
+  if (parsed.quoteDepth < target.quoteDepth) return { role: "break", parsed };
+  if (parsed.quoteDepth > target.quoteDepth) return { role: "skip", parsed };
   if (parsed.isThematicBreak || isHeadingLine(text) || isFenceLine(text)) {
-    return "break";
+    return { role: "break", parsed };
   }
   if (parsed.markerKind !== "none") {
-    if (parsed.indentColumns < target.indentColumns) return "break";
-    if (parsed.indentColumns > target.indentColumns) return "skip";
-    return parsed.markerKind === "ordered" ? "sibling" : "break";
+    if (parsed.indentColumns < target.indentColumns) {
+      return { role: "break", parsed };
+    }
+    if (parsed.indentColumns > target.indentColumns) {
+      return { role: "skip", parsed };
+    }
+    return {
+      role: parsed.markerKind === "ordered" ? "sibling" : "break",
+      parsed,
+    };
   }
-  return "skip";
+  return { role: "skip", parsed };
 }
 
 /**
@@ -129,45 +141,44 @@ function classifyNeighbor(
  * separated by a blank line ends the run.
  */
 function findPreviousSibling(
-  doc: Text,
+  state: EditorState,
   lineNo: number,
   target: RunIdentity,
   tabSize: number,
 ): SiblingHit | null {
+  const doc = state.doc;
   let sawBlank = false;
   for (let n = lineNo - 1; n >= 1; n--) {
-    const text = doc.line(n).text;
-    if (isBlankLine(text)) {
+    const line = doc.line(n);
+    if (isBlankLine(line.text)) {
       sawBlank = true;
       continue;
     }
-    const role = classifyNeighbor(text, target, tabSize);
+    const { role, parsed } = classifyNeighbor(line.text, target, tabSize);
+    // Code, table and frontmatter content is not part of any list run.
+    if (isInExcludedBlock(state, line.from + parsed.markerFrom)) continue;
     if (role === "break") return null;
-    if (role === "sibling") {
-      return { lineNo: n, parsed: parseListLine(text, tabSize) };
-    }
-    if (sawBlank && parseListLine(text, tabSize).markerKind === "none") {
-      return null;
-    }
+    if (role === "sibling") return { lineNo: n, parsed };
+    if (sawBlank && parsed.markerKind === "none") return null;
   }
   return null;
 }
 
 /** Number the enclosing run starts with, walking siblings upwards. */
 function runStartNumber(
-  doc: Text,
+  state: EditorState,
   lineNo: number,
   identity: RunIdentity,
   tabSize: number,
 ): number | null {
   let currentLine = lineNo;
-  const current = parseListLine(doc.line(currentLine).text, tabSize);
+  const current = parseListLine(state.doc.line(currentLine).text, tabSize);
   if (current.markerKind !== "ordered" || current.orderedNumber === null) {
     return null;
   }
   let start = current.orderedNumber;
   for (;;) {
-    const previous = findPreviousSibling(doc, currentLine, identity, tabSize);
+    const previous = findPreviousSibling(state, currentLine, identity, tabSize);
     if (!previous || previous.parsed.orderedNumber === null) return start;
     start = previous.parsed.orderedNumber;
     currentLine = previous.lineNo;
@@ -184,21 +195,25 @@ function overlapsDigits(
     : range.from < to && range.to > from;
 }
 
+/** Length of the digit run in an ordered marker (`"05. "` -> 2). */
+function markerDigitSpan(parsed: ParsedListLine): number {
+  return Math.max(0, parsed.markerText.search(/[.)]/));
+}
+
 /**
  * Whether the change explicitly edited this line's ordered marker (typed
  * digits, a new item's marker). A move relocates the whole line, so its range
  * reaches past the marker prefix and is not an authored start number.
  */
 function markerAuthored(
-  tr: Transaction,
-  lineFrom: number,
   parsed: ParsedListLine,
+  oldParsed: ParsedListLine,
+  lineFrom: number,
   ranges: readonly ChangedRange[],
-  tabSize: number,
 ): boolean {
   if (parsed.orderedNumber === null) return false;
   const digitsFrom = lineFrom + parsed.markerFrom;
-  const digitsTo = digitsFrom + String(parsed.orderedNumber).length;
+  const digitsTo = digitsFrom + markerDigitSpan(parsed);
   const markerTo = lineFrom + parsed.markerTo;
   let touched = false;
   let confinedToMarker = false;
@@ -210,8 +225,6 @@ function markerAuthored(
     }
   }
   if (!touched || !confinedToMarker) return false;
-  const oldLine = tr.startState.doc.lineAt(tr.changes.mapPos(lineFrom, -1));
-  const oldParsed = parseListLine(oldLine.text, tabSize);
   if (
     oldParsed.markerKind === "ordered" &&
     oldParsed.orderedNumber === parsed.orderedNumber
@@ -226,13 +239,12 @@ function markerAuthored(
 function digitsChange(
   lineFrom: number,
   parsed: ParsedListLine,
-  current: number,
   next: number,
 ): DigitChange {
   const from = lineFrom + parsed.markerFrom;
   return {
     from,
-    to: from + String(current).length,
+    to: from + markerDigitSpan(parsed),
     insert: String(next),
   };
 }
@@ -242,7 +254,7 @@ function digitsChange(
  * sibling whose number is off. Returns nothing: the caller owns the buffers.
  */
 function collectForwardChanges(
-  doc: Text,
+  state: EditorState,
   lineNo: number,
   target: RunIdentity,
   expectedAfter: number,
@@ -250,40 +262,86 @@ function collectForwardChanges(
   visited: Set<number>,
   changes: DigitChange[],
 ): void {
+  const doc = state.doc;
   let expected = expectedAfter;
   let sawBlank = false;
   for (let n = lineNo + 1; n <= doc.lines; n++) {
-    const text = doc.line(n).text;
-    if (isBlankLine(text)) {
+    const line = doc.line(n);
+    if (isBlankLine(line.text)) {
       sawBlank = true;
       continue;
     }
-    const role = classifyNeighbor(text, target, tabSize);
+    const { role, parsed } = classifyNeighbor(line.text, target, tabSize);
+    if (isInExcludedBlock(state, line.from + parsed.markerFrom)) continue;
     if (role === "break") return;
     if (role === "sibling") {
-      const parsed = parseListLine(text, tabSize);
       visited.add(n);
       const current = parsed.orderedNumber;
       if (current !== null && current !== expected) {
-        changes.push(digitsChange(doc.line(n).from, parsed, current, expected));
+        changes.push(digitsChange(line.from, parsed, expected));
       }
       expected += 1;
       sawBlank = false;
       continue;
     }
-    if (sawBlank && parseListLine(text, tabSize).markerKind === "none") return;
+    if (sawBlank && parsed.markerKind === "none") return;
   }
 }
 
-/** Lines touched by a change, plus the sibling right after each range. */
+/**
+ * Lines touched by a change, plus the first ordered item downstream of a
+ * touched line that is no longer one. A deleted item, a stripped marker or a
+ * line toggled to a bullet still shifts the run below it, so the scan steps
+ * over blank lines and nested subtrees to seed that item.
+ */
 function candidateLines(tr: Transaction): number[] {
   const doc = tr.newDoc;
+  const tabSize = tr.state.tabSize;
   const candidates = new Set<number>();
+  const seeds: number[] = [];
   tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
     const first = doc.lineAt(fromB).number;
     const last = Math.min(doc.lines, doc.lineAt(toB).number + 1);
     for (let n = first; n <= last; n++) candidates.add(n);
+    seeds.push(first);
   });
+  for (const lineNo of new Set(seeds)) {
+    const startText = doc.line(lineNo).text;
+    const start = parseListLine(startText, tabSize);
+    if (start.markerKind === "ordered") continue;
+    // A plain paragraph touching the change is not a list boundary: the
+    // scan stops at its blank line instead of seeding a run beyond it.
+    const adjacentOnly =
+      start.markerKind === "none" && !isBlankLine(startText);
+    const identity = identityOf(start);
+    for (let n = lineNo + 1; n <= doc.lines; n++) {
+      const line = doc.line(n);
+      if (isBlankLine(line.text)) {
+        if (adjacentOnly) break;
+        continue;
+      }
+      const parsed = parseListLine(line.text, tabSize);
+      if (isHeadingLine(line.text) || isFenceLine(line.text)) break;
+      if (parsed.isThematicBreak) break;
+      if (parsed.quoteDepth < identity.quoteDepth) break;
+      if (parsed.markerKind === "ordered") {
+        if (
+          parsed.quoteDepth === identity.quoteDepth &&
+          parsed.indentColumns <= identity.indentColumns
+        ) {
+          candidates.add(n);
+        }
+        break;
+      }
+      if (
+        parsed.markerKind === "none" &&
+        parsed.quoteDepth <= identity.quoteDepth &&
+        parsed.indentColumns <= identity.indentColumns
+      ) {
+        break;
+      }
+    }
+  }
   return [...candidates].sort((a, b) => a - b);
 }
 
@@ -301,6 +359,9 @@ export const listRenumberExtension: Extension =
     tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
       ranges.push({ from: fromB, to: toB });
     });
+    // `line.from` is an offset in the new document, so ask the inverted
+    // change set where that position lived before the edit.
+    const inverted = tr.changes.invert(tr.startState.doc);
 
     const visited = new Set<number>();
     const changes: DigitChange[] = [];
@@ -308,33 +369,40 @@ export const listRenumberExtension: Extension =
     for (const lineNo of candidateLines(tr)) {
       if (visited.has(lineNo)) continue;
       const line = doc.line(lineNo);
-      if (isInExcludedBlock(tr.state, line.from)) continue;
       const parsed = parseListLine(line.text, tabSize);
       const current = parsed.orderedNumber;
       if (parsed.markerKind !== "ordered" || current === null) continue;
+      if (isInExcludedBlock(tr.state, line.from + parsed.markerFrom)) continue;
       visited.add(lineNo);
       const identity = identityOf(parsed);
-      const previous = findPreviousSibling(doc, lineNo, identity, tabSize);
+      const previous = findPreviousSibling(tr.state, lineNo, identity, tabSize);
+      const oldLine = tr.startState.doc.lineAt(inverted.mapPos(line.from, -1));
+      const oldParsed = parseListLine(oldLine.text, tabSize);
 
       let expected: number;
       if (previous && previous.parsed.orderedNumber !== null) {
         expected = previous.parsed.orderedNumber + 1;
-      } else if (markerAuthored(tr, line.from, parsed, ranges, tabSize)) {
+      } else if (markerAuthored(parsed, oldParsed, line.from, ranges)) {
         expected = current;
+      } else if (
+        oldParsed.markerKind !== "none" &&
+        (oldParsed.quoteDepth !== identity.quoteDepth ||
+          oldParsed.indentColumns !== identity.indentColumns)
+      ) {
+        // The item moved into a different run (indent or quote level): a
+        // freshly opened sublist starts at 1, not at its old outer number.
+        expected = 1;
       } else {
-        const oldLineNo = tr.startState.doc.lineAt(
-          tr.changes.mapPos(line.from, -1),
-        ).number;
         expected =
-          runStartNumber(tr.startState.doc, oldLineNo, identity, tabSize) ??
+          runStartNumber(tr.startState, oldLine.number, identity, tabSize) ??
           current;
       }
 
       if (current !== expected) {
-        changes.push(digitsChange(line.from, parsed, current, expected));
+        changes.push(digitsChange(line.from, parsed, expected));
       }
       collectForwardChanges(
-        doc,
+        tr.state,
         lineNo,
         identity,
         expected + 1,

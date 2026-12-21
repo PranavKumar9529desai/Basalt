@@ -161,6 +161,20 @@ describe("listContinueEnter", () => {
     expect(view.state.selection.main.head).toBe(0);
   });
 
+  it("clears trailing whitespace on an empty item", () => {
+    // NBSP counts as empty content but not as marker whitespace, so the
+    // cursor sits before the end of the line.
+    const view = buildView("- \u00a0", { selection: 2 });
+    expect(listContinueEnter(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("");
+  });
+
+  it("clears trailing whitespace on an empty quote", () => {
+    const view = buildView("> \u00a0", { selection: 2 });
+    expect(listContinueEnter(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("");
+  });
+
   it("clears an empty quoted item back to the quote prefix", () => {
     const view = buildView("> - ", { selection: 4 });
     expect(listContinueEnter(view)).toBe(true);
@@ -169,25 +183,28 @@ describe("listContinueEnter", () => {
   });
 
   it("outdents an empty nested item, keeping the marker", () => {
-    const view = buildView("    - ", { selection: 6 });
+    const doc = "- a\n    - ";
+    const view = buildView(doc, { selection: doc.length });
     expect(listContinueEnter(view)).toBe(true);
-    expect(view.state.doc.toString()).toBe("  - ");
-    expect(view.state.selection.main.head).toBe(4);
+    expect(view.state.doc.toString()).toBe("- a\n  - ");
+    expect(view.state.selection.main.head).toBe(8);
   });
 
   it("outdents a whole indent unit", () => {
-    const view = buildView("    - ", {
-      selection: 6,
+    const doc = "- a\n    - ";
+    const view = buildView(doc, {
+      selection: doc.length,
       extensions: [indentUnit.of("    ")],
     });
     expect(listContinueEnter(view)).toBe(true);
-    expect(view.state.doc.toString()).toBe("- ");
+    expect(view.state.doc.toString()).toBe("- a\n- ");
   });
 
   it("outdents a tab indent", () => {
-    const view = buildView("\t- ", { selection: 3 });
+    const doc = "- a\n\t- ";
+    const view = buildView(doc, { selection: doc.length });
     expect(listContinueEnter(view)).toBe(true);
-    expect(view.state.doc.toString()).toBe("- ");
+    expect(view.state.doc.toString()).toBe("- a\n- ");
   });
 
   it("outdents an empty quoted nested item", () => {
@@ -278,12 +295,19 @@ describe("listContinueEnter", () => {
     expect(view.state.doc.toString()).toBe(doc);
   });
 
+  it("declines inside an indented code block", () => {
+    const doc = "text\n\n    - item";
+    const view = buildView(doc, { selection: doc.length });
+    expect(listContinueEnter(view)).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
   it("guards each cursor, not only the main one", () => {
     const doc = "```\n- code\n```\n\n- item";
     const codePos = after(doc, "- code");
     const listPos = doc.length;
     // Main range is the list cursor, so the code guard has to fire on a
-    // secondary range.
+    // secondary range: the code cursor still gets a plain newline.
     const view = buildView(doc, {
       selection: EditorSelection.create(
         [EditorSelection.cursor(codePos), EditorSelection.cursor(listPos)],
@@ -291,7 +315,24 @@ describe("listContinueEnter", () => {
       ),
     });
     expect(listContinueEnter(view)).toBe(true);
-    expect(view.state.doc.toString()).toBe("```\n- code\n```\n\n- item\n- ");
+    expect(view.state.doc.toString()).toBe(
+      "```\n- code\n\n```\n\n- item\n- ",
+    );
+  });
+
+  it("inserts a plain newline on a non-list cursor beside a list cursor", () => {
+    const doc = "- one\nplain";
+    const view = buildView(doc, {
+      selection: [after(doc, "- one"), doc.length],
+    });
+    expect(listContinueEnter(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("- one\n- \nplain\n");
+  });
+
+  it("declines when every cursor is on plain text", () => {
+    const view = buildView("one\ntwo", { selection: [3, 7] });
+    expect(listContinueEnter(view)).toBe(false);
+    expect(view.state.doc.toString()).toBe("one\ntwo");
   });
 
   it("continues a quoted task as an unchecked quoted task", () => {
@@ -387,10 +428,10 @@ describe("listShiftEnter", () => {
   });
 
   it("keeps a tab-indented prefix and aligns after it", () => {
-    const doc = "\t- item";
+    const doc = "- a\n\t- item";
     const view = buildView(doc, { selection: doc.length });
     expect(listShiftEnter(view)).toBe(true);
-    expect(view.state.doc.toString()).toBe("\t- item\n\t  ");
+    expect(view.state.doc.toString()).toBe("- a\n\t- item\n\t  ");
   });
 
   it("declines before the item text", () => {
@@ -513,6 +554,8 @@ describe("listSmartHome", () => {
     expect(view.state.selection.main.head).toBe(2);
     listSmartHome(view);
     expect(view.state.selection.main.head).toBe(0);
+    listSmartHome(view);
+    expect(view.state.selection.main.head).toBe(2);
   });
 
   it("jumps past a task checkbox", () => {
@@ -563,6 +606,15 @@ describe("listSmartHome", () => {
     const view = buildView(doc, { selection: after(doc, "- item") });
     listSmartHome(view);
     expect(view.state.selection.main.head).toBe(doc.indexOf("| - item"));
+  });
+
+  it("keeps standard line-start behaviour inside indented code blocks", () => {
+    const doc = "text\n\n    1. a";
+    const view = buildView(doc, { selection: doc.length });
+    listSmartHome(view);
+    // The code text is not an ordered marker: Smart Home leaves it alone and
+    // stays at the line start like a plain line.
+    expect(view.state.selection.main.head).toBe(doc.indexOf("    1. a"));
   });
 
   it("handles plain text like the default Home", () => {
