@@ -96,8 +96,9 @@ const pendingPasteAsByView = new WeakMap<EditorView, PendingPasteAs>();
  * when no callback is supplied (no-op).
  */
 /**
- * Last paste per editor view. Every async paste path (image, file, HTML) bumps
- * it when it starts, so a newer paste invalidates an older in-flight result.
+ * Last paste per editor view. Every paste bumps it at the handler entry (so a
+ * plain-text or URL paste also invalidates an older in-flight async result),
+ * and async paths bump it again when they start.
  */
 const pasteGeneration = new WeakMap<EditorView, number>();
 
@@ -133,12 +134,18 @@ function beginAsyncPaste(view: EditorView): PasteGuard {
   };
 }
 
+/** Whether the view accepts input at all: not read-only and still editable
+ *  (`EditorView.editable` is the facet hosts toggle for non-editable panes). */
+function isEditable(view: EditorView): boolean {
+  return !view.state.readOnly && view.state.facet(EditorView.editable);
+}
+
 /** A late paste result may land only while the view still shows the same
  *  document, is editable, is still mounted (if it was), and no newer paste has
  *  superseded it. */
 function pasteStillApplies(view: EditorView, guard: PasteGuard): boolean {
   if (guard.wasConnected && !view.dom.isConnected) return false;
-  if (view.state.readOnly) return false;
+  if (!isEditable(view)) return false;
   if (view.state.field(pasteDocIdentity, false) !== guard.docId) return false;
   return pasteGeneration.get(view) === guard.generation;
 }
@@ -154,11 +161,14 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
     pasteDocIdentity,
     EditorView.domEventHandlers({
       paste(event, view) {
-        if (view.state.readOnly) return false;
+        if (!isEditable(view)) return false;
         const data = (event as ClipboardEvent).clipboardData;
         if (!data) return false;
-        // A new paste supersedes any outstanding Paste-As offer in this view.
+        // A new paste supersedes any outstanding Paste-As offer and any async
+        // paste still in flight in this view, so an older result cannot land
+        // on top of this one.
         pendingPasteAsByView.delete(view);
+        pasteGeneration.set(view, (pasteGeneration.get(view) ?? 0) + 1);
         // Format paste (Cmd/Ctrl+Shift+V) reconstructs terminal-flattened
         // markdown; normal paste only strips terminal artifacts (ADR-105).
         const isFormatted = data.getData(FORMAT_PASTE_MARKER) === "1";
@@ -186,13 +196,17 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
                 file.name || "pasted-image.png",
               );
             });
-            void Promise.all(jobs).then((relPaths) => {
-              if (!pasteStillApplies(view, guard)) return;
-              const inserts = relPaths
-                .filter((p): p is string => Boolean(p))
-                .map((p) => `![[${p}]]`);
-              if (inserts.length > 0) dispatchInsert(view, inserts.join("\n"));
-            });
+            void Promise.all(jobs)
+              .then((relPaths) => {
+                if (!pasteStillApplies(view, guard)) return;
+                const inserts = relPaths
+                  .filter((p): p is string => Boolean(p))
+                  .map((p) => `![[${p}]]`);
+                if (inserts.length > 0) dispatchInsert(view, inserts.join("\n"));
+              })
+              .catch(() => {
+                // Reading the image bytes or saving them failed; nothing lands.
+              });
             return true;
           }
         }
@@ -207,14 +221,24 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
             const jobs = files.map(async ({ uri, filename }) =>
               onPasteFile(uri, filename),
             );
-            void Promise.all(jobs).then((inserts) => {
-              if (!pasteStillApplies(view, guard)) return;
-              const text = inserts
-                .filter((t): t is string => Boolean(t))
-                .join("\n");
-              if (text) dispatchInsert(view, text);
-              else dispatchPlainFallback(view, plain);
-            });
+            void Promise.all(jobs)
+              .then((inserts) => {
+                if (!pasteStillApplies(view, guard)) return;
+                const text = inserts
+                  .filter((t): t is string => Boolean(t))
+                  .join("\n");
+                if (text) dispatchInsert(view, text);
+                // An empty conversion leaves the selection alone: fall back
+                // only when there is plain text to put there instead.
+                else if (plain && pasteStillApplies(view, guard))
+                  dispatchPlainFallback(view, plain);
+              })
+              .catch(() => {
+                // Saving failed; keep the plain flavor rather than dropping
+                // the paste (an empty insert would wipe the selection).
+                if (plain && pasteStillApplies(view, guard))
+                  dispatchPlainFallback(view, plain);
+              });
             return true;
           }
         }
@@ -236,6 +260,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
           if (plain) {
             view.dispatch({
               changes: { from, to, insert: plain },
+              selection: { anchor: from + plain.length },
               annotations: Transaction.time.of(time),
               userEvent: "input.paste",
               scrollIntoView: true,
@@ -251,6 +276,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
               const selection = view.state.selection.main;
               view.dispatch({
                 changes: { from: selection.from, to: selection.to, insert: md },
+                selection: { anchor: selection.from + md.length },
                 annotations: Transaction.time.of(time),
                 userEvent: "input.paste",
                 scrollIntoView: true,
@@ -271,6 +297,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
             if (leadText !== plain) {
               view.dispatch({
                 changes: { from, to: from + plain.length, insert: leadText },
+                selection: { anchor: from + leadText.length },
                 annotations: Transaction.time.of(time),
                 userEvent: "input.paste",
                 scrollIntoView: true,
@@ -312,6 +339,8 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
               },
               (id) => applyPasteAsChoice(pending, id, callbacks.onPasteLanded),
             );
+          }).catch(() => {
+            // Conversion failed: the provisional plain insert simply stands.
           });
           return true;
         }
@@ -334,6 +363,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
             event.preventDefault();
             view.dispatch({
               changes: { from, to, insert },
+              selection: { anchor: from + insert.length },
               userEvent: "input.paste",
               scrollIntoView: true,
             });
@@ -379,8 +409,9 @@ function applyPasteAsChoice(
   if (pendingPasteAsByView.get(pending.view) !== pending) return;
   pendingPasteAsByView.delete(pending.view);
   if (id === null || id === pending.defaultId) return;
-  // The offer is stale once the pane switched documents or went read-only.
-  if (pending.view.state.readOnly) return;
+  // The offer is stale once the pane switched documents or stopped accepting
+  // input (read-only or non-editable).
+  if (!isEditable(pending.view)) return;
   if (pending.view.state.field(pasteDocIdentity, false) !== pending.docId)
     return;
   try {
@@ -392,6 +423,9 @@ function applyPasteAsChoice(
         to: pending.to,
         insert: pending.alternative,
       },
+      selection: { anchor: pending.from + pending.alternative.length },
+      userEvent: "input.paste",
+      scrollIntoView: true,
     });
     onLanded?.(
       { from: pending.from, to: pending.from + pending.alternative.length },
