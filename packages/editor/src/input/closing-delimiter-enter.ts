@@ -1,10 +1,10 @@
 import type { EditorState, StateCommand } from "@codemirror/state";
-import type { EditorView, KeyBinding } from "@codemirror/view";
+import type { Command, EditorView, KeyBinding } from "@codemirror/view";
 import { completionStatus } from "@codemirror/autocomplete";
 import { insertNewlineAndIndent } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
-import { insertNewlineContinueMarkup } from "@codemirror/lang-markdown";
+import { listContinueEnter } from "./list-editing";
 
 /**
  * Closing runs an auto-pair leaves after the caret: `==` (highlight), `**` /
@@ -55,6 +55,20 @@ function closingRunEnd(state: EditorState, head: number): number | null {
 }
 
 /**
+ * Run `command` as if the caret sat at `at` (the line end), leaving the
+ * selection there. View commands dispatch their own transaction, so their
+ * metadata (userEvent, scroll) is preserved.
+ */
+function runViewCommandFromLineEnd(
+  view: EditorView,
+  at: number,
+  command: Command,
+): boolean {
+  view.dispatch({ selection: { anchor: at } });
+  return command(view);
+}
+
+/**
  * Run `command` as if the caret sat at `at` (the line end), then apply its
  * change to the live state. The command builds its transaction from the
  * shifted state, so that transaction cannot be dispatched as-is.
@@ -95,10 +109,11 @@ export const closingDelimiterEnterKeymap: KeyBinding[] = [
       const at = closingRunEnd(state, range.head);
       if (at === null) return false;
 
-      // Continue lists and blockquotes from the line end, exactly as Enter
-      // does there. Inside code/HTML it declines, and the default newline
-      // command (indentation, brace handling) takes over from the same point.
-      if (runFromLineEnd(view, at, insertNewlineContinueMarkup)) return true;
+      // Continue lists and blockquotes from the line end with Basalt's own
+      // command, exactly as Enter does there (custom tasks, ordered tasks and
+      // quote prefixes included). It declines inside code/HTML, and the
+      // default newline command (indentation, brace handling) takes over.
+      if (runViewCommandFromLineEnd(view, at, listContinueEnter)) return true;
       return runFromLineEnd(view, at, insertNewlineAndIndent);
     },
   },

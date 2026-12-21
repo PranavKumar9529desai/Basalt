@@ -11,10 +11,7 @@ import {
   historyKeymap,
   indentWithTab,
 } from "@codemirror/commands";
-import {
-  markdownKeymap,
-  markdownLanguage,
-} from "@codemirror/lang-markdown";
+import { markdownLanguage } from "@codemirror/lang-markdown";
 import { matchCodeLanguage } from "./syntax/code-languages";
 import { windowedMarkdown } from "./syntax/windowed-parser";
 import {
@@ -43,6 +40,8 @@ import { documentStartKeymap } from "./input/document-start";
 import { selectAllKeymap } from "./input/select-all";
 import { delimiterEngineExtension } from "./input/delimiter-engine";
 import { markdownPairDeletionKeymap } from "./input/markdown-pair-deletion";
+import { listEditingKeymap } from "./input/list-editing";
+import { listRenumberExtension } from "./input/list-renumber";
 import { closingDelimiterEnterKeymap } from "./input/closing-delimiter-enter";
 import { pasteExtension } from "./input/paste-extension";
 import { embedSelectionExtension } from "./input/embed-selection";
@@ -316,9 +315,9 @@ export function createEditorExtensionGroups(
       keyRepeatCoalescingExtension,
       delimiterEngineExtension,
       // Commits an auto-inserted closing run on the current line. Highest
-      // precedence because the language support installs its own Prec.high
-      // `markdownKeymap` for Enter; this binding declines outside its narrow
-      // condition, so it costs the other Enter handlers nothing.
+      // precedence so it runs ahead of the list/quote Enter continuation;
+      // this binding declines outside its narrow condition, so it costs the
+      // other Enter handlers nothing.
       Prec.highest(keymap.of(closingDelimiterEnterKeymap)),
       // Two-step Select All (Mod-a): the note body first, the whole file
       // including the hidden Properties block on the second press. Highest so
@@ -336,7 +335,8 @@ export function createEditorExtensionGroups(
       // 4. Multi-character markdown pair deletion (markdownPairDeletionKeymap: Backspace in **|**, ~~|~~, ==|==)
       // 5. Paired bracket deletion (closeBracketsKeymap)
       // 6. Undo/redo history (historyKeymap)
-      // 7. Markdown list continuation and deletion (markdownKeymap)
+      // 7. Basalt list and quote editing (listEditingKeymap: Enter/Shift-Enter
+      //    continuation, Backspace marker removal, Smart Home)
       // 8. Document start (Ctrl/Cmd-Home) stops at the note body, not inside
       //    the hidden frontmatter block.
       // 9. Synchronous in-memory deletion & movement (defaultKeymap: prevents native contenteditable hold-backspace backlog, ADR-012 §5)
@@ -348,11 +348,15 @@ export function createEditorExtensionGroups(
         ...markdownPairDeletionKeymap,
         ...closeBracketsKeymap,
         ...historyKeymap,
-        ...markdownKeymap,
+        ...listEditingKeymap,
         ...documentStartKeymap,
         ...defaultKeymap,
         indentWithTab,
       ]),
+      // Reactive ordered-list renumbering: every document change (Enter, Tab,
+      // Shift-Tab, move, delete, list toggles) replans the numbered runs it
+      // touched and rewrites only the digits.
+      listRenumberExtension,
       insertHostFacet.of({
         pickImage: config.pickImage,
         saveImage: config.onPasteImage,

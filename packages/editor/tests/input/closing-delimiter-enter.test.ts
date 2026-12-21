@@ -34,6 +34,24 @@ describe("Enter before an auto-inserted closing run", () => {
     expect(view.state.doc.toString()).toBe("- ==word==\n- ");
   });
 
+  it("continues a custom task before its closing run", () => {
+    const { view } = buildKeymapEditor("- [/] ==word==", 12);
+    expect(dispatchKeyEvent(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [/] ==word==\n- [ ] ");
+  });
+
+  it("continues an ordered task before its closing run", () => {
+    const { view } = buildKeymapEditor("1. [ ] ==word==", 13);
+    expect(dispatchKeyEvent(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toBe("1. [ ] ==word==\n2. [ ] ");
+  });
+
+  it("continues an ordered custom task before its closing run", () => {
+    const { view } = buildKeymapEditor("1. [/] ==word==", 13);
+    expect(dispatchKeyEvent(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toBe("1. [/] ==word==\n2. [ ] ");
+  });
+
   it("continues a blockquote", () => {
     const { view } = buildKeymapEditor("> ==word==", 8);
     expect(dispatchKeyEvent(view, "Enter")).toBe(true);

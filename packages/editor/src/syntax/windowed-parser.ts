@@ -71,7 +71,10 @@ export function windowedParser(base: Parser): Parser {
 export function windowedMarkdown(
   config: Parameters<typeof markdown>[0] = {},
 ): LanguageSupport {
-  const support = markdown(config);
+  // Basalt owns the list/quote keymap (`listEditingKeymap`); keeping the
+  // language support out of the keymap stack stops its own high-precedence
+  // `markdownKeymap` from running ahead of Basalt's bindings.
+  const support = markdown({ ...config, addKeymap: false });
   const language = new Language(
     support.language.data,
     windowedParser(support.language.parser),
