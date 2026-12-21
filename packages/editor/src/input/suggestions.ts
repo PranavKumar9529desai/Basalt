@@ -33,7 +33,6 @@ import {
 } from "../suggestions/state";
 import { insertMenuExtension } from "../suggestions/slash-menu";
 import { insertGateExtensions } from "../insert/engine";
-import { insertPlaceholderExtension } from "../insert/placeholder";
 
 /** Marker class on the completion tooltip, applied through
  *  `autocompletion({ tooltipClass })`. Every rule below hangs off it, so the
@@ -278,7 +277,6 @@ export function createSuggestionsPlugin(
     SUGGESTIONS_THEME,
     ...suggestionStateExtensions,
     ...insertGateExtensions,
-    insertPlaceholderExtension,
     insertMenuExtension,
     suggestionProviders(providers),
     autocompletion({

@@ -12,6 +12,7 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
 import { spellcheckEnabledFacet } from "./facets";
 import { floatingToolbarExtension } from "./input/floating-toolbar";
+import { insertPlaceholderExtension } from "./insert/placeholder";
 import { spellcheckExclusionsPlugin } from "./syntax/spellcheck-exclusions";
 
 export interface EditorSettings {
@@ -26,6 +27,8 @@ export interface EditorSettings {
   /** Allow indented-block/list folds (Obsidian `foldIndent`). */
   foldIndent: boolean;
   showFloatingToolbar?: boolean;
+  /** Show "Press / to insert blocks" hint on focused empty lines (live mode). */
+  showInsertPlaceholder?: boolean;
 }
 
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
@@ -37,6 +40,7 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   foldHeading: true,
   foldIndent: true,
   showFloatingToolbar: false,
+  showInsertPlaceholder: false,
 };
 
 /** One compartment for every setting applied through this module. Lives in
@@ -60,6 +64,7 @@ export function editorSettingsExtensions(
     ...(settings.autoPairBrackets ? [closeBrackets()] : []),
     ...(settings.showLineNumbers ? [lineNumbers()] : []),
     ...(settings.showFloatingToolbar ? floatingToolbarExtension : []),
+    ...(settings.showInsertPlaceholder ? insertPlaceholderExtension : []),
     // The base theme sets every content block to
     // `max-width: var(--sat-editor-readable-width, 700px)`. Overriding the
     // variable on the editor element switches the reading width off without

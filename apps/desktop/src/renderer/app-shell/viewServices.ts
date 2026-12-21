@@ -105,21 +105,14 @@ function readEditorSettings(values: Record<string, unknown>): EditorSettings {
     foldHeading: Boolean(values.foldHeading),
     foldIndent: Boolean(values.foldIndent),
     showFloatingToolbar: Boolean(values.showFloatingToolbar),
+    showInsertPlaceholder: Boolean(values.showInsertPlaceholder),
     spellcheck: values.spellcheck !== false,
   };
 }
 
 function editorSettingsEqual(a: EditorSettings, b: EditorSettings): boolean {
-  return (
-    a.tabSize === b.tabSize &&
-    a.autoPairBrackets === b.autoPairBrackets &&
-    a.showLineNumbers === b.showLineNumbers &&
-    a.readableLineLength === b.readableLineLength &&
-    a.foldHeading === b.foldHeading &&
-    a.foldIndent === b.foldIndent &&
-    a.showFloatingToolbar === b.showFloatingToolbar &&
-    a.spellcheck === b.spellcheck
-  );
+  const keys = Object.keys(a) as (keyof EditorSettings)[];
+  return keys.every((key) => a[key] === b[key]);
 }
 
 export interface ViewServicesBundle {

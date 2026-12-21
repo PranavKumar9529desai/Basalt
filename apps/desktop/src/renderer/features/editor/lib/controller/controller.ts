@@ -1685,6 +1685,7 @@ export class EditorController {
       prev.showLineNumbers !== settings.showLineNumbers ||
       prev.readableLineLength !== settings.readableLineLength ||
       prev.showFloatingToolbar !== settings.showFloatingToolbar ||
+      prev.showInsertPlaceholder !== settings.showInsertPlaceholder ||
       prev.spellcheck !== settings.spellcheck;
     const foldChanged =
       prev.foldHeading !== settings.foldHeading ||

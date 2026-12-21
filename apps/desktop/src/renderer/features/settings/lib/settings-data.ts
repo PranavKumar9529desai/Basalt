@@ -159,6 +159,8 @@ const DEFAULTS = {
   autoPairBrackets: true as boolean,
   /** Show floating formatting toolbar on text selection (Editor). */
   showFloatingToolbar: false as boolean,
+  /** Show "Press / to insert blocks" placeholder on focused empty lines (Editor). */
+  showInsertPlaceholder: false as boolean,
   /** Enable native Chromium spellcheck in the editor and note title (Editor). */
   spellcheck: true as boolean,
   /** Active Chromium spellcheck languages on Windows/Linux (empty = OS locale). */
@@ -247,6 +249,7 @@ const VAULT_SCOPED_SETTING_KEYS = new Set<string>([
   "foldIndent",
   "autoPairBrackets",
   "showFloatingToolbar",
+  "showInsertPlaceholder",
   "vimMode",
   "tabSize",
   "tabWidth",

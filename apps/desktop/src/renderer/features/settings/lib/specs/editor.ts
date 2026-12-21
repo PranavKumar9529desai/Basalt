@@ -70,6 +70,13 @@ export const EDITOR_SPECS: SettingItemSpec[] = [
     keywords: ["toolbar", "formatting", "selection"],
   },
   {
+    key: "showInsertPlaceholder",
+    name: "Show slash command hint",
+    description: "Show \"Press / to insert blocks\" on focused empty lines in Live Preview.",
+    type: "toggle",
+    keywords: ["placeholder", "slash", "insert", "hint", "empty line"],
+  },
+  {
     key: "spellcheck",
     name: "Spellcheck",
     description: "Highlight misspelled words in the editor and note title.",
