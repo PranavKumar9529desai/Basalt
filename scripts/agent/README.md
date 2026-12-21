@@ -121,6 +121,12 @@ DOM reports it.
 `scenarios/editor-reveal.ts` is the worked example: the editor verification loop from
 the `basalt-agent-tools` skill, as one command.
 
+`scenarios/wikilink-ux.ts` is the durable Wikilink UX scenario (issue #572):
+note-embed raw-above-rendered beside-source reveal, section slicing, cycle and
+unresolved fallbacks, cross-pane live freshness, follow-link navigation,
+unresolved-target creation and a structural DOM/widget audit. Run with
+`bun run agent:run scripts/agent/scenarios/wikilink-ux.ts`.
+
 `scenarios/editor-perf-verify.ts` asserts the editor/note-open invariants on a live
 instance: the opened note is mounted, the preview build is readable with no
 overlapping replaces, and a real keystroke keeps it consistent.

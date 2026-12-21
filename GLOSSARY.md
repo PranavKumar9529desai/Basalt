@@ -198,7 +198,7 @@ An inline `[[note]]` link; the source of graph edges and backlinks. Its syntax i
 _Avoid_: internal link, wiki-link token
 
 **embed**:
-A `![[...]]` live rendering of media or another note. An `EmbedMark` sibling precedes the `WikiLink` node, parsed before `Image`; the editor renders it through the media or drawing block widget, or an embed chip when unresolved.
+A `![[...]]` live rendering of media, a drawing, or another note's section. An `EmbedMark` sibling precedes the `WikiLink` node, parsed before `Image`; the editor renders it through the block-widget kernel or an embed chip when unresolved, and while its raw source is revealed the rendered embed is also shown as a `beside-source preview`.
 _Avoid_: attachment, image embed
 
 **backlink**:
@@ -833,6 +833,14 @@ _Avoid_: admonition, callout widget
 The parsed payload of a wikilink — a path plus an optional `subpath`, with aliases dropped — shared by clicks, embeds and the static renderer; distinct from the `link key` resolution table.
 _Avoid_: link target, resolved link
 
+**subpath**:
+The optional selector inside a wikilink's wiki target that names a heading section (`#Heading`, nested `#Parent#Child`), a block (`#^id`) or a footnote instead of the whole note.
+_Avoid_: anchor, fragment, heading anchor
+
+**embedded section**:
+The heading section, block or footnote range rendered by a note embed, resolved against the embedded note's own `wiki target` and link-resolution context.
+_Avoid_: transclusion, inclusion, note preview
+
 **block id**:
 A trailing `^id` token on a line, emitted as a `BlockId` node and targeted by `[[note#^id]]`; distinct from a footnote reference.
 _Avoid_: block anchor, caret id
@@ -900,7 +908,7 @@ The materialised slice handed to a spec after a claim: full text, prefix-strippe
 _Avoid_: widget input, widget props
 
 **beside-source preview**:
-A second copy of the same widget mounted below a block while the caret reveals its raw source, so rendered output stays visible during editing.
+A second copy of the same widget mounted below a block while the caret reveals its raw source, so rendered output stays visible during editing; for an embed, the raw source line sits directly above the rendered embed with no intervening chip or separator.
 _Avoid_: live preview, inline preview, ghost
 
 **content recipe**:
