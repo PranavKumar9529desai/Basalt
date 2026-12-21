@@ -9,8 +9,8 @@
  *  - ListMark node: returns `true`. On the ACTIVE line it adds nothing (the raw
  *    marker stays visible). Off the active line it replaces the marker with a
  *    widget: ListBulletWidget for bullets, ListNumberWidget for ordered lists
- *    (the number = position among preceding ListItems). The replace range
- *    extends +1 to absorb a following space.
+ *    (the widget shows the authored number and delimiter, e.g. `5.` or `2)`).
+ *    The replace range extends +1 to absorb a following space.
  */
 import { describe, expect, it } from "vitest";
 import type { SyntaxNode } from "@lezer/common";
@@ -64,6 +64,10 @@ function handle(
     hides: c.hides,
     replaces: c.replaces,
   };
+}
+
+function widgetText(widget: unknown): string {
+  return (widget as ListNumberWidget).toDOM().textContent ?? "";
 }
 
 describe("handleListNode — ListItem", () => {
@@ -170,10 +174,30 @@ describe("handleListNode — ListMark ordered", () => {
     expect(third.replaces[0].to).toBe(13);
   });
 
-  it("numbers reflect the item's position among predecessors", () => {
-    // Parse the widget instance inner work: the number is computed as 1 +
-    // count of preceding ListItem siblings. We assert the replace ranges are
-    // correct; the numeric label lives in the widget (checked via constructor).
+  it("renders the authored start number, not the sibling position", () => {
+    const { ctx, state } = makeContext("5. alpha\n6. beta", { headPos: 16 });
+    const marks = listNodes(state, ["ListMark"]);
+    expect(widgetText(handle(marks[0], ctx).replaces[0].widget)).toBe("5.");
+    expect(widgetText(handle(marks[1], ctx).replaces[0].widget)).toBe("6.");
+  });
+
+  it("renders the authored parenthesis delimiter", () => {
+    const { ctx, state } = makeContext("1) alpha\n2) beta", { headPos: 16 });
+    const marks = listNodes(state, ["ListMark"]);
+    expect(widgetText(handle(marks[0], ctx).replaces[0].widget)).toBe("1)");
+    expect(widgetText(handle(marks[1], ctx).replaces[0].widget)).toBe("2)");
+  });
+
+  it("falls back to a fresh widget for numbers beyond the cache", () => {
+    const { ctx, state } = makeContext("99. alpha\n100. beta", { headPos: 18 });
+    const marks = listNodes(state, ["ListMark"]);
+    expect(widgetText(handle(marks[0], ctx).replaces[0].widget)).toBe("99.");
+    expect(widgetText(handle(marks[1], ctx).replaces[0].widget)).toBe("100.");
+  });
+
+  it("replaces the first ordered marker with the authored number widget", () => {
+    // The widget label is asserted in the tests above; here we pin the
+    // replace ranges the walker emits.
     const { ctx, state } = makeContext("1. a\n2. b", { headPos: 6 }); // cursor on line 2
     const marks = listNodes(state, ["ListMark"]);
     // line 1 marker is off-active-line -> replaced
@@ -181,6 +205,28 @@ describe("handleListNode — ListMark ordered", () => {
     expect(first.replaces[0].widget).toBeInstanceOf(ListNumberWidget);
     expect(first.replaces[0].from).toBe(0);
     expect(first.replaces[0].to).toBe(3);
+  });
+});
+
+describe("ListNumberWidget", () => {
+  it("renders the number followed by its delimiter", () => {
+    expect(widgetText(new ListNumberWidget(5))).toBe("5.");
+    expect(widgetText(new ListNumberWidget(5, ")"))).toBe("5)");
+  });
+
+  it("equates only when number and delimiter both match", () => {
+    expect(new ListNumberWidget(1, ".").eq(new ListNumberWidget(1, "."))).toBe(
+      true,
+    );
+    expect(new ListNumberWidget(1, ")").eq(new ListNumberWidget(1, ")"))).toBe(
+      true,
+    );
+    expect(new ListNumberWidget(1, ".").eq(new ListNumberWidget(2, "."))).toBe(
+      false,
+    );
+    expect(new ListNumberWidget(1, ".").eq(new ListNumberWidget(1, ")"))).toBe(
+      false,
+    );
   });
 });
 
@@ -201,6 +247,27 @@ describe("handleListNode — reveal policy", () => {
     expect(out.handled).toBe(true);
     expect(out.marks).toHaveLength(0);
     expect(out.replaces).toHaveLength(0);
+  });
+
+  it("reveals an ordered marker at the caret and re-renders its widget when the caret leaves", () => {
+    const { ctx, state } = makeContext("5. alpha\n6. beta", { headPos: 0 });
+    const mark = listNodes(state, ["ListMark"])[0]; // "5."
+
+    const revealed = handle(mark, ctx);
+    expect(revealed.handled).toBe(true);
+    expect(revealed.replaces).toHaveLength(0);
+
+    const moved = state.update({
+      selection: EditorSelection.cursor(state.doc.length),
+    }).state;
+    const rendered = handle(mark, {
+      ...ctx,
+      state: moved,
+      headPos: moved.doc.length,
+    });
+    expect(rendered.handled).toBe(true);
+    expect(rendered.replaces).toHaveLength(1);
+    expect(widgetText(rendered.replaces[0].widget)).toBe("5.");
   });
 
   it("keeps the ordered number widget during a non-empty drag selection (ADR-0142)", () => {

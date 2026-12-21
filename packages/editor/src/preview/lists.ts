@@ -47,20 +47,25 @@ export const LISTS_THEME = EditorView.baseTheme({
   },
 });
 
+/** The ordered-list marker styles the markdown grammar accepts. */
+export type ListNumberDelimiter = "." | ")";
 
 export class ListNumberWidget extends WidgetType {
-  constructor(private readonly number: number) {
+  constructor(
+    private readonly number: number,
+    private readonly delimiter: ListNumberDelimiter = ".",
+  ) {
     super();
   }
 
   eq(other: ListNumberWidget) {
-    return other.number === this.number;
+    return other.number === this.number && other.delimiter === this.delimiter;
   }
 
   toDOM() {
     const span = document.createElement("span");
     span.className = "cm-list-number-widget";
-    span.textContent = `${this.number}.`;
+    span.textContent = `${this.number}${this.delimiter}`;
     return span;
   }
 
@@ -69,11 +74,21 @@ export class ListNumberWidget extends WidgetType {
   }
 }
 
+/** Cached widgets for the common 0–63 numbers in both marker styles. */
+const NUMBER_WIDGETS: Record<ListNumberDelimiter, ListNumberWidget[]> = {
+  ".": Array.from({ length: 64 }, (_, i) => new ListNumberWidget(i, ".")),
+  ")": Array.from({ length: 64 }, (_, i) => new ListNumberWidget(i, ")")),
+};
 
-const NUMBER_WIDGETS = Array.from(
-  { length: 64 },
-  (_, i) => new ListNumberWidget(i),
-);
+function numberWidget(
+  number: number,
+  delimiter: ListNumberDelimiter,
+): ListNumberWidget {
+  return (
+    NUMBER_WIDGETS[delimiter].at(number) ??
+    new ListNumberWidget(number, delimiter)
+  );
+}
 
 const DEPTH_CLASSES = [
   "cm-live-list-depth-0",
@@ -161,17 +176,28 @@ export function handleListNode(
     }
 
     if (isOrdered) {
-      let number = 1;
-      let sibling = node.node.parent?.prevSibling;
-      while (sibling) {
-        if (sibling.name === "ListItem") number++;
-        sibling = sibling.prevSibling;
+      // Render the marker as authored (`5.` stays 5, `2)` keeps the paren):
+      // the source number and delimiter are the document's, not the item's
+      // position among its siblings.
+      const markText = ctx.state.doc.sliceString(node.from, node.to);
+      const parsed = /^(\d+)([.)])$/.exec(markText);
+      let number: number;
+      let delimiter: ListNumberDelimiter;
+      if (parsed) {
+        number = Number.parseInt(parsed[1], 10);
+        delimiter = parsed[2] === ")" ? ")" : ".";
+      } else {
+        // The grammar slices a complete ordered marker; guard against an
+        // unexpected shape anyway.
+        number = 1;
+        let sibling = node.node.parent?.prevSibling;
+        while (sibling) {
+          if (sibling.name === "ListItem") number++;
+          sibling = sibling.prevSibling;
+        }
+        delimiter = ".";
       }
-      const widget =
-        number < NUMBER_WIDGETS.length
-          ? NUMBER_WIDGETS[number]
-          : new ListNumberWidget(number);
-      collector.addReplace(node.from, markEnd, widget);
+      collector.addReplace(node.from, markEnd, numberWidget(number, delimiter));
     } else {
       collector.addMark(node.from, node.to, "cm-live-list-bullet");
     }
