@@ -12,6 +12,7 @@ why these bugs take hours.
 |---|---|---|
 | "Which widget re-renders / leaks DOM?" | `agent:call lens_widgets` | CPU cost |
 | "What did the preview emit for this line?" | `agent:call preview_state` | painted pixels |
+| "Why didn't syntax reveal on click or arrow key?" | `agent:call preview_state` (`focus.built` vs `focus.dom`, `concealed`, `cursor.marks`), then `editor_select`, `editor_move`, `preview_reflow` | whether the window had OS focus (Wayland probes stall; see Rules) |
 | "Is a marker concealed / atomic?" | `agent:call preview_state`, then `agent:call editor_select` to move the caret | DOM geometry |
 | "Did this keystroke rebuild everything?" | `agent:call lens_state` | why the walk ran |
 | "Which spec burns CPU?" | `bun run agent:profile --tool cpu` | which note range |
@@ -29,7 +30,11 @@ why these bugs take hours.
 0. **Start from the decoration build when the question is "what renders".**
    `agent:call preview_state` returns the live-preview build for the active (or
    named) editor: focus built vs dom, decoration counts, every concealed range
-   with its document text and atomic flag, and any overlapping replaces.
+   with its document text and atomic flag, and any overlapping replaces. It
+   inspects both tiers in one pass: Tier 1 (`InlineRevealPlugin` inline
+   decorations + inline `atomicRanges`) and Tier 2 (`livePreviewField` block
+   widgets + block `atomicRanges`), so a `StateField`-vs-`ViewPlugin` desync is
+   surfaced directly instead of showing up as a mystery gap.
    `agent:call editor_select '{"line":N,"focus":true}'` moves the caret the way
    a user would; `tab_activate` mounts a deferred tab first. A concealed range
    is a widget-less replace, so the DOM has nothing to query — this is the only
@@ -75,6 +80,11 @@ why these bugs take hours.
   many notes belong to search/indexing tools and the Rust benchmarks.
 - **`lens_state` totals before attaching are stale**, and the tool says so
   (`attached: false`). Attach, reset, then reproduce.
+- **On Wayland, an occluded or unfocused window stalls probes.** `editor_move`,
+  `editor-lens-probe` and `preview_reflow` are rAF-driven; `editor-reveal` waits
+  on OS focus. Occluded or unfocused, they hang or time out. That is the window,
+  not a renderer hang: `preview_state` still answers in ~3 ms when the renderer
+  is healthy.
 
 ## Escalation
 
