@@ -343,16 +343,47 @@ describe("note embed rendering", () => {
     view.destroy();
   });
 
-  it("selects the raw source span when a non-interactive area is clicked", async () => {
-    const view = mountEditor("![[Target]]", makeHost(), 4);
+  it("reveals the raw source with a collapsed caret instead of selecting the widget", async () => {
+    const doc = "![[Target]]";
+    const view = mountEditor(doc, makeHost(), 0);
     await tick();
     const line = view.dom.querySelector(".cm-note-embed-body .cm-line");
     line?.dispatchEvent(
       new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }),
     );
+    await tick();
+    const selection = view.state.selection.main;
+    // Collapsed caret strictly inside the raw span, not a whole-span selection.
+    expect(selection.empty).toBe(true);
+    expect(selection.head).toBeGreaterThan(0);
+    expect(selection.head).toBeLessThan(doc.length);
+    // ADR-0142's no-mid-selection-unfold rule would keep the widget tinted.
+    expect(view.dom.querySelector(".cm-widget-selected")).toBeNull();
+    // The raw source is the editable line and the rendered copy is below it.
+    expect(view.dom.querySelector(".cm-line")?.textContent).toContain(doc);
+    const beside = view.dom.querySelector(
+      ".cm-note-embed[data-beside-source='true']",
+    );
+    expect(beside).not.toBeNull();
+    expect(beside?.querySelector(".cm-note-embed-body")).not.toBeNull();
+    view.destroy();
+  });
+
+  it("maps a click on the beside-source copy to the raw source selection", async () => {
+    const doc = "![[Target]]";
+    const view = mountEditor(doc, makeHost(), 4);
+    await tick();
+    const beside = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed[data-beside-source='true']",
+    );
+    expect(beside).not.toBeNull();
+    // The frame (not the nested content) owns the preview-click mapping.
+    beside!.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }),
+    );
     const selection = view.state.selection.main;
     expect(selection.from).toBe(0);
-    expect(selection.to).toBe("![[Target]]".length);
+    expect(selection.to).toBe(doc.length);
     view.destroy();
   });
 
@@ -708,6 +739,78 @@ describe("note embed inner folds", () => {
     ).not.toBeNull();
     // The nested surface owns the fold; the host note keeps its own state.
     expect(foldedRanges(view.state).size).toBe(0);
+    view.destroy();
+  });
+
+  it("renders a heading section with its raw HTML table expanded on mount", async () => {
+    const text =
+      "### Heading\n\n<table><tbody><tr><td>cell value</td></tr></tbody></table>";
+    const view = mountEditor(
+      "![[Target]]",
+      makeHost({ readNoteText: async () => text }),
+    );
+    await tick();
+    const body = view.dom.querySelector(".cm-note-embed-body");
+    const table = body?.querySelector("table");
+    expect(table).not.toBeNull();
+    expect(table?.textContent).toContain("cell value");
+    // The heading starts expanded; nothing hides the table behind a fold.
+    expect(body?.querySelector(".cm-fold-indicator.is-collapsed")).toBeNull();
+    expect(body?.querySelector(".cm-foldPlaceholder")).toBeNull();
+    view.destroy();
+  });
+
+  it("toggles a nested fold from its chevron without revealing the source", async () => {
+    const view = mountEditor("![[Target]]", makeHost(), 0);
+    await tick();
+    // jsdom has no layout: CM's own mousedown path would scan coordinates.
+    const posSpy = vi
+      .spyOn(EditorView.prototype, "posAtCoords")
+      .mockReturnValue(null);
+    const indicator = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-fold-indicator",
+    );
+    expect(indicator).not.toBeNull();
+    indicator!.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    indicator!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    await tick();
+    expect(
+      view.dom.querySelector(
+        ".cm-note-embed-body .cm-fold-indicator.is-collapsed",
+      ),
+    ).not.toBeNull();
+    // The chevron gesture did not run the body reveal.
+    expect(
+      view.dom.querySelector(".cm-note-embed[data-beside-source='true']"),
+    ).toBeNull();
+    expect(view.state.selection.main.empty).toBe(true);
+    expect(view.dom.querySelector(".cm-widget-selected")).toBeNull();
+
+    // Clicking the folded placeholder unfolds the same section.
+    const placeholder = view.dom.querySelector<HTMLElement>(
+      ".cm-note-embed-body .cm-foldPlaceholder",
+    );
+    expect(placeholder).not.toBeNull();
+    placeholder!.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    placeholder!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    await tick();
+    expect(
+      view.dom.querySelector(".cm-note-embed-body .cm-foldPlaceholder"),
+    ).toBeNull();
+    expect(
+      view.dom.querySelector(
+        ".cm-note-embed-body .cm-fold-indicator.is-collapsed",
+      ),
+    ).toBeNull();
+    posSpy.mockRestore();
     view.destroy();
   });
 

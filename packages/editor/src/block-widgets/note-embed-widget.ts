@@ -45,7 +45,7 @@ export { NOTE_EMBED_THEME } from "./note-embed-chrome";
 export type { NoteEmbedContent } from "./note-embed-body";
 
 const INTERACTIVE_SELECTOR =
-  "a, button, input, textarea, select, label, [role='button'], .cm-live-wikilink, .cm-live-tag, .cm-table-link";
+  "a, button, input, textarea, select, label, [role='button'], .cm-live-wikilink, .cm-live-tag, .cm-table-link, .cm-fold-indicator, .cm-foldPlaceholder, .cm-fold-placeholder, .cm-callout-fold";
 
 let nextBodyId = 0;
 
@@ -53,6 +53,14 @@ let nextBodyId = 0;
 function noteEmbedEstimatedHeight(source: BlockSource): number {
   const parsed = source.text.match(/^\[\[(.*?)(?:\|.*)?\]\]$/s);
   return (parsed?.[1] ?? "").includes("#") ? 140 : 200;
+}
+
+/** The widget span: the `!` of `![[…]]` sits outside the WikiLink node. */
+function noteEmbedSpan(source: BlockSource): { from: number; to: number } {
+  return {
+    from: source.info.startsWith("!") ? source.from - 1 : source.from,
+    to: source.to,
+  };
 }
 
 /** Async-ready marker the PDF export waits on: `loading` until the nested
@@ -233,10 +241,10 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
     return isNoteLikeTarget(target);
   },
   // The `!` of `![[…]]` sits outside the WikiLink node.
-  span: (source) => ({
-    from: source.info.startsWith("!") ? source.from - 1 : source.from,
-    to: source.to,
-  }),
+  span: noteEmbedSpan,
+  // A click on the beside-source copy maps to the source it renders: the
+  // whole raw embed, so typing over the selection rewrites the embed.
+  contentSpan: noteEmbedSpan,
   fetch: (source, host) => {
     const target = resolveNoteEmbedTarget(source, host);
     const path = target?.path;
@@ -271,7 +279,6 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
   height: (source) => noteEmbedEstimatedHeight(source),
   reveal: "inside",
   previewWhileEditing: true,
-  selectable: true,
   events: "own",
   mount: (source, ui) => {
     const root = document.createElement("div");
@@ -295,21 +302,46 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
 
     paint(root, ui.state, initialTarget, ui, body);
 
-    // Clicking anywhere non-interactive selects the raw `![[…]]` source so it
-    // can be edited; links, tags and checkboxes inside keep their own events.
+    // Clicking anywhere non-interactive reveals the raw `![[…]]` source with a
+    // collapsed caret inside it, so the beside-source preview keeps the
+    // rendered embed below the editable line. Links, tags, checkboxes and fold
+    // controls inside keep their own events. Selecting the whole span instead
+    // (the media gesture) would keep the widget rendered under ADR-0142's
+    // no-mid-selection-unfold rule and leave the source unusable.
     const onMouseDown = (event: MouseEvent) => {
       if (event.button !== 0) return;
       const hit = event.target as HTMLElement | null;
       if (!hit || hit.closest(INTERACTIVE_SELECTOR)) return;
-      // A nested embed owns its own selection gesture.
+      // A nested embed owns its own reveal gesture.
       const owner = hit.closest(".cm-note-embed");
       if (owner && owner !== root) return;
+      // The beside-source copy is the rendered half of the split view; its
+      // frame maps a plain click to "select the source this preview renders"
+      // (contentSpan), so that gesture is left alone here.
+      if (root.dataset.besideSource === "true") return;
       event.preventDefault();
       event.stopPropagation();
-      ui.select?.();
+      // Focus first, caret strictly inside `[span.from, span.to]`: reveal is
+      // focus-gated and `reveal: "inside"` needs a collapsed caret inside.
+      ui.reveal();
     };
     root.addEventListener("mousedown", onMouseDown, true);
     ui.onDispose(() => root.removeEventListener("mousedown", onMouseDown, true));
+
+    // Interactive children of the beside-source copy keep their gesture: let
+    // their handlers run, then stop the mousedown before the frame's
+    // preview-click handler turns it into a whole-span selection.
+    const onInteractiveMouseDown = (event: MouseEvent) => {
+      if (event.button !== 0) return;
+      if (root.dataset.besideSource !== "true") return;
+      const hit = event.target as HTMLElement | null;
+      if (!hit?.closest(INTERACTIVE_SELECTOR)) return;
+      event.stopPropagation();
+    };
+    root.addEventListener("mousedown", onInteractiveMouseDown);
+    ui.onDispose(() =>
+      root.removeEventListener("mousedown", onInteractiveMouseDown),
+    );
 
     return {
       el: root,

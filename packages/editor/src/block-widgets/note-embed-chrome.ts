@@ -267,6 +267,14 @@ export const NOTE_EMBED_THEME: Extension = [
     ".cm-note-embed-body .cm-gutters": {
       display: "none",
     },
+    // A raw HTML block (an embedded `<table>`, for instance) already sits
+    // inside the embed chrome: flatten its own card so the table is not
+    // double-boxed. The base theme keeps the horizontal scroll for wide tables.
+    ".cm-note-embed-body .cm-live-html-block": {
+      border: "none",
+      padding: "0",
+      background: "transparent",
+    },
     ".cm-note-embed-loading": {
       padding: "4px 0",
       color: "var(--sat-text-muted)",
