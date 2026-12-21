@@ -643,6 +643,7 @@ class InlineRevealPlugin {
       tr.effects.some(
         (effect) =>
           isPreviewInvalidatingEffect(effect) ||
+          effect.is(rebuildPreview) ||
           // Focus and window effects carry state the inline tier reads even
           // when the DOM event flags (`focusChanged`, `viewportChanged`) did
           // not fire in this transaction.
