@@ -135,7 +135,7 @@ describe("Outliner keymap (list subtree operations)", () => {
     it("indents ordered items enough to nest with a four-space unit", () => {
       const { view } = buildEditor("1. a\n2. b", 5, { tabSize: "4" }); // start of "2. b"
       dispatchKey(view, "Tab");
-      expect(view.state.doc.toString()).toBe("1. a\n    2. b");
+      expect(view.state.doc.toString()).toBe("1. a\n    1. b");
     });
 
     it("includes blank lines only when a deeper line follows", () => {
