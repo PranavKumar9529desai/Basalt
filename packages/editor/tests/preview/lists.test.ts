@@ -23,7 +23,12 @@ import {
   InlineChipWidget,
   TaskCheckboxWidget,
 } from "../../src/input/task-list";
-import { makeContext, makeCollector } from "../_helpers";
+import {
+  livePreviewField,
+  livePreviewPlugin,
+  setPreviewFocus,
+} from "../../src/preview/live-preview";
+import { makeContext, makeCollector, parseMarkdown } from "../_helpers";
 
 function listNodes(
   state: ReturnType<typeof makeContext>["state"],
@@ -417,5 +422,68 @@ describe("handleTaskMarkerNode", () => {
     expect(points[0].pos).toBe(doc.length);
     expect(points[0].block).toBe(false);
     expect(points[0].widget).toBeInstanceOf(InlineChipWidget);
+  });
+
+  it("keeps the block set referentially stable on vertical caret moves away from task markers", () => {
+    // Two task lines with signifier chips: both the checkbox replace and the
+    // chip point used to be line-granular, so every Up/Down rebuilt the block
+    // set even at column 20, far from `[ ]`.
+    const doc =
+      "- [ ] first task 📅 2024-01-07\n- [ ] second task 📅 2024-01-07";
+    const secondLine = doc.indexOf("\n") + 1;
+    const { state } = parseMarkdown(doc, {
+      extensions: [livePreviewPlugin],
+      selection: 20,
+    });
+    const focused = state.update({ effects: setPreviewFocus.of(true) }).state;
+    const before = focused.field(livePreviewField).blockDecorations;
+
+    const moved = focused.update({
+      selection: { anchor: secondLine + 20 },
+    }).state;
+    expect(moved.field(livePreviewField).blockDecorations).toBe(before);
+    expect(moved.field(livePreviewField).rebuilt).toBe(false);
+
+    // Entering the marker span is still a reveal boundary.
+    const inside = moved.update({
+      selection: { anchor: secondLine + 3 },
+    }).state;
+    expect(inside.field(livePreviewField).blockDecorations).not.toBe(before);
+  });
+
+  it("skips widget construction in the inline tier but keeps marks and reveal spans", () => {
+    const doc = "- [x] task 📅 2024-01-07";
+    const { ctx, state } = makeContext(doc, { headPos: 0 });
+    const marker = listNodes(state, ["TaskMarker"])[0];
+    const spans: { from: number; to: number; reveal: string }[] = [];
+    const collector = Object.assign(makeCollector(), {
+      inlineOnly: true,
+      addRevealSpan: (from: number, to: number, reveal: string) =>
+        spans.push({ from, to, reveal }),
+    });
+
+    handleTaskMarkerNode(
+      {
+        from: marker.from,
+        to: marker.to,
+        type: { name: marker.name } as never,
+        node: marker.node,
+      } as never,
+      ctx,
+      collector,
+    );
+
+    // No checkbox replace, no chip point: the block tier owns those.
+    expect(collector.replaces).toHaveLength(0);
+    expect(collector.points).toHaveLength(0);
+    // The inline tier still owns the strikethrough and the reveal span.
+    expect(collector.marks).toContainEqual({
+      from: 5,
+      to: doc.length,
+      className: "cm-task-done",
+    });
+    expect(spans).toEqual([
+      { from: marker.from, to: marker.to, reveal: "caret" },
+    ]);
   });
 });

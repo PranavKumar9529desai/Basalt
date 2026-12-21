@@ -53,7 +53,7 @@ Basalt uses a custom zero-AST byte scanner:
 
 CodeMirror 6 live-preview widgets (math, tags, checklists, callouts, embeds) are rendered in a **single unified decoration pass** with tight performance tunings:
 
-- **Change-Filtered Viewport Extensions**: Viewport plugins like `taskListPlugin` and `tagMarksPlugin` filter incoming keystrokes using targeted regex guards (`mightAffectTasks`, `mightAffectTags`). Unaffected edits map existing decorations in $O(\Delta)$ time instead of re-traversing the viewport syntax tree.
+- **Change-Filtered Window Updates**: Task checkboxes and signifier chips (`handleTaskMarkerNode`) and tag marks are emitted by the single window walk. Unaffected edits map existing decorations in $O(\Delta)$ time instead of re-traversing the viewport syntax tree.
 - **In-Place DOM Recycling (`updateDOM`)**: Custom block and inline widgets (`TaskCheckboxWidget`, `InlineChipWidget`, `MathInlineWidget`, `MathBlockWidget`) implement `updateDOM` to mutate attributes in-place, bypassing expensive DOM teardowns and reconstructions on every keystroke.
 - **Lezer AST Fast-Exits & Static Allocations**: Leaf tokens (`Text`, `CodeText`) immediately short-circuit child probes, range collections shortcut empty builds directly to `Decoration.none`, and static widgets (`horizontalRuleWidget`, `codeFooterWidget`) reuse cached singletons.
 - **Layout Containment & Height Estimation**: Heavy block widgets specify explicit `estimatedHeight` to eliminate CodeMirror line-measurement reflows and scroll-anchor jumps. Widgets are wrapped in CSS `contain: layout style` to prevent local mutations from triggering document-wide reflows.

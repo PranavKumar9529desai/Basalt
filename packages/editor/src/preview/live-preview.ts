@@ -54,7 +54,7 @@ import {
   syntaxTree,
   unfoldEffect,
 } from "@codemirror/language";
-import { setSearchQuery } from "@codemirror/search";
+import { searchPanelOpen, setSearchQuery } from "@codemirror/search";
 import { BLOCKQUOTES_THEME } from "./blockquotes";
 import { CALLOUTS_THEME } from "./callout-theme";
 import { calloutShellClass } from "./callouts";
@@ -260,7 +260,9 @@ export const livePreviewField = StateField.define<PreviewDecorationCache>({
     let mode = value.mode;
     let hasFocus = value.hasFocus;
     let viewportChanged = false;
-    let forced = false;
+    // `Compartment.reconfigure` dispatches a private effect, not
+    // `StateEffect.reconfigure`, so the allowlist below cannot see it.
+    let forced = tr.reconfigured;
 
     for (const effect of tr.effects) {
       if (effect.is(setPreviewWindow)) {
@@ -278,6 +280,12 @@ export const livePreviewField = StateField.define<PreviewDecorationCache>({
       } else if (isPreviewInvalidatingEffect(effect)) {
         forced = true;
       }
+    }
+
+    // `closeSearchPanel` dispatches search's private `togglePanel` effect, so
+    // the allowlist misses it; the panel's open state is the observable part.
+    if (searchPanelOpen(tr.state) !== searchPanelOpen(tr.startState)) {
+      forced = true;
     }
 
     // IME composition and an active pointer hold map instead of rebuilding:
@@ -639,17 +647,21 @@ class InlineRevealPlugin {
 
     const treeChanged =
       syntaxTree(update.state) !== syntaxTree(update.startState);
-    const revealEffect = update.transactions.some((tr) =>
-      tr.effects.some(
-        (effect) =>
-          isPreviewInvalidatingEffect(effect) ||
-          effect.is(rebuildPreview) ||
-          // Focus and window effects carry state the inline tier reads even
-          // when the DOM event flags (`focusChanged`, `viewportChanged`) did
-          // not fire in this transaction.
-          effect.is(setPreviewFocus) ||
-          effect.is(setPreviewWindow),
-      ),
+    const revealEffect = update.transactions.some(
+      (tr) =>
+        // `Compartment.reconfigure` and search's `togglePanel` are private
+        // effects: the transaction flags are the only observable signal.
+        tr.reconfigured ||
+        tr.effects.some(
+          (effect) =>
+            isPreviewInvalidatingEffect(effect) ||
+            effect.is(rebuildPreview) ||
+            // Focus and window effects carry state the inline tier reads even
+            // when the DOM event flags (`focusChanged`, `viewportChanged`) did
+            // not fire in this transaction.
+            effect.is(setPreviewFocus) ||
+            effect.is(setPreviewWindow),
+        ),
     );
     if (
       !this.pendingReconcile &&
@@ -658,7 +670,10 @@ class InlineRevealPlugin {
       !update.viewportChanged &&
       !treeChanged &&
       !update.focusChanged &&
-      !revealEffect
+      !revealEffect &&
+      // The find panel's open state changes what `isRevealed` sees through
+      // search matches, without a document or selection change.
+      searchPanelOpen(update.state) === searchPanelOpen(update.startState)
     ) {
       return;
     }

@@ -244,9 +244,10 @@ export function handleTaskMarkerNode(
     { from: node.from, to: node.to },
     LIST_MARK_REVEAL,
   );
-  if (!revealed) {
+  if (!revealed && !collector.inlineOnly) {
     // A single-line inline widget replace: `block` stays false so the marker
-    // reads as a checkbox in the text flow, not as its own line.
+    // reads as a checkbox in the text flow, not as its own line. The inline
+    // tier emits no block widgets, so it skips constructing this one.
     collector.addReplace(
       node.from,
       node.to,
@@ -259,8 +260,9 @@ export function handleTaskMarkerNode(
     collector.addMark(node.to, line.to, "cm-task-done");
   }
 
-  // Inline chips (dates, tags) at end of line.
-  if (signifiers) {
+  // Inline chips (dates, tags) at end of line. The inline tier has no block
+  // widgets and the chips are pure trailing presentation, so skip the build.
+  if (signifiers && !collector.inlineOnly) {
     const chips = buildTaskSignifierChips(signifiers);
     if (chips) collector.addPoint?.(line.to, chips);
   }

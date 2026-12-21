@@ -247,6 +247,51 @@ describe("shared block-widget resize observer", () => {
     expect(observer.unobserve.mock.calls[0][0]).toBe(oldFrame);
   });
 
+  it("unobserves the frame and disconnects the observer when a widget errors twice", () => {
+    let mountCount = 0;
+    const failing: BlockWidgetSpec = {
+      ...spec,
+      id: "resize-error",
+      mount: () => {
+        mountCount += 1;
+        return {
+          el: document.createElement("div"),
+          update() {
+            throw new Error("update failed");
+          },
+        };
+      },
+    };
+    const view = makeView(fencedBlocks(1), [defineBlockWidget(failing)]);
+    installResizeObserver();
+    const [{ el: firstFrame }] = mountWidgets(view, 1);
+    const observer = MockResizeObserver.instances[0];
+    expect(observer.observe).toHaveBeenCalledTimes(1);
+
+    const controller = controllers.get(firstFrame)!;
+    const failWith = (text: string) => {
+      controller.adopt({
+        ...controller.descriptor,
+        source: { ...controller.descriptor.source, text },
+      });
+    };
+
+    // First throw: one remount, which swaps the observed frame.
+    failWith("```probe\nfirst failure\n```");
+    expect(mountCount).toBe(2);
+    const remountedFrame = observer.observe.mock.calls[1][0];
+    expect(remountedFrame).not.toBe(firstFrame);
+
+    // Second throw: `toError` releases the remounted frame too.
+    failWith("```probe\nsecond failure\n```");
+    expect(MockResizeObserver.instances).toHaveLength(1);
+    expect(observer.unobserve.mock.calls.map(([el]) => el)).toEqual([
+      firstFrame,
+      remountedFrame,
+    ]);
+    expect(observer.disconnect).toHaveBeenCalledTimes(1);
+  });
+
   it("unobserves, cancels the pending frame and disconnects with the last widget", () => {
     const view = makeView(fencedBlocks(2));
     installResizeObserver();

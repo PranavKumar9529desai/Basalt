@@ -266,6 +266,9 @@ const taskCheckboxControllers = new WeakMap<
 // ---------------------------------------------------------------------------
 
 export class TaskCheckboxWidget extends WidgetType {
+  /** The checkbox reveals from the exact marker span on a collapsed caret;
+   *  the block cache reads this to skip full rebuilds on unrelated moves. */
+  readonly reveal = "caret" as const;
   /** The checkbox status character: ' ', '/', '?', 'x', 'X', '-'. */
   private readonly statusChar: string;
 
@@ -407,6 +410,10 @@ export class TaskCheckboxWidget extends WidgetType {
  * Inline chip widget (HTML-based, no DOM creation overhead).
  */
 export class InlineChipWidget extends WidgetType {
+  /** Chips are trailing presentation with no caret reveal, so caret motion
+   *  leaves the block set that carries them untouched. */
+  readonly reveal = "never" as const;
+
   constructor(private readonly html: string) {
     super();
   }

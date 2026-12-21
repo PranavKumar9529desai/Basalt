@@ -103,6 +103,7 @@ export function makeCollector(
   }
 
   const collector: DecorationCollector = {
+    inlineOnly,
     addLineClass(pos, className) {
       if (pos >= limit) return;
       emit(getLineDeco(className).range(pos, pos), false);

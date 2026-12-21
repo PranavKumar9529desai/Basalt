@@ -82,6 +82,10 @@ export interface DecorationCollector {
    *  the block tier reads these; optional so plain recording collectors stay
    *  valid. */
   addRevealSpan?(from: number, to: number, reveal: RevealSpan["reveal"]): void;
+  /** True for the inline tier. Its collector drops widget-bearing ranges (the
+   *  block tier owns them), so handlers skip constructing widgets that would
+   *  be discarded; marks, concealments and reveal spans still emit. */
+  readonly inlineOnly?: boolean;
 }
 
 /**

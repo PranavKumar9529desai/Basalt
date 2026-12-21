@@ -589,6 +589,12 @@ export class Controller implements BlockUi<unknown> {
     this.errored = true;
     this.disposers.dispose();
     this.releaseLoad();
+    // The frame this controller observed is leaving the screen: release it so
+    // the shared observer can disconnect once no widget of the view remains.
+    if (this.observedEl) {
+      unobserveViewSize(this.view, this.observedEl);
+      this.observedEl = null;
+    }
     const old = this.element;
     const el = this.frame(errorElement(this.descriptor.source.text));
     if (old && old.parentNode) old.replaceWith(el);

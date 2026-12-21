@@ -349,6 +349,17 @@ function revealSpanInvalidates(
   }
 }
 
+/** Reveal granularity a widget declares for itself. Block widgets carry it on
+ *  their kernel descriptor; inline widgets (task checkbox, signifier chips)
+ *  have no descriptor and declare it directly. */
+interface WidgetReveal {
+  readonly reveal?: "caret" | "inside" | "never";
+  readonly descriptor?: {
+    readonly reveal?: "caret" | "inside" | "never";
+    readonly span?: { readonly from: number; readonly to: number };
+  };
+}
+
 /** Block-widget reveal invalidation. Inline reveal no longer lives in this
  *  cache: the inline tier re-derives it from the viewport with live focus, so
  *  only block spans (and the keep-rendered non-empty selection gate) can
@@ -380,33 +391,46 @@ function blockSelectionInvalidates(
   let widgetChanged = false;
   value.blockDecorations.between(0, 1e9, (from, to, deco) => {
     if (widgetChanged) return;
-    const descriptor = (
-      deco.spec as {
-        widget?: {
-          descriptor?: {
-            reveal?: string;
-            span?: { from: number; to: number };
-          };
-        };
-      }
-    ).widget?.descriptor;
-    if (descriptor?.reveal === "never") return;
+    const widget = (deco.spec as { widget?: WidgetReveal }).widget;
+    // Non-revealing widgets (signifier chips, table chrome) have no reveal
+    // state to cross; marker-span widgets flip only when the exact span is
+    // entered or left, so a vertical move elsewhere on the line leaves the
+    // set alone.
+    const reveal = widget?.descriptor?.reveal ?? widget?.reveal;
+    if (reveal === "never") return;
     // A beside-source preview is a point widget: its reveal follows the
-    // source span, not the point where it is mounted. Descriptor-less
-    // replaces (the multi-line highlight collapse) are caret-sensitive over
-    // their own range.
-    const span = descriptor?.span ?? { from, to };
+    // source span, not the point where it is mounted.
+    const span = widget?.descriptor?.span ?? { from, to };
     const mapped = {
       from: tr.changes.mapPos(span.from, -1),
       to: tr.changes.mapPos(span.to, 1),
     };
+    if (reveal === "caret") {
+      if (
+        selectionTouches(before, span.from, span.to) !==
+        selectionTouches(after, mapped.from, mapped.to)
+      ) {
+        widgetChanged = true;
+      }
+      return;
+    }
+    if (reveal === "inside") {
+      if (
+        selectionInside(before, span.from, span.to) !==
+        selectionInside(after, mapped.from, mapped.to)
+      ) {
+        widgetChanged = true;
+      }
+      return;
+    }
+    // Descriptor-less replaces (the multi-line highlight collapse) are
+    // caret-sensitive over their own range. Line-granular inline widgets
+    // (embeds, code headers) reveal from the whole line, so compare that too.
     if (
       selectionTouches(before, span.from, span.to) !==
         selectionTouches(after, mapped.from, mapped.to) ||
       selectionInside(before, span.from, span.to) !==
         selectionInside(after, mapped.from, mapped.to) ||
-      // Line-granular widgets (embeds, code headers) reveal from the whole
-      // line, so a caret entering any covered line is a reveal boundary too.
       caretOnSpanLines(before, tr.startState.doc, span.from, span.to) !==
         caretOnSpanLines(after, tr.state.doc, mapped.from, mapped.to)
     ) {
