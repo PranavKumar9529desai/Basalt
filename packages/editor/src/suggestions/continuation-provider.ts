@@ -29,7 +29,15 @@ export function createWikilinkContinuationProvider(
       );
       if (!continuation) return null;
       const link = wikilinkContextAt(context.state, context.pos);
-      if (!link || link.stage !== "target" || link.query !== continuation.target)
+      // A link that already carries a subpath (or alias) is not in the
+      // continuation state: writing `${target}#${heading}` over the target
+      // range would fold the new heading into the existing subpath.
+      if (
+        !link ||
+        link.stage !== "target" ||
+        link.subpath !== null ||
+        link.query !== continuation.target
+      )
         return null;
       const target = continuation.target;
       const outline = await onFetchNoteOutline(target);
@@ -42,7 +50,8 @@ export function createWikilinkContinuationProvider(
         acceptLinkRow(view, link, from, to, "subpath", insert);
       };
       const options: LinkCompletion[] = [];
-      for (const path of (outline.headingPaths ?? outline.headings).slice(0, 20)) {
+      const headingPaths = outline.headingPaths ?? outline.headings;
+      headingPaths.slice(0, 20).forEach((path) => {
         options.push({
           label: `#${path}`,
           detail: "Heading",
@@ -51,7 +60,7 @@ export function createWikilinkContinuationProvider(
             accept(view, `${target}#${path}`, from, to);
           },
         });
-      }
+      });
       for (const block of outline.blocks.slice(0, 20)) {
         options.push({
           label: `#^${block}`,

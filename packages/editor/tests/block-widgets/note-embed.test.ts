@@ -263,6 +263,25 @@ describe("note embed rendering", () => {
     view.destroy();
   });
 
+  it("resolves media inside an embed against the embedded note", async () => {
+    const resolveAsset = vi.fn((target: string, _source?: string) =>
+      target === "photo.png" ? "asset:///photo.png" : null,
+    );
+    const host = makeHost({
+      resolveAsset,
+      findLinkTarget: (target, sourcePath) =>
+        target === "Media"
+          ? { path: "Media.md", type: "note" }
+          : resolveTarget(target, sourcePath),
+      readNoteText: async (path) =>
+        path === "Media.md" ? "![[photo.png]]" : (SOURCES[path] ?? null),
+    });
+    const view = mountEditor("![[Media]]", host);
+    await tick();
+    expect(resolveAsset).toHaveBeenCalledWith("photo.png", "Media.md");
+    view.destroy();
+  });
+
   it("renders only the resolved section and no title bar for a section embed", async () => {
     const view = mountEditor("![[Target#Section]]", makeHost());
     await tick();

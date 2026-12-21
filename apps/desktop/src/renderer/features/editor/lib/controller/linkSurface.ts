@@ -40,7 +40,13 @@ export function linkSurfaceConfig(
     );
   };
   return {
-    resolveAsset: services.resolveAsset,
+    // The editing note scopes relative (`./`, `../`) and vault-root (`/`)
+    // media/drawing targets, exactly like link clicks; an embedded surface
+    // overrides it with the embedded note's path.
+    resolveAsset: services.resolveAsset
+      ? (target: string, sourcePath?: string) =>
+          services.resolveAsset!(target, sourcePath ?? notePath() ?? undefined)
+      : undefined,
     // Absent service = no fetch seam; the chip reports "Unavailable" rather
     // than pretending a host was refused.
     materializeRemoteImage: saveRemoteImage
@@ -48,14 +54,18 @@ export function linkSurfaceConfig(
       : undefined,
     /** Note vs folder, from the vault's link-identity table — never inferred
      *  from the spelled target. */
-    resolveLinkTargetKind: (target: string): LinkTargetKind =>
-      services.findLinkTarget(target)?.type ?? "unresolved",
+    resolveLinkTargetKind: (target: string, sourcePath?: string): LinkTargetKind =>
+      services.findLinkTarget(target, sourcePath ?? notePath() ?? undefined)
+        ?.type ?? "unresolved",
     /** The same lookup with the resolved path, for note embeds. */
     findLinkTarget: (target: string, sourcePath?: string) =>
-      services.findLinkTarget(target, sourcePath),
+      services.findLinkTarget(target, sourcePath ?? notePath() ?? undefined),
     /** The editing note: relative embed/link targets resolve against it. */
     sourcePath: notePath,
-    getDrawingSvg: services.getDrawingSvg,
+    getDrawingSvg: services.getDrawingSvg
+      ? (path: string, sourcePath?: string) =>
+          services.getDrawingSvg!(path, sourcePath ?? notePath() ?? undefined)
+      : undefined,
     /** Canonical note text for embeds: live editor buffers first, then the
      *  existing preview read. No store and no subscription. */
     readNoteText: async (path: string): Promise<string | null> => {

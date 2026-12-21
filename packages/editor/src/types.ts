@@ -327,9 +327,11 @@ export interface EditorConfig {
   /**
    * Resolve an embed target (`![[file]]`) to a loadable asset URL (e.g. via
    * `convertFileSrc`). Return `null` when the target is not a
-   * resolvable file. Injected so `packages/editor` stays pure.
+   * resolvable file. `sourcePath` is the note the link was written in, when
+   * known: relative (`./`, `../`) and vault-root (`/`) targets scope to it.
+   * Injected so `packages/editor` stays pure.
    */
-  resolveAsset?: (target: string) => string | null;
+  resolveAsset?: (target: string, sourcePath?: string) => string | null;
   /**
    * Save a remote image (`![](https://…)`) into the vault when the user asks
    * for it from the embed chip. Injected so `packages/editor` stays pure and
@@ -342,13 +344,20 @@ export interface EditorConfig {
    * the vault's link-identity table so `packages/editor` never infers a kind
    * from the spelled target.
    */
-  resolveLinkTargetKind?: (target: string) => LinkTargetKind;
+  resolveLinkTargetKind?: (
+    target: string,
+    sourcePath?: string,
+  ) => LinkTargetKind;
   /**
    * Render a saved drawing file to an SVG string for `![[drawing]]` embeds.
    * Returns null when the drawing can't load — the embed falls back to the
-   * link chip. Injected so `packages/editor` stays pure.
+   * link chip. `sourcePath` scopes relative/root targets. Injected so
+   * `packages/editor` stays pure.
    */
-  getDrawingSvg?: (path: string) => Promise<string | null>;
+  getDrawingSvg?: (
+    path: string,
+    sourcePath?: string,
+  ) => Promise<string | null>;
   /**
    * True while the vault is still being indexed. Data-backed block widgets
    * hold their last result (and report loading) instead of querying a
@@ -454,6 +463,18 @@ export interface SubpathWasmExports {
   ): number;
   wl_outline(inputOffset: number, inputLen: number): number;
   wl_heading_link(inputOffset: number, inputLen: number): number;
+  wl_link_lookup(
+    inputOffset: number,
+    inputLen: number,
+    sourceOffset: number,
+    sourceLen: number,
+  ): number;
+  wl_compare_candidates(
+    inputOffset: number,
+    inputLen: number,
+    selectorOffset: number,
+    selectorLen: number,
+  ): number;
   memory: WebAssembly.Memory;
 }
 

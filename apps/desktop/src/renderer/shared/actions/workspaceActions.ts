@@ -32,6 +32,8 @@ import { useVaultExplorerStore } from "../../features/vault/store/explorer";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault store only; the barrel re-exports dialogs that pull ui-popup into the boot graph
 import { useVaultTreeStore } from "../../features/vault/store";
 import type { CreateNoteResult } from "../../features/vault/types";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining tree index module only; the barrel re-exports dialogs that pull ui-popup into the boot graph
+import { resolveCreationTarget } from "../../features/vault/lib/treeIndex";
 import { openInSystem, routeEntry } from "./openEntry";
 import {
   getEditorControllerRegistry,
@@ -442,7 +444,8 @@ export async function refreshTree(): Promise<void> {
 
 /** Create a note from a wiki/quick-switcher query through the canonical
  *  `create_note` mutation, then open it in edit mode. Outgoing Links and
- *  unresolved link/embed clicks share this one creation path. */
+ *  unresolved link/embed clicks share this one creation path; the target is
+ *  normalized/scoped by the canonical Rust link rules first. */
 export async function createNoteFromQuery(
   name: string,
   options: {
@@ -452,39 +455,29 @@ export async function createNoteFromQuery(
     notice?: (message: string) => void;
   } = {},
 ): Promise<boolean> {
-  const query = name.trim();
-  if (!query) {
-    options.notice?.("Cannot create a note with an empty name");
+  const resolved = resolveCreationTarget(
+    name,
+    options.sourcePath,
+    getSetting("defaultNoteLocation") === "same-folder",
+  );
+  if (!resolved) {
+    options.notice?.(
+      name.trim()
+        ? `Cannot create a note at an invalid path: "${name.trim()}"`
+        : "Cannot create a note with an empty name",
+    );
     return false;
   }
-  const target = query.startsWith("/") ? query.replace(/^\/+/, "") : query;
-  // The mutation validates again; this keeps rejected targets off the wire.
-  if (
-    !target ||
-    /[<>:"|?*\\]/.test(target) ||
-    target.split("/").some((segment) => segment === ".." || segment === ".")
-  ) {
-    options.notice?.(`Cannot create a note at an invalid path: "${query}"`);
-    return false;
-  }
-  const fileName = isMarkdownPath(target) ? target : `${target}.md`;
+  const { path, parent } = resolved;
+  const fileName = isMarkdownPath(path) ? path : `${path}.md`;
   let result!: CreateNoteResult;
   try {
     result = await getSharedEndpoints().queries
-      .create_note({
-        name: fileName,
-        // `same-folder` follows the source; other values fall back to root.
-        parent:
-          !query.startsWith("/") &&
-          getSetting("defaultNoteLocation") === "same-folder" &&
-          options.sourcePath
-            ? dirname(options.sourcePath) || null
-            : null,
-      })
+      .create_note({ name: fileName, parent })
       .then(expectSuccess);
   } catch (err) {
     console.error("[workspaceActions] create_note failed:", err);
-    options.notice?.(`Could not create note "${query}"`);
+    options.notice?.(`Could not create note "${name.trim()}"`);
     return false;
   }
   // The tree refresh is the existing invalidation that rebuilds unresolved

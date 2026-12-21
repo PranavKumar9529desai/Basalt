@@ -98,4 +98,45 @@ const cleaned = readResult(cleanedLen);
 if (cleaned !== "A B C") {
   throw new Error(`${wasmPath}: heading-link cleanup diverged: ${JSON.stringify(cleaned)}`);
 }
+
+// Canonical link rules (tree index + unresolved-link creation): the same
+// normalization/scoping/ordering table Rust uses everywhere.
+const writeInput = (text) => {
+  const bytes = new TextEncoder().encode(text);
+  const ptr = e.fm_alloc(bytes.length);
+  new Uint8Array(e.memory.buffer, ptr, bytes.length).set(bytes);
+  return { ptr, len: bytes.length };
+};
+const writeSelector = (text) => {
+  const bytes = new TextEncoder().encode(text);
+  const ptr = e.wl_alloc_selector(bytes.length);
+  new Uint8Array(e.memory.buffer, ptr, bytes.length).set(bytes);
+  return { ptr, len: bytes.length };
+};
+const raw = writeInput("../Up");
+const source = writeSelector("Notes/Sub/A.md");
+const lookup = readResult(e.wl_link_lookup(raw.ptr, raw.len, source.ptr, source.len));
+if (
+  lookup.text !== "../Up" ||
+  lookup.key !== "notes/up" ||
+  lookup.scope !== "exact" ||
+  lookup.path !== "Notes/Up"
+) {
+  throw new Error(`${wasmPath}: link lookup diverged: ${JSON.stringify(lookup)}`);
+}
+const compareSource = writeInput("projects/Source.md");
+const comparePayload = writeSelector(
+  '["projects/plan.md",3,"archive/plan.md",3]',
+);
+const order = readResult(
+  e.wl_compare_candidates(
+    compareSource.ptr,
+    compareSource.len,
+    comparePayload.ptr,
+    comparePayload.len,
+  ),
+);
+if (order !== -1) {
+  throw new Error(`${wasmPath}: candidate ordering diverged: ${JSON.stringify(order)}`);
+}
 console.log(`[artifact] ${wasmPath} — frontmatter fixture unchanged (${len} JSON bytes); subpath/outline ABI verified`);

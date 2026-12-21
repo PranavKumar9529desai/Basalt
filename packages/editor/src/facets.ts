@@ -9,8 +9,8 @@ import type { MaterializeRemoteImageFn, OpenExternalLinkFn } from "./types";
 /** Resolve an embed target (`![[file]]`) to a loadable asset URL.
  * Injected by the feature layer so `packages/editor` stays pure. */
 export const resolveAssetFacet = Facet.define<
-  ((target: string) => string | null) | undefined,
-  ((target: string) => string | null) | undefined
+  ((target: string, sourcePath?: string) => string | null) | undefined,
+  ((target: string, sourcePath?: string) => string | null) | undefined
 >({ combine: (values) => values[0] });
 
 /** What a wikilink target names: a note, a folder, or nothing in the vault.
@@ -25,8 +25,8 @@ export type LinkTargetKind = "note" | "folder" | "unresolved";
  * feature layer so `packages/editor` stays pure; absent = "unresolved", which
  * paints note-link styling. */
 export const linkTargetKindFacet = Facet.define<
-  ((target: string) => LinkTargetKind) | undefined,
-  ((target: string) => LinkTargetKind) | undefined
+  ((target: string, sourcePath?: string) => LinkTargetKind) | undefined,
+  ((target: string, sourcePath?: string) => LinkTargetKind) | undefined
 >({ combine: (values) => values[0] });
 
 /** Open an external (http/https) URL in the system browser. Injected by the

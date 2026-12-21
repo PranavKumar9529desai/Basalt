@@ -29,7 +29,9 @@ export function headingText(line: string, setext = false): string | null {
 /**
  * Completion outline from the host-injected canonical scanner. `scan` is
  * required: without it there is no rule set to fall back to (a local scan
- * would be a second implementation).
+ * would be a second implementation). The scanner returns heading text already
+ * cleaned for link writing, so each nested path component is insertable and
+ * components join with one `#`.
  */
 export function collectNoteOutline(
   text: string,

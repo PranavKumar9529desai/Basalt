@@ -33,10 +33,13 @@ export function OutgoingLinksView({
         return true;
       }
       // Unresolved target: Obsidian parity — create the note, then open it.
-      // The result propagates so the panel can surface a failed create.
-      return createNoteFromQuery(entry.rawTarget);
+      // The result propagates so the panel can surface a failed create. The
+      // source note scopes relative targets and same-folder creation.
+      return createNoteFromQuery(entry.rawTarget, {
+        sourcePath: panel.targetPath ?? undefined,
+      });
     },
-    [],
+    [panel.targetPath],
   );
   const handleOpenMatch = useCallback(
     (match: OutgoingUnlinkedMatch) => {

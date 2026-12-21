@@ -18,7 +18,12 @@ const FRONTMATTER = artifact(
 
 // Byte counts of the two committed artifacts before the size pass (571ae16c).
 // After the pass: 38,020 B graph / 229,809 B frontmatter (see README).
-const BASELINE = { graph: 51324, frontmatter: 360711 } as const;
+// The frontmatter ceiling was raised from 360,711 B when the canonical
+// subpath/link rules moved into the artifact: NFC normalization (heading
+// matching, link targets) links unicode-normalization's table data, roughly
+// 135 KB. That is a deliberate correctness cost (ADR-0145), not drift; the
+// graph baseline is unchanged.
+const BASELINE = { graph: 51324, frontmatter: 505000 } as const;
 
 describe("committed WASM artifacts", () => {
   it("ships both engines smaller than the pre-size-pass baseline", () => {

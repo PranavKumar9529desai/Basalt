@@ -20,6 +20,18 @@ interface FmExports {
   ): number;
   wl_outline(inputOffset: number, inputLen: number): number;
   wl_heading_link(inputOffset: number, inputLen: number): number;
+  wl_link_lookup(
+    inputOffset: number,
+    inputLen: number,
+    sourceOffset: number,
+    sourceLen: number,
+  ): number;
+  wl_compare_candidates(
+    inputOffset: number,
+    inputLen: number,
+    selectorOffset: number,
+    selectorLen: number,
+  ): number;
 }
 
 const ARTIFACT = fileURLToPath(
@@ -112,6 +124,61 @@ describe("committed frontmatter artifact", () => {
     const headingPtr = ex.fm_alloc(headingText.length);
     new Uint8Array(ex.memory.buffer, headingPtr, headingText.length).set(headingText);
     expect(result(ex.wl_heading_link(headingPtr, headingText.length))).toBe("A B C");
+  });
+
+  it("exposes the canonical link rules for the renderer tree index", async () => {
+    // The renderer's tree index consumes these instead of re-implementing
+    // normalization/scoping/ordering; this pins the artifact ABI and semantics.
+    const { instance } = await WebAssembly.instantiate(readFileSync(ARTIFACT), {});
+    const ex = instance.exports as unknown as FmExports;
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const result = (len: number) =>
+      JSON.parse(decoder.decode(new Uint8Array(ex.memory.buffer, ex.fm_ptr(), len)));
+    const writeInput = (text: string) => {
+      const bytes = encoder.encode(text);
+      const ptr = ex.fm_alloc(bytes.length);
+      new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+      return { ptr, len: bytes.length };
+    };
+    const writeSelector = (text: string) => {
+      const bytes = encoder.encode(text);
+      const ptr = ex.wl_alloc_selector(bytes.length);
+      new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+      return { ptr, len: bytes.length };
+    };
+
+    const raw = writeInput("Notes\\Sub\\Missing\\|Alias");
+    const source = writeSelector("Notes/Sub/Source.md");
+    expect(result(ex.wl_link_lookup(raw.ptr, raw.len, source.ptr, source.len))).toEqual({
+      text: "Notes/Sub/Missing",
+      key: "notes/sub/missing",
+      scope: "key",
+      path: "Notes/Sub/Missing",
+    });
+
+    const relative = writeInput("../Up");
+    expect(result(ex.wl_link_lookup(relative.ptr, relative.len, source.ptr, source.len))).toMatchObject({
+      key: "notes/up",
+      scope: "exact",
+      path: "Notes/Up",
+    });
+
+    const empty = writeInput("#Heading");
+    expect(result(ex.wl_link_lookup(empty.ptr, empty.len, source.ptr, source.len)).scope).toBe("source");
+
+    const compareSource = writeInput("projects/Source.md");
+    const payload = writeSelector('["projects/plan.md",3,"archive/plan.md",3]');
+    expect(
+      result(
+        ex.wl_compare_candidates(
+          compareSource.ptr,
+          compareSource.len,
+          payload.ptr,
+          payload.len,
+        ),
+      ),
+    ).toBe(-1);
   });
 
   it("returns error codes for ABI misuse instead of trapping, then recovers", async () => {

@@ -26,7 +26,11 @@ export interface TransclusionLoaderDeps {
   readNote?: (path: string) => Promise<string>;
   findLinkTarget?: (
     name: string,
+    sourcePath?: string,
   ) => { path: string; type?: string } | undefined;
+  /** Drawing (or note) the transclusion link was written in, when known:
+   *  relative (`./`, `../`) and vault-root (`/`) targets resolve against it. */
+  sourcePath?: string;
 }
 
 const transclusionCache: Record<string, TransclusionContent | undefined> = {};
@@ -110,13 +114,14 @@ function markdownToPlainLines(markdown: string): string[] {
 function resolveCandidatePaths(
   notePath: string,
   findLinkTarget?: TransclusionLoaderDeps["findLinkTarget"],
+  sourcePath?: string,
 ): string[] {
   const raw = notePath.trim();
   const candidates: string[] = [];
   if (findLinkTarget) {
     // The vault link table already covers every spelling (`note`, `note.md`,
     // a drawing's `sketch.excalidraw`), so no extension guessing here.
-    const found = findLinkTarget(raw);
+    const found = findLinkTarget(raw, sourcePath);
     if (found && found.type !== "folder" && found.path) {
       candidates.push(found.path);
     }
@@ -139,7 +144,7 @@ export async function loadTransclusionContent(
   const notePath = ref.notePath.trim();
   const subpath = ref.subpath?.trim() || undefined;
   const title = stemOf(notePath) || notePath || "Untitled";
-  const key = `${notePath}#${subpath ?? ""}`;
+  const key = `${deps.sourcePath ?? ""}#${notePath}#${subpath ?? ""}`;
 
   if (!notePath) {
     return {
@@ -157,7 +162,11 @@ export async function loadTransclusionContent(
     deps.readNote ??
     ((path: string) =>
       getViewEndpoints().queries.open_note({ path }).then(expectSuccess));
-  const candidates = resolveCandidatePaths(notePath, deps.findLinkTarget);
+  const candidates = resolveCandidatePaths(
+    notePath,
+    deps.findLinkTarget,
+    deps.sourcePath,
+  );
 
   let rawContent: string | null = null;
   let resolvedPath = notePath;
@@ -252,7 +261,7 @@ export async function materializeTransclusionElementsForExport(
 
   await Promise.all(
     frames.map(async (frame) => {
-      const key = `${frame.notePath.trim()}#${frame.subpath?.trim() ?? ""}`;
+      const key = `${deps.sourcePath ?? ""}#${frame.notePath.trim()}#${frame.subpath?.trim() ?? ""}`;
       const cached = transclusionCache[key];
       if (cached && !deps.readNote && !deps.findLinkTarget) {
         contents[frame.id] = cached;

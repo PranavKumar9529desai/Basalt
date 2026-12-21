@@ -44,7 +44,8 @@ pub struct SubpathMatch {
     pub to: usize,
     /// Heading text as written, block id, or footnote id.
     pub label: String,
-    /// Leading spaces to strip per line when rendering a list block.
+    /// Leading spaces to strip per line when rendering a list block or a
+    /// footnote definition's continuation lines.
     pub dedent: usize,
     /// Inline `^id` marker inside `from..to` that rendering must drop.
     pub marker: Option<(usize, usize)>,
@@ -214,14 +215,16 @@ fn collect_headings(content: &str, fences: &[(usize, usize)]) -> Vec<Heading> {
     out
 }
 
-/// Obsidian-compatible heading identity: case-insensitive, punctuation
-/// dropped, whitespace collapsed. Hyphens, underscores and apostrophes stay
+/// Obsidian-compatible heading identity: NFC-normalized (NBSP folded to a
+/// plain space, as in link targets), case-insensitive, punctuation dropped,
+/// whitespace collapsed. Hyphens, underscores and apostrophes stay
 /// significant because authors use them to distinguish headings.
 #[must_use]
 pub fn normalize_heading(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
+    let canonical = basalt_types::link_key::canonical_link_text(text);
+    let mut out = String::with_capacity(canonical.len());
     let mut pending_space = false;
-    for ch in text.chars() {
+    for ch in canonical.chars() {
         if ch.is_whitespace() {
             pending_space = !out.is_empty();
         } else if ch.is_alphanumeric() || matches!(ch, '-' | '_' | '\'') {
@@ -254,10 +257,12 @@ fn resolve_heading(content: &str, headings: &[Heading], wanted: &[&str]) -> Opti
         let mut matched = vec![start];
         for component in &wanted[1..] {
             let previous = *matched.last()?;
-            let next = (previous + 1..headings.len()).find(|&candidate| {
-                headings[candidate].level > headings[previous].level
-                    && normalize_heading(&headings[candidate].text) == *component
-            });
+            // The parent section ends at the next heading of the same or a
+            // higher level: a nested component never matches a sibling
+            // section's child.
+            let next = (previous + 1..headings.len())
+                .take_while(|&candidate| headings[candidate].level > headings[previous].level)
+                .find(|&candidate| normalize_heading(&headings[candidate].text) == *component);
             match next {
                 Some(candidate) => matched.push(candidate),
                 None => break,
@@ -318,11 +323,7 @@ fn block_marker(line: &str) -> Option<(usize, usize, &str)> {
         return None;
     }
     let id = &line[caret + 1..end];
-    if id.is_empty()
-        || !id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-')
-    {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return None;
     }
     Some((caret, end, id))
@@ -431,7 +432,11 @@ fn block_match(
     })
 }
 
-fn resolve_footnote(content: &str, wanted: &str, fences: &[(usize, usize)]) -> Option<SubpathMatch> {
+fn resolve_footnote(
+    content: &str,
+    wanted: &str,
+    fences: &[(usize, usize)],
+) -> Option<SubpathMatch> {
     let id = wanted
         .strip_prefix("[^")
         .and_then(|rest| rest.strip_suffix(']'))
@@ -495,7 +500,10 @@ fn resolve_footnote(content: &str, wanted: &str, fences: &[(usize, usize)]) -> O
             from,
             to: lines[last].end,
             label: id.to_string(),
-            dedent: 0,
+            // Continuation lines are indented four spaces (or a tab) by the
+            // definition syntax; rendering them at that indent turns prose
+            // into code blocks.
+            dedent: 4,
             marker: None,
         });
     }
@@ -577,10 +585,7 @@ pub fn subpath_text(content: &str, matched: &SubpathMatch) -> String {
                 }
             }
         }
-        let strip = matched
-            .dedent
-            .min(text.len())
-            .min(leading_ws(&text));
+        let strip = matched.dedent.min(text.len()).min(leading_ws(&text));
         let text = text[strip..].trim_end();
         if !out.is_empty() || !text.is_empty() {
             if !out.is_empty() {
@@ -623,7 +628,8 @@ mod tests {
     use super::*;
 
     fn resolved(doc: &str, subpath: &str) -> SubpathMatch {
-        resolve_subpath(doc, subpath).unwrap_or_else(|| panic!("{subpath:?} did not resolve in {doc:?}"))
+        resolve_subpath(doc, subpath)
+            .unwrap_or_else(|| panic!("{subpath:?} did not resolve in {doc:?}"))
     }
 
     #[test]
@@ -654,6 +660,16 @@ mod tests {
     }
 
     #[test]
+    fn heading_match_normalizes_nfc_and_nbsp() {
+        // A heading written NFD (or with a non-breaking space) matches an NFC
+        // link, and the reverse.
+        let doc = "# Cafe\u{301} au\u{a0}lait\n";
+        assert!(resolve_subpath(doc, "Caf\u{e9} au lait").is_some());
+        let doc = "# Caf\u{e9} au lait\n";
+        assert!(resolve_subpath(doc, "Cafe\u{301} au\u{a0}lait").is_some());
+    }
+
+    #[test]
     fn nested_chain_requires_strictly_increasing_levels() {
         let doc = "# A\n## B\n### C\n## B2\n# A2\n";
         let matched = resolved(doc, "#A#B");
@@ -661,7 +677,30 @@ mod tests {
         assert_eq!(matched.to, doc.find("## B2").unwrap());
         assert!(resolve_subpath(doc, "#B#B2").is_none(), "same level");
         assert!(resolve_subpath(doc, "#C#B").is_none(), "decreasing level");
-        assert!(resolve_subpath(doc, "#A#C").is_some(), "skipping levels is allowed");
+        assert!(
+            resolve_subpath(doc, "#A#C").is_some(),
+            "skipping levels is allowed"
+        );
+    }
+
+    #[test]
+    fn nested_chain_never_matches_a_sibling_section() {
+        // C sits under B, not under A: the parent section ends at B.
+        let doc = "# A\n# B\n## C\n";
+        assert!(resolve_subpath(doc, "#A#C").is_none());
+
+        // Duplicate parent headings each own their section: the first A has
+        // no C, so the chain resolves under the second A.
+        let doc = "# A\n## X\n# A\n## C\n";
+        let matched = resolved(doc, "#A#C");
+        assert_eq!(matched.from, doc.rfind("## C").unwrap());
+
+        // A nested match must not leak past a same-level heading into a
+        // later section that happens to carry the component.
+        let doc = "# A\n## B\n## C\n";
+        assert_eq!(resolved(doc, "#A#C").from, doc.find("## C").unwrap());
+        let doc = "# A\n## B\n# Other\n## C\n";
+        assert!(resolve_subpath(doc, "#A#C").is_none());
     }
 
     #[test]
@@ -757,7 +796,20 @@ mod tests {
         let matched = resolved(doc, "#[^1]");
         assert_eq!(matched.kind, SubpathKind::Footnote);
         assert_eq!(matched.label, "1");
-        assert_eq!(&doc[matched.from..matched.to], "Footnote body\n    continued");
+        assert_eq!(
+            &doc[matched.from..matched.to],
+            "Footnote body\n    continued"
+        );
+    }
+
+    #[test]
+    fn footnote_continuation_renders_without_the_definition_indent() {
+        let doc = "Text[^1].\n\n[^1]: Footnote body\n    continued\n        nested\n";
+        let matched = resolved(doc, "#[^1]");
+        assert_eq!(
+            subpath_text(doc, &matched),
+            "Footnote body\ncontinued\n    nested"
+        );
     }
 
     #[test]
@@ -795,7 +847,10 @@ mod tests {
             heading_link_text("A: B # C | D ^ E \\ F %% G [[H]] I"),
             "A B C D E F G H I"
         );
-        assert_eq!(heading_link_text("  multi\r\nline\t title  "), "multi line title");
+        assert_eq!(
+            heading_link_text("  multi\r\nline\t title  "),
+            "multi line title"
+        );
         assert_eq!(heading_link_text("don't"), "don't");
     }
 

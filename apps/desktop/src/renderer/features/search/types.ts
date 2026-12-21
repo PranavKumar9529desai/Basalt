@@ -162,12 +162,19 @@ export interface PreviewDeps {
   runQuery: (dql: string) => Promise<QueryResult>;
   /** Execute a task query for ```tasks blocks (renders rows in preview/PDF). */
   runTasksQuery: (query: TaskQuery) => Promise<QueryResult>;
-  /** Resolve an embed target (`![[file]]`) to a loadable asset URL, or null. */
-  resolveAsset: (target: string) => string | null;
+  /** Resolve an embed target (`![[file]]`) to a loadable asset URL, or null.
+   *  `sourcePath` scopes relative/root targets to the note they were written in. */
+  resolveAsset: (target: string, sourcePath?: string) => string | null;
   /** Classify a wikilink target (note vs folder link) for its decoration. */
-  resolveLinkTargetKind?: (target: string) => LinkTargetKind;
+  resolveLinkTargetKind?: (
+    target: string,
+    sourcePath?: string,
+  ) => LinkTargetKind;
   /** Render a saved drawing to SVG for `![[drawing]]` embeds, or null. */
-  getDrawingSvg?: (path: string) => Promise<string | null>;
+  getDrawingSvg?: (
+    path: string,
+    sourcePath?: string,
+  ) => Promise<string | null>;
   onOpenLink: (name: string) => void;
   /** Open an external http(s) link in the system browser (host `host_open_url`). */
   openExternalLink: (url: string) => void;

@@ -47,6 +47,8 @@ async function loadNoteToPickerCandidate() {
 import { getSetting, setSetting, useSettingsStore } from "../features/settings";
 import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { refreshVaultTree, useVaultTreeStore } from "../features/vault";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot wiring: the canonical link rules live with the tree index they serve
+import { createLinkKeyRules, setLinkKeyRules } from "../features/vault/lib/treeIndex";
 import { openInSystem } from "../shared/actions/openEntry";
 import { repointPaths } from "../shared/actions/repointPaths";
 import {
@@ -155,7 +157,8 @@ export function createViewServices(
 ): ViewServicesBundle {
   clearAssetUrlCache();
   // Subpath resolution is a boot capability, not a lazy editor-chunk side effect.
-  installSubpathResolver();
+  // The same WASM instance backs the tree index's canonical link rules.
+  installSubpathResolver((exports) => setLinkKeyRules(createLinkKeyRules(exports)));
   const { app, workspace, vaultPath } = options;
   const pendingFileViewStates = new Map<string, unknown>();
 
@@ -342,13 +345,10 @@ export function createViewServices(
       });
     },
     renameNote: renameTabNote,
-    resolveAsset: (target) => {
+    resolveAsset: (target, sourcePath) => {
       if (!vaultPath) return null;
-      const resolved = findLinkTarget(target)?.path;
-      const path = resolved ?? vaultRelativeTarget(target);
-      if (!path || extensionOf(path) === "html" || !isInAppAsset(path)) {
-        return null;
-      }
+      const path = findLinkTarget(target, sourcePath)?.path ?? vaultRelativeTarget(target);
+      if (!path || extensionOf(path) === "html" || !isInAppAsset(path)) return null;
       const normalizedVault = vaultPath.replace(/\\/g, "/").replace(/\/+$/, "");
       return getAssetUrl(`${normalizedVault}/${path}`);
     },
@@ -367,8 +367,8 @@ export function createViewServices(
         error: asset?.warning ? "fetch-failed" : "host-not-allowed",
       };
     },
-    getDrawingSvg: async (target) => {
-      const path = findLinkTarget(target)?.path;
+    getDrawingSvg: async (target, sourcePath) => {
+      const path = findLinkTarget(target, sourcePath)?.path;
       if (!path) return null;
       const { getDrawingSvgPreview } = await import("../features/drawing");
       return getDrawingSvgPreview(

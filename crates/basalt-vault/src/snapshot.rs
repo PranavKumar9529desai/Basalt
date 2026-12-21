@@ -12,6 +12,7 @@ use basalt_graph::NodeId;
 use basalt_types::DocumentKind;
 use serde::Serialize;
 
+use crate::links::LinkClaims;
 use crate::{FlatTreeNode, NodeKind, Vault};
 #[derive(Default)]
 struct FastHasher(u64);
@@ -36,39 +37,6 @@ impl std::hash::Hasher for FastHasher {
 
 type FastBuildHasher = std::hash::BuildHasherDefault<FastHasher>;
 type FastHashMap<K, V> = std::collections::HashMap<K, V, FastBuildHasher>;
-
-struct LowerScratch {
-    buf: [u8; 256],
-    fallback: String,
-}
-
-impl LowerScratch {
-    fn new() -> Self {
-        Self {
-            buf: [0u8; 256],
-            fallback: String::with_capacity(256),
-        }
-    }
-
-    #[inline]
-    fn lower<'a>(&'a mut self, s: &str) -> &'a str {
-        if s.len() <= 256 && s.is_ascii() {
-            let b = &mut self.buf[..s.len()];
-            b.copy_from_slice(s.as_bytes());
-            b.make_ascii_lowercase();
-            // SAFETY: s is verified ASCII, so lowercased bytes are guaranteed valid UTF-8.
-            unsafe { std::str::from_utf8_unchecked(b) }
-        } else {
-            self.fallback.clear();
-            for c in s.chars() {
-                for lc in c.to_lowercase() {
-                    self.fallback.push(lc);
-                }
-            }
-            &self.fallback
-        }
-    }
-}
 
 /// Errors produced while building or encoding a graph snapshot.
 #[derive(Debug, thiserror::Error)]
@@ -165,13 +133,14 @@ pub fn build_graph_snapshot(
     paths.sort();
 
     let root = vault_path;
-    // dense: document NodeId -> dense index. resolver: normalized link target
-    // -> dense index, because `metadata.links` stores raw targets rather than
-    // the actual `.md` document path (see `extract_metadata`).
+    // dense: document NodeId -> dense index. Links resolve through the same
+    // source-aware claim table as backlinks/outgoing, because
+    // `metadata.links` stores raw targets rather than the actual document
+    // path (see `extract_metadata`).
     let mut dense: HashMap<NodeId, u32> = HashMap::with_capacity(paths.len());
     let mut nodes: Vec<GraphNodeMeta> = Vec::with_capacity(paths.len());
     let mut times: Vec<u32> = Vec::with_capacity(paths.len());
-    let mut resolver: HashMap<String, u32> = HashMap::with_capacity(paths.len() * 2);
+    let mut note_dense: HashMap<&str, u32> = HashMap::with_capacity(paths.len());
     let mut rel_paths: Vec<String> = Vec::with_capacity(paths.len());
     for (i, p) in paths.iter().enumerate() {
         let id = vault
@@ -189,13 +158,7 @@ pub fn build_graph_snapshot(
             p.clone()
         };
         rel_paths.push(rel.clone());
-        // (path) links both resolve to this note.
-        resolver.insert(rel.to_lowercase(), i as u32);
-        let rel_noext = rel.trim_end_matches(".md").to_lowercase();
-        resolver.insert(rel_noext, i as u32);
-        if let Some(base) = Path::new(&rel).file_stem().and_then(|s| s.to_str()) {
-            resolver.insert(base.to_lowercase(), i as u32);
-        }
+        note_dense.insert(p.as_str(), i as u32);
         let tags = vault
             .metadata(p)
             .map(|m| basalt_types::to_string_vec(&m.tags))
@@ -234,16 +197,15 @@ pub fn build_graph_snapshot(
         .collect();
     folder_paths.sort();
 
+    // Every claim a note or folder publishes, resolved from the writing
+    // note's position exactly like backlinks and the outgoing panel.
+    let claims = LinkClaims::build_with_folders(vault, &folder_paths);
+
     // Add folder nodes
     let folder_start_idx = nodes.len();
     let mut folder_dense: HashMap<String, u32> = HashMap::new();
     for (fi, fp) in folder_paths.iter().enumerate() {
         let idx = (folder_start_idx + fi) as u32;
-        // Register folder in resolver so `[[folder]]` resolves
-        resolver.insert(fp.to_lowercase(), idx);
-        if let Some(base) = Path::new(fp).file_name().and_then(|name| name.to_str()) {
-            resolver.insert(base.to_lowercase(), idx);
-        }
         nodes.push(GraphNodeMeta {
             path: fp.clone(),
             tags: vec![],
@@ -300,7 +262,6 @@ pub fn build_graph_snapshot(
     }
     let mut pair_counts: FastHashMap<u64, u32> = FastHashMap::default();
     let mut unresolved_dense: HashMap<String, u32> = HashMap::new();
-    let mut scratch = LowerScratch::new();
 
     // Note-to-note/tag/unresolved edges. `iter_forward_links` walks a HashMap
     // and each target list is ordered by arena id, so iterate both in string
@@ -314,55 +275,51 @@ pub fn build_graph_snapshot(
         let Some(&u) = dense.get(&src_id) else {
             continue;
         };
+        let Some(source) = vault.arena.get_string(src_id) else {
+            continue;
+        };
         let mut ordered_targets: Vec<NodeId> = targets.to_vec();
         ordered_targets.sort_by(|a, b| id_key(*a).cmp(id_key(*b)));
         for t in &ordered_targets {
             let v = if let Some(&idx) = dense.get(t) {
                 Some(idx)
             } else if let Some(raw) = vault.arena.get_string(*t) {
-                let raw_lower = scratch.lower(raw);
-                if let Some(&idx) = resolver.get(raw_lower) {
-                    Some(idx)
-                } else {
-                    let no_ext = raw.trim_end_matches(".md");
-                    let no_ext_lower = scratch.lower(no_ext);
-                    if let Some(&idx) = resolver.get(no_ext_lower) {
-                        Some(idx)
-                    } else if let Some(base) =
-                        Path::new(raw.as_str()).file_stem().and_then(|s| s.to_str())
-                    {
-                        let stem_lower = scratch.lower(base);
-                        resolver.get(stem_lower).copied()
-                    } else {
-                        None
+                match claims.resolve_in_vault(raw, source) {
+                    // Same-note anchors and self links map to the source
+                    // note: the `u == v` guard drops the edge instead of
+                    // creating a ghost.
+                    Some(path) => note_dense
+                        .get(path)
+                        .copied()
+                        .or_else(|| folder_dense.get(path).copied()),
+                    // Unresolved wikilink: allocate a ghost node so graph view can render it
+                    None => {
+                        let clean = raw.trim_start_matches('#').trim();
+                        if clean.is_empty() {
+                            None
+                        } else {
+                            let key = clean.to_lowercase();
+                            if let Some(&existing) = unresolved_dense.get(&key) {
+                                Some(existing)
+                            } else {
+                                let unres_idx = nodes.len() as u32;
+                                unresolved_dense.insert(key, unres_idx);
+                                nodes.push(GraphNodeMeta {
+                                    path: clean.to_string(),
+                                    tags: vec![],
+                                    is_attachment: false,
+                                    is_tag: false,
+                                    is_folder: false,
+                                    is_unresolved: true,
+                                    cluster: 0,
+                                    leaf_kind: None,
+                                });
+                                times.push(0);
+                                Some(unres_idx)
+                            }
+                        }
                     }
                 }
-                .or_else(|| {
-                    // Unresolved wikilink: allocate a ghost node so graph view can render it
-                    let clean = raw.trim_start_matches('#').trim();
-                    if clean.is_empty() {
-                        return None;
-                    }
-                    let key = scratch.lower(clean).to_string();
-                    if let Some(&existing) = unresolved_dense.get(&key) {
-                        Some(existing)
-                    } else {
-                        let unres_idx = nodes.len() as u32;
-                        unresolved_dense.insert(key, unres_idx);
-                        nodes.push(GraphNodeMeta {
-                            path: clean.to_string(),
-                            tags: vec![],
-                            is_attachment: false,
-                            is_tag: false,
-                            is_folder: false,
-                            is_unresolved: true,
-                            cluster: 0,
-                            leaf_kind: None,
-                        });
-                        times.push(0);
-                        Some(unres_idx)
-                    }
-                })
             } else {
                 None
             };
@@ -1176,5 +1133,155 @@ mod tests {
             a_node.cluster, b_node.cluster,
             "Unresolved link bridged distinct clusters into a single component!"
         );
+    }
+
+    /// Index `files` under one temp vault and build the snapshot the graph
+    /// view would receive.
+    fn snapshot_fixture(files: &[(&str, &str)]) -> (TempDir, GraphSnapshot) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = Vault::new();
+        for (rel, content) in files {
+            let path = dir.path().join(rel);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, content).unwrap();
+            vault.add_note(path.to_str().unwrap(), content);
+        }
+        let tree = crate::build_flat_tree(&vault, dir.path());
+        let snapshot = build_graph_snapshot(&vault, dir.path(), &tree).unwrap();
+        (dir, snapshot)
+    }
+
+    /// Vault-relative fixture: indexed paths and the flat tree agree, so
+    /// vault-root (`/…`) and source-relative spellings are exercised against
+    /// production-shaped paths.
+    fn snapshot_fixture_indexed(files: &[(&str, &str)]) -> GraphSnapshot {
+        let mut vault = Vault::new();
+        let mut tree = Vec::new();
+        for (path, content) in files {
+            vault.add_note(path, content);
+            tree.push(FlatTreeNode {
+                name: path.rsplit('/').next().unwrap_or(path).to_string(),
+                path: (*path).to_string(),
+                kind: NodeKind::File,
+                depth: path.matches('/').count() as u32,
+                child_count: 0,
+                leaf_kind: Some(DocumentKind::Markdown),
+                mtime: None,
+                ctime: None,
+            });
+        }
+        build_graph_snapshot(&vault, Path::new(""), &tree).unwrap()
+    }
+
+    fn node_of(snapshot: &GraphSnapshot, suffix: &str) -> u32 {
+        snapshot
+            .nodes
+            .iter()
+            .position(|node| node.path == suffix || node.path.ends_with(&format!("/{suffix}")))
+            .unwrap_or_else(|| panic!("missing node {suffix}")) as u32
+    }
+
+    fn has_edge(snapshot: &GraphSnapshot, from: &str, to: &str) -> bool {
+        let (from, to) = (node_of(snapshot, from), node_of(snapshot, to));
+        snapshot
+            .edges
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .any(|&[a, b]| a == from && b == to)
+    }
+
+    fn unresolved_paths(snapshot: &GraphSnapshot) -> Vec<&str> {
+        snapshot
+            .nodes
+            .iter()
+            .filter(|node| node.is_unresolved)
+            .map(|node| node.path.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn graph_snapshot_maps_same_note_anchors_to_the_source_without_ghosts() {
+        // `[[#Intro]]` is a self link even though a note named Intro exists:
+        // it must never resolve to that note or to a ghost.
+        let (_dir, snapshot) = snapshot_fixture(&[
+            (
+                "a.md",
+                "[[#Intro]] [[#^blk]] [[#Missing]]\n# Intro\n\npara ^blk\n",
+            ),
+            ("Intro.md", ""),
+        ]);
+        assert!(
+            unresolved_paths(&snapshot).is_empty(),
+            "{:?}",
+            unresolved_paths(&snapshot)
+        );
+        assert!(!has_edge(&snapshot, "a.md", "Intro.md"));
+        assert!(snapshot.edges.is_empty(), "self anchors form no edge");
+    }
+
+    #[test]
+    fn graph_snapshot_resolves_relative_and_root_links() {
+        let snapshot = snapshot_fixture_indexed(&[
+            (
+                "notes/sub/source.md",
+                "[[./local]] [[../up]] [[/notes/root]]",
+            ),
+            ("notes/sub/local.md", ""),
+            ("notes/up.md", ""),
+            ("notes/root.md", ""),
+        ]);
+        assert!(
+            unresolved_paths(&snapshot).is_empty(),
+            "{:?}",
+            unresolved_paths(&snapshot)
+        );
+        assert!(has_edge(
+            &snapshot,
+            "notes/sub/source.md",
+            "notes/sub/local.md"
+        ));
+        assert!(has_edge(&snapshot, "notes/sub/source.md", "notes/up.md"));
+        assert!(has_edge(&snapshot, "notes/sub/source.md", "notes/root.md"));
+    }
+
+    #[test]
+    fn graph_snapshot_resolves_ambiguous_names_like_backlinks() {
+        let (_dir, snapshot) = snapshot_fixture(&[
+            ("projects/source.md", "[[plan]]"),
+            ("projects/plan.md", ""),
+            ("archive/plan.md", ""),
+        ]);
+        assert!(
+            unresolved_paths(&snapshot).is_empty(),
+            "{:?}",
+            unresolved_paths(&snapshot)
+        );
+        assert!(has_edge(
+            &snapshot,
+            "projects/source.md",
+            "projects/plan.md"
+        ));
+        assert!(!has_edge(
+            &snapshot,
+            "projects/source.md",
+            "archive/plan.md"
+        ));
+    }
+
+    #[test]
+    fn graph_snapshot_resolves_aliases_and_escaped_pipes() {
+        let (_dir, snapshot) = snapshot_fixture(&[
+            ("source.md", "[[Beta]] [[Note\\|shown]]"),
+            ("b.md", "---\naliases:\n  - Beta\n---\n"),
+            ("Note.md", ""),
+        ]);
+        assert!(
+            unresolved_paths(&snapshot).is_empty(),
+            "{:?}",
+            unresolved_paths(&snapshot)
+        );
+        assert!(has_edge(&snapshot, "source.md", "b.md"));
+        assert!(has_edge(&snapshot, "source.md", "Note.md"));
     }
 }

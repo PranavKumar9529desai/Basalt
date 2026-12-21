@@ -18,8 +18,8 @@ use basalt_parser::subpath::{line_of_offset, resolve_subpath, SubpathKind};
 use basalt_parser::{markdown_note_target, scan_markdown_link, scan_wikilinks};
 use basalt_types::frontmatter_bounds;
 use basalt_types::link_key::{
-    compare_link_candidates, link_keys, link_lookup, link_matches_path, normalize_link_target,
-    LinkLookup, LinkRank,
+    compare_link_candidates, link_keys, link_keys_into, link_lookup, link_matches_path,
+    normalize_link_target, LinkKey, LinkLookup, LinkRank,
 };
 use basalt_types::path_utils::{is_md_path, stem_of};
 use basalt_types::{CompactString, VaultPath};
@@ -51,27 +51,61 @@ struct Claim<'a> {
 /// aliases, so a link resolves from the position of the note that wrote it
 /// (same folder, ancestor, descendant, then shortest path) instead of by
 /// global rank alone.
-struct LinkClaims<'a> {
+pub(crate) struct LinkClaims<'a> {
     by_key: HashMap<String, Vec<Claim<'a>>>,
     by_alias: HashMap<String, Vec<&'a str>>,
 }
 
 impl<'a> LinkClaims<'a> {
     fn build(vault: &'a Vault) -> Self {
+        Self::build_scoped(vault, &[], None)
+    }
+
+    /// Claims over the notes plus the given folder paths, for the graph
+    /// snapshot (which resolves folder links too).
+    pub(crate) fn build_with_folders(vault: &'a Vault, folders: &'a [String]) -> Self {
+        Self::build_scoped(vault, folders, None)
+    }
+
+    /// Claims over the notes plus any extra folder paths (the graph snapshot
+    /// resolves folder links too). `only` restricts the index to the keys the
+    /// caller will actually probe, so a backlinks panel does not materialize
+    /// every note's spellings: builds are O(notes) but allocation-light.
+    fn build_scoped(
+        vault: &'a Vault,
+        folders: &'a [String],
+        only: Option<&HashSet<String>>,
+    ) -> Self {
         let mut by_key: HashMap<String, Vec<Claim<'a>>> = HashMap::new();
         let mut by_alias: HashMap<String, Vec<&'a str>> = HashMap::new();
+        let keep = |key: &str| only.is_none_or(|set| set.contains(key));
+        let mut scratch: Vec<LinkKey> = Vec::with_capacity(6);
         for (_, path, meta) in vault.notes() {
-            for entry in link_keys(path, false) {
-                by_key.entry(entry.key).or_default().push(Claim {
-                    path,
-                    rank: entry.rank,
-                });
+            link_keys_into(path, false, &mut scratch);
+            for entry in &scratch {
+                if keep(&entry.key) {
+                    by_key.entry(entry.key.clone()).or_default().push(Claim {
+                        path,
+                        rank: entry.rank,
+                    });
+                }
             }
             for alias in &meta.aliases {
-                by_alias
-                    .entry(normalize_link_target(alias))
-                    .or_default()
-                    .push(path);
+                let key = normalize_link_target(alias);
+                if keep(&key) {
+                    by_alias.entry(key).or_default().push(path);
+                }
+            }
+        }
+        for folder in folders {
+            link_keys_into(folder, true, &mut scratch);
+            for entry in &scratch {
+                if keep(&entry.key) {
+                    by_key.entry(entry.key.clone()).or_default().push(Claim {
+                        path: folder,
+                        rank: entry.rank,
+                    });
+                }
             }
         }
         Self { by_key, by_alias }
@@ -97,7 +131,7 @@ impl<'a> LinkClaims<'a> {
     /// Best note for `raw` written in `source`, borrowing both from the vault.
     /// An empty path answers the source note; a bare key falls back to a
     /// frontmatter alias. `None` when nothing answers.
-    fn resolve_in_vault<'b>(&'b self, raw: &str, source: &'b str) -> Option<&'b str>
+    pub(crate) fn resolve_in_vault<'b>(&'b self, raw: &str, source: &'b str) -> Option<&'b str>
     where
         'a: 'b,
     {
@@ -107,19 +141,6 @@ impl<'a> LinkClaims<'a> {
             LinkLookup::Key(key) => self
                 .best(&key, source, false)
                 .or_else(|| self.best_alias(&key, source)),
-        }
-    }
-
-    /// Owned form for callers whose `source` outlives no vault borrow (the
-    /// outgoing-links plan is built per request edge).
-    fn resolve_owned(&self, raw: &str, source: &str) -> Option<String> {
-        match link_lookup(raw, Some(source)) {
-            LinkLookup::SourceNote => Some(source.to_string()),
-            LinkLookup::ExactPath(key) => self.best(&key, source, true).map(str::to_string),
-            LinkLookup::Key(key) => self
-                .best(&key, source, false)
-                .or_else(|| self.best_alias(&key, source))
-                .map(str::to_string),
         }
     }
 }
@@ -258,7 +279,21 @@ impl Vault {
         if wanted.is_empty() {
             return HashMap::new();
         }
-        let claims = LinkClaims::build(self);
+        // Only the keys that can answer a link to a wanted note matter: its
+        // spellings and declared aliases. The claim map keeps every claimant
+        // of those keys so ambiguity still resolves exactly as elsewhere.
+        let mut wanted_keys: HashSet<String> = HashSet::new();
+        for path in &wanted {
+            wanted_keys.extend(link_keys(path, false).into_iter().map(|entry| entry.key));
+            if let Some(meta) = self.metadata(path) {
+                wanted_keys.extend(
+                    meta.aliases
+                        .iter()
+                        .map(|alias| normalize_link_target(alias)),
+                );
+            }
+        }
+        let claims = LinkClaims::build_scoped(self, &[], Some(&wanted_keys));
         let mut out: HashMap<&str, Vec<&str>> = HashMap::new();
         for (string_id, raw) in self.arena.all_strings().enumerate() {
             let Some(sources) = self.graph.get_back_links(NodeId::new(string_id as u32)) else {
@@ -509,7 +544,7 @@ impl Vault {
             if resolved_edges.contains_key(&norm) {
                 continue;
             }
-            if let Some(claimed) = claims.resolve_owned(raw, path) {
+            if let Some(claimed) = claims.resolve_in_vault(raw, path) {
                 resolved_edges.insert(norm, (Some(claimed.to_string()), true));
             } else {
                 let asset = self
@@ -1845,6 +1880,19 @@ mod tests {
             vec!["notes/sub/source.md"]
         );
         assert!(vault.backlink_sources("up.md").is_empty());
+    }
+
+    #[test]
+    fn backslash_path_separators_resolve_like_forward_slashes() {
+        let vault = indexed(&[
+            ("notes/source.md", "[[sub\\local]] [[.\\sub\\local]]"),
+            ("notes/sub/local.md", ""),
+        ]);
+        // One source note counts once: both spellings name the same file.
+        assert_eq!(
+            vault.backlink_sources("notes/sub/local.md"),
+            vec!["notes/source.md"]
+        );
     }
 
     #[test]

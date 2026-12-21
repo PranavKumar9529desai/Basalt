@@ -26,10 +26,14 @@ export function usePreviewDeps(viewServices: ViewServices): PreviewDeps {
       runQuery: (dql: string) =>
         endpoints.queries.run_query({ dql }).then(expectSuccess),
       runTasksQuery: () => endpoints.queries.get_tasks().then(expectSuccess),
-      resolveAsset: viewServices.resolveAsset ?? (() => null),
-      resolveLinkTargetKind: (target) =>
-        findLinkTarget(target)?.type ?? "unresolved",
-      getDrawingSvg: viewServices.getDrawingSvg,
+      resolveAsset: (target, sourcePath) =>
+        viewServices.resolveAsset?.(target, sourcePath) ?? null,
+      resolveLinkTargetKind: (target, sourcePath) =>
+        findLinkTarget(target, sourcePath)?.type ?? "unresolved",
+      getDrawingSvg: viewServices.getDrawingSvg
+        ? (path, sourcePath) =>
+            viewServices.getDrawingSvg!(path, sourcePath)
+        : undefined,
       onOpenLink: (name: string) => {
         const target = findLinkTarget(name);
         if (!target) return;

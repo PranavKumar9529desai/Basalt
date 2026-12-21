@@ -125,9 +125,15 @@ export interface BlockHost {
     line: number,
   ) => void | Promise<unknown>;
   readonly onEditTask?: (path: string, line: number) => void | Promise<unknown>;
-  readonly resolveAsset?: (target: string) => string | null;
-  readonly getDrawingSvg?: (path: string) => Promise<string | null>;
-  readonly linkTargetKind?: (target: string) => LinkTargetKind;
+  readonly resolveAsset?: (target: string, sourcePath?: string) => string | null;
+  readonly getDrawingSvg?: (
+    path: string,
+    sourcePath?: string,
+  ) => Promise<string | null>;
+  readonly linkTargetKind?: (
+    target: string,
+    sourcePath?: string,
+  ) => LinkTargetKind;
   /** Note this surface is editing: scopes relative link resolution and seeds
    *  the note-embed ancestor set. */
   readonly sourcePath?: () => string | null;

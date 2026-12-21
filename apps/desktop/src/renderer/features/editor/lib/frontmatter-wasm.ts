@@ -15,6 +15,18 @@ export type EditorWasmExports = {
   ): number;
   wl_outline(input_offset: number, input_len: number): number;
   wl_heading_link(input_offset: number, input_len: number): number;
+  wl_link_lookup(
+    input_offset: number,
+    input_len: number,
+    source_offset: number,
+    source_len: number,
+  ): number;
+  wl_compare_candidates(
+    input_offset: number,
+    input_len: number,
+    selector_offset: number,
+    selector_len: number,
+  ): number;
   memory: WebAssembly.Memory;
 };
 

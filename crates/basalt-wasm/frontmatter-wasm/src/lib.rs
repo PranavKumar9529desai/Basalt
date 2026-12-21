@@ -31,6 +31,8 @@ pub const FM_ERR_OFFSET_MISMATCH: i32 = -2;
 pub const WL_ERR_SELECTOR_NOT_ALLOCATED: i32 = -3;
 /// A subpath call's selector offset does not match its owned buffer.
 pub const WL_ERR_SELECTOR_OFFSET_MISMATCH: i32 = -4;
+/// A link-rule call received a payload that is not valid JSON/shape.
+pub const WL_ERR_BAD_PAYLOAD: i32 = -5;
 /// The subpath selected nothing in the document.
 pub const WL_NO_MATCH: i32 = 0;
 
@@ -272,6 +274,99 @@ pub extern "C" fn wl_heading_link(input_offset: u32, input_len: u32) -> i32 {
     publish(serde_json::to_vec(&cleaned).unwrap_or_default())
 }
 
+/// Canonical link lookup for the renderer's tree index and unresolved-link
+/// creation. INPUT holds the raw link text; SELECTOR holds the source note path
+/// (length 0 = unknown). Publishes JSON
+/// `{text, key, scope, path}`: `text` is case-preserving canonical target text,
+/// `key` the lowercase lookup key, `scope` one of `source|exact|key` and `path`
+/// the case-preserving path the link names.
+#[no_mangle]
+pub extern "C" fn wl_link_lookup(
+    input_offset: u32,
+    input_len: u32,
+    source_offset: u32,
+    source_len: u32,
+) -> i32 {
+    let raw = match document_text(input_offset, input_len) {
+        Ok(text) => text,
+        Err(code) => return fail(code),
+    };
+    let source = if source_len == 0 {
+        None
+    } else {
+        match selector_text(source_offset, source_len) {
+            Ok(text) => Some(text),
+            Err(code) => return fail(code),
+        }
+    };
+    let text = basalt_types::link_key::canonical_link_target(&raw);
+    let (scope, key, path) = match basalt_types::link_key::link_lookup(&raw, source.as_deref()) {
+        basalt_types::link_key::LinkLookup::SourceNote => {
+            ("source", String::new(), source.clone().unwrap_or_default())
+        }
+        basalt_types::link_key::LinkLookup::ExactPath(key) => {
+            let path = if let Some(rooted) = text.strip_prefix('/') {
+                rooted.trim_start_matches('/').to_string()
+            } else {
+                basalt_types::link_key::relative_path_from(source.as_deref().unwrap_or(""), &text)
+            };
+            ("exact", key, path)
+        }
+        basalt_types::link_key::LinkLookup::Key(key) => ("key", key, text.clone()),
+    };
+    publish(
+        serde_json::to_vec(&serde_json::json!({
+            "text": text,
+            "key": key,
+            "scope": scope,
+            "path": path,
+        }))
+        .unwrap_or_default(),
+    )
+}
+
+/// Compare two link candidates with the canonical Rust ordering. INPUT holds
+/// the source note path; SELECTOR holds JSON `[aPath, aRank, bPath, bRank]`.
+/// Publishes `-1 | 0 | 1`.
+#[no_mangle]
+pub extern "C" fn wl_compare_candidates(
+    input_offset: u32,
+    input_len: u32,
+    selector_offset: u32,
+    selector_len: u32,
+) -> i32 {
+    let source = match document_text(input_offset, input_len) {
+        Ok(text) => text,
+        Err(code) => return fail(code),
+    };
+    let payload = match selector_text(selector_offset, selector_len) {
+        Ok(text) => text,
+        Err(code) => return fail(code),
+    };
+    let Ok((a_path, a_rank, b_path, b_rank)) =
+        serde_json::from_str::<(String, u8, String, u8)>(&payload)
+    else {
+        return fail(WL_ERR_BAD_PAYLOAD);
+    };
+    let (Some(a_rank), Some(b_rank)) = (
+        basalt_types::link_key::LinkRank::from_wire(a_rank),
+        basalt_types::link_key::LinkRank::from_wire(b_rank),
+    ) else {
+        return fail(WL_ERR_BAD_PAYLOAD);
+    };
+    let order = basalt_types::link_key::compare_link_candidates(
+        &source,
+        (&a_path, a_rank),
+        (&b_path, b_rank),
+    );
+    let value = match order {
+        std::cmp::Ordering::Less => -1,
+        std::cmp::Ordering::Equal => 0,
+        std::cmp::Ordering::Greater => 1,
+    };
+    publish(serde_json::to_vec(&value).unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,7 +421,10 @@ mod tests {
         assert_eq!(wl_resolve(input, 4, 0, 0), WL_ERR_SELECTOR_NOT_ALLOCATED);
         let selector = wl_alloc_selector(4);
         SELECTOR.with(|s| write(s.borrow_mut().as_mut().unwrap(), b"nope"));
-        assert_eq!(wl_resolve(input, 4, selector + 1, 4), WL_ERR_SELECTOR_OFFSET_MISMATCH);
+        assert_eq!(
+            wl_resolve(input, 4, selector + 1, 4),
+            WL_ERR_SELECTOR_OFFSET_MISMATCH
+        );
         assert_eq!(wl_resolve(input, 4, selector, 4), WL_NO_MATCH);
         assert_eq!(fm_ptr(), 0);
     }
@@ -347,6 +445,65 @@ mod tests {
         INPUT.with(|i| write(i.borrow_mut().as_mut().unwrap(), raw.as_bytes()));
         assert!(wl_heading_link(input, raw.len() as u32) > 0);
         assert_eq!(read_result(), "\"A B C\"");
+    }
+
+    #[test]
+    fn link_lookup_and_compare_use_the_canonical_rules() {
+        reset();
+        let write_input = |text: &str| {
+            let bytes = text.as_bytes();
+            let ptr = fm_alloc(bytes.len() as u32);
+            INPUT.with(|i| write(i.borrow_mut().as_mut().unwrap(), bytes));
+            (ptr, bytes.len() as u32)
+        };
+        let write_selector = |text: &str| {
+            let bytes = text.as_bytes();
+            let ptr = wl_alloc_selector(bytes.len() as u32);
+            SELECTOR.with(|s| write(s.borrow_mut().as_mut().unwrap(), bytes));
+            (ptr, bytes.len() as u32)
+        };
+        let read_json =
+            || -> serde_json::Value { serde_json::from_str(&read_result()).expect("json result") };
+
+        let (input, input_len) = write_input(" ../Up ");
+        let (selector, selector_len) = write_selector("Notes/Sub/A.md");
+        assert!(wl_link_lookup(input, input_len, selector, selector_len) > 0);
+        let json = read_json();
+        assert_eq!(json["text"], "../Up");
+        assert_eq!(json["key"], "notes/up");
+        assert_eq!(json["scope"], "exact");
+        assert_eq!(json["path"], "Notes/Up");
+
+        let (input, input_len) = write_input("Missing\\|Alias");
+        let (selector, selector_len) = write_selector("");
+        assert!(wl_link_lookup(input, input_len, selector, selector_len) > 0);
+        let json = read_json();
+        assert_eq!(json["text"], "Missing");
+        assert_eq!(json["key"], "missing");
+        assert_eq!(json["scope"], "key");
+        assert_eq!(json["path"], "Missing");
+
+        let (input, input_len) = write_input("notes\\sub");
+        let (selector, selector_len) = write_selector("");
+        assert!(wl_link_lookup(input, input_len, selector, selector_len) > 0);
+        assert_eq!(read_json()["key"], "notes/sub");
+
+        let (input, input_len) = write_input("#Heading");
+        let (selector, selector_len) = write_selector("a.md");
+        assert!(wl_link_lookup(input, input_len, selector, selector_len) > 0);
+        assert_eq!(read_json()["scope"], "source");
+
+        let (input, input_len) = write_input("projects/Source.md");
+        let (selector, selector_len) =
+            write_selector(r#"["projects/plan.md",3,"archive/plan.md",3]"#);
+        assert!(wl_compare_candidates(input, input_len, selector, selector_len) > 0);
+        assert_eq!(read_result(), "-1");
+
+        let (selector, selector_len) = write_selector("not json");
+        assert_eq!(
+            wl_compare_candidates(input, input_len, selector, selector_len),
+            WL_ERR_BAD_PAYLOAD
+        );
     }
 
     #[test]

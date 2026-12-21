@@ -130,6 +130,54 @@ describe("wikilink picker — Tab continuation", () => {
     expect(view.state.selection.main.head).toBe(19);
     view.destroy();
   });
+
+  it("does not fold a new heading into an existing subpath on Tab", async () => {
+    const { view } = mount("[[Note#Old]]", 5);
+    startCompletion(view);
+    await settle();
+    expect(dispatchKeyEvent(view, "Tab")).toBe(true);
+    expect(view.state.doc.toString()).toBe("[[Note#Old]]");
+    await settle();
+    // The reopened picker owns the subpath range: accepting a heading
+    // replaces the old one instead of appending `#Old`.
+    dispatchKeyEvent(view, "ArrowDown");
+    dispatchKeyEvent(view, "Enter");
+    expect(view.state.doc.toString()).toBe("[[Note#Heading One]]");
+    view.destroy();
+  });
+
+  it("Tab then Enter on a link with a subpath replaces only the target segment", async () => {
+    const { view } = mount("[[Old#Head]]", 4, [
+      { name: "New.md", path: "New.md" },
+    ]);
+    startCompletion(view);
+    await settle();
+    expect(dispatchKeyEvent(view, "Tab")).toBe(true);
+    expect(view.state.doc.toString()).toBe("[[New#Head]]");
+    await settle();
+    dispatchKeyEvent(view, "ArrowDown");
+    dispatchKeyEvent(view, "Enter");
+    expect(view.state.doc.toString()).toBe("[[New#Heading One]]");
+    view.destroy();
+  });
+
+  it("writes the cleaned heading path, not the raw heading text", async () => {
+    const { view } = mount("[[No]]", 4, undefined, {
+      headings: ["C# sharp | note"],
+      headingPaths: ["C sharp note"],
+      blocks: [],
+    });
+    startCompletion(view);
+    await settle();
+    dispatchKeyEvent(view, "Tab");
+    await settle();
+    expect(currentCompletions(view.state).map((c) => c.label)).toContain(
+      "#C sharp note",
+    );
+    dispatchKeyEvent(view, "Enter");
+    expect(view.state.doc.toString()).toBe("[[Note#C sharp note]]");
+    view.destroy();
+  });
 });
 
 describe("wikilink picker — | acceptance", () => {

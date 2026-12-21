@@ -87,12 +87,16 @@ export function createNoteEmbedSurface(
       onHoverLink: host.onHoverLink,
       onHoverLeave: host.onHoverLeave,
       onDismissHover: host.onDismissHover,
-      resolveAsset: host.resolveAsset,
+      resolveAsset: host.resolveAsset
+        ? (target: string) => host.resolveAsset!(target, path)
+        : undefined,
       resolveLinkTargetKind: (target) =>
         host.findLinkTarget?.(target, path)?.type ??
-        host.linkTargetKind?.(target) ??
+        host.linkTargetKind?.(target, path) ??
         "unresolved",
-      getDrawingSvg: host.getDrawingSvg,
+      getDrawingSvg: host.getDrawingSvg
+        ? (drawing: string) => host.getDrawingSvg!(drawing, path)
+        : undefined,
       parseFrontmatter: host.frontmatter?.parse,
       runQuery: host.runQuery,
       runTasksQuery: host.runTasksQuery,
@@ -118,6 +122,18 @@ export function createNoteEmbedSurface(
       sourcePath: () => path,
       findLinkTarget: (target, sourcePath) =>
         host.findLinkTarget?.(target, sourcePath ?? path),
+      resolveAsset: host.resolveAsset
+        ? (target, sourcePath) =>
+            host.resolveAsset!(target, sourcePath ?? path)
+        : undefined,
+      getDrawingSvg: host.getDrawingSvg
+        ? (drawing, sourcePath) =>
+            host.getDrawingSvg!(drawing, sourcePath ?? path)
+        : undefined,
+      linkTargetKind: host.linkTargetKind
+        ? (target, sourcePath) =>
+            host.linkTargetKind!(target, sourcePath ?? path)
+        : undefined,
       readNoteText: host.readNoteText,
       resolveSubpath: host.resolveSubpath,
       openLinkFrom: host.openLinkFrom,

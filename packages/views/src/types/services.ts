@@ -172,8 +172,10 @@ export interface ViewServices {
     tab: { id: string; path: string },
     newName: string,
   ) => Promise<RenameResult>;
-  /** Resolve an embed target (![[target]]) to a loadable asset URL. */
-  resolveAsset?: (target: string) => string | null;
+  /** Resolve an embed target (![[target]]) to a loadable asset URL.
+   *  `sourcePath` is the note the link was written in, when known: relative
+   *  (`./`, `../`) and vault-root (`/`) targets resolve against it. */
+  resolveAsset?: (target: string, sourcePath?: string) => string | null;
   /** Save a remote image a note references into the vault, on the user's
    *  explicit gesture from the embed chip. Production `img-src` has no
    *  `https:`, so this is the only path that may fetch remote media. Resolves
@@ -188,8 +190,12 @@ export interface ViewServices {
   ) => Promise<RemoteImageSaveOutcome>;
   /** Hand a vault path to the OS default handler (used by the asset leaf). */
   openInSystem?: (path: string) => void;
-  /** Render a saved drawing file to an SVG string for ![[drawing]] embeds. */
-  getDrawingSvg?: (path: string) => Promise<string | null>;
+  /** Render a saved drawing file to an SVG string for ![[drawing]] embeds.
+   *  `sourcePath` scopes relative/root link resolution like `resolveAsset`. */
+  getDrawingSvg?: (
+    path: string,
+    sourcePath?: string,
+  ) => Promise<string | null>;
   /** Read raw text of a vault document for read-only previews. */
   readPreviewText?: (path: string) => Promise<string>;
   /** Classify a vault entry's DocumentKind and ContentKind when not pre-supplied. */

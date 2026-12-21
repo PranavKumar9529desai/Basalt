@@ -277,6 +277,31 @@ describe("transclusion/loader", () => {
     expect(broken.reason).toContain("DoesNotExist.md");
   });
 
+  it("resolves a relative transclusion target against the note it was written in", async () => {
+    const seen: Array<[string, string | undefined]> = [];
+    const readNote = vi.fn(async (path: string) => {
+      if (path === "drawings/Sub/Sample.md") return sampleDoc;
+      throw new Error("ENOENT");
+    });
+    const result = await loadTransclusionContent(
+      { notePath: "./Sample", subpath: "Architecture" },
+      {
+        sourcePath: "drawings/Sub/Board.excalidraw.md",
+        readNote,
+        findLinkTarget: (name, sourcePath) => {
+          seen.push([name, sourcePath]);
+          return name === "./Sample" &&
+            sourcePath === "drawings/Sub/Board.excalidraw.md"
+            ? { path: "drawings/Sub/Sample.md", type: "note" }
+            : undefined;
+        },
+      },
+    );
+    expect(seen).toEqual([["./Sample", "drawings/Sub/Board.excalidraw.md"]]);
+    expect(result.status).toBe("ok");
+    expect(result.notePath).toBe("drawings/Sub/Sample.md");
+  });
+
   it("materializes companion text elements for SVG/PNG export so frames never export as blank boxes", async () => {
     const frameEl = createTransclusionFrameElement({
       id: "frame-arch",

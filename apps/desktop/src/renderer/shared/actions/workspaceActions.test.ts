@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "./appRuntimeRef";
 import {
@@ -6,6 +6,8 @@ import {
   useVaultExplorerStore,
   useVaultTreeStore,
 } from "../../features/vault";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- test-only helper installing the real Rust link rules from the committed artifact
+import { installRealLinkKeyRules } from "../../features/vault/lib/linkRulesTestUtils";
 import { reconcileRestoredTabs } from "../session/reconcileRestoredTabs";
 import {
   getTestWorkspace,
@@ -34,6 +36,8 @@ const { classifyEntryMock, getFileViewStateMock, trashPathsMock } = vi.hoisted(
     })),
   }),
 );
+
+beforeAll(() => installRealLinkKeyRules());
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   const original = await importOriginal<typeof import("@workspace/platform")>();
@@ -400,28 +404,74 @@ describe("createNoteFromQuery", () => {
     }
   });
 
-  it.each(["./Nested/Note", "../Sibling"])(
-    "rejects the unresolved relative target %s with a notice",
-    async (target) => {
-      const createNote = vi.fn();
+  it.each([
+    ["./Nested/Note", "projects/Nested/Note.md"],
+    ["../Sibling", "Sibling.md"],
+    ["Nested\\Note", "Nested/Note.md"],
+  ])(
+    "resolves the relative target %s against the source note",
+    async (target, name) => {
+      const createNote = vi.fn(async () => ({
+        ok: true,
+        value: { path: name, name: "Missing" },
+      }));
       const restore = installCreateEndpoints(createNote);
-      const notice = vi.fn();
       try {
-        await expect(
-          createNoteFromQuery(target, {
-            sourcePath: "projects/Alpha.md",
-            notice,
-          }),
-        ).resolves.toBe(false);
-        expect(createNote).not.toHaveBeenCalled();
-        expect(notice).toHaveBeenCalledTimes(1);
+        await createNoteFromQuery(target, {
+          sourcePath: "projects/Alpha.md",
+          mode: "tab",
+        });
+        expect(createNote).toHaveBeenCalledWith({ name, parent: null });
       } finally {
         restore();
       }
     },
   );
 
-  it.each(["", "   ", "/", "a/../b", "bad*name", "back\\slash"])(
+  it("does not re-parent a source-relative target under same-folder", async () => {
+    useSettingsStore.setState({
+      values: { ...SETTINGS_DEFAULTS, defaultNoteLocation: "same-folder" },
+    });
+    const createNote = vi.fn(async () => ({
+      ok: true,
+      value: { path: "projects/Missing.md", name: "Missing" },
+    }));
+    const restore = installCreateEndpoints(createNote);
+    try {
+      await createNoteFromQuery("./Missing", {
+        sourcePath: "projects/Alpha.md",
+      });
+      // The relative target is already resolved against the source folder;
+      // re-parenting would create projects/projects/Missing.md.
+      expect(createNote).toHaveBeenCalledWith({
+        name: "projects/Missing.md",
+        parent: null,
+      });
+    } finally {
+      restore();
+    }
+  });
+
+  it("strips the escape before an alias pipe instead of creating a trailing backslash path", async () => {
+    const createNote = vi.fn(async () => ({
+      ok: true,
+      value: { path: "Missing.md", name: "Missing" },
+    }));
+    const restore = installCreateEndpoints(createNote);
+    try {
+      await createNoteFromQuery("Missing\\|Alias", {
+        sourcePath: "projects/Alpha.md",
+      });
+      expect(createNote).toHaveBeenCalledWith({
+        name: "Missing.md",
+        parent: null,
+      });
+    } finally {
+      restore();
+    }
+  });
+
+  it.each(["", "   ", "/", "a/../b", "bad*name", "|Alias", "#Heading"])(
     "rejects %j with a notice and creates nothing",
     async (target) => {
       const createNote = vi.fn();

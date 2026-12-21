@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { VaultTreeIndex } from "./treeIndex";
+import { installRealLinkKeyRules } from "./linkRulesTestUtils";
 import type { FlatTreeNode, LinkKeyEntry } from "../types";
+
+beforeAll(() => installRealLinkKeyRules());
 
 /**
  * Test fixtures carry `linkKeys` exactly as Rust ships them (BTRE v4): the
@@ -241,6 +244,24 @@ describe("VaultTreeIndex", () => {
     expect(index.findLinkTarget("My\u00a0Note")?.path).toBe("My Note.md");
     expect(index.findLinkTarget("Cafe\u0301")?.path).toBe("Café.md");
     expect(index.findLinkTarget("Active\\|alias")?.path).toBe("Active.md");
+    // Internal backslashes are path separators, exactly as in Rust.
+    expect(index.findLinkTarget("Active\\")?.path).toBe("Active.md");
+  });
+
+  it("resolves targets under a source note from Rust-scoped paths", () => {
+    const index = VaultTreeIndex.from(createSampleNodes());
+    expect(
+      index.findLinkTarget("Active\\", "Projects/Archive/Old.md")?.path,
+    ).toBe("Projects/Archive/Active.md");
+    expect(
+      index.findLinkTarget("Projects\\Archive\\Active", "README.md")?.path,
+    ).toBe("Projects/Archive/Active.md");
+    // Empty target names the note it was written in; without a source it is
+    // just an empty key.
+    expect(index.findLinkTarget("#Any heading", "README.md")?.path).toBe(
+      "README.md",
+    );
+    expect(index.findLinkTarget("#Any heading")).toBeUndefined();
   });
 
   it("prefers unrelated notes by shortest path after proximity", () => {

@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import type { FlatTreeNode } from "../types";
 import { VaultTreeIndex } from "./treeIndex";
+import { installRealLinkKeyRules } from "./linkRulesTestUtils";
+
+beforeAll(() => installRealLinkKeyRules());
 
 const findLinkTarget = (
   nodes: FlatTreeNode[],

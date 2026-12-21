@@ -118,7 +118,7 @@ pub fn link_lookup(raw: &str, source_path: Option<&str>) -> LinkLookup {
     let relative = key == "." || key == ".." || key.starts_with("./") || key.starts_with("../");
     if relative {
         if let Some(source) = source_path {
-            return LinkLookup::ExactPath(relative_path_from(source, &key));
+            return LinkLookup::ExactPath(relative_path_from(source, &key).to_lowercase());
         }
     }
     LinkLookup::Key(key)
@@ -126,10 +126,11 @@ pub fn link_lookup(raw: &str, source_path: Option<&str>) -> LinkLookup {
 
 /// Resolve `target` (`./x`, `../x`) against the folder holding `source_path`.
 /// Segments above the vault root are dropped; a trailing slash is kept so
-/// folder links stay distinguishable.
+/// folder links stay distinguishable. Case is preserved so creation paths keep
+/// the source folder's spelling; matching lowercases the result.
 #[must_use]
 pub fn relative_path_from(source_path: &str, target: &str) -> String {
-    let source = canonical_link_text(&source_path.replace('\\', "/")).to_lowercase();
+    let source = canonical_link_text(&source_path.replace('\\', "/"));
     let mut segments: Vec<&str> = source.split('/').filter(|part| !part.is_empty()).collect();
     segments.pop();
     for part in target.split('/') {
@@ -149,12 +150,22 @@ pub fn relative_path_from(source_path: &str, target: &str) -> String {
 }
 
 /// Normalize raw link text into the comparable key form: NFC, NBSP as space,
-/// trim, drop the `|alias` (and the `\` escaping it), then drop the `#anchor`,
-/// lowercase. No extension handling — that lives in [`link_keys`], the only
-/// place that knows a file's spellings.
+/// trim, drop the `|alias` (and the trailing `\` escaping it), then drop the
+/// `#anchor`, turn internal `\` path separators into `/`, lowercase. No
+/// extension handling — that lives in [`link_keys`], the only place that knows
+/// a file's spellings.
 #[must_use]
 pub fn normalize_link_target(raw: &str) -> String {
-    canonical_link_text(wikilink_target(raw)).to_lowercase()
+    canonical_link_target(raw).to_lowercase()
+}
+
+/// Case-preserving companion of [`normalize_link_target`]: the target text a
+/// link names, with the alias and anchor dropped and `\` separators repaired.
+/// Creation paths use it so a written note keeps the author's casing.
+#[must_use]
+pub fn canonical_link_target(raw: &str) -> String {
+    let target = wikilink_target(raw);
+    canonical_link_text(&target.replace('\\', "/"))
 }
 
 /// Every spelling `link_keys` accepts for `path`, best rank first, deduped.
@@ -163,60 +174,67 @@ pub fn normalize_link_target(raw: &str) -> String {
 /// (`[[docs/]]`). Keys are always forward-slash, lowercased.
 #[must_use]
 pub fn link_keys(path: &str, is_folder: bool) -> Vec<LinkKey> {
+    let mut out = Vec::with_capacity(6);
+    link_keys_into(path, is_folder, &mut out);
+    out
+}
+
+/// [`link_keys`] into a caller-owned buffer: clears `out` first so hot
+/// callers (vault-wide claim building) reuse one allocation per scan.
+pub fn link_keys_into(path: &str, is_folder: bool, out: &mut Vec<LinkKey>) {
+    out.clear();
     let normalized = canonical_link_text(&path.replace('\\', "/"));
     let path = normalized.trim_matches('/');
     if path.is_empty() {
-        return Vec::new();
+        return;
     }
     let lower = path.to_lowercase();
     let name_start = lower.rfind('/').map_or(0, |i| i + 1);
     let name = &lower[name_start..];
     let parent = &lower[..name_start];
 
-    let mut out: Vec<LinkKey> = Vec::with_capacity(6);
-    push_key(&mut out, lower.clone(), LinkRank::ExactPath);
+    push_key(out, lower.clone(), LinkRank::ExactPath);
 
     if is_folder {
-        push_key(&mut out, format!("{lower}/"), LinkRank::ExactPath);
-        push_key(&mut out, name.to_string(), LinkRank::ExactName);
-        push_key(&mut out, format!("{name}/"), LinkRank::ExactName);
-        return out;
+        push_key(out, format!("{lower}/"), LinkRank::ExactPath);
+        push_key(out, name.to_string(), LinkRank::ExactName);
+        push_key(out, format!("{name}/"), LinkRank::ExactName);
+        return;
     }
 
     if let Some(bare) = strip_final_extension(name) {
         push_key(
-            &mut out,
+            out,
             format!("{parent}{bare}"),
             LinkRank::PathWithoutExtension,
         );
     }
-    push_key(&mut out, name.to_string(), LinkRank::ExactName);
+    push_key(out, name.to_string(), LinkRank::ExactName);
     if let Some(bare) = strip_final_extension(name) {
-        push_key(&mut out, bare.to_string(), LinkRank::NameWithoutExtension);
+        push_key(out, bare.to_string(), LinkRank::NameWithoutExtension);
     }
     if let Some(stem) = stem_of(name) {
         let stem = stem.to_lowercase();
         if stem != name {
-            push_key(&mut out, format!("{parent}{stem}"), LinkRank::PathStem);
-            push_key(&mut out, stem.clone(), LinkRank::NameStem);
+            push_key(out, format!("{parent}{stem}"), LinkRank::PathStem);
+            push_key(out, stem.clone(), LinkRank::NameStem);
         }
     }
     // Relative tails: `[[notes/b]]` names `deep/notes/b.md`.
     for (index, _) in lower.match_indices('/') {
         let tail = &lower[index + 1..];
-        push_key(&mut out, tail.to_string(), LinkRank::PathTail);
+        push_key(out, tail.to_string(), LinkRank::PathTail);
         if let Some(bare) = strip_final_extension(tail) {
-            push_key(&mut out, bare.to_string(), LinkRank::PathTail);
+            push_key(out, bare.to_string(), LinkRank::PathTail);
         }
         if let Some(stem) = stem_of(tail) {
             let stem = stem.to_lowercase();
             if stem != tail {
-                push_key(&mut out, stem, LinkRank::PathTailStem);
+                push_key(out, stem, LinkRank::PathTailStem);
             }
         }
     }
     out.sort_by_key(|key| key.rank);
-    out
 }
 
 /// Insert `key`, keeping the best (lowest) rank when it is already present.
@@ -478,6 +496,36 @@ mod tests {
     }
 
     #[test]
+    fn internal_backslashes_are_path_separators() {
+        assert_eq!(normalize_link_target("notes\\b"), "notes/b");
+        assert_eq!(normalize_link_target("notes\\b\\|Alias"), "notes/b");
+        // The trailing escape before an alias is still only an escape.
+        assert_eq!(normalize_link_target("Note\\"), "note");
+        assert_eq!(normalize_link_target("Note\\\\|Alias"), "note/");
+        assert!(matches_from("notes\\b", "source.md", "notes/b.md"));
+        assert_eq!(
+            link_lookup("./sub\\b", Some("notes/a.md")),
+            LinkLookup::ExactPath("notes/sub/b".into())
+        );
+        assert_eq!(
+            link_lookup("..\\up", Some("notes/sub/a.md")),
+            LinkLookup::ExactPath("notes/up".into())
+        );
+    }
+
+    #[test]
+    fn link_keys_into_reuses_and_clears_the_buffer() {
+        let mut out = Vec::new();
+        link_keys_into("notes/a.md", false, &mut out);
+        let first = out.clone();
+        assert!(!first.is_empty());
+        link_keys_into("", false, &mut out);
+        assert!(out.is_empty(), "an empty path clears the buffer");
+        link_keys_into("notes/a.md", false, &mut out);
+        assert_eq!(out, first);
+    }
+
+    #[test]
     fn nfc_and_nbsp_spellings_match_the_file() {
         assert!(matches(" Cafe\u{301} ", "Caf\u{e9}.md"));
         assert!(matches("My\u{a0}Note", "My Note.md"));
@@ -550,7 +598,7 @@ mod tests {
             (LinkProximity::Elsewhere, 1)
         );
 
-        let mut candidates = vec![
+        let mut candidates = [
             ("elsewhere/plan.md", LinkRank::NameWithoutExtension),
             ("deep/notes/plan.md", LinkRank::NameWithoutExtension),
             ("deep/plan.md", LinkRank::NameWithoutExtension),

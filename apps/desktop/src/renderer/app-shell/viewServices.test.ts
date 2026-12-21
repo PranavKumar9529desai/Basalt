@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   return {
@@ -8,6 +8,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 });
 
 import { useVaultTreeStore, type FlatTreeNode } from "../features/vault";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- test-only helper installing the real Rust link rules from the committed artifact
+import { installRealLinkKeyRules } from "../features/vault/lib/linkRulesTestUtils";
 import { EventBus, type App } from "../shared/app";
 import { VaultClient } from "../shared/app/VaultClient";
 import type { Workspace } from "../features/workspace";
@@ -20,6 +22,8 @@ function makeServices(vaultPath: string | null) {
     vaultPath,
   }).services;
 }
+
+beforeAll(() => installRealLinkKeyRules());
 
 const { mockQueries } = vi.hoisted(() => ({
   mockQueries: () => {

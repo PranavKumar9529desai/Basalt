@@ -96,10 +96,12 @@ export function createWikilinkSubpathProvider(
         acceptLinkRow(view, link, from, to, "subpath", insert);
       };
       // Nested heading paths are built from the canonical scan, so a query
-      // like `Parent#Ch` matches the same chain navigation resolves.
+      // like `Parent#Ch` matches the same chain navigation resolves. Each
+      // component was cleaned when the path was built.
+      const headingPaths = outline.headingPaths ?? outline.headings;
       const options: LinkCompletion[] = [
-        ...(outline.headingPaths ?? outline.headings)
-          .filter((value) => value.toLowerCase().includes(query))
+        ...headingPaths
+          .filter((path) => path.toLowerCase().includes(query))
           .map(
             (path): LinkCompletion => ({
               label: `#${path}`,
