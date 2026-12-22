@@ -72,6 +72,17 @@ interface ProbeRun {
   inputIds: number[];
   /** One row-position/animation sample per frame for the whole window. */
   reflowTrace: ReflowFrame[];
+  /** Workspace tab-activation evidence for the `tabs` surface. */
+  tabs: {
+    switches: number;
+    warmup: number;
+    layoutReads: number;
+    layoutReadStacks: string[];
+    mutatedNodes: number;
+    foreignMutations: number;
+    maxActivationCommits: number | null;
+    samples: unknown[];
+  } | null;
 }
 
 interface TraceEvent {
@@ -214,6 +225,7 @@ function stepsFor(run: ProbeRun) {
     inputIds: run.inputIds,
     react: run.react,
     reflowTrace: run.reflowTrace,
+    tabs: run.tabs,
   };
 }
 
@@ -307,7 +319,7 @@ export async function paintProbe(cdp: Cdp, args: Args): Promise<unknown> {
     recalcStyleMs: round(recalcMs),
     mainFrames: events.filter((event) => event.name === "BeginMainFrame").length,
     traceEvents: events.length,
-    ...(run ? stepsFor(run) : { steps: [], rafSamples: 0, inputIds: [], react: null, reflowTrace: [] }),
+    ...(run ? stepsFor(run) : { steps: [], rafSamples: 0, inputIds: [], react: null, reflowTrace: [], tabs: null }),
   };
 }
 

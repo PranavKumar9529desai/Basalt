@@ -272,6 +272,9 @@ export const SURFACES: Record<string, SurfaceDescriptor> = {
     ready: () => sashes().length > 0,
     anchor: () => sashes()[0] ?? null,
   },
+  tabs: {
+    ready: () => true,
+  },
   app: {
     ready: () => true,
     anchor: () => document.querySelector<HTMLElement>("#root"),

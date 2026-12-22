@@ -2,16 +2,24 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DockRecentFiles } from "./DockRecentFiles";
-import { useRecentsStore } from "../../features/workspace";
+
+function renderList(
+  paths: readonly string[],
+  overrides: Partial<Parameters<typeof DockRecentFiles>[0]> = {},
+) {
+  const props = {
+    paths,
+    onOpenNote: vi.fn(),
+    onClear: vi.fn(),
+    onRemove: vi.fn(),
+    ...overrides,
+  };
+  return { props, ...render(<DockRecentFiles {...props} />) };
+}
 
 describe("<DockRecentFiles />", () => {
-  it("lists recent notes newest-first in flat chronological order and opens the clicked note", () => {
-    useRecentsStore.setState({
-      paths: ["notes/new.md", "old.md", "notes/earlier.md"],
-    });
-    const onOpenNote = vi.fn();
-
-    render(<DockRecentFiles onOpenNote={onOpenNote} />);
+  it("lists recent notes newest-first and opens the clicked note", () => {
+    const { props } = renderList(["notes/new.md", "old.md", "notes/earlier.md"]);
 
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(3);
@@ -22,15 +30,11 @@ describe("<DockRecentFiles />", () => {
     expect(screen.getByTestId("recents-count")).toHaveTextContent("3");
 
     fireEvent.click(within(rows[0]).getByRole("button", { name: "new" }));
-    expect(onOpenNote).toHaveBeenCalledWith("notes/new.md");
+    expect(props.onOpenNote).toHaveBeenCalledWith("notes/new.md");
   });
 
   it("filters out folder:// and view:// virtual URIs from recent files", () => {
-    useRecentsStore.setState({
-      paths: ["folder://Fleeing/Laravel", "notes/a.md", "view://graph"],
-    });
-
-    render(<DockRecentFiles onOpenNote={vi.fn()} />);
+    renderList(["folder://Fleeing/Laravel", "notes/a.md", "view://graph"]);
 
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(1);
@@ -39,13 +43,8 @@ describe("<DockRecentFiles />", () => {
     expect(screen.getByTestId("recents-count")).toHaveTextContent("1");
   });
 
-  it("removes a single recent file without opening it", () => {
-    useRecentsStore.setState({
-      paths: ["notes/a.md", "notes/b.md"],
-    });
-    const onOpenNote = vi.fn();
-
-    render(<DockRecentFiles onOpenNote={onOpenNote} />);
+  it("asks to remove a single recent file without opening it", () => {
+    const { props } = renderList(["notes/a.md", "notes/b.md"]);
 
     fireEvent.click(
       screen.getByRole("button", {
@@ -53,25 +52,19 @@ describe("<DockRecentFiles />", () => {
       }),
     );
 
-    expect(useRecentsStore.getState().paths).toEqual(["notes/b.md"]);
-    expect(onOpenNote).not.toHaveBeenCalled();
-    expect(screen.queryByText("a")).not.toBeInTheDocument();
-    expect(screen.getByTestId("recents-count")).toHaveTextContent("1");
+    expect(props.onRemove).toHaveBeenCalledWith("notes/a.md");
+    expect(props.onOpenNote).not.toHaveBeenCalled();
   });
 
-  it("clears the list from the header action", () => {
-    useRecentsStore.setState({ paths: ["a.md"] });
-
-    render(<DockRecentFiles onOpenNote={vi.fn()} />);
+  it("asks to clear the list from the header action", () => {
+    const { props } = renderList(["a.md"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Clear recent files" }));
-    expect(useRecentsStore.getState().paths).toEqual([]);
+    expect(props.onClear).toHaveBeenCalledTimes(1);
   });
 
   it("shows the empty state when nothing was opened yet", () => {
-    useRecentsStore.setState({ paths: [] });
-
-    render(<DockRecentFiles onOpenNote={vi.fn()} />);
+    renderList([]);
 
     expect(screen.getByText("No recent files")).toBeInTheDocument();
     expect(

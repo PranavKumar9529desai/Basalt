@@ -16,6 +16,7 @@ import {
 import { Workspace } from "../../features/workspace";
 import type { FlatTreeNode } from "../../features/vault";
 import { clearAppRuntime, setAppRuntime } from "../actions/appRuntimeRef";
+import { createWorkspaceEventSink, EventBus } from "../app";
 import { leafPath } from "../actions/workspaceLeaves";
 import { trackClosedLeaves } from "../actions/closedLeaves";
 
@@ -48,8 +49,10 @@ export function resetTestWorkspace(): Workspace {
   clearAppRuntime();
   const editors = new EditorControllerRegistry();
   setEditorControllerRegistryForTest(editors);
+  const events = new EventBus();
   const workspace = new Workspace({
     views: { isNavigation: (type) => type !== "empty" },
+    events: createWorkspaceEventSink(events),
   });
   workspace.hydrate({
     version: 4,
@@ -86,9 +89,10 @@ export function resetTestWorkspace(): Workspace {
     },
     active: "test-leaf-main",
   });
-  trackClosedLeaves(workspace);
+  trackClosedLeaves(workspace, events);
   setAppRuntime({
     app: {
+      events,
       editorControllers: editors,
       // Mirrors the production wiring: one barrier drains editor tabs
       // through their registry.

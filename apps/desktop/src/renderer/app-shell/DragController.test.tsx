@@ -1,14 +1,18 @@
 import { act, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Workspace } from "../core/Workspace";
-import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
-import type { WorkspaceTabs } from "../core/WorkspaceTabs";
-import type { WorkspaceSplit } from "../core/WorkspaceSplit";
-import { LeafPortalHost } from "../portal/LeafPortalHost";
-import { WorkspacePersistenceController } from "../persistence/PersistenceController";
-import type { WorkspaceSnapshotV4 } from "../persistence/schema";
-import { DragController } from "./DragController";
+import {
+  DragController,
+  Workspace,
+  type WorkspaceLeaf,
+  type WorkspaceSplit,
+  type WorkspaceTabs,
+  type WorkspaceSnapshotV4,
+} from "../features/workspace";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- test exercises the real debounced workspace persistence controller
+import { WorkspacePersistenceController } from "../features/workspace/persistence/PersistenceController";
+import { createWorkspaceEventSink, EventBus } from "../shared/app";
+import { LeafPortalHost } from "./LeafPortalHost";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -121,9 +125,11 @@ async function makeHarness(): Promise<Harness> {
     capture: () => workspace.serialize(),
     write: vi.fn(() => undefined),
   });
+  const events = new EventBus();
   workspace = new Workspace({
     views: { isNavigation: (type) => type === "markdown" },
     persistence,
+    events: createWorkspaceEventSink(events),
   });
   const host = document.createElement("div");
   document.body.append(host);
@@ -133,7 +139,10 @@ async function makeHarness(): Promise<Harness> {
   const portalHostEl = document.createElement("div");
   document.body.append(portalHostEl);
   const root = createRoot(portalHostEl);
-  const app = { views: { get: () => ({ component: ProbeView }) } };
+  const app = {
+    views: { get: () => ({ component: ProbeView }) },
+    events,
+  };
   act(() => {
     root.render(<LeafPortalHost workspace={workspace} app={app} />);
   });
@@ -769,6 +778,7 @@ describe("DragController pointer behaviour", () => {
     act(() => {
       workspace.leftSplit.collapse();
     });
+    await new Promise((resolve) => setTimeout(resolve, 0));
     stubRect(paneB.containerEl, { x: 2000, y: 0, width: 450, height: 800 });
     stubRect(paneB.headerEl, { x: 2000, y: 0, width: 450, height: 36 });
     stubRect(paneB.bodyEl, { x: 2000, y: 36, width: 450, height: 764 });
@@ -801,8 +811,8 @@ describe("DragController pointer behaviour", () => {
     expect(leaf("leaf-a").parent?.id).toBe("pane-main-a");
   });
 
-  it("recaptures after a mid-drag toggle-stacked with no version bump", async () => {
-    const { workspace } = await makeHarness();
+  it("recaptures after a mid-drag toggle-stacked", async () => {
+    const { workspace: _workspace } = await makeHarness();
     const paneB = tabsById("pane-main-b");
 
     beginDrag("leaf-a", 350, 18);
@@ -810,14 +820,11 @@ describe("DragController pointer behaviour", () => {
     // Unstacked pill rides the header track (header y=0, pill at +6).
     expect(overlayEl()?.style.transform).toMatch(/, 6px\)$/);
 
-    const versionBefore = workspace.getChangeVersion();
     stubRect(leaf("leaf-c").tabHeaderEl, { x: 754, y: 40, width: 120, height: 28 });
     act(() => {
       paneB.setStacked(true);
     });
-    // Geometry-only change: no bumpVersion, so `subscribe` stays silent;
-    // the mutation observer over the workspace subtree must invalidate.
-    expect(workspace.getChangeVersion()).toBe(versionBefore);
+    expect(paneB.stacked).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     moveTo(900, 400);

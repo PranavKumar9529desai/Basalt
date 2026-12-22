@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { getAppRuntime } from "../actions/appRuntimeRef";
 import { subscribeLeafVisibility } from "./useLeafVisible";
 import type { PanelLeafLike } from "./useLinkPanel";
 
@@ -9,12 +8,7 @@ export interface ShellLeafVisibilityLike {
   onVisibilityChange?: (listener: () => void) => () => void;
 }
 
-/**
- * Adapt a real workspace leaf for a feature view that may not import
- * `shared/`: visibility reads delegate to the leaf, and the change
- * subscription rides the runtime workspace (tab switches, moves) plus the
- * leaf's own change/DOM signals (dock collapse/expand).
- */
+/** Adapt a workspace leaf for a feature view's visibility subscription. */
 export function useShellLeafVisibility(
   leaf: PanelLeafLike | null | undefined,
 ): ShellLeafVisibilityLike | null {
@@ -22,14 +16,7 @@ export function useShellLeafVisibility(
     if (!leaf) return null;
     return {
       isVisible: () => leaf.isVisible(),
-      onVisibilityChange: (listener) => {
-        const runtime = getAppRuntime();
-        return subscribeLeafVisibility(
-          leaf,
-          runtime ? (cb) => runtime.workspace.subscribe(cb) : null,
-          listener,
-        );
-      },
+      onVisibilityChange: (listener) => subscribeLeafVisibility(leaf, listener),
     };
   }, [leaf]);
 }

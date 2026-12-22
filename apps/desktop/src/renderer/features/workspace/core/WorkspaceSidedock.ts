@@ -69,7 +69,6 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     if (!this.collapsed) return;
     this.collapsed = false;
     this.applyWidth();
-    this.notifyLayoutChanged();
     this.onDockStateChange?.();
   }
 
@@ -77,7 +76,6 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     if (this.collapsed) return;
     this.collapsed = true;
     this.applyWidth();
-    this.notifyLayoutChanged();
     this.onDockStateChange?.();
   }
 
@@ -142,7 +140,6 @@ export class WorkspaceSidedock extends WorkspaceSplit {
   protected override onResizeHandleDoubleClick(): void {
     this.width = DEFAULT_SIDEDOCK_WIDTH;
     this.applyWidth();
-    this.notifyLayoutChanged();
     this.onDockStateChange?.();
   }
 
@@ -210,7 +207,6 @@ export class WorkspaceSidedock extends WorkspaceSplit {
       }
       if (commit) {
         this.setWidth(latest);
-        this.notifyLayoutChanged();
       } else {
         this.applyWidth();
       }

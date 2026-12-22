@@ -54,6 +54,37 @@ export interface ProbeStep {
   syncInputId: number | null;
   /** ms from mutation to the first painted frame. */
   syncMs: number;
+  /** Workspace tabs probe: synchronous layout reads during activation. */
+  layoutReads?: number;
+  /** Workspace tabs probe: workspace nodes mutated during activation. */
+  mutatedNodes?: number;
+  /** Workspace tabs probe: mutations outside the old/new headers and leaves. */
+  foreignMutations?: number;
+  /** Workspace tabs probe: React commits observed by the first following frame. */
+  activationCommits?: number | null;
+}
+
+export interface TabsActivationSample {
+  index: number;
+  ms: number;
+  gapMs: number | null;
+  layoutReads: number;
+  mutatedNodes: number;
+  foreignMutations: number;
+  foreignTargets?: string[];
+  activationCommits: number | null;
+}
+
+export interface TabsProbeSummary {
+  switches: number;
+  warmup: number;
+  layoutReads: number;
+  layoutReadStacks: string[];
+  mutatedNodes: number;
+  foreignMutations: number;
+  foreignTargets: string[];
+  maxActivationCommits: number | null;
+  samples: TabsActivationSample[];
 }
 
 export interface ProbeRun {
@@ -78,4 +109,6 @@ export interface ProbeRun {
   inputIds: number[];
   /** One row-position/animation sample per frame for the whole window. */
   reflowTrace: ReflowFrame[];
+  /** Workspace tab-activation evidence for the `tabs` surface. */
+  tabs: TabsProbeSummary | null;
 }

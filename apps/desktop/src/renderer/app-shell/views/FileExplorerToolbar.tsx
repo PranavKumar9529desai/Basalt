@@ -24,7 +24,7 @@ import {
   revealFolder,
 } from "../../shared/actions/workspaceActions";
 import { getActiveNote } from "../../shared/hooks/useActiveNote";
-import { leafPath } from "../../shared/actions/workspaceLeaves";
+import { getAppRuntime } from "../../shared/actions/appRuntimeRef";
 
 export interface FileExplorerToolbarProps {
   onNewFolder?: () => void;
@@ -61,14 +61,18 @@ export function FileExplorerToolbar({
   useEffect(() => {
     if (!workspace) return;
     setLeftDockCollapsed(workspace.leftSplit.collapsed);
-    return workspace.subscribe(() => {
+    const events = getAppRuntime()?.app?.events;
+    if (!events) return;
+    return events.on("workspace:layout-changed", () => {
       setLeftDockCollapsed(workspace.leftSplit.collapsed);
     });
   }, [workspace]);
 
   useEffect(() => {
     if (!autoReveal || leftDockCollapsed || !workspace) return;
-    let lastPath = workspace.activeLeaf ? leafPath(workspace.activeLeaf) : null;
+    const events = getAppRuntime()?.app?.events;
+    if (!events) return;
+    let lastPath = getActiveNote()?.path ?? null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const schedule = () => {
       if (timer !== null) clearTimeout(timer);
@@ -78,9 +82,8 @@ export function FileExplorerToolbar({
       }, 0);
     };
     schedule();
-    const unsub = workspace.subscribe(() => {
-      const active = workspace.activeLeaf;
-      const nextPath = active ? leafPath(active) : null;
+    const unsub = events.on("workspace:active-note-changed", () => {
+      const nextPath = getActiveNote()?.path ?? null;
       if (nextPath === lastPath) return;
       lastPath = nextPath;
       if (nextPath) schedule();

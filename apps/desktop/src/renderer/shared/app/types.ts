@@ -86,8 +86,30 @@ export interface SettingsChangedPayload {
   value: unknown;
 }
 
+export type WorkspaceLayoutChangeKind =
+  | "split"
+  | "resize"
+  | "dock"
+  | "stacked"
+  | "hydrate";
+
+export interface WorkspaceActiveLeafPayload {
+  previousLeafId: string | null;
+  activeLeafId: string | null;
+}
+
+export interface WorkspaceTabsChangedPayload {
+  paneId: string;
+  kind: "insert" | "remove" | "reorder";
+}
+
 /** Typed payload map for `app.events`. */
 export interface AppEventMap {
+  "workspace:active-leaf-changed": WorkspaceActiveLeafPayload;
+  "workspace:active-note-changed": WorkspaceActiveLeafPayload;
+  "workspace:leaves-changed": { kind: "mounted" };
+  "workspace:tabs-changed": WorkspaceTabsChangedPayload;
+  "workspace:layout-changed": { kind: WorkspaceLayoutChangeKind };
   "vault:changed": VaultChangeBatchView;
   "vault:external-changed": VaultChangeBatchView;
   "vault:structure-changed": VaultChangeBatchView;

@@ -23,16 +23,17 @@ export {
   type WorkspaceSide,
   type WorkspaceViewsLike,
 } from "./core/Workspace";
+export type {
+  WorkspaceActiveLeafPayload,
+  WorkspaceEventMap,
+  WorkspaceEventSink,
+  WorkspaceEventTopic,
+  WorkspaceLayoutChangeKind,
+  WorkspaceTabsChangedPayload,
+} from "./core/workspaceEvents";
 export {
   WORKSPACE_SNAPSHOT_VERSION,
   type WorkspaceSnapshotV4,
   type WorkspaceVaultTree,
 } from "./persistence/schema";
-export { useRecentsStore } from "./recents/recentsStore";
-export {
-  LeafPortalHost,
-  type LeafPortalAppLike,
-  type LeafPortalHostProps,
-  type LeafViewProps,
-} from "./portal/LeafPortalHost";
 export { DragController, type DragControllerOptions } from "./dnd/DragController";

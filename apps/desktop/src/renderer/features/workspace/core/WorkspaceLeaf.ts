@@ -103,11 +103,18 @@ export class WorkspaceLeaf extends WorkspaceItem {
   private getIconResolver: (viewType: string) => string | undefined;
   private getTitleResolver: (viewType: string) => string | undefined;
   private tabGlyph: IconName | null = null;
-  private readonly changeEmitter = new Emitter<void>();
+  private readonly stateEmitter = new Emitter<void>();
+  private readonly visibilityEmitter = new Emitter<void>();
+  private readonly becameVisibleEmitter = new Emitter<void>();
+  private readonly becameHiddenEmitter = new Emitter<void>();
   private _stateVersion = 0;
   private _navigationVersion = 0;
+  private visible = false;
 
-  readonly onDidChange: Event<void> = this.changeEmitter.event;
+  readonly onDidChangeState: Event<void> = this.stateEmitter.event;
+  readonly onDidChangeVisibility: Event<void> = this.visibilityEmitter.event;
+  readonly onDidBecomeVisible: Event<void> = this.becameVisibleEmitter.event;
+  readonly onDidBecomeHidden: Event<void> = this.becameHiddenEmitter.event;
 
   get stateVersion(): number {
     return this._stateVersion;
@@ -234,7 +241,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
     this.history.replaceCurrent(historyEntryFromState(this.viewType, this.state));
     this._stateVersion += 1;
     this.updateTabHeader();
-    this.changeEmitter.fire();
+    this.stateEmitter.fire();
   }
 
   getState(): SerializedWorkspaceLeaf["state"] {
@@ -309,8 +316,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
   commitStateChange(): void {
     this._stateVersion += 1;
     this.updateTabHeader();
-    this.changeEmitter.fire();
-    this.notifyLayoutChanged();
+    this.stateEmitter.fire();
   }
 
   setPinned(pinned: boolean): void {
@@ -318,8 +324,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
     this._stateVersion += 1;
     this.pinned = pinned;
     this.updateTabHeader();
-    this.changeEmitter.fire();
-    this.notifyLayoutChanged();
+    this.stateEmitter.fire();
   }
 
   togglePinned(): boolean {
@@ -390,6 +395,16 @@ export class WorkspaceLeaf extends WorkspaceItem {
     return true;
   }
 
+  refreshVisibility(): boolean {
+    const next = this.isVisible();
+    if (next === this.visible) return next;
+    this.visible = next;
+    this.visibilityEmitter.fire();
+    if (next) this.becameVisibleEmitter.fire();
+    else this.becameHiddenEmitter.fire();
+    return next;
+  }
+
   isInSidedock(): boolean {
     let ancestor = this.parent;
     while (ancestor) {
@@ -431,7 +446,11 @@ export class WorkspaceLeaf extends WorkspaceItem {
   }
 
   dispose(): void {
-    this.changeEmitter.dispose();
+    this.visible = false;
+    this.visibilityEmitter.dispose();
+    this.becameVisibleEmitter.dispose();
+    this.becameHiddenEmitter.dispose();
+    this.stateEmitter.dispose();
     this.tabHeaderEl.remove();
     this.onCloseRequest = null;
   }

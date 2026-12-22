@@ -8,6 +8,7 @@ import type {
   EndpointTables,
 } from "@workspace/platform";
 import type { EventBus } from "./EventBus";
+import type { RecentsModel as RecentsClient } from "./recents";
 import type { PluginHostClient } from "./PluginHostClient";
 import type { SettingsClient } from "./SettingsClient";
 import type { EditorControllersLike } from "./types";
@@ -25,6 +26,7 @@ import type { ViewRegistry } from "./ViewRegistry";
  */
 export interface App {
   readonly events: EventBus;
+  readonly recents: RecentsClient;
   /** Direct-port transport every hub client sends through. */
   readonly directTransport: DirectTransport;
   /**

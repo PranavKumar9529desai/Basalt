@@ -24,12 +24,14 @@ import { useRenameSignalStore } from "../store";
  * handled by reconfiguring a Compartment in the controller — scroll position
  * and undo history survive the transition natively.
  */
-export function EditorView({ tab, leafId }: ViewProps) {
+export function EditorView({ tab, leafId, leaf }: ViewProps) {
   const {
     controller,
     io,
     services,
     view,
+    loadedPath,
+    failedPath,
     menuState,
     setMenuState,
     conflict,
@@ -37,7 +39,11 @@ export function EditorView({ tab, leafId }: ViewProps) {
     handleKeepMine,
     handleDiscard,
     handleSaveConflictCopy,
-  } = useEditor(tab, leafId);
+  } = useEditor(tab, leafId, leaf);
+  const loading =
+    !tab.path.startsWith("view://") && loadedPath !== tab.path && failedPath !== tab.path;
+  const loadFailed =
+    !tab.path.startsWith("view://") && loadedPath !== tab.path && failedPath === tab.path;
 
   // The title host lives inside CodeMirror's scroller (attachScrollHeader), so
   // it exists only after the view mounts. Holding it in state lets a portal
@@ -70,6 +76,11 @@ export function EditorView({ tab, leafId }: ViewProps) {
     controller.setMode(tab.viewMode ?? "edit");
   }, [tab.viewMode, view, controller]);
 
+  useEffect(() => {
+    if (loading || loadFailed || !view) return;
+    if (typeof view.requestMeasure === "function") view.requestMeasure();
+  }, [loading, loadFailed, view]);
+
   return (
     <>
       {titleSlot &&
@@ -91,7 +102,12 @@ export function EditorView({ tab, leafId }: ViewProps) {
           onSaveConflictCopy={handleSaveConflictCopy}
         />
       )}
-      <ScrollContainer>
+      {(loading || loadFailed) && (
+        <div className="workspace-view-loading sat-type-compact">
+          {loadFailed ? (io.status ?? "Unable to open note") : "Loading…"}
+        </div>
+      )}
+      <ScrollContainer hidden={loading || loadFailed}>
         <Host
           initialState={controller.initialState}
           onReady={handleReady}

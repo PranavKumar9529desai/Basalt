@@ -20,6 +20,8 @@ type NoArgsHandler = () => void;
 const harness = vi.hoisted(() => ({
   reloads: 0,
   reads: 0,
+  destroyed: 0,
+  lastController: null as unknown,
   drawingClears: 0,
   widgetInvalidations: 0,
   previewRebuilds: 0,
@@ -88,6 +90,9 @@ vi.mock("@workspace/views", () => ({
 
 vi.mock("../lib/controller", () => ({
   EditorController: class {
+    constructor() {
+      harness.lastController = this;
+    }
     setCurrentTab(): void {}
     showTab(): Promise<void> {
       return Promise.resolve();
@@ -97,7 +102,9 @@ vi.mock("../lib/controller", () => ({
       return Promise.resolve();
     }
     flushIfDirty(): void {}
-    destroy(): void {}
+    destroy(): void {
+      if (harness.lastController === this) harness.destroyed += 1;
+    }
     invalidateDocumentPath(path: string): void {
       harness.invalidatedPaths.push(path);
     }
@@ -152,8 +159,23 @@ vi.mock("../store", () => ({
   }),
 }));
 
+const visibleListeners = new Set<() => void>();
+
+const fakeLeaf = {
+  isVisible: () => harness.paneActive,
+  onDidBecomeVisible: (listener: () => void) => {
+    visibleListeners.add(listener);
+    return {
+      dispose: () => {
+        visibleListeners.delete(listener);
+      },
+    };
+  },
+  onDidChangeVisibility: () => ({ dispose: () => {} }),
+};
+
 function Harness({ tab }: { tab: ViewTabInfo }) {
-  const { handleReady } = useEditor(tab, "pane-1");
+  const { handleReady } = useEditor(tab, "pane-1", fakeLeaf as never);
   // Hand the hook a live (fake) EditorView so widget/preview invalidation
   // call sites are reached and countable.
   useEffect(() => {
@@ -223,9 +245,20 @@ async function runReconcile(nextTab: ViewTabInfo | null): Promise<void> {
   });
 }
 
+
+async function becomeVisible(): Promise<void> {
+  await act(async () => {
+    for (const listener of visibleListeners) listener();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  });
+}
+
 beforeEach(() => {
+  visibleListeners.clear();
   harness.reloads = 0;
   harness.reads = 0;
+  harness.destroyed = 0;
+  harness.lastController = null;
   harness.drawingClears = 0;
   harness.widgetInvalidations = 0;
   harness.previewRebuilds = 0;
@@ -289,6 +322,23 @@ describe("useEditor external file-change reconciliation", () => {
     await mount(tabA);
     await runReconcile({ ...tabA, path: "renamed.md", title: "renamed.md" });
     expect(harness.reloads).toBe(0);
+  });
+
+  it("does not destroy the controller after a StrictMode remount", async () => {
+    const { StrictMode } = await import("react");
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    const currentRoot = root;
+    await act(async () => {
+      currentRoot.render(
+        createElement(StrictMode, null, createElement(Harness, { tab: tabA })),
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(harness.destroyed).toBe(0);
   });
 
   it("skips the reload when the editor unmounts during the disk read", async () => {
@@ -357,15 +407,11 @@ describe("useEditor external file-change reconciliation", () => {
     // No refetch/rebuild per batch while inactive.
     expectNoGlobalWork();
 
-    // Activation (workspace structure change with this pane now active)
-    // drains the coalesced batches into exactly one reconcile.
+    // Activation through the leaf visibility event drains the coalesced
+    // batches into exactly one reconcile.
     harness.paneActive = true;
     armRead();
-    const onStructureChanged = harness.onTabStructureChanged;
-    if (!onStructureChanged) throw new Error("structure handler missing");
-    await act(async () => {
-      onStructureChanged();
-    });
+    await becomeVisible();
     expect(harness.reads).toBe(1);
     expect(harness.drawingClears).toBe(1);
     expect(harness.widgetInvalidations).toBe(1);
@@ -378,9 +424,7 @@ describe("useEditor external file-change reconciliation", () => {
     expect(harness.reloads).toBe(1);
 
     // A second activation signal has nothing left to catch up.
-    await act(async () => {
-      onStructureChanged();
-    });
+    await becomeVisible();
     expect(harness.reads).toBe(1);
     expect(harness.reloads).toBe(1);
     expect(harness.widgetInvalidations).toBe(1);
@@ -399,11 +443,7 @@ describe("useEditor external file-change reconciliation", () => {
     expect(harness.previewRebuilds).toBe(0);
 
     harness.paneActive = true;
-    const onStructureChanged = harness.onTabStructureChanged;
-    if (!onStructureChanged) throw new Error("structure handler missing");
-    await act(async () => {
-      onStructureChanged();
-    });
+    await becomeVisible();
     expect(harness.widgetInvalidations).toBe(1);
     expect(harness.previewRebuilds).toBe(1);
     expect(harness.reads).toBe(0);

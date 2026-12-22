@@ -5,10 +5,12 @@ import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button"
 import { dirname, stemOf } from "@workspace/ui";
 import { cn } from "@workspace/ui/lib/utils";
 import { useMemo } from "react";
-import { useRecentsStore } from "../../features/workspace";
 
 interface DockRecentFilesProps {
+  paths: readonly string[];
   onOpenNote: (path: string) => void;
+  onClear: () => void;
+  onRemove: (path: string) => void;
   activePath?: string | null;
 }
 
@@ -21,13 +23,12 @@ function isRecentFilePath(path: string): boolean {
  * recents LRU. Excludes non-file virtual URIs (`folder://`, `view://`).
  */
 export function DockRecentFiles({
+  paths,
   onOpenNote,
+  onClear,
+  onRemove,
   activePath,
 }: DockRecentFilesProps) {
-  const paths = useRecentsStore((s) => s.paths);
-  const clearRecents = useRecentsStore((s) => s.clearRecents);
-  const removeRecent = useRecentsStore((s) => s.removeRecent);
-
   const filePaths = useMemo(() => paths.filter(isRecentFilePath), [paths]);
 
   return (
@@ -41,7 +42,7 @@ export function DockRecentFiles({
           <ToolbarIconButton
             size="icon"
             label="Clear recent files"
-            onClick={clearRecents}
+            onClick={onClear}
             className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
             icon={<Icon name="trash" size={14} />}
           />
@@ -100,7 +101,7 @@ export function DockRecentFiles({
                   <ToolbarIconButton
                     size="icon"
                     label={`Remove ${title} from recent files`}
-                    onClick={() => removeRecent(path)}
+                    onClick={() => onRemove(path)}
                     className="absolute right-1 size-5 shrink-0 opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
                     icon={<Icon name="x" size={12} />}
                   />

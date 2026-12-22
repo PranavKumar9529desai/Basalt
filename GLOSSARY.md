@@ -27,8 +27,8 @@ The data rule that a visible view reads `app.vault` / `app.metadata` when it mou
 _Avoid_: mirror store, eager cache, fetch-all
 
 **push invalidation**:
-The data rule that Rust remains the single writer and pushes targeted change events (file modify/rename/delete, index update, active-leaf change) which the `App` hub fans out to subscribers; no renderer store owns vault truth.
-_Avoid_: polling, renderer-owned vault cache
+The data rule that the owning authority for a domain pushes targeted invalidation events carrying identities or kind — Rust for vault truth, `Workspace` for layout/activation/visibility through the hub — and consumers pull current state on notification; no renderer store owns that truth.
+_Avoid_: polling, renderer-owned vault cache, global change version
 
 **split**:
 A `WorkspaceSplit` container dividing its children along one axis with an imperative sash; recursive in `main`, `left` and `right`.
@@ -83,8 +83,8 @@ The clone of a destination pane that the `DragController` slides into the post-s
 _Avoid_: split preview, drag preview pane
 
 **leaf portal host**:
-The one `LeafPortalHost` React component that mounts every leaf view into `leaf.contentEl` with `createPortal(<LeafView leaf={leaf} />, …)`, keyed by stable `leaf.id`. It is the only React host of the workspace shell; moving a leaf reparents DOM instead of React.
-_Avoid_: per-pane React root, pane portal registry
+The `LeafPortalHost` React adapter in the app shell that mounts every leaf view into `leaf.contentEl` with `createPortal(<LeafView leaf={leaf} />, …)`, keyed by stable `leaf.id`. The workspace package itself is React-free; moving a leaf reparents DOM instead of React.
+_Avoid_: per-pane React root, pane portal registry, portal inside the workspace package
 
 **canonical document authority**:
 The principle that dirty state, title and disk synchronization are keyed by canonical path, keeping cloned tabs consistent. At runtime `DocumentAuthority` owns one `DocumentPath` state machine per canonical path — the single baseline revision and fingerprint, conflict state, one in-flight save and autosave timer shared by every lease of that path — plus the path registry, the one external-change subscription and the one quit/vault-switch flush barrier (spec #510).
@@ -126,7 +126,7 @@ The bounded slice of flat tree nodes left after open-folder and depth filtering,
 _Avoid_: filtered tree, expanded tree
 
 **windowed stack tabs**:
-A pane mode (`WorkspaceTabs.stacked`) that mounts full leaf views only for the active leaf and its two neighbours, representing the rest with CSS spine proxies.
+A pane mode (`WorkspaceTabs.stacked`) that interleaves each leaf's tab header as a sticky vertical spine with its pane in the horizontal track; every stacked leaf stays mounted and selection moves the track with cached geometry and compositor scroll, without per-scroll culling toggles.
 (code: `stacked` on `WorkspaceTabs`, projected by the imperative tab strip)
 _Avoid_: stacked group, horizontal carousel, sliding group
 

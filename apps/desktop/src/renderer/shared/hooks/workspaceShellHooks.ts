@@ -1,9 +1,3 @@
-/**
- * Shell-owned wiring for the vault UI, lifted out of the deleted AppProvider.
- *
- * `useActiveNoteTab` projects the imperative workspace's active leaf into
- * the structural tab record legacy chrome reads.
- */
 import { useMemo, useSyncExternalStore } from "react";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { leafToTabModel, type LeafTabModel } from "../actions/workspaceLeaves";
@@ -11,10 +5,9 @@ import { leafToTabModel, type LeafTabModel } from "../actions/workspaceLeaves";
 function snapshotKey(): string {
   const runtime = getAppRuntime();
   if (!runtime) return "none";
-  const leaf = runtime.workspace.activeLeaf;
-  return leaf
-    ? `${leaf.id}:${runtime.workspace.getChangeVersion()}`
-    : `none:${runtime.workspace.getChangeVersion()}`;
+  const workspace = runtime.workspace;
+  const leaf = workspace.activeLeaf;
+  return leaf ? `${leaf.id}:${leaf.stateVersion}` : `none:${workspace.activeLeaf?.id ?? ""}`;
 }
 
 /** The tab record of the active leaf in the focused pane, if any. */
@@ -22,7 +15,16 @@ export function useActiveNoteTab(): LeafTabModel | null {
   const subscribe = useMemo(
     () => (onStoreChange: () => void) => {
       const runtime = getAppRuntime();
-      return runtime ? runtime.workspace.subscribe(onStoreChange) : () => {};
+      if (!runtime) return () => {};
+      const events = runtime.app?.events;
+      const offs = [
+        events?.on("workspace:active-leaf-changed", onStoreChange),
+        events?.on("workspace:active-note-changed", onStoreChange),
+        events?.on("workspace:leaves-changed", onStoreChange),
+      ].filter((off): off is () => void => typeof off === "function");
+      return () => {
+        for (const off of offs) off();
+      };
     },
     [],
   );

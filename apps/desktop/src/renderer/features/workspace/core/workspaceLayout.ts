@@ -381,8 +381,7 @@ export function moveLeafImpl(ws: Workspace, leaf: WorkspaceLeaf, targetTabs: Wor
       targetTabs.insertChild(leaf, index);
     });
   });
-  ws.handleLayoutChange();
-  ws.bumpVersion();
+  ws.handleLayoutChange("split");
   if (wasActive) ws.setActiveLeaf(leaf, { focus: false });
   return leaf;
 }
@@ -478,21 +477,4 @@ export function syncActiveLeafValidityImpl(ws: Workspace): void {
   } else if (!ws.mostRecentNavigationLeaf && ws.isNavigationView(ws.activeLeaf.viewType)) {
     ws.mostRecentNavigationLeaf = ws.activeLeaf;
   }
-}
-export function syncLeafSubscriptionsImpl(ws: Workspace, knownLeaves?: readonly WorkspaceLeaf[]): void {
-  const leaves = knownLeaves ?? ws.getAllLeaves();
-  const ids = new Set(leaves.map((leaf) => leaf.id));
-  for (const [id, sub] of Array.from(ws.subscriptions)) {
-    if (!ids.has(id)) { sub.dispose(); ws.subscriptions.delete(id); }
-  }
-  for (const leaf of leaves) {
-    if (!ws.subscriptions.has(leaf.id)) ws.subscriptions.set(leaf.id, leaf.onDidChange(() => ws.bumpVersion()));
-  }
-}
-export function notifyLeavesIfChangedImpl(ws: Workspace): void {
-  const signature = ws.getMountedLeaves().map((leaf) => `${leaf.id}:${leaf.viewType}`).join(",");
-  if (signature === ws.mountedSignature) return;
-  ws.mountedSignature = signature;
-  syncLeafSubscriptionsImpl(ws);
-  ws.bumpVersion();
 }

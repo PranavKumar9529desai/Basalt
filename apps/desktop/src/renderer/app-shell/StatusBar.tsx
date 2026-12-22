@@ -1,4 +1,10 @@
-import { useCallback, useDeferredValue, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { commandService } from "@workspace/commands";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -18,13 +24,22 @@ import {
   useSetting,
   ZOOM_BOUNDS,
 } from "../features/settings";
-import { useActiveNote } from "../shared/hooks/useActiveNote";
+import { getActiveNote, type ActiveNote } from "../shared/hooks/useActiveNote";
 import { useIndexingSnapshot } from "../features/vault";
 import type { App } from "../shared/app";
+import { getAppRuntime } from "../shared/actions/appRuntimeRef";
+import { afterPaint } from "@workspace/ui/lib/afterPaint";
 
 export interface StatusBarProps {
   /** Live app hub, injected by the workspace host that mounts the bar. */
   app?: App;
+}
+
+type StatCounts = { words: number; characters: number };
+
+function currentStats(): StatCounts | null {
+  const state = useEditorStatusStore.getState();
+  return state.selectionStats ?? state.docStats;
 }
 
 /**
@@ -50,15 +65,54 @@ export function StatusBar({ app }: StatusBarProps = {}) {
   );
   const pluginRegistry = useSyncExternalStore(subscribePlugins, getPluginSnapshot);
   const statusBarItems = Object.values(pluginRegistry.statusBarItems);
-  const activeNote = useDeferredValue(useActiveNote());
   const zoomLevel = useSetting("zoomLevel");
   const editorFontSize = useSetting("editorFontSize");
-  const docStats = useDeferredValue(useEditorStatusStore((s) => s.docStats));
-  const selectionStats = useDeferredValue(
-    useEditorStatusStore((s) => s.selectionStats),
+  const statsRef = useRef<HTMLDivElement | null>(null);
+  const [activeNote, setActiveNote] = useState<ActiveNote | null>(() =>
+    getActiveNote(),
   );
-  // Selection counts override document totals while a selection is live.
-  const stats = selectionStats ?? docStats;
+  const [stats, setStats] = useState<StatCounts | null>(() =>
+    currentStats(),
+  );
+
+  useEffect(() => {
+    const events = app?.events ?? getAppRuntime()?.app?.events;
+    if (!events) return;
+    let cancelled = false;
+    const syncAfterPaint = () => {
+      afterPaint(() => {
+        if (cancelled) return;
+        const nextStats = currentStats();
+        if (statsRef.current) statsRef.current.style.display = "";
+        setActiveNote(getActiveNote());
+        setStats(nextStats);
+      });
+    };
+    const off = events.on("workspace:active-note-changed", () => {
+      if (statsRef.current) statsRef.current.style.display = "none";
+      syncAfterPaint();
+    });
+    return () => {
+      cancelled = true;
+      off();
+    };
+  }, [app]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const unsubscribe = useEditorStatusStore.subscribe(() => {
+      afterPaint(() => {
+        if (cancelled) return;
+        const nextStats = currentStats();
+        if (statsRef.current) statsRef.current.style.display = "";
+        setStats(nextStats);
+      });
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, []);
 
   const indexingSnapshot = useIndexingSnapshot(app?.vault);
   const indexingLabel = indexingSnapshot.isIndexing
@@ -117,7 +171,7 @@ export function StatusBar({ app }: StatusBarProps = {}) {
           </Tooltip>
         )}
         {activeNote && stats && (
-          <div className="flex items-center gap-3 font-normal">
+          <div ref={statsRef} className="flex items-center gap-3 font-normal">
             <span data-testid="status-word-count">
               {stats.words.toLocaleString()}{" "}
               {stats.words === 1 ? "word" : "words"}

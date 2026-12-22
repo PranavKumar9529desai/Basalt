@@ -324,7 +324,7 @@ paste frame bytes or base64 into context.
 | `graph_state` | renderer | no | mounted graph: node count, alpha, camera, render stats, node sampling (`sample`, `paths`, `revealed`), timelapse `progression` |
 | `graph_refit` | renderer | yes | fit the graph camera to node bounds after a rebuild |
 | `canvas_state` | renderer | no | active canvas scene: node count and a sample of file nodes (id, path, fileType) |
-| `frame_probe` | cdp | yes | one UI action: frame gaps, layout/style/script deltas, IPC calls and per-step rows; menu surfaces report an open/Escape-close cycle |
+| `frame_probe` | cdp | yes | one UI action: frame gaps, layout/style/script deltas, IPC calls and per-step rows; `tabs` activates 20 warmed switches and reports layout reads, mutations and commits; menu surfaces report an open/Escape-close cycle |
 | `paint_probe` | cdp | yes | paint ms, paint slices over 16ms, layer count and layout/style-recalc time for one action |
 | `react_probe` | cdp | yes | React commits per named subtree and mounts; menu surfaces report an open/Escape-close cycle |
 
@@ -409,6 +409,14 @@ real CodeMirror transactions; run only in a dev/bench instance with mutation
 enabled. Other surfaces retain their typing/action vocabulary. The probes bring
 the window to the front first: rAF is throttled on a hidden window and every
 wait then times out.
+
+The `tabs` surface takes `action:"activate"`: with two open tabs in one pane it
+warms both, then alternates the pair 20 times at 200ms. Its `tabs` result
+carries per-switch `layoutReads` (`getBoundingClientRect`/`getComputedStyle`
+during the activation task), `mutatedNodes`, `foreignMutations` outside the
+old/new tab headers and leaf containers, and `activationCommits`; the window
+`gaps` still carry frame timing. Run it in the foreground in dev and
+`VITE_BENCH=1` builds.
 
 For menu comparisons, read `open`/`close` `syncMs` (first sampled frame), `ms`
 (two-frame settle), `rowCount`, named React commits, and `paint_probe`'s paint,

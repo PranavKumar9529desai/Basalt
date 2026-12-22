@@ -8,6 +8,7 @@ import {
 } from "@workspace/editor";
 import { useKeybindingService } from "@workspace/keybindings";
 import { useEventListener } from "@workspace/utils";
+import { afterPaint } from "@workspace/ui/lib/afterPaint";
 import {
   type FileChangeBatch,
   type ViewProps,
@@ -21,6 +22,7 @@ import {
   useState,
 } from "react";
 
+import { mergePendingBatches } from "./pendingBatches";
 import { useLatestRef } from "./useLatestRef";
 import { useNoteIO } from "./useNoteIO";
 import {
@@ -34,26 +36,6 @@ import { getEditorControllerRegistry } from "../lib/registry";
 import { useTableCursorStore } from "../store";
 
 /**
- * Coalesce external batches deferred while this leaf was inactive: paths
- * union, the latest change per path wins (deleted-then-recreated reads as
- * modified), and a truncated batch stays truncated.
- */
-function mergePendingBatches(
-  prev: FileChangeBatch | null,
-  next: FileChangeBatch,
-): FileChangeBatch {
-  if (!prev) return next;
-  const changesByPath = new Map(prev.changes.map((c) => [c.path, c]));
-  for (const change of next.changes) changesByPath.set(change.path, change);
-  return {
-    paths: new Set([...prev.paths, ...next.paths]),
-    changes: [...changesByPath.values()],
-    needsTreeRefresh: prev.needsTreeRefresh || next.needsTreeRefresh,
-    truncated: prev.truncated || next.truncated,
-  };
-}
-
-/**
  * Orchestrates the Markdown editor leaf: constructs the controller once,
  * carries the few bits of true React state (context menu, conflict banner,
  * the live EditorView handle), and wires the effects that trigger off tab
@@ -63,7 +45,11 @@ function mergePendingBatches(
  * update listener and all per-tab caches; this hook only observes tab-level
  * events (switch, close, blur, unmount, external file change).
  */
-export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
+export function useEditor(
+  tab: ViewProps["tab"],
+  leafId: ViewProps["leafId"],
+  leaf?: ViewProps["leaf"],
+) {
   const services = useViewServices();
   const io = useNoteIO(
     services.getPastePolicy,
@@ -75,6 +61,8 @@ export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
   const [menuState, setMenuState] = useState<ContextMenuState | null>(null);
   const [conflict, setConflict] = useState(false);
   const [view, setView] = useState<EditorView | null>(null);
+  const [loadedPath, setLoadedPath] = useState<string | null>(null);
+  const [failedPath, setFailedPath] = useState<string | null>(null);
   const tabRef = useLatestRef(tab);
   const servicesRef = useLatestRef(services);
   const ioRef = useLatestRef(io);
@@ -98,6 +86,13 @@ export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
       onStatus: io.setStatus,
       onConflictChange: setConflict,
       onTableCursorChange: useTableCursorStore.getState().setTableCursor,
+      onDocumentReady: (path) => {
+        setFailedPath(null);
+        setLoadedPath(path);
+      },
+      onDocumentLoadError: (path) => {
+        setFailedPath(path);
+      },
       // Read lazily: a stale capture would keep widgets querying a partial
       // index for the pane's whole lifetime.
       isIndexing: () => services.isIndexing?.() ?? false,
@@ -113,7 +108,7 @@ export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
   // activation instead of repeating it per batch on a hidden view.
   const pendingExternalRef = useRef<FileChangeBatch | null>(null);
   const pendingGlobalInvalidationRef = useRef(false);
-  const lifecycleRef = useRef({ disposed: false });
+  const lifecycleRef = useRef({ disposed: false, mounted: false });
 
   const isLeafActiveNow = useCallback(
     () => servicesRef.current.isActiveEditorLeaf?.(leafId) ?? true,
@@ -281,16 +276,43 @@ export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
 
   // Prune per-tab caches when tabs close. Without this, closed tabs'
   // EditorStates (full documents + undo history) linger until remount.
-  // Dirty tabs flush-save BEFORE their state is dropped: closeTab(force)
-  // doesn't save, and the autosave timer only covers the active tab.
   useEffect(() => {
     return servicesRef.current.onTabStructureChanged(() => {
       void controller.prune();
-      // Workspace changes include leaf activation: if this leaf just became
-      // active, its deferred external-change catch-up runs here, once.
-      void flushPendingExternal();
     });
-  }, [servicesRef, controller, flushPendingExternal]);
+  }, [servicesRef, controller]);
+
+  // Leaf-local activation: catch up deferred external work and remeasure
+  // CodeMirror after the leaf becomes visible, once the frame has painted.
+  useEffect(() => {
+    const scheduleVisibleCatchUp = () => {
+      afterPaint(() => {
+        if (lifecycleRef.current.disposed) return;
+        const activeView = viewRef.current;
+        if (activeView && typeof activeView.requestMeasure === "function") {
+          activeView.requestMeasure();
+        }
+        void flushPendingExternal();
+      });
+    };
+    if (leaf?.onDidBecomeVisible) {
+      const subscription = leaf.onDidBecomeVisible(scheduleVisibleCatchUp);
+      return () => {
+        if (typeof subscription === "function") subscription();
+        else subscription?.dispose();
+      };
+    }
+    if (leaf?.onDidChangeVisibility) {
+      const subscription = leaf.onDidChangeVisibility(() => {
+        if (leaf.isVisible?.()) scheduleVisibleCatchUp();
+      });
+      return () => {
+        if (typeof subscription === "function") subscription();
+        else subscription?.dispose();
+      };
+    }
+    return;
+  }, [leaf, flushPendingExternal, viewRef]);
 
   // Link classification (note vs folder) is baked into the live-preview
   // decorations. The tree index is replaced when notes/folders are created,
@@ -355,16 +377,30 @@ export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
     if (t) controller.flushIfDirty(t.id);
   });
 
-  // Unmount: stop timers and flush any remaining unsaved edits — a forced
-  // close must never lose the user's work.
-  useEffect(
-    () => () => {
+  // Unmount: table the dirty buffer aside and run the prune/save off-frame;
+  // a failed save keeps the controller (and its lease) alive. A StrictMode
+  // remount cancels the deferred teardown via the mounted flag.
+  useEffect(() => {
+    const lifecycle = lifecycleRef.current;
+    lifecycle.mounted = true;
+    return () => {
+      lifecycle.mounted = false;
+      // oxlint-disable-next-line react-hooks/exhaustive-deps -- tabRef mirrors the latest tab and is read at unmount to flush it
       const t = tabRef.current;
       if (t) controller.flushIfDirty(t.id);
-      controller.destroy();
-    },
-    [controller, tabRef],
-  );
+      setTimeout(() => {
+        if (lifecycle.mounted) return;
+        void controller.prune().finally(() => {
+          if (lifecycle.mounted) return;
+          const remainingDirty =
+            typeof controller.getDirtyDocPaths === "function"
+              ? controller.getDirtyDocPaths().length
+              : 0;
+          if (remainingDirty === 0) controller.destroy();
+        });
+      }, 0);
+    };
+  }, [controller, tabRef]);
 
   // External file-change reconciliation on the external-only typed event
   // (the viewServices seam subscribes `vault:external-changed`, so own
@@ -445,6 +481,8 @@ export function useEditor(tab: ViewProps["tab"], leafId: ViewProps["leafId"]) {
     io,
     services,
     view,
+    loadedPath,
+    failedPath,
     menuState,
     setMenuState,
     conflict,

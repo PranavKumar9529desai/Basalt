@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditorController } from "../../features/editor";
 import { getEditorControllerRegistry } from "../../features/editor";
+import { getAppRuntime } from "./appRuntimeRef";
 import { leafTitle } from "./workspaceLeaves";
 import {
   getTestWorkspace,
@@ -121,17 +122,26 @@ describe("repointPaths", () => {
     const a = openTab("src/a.md");
     const b = openTab("src/nested/b.md");
     const c = openTab("other/c.md");
-    const version = getTestWorkspace().getChangeVersion();
+    getTestWorkspace().setActiveLeaf(leafOf(a));
+    const events = getAppRuntime()!.app.events;
+    let activeNoteEvents = 0;
+    const off = events.on("workspace:active-note-changed", () => {
+      activeNoteEvents += 1;
+    });
     const refreshTree = vi.fn().mockResolvedValue(undefined);
 
-    await repointPaths(async () => [{ from: "src", to: "moved" }], refreshTree);
+    try {
+      await repointPaths(async () => [{ from: "src", to: "moved" }], refreshTree);
+    } finally {
+      off();
+    }
 
     expect(leafOf(a).state.path).toBe("moved/a.md");
     expect(leafOf(b).state.path).toBe("moved/nested/b.md");
     expect(leafOf(c).state.path).toBe("other/c.md");
     expect(leafOf(a).id).toBe(a);
     expect(leafOf(b).id).toBe(b);
-    expect(getTestWorkspace().getChangeVersion()).toBeGreaterThan(version);
+    expect(activeNoteEvents).toBeGreaterThan(0);
     expect(refreshTree).toHaveBeenCalledTimes(1);
   });
 
@@ -174,16 +184,26 @@ describe("repointPaths", () => {
     );
   });
 
-  it("does not bump the version when no tab matches a move", async () => {
+  it("emits no active-note invalidation when no tab matches a move", async () => {
     const id = openTab("unrelated.md");
-    const version = getTestWorkspace().getChangeVersion();
-
-    await repointPaths(
-      async () => [{ from: "gone.md", to: "new.md" }],
-      vi.fn().mockResolvedValue(undefined),
+    let activeNoteEvents = 0;
+    const off = getAppRuntime()!.app.events.on(
+      "workspace:active-note-changed",
+      () => {
+        activeNoteEvents += 1;
+      },
     );
 
-    expect(getTestWorkspace().getChangeVersion()).toBe(version);
+    try {
+      await repointPaths(
+        async () => [{ from: "gone.md", to: "new.md" }],
+        vi.fn().mockResolvedValue(undefined),
+      );
+    } finally {
+      off();
+    }
+
+    expect(activeNoteEvents).toBe(0);
     expect(leafOf(id).state.path).toBe("unrelated.md");
   });
 

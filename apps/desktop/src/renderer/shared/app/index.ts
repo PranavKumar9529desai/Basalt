@@ -2,6 +2,14 @@ export type { App } from "./App";
 export { createApp, type CreateAppOptions } from "./createApp";
 export { EventBus } from "./EventBus";
 export {
+  RecentsModel,
+  DEFAULT_RECENT_QUOTAS,
+  pruneRecentPaths,
+  pushRecentPath,
+  type RecentFilesSnapshot,
+} from "./recents";
+export { createWorkspaceEventSink } from "./workspaceEvents";
+export {
   createEventIngress,
   type EventIngress,
   type EventIngressDeps,
@@ -28,6 +36,9 @@ export type {
   VaultResetPayload,
   VaultRevalidatedPayload,
   VaultRevisionPayload,
+  WorkspaceActiveLeafPayload,
+  WorkspaceLayoutChangeKind,
+  WorkspaceTabsChangedPayload,
   ViewDescriptor,
   ViewDescriptorInput,
 } from "./types";

@@ -457,8 +457,17 @@
   display: none;
 }
 
+[data-basalt-leaf-title] {
+  color: var(--sat-text-muted);
+}
+
+.workspace-leaf.mod-active [data-basalt-leaf-header] [data-basalt-leaf-title] {
+  color: var(--sat-text-primary);
+}
+
 .workspace-tab-header-inner {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -467,7 +476,18 @@
   height: 100%;
   padding: 0 8px;
   border-radius: var(--sat-tab-curve);
-  transition: background-color var(--sat-motion-fast) ease, color var(--sat-motion-fast) ease;
+}
+
+.workspace-tab-header-inner::before {
+  content: "";
+  position: absolute;
+  inset: 3px 0 5px;
+  z-index: -1;
+  border-radius: var(--sat-tab-curve);
+  background-color: color-mix(in oklch, var(--sat-text-primary) 5%, transparent);
+  opacity: 0;
+  transition: opacity var(--sat-motion-fast) ease;
+  pointer-events: none;
 }
 
 .workspace-tab-header {
@@ -488,22 +508,16 @@
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
-  transition: background-color var(--sat-motion-fast) ease, color var(--sat-motion-fast) ease;
 }
 
 .workspace-tab-header[hidden] {
   display: none !important;
 }
 
-.workspace-tab-header:not(.is-active) {
-  padding: 3px 4px 5px;
-}
-
 .workspace-tab-header.is-active {
   z-index: 20;
   background-color: var(--sat-editor-background);
   color: var(--sat-text-primary);
-  font-weight: 500;
   box-shadow:
     0 -1px 0 0 color-mix(in oklch, var(--sat-sash-idle) 70%, transparent),
     -1px 0 0 0 color-mix(in oklch, var(--sat-sash-idle) 70%, transparent),
@@ -515,8 +529,13 @@
   color: var(--sat-text-primary);
 }
 
-.workspace-tab-header:not(.is-active):hover .workspace-tab-header-inner {
-  background-color: color-mix(in oklch, var(--sat-text-primary) 5%, transparent);
+.workspace-tab-header:not(.is-active):hover .workspace-tab-header-inner::before {
+  opacity: 1;
+}
+
+.workspace-tab-header.is-active .workspace-tab-header-inner::before {
+  opacity: 0;
+  transition: none;
 }
 
 /* Quiet concave fillets: tight 6px curve with whisper-soft hairline so the
@@ -559,7 +578,6 @@
   pointer-events: none;
 }
 
-.workspace-tab-header:not(.is-active).is-before-active::after,
 .workspace-tab-header:not(.is-active):last-child::after,
 .workspace-tab-header:not(.is-active):hover::after,
 .workspace-tab-header:not(.is-active):has(+ .workspace-tab-header.is-active)::after,
@@ -778,19 +796,6 @@
   display: none;
 }
 
-@keyframes workspace-tab-enter {
-  from {
-    opacity: 0.55;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.mod-root .workspace-leaf.mod-active {
-  animation: workspace-tab-enter 200ms var(--sat-motion-ease-out);
-}
-
 .view-header {
   position: relative;
   flex: 0 0 auto;
@@ -902,10 +907,6 @@
   border-radius: 6px;
   color: var(--sat-text-muted);
   opacity: 0.68;
-  transition:
-    background-color var(--sat-motion-fast) ease,
-    color var(--sat-motion-fast) ease,
-    opacity var(--sat-motion-fast) ease;
 }
 
 .mod-sidedock .workspace-tab-header:not(.is-active) {
@@ -966,7 +967,7 @@
 }
 
 /* Stacked panes: the leaf's own tab header becomes a sticky vertical spine
-   inside the horizontal track. No proxy elements; the same node moves. */
+   inside the horizontal track. The same node moves. */
 .workspace-tabs.mod-stacked
   > .workspace-tab-header-container
   > .workspace-tab-header-container-inner {
@@ -1028,7 +1029,6 @@
 .workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine.is-active {
   z-index: 20;
   background-color: var(--sat-editor-background);
-  font-weight: 500;
   color: var(--sat-text-primary);
 }
 
@@ -1101,14 +1101,6 @@
   contain: strict;
 }
 
-.workspace-tabs.mod-stacked .workspace-leaf.is-hidden {
-  pointer-events: none;
-}
-
-.workspace-tabs.mod-stacked .workspace-leaf.is-hidden > * {
-  display: none;
-}
-
 .workspace-view-unavailable,
 .workspace-view-loading {
   display: flex;
@@ -1124,7 +1116,7 @@
     transition: none;
   }
 
-  .mod-root .workspace-leaf.mod-active {
-    animation: none;
+  .workspace-tab-header-inner::before {
+    transition: none;
   }
 }

@@ -8,7 +8,6 @@ import {
   SETTINGS_DEFAULTS,
   applyThemeBundle,
 } from "../../features/settings";
-import { useRecentsStore } from "../../features/workspace";
 import { useTemplateRecentsStore } from "../../features/templates";
 import { useSettingsStore } from "../../features/settings";
 import { setTaskContext } from "../../features/tasks";
@@ -73,12 +72,6 @@ function startSessionRuntime(boot: BootResult): void {
   const scheduleSave = () => getAppRuntime()?.workspace.requestSaveLayout();
 
   store.add({
-    dispose: useRecentsStore.subscribe(
-      (s) => s.paths,
-      () => scheduleSave(),
-    ),
-  });
-  store.add({
     dispose: useTemplateRecentsStore.subscribe(
       (s) => s.recentTemplates,
       () => scheduleSave(),
@@ -141,17 +134,12 @@ export function bootstrapSession(boot: BootResult): void {
     }
   });
 
-  // 2. Recent files: seed the LRU from the persisted snapshot and normalize
-  // paths for the active vault. The imperative workspace hydrates from the
-  // same payload in `WorkspaceHost`.
-  hydrateStep("recent files", () => {
-    useRecentsStore.getState().setRecents(boot.workspace?.recentFiles ?? []);
+  // 2. Recent templates: seed the template LRU from the persisted snapshot.
+  // Recent files hydrate with the App runtime (workspace snapshot owner).
+  hydrateStep("recent templates", () => {
     useTemplateRecentsStore
       .getState()
       .setRecents(boot.workspace?.recentTemplates ?? []);
-    if (boot.vault_path) {
-      useRecentsStore.getState().normalizePathsForVault(boot.vault_path);
-    }
   });
 
   // 3. Pinned commands: the canonical store is `@workspace/commands`; the

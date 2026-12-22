@@ -138,7 +138,7 @@ export class EditorController {
   readonly io: NoteIO;
   readonly keybindingService: ReturnType<typeof useKeybindingService>;
   readonly onTabChanged?: () => void;
-  onDocumentReady?: () => void;
+  onDocumentReady?: (path: string) => void; onDocumentLoadError?: (path: string) => void;
   readonly leafId?: string;
 
   private view: EditorView | null = null;
@@ -329,6 +329,7 @@ export class EditorController {
     this.keybindingService = options.keybindingService;
     this.currentTab = options.currentTab;
     this.onDocumentReady = options.onDocumentReady;
+    this.onDocumentLoadError = options.onDocumentLoadError;
     this.onTableCursorChange = options.onTableCursorChange;
     this.onConflictChange = options.onConflictChange;
     this.isIndexing = options.isIndexing;
@@ -1114,7 +1115,7 @@ export class EditorController {
       this.io.setSaveStatus(
         conflicted ? "conflict" : this.dirtyDocs.has(docKey) ? "unsaved" : "saved",
       );
-      this.onDocumentReady?.();
+      this.onDocumentReady?.(t.path);
       setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
         path: t.path,
         title: t.title,
@@ -1197,7 +1198,7 @@ export class EditorController {
       queueDocStats(this.services, this.leafId, text);
       this.applySelectionStats(state);
       benchTrace.mark("showTab ready");
-      this.onDocumentReady?.();
+      this.onDocumentReady?.(t.path);
       // Notify active note changed after the note is loaded and ready
       setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
         path: t.path,
@@ -1209,7 +1210,7 @@ export class EditorController {
       if (token !== this.loadToken) return;
       this.mentionLinks.cancel(t.path);
       console.error(`[EditorView] open_file failed for ${t.path}:`, err);
-      this.io.setStatus(`Open error: ${String(err)}`);
+      this.io.setStatus(`Open error: ${String(err)}`); this.onDocumentLoadError?.(t.path);
     }
   }
 
@@ -1613,7 +1614,7 @@ export class EditorController {
       (tabId, path) => Boolean(this.view && this.currentTab?.id === tabId && this.currentTab.path === path),
       (tabId, docKey) => { this.appliedDoc = { tabId, docKey }; },
       (path) => this.mentionLinks.apply(path),
-      this.onDocumentReady,
+      () => this.onDocumentReady?.(this.currentTab?.path ?? ""),
     );
   }
 

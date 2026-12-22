@@ -1,5 +1,10 @@
 # ADR-0139: Unified Imperative Workspace Tree & Headless App Hub
 
+> **Amended by [ADR-0147](0147-react-free-workspace-hub-invalidation.md):**
+> the workspace package is now React/Zustand-free, `LeafPortalHost` lives in
+> the app shell, workspace lifecycle uses hub topics plus leaf-local signals,
+> and tab activation is a local DOM swap without reflow.
+
 **Decision (TL;DR):** Basalt's workspace becomes one imperative DOM tree — `Workspace` over `WorkspaceItem` → `WorkspaceParent` → `WorkspaceSplit` / `WorkspaceSidedock` / `WorkspaceRoot` / `WorkspaceTabs` / `WorkspaceLeaf` plus `WorkspaceRibbon` — where the main area and both side docks are first-class recursive splits, all leaf views mount through one React tree via `LeafPortalHost` (`createPortal(<LeafView leaf={leaf} />, leaf.contentEl)`) so a move never unmounts, one zero-dependency pointer `DragController` replaces `@dnd-kit/*` across every surface, and layout persists as a single v4 `WorkspaceSnapshot`. Above it, one headless `App` hub (`app.vault`, `app.endpoints`, `app.workspace`, `app.views`, `app.commands`, `app.keymap`, `app.events`) replaces the fragmented singletons and six mirror stores with push-invalidation / pull-on-read data flow over the Rust `core` utility process.
 
 - **Date:** 2026-12-14

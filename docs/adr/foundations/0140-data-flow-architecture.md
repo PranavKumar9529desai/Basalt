@@ -1,5 +1,10 @@
 # ADR-0140: Data-Flow Architecture — Freshness Model and Core Seam Redesign
 
+> **Amended by [ADR-0147](../ui-layout/0147-react-free-workspace-hub-invalidation.md):**
+> workspace lifecycle invalidation (active leaf/note, leaves, tabs, layout)
+> joins the App hub's typed event bus; consumers pull the Workspace tree and
+> leaf handles, and workspace hot paths emit no events per pointer frame.
+
 - **Status:** Accepted (2026-12-15) — all grilling rounds concluded (decisions 1–57) [derived: rounds 1–9 session record]
 - **Deciders:** Basalt Core
 - **Context:** Eight-slice top-down review of HEAD `b89a846b8` (Rust→JS boundary, Rust data production, WASM path, app hub, workspace core, editor edge, browsing/search, data-heavy views). Findings clustered into: correctness/data-loss bugs, a systemic freshness disease (over-invalidation in most layers, under-invalidation in a few), an 8-representation IPC query path, and duplicated implementations that have drifted apart.

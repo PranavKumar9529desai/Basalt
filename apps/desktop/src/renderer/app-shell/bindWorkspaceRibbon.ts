@@ -9,6 +9,7 @@ import {
   type Workspace,
   type WorkspaceRibbonItem,
 } from "../features/workspace";
+import type { App } from "../shared/app";
 import { openDockView } from "../shared/actions/workspaceLeaves";
 import { isMacPlatform } from "./WindowControls";
 
@@ -48,7 +49,10 @@ function toggleRightDockView(
  * plugin ribbon items, bottom brand/settings controls, and active right-dock
  * highlight tracking. Returns a disposer for all subscriptions.
  */
-export function bindWorkspaceRibbon(workspace: Workspace): () => void {
+export function bindWorkspaceRibbon(
+  workspace: Workspace,
+  events: App["events"],
+): () => void {
   const store = new DisposableStore();
   const ribbon = workspace.leftRibbon;
   ribbon.setLeftDockToggleHidden(isMacPlatform());
@@ -174,7 +178,10 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
       }
     }),
   );
-  store.add(workspace.subscribe(syncActiveHighlight));
+  store.add(events.on("workspace:active-leaf-changed", syncActiveHighlight));
+  store.add(events.on("workspace:tabs-changed", syncActiveHighlight));
+  store.add(events.on("workspace:layout-changed", syncActiveHighlight));
+  store.add(events.on("workspace:leaves-changed", syncActiveHighlight));
 
   return () => store.dispose();
 }

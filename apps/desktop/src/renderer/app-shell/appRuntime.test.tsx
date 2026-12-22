@@ -21,7 +21,6 @@ import {
 import { useOnboardingStore } from "../features/onboarding";
 import { useSettingsStore } from "../features/settings";
 import { useVaultExplorerStore } from "../features/vault";
-import { useRecentsStore } from "../features/workspace";
 import { getEditorControllerRegistry } from "../features/editor";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
 import { initWorkspaceCommandRecents } from "../shared/commands/workspaceCommandRecents";
@@ -488,7 +487,7 @@ describe("createAppRuntime", () => {
     const transport = fakeTransport();
     runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     try {
-      useRecentsStore.getState().setRecents(["a.md", "b.md", "c.md"]);
+      runtime.app.recents.setRecents(["a.md", "b.md", "c.md"]);
       const leaf = runtime.workspace.getLeaf({
         viewType: "markdown",
         state: { path: "c.md", title: "c" },
@@ -523,7 +522,7 @@ describe("createAppRuntime", () => {
         paths: new Set(["a.md", "d.md"]),
       } as never);
 
-      expect(useRecentsStore.getState().paths).toEqual(["c.md"]);
+      expect([...runtime.app.recents.paths]).toEqual(["c.md"]);
       const historyPaths = leaf.history
         .serialize()
         .entries.map((entry) => entry.path);
@@ -531,7 +530,7 @@ describe("createAppRuntime", () => {
       expect(historyPaths).not.toContain("b.md");
       expect(leaf.state.path).toBe("c.md");
     } finally {
-      useRecentsStore.getState().clearRecents();
+      runtime.app.recents.clearRecents();
     }
   });
 

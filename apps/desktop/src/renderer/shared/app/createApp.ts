@@ -6,6 +6,7 @@ import {
 } from "@workspace/views";
 import type { App } from "./App";
 import { EventBus } from "./EventBus";
+import { RecentsModel } from "./recents";
 import { createEventIngress } from "./eventIngress";
 import { PluginHostClient } from "./PluginHostClient";
 import { SettingsClient } from "./SettingsClient";
@@ -63,6 +64,7 @@ function defaultVisibilityTarget(): FocusTargetLike | null {
 export function createApp(options: CreateAppOptions): App {
   const store = new DisposableStore();
   const events = new EventBus();
+  const recents = new RecentsModel();
   const views = new ViewRegistry();
   const documentAuthority = new DocumentAuthority();
   const workingCopies = new WorkingCopyRegistry();
@@ -102,6 +104,7 @@ export function createApp(options: CreateAppOptions): App {
 
   return {
     events,
+    recents,
     directTransport,
     endpoints,
     vault,

@@ -1,6 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import { leafPath, leafTitle } from "../actions/workspaceLeaves";
 
 /** The note the focused pane's active leaf displays. */
 export interface ActiveNote {
@@ -8,37 +7,26 @@ export interface ActiveNote {
   name: string;
 }
 
-function activeNavigationLeafPath(): { path: string; name: string } | null {
-  const runtime = getAppRuntime();
-  if (!runtime) return null;
-  const leaf =
-    runtime.workspace.mostRecentNavigationLeaf ?? runtime.workspace.activeLeaf;
-  if (!leaf || !runtime.workspace.isNavigationView(leaf.viewType)) return null;
-  const path = leafPath(leaf);
-  if (!path || path.startsWith("view://") || path.startsWith("folder://")) {
-    return null;
-  }
-  return { path, name: leafTitle(leaf) };
-}
-
 function snapshotKey(enabled: boolean): string {
   if (!enabled) return "";
-  const note = activeNavigationLeafPath();
+  const note = getAppRuntime()?.workspace.getActiveNote() ?? null;
   return note ? JSON.stringify([note.path, note.name]) : "";
 }
 
 /**
  * The active note: the most recent navigation leaf of the imperative
- * workspace. Subscribing to the workspace keeps dock tool views silent while
- * they are hidden and collapsed.
+ * workspace, invalidated by the hub's active-note topic. Disabled consumers
+ * such as hidden docks subscribe to nothing.
  */
 export function useActiveNote(enabled = true): ActiveNote | null {
   const subscribe = useMemo(
     () => (onStoreChange: () => void) => {
-      const runtime = getAppRuntime();
-      return runtime ? runtime.workspace.subscribe(onStoreChange) : () => {};
+      if (!enabled) return () => {};
+      const events = getAppRuntime()?.app?.events;
+      if (!events) return () => {};
+      return events.on("workspace:active-note-changed", onStoreChange);
     },
-    [],
+    [enabled],
   );
   const key = useSyncExternalStore(
     subscribe,
@@ -54,7 +42,8 @@ export function useActiveNote(enabled = true): ActiveNote | null {
 
 /** Imperative read of the same value for callbacks outside render. */
 export function getActiveNote(): ActiveNote | null {
-  return activeNavigationLeafPath();
+  const note = getAppRuntime()?.workspace.getActiveNote() ?? null;
+  return note ? { path: note.path, name: note.name } : null;
 }
 
 /**

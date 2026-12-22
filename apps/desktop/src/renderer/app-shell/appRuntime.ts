@@ -11,7 +11,6 @@ import {
   EditorControllerRegistry,
   installEditorControllerRegistry,
 } from "../features/editor/lib/registry";
-import { useRecentsStore } from "../features/workspace";
 import {
   useTemplatePickerStore,
   useTemplateRecentsStore,
@@ -35,7 +34,7 @@ import { usePluginsStore } from "../features/plugins/store";
 import {
   DragController,
   Workspace,
-  type WorkspaceLeaf,
+  type WorkspaceEventSink,
 } from "../features/workspace";
 import {
   getPickerServices,
@@ -59,7 +58,7 @@ import "../features/workspace/styles/workspace.css";
 import "../features/workspace/dnd/dnd.css";
 // oxlint-enable basalt/no-deep-feature-imports
 import { listen as platformListen } from "@workspace/platform";
-import { createApp, type App } from "../shared/app";
+import { createApp, createWorkspaceEventSink, type App } from "../shared/app";
 import { getOrCreateBootTransport } from "../shared/session/bootTransport";
 import type { IngressListen } from "../shared/app/eventIngress";
 import {
@@ -107,14 +106,14 @@ export interface CreateAppRuntimeOptions {
  * Live state the persistence feature cannot read itself: pinned commands,
  * expanded folders, and recents. The runtime injects it into the save payload.
  */
-function readWorkspaceSaveState(): WorkspaceSaveState {
+function readWorkspaceSaveState(app: App): WorkspaceSaveState {
   return {
     pinnedCommands: getPinnedCommands(),
     commandRecents: getRecentCommands(),
     // Live open folders are authoritative: the snapshot's vaultTree slice is
     // the hydrated value and goes stale the moment the user folds a folder.
     treeExpandedFolders: useVaultTreeStore.getState().openFolders,
-    recentFiles: useRecentsStore.getState().paths,
+    recentFiles: app.recents.getPaths(),
     recentTemplates: useTemplateRecentsStore.getState().recentTemplates,
   };
 }
@@ -138,15 +137,12 @@ function resetVaultScopedStores(resetPlugins: () => void): void {
   usePluginsStore.getState().reset();
 }
 
-function pushRecent(leaf: WorkspaceLeaf | null): void {
-  const path = leaf?.state.path;
-  if (
-    typeof path === "string" &&
-    path.length > 0 &&
-    !path.startsWith("view://")
-  ) {
-    useRecentsStore.getState().pushRecent(path);
-  }
+function recentsFromBoot(raw: unknown): string[] {
+  if (!raw || typeof raw !== "object" || !("recentFiles" in raw)) return [];
+  const recentFiles = (raw as { recentFiles?: unknown }).recentFiles;
+  return Array.isArray(recentFiles)
+    ? recentFiles.filter((path): path is string => typeof path === "string")
+    : [];
 }
 
 /**
@@ -268,7 +264,7 @@ export function createAppRuntime(
         workspace: workspaceRef,
         snapshot,
         immediate,
-        state: readWorkspaceSaveState(),
+        state: readWorkspaceSaveState(app),
         extraFileViewStates: viewServicesRef?.drainFileViewStates() ?? [],
         viewStates: app.viewStates,
       });
@@ -278,9 +274,22 @@ export function createAppRuntime(
   const workspace = new Workspace({
     views: app.views,
     persistence,
-    onActiveLeafChange: (leaf) => pushRecent(leaf),
+    events: createWorkspaceEventSink(app.events) satisfies WorkspaceEventSink,
   });
   workspaceRef = workspace;
+  let hydrating = false;
+  disposables.add(
+    app.recents.subscribe(() => {
+      if (!hydrating && workspace.layoutReady) workspace.requestSaveLayout();
+    }),
+  );
+  disposables.add(
+    app.events.on("workspace:active-note-changed", () => {
+      const note = workspace.getActiveNote();
+      if (!note?.path) return;
+      app.recents.pushRecent(note.path);
+    }),
+  );
 
   // Fill the hub's wiring slots and seed the vault session snapshot:
   // `app.workspace` / `app.keymap` are attachable by design (ADR-0139 §2.6),
@@ -293,7 +302,7 @@ export function createAppRuntime(
   });
 
   disposables.add(registerAppViews(app));
-  disposables.add(bindWorkspaceRibbon(workspace));
+  disposables.add(bindWorkspaceRibbon(workspace, app.events));
   const drag = new DragController(workspace);
   // Session wiring with one owner (ADR-0139 §2.6): the settings store
   // projection, plugin extension sync, the plugin bridge, and closed-leaf
@@ -309,7 +318,7 @@ export function createAppRuntime(
     }),
   );
   disposables.add(startPluginBridge(app));
-  disposables.add(trackClosedLeaves(workspace));
+  disposables.add(trackClosedLeaves(workspace, app.events));
 
   const viewServices = createViewServices({
     app,
@@ -357,9 +366,9 @@ export function createAppRuntime(
       }
     }
     if (removed.size === 0) return;
-    // `removeRecent` swaps in a fresh array, so this captured list stays put.
-    for (const path of useRecentsStore.getState().paths) {
-      if (removed.has(path)) useRecentsStore.getState().removeRecent(path);
+    const paths = app.recents.getPaths();
+    for (const path of paths) {
+      if (removed.has(path)) app.recents.removeRecent(path);
     }
     pruneLeafHistories(workspace, [...removed]);
   };
@@ -415,17 +424,27 @@ export function createAppRuntime(
     vaultPath: options.vaultPath ?? null,
     invalidateRoute: options.invalidateRoute,
     hydrate(raw: unknown): string {
-      const result = hydrateWorkspaceSnapshot(raw, {
-        vaultPath: options.vaultPath ?? undefined,
-        createDefault: () => createRegistryDefaultSnapshot(app),
-      });
-      // `Workspace.hydrate` commits the tree, then marks the layout ready
-      // (which opens the persistence gate) — boot cannot overwrite the
-      // persisted row with the empty default tree.
-      workspace.hydrate(result.snapshot);
-      pruneRestoredLeaves(workspace);
-      pushRecent(workspace.activeLeaf);
-      return result.source;
+      hydrating = true;
+      try {
+        const result = hydrateWorkspaceSnapshot(raw, {
+          vaultPath: options.vaultPath ?? undefined,
+          createDefault: () => createRegistryDefaultSnapshot(app),
+        });
+        app.recents.setRecents(recentsFromBoot(raw));
+        if (options.vaultPath) {
+          app.recents.normalizePathsForVault(options.vaultPath);
+        }
+        // `Workspace.hydrate` commits the tree, then marks the layout ready
+        // (which opens the persistence gate) — boot cannot overwrite the
+        // persisted row with the empty default tree.
+        workspace.hydrate(result.snapshot);
+        pruneRestoredLeaves(workspace);
+        const activeNote = workspace.getActiveNote();
+        if (activeNote?.path) app.recents.pushRecent(activeNote.path);
+        return result.source;
+      } finally {
+        hydrating = false;
+      }
     },
     async flush(
       options?: { forceHarvest?: boolean },

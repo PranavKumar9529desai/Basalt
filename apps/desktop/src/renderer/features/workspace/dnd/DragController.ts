@@ -247,13 +247,10 @@ export class DragController {
   /**
    * Watch for mid-drag workspace layout/geometry changes and mark the
    * snapshot stale (recapture stays lazy, on the next processed move).
-   * `workspace.subscribe` is the public seam and fires synchronously on
-   * version bumps (dock expand/collapse, mounted-set changes), but it
-   * misses geometry-only mutations — toggle-stacked, sash commits,
-   * dimension resets — so a MutationObserver over the workspace subtree
-   * covers the structural/class/style writes that drive those changes,
-   * and a ResizeObserver over the captured chrome covers geometry that
-   * keeps moving after the write (the sidedock flex-basis transition).
+   * A MutationObserver over the workspace subtree covers dock toggle, pane
+   * split/close, toggle-stacked, sash commits and dimension resets, and a
+   * ResizeObserver over the captured chrome covers geometry that keeps
+   * moving after the write (the sidedock flex-basis transition).
    * Both observers are owned by the gesture store and disposed with it.
    * Elements are only ever added to the ResizeObserver (re-observing an
    * element would re-fire its initial-size callback and loop recaptures).
@@ -342,11 +339,6 @@ export class DragController {
     this.gestureStore?.addEventListener(window, "scroll", invalidate, {
       capture: true,
     });
-    // Mid-drag layout changes (dock toggle via CmdOrCtrl+B / Ctrl+Alt+R,
-    // pane split/close, plugin layout commands) move rects without a
-    // resize/scroll; subscribe + observers mark the snapshot stale and
-    // the next move recaptures instead of resolving detached panes.
-    this.gestureStore?.add(this.workspace.subscribe(invalidate));
     this.observeLayoutForSnapshot();
     try {
       pending.sourceEl.setPointerCapture?.(pending.pointerId);

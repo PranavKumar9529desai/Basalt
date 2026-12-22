@@ -3,8 +3,8 @@
  * Workspace barrel-surface check (ADR-0139).
  *
  * `features/workspace/index.ts` is the curated public surface of the
- * imperative workspace: the tree classes, the snapshot version, the recents
- * store, the portal host and the drag controller, plus their public types.
+ * imperative workspace: the tree classes, the snapshot version, workspace event types and the drag
+ * controller, plus their public types.
  * Internal helpers (scroll snapshots, rect math, DOM factories, tree
  * normalizers, …) stay behind deep imports inside the feature.
  *
@@ -39,8 +39,6 @@ export const WORKSPACE_BARREL_VALUE_EXPORTS = [
   "WorkspaceRibbon",
   "Workspace",
   "WORKSPACE_SNAPSHOT_VERSION",
-  "useRecentsStore",
-  "LeafPortalHost",
   "DragController",
 ];
 
@@ -64,11 +62,14 @@ export const WORKSPACE_BARREL_TYPE_EXPORTS = [
   "WorkspacePersistenceLike",
   "WorkspaceSide",
   "WorkspaceViewsLike",
+  "WorkspaceActiveLeafPayload",
+  "WorkspaceEventMap",
+  "WorkspaceEventSink",
+  "WorkspaceEventTopic",
+  "WorkspaceLayoutChangeKind",
+  "WorkspaceTabsChangedPayload",
   "WorkspaceSnapshotV4",
   "WorkspaceVaultTree",
-  "LeafPortalAppLike",
-  "LeafPortalHostProps",
-  "LeafViewProps",
   "DragControllerOptions",
 ];
 

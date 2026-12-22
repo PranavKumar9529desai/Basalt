@@ -11,9 +11,12 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import type { Workspace } from "../core/Workspace";
-import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
-import { WorkspaceTabs } from "../core/WorkspaceTabs";
+import type {
+  Workspace,
+  WorkspaceLeaf,
+} from "../features/workspace";
+import { WorkspaceTabs } from "../features/workspace";
+import type { App } from "../shared/app";
 
 /** Structural subset of the App hub this host needs (ADR-0139 §2.6). */
 export interface LeafPortalAppLike {
@@ -26,6 +29,7 @@ export interface LeafPortalAppLike {
       canToggleMode?: boolean;
     } | undefined;
   };
+  events?: App["events"];
 }
 
 export interface LeafViewProps {
@@ -74,18 +78,11 @@ function shouldRenderLeafHeader(leaf: WorkspaceLeaf): boolean {
   return !path.startsWith("folder://");
 }
 
-function hasMultipleRootPanes(workspace: Workspace): boolean {
-  return (
-    workspace.rootSplit.children.length > 1 ||
-    workspace.rootSplit.children.some((child) => child.kind === "split")
-  );
-}
-
 function subscribeToLeaf(
   leaf: WorkspaceLeaf,
   onStoreChange: () => void,
 ): () => void {
-  const subscription = leaf.onDidChange(onStoreChange);
+  const subscription = leaf.onDidChangeState(onStoreChange);
   return () => subscription.dispose();
 }
 
@@ -124,21 +121,12 @@ const LeafPortalContent = memo(
     renderLeaf,
     contentKey,
   }: LeafPortalContentProps) {
-    // `leaf` is a stable object whose state mutates in place, so compiler
-    // memoization would cache the content element on leaf identity and skip
-    // the subtree when a tab is repointed. The outer memo comparator already
-    // keys on `contentKey`.
     "use no memo";
     const content = renderLeaf ? (
       renderLeaf(leaf)
     ) : (
       <LeafViewFromRegistry app={app} leaf={leaf} viewType={leaf.viewType} />
     );
-    // The pane-body DOM contract (formerly the legacy leaf wrapper's): a
-    // flex column filling the leaf around a relative pane-body div, so
-    // fragment-rooted views size correctly. `data-state-key` carries
-    // `contentKey` (view type + state version) so React tracks
-    // `leaf.stateVersion` changes here and re-renders the projection.
     return (
       <div className="flex h-full min-h-0 flex-col" data-state-key={contentKey}>
         <div
@@ -189,28 +177,38 @@ function LeafViewFromRegistry({
 }
 
 interface LeafHeaderPortalProps {
-  workspace: Workspace;
   leaf: WorkspaceLeaf;
   contentKey: string;
+  app: LeafPortalAppLike;
   renderLeafHeader: (leaf: WorkspaceLeaf, headerKey: string) => ReactNode;
 }
 
 function LeafHeaderPortal({
-  workspace,
   leaf,
   contentKey,
+  app,
   renderLeafHeader,
 }: LeafHeaderPortalProps) {
   "use no memo";
   const subscribe = useCallback(
-    (onStoreChange: () => void) => workspace.subscribe(onStoreChange),
-    [workspace],
+    (onStoreChange: () => void) => {
+      const events = app.events;
+      if (!events) return () => {};
+      const offLayout = events.on("workspace:layout-changed", onStoreChange);
+      const offLeaves = events.on("workspace:leaves-changed", onStoreChange);
+      return () => {
+        offLayout();
+        offLeaves();
+      };
+    },
+    [app.events],
   );
-  const getHeaderKey = useCallback(() => {
-    if (!shouldRenderLeafHeader(leaf)) return "";
-    return `${contentKey}|${workspace.activeLeaf === leaf}|${hasMultipleRootPanes(workspace)}`;
-  }, [contentKey, leaf, workspace]);
-  const headerKey = useSyncExternalStore(subscribe, getHeaderKey, getHeaderKey);
+  const shown = useSyncExternalStore(
+    subscribe,
+    () => shouldRenderLeafHeader(leaf),
+    () => false,
+  );
+  const headerKey = shown ? contentKey : "";
   if (!headerKey) return null;
   return createPortal(
     <LeafHeaderSlot
@@ -224,12 +222,14 @@ function LeafHeaderPortal({
   );
 }
 
-interface LeafPortalEntryProps extends LeafPortalHostProps {
+interface LeafPortalEntryProps {
   leaf: WorkspaceLeaf;
+  app: LeafPortalAppLike;
+  renderLeaf?: (leaf: WorkspaceLeaf) => ReactNode;
+  renderLeafHeader?: (leaf: WorkspaceLeaf, headerKey: string) => ReactNode;
 }
 
 const LeafPortalEntry = memo(function LeafPortalEntry({
-  workspace,
   leaf,
   app,
   renderLeaf,
@@ -251,9 +251,9 @@ const LeafPortalEntry = memo(function LeafPortalEntry({
   );
   const headerPortal = renderLeafHeader ? (
     <LeafHeaderPortal
-      workspace={workspace}
       leaf={leaf}
       contentKey={contentKey}
+      app={app}
       renderLeafHeader={renderLeafHeader}
     />
   ) : null;
@@ -266,9 +266,9 @@ const LeafPortalEntry = memo(function LeafPortalEntry({
 });
 
 /**
- * The single React tree for every leaf view. Each mounted leaf is portalled
- * into its stable `contentEl` keyed by `leaf.id`; moving a leaf between
- * panes re-parents DOM imperatively, so React keeps the view mounted.
+ * The single React tree for every mounted leaf view. Each leaf is portalled
+ * into its stable `contentEl` keyed by `leaf.id`; moving a leaf between panes
+ * reparents DOM imperatively, so React keeps the view mounted.
  */
 export function LeafPortalHost({
   workspace,
@@ -276,21 +276,24 @@ export function LeafPortalHost({
   renderLeaf,
   renderLeafHeader,
 }: LeafPortalHostProps) {
+  const versionRef = useRef(0);
   const subscribe = useCallback(
-    (onStoreChange: () => void) => workspace.subscribe(onStoreChange),
-    [workspace],
+    (onStoreChange: () => void) => {
+      const events = app.events;
+      if (!events) return () => {};
+      return events.on("workspace:leaves-changed", () => {
+        versionRef.current += 1;
+        onStoreChange();
+      });
+    },
+    [app.events],
   );
-  const getVersion = useCallback(
-    () => workspace.getMountedLeavesVersion(),
-    [workspace],
+  const version = useSyncExternalStore(
+    subscribe,
+    () => versionRef.current,
+    () => 0,
   );
-  const version = useSyncExternalStore(subscribe, getVersion, getVersion);
 
-  // Depend on `version` directly so React Compiler does not memoize
-  // `getMountedLeaves()` and the portal list across workspace mutations.
-  // Keep surviving leaves in their prior relative order so moving a leaf
-  // between panes or docks avoids reordering React's portal array (which
-  // triggers Placement / StrictMode effect re-invocation).
   const orderedRef = useRef<WorkspaceLeaf[]>([]);
   const leaves = useMemo(() => {
     if (version < 0) return [];
@@ -312,7 +315,6 @@ export function LeafPortalHost({
       {leaves.map((leaf) => (
         <LeafPortalEntry
           key={leaf.id}
-          workspace={workspace}
           leaf={leaf}
           app={app}
           renderLeaf={renderLeaf}

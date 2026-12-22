@@ -30,15 +30,14 @@ export function createDockToggleControl(options: {
   let currentExpanded: boolean | null = null;
   options.store.addEventListener(el, "click", () => options.onClick());
   const refresh = (expanded: boolean) => {
+    if (currentExpanded === expanded && el.firstElementChild) return;
+    currentExpanded = expanded;
     el.setAttribute("aria-expanded", String(expanded));
     el.setAttribute("aria-pressed", String(expanded));
     if (options.side === "right") {
       el.classList.toggle("mod-active", expanded);
     }
-    if (currentExpanded !== expanded || !el.firstElementChild) {
-      currentExpanded = expanded;
-      el.replaceChildren(createDockToggleIcon(options.side, expanded, 16));
-    }
+    el.replaceChildren(createDockToggleIcon(options.side, expanded, 16));
   };
   refresh(options.initialExpanded);
   return { el, refresh };
@@ -171,7 +170,9 @@ export class WorkspaceRibbon {
 
   setCollapsedState(collapsed: boolean): void {
     this.collapsedState = collapsed;
-    this.containerEl.classList.toggle("is-collapsed", collapsed);
+    if (this.containerEl.classList.contains("is-collapsed") !== collapsed) {
+      this.containerEl.classList.toggle("is-collapsed", collapsed);
+    }
     this.leftDockToggle.refresh(!collapsed);
   }
 

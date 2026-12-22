@@ -51,10 +51,10 @@ import { TagsView } from "../features/tags";
 A feature may import **types only** from another feature's `types.ts`, never
 re-export them.
 
-## Imperative workspace shell (ADR-0139)
+## Imperative workspace shell (ADR-0139, ADR-0147)
 
-`features/workspace/core|dnd|persistence` build their own DOM; only
-`features/workspace/portal/` is React.
+`features/workspace` builds its own DOM and stays React-free and Zustand-free;
+`LeafPortalHost` (in the app shell) is the React adapter that mounts leaf views.
 
 ```ts
 // ✅ a workspace class owns its element and its children's geometry
@@ -72,7 +72,7 @@ One `LeafPortalHost` mounts every leaf view; reparenting `leaf.containerEl`
 never changes the React parent, so nothing unmounts:
 
 ```tsx
-// ✅ in features/workspace/portal/
+// ✅ in app-shell/LeafPortalHost.tsx
 createPortal(<LeafView key={leaf.id} leaf={leaf} />, leaf.contentEl);
 
 // ❌ a React root per pane: moving the pane destroys CodeMirror scroll,

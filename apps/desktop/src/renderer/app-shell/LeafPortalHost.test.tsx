@@ -1,12 +1,18 @@
 import { StrictMode, act, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Workspace } from "../core/Workspace";
-import { WorkspaceLeaf } from "../core/WorkspaceLeaf";
-import { WorkspaceTabs } from "../core/WorkspaceTabs";
-import { LeafHistory } from "../core/LeafHistory";
-import { WorkspacePersistenceController } from "../persistence/PersistenceController";
-import type { WorkspaceSnapshotV4 } from "../persistence/schema";
+import {
+  Workspace,
+  WorkspaceLeaf,
+  WorkspaceTabs,
+  type WorkspaceSnapshotV4,
+} from "../features/workspace";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- test exercises the real debounced workspace persistence controller
+import { WorkspacePersistenceController } from "../features/workspace/persistence/PersistenceController";
+import {
+  createWorkspaceEventSink,
+  EventBus,
+} from "../shared/app";
 import { LeafPortalHost } from "./LeafPortalHost";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -37,7 +43,7 @@ function createProbeView(
 }
 
 type TestApp = Awaited<
-  ReturnType<(typeof import("../../../shared/app"))["createApp"]>
+  ReturnType<(typeof import("../shared/app"))["createApp"]>
 >;
 
 interface Harness {
@@ -54,8 +60,8 @@ interface Harness {
 let harness: Harness | null = null;
 
 async function makeHarness(snapshot?: WorkspaceSnapshotV4): Promise<Harness> {
-  const { createApp } = await import("../../../shared/app");
-  const { createFakeTransport } = await import("../../../shared/app/testing");
+  const { createApp } = await import("../shared/app");
+  const { createFakeTransport } = await import("../shared/app/testing");
   const transport = createFakeTransport();
   const app = createApp({
     directTransport: transport,
@@ -76,7 +82,11 @@ async function makeHarness(snapshot?: WorkspaceSnapshotV4): Promise<Harness> {
     capture: () => workspace.serialize(),
     write,
   });
-  workspace = new Workspace({ views: app.views, persistence });
+  workspace = new Workspace({
+    views: app.views,
+    persistence,
+    events: createWorkspaceEventSink(app.events),
+  });
 
   const host = document.createElement("div");
   document.body.append(host);
@@ -233,7 +243,8 @@ describe("imperative workspace + LeafPortalHost", () => {
     function FragmentView({ leaf: fragmentLeaf }: { leaf: WorkspaceLeaf }) {
       return <>{fragmentLeaf.getTitle()}</>;
     }
-    const workspace = new Workspace();
+    const events = new EventBus();
+    const workspace = new Workspace({ events: createWorkspaceEventSink(events) });
     const host = document.createElement("div");
     const portalHost = document.createElement("div");
     document.body.append(host, portalHost);
@@ -246,6 +257,7 @@ describe("imperative workspace + LeafPortalHost", () => {
         get: (type: string) =>
           type === "markdown" ? { component: FragmentView } : undefined,
       },
+      events,
     };
     const root = createRoot(portalHost);
     await act(async () => {
@@ -491,9 +503,13 @@ describe("imperative workspace + LeafPortalHost", () => {
     });
     expect(leafC.state.path).toBe("x.md");
 
-    const restored = LeafHistory.deserialize(leafC.history.serialize());
-    expect(restored?.current?.path).toBe("x.md");
-    expect(restored?.canGoForward()).toBe(true);
+    const snapshot = leafC.history.serialize();
+    expect(snapshot.entries.map((entry) => entry.path)).toEqual([
+      "c.md",
+      "x.md",
+      "y.md",
+    ]);
+    expect(snapshot.entries[snapshot.index]?.path).toBe("x.md");
   });
 
   it("keeps all stacked tabs mounted in flow with an overflow menu", async () => {
@@ -566,7 +582,8 @@ describe("imperative workspace + LeafPortalHost", () => {
   it("never re-invokes StrictMode effects when moving a leaf across panes or docks", async () => {
     const stats: ProbeStats = { mounts: new Map(), unmounts: new Map() };
     const ProbeView = createProbeView(stats);
-    const workspace = new Workspace();
+    const events = new EventBus();
+    const workspace = new Workspace({ events: createWorkspaceEventSink(events) });
     const host = document.createElement("div");
     const portalHost = document.createElement("div");
     document.body.append(host, portalHost);
@@ -582,6 +599,7 @@ describe("imperative workspace + LeafPortalHost", () => {
       views: {
         get: (type: string) => (type === "markdown" ? { component: ProbeView } : undefined),
       },
+      events,
     };
     const root = createRoot(portalHost);
     await act(async () => {

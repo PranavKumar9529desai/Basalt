@@ -38,7 +38,7 @@ import {
 } from "../features/vault";
 import { ObsidianImportPrompt } from "../features/onboarding";
 import { mergeSettings, useSetting } from "../features/settings";
-import { useRecentsStore } from "../features/workspace";
+import type { RecentsModel } from "../shared/app";
 import { CommunityPluginProvider } from "../shared";
 import { clipboardService } from "../shared/services/clipboardService";
 import { openInSystem } from "../shared/actions/openEntry";
@@ -152,7 +152,11 @@ interface OverlaysProps {
   previewDeps: PreviewDeps;
   taskModal: TaskModalProps;
   vaultPath?: string;
-  app?: { events: SearchEventsLike; vault?: IndexingSnapshotSource | null } | null;
+  app?: {
+    events: SearchEventsLike;
+    vault?: IndexingSnapshotSource | null;
+    recents?: RecentsModel;
+  } | null;
 }
 
 export function Overlays({
@@ -206,8 +210,8 @@ export function Overlays({
   // while the query is empty. Read lazily so Overlays does not re-render
   // on every recents change.
   const getRecentPaths = useCallback(
-    () => useRecentsStore.getState().paths,
-    [],
+    () => [...(app?.recents?.getPaths() ?? [])],
+    [app],
   );
 
   // Current-leaf creation goes through the canonical create-from-query path;

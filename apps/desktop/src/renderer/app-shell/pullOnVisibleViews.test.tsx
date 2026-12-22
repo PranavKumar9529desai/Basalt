@@ -9,14 +9,19 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { LeafPortalHost, Workspace } from "../features/workspace";
+import { Workspace } from "../features/workspace";
+import { LeafPortalHost } from "./LeafPortalHost";
 
 type WorkspaceSnapshotV4 = ReturnType<Workspace["serialize"]>;
 import {
   clearAppRuntime,
   setAppRuntime,
 } from "../shared/actions/appRuntimeRef";
-import { createApp, type App } from "../shared/app";
+import {
+  createApp,
+  createWorkspaceEventSink,
+  type App,
+} from "../shared/app";
 import { createFakeTransport, type FakeTransport } from "../shared/app/testing";
 import { AssetsView } from "./views/AssetsView";
 import { BacklinksView } from "./views/Backlinks";
@@ -214,7 +219,10 @@ async function makeHarness(): Promise<Harness> {
     navigation: false,
   });
 
-  const workspace = new Workspace({ views: app.views });
+  const workspace = new Workspace({
+    views: app.views,
+    events: createWorkspaceEventSink(app.events),
+  });
 
   setAppRuntime({
     app,

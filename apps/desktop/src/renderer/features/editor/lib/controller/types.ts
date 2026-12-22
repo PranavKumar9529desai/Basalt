@@ -86,7 +86,9 @@ export interface EditorControllerOptions {
    */
   isIndexing?: () => boolean;
   /** Notifies the leaf when a tab document has been loaded or reloaded. */
-  onDocumentReady?: () => void;
+  onDocumentReady?: (path: string) => void;
+  /** Notifies the leaf when a tab document read failed. */
+  onDocumentLoadError?: (path: string) => void;
   onTableCursorChange?: (
     state: { inTable: boolean; row: number; col: number } | null,
   ) => void;

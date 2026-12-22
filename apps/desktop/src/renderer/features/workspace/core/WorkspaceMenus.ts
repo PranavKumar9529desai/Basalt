@@ -20,6 +20,20 @@ export function leafFromTabHeader(
   return leaves.find((leaf) => leaf.id === id) ?? null;
 }
 
+/** Mutate one leaf-owned tab header's active state in place. */
+export function applyTabHeaderActiveState(
+  leaf: WorkspaceLeaf,
+  active: boolean,
+  stacked: boolean,
+): void {
+  const header = leaf.tabHeaderEl;
+  header.classList.toggle("is-active", active);
+  header.classList.toggle("mod-active", active);
+  header.setAttribute("aria-selected", String(active));
+  header.tabIndex = active ? 0 : -1;
+  if (stacked) header.dataset.active = String(active);
+}
+
 /** Mutate one leaf-owned tab header's state in place. */
 export function applyTabHeaderState(
   leaf: WorkspaceLeaf,
@@ -31,15 +45,10 @@ export function applyTabHeaderState(
   const active = index === currentTab;
   leaf.updateTabHeader();
   header.hidden = false;
-  header.classList.toggle("is-active", active);
-  header.classList.toggle("mod-active", active);
-  header.classList.toggle("is-before-active", index === currentTab - 1);
-  header.setAttribute("aria-selected", String(active));
-  header.tabIndex = active ? 0 : -1;
+  applyTabHeaderActiveState(leaf, active, stacked);
   if (stacked) {
     header.classList.add("workspace-stacked-spine");
     header.dataset.stackedTabId = leaf.id;
-    header.dataset.active = String(active);
   } else {
     header.classList.remove("workspace-stacked-spine");
     delete header.dataset.stackedTabId;
@@ -52,9 +61,8 @@ export function bindTabStripWheel(options: {
   innerEl: HTMLElement;
   bodyEl: HTMLElement;
   isStacked: () => boolean;
-  onBodyScroll: () => void;
 }): void {
-  const { store, innerEl, bodyEl, isStacked, onBodyScroll } = options;
+  const { store, innerEl, bodyEl, isStacked } = options;
   store.addEventListener(innerEl, "wheel", (event) => {
     const wheel = event as WheelEvent;
     if (isStacked() || wheel.ctrlKey) return;
@@ -72,9 +80,6 @@ export function bindTabStripWheel(options: {
       bodyEl.scrollLeft += wheel.deltaY;
       wheel.preventDefault();
     }
-  });
-  store.addEventListener(bodyEl, "scroll", () => {
-    if (isStacked()) onBodyScroll();
   });
 }
 

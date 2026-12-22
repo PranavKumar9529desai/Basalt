@@ -31,18 +31,19 @@ export {
   type WorkspaceSide,
   type WorkspaceViewsLike,
 } from "./core/Workspace";
+export type {
+  WorkspaceActiveLeafPayload,
+  WorkspaceEventMap,
+  WorkspaceEventSink,
+  WorkspaceEventTopic,
+  WorkspaceLayoutChangeKind,
+  WorkspaceTabsChangedPayload,
+} from "./core/workspaceEvents";
 export {
   WORKSPACE_SNAPSHOT_VERSION,
   type WorkspaceSnapshotV4,
   type WorkspaceVaultTree,
 } from "./persistence/schema";
-export { useRecentsStore } from "./recents/recentsStore";
-export {
-  LeafPortalHost,
-  type LeafPortalAppLike,
-  type LeafPortalHostProps,
-  type LeafViewProps,
-} from "./portal/LeafPortalHost";
 export { DragController, type DragControllerOptions } from "./dnd/DragController";
 `;
 
@@ -51,10 +52,10 @@ describe("check-workspace-barrel-surface", () => {
     expect(checkBarrelSurface(CURRENT_BARREL, "index.ts")).toEqual([]);
   });
 
-  it("parses all 37 curated exports from the current barrel", () => {
+  it("parses all 38 curated exports from the current barrel", () => {
     const { names, starExports } = parseBarrelExports(CURRENT_BARREL);
     expect(starExports).toEqual([]);
-    expect(names).toHaveLength(37);
+    expect(names).toHaveLength(38);
     expect(new Set(names)).toEqual(WORKSPACE_BARREL_ALLOWLIST);
   });
 
@@ -85,13 +86,13 @@ describe("check-workspace-barrel-surface", () => {
 
   it("fails when a curated export is dropped from the barrel", () => {
     const shrunk = CURRENT_BARREL.replace(
-      'export { useRecentsStore } from "./recents/recentsStore";\n',
+      'export { DragController, type DragControllerOptions } from "./dnd/DragController";\n',
       "",
     );
     const problems = checkBarrelSurface(shrunk, "index.ts");
-    expect(problems).toHaveLength(1);
+    expect(problems).toHaveLength(2);
     expect(problems[0]).toContain("WORKSPACE_BARREL_MISSING");
-    expect(problems[0]).toContain('"useRecentsStore"');
+    expect(problems[0]).toContain('"DragController"');
   });
 
   it("fails on a star re-export, which cannot be allowlisted", () => {

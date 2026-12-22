@@ -33,19 +33,19 @@ apps/desktop/src/renderer/
 │   └── index.ts               # shared barrel
 └── features/                  # one dir per domain; leaf views are React and
     │                          #   mount through LeafPortalHost (ADR-0139 §2.2)
-    ├── workspace/             # imperative shell — no React (ADR-0139 §2.8)
+    ├── workspace/             # imperative shell — React/Zustand-free (ADR-0139, ADR-0147)
     │   ├── core/              # Workspace tree: Workspace.ts (coordinator),
     │   │                      #   WorkspaceItem/Split/Sidedock/Leaf/Tabs/Menus/
     │   │                      #   Ribbon, workspaceLayout.ts (leaf lifecycle +
-    │   │                      #   hydration builders), splitGeometry.ts,
-    │   │                      #   slidingGeometry.ts, LeafHistory.ts
+    │   │                      #   hydration builders), workspaceEvents.ts,
+    │   │                      #   splitGeometry.ts, slidingGeometry.ts,
+    │   │                      #   LeafHistory.ts
     │   ├── dnd/               # DragController (one pointer owner), hitTest.ts
     │   │                      #   + hitTestGeometry.ts, dropOverlay.ts, dnd.css
-    │   ├── portal/            # LeafPortalHost.tsx (the one React tree)
     │   ├── persistence/       # v4 snapshot: schema, hydrate, validate,
     │   │                      #   migrateV3ToV4 (the only compatibility code),
     │   │                      #   PersistenceController, snapshotPayload
-    │   ├── recents/, styles/workspace.css
+    │   ├── styles/workspace.css
     │   └── index.ts           # curated barrel (check-workspace-barrel-surface)
     ├── editor/, vault/, search/, tags/, settings/, graph/, canvas/,
     ├── drawing/, kanban/, calendar/, tasks/, templates/, export/,

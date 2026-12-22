@@ -1,5 +1,7 @@
 import type { IDisposable } from "@workspace/utils";
 import type { Workspace, WorkspaceLeaf } from "../../features/workspace";
+import type { App } from "../app";
+import { getAppRuntime } from "./appRuntimeRef";
 import { leafTitle } from "./workspaceLeaves";
 
 /**
@@ -47,29 +49,55 @@ function pushClosedLeaf(workspace: Workspace, record: ClosedLeafRecord): void {
  * own). One tracker per workspace: repeat calls return the live tracker, and
  * disposing it unsubscribes and frees the workspace for a later tracker.
  */
-export function trackClosedLeaves(workspace: Workspace): IDisposable {
+export function trackClosedLeaves(
+  workspace: Workspace,
+  events: App["events"] | undefined = getAppRuntime()?.app?.events,
+): IDisposable {
   const existing = trackedWorkspaces.get(workspace);
   if (existing) return existing;
+  if (!events) return { dispose: () => {} };
   let seen = new Map<string, ClosedLeafRecord>();
+  const subscriptions = new Map<string, { dispose(): void }>();
   const refresh = () => {
     const current = new Map<string, ClosedLeafRecord>();
+    const liveIds = new Set<string>();
     for (const leaf of workspace.getAllLeaves()) {
+      liveIds.add(leaf.id);
       const record = closedRecordOf(leaf);
       if (record) current.set(leaf.id, record);
+      if (!subscriptions.has(leaf.id)) {
+        subscriptions.set(
+          leaf.id,
+          leaf.onDidChangeState(() => {
+            const updated = closedRecordOf(leaf);
+            if (updated) seen.set(leaf.id, updated);
+            else seen.delete(leaf.id);
+          }),
+        );
+      }
     }
     for (const [id, record] of seen) {
-      if (!current.has(id)) pushClosedLeaf(workspace, record);
+      if (!liveIds.has(id)) pushClosedLeaf(workspace, record);
+    }
+    for (const [id, subscription] of Array.from(subscriptions)) {
+      if (liveIds.has(id)) continue;
+      subscription.dispose();
+      subscriptions.delete(id);
     }
     seen = current;
   };
   refresh();
-  const unsubscribe = workspace.subscribe(refresh);
+  const offTabs = events.on("workspace:tabs-changed", refresh);
+  const offLeaves = events.on("workspace:leaves-changed", refresh);
   let disposed = false;
   const tracker: IDisposable = {
     dispose: () => {
       if (disposed) return;
       disposed = true;
-      unsubscribe();
+      offTabs();
+      offLeaves();
+      for (const subscription of subscriptions.values()) subscription.dispose();
+      subscriptions.clear();
       if (trackedWorkspaces.get(workspace) === tracker) {
         trackedWorkspaces.delete(workspace);
       }

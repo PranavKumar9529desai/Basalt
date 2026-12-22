@@ -58,7 +58,7 @@ File map by folder: [`docs/conventions/file-org.md`](./docs/conventions/file-org
 
 Downward only, no exception: `packages/` → `features/` → `shared/` → `app-shell/` → `routes/`.
 
-**Workspace shell boundary (ADR-0139).** `features/workspace/core|dnd|persistence` is imperative: it builds DOM, owns layout geometry, drag hit-testing and the v4 snapshot, and imports no React. One React component — `LeafPortalHost` in `features/workspace/portal/` — mounts every leaf view into `leaf.contentEl` (`createPortal(<LeafView leaf={leaf} />, leaf.contentEl)`), so leaf views stay React and keep `@workspace/ui` adapters and shared providers. The shell never imports a feature component; it consults `app.views`.
+**Workspace shell boundary (ADR-0139, amended by ADR-0147).** `features/workspace` is imperative and React/Zustand-free: its core, dnd and persistence modules build DOM, own layout geometry, drag hit-testing and the v4 snapshot, and emit lifecycle invalidation through an injected App-hub event sink. The React adapter — `LeafPortalHost` — lives in the app shell and mounts every leaf view into `leaf.contentEl` (`createPortal(<LeafView leaf={leaf} />, leaf.contentEl)`), so leaf views stay React and keep `@workspace/ui` adapters and shared providers. The shell never imports a feature component; it consults `app.views`.
 
 🚫 `features/` never imports `shared/`, `app-shell/`, `routes/`. 🚫 `shared/` never imports `app-shell/` or `routes/`. 🚫 `packages/` never imports `apps/`. Cross-cutting pure utilities belong in `@workspace/ui` (`packages/ui/src/lib/`), never `shared/`.
 

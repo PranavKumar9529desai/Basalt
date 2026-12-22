@@ -1,15 +1,7 @@
 /**
- * Page-side half of the typing-surface probes (`frame_probe`, `paint_probe`,
- * `react_probe`).
- *
- * The renderer cannot read `Performance.getMetrics` or open a CDP trace, so the
- * split is: this module owns everything that needs the DOM (finding a surface's
- * input, replaying one keystroke, sampling its row/width/identity signature,
- * collecting rAF gaps and IPC calls), and `scripts/agent/probes.ts` owns the
- * protocol numbers. One window, both halves.
- *
- * Installed by the registry, so dev/bench builds only — a release build has no
- * `window.__basaltProbe`.
+ * Page-side half of `frame_probe`, `paint_probe` and `react_probe`: DOM input,
+ * sampling, rAF gaps and IPC calls; `scripts/agent/probes.ts` owns protocol
+ * numbers. Installed by the registry in dev/bench builds only.
  */
 import { commandService } from "@workspace/commands";
 import type { ThemeId } from "@workspace/theme/manifest";
@@ -20,6 +12,7 @@ import { ROW_SELECTOR, SURFACES, inputFor, listFor, readyFor } from "./probe-sur
 import { nextFrame, waitForClosed, waitForReady, waitTick } from "./probe-timing";
 
 import { motionRow, ReflowSampler, runningAnimations } from "./probe-reflow";
+import { TabsProbe } from "./probe-tabs";
 import type { ProbeRun, ProbeStep } from "./probe-types";
 
 interface ProbeHandle {
@@ -54,7 +47,6 @@ let nextInputId = 1;
 let lastCommits = 0;
 let lastMounts = 0;
 let probeActive = false;
-
 function identity(element: HTMLInputElement): number {
   const known = inputIds.get(element);
   if (known !== undefined) return known;
@@ -69,6 +61,13 @@ function nowReact(): { commits: number; mounts: number } | null {
   const stats = probe.stats();
   return { commits: stats.commits, mounts: stats.mounts };
 }
+
+const tabsProbe = new TabsProbe({
+  clearGaps: () => void (gaps.length = 0),
+  getGapCount: () => gaps.length,
+  getGaps: (start) => gaps.slice(start),
+  getReactCommits: () => nowReact()?.commits ?? null,
+});
 
 interface Snapshot {
   commits: number | null;
@@ -201,6 +200,7 @@ export function begin(surface: string): void {
   steps = [];
   gaps = [];
   rafSamples = 0;
+  tabsProbe.begin(surface);
   reflowSampler.begin();
   lastFrame = 0;
   beginInvokeCount();
@@ -261,6 +261,14 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
       );
       descriptor.cleanup?.();
     }
+    return { steps: steps.length };
+  }
+
+  if (surfaceId === "tabs") {
+    if (name !== "activate" && name !== "switch") {
+      throw new Error("frame_probe tabs action must be activate");
+    }
+    steps = await tabsProbe.activate();
     return { steps: steps.length };
   }
 
@@ -443,6 +451,7 @@ export function finish(): ProbeRun {
   window.__basaltReactProbe?.setEnabled(false);
   const stats = window.__basaltReactProbe?.stats() ?? null;
   probeActive = false;
+  const tabs = tabsProbe.finish();
   if (cleanupFailure !== undefined) throw cleanupFailure;
   const ids = [...new Set(steps.map((step) => step.inputId).filter((id): id is number => id !== null))];
   return {
@@ -463,6 +472,7 @@ export function finish(): ProbeRun {
       : null,
     inputIds: ids,
     reflowTrace: reflowSampler.finish(),
+    tabs,
   };
 }
 

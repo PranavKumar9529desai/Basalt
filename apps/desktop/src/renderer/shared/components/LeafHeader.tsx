@@ -63,7 +63,6 @@ export function LeafHeader({
   const tab = leafTabInfo(leaf);
   const isPinned = leaf.pinned;
   const viewMode = leaf.state.viewMode === "reading" ? "reading" : "edit";
-  const isActive = workspace.activeLeaf === leaf;
   const hasMultiplePanes =
     workspace.rootSplit.children.length > 1 ||
     workspace.rootSplit.children.some((child) => child instanceof WorkspaceSplit);
@@ -147,7 +146,6 @@ export function LeafHeader({
           nameStem={nameStem}
           displayTitle={displayTitle}
           canEdit={canRename && Boolean(renameNote)}
-          isActive={isActive}
           renameNote={renameNote}
           onRevealFolder={onRevealFolder}
           onConsumeRenameOnOpen={() => {

@@ -29,7 +29,7 @@ export interface PanelLeafLike {
   isVisible(): boolean;
   isInSidedock(): boolean;
   containerEl?: HTMLElement;
-  onDidChange?: (listener: () => void) => unknown;
+  onDidChangeVisibility?: (listener: () => void) => unknown;
 }
 
 /** Structural slice of the `App` hub the link panels pull from. */

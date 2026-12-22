@@ -77,8 +77,8 @@ async function openAndAwaitReady(
     }, timeoutMs);
 
     if (controller) {
-      controller.onDocumentReady = () => {
-        prevOnReady?.();
+      controller.onDocumentReady = (readyPath) => {
+        prevOnReady?.(readyPath);
         check();
       };
     }

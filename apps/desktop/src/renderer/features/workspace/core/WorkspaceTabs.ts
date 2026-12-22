@@ -8,6 +8,7 @@ import {
 import type { WorkspaceLeaf } from "./WorkspaceLeaf";
 import {
   animateTabReflow,
+  applyTabHeaderActiveState,
   applyTabHeaderState,
   bindTabStripWheel,
   buildOverflowMenuItems,
@@ -23,7 +24,7 @@ import {
   clearStackedStylesFromDOM,
   scrollStackedTabIntoView,
   syncStackedGeometry,
-  updateStackedCulling,
+  type StackedGeometryCache,
 } from "./slidingGeometry";
 import type { SerializedWorkspaceTabs } from "../persistence/schema";
 
@@ -41,13 +42,7 @@ export type WorkspacePaneAction =
   | "toggle-stacked"
   | "close-all-tabs";
 
-/**
- * A tab pane: ordered leaves, one current tab, and an imperative header.
- * The leaf owns each `tabHeaderEl`; this class only reconciles those nodes
- * into the strip (or the stacked body) and mutates their state in place.
- * Stacked panes window to the active leaf plus its immediate neighbours and
- * render distant tabs as sticky vertical spines in the horizontal track.
- */
+/** A tab pane: ordered leaves, one current tab, and an imperative header. */
 export class WorkspaceTabs extends WorkspaceParent {
   override readonly kind = "tabs";
   protected override readonly allowSingleChild = true;
@@ -68,6 +63,9 @@ export class WorkspaceTabs extends WorkspaceParent {
   onLeafMenu: ((menuEl: HTMLElement, leaf: WorkspaceLeaf) => void) | null = null;
   /** Extension hook fired after the all-tabs overflow menu opens. */
   onTabGroupMenu: ((menuEl: HTMLElement, tabs: WorkspaceTabs) => void) | null = null;
+  onTabsChanged:
+    | ((kind: "insert" | "remove" | "reorder") => void)
+    | null = null;
 
   private readonly headerStore = new DisposableStore();
   private readonly scrollStore = new DisposableStore();
@@ -81,6 +79,7 @@ export class WorkspaceTabs extends WorkspaceParent {
   private trailingControlEl: HTMLElement | null = null;
   private contextMenuEl: HTMLElement | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private stackedGeometry: StackedGeometryCache | null = null;
 
   constructor(options: WorkspaceTabsOptions) {
     const containerEl = createDomElement("div", "workspace-tabs");
@@ -112,7 +111,6 @@ export class WorkspaceTabs extends WorkspaceParent {
       innerEl: this.innerEl,
       bodyEl: this.bodyEl,
       isStacked: () => this.stacked,
-      onBodyScroll: () => this.cullOffscreenLeaves(),
     });
     this.scrollStore.addEventListener(this.containerEl, "click", (event) =>
       this.onTabHeaderClick(event as MouseEvent),
@@ -139,7 +137,7 @@ export class WorkspaceTabs extends WorkspaceParent {
     return this.leaves[this.currentTab] ?? null;
   }
 
-  /** Leaves the portal mounts; stacked panes keep every leaf in flow and cull off-screen content via `.is-hidden`. */
+  /** Leaves the portal mounts; stacked panes keep every leaf in flow. */
   getMountedLeaves(): WorkspaceLeaf[] {
     return [...this.leaves];
   }
@@ -164,37 +162,36 @@ export class WorkspaceTabs extends WorkspaceParent {
     if (this.stacked) {
       scrollStackedTabIntoView(
         this.bodyEl,
-        this.stackedSpines(),
-        this.stackedPanes(),
+        this.stackedGeometry,
         this.currentTab,
         false,
       );
     }
-    this.notifyLayoutChanged();
+    this.notifyLayoutChanged("stacked");
   }
 
   setCurrentTab(index: number, options: { notify?: boolean } = {}): void {
     const next = this.clampTab(index);
-    const changed = next !== this.currentTab;
+    const previous = this.currentTab;
+    if (next === previous) return;
     this.currentTab = next;
-    this.refreshHeader();
-    this.refreshVisibility();
+    const previousLeaf = this.leaves[previous] ?? null;
+    const nextLeaf = this.leaves[next] ?? null;
+    if (previousLeaf) this.applyLeafActiveState(previousLeaf, false);
+    if (nextLeaf) this.applyLeafActiveState(nextLeaf, true);
+    previousLeaf?.refreshVisibility();
+    nextLeaf?.refreshVisibility();
     if (this.stacked) {
-      this.applyStackedGeometry();
-      if (changed) {
-        scrollStackedTabIntoView(
-          this.bodyEl,
-          this.stackedSpines(),
-          this.stackedPanes(),
-          this.currentTab,
-          true,
-        );
-      }
+      scrollStackedTabIntoView(
+        this.bodyEl,
+        this.stackedGeometry,
+        this.currentTab,
+        true,
+      );
     }
-    if (changed && options.notify !== false) {
+    if (options.notify !== false) {
       this.onCurrentTabChange?.(this);
     }
-    if (changed) this.notifyLayoutChanged();
   }
 
   activateLeaf(leaf: WorkspaceLeaf): void {
@@ -216,43 +213,44 @@ export class WorkspaceTabs extends WorkspaceParent {
       this.currentTab = Math.min(this.currentTab + 1, this.leaves.length);
     }
     super.insertChild(child, index);
-    if (this.currentTab !== previousTab) {
-      this.refreshHeader(); this.refreshVisibility();
-      if (this.stacked) this.applyStackedGeometry();
-    }
+    this.onTabsChanged?.("insert");
   }
 
   override moveChild(child: WorkspaceItem, index?: number): void {
-    const held = this.leaves[this.currentTab] ?? null;
     const from = this.children.indexOf(child);
     const len = this.children.length;
-    if (held && from !== -1 && len > 0) {
-      const target = index === undefined || index >= len ? len - 1 : Math.max(0, index);
-      if (held === child) this.currentTab = target;
+    if (from === -1) return;
+    const targetIndex =
+      index === undefined || index >= len ? len - 1 : Math.max(0, index);
+    if (from === targetIndex) return;
+    const held = this.leaves[this.currentTab] ?? null;
+    if (held) {
+      if (held === child) this.currentTab = targetIndex;
       else {
         const heldIdx = this.leaves.indexOf(held);
         const shifted = heldIdx - (from < heldIdx ? 1 : 0);
-        this.currentTab = shifted + (target <= shifted ? 1 : 0);
+        this.currentTab = shifted + (targetIndex <= shifted ? 1 : 0);
       }
     }
     super.moveChild(child, index);
     const heldIndex = held ? this.leaves.indexOf(held) : -1;
     if (heldIndex !== -1) this.currentTab = heldIndex;
-    this.refreshHeader(); this.refreshVisibility();
-    if (this.stacked) this.applyStackedGeometry();
+    this.onTabsChanged?.("reorder");
   }
 
   override removeChild(child: WorkspaceItem, options?: { notify?: boolean }): void {
     const paneOwnedActiveLeaf = this.ownsActiveLeaf ? this.ownsActiveLeaf() : true;
     const removedIndex = this.leaves.indexOf(child as WorkspaceLeaf);
+    if (removedIndex === -1) return;
     const previousTab = this.currentTab;
     const wasCurrent = removedIndex === previousTab;
-    const nextLen = Math.max(0, this.leaves.length - (removedIndex === -1 ? 0 : 1));
+    const nextLen = Math.max(0, this.leaves.length - 1);
     if (nextLen === 0) this.currentTab = 0;
     else if (wasCurrent) this.currentTab = Math.min(previousTab, nextLen - 1);
-    else if (removedIndex !== -1 && removedIndex < previousTab) this.currentTab = previousTab - 1;
+    else if (removedIndex < previousTab) this.currentTab = previousTab - 1;
     else this.currentTab = Math.min(previousTab, nextLen - 1);
     super.removeChild(child);
+    this.onTabsChanged?.("remove");
     if (this.leaves.length === 0) return;
     if (wasCurrent && paneOwnedActiveLeaf && options?.notify !== false) this.onCurrentTabChange?.(this);
   }
@@ -275,21 +273,15 @@ export class WorkspaceTabs extends WorkspaceParent {
       reconcileDomChildren(this.bodyEl, panes);
     }
     this.refreshHeader();
-    this.refreshVisibility();
     if (this.stacked) this.applyStackedGeometry();
   }
 
   override recomputeChildrenDimensions(): void {
-    this.refreshVisibility();
     if (this.stacked) this.applyStackedGeometry();
     for (const leaf of this.leaves) leaf.onResize();
   }
 
-  /**
-   * Update the strip in place. Leaf tab nodes keep exact DOM identity: the
-   * reconciler only moves them, and state changes touch classes/attributes.
-   * Geometry sampling is phased ahead of the DOM writes in each step.
-   */
+  /** Update the strip in place for structural changes. */
   refreshHeader(): void {
     const prevRects = this.stacked
       ? new Map<string, DOMRect>()
@@ -314,6 +306,7 @@ export class WorkspaceTabs extends WorkspaceParent {
         this.stacked,
       ),
     );
+    this.refreshVisibility();
     if (!this.stacked) this.refreshOverflowBadge();
     if (this.overflowMenuEl) {
       if (this.leaves.length === 0) {
@@ -416,11 +409,18 @@ export class WorkspaceTabs extends WorkspaceParent {
   }
 
   private applyStackedGeometry(): void {
-    syncStackedGeometry(this.bodyEl, this.stackedSpines(), this.stackedPanes(), this.currentTab);
+    this.stackedGeometry = syncStackedGeometry(
+      this.bodyEl,
+      this.stackedSpines(),
+      this.stackedPanes(),
+      this.currentTab,
+    );
   }
 
-  private cullOffscreenLeaves(): void {
-    updateStackedCulling(this.bodyEl, this.stackedSpines(), this.stackedPanes(), this.currentTab);
+  private applyLeafActiveState(leaf: WorkspaceLeaf, active: boolean): void {
+    applyTabHeaderActiveState(leaf, active, this.stacked);
+    leaf.containerEl.hidden = !this.stacked && !active;
+    leaf.containerEl.classList.toggle("mod-active", active);
   }
 
   private refreshOverflowBadge(): void {
@@ -493,6 +493,7 @@ export class WorkspaceTabs extends WorkspaceParent {
       const active = index === this.currentTab;
       leaf.containerEl.hidden = !this.stacked && !active;
       leaf.containerEl.classList.toggle("mod-active", active);
+      leaf.refreshVisibility();
     });
   }
 }

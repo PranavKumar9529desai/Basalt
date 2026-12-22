@@ -15,6 +15,7 @@ import {
 } from "../../features/editor";
 import type { EditorController } from "../../features/editor";
 import { getAppRuntime } from "./appRuntimeRef";
+import { afterPaint } from "@workspace/ui/lib/afterPaint";
 import { leafToTabModel, type LeafTabModel } from "./workspaceLeaves";
 
 /** The controller of the currently active leaf, or null when it isn't an
@@ -29,7 +30,7 @@ export function resolveActiveController(): EditorController | null {
   return editors.get(active.id) ?? null;
 }
 
-/** The active pane's active tab projection, or null when no leaf is active. */
+/** The active pane's active tab projection, or null when no active leaf. */
 export function resolveActiveTab(): LeafTabModel | null {
   const active = getAppRuntime()?.workspace.activeLeaf;
   return active ? leafToTabModel(active) : null;
@@ -41,16 +42,30 @@ function clearStats(): void {
   status.setSelectionStats(null);
 }
 
+let statsRefreshToken = 0;
+
+function scheduleStatsRefresh(): void {
+  const token = ++statsRefreshToken;
+  afterPaint(() => {
+    if (token !== statsRefreshToken) return;
+    const controller = resolveActiveController();
+    if (controller) controller.refreshStatusStats();
+  });
+}
+
+function updateEditorContext(): void {
+  keybindingService.updateContext({
+    [ContextKey.EditorFocused]: resolveActiveController() !== null,
+  });
+}
+
 /**
  * Republish the editor-focused keybinding context and status-bar stats from
- * the current active leaf. Called by the shell host on every workspace
- * change while the imperative runtime is live.
+ * the current active leaf.
  */
 export function refreshEditorContext(): void {
+  updateEditorContext();
   const controller = resolveActiveController();
-  keybindingService.updateContext({
-    [ContextKey.EditorFocused]: controller !== null,
-  });
   if (controller) controller.refreshStatusStats();
   else clearStats();
 }
@@ -60,23 +75,34 @@ export function refreshEditorContext(): void {
  * writes the context flags — mount/unmount writes from per-pane hooks were
  * owner-unsafe (closing pane B would clear the flag while pane A was live).
  *
- * Subscribes to the controller registry and to the live workspace.
+ * Subscribes to the controller registry and to the workspace hub topics.
  */
 export function startEditorContextSync(): () => void {
   const editors = getEditorControllerRegistry();
   const unsubRegistry = editors
-    ? editors.subscribe(refreshEditorContext)
+    ? editors.subscribe(() => {
+        updateEditorContext();
+        scheduleStatsRefresh();
+      })
     : () => {};
 
   const runtime = getAppRuntime();
-  const unsubWorkspace = runtime
-    ? runtime.workspace.subscribe(refreshEditorContext)
-    : null;
+  const offs: Array<() => void> = [];
+  if (runtime) {
+    offs.push(
+      runtime.app.events.on("workspace:active-leaf-changed", updateEditorContext),
+      runtime.app.events.on("workspace:active-note-changed", () => {
+        clearStats();
+        updateEditorContext();
+        scheduleStatsRefresh();
+      }),
+    );
+  }
 
-  refreshEditorContext();
+  updateEditorContext();
 
   return () => {
     unsubRegistry();
-    unsubWorkspace?.();
+    for (const off of offs) off();
   };
 }

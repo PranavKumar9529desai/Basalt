@@ -9,7 +9,8 @@ import { createPortal } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining tags component only; the barrel re-exports TagDialogs which pulls ui-popup into the boot graph
 import { TagColorStyles } from "../features/tags/components/TagColorStyles";
-import { LeafPortalHost, type Workspace, type WorkspaceLeaf } from "../features/workspace";
+import type { Workspace, WorkspaceLeaf } from "../features/workspace";
+import { LeafPortalHost } from "./LeafPortalHost";
 import { LeafHeader, useGestures } from "../shared";
 import {
   createNoteFromQuery,
@@ -45,16 +46,22 @@ export interface WorkspaceHostProps {
  * inside `leftSplit.containerEl`), so it reserves height in the dock and
  * disappears with it when collapsed — no external bottom bar or ribbon spacer.
  */
-function LeftDockVaultProfile({ workspace }: { workspace: Workspace }) {
+function LeftDockVaultProfile({
+  workspace,
+  events,
+}: {
+  workspace: Workspace;
+  events: AppRuntime["app"]["events"];
+}) {
   const [vaultProfileEl, setVaultProfileEl] = useState<HTMLElement | null>(
     () => workspace.leftSplit.vaultProfileEl,
   );
   useEffect(
     () =>
-      workspace.subscribe(() =>
-        setVaultProfileEl(workspace.leftSplit.vaultProfileEl),
-      ),
-    [workspace],
+      events.on("workspace:layout-changed", () => {
+        setVaultProfileEl(workspace.leftSplit.vaultProfileEl);
+      }),
+    [workspace, events],
   );
   if (!vaultProfileEl) return null;
   return createPortal(<VaultProfile />, vaultProfileEl);
@@ -101,7 +108,10 @@ function WorkspaceHostInner({
 
   return (
     <>
-      <LeftDockVaultProfile workspace={runtime.workspace} />
+      <LeftDockVaultProfile
+        workspace={runtime.workspace}
+        events={runtime.app.events}
+      />
       <TagColorStyles app={runtime.app} />
       <LeafPortalHost
         workspace={runtime.workspace}

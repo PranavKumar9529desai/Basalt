@@ -1,5 +1,6 @@
 import { DisposableStore } from "@workspace/utils";
 import { childSharesOf, dragChildShares } from "./splitGeometry";
+import type { WorkspaceLayoutChangeKind } from "./workspaceEvents";
 import type {
   SerializedSidedock,
   SerializedWorkspaceLeaf,
@@ -131,7 +132,7 @@ export abstract class WorkspaceItem {
   /** Size relative to the parent split, as a percent; null shares equally. */
   dimension: number | null = null;
   /** Set by the owning `Workspace` on each top-level split. */
-  layoutChangeListener: (() => void) | null = null;
+  layoutChangeListener: ((kind: WorkspaceLayoutChangeKind) => void) | null = null;
   abstract readonly kind: WorkspaceItemKind;
 
   protected constructor(id: string, containerEl: HTMLElement) {
@@ -184,8 +185,10 @@ export abstract class WorkspaceItem {
   }
 
   /** Notify the owning workspace (installed on the tree root) of a change. */
-  protected notifyLayoutChanged(): void {
-    this.getRoot().layoutChangeListener?.();
+  protected notifyLayoutChanged(
+    kind: WorkspaceLayoutChangeKind = "split",
+  ): void {
+    this.getRoot().layoutChangeListener?.(kind);
   }
 
   /** A child item's handle resizes both sides of its trailing boundary. */
@@ -361,7 +364,7 @@ export abstract class WorkspaceParent
         });
       }
       this.recomputeChildrenDimensions();
-      if (commit) this.notifyLayoutChanged();
+      if (commit) this.notifyLayoutChanged("resize");
     };
     gesture.addEventListener(window, "pointerup", () => finish(true), {
       once: true,
@@ -390,7 +393,7 @@ export abstract class WorkspaceParent
       next.dimension = null;
     }
     this.recomputeChildrenDimensions();
-    this.notifyLayoutChanged();
+    this.notifyLayoutChanged("resize");
   }
 
   /**

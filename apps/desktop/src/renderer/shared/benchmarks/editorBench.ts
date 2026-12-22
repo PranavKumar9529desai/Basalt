@@ -309,7 +309,7 @@ export async function waitForBenchEditorReady(
   timeoutMs = 10_000,
 ): Promise<{ view: EditorView; controller: ActiveController }> {
   const deadline = performance.now() + timeoutMs;
-  const patched = new Map<ActiveController, (() => void) | undefined>();
+  const patched = new Map<ActiveController, ((path: string) => void) | undefined>();
   let wake: (() => void) | undefined;
   const signalReady = () => {
     const resolve = wake;
@@ -335,8 +335,8 @@ export async function waitForBenchEditorReady(
         if (!patched.has(controller)) {
           const previous = controller.onDocumentReady;
           patched.set(controller, previous);
-          controller.onDocumentReady = () => {
-            previous?.();
+          controller.onDocumentReady = (readyPath) => {
+            previous?.(readyPath);
             signalReady();
           };
         }

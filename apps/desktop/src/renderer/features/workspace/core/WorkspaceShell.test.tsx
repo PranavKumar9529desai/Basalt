@@ -5,6 +5,7 @@ import { WorkspaceRoot, WorkspaceSplit } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { firstTabsIn, tabsOfLeaf } from "./workspaceLayout";
 import type { WorkspaceSnapshotV4 } from "../persistence/schema";
+import type { WorkspaceEventSink } from "./workspaceEvents";
 
 let host: HTMLDivElement | null = null;
 let workspaces: Workspace[] = [];
@@ -82,14 +83,14 @@ function makeSnapshot(options: SnapshotOptions): WorkspaceSnapshotV4 {
 
 function makeWorkspace(
   snapshot: WorkspaceSnapshotV4,
-  onActiveLeafChange?: (leaf: WorkspaceLeaf | null) => void,
+  events?: WorkspaceEventSink,
 ): Workspace {
   host = document.createElement("div");
   document.body.append(host);
   // `views` is the sole navigation source (app.views in production); this
   // stub mirrors the registry's dock-tool classification for the fixture.
   const ws = new Workspace({
-    onActiveLeafChange,
+    events,
     views: { isNavigation: (type) => type !== "file-explorer" && type !== "daily-calendar" },
   });
   workspaces.push(ws);
@@ -297,8 +298,15 @@ describe("dock-note routing", () => {
 });
 
 describe("active leaf validity notifications", () => {
-  it("notifies onActiveLeafChange with the fallback leaf", () => {
+  it("notifies active-leaf-changed with the fallback leaf", () => {
     const seen: Array<string | null> = [];
+    const events: WorkspaceEventSink = {
+      emit: (topic, payload) => {
+        if (topic === "workspace:active-leaf-changed") {
+          seen.push((payload as { activeLeafId: string | null }).activeLeafId);
+        }
+      },
+    };
     const ws = makeWorkspace(
       makeSnapshot({
         active: "leaf-main",
@@ -309,7 +317,7 @@ describe("active leaf validity notifications", () => {
         ],
         mainCurrentTab: 1,
       }),
-      (leaf) => seen.push(leaf?.id ?? null),
+      events,
     );
     const main = mustLeaf(ws, "leaf-main");
     const second = mustLeaf(ws, "leaf-second");
@@ -701,22 +709,29 @@ describe("navigation defaults and dock version bumps", () => {
     expect(ws.isNavigationView("file-explorer")).toBe(false);
   });
 
-  it("bumps the change version on dock collapse and expand", () => {
-    const ws = makeWorkspace(makeSnapshot({ active: "leaf-main" }));
-    let notifications = 0;
-    const unsubscribe = ws.subscribe(() => {
-      notifications += 1;
-    });
+  it("publishes layout and leaf visibility changes on dock collapse and expand", () => {
+    const kinds: string[] = [];
+    const events: WorkspaceEventSink = {
+      emit: (topic, payload) => {
+        if (topic === "workspace:layout-changed") {
+          kinds.push((payload as { kind: string }).kind);
+        }
+      },
+    };
+    const ws = makeWorkspace(makeSnapshot({ active: "leaf-main" }), events);
+    const explorer = mustLeaf(ws, "leaf-explorer");
+    let hidden = 0;
+    let visible = 0;
+    explorer.onDidBecomeHidden(() => { hidden += 1; });
+    explorer.onDidBecomeVisible(() => { visible += 1; });
 
-    const before = ws.getChangeVersion();
     ws.leftSplit.collapse();
-    expect(ws.getChangeVersion()).toBeGreaterThan(before);
-    expect(notifications).toBeGreaterThan(0);
+    expect(kinds).toContain("dock");
+    expect(hidden).toBe(1);
 
-    const collapsedVersion = ws.getChangeVersion();
     ws.leftSplit.expand();
-    expect(ws.getChangeVersion()).toBeGreaterThan(collapsedVersion);
-    unsubscribe();
+    expect(kinds.filter((kind) => kind === "dock")).toHaveLength(2);
+    expect(visible).toBe(1);
   });
 });
 

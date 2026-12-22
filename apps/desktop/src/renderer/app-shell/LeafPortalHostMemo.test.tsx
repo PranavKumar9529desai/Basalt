@@ -1,10 +1,13 @@
 import { act, useEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Workspace } from "../core/Workspace";
-import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
-import { WorkspaceTabs } from "../core/WorkspaceTabs";
-import type { WorkspaceSnapshotV4 } from "../persistence/schema";
+import {
+  Workspace,
+  WorkspaceTabs,
+  type WorkspaceLeaf,
+  type WorkspaceSnapshotV4,
+} from "../features/workspace";
+import { createWorkspaceEventSink, EventBus } from "../shared/app";
 import { LeafPortalHost, type LeafPortalHostProps } from "./LeafPortalHost";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -131,8 +134,10 @@ function makeHarness(
     );
   }
 
+  const events = new EventBus();
   const workspace = new Workspace({
     views: { isNavigation: () => true },
+    events: createWorkspaceEventSink(events),
   });
   const host = document.createElement("div");
   document.body.append(host);
@@ -142,7 +147,10 @@ function makeHarness(
   const portalHostEl = document.createElement("div");
   document.body.append(portalHostEl);
   const root = createRoot(portalHostEl);
-  const app = { views: { get: () => ({ component: ProbeView }) } };
+  const app = {
+    views: { get: () => ({ component: ProbeView }) },
+    events,
+  };
   act(() => {
     root.render(
       <LeafPortalHost

@@ -1,13 +1,13 @@
 /**
  * Stacked-pane windowing contract: every tab in a stacked pane stays mounted
- * and in flow (the horizontal track needs their geometry), and off-screen
- * panes are culled with `.is-hidden` instead of being unmounted. This
- * replaced the old DeferredView placeholder; the active leaf and its
- * immediate neighbour stay visible, distant panes are culled.
+ * and in flow; selection changes update the active leaves and scroll without
+ * per-scroll culling toggles.
  */
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { LeafPortalHost, Workspace } from "../features/workspace";
+import { Workspace } from "../features/workspace";
+import { createWorkspaceEventSink, EventBus } from "../shared/app";
+import { LeafPortalHost } from "./LeafPortalHost";
 
 function leaf(id: string) {
   return {
@@ -49,14 +49,16 @@ function stackedSnapshot(
   };
 }
 
+const events = new EventBus();
 const fakeApp = {
   views: {
     get: () => ({
-      component: ({ leaf }: { leaf: { id: string } }) => (
-        <div data-testid={`view-${leaf.id}`}>{leaf.id}</div>
+      component: ({ leaf: viewLeaf }: { leaf: { id: string } }) => (
+        <div data-testid={`view-${viewLeaf.id}`}>{viewLeaf.id}</div>
       ),
     }),
   },
+  events,
 };
 
 function scrollPaneBody(workspace: Workspace, leafId: string, left: number) {
@@ -71,48 +73,44 @@ function isCulled(workspace: Workspace, leafId: string): boolean {
     .containerEl.classList.contains("is-hidden");
 }
 
-describe("stacked pane deferred leaves", () => {
+describe("stacked pane leaves", () => {
   afterEach(() => cleanup());
 
-  it("mounts every stacked leaf and culls only the off-screen ones", () => {
-    const workspace = new Workspace();
+  it("mounts every stacked leaf and scrolls without culling toggles", () => {
+    const workspace = new Workspace({ events: createWorkspaceEventSink(events) });
     workspace.hydrate(stackedSnapshot(0));
     workspace.attachTo(document.body);
     render(<LeafPortalHost workspace={workspace} app={fakeApp} />);
 
-    // Keeping the leaves mounted is the point: their DOM stays in the
-    // horizontal track so stacked scroll geometry can measure it.
     for (const id of ["l1", "l2", "l3", "l4"]) {
       expect(screen.getByTestId(`view-${id}`)).toBeDefined();
+      expect(isCulled(workspace, id)).toBe(false);
     }
 
-    scrollPaneBody(workspace, "l1", 0);
-    expect(isCulled(workspace, "l1")).toBe(false);
-    expect(isCulled(workspace, "l2")).toBe(false);
-    expect(isCulled(workspace, "l3")).toBe(true);
-    expect(isCulled(workspace, "l4")).toBe(true);
+    scrollPaneBody(workspace, "l1", 1600);
+    for (const id of ["l1", "l2", "l3", "l4"]) {
+      expect(isCulled(workspace, id)).toBe(false);
+      expect(workspace.getLeafById(id)!.containerEl.hidden).toBe(false);
+    }
     workspace.dispose();
   });
 
-  it("culls the previously active leaf once focus moves to a distant one", () => {
-    const workspace = new Workspace();
+  it("keeps the previous leaf mounted and visible only through active classes when focus moves", () => {
+    const workspace = new Workspace({ events: createWorkspaceEventSink(events) });
     workspace.hydrate(stackedSnapshot(0));
     workspace.attachTo(document.body);
-    const { rerender } = render(
-      <LeafPortalHost workspace={workspace} app={fakeApp} />,
-    );
-    expect(isCulled(workspace, "l4")).toBe(true);
+    render(<LeafPortalHost workspace={workspace} app={fakeApp} />);
 
     const l4 = workspace.getLeafById("l4");
     expect(l4).not.toBeNull();
     workspace.setActiveLeaf(l4, { focus: false });
-    rerender(<LeafPortalHost workspace={workspace} app={fakeApp} />);
 
-    // Scrolled to the right edge, where the newly active pane sits.
-    scrollPaneBody(workspace, "l4", 2040);
     expect(screen.getByTestId("view-l4")).toBeDefined();
     expect(isCulled(workspace, "l4")).toBe(false);
-    expect(isCulled(workspace, "l1")).toBe(true);
+    expect(isCulled(workspace, "l1")).toBe(false);
+    expect(workspace.getLeafById("l1")!.containerEl.hidden).toBe(false);
+    expect(l4?.containerEl.classList.contains("mod-active")).toBe(true);
+    expect(workspace.getLeafById("l1")!.containerEl.classList.contains("mod-active")).toBe(false);
     workspace.dispose();
   });
 });

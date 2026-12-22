@@ -372,7 +372,7 @@ describe("background pane tab close", () => {
 });
 
 describe("header refresh geometry phases", () => {
-  it("samples the overflow menu anchor before rebuilding menu items", () => {
+  it("does not measure the strip or rebuild the overflow menu on activation", () => {
     const { tabs } = tabsWith(["leaf-a", "leaf-b", "leaf-c"]);
     tabs.showOverflowMenu();
     const menu = tabs.containerEl.querySelector<HTMLElement>(
@@ -383,7 +383,6 @@ describe("header refresh geometry phases", () => {
       ".workspace-tab-overflow-button",
     );
     if (!button) throw new Error("overflow button missing");
-
     const events: string[] = [];
     const rect = (top: number, bottom: number): DOMRect =>
       ({
@@ -405,17 +404,16 @@ describe("header refresh geometry phases", () => {
       events.push("read:anchor");
       return rect(10, 30);
     });
-    vi.spyOn(menu, "replaceChildren").mockImplementation(() => {
+    const replaceChildren = vi.spyOn(menu, "replaceChildren").mockImplementation(() => {
       events.push("write:menu");
     });
+    const topBefore = menu.style.top;
 
     tabs.setCurrentTab(1);
 
-    const firstRead = events.indexOf("read:anchor");
-    const firstWrite = events.indexOf("write:menu");
-    expect(firstRead).toBeGreaterThanOrEqual(0);
-    expect(firstWrite).toBeGreaterThan(firstRead);
-    expect(menu.style.top).toBe("20px");
+    expect(events).toEqual([]);
+    expect(replaceChildren).not.toHaveBeenCalled();
+    expect(menu.style.top).toBe(topBefore);
   });
 
   it("runs updateFrameless once per layout update", async () => {
@@ -537,26 +535,21 @@ describe("stacked spine layout", () => {
     }
   });
 
-  it("toggles .is-hidden on off-screen stacked leaves while scrolling", () => {
+  it("keeps every stacked leaf unculled while scrolling", () => {
     const { tabs } = tabsWith(["leaf-a", "leaf-b", "leaf-c"], 1);
     tabs.setStacked(true);
 
-    expect(
-      tabs.leaves[2]?.containerEl.classList.contains("is-hidden"),
-    ).toBe(true);
-    expect(
-      tabs.leaves[0]?.containerEl.classList.contains("is-hidden"),
-    ).toBe(false);
+    for (const leaf of tabs.leaves) {
+      expect(leaf.containerEl.classList.contains("is-hidden")).toBe(false);
+      expect(leaf.containerEl.hidden).toBe(false);
+    }
 
     tabs.bodyEl.scrollLeft = 1600;
     tabs.bodyEl.dispatchEvent(new Event("scroll"));
 
-    expect(
-      tabs.leaves[2]?.containerEl.classList.contains("is-hidden"),
-    ).toBe(false);
-    expect(
-      tabs.leaves[0]?.containerEl.classList.contains("is-hidden"),
-    ).toBe(true);
+    for (const leaf of tabs.leaves) {
+      expect(leaf.containerEl.classList.contains("is-hidden")).toBe(false);
+    }
   });
 
   it("scrolls the active tab into view when toggling stacked mode on and only converts wheel on spines", () => {

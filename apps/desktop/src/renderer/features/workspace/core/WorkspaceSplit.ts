@@ -47,7 +47,7 @@ export class WorkspaceSplit extends WorkspaceParent {
     this.direction = direction;
     this.containerEl.classList.add(`mod-${direction}`);
     this.recomputeChildrenDimensions();
-    this.notifyLayoutChanged();
+    this.notifyLayoutChanged("split");
   }
 
   override recomputeChildrenDimensions(): void {

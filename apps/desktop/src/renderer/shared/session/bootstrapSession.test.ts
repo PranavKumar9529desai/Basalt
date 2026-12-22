@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BootResult, WorkspaceSnapshot } from "../../features/vault";
 import { bootstrapSession } from "./bootstrapSession";
 import { getSetting } from "../../features/settings";
-import { useRecentsStore } from "../../features/workspace";
+import { useTemplateRecentsStore } from "../../features/templates";
 import { useVaultTreeStore } from "../../features/vault";
 import {
   clearRecentCommands,
@@ -74,7 +74,7 @@ describe("bootstrapSession", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    useRecentsStore.setState({ paths: [] });
+    useTemplateRecentsStore.getState().reset();
     setRecentStorageAdapter(null);
     clearRecentCommands();
     clearAppRuntime();
@@ -86,27 +86,17 @@ describe("bootstrapSession", () => {
     clearAppRuntime();
   });
 
-  it("hydrates settings, recents, vault tree folders, and pinned commands", () => {
+  it("hydrates settings, template recents, vault tree folders, and pinned commands", () => {
     const initPinsSpy = vi.spyOn(CommandPins, "initWorkspacePins");
     const initRecentsSpy = vi.spyOn(
       CommandRecents,
       "initWorkspaceCommandRecents",
-    );
-    const normalizeSpy = vi.spyOn(
-      useRecentsStore.getState(),
-      "normalizePathsForVault",
     );
 
     bootstrapSession(mockBoot);
 
     // 1. Settings
     expect(getSetting("fileSortOrder")).toBe("name-desc");
-
-    // 2. Recents seeded from the snapshot and normalized for the vault.
-    // (The imperative workspace hydrates from the same payload in
-    // `WorkspaceHost`; bootstrap owns only the session stores.)
-    expect(normalizeSpy).toHaveBeenCalledWith("/test/vault");
-    expect(useRecentsStore.getState().paths).toEqual(["notes/a.md"]);
 
     // 3. Vault tree folders
     expect([...useVaultTreeStore.getState().openFolders]).toEqual(["folderA"]);
@@ -167,12 +157,6 @@ describe("bootstrapSession", () => {
   });
 
   it("handles null vault_path safely without normalizing recents", () => {
-    const normalizeSpy = vi.spyOn(
-      useRecentsStore.getState(),
-      "normalizePathsForVault",
-    );
-    normalizeSpy.mockClear();
-
     const noVaultBoot: BootResult = {
       ...mockBoot,
       vault_path: null,
@@ -181,7 +165,6 @@ describe("bootstrapSession", () => {
 
     bootstrapSession(noVaultBoot);
 
-    expect(normalizeSpy).not.toHaveBeenCalled();
     expect(getPinnedCommands()).toEqual([]);
   });
 

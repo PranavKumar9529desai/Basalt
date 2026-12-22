@@ -7,7 +7,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
-import { cn } from "@workspace/ui/lib/utils";
 import type { RenameResult, ViewTabInfo } from "@workspace/views";
 import { useRenameSignalStore } from "../../features/editor";
 import { resolveActiveController } from "../actions/activeEditor";
@@ -23,7 +22,6 @@ export interface LeafHeaderTitleProps {
   nameStem: string;
   displayTitle: string;
   canEdit: boolean;
-  isActive?: boolean;
   renameNote?: (
     info: { id: string; path: string },
     next: string,
@@ -39,7 +37,6 @@ export function LeafHeaderTitle({
   nameStem,
   displayTitle,
   canEdit,
-  isActive = true,
   renameNote,
   onRevealFolder,
   onConsumeRenameOnOpen,
@@ -106,7 +103,7 @@ export function LeafHeaderTitle({
     }
     if (next === sourceStemRef.current) {
       exitEdit();
-      if (focusEditor && isMarkdownPath(tab.path) && isActive) {
+      if (focusEditor && isMarkdownPath(tab.path)) {
         const controller = resolveActiveController();
         controller?.focusBodyFromTitle(
           controller.getView()?.state.selection.main.head,
@@ -230,12 +227,7 @@ export function LeafHeaderTitle({
           variant="ghost"
           onClick={() => startEdit(nameStem)}
           aria-label={`Rename ${displayTitle}`}
-          className={cn(
-            "h-auto min-w-0 max-w-full shrink-0 cursor-text truncate border-none bg-transparent px-1 py-0.5 text-left sat-type-body font-normal transition-colors hover:bg-transparent focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
-            isActive
-              ? "text-[var(--sat-text-primary)]"
-              : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-          )}
+          className="h-auto min-w-0 max-w-full shrink-0 cursor-text truncate border-none bg-transparent px-1 py-0.5 text-left sat-type-body font-normal text-[var(--sat-text-muted)] transition-colors hover:bg-transparent focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
         >
           <span
             data-basalt-leaf-title=""
@@ -247,12 +239,7 @@ export function LeafHeaderTitle({
       ) : (
         <span
           data-basalt-leaf-title=""
-          className={cn(
-            "view-header-title min-w-0 truncate px-1 py-0.5 sat-type-body font-normal",
-            isActive
-              ? "text-[var(--sat-text-primary)]"
-              : "text-[var(--sat-text-muted)]",
-          )}
+          className="view-header-title min-w-0 truncate px-1 py-0.5 sat-type-body font-normal"
         >
           {nameStem}
         </span>

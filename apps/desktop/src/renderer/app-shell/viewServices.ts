@@ -58,10 +58,7 @@ import {
   renameTabNote,
   revealFolder,
 } from "../shared/actions/workspaceActions";
-import {
-  getActiveNote,
-  isActiveEditorLeaf,
-} from "../shared/hooks/useActiveNote";
+import { isActiveEditorLeaf } from "../shared/hooks/useActiveNote";
 import { clipboardService } from "../shared/services/clipboardService";
 
 const MAX_ASSET_URL_CACHE = 2048;
@@ -206,15 +203,17 @@ export function createViewServices(
         { pushHistory: false },
       );
     },
-    getActiveNote,
+    getActiveNote: () => workspace.getActiveNote(),
     onActiveNoteChanged: (cb) => {
-      let last = getActiveNote();
-      return workspace.subscribe(() => {
-        const next = getActiveNote();
+      if (!app.events) return () => {};
+      let last = workspace.getActiveNote();
+      const off = app.events.on("workspace:active-note-changed", () => {
+        const next = workspace.getActiveNote();
         if (next?.path === last?.path && next?.name === last?.name) return;
         last = next;
         cb(next);
       });
+      return trackSubscription(off);
     },
     isActiveEditorLeaf,
     isIndexing: () => app.vault?.isIndexing ?? false,
@@ -250,7 +249,14 @@ export function createViewServices(
       const leaf = leafById(tabId);
       return leaf ? { path: leafPath(leaf), title: leafTitle(leaf) } : null;
     },
-    onTabStructureChanged: (cb) => workspace.subscribe(() => cb()),
+    onTabStructureChanged: (cb) => {
+      if (!app.events) return () => {};
+      const off = app.events.on("workspace:tabs-changed", (change) => {
+        if (change.kind !== "remove") return;
+        cb();
+      });
+      return trackSubscription(off);
+    },
     // External-only typed event (ADR-0140 decisions 7-8): the ingress
     // classifies app-origin batches onto `vault:changed` only, so own
     // saves and app mutations stay off editor/preview surfaces through

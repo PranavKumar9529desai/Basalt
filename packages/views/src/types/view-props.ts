@@ -65,6 +65,19 @@ export interface ViewLeafHistory {
   getTitle(): string;
 }
 
+export interface ViewLeafVisibility {
+  isVisible(): boolean;
+  onDidChangeVisibility?: (
+    listener: () => void,
+  ) => { dispose(): void } | (() => void);
+  onDidBecomeVisible?: (
+    listener: () => void,
+  ) => { dispose(): void } | (() => void);
+  onDidBecomeHidden?: (
+    listener: () => void,
+  ) => { dispose(): void } | (() => void);
+}
+
 export interface ViewProps {
   tab: ViewTabInfo;
   /**
@@ -81,8 +94,8 @@ export interface ViewProps {
   paneId?: string;
   /** The pane container hosting the leaf, where the host provides it. */
   pane?: { id: string } | null;
-  /** Host leaf handle for leaf-owned chrome (shared history controls). */
-  leaf?: ViewLeafHistory;
+  /** Stable host leaf handle for leaf-owned chrome and visibility. */
+  leaf?: ViewLeafHistory & Partial<ViewLeafVisibility>;
 }
 
 /** Result of a view-initiated note rename (inline title commit). */

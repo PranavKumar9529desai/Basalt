@@ -405,19 +405,19 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "frame_probe",
     description:
-      "Measure one UI action; returns frame gaps, script/layout/style time, IPC and per-step rows. For menus, open measures a full open/Escape-close cycle. Use for interaction diagnostics, not comparable performance numbers; use a bench run.",
+      "Gaps, layout/style time, IPC and per-step rows for one UI action. `tabs` runs 20 warmed switches with activation layout-read, mutation and commit counts. Use for diagnostics, not comparable numbers; use a bench run.",
     inputSchema: {
       type: "object",
       properties: {
         surface: {
           type: "string",
           description:
-            "context-menu | insert-menu | palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
+            "context-menu | insert-menu | palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | tabs | app | theme.",
         },
         action: {
           type: "string",
           description:
-            "type | type:<text> | backspace[:n] | arrow[:up] | enter | open | press:<commandId> | theme:<id> | scroll:<px> | drag:<moves>:<dx> | escape | close | idle (default type).",
+            "type | type:<text> | backspace[:n] | arrow[:up] | enter | open | press:<commandId> | theme:<id> | scroll:<px> | drag:<moves>:<dx> | activate (tabs) | escape | close | idle (default type).",
         },
         ms: { type: "number", description: "Window budget in ms (default 1500)." },
       },
