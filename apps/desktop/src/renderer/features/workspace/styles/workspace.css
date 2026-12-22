@@ -987,6 +987,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  background-color: var(--sat-editor-background);
 }
 
 .workspace-tabs.mod-stacked > .workspace-tab-container::-webkit-scrollbar {

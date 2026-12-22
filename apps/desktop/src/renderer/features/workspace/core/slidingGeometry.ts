@@ -1,6 +1,7 @@
 export const STACKED_SPINE_WIDTH = 40;
 export const STACKED_MIN_PANE_WIDTH = 300;
-export const STACKED_DEFAULT_MAX_PANE_WIDTH = 700;
+/** Preferred pane width while the stack overflows and scrolls horizontally. */
+export const STACKED_PREFERRED_PANE_WIDTH = 700;
 
 export interface SpineLayout {
   left: number;
@@ -29,17 +30,37 @@ export interface StackedGeometryCache {
   clientWidth: number;
 }
 
+export function computeAvailablePaneWidth(
+  tabCount: number,
+  spineWidths: number[],
+  containerWidth: number,
+  preferredPaneWidth: number = STACKED_PREFERRED_PANE_WIDTH,
+): number {
+  const totalSpineWidth = spineWidths.reduce((sum, w) => sum + w, 0);
+  const scrollingPaneWidth = Math.min(
+    preferredPaneWidth,
+    Math.max(STACKED_MIN_PANE_WIDTH, containerWidth - totalSpineWidth),
+  );
+  if (tabCount <= 0) return scrollingPaneWidth;
+  // If every pane fits at the preferred width, share the spare track width
+  // instead of leaving dead space; otherwise keep the preferred width and scroll.
+  const fittedPaneWidth = (containerWidth - totalSpineWidth) / tabCount;
+  return Math.max(scrollingPaneWidth, fittedPaneWidth);
+}
+
 export function computeStackedLayout(
   tabCount: number,
   spineWidths: number[],
   containerWidth: number,
   activeIndex: number,
-  maxPaneWidth: number = STACKED_DEFAULT_MAX_PANE_WIDTH,
+  preferredPaneWidth: number = STACKED_PREFERRED_PANE_WIDTH,
 ): StackedGroupLayout {
   const totalSpineWidth = spineWidths.reduce((sum, w) => sum + w, 0);
-  const availablePaneWidth = Math.min(
-    maxPaneWidth,
-    Math.max(STACKED_MIN_PANE_WIDTH, containerWidth - totalSpineWidth),
+  const availablePaneWidth = computeAvailablePaneWidth(
+    tabCount,
+    spineWidths,
+    containerWidth,
+    preferredPaneWidth,
   );
   const minPaneWidth =
     tabCount > 0 ? availablePaneWidth / tabCount : availablePaneWidth;
