@@ -279,6 +279,41 @@ describe("viewServices - indexing gate", () => {
   });
 });
 
+describe("viewServices - onTabStructureChanged", () => {
+  it("fires for tab insert/remove/reorder, leaf state changes, and mounted-set changes", () => {
+    const events = new EventBus();
+    const leafListeners: Array<() => void> = [];
+    const leaf = {
+      id: "leaf-1",
+      onDidChangeState: (cb: () => void) => {
+        leafListeners.push(cb);
+        return { dispose: () => {} };
+      },
+    };
+    const workspace = {
+      getAllLeaves: () => [leaf],
+      getActiveNote: () => null,
+    } as unknown as Workspace;
+    const bundle = createViewServices({
+      app: { events } as unknown as App,
+      workspace,
+      vaultPath: "/vault",
+    });
+    const cb = vi.fn();
+    const off = bundle.services.onTabStructureChanged(cb);
+    events.emit("workspace:tabs-changed", { paneId: "p", kind: "insert" });
+    events.emit("workspace:tabs-changed", { paneId: "p", kind: "reorder" });
+    events.emit("workspace:tabs-changed", { paneId: "p", kind: "remove" });
+    for (const listener of leafListeners) listener();
+    events.emit("workspace:leaves-changed", { kind: "mounted" });
+    expect(cb).toHaveBeenCalledTimes(5);
+    off();
+    events.emit("workspace:tabs-changed", { paneId: "p", kind: "remove" });
+    expect(cb).toHaveBeenCalledTimes(5);
+    bundle.dispose();
+  });
+});
+
 describe("viewServices - external-only file changes and bundle disposal", () => {
   function makeExternalServices() {
     const events = new EventBus();

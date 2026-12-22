@@ -9,10 +9,6 @@ export { DEFAULT_RECENT_QUOTAS };
 
 const RECENT_FILES_MAX = 55;
 
-export interface RecentFilesSnapshot {
-  readonly paths: readonly string[];
-}
-
 export function pushRecentPath(
   paths: readonly string[],
   path: string,
@@ -36,14 +32,6 @@ export class RecentsModel {
 
   get paths(): readonly string[] {
     return this.current;
-  }
-
-  getPaths(): readonly string[] {
-    return this.current;
-  }
-
-  getSnapshot(): RecentFilesSnapshot {
-    return { paths: this.current };
   }
 
   subscribe(listener: () => void): () => void {

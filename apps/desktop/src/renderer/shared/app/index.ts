@@ -6,7 +6,6 @@ export {
   DEFAULT_RECENT_QUOTAS,
   pruneRecentPaths,
   pushRecentPath,
-  type RecentFilesSnapshot,
 } from "./recents";
 export { createWorkspaceEventSink } from "./workspaceEvents";
 export {

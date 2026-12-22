@@ -417,10 +417,13 @@ export class WorkspaceTabs extends WorkspaceParent {
     );
   }
 
-  private applyLeafActiveState(leaf: WorkspaceLeaf, active: boolean): void {
-    applyTabHeaderActiveState(leaf, active, this.stacked);
+  private applyLeafContainerState(leaf: WorkspaceLeaf, active: boolean): void {
     leaf.containerEl.hidden = !this.stacked && !active;
     leaf.containerEl.classList.toggle("mod-active", active);
+  }
+  private applyLeafActiveState(leaf: WorkspaceLeaf, active: boolean): void {
+    applyTabHeaderActiveState(leaf, active, this.stacked);
+    this.applyLeafContainerState(leaf, active);
   }
 
   private refreshOverflowBadge(): void {
@@ -490,10 +493,7 @@ export class WorkspaceTabs extends WorkspaceParent {
   private refreshVisibility(): void {
     this.currentTab = this.clampTab(this.currentTab);
     this.leaves.forEach((leaf, index) => {
-      const active = index === this.currentTab;
-      leaf.containerEl.hidden = !this.stacked && !active;
-      leaf.containerEl.classList.toggle("mod-active", active);
-      leaf.refreshVisibility();
+      this.applyLeafContainerState(leaf, index === this.currentTab); leaf.refreshVisibility();
     });
   }
 }

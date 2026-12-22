@@ -146,7 +146,7 @@ describe("workspace_chrome over the imperative workspace", () => {
     );
 
     // Obsidian frameless contract: `.workspace` sidedock-open flags, ribbon
-    // classes, and top-row tab flags from `updateFrameless()`.
+    // classes, and top-row tab flags from the frame-chrome pass.
     expect(report.workspaceClasses).toContain("workspace");
     expect(report.frameless).toEqual({
       leftOpen: true,
@@ -193,14 +193,11 @@ describe("workspace_chrome over the imperative workspace", () => {
     document.documentElement.setAttribute("data-platform", "macos");
     try {
       workspace.rightSplit.expand();
-      workspace.updateFrameless();
       expect(rightToggle!.closest(".mod-sidedock")).not.toBeNull();
       workspace.rightSplit.collapse();
-      workspace.updateFrameless();
       expect(rightToggle!.closest(".workspace-split.mod-root")).not.toBeNull();
     } finally {
       document.documentElement.removeAttribute("data-platform");
-      workspace.updateFrameless();
     }
 
     workspace.dispose();

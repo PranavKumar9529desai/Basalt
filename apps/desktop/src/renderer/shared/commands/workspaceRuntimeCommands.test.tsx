@@ -36,11 +36,15 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 
 describe("workspace commands over the imperative runtime", () => {
   let workspace: Workspace;
+  let host: HTMLDivElement | null = null;
 
   beforeEach(() => {
     declareForTest(workspaceCommandDeclarations());
     declareForTest(dockCommandDeclarations());
+    host = document.createElement("div");
+    document.body.append(host);
     workspace = new Workspace();
+    workspace.attachTo(host);
     workspace.hydrate({
       version: 4,
       main: {
@@ -97,6 +101,8 @@ describe("workspace commands over the imperative runtime", () => {
   afterEach(() => {
     clearAppRuntime();
     workspace.dispose();
+    host?.remove();
+    host = null;
   });
 
   it("cycles tabs within the active pane", () => {
@@ -104,6 +110,7 @@ describe("workspace commands over the imperative runtime", () => {
     expect(workspace.activeLeaf?.id).toBe("n1");
     expect(commandService.execute("tabs:next")).toBe(true);
     expect(workspace.activeLeaf?.id).toBe("n2");
+    expect(document.activeElement).toBe(workspace.activeLeaf?.tabHeaderEl);
   });
 
   it("unpins a pinned leaf before closing it on Mod+W", () => {

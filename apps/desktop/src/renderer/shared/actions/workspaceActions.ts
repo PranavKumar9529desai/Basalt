@@ -34,7 +34,7 @@ import { useVaultTreeStore } from "../../features/vault/store";
 import type { CreateNoteResult } from "../../features/vault/types";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining tree index module only; the barrel re-exports dialogs that pull ui-popup into the boot graph
 import { resolveCreationTarget } from "../../features/vault/lib/treeIndex";
-import { openInSystem, routeEntry } from "./openEntry";
+import { openInSystem, routeEntry, routeEntrySync } from "./openEntry";
 import {
   getEditorControllerRegistry,
   prefetchNote,
@@ -92,7 +92,9 @@ export async function openNote(
   if (!isFolder && !targetPath.startsWith("view://")) {
     void prefetchNote(targetPath, getOrCreateBootTransport()).catch(() => {});
   }
-  const route = await routeEntry(targetPath, treeIndex.byPath);
+  const route =
+    routeEntrySync(targetPath, treeIndex.byPath) ??
+    (await routeEntry(targetPath, treeIndex.byPath));
   if (route.kind === "system") {
     await openInSystem(targetPath);
     return null;

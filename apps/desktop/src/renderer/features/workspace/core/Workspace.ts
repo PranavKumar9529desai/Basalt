@@ -6,7 +6,7 @@ import { WorkspaceLeaf } from "./WorkspaceLeaf";
 import { WorkspaceSidedock } from "./WorkspaceSidedock";
 import { WorkspaceRoot, type SplitDirection } from "./WorkspaceSplit";
 import { WorkspaceTabs, type WorkspacePaneAction } from "./WorkspaceTabs";
-import { activeNoteKey, activeNoteOf } from "./activeNote";
+import { activeNoteOf } from "./activeNote";
 import {
   buildRoot, buildSidedock, collectLeaves, disposeTree, firstTabsIn, getAdjacentLeafImpl, getLeafImpl,
   leafFromEvent, moveLeafImpl, moveLeafToSideImpl, sidedockOfLeaf, splitLeafAtImpl,
@@ -14,9 +14,7 @@ import {
   tabsOfLeaf, walkTree, type AdjacentDirection,
 } from "./workspaceLayout";
 import type {
-  WorkspaceEventMap,
   WorkspaceEventSink,
-  WorkspaceEventTopic,
   WorkspaceLayoutChangeKind,
 } from "./workspaceEvents";
 import { WORKSPACE_SNAPSHOT_VERSION, type WorkspaceSnapshotV4, type WorkspaceVaultTree } from "../persistence/schema";
@@ -72,7 +70,7 @@ export class Workspace {
   private readonly frameChrome: WorkspaceFrameChrome;
   private updateQueued = false;
   private mountedSignature = "";
-  private activeNoteKey: string | null = null;
+  private activeNote: { path: string; name: string } | null = null;
 
   constructor(options: WorkspaceOptions = {}) {
     this.views = options.views;
@@ -110,13 +108,6 @@ export class Workspace {
     });
   }
 
-  private emit<K extends WorkspaceEventTopic>(
-    topic: K,
-    payload: WorkspaceEventMap[K],
-  ): void {
-    this.events?.emit(topic, payload);
-  }
-
   get layoutReady(): boolean { return this.ready; }
   nextId(prefix: string): string { return this.createId(prefix); }
   attachTo(host: HTMLElement): void {
@@ -143,7 +134,7 @@ export class Workspace {
       this.updateQueued = false;
       if (this.disposed) return;
       for (const tree of this.trees()) walkTree(tree, (i) => { if (i instanceof WorkspaceParent) i.recomputeChildrenDimensions(); });
-      this.updateFrameless();
+      this.frameChrome.update();
     });
   }
   requestSaveLayout(): void {
@@ -218,7 +209,7 @@ export class Workspace {
       if (options.focus === true) leaf.focus();
     }
     if (changed) {
-      this.emit("workspace:active-leaf-changed", {
+      this.events?.emit("workspace:active-leaf-changed", {
         previousLeafId: previous?.id ?? null,
         activeLeafId: leaf?.id ?? null,
       });
@@ -294,7 +285,7 @@ export class Workspace {
       this.activeLeaf = null;
       this.mostRecentNavigationLeaf = null;
       this.mountedSignature = "";
-      this.activeNoteKey = null;
+      this.activeNote = null;
       const byId = new Map<string, WorkspaceLeaf>();
       for (const leaf of leaves) if (!byId.has(leaf.id)) byId.set(leaf.id, leaf);
       const initial =
@@ -325,11 +316,6 @@ export class Workspace {
     const previous = this.suppressLayoutEvents;
     this.suppressLayoutEvents = true;
     try { return fn(); } finally { this.suppressLayoutEvents = previous; }
-  }
-
-  updateFrameless(): void {
-    if (this.disposed) return;
-    this.frameChrome.update();
   }
 
   createTabs(): WorkspaceTabs {
@@ -409,7 +395,7 @@ export class Workspace {
       this.bindLeafState(item);
     } else if (item instanceof WorkspaceSidedock) {
       item.onDockStateChange = () => {
-        this.updateFrameless();
+        if (!this.disposed) this.frameChrome.update();
         this.handleLayoutChange("dock");
       };
     } else if (item instanceof WorkspaceTabs) {
@@ -420,7 +406,7 @@ export class Workspace {
         if (leaf) this.setActiveLeaf(leaf, { focus: false });
       };
       item.onTabsChanged = (kind) => {
-        this.emit("workspace:tabs-changed", { paneId: item.id, kind });
+        this.events?.emit("workspace:tabs-changed", { paneId: item.id, kind });
         this.requestSaveLayout();
       };
       item.onLeafCloseRequest = (leaf) => this.closeActiveOrUnpin(leaf);
@@ -453,10 +439,15 @@ export class Workspace {
     for (const leaf of leaves) this.bindLeafState(leaf);
   }
   private syncActiveNote(previousLeafId: string | null = this.activeLeaf?.id ?? null): void {
-    const next = activeNoteKey(this);
-    if (next === this.activeNoteKey) return;
-    this.activeNoteKey = next;
-    this.emit("workspace:active-note-changed", {
+    const next = activeNoteOf(this);
+    if (
+      next?.path === this.activeNote?.path &&
+      next?.name === this.activeNote?.name
+    ) {
+      return;
+    }
+    this.activeNote = next;
+    this.events?.emit("workspace:active-note-changed", {
       previousLeafId,
       activeLeafId: this.activeLeaf?.id ?? null,
     });
@@ -473,7 +464,7 @@ export class Workspace {
     this.syncLeafStateSubscriptions(leaves);
     if (signature === this.mountedSignature) return;
     this.mountedSignature = signature;
-    this.emit("workspace:leaves-changed", { kind: "mounted" });
+    this.events?.emit("workspace:leaves-changed", { kind: "mounted" });
   }
   private refreshAllLeafVisibility(): void {
     this.iterateLeaves((leaf) => { leaf.refreshVisibility(); });
@@ -487,7 +478,7 @@ export class Workspace {
     this.syncMountedLeaves();
     this.syncActiveNote();
     this.refreshAllLeafVisibility();
-    this.emit("workspace:layout-changed", { kind });
+    this.events?.emit("workspace:layout-changed", { kind });
   }
   private syncActiveLeafValidity(): void { syncActiveLeafValidityImpl(this); }
   private layoutShellDom(): void {
@@ -495,6 +486,6 @@ export class Workspace {
       this.leftRibbon.containerEl, this.leftSplit.containerEl,
       this.rootSplit.containerEl, this.rightSplit.containerEl,
     );
-    this.updateFrameless();
+    this.frameChrome.update();
   }
 }

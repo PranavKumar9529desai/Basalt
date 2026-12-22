@@ -152,6 +152,16 @@ describe("workspaceActions folder:// navigation", () => {
     ]);
   });
 
+  it("inserts an indexed note tab synchronously before any async route work", async () => {
+    const pending = openNote("projects/alpha.md", { mode: "tab" });
+    const leaf = getTestWorkspace()
+      .getAllLeaves()
+      .find((candidate) => candidate.state.path === "projects/alpha.md");
+    expect(leaf).toBeDefined();
+    expect(classifyEntryMock).not.toHaveBeenCalled();
+    await expect(pending).resolves.toBe(leaf?.id);
+  });
+
   it("restores the folder view type and drops transient fields across folder -> file -> back", async () => {
     const tabId = await openNote("folder://projects");
     const leaf = getTestWorkspace().getLeafById(tabId!)!;

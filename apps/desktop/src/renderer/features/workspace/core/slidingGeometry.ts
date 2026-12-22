@@ -26,6 +26,7 @@ export interface StackedGroupLayout {
 export interface StackedGeometryCache {
   spineWidths: number[];
   paneWidths: number[];
+  clientWidth: number;
 }
 
 export function computeStackedLayout(
@@ -144,7 +145,9 @@ export function syncStackedGeometry(
   panes: HTMLElement[],
   activeIndex: number,
 ): StackedGeometryCache {
-  if (spines.length === 0) return { spineWidths: [], paneWidths: [] };
+  if (spines.length === 0) {
+    return { spineWidths: [], paneWidths: [], clientWidth: 0 };
+  }
   const containerWidth = bodyEl.clientWidth || 800;
   const spineWidths = spines.map(() => STACKED_SPINE_WIDTH);
   const layout = computeStackedLayout(
@@ -161,6 +164,7 @@ export function syncStackedGeometry(
   return {
     spineWidths,
     paneWidths: layout.panes.map((pane) => pane.width),
+    clientWidth: containerWidth,
   };
 }
 
@@ -171,7 +175,7 @@ export function scrollStackedTabIntoView(
   smooth = true,
 ): void {
   if (!geometry || geometry.spineWidths.length === 0) return;
-  const clientWidth = bodyEl.clientWidth || 800;
+  const clientWidth = geometry.clientWidth || bodyEl.clientWidth || 800;
   const target = computeScrollTarget(
     geometry.spineWidths,
     geometry.paneWidths,

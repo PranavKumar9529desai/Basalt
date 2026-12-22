@@ -30,7 +30,7 @@ export function RecentFilesView({
   );
   const paths = useSyncExternalStore(
     subscribe,
-    () => recents?.getPaths() ?? EMPTY_PATHS,
+    () => recents?.paths ?? EMPTY_PATHS,
     () => EMPTY_PATHS,
   );
   const activeNote = useActiveNote(visible);

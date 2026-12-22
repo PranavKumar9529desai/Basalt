@@ -6,6 +6,7 @@ import { getAppRuntime } from "../actions/appRuntimeRef";
 import {
   adjacentTabs,
   applyWorkspacePreset,
+  focusActiveTabHeader,
 } from "../actions/workspaceLeaves";
 
 function workspace() {
@@ -31,7 +32,10 @@ export function workspaceLayoutDeclarations(): CommandDeclaration[] {
             if (!ws?.activeLeaf) return;
             const target = adjacentTabs(ws, ws.activeLeaf, direction);
             const leaf = target?.getActiveLeaf() ?? target?.leaves[0] ?? null;
-            if (leaf) ws.setActiveLeaf(leaf);
+            if (leaf) {
+              ws.setActiveLeaf(leaf);
+              focusActiveTabHeader(leaf);
+            }
           },
         },
       ),

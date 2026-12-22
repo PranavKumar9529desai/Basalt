@@ -13,7 +13,7 @@ moves to the app shell as the React adapter that portals leaf views into
 `leaf.contentEl`; React remains only for leaf content, chrome islands such as
 `LeafHeader` and menus, and a small post-paint `StatusBar` island. Recents leave
 Zustand and become a plain hub/runtime model persisted with the workspace
-snapshot.
+snapshot. [derived: ADR-0139 §2.2, ADR-0140]
 
 Workspace lifecycle flows through the App hub's typed event bus. `Workspace`
 receives an injected event sink and emits identity/kind-only topics:
@@ -26,43 +26,55 @@ leaf handle: `onDidChangeVisibility`, `onDidChangeState`,
 the coherent state and DOM commit; pointer motion emits no per-frame events.
 `Workspace.subscribe`, the global change version, constructor callbacks, the
 visibility `MutationObserver` bridge and broad workspace subscriptions are
-deleted with no compatibility path.
+deleted with no compatibility path. [derived: `workspaceEvents.ts`, ADR-0140]
 
 Tab activation is a local class swap on the old and new tab headers and leaf
 containers. It performs no header reflow, rect capture, overflow measurement,
 full-tree visibility pass, whole-tree layout recomputation, frameless pass,
-focus call, or React commit in the activation frame. Overflow recomputes on
-structural tab changes and container resize only. Existing measured-FLIP
-reflow remains for open, close and reorder.
+focus call, or React commit in the activation frame. [hypothesis: verified by
+`frame_probe tabs` on a live instance; no archived scorecard yet] Overflow
+recomputes on structural tab changes and container resize only. [derived:
+`WorkspaceTabs.ts`] Existing measured-FLIP reflow remains for open, close and
+reorder. [derived: ADR-0118]
 
 Structured lifecycle rules:
 
 - Opening commits the shell/tab first; content mount, disk hydration and editor
   measurement complete asynchronously with an explicit loading state and never
-  show the previous leaf's content.
+  show the previous leaf's content. [hypothesis: `EditorView` loading state;
+  shell-first route is synchronous for indexed paths]
 - Closing removes the tab and selects the fallback synchronously; dirty-buffer
   flush, state drop and prune run off the click frame, a failed save keeps the
-  buffer, and quit/vault-switch barriers still block on pending flushes.
+  buffer, and quit/vault-switch barriers still block on pending flushes. [derived:
+  editor close/prune tests, `controller.prune()` save-failure guard]
 - `controller.prune()` runs on tab removal; editor activation catch-up and
   CodeMirror `requestMeasure()` ride leaf visibility events and schedule after
   paint. Leaf hiding stays `hidden`/`display:none` until measurement shows that
-  another strategy is needed.
+  another strategy is needed. [derived: `useEditor.ts`; hiding strategy is
+  issue #582 Out of Scope]
 - StatusBar removes `useDeferredValue`, hides/dissociates the previous note's
   stats synchronously through the DOM/style path, and pulls new stats after
-  paint. Hidden dock views subscribe to nothing hot and render zero times on
-  activation.
+  paint. [hypothesis: stale-count guard verified by component tests] Hidden dock
+  views subscribe to nothing hot and render zero times on activation. [hypothesis:
+  covered by activation React-commit budget]
 - Selection motion is instant: no whole-leaf opacity animation, no active-tab
   background/color crossfade, and no active-only font-weight or padding shift.
-  Stacked panes keep the slide through cached geometry and compositor
-  scroll/transform work with no per-scroll rect reads or culling toggles.
+  [derived: `workspace.css`] Stacked panes keep the slide through cached
+  geometry and compositor scroll/transform work with no per-scroll rect reads or
+  culling toggles. [derived: `slidingGeometry.ts`; stacked activation measured
+  separately]
 
 ## Verification
 
 - Local unit/integration checks at the Workspace tree, App hub/view-services,
   editor visibility/close-safety, builder model, StatusBar and motion seams.
+  [derived]
 - The durable `frame_probe` `tabs` surface alternates 20 warmed switches at
   200ms and reports frame gaps, synchronous layout reads
   (`getBoundingClientRect`/`getComputedStyle`), workspace mutations outside the
-  old/new headers and leaves, and activation-frame React commits. It runs in
-  dev and `VITE_BENCH=1` builds.
+  old/new headers and leaves, and activation-frame React commits. [derived:
+  `probe-tabs.ts`, `frame_probe` catalog]
+- It runs in dev and `VITE_BENCH=1` builds. [hypothesis: dev run recorded in
+  the implementation session; packaged build run pending]
 - `tab_reflow_probe` stays the motion gate for open, close and reorder.
+  [derived: `tab-strip-reflow.ts`]

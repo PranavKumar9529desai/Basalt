@@ -113,7 +113,7 @@ function readWorkspaceSaveState(app: App): WorkspaceSaveState {
     // Live open folders are authoritative: the snapshot's vaultTree slice is
     // the hydrated value and goes stale the moment the user folds a folder.
     treeExpandedFolders: useVaultTreeStore.getState().openFolders,
-    recentFiles: app.recents.getPaths(),
+    recentFiles: app.recents.paths,
     recentTemplates: useTemplateRecentsStore.getState().recentTemplates,
   };
 }
@@ -366,7 +366,7 @@ export function createAppRuntime(
       }
     }
     if (removed.size === 0) return;
-    const paths = app.recents.getPaths();
+    const paths = app.recents.paths;
     for (const path of paths) {
       if (removed.has(path)) app.recents.removeRecent(path);
     }

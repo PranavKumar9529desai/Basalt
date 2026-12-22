@@ -172,6 +172,15 @@ export function adjacentTabs(
   return adjacent ? tabsOfLeaf(adjacent) : null;
 }
 
+export function focusActiveTabHeader(leaf: WorkspaceLeaf): void {
+  const header = leaf.tabHeaderEl;
+  try {
+    header.focus({ preventScroll: true });
+  } catch {
+    header.focus();
+  }
+}
+
 export function cycleActiveLeaf(workspace: Workspace, delta: number): void {
   const active = workspace.activeLeaf;
   const pane = active ? tabsOfLeaf(active) : null;
@@ -179,7 +188,10 @@ export function cycleActiveLeaf(workspace: Workspace, delta: number): void {
   const index = pane.leaves.indexOf(active);
   const next =
     pane.leaves[(index + delta + pane.leaves.length) % pane.leaves.length];
-  if (next) workspace.setActiveLeaf(next);
+  if (next) {
+    workspace.setActiveLeaf(next);
+    focusActiveTabHeader(next);
+  }
 }
 
 export function activateLeafIndex(
@@ -193,7 +205,10 @@ export function activateLeafIndex(
     index === "last"
       ? pane.leaves[pane.leaves.length - 1]
       : pane.leaves[Math.min(index, pane.leaves.length - 1)];
-  if (leaf) workspace.setActiveLeaf(leaf);
+  if (leaf) {
+    workspace.setActiveLeaf(leaf);
+    focusActiveTabHeader(leaf);
+  }
 }
 
 export function closeLeavesWhere(

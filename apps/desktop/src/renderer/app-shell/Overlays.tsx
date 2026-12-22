@@ -210,7 +210,7 @@ export function Overlays({
   // while the query is empty. Read lazily so Overlays does not re-render
   // on every recents change.
   const getRecentPaths = useCallback(
-    () => [...(app?.recents?.getPaths() ?? [])],
+    () => [...(app?.recents?.paths ?? [])],
     [app],
   );
 

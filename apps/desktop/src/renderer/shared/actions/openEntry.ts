@@ -37,6 +37,29 @@ export async function entryFactsFor(
   return endpoints.queries.classify_entry({ path }).then(expectSuccess);
 }
 
+/** Synchronous route when the path or indexed tree node settles it without
+ *  a backend classification call; null defers to the async routeEntry. */
+export function routeEntrySync(
+  path: string,
+  treeNodes?: readonly FlatTreeNode[] | ReadonlyMap<string, FlatTreeNode>,
+): Route | null {
+  if (path.startsWith("view://")) {
+    return { kind: "view", type: path.slice("view://".length) };
+  }
+  const node = lookupTreeNode(path, treeNodes);
+  if (isFolderUri(path) || node?.kind === "folder") {
+    return { kind: "view", type: "folder" };
+  }
+  if (!node?.leafKind || !isNotePath(path)) return null;
+  const views = getAppRuntime()?.app.views;
+  if (!views) return null;
+  return views.resolve(
+    path,
+    { document: node.leafKind, content: "text" },
+    getSetting("fileAssociations"),
+  );
+}
+
 /** Facts → registry route. `view://<type>` and `folder://<path>` route directly. */
 export async function routeEntry(
   path: string,

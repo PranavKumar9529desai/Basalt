@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -36,6 +37,11 @@ export interface StatusBarProps {
 }
 
 type StatCounts = { words: number; characters: number };
+interface StatusSnapshot {
+  note: ActiveNote | null;
+  stats: StatCounts | null;
+  version: number;
+}
 
 function currentStats(): StatCounts | null {
   const state = useEditorStatusStore.getState();
@@ -68,29 +74,33 @@ export function StatusBar({ app }: StatusBarProps = {}) {
   const zoomLevel = useSetting("zoomLevel");
   const editorFontSize = useSetting("editorFontSize");
   const statsRef = useRef<HTMLDivElement | null>(null);
-  const [activeNote, setActiveNote] = useState<ActiveNote | null>(() =>
-    getActiveNote(),
-  );
-  const [stats, setStats] = useState<StatCounts | null>(() =>
-    currentStats(),
-  );
+  const [snapshot, setSnapshot] = useState<StatusSnapshot>(() => ({
+    note: getActiveNote(),
+    stats: currentStats(),
+    version: 0,
+  }));
+  const { note: activeNote, stats } = snapshot;
+
+  // Reveal the stats block after React commits the pulled values, closing
+  // the gap between the synchronous hide and the new commit.
+  useLayoutEffect(() => {
+    if (statsRef.current) statsRef.current.style.display = "";
+  }, [snapshot.version]);
 
   useEffect(() => {
     const events = app?.events ?? getAppRuntime()?.app?.events;
     if (!events) return;
     let cancelled = false;
-    const syncAfterPaint = () => {
-      afterPaint(() => {
-        if (cancelled) return;
-        const nextStats = currentStats();
-        if (statsRef.current) statsRef.current.style.display = "";
-        setActiveNote(getActiveNote());
-        setStats(nextStats);
-      });
-    };
     const off = events.on("workspace:active-note-changed", () => {
       if (statsRef.current) statsRef.current.style.display = "none";
-      syncAfterPaint();
+      afterPaint(() => {
+        if (cancelled) return;
+        setSnapshot((previous) => ({
+          note: getActiveNote(),
+          stats: currentStats(),
+          version: previous.version + 1,
+        }));
+      });
     });
     return () => {
       cancelled = true;
@@ -103,9 +113,10 @@ export function StatusBar({ app }: StatusBarProps = {}) {
     const unsubscribe = useEditorStatusStore.subscribe(() => {
       afterPaint(() => {
         if (cancelled) return;
-        const nextStats = currentStats();
-        if (statsRef.current) statsRef.current.style.display = "";
-        setStats(nextStats);
+        setSnapshot((previous) => ({
+          ...previous,
+          stats: currentStats(),
+        }));
       });
     });
     return () => {

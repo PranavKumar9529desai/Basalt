@@ -416,16 +416,6 @@ describe("header refresh geometry phases", () => {
     expect(menu.style.top).toBe(topBefore);
   });
 
-  it("runs updateFrameless once per layout update", async () => {
-    const ws = makeWorkspace();
-    const spy = vi.spyOn(ws, "updateFrameless");
-
-    ws.handleLayoutChange();
-
-    await vi.waitFor(() => {
-      expect(spy).toHaveBeenCalledTimes(1);
-    });
-  });
 });
 
 describe("minimal DOM reconciliation", () => {

@@ -1,5 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StatusBar } from "./StatusBar";
 import { useSettingsStore } from "../features/settings";
 import { useEditorStatusStore } from "../features/editor";
@@ -63,6 +63,45 @@ describe("<StatusBar />", () => {
     expect(screen.getByText("3 words")).toBeInTheDocument();
     expect(screen.getByText("17 characters")).toBeInTheDocument();
     expect(screen.queryByText("1,250 words")).not.toBeInTheDocument();
+  });
+
+  it("hides stale stats synchronously and reveals the new counts after commit", () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback: FrameRequestCallback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+    try {
+      openNote("test.md");
+      useEditorStatusStore.getState().setDocStats({ words: 10, characters: 20 });
+      const { unmount } = render(<StatusBar />);
+      const block = screen.getByTestId("status-word-count").parentElement;
+      if (!block) throw new Error("stats block missing");
+      expect(screen.getByText("10 words")).toBeInTheDocument();
+
+      act(() => {
+        openTabForTest({ path: "second.md", viewType: "markdown" });
+      });
+      expect(block.style.display).toBe("none");
+
+      useEditorStatusStore.getState().setDocStats({ words: 3, characters: 7 });
+      expect(screen.getByText("10 words")).toBeInTheDocument();
+
+      act(() => {
+        while (frames.length > 0) {
+          const callback = frames.shift();
+          callback?.(0);
+        }
+      });
+      expect(block.style.display).toBe("");
+      expect(screen.getByText("3 words")).toBeInTheDocument();
+      expect(screen.getByText("7 characters")).toBeInTheDocument();
+      unmount();
+    } finally {
+      raf.mockRestore();
+    }
   });
 
   it("reads initial indexing state from the vault client snapshot", () => {

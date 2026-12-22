@@ -60,6 +60,7 @@ import {
 } from "../shared/actions/workspaceActions";
 import { isActiveEditorLeaf } from "../shared/hooks/useActiveNote";
 import { clipboardService } from "../shared/services/clipboardService";
+import { subscribeTabStructure } from "./workspaceStructureSubscription";
 
 const MAX_ASSET_URL_CACHE = 2048;
 const assetUrlCache = new Map<string, string>();
@@ -251,11 +252,7 @@ export function createViewServices(
     },
     onTabStructureChanged: (cb) => {
       if (!app.events) return () => {};
-      const off = app.events.on("workspace:tabs-changed", (change) => {
-        if (change.kind !== "remove") return;
-        cb();
-      });
-      return trackSubscription(off);
+      return trackSubscription(subscribeTabStructure(workspace, app.events, cb));
     },
     // External-only typed event (ADR-0140 decisions 7-8): the ingress
     // classifies app-origin batches onto `vault:changed` only, so own

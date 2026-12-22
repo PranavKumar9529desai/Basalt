@@ -276,9 +276,12 @@ export function useEditor(
 
   // Prune per-tab caches when tabs close. Without this, closed tabs'
   // EditorStates (full documents + undo history) linger until remount.
+  // The prune runs off the click frame so closing stays instant.
   useEffect(() => {
     return servicesRef.current.onTabStructureChanged(() => {
-      void controller.prune();
+      setTimeout(() => {
+        void controller.prune();
+      }, 0);
     });
   }, [servicesRef, controller]);
 
@@ -385,11 +388,11 @@ export function useEditor(
     lifecycle.mounted = true;
     return () => {
       lifecycle.mounted = false;
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- tabRef mirrors the latest tab and is read at unmount to flush it
-      const t = tabRef.current;
-      if (t) controller.flushIfDirty(t.id);
       setTimeout(() => {
         if (lifecycle.mounted) return;
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- tabRef mirrors the latest tab and is read at unmount to flush it
+        const t = tabRef.current;
+        if (t) controller.flushIfDirty(t.id);
         void controller.prune().finally(() => {
           if (lifecycle.mounted) return;
           const remainingDirty =

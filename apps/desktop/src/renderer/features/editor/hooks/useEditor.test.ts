@@ -21,6 +21,8 @@ const harness = vi.hoisted(() => ({
   reloads: 0,
   reads: 0,
   destroyed: 0,
+  pruneCalls: 0,
+  flushCalls: 0,
   lastController: null as unknown,
   drawingClears: 0,
   widgetInvalidations: 0,
@@ -99,9 +101,12 @@ vi.mock("../lib/controller", () => ({
     }
     setView(): void {}
     prune(): Promise<void> {
+      harness.pruneCalls += 1;
       return Promise.resolve();
     }
-    flushIfDirty(): void {}
+    flushIfDirty(): void {
+      harness.flushCalls += 1;
+    }
     destroy(): void {
       if (harness.lastController === this) harness.destroyed += 1;
     }
@@ -258,6 +263,8 @@ beforeEach(() => {
   harness.reloads = 0;
   harness.reads = 0;
   harness.destroyed = 0;
+  harness.pruneCalls = 0;
+  harness.flushCalls = 0;
   harness.lastController = null;
   harness.drawingClears = 0;
   harness.widgetInvalidations = 0;
@@ -292,6 +299,9 @@ afterEach(async () => {
   }
   container?.remove();
   container = null;
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
 });
 
 describe("useEditor external file-change reconciliation", () => {
@@ -339,6 +349,46 @@ describe("useEditor external file-change reconciliation", () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     expect(harness.destroyed).toBe(0);
+  });
+
+  it("defers prune from tab-structure changes off the click frame", async () => {
+    await mount(tabA);
+    const handler = harness.onTabStructureChanged;
+    if (!handler) throw new Error("onTabStructureChanged handler missing");
+    await act(async () => {
+      handler();
+    });
+    expect(harness.pruneCalls).toBe(0);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(harness.pruneCalls).toBe(1);
+  });
+
+  it("defers dirty flush and prune until after the unmount frame", async () => {
+    await mount(tabA);
+    vi.useFakeTimers();
+    try {
+      const currentRoot = root;
+      root = null;
+      if (currentRoot) {
+        await act(async () => {
+          currentRoot.unmount();
+        });
+      }
+      expect(harness.flushCalls).toBe(0);
+      expect(harness.pruneCalls).toBe(0);
+      await act(async () => {
+        vi.runAllTimers();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(harness.flushCalls).toBe(1);
+      expect(harness.pruneCalls).toBe(1);
+      expect(harness.destroyed).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("skips the reload when the editor unmounts during the disk read", async () => {
