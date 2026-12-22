@@ -189,8 +189,11 @@ opens Quick Switcher, runs `layout_audit`, and captures the cropped surface PNG.
 `scenarios/tab-strip-reflow.ts` is the open/close/reorder motion gate;
 `scenarios/tab-activation-check.ts` seeds two fixture notes, runs the 20-switch
 `frame_probe tabs activate` window, and asserts the issue #582 activation budgets
-(no gap above 20ms, zero activation layout reads, zero activation React commits,
-zero foreign mutations). Run it in dev and a `VITE_BENCH=1` build.
+(no gap above 20ms when the window is already focused, zero activation layout
+reads, zero activation React commits, zero foreign mutations). It enables CDP
+focus emulation so the DOM/commit checks run without stealing OS focus; the
+frame-gap assertion is skipped when the window was unfocused at start. Run it in
+dev and a `VITE_BENCH=1` build.
 
 `scenarios/editor-perf-gate.ts` runs `editor_perf_gate` against a deterministic fixture
 (`large-markdown` or `heavy-widgets`) for `typing-burst` and `fast-scroll`.

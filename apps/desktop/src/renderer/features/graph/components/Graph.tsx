@@ -6,8 +6,8 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RunOnceScheduler, type LeafMode } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
+import { RunOnceScheduler, type LeafMode } from "@workspace/utils";
 import { Button } from "@workspace/ui/components/ui/button";
 import { useStore, type StoreApi } from "zustand";
 import { GraphControls } from "./GraphControls";
@@ -29,8 +29,18 @@ export function Graph(props: ViewProps) {
   return <GraphLeaf key={props.tab.id} {...props} />;
 }
 
-function GraphLeaf({ tab }: ViewProps) {
+function GraphLeaf({ tab, leaf }: ViewProps) {
   const services = useViewServices();
+  const [visible, setVisible] = useState(() => leaf?.isVisible?.() ?? true);
+  useEffect(() => {
+    const update = () => setVisible(leaf?.isVisible?.() ?? true);
+    const subscription = leaf?.onDidChangeVisibility?.(update);
+    update();
+    return () => {
+      if (typeof subscription === "function") subscription();
+      else subscription?.dispose?.();
+    };
+  }, [leaf]);
   const initialViewState =
     tab.viewState &&
     typeof tab.viewState === "object" &&
@@ -51,10 +61,11 @@ function GraphLeaf({ tab }: ViewProps) {
   );
   useEffect(() => {
     setActiveNotePath(services.getActiveNote?.()?.path ?? null);
+    if (!visible) return;
     return services.onActiveNoteChanged?.((note) =>
       setActiveNotePath(note?.path ?? null),
     );
-  }, [services]);
+  }, [services, visible]);
 
   const openNoteRef = useRef<(path: string, mode?: LeafMode) => void>(() => {});
   openNoteRef.current = (path, mode = "current") => {

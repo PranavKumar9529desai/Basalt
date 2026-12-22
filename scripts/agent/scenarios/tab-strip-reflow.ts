@@ -21,6 +21,9 @@ interface ProbeResult {
 
 const started = Date.now();
 const api = await session();
+await api.cdp
+  .send("Emulation.setFocusEmulationEnabled", { enabled: true })
+  .catch(() => undefined);
 
 const note = "best note added here.md";
 for (let i = 0; i < 15; i += 1) {
@@ -71,6 +74,9 @@ try {
   await api.cdp.send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
   });
+  await api.cdp
+    .send("Emulation.setFocusEmulationEnabled", { enabled: false })
+    .catch(() => undefined);
 }
 
 process.exitCode = report("tab-strip-reflow", Date.now() - started);

@@ -38,6 +38,12 @@ interface FrameProbeResult {
 
 const started = Date.now();
 const api = await session();
+const focusedAtStart = await api.cdp
+  .evaluate<boolean>("document.hasFocus()", { timeoutMs: 5_000 })
+  .catch(() => false);
+await api.cdp
+  .send("Emulation.setFocusEmulationEnabled", { enabled: true })
+  .catch(() => undefined);
 let seededA: string | null = null;
 let seededB: string | null = null;
 
@@ -79,11 +85,19 @@ try {
     result.rafSamples >= 2 && result.frames > 0,
     `rafSamples=${result.rafSamples} frames=${result.frames}`,
   );
-  check(
-    "no frame gap above 20ms",
-    result.long20 === 0,
-    `long20=${result.long20} p95=${result.p95} max=${result.max}`,
-  );
+  if (focusedAtStart) {
+    check(
+      "no frame gap above 20ms",
+      result.long20 === 0,
+      `long20=${result.long20} p95=${result.p95} max=${result.max}`,
+    );
+  } else {
+    console.error(
+      `note: frame-gap budget skipped because the window was not focused at start ` +
+        `(long20=${result.long20} p95=${result.p95} max=${result.max}); ` +
+        `focus the app and rerun before quoting frame timings`,
+    );
+  }
   check(
     "zero activation layout reads",
     tabs?.layoutReads === 0,
@@ -100,6 +114,9 @@ try {
     `foreign=${tabs?.foreignMutations} ${tabs?.foreignTargets.slice(0, 3).join(" | ") ?? ""}`,
   );
 } finally {
+  await api.cdp
+    .send("Emulation.setFocusEmulationEnabled", { enabled: false })
+    .catch(() => undefined);
   if (seededA || seededB) {
     for (const path of [seededA, seededB]) {
       if (!path) continue;
