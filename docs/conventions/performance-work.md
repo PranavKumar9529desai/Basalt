@@ -4,6 +4,11 @@
 > Review-time enforcement of the scorecard and the other three performance
 > rules lives in [review-standards.md](./review-standards.md).
 
+For finding a UI bottleneck first — frame gaps, phase attribution, forced
+layout, mutations, React commits and flicker evidence on a live instance — use
+the `ui-bottleneck-diagnosis` skill and the probe tools it maps. This document
+governs the falsification proof that follows; a diagnosis is not a stage.
+
 A suspected cost is not established by a profile, a reading of the code, or a
 green typecheck. It is established only after a cheap **falsification probe**
 neutralizes that cost in a bench build and the same benchmark surface is re-run

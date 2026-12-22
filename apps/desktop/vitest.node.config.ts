@@ -40,6 +40,7 @@ export const JSDOM_TS_SUITES: string[] = [
   "src/renderer/features/vault/hooks/useVaultTree.test.ts",
   "src/renderer/shared/agent/bridge.vanilla.test.ts",
   "src/renderer/shared/agent/tools/lens.test.ts",
+  "src/renderer/shared/agent/tools/probe-observe.test.ts",
   "src/renderer/shared/agent/tools/probe.test.ts",
   "src/renderer/shared/benchmarks/services.test.ts",
   "src/renderer/shared/benchmarks/tti.test.ts",

@@ -5,6 +5,10 @@ description: "Debug a Basalt editor bug or slowdown with the app's own tooling: 
 
 # Debugging the editor
 
+For general UI timing, forced layout, React commit and flicker diagnosis on any
+surface, start with the `ui-bottleneck-diagnosis` skill. The instruments below
+are the editor-specific layer.
+
 The editor has its own instruments. Pick the axis first; using the wrong one is
 why these bugs take hours.
 

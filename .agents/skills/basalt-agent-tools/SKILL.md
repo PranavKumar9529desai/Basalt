@@ -150,9 +150,12 @@ writer), `frame_probe` (one surface action: frame gaps, layout/style/script
 deltas, IPC count plus a per-call name/ms timeline, per-step row/width/input-
 identity shifts, and — for palette and switcher — reflow frames with row
 displacement, step displacement, WAAPI counts and a `reducedMotion` flag),
-`paint_probe` (paint ms, long paint slices, layer count) and `react_probe`
+`paint_probe` (paint ms, long paint slices, layer count and invalidation reasons) and `react_probe`
 (commits per named React subtree, mounts, input identity). All three also
-accept `context-menu` and `insert-menu`. Use `action:"open"` for a measured
+accept `context-menu` and `insert-menu` and return the shared `observe` block:
+layout-read counts/stacks, collapsed mutation changes, layout shifts and long
+animation frames. Use the `ui-bottleneck-diagnosis` skill to turn that evidence
+into a cause. Use `action:"open"` for a measured
 open/Escape-close cycle; returned steps distinguish open and close. The
 insert-menu probe uses a temporary slash at the active editor's document end
 and restores text, selection, and focus before returning. These probes are

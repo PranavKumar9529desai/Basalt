@@ -87,6 +87,59 @@ export interface TabsProbeSummary {
   samples: TabsActivationSample[];
 }
 
+/** One DOM mutation contract entry, collapsed by target, kind, attribute and delta. */
+export interface MutationEntrySummary {
+  target: string;
+  kind: "attribute" | "child-list";
+  attribute?: string;
+  delta: string;
+  count: number;
+}
+
+export interface LayoutShiftSummary {
+  count: number;
+  totalValue: number;
+  entries: {
+    startMs: number;
+    value: number;
+    hadRecentInput: boolean;
+    sources: { node: string; from: string; to: string }[];
+  }[];
+  truncated: boolean;
+}
+
+export interface LongFrameSummary {
+  count: number;
+  maxDurationMs: number;
+  blockingMs: number;
+  styleAndLayoutMs: number;
+  scripts: {
+    name: string;
+    invoker: string;
+    url: string;
+    durationMs: number;
+    forcedStyleAndLayoutMs: number;
+    count: number;
+  }[];
+  truncated: boolean;
+}
+
+/** Surface-agnostic evidence collected for every probe window. */
+export interface ObservationSummary {
+  layoutReads: {
+    count: number;
+    kinds: Record<string, number>;
+    stacks: string[];
+  };
+  mutations: {
+    total: number;
+    entries: MutationEntrySummary[];
+    truncated: boolean;
+  };
+  layoutShifts: LayoutShiftSummary;
+  longAnimationFrames: LongFrameSummary;
+}
+
 export interface ProbeRun {
   surface: string;
   /** Frame-to-frame gaps in ms, in order. */
@@ -109,6 +162,8 @@ export interface ProbeRun {
   inputIds: number[];
   /** One row-position/animation sample per frame for the whole window. */
   reflowTrace: ReflowFrame[];
+  /** Surface-agnostic layout-read, mutation, shift and long-frame evidence. */
+  observe: ObservationSummary;
   /** Workspace tab-activation evidence for the `tabs` surface. */
   tabs: TabsProbeSummary | null;
 }

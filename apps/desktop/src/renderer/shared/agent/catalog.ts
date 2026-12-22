@@ -405,7 +405,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "frame_probe",
     description:
-      "Gaps, layout/style time, IPC and per-step rows for one UI action. `tabs` runs 20 warmed switches with activation layout-read, mutation and commit counts. Use for diagnostics, not comparable numbers; use a bench run.",
+      "One UI action: frame gaps, layout/style/script deltas, IPC, per-step rows, layout-read stacks, mutation diff, shifts and long frames. `tabs` runs 20 warmed switches with activation evidence. Diagnostics only; use a bench run for numbers.",
     inputSchema: {
       type: "object",
       properties: {
@@ -431,7 +431,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "paint_probe",
     description:
-      "Trace one UI action; returns paint slices, layer count, layout and style time. For menus, open measures a full open/Escape-close cycle. Use to locate rendering cost, not compare release performance; use a bench run.",
+      "Trace one UI action: paint slices, layer count, layout/style time, invalidation reasons and the shared observation evidence. Menus measure an open/Escape-close cycle. Locate rendering cost; never compare release performance.",
     inputSchema: {
       type: "object",
       properties: {
@@ -466,7 +466,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "react_probe",
     description:
-      "Report named React commits and mounts for a typing surface; context-menu and insert-menu run an open/Escape-close cycle. Also reports frame gaps. Insert-menu restores its temporary slash and prior caret/focus.",
+      "Named React commits, mounts, frame gaps and observation evidence for one UI action; menus measure an open/Escape-close cycle. Insert-menu restores its temporary slash and caret/focus. Attribute React work, not total cost.",
     inputSchema: {
       type: "object",
       properties: {

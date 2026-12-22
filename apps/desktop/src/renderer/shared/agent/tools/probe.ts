@@ -8,12 +8,14 @@ import type { ThemeId } from "@workspace/theme/manifest";
 import { setSetting } from "../../../features/settings";
 import { installReactCommitProbe } from "../../perf/reactCommitProbe";
 import { beginInvokeCount, endInvokeCount, invokeTimeline } from "./probe-ipc";
-import { ROW_SELECTOR, SURFACES, inputFor, listFor, readyFor } from "./probe-surfaces";
+import { SURFACES, inputFor, listFor, readyFor } from "./probe-surfaces";
 import { nextFrame, waitForClosed, waitForReady, waitTick } from "./probe-timing";
 
-import { motionRow, ReflowSampler, runningAnimations } from "./probe-reflow";
+import { ReflowSampler } from "./probe-reflow";
 import { TabsProbe } from "./probe-tabs";
 import type { ProbeRun, ProbeStep } from "./probe-types";
+import { ObservationProbe } from "./probe-observe";
+import { nowReact, snapshot as snapshotFrame, type Snapshot } from "./probe-snapshot";
 
 interface ProbeHandle {
   begin: (surface: string) => void;
@@ -42,90 +44,22 @@ let rafId = 0;
 let lastFrame = 0;
 let surfaceId = "";
 let steps: ProbeStep[] = [];
-const inputIds = new Map<HTMLInputElement, number>();
-let nextInputId = 1;
 let lastCommits = 0;
 let lastMounts = 0;
 let probeActive = false;
-function identity(element: HTMLInputElement): number {
-  const known = inputIds.get(element);
-  if (known !== undefined) return known;
-  const id = nextInputId++;
-  inputIds.set(element, id);
-  return id;
-}
 
-function nowReact(): { commits: number; mounts: number } | null {
-  const probe = window.__basaltReactProbe;
-  if (!probe) return null;
-  const stats = probe.stats();
-  return { commits: stats.commits, mounts: stats.mounts };
-}
-
+const observation = new ObservationProbe();
 const tabsProbe = new TabsProbe({
   clearGaps: () => void (gaps.length = 0),
   getGapCount: () => gaps.length,
   getGaps: (start) => gaps.slice(start),
   getReactCommits: () => nowReact()?.commits ?? null,
+  layoutReadCount: () => observation.layoutReadCount(),
+  layoutReadStacks: (fromIndex) => observation.layoutReadStacks(fromIndex),
 });
 
-interface Snapshot {
-  commits: number | null;
-  mounts: number | null;
-  valueLength: number | null;
-  inputId: number | null;
-  listClientWidth: number | null;
-  listClientHeight: number | null;
-  listScrollHeight: number | null;
-  listTop: number | null;
-  listScrollTop: number | null;
-  rowTops: number[];
-  rowKeys: string[];
-  rowCount: number | null;
-  activeAnimations: number;
-  rowAnimations: number[];
-}
-
-/** One frame's evidence. The two-frame step below compares this twice. */
 function snapshot(surfaceInput: HTMLInputElement | null): Snapshot {
-  const list = listFor(surfaceId, surfaceInput);
-  // Listbox options and treeitems are the row contracts; `list.children` is the
-  // sizing spacer, which would hide every row shift.
-  const options = list
-    ? Array.from(
-        list.querySelectorAll<HTMLElement>(
-          surfaceId === "context-menu"
-            ? ':scope > [role="menuitem"]'
-            : ROW_SELECTOR,
-        ),
-      )
-    : [];
-  const rows = options.slice(0, 3);
-  const react = nowReact();
-  return {
-    commits: react ? react.commits : null,
-    mounts: react ? react.mounts : null,
-    valueLength: surfaceInput ? surfaceInput.value.length : null,
-    inputId: surfaceInput ? identity(surfaceInput) : null,
-    listClientWidth: list ? list.clientWidth : null,
-    listClientHeight: list ? list.clientHeight : null,
-    listScrollHeight: list ? list.scrollHeight : null,
-    listTop: list ? Math.round(list.getBoundingClientRect().top * 10) / 10 : null,
-    listScrollTop: list ? Math.round(list.scrollTop * 10) / 10 : null,
-    rowTops: rows.map((row) => Math.round(row.getBoundingClientRect().top)),
-    rowKeys: rows.map(
-      (row) =>
-        row.getAttribute("aria-label") ||
-        row.getAttribute("data-index") ||
-        (row.textContent ?? "").trim().slice(0, 24),
-    ),
-    rowCount: list ? options.length : null,
-    activeAnimations: options.reduce(
-      (total, row) => total + runningAnimations(motionRow(row)),
-      0,
-    ),
-    rowAnimations: rows.map((row) => runningAnimations(motionRow(row))),
-  };
+  return snapshotFrame(surfaceId, surfaceInput, observation);
 }
 
 function toStep(
@@ -200,7 +134,8 @@ export function begin(surface: string): void {
   steps = [];
   gaps = [];
   rafSamples = 0;
-  tabsProbe.begin(surface);
+  tabsProbe.begin();
+  observation.begin();
   reflowSampler.begin();
   lastFrame = 0;
   beginInvokeCount();
@@ -213,7 +148,9 @@ export function begin(surface: string): void {
     if (lastFrame > 0) gaps.push(Math.round((time - lastFrame) * 10) / 10);
     lastFrame = time;
     if (surfaceId === "palette" || surfaceId === "switcher") {
-      reflowSampler.sample(listFor(surfaceId, inputFor(surfaceId)));
+      observation.withSelfReads(() =>
+        reflowSampler.sample(listFor(surfaceId, inputFor(surfaceId))),
+      );
     }
     rafId = requestAnimationFrame(tick);
   };
@@ -296,7 +233,7 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
     if (!anchor) throw new Error(`surface "${surfaceId}" has no drag anchor`);
     const moveCount = Math.max(1, Math.min(MAX_STEPS, Math.trunc(Number(rest[0] ?? 20)) || 20));
     const delta = Math.trunc(Number(rest[1] ?? 4)) || 4;
-    const rect = anchor.getBoundingClientRect();
+    const rect = observation.withSelfReads(() => anchor.getBoundingClientRect());
     const startX = rect.left + rect.width / 2;
     const startY = rect.top + rect.height / 2;
     // The sash owns the pointer lifecycle; a synthetic MouseEvent cannot drive
@@ -336,7 +273,9 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
       const list = listFor(surfaceId, inputFor(surfaceId));
       if (!list) throw new Error(`surface "${surfaceId}" has no scroll list`);
       await frameStep("scroll", () => {
-        list.scrollTop += direction * 40;
+        observation.withSelfReads(() => {
+          list.scrollTop += direction * 40;
+        });
       });
       moved += direction * 40;
     }
@@ -436,6 +375,14 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
 }
 
 export function finish(): ProbeRun {
+  cancelAnimationFrame(rafId);
+  rafId = 0;
+  endInvokeCount();
+  const ipc = invokeTimeline();
+  window.__basaltReactProbe?.setEnabled(false);
+  const stats = window.__basaltReactProbe?.stats() ?? null;
+  const tabs = tabsProbe.finish();
+  const observe = observation.finish();
   let cleanupFailure: unknown;
   for (const descriptor of Object.values(SURFACES)) {
     try {
@@ -444,14 +391,7 @@ export function finish(): ProbeRun {
       cleanupFailure ??= error;
     }
   }
-  cancelAnimationFrame(rafId);
-  rafId = 0;
-  endInvokeCount();
-  const ipc = invokeTimeline();
-  window.__basaltReactProbe?.setEnabled(false);
-  const stats = window.__basaltReactProbe?.stats() ?? null;
   probeActive = false;
-  const tabs = tabsProbe.finish();
   if (cleanupFailure !== undefined) throw cleanupFailure;
   const ids = [...new Set(steps.map((step) => step.inputId).filter((id): id is number => id !== null))];
   return {
@@ -472,6 +412,7 @@ export function finish(): ProbeRun {
       : null,
     inputIds: ids,
     reflowTrace: reflowSampler.finish(),
+    observe,
     tabs,
   };
 }

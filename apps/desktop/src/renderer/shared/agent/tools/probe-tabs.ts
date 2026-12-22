@@ -12,44 +12,8 @@ export interface TabsProbeDeps {
   getGapCount(): number;
   getGaps(start: number): number[];
   getReactCommits(): number | null;
-}
-
-function recordLayoutRead(kind: string, stacks: string[]): void {
-  if (stacks.length >= 5) return;
-  const stack = new Error().stack?.split("\n").slice(2, 5).join(" | ") ?? "";
-  stacks.push(`${kind}: ${stack}`);
-}
-
-function installLayoutReadProbe(state: {
-  counting: boolean;
-  reads: number;
-  stacks: string[];
-}): () => void {
-  const originalRect = Element.prototype.getBoundingClientRect;
-  const originalStyle = window.getComputedStyle;
-  Element.prototype.getBoundingClientRect = function patchedRect(
-    this: Element,
-  ): DOMRect {
-    if (state.counting) {
-      state.reads += 1;
-      recordLayoutRead("getBoundingClientRect", state.stacks);
-    }
-    return originalRect.call(this);
-  };
-  window.getComputedStyle = function patchedStyle(
-    element: Element,
-    pseudoElement?: string | null,
-  ): CSSStyleDeclaration {
-    if (state.counting) {
-      state.reads += 1;
-      recordLayoutRead("getComputedStyle", state.stacks);
-    }
-    return originalStyle.call(window, element, pseudoElement);
-  };
-  return () => {
-    Element.prototype.getBoundingClientRect = originalRect;
-    window.getComputedStyle = originalStyle;
-  };
+  layoutReadCount(): number;
+  layoutReadStacks(fromIndex: number): string[];
 }
 
 function tabActivationStep(
@@ -88,28 +52,13 @@ function tabActivationStep(
 
 export class TabsProbe {
   private summary: TabsProbeSummary | null = null;
-  private restoreLayoutProbe: (() => void) | null = null;
   private stacks: string[] = [];
-  private state: {
-    counting: boolean;
-    reads: number;
-    stacks: string[];
-  } | null = null;
 
   constructor(private readonly deps: TabsProbeDeps) {}
 
-  begin(surface: string): void {
+  begin(): void {
     this.summary = null;
     this.stacks = [];
-    this.restoreLayoutProbe?.();
-    this.restoreLayoutProbe = null;
-    if (surface === "tabs") {
-      const state = { counting: false, reads: 0, stacks: this.stacks };
-      this.state = state;
-      this.restoreLayoutProbe = installLayoutReadProbe(state);
-    } else {
-      this.state = null;
-    }
   }
 
   async activate(): Promise<ProbeStep[]> {
@@ -150,7 +99,6 @@ export class TabsProbe {
     const samples: TabsActivationSample[] = [];
     const steps: ProbeStep[] = [];
     const foreignTargets: string[] = [];
-    const state = this.state;
     let nextAt = performance.now() + intervalMs;
     for (let index = 0; index < switches; index += 1) {
       const waitMs = nextAt - performance.now();
@@ -176,15 +124,16 @@ export class TabsProbe {
       observer.takeRecords();
       const gapStart = this.deps.getGapCount();
       const commitsBefore = this.deps.getReactCommits();
-      const readsBefore = state ? state.reads : 0;
+      const readsBefore = this.deps.layoutReadCount();
       const started = performance.now();
-      if (state) state.counting = true;
-      try {
-        pane.activateLeaf(target);
-      } finally {
-        if (state) state.counting = false;
+      pane.activateLeaf(target);
+      const reads = this.deps.layoutReadCount() - readsBefore;
+      if (reads > 0 && this.stacks.length < 5) {
+        for (const stack of this.deps.layoutReadStacks(readsBefore)) {
+          if (this.stacks.length >= 5) break;
+          this.stacks.push(stack);
+        }
       }
-      const reads = state ? state.reads - readsBefore : 0;
       const records = observer.takeRecords();
       observer.disconnect();
       let mutatedNodes = 0;
@@ -243,9 +192,6 @@ export class TabsProbe {
   }
 
   finish(): TabsProbeSummary | null {
-    this.restoreLayoutProbe?.();
-    this.restoreLayoutProbe = null;
-    if (this.state) this.state.counting = false;
     return this.summary;
   }
 }

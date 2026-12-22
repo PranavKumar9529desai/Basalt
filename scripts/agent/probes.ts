@@ -11,6 +11,7 @@
  */
 import type { Cdp } from "./cdp";
 import { editorPerfGate, type PerfGateContext } from "./editorPerfGate";
+import type { ObservationSummary } from "../../apps/desktop/src/renderer/shared/agent/tools/probe-types";
 
 type Args = Record<string, unknown>;
 
@@ -72,6 +73,8 @@ interface ProbeRun {
   inputIds: number[];
   /** One row-position/animation sample per frame for the whole window. */
   reflowTrace: ReflowFrame[];
+  /** Surface-agnostic layout-read, mutation, shift and long-frame evidence. */
+  observe: ObservationSummary | null;
   /** Workspace tab-activation evidence for the `tabs` surface. */
   tabs: {
     switches: number;
@@ -88,7 +91,13 @@ interface ProbeRun {
 interface TraceEvent {
   name: string;
   dur?: number;
-  args?: { layerId?: number; data?: { layerId?: number } };
+  args?: {
+    layerId?: number;
+    data?: {
+      layerId?: number;
+      reason?: string;
+    };
+  };
 }
 
 /** Trace event names worth keeping; everything else is dropped as it streams in. */
@@ -103,6 +112,8 @@ const KEPT_TRACE_EVENTS: Record<string, true> = {
   UpdateLayoutTree: true,
   BeginMainFrame: true,
   DrawFrame: true,
+  LayoutInvalidationTracking: true,
+  StyleRecalculationInvalidationTracking: true,
 };
 
 function str(args: Args, key: string): string {
@@ -225,6 +236,7 @@ function stepsFor(run: ProbeRun) {
     inputIds: run.inputIds,
     react: run.react,
     reflowTrace: run.reflowTrace,
+    observe: run.observe,
     tabs: run.tabs,
   };
 }
@@ -263,7 +275,8 @@ export async function paintProbe(cdp: Cdp, args: Args): Promise<unknown> {
   const offComplete = cdp.on("Tracing.tracingComplete", () => complete.resolve());
 
   await cdp.send("Tracing.start", {
-    categories: "devtools.timeline,disabled-by-default-devtools.timeline,blink,cc,gpu,benchmark",
+    categories:
+      "devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.invalidationTracking,blink,cc,gpu,benchmark",
     transferMode: "ReportEvents",
   });
   let run: ProbeRun | null = null;
@@ -308,6 +321,19 @@ export async function paintProbe(cdp: Cdp, args: Args): Promise<unknown> {
       .filter((event) => event.name === "UpdateLayoutTree")
       .reduce((total, event) => total + (event.dur ?? 0), 0) / 1000;
 
+  const invalidations = new Map<string, { event: string; reason: string; count: number }>();
+  for (const event of events) {
+    if (!event.name.endsWith("InvalidationTracking")) continue;
+    const reason = event.args?.data?.reason ?? "(unspecified)";
+    const key = `${event.name}|${reason}`;
+    const row = invalidations.get(key) ?? { event: event.name, reason, count: 0 };
+    row.count += 1;
+    invalidations.set(key, row);
+  }
+  const invalidationRows = [...invalidations.values()]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
   return {
     surface: run?.surface ?? surface,
     action,
@@ -319,7 +345,8 @@ export async function paintProbe(cdp: Cdp, args: Args): Promise<unknown> {
     recalcStyleMs: round(recalcMs),
     mainFrames: events.filter((event) => event.name === "BeginMainFrame").length,
     traceEvents: events.length,
-    ...(run ? stepsFor(run) : { steps: [], rafSamples: 0, inputIds: [], react: null, reflowTrace: [], tabs: null }),
+    invalidations: invalidationRows,
+    ...(run ? stepsFor(run) : { steps: [], rafSamples: 0, inputIds: [], react: null, reflowTrace: [], observe: null, tabs: null }),
   };
 }
 
@@ -363,6 +390,7 @@ export async function reactProbe(cdp: Cdp, args: Args): Promise<unknown> {
       rowsChanged: step.syncRowTops.join(",") !== step.rowTops.join(","),
     })),
     rafSamples: window.run.rafSamples,
+    observe: window.run.observe,
     ...frameStats(window.run.gaps),
   };
 }

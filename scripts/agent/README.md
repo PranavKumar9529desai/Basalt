@@ -186,6 +186,12 @@ const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { s
 opens Quick Switcher, runs `layout_audit`, and captures the cropped surface PNG.
 `scenarios/surface-layout-audit.ts` audits `workspace`, `tab-bar`, `quick-switcher`,
 `command-palette`, and `settings` for horizontal overflow, bleed, and overlapping rows.
+`scenarios/tab-strip-reflow.ts` is the open/close/reorder motion gate;
+`scenarios/tab-activation-check.ts` seeds two fixture notes, runs the 20-switch
+`frame_probe tabs activate` window, and asserts the issue #582 activation budgets
+(no gap above 20ms, zero activation layout reads, zero activation React commits,
+zero foreign mutations). Run it in dev and a `VITE_BENCH=1` build.
+
 `scenarios/editor-perf-gate.ts` runs `editor_perf_gate` against a deterministic fixture
 (`large-markdown` or `heavy-widgets`) for `typing-burst` and `fast-scroll`.
 
@@ -324,9 +330,9 @@ paste frame bytes or base64 into context.
 | `graph_state` | renderer | no | mounted graph: node count, alpha, camera, render stats, node sampling (`sample`, `paths`, `revealed`), timelapse `progression` |
 | `graph_refit` | renderer | yes | fit the graph camera to node bounds after a rebuild |
 | `canvas_state` | renderer | no | active canvas scene: node count and a sample of file nodes (id, path, fileType) |
-| `frame_probe` | cdp | yes | one UI action: frame gaps, layout/style/script deltas, IPC calls and per-step rows; `tabs` activates 20 warmed switches and reports layout reads, mutations and commits; menu surfaces report an open/Escape-close cycle |
-| `paint_probe` | cdp | yes | paint ms, paint slices over 16ms, layer count and layout/style-recalc time for one action |
-| `react_probe` | cdp | yes | React commits per named subtree and mounts; menu surfaces report an open/Escape-close cycle |
+| `frame_probe` | cdp | yes | one UI action: frame gaps, phase deltas, IPC, per-step rows and `observe` evidence (layout reads, mutation diff, shifts, long frames); `tabs` activates 20 warmed switches; menu surfaces report open/Escape-close |
+| `paint_probe` | cdp | yes | paint ms, long paint slices, layer count, layout/style time and invalidation reasons for one action, plus the shared `observe` evidence |
+| `react_probe` | cdp | yes | React commits per named subtree and mounts for one action, plus the shared `observe` evidence; menu surfaces report open/Escape-close |
 
 A tool's own `description` (from `agent:list`) is authoritative — this table is an
 index. `check:agent-docs` fails the build if the two disagree.
@@ -435,6 +441,32 @@ also reports `activeAnimations` and `rowAnimations`, and the window carries a
 A survivor sliding shows a changing `y` with `activeAnimations` above zero; a
 queued beat shows counts that never return to zero. `react_probe` names the
 components that committed; `paint_probe` separates paint from layout.
+
+### Observation evidence (`observe`)
+
+Every `frame_probe`, `paint_probe` and `react_probe` result carries an `observe` block
+collected over the same window. It is surface-agnostic raw evidence, not a verdict:
+
+- `layoutReads.count`/`kinds`/`stacks` — layout-forcing reads (`getBoundingClientRect`,
+  `getClientRects`, `getComputedStyle`, `offset*`, `client*`, `scroll*`) with
+  per-API counts and call-site stacks for the first 80 reads. Probe-owned
+  snapshot/reflow reads are excluded, so the count reflects product code.
+- `mutations.total`/`entries`/`truncated` — DOM mutations on `document.body`
+  collapsed by target/kind/attribute/delta, with class token deltas and old/new
+  attribute values where relevant. Use the targets to judge an expected mutation
+  contract; the probe does not decide which mutations are foreign.
+- `layoutShifts` — raw entries from `layout-shift`, including `hadRecentInput`,
+  shifted nodes and before/after rects. `entries` is capped at 20, sources per
+  entry at 4, with `truncated: true` when either limit drops data.
+- `longAnimationFrames` — frames over 50ms from `long-animation-frame`, with
+  top scripts by duration, invoker, source URL and forced style/layout ms.
+  `scripts` is capped at 8 rows, with `truncated: true` when more existed.
+
+For frames under 50ms, use the read stacks, mutation summary, React names and
+`paint_probe`'s invalidation reasons; `long-animation-frame` only reports long
+frames. Read `observe` alongside the phase metrics and the probe's own
+surface-specific fields. The reasoning loop and vocabulary live in the
+`ui-bottleneck-diagnosis` skill.
 
 ### Packaged-app reflow proof
 
