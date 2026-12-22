@@ -2,32 +2,28 @@ import { useCallback, useMemo, useState } from "react";
 import {
   createNewVault,
   getDefaultVaultParent,
-  openVaultDialog,
+  pickAndSetVault as pickAndSwitchVault,
   pickVaultParent,
-  reindexVault,
-  switchVaultTo,
   type InvalidateRoute,
 } from "./vaultSession";
 
-export interface UseVaultSessionActionsOptions {
+interface UseVaultSessionActionsOptions {
   /** Route invalidator for pre-runtime callers (e.g. VaultSplash). */
   invalidateRoute?: InvalidateRoute;
 }
 
-export interface UseVaultSessionActionsReturn {
+interface UseVaultSessionActionsReturn {
   isIndexing: boolean;
   status: string | null;
-  setStatus: (status: string | null) => void;
   pickAndSetVault: () => Promise<void>;
-  reindexVault: () => Promise<void>;
   createNewVault: (parentPath: string, name: string) => Promise<boolean>;
   getDefaultVaultParent: () => Promise<string | null>;
   pickVaultParent: () => Promise<string | null>;
 }
 
 /**
- * UI state and handlers for vault open/create/reindex actions. Kept in the
- * session layer so the pre-vault VaultSplash can use it without the per-vault
+ * UI state and handlers for vault open/create actions. Kept in the session
+ * layer so the pre-vault VaultSplash can use it without the per-vault
  * AppRuntime or ViewServices.
  */
 export function useVaultSessionActions({
@@ -38,15 +34,16 @@ export function useVaultSessionActions({
 
   const pickAndSetVault = useCallback(async () => {
     try {
-      const chosen = await openVaultDialog();
-      if (!chosen) return;
-
-      setIsIndexing(true);
-      setStatus("Indexing vault…");
-
-      // switchVaultOrchestrated reports failures via its boolean; surface it
-      // here or the splash/status bar silently returns to idle.
-      if (!(await switchVaultTo(chosen, invalidateRoute))) {
+      let started = false;
+      const opened = await pickAndSwitchVault(invalidateRoute, () => {
+        started = true;
+        setIsIndexing(true);
+        setStatus("Indexing vault…");
+      });
+      if (!started) return;
+      if (!opened) {
+        // switchVaultOrchestrated reports failures via its boolean; surface it
+        // here or the splash/status bar silently returns to idle.
         setStatus("Failed to open vault");
         return;
       }
@@ -54,20 +51,6 @@ export function useVaultSessionActions({
     } catch (err) {
       console.error("[useVaultSessionActions] set_vault failed:", err);
       setStatus(`Error: ${String(err)}`);
-    } finally {
-      setIsIndexing(false);
-    }
-  }, [invalidateRoute]);
-
-  const reindex = useCallback(async () => {
-    try {
-      setIsIndexing(true);
-      setStatus("Re-indexing…");
-      await reindexVault(invalidateRoute);
-      setStatus(null);
-    } catch (err) {
-      console.error("[useVaultSessionActions] reindex_vault failed:", err);
-      setStatus(`Re-index error: ${String(err)}`);
     } finally {
       setIsIndexing(false);
     }
@@ -92,33 +75,15 @@ export function useVaultSessionActions({
     [invalidateRoute],
   );
 
-  const defaultParent = useCallback(async () => {
-    return await getDefaultVaultParent();
-  }, []);
-
-  const pickParent = useCallback(async () => {
-    return await pickVaultParent();
-  }, []);
-
   return useMemo(
     () => ({
       isIndexing,
       status,
-      setStatus,
       pickAndSetVault,
-      reindexVault: reindex,
       createNewVault: createNew,
-      getDefaultVaultParent: defaultParent,
-      pickVaultParent: pickParent,
+      getDefaultVaultParent,
+      pickVaultParent,
     }),
-    [
-      isIndexing,
-      status,
-      pickAndSetVault,
-      reindex,
-      createNew,
-      defaultParent,
-      pickParent,
-    ],
+    [isIndexing, status, pickAndSetVault, createNew],
   );
 }

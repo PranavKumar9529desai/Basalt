@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createVaultPaletteStep,
   listVaultsSortedByRecents,
-  pickAndSetVault,
   switchVault,
 } from "./vaultPaletteStep";
 import { setAppRuntime } from "../actions/appRuntimeRef";
@@ -31,8 +30,6 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
-const dialogMock = vi.hoisted(() => vi.fn());
-
 vi.mock("@workspace/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/platform")>();
   return {
@@ -40,7 +37,7 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     createBrowserTransport: () => ({ advanceGeneration: () => 1 }),
     createEndpointTables: () => ({
       queries: mockQueries(),
-      hostCommands: { open_vault_dialog: dialogMock },
+      hostCommands: {},
       bulk: {},
     }),
   };
@@ -93,51 +90,6 @@ describe("vaultPaletteStep", () => {
         path: "/path/to/vault",
       });
       expect(invalidateRouteMock).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe("pickAndSetVault", () => {
-    it("opens dialog and sets chosen vault", async () => {
-      dialogMock.mockResolvedValueOnce({
-        ok: true,
-        value: "/chosen/vault",
-      });
-      vi.mocked(hostCall).mockResolvedValueOnce({} as unknown);
-
-      const ok = await pickAndSetVault();
-      expect(ok).toBe(true);
-      expect(dialogMock).toHaveBeenCalledWith();
-      expect(hostCall).toHaveBeenCalledWith("set_vault", {
-        path: "/chosen/vault",
-      });
-      expect(invalidateRouteMock).toHaveBeenCalledTimes(1);
-    });
-
-    it("returns false if user cancels dialog", async () => {
-      dialogMock.mockResolvedValueOnce({
-        ok: true,
-        value: null,
-      });
-      const ok = await pickAndSetVault();
-      expect(ok).toBe(false);
-      expect(invalidateRouteMock).not.toHaveBeenCalled();
-    });
-
-    it("surfaces a failed dialog instead of returning false", async () => {
-      dialogMock.mockResolvedValueOnce({
-        ok: false,
-        error: {
-          code: "internal",
-          endpoint: "open_vault_dialog",
-          message: "dialog exploded",
-        },
-      });
-
-      await expect(pickAndSetVault()).rejects.toMatchObject({
-        name: "TransportCallError",
-        failure: { endpoint: "open_vault_dialog" },
-      });
-      expect(invalidateRouteMock).not.toHaveBeenCalled();
     });
   });
 

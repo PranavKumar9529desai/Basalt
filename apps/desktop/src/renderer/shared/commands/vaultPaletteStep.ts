@@ -9,8 +9,6 @@ import { getAppRuntime } from "../actions/appRuntimeRef";
 import { switchVaultOrchestrated } from "../session";
 import { pickAndSetVault } from "../session/vaultSession";
 
-export { pickAndSetVault };
-
 export async function listVaultsSortedByRecents(): Promise<
   VaultRegistryEntry[]
 > {

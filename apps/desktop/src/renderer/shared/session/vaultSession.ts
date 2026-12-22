@@ -19,27 +19,19 @@ async function invalidateAfterVaultMutation(
 }
 
 /** Open the host's vault-folder picker and return the chosen path, or null. */
-export async function openVaultDialog(): Promise<string | null> {
+async function openVaultDialog(): Promise<string | null> {
   return expectSuccess(await getSharedEndpoints().hostCommands.open_vault_dialog());
-}
-
-/** Switch to an already-chosen vault path through the canonical drain barrier. */
-export async function switchVaultTo(
-  path: string,
-  invalidateRoute?: InvalidateRoute,
-): Promise<boolean> {
-  return invalidateRoute
-    ? switchVaultOrchestrated(path, invalidateRoute)
-    : switchVaultOrchestrated(path);
 }
 
 /** Prompt for a vault folder and switch to it. Returns false on cancel/failure. */
 export async function pickAndSetVault(
   invalidateRoute?: InvalidateRoute,
+  onChosen?: (path: string) => void,
 ): Promise<boolean> {
   const chosen = await openVaultDialog();
   if (!chosen) return false;
-  return switchVaultTo(chosen, invalidateRoute);
+  onChosen?.(chosen);
+  return switchVaultOrchestrated(chosen, invalidateRoute);
 }
 
 export async function createNewVault(
@@ -50,13 +42,6 @@ export async function createNewVault(
   await getSharedEndpoints()
     .queries.create_new_vault({ parent_path: parentPath, name })
     .then(expectSuccess);
-  await invalidateAfterVaultMutation(invalidateRoute);
-}
-
-export async function reindexVault(
-  invalidateRoute?: InvalidateRoute,
-): Promise<void> {
-  await getSharedEndpoints().queries.reindex_vault().then(expectSuccess);
   await invalidateAfterVaultMutation(invalidateRoute);
 }
 

@@ -6,8 +6,6 @@ import {
   getDefaultVaultParent,
   pickAndSetVault,
   pickVaultParent,
-  reindexVault,
-  switchVaultTo,
 } from "./vaultSession";
 
 const { hostCall, mockQueries, dialogMock } = vi.hoisted(() => {
@@ -110,37 +108,6 @@ describe("vaultSession", () => {
         name: "TransportCallError",
         failure: { endpoint: "open_vault_dialog" },
       });
-      expect(invalidateRoute.mock.calls).toHaveLength(0);
-    });
-  });
-
-  describe("switchVaultTo", () => {
-    it("uses the explicit invalidator when supplied", async () => {
-      const invalidateRoute = vi.fn(async () => {});
-
-      const ok = await switchVaultTo("/vault", invalidateRoute);
-
-      expect(ok).toBe(true);
-      expect(invalidateRoute.mock.calls).toHaveLength(1);
-    });
-  });
-
-  describe("reindexVault", () => {
-    it("re-indexes and invalidates the route", async () => {
-      const invalidateRoute = vi.fn(async () => {});
-      vi.mocked(hostCall).mockResolvedValueOnce(undefined);
-
-      await reindexVault(invalidateRoute);
-
-      expect(hostCall.mock.calls).toContainEqual(["reindex_vault"]);
-      expect(invalidateRoute.mock.calls).toHaveLength(1);
-    });
-
-    it("propagates a reindex failure without invalidating", async () => {
-      const invalidateRoute = vi.fn(async () => {});
-      vi.mocked(hostCall).mockRejectedValueOnce(new Error("nope"));
-
-      await expect(reindexVault(invalidateRoute)).rejects.toThrow("nope");
       expect(invalidateRoute.mock.calls).toHaveLength(0);
     });
   });

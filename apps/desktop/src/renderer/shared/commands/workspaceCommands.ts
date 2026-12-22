@@ -10,7 +10,8 @@ import { graphLeafRegistry } from "../../features/graph/lib/graphLeafRegistry";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the feature store module only; the feature barrel pulls heavy leaf components into the entry graph
 import { useSearchStore } from "../../features/search/store";
 import { useVaultModalStore } from "../../features/vault";
-import { createVaultPaletteStep, pickAndSetVault } from "./vaultPaletteStep";
+import { createVaultPaletteStep } from "./vaultPaletteStep";
+import { pickAndSetVault } from "../session/vaultSession";
 import { resolveActiveTab } from "../actions/activeEditor";
 import { workspaceLayoutDeclarations } from "./workspaceLayoutCommands";
 import { getAppRuntime } from "../actions/appRuntimeRef";
