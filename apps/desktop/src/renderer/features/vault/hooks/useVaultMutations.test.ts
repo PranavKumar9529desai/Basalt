@@ -1,11 +1,9 @@
-import { renderHook, act } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderHook, act, cleanup } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreateNoteResult } from "../types";
 
 import { useVaultExplorerStore } from "../store/explorer";
 import { useVaultMutations } from "./useVaultMutations";
-
-const dialogMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/platform")>();
@@ -14,7 +12,6 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     createEndpointTables: () => ({
       queries: mockQueries(),
       hostCommands: {
-        open_vault_dialog: dialogMock,
         host_trash_paths: (args: { paths: string[] }) =>
           hostCall("host_trash_paths", args).then((value: unknown) => ({
             ok: true,
@@ -25,13 +22,9 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     }),
   };
 });
-vi.mock("@tanstack/react-router", () => ({
-  useRouter: vi.fn(),
-}));
 
 import { installViewServices, type ViewServices } from "@workspace/views";
 import { createEndpointTables } from "@workspace/platform";
-import { useRouter } from "@tanstack/react-router";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -54,23 +47,23 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
-const useRouterMock = useRouter as unknown as () => { invalidate: () => void };
-
 function setup() {
   installViewServices({
     endpoints: createEndpointTables({} as never),
   } as unknown as ViewServices);
-  const invalidate = vi.fn();
-  vi.mocked(useRouterMock).mockReturnValue({ invalidate });
-  const onSwitchVault = vi.fn().mockResolvedValue(true);
-  const { result } = renderHook(() => useVaultMutations({ onSwitchVault }));
-  return { result, invalidate, onSwitchVault };
+  const { result } = renderHook(() => useVaultMutations());
+  return { result };
 }
 
 describe("useVaultMutations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useVaultExplorerStore.getState().resetExplorer();
+  });
+
+  afterEach(() => {
+    cleanup();
+    installViewServices(null);
   });
 
   it("starts with empty initial state", () => {
@@ -83,8 +76,6 @@ describe("useVaultMutations", () => {
     expect(result.current.pendingDeleteName).toBe("");
     expect(result.current.error).toBe(null);
     expect(result.current.isLoading).toBe(false);
-    expect(result.current.isIndexing).toBe(false);
-    expect(result.current.status).toBe(null);
   });
 
   describe("ghost / inline creation", () => {
@@ -195,14 +186,13 @@ describe("useVaultMutations", () => {
     });
 
     it("returns false without invoking when nothing is staged", async () => {
-      const { result, invalidate } = setup();
+      const { result } = setup();
       let ok = false;
       await act(async () => {
         ok = await result.current.confirmDelete();
       });
       expect(ok).toBe(false);
       expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
-      expect(invalidate).not.toHaveBeenCalled();
     });
   });
 
@@ -297,160 +287,4 @@ describe("useVaultMutations", () => {
     });
   });
 
-  describe("pickAndSetVault", () => {
-    it("delegates the chosen path to onSwitchVault", async () => {
-      const { result, onSwitchVault } = setup();
-      dialogMock.mockResolvedValueOnce({
-        ok: true,
-        value: "/vault",
-      });
-      await act(async () => result.current.pickAndSetVault());
-      expect(dialogMock).toHaveBeenCalledWith();
-      expect(onSwitchVault).toHaveBeenCalledWith("/vault");
-      expect(result.current.isIndexing).toBe(false);
-      expect(result.current.status).toBe(null);
-    });
-
-    it("bails out when the dialog returns null (no switch)", async () => {
-      const { result, onSwitchVault } = setup();
-      dialogMock.mockResolvedValue({
-        ok: true,
-        value: null,
-      });
-      await act(async () => result.current.pickAndSetVault());
-      expect(dialogMock).toHaveBeenCalledTimes(1);
-      expect(onSwitchVault).not.toHaveBeenCalled();
-    });
-
-    it("records an error status when the switch throws", async () => {
-      vi.mocked(useRouterMock).mockReturnValue({ invalidate: vi.fn() });
-      dialogMock.mockResolvedValueOnce({
-        ok: true,
-        value: "/vault",
-      });
-      const onSwitchVault = vi.fn().mockRejectedValue(new Error("nope"));
-      const { result } = renderHook(() => useVaultMutations({ onSwitchVault }));
-      await act(async () => result.current.pickAndSetVault());
-      expect(result.current.status).toContain("Error");
-    });
-  });
-
-  describe("reindexVault", () => {
-    it("re-indexes and invalidates the router", async () => {
-      const { result, invalidate } = setup();
-      vi.mocked(hostCall).mockResolvedValue(undefined);
-      await act(async () => result.current.reindexVault());
-      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("reindex_vault");
-      expect(invalidate).toHaveBeenCalledTimes(1);
-      expect(result.current.status).toBeNull();
-    });
-
-    it("records an error status when reindex fails", async () => {
-      const { result } = setup();
-      vi.mocked(hostCall).mockRejectedValue(new Error("nope"));
-      await act(async () => result.current.reindexVault());
-      expect(result.current.status).toContain("Re-index error");
-    });
-  });
-
-  describe("createNewVault", () => {
-    it("creates vault, invalidates router, and returns true", async () => {
-      const { result, invalidate } = setup();
-      vi.mocked(hostCall).mockResolvedValueOnce({
-        vault_path: "/home/user/docs/My Vault",
-        note_count: 1,
-        status: "cold_boot",
-      });
-
-      let success: boolean | undefined;
-      await act(async () => {
-        success = await result.current.createNewVault(
-          "/home/user/docs",
-          "My Vault",
-        );
-      });
-
-      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("create_new_vault", {
-        parent_path: "/home/user/docs",
-        name: "My Vault",
-      });
-      expect(invalidate).toHaveBeenCalledTimes(1);
-      expect(success).toBe(true);
-      expect(result.current.isIndexing).toBe(false);
-      expect(result.current.status).toBe(null);
-    });
-
-    it("records an error status and throws when create fails", async () => {
-      const { result } = setup();
-      vi.mocked(hostCall).mockRejectedValue(
-        new Error("A folder with this name already exists"),
-      );
-
-      await act(async () => {
-        await expect(
-          result.current.createNewVault("/home/user/docs", "Existing"),
-        ).rejects.toThrow("A folder with this name already exists");
-      });
-
-      expect(result.current.status).toContain(
-        "Error: Error: A folder with this name already exists",
-      );
-      expect(result.current.isIndexing).toBe(false);
-    });
-  });
-
-  describe("getDefaultVaultParent", () => {
-    it("returns default path from backend", async () => {
-      const { result } = setup();
-      vi.mocked(hostCall).mockResolvedValueOnce("/home/user/Documents");
-
-      let path: string | null = null;
-      await act(async () => {
-        path = await result.current.getDefaultVaultParent();
-      });
-
-      expect(vi.mocked(hostCall)).toHaveBeenCalledWith(
-        "get_default_vault_parent",
-      );
-      expect(path).toBe("/home/user/Documents");
-    });
-  });
-
-  describe("pickVaultParent", () => {
-    it("opens dialog with specific title", async () => {
-      const { result } = setup();
-      dialogMock.mockResolvedValueOnce({
-        ok: true,
-        value: "/chosen/folder",
-      });
-
-      let path: string | null = null;
-      await act(async () => {
-        path = await result.current.pickVaultParent();
-      });
-
-      expect(dialogMock).toHaveBeenCalledWith({
-        title: "Choose location for new vault",
-      });
-      expect(path).toBe("/chosen/folder");
-    });
-
-    it("surfaces a failed dialog instead of returning null", async () => {
-      const { result } = setup();
-      dialogMock.mockResolvedValueOnce({
-        ok: false,
-        error: {
-          code: "internal",
-          endpoint: "open_vault_dialog",
-          message: "dialog exploded",
-        },
-      });
-
-      await act(async () => {
-        await expect(result.current.pickVaultParent()).rejects.toMatchObject({
-          name: "TransportCallError",
-        });
-      });
-    });
-  });
 });

@@ -60,6 +60,7 @@ export const JSDOM_TS_SUITES: string[] = [
   "src/renderer/shared/session/shellCommands.test.ts",
   "src/renderer/shared/services/clipboardService.test.ts",
   "src/renderer/shared/session/bootstrapSession.test.ts",
+  "src/renderer/shared/session/vaultSession.test.ts",
   "src/renderer/shared/session/vaultSwitch.test.ts",
 ];
 

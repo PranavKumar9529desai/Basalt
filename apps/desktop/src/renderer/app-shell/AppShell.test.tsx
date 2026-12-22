@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getViewServices, installViewServices } from "@workspace/views";
 import { AppShell } from "./AppShell";
 import type { BootResult } from "../features/vault";
 import {
@@ -8,7 +9,8 @@ import {
   getAppRuntime,
 } from "../shared/actions/appRuntimeRef";
 
-const { mockQueries, invalidateMock } = vi.hoisted(() => ({
+const { mockQueries, invalidateMock, dialogMock } = vi.hoisted(() => ({
+  dialogMock: vi.fn(async () => ({ ok: true, value: "/chosen/vault" })),
   mockQueries: () => {
     const hostCall = vi.fn<
       (endpoint: string, args?: unknown) => Promise<unknown>
@@ -37,10 +39,17 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     // their queries through the same host-call mock.
     createEndpointTables: (
       transport: Parameters<typeof actual.createEndpointTables>[0],
-    ) => ({
-      ...actual.createEndpointTables(transport),
-      queries: mockQueries(),
-    }),
+    ) => {
+      const tables = actual.createEndpointTables(transport);
+      return {
+        ...tables,
+        queries: mockQueries(),
+        hostCommands: {
+          ...tables.hostCommands,
+          open_vault_dialog: dialogMock,
+        },
+      };
+    },
   };
 });
 vi.mock("@tanstack/react-router", async () => {
@@ -49,25 +58,21 @@ vi.mock("@tanstack/react-router", async () => {
     useLoaderData: vi.fn(() => ({})),
   };
 });
-vi.mock("../features/vault", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../features/vault")>();
-  type MutationsOptions = Parameters<typeof actual.useVaultMutations>[0];
-  return {
-    ...actual,
-    useVaultMutations: (options: MutationsOptions) => ({
-      isIndexing: false,
-      status: null,
-      pickAndSetVault: async () => {
-        await options.onSwitchVault("/chosen/vault");
-      },
-      createNewVault: async () => true,
-      getDefaultVaultParent: async () => null,
-      pickVaultParent: async () => null,
-    }),
-  };
-});
 
 describe("<AppShell />", () => {
+  beforeEach(() => {
+    installViewServices(null);
+    clearAppRuntime();
+    dialogMock.mockReset();
+    dialogMock.mockResolvedValue({ ok: true, value: "/chosen/vault" });
+  });
+
+  afterEach(() => {
+    cleanup();
+    installViewServices(null);
+    clearAppRuntime();
+  });
+
   const noVaultBoot: BootResult = {
     vault_path: null,
     note_count: 0,
@@ -83,11 +88,13 @@ describe("<AppShell />", () => {
   };
 
   it("renders VaultSplash when vault_path is null", () => {
+    expect(getViewServices()).toBe(null);
     render(<AppShell boot={noVaultBoot} />);
     expect(screen.getByText("Open Existing Vault")).toBeInTheDocument();
   });
 
-  it("invalidates the router when a vault is opened from the splash", async () => {
+  it("opens a vault from the splash with no view services installed", async () => {
+    expect(getViewServices()).toBe(null);
     invalidateMock.mockClear();
     render(<AppShell boot={noVaultBoot} />);
 
@@ -95,10 +102,11 @@ describe("<AppShell />", () => {
       screen.getByRole("button", { name: /open existing vault/i }),
     );
 
-    // No WorkspaceHost is mounted on the splash, so the switch must carry
-    // the router invalidator explicitly instead of reading it from a
-    // runtime that does not exist yet.
+    // The splash has no WorkspaceHost/AppRuntime, so pickAndSetVault must run
+    // on session endpoints and carry the router invalidator explicitly.
     await waitFor(() => expect(invalidateMock).toHaveBeenCalled());
+    expect(dialogMock).toHaveBeenCalledWith();
+    expect(getAppRuntime()).toBe(null);
   });
 
   const vaultBoot: BootResult = {

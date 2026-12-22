@@ -6,14 +6,10 @@
  * or the keyed `<WorkspaceHost />` (App hub + imperative workspace).
  */
 
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { useLoaderData, useRouter } from "@tanstack/react-router";
-import {
-  useVaultMutations,
-  VaultSplash,
-  type BootResult,
-} from "../features/vault";
-import { switchVaultOrchestrated } from "../shared/session";
+import { VaultSplash, type BootResult } from "../features/vault";
+import { useVaultSessionActions } from "../shared/session";
 import { runBootContributions } from "./contributions";
 import { scheduleDeferredPreloads } from "./deferred";
 import { forceLayoutFlush, ttiMark, writeTtiReport } from "./tti";
@@ -27,6 +23,11 @@ export interface AppShellProps {
 
 function VaultSplashView() {
   const router = useRouter();
+  // No WorkspaceHost is mounted on the splash, so there is no runtime to read
+  // `invalidateRoute` from — pass the router invalidator explicitly. Session
+  // actions use boot/session endpoints and work without the per-vault
+  // ViewServices installed inside WorkspaceHost.
+  const invalidateRoute = useCallback(() => router.invalidate(), [router]);
   const {
     isIndexing,
     status,
@@ -34,13 +35,7 @@ function VaultSplashView() {
     createNewVault,
     getDefaultVaultParent,
     pickVaultParent,
-  } = useVaultMutations({
-    // No WorkspaceHost is mounted on the splash, so there is no runtime to
-    // read `invalidateRoute` from — pass the router invalidator explicitly
-    // or the switch's hydration step no-ops and the splash stays put.
-    onSwitchVault: (path: string) =>
-      switchVaultOrchestrated(path, () => router.invalidate()),
-  });
+  } = useVaultSessionActions({ invalidateRoute });
 
   return (
     <div className="relative flex h-screen w-full flex-col">

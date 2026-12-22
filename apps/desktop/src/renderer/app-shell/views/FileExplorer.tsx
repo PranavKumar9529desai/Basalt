@@ -30,7 +30,6 @@ import {
   renameEntry,
 } from "../../shared/actions/workspaceActions";
 import { getActiveNote } from "../../shared/hooks/useActiveNote";
-import { switchVaultOrchestrated } from "../../shared/session";
 import { FileExplorerToolbar } from "./FileExplorerToolbar";
 import { FileTreeContainer } from "./FileTreeContainer";
 
@@ -50,9 +49,7 @@ export function FileExplorerView({ app }: FileExplorerViewProps) {
     useVaultTree();
   const vaultPath = useViewServices().vaultPath;
   const workspace = app?.workspace as Workspace | undefined;
-  const mutations = useVaultMutations({
-    onSwitchVault: switchVaultOrchestrated,
-  });
+  const mutations = useVaultMutations();
 
   const loadNote = useCallback(
     async (note: {

@@ -3,7 +3,6 @@ import {
   useViewServices,
   getViewEndpoints,
 } from "@workspace/views";
-import { useRouter } from "@tanstack/react-router";
 import { basename, joinPath, normalizePath } from "@workspace/utils";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 import { useCallback, useMemo, useState } from "react";
@@ -63,33 +62,15 @@ export interface UseVaultMutationsReturn {
   requestDelete: (path: string, name: string) => void;
   requestDeleteMany: (items: Array<{ path: string; name: string }>) => void;
   confirmDelete: () => Promise<boolean>;
-  // Vault-level actions
-  isIndexing: boolean;
-  status: string | null;
-  setStatus: (msg: string | null) => void;
-  pickAndSetVault: () => Promise<void>;
-  reindexVault: () => Promise<void>;
-  createNewVault: (parentPath: string, name: string) => Promise<boolean>;
-  getDefaultVaultParent: () => Promise<string | null>;
-  pickVaultParent: () => Promise<string | null>;
   // Shared
   error: string | null;
   isLoading: boolean;
 }
 
-export interface UseVaultMutationsOptions {
-  /** Cross-layer vault switch (pre-drain + session swap). Owned by `shared/`:
-   *  a feature must never swap the session behind the drain's back. */
-  onSwitchVault: (path: string) => Promise<boolean>;
-}
-
-export function useVaultMutations({
-  onSwitchVault,
-}: UseVaultMutationsOptions): UseVaultMutationsReturn {
+export function useVaultMutations(): UseVaultMutationsReturn {
   const viewServices = useViewServices();
   const endpoints = viewServices.endpoints ?? getViewEndpoints();
   const runPathMove = viewServices.runPathMove;
-  const router = useRouter();
   const ghostNode = useVaultExplorerStore((s) => s.ghostNode);
   const setGhostNode = useVaultExplorerStore((s) => s.setGhostNode);
   const renamingNode = useVaultExplorerStore((s) => s.renamingNode);
@@ -97,8 +78,6 @@ export function useVaultMutations({
 
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [isIndexing, setIsIndexing] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
   const {
     isDeleteConfirmOpen,
     setDeleteConfirmOpen,
@@ -110,100 +89,6 @@ export function useVaultMutations({
     requestDeleteMany,
     confirmDelete,
   } = useDeleteFlow({ setIsLoading, setError });
-
-  // Vault-level actions — pick a new vault folder / full re-index. Both
-  // re-run the route loader so the fresh boot result (with new tree)
-  // propagates through props.
-  const pickAndSetVault = useCallback(async () => {
-    try {
-      const chosen = expectSuccess(
-        await endpoints.hostCommands.open_vault_dialog(),
-      );
-      if (!chosen) return;
-
-      setIsIndexing(true);
-      setStatus("Indexing vault…");
-
-      // `switchVaultOrchestrated` swallows its own errors and reports via the
-      // boolean, so a failed open must be surfaced here or the splash/status
-      // bar silently returns to idle.
-      if (!(await onSwitchVault(chosen))) {
-        setStatus("Failed to open vault");
-        return;
-      }
-      setStatus(null);
-    } catch (err) {
-      console.error("[useVaultMutations] set_vault failed:", err);
-      setStatus(`Error: ${String(err)}`);
-    } finally {
-      setIsIndexing(false);
-    }
-  }, [onSwitchVault, endpoints]);
-
-  const reindexVault = useCallback(async () => {
-    try {
-      setIsIndexing(true);
-      setStatus("Re-indexing…");
-
-      // Fire-and-forget on the Rust side: the rebuild runs on the indexer
-      // lane (a sync walk here would freeze the renderer) and reports
-      // through the vault://indexing-progress / -complete events.
-      await endpoints.queries.reindex_vault().then(expectSuccess);
-
-      await router.invalidate();
-      setStatus(null);
-    } catch (err) {
-      console.error("[useVaultMutations] reindex_vault failed:", err);
-      setStatus(`Re-index error: ${String(err)}`);
-    } finally {
-      setIsIndexing(false);
-    }
-  }, [router, endpoints]);
-
-  const getDefaultVaultParent = useCallback(async () => {
-    try {
-      return await endpoints.queries
-        .get_default_vault_parent()
-        .then(expectSuccess);
-    } catch {
-      return null;
-    }
-  }, [endpoints]);
-
-  const pickVaultParent = useCallback(async () => {
-    return expectSuccess(
-      await endpoints.hostCommands.open_vault_dialog({
-        title: "Choose location for new vault",
-      }),
-    );
-  }, [endpoints]);
-
-  const createNewVault = useCallback(
-    async (parentPath: string, name: string) => {
-      try {
-        setIsIndexing(true);
-        setStatus("Creating and initializing vault…");
-
-        await endpoints.queries
-          .create_new_vault({
-            parent_path: parentPath,
-            name,
-          })
-          .then(expectSuccess);
-
-        await router.invalidate();
-        setStatus(null);
-        return true;
-      } catch (err) {
-        console.error("[useVaultMutations] create_new_vault failed:", err);
-        setStatus(`Error: ${String(err)}`);
-        throw err;
-      } finally {
-        setIsIndexing(false);
-      }
-    },
-    [router, endpoints],
-  );
 
   const createNoteInline = useCallback(
     (opts?: { parentPath?: string; depth?: number }) => {
@@ -381,14 +266,6 @@ export function useVaultMutations({
       requestDelete,
       requestDeleteMany,
       confirmDelete,
-      isIndexing,
-      status,
-      setStatus,
-      pickAndSetVault,
-      reindexVault,
-      createNewVault,
-      getDefaultVaultParent,
-      pickVaultParent,
       error,
       isLoading,
     }),
@@ -417,14 +294,6 @@ export function useVaultMutations({
       requestDelete,
       requestDeleteMany,
       confirmDelete,
-      isIndexing,
-      status,
-      setStatus,
-      pickAndSetVault,
-      reindexVault,
-      createNewVault,
-      getDefaultVaultParent,
-      pickVaultParent,
       error,
       isLoading,
     ],

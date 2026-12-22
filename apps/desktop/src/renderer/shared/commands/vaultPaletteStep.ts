@@ -7,6 +7,9 @@ import type {
 import type { VaultRegistryEntry } from "../../features/vault";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { switchVaultOrchestrated } from "../session";
+import { pickAndSetVault } from "../session/vaultSession";
+
+export { pickAndSetVault };
 
 export async function listVaultsSortedByRecents(): Promise<
   VaultRegistryEntry[]
@@ -30,13 +33,6 @@ export async function listVaultsSortedByRecents(): Promise<
 
 export async function switchVault(path: string): Promise<boolean> {
   return switchVaultOrchestrated(path);
-}
-
-export async function pickAndSetVault(): Promise<boolean> {
-  const endpoints = getAppRuntime()?.app?.endpoints ?? getBootEndpoints();
-  const chosen = expectSuccess(await endpoints.hostCommands.open_vault_dialog());
-  if (!chosen) return false;
-  return switchVault(chosen);
 }
 
 export function createVaultPaletteStep(): CommandPaletteStep {
