@@ -4,12 +4,13 @@
 
 ## 1. Read order
 
-1. This file (always in context).
+1. This file + [`ARCHITECTURE.md`](./ARCHITECTURE.md) (both always in context).
 2. The one lazy doc that matches the change — not all of them:
 
 | Before you touch… | Read |
 | --- | --- |
 | any code (baseline precondition) | run `bun run lint`; an existing failure is a hard stop |
+| architecture, design, new module/component/hook/store/service/global/event, or data flow | [`ARCHITECTURE.md`](./ARCHITECTURE.md) (required), [`docs/adr/README.md`](./docs/adr/README.md) + relevant ADRs |
 | React/TS in `apps/desktop/src/renderer/` or `packages/`; frontend examples/rationale | [`CONVENTIONS.md`](./CONVENTIONS.md), [`docs/conventions/frontend.md`](./docs/conventions/frontend.md) |
 | Rust in `crates/`, `apps/plugins/host/` | [`docs/conventions/rust.md`](./docs/conventions/rust.md) |
 | file layout / module placement; path or format helpers | [`docs/conventions/file-org.md`](./docs/conventions/file-org.md), [`docs/conventions/shared-utils.md`](./docs/conventions/shared-utils.md) |
@@ -23,12 +24,12 @@
 | issues, triage, or domain docs | [`docs/agents/issue-tracker.md`](./docs/agents/issue-tracker.md), [`docs/agents/triage-labels.md`](./docs/agents/triage-labels.md), [`docs/agents/domain.md`](./docs/agents/domain.md) |
 | orientation, quick start | [`README.md`](./README.md) |
 
-Never read a lazy doc "just in case" — a full read costs more than the task.
+Lazy detail docs are read on demand — not "just in case"; `ARCHITECTURE.md` is not a lazy doc and is required before design or edits. Grep the matching section when a detail doc is long.
 
 ## 2. Interaction boundary
 
 - 🚫 Question → answer only. No edits, no write commands. Mutate only on an explicit action command.
-- 🚫 Canonical reuse: never write a parallel implementation of logic that exists in `crates/` or a backend module. Bridge to or reuse the canonical one.
+- 🚫 Canonical reuse: before adding any module, component, hook, store, service, registry, global, event, or persistence path, check [`ARCHITECTURE.md`](./ARCHITECTURE.md) and existing symbols/code; extend the existing canonical owner/seam. Never write a parallel implementation of logic that exists in `crates/`, `shared/app`, `features/`, `packages/`, or `app-shell/`. A new module or seam needs proof the existing owner cannot hold it (the deletion test; `ARCHITECTURE.md` §10). A new runtime/session/transport/event/persistence owner requires an ADR.
 - 🚫 No legacy code: when a feature, module, or UI is replaced, delete the old implementation in the same change (files, exports, CSS, tests, aliases, adapters). The only compatibility code is persisted-data migration, in one explicit migration module.
 - 🚫 Behavioral probe: never call a bug fixed or a feature working on compilation alone. Run the code and assert runtime output, file bytes, or API payloads. A failed probe stops the work.
 - Mistake agents make here: inventing registry/symbol names that don't exist (e.g. `leafRegistry`, `clearThemeCache`) — grep for the symbol before you name it in code or docs.
@@ -49,7 +50,7 @@ bun run agent:dev [--replace]  # isolated dev instance (detached, auto-discovere
 bun run agent:stop
 bun run bench:doctor           # pre-flight for packaged bench runs
 bun run bench:prod             # packaged bench (25k vault)
-bun run build:wasm             # graph_sim + frontmatter WASM
+bun run build:wasm             # frontmatter WASM
 ```
 
 🚫 An agent change never runs the full suite (`bun run test` is CI-owned); the orchestrator's one serial pass carries `--opt-in`. The exception is `bun run verify:release` on a release branch before pushing a tag — see [verification branches](./docs/conventions/testing.md#140-verification-branches).
@@ -58,17 +59,19 @@ Limits: only `lint:rust` wraps `scripts/with-limits.sh` directly; `test` reaches
 
 ## 4. Architecture
 
-Layering/registries: [`CONVENTIONS.md`](./CONVENTIONS.md) §1–§2 + ADR paths under `docs/adr/`. Dependency direction down only: `packages/` → `features/` → `shared/` → `app-shell/` → `routes/`. No cycles.
+Current system map, ownership, lifecycle, and reuse triage: [`ARCHITECTURE.md`](./ARCHITECTURE.md) (always read with this file). Layering/registries: [`CONVENTIONS.md`](./CONVENTIONS.md) §1–§2 + ADR paths under `docs/adr/`. Dependency direction down only: `packages/` → `features/` → `shared/` → `app-shell/` → `routes/`. No cycles.
 
-Workspace shell (ADR-0139): `features/workspace/core|dnd|persistence` is imperative DOM with no React; leaf views stay React through `LeafPortalHost` portals into `leaf.contentEl`. The headless `App` hub (`shared/app/`) owns events, transport, vault, metadata, workspace, views, commands, keymap and settings, and disposes through one `DisposableStore`.
+- **Boot/lifecycle:** route loader → `bootstrapSession` → `AppShell`; no vault path renders `VaultSplash` with no `AppRuntime`/`ViewServices`; a loaded vault mounts `WorkspaceHost`, which creates one `AppRuntime` per vault. `AppRuntime` owns vault-runtime teardown and installs/clears per-vault `ViewServices`/`PickerServices`.
+- **Hub/data flow:** the headless `App` hub (`shared/app/`) is a plain object owning `events`, transport/endpoints, `vault`, `views`, `settings`, `plugins`, `documentAuthority`, and registries; `app.metadata`/`app.commands`/`app.transport` do not exist. Rust is the source of truth; one ingress pushes typed `app.events` invalidation and views pull on read/visible mount.
+- **Workspace shell (ADR-0139/0147):** `features/workspace/core|dnd|persistence` is imperative DOM with no React; leaf views stay React and mount through one `LeafPortalHost` portal per `leaf.contentEl`. Add views through the `ViewRegistry` registration path (`app-shell/registrations.ts`), never a shell component switch.
 
 ## 5. Frontend hard rules
 
 Full rules: [`CONVENTIONS.md`](./CONVENTIONS.md) §3/§5/§7 and [`docs/conventions/frontend.md`](./docs/conventions/frontend.md).
 
-- 🚫 Colors from `--sat-*` tokens only; typography via `sat-type-*` / `--sat-editor-*` roles — no pixel sizes [lint: basalt/no-adhoc-font-size].
+- 🚫 Colors from `--sat-*` tokens only; typography via `sat-type-*` / `--sat-editor-*` roles — no ad-hoc pixel sizes (see `CONVENTIONS.md` §5; stylesheet literal gate in `check-tokens.mjs`).
 - 🚫 shadcn-style wrappers on UI SDK inside `packages/ui/`; never import `@ui-sdk/*` from `apps/` (except the agent bridge, ADR-0136) [lint: basalt/no-ui-sdk-imports-in-apps]; no raw buttons in `apps/` [lint: basalt/no-raw-button-in-apps]; no `title=` tooltips.
-- 🚫 State: local → `useState`, shared presentation → one Zustand store per feature (selector reads), workspace geometry → the imperative `Workspace` tree, vault/metadata → pull-on-read from `app.vault`/`app.metadata` on mount plus targeted `app.events` invalidation. No mirror stores or sync effects [lint: basalt/no-mirror-store-fields]; no raw vault listeners [lint: basalt/no-raw-vault-listeners]; no direct vault reads [lint: basalt/no-direct-vault-reads].
+- 🚫 State: local → `useState`, shared presentation → one Zustand store per feature (selector reads), workspace geometry → the imperative `Workspace` tree, vault-derived data → pull-on-read from `app.vault` / `app.endpoints`/shared hooks on visible mount plus targeted `app.events` invalidation. No mirror stores or sync effects [lint: basalt/no-mirror-store-fields]; no raw vault listeners [lint: basalt/no-raw-vault-listeners]; no direct vault reads [lint: basalt/no-direct-vault-reads]. `ARCHITECTURE.md` §3–§4 is the ownership map.
 - 🚫 Workspace shell is imperative: `features/workspace/core|dnd|persistence` build DOM, own geometry and carry no React; every leaf view stays React inside `LeafPortalHost` (`createPortal(<LeafView leaf={leaf} />, leaf.contentEl)`), so a move reparents DOM instead of remounting (ADR-0139). No `@dnd-kit/*`; one pointer `DragController`. The 7 workspace guardrails (5 oxlint rules + CSS-contract and barrel-surface checks) run in `bun run lint` — contract: ADR-0139 §2.8 [lint: basalt/no-react-in-workspace-core].
 - 🚫 Paths/link identity via `@workspace/utils` and `basalt_types::link_key`; never hand-parse paths or append/strip extensions [lint: basalt/no-adhoc-path-parsing] [lint: basalt/no-adhoc-link-resolution].
 - 🚫 Barrels stay pure — no side-effectful barrels.
@@ -102,7 +105,7 @@ Pointer only — canonical text: [`docs/conventions/frontend.md`](./docs/convent
 
 ## 13. Delegated implementer finish contract
 
-Every delegated implementer inherits this contract from this file — written once, generic; ticket-specific facts (owned paths, integration base, seam) belong in the delegated prompt, not here.
+Every delegated implementer inherits this contract from this file — written once, generic; ticket-specific facts (owned paths, integration base, seam) belong in the delegated prompt, not here. Delegated prompts must also name the existing owner/seam reused from `ARCHITECTURE.md`.
 
 <!-- finish-contract:start -->
 Commit only the paths you own. Merge the integration tip. Run the bounded

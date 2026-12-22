@@ -2,14 +2,25 @@
 
 > Extracted from CONVENTIONS.md §11–§12 (2026-09-14). §11: native command boundary (crates/basalt-napi/); §12: domain crates (crates/). Full rationale: ADR-023.
 
+> Current system ownership/lifecycle and Rust↔TS contract map:
+> [`ARCHITECTURE.md`](../../ARCHITECTURE.md) §1/§8/§9. This file is the Rust coding
+> convention detail; when code and a stale sentence disagree, code + the
+> architecture map win until corrected here.
+
 The native engine lives in `crates/basalt-napi/` (`src/lib.rs` for the `#[napi]`
 exports, `src/commands/` for the command router and handlers, `src/core/` for
 shared infrastructure, `src/error.rs` for the command error type). Domain crates under `crates/` (`basalt-types`, `basalt-parser`,
-`basalt-graph`, `basalt-vault`, `basalt-tables`, `basalt-task`, `basalt-search`,
+`basalt-graph`, `basalt-vault`, `basalt-tables`, `basalt-bases`,
+`basalt-folder-view`, `basalt-mutate`, `basalt-task`, `basalt-search`,
 `basalt-canvas`, `basalt-drawing`, `basalt-kanban`, `basalt-calendar`,
-`basalt-wasm`) hold the compute; the WASM
-plugin host + SDK live in `apps/plugins/host` and `apps/plugins/sdk`. These rules keep the
-boundary between the two explicit and consistent.
+`basalt-doc-text`, `basalt-media`, `basalt-paste`, `basalt-onboarding`) hold the
+host-free engines and format logic; `basalt-vault` (redb/watcher) and
+`basalt-search` (Tantivy) own persistence/search I/O even though they are
+host-free libraries. `crates/basalt-wasm/frontmatter-wasm` is the remaining
+frontmatter WASM artifact; graph layout is native core session work (ADR-0148).
+The WASM plugin host + SDK live in `apps/plugins/host` and `apps/plugins/sdk`
+(`wit/plugin.wit` is the shared contract). These rules keep the boundary between
+the layers explicit and consistent.
 
 ### 11.1 Where thiserror goes
 
@@ -43,28 +54,32 @@ Do not reach for `Other` when a specific variant exists, and never thread a raw
 
 ### 11.3 Wire contract
 
-`AppError` serializes to its `Display` string (single `serialize_str` of
-`self.to_string()`). The frontend consumes errors with
-`catch (err) { String(err) }`, so this shape is the contract — do NOT change it
-to an object/struct on the wire. Typed matching is internal-only.
+The primary direct-port transport uses the coded envelope
+`{ ok: true, value } | { ok: false, error: { code, message } }`, where `code` is
+the generated `ErrorCode` from `basalt-types` (including `Conflict`,
+`Superseded`, `StaleGeneration`, plugin/workspace codes, etc.). Legacy `invoke`
+is the string-error compatibility path (`AppError` serializes to its `Display`
+string); do not add new string-erased errors or bypass the coded envelope.
+Typed matching is internal where possible; error variants stay granular per §11.2.
 
 ### 11.4 Service-method naming over raw state access
 
 Commands read the vault through intent-revealing `Vault` methods (`crates/
-basalt-vault/src/vault.rs`), never by reaching into the raw internals
-(`vault.graph.metadata_cache`, `vault.arena.*`). The public query surface:
+basalt-vault/src/vault.rs`), never by reaching into private internals
+(`vault.metadata`, `vault.arena.*`). The public query surface includes methods
+such as:
 
 - `note_paths()` — all cached document paths
 - `paths_under(prefix)` — a folder plus its descendants (delete/move/rename)
-- `note_count()`, `backlinks_for(path)`, `all_tags()`, `metadata(path)`
+- `note_count()`, `backlinks_for(path)`, `all_tags()`, `metadata(path)`,
+  `notes()`
 
 Rules that follow from this:
 
-- 🚫 No `vault.graph.metadata_cache` iteration or `vault.arena.get_id`/`get_string`
-  dance inside `commands/` — that coupling is exactly the smell this rule kills.
-- ✅ `basalt-graph`-internal logic (the graph snapshot builder, tests that
-  assert graph state) MAY touch `metadata_cache`/`arena` directly; `commands/`
-  and ordinary `Vault` users must not.
+- 🚫 No direct iteration of `Vault` metadata/arena internals inside `commands/`
+  — that coupling is exactly the smell this rule kills.
+- ✅ `basalt-graph`-internal logic and tests asserting graph state may use its
+  own internals; `commands/` and ordinary `Vault` users must use query methods.
 - If a query recurs in two or more commands, hoist it into a `Vault` method
   with a name describing the INTENT (what it answers), not the mechanism.
 
@@ -82,16 +97,16 @@ Rules that follow from this:
 - Testable helpers that don't need `State` take `&AppState` (or plain
   arguments), letting tests drive them with a real temp vault.
 
-### 11.6 The Canonical Write Choke-Point Contract (`core::write_choke`)
+### 11.6 The Canonical Write Choke-Point Contract (`core::write_lane` / `core::write_choke`)
 
-Every backend write operation touching notes or assets on disk (commands, background workers, or plugin port adapters) MUST follow the atomic write choke-point contract:
+Every backend write operation touching notes or assets on disk (commands, background workers, or plugin port adapters) MUST follow the atomic write choke-point contract. For document/content saves, the canonical path is `core::write_lane` (`WriteState::commit` / `commit_batch`), which owns sorted per-path locks, one read/CAS/prepare pass, atomic temp write, rollback, and the ordered tail (`Vault`, `VaultDb` transaction, search, recovery, body-cache/body-revision, Base notification). See [`ARCHITECTURE.md`](../../ARCHITECTURE.md) §8 and ADR-0140/ADR-0143.
 
 1. **Register marker BEFORE disk I/O**: `register_self_writes_on(&st.self_writes, paths)` so the filesystem watcher ignores the change and doesn't emit redundant external change events.
-2. **Write to disk**: perform the filesystem modification (or atomic rename/delete).
-3. **Update in-memory state**: update `Vault` and `SearchState` directly (`index_upsert_on`, `index_remove_on`).
+2. **Write to disk**: perform the filesystem modification (or atomic rename/delete) through the canonical lane/choke path.
+3. **Update in-memory state**: update `Vault` and `SearchState` directly (`index_upsert_on`, `index_remove_on`), plus the persisted tail as required.
 4. **Rollback on failure**: if disk write fails, immediately remove the self-write marker (`rollback_self_write_on`).
 
-**Owned handle reuse:** Commands running inside `spawn_blocking` MUST use `crate::core::write_choke::WriteState::from_state(&state)` to carry the required `Arc` handles (`vault`, `search`, `self_writes`). 🚫 NEVER create ad-hoc mirror structs (such as `TaskWriteState`, `DrawingWriteState`).
+**Owned handle reuse:** Commands running inside `spawn_blocking` MUST use `crate::core::write_choke::WriteState::from_state(&state)` to carry the required `Arc` handles (`vault`, `search`, `self_writes`) before entering the lane. 🚫 NEVER create ad-hoc mirror structs (such as `TaskWriteState`, `DrawingWriteState`).
 These rules apply to all domain crates under `crates/` (`basalt-*`). They exist
 to keep files readable, errors honest, and hot paths fast. Full rationale in
 [ADR-023](../adr/performance/0023-rust-quality.md).
@@ -340,20 +355,24 @@ All `#[error("...")]` messages in `thiserror` enums:
 Dependency arrows in `crates/` flow **downward only**:
 
 ```
+apps/plugins/{host,sdk} (WIT contract)     basalt-napi (host/router/app state)
+                                      ↑
+basalt-mutate, basalt-tables, basalt-bases, basalt-folder-view,
+basalt-onboarding, basalt-paste, basalt-media, basalt-search, basalt-vault
+                                      ↑
+basalt-parser, basalt-graph, basalt-drawing, basalt-canvas, basalt-kanban,
+basalt-calendar, basalt-doc-text
+                                      ↑
 basalt-types (leaf — no internal deps)
-  ↑
-basalt-parser
-  ↑
-basalt-drawing, basalt-canvas, basalt-kanban, basalt-calendar, basalt-graph
-  ↑
-basalt-vault, basalt-search, basalt-tables
-  ↑
-basalt-wasm (C-ABI wrappers)
 ```
 
 `basalt-vault` sits above the format crates because `classify_document` composes
 their markers (`is_drawing_content`, `is_kanban_content`, `is_calendar_content`);
 each marker stays in its owning crate (§12.9), and the arrow never points back up.
+`basalt-vault`/`basalt-search` are host-free libraries, not pure-compute: they
+own redb/Tantivy/watcher I/O. Frontmatter WASM is a separate compiled artifact
+(`crates/basalt-wasm/frontmatter-wasm`); graph layout runs in the native core
+session (ADR-0148), not an upper WASM layer.
 
 **Rule:** shared utilities always flow with the dependency arrow. A utility
 in `basalt-tables` cannot be used by `basalt-parser` (that would be a cycle).

@@ -27,3 +27,13 @@ archive folder from the repeated suite run that supports the claims. An
 is absent — fails `check-adr-evidence.mjs` in `bun run lint`; a `proposed` ADR
 with cost claims passes. No archived number is edited and no benchmark gate is
 weakened to satisfy this rule.
+
+## Current implementation
+
+[`ARCHITECTURE.md`](../../ARCHITECTURE.md) is the current system/ownership map;
+ADRs record decisions and rationale. Status is not implementation status:
+`proposed` ADRs with cost claims may already be landed in code, and ADR bodies
+can retain superseded details or paths. When an ADR body disagrees with code or
+`ARCHITECTURE.md`, follow the amendment/supersession banners and the current
+map, report the conflict, and update the ADR in the same change rather than
+implementing a third model. The same applies to old crate/route/command names.

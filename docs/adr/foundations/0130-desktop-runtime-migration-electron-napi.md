@@ -1,8 +1,9 @@
 # ADR-0130: Desktop Runtime Migration: Tauri CEF / WebKitGTK -> Electron + Node-API (napi-rs)
 
 - **Status:** Accepted (2026-10-31)
+- **Current implementation:** Electron main + isolated `utilityProcess` core over N-API, with direct renderer↔core v4 `MessagePort` + host bridge, `extraResources` addon packaging, and `panic = "unwind"`. The body below is historical migration context; follow [`ARCHITECTURE.md`](../../../ARCHITECTURE.md) §1/§8 for current process/transport/contract facts.
 - **Deciders:** Basalt Core
-- **Supersedes:** [ADR-053: WebKitGTK -> Tauri 3-alpha + CEF Migration](053-tauri3-alpha-cef-migration.md)
+- **Supersedes:** ADR-053 (WebKitGTK → Tauri 3-alpha + CEF migration; historical, file absent)
 - **Consulted:** VS Code Architecture (`ipc.ts` / `ipc.mp.ts`), 1Password 8 Architecture (Rust Core + Electron via `typeshare`/`napi-rs`), Figma Desktop (Native engine + ANGLE), Obsidian 1.14 Desktop Architecture (`entry.js` recovered bundle)
 
 ---

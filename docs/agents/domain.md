@@ -6,10 +6,15 @@ This repo is **single-context**: one root `GLOSSARY.md` and `docs/adr/`.
 
 ## Before exploring, read on demand
 
+- **`ARCHITECTURE.md`** at the repo root: the always-required current ownership map (boot/vault lifecycle, `App` hub, `AppRuntime`, `ViewServices`, workspace, data flow, persistence tiers, Rust invariants, reuse triage). Read it before any design or code change; it is not a lazy doc.
 - **`GLOSSARY.md`** at the repo root: do not load it whole (it is large); grep the term or section you need and read only that entry.
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in.
+- **`docs/adr/`**: read the index and ADRs that touch the area you're about to work in.
 
-If either is missing, proceed silently — don't flag its absence or suggest creating it upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when a term or decision actually gets resolved.
+If a domain glossary/ADR is missing, proceed silently — don't flag its absence or suggest creating it upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when a term or decision actually gets resolved.
+
+## ADR status is not implementation status
+
+An ADR marked `Status: proposed` can already be implemented in code (e.g. where `Cost claims: yes` is waiting on a archived benchmark verification). Check the implementation in code and the ADR's current/amended/superseded banner before treating a decision as unlanded or rejected. If code and ADR conflict, report the conflict and update the ADR/architecture map rather than implementing a third model.
 
 ## Use the glossary's vocabulary
 
@@ -19,6 +24,6 @@ If the concept you need isn't in the glossary, that's a signal: either you're in
 
 ## Flag ADR conflicts
 
-If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
+If your output contradicts an existing ADR or `ARCHITECTURE.md`, surface it explicitly rather than silently overriding:
 
 > _Contradicts ADR-0140 dec.7 (views subscribe to exactly the event that names their data and pull on read through the hub), but worth reopening because…_

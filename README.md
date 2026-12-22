@@ -147,7 +147,7 @@ Built in — no separate plugin install, no JS on the hot path:
 
 | Area | What it gives you | Guide |
 | --- | --- | --- |
-| **Editor** | CodeMirror 6 live preview and reading mode, frontmatter widgets, block widgets, folding, spellcheck, task keys | [Editor architecture](apps/docs-web/docs/architecture/layers.md) |
+| **Editor** | CodeMirror 6 live preview and reading mode, frontmatter widgets, block widgets, folding, spellcheck, task keys | [Architecture map](ARCHITECTURE.md) · [Editor architecture](apps/docs-web/docs/architecture/layers.md) |
 | **Tasks** | Checkbox signifiers, priorities, dates, recurrence, task queries | [Tasks](apps/docs-web/docs/guides/tasks/format.md) · [Query syntax](apps/docs-web/docs/reference/task-queries.md) |
 | **DQL & Bases** | Native Dataview Query Language + `.base` views | [DQL syntax](apps/docs-web/docs/reference/dql-syntax.md) |
 | **Graph** | Force-directed wikilink/tag graph, WebGL2, backlinks, outgoing links | [Graph](apps/docs-web/docs/guides/graph.md) |
@@ -243,25 +243,29 @@ be checked rather than trusted.
 
 ## For contributors
 
-**How it fits together.** Dependencies point down only; no cycles.
+**How it fits together.** The always-loaded system map is
+[`ARCHITECTURE.md`](ARCHITECTURE.md) (boot/vault lifecycle, `App` hub,
+`AppRuntime`, `ViewServices`, imperative workspace, data flow, persistence
+tiers, Rust invariants). Dependencies point down only; no cycles.
 
 ```
 apps/desktop/src/renderer/
 ├── routes/      one route; navigation is state-driven
-├── app-shell/   layout and chrome glue, providers, registry mounts
-├── shared/      cross-feature orchestration (2+ features)
+├── app-shell/   shell composition, boot/WorkspaceHost, AppRuntime, registrations
+├── shared/      cross-feature orchestration + headless App hub (shared/app)
 ├── features/    one folder per domain; index.ts is its public surface
-└── packages/    primitives: props in, DOM out — no host runtime or state
+└── (packages/ sit at the repo root: ui, editor, views, platform, utils, …)
 
 crates/              Rust domain engines (parser, vault, search, tables, graph, task, ...)
-crates/basalt-napi   Node-API bridge; generated host-command surface
+crates/basalt-napi   Node-API host binding; endpoint manifest + command router
 apps/plugins/        WASM SDK, wasmtime host, template, examples
 ```
 
-Editor, search and indexing stay in Rust; the renderer batches IPC calls,
-virtualizes long lists and loads heavy leaf runtimes dynamically. Architectural
-decisions are recorded in [`docs/adr/`](docs/adr/README.md); reserved vocabulary
-in [`GLOSSARY.md`](GLOSSARY.md); binding rules in [`CONVENTIONS.md`](CONVENTIONS.md).
+Editor, search and indexing stay in Rust; the renderer pulls through the
+generated endpoint tables/hub, virtualizes long lists and loads heavy leaf
+runtimes dynamically. Architectural decisions are recorded in
+[`docs/adr/`](docs/adr/README.md); reserved vocabulary in
+[`GLOSSARY.md`](GLOSSARY.md); binding rules in [`CONVENTIONS.md`](CONVENTIONS.md).
 
 **Contributing.** PRs are welcome. Contributor rules, verification branches and
 the finish contract for delegated work are in [`AGENTS.md`](AGENTS.md). Run
@@ -288,7 +292,7 @@ bun run agent:doctor                 # is the app inspection tool layer usable?
 
 [Guides](apps/docs-web/docs/guides) ·
 [Reference](apps/docs-web/docs/reference) ·
-[Architecture](apps/docs-web/docs/architecture/layers.md) ·
+[Architecture](ARCHITECTURE.md) ·
 [ADR index](docs/adr/README.md) ·
 [Glossary](GLOSSARY.md) ·
 [Benchmarks](docs/benchmarks/README.md) ·

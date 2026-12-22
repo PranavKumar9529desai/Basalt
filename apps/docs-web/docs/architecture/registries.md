@@ -2,88 +2,44 @@
 sidebar_position: 2
 ---
 
-# Registries
+# Registries and Contributions
 
-Basalt is architected as a **registry-driven workbench** (ADR-011). Instead of hardcoding UI panels, tab renderers, or commands into layout components, the application shell renders declaratively from central registries.
+Basalt renders workbench surfaces from registries rather than hardcoded shell
+components. The current ownership/contract details live in
+[`ARCHITECTURE.md`](../../../../ARCHITECTURE.md) §5.
 
-This enables clean modularity across core features and allows runtime extensions (including WASM plugins) to contribute views, commands, and custom tab types seamlessly.
+## Views
 
----
+- One `ViewRegistry` on `app.views` (`shared/app/ViewRegistry.ts`).
+- Built-in views are declared in `app-shell/registrations.ts` as
+  `registerBuiltinViews(register)`; `app-shell/appViews.ts::registerAppViews(app)`
+  adapts legacy `ViewProps` and is called by `AppRuntime` during runtime creation.
+- Plugins/tools contribute through `ContributionHost` / `app.views.register`.
+- One descriptor per view type owns the registration facts: stable `type`,
+  component, extension/data contract, glyph/placement/side/priority,
+  `navigation`, chrome capabilities (`canRename`, `canToggleMode`, etc.) and
+  optional preview. There is no separate `viewRegistry`/`leafRegistry` split and
+  no top-level side-effect registration import.
+- Adding a view means adding a `ViewDescriptor` entry in the registration path and
+  reusing an existing route/`openNote` dispatch — never a new route or shell
+  component switch.
 
-## Core Registries
+## Commands and keybindings
 
-### 1. View Registry (`viewRegistry`)
+- `packages/commands/src/commands.json` is the single source for command IDs and
+  metadata (name, category, icon).
+- Handlers and availability are declared in TypeScript with
+  `commandDeclaration` / `defineCommand` and contributed through
+  `ContributionHost`; `commandService` and `keybindingService` are module-owned
+  services (not fields on `App`).
+- `registerAction` is not the path for new features. Keybinding scopes are
+  pushed/popped around modals/overlays; hotkeys persist in
+  `.basalt/hotkeys.json`.
 
-Manages side-dock panels mounted in the collapsible left and right docks:
+## Settings and other surfaces
 
-- **Location**: `packages/views/`
-- **Core Registrations**:
-  - `file-explorer` — Vault directory tree navigation
-  - `search` — Full-text and fuzzy search interface
-  - `bookmarks` — Pinned notes and saved queries
-  - `backlinks` — Inbound links to active note
-  - `tags` — Vault tag cloud and frequency list
-  - `calendar` — Daily notes and date-based entries
-  - `assets` — Vault media and attachment gallery
-  - `note-properties` — Structured frontmatter inspector
-
-Each view defines an icon, title, initial dock placement (left/right), and a React component that mounts when focused.
-
-### 2. Leaf Registry (`leafRegistry`)
-
-Controls the content rendered inside split-pane tabs:
-
-- **Core Leaf Types**:
-  - `markdown` — CodeMirror 6 live-preview and source editor
-  - `canvas` — Infinite spatial layout canvas (ADR-028)
-  - `drawing` — Vector sketchpad / Excalidraw integration
-  - `kanban` — Dedicated board view for tasks and cards
-  - `graph` — 2D/3D force-directed link graph
-  - `plugin-iframe` — Sandboxed iframe host for third-party guest plugins (ADR-049)
-
-When a tab is opened, its `tab.leafType` is matched against the registry to resolve the appropriate view component and state controller.
-
-### 3. Command Registry (`commandRegistry`)
-
-The single source of truth for all user actions, shortcuts, and menu triggers:
-
-- **Location**: `packages/commands/`
-- **Responsibilities**:
-  - Command palette (`Ctrl+P` / `Cmd+P`) indexing and fuzzy matching.
-  - Keybinding registration and chord resolution.
-  - Action execution with dependency injection of active workspace context.
-
-### 4. Settings Registry (`settingsRegistry`)
-
-Declaratively describes all configurable preferences across the workspace:
-
-- Features contribute settings schemas (type, default, label, description, validator).
-- The Settings modal dynamically renders forms, inputs, switches, and sliders directly from the schema without custom UI per feature.
-
-### 5. Benchmark Registry (`registerBenchmark`)
-
-Registers performance benchmark entries with the bench kernel (ADR-045):
-
-- Enables automated micro-benchmarks and latency tests for any surface across 1k, 5k, and 25k note tiers.
-
----
-
-## Runtime Extensibility (Plugins)
-
-With ADR-049 and ADR-049, WASM plugins can register dynamic leaf kinds at runtime:
-
-```
-┌────────────────────────────────────────────────────────┐
-│ Guest Plugin (WASM)                                    │
-│   Calls plugin_api.register_leaf_type("pomodoro")      │
-├────────────────────────────────────────────────────────┤
-│ Host (Rust wasmtime host)                              │
-│   Validates manifest capability ("leaf:register")      │
-├────────────────────────────────────────────────────────┤
-│ Frontend Shell                                         │
-│   Registers entry in leafRegistry                      │
-│   Mounts sandboxed PluginIframeLeaf upon tab selection │
-└────────────────────────────────────────────────────────┘
-```
-
-The shell requires zero code changes or rebuilds to support new tab or panel types introduced by plugins.
+Settings definitions are registry/declarative data consumed by the settings
+feature; persistence scope and ownership are documented in
+[`ARCHITECTURE.md`](../../../../ARCHITECTURE.md) §7 and `GLOSSARY.md`
+(`WorkspaceDb`, `VaultDb`, settings tiers). Do not create a parallel settings
+store or a second registry for a concept that already has an owner.

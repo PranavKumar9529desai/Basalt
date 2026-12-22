@@ -19,11 +19,23 @@ Only the `sidebar` and `strip` _Avoid_ lines are lint-enforced (`no-sidebar-voca
 The top-level desktop container governing one recursive, imperative layout tree: ribbon, left and right sidedocks, the main workspace area, and every leaf inside them. The status bar is a floating overlay on the workspace, not a grid row. Distinct from `WorkspaceDb`, the authoritative store of its persisted state, and from the `App` hub that owns it.
 
 **app hub**:
-The single headless `App` object owning frontend services and their disposal — `app.events`, `app.transport`, `app.vault`, `app.metadata`, `app.workspace`, `app.views`, `app.commands`, `app.keymap`, `app.settings`. It is a plain object, never a React context, and replaces the former singletons (`workspaceRuntime`, `AppEventBridge`, `workbenchServices`, `workspacePersistence`, `viewStateRegistry`, …).
+The single headless `App` object owning frontend services and their disposal — `app.events`, `app.recents`, `app.directTransport`, `app.endpoints`, `app.vault`, `app.views`, `app.documentAuthority`, `app.workingCopies`, `app.viewStates`, `app.settings`, `app.plugins`, with optional attached `app.workspace`, `app.keymap` and `app.editorControllers`. Commands live in `@workspace/commands` (`commandService`); keybindings in `@workspace/keybindings` (`keybindingService`). It is a plain object, never a React context, and replaces the former singletons (`workspaceRuntime`, `AppEventBridge`, `workbenchServices`, `workspacePersistence`, `viewStateRegistry`, …). See [`ARCHITECTURE.md`](./ARCHITECTURE.md) §3.
 _Avoid_: app context, service locator, global singleton
 
+**app runtime**:
+`AppRuntime` (`apps/desktop/src/renderer/app-shell/appRuntime.ts`) — the sole vault-runtime owner, one per loaded vault, created by `WorkspaceHost` only when a vault path exists. It owns one `DisposableStore`, hydrates the `Workspace`, installs/clears `view services` and `picker services`, binds settings/plugins/closed-leaf tracking, and disposes on vault switch. The no-vault `VaultSplash` has no app runtime.
+_Avoid_: second runtime, workspace runtime, global service container
+
+**view services**:
+Per-vault capability bag (`ViewServices`) built by `createViewServices` and installed by `AppRuntime` into the `@workspace/views` module store; `useViewServices()` / `getViewEndpoints()` read it and throw when no runtime is installed. Views and feature hooks consume it only inside the vault host; pre-vault surfaces use the boot/session endpoints in `shared/session/bootTransport.ts`.
+_Avoid_: global service locator, app context, boot services
+
+**picker services**:
+Per-vault picker capability bag installed/cleared by `AppRuntime` beside `view services`; consumed through `usePickerServices()`.
+_Avoid_: global picker registry
+
 **pull-on-read**:
-The data rule that a visible view reads `app.vault` / `app.metadata` when it mounts and when a targeted invalidation event names its data, instead of duplicating Rust state into a renderer store. Hidden and collapsed views fetch nothing.
+The data rule that a visible view pulls `app.vault` / hub endpoint-derived data through the shared feature/secondary-read hooks when it mounts and when a targeted invalidation event names its data, instead of duplicating Rust state into a renderer store. Hidden and collapsed views fetch nothing.
 _Avoid_: mirror store, eager cache, fetch-all
 
 **push invalidation**:
@@ -61,7 +73,7 @@ A registered surface — one `view descriptor` on `app.views`; a leaf renders a 
 _Avoid_: panel, sidebar tab, dock-only view
 
 **view descriptor**:
-The single registration record on `app.views`: stable `type`, `component`, extension contract, chrome flags (`canRename`, `canToggleMode`, `canPin`, `closable`, `defaultOpen`, `keepAlive`) and `navigation: boolean` — false for tool views (File Explorer, Backlinks, Outgoing Links, Outline, Calendar, Bookmarks, Tags, Search), which never take the active note target or `Escape` focus. Replaces the former leaf-registry / dock-view split.
+The single registration record on `app.views`: stable `type`, `component`, extension contract, chrome flags (`canRename`, `canToggleMode`, `canPin`, `closable`, `defaultOpen`, `keepAlive`) and `navigation: boolean` — false for tool views (File Explorer, Backlinks, Outgoing Links, Calendar, Bookmarks, Tags, Search, Recent files, Assets), which never take the active note target or `Escape` focus. Replaces the former leaf-registry / dock-view split.
 _Avoid_: leafRegistry, dock view registration (the descriptor's `placement`/`side`/`dockable` fields are live registration facts, not a separate dock registry)
 
 **sash**:
@@ -113,7 +125,7 @@ The persistence form of the layout tree: typed split / tabs / leaf nodes with st
 _Avoid_: layout snapshot, serialized split tree
 
 **workspace snapshot**:
-The versioned envelope persisted in `WorkspaceDb` — v4 `{ version: 4, main, left, right, active, vaultTree? }`, with a one-way v3→v4 migration on boot. The only persisted workspace geometry.
+The versioned envelope persisted in `WorkspaceDb` — v4 `{ version: 4, main, left, right, active, vaultTree? }`, with a one-way v3→v4 migration on boot. Legacy outer fields (`treeExpandedFolders`, recents) are still written alongside v4 during transition; see [`ARCHITECTURE.md`](./ARCHITECTURE.md) §9 before reading either copy.
 _Avoid_: session state, workspace.json as live state, layout snapshot
 
 **flat tree node**:
@@ -137,7 +149,7 @@ _Avoid_: filter animation, layout animation, reorder animation
 ## Command model
 
 **command**:
-A registered action with a stable `feature:action` id, a `name`, optional category and icon, and an optional execute or `checkCallback` handler; `commands.json` is the single source of truth. Distinct from host commands and from CodeMirror keymaps.
+A registered action with a stable `feature:action` id, a `name`, optional category and icon, and an `available` guard plus `action` handler; `commands.json` is the single source of truth for command IDs and metadata. Handlers are declared via `commandDeclaration`/`defineCommand` and contributed through `ContributionHost`. Distinct from host commands and from CodeMirror keymaps.
 
 **keybinding**:
 A hotkey bound to a command id or a plain action name, resolved under a `when clause` in a `keybinding scope`.
@@ -147,7 +159,7 @@ The static id-to-metadata catalogue declaring which commands exist; features and
 _Avoid_: commands.json (as the concept), command registry
 
 **dual-phase command**:
-The Obsidian-model guard where `checkCallback(true)` reports palette availability and `checkCallback(false)` performs execution; `execute` runs the availability check before any side effect.
+The availability/execution split where `available()` gates palette visibility and `action()` performs execution; `execute` runs the availability check before any side effect.
 _Avoid_: two-step command, guarded action
 
 ## Keybinding model
@@ -235,7 +247,7 @@ _Avoid_: favourite
 ## Storage model
 
 **WorkspaceDb**:
-The authoritative redb store for live per-vault state — the v4 `workspace snapshot` (`main`/`left`/`right`/`active`, vault-tree UI), settings and tag records — persisted at `.basalt/workspace.redb`.
+The authoritative redb store for live per-vault state — the v4 `workspace snapshot`/recovery, named workspaces, `vault_settings`, file/folder view state, `tag_records`, onboarding state and theme bundle — persisted at `.basalt/workspace.redb`.
 _Avoid_: workspace.json as a live store, workspace cache
 
 **VaultDb**:

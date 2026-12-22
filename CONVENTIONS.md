@@ -36,12 +36,12 @@
 - **Vocabulary is reserved.** The full lexicon is [`GLOSSARY.md`](./GLOSSARY.md). Lint enforces only `sidebar` → dock and noun `strip` → tab strip (`no-sidebar-vocabulary`, `no-strip-vocabulary`); the rest is guidance, not lint. One concept, one word: introduce no synonyms.
 - `group`, `panel`, and `session` are not names for tab containers or editor state (guidance; see above).
 - In Bases, use the qualified terms base file, base view, base leaf, base property, base result, and config patch; **view** alone means the registered surface (`view descriptor`) in any pane or sidedock.
-- **Name states what it owns**, not where it sits: `useActiveNoteStore` ✅, `useFocusedPaneStore` ❌.
+- **Name states what it owns**, not where it sits: `useActiveNote` ✅, `useFocusedPaneStore` ❌.
 - **Registered view components are named `<Thing>View`** (`FileExplorerView`, `BacklinksView`, `TagsView`). The suffix belongs to views, not leaves.
 - **Registry-first.** Every surface — note, canvas, graph, base, asset, File Explorer, Backlinks, Outline, Calendar, Bookmarks, Search, Tags, plugin iframe — is one `ViewDescriptor` (`packages/views/src/types/descriptor.ts`) on `app.views`, registered in `app-shell/registrations.ts`. No component switches in the shell; chrome capabilities (`canRename`, `canToggleMode`) are flags, and `navigation: boolean` decides whether a focused leaf takes the active note target (ADR-0139).
 - **No unwired exports.** Exported means imported; otherwise delete it.
 - **A dead concept is renamed everywhere immediately** — a retired idea must not survive inside a name.
-- **Commands:** `packages/commands/src/commands.json` is the single source of truth for command IDs, names (`name` field), categories, and icons. Every user-triggerable action targetable by a keybinding or the palette is declared there. `registerAction` (`packages/keybindings/src/keybinding-service.ts`) is live API for plain actions — prefer a declared command over ad-hoc registration; it is not deprecated.
+- **Commands:** `packages/commands/src/commands.json` is the single source of truth for command IDs, names (`name` field), categories, and icons. Every user-triggerable action targetable by a keybinding or the palette is declared there. Handlers are declared in TS with `commandDeclaration`/`defineCommand` and contributed through `ContributionHost`; `commandService` and `keybindingService` are module services (not fields on `App`). `registerAction` is not the path for new features.
 - **Icons:** every icon comes from the shared icons module at `@workspace/ui/components/icons` (ADR-115). 🚫 No third-party icon library imports in `apps/`, `features/`, `shared/`, `app-shell/`, or other packages. Add geometry under `packages/ui/src/components/icons/` and consume it by semantic name through `Icon` / `resolveIcon` (React) or `createIconSvg` (imperative DOM). Domain data carries semantic icon names only; raw icon SVG and markup helpers are banned.
 - **Keybinding scopes:** modals, overlays, and palettes trap keys (`Escape`) by pushing an isolated scope (`keybindingService.pushScope(undefined, "MyModal", true)`) and popping it on unmount. Never a flat global boolean.
 - **Standard feature layout:** `index.ts · types.ts · lib/ · store/ · hooks/ · components/`. Feature commands live in `lib/commands.ts`; non-UI context definitions in `lib/`; pure logic in `lib/`, never in components or hooks; Zustand stores in `store/` (`store/index.ts` when several).
@@ -70,7 +70,7 @@ Downward only, no exception: `packages/` → `features/` → `shared/` → `app-
 
 **Implication:** never "fix" a violation silently. Route the import or name through the canonical surface the rule names. If a rule is wrong, update rule + `.oxlintrc.json` together; never bypass with an unreasoned disable. New architecture rules are added after a real violation exists (bug → rule), never speculatively.
 
-**Barrels are pure.** Importing an `index.ts` or route entry executes nothing. `app-shell/contributions.ts` exposes only `runBootContributions()` (boot wiring: keybinding persistence, command contribution, base opener, benchmarks). View registration is top-level `viewRegistry.register(...)` calls in `app-shell/registrations.ts`, pulled in by side-effect import (`import "./registrations"` in `AppShell.tsx`). Adding a view means adding a `viewRegistry.register` there, not a `register*()` export.
+**Barrels are pure.** Importing an `index.ts` or route entry executes nothing. `app-shell/contributions.ts` exposes only `runBootContributions()` (boot wiring: keybinding persistence, command contribution, base opener, benchmarks). `app-shell/registrations.ts` exports `registerBuiltinViews(register)`; `app-shell/appViews.ts::registerAppViews(app)` adapts it and is called by `AppRuntime` to register into `app.views`. There is no top-level `viewRegistry` singleton or side-effect registration import; adding a view means adding its descriptor in `registrations.ts`.
 
 **Listeners are disposable.** Pick the primitive by what the key means:
 
@@ -85,25 +85,25 @@ Downward only, no exception: `packages/` → `features/` → `shared/` → `app-
 
 A hand-written `addEventListener`/`removeEventListener` pair is acceptable only when the listener must attach synchronously inside `pointerdown` (drag gestures). `{ once: true }` is exempt — the browser detaches it. The workspace gesture modules (`features/workspace/core|dnd`) attach frame-wide pointer and resize listeners per gesture inside one `DisposableStore`; they are the single ledger exemption for `no-unregistered-listeners`.
 
-**`shared/` mirrors `features/`:** `actions/`, `app/` (the `App` hub), `agent/`, `benchmarks/`, `commands/`, `components/`, `events/`, `file-dnd/`, `gestures/`, `hooks/`, `perf/`, `services/`, `session/`, `stores/`. Only `index.ts` sits at the root. A file's folder answers "what kind of thing is this", not "which feature mentioned it first".
+**`shared/` mirrors `features/`:** `actions/`, `app/` (the `App` hub), `agent/`, `benchmarks/`, `commands/`, `components/`, `file-dnd/`, `gestures/`, `hooks/`, `perf/`, `services/`, `session/`, `types/`. Only `index.ts` sits at the root. A file's folder answers "what kind of thing is this", not "which feature mentioned it first".
 
 ## 3. State Management
 
-Decision tree: local UI state → `useState`; shared presentation state → Zustand; workspace geometry → the imperative `Workspace` tree; vault/metadata data → pull-on-read from `app.vault` / `app.metadata` on mount and on targeted `app.events` invalidation (ADR-0139); heavy derived state → `useMemo` in the hook.
+Decision tree: local UI state → `useState`; shared presentation state → Zustand; workspace geometry → the imperative `Workspace` tree; vault-derived data → pull-on-read through `app.vault` / `app.endpoints` and shared hooks on visible mount and on targeted `app.events` invalidation (ADR-0139/0140); heavy derived state → `useMemo` in the hook. Full ownership map: [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
-- **`App` hub.** One headless object (`shared/app/`) owns events, transport, vault, metadata, workspace, views, commands, keymap and settings, and disposes through one `DisposableStore`. It is a plain object, never a React context, and never broadcasts state.
-- 🚫 Never create a store that mirrors `app.vault` / `app.metadata` facts, or another store's state (`editorSessionsStore` was deleted for this). A visible view reads on mount and after a targeted invalidation; a hidden or collapsed view reads nothing.
+- **`App` hub.** One headless object (`shared/app/`) owns events, transport/endpoint tables, vault client, document authority, working copies/view states, settings and plugins, and disposes through one `DisposableStore`. `workspace`, `keymap`, and `editorControllers` are optional attached slots; commands/keybindings live in `@workspace/commands`/`@workspace/keybindings`. It is a plain object, never a React context, and never broadcasts state. `app.metadata`/`app.commands`/`app.transport` do not exist.
+- 🚫 Never create a store that mirrors `app.vault` / endpoint-derived facts, or another store's state (`editorSessionsStore` was deleted for this). A visible view reads on mount and after a targeted invalidation; a hidden or collapsed view reads nothing.
 - One store per feature, not one per slice; per-leaf multi-instance views use `createStore` + a React Context holding the store ref (TkDodo pattern, e.g. `GraphLeafContext`). Store exports actions + selectors; components never call `set()`.
-- Read with selectors: `useTabsStore(s => s.tabs)`, never object destructuring.
-- Vault-scoped caches (`graph/layoutCache`, Rust Moka `body_cache` / link caches) clear or re-key on vault switch. `basalt.theme` in `localStorage` (`index.html` pre-paint bootstrap) is a disposable cache only, synced from `config.json`.
+- Read with selectors: `useVaultTreeStore(s => s.treeNodes)`, never object destructuring.
+- Vault-scoped caches clear or re-key on vault switch; `basalt.theme` in `localStorage` (`index.html` pre-paint bootstrap) is a disposable cache only, synced from `config.json`.
 - 🚫 No sync-store-to-UI effect copying hook state into a store. Pass data through props or read the hook at a shared parent.
 
 **Persistence:** Basalt has native transactional storage (`WorkspaceDb`, `VaultDb`).
 
-- 🚫 Never use webview `localStorage`/`sessionStorage` for workspace state, preferences, pins, bookmarks, or layout. Chromium may wipe it, it does not travel with the vault, and it has no ACID guarantees.
-- Vault-scoped state (tabs, panes, docks, tree expansion, pinned commands) persists to `WorkspaceDb` (`.basalt/workspace.redb`) via `save_workspace_state` (ADR-056 / ADR-126).
-- Global app state (theme, known vaults) persists to `app_data_dir()/config.json`.
-- Vault-interoperable metadata persists as `.basalt/bookmarks.json` / `.obsidian/bookmarks.json` and `.basalt/hotkeys.json` / `.obsidian/hotkeys.json`.
+- 🚫 Never use webview `localStorage`/`sessionStorage` for workspace state, preferences, pins, bookmarks, or layout. Chromium may wipe it, it does not travel with the vault, and it has no ACID guarantees. The only exception is the `basalt.theme` pre-paint cache.
+- Vault-scoped state (tabs, panes, docks, tree expansion, pinned commands, recovery, vault settings, view states, tag records, onboarding, theme bundle) persists to `WorkspaceDb` (`.basalt/workspace.redb`) via `save_workspace_state` (ADR-0056 / ADR-0139, see [`ARCHITECTURE.md`](./ARCHITECTURE.md) §7 for the full table).
+- Global app state (theme, known vaults, last vault, app-tier settings) persists to `app_data_dir()/config.json` (`config.json` is authoritative; `gpu-preference.json` is a mirrored boot copy).
+- Vault-interoperable metadata persists as `.basalt/bookmarks.json` / `.obsidian/bookmarks.json` (when present) and `.basalt/hotkeys.json`; plugin files + per-plugin `data.json` live under `<vault>/.basalt/plugins/<id>/`. `.basalt/workspace.json` is migration input only.
 
 ## 4. Components
 
@@ -121,7 +121,7 @@ Decision tree: local UI state → `useState`; shared presentation state → Zust
 
 ### shadcn-style primitives are mandatory
 
-`Button`, `Input`, `Dialog`, `ScrollArea`, `Separator`, `Tooltip`, `ContextMenu`, `Command`, etc. from `packages/ui/src/components/ui/` — shadcn-style wrappers on UI SDK (`@ui-sdk/*` stays inside `packages/ui/`).
+`Button`, `Input`, `Dialog`, `ScrollArea`, `Separator`, `Tooltip`, `ContextMenu`, etc. from `packages/ui/src/components/ui/` — shadcn-style wrappers on UI SDK (`@ui-sdk/*` stays inside `packages/ui/`). Command palette/prompt surfaces live in `packages/ui/src/components/command-palette/` and `prompt/`.
 
 - 🚫 Never import `@ui-sdk/*` (or any direct `@radix-ui/*`) from `apps/` (except the agent bridge, ADR-0136) — vendor imports live only in `packages/ui/src/components/ui/` adapters (lint-enforced, ADR-0136); the `basalt-ui` skill is the seam map. If a wrapper is missing (e.g. `switch`, `slider`), add it to `packages/ui/src/components/ui/` first, then consume it.
 - 🚫 Never hand-roll a dialog, modal, context menu, or dropdown where a primitive exists. Modal chrome means `Dialog`; context menus mean `ContextMenu` (the editor's document context menu is the one imperative-DOM exception, ADR-0136 amendment).
@@ -137,7 +137,7 @@ Chrome type uses one class per role, carrying size and tracking. Prose uses `--s
 
 - Roles: `sat-type-micro` (10px), `sat-type-label` (11px), `sat-type-compact` (12px), `sat-type-body` (13px), `sat-type-title` (15px), `sat-type-display` (20px); tracking follows size, small type gets air, large gets tightened.
 - Sizes live in `packages/theme/tokens/base.json` → `type.*`; role classes in `packages/ui/src/styles/typography.css`.
-- 🚫 Machine-rejected by `basalt/no-adhoc-font-size`: px, rem, raw numbers, and Tailwind's named ramp (`text-xs`/`text-sm`/`text-base`).
+- 🚫 No ad-hoc pixel sizes in components; stylesheet literals are checked by `check-tokens.mjs` (`packages/theme/tokens` owns the scale).
 - Prose: `--sat-editor-font-size` (16px), `--sat-type-leading-prose` (1.6), `--sat-editor-readable-width` (700px), heading scale `--sat-editor-h1..h6-size`, face `--sat-font-prose`. Callouts, table widgets, and previews use those heading tokens, never their own em ladder.
 - Line height stays with chrome components (rows are height-constrained); prose leading is the token above. `em`/`%` are allowed where text scales with context; `px`, `rem`, and raw numbers are not. Canvas element `fontSize` and PDF points are exempt (not CSS type).
 
@@ -203,4 +203,4 @@ scope: app-shell | editor | tabs | vault | search | settings | ui | packages | r
 
 ## 15a. Agent decision rules
 
-Pointer only — canonical text: [`docs/conventions/frontend.md`](./docs/conventions/frontend.md) § "T27 Agent Decision Rules"; adapter agent-surface contract: basalt-ui SKILL § "Agent surface".
+Pointer only — canonical text: [`docs/conventions/frontend.md`](./docs/conventions/frontend.md) § "T27 Agent Decision Rules"; reuse triage and ownership: [`ARCHITECTURE.md`](./ARCHITECTURE.md) §10; adapter agent-surface contract: basalt-ui SKILL § "Agent surface".

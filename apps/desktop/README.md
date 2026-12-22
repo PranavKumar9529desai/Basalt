@@ -1,287 +1,65 @@
 # Basalt — desktop app layer
 
-This is the runnable desktop application: an Electron host (`src/main`,
-`src/preload`) around a React renderer (`src/renderer`) over a Rust engine
-(`crates/basalt-napi/`) that runs in-process as a Node-API addon.
+This is the Electron desktop application: an Electron main process
+(`src/main`), preload bridge (`src/preload`), React renderer (`src/renderer`)
+over the Rust engine (`crates/basalt-napi/`) running in a `utilityProcess`.
+The current ownership/lifecycle/data-flow map is
+[`ARCHITECTURE.md`](../../ARCHITECTURE.md); binding rules are
+[`AGENTS.md`](../../AGENTS.md) and [`CONVENTIONS.md`](../../CONVENTIONS.md).
+This file only orients you inside `apps/desktop/`.
 
-This README is a **runtime / data-flow / navigation map** for anyone (human or
-agent) working in `src/`. The authoritative _rules_ live in
-[`AGENTS.md`](../../AGENTS.md) and [`CONVENTIONS.md`](../../CONVENTIONS.md);
-read those for the standards. This file tells you where things are and how
-they connect.
+## Process map
 
----
+- `src/main/` — window/lifecycle, asset/widget protocols, host commands,
+  `coreHost` respawn/port brokering, host RPC. Main never loads the N-API addon.
+- `src/preload/` — exposes the narrow `window.basalt` surface (host invoke +
+  core port handshake).
+- `src/core/` — core `utilityProcess`: loads the native addon, initializes the
+  app state, installs transport handlers/event emitter.
+- `src/renderer/` — renderer modules:
+  - `main.tsx` / `earlyIpc.ts` — boot entry + early IPC, one browser transport.
+  - `routes/index.tsx` — single route; route loader boot/tree hydrate.
+  - `app-shell/` — `AppShell`, `WorkspaceHost`, `AppRuntime`, `LeafPortalHost`,
+    registrations, overlays, status bar.
+  - `shared/` — `shared/app` headless `App` hub, `shared/session` boot/vault
+    switch, `shared/actions` dispatchers, hooks/commands/services.
+  - `features/` — one domain directory per feature; React leaf views register
+    through `app-shell/registrations.ts` into `app.views`.
+  - `packages/` (repo root) — platform/views/editor/commands/ui/utils/theme.
 
-## 1. The mental model
+## Boot and runtime
 
-Four layers, dependencies flow downward only:
+1. Early IPC starts the one browser transport and `boot`/`get_vault_tree`.
+2. Route loader runs `boot` (or stashed `set_vault`), `bootstrapSession`, and
+   deferred tree seed.
+3. `AppShell`: no `vault_path` renders `VaultSplash` with no `AppRuntime` or
+   `ViewServices`; a loaded vault mounts keyed `WorkspaceHost`.
+4. `WorkspaceHost` creates one `AppRuntime` in a layout effect (before attach);
+   `AppRuntime` owns the hub/workspace/runtime teardown and installs per-vault
+   `ViewServices`/`PickerServices`.
+5. Vault switch drains documents + workspace snapshot, resets ingress epoch,
+   advances transport generation, calls `set_vault`, invalidates the route, and
+   rebuilds the runtime. Quit is `app://request-close` → `flushBeforeQuit`.
 
-```
-routes/       TanStack Router — exactly 1 route ("/"), never more
-app-shell/    Layout composition — the ONLY place cross-feature wiring renders
-shared/       Cross-feature orchestration — the ONLY place to import 2+ features
-features/     Business logic, one directory per domain (zero cross-feature imports)
-packages/     Primitives + registries (no host runtime, no business state, no IPC)
-crates/       Rust compute (searched from the backend)
-```
+## Transport and backend contract
 
-The two rules that trip up most newcomers:
+- Renderer ↔ Rust core uses the direct v4 binary port (`@workspace/platform`);
+  host commands use the preload/main bridge. Generated endpoint tables are bound
+  to the one transport (`app.endpoints` at runtime; boot tables pre-vault).
+- Rust endpoint manifest/routing lives in `crates/basalt-napi/src/ipc/` and
+  `src/commands/router.rs`; generated TS lives in `packages/platform/src/generated/`.
+- Rust authority, persistence tiers (`WorkspaceDb`, `VaultDb`, `config.json`),
+  write lane, session/generation fencing, and event flow are documented in
+  [`ARCHITECTURE.md`](../../ARCHITECTURE.md) §7–§9.
 
-- **Features never import each other** — each of the 15 `features/*`
-  directories has no imports between them. If two features must talk,
-  the wiring lives in `shared/` or `app-shell/`. The one exception is
-  type-only imports via a feature's `types.ts`.
-- **The shell renders from registries, not hardcoded imports** — new panels and
-  leaves register in `app-shell/registrations.ts` (ADR-011). You almost
-  never edit `app-shell/SideDock.tsx` or the tab rendering to add a view.
-- **Heavy leaf runtimes stay lazy** — packages like `@excalidraw/excalidraw`,
-  `@codemirror/*`, `mermaid`, and `@xyflow/*` must never be statically imported
-  by shell or shared code. Constants live in `constants.ts` (not component files),
-  cross-feature services dynamically import on demand, and the build-time
-  `assert-clean-entry-preload` gate prevents leaks into entry preloads.
+## Architecture guardrails
 
-Each feature directory has an `index.ts` barrel — the only legal import
-surface for other layers.
-
----
-
-## 2. Directory map
-
-```
-src/
-├── main/                     # Electron main: window, asset protocol, RPC host
-├── preload/                  # contextBridge → window.basalt (the only host surface)
-└── renderer/                 # React app (everything below)
-    ├── main.tsx              # Entry: ttiMark("js_entry") → createRouter → providers
-    ├── routeTree.gen.ts          # GENERATED by TanStack Router — do not edit
-    ├── routes/
-    │   ├── __root.tsx            # Root provider tree (commands, keybindings, tooltips)
-    │   └── index.tsx             # "/" loader → invoke("boot") → renders <Boot/>
-    ├── shared/                   # Cross-feature orchestration (barrel: index.ts)
-    │   ├── useWorkspace.ts       # useWorkspace — the single cross-feature orchestrator
-    │   ├── AppProvider.tsx       # Workspace provider; exports useAppContext()
-    │   ├── useLeafServices.ts    # LeafProps services bag → feature hooks
-    │   ├── activeEditor.ts       # Active editor controller state tracking
-    │   ├── LeafHeader.tsx        # Per-leaf header band (pin, close, rename gate)
-    │   ├── clipboardService.ts   # OS clipboard: text/html/image read/write (ADR-041)
-    │   ├── openEntry.ts          # Vault path open dispatch: facts → view or OS (ADR-044)
-    │   ├── pluginEventBus.ts     # Plugin event dispatch (ADR-049)
-    │   ├── usePluginBridge.tsx   # Plugin host ↔ feature seams
-    │   ├── PluginLeafHost.tsx    # Dynamic plugin-leaf container (ADR-049)
-    │   ├── CommunityPluginProvider.tsx
-    │   ├── useCalendar.ts        # Calendar view state seam
-    │   ├── gestures/             # Global pointer/keyboard gesture handling
-    │   ├── file-dnd/             # Drag/drop path routing into panes
-    │   ├── benchmarks/           # dev-benchmark command registrations
-    │   ├── commands/             # Side-effect command registrations
-    │   │   ├── editorCommands.tsx  # Editor feature commands (active-note-aware)
-    │   │   ├── workspaceCommands.ts# Tab + vault commands (active-note-aware)
-    │   │   ├── tableCommands.tsx   # Table control commands
-    │   │   ├── dockCommands.ts     # Dock open/close/swap commands
-    │   │   └── devBenchmarks.ts    # Benchmark harness commands (dev only)
-    │   └── *.test.*              # Seam tests colocated with their modules
-    ├── app-shell/
-    │   ├── Boot.tsx              # One-time boot boundary: settings seed + tab hydration
-    │   ├── Shell.tsx            # Workspace grid composition; gates on vault present
-    │   ├── Overlays.tsx         # Lazy modals/settings/context menus
-    │   ├── ThemeProvider.tsx     # data-theme from settings store
-    │   ├── Ribbon.tsx            # Far-left quick-access bar
-    │   ├── StatusBar.tsx         # Note name + word/char counts
-    │   ├── SideDock.tsx          # GENERIC registry-driven dock — knows no views
-    │   ├── DockGroup.tsx + DockTab.tsx  # Dock tab chrome (ADR-043)
-    │   ├── registrations.ts      # ★ viewRegistry + leafRegistry registration entry point
-    │   ├── tti.ts                # ttiMark() marks; writeTtiReport() → Rust timings
-    │   └── views/                # Registered dock views (FileExplorer, Search, Bookmarks,
-    │                              Backlinks, Tags, Calendar, Assets — 7 total)
-    └── features/                 # 15 domains, one directory each
-        ├── vault/                # File tree, CRUD, vault picker, IPC via hooks
-        ├── tabs/                 # Tab state, split panes, persistence (ADR-043/025)
-        ├── editor/               # CodeMirror 6, single renderer (ADR-022), autosave, inline title
-        ├── search/               # Tantivy + Nucleo search modal + quick switcher
-        ├── settings/             # Preferences + theme + settings-section registry (ADR-030)
-        ├── graph/                # Graph leaf: WASM force sim + WebGL2 renderer
-        ├── canvas/               # Infinite canvas leaf (ADR-028)
-        ├── drawing/              # Excalidraw-per-file drawing leaf
-        ├── kanban/               # Kanban leaf (ADR-042)
-        ├── tasks/                # Task management feature (ADR-040)
-        ├── templates/            # Note templates
-        ├── calendar/             # Daily notes + calendar view
-        ├── assets/               # Asset management (media, images, attachments)
-        ├── export/               # PDF export (ADR-024)
-        └── plugins/              # WASM plugin UI, settings, state (ADR-046/056)
-```
-
----
-
-## 3. Boot flow
-
-```
-process spawn
-  src/main/index.ts     electron app ready → loads libbasalt.node
-  crates/basalt-napi/src/lib.rs::init_app()
-    PROCESS_START anchor
-    claims BootStage::Booting{gen=0} and spawns preboot lane (ADR-038)
-
-renderer start
-  main.tsx              ttiMark("js_entry") → window mapped immediately
-  routes/index.tsx      loader: parallel invoke("boot") + invoke("get_vault_tree")
-                          ├─ "boot" waits boundedly on BootStage::Ready (ADR-038)
-                          ├─ "get_vault_tree" serves pre-encoded binary tree (BTRE)
-                          ├─ initSettings(boot.settings) & restoreTabWorkspace(...) BEFORE render
-                          └─ prefetchEditorChunk() if active tabs include markdown
-  Boot                  useTabPersistence() (debounced save-back; restore already ran in loader)
-                        → <Shell boot/> (first React commit already final, no second render)
-  Shell                 shared/AppProvider → useWorkspace
-                        gates on vault present; else VaultSplash (pickAndSetVault)
-```
-
-TTI instrumentation (ADR-010) is spread across two sides:
-
-- **Rust:** `BootResult.timings` (µs map) — `process_to_invoke`,
-  `rust:vault_load_or_index`, `rust:search_init`, `rust:build_flat_tree`, …
-- **Frontend:** `app-shell/tti.ts` — `ttiMark("js_entry" | "loader_start" |
-"boot_resolved")`; `writeTtiReport()` merges both → `invoke("write_dev_report")`.
-
----
-
-## 4. Where state lives
-
-| Concern                       | Home                                                | Notes                                                                                  |
-| ----------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Cross-feature orchestration   | `shared/useWorkspace.ts` + `shared/AppProvider.tsx` | Consumed via `useAppContext()`                                                         |
-| Vault tree / CRUD / selection | `features/vault/`                                   | `useVaultTree`, `useVaultController`, `useVaultMutations`                              |
-| Tabs + persistence            | `features/tabs/store/`                              | `core.ts` (layout tree: panes + tabs, ADR-043) + `persistence.ts` (debounced save)     |
-| Active note + stats           | `features/editor/store/activeNote.ts`               | `useActiveNoteStore` — **stats only, never content**                                   |
-| Search + switcher             | `features/search/store.ts`                          | Seq guards against out-of-order IPC                                                    |
-| Settings                      | `features/settings/`                                | `useSetting(key)` selector + settings-section registry                                 |
-| Command/keybinding registries | `packages/commands`, `packages/keybindings`         | `KeybindingProvider` + `KeybindingListener`; `commandService` read by `CommandPalette` |
-
----
-
-## 5. Frontend ↔ backend (Rust) seams
-
-All IPC goes through `window.basalt.invoke(...)` — exposed by `src/preload`
-(contextBridge) and routed by `src/main/rpc` into the addon's `invoke` /
-`invoke_binary` exports, which delegate to the command router
-(`crates/basalt-napi/src/commands/router.rs`). The important contracts:
-
-- **`boot`** → `BootResult` (seed only — never stored globally).
-- **`vault://file-changed`** event → external changes only, by contract. The
-  editor reconciles via `features/editor/lib/reconcile.ts` (identity wins →
-  ignore; clean →
-  reload; dirty → conflict banner).
-- **`open_note` / `save_note`** → autosave path: per-tab `saveManager` 2s
-  debounce, flush on tab-switch/blur/unmount. Batched `open_files`/`save_files`
-  variants exist for future Rust acceleration (ADR-005).
-- **`get_workspace_snapshot` / `save_workspace_snapshot`** → typed workspace snapshot persistence (one 400ms debounce, boot-hydrated).
-- **`rename_note` / `rename_path`** → `updateTabPaths` keeps stable tab ids so
-  EditorState caches, undo history, and dirty state survive moves/renames.
-- **Write contract (backend):** every app-initiated mutation registers
-  self-write markers _before_ touching disk, updates vault cache + search index
-  directly, and emits **nothing** — the frontend refreshes its own tree.
-
-### Backend surface (`crates/basalt-napi/src/`)
-
-```
-lib.rs        PROCESS_START anchor + #[napi] exports (init_app, invoke, invoke_binary,
-              trim_memory, event_queue_stats, set_event_emitter)
-core/
-  app_state.rs  AppState: vault, vault_path, watcher, search, self_writes (Arc-wrapped)
-  config.rs     Three-tier storage: config.json (global) / app_cache_dir()/<vault-hash>.json
-                (index cache) / vault/.basalt/workspace.redb (WorkspaceDb, ADR-056)
-  watcher.rs    vault://file-changed emitter + search flusher
-  indexing.rs   fused boot indexing + background mtime sync (ADR-038)
-  search_indexer.rs  Tantivy commit/flush ownership
-  plugins/      App*Port adapters (vault, storage, net, metadata, search, prompt, registry)
-  workspace.rs  WorkspaceDb transactional persistence (ADR-056) + workspace.json fallback
-commands/
-  boot/         BootStage lane, wait_for_ready (ADR-038), perform, cache_loader, set_vault
-  common.rs       Shared IPC helpers (serde payloads, path handling)
-  files.rs        THE WRITE CONTRACT + open/save/create/delete/move/rename
-  notes/          rename + attach-rename; create_note, …
-  folders/        Folder CRUD + move/rename (create_folder, …)
-  vault/          reindex_vault, get_vault_tree, open_vault_dialog, get_graph
-                  (ADRs 021/044) — get_backlinks lives in notes/
-  search.rs       search_content / search_files (Tantivy + Nucleo)
-  settings.rs     get_settings / set_setting; workspace.rs get/save_workspace_snapshot
-  canvas.rs       open/save/parse canvas; drawing.rs read/save/parse/serialize drawing;
-                  kanban.rs read/save/create-untitled kanban;
-  event_calendar.rs  read_calendar, save_calendar, create_untitled_calendar,
-                  import_calendar (ADR-051 — marker `.md` notes, not `.ics`)
-  tasks/          get_tasks, toggle_task, create_task, update_task, get_task_line
-  templates/      list_templates, read_template
-  dailies/ + calendar/  open_daily_note, calendar_activity
-  assets/         get_assets, asset audit + cleanup, reorganize, save/copy attachment
-  plugins.rs      list_plugins, set_plugin_enabled, run_plugin_command, dispatch_plugin_event
-  entry.rs        classify_entry (content facts), open_in_system (ADR-062)
-  query.rs        run_query (DQL — basalt-tables, ADR-020/045)
-  frontmatter.rs  parse_frontmatter (backend twin of the in-editor WASM parser)
-  dev.rs          write_dev_report → <tempdir>/basalt-reports/
-```
-
-### 5.1 Host security surface (scheme / CSP / sandbox)
-
-The Electron host is the trust boundary; the renderer gets one narrow surface.
-
-- **Window:** `webPreferences` sets `sandbox: true`, `contextIsolation: true`,
-  `nodeIntegration: false` (`src/main/window.ts`). The preload exposes only
-  `window.basalt`; renderer code reaches it through `@workspace/platform`.
-- **`asset://`:** registered before `app.whenReady()` with `standard`, `secure`,
-  `supportFetchAPI`, `corsEnabled`, `stream`, `bypassCSP`
-  (`src/main/protocol.ts`). `convertFileSrc` emits
-  `asset://localhost/<encoded-path>`; the handler serves an absolute path as
-  given, or resolves a relative path against the active vault root, through
-  `net.fetch(file://…)`. `bypassCSP` lets pages load `asset://` resources
-  despite their own policy; it is not a CSP for the page.
-- **Plugin iframe:** `PluginIframeLeaf` mounts `sandbox="allow-scripts"` over
-  `asset://` and bridges only `postMessage` (ADR-049 §6). The opaque origin
-  blocks host DOM/`window.basalt` access, forms, popups, and top navigation.
-  It does **not** block network egress: the host injects no CSP into plugin
-  documents, so "no remote resources" is an authoring/review rule, not an
-  engine guarantee.
-- **Renderer CSP:** none is installed — `src/renderer/index.html` has no
-  `Content-Security-Policy` meta and main installs no header. The renderer is
-  trusted app code; the boundary is process isolation plus the preload surface,
-  not CSP.
-- **Navigation:** `setWindowOpenHandler` sends only `http:`/`https:` to the OS
-  browser and denies every other window open (`src/main/window.ts`).
-
----
-
-## 6. Registries — the ADR-011 spine
-
-| Registry            | Package file                          | Entries                                                                                                   | Rendered by                                        |
-| ------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `viewRegistry`      | `packages/views/src/registry.ts`      | 7 views: `file-explorer`, `search`, `bookmarks` (left); `backlinks`, `tags`, `calendar`, `assets` (right) | `app-shell/SideDock.tsx` (generic)                 |
-| `leafRegistry`      | `packages/views/src/leaf-registry.ts` | 6 leaves: `markdown`, `graph`, `canvas`, `drawing`, `kanban`, `calendar` (lazy-loaded except markdown)    | tab content resolution in `Shell`                  |
-| `commandService`    | `packages/commands`                   | editor/search/settings/tab commands                                                                       | `CommandPalette` (reads `commandService` directly) |
-| `keybindingService` | `packages/keybindings`                | command-declared hotkeys + `when` clauses                                                                 | `KeybindingListener` (single window listener)      |
-| Settings sections   | `features/settings/lib/registry.ts`   | `settingsRegistry.register(...)` (ADR-030)                                                                | `SettingsModal`                                    |
-
-**If you're adding a view or leaf:** register it in
-`app-shell/registrations.ts`. That is the entire wiring step — the shell
-renders whatever the registries hold.
-
----
-
-## 7. Key entry points for an agent
-
-| Task                              | Look at                                                                          |
-| --------------------------------- | -------------------------------------------------------------------------------- |
-| Add a sidebar dock / leaf         | `app-shell/registrations.ts` + `packages/views`                                  |
-| Wire two features together        | `shared/` (never inside a feature)                                               |
-| Trace a note open → editor → save | `shared/useWorkspace.ts` → `useEditor` → `lib/saveManager`                       |
-| Understand the editor typing path | `packages/editor` (CM6 extensions) — **keep the keystroke path React-free**      |
-| Add an IPC command                | `crates/basalt-napi/src/lib.rs` + `commands/*`; expose via a feature hook                 |
-| Understand boot / TTI             | `app-shell/Boot.tsx`, `routes/index.tsx`, `app-shell/tti.ts`, `commands/boot.rs` |
-
-## 8. Non-negotiables (quick list)
-
-- Features never import each other (types-only via `types.ts` exception).
-- No per-keystroke React re-renders in the editor — CM6 state is swapped via
-  `view.setState()` on an uncontrolled host (`Host.tsx`).
-- Batch `invoke()` calls; never N serial calls when one batched call works.
-- Virtualize lists over ~100 items (`@tanstack/react-virtual`).
-- Colors use `--sat-*` tokens only; no raw hex/Tailwind color classes.
-- Comments: no banner/box dividers; state reasoning inline with ADR as a
-  trailing footnote (CONVENTIONS §8).
+- Features never import each other (type-only `types.ts` exception) or
+  `shared/`/`app-shell/`; cross-feature orchestration lives in `shared/`.
+- Do not add new runtime/transport/session/store/registry/event owners; reuse
+  the existing hub, workspace, view registry, commands, and shared hooks per
+  `ARCHITECTURE.md` §10.
+- The renderer is state-driven with one route (`/`); new views are
+  `ViewDescriptor` registrations, not shell component switches or new routes.
+- Run `bun run lint`, `bun run --cwd apps/desktop typecheck`, and bounded tests
+  for touched files. See `docs/conventions/testing.md` for verification branches.

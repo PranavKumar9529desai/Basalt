@@ -1,8 +1,15 @@
 # Settings system
 
 - Status: accepted
-
-A registry-driven, declarative + component hybrid settings architecture gives Obsidian-class configuration UX while complying with the four-layer dependency rules, `--sat-*` tokens and shadcn/Radix primitives.
+- Implementation correction (../../../ARCHITECTURE.md)):
+  the live `SettingsClient` API is `get/getAll/set/applyAll/onChanged` (no
+  `refresh()`/`replaceAll()`); boot/import use `applyAll`, and the manifest has
+  `boot`/`set_setting` (no `get_settings`/`get_vault_settings`/`set_vault_setting`
+  endpoints). The TS/UI adapter seam is `@ui-sdk/react` behind `packages/ui`
+  adapters, not Radix directly. **Known double-source to resolve:** TS
+  `settingScope()` (vault list, default app), Rust `SettingScope::of_key` (12-key
+  app list, default vault), and onboarding's scope map disagree for several keys;
+  see `ARCHITECTURE.md` §9 before relying on a tier.
 
 ## §1 (Settings Tab Registry) — `settingsRegistry`
 Settings tabs register dynamically; no hardcoded navigation arrays. Each section declares `id`, `label`, `group` (`options` / `core-plugins` / `community-plugins`), `icon`, `order`, optional `pluginId`, `isEnabled` predicate, optional `component` for complex sections and optional `specs: SettingItemSpec[]` for declarative rendering. Loading/enabling a core plugin calls `settingsRegistry.register(...)`; disabling it calls `unregister(id)`, and if that section was open, `activeSection` falls back to `general`. Section families: Appearance (accent color, font family, base font size, §1.B), Editor (§1.C), Files & links (§1.D), Daily notes, Templates, Tasks, Hotkeys, Core plugins, Community plugins.

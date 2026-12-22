@@ -1,11 +1,12 @@
 # File Organization (Current Structure)
 
-> Orientation tree, verified against `apps/desktop/src/renderer/` (2026-12-16).
-> The workspace/shell module map is canonical in
+> Orientation tree, verified against `apps/desktop/src/renderer/`.
+> **Current ownership/lifecycle map lives in [`ARCHITECTURE.md`](../../ARCHITECTURE.md)** — this file only answers where files/directories live. The workspace/shell
+> module map is in
 > [ADR-0139 §2.8](../adr/ui-layout/0139-unified-imperative-workspace-and-app-hub.md);
 > data-flow, freshness, and transport decisions are in
 > [ADR-0140](../adr/foundations/0140-data-flow-architecture.md). When this tree
-> and an ADR disagree, the ADR wins and this file is stale.
+> and an ADR or `ARCHITECTURE.md` disagree, the architecture map/ADR wins and this file is stale.
 
 ```
 apps/desktop/src/renderer/
@@ -26,10 +27,11 @@ apps/desktop/src/renderer/
 │   ├── app/                   # App hub (ADR-0139 §2.6): App.ts / createApp.ts,
 │   │                          #   eventIngress.ts (the one vault-batch ingress),
 │   │                          #   EventBus.ts, types.ts (AppEventMap),
-│   │                          #   VaultClient / SettingsClient /
-│   │                          #   PluginHostClient / ViewRegistry
-│   ├── hooks/, components/, commands/, services/, session/, agent/
-│   ├── file-dnd/, gestures/, benchmarks/, perf/, actions/, types/
+│   │                          #   VaultClient / DocumentAuthority /
+│   │                          #   WorkingCopyRegistry / SettingsClient /
+│   │                          #   PluginHostClient / ViewRegistry / recents
+│   ├── hooks/, components/, commands/, services/, session/, actions/
+│   ├── agent/, file-dnd/, gestures/, benchmarks/, perf/, types/
 │   └── index.ts               # shared barrel
 └── features/                  # one dir per domain; leaf views are React and
     │                          #   mount through LeafPortalHost (ADR-0139 §2.2)
@@ -39,7 +41,7 @@ apps/desktop/src/renderer/
     │   │                      #   Ribbon, workspaceLayout.ts (leaf lifecycle +
     │   │                      #   hydration builders), workspaceEvents.ts,
     │   │                      #   splitGeometry.ts, slidingGeometry.ts,
-    │   │                      #   LeafHistory.ts
+    │   │                      #   LeafHistory.ts, frame chrome, leaf navigation
     │   ├── dnd/               # DragController (one pointer owner), hitTest.ts
     │   │                      #   + hitTestGeometry.ts, dropOverlay.ts, dnd.css
     │   ├── persistence/       # v4 snapshot: schema, hydrate, validate,
@@ -54,9 +56,14 @@ apps/desktop/src/renderer/
          features never reach into another feature's internals)
 ```
 
-`packages/` (platform, views, editor, commands, utils, ui, …) and `crates/`
-(native vault/search/graph compute) sit outside the renderer; the renderer
-asks them through the hub's endpoint tables and clients only.
+`app-shell/` also holds `LeafPortalHost.tsx` (the one React leaf tree),
+`viewServices.ts`, `appViews.ts`, `Overlays.tsx`, `StatusBar.tsx`,
+`WindowControls.tsx`, `VaultProfile.tsx`, `tti.ts`, and `registrations.ts`.
+
+`packages/` (platform, views, editor, commands, keybindings, utils, ui, theme,
+graph, benchmarks, …) and `crates/` (native vault/search/graph/compute) sit
+outside the renderer; renderer code reaches Rust facts through generated
+endpoint tables and the hub clients/patterns in `ARCHITECTURE.md`.
 
 ## Layer rules (seams agents must not cross)
 

@@ -72,7 +72,7 @@ of remounting.
 
 ### 13.4 Registry-First Leaf Capabilities (ADR-011)
 
-Chrome capabilities (such as `canRename`, `canToggleMode`) MUST be declared on the `ViewDescriptor` (`packages/views/src/types/descriptor.ts`) in the `viewRegistry.register` entry in `app-shell/registrations.ts` and read by UI chrome from the resolved descriptor.
+Chrome capabilities (such as `canRename`, `canToggleMode`) MUST be declared on the `ViewDescriptor` (`packages/views/src/types/descriptor.ts`) in the `registerBuiltinViews` entry in `app-shell/registrations.ts` and read by UI chrome from the resolved descriptor on `app.views`.
 
 ```tsx
 // ❌ WRONG — hardcoding leaf types in workspace chrome
@@ -88,7 +88,8 @@ canToggleMode={Boolean(descriptor?.canToggleMode)}
 
 `packages/commands/src/commands.json` is the single source of truth for command IDs, `name` fields, categories, and palette icons.
 
-- 🚫 Never declare a keybinding without registering its target command ID in `commands.json` and `icons.ts`; the default keybinding belongs on the command declaration.
+- Declare handlers/availability with `commandDeclaration`/`defineCommand` and contribute through `ContributionHost`; `registerAction` is not the path for new features.
+- 🚫 Never declare a keybinding without declaring its target command ID in `commands.json`; the default keybinding belongs on the command declaration. Command icons are validated against the semantic icon registry by `check-command-icons.ts` (no `icons.ts`).
 - 🚫 Never use inline metadata in `commandService.register()` to bypass `commands.json`. If a command exists, declare it in `commands.json`.
 
 ### 13.6 Vault-Derived Read State (ADR-0139 §2.6, ADR-0140)
@@ -124,6 +125,4 @@ useEffect(() => {
 }, [app, pull]);
 ```
 
-A view never reaches past the hub for a derived read. Lint owns the
-endpoint-to-owner map (`basalt/no-direct-vault-reads`) and the raw-listener
-ban (`basalt/no-raw-vault-listeners`); both catch new direct calls in lint.
+A view never reaches past the hub for a derived read. `basalt/no-raw-vault-listeners` bans raw `listen("vault:…")` calls; `basalt/no-direct-vault-reads` currently checks only legacy literal `invoke`/`coreBulk` forms, so endpoint-table reads rely on this convention. See [`ARCHITECTURE.md`](../../ARCHITECTURE.md) §3 for the current ownership map.

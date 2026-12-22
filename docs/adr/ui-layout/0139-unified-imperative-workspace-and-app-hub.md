@@ -5,6 +5,20 @@
 > the app shell, workspace lifecycle uses hub topics plus leaf-local signals,
 > and tab activation is a local DOM swap without reflow.
 
+> **Implementation corrections (../../../ARCHITECTURE.md)):**
+> `LeafPortalHost` lives in the app shell; the workspace package is
+> React/Zustand-free (ADR-0147). `App` has no `commands`/`metadata` field:
+> commands live in `@workspace/commands`, and `App` owns `events`, `recents`,
+> `directTransport`, `endpoints`, `vault`, `views`, `documentAuthority`,
+> `workingCopies`, `viewStates`, `settings`, `plugins` with optional
+> `workspace`/`keymap`/`editorControllers`. View registration is
+> `registerBuiltinViews` → `registerAppViews` → `app.views`, not a top-level
+> `viewRegistry`. The `features/workspace` barrel is enforced by
+> `check-workspace-barrel-surface.mjs` (38 curated exports), not the 36-name list
+> below. Persistence debounce is 1000 ms (`PersistenceController.ts`). `ViewServices`/
+> `PickerServices` are per-vault runtime bags installed by `AppRuntime`; the
+> no-vault splash has none. The body below is decision history where it differs.
+
 **Decision (TL;DR):** Basalt's workspace becomes one imperative DOM tree — `Workspace` over `WorkspaceItem` → `WorkspaceParent` → `WorkspaceSplit` / `WorkspaceSidedock` / `WorkspaceRoot` / `WorkspaceTabs` / `WorkspaceLeaf` plus `WorkspaceRibbon` — where the main area and both side docks are first-class recursive splits, all leaf views mount through one React tree via `LeafPortalHost` (`createPortal(<LeafView leaf={leaf} />, leaf.contentEl)`) so a move never unmounts, one zero-dependency pointer `DragController` replaces `@dnd-kit/*` across every surface, and layout persists as a single v4 `WorkspaceSnapshot`. Above it, one headless `App` hub (`app.vault`, `app.endpoints`, `app.workspace`, `app.views`, `app.commands`, `app.keymap`, `app.events`) replaces the fragmented singletons and six mirror stores with push-invalidation / pull-on-read data flow over the Rust `core` utility process.
 
 - **Date:** 2026-12-14

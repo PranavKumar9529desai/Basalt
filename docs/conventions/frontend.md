@@ -84,10 +84,12 @@ The shell's gesture modules own frame-wide listeners per gesture through one
 `@dnd-kit/*`), and its hit-testing, drop-overlay morph and fake-target preview
 are plain functions over bounding rects.
 
-Each workspace class keeps its own file under `core/` (`item.ts`, `parent.ts`,
-`split.ts`, `root.ts`, `sidedock.ts`, `tabs.ts`, `leaf.ts`, `ribbon.ts`,
-`workspace.ts`), so `max-file-lines` stays green without a ledger entry; the
-only compatibility module is `persistence/migrateV3ToV4.ts`.
+Each workspace class keeps its own file under `core/` (`WorkspaceItem.ts`,
+`WorkspaceSplit.ts`, `WorkspaceSidedock.ts`, `WorkspaceTabs.ts`,
+`WorkspaceLeaf.ts`, `WorkspaceRibbon.ts`, `Workspace.ts`), so `max-file-lines`
+stays green without a ledger entry; the only compatibility module is
+`persistence/migrateV3ToV4.ts`. The current shell/boot/ownership model is in
+[`ARCHITECTURE.md`](../../ARCHITECTURE.md) §2/§5.
 
 ## App hub and pull-on-read (ADR-0139)
 
@@ -107,13 +109,17 @@ useEffect(() => {
 
 // ❌ mirror store fed by an event bridge — a second copy that drifts
 useEffect(() => {
-  setBacklinks(app.metadata.backlinks(path));
+  setBacklinks(extractBacklinks(note));
 }, [path, revision]);
 ```
 
 The hub is a plain object (`shared/app/`), never a React context; hidden and
-collapsed views issue no reads. Teardown is one `DisposableStore`, rebuilt on
-vault switch.
+collapsed views issue no reads. Vault-derived reads go through the hub's
+endpoint tables/shared hooks (`app.vault`, `app.endpoints`, `ViewServices` in
+the runtime); `app.metadata` does not exist. A vault runtime owns one
+`DisposableStore`, rebuilt on vault switch; pre-vault surfaces use the
+boot/session endpoint seam, not hub/view services. See
+[`ARCHITECTURE.md`](../../ARCHITECTURE.md) §2–§4.
 
 ## File budgets
 
@@ -230,7 +236,8 @@ Silent failures (no error, wrong behavior):
 <span className="sat-type-compact">Note.md</span>
 <span style={{ fontSize: "var(--sat-type-compact)" }} />
 
-// ❌ rejected by basalt/no-adhoc-font-size
+// ❌ rejected by the typography convention (components use role classes;
+//     stylesheet literals are checked by check-tokens.mjs)
 <span className="text-[12px]">
 <span className="text-sm">
 <span style={{ fontSize: 12 }}>
@@ -332,15 +339,16 @@ When a rule needs a new example, add it here and leave the rule one line long.
 
 - **sat-token baking rules**: adapters bake `--sat-*` tokens (basalt/no-bridge-token-classes enforces this). No shadcn token classes (`bg-primary`, etc.) in adapter string/className literals or `cn()`/`cva()` templates.
 
-- **SearchInput is the only search field**: all search-like inputs should resolve to the canonical SearchInput adapter; no clone constructions (PaneFilterInput, inline copies) — they are guardrailed away.
-## Vault read model (ADR-107, read side superseded by ADR-0139)
+- **SearchInput is the only search field**: all search-like inputs should resolve to the canonical SearchInput adapter; no clone constructions (PaneFilterInput, inline copies) — guidance, with `check-ui-contract.mjs` guarding the listed removed modules/importers.
+## Vault read model (ADR-107, read side superseded by ADR-0139/0140)
 
 The write side has one choke point (ADR-063); the read side has one ingress.
 
-- **data family** — the four vault-derived read groups: tree, tags, links,
-  assets. Each is served by one `App` hub client method (`app.vault`,
-  `app.metadata`); a new surface reads that method instead of inventing a
-  refresh rule.
+- **data family** — the vault-derived read groups: tree, tags, links, assets,
+  notes/metadata. Reads go through the generated endpoint tables bound to the
+  hub transport (`app.endpoints`; runtime views reach them via installed
+  `ViewServices`/shared hooks). A new surface reuses the existing pull hook
+  pattern instead of inventing a second cache or refresh rule.
 - **change batch** — `Vault` emits one `VaultChange` per mutation. The host
   `ChangePublisher` coalesces app and external changes into one
   `vault://batch-file-changed` `{ generation, revision, origin, changes,
@@ -350,10 +358,12 @@ The write side has one choke point (ADR-063); the read side has one ingress.
   listener; it fans a targeted invalidation to subscribers. A view re-reads
   the family it renders; it does not keep a copy. An epoch captured before an
   await discards a read that started before a vault switch.
-- **derived read** — a view renders data pulled from `app.vault` /
-  `app.metadata` on mount and after a targeted invalidation; it never calls
-  `get_tag_counts`, `get_backlinks`, `get_assets` or `get_vault_tree` itself.
-  Raw `listen("vault:…")` is lint-rejected outside `shared/app/`.
+- **derived read** — a visible view pulls on mount and after a targeted
+  invalidation through existing hooks/actions (e.g. `useVisiblePathQuery`,
+  `useTagCounts`, `useAssetsData`, `refreshVaultTree`); hidden/collapsed views
+  issue no reads. Raw `listen("vault:…")` is lint-rejected outside
+  `shared/app/`; `basalt/no-direct-vault-reads` only checks legacy literal
+  `invoke`/`coreBulk` calls, so endpoint-table usage relies on this convention.
 - **invalid frontmatter** — a block the indexer cannot parse. The properties
   widget is not offered; the note shows the raw YAML with an `InvalidYaml`
   diagnostic so the text stays editable and the panel cannot disagree with the

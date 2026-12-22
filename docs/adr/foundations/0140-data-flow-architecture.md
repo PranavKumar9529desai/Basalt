@@ -4,6 +4,12 @@
 > workspace lifecycle invalidation (active leaf/note, leaves, tabs, layout)
 > joins the App hub's typed event bus; consumers pull the Workspace tree and
 > leaf handles, and workspace hot paths emit no events per pointer frame.
+>
+> **Current implementation corrections:** graph layout is the native core graph
+> session (ADR-0148) — the old GPU/WASM engine choice and `graph_sim.wasm` paths
+> are gone; the authoritative current ownership/lifecycle map is
+> [`ARCHITECTURE.md`](../../../ARCHITECTURE.md). Where decision text below names
+> removed crates/files or old timelines, follow the map.
 
 - **Status:** Accepted (2026-12-15) — all grilling rounds concluded (decisions 1–57) [derived: rounds 1–9 session record]
 - **Deciders:** Basalt Core
