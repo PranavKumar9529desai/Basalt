@@ -54,12 +54,6 @@ pub(super) struct Fa2State {
     global_speed: f32,
     calm_steps: u32,
     settled: bool,
-    #[cfg(not(target_arch = "wasm32"))]
-    last_tree_ms: f32,
-    #[cfg(not(target_arch = "wasm32"))]
-    last_force_ms: f32,
-    #[cfg(not(target_arch = "wasm32"))]
-    last_integ_ms: f32,
 }
 
 impl Fa2State {
@@ -74,12 +68,6 @@ impl Fa2State {
             global_speed: 1.0,
             calm_steps: 0,
             settled: false,
-            #[cfg(not(target_arch = "wasm32"))]
-            last_tree_ms: 0.0,
-            #[cfg(not(target_arch = "wasm32"))]
-            last_force_ms: 0.0,
-            #[cfg(not(target_arch = "wasm32"))]
-            last_integ_ms: 0.0,
         }
     }
 
@@ -100,13 +88,14 @@ impl Fa2State {
         !has_pin && self.settled
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn last_timings(&self) -> (f32, f32, f32) {
-        (self.last_tree_ms, self.last_force_ms, self.last_integ_ms)
+    #[cfg(test)]
+    pub(super) fn is_latched(&self) -> bool {
+        self.settled
     }
 
     /// Run one full ForceAtlas2 step: tree rebuild, parallel fused force pass,
     /// deterministic swing/traction damping, and clamped position integration.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn step(
         &mut self,
         pos: &mut [f32],
@@ -116,6 +105,63 @@ impl Fa2State {
         params: &GraphParams,
         drag_pin: Option<(usize, f32, f32)>,
         cooling: f32,
+        allow_settle: bool,
+    ) {
+        self.run_step(
+            pos,
+            vel,
+            mass,
+            tree,
+            params,
+            drag_pin,
+            cooling,
+            allow_settle,
+            None,
+        );
+    }
+
+    /// Timed variant used only by `ForceGraph::step_timed`; keeps `Instant`
+    /// sampling off the production `step()` hot path.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn step_timed(
+        &mut self,
+        pos: &mut [f32],
+        vel: &mut [f32],
+        mass: &[f32],
+        tree: &mut QuadTree,
+        params: &GraphParams,
+        drag_pin: Option<(usize, f32, f32)>,
+        cooling: f32,
+        allow_settle: bool,
+    ) -> (f32, f32, f32) {
+        let mut timings = (0.0f32, 0.0f32, 0.0f32);
+        self.run_step(
+            pos,
+            vel,
+            mass,
+            tree,
+            params,
+            drag_pin,
+            cooling,
+            allow_settle,
+            Some(&mut timings),
+        );
+        timings
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_step(
+        &mut self,
+        pos: &mut [f32],
+        vel: &mut [f32],
+        mass: &[f32],
+        tree: &mut QuadTree,
+        params: &GraphParams,
+        drag_pin: Option<(usize, f32, f32)>,
+        cooling: f32,
+        allow_settle: bool,
+        mut timings: Option<&mut (f32, f32, f32)>,
     ) {
         if self.settled {
             return;
@@ -130,23 +176,27 @@ impl Fa2State {
         self.update_drag_boost(drag_pin.map(|(i, _, _)| i));
 
         #[cfg(not(target_arch = "wasm32"))]
-        let t0 = std::time::Instant::now();
+        let t0 = timings.as_ref().map(|_| std::time::Instant::now());
         rebuild_tree(tree, pos, mass, FA2_THETA);
         #[cfg(not(target_arch = "wasm32"))]
-        let tree_ms = t0.elapsed().as_secs_f64() as f32 * 1000.0;
+        if let (Some(t), Some(start)) = (timings.as_mut(), t0) {
+            t.0 = start.elapsed().as_secs_f64() as f32 * 1000.0;
+        }
 
         #[cfg(not(target_arch = "wasm32"))]
-        let t1 = std::time::Instant::now();
+        let t1 = timings.as_ref().map(|_| std::time::Instant::now());
         compute_forces_into(tree, &self.csr, pos, mass, coeffs, &mut self.force);
         let (total_swing, total_tract) =
             accumulate_swing_traction(n, mass, &self.force, &self.prev_force);
         self.global_speed =
             next_global_speed(self.global_speed, total_swing, total_tract);
         #[cfg(not(target_arch = "wasm32"))]
-        let force_ms = t1.elapsed().as_secs_f64() as f32 * 1000.0;
+        if let (Some(t), Some(start)) = (timings.as_mut(), t1) {
+            t.1 = start.elapsed().as_secs_f64() as f32 * 1000.0;
+        }
 
         #[cfg(not(target_arch = "wasm32"))]
-        let t2 = std::time::Instant::now();
+        let t2 = timings.as_ref().map(|_| std::time::Instant::now());
         let max = integrate_fa2(
             pos,
             vel,
@@ -159,12 +209,10 @@ impl Fa2State {
             cooling,
         );
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.last_tree_ms = tree_ms;
-            self.last_force_ms = force_ms;
-            self.last_integ_ms = t2.elapsed().as_secs_f64() as f32 * 1000.0;
+        if let (Some(t), Some(start)) = (timings.as_mut(), t2) {
+            t.2 = start.elapsed().as_secs_f64() as f32 * 1000.0;
         }
-        if drag_pin.is_none() && max <= SETTLED_DISP_THRESHOLD {
+        if allow_settle && drag_pin.is_none() && max <= SETTLED_DISP_THRESHOLD {
             self.calm_steps = self.calm_steps.saturating_add(1);
             if self.calm_steps >= SETTLE_CALM_STEPS {
                 self.settled = true;

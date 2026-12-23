@@ -170,9 +170,10 @@ fn force_atlas2_rejects_non_finite_pins_and_stays_awake_for_active_target() {
     assert!(graph.positions().iter().all(|v| v.is_finite()));
 
     graph.set_alpha_target(0.3);
-    for _ in 0..20 {
+    for _ in 0..120 {
         graph.step();
         assert!(!graph.is_settled(), "active alpha_target must keep FA2 awake");
+        assert!(!graph.fa2_latched_for_test(), "inner FA2 latch must stay open");
     }
     graph.set_alpha_target(0.0);
     assert!(settle(&mut graph, 1_000));
@@ -199,5 +200,21 @@ fn force_atlas2_wakes_on_force_change_and_reheat() {
     }
     assert_ne!(graph.positions(), refrozen.as_slice());
     assert!(settle(&mut graph, 1_000));
-    assert!(graph.step_timed().tree_ms >= 0.0 || graph.is_settled());
+}
+
+#[test]
+fn force_atlas2_step_timed_matches_step_and_reports_phase_timings() {
+    let layout = clique_graph(2, 8);
+    let mut timed = ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    let mut plain = ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    for _ in 0..4 {
+        assert!(!timed.is_settled());
+        let t = timed.step_timed();
+        plain.step();
+        for value in [t.tree_ms, t.repel_ms, t.collide_ms, t.links_ms, t.integ_ms] {
+            assert!(value.is_finite() && value >= 0.0);
+        }
+        assert_eq!(timed.positions(), plain.positions());
+        assert_eq!(timed.is_settled(), plain.is_settled());
+    }
 }

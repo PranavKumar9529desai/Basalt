@@ -279,6 +279,11 @@ impl ForceGraph {
         self.mode
     }
 
+    #[cfg(test)]
+    pub(super) fn fa2_latched_for_test(&self) -> bool {
+        self.fa2.as_ref().is_some_and(|fa2| fa2.is_latched())
+    }
+
     fn reset_fa2_dynamics(&mut self) {
         if let Some(fa2) = &mut self.fa2 {
             fa2.reset_dynamics();
@@ -412,9 +417,9 @@ impl ForceGraph {
         while !self.step_budgeted(usize::MAX) {}
     }
 
-    fn fa2_step(&mut self) {
+    fn fa2_cooling(&mut self) -> f32 {
         self.cool_alpha();
-        let cooling = if self.drag_pin.is_some() || self.alpha_target > ALPHA_MIN {
+        if self.drag_pin.is_some() || self.alpha_target > ALPHA_MIN {
             self.fa2_cooling = 1.0;
             1.0
         } else {
@@ -424,7 +429,12 @@ impl ForceGraph {
                 self.fa2_cooling = 1.0;
             }
             self.alpha * self.fa2_cooling
-        };
+        }
+    }
+
+    fn fa2_step(&mut self) {
+        let cooling = self.fa2_cooling();
+        let allow_settle = self.drag_pin.is_none() && self.alpha_target <= ALPHA_MIN;
         if let Some(fa2) = &mut self.fa2 {
             fa2.step(
                 &mut self.pos,
@@ -434,7 +444,36 @@ impl ForceGraph {
                 &self.params,
                 self.drag_pin,
                 cooling,
+                allow_settle,
             );
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn fa2_step_timed(&mut self) -> StepTimings {
+        let cooling = self.fa2_cooling();
+        let allow_settle = self.drag_pin.is_none() && self.alpha_target <= ALPHA_MIN;
+        let (tree_ms, repel_ms, integ_ms) = if let Some(fa2) = &mut self.fa2 {
+            fa2.step_timed(
+                &mut self.pos,
+                &mut self.vel,
+                &self.mass,
+                &mut self.tree,
+                &self.params,
+                self.drag_pin,
+                cooling,
+                allow_settle,
+            )
+        } else {
+            (0.0, 0.0, 0.0)
+        };
+        // ForceAtlas2 fuses link attraction into its force pass; report it in repel_ms.
+        StepTimings {
+            tree_ms,
+            repel_ms,
+            collide_ms: 0.0,
+            links_ms: 0.0,
+            integ_ms,
         }
     }
 
@@ -446,18 +485,7 @@ impl ForceGraph {
             return StepTimings::default();
         }
         if self.fa2.is_some() {
-            self.fa2_step();
-            let (tree_ms, repel_ms, integ_ms) = self
-                .fa2
-                .as_ref()
-                .map_or((0.0, 0.0, 0.0), |fa2| fa2.last_timings());
-            return StepTimings {
-                tree_ms,
-                repel_ms,
-                collide_ms: 0.0,
-                links_ms: 0.0,
-                integ_ms,
-            };
+            return self.fa2_step_timed();
         }
         let t0 = Instant::now();
         self.sanitize_finite();
