@@ -372,6 +372,7 @@ fn step_graph_session_sync(
     let should_step = !entry.sim.is_settled()
         || args.reheat == Some(true)
         || args.pin.is_some()
+        || args.unpin == Some(true)
         || args.alpha_target.is_some_and(|t| t > 0.0);
     if should_step {
         entry.sim.step();

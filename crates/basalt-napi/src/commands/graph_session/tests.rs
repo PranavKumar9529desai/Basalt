@@ -694,6 +694,85 @@ async fn clustered_mode_uses_force_atlas2_and_auto_switches_above_5k() {
 }
 
 #[tokio::test]
+async fn clustered_session_settles_freezes_and_wakes_on_pin() {
+    let (_dir, state, _src) = make_test_state();
+    for i in 0..12 {
+        let next = (i + 1) % 12;
+        add_note(
+            &state,
+            &format!("n{i:02}.md"),
+            &format!("[[n{next:02}]]"),
+            10 + i as u64,
+        );
+    }
+    let mut open = default_open("settle");
+    open.show_tags = false;
+    open.layout_mode = GraphLayoutMode::Clustered;
+    let _ = graph_session_open(&state, open).await.expect("open");
+    let session = state.session().expect("session");
+    let step = |patch: &dyn Fn(&mut GraphSessionStepArgs)| {
+        let mut args = GraphSessionStepArgs {
+            session_id: "settle".into(),
+            pin: None,
+            unpin: None,
+            alpha_target: None,
+            forces: None,
+            reheat: None,
+        };
+        patch(&mut args);
+        decode_step(&step_graph_session_sync(session.clone(), args).expect("step"))
+    };
+
+    let mut settled = false;
+    for _ in 0..400 {
+        let d = step(&|_| {});
+        if d.settled {
+            settled = true;
+            break;
+        }
+    }
+    assert!(settled, "clustered session did not settle within 400 steps");
+    let frozen = step(&|_| {});
+    assert!(frozen.settled);
+    for _ in 0..10 {
+        let d = step(&|_| {});
+        assert!(d.settled);
+        assert_eq!(d.positions, frozen.positions, "settled session must not move");
+    }
+
+    // Dragging wakes the physics; releasing it settles and freezes again.
+    let px = frozen.positions[0] + 250.0;
+    let py = frozen.positions[1];
+    let woken = step(&|args| {
+        args.pin = Some(GraphPinArgs { index: 0, x: px, y: py });
+        args.alpha_target = Some(0.3);
+    });
+    assert!(!woken.settled, "pin must wake ForceAtlas2");
+    assert_ne!(woken.positions, frozen.positions);
+    for _ in 0..5 {
+        let _ = step(&|_| {});
+    }
+    let mut re_settled = false;
+    for _ in 0..400 {
+        let d = step(&|args| {
+            if args.unpin.is_none() {
+                args.unpin = Some(true);
+                args.alpha_target = Some(0.0);
+            }
+        });
+        if d.settled {
+            re_settled = true;
+            break;
+        }
+    }
+    assert!(re_settled, "session did not re-settle after release");
+    let refrozen = step(&|_| {});
+    for _ in 0..5 {
+        assert_eq!(step(&|_| {}).positions, refrozen.positions);
+    }
+}
+
+#[tokio::test]
 async fn snapshot_cache_hits_on_filter_toggle_and_invalidates_on_revision_bump() {
     let (_dir, state, _src) = make_test_state();
     add_note(&state, "a.md", "#tag1\n[[b]]", 10);

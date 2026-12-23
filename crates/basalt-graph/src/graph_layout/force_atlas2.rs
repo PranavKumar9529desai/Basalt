@@ -28,6 +28,7 @@ const MAX_GLOBAL_SPEED: f32 = 5.0;
 const JITTER_TOLERANCE: f32 = 1.0;
 const MAX_SPEED_RISE: f32 = 0.5;
 const SETTLED_DISP_THRESHOLD: f32 = 0.05;
+const SETTLE_CALM_STEPS: u32 = 6;
 
 /// Physics model selector for [`super::ForceGraph`].
 #[non_exhaustive]
@@ -132,6 +133,9 @@ pub(super) struct Fa2State {
     last_pin: Option<usize>,
     global_speed: f32,
     avg_disp: f32,
+    max_disp: f32,
+    calm_steps: u32,
+    settled: bool,
 }
 
 impl Fa2State {
@@ -145,6 +149,9 @@ impl Fa2State {
             last_pin: None,
             global_speed: 1.0,
             avg_disp: f32::INFINITY,
+            max_disp: f32::INFINITY,
+            calm_steps: 0,
+            settled: false,
         }
     }
 
@@ -153,10 +160,18 @@ impl Fa2State {
         self.force.fill(0.0);
         self.global_speed = 1.0;
         self.avg_disp = f32::INFINITY;
+        self.max_disp = f32::INFINITY;
+        self.calm_steps = 0;
+        self.settled = false;
+    }
+
+    pub(super) fn wake(&mut self) {
+        self.calm_steps = 0;
+        self.settled = false;
     }
 
     pub(super) fn is_settled(&self, has_pin: bool) -> bool {
-        !has_pin && self.avg_disp < SETTLED_DISP_THRESHOLD
+        !has_pin && self.settled
     }
 
     /// Run one full ForceAtlas2 step: tree rebuild, parallel fused force pass,
@@ -169,10 +184,16 @@ impl Fa2State {
         tree: &mut QuadTree,
         params: &GraphParams,
         drag_pin: Option<(usize, f32, f32)>,
+        cooling: f32,
     ) {
+        if self.settled {
+            return;
+        }
         let n = mass.len();
         if n == 0 {
             self.avg_disp = 0.0;
+            self.max_disp = 0.0;
+            self.settled = true;
             return;
         }
         let coeffs = Fa2Coeffs::from_params(params);
@@ -184,7 +205,7 @@ impl Fa2State {
         let (total_swing, total_tract) =
             accumulate_swing_traction(n, mass, &self.force, &self.prev_force);
         self.update_global_speed(total_swing, total_tract);
-        self.avg_disp = integrate_fa2(
+        let (avg, max) = integrate_fa2(
             pos,
             vel,
             &self.force,
@@ -193,7 +214,22 @@ impl Fa2State {
             self.global_speed,
             coeffs,
             drag_pin,
+            cooling,
         );
+        self.avg_disp = avg;
+        self.max_disp = max;
+        if drag_pin.is_none() && max <= SETTLED_DISP_THRESHOLD {
+            self.calm_steps = self.calm_steps.saturating_add(1);
+            if self.calm_steps >= SETTLE_CALM_STEPS {
+                self.settled = true;
+                self.force.fill(0.0);
+                self.prev_force.fill(0.0);
+                vel.fill(0.0);
+                return;
+            }
+        } else {
+            self.calm_steps = 0;
+        }
         std::mem::swap(&mut self.prev_force, &mut self.force);
     }
 
@@ -411,13 +447,14 @@ fn integrate_fa2(
     global_speed: f32,
     coeffs: Fa2Coeffs,
     drag_pin: Option<(usize, f32, f32)>,
-) -> f32 {
+    cooling: f32,
+) -> (f32, f32) {
     let n = speed_boost.len();
-    let disp_sum: f32 = {
+    let (disp_sum, max_disp): (f32, f32) = {
         #[cfg(not(target_arch = "wasm32"))]
         if n >= PARALLEL_THRESHOLD {
             use rayon::prelude::*;
-            let chunk_sums: Vec<f32> = pos[..n * 2]
+            let chunk_totals: Vec<(f32, f32)> = pos[..n * 2]
                 .par_chunks_mut(PARALLEL_CHUNK_NODES * 2)
                 .zip(vel[..n * 2].par_chunks_mut(PARALLEL_CHUNK_NODES * 2))
                 .zip(force[..n * 2].par_chunks(PARALLEL_CHUNK_NODES * 2))
@@ -425,6 +462,7 @@ fn integrate_fa2(
                 .zip(speed_boost.par_chunks(PARALLEL_CHUNK_NODES))
                 .map(|((((pc, vc), fc), prc), bc)| {
                     let mut sum = 0.0f32;
+                    let mut max = 0.0f32;
                     for (i, &boost) in bc.iter().enumerate() {
                         let ix = i * 2;
                         let iy = ix + 1;
@@ -433,7 +471,8 @@ fn integrate_fa2(
                         let dfx = fx - prc[ix];
                         let dfy = fy - prc[iy];
                         let swing = (dfx * dfx + dfy * dfy).sqrt();
-                        let eff_speed = (global_speed * boost) / (1.0 + global_speed * swing.sqrt());
+                        let eff_speed = (global_speed * boost * cooling)
+                            / (1.0 + global_speed * swing.sqrt());
                         let (dx, dy) = clamp_displacement(
                             fx * eff_speed * coeffs.dt,
                             fy * eff_speed * coeffs.dt,
@@ -443,18 +482,30 @@ fn integrate_fa2(
                         pc[iy] += dy;
                         vc[ix] = dx;
                         vc[iy] = dy;
-                        sum += (dx * dx + dy * dy).sqrt();
+                        let d = (dx * dx + dy * dy).sqrt();
+                        sum += d;
+                        max = max.max(d);
                     }
-                    sum
+                    (sum, max)
                 })
                 .collect();
-            chunk_sums.into_iter().sum()
+            let mut sum = 0.0f32;
+            let mut max = 0.0f32;
+            for (s, m) in chunk_totals {
+                sum += s;
+                max = max.max(m);
+            }
+            (sum, max)
         } else {
-            integrate_fa2_serial(pos, vel, force, prev, speed_boost, global_speed, coeffs)
+            integrate_fa2_serial(
+                pos, vel, force, prev, speed_boost, global_speed, coeffs, cooling,
+            )
         }
         #[cfg(target_arch = "wasm32")]
         {
-            integrate_fa2_serial(pos, vel, force, prev, speed_boost, global_speed, coeffs)
+            integrate_fa2_serial(
+                pos, vel, force, prev, speed_boost, global_speed, coeffs, cooling,
+            )
         }
     };
     if let Some((pin, px, py)) = drag_pin {
@@ -465,7 +516,7 @@ fn integrate_fa2(
             vel[pin * 2 + 1] = 0.0;
         }
     }
-    disp_sum / n as f32
+    (disp_sum / n as f32, max_disp)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -477,8 +528,10 @@ fn integrate_fa2_serial(
     speed_boost: &[f32],
     global_speed: f32,
     coeffs: Fa2Coeffs,
-) -> f32 {
+    cooling: f32,
+) -> (f32, f32) {
     let mut disp_sum = 0.0f32;
+    let mut max_disp = 0.0f32;
     for (i, &boost) in speed_boost.iter().enumerate() {
         let ix = i * 2;
         let iy = ix + 1;
@@ -487,7 +540,7 @@ fn integrate_fa2_serial(
         let dfx = fx - prev[ix];
         let dfy = fy - prev[iy];
         let swing = (dfx * dfx + dfy * dfy).sqrt();
-        let eff_speed = (global_speed * boost) / (1.0 + global_speed * swing.sqrt());
+        let eff_speed = (global_speed * boost * cooling) / (1.0 + global_speed * swing.sqrt());
         let (dx, dy) = clamp_displacement(
             fx * eff_speed * coeffs.dt,
             fy * eff_speed * coeffs.dt,
@@ -497,9 +550,11 @@ fn integrate_fa2_serial(
         pos[iy] += dy;
         vel[ix] = dx;
         vel[iy] = dy;
-        disp_sum += (dx * dx + dy * dy).sqrt();
+        let d = (dx * dx + dy * dy).sqrt();
+        disp_sum += d;
+        max_disp = max_disp.max(d);
     }
-    disp_sum
+    (disp_sum, max_disp)
 }
 
 #[inline]

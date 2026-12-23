@@ -402,52 +402,78 @@ fn parallel_csr_links_stay_finite_and_match_symmetric_pull() {
 }
 
 #[test]
-fn clustered_mode_early_settles_while_classic_runs_full_cooling() {
+fn force_atlas2_cools_settles_freezes_and_wakes() {
     let (n, edges, degree) = build_four_cliques_graph(12);
-    let comm = detect_communities(n, &edges);
     let layout = LayoutGraph::new(n, edges, degree, vec![0; n]);
-    let params = GraphParams {
-        repulsion: 0.0,
-        gravity: 0.0,
-        spring_strength: 0.0,
-        velocity_decay: 0.9,
-        ..GraphParams::default()
-    };
-    let mut clustered = ForceGraph::new_with_mode(
+    let mut graph = ForceGraph::new_with_mode(
         &layout,
-        params.clone(),
+        GraphParams::default(),
         LayoutMode::Clustered,
-        Some(&comm.labels),
+        None,
     );
-    let mut classic = ForceGraph::new_with_mode(&layout, params, LayoutMode::Classic, None);
-
-    // Put bodies far apart so collision doesn't move them either.
-    let mut far = vec![0.0f32; n * 2];
-    for i in 0..n {
-        far[i * 2] = i as f32 * 500.0;
+    let mut settled = false;
+    for _ in 0..1_000 {
+        graph.step();
+        if graph.is_settled() {
+            settled = true;
+            break;
+        }
     }
-    clustered.set_positions(&far);
-    classic.set_positions(&far);
-
-    // Drop alpha below 0.08 and verify Clustered settles after 3 calm steps,
-    // while Classic continues cooling normally.
-    clustered.set_alpha(0.05);
-    classic.set_alpha(0.05);
-
-    for _ in 0..3 {
-        clustered.step();
-        classic.step();
+    assert!(settled, "ForceAtlas2 did not settle within 1000 steps");
+    let frozen = graph.positions().to_vec();
+    for _ in 0..40 {
+        graph.step();
     }
-    assert!(
-        clustered.is_settled(),
-        "Clustered should early-settle after 3 calm steps, alpha={}",
-        clustered.alpha()
-    );
-    assert!(
-        !classic.is_settled(),
-        "Classic must NOT early-settle, alpha={}",
-        classic.alpha()
-    );
+    assert_eq!(graph.positions(), frozen.as_slice(), "settled layout must freeze");
+
+    // A pin wakes the engine; releasing it lets the layout settle and freeze again.
+    let px = graph.positions()[0] + 250.0;
+    let py = graph.positions()[1];
+    graph.set_position(0, px, py);
+    graph.set_alpha_target(0.3);
+    graph.step();
+    assert!(!graph.is_settled(), "pin must wake ForceAtlas2");
+    for _ in 0..5 {
+        graph.step();
+    }
+    assert_ne!(graph.positions(), frozen.as_slice());
+    graph.unpin();
+    graph.set_alpha_target(0.0);
+    let mut re_settled = false;
+    for _ in 0..1_000 {
+        graph.step();
+        if graph.is_settled() {
+            re_settled = true;
+            break;
+        }
+    }
+    assert!(re_settled, "ForceAtlas2 did not re-settle after unpin");
+    let refrozen = graph.positions().to_vec();
+    for _ in 0..20 {
+        graph.step();
+    }
+    assert_eq!(graph.positions(), refrozen.as_slice());
+}
+
+#[test]
+fn classic_settles_and_freezes() {
+    let (n, edges, degree) = build_four_cliques_graph(10);
+    let layout = LayoutGraph::new(n, edges, degree, vec![0; n]);
+    let mut graph = ForceGraph::new(&layout, GraphParams::default());
+    let mut settled = false;
+    for _ in 0..1_000 {
+        graph.step();
+        if graph.is_settled() {
+            settled = true;
+            break;
+        }
+    }
+    assert!(settled, "Classic did not settle within 1000 steps");
+    let frozen = graph.positions().to_vec();
+    for _ in 0..30 {
+        graph.step();
+    }
+    assert_eq!(graph.positions(), frozen.as_slice(), "classic settled layout must freeze");
 }
 
 #[test]

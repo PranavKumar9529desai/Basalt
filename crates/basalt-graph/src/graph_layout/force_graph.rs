@@ -296,7 +296,9 @@ impl ForceGraph {
     /// Whether the simulation has settled and no node drag is active.
     pub fn is_settled(&self) -> bool {
         if let Some(fa2) = &self.fa2 {
-            fa2.is_settled(self.drag_pin.is_some())
+            self.drag_pin.is_none()
+                && self.alpha_target <= ALPHA_MIN
+                && (fa2.is_settled(false) || self.alpha <= ALPHA_MIN + 1e-6)
         } else {
             self.drag_pin.is_none() && self.alpha_target <= ALPHA_MIN && self.alpha <= ALPHA_MIN + 1e-6
         }
@@ -327,6 +329,9 @@ impl ForceGraph {
         if target.is_finite() {
             let clamped = target.clamp(0.0, 1.0);
             self.alpha_target = clamped;
+            if let Some(fa2) = &mut self.fa2 {
+                fa2.wake();
+            }
         }
     }
 
@@ -372,12 +377,18 @@ impl ForceGraph {
             self.vel[i * 2] = 0.0;
             self.vel[i * 2 + 1] = 0.0;
             self.drag_pin = Some((i, x, y));
+            if let Some(fa2) = &mut self.fa2 {
+                fa2.wake();
+            }
         }
     }
 
     /// Release any active node pin and let the graph settle naturally.
     pub fn unpin(&mut self) {
         self.drag_pin = None;
+        if let Some(fa2) = &mut self.fa2 {
+            fa2.wake();
+        }
     }
 
     /// Update physical force constants in real time and reheat the simulation.
@@ -402,16 +413,27 @@ impl ForceGraph {
     /// sequential link springs, per-node centre attraction, then velocity
     /// damping + position.
     pub fn step(&mut self) {
-        if let Some(fa2) = &mut self.fa2 {
-            self.alpha = (self.alpha * ALPHA_DECAY).max(ALPHA_MIN);
-            fa2.step(
-                &mut self.pos,
-                &mut self.vel,
-                &self.mass,
-                &mut self.tree,
-                &self.params,
-                self.drag_pin,
-            );
+        if self.is_settled() {
+            return;
+        }
+        if self.fa2.is_some() {
+            self.cool_alpha();
+            let cooling = if self.drag_pin.is_some() || self.alpha_target > ALPHA_MIN {
+                1.0
+            } else {
+                self.alpha
+            };
+            if let Some(fa2) = &mut self.fa2 {
+                fa2.step(
+                    &mut self.pos,
+                    &mut self.vel,
+                    &self.mass,
+                    &mut self.tree,
+                    &self.params,
+                    self.drag_pin,
+                    cooling,
+                );
+            }
             return;
         }
         while !self.step_budgeted(usize::MAX) {}
