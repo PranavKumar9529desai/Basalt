@@ -38,3 +38,15 @@ All checks verified on the 25k fixture vault (`temp_vault_1`) and real `<1k` vau
 2. Zero `NaN`/`Inf`, zero Barnes-Hut stack drops, and bounded radius across 500+ steps under extreme sliders (`Repel = 20`, `Link force = 1.0`, `Tags = ON`).
 3. Visual A/B sign-off on real 1k and 25k vaults confirmed Obsidian physics parity with Rayon parallelization.
 4. `bun run lint`, `typecheck`, and bounded graph tests green with no legacy graph-sim/WASM remnants left behind on Phase 4 cutover.
+
+## Amendment (2026-12-23): above-threshold ForceAtlas2 restored
+
+Product direction restores the multilevel coarsening + ForceAtlas2 path for
+`Clustered`/`Auto` above the 5k node threshold while keeping Classic Obsidian
+physics at or below 5k. This supersedes the rejection of that option for the
+above-threshold path only; Classic remains the Obsidian-parity engine. The
+Phase 1 tradeoffs noted above (no `forceCollide` in ForceAtlas2 and the
+deterministic outer halo for orphans) are accepted for the above-threshold
+path `[hypothesis: acceptable for large overview readability]`. `Clustered`
+keeps the existing multilevel initialization, now wrapped by alpha cooling and
+a max-displacement calm streak that freezes settled layouts.

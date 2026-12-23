@@ -4,6 +4,7 @@ use super::layout_graph::LayoutGraph;
 use super::multilevel::compute_multilevel_positions;
 use super::params::GraphParams;
 use super::quadtree::QuadTree;
+use super::seed::Lcg;
 
 /// Layout physics mode for [`ForceGraph`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -138,11 +139,8 @@ fn seed_positions(layout: &LayoutGraph, center: [f32; 2]) -> Vec<f32> {
     }
 
     let mut placed = vec![false; n];
-    let mut state: u32 = 0x9E37_79B9;
-    let mut rand = move || {
-        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        (state >> 8) as f32 / 16_777_216.0
-    };
+    let mut rng = Lcg::new(0x9E37_79B9);
+    let mut rand = move || rng.next_unit();
 
     let square = 60.0 * n as f32 * 60.0;
     let jitter = square.sqrt();
@@ -270,6 +268,18 @@ impl ForceGraph {
         self.mode
     }
 
+    fn reset_fa2_dynamics(&mut self) {
+        if let Some(fa2) = &mut self.fa2 {
+            fa2.reset_dynamics();
+        }
+    }
+
+    fn wake_fa2(&mut self) {
+        if let Some(fa2) = &mut self.fa2 {
+            fa2.wake();
+        }
+    }
+
     /// Whether the simulation has settled and no node drag is active.
     pub fn is_settled(&self) -> bool {
         if let Some(fa2) = &self.fa2 {
@@ -289,9 +299,7 @@ impl ForceGraph {
         }
         self.vel.fill(0.0);
         self.fa2_cooling = 1.0;
-        if let Some(fa2) = &mut self.fa2 {
-            fa2.reset_dynamics();
-        }
+        self.reset_fa2_dynamics();
     }
 
     /// Current cooling factor (1.0 = full force, decays toward `alpha_target` / `ALPHA_MIN`).
@@ -305,9 +313,7 @@ impl ForceGraph {
         if target.is_finite() {
             let clamped = target.clamp(0.0, 1.0);
             self.alpha_target = clamped;
-            if let Some(fa2) = &mut self.fa2 {
-                fa2.wake();
-            }
+            self.wake_fa2();
         }
     }
 
@@ -315,9 +321,7 @@ impl ForceGraph {
     pub fn reheat(&mut self) {
         self.alpha = 1.0;
         self.fa2_cooling = 1.0;
-        if let Some(fa2) = &mut self.fa2 {
-            fa2.reset_dynamics();
-        }
+        self.reset_fa2_dynamics();
     }
 
     /// Set the current simulation energy directly (clamped to `[0.0, 1.0]`).
@@ -325,9 +329,7 @@ impl ForceGraph {
         if alpha.is_finite() {
             self.alpha = alpha.clamp(0.0, 1.0);
             self.fa2_cooling = 1.0;
-            if let Some(fa2) = &mut self.fa2 {
-                fa2.reset_dynamics();
-            }
+            self.reset_fa2_dynamics();
         }
     }
 
@@ -355,18 +357,14 @@ impl ForceGraph {
             self.vel[i * 2] = 0.0;
             self.vel[i * 2 + 1] = 0.0;
             self.drag_pin = Some((i, x, y));
-            if let Some(fa2) = &mut self.fa2 {
-                fa2.wake();
-            }
+            self.wake_fa2();
         }
     }
 
     /// Release any active node pin and let the graph settle naturally.
     pub fn unpin(&mut self) {
         self.drag_pin = None;
-        if let Some(fa2) = &mut self.fa2 {
-            fa2.wake();
-        }
+        self.wake_fa2();
     }
 
     /// Update physical force constants in real time and reheat the simulation.
@@ -381,9 +379,7 @@ impl ForceGraph {
             .update(repulsion, spring_length, spring_strength, gravity);
         self.alpha = (self.alpha + 0.35).min(1.0);
         self.fa2_cooling = 1.0;
-        if let Some(fa2) = &mut self.fa2 {
-            fa2.reset_dynamics();
-        }
+        self.reset_fa2_dynamics();
     }
 
     /// Advance the simulation by one fixed timestep.
@@ -396,32 +392,36 @@ impl ForceGraph {
             return;
         }
         if self.fa2.is_some() {
-            self.cool_alpha();
-            let cooling = if self.drag_pin.is_some() || self.alpha_target > ALPHA_MIN {
-                self.fa2_cooling = 1.0;
-                1.0
-            } else {
-                if self.alpha <= ALPHA_MIN + 1e-6 {
-                    self.fa2_cooling *= ALPHA_DECAY;
-                } else {
-                    self.fa2_cooling = 1.0;
-                }
-                self.alpha * self.fa2_cooling
-            };
-            if let Some(fa2) = &mut self.fa2 {
-                fa2.step(
-                    &mut self.pos,
-                    &mut self.vel,
-                    &self.mass,
-                    &mut self.tree,
-                    &self.params,
-                    self.drag_pin,
-                    cooling,
-                );
-            }
+            self.fa2_step();
             return;
         }
         while !self.step_budgeted(usize::MAX) {}
+    }
+
+    fn fa2_step(&mut self) {
+        self.cool_alpha();
+        let cooling = if self.drag_pin.is_some() || self.alpha_target > ALPHA_MIN {
+            self.fa2_cooling = 1.0;
+            1.0
+        } else {
+            if self.alpha <= ALPHA_MIN + 1e-6 {
+                self.fa2_cooling *= ALPHA_DECAY;
+            } else {
+                self.fa2_cooling = 1.0;
+            }
+            self.alpha * self.fa2_cooling
+        };
+        if let Some(fa2) = &mut self.fa2 {
+            fa2.step(
+                &mut self.pos,
+                &mut self.vel,
+                &self.mass,
+                &mut self.tree,
+                &self.params,
+                self.drag_pin,
+                cooling,
+            );
+        }
     }
 
     /// Advance the simulation by one timestep, spending at most `budget`
@@ -434,8 +434,15 @@ impl ForceGraph {
     /// once per completed step (time compensation — tick count is invisible
     /// to the physics), so a ticked step is bit-identical to `step()`.
     /// A call with `budget == 0` still makes progress through chunk phases
-    /// but never spends a work item.
+    /// but never spends a work item. In `Clustered` mode the ForceAtlas2 step is
+    /// atomic (not tick-split) and completes one full step regardless of budget.
     pub fn step_budgeted(&mut self, mut budget: usize) -> bool {
+        if self.fa2.is_some() {
+            if !self.is_settled() {
+                self.fa2_step();
+            }
+            return true;
+        }
         loop {
             match self.phase {
                 StepPhase::BuildTree => {

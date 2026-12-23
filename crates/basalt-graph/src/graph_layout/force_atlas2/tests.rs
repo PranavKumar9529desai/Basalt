@@ -146,3 +146,16 @@ fn force_atlas2_extreme_sliders_settle_and_stay_bounded_with_megahub() {
     assert!(max_r < 1e5, "unbounded ForceAtlas2 radius: {max_r}");
     assert!(settled, "extreme ForceAtlas2 did not settle within 2000 steps");
 }
+
+#[test]
+fn force_atlas2_step_budgeted_matches_step() {
+    let layout = clique_graph(2, 8);
+    let mut full = ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    let mut budgeted =
+        ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    for _ in 0..12 {
+        full.step();
+        assert!(budgeted.step_budgeted(0));
+    }
+    assert_eq!(full.positions(), budgeted.positions());
+}

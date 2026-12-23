@@ -3,6 +3,39 @@
 use super::{PARALLEL_CHUNK_NODES, PARALLEL_THRESHOLD};
 use super::forces::Fa2Coeffs;
 
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn displace_at(
+    pos: &mut [f32],
+    vel: &mut [f32],
+    force: &[f32],
+    prev: &[f32],
+    i: usize,
+    boost: f32,
+    global_speed: f32,
+    coeffs: Fa2Coeffs,
+    cooling: f32,
+) -> f32 {
+    let ix = i * 2;
+    let iy = ix + 1;
+    let fx = force[ix];
+    let fy = force[iy];
+    let dfx = fx - prev[ix];
+    let dfy = fy - prev[iy];
+    let swing = (dfx * dfx + dfy * dfy).sqrt();
+    let eff_speed = (global_speed * boost * cooling) / (1.0 + global_speed * swing.sqrt());
+    let (dx, dy) = clamp_displacement(
+        fx * eff_speed * coeffs.dt,
+        fy * eff_speed * coeffs.dt,
+        coeffs.max_disp_base * boost.min(2.0),
+    );
+    pos[ix] += dx;
+    pos[iy] += dy;
+    vel[ix] = dx;
+    vel[iy] = dy;
+    (dx * dx + dy * dy).sqrt()
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn integrate_fa2(
     pos: &mut [f32],
@@ -30,25 +63,9 @@ pub(crate) fn integrate_fa2(
                     let mut sum = 0.0f32;
                     let mut max = 0.0f32;
                     for (i, &boost) in bc.iter().enumerate() {
-                        let ix = i * 2;
-                        let iy = ix + 1;
-                        let fx = fc[ix];
-                        let fy = fc[iy];
-                        let dfx = fx - prc[ix];
-                        let dfy = fy - prc[iy];
-                        let swing = (dfx * dfx + dfy * dfy).sqrt();
-                        let eff_speed = (global_speed * boost * cooling)
-                            / (1.0 + global_speed * swing.sqrt());
-                        let (dx, dy) = clamp_displacement(
-                            fx * eff_speed * coeffs.dt,
-                            fy * eff_speed * coeffs.dt,
-                            coeffs.max_disp_base * boost.min(2.0),
+                        let d = displace_at(
+                            pc, vc, fc, prc, i, boost, global_speed, coeffs, cooling,
                         );
-                        pc[ix] += dx;
-                        pc[iy] += dy;
-                        vc[ix] = dx;
-                        vc[iy] = dy;
-                        let d = (dx * dx + dy * dy).sqrt();
                         sum += d;
                         max = max.max(d);
                     }
@@ -99,24 +116,9 @@ fn integrate_fa2_serial(
     let mut disp_sum = 0.0f32;
     let mut max_disp = 0.0f32;
     for (i, &boost) in speed_boost.iter().enumerate() {
-        let ix = i * 2;
-        let iy = ix + 1;
-        let fx = force[ix];
-        let fy = force[iy];
-        let dfx = fx - prev[ix];
-        let dfy = fy - prev[iy];
-        let swing = (dfx * dfx + dfy * dfy).sqrt();
-        let eff_speed = (global_speed * boost * cooling) / (1.0 + global_speed * swing.sqrt());
-        let (dx, dy) = clamp_displacement(
-            fx * eff_speed * coeffs.dt,
-            fy * eff_speed * coeffs.dt,
-            coeffs.max_disp_base * boost.min(2.0),
+        let d = displace_at(
+            pos, vel, force, prev, i, boost, global_speed, coeffs, cooling,
         );
-        pos[ix] += dx;
-        pos[iy] += dy;
-        vel[ix] = dx;
-        vel[iy] = dy;
-        let d = (dx * dx + dy * dy).sqrt();
         disp_sum += d;
         max_disp = max_disp.max(d);
     }

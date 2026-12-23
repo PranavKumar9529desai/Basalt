@@ -178,7 +178,7 @@ fn node_force(
         if d2 > 1e-8 {
             let d = d2.sqrt();
             let s = coeffs.att_linear
-                + coeffs.att_log * fast_ln_1p(d * coeffs.inv_spring_len) / d;
+                + coeffs.att_log * (d * coeffs.inv_spring_len).ln_1p() / d;
             fx += dx * s;
             fy += dy * s;
         }
@@ -196,23 +196,25 @@ fn node_force(
     (fx, fy)
 }
 
-/// Fast branchless `ln(1 + x)` for `x >= 0` using IEEE-754 log2 extraction
-/// (finite-safe; relative error < 0.5% and libm-call avoidance are `[hypothesis]`).
 #[inline]
-fn fast_ln_1p(x: f32) -> f32 {
-    let v = 1.0 + x;
-    if !v.is_finite() || v <= 1.0 {
-        return 0.0;
-    }
-    let bits = v.to_bits();
-    let exp = ((bits >> 23) as i32 - 127) as f32;
-    let m = f32::from_bits((bits & 0x007F_FFFF) | 0x3F80_0000) - 1.0;
-    // Cubic approximation of log2(1 + m) on [0, 1] scaled by ln(2).
-    let log2 = exp + m * (std::f32::consts::LOG2_E - m * (0.721_347_5 - m * 0.278_652_5));
-    log2 * std::f32::consts::LN_2
+fn swing_traction_at(mass: &[f32], force: &[f32], prev: &[f32], i: usize) -> (f32, f32) {
+    let ix = i * 2;
+    let iy = ix + 1;
+    let dfx = force[ix] - prev[ix];
+    let dfy = force[iy] - prev[iy];
+    let tfx = force[ix] + prev[ix];
+    let tfy = force[iy] + prev[iy];
+    let swing = (dfx * dfx + dfy * dfy).sqrt();
+    let tract = 0.5 * (tfx * tfx + tfy * tfy).sqrt();
+    (mass[i] * swing, mass[i] * tract)
 }
 
-pub(crate) fn accumulate_swing_traction(n: usize, mass: &[f32], force: &[f32], prev: &[f32]) -> (f32, f32) {
+pub(crate) fn accumulate_swing_traction(
+    n: usize,
+    mass: &[f32],
+    force: &[f32],
+    prev: &[f32],
+) -> (f32, f32) {
     #[cfg(not(target_arch = "wasm32"))]
     if n >= PARALLEL_THRESHOLD {
         use rayon::prelude::*;
@@ -223,17 +225,10 @@ pub(crate) fn accumulate_swing_traction(n: usize, mass: &[f32], force: &[f32], p
             .map(|((mc, fc), pc)| {
                 let mut sw = 0.0f32;
                 let mut tr = 0.0f32;
-                for (i, &m) in mc.iter().enumerate() {
-                    let ix = i * 2;
-                    let iy = ix + 1;
-                    let dfx = fc[ix] - pc[ix];
-                    let dfy = fc[iy] - pc[iy];
-                    let swing = (dfx * dfx + dfy * dfy).sqrt();
-                    let tfx = fc[ix] + pc[ix];
-                    let tfy = fc[iy] + pc[iy];
-                    let tract = 0.5 * (tfx * tfx + tfy * tfy).sqrt();
-                    sw += m * swing;
-                    tr += m * tract;
+                for i in 0..mc.len() {
+                    let (s, t) = swing_traction_at(mc, fc, pc, i);
+                    sw += s;
+                    tr += t;
                 }
                 (sw, tr)
             })
@@ -249,21 +244,13 @@ pub(crate) fn accumulate_swing_traction(n: usize, mass: &[f32], force: &[f32], p
 
     let mut total_swing = 0.0f32;
     let mut total_tract = 0.0f32;
-    for (i, &m) in mass.iter().enumerate().take(n) {
-        let ix = i * 2;
-        let iy = ix + 1;
-        let dfx = force[ix] - prev[ix];
-        let dfy = force[iy] - prev[iy];
-        let swing = (dfx * dfx + dfy * dfy).sqrt();
-        let tfx = force[ix] + prev[ix];
-        let tfy = force[iy] + prev[iy];
-        let tract = 0.5 * (tfx * tfx + tfy * tfy).sqrt();
-        total_swing += m * swing;
-        total_tract += m * tract;
+    for i in 0..n {
+        let (s, t) = swing_traction_at(mass, force, prev, i);
+        total_swing += s;
+        total_tract += t;
     }
     (total_swing, total_tract)
 }
-
 
 /// Adaptive global speed update shared by the live step and multilevel refinement.
 pub(crate) fn next_global_speed(current: f32, total_swing: f32, total_tract: f32) -> f32 {

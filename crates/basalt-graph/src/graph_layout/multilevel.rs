@@ -16,6 +16,7 @@ use super::force_atlas2::{
     softened_weight, CsrGraph, Fa2Coeffs, FA2_THETA,
 };
 use super::layout_graph::LayoutGraph;
+use super::seed::Lcg;
 use super::params::GraphParams;
 use super::quadtree::QuadTree;
 
@@ -36,20 +37,6 @@ struct Level {
     parent: Vec<u32>,
     csr: CsrGraph,
     mass: Vec<f32>,
-}
-
-/// Deterministic LCG matching the repository's existing seed convention.
-struct Lcg(u32);
-
-impl Lcg {
-    fn next_unit(&mut self) -> f32 {
-        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        (self.0 >> 8) as f32 / 16_777_216.0
-    }
-
-    fn next_signed(&mut self) -> f32 {
-        self.next_unit() * 2.0 - 1.0
-    }
 }
 
 /// Compute deterministic multilevel initial positions for `layout`.
@@ -240,7 +227,7 @@ fn uncoarsen_and_refine(levels: &[Level], params: &GraphParams) -> Vec<f32> {
     let Some(coarsest) = levels.last() else {
         return Vec::new();
     };
-    let mut rng = Lcg(0x9E37_79B9);
+    let mut rng = Lcg::new(0x9E37_79B9);
     let mut pos = vec![0.0f32; coarsest.n * 2];
     let ids: Vec<usize> = (0..coarsest.n).collect();
     place_sunflower(&mut pos, &ids, params.center, params.spring_length * 0.45);

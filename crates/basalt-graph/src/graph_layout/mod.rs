@@ -27,6 +27,7 @@ mod params;
 #[cfg(test)]
 mod phase1_tests;
 mod quadtree;
+mod seed;
 #[cfg(test)]
 mod tests;
 
