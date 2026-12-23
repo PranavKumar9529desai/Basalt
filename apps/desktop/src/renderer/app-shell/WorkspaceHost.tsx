@@ -75,6 +75,13 @@ function LeftDockVaultProfile({
  */
 let pendingDisposeRuntime: AppRuntime | null = null;
 
+/** Dispose the runtime a prior keyed host deferred past a StrictMode remount. */
+function disposePendingRuntime(): void {
+  const stale = pendingDisposeRuntime;
+  pendingDisposeRuntime = null;
+  stale?.dispose();
+}
+
 /** Leaf/overlay tree that needs the live runtime; mounted only once it exists. */
 function WorkspaceHostInner({
   runtime,
@@ -175,9 +182,7 @@ export function WorkspaceHost({
     disposeTokenRef.current += 1;
     if (runtimeRef.current === null) {
       if (pendingDisposeRuntime !== null) {
-        const stale = pendingDisposeRuntime;
-        pendingDisposeRuntime = null;
-        stale.dispose();
+        disposePendingRuntime();
       }
       const created = createAppRuntime({
         directTransport: getOrCreateBootTransport(),
