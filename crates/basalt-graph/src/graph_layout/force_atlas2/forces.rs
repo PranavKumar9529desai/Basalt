@@ -197,7 +197,7 @@ fn node_force(
 }
 
 /// Fast branchless `ln(1 + x)` for `x >= 0` using IEEE-754 log2 extraction
-/// (relative error < 0.5%, finite-safe, avoids libm calls in the inner edge loop).
+/// (finite-safe; relative error < 0.5% and libm-call avoidance are `[hypothesis]`).
 #[inline]
 fn fast_ln_1p(x: f32) -> f32 {
     let v = 1.0 + x;

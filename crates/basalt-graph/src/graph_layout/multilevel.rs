@@ -159,7 +159,8 @@ fn collect_undirected_edges(edges: &[(u32, u32)], remap: &[u32]) -> Vec<(u32, u3
 }
 
 /// Deterministic heavy-edge matching: nodes ordered by ascending degree pair
-/// with at most one unmatched neighbor, keeping supernode growth bounded.
+/// with at most one unmatched neighbor, keeping supernode growth bounded
+/// `[hypothesis]`.
 fn coarsen_heavy_edge(n: usize, csr: &CsrGraph, weights: &[f32]) -> CoarseGraph {
     let mut order: Vec<u32> = (0..n as u32).collect();
     order.sort_unstable_by_key(|&i| (csr.adj(i as usize).len(), i));
