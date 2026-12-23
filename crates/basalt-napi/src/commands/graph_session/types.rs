@@ -24,6 +24,8 @@ pub enum GraphLayoutMode {
 pub enum GraphMapLens {
     #[default]
     Folders,
+    Tags,
+    Communities,
 }
 
 /// UI slider force values passed across the graph session wire boundary.
@@ -58,7 +60,7 @@ pub struct GraphSessionOpenArgs {
     #[serde(default)]
     pub layout_mode: GraphLayoutMode,
     #[serde(default)]
-    pub lens: GraphMapLens,
+    pub lens: Option<GraphMapLens>,
     pub reheat: Option<bool>,
     pub seed_paths: Option<Vec<String>>,
     pub seed_positions: Option<Vec<f32>>,

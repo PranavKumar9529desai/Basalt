@@ -16,7 +16,10 @@ mod tests;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use basalt_graph::{build_folder_overview, ForceGraph, LayoutGraph, MapOverview};
+use basalt_graph::{
+    build_community_overview, build_folder_overview, build_tag_overview, ForceGraph, LayoutGraph,
+    MapOverview,
+};
 
 use crate::core::app_state::{AppState, CachedTree};
 use crate::core::session::{GraphSnapshotRevision, VaultSession};
@@ -80,6 +83,81 @@ fn resolve_session_mode(
                 SessionMode::Classic
             }
         }
+    }
+}
+
+fn path_dir(path: &str) -> &str {
+    let path = path.strip_prefix('/').unwrap_or(path);
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn resolve_map_lens(
+    requested: Option<GraphMapLens>,
+    filtered: &filter::FilteredGraph,
+    is_leaf: &[bool],
+) -> GraphMapLens {
+    if let Some(lens) = requested {
+        return lens;
+    }
+    let leaf_count = is_leaf.iter().filter(|&&leaf| leaf).count();
+    if leaf_count == 0 {
+        return GraphMapLens::Folders;
+    }
+    let non_root = is_leaf
+        .iter()
+        .enumerate()
+        .filter(|(i, &leaf)| {
+            leaf
+                && filtered
+                    .paths
+                    .get(*i)
+                    .is_some_and(|path| !path_dir(path).is_empty())
+        })
+        .count();
+    if non_root * 2 >= leaf_count {
+        return GraphMapLens::Folders;
+    }
+    let tagged = is_leaf
+        .iter()
+        .enumerate()
+        .filter(|(i, &leaf)| {
+            leaf
+                && filtered
+                    .tags
+                    .get(*i)
+                    .is_some_and(|tags| !tags.is_empty())
+        })
+        .count();
+    if tagged * 5 >= leaf_count * 4 {
+        return GraphMapLens::Tags;
+    }
+    GraphMapLens::Communities
+}
+
+fn build_overview(
+    lens: GraphMapLens,
+    filtered: &filter::FilteredGraph,
+    is_leaf: &[bool],
+) -> MapOverview {
+    match lens {
+        GraphMapLens::Folders => build_folder_overview(
+            &filtered.paths,
+            is_leaf,
+            &filtered.directed_edges,
+            &filtered.tags,
+        ),
+        GraphMapLens::Tags => build_tag_overview(
+            &filtered.paths,
+            is_leaf,
+            &filtered.directed_edges,
+            &filtered.tags,
+        ),
+        GraphMapLens::Communities => build_community_overview(
+            &filtered.paths,
+            is_leaf,
+            &filtered.directed_edges,
+            &filtered.tags,
+        ),
     }
 }
 
@@ -290,12 +368,8 @@ fn open_graph_session_sync(
             .iter()
             .map(|&flags| filter::is_map_leaf(flags))
             .collect();
-        let overview = build_folder_overview(
-            &filtered.paths,
-            &is_leaf,
-            &filtered.directed_edges,
-            &filtered.tags,
-        );
+        let lens = resolve_map_lens(args.lens, &filtered, &is_leaf);
+        let overview = build_overview(lens, &filtered, &is_leaf);
         let positions = map_positions(&overview);
         let bytes = wire::encode_open_full_map(
             wire::revision_hash(revision),
@@ -303,7 +377,7 @@ fn open_graph_session_sync(
             true,
             &overview,
             &positions,
-            args.lens,
+            lens,
         );
         let entry = GraphSessionEntry {
             session_id: args.session_id,
@@ -377,7 +451,7 @@ fn open_graph_session_sync(
         sim.is_settled(),
         &filtered,
         sim.positions(),
-        args.lens,
+        args.lens.unwrap_or_default(),
     );
     let entry = GraphSessionEntry {
         session_id: args.session_id,

@@ -1,7 +1,12 @@
 import { useRef, useState } from "react";
 import type { GraphRenderer } from "@workspace/graph";
 import type { LeafMode } from "@workspace/utils";
-import type { GraphColorGroup, GraphLayoutMode, GraphMapScene } from "../../types";
+import type {
+  GraphColorGroup,
+  GraphLayoutMode,
+  GraphMapLens,
+  GraphMapScene,
+} from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
 import type { GraphProgression } from "../../lib/benchState";
 import type { CameraMotion } from "../../lib/cameraMotion";
@@ -25,6 +30,7 @@ export interface GraphEngineControls {
   overviewLandmarks?: boolean;
   labelHalo?: boolean;
   layoutMode?: GraphLayoutMode;
+  mapLens?: GraphMapLens | null;
   repelStrength?: number;
   linkDistance?: number;
   linkStrength?: number;

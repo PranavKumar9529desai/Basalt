@@ -234,7 +234,7 @@ export function initLoader(ctx: EngineContext): Loader {
         localBacklinks: c.localBacklinks ?? true,
         localInterlinks: c.localInterlinks ?? false,
         layoutMode: c.layoutMode ?? "auto",
-        lens: "folders",
+        lens: c.mapLens ?? null,
         colorGroups: (c.colorGroups ?? []).map((g) => ({ query: g.query })),
         forces: {
           centerStrength: c.centerStrength ?? 0.52,

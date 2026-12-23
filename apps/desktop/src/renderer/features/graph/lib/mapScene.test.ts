@@ -10,6 +10,11 @@ describe("mapScene helpers", () => {
       { key: "work", label: "work", memberCount: 7, provenance: 0, topTags: [] },
     ];
     expect(buildMapDisplayPaths(areas)).toEqual(["Root · 2", "work · 7"]);
+    expect(
+      buildMapDisplayPaths([
+        { key: "c/1", label: "topic", memberCount: 5, provenance: 3, topTags: [] },
+      ]),
+    ).toEqual(["topic · 5 · derived"]);
     const colors = buildMapColors(2, FALLBACK_COLORS);
     FALLBACK_COLORS.series[0].forEach((c, i) =>
       expect(colors[i]).toBeCloseTo(c, 5),

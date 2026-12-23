@@ -266,7 +266,7 @@ fn default_open(session_id: &str) -> GraphSessionOpenArgs {
         color_groups: Vec::new(),
         forces: default_forces(),
         layout_mode: GraphLayoutMode::default(),
-        lens: GraphMapLens::default(),
+        lens: None,
         reheat: None,
         seed_paths: None,
         seed_positions: None,
@@ -762,6 +762,48 @@ fn auto_mode_thresholds_hysteresis_local_and_manual_override() {
     assert_eq!(resolve_session_mode(GraphLayoutMode::Classic, 99_999, 999_999, false, None), Classic);
     assert_eq!(resolve_session_mode(GraphLayoutMode::Map, 99_999, 999_999, true, None), Classic);
     assert_eq!(resolve_session_mode(GraphLayoutMode::Auto, 99_999, 999_999, true, Some(Map)), Classic);
+}
+
+#[tokio::test]
+async fn map_auto_lens_prefers_folders_then_tags_then_communities() {
+    let (_dir, state, _src) = make_test_state();
+    add_note(&state, "a.md", "#alpha\n[[b]]", 10);
+    add_note(&state, "b.md", "#alpha\n[[c]]", 20);
+    add_note(&state, "c.md", "#alpha\n[[a]]", 30);
+    let mut args = default_open("lens-tags");
+    args.show_tags = false;
+    args.layout_mode = GraphLayoutMode::Map;
+    args.lens = None;
+    let d = decode_open(&graph_session_open(&state, args).await.expect("tags map"));
+    assert_eq!(d.effective_mode, 1);
+    assert_eq!(d.lens, 1, "flat tagged vault should auto-select Tags");
+    assert_eq!(d.map_areas.len(), 1);
+    assert_eq!(d.map_areas[0].label, "#alpha");
+    assert_eq!(d.map_areas[0].provenance, 4);
+
+    let (_dir2, state2, _src2) = make_test_state();
+    add_note(&state2, "a.md", "[[b]]", 10);
+    add_note(&state2, "b.md", "[[a]]", 20);
+    add_note(&state2, "c.md", "[[a]]", 30);
+    let mut args2 = default_open("lens-communities");
+    args2.layout_mode = GraphLayoutMode::Map;
+    args2.lens = None;
+    let d2 = decode_open(
+        &graph_session_open(&state2, args2)
+            .await
+            .expect("communities map"),
+    );
+    assert_eq!(d2.lens, 2, "flat untagged vault should auto-select Communities");
+    assert!(d2.map_areas.iter().all(|a| a.provenance == 3));
+    assert_eq!(d2.map_areas[0].label, "Community 1");
+
+    // Explicit lens overrides the automatic heuristic.
+    let mut args3 = default_open("lens-explicit");
+    args3.layout_mode = GraphLayoutMode::Map;
+    args3.lens = Some(GraphMapLens::Folders);
+    let d3 = decode_open(&graph_session_open(&state, args3).await.expect("folders map"));
+    assert_eq!(d3.lens, 0);
+    assert_eq!(d3.map_areas[0].label, "Root");
 }
 
 #[tokio::test]

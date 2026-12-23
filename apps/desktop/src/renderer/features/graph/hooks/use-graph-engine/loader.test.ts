@@ -317,7 +317,7 @@ describe("initLoader", () => {
     await flushMicrotasks();
     await flushMicrotasks();
     expect(openSession).toHaveBeenCalledWith(
-      expect.objectContaining({ lens: "folders" }),
+      expect.objectContaining({ lens: null }),
     );
     const mapRef = (fixture.ctx as unknown as { mapRef: { current: unknown } })
       .mapRef;

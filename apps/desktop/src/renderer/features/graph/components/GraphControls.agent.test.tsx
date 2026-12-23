@@ -117,8 +117,12 @@ describe("GraphControls agent snapshot", () => {
     expect(live("Reset layout")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Forces" })).toBeNull();
     expect(screen.getByText("Lens")).toBeTruthy();
-    expect(screen.getByText("Folders")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Folders" })).toBeTruthy();
     expect(screen.getByText("Visible notes: 0")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Tags" }));
+    expect(store.getState().mapLens).toBe("tags");
+    fireEvent.click(screen.getByRole("radio", { name: "Communities" }));
+    expect(store.getState().mapLens).toBe("communities");
 
     fireEvent.click(screen.getByRole("button", { name: "Reset layout" }));
     expect(onResetLayout).toHaveBeenCalledTimes(1);

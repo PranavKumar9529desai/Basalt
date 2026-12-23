@@ -248,7 +248,8 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
         state.localForelinks !== prev.localForelinks ||
         state.localBacklinks !== prev.localBacklinks ||
         state.localInterlinks !== prev.localInterlinks ||
-        state.layoutMode !== prev.layoutMode
+        state.layoutMode !== prev.layoutMode ||
+        state.mapLens !== prev.mapLens
       ) {
         rebuildScheduler().schedule();
       }

@@ -9,7 +9,7 @@
 export type GraphLayoutMode = "auto" | "classic" | "map";
 
 /** Grouping lens used by the graph map. */
-export type GraphMapLens = "folders";
+export type GraphMapLens = "folders" | "tags" | "communities";
 
 /** Effective mode resolved by the graph session for the current scene. */
 export type GraphMapEffectiveMode = "classic" | "map";

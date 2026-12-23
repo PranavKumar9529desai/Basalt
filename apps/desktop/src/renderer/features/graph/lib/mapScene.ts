@@ -3,7 +3,10 @@ import type { ThemeColors } from "./themeColors";
 
 /** Area labels include their membership count, e.g. `projects · 42`. */
 export function buildMapDisplayPaths(areas: GraphMapArea[]): string[] {
-  return areas.map((area) => `${area.label} · ${area.memberCount}`);
+  return areas.map(
+    (area) =>
+      `${area.label} · ${area.memberCount}${area.provenance === 3 ? " · derived" : ""}`,
+  );
 }
 
 /** Semantic lens colours use the theme's series palette in stable order. */
@@ -65,6 +68,10 @@ export function mapAreaProvenance(provenance: number): string {
       return "Rolled-up aggregate";
     case 3:
       return "Derived";
+    case 4:
+      return "Tag";
+    case 5:
+      return "Untagged";
     default:
       return "Area";
   }

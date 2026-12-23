@@ -86,7 +86,10 @@ pub(crate) fn compute_config_hash(args: &GraphSessionOpenArgs) -> u64 {
         GraphLayoutMode::Map => 2,
     });
     buf.push(match args.lens {
-        GraphMapLens::Folders => 0,
+        None => 0,
+        Some(GraphMapLens::Folders) => 1,
+        Some(GraphMapLens::Tags) => 2,
+        Some(GraphMapLens::Communities) => 3,
     });
     fnv1a_64(&buf)
 }

@@ -144,3 +144,134 @@ fn folder_overview_ignores_non_leaf_nodes_entirely() {
     assert_eq!(overview.areas[0].member_count, 1);
     assert!(overview.links.is_empty());
 }
+#[test]
+fn tag_overview_supports_ancestor_overlap_untagged_and_membership_links() {
+    let paths: Vec<String> = ["a.md", "b.md", "c.md", "d.md"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    let is_leaf = vec![true, true, true, true];
+    let tags = vec![
+        vec!["work".to_string(), "work/proj".to_string()],
+        vec!["work".to_string()],
+        vec!["home".to_string()],
+        vec![],
+    ];
+    let edges = vec![(0, 2), (2, 0), (0, 1), (1, 2)];
+    let overview = build_tag_overview(&paths, &is_leaf, &edges, &tags);
+    let keys: Vec<&str> = overview.areas.iter().map(|a| a.key.as_str()).collect();
+    assert_eq!(keys, vec!["home", "work", "work/proj", "__untagged__"]);
+    let by_key = |key: &str| {
+        overview
+            .areas
+            .iter()
+            .find(|a| a.key == key)
+            .unwrap_or_else(|| panic!("missing area {key}"))
+    };
+    assert_eq!(by_key("work").member_count, 2);
+    assert_eq!(by_key("work/proj").member_count, 1);
+    assert_eq!(by_key("home").member_count, 1);
+    assert_eq!(by_key("__untagged__").member_count, 1);
+    assert_eq!(by_key("work").label, "#work");
+    assert_eq!(by_key("__untagged__").label, "Untagged");
+    let weight = |a: u32, b: u32| {
+        overview
+            .links
+            .iter()
+            .find(|l| (l.a, l.b) == (a, b) || (l.a, l.b) == (b, a))
+            .map_or(0, |l| l.weight)
+    };
+    let idx = |key: &str| {
+        overview
+            .areas
+            .iter()
+            .position(|a| a.key == key)
+            .expect("area index") as u32
+    };
+    // a<->c contributes to (work,home) twice and (work/proj,home) twice.
+    assert_eq!(weight(idx("work"), idx("home")), 3);
+    assert_eq!(weight(idx("work/proj"), idx("home")), 2);
+    assert_eq!(weight(idx("work"), idx("work/proj")), 1);
+    assert_eq!(overview.visible_notes, 4);
+}
+
+#[test]
+fn tag_overview_rolls_up_excess_top_level_tags() {
+    let n = 320usize;
+    let paths: Vec<String> = (0..n).map(|i| format!("n{i}.md")).collect();
+    let is_leaf = vec![true; n];
+    let tags: Vec<Vec<String>> = (0..n).map(|i| vec![format!("tag{i:03}")]).collect();
+    let overview = build_tag_overview(&paths, &is_leaf, &[], &tags);
+    assert_eq!(overview.areas.len(), 300);
+    let other = overview
+        .areas
+        .iter()
+        .find(|a| a.provenance == PROVENANCE_OTHER)
+        .expect("rolled-up other area");
+    assert_eq!(other.key, "__other_tags__");
+    assert_eq!(other.label, "Other (21)");
+    assert_eq!(other.member_count, 21);
+}
+
+#[test]
+fn community_overview_recovers_planted_cliques_with_derived_evidence_labels() {
+    let mut paths = Vec::new();
+    let mut edges = Vec::new();
+    for c in 0..4usize {
+        for i in 0..20usize {
+            paths.push(format!("cluster{c}/note{i}.md"));
+        }
+        for i in 0..20usize {
+            for j in (i + 1)..20usize {
+                let a = (c * 20 + i) as u32;
+                let b = (c * 20 + j) as u32;
+                edges.push((a, b));
+                edges.push((b, a));
+            }
+        }
+    }
+    let n = paths.len();
+    let tags = vec![Vec::new(); n];
+    let overview = build_community_overview(&paths, &vec![true; n], &edges, &tags);
+    assert_eq!(overview.areas.len(), 4);
+    assert_eq!(overview.visible_notes as usize, n);
+    let mut labels: Vec<&str> = overview.areas.iter().map(|a| a.label.as_str()).collect();
+    labels.sort_unstable();
+    assert_eq!(labels, vec!["cluster0", "cluster1", "cluster2", "cluster3"]);
+    assert!(overview
+        .areas
+        .iter()
+        .all(|a| a.provenance == PROVENANCE_DERIVED && a.member_count == 20));
+}
+
+#[test]
+fn community_overview_falls_back_to_community_label_and_respects_size_cap() {
+    let paths: Vec<String> = vec!["a.md".to_string(), "b.md".to_string()];
+    let overview = build_community_overview(
+        &paths,
+        &[true, true],
+        &[(0, 1), (1, 0)],
+        &[vec![], vec![]],
+    );
+    assert_eq!(overview.areas.len(), 1);
+    assert_eq!(overview.areas[0].label, "Community 1");
+    assert_eq!(overview.areas[0].provenance, PROVENANCE_DERIVED);
+
+    let n = 1_200usize;
+    let paths: Vec<String> = (0..n).map(|i| format!("n{i:04}.md")).collect();
+    let mut edges = Vec::new();
+    for i in 0..600usize {
+        edges.push((i as u32, ((i + 1) % 600) as u32));
+        edges.push((((i + 1) % 600) as u32, i as u32));
+        edges.push(((i + 600) as u32, ((i + 1) % 600 + 600) as u32));
+        edges.push((((i + 1) % 600 + 600) as u32, (i + 600) as u32));
+    }
+    let overview = build_community_overview(&paths, &vec![true; n], &edges, &vec![Vec::new(); n]);
+    assert!(overview.areas.len() >= 4);
+    assert!(
+        overview.areas.iter().all(|a| a.member_count <= 500),
+        "community cap violated: {:?}",
+        overview.areas.iter().map(|a| a.member_count).collect::<Vec<_>>()
+    );
+    assert_eq!(overview.visible_notes as usize, n);
+}

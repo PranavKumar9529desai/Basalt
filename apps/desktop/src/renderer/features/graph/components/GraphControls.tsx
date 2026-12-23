@@ -16,11 +16,8 @@ import {
   AccordionTrigger,
   AccordionPanel,
 } from "@workspace/ui/components/ui/accordion";
-import type {
-  GraphColorGroup,
-  GraphLayoutMode,
-  GraphMapScene,
-} from "../types";
+import type { GraphColorGroup, GraphLayoutMode, GraphMapScene } from "../types";
+import { GraphMapSection } from "./GraphMapSection";
 import { readThemeColors } from "../lib/themeColors";
 import { useGraphLeafStore } from "../store/graphLeafStore";
 
@@ -194,6 +191,7 @@ export const GraphControls: FC<GraphControlsProps> = ({
   const overviewLandmarks = useGraphLeafStore((s) => s.overviewLandmarks);
   const labelHalo = useGraphLeafStore((s) => s.labelHalo);
   const layoutMode = useGraphLeafStore((s) => s.layoutMode);
+  const mapLens = useGraphLeafStore((s) => s.mapLens);
   const colorGroups = useGraphLeafStore((s) => s.colorGroups);
   const localForelinks = useGraphLeafStore((s) => s.localForelinks);
   const localBacklinks = useGraphLeafStore((s) => s.localBacklinks);
@@ -216,6 +214,7 @@ export const GraphControls: FC<GraphControlsProps> = ({
   const setOverviewLandmarks = useGraphLeafStore((s) => s.setOverviewLandmarks);
   const setLabelHalo = useGraphLeafStore((s) => s.setLabelHalo);
   const setLayoutMode = useGraphLeafStore((s) => s.setLayoutMode);
+  const setMapLens = useGraphLeafStore((s) => s.setMapLens);
   const setColorGroups = useGraphLeafStore((s) => s.setColorGroups);
   const setLocalForelinks = useGraphLeafStore((s) => s.setLocalForelinks);
   const setLocalBacklinks = useGraphLeafStore((s) => s.setLocalBacklinks);
@@ -421,30 +420,13 @@ export const GraphControls: FC<GraphControlsProps> = ({
         </AccordionItem>
 
         {/* Map — active while the Map overview is shown */}
-        <AccordionItem value="map" hidden={!showMap}>
-            <AccordionHeader>
-              <AccordionTrigger>Map</AccordionTrigger>
-            </AccordionHeader>
-            <AccordionPanel>
-              <div className="flex items-center justify-between py-1 sat-type-compact text-[var(--sat-text-primary)]">
-                <span>Lens</span>
-                <span className="text-[var(--sat-text-muted)]">Folders</span>
-              </div>
-              <div className="flex flex-col gap-0.5 border-t border-[var(--sat-layout-border)] py-1.5 sat-type-compact text-[var(--sat-text-muted)]">
-                <span>Visible notes: {mapInfo?.visibleNotes ?? 0}</span>
-                <span>Areas: {mapInfo?.areas.length ?? 0}</span>
-                <span>Area links: {mapInfo?.edgeWeights.length ?? 0}</span>
-              </div>
-              <Button
-                variant="secondary"
-                size="xs"
-                onClick={() => onResetLayout?.()}
-                className="mt-1 w-full border border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] sat-type-compact hover:bg-[var(--sat-surface-3)]/80"
-              >
-                Reset layout
-              </Button>
-            </AccordionPanel>
-          </AccordionItem>
+        <GraphMapSection
+          visible={showMap}
+          mapLens={mapLens}
+          mapInfo={mapInfo}
+          onLensChange={setMapLens}
+          onResetLayout={onResetLayout}
+        />
 
         {/* Forces — Classic-only */}
           <AccordionItem value="forces" hidden={showMap}>

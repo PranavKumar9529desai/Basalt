@@ -12,5 +12,6 @@ pub use graph_layout::{
     detect_communities, CommunityResult, ForceGraph, GraphParams, LayoutGraph,
 };
 pub use map::{
-    build_folder_overview, layout_map_areas, MapArea, MapAreaLink, MapOverview,
+    build_community_overview, build_folder_overview, build_tag_overview, layout_map_areas,
+    MapArea, MapAreaLink, MapOverview,
 };

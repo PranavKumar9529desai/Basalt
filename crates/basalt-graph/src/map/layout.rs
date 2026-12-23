@@ -5,12 +5,12 @@
 
 use super::{MapArea, MapAreaLink};
 
-const ITERATIONS: usize = 220;
+const ITERATIONS: usize = 200;
 const GOLDEN_ANGLE: f32 = 2.399_963_2;
 const SEED_RADIUS: f32 = 90.0;
-const REPULSION_K: f32 = 180.0;
-const ATTRACTION_K: f32 = 55.0;
-const GRAVITY: f32 = 0.018;
+const REPULSION_K: f32 = 3_000.0;
+const ATTRACTION_K: f32 = 4.5;
+const GRAVITY: f32 = 0.012;
 const DAMPING: f32 = 0.86;
 
 fn seed_positions(areas: &mut [MapArea]) {
@@ -55,7 +55,7 @@ fn step(areas: &mut [MapArea], links: &[MapAreaLink], degree: &[f32], vel: &mut 
         let dy = areas[b].y - areas[a].y;
         let dist = (dx * dx + dy * dy).sqrt().max(1.0);
         // LinLog attraction: logarithmic in distance, weighted by aggregate crossings.
-        let attraction = (link.weight as f32).sqrt() * ATTRACTION_K * (1.0 + dist).ln();
+        let attraction = (link.weight as f32) * ATTRACTION_K * (1.0 + dist).ln();
         let fx = dx / dist * attraction;
         let fy = dy / dist * attraction;
         forces[a][0] += fx;
@@ -112,7 +112,36 @@ pub fn layout_map_areas(areas: &mut [MapArea], links: &[MapAreaLink]) {
         let alpha = 1.0 - iteration as f32 / ITERATIONS as f32;
         step(areas, links, &degree, &mut vel, alpha.max(0.08));
     }
-    // Center the layout around the origin and normalize the radius.
+    // Relax any overlapping glyphs apart while keeping deterministic ordering.
+    for _ in 0..24 {
+        for i in 0..n {
+            for j in (i + 1)..n {
+                let mut dx = areas[j].x - areas[i].x;
+                let mut dy = areas[j].y - areas[i].y;
+                let mut dist = (dx * dx + dy * dy).sqrt();
+                if dist < 1e-3 {
+                    let angle = ((i * 97 + j * 31) % 360) as f32
+                        * std::f32::consts::PI
+                        / 180.0;
+                    dx = angle.cos();
+                    dy = angle.sin();
+                    dist = 1.0;
+                }
+                let min_sep = (areas[i].size + areas[j].size) * 2.4 + 32.0;
+                if dist >= min_sep {
+                    continue;
+                }
+                let push = (min_sep - dist) * 0.5;
+                let ux = dx / dist;
+                let uy = dy / dist;
+                areas[i].x -= ux * push;
+                areas[i].y -= uy * push;
+                areas[j].x += ux * push;
+                areas[j].y += uy * push;
+            }
+        }
+    }
+    // Center the layout around the origin and keep an unbounded graph readable.
     let cx = areas.iter().map(|a| a.x).sum::<f32>() / n as f32;
     let cy = areas.iter().map(|a| a.y).sum::<f32>() / n as f32;
     let mut max_r = 0.0f32;
@@ -121,8 +150,8 @@ pub fn layout_map_areas(areas: &mut [MapArea], links: &[MapAreaLink]) {
         area.y -= cy;
         max_r = max_r.max(area.x.hypot(area.y));
     }
-    if max_r > 1_200.0 {
-        let s = 1_200.0 / max_r;
+    if max_r > 4_000.0 {
+        let s = 4_000.0 / max_r;
         for area in areas.iter_mut() {
             area.x *= s;
             area.y *= s;

@@ -43,4 +43,14 @@ describe("createGraphLeafStore", () => {
       createGraphLeafStore({ layoutMode: "classic" }).getState().layoutMode,
     ).toBe("classic");
   });
+
+  it("remembers an explicit map lens and resets invalid values to auto", () => {
+    const store = createGraphLeafStore({ mapLens: "tags" });
+    expect(store.getState().toViewState()).toMatchObject({ mapLens: "tags" });
+    store.getState().setMapLens("communities");
+    expect(store.getState().mapLens).toBe("communities");
+    expect(
+      createGraphLeafStore({ mapLens: "bogus" as never }).getState().mapLens,
+    ).toBeNull();
+  });
 });

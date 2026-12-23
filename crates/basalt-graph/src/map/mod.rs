@@ -1,13 +1,18 @@
 //! Lensed graph map: area hierarchy, aggregate links, and deterministic coarse layout.
 
+mod communities;
 mod folders;
 mod layout;
+mod shared;
+mod tags;
 
 #[cfg(test)]
 mod tests;
 
+pub use communities::build_community_overview;
 pub use folders::build_folder_overview;
 pub use layout::layout_map_areas;
+pub use tags::build_tag_overview;
 
 /// Folder lens provenance: the area is a real folder path.
 pub const PROVENANCE_FOLDER: u8 = 0;
@@ -17,6 +22,10 @@ pub const PROVENANCE_ROOT: u8 = 1;
 pub const PROVENANCE_OTHER: u8 = 2;
 /// Community lens provenance: derived grouping.
 pub const PROVENANCE_DERIVED: u8 = 3;
+/// Tags lens provenance: the area is a tags-tree prefix.
+pub const PROVENANCE_TAG: u8 = 4;
+/// Tags lens provenance: explicit untagged-notes aggregate.
+pub const PROVENANCE_UNTAGGED: u8 = 5;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MapArea {

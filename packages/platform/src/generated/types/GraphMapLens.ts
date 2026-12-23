@@ -3,4 +3,4 @@
 /**
  * Grouping lens used by the graph map.
  */
-export type GraphMapLens = "folders";
+export type GraphMapLens = "folders" | "tags" | "communities";

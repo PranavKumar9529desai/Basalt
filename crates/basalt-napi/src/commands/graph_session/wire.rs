@@ -30,6 +30,8 @@ pub(crate) fn revision_hash(rev: GraphSnapshotRevision) -> u64 {
 pub(crate) fn lens_code(lens: GraphMapLens) -> u8 {
     match lens {
         GraphMapLens::Folders => 0,
+        GraphMapLens::Tags => 1,
+        GraphMapLens::Communities => 2,
     }
 }
 

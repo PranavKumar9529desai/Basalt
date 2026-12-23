@@ -5,6 +5,8 @@
 // - `BGS1` (36-byte header): `graph_session_open` response (full or unchanged).
 // - `BGST` (16-byte header): `graph_session_step` response (positions frame).
 
+import type { GraphMapLens } from "../types";
+
 export const OPEN_MAGIC = "BGS1";
 export const OPEN_VERSION = 2;
 export const OPEN_HEADER_BYTES = 36;
@@ -43,7 +45,7 @@ export interface DecodedMapArea {
 }
 
 export interface DecodedMapOverview {
-  lens: "folders";
+  lens: GraphMapLens;
   visibleNotes: number;
   edgeWeights: Uint32Array;
   areas: DecodedMapArea[];
@@ -90,7 +92,7 @@ export interface DecodedGraphSessionFull {
   edgeAdj: number[][];
   forwardAdj: number[][];
   effectiveMode: "classic" | "map";
-  lens: "folders";
+  lens: GraphMapLens;
   map: DecodedMapOverview | null;
 }
 
@@ -181,6 +183,13 @@ function readString(
   return [utf8Decoder.decode(bytes.subarray(start, start + len)), start + len];
 }
 
+function decodeMapLens(code: number): GraphMapLens {
+  if (code === 0) return "folders";
+  if (code === 1) return "tags";
+  if (code === 2) return "communities";
+  throw new Error(`Unknown graph map lens code: ${code}`);
+}
+
 /** Decode a `BGS1` `graph_session_open` binary payload into owned typed arrays. */
 export function decodeGraphSessionOpen(
   buf: Uint8Array,
@@ -255,7 +264,7 @@ export function decodeGraphSessionOpen(
   }
   const effectiveMode: "classic" | "map" =
     mode === MODE_MAP ? "map" : "classic";
-  const lens: "folders" = lensByte === 0 ? "folders" : "folders";
+  const lens = decodeMapLens(lensByte);
   let map: DecodedMapOverview | null = null;
   if (effectiveMode === "map") {
     assertRemaining(buf, offset, 4, "map link count");
