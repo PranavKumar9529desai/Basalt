@@ -7,6 +7,14 @@ use basalt_types::GenerationSource;
 use super::wire::{OPEN_HEADER_BYTES, OPEN_MAGIC, OPEN_VERSION, STEP_HEADER_BYTES, STEP_MAGIC};
 use super::*;
 
+struct DecodedMapArea {
+    key: String,
+    label: String,
+    member_count: u32,
+    provenance: u8,
+    top_tags: Vec<String>,
+}
+
 struct DecodedOpen {
     node_count: u32,
     edge_count: u32,
@@ -24,6 +32,11 @@ struct DecodedOpen {
     node_flags: Vec<u8>,
     edge_flags: Vec<u8>,
     paths: Vec<String>,
+    effective_mode: u8,
+    lens: u8,
+    visible_notes: u32,
+    map_weights: Vec<u32>,
+    map_areas: Vec<DecodedMapArea>,
 }
 
 struct DecodedStep {
@@ -62,9 +75,22 @@ fn read_f32_vec(bytes: &[u8], off: &mut usize, count: usize) -> Vec<f32> {
     (0..count).map(|_| read_f32(bytes, off)).collect()
 }
 
+fn read_u32_vec_unaligned(bytes: &[u8], off: &mut usize, count: usize) -> Vec<u32> {
+    (0..count).map(|_| read_u32(bytes, off)).collect()
+}
+
 fn read_u32_vec(bytes: &[u8], off: &mut usize, count: usize) -> Vec<u32> {
     assert_eq!(*off % 4, 0, "u32 array must be 4-byte aligned at {off}");
     (0..count).map(|_| read_u32(bytes, off)).collect()
+}
+
+fn read_string(bytes: &[u8], off: &mut usize) -> String {
+    let len = read_u16(bytes, off) as usize;
+    let s = std::str::from_utf8(&bytes[*off..*off + len])
+        .expect("utf8 string")
+        .to_string();
+    *off += len;
+    s
 }
 
 fn decode_open(bytes: &[u8]) -> DecodedOpen {
@@ -105,6 +131,11 @@ fn decode_open(bytes: &[u8]) -> DecodedOpen {
             node_flags: Vec::new(),
             edge_flags: Vec::new(),
             paths: Vec::new(),
+            effective_mode: 0,
+            lens: 0,
+            visible_notes: 0,
+            map_weights: Vec::new(),
+            map_areas: Vec::new(),
         };
     }
 
@@ -128,12 +159,40 @@ fn decode_open(bytes: &[u8]) -> DecodedOpen {
     off += e;
     let mut paths = Vec::with_capacity(n);
     for _ in 0..n {
-        let len = read_u16(bytes, &mut off) as usize;
-        let s = std::str::from_utf8(&bytes[off..off + len])
-            .expect("utf8 path")
-            .to_string();
-        off += len;
-        paths.push(s);
+        paths.push(read_string(bytes, &mut off));
+    }
+    let effective_mode = bytes[off];
+    let lens = bytes[off + 1];
+    off += 2;
+    let _reserved = read_u16(bytes, &mut off);
+    let visible_notes = read_u32(bytes, &mut off);
+    let mut map_weights = Vec::new();
+    let mut map_areas = Vec::new();
+    if effective_mode == 1 {
+        let link_count = read_u32(bytes, &mut off) as usize;
+        assert_eq!(link_count, e, "map trailer link count must match edge count");
+        map_weights = read_u32_vec_unaligned(bytes, &mut off, link_count);
+        map_areas = Vec::with_capacity(n);
+        for _ in 0..n {
+            let key = read_string(bytes, &mut off);
+            let label = read_string(bytes, &mut off);
+            let member_count = read_u32(bytes, &mut off);
+            let provenance = bytes[off];
+            off += 1;
+            let tag_count = bytes[off] as usize;
+            off += 1;
+            let mut top_tags = Vec::with_capacity(tag_count);
+            for _ in 0..tag_count {
+                top_tags.push(read_string(bytes, &mut off));
+            }
+            map_areas.push(DecodedMapArea {
+                key,
+                label,
+                member_count,
+                provenance,
+                top_tags,
+            });
+        }
     }
     assert_eq!(off, bytes.len());
     DecodedOpen {
@@ -153,6 +212,11 @@ fn decode_open(bytes: &[u8]) -> DecodedOpen {
         node_flags,
         edge_flags,
         paths,
+        effective_mode,
+        lens,
+        visible_notes,
+        map_weights,
+        map_areas,
     }
 }
 
@@ -202,6 +266,7 @@ fn default_open(session_id: &str) -> GraphSessionOpenArgs {
         color_groups: Vec::new(),
         forces: default_forces(),
         layout_mode: GraphLayoutMode::default(),
+        lens: GraphMapLens::default(),
         reheat: None,
         seed_paths: None,
         seed_positions: None,
@@ -579,72 +644,85 @@ async fn session_cap_evicts_oldest_idle_close_and_rejects_stale_token() {
 }
 
 #[tokio::test]
-async fn layout_mode_auto_classic_clustered_and_edge_importance_order() {
+async fn layout_mode_auto_classic_map_and_edge_importance_order() {
     let (_dir, state, _src) = make_test_state();
-    // Two tight clusters linked by a single bridge edge, with bidirectional links
-    // so both unique edges and reverse-duplicate edges are emitted.
-    add_note(&state, "c1/a.md", "[[c1/b]]\n[[c1/c]]\n[[c1/d]]\n[[c2/a]]", 10);
-    add_note(&state, "c1/b.md", "[[c1/a]]\n[[c1/c]]\n[[c1/d]]", 20);
-    add_note(&state, "c1/c.md", "[[c1/a]]\n[[c1/b]]\n[[c1/d]]", 30);
-    add_note(&state, "c1/d.md", "[[c1/a]]\n[[c1/b]]\n[[c1/c]]", 40);
-    add_note(&state, "c2/a.md", "[[c2/b]]\n[[c2/c]]\n[[c2/d]]\n[[c1/a]]", 50);
-    add_note(&state, "c2/b.md", "[[c2/a]]\n[[c2/c]]\n[[c2/d]]", 60);
-    add_note(&state, "c2/c.md", "[[c2/a]]\n[[c2/b]]\n[[c2/d]]", 70);
-    add_note(&state, "c2/d.md", "[[c2/a]]\n[[c2/b]]\n[[c2/c]]", 80);
-    add_note(&state, "leaf.md", "[[c1/d]]", 90);
+    add_note(&state, "c1/a.md", "[[c1/b]]\n[[c1/c]]\n[[c2/a]]", 10);
+    add_note(&state, "c1/b.md", "[[c1/a]]", 20);
+    add_note(&state, "c1/c.md", "[[c1/a]]", 30);
+    add_note(&state, "c2/a.md", "[[c2/b]]\n[[c1/a]]", 40);
+    add_note(&state, "c2/b.md", "[[c2/a]]", 50);
+    add_note(&state, "leaf.md", "[[c1/a]]", 60);
 
-    // 1. Auto picks Classic on small graphs (< 5_000 nodes).
+    // 1. Auto picks Classic on small graphs.
     let mut auto_args = default_open("lm");
     auto_args.show_tags = false;
     auto_args.layout_mode = GraphLayoutMode::Auto;
     let d_auto = decode_open(&graph_session_open(&state, auto_args).await.expect("auto"));
+    assert_eq!(d_auto.effective_mode, 0);
     {
         let session = state.session().expect("session");
         let cache = session.graph_sessions.lock();
         let entry = cache.entries.iter().find(|e| e.session_id == "lm").expect("entry");
-        assert_eq!(entry.last_effective_mode, LayoutMode::Classic);
+        assert_eq!(entry.last_effective_mode, SessionMode::Classic);
     }
 
-    // 2. Explicit Classic returns unchanged=false when switching from Auto (config_hash differs).
+    // 2. Explicit Classic stays unchanged=false when switching from Auto.
     let mut classic_args = default_open("lm");
     classic_args.show_tags = false;
     classic_args.layout_mode = GraphLayoutMode::Classic;
     let d_classic = decode_open(&graph_session_open(&state, classic_args).await.expect("classic"));
     assert!(!d_classic.unchanged);
+    assert_eq!(d_classic.effective_mode, 0);
     assert_eq!(d_classic.positions, d_auto.positions, "Auto on small graph matches Classic");
 
-    // 3. Switching Classic -> Clustered populates Louvain clusters and re-seeds cleanly.
-    let mut clustered_args = default_open("lm");
-    clustered_args.show_tags = false;
-    clustered_args.layout_mode = GraphLayoutMode::Clustered;
-    let d_clustered = decode_open(
-        &graph_session_open(&state, clustered_args)
+    // 3. Explicit Map emits a Folder overview frame with areas/links, no leaf dots.
+    let mut map_args = default_open("lm");
+    map_args.show_tags = false;
+    map_args.layout_mode = GraphLayoutMode::Map;
+    let d_map = decode_open(
+        &graph_session_open(&state, map_args.clone())
             .await
-            .expect("clustered"),
+            .expect("map"),
     );
-    assert!(!d_clustered.unchanged);
-    assert_ne!(
-        d_clustered.positions, d_classic.positions,
-        "switching Classic -> Clustered must trigger fresh galaxy seeding"
+    assert!(!d_map.unchanged);
+    assert_eq!(d_map.effective_mode, 1);
+    assert_eq!(d_map.map_areas.len(), d_map.node_count as usize);
+    assert_eq!(d_map.map_weights.len(), d_map.edge_count as usize);
+    assert!(d_map.map_areas.iter().all(|a| a.top_tags.is_empty()));
+    let keys: Vec<&str> = d_map.map_areas.iter().map(|a| a.key.as_str()).collect();
+    assert_eq!(keys, vec!["", "c1", "c2"]);
+    assert_eq!(
+        d_map.map_areas.iter().map(|a| a.label.as_str()).collect::<Vec<_>>(),
+        vec!["Root", "c1", "c2"]
     );
-    let unique_clusters: std::collections::HashSet<u32> =
-        d_clustered.clusters.iter().copied().collect();
-    assert!(
-        unique_clusters.len() >= 2,
-        "expected Louvain to detect >= 2 clusters, got {unique_clusters:?}"
-    );
+    assert_eq!(d_map.map_areas[0].provenance, 1);
+    assert_eq!(d_map.map_areas[1].provenance, 0);
+    assert!(d_map.map_areas.iter().all(|a| a.member_count > 0));
+    assert_eq!(d_map.map_weights.len(), d_map.edge_count as usize);
+    assert!(d_map.map_areas.iter().all(|a| a.top_tags.is_empty()));
+    assert!(d_map.node_count < d_classic.node_count, "Map must not emit leaf nodes");
+    assert_eq!(d_map.visible_notes, 6);
+    assert_eq!(d_map.lens, 0);
     {
         let session = state.session().expect("session");
         let cache = session.graph_sessions.lock();
         let entry = cache.entries.iter().find(|e| e.session_id == "lm").expect("entry");
-        assert_eq!(entry.last_effective_mode, LayoutMode::Clustered);
+        assert_eq!(entry.last_effective_mode, SessionMode::Map);
     }
+    // Repeat open on Map returns the compact unchanged frame with area positions.
+    let repeat = decode_open(
+        &graph_session_open(&state, map_args)
+            .await
+            .expect("map repeat"),
+    );
+    assert!(repeat.unchanged);
+    assert_eq!(repeat.positions, d_map.positions);
 
-    // 4. Verify importance-ordered edge packing: all non-duplicate edges precede
-    // reverse duplicates, and non-duplicates are sorted descending by importance.
+    // 4. Verify importance-ordered edge packing in the Classic frame.
     let mut seen_dup = false;
     let mut prev_score = f32::INFINITY;
-    for (&(u, v), &flag) in d_clustered.edges.iter().zip(&d_clustered.edge_flags) {
+    let d = d_classic;
+    for (&(u, v), &flag) in d.edges.iter().zip(&d.edge_flags) {
         let is_dup = (flag & 0x02) != 0;
         if is_dup {
             seen_dup = true;
@@ -654,12 +732,9 @@ async fn layout_mode_auto_classic_clustered_and_edge_importance_order() {
             !seen_dup,
             "non-duplicate edge ({u}, {v}) appeared after a reverse duplicate"
         );
-        let su = d_clustered.landmark_scores[u as usize];
-        let sv = d_clustered.landmark_scores[v as usize];
-        let mut score = su.max(sv) + 0.35 * su.min(sv);
-        if d_clustered.clusters[u as usize] == d_clustered.clusters[v as usize] {
-            score *= 1.25;
-        }
+        let su = d.landmark_scores[u as usize];
+        let sv = d.landmark_scores[v as usize];
+        let score = su.max(sv) + 0.35 * su.min(sv);
         assert!(
             score <= prev_score + 1e-5,
             "unique edges must be sorted descending by importance: {score} > {prev_score}"
@@ -667,6 +742,26 @@ async fn layout_mode_auto_classic_clustered_and_edge_importance_order() {
         prev_score = score;
     }
     assert!(seen_dup, "expected at least one reverse duplicate edge in fixture");
+}
+
+#[test]
+fn auto_mode_thresholds_hysteresis_local_and_manual_override() {
+    use SessionMode::*;
+    // Below both enter thresholds -> Classic.
+    assert_eq!(resolve_session_mode(GraphLayoutMode::Auto, 5_000, 12_000, false, None), Classic);
+    // Either enter threshold crossed -> Map.
+    assert_eq!(resolve_session_mode(GraphLayoutMode::Auto, 5_001, 0, false, None), Map);
+    assert_eq!(resolve_session_mode(GraphLayoutMode::Auto, 0, 12_001, false, None), Map);
+    // Previously Map: stays Map until both exit thresholds are undercut.
+    assert_eq!(resolve_session_mode(GraphLayoutMode::Auto, 4_500, 9_500, false, Some(Map)), Map);
+    assert_eq!(resolve_session_mode(GraphLayoutMode::Auto, 3_999, 9_500, false, Some(Map)), Map);
+    assert_eq!(resolve_session_mode(GraphLayoutMode::Auto, 4_500, 8_999, false, Some(Map)), Map);
+    assert_eq!(resolve_session_mode(GraphLayoutMode::Auto, 3_999, 8_999, false, Some(Map)), Classic);
+    // Manual overrides win, except local graphs always use Classic.
+    assert_eq!(resolve_session_mode(GraphLayoutMode::Map, 1, 0, false, None), Map);
+    assert_eq!(resolve_session_mode(GraphLayoutMode::Classic, 99_999, 999_999, false, None), Classic);
+    assert_eq!(resolve_session_mode(GraphLayoutMode::Map, 99_999, 999_999, true, None), Classic);
+    assert_eq!(resolve_session_mode(GraphLayoutMode::Auto, 99_999, 999_999, true, Some(Map)), Classic);
 }
 
 #[tokio::test]
@@ -698,51 +793,6 @@ async fn snapshot_cache_hits_on_filter_toggle_and_invalidates_on_revision_bump()
         !Arc::ptr_eq(&snap1, &snap3),
         "revision bump must invalidate cached Arc<GraphSnapshot>"
     );
-}
-
-#[tokio::test]
-async fn community_cache_reused_across_color_group_and_force_changes() {
-    let (_dir, state, _src) = make_test_state();
-    add_note(&state, "c1/a.md", "[[c1/b]]\n[[c1/c]]\n[[c2/a]]", 10);
-    add_note(&state, "c1/b.md", "[[c1/a]]\n[[c1/c]]", 20);
-    add_note(&state, "c1/c.md", "[[c1/a]]\n[[c1/b]]", 30);
-    add_note(&state, "c2/a.md", "[[c2/b]]\n[[c2/c]]\n[[c1/a]]", 40);
-    add_note(&state, "c2/b.md", "[[c2/a]]\n[[c2/c]]", 50);
-    add_note(&state, "c2/c.md", "[[c2/a]]\n[[c2/b]]", 60);
-
-    let mut args1 = default_open("comm-1");
-    args1.show_tags = false;
-    args1.layout_mode = GraphLayoutMode::Clustered;
-    let d1 = decode_open(&graph_session_open(&state, args1.clone()).await.expect("open1"));
-
-    let session = state.session().expect("session");
-    let cached_ptr_1 = {
-        let guard = session.graph_community_cache.lock();
-        assert_eq!(guard.len(), 1);
-        Arc::clone(&guard[0].1)
-    };
-
-    // Change color groups and forces (topology unchanged) -> must hit same cached Arc<Vec<u32>>.
-    let mut args2 = args1.clone();
-    args2.color_groups = vec![GraphColorGroupRule {
-        query: "path:c1".into(),
-    }];
-    args2.forces.repel_strength = 18.0;
-    args2.forces.link_distance = 120.0;
-    let d2 = decode_open(&graph_session_open(&state, args2).await.expect("open2"));
-    let cached_ptr_2 = {
-        let guard = session.graph_community_cache.lock();
-        assert_eq!(guard.len(), 1, "color/force changes must share topology key");
-        Arc::clone(&guard[0].1)
-    };
-    assert!(Arc::ptr_eq(&cached_ptr_1, &cached_ptr_2));
-    assert_eq!(d1.clusters, d2.clusters);
-
-    // Changing a topology flag (show_orphans) inserts a second cache entry.
-    let mut args3 = args1;
-    args3.show_orphans = false;
-    let _ = graph_session_open(&state, args3).await.expect("open3");
-    assert_eq!(session.graph_community_cache.lock().len(), 2);
 }
 
 #[test]
@@ -840,6 +890,7 @@ fn parallel_edge_importance_sort_is_deterministic_and_exact() {
 
     let mut filtered = filter::FilteredGraph {
         paths: (0..n).map(|i| format!("n{i}.md")).collect(),
+        tags: vec![Vec::new(); n],
         sizes: vec![10.0; n],
         landmark_scores: landmark_scores.clone(),
         reveal_times: vec![0; n],
@@ -852,7 +903,7 @@ fn parallel_edge_importance_sort_is_deterministic_and_exact() {
         sim_degrees: vec![0; n],
         local_root_idx: None,
     };
-    filter::sort_edges_by_importance(&mut filtered, true);
+    filter::sort_edges_by_importance(&mut filtered);
 
     // Reference sequential sort matching the original comparator contract.
     let mut expected: Vec<(u32, u32, u8)> = directed_edges
@@ -868,11 +919,7 @@ fn parallel_edge_importance_sort_is_deterministic_and_exact() {
                 let s = |u: u32, v: u32| {
                     let su = landmark_scores[u as usize];
                     let sv = landmark_scores[v as usize];
-                    let mut sc = su.max(sv) + 0.35 * su.min(sv);
-                    if clusters[u as usize] == clusters[v as usize] {
-                        sc *= 1.25;
-                    }
-                    sc
+                    su.max(sv) + 0.35 * su.min(sv)
                 };
                 s(u2, v2).total_cmp(&s(u1, v1))
             })
@@ -939,7 +986,7 @@ async fn bench_synthetic_25k_graph_session_open() {
 
     // 1. Cold open (snapshot already in cache, cold filter + Louvain + sort + ForceGraph + encode)
     let mut args = default_open("bench-25k");
-    args.layout_mode = GraphLayoutMode::Clustered;
+    args.layout_mode = GraphLayoutMode::Map;
     let t0 = Instant::now();
     let cold_bytes = graph_session_open(&state, args.clone())
         .await

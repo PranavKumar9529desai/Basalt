@@ -70,6 +70,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
         ctx.fitRef.current();
         ctx.dirtyRef.current = true;
       },
+      map: () => ctx.mapRef.current,
       isSettled: (target = 0.03) =>
         ctx.settledRef.current || (ctx.frameRef.current?.alpha ?? 1) <= target,
     });
@@ -114,6 +115,9 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     ctx.fitRef.current();
     ctx.dirtyRef.current = true;
   }, []);
+  const resetLayout = useCallback(() => {
+    void ctx.openSessionRef.current({ reheat: true });
+  }, []);
   const retry = useCallback(() => {
     ctx.setError(null);
     ctx.setLoaded(false);
@@ -149,6 +153,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     menu: ctx.menu,
     loaded: ctx.loaded,
     error: ctx.error,
+    mapInfo: ctx.mapInfo,
     recolor,
     refreshDisplay,
     rebuild,
@@ -157,6 +162,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     stopProgression,
     centerOn,
     refit,
+    resetLayout,
     retry,
     syncCamera,
     closeMenu,

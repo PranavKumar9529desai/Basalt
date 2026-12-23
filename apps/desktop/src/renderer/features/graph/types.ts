@@ -6,7 +6,32 @@
  */
 
 /** Graph layout algorithm mode. */
-export type GraphLayoutMode = "auto" | "classic" | "clustered";
+export type GraphLayoutMode = "auto" | "classic" | "map";
+
+/** Grouping lens used by the graph map. */
+export type GraphMapLens = "folders";
+
+/** Effective mode resolved by the graph session for the current scene. */
+export type GraphMapEffectiveMode = "classic" | "map";
+
+/** Overview area metadata carried by the Map wire trailer. */
+export interface GraphMapArea {
+  key: string;
+  label: string;
+  memberCount: number;
+  provenance: number;
+  topTags: string[];
+}
+
+/** Live Map overview scene state kept by the graph engine. */
+export interface GraphMapScene {
+  effectiveMode: "map";
+  lens: GraphMapLens;
+  visibleNotes: number;
+  areas: GraphMapArea[];
+  edgeWeights: Uint32Array;
+  edges: Uint32Array;
+}
 
 /** Priority query-based color rule for custom node coloring. */
 export interface GraphColorGroup {

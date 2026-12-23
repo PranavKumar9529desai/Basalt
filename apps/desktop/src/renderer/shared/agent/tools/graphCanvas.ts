@@ -69,8 +69,19 @@ export async function graphState(args: {
       bounds = { minX, minY, maxX, maxY };
     }
   }
+  const mapScene = handle.map?.() ?? null;
   return {
     open: true,
+    mode: mapScene ? "map" : "classic",
+    map: mapScene
+      ? {
+          lens: mapScene.lens,
+          areaCount: mapScene.areas.length,
+          areaLinkCount: mapScene.edgeWeights.length,
+          visibleLeafCount: mapScene.visibleNotes,
+          expandedAreas: 0,
+        }
+      : null,
     nodeCount: frame?.nodeCount ?? 0,
     alpha: frame?.alpha ?? null,
     settled: handle.isSettled?.(0.002) ?? false,

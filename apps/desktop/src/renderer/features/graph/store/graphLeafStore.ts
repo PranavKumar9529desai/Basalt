@@ -3,6 +3,7 @@ import { useStore, type StoreApi } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 import { createStore } from "zustand/vanilla";
 import type { GraphColorGroup, GraphLayoutMode } from "../types";
+import { migrateLayoutMode } from "../lib/layoutModeMigration";
 
 export interface GraphControlsData {
   query: string;
@@ -100,12 +101,7 @@ function sanitizeInitialControls(
   return {
     ...DEFAULT_GRAPH_CONTROLS,
     ...initial,
-    layoutMode:
-      initial.layoutMode === "classic" ||
-      initial.layoutMode === "clustered" ||
-      initial.layoutMode === "auto"
-        ? initial.layoutMode
-        : DEFAULT_GRAPH_CONTROLS.layoutMode,
+    layoutMode: migrateLayoutMode(initial.layoutMode),
     localDepth: Math.max(
       1,
       Math.min(5, initial.localDepth ?? DEFAULT_GRAPH_CONTROLS.localDepth),

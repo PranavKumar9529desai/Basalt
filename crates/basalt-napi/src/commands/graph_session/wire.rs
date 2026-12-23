@@ -1,14 +1,21 @@
+use basalt_graph::MapOverview;
+
 use crate::core::session::GraphSnapshotRevision;
 
 use super::filter::FilteredGraph;
 use super::seed::fnv1a_64;
+use super::types::GraphMapLens;
 
 pub(crate) const OPEN_MAGIC: &[u8; 4] = b"BGS1";
-pub(crate) const OPEN_VERSION: u32 = 1;
+pub(crate) const OPEN_VERSION: u32 = 2;
 pub(crate) const OPEN_HEADER_BYTES: usize = 36;
 
 pub(crate) const STEP_MAGIC: &[u8; 4] = b"BGST";
 pub(crate) const STEP_HEADER_BYTES: usize = 16;
+
+/// Effective render mode recorded in the open frame trailer.
+pub(crate) const MODE_CLASSIC: u8 = 0;
+pub(crate) const MODE_MAP: u8 = 1;
 
 /// Combine `vault_revision` and `tree_revision` into one stable 64-bit wire hash.
 pub(crate) fn revision_hash(rev: GraphSnapshotRevision) -> u64 {
@@ -18,6 +25,12 @@ pub(crate) fn revision_hash(rev: GraphSnapshotRevision) -> u64 {
     buf[16..24].copy_from_slice(&rev.vault.asset_revision.to_le_bytes());
     buf[24..32].copy_from_slice(&rev.tree_revision.to_le_bytes());
     fnv1a_64(&buf)
+}
+
+pub(crate) fn lens_code(lens: GraphMapLens) -> u8 {
+    match lens {
+        GraphMapLens::Folders => 0,
+    }
 }
 
 fn write_open_header(
@@ -75,6 +88,30 @@ fn write_u32_slice(buf: &mut Vec<u8>, values: &[u32]) {
     }
 }
 
+fn write_string(buf: &mut Vec<u8>, value: &str) {
+    let len = value.len().min(u16::MAX as usize);
+    buf.extend_from_slice(&(len as u16).to_le_bytes());
+    buf.extend_from_slice(&value.as_bytes()[..len]);
+}
+
+fn write_paths(buf: &mut Vec<u8>, paths: &[String]) {
+    for path in paths {
+        write_string(buf, path);
+    }
+}
+
+fn write_trailer_prefix(
+    buf: &mut Vec<u8>,
+    mode: u8,
+    lens: GraphMapLens,
+    visible_notes: u32,
+) {
+    buf.push(mode);
+    buf.push(lens_code(lens));
+    buf.extend_from_slice(&0u16.to_le_bytes());
+    buf.extend_from_slice(&visible_notes.to_le_bytes());
+}
+
 /// Encode the compact `unchanged = 1` `BGS1` response containing only positions.
 pub(crate) fn encode_open_unchanged(
     rev_hash: u64,
@@ -99,18 +136,20 @@ pub(crate) fn encode_open_unchanged(
     buf
 }
 
-/// Encode a full `unchanged = 0` `BGS1` response with all typed arrays 4-byte aligned.
+/// Encode a full `unchanged = 0` `BGS1` Classic response with all typed arrays
+/// 4-byte aligned plus the v2 mode trailer.
 pub(crate) fn encode_open_full(
     rev_hash: u64,
     alpha: f32,
     settled: bool,
     filtered: &FilteredGraph,
     positions: &[f32],
+    lens: GraphMapLens,
 ) -> Vec<u8> {
     let node_count = filtered.paths.len();
     let edge_count = filtered.directed_edges.len();
     let path_bytes: usize = filtered.paths.iter().map(|p| 2 + p.len()).sum();
-    let cap = OPEN_HEADER_BYTES + node_count * 22 + edge_count * 9 + path_bytes;
+    let cap = OPEN_HEADER_BYTES + node_count * 22 + edge_count * 9 + path_bytes + 8;
     let mut buf = Vec::with_capacity(cap);
     let local_root_idx = filtered.local_root_idx.map_or(-1, |idx| idx as i32);
 
@@ -146,10 +185,71 @@ pub(crate) fn encode_open_full(
     buf.extend_from_slice(&filtered.color_group_indices);
     buf.extend_from_slice(&filtered.node_flags);
     buf.extend_from_slice(&filtered.edge_flags);
-    for path in &filtered.paths {
-        let len = path.len().min(u16::MAX as usize);
-        buf.extend_from_slice(&(len as u16).to_le_bytes());
-        buf.extend_from_slice(&path.as_bytes()[..len]);
+    write_paths(&mut buf, &filtered.paths);
+    write_trailer_prefix(&mut buf, MODE_CLASSIC, lens, node_count as u32);
+    buf
+}
+
+/// Encode a full `unchanged = 0` `BGS1` Map overview frame: areas are the
+/// "nodes" and the backbone aggregate links are the "edges", followed by the
+/// map manifest (visible-note count, link weights, and area metadata).
+pub(crate) fn encode_open_full_map(
+    rev_hash: u64,
+    alpha: f32,
+    settled: bool,
+    overview: &MapOverview,
+    positions: &[f32],
+    lens: GraphMapLens,
+) -> Vec<u8> {
+    let area_count = overview.areas.len();
+    let edge_count = overview.links.len();
+    let label_bytes: usize = overview.areas.iter().map(|a| 4 + a.label.len()).sum();
+    let cap = OPEN_HEADER_BYTES + area_count * 22 + edge_count * 12 + label_bytes + 64;
+    let mut buf = Vec::with_capacity(cap);
+
+    write_open_header(
+        &mut buf,
+        area_count as u32,
+        edge_count as u32,
+        rev_hash,
+        alpha,
+        settled,
+        false,
+        -1,
+    );
+    write_f32_slice(&mut buf, &positions[..area_count * 2]);
+    let sizes: Vec<f32> = overview.areas.iter().map(|a| a.size).collect();
+    let landmarks: Vec<f32> = overview.areas.iter().map(|a| a.landmark).collect();
+    write_f32_slice(&mut buf, &sizes);
+    write_f32_slice(&mut buf, &landmarks);
+    write_u32_slice(&mut buf, &vec![0u32; area_count]);
+    // Area index as a stable synthetic cluster id.
+    let clusters: Vec<u32> = (0..area_count as u32).collect();
+    write_u32_slice(&mut buf, &clusters);
+    let mut edges_u32 = Vec::with_capacity(edge_count * 2);
+    for link in &overview.links {
+        edges_u32.push(link.a);
+        edges_u32.push(link.b);
+    }
+    write_u32_slice(&mut buf, &edges_u32);
+    buf.extend(std::iter::repeat_n(255u8, area_count));
+    buf.extend(std::iter::repeat_n(2u8, area_count)); // NODE_FLAG_FOLDER
+    buf.extend(std::iter::repeat_n(0u8, edge_count));
+    let labels: Vec<String> = overview.areas.iter().map(|a| a.label.clone()).collect();
+    write_paths(&mut buf, &labels);
+    write_trailer_prefix(&mut buf, MODE_MAP, lens, overview.visible_notes);
+    buf.extend_from_slice(&(overview.links.len() as u32).to_le_bytes());
+    let weights: Vec<u32> = overview.links.iter().map(|l| l.weight).collect();
+    write_u32_slice(&mut buf, &weights);
+    for area in &overview.areas {
+        write_string(&mut buf, &area.key);
+        write_string(&mut buf, &area.label);
+        buf.extend_from_slice(&area.member_count.to_le_bytes());
+        buf.push(area.provenance);
+        buf.push(area.top_tags.len().min(u8::MAX as usize) as u8);
+        for tag in &area.top_tags {
+            write_string(&mut buf, tag);
+        }
     }
     buf
 }

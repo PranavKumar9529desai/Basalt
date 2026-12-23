@@ -29,7 +29,7 @@ mod quadtree;
 mod tests;
 
 pub use community::{detect_communities, CommunityResult};
-pub use force_graph::{ForceGraph, LayoutMode};
+pub use force_graph::ForceGraph;
 #[cfg(not(target_arch = "wasm32"))]
 pub use force_graph::StepTimings;
 pub use layout_graph::LayoutGraph;

@@ -99,8 +99,8 @@ pub use event_calendar::{
 pub use fonts::get_system_fonts;
 pub use graph_session::{
     graph_session_close, graph_session_open, graph_session_step, GraphColorGroupRule,
-    GraphForcesArgs, GraphPinArgs, GraphSessionCloseArgs, GraphSessionOpenArgs,
-    GraphSessionStepArgs,
+    GraphForcesArgs, GraphLayoutMode, GraphMapLens, GraphPinArgs, GraphSessionCloseArgs,
+    GraphSessionOpenArgs, GraphSessionStepArgs,
 };
 pub use kanban::{
     create_untitled_kanban, parse_kanban_content, read_kanban, read_kanban_with_rev, save_kanban,

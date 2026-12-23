@@ -1,4 +1,4 @@
-use crate::graph_layout::{detect_communities, ForceGraph, GraphParams, LayoutGraph, LayoutMode};
+use crate::graph_layout::{detect_communities, ForceGraph, GraphParams, LayoutGraph};
 
 use super::collision::CollisionGrid;
 
@@ -225,68 +225,6 @@ fn louvain_recovers_planted_communities() {
 }
 
 #[test]
-fn clustered_mode_separates_communities_and_stays_finite() {
-    let (n, edges, degree) = build_four_cliques_graph(20);
-    let mut node_types = vec![0u8; n];
-    for c in 0..4 {
-        node_types[c * 20] = 1; // tag hubs bridging communities
-    }
-    let comm = detect_communities(n, &edges);
-    let layout = LayoutGraph::new(n, edges, degree, node_types);
-    let mut sim = ForceGraph::new_with_mode(
-        &layout,
-        GraphParams::default(),
-        LayoutMode::Clustered,
-        Some(&comm.labels),
-    );
-    assert_eq!(sim.mode(), LayoutMode::Clustered);
-
-    for _ in 0..120 {
-        sim.step();
-    }
-
-    let pos = sim.positions();
-    let mut max_r = 0.0f32;
-    let mut centroids = vec![(0.0f32, 0.0f32, 0usize); comm.count];
-    for i in 0..n {
-        let (x, y) = (pos[i * 2], pos[i * 2 + 1]);
-        assert!(x.is_finite() && y.is_finite(), "non-finite coord at {i}");
-        max_r = max_r.max(x.hypot(y));
-        let entry = &mut centroids[comm.labels[i] as usize];
-        entry.0 += x;
-        entry.1 += y;
-        entry.2 += 1;
-    }
-    assert!(max_r < 1e5, "clustered layout radius blew up: {max_r}");
-
-    let centers: Vec<(f32, f32)> = centroids
-        .iter()
-        .map(|&(sx, sy, cnt)| (sx / cnt as f32, sy / cnt as f32))
-        .collect();
-
-    let mut intra_sum = 0.0f32;
-    for i in 0..n {
-        let (cx, cy) = centers[comm.labels[i] as usize];
-        intra_sum += (pos[i * 2] - cx).hypot(pos[i * 2 + 1] - cy);
-    }
-    let avg_intra = intra_sum / n as f32;
-
-    let mut inter_sum = 0.0f32;
-    let mut pairs = 0usize;
-    for i in 0..centers.len() {
-        for j in (i + 1)..centers.len() {
-            inter_sum += (centers[i].0 - centers[j].0).hypot(centers[i].1 - centers[j].1);
-            pairs += 1;
-        }
-    }
-    let avg_inter = inter_sum / pairs as f32;
-    assert!(
-        avg_intra < avg_inter * 0.5,
-        "expected intra ({avg_intra}) << inter ({avg_inter})"
-    );
-}
-
-#[test]
 #[cfg(not(target_arch = "wasm32"))]
 fn morton_16way_quadtree_matches_serial_repulsion() {
     let n = 2_000usize;
@@ -398,51 +336,3 @@ fn parallel_csr_links_stay_finite_and_match_symmetric_pull() {
     }
 }
 
-#[test]
-fn clustered_mode_early_settles_while_classic_runs_full_cooling() {
-    let (n, edges, degree) = build_four_cliques_graph(12);
-    let comm = detect_communities(n, &edges);
-    let layout = LayoutGraph::new(n, edges, degree, vec![0; n]);
-    let params = GraphParams {
-        repulsion: 0.0,
-        gravity: 0.0,
-        spring_strength: 0.0,
-        velocity_decay: 0.9,
-        ..GraphParams::default()
-    };
-    let mut clustered = ForceGraph::new_with_mode(
-        &layout,
-        params.clone(),
-        LayoutMode::Clustered,
-        Some(&comm.labels),
-    );
-    let mut classic = ForceGraph::new_with_mode(&layout, params, LayoutMode::Classic, None);
-
-    // Put bodies far apart so collision doesn't move them either.
-    let mut far = vec![0.0f32; n * 2];
-    for i in 0..n {
-        far[i * 2] = i as f32 * 500.0;
-    }
-    clustered.set_positions(&far);
-    classic.set_positions(&far);
-
-    // Drop alpha below 0.08 and verify Clustered settles after 3 calm steps,
-    // while Classic continues cooling normally.
-    clustered.set_alpha(0.05);
-    classic.set_alpha(0.05);
-
-    for _ in 0..3 {
-        clustered.step();
-        classic.step();
-    }
-    assert!(
-        clustered.is_settled(),
-        "Clustered should early-settle after 3 calm steps, alpha={}",
-        clustered.alpha()
-    );
-    assert!(
-        !classic.is_settled(),
-        "Classic must NOT early-settle, alpha={}",
-        classic.alpha()
-    );
-}

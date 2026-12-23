@@ -3,4 +3,4 @@
 /**
  * Adaptive graph layout physics strategy selected by the session caller.
  */
-export type GraphLayoutMode = "auto" | "classic" | "clustered";
+export type GraphLayoutMode = "auto" | "classic" | "map";

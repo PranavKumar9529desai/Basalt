@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { GraphRenderer } from "@workspace/graph";
 import type { LeafMode } from "@workspace/utils";
-import type { GraphColorGroup, GraphLayoutMode } from "../../types";
+import type { GraphColorGroup, GraphLayoutMode, GraphMapScene } from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
 import type { GraphProgression } from "../../lib/benchState";
 import type { CameraMotion } from "../../lib/cameraMotion";
@@ -65,6 +65,7 @@ export interface GraphEngine {
   menu: MenuState | null;
   loaded: boolean;
   error: string | null;
+  mapInfo: GraphMapScene | null;
   recolor: () => void;
   refreshDisplay: () => void;
   rebuild: () => void;
@@ -73,6 +74,7 @@ export interface GraphEngine {
   stopProgression: () => void;
   centerOn: (full: number) => void;
   refit: () => void;
+  resetLayout: () => void;
   retry: () => void;
   syncCamera: () => void;
   closeMenu: () => void;
@@ -124,6 +126,12 @@ export interface EngineContext {
   hoverFadeRef: Ref<number>;
   hoverPointerRef: Ref<{ x: number; y: number } | null>;
   openSessionRef: Ref<(opts?: OpenSessionOptions) => Promise<void>>;
+
+  /** Active Map overview scene metadata; null in Classic mode. */
+  mapRef: Ref<GraphMapScene | null>;
+  /** React mirror of the active Map scene for the leaf UI. */
+  mapInfo: GraphMapScene | null;
+  setMapInfo: (scene: GraphMapScene | null) => void;
 
   // Full-graph data (set once on load).
   pathsRef: Ref<string[]>;
@@ -333,6 +341,8 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const hoverFetchRef = useRef(0);
   const hoverFullRef = useRef(-1);
 
+  const mapRef = useRef<GraphMapScene | null>(null);
+  const [mapInfo, setMapInfo] = useState<GraphMapScene | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -356,6 +366,8 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     hoverFadeRef,
     hoverPointerRef,
     openSessionRef,
+    mapRef,
+    setMapInfo,
     pathsRef,
     tagsRef,
     attachRef,
@@ -432,6 +444,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     setReloadNonce,
     loaded,
     error,
+    mapInfo,
     hover,
     preview,
     menu,

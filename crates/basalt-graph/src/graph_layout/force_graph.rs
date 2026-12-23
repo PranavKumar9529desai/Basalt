@@ -1,26 +1,7 @@
-use std::cmp::Reverse;
-
 use super::collision::CollisionGrid;
-use super::community::detect_communities;
 use super::layout_graph::LayoutGraph;
 use super::params::GraphParams;
 use super::quadtree::QuadTree;
-
-/// Layout physics mode for [`ForceGraph`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum LayoutMode {
-    /// Original Obsidian-parity force simulation.
-    #[default]
-    Classic,
-    /// Community-aware galaxy seeding with softened inter-community springs.
-    Clustered,
-}
-
-const GOLDEN_ANGLE: f32 = 2.399_963_2;
-const INTRA_SPRING_BIAS_SCALE: f32 = 1.15;
-const INTER_SPRING_BIAS_SCALE: f32 = 0.18;
-const INTER_SPRING_LEN_SCALE: f32 = 2.4;
-const CLUSTERED_GRAVITY_SCALE: f32 = 0.45;
 
 /// Cooling: layout force is scaled by `alpha`, which decays each step so the
 /// graph settles and the render worker can stop ticking (Obsidian-style).
@@ -48,7 +29,6 @@ const PARALLEL_LINKS_THRESHOLD: usize = 5_000;
 struct SpringHalfEdge {
     nbr: u32,
     bias: f32,
-    len_scale: f32,
 }
 
 /// Sub-phase wall-clock durations (ms) for one `step_timed()` call.
@@ -75,10 +55,6 @@ pub struct ForceGraph {
     mass: Vec<f32>,
     edges: Vec<(u32, u32)>,
     edge_bias: Vec<(f32, f32)>,
-    /// Per-edge rest-length multiplier (empty in `Classic` mode for zero overhead).
-    edge_len_scale: Vec<f32>,
-    /// Layout physics mode.
-    mode: LayoutMode,
     /// Scratch acceleration buffer (reused each step to avoid realloc).
     acc: Vec<f32>,
     /// Reusable Morton-ordered repulsion buffer (native parallel builds).
@@ -105,8 +81,6 @@ pub struct ForceGraph {
     alpha: f32,
     /// Target cooling factor (0.0 at rest, ~0.3 while dragging a node).
     alpha_target: f32,
-    /// Consecutive calm steps in `Clustered` mode for early settle.
-    calm_steps: u8,
     /// Active node drag pin: locked coordinate (x, y) that ignores simulation forces.
     drag_pin: Option<(usize, f32, f32)>,
     /// Phase-split step state (ADR-0140 decision 30): a step may span ticks.
@@ -198,119 +172,17 @@ fn seed_positions(layout: &LayoutGraph, center: [f32; 2]) -> Vec<f32> {
     pos
 }
 
-/// Community galaxy seeding for `LayoutMode::Clustered`.
-///
-/// Connected communities with size >= 2 are arranged on a golden-angle
-/// phyllotaxis galaxy; nodes within each community sit on a local phyllotaxis
-/// disc; isolated degree-0 nodes distribute naturally around an outer band.
-fn seed_clustered_positions(
-    layout: &LayoutGraph,
-    communities: &[u32],
-    center: [f32; 2],
-) -> Vec<f32> {
-    let n = layout.node_count;
-    let mut pos = vec![0.0f32; n * 2];
-    if n == 0 {
-        return pos;
-    }
-    let max_comm = communities.iter().copied().max().unwrap_or(0) as usize;
-    let mut members: Vec<Vec<usize>> = vec![Vec::new(); max_comm + 1];
-    let mut isolated = Vec::new();
-    for i in 0..n {
-        let deg = layout.degree.get(i).copied().unwrap_or(0);
-        if deg == 0 {
-            isolated.push(i);
-        } else {
-            let cid = communities.get(i).copied().unwrap_or(0) as usize;
-            members[cid].push(i);
-        }
-    }
-    let mut ordered_comms: Vec<(usize, usize)> = members
-        .iter()
-        .enumerate()
-        .filter(|(_, nodes)| !nodes.is_empty())
-        .map(|(cid, nodes)| (cid, nodes.len()))
-        .collect();
-    ordered_comms.sort_unstable_by_key(|&(cid, sz)| (Reverse(sz), cid));
-
-    let scale = (n as f32 / 1_000.0).sqrt().clamp(1.0, 3.2);
-    let mut num_macro = 0usize;
-    for (k, &(cid, sz)) in ordered_comms.iter().enumerate() {
-        if sz >= 2 {
-            num_macro += 1;
-        }
-        let r_k = 420.0 * ((k as f32) + 1.0).sqrt() * scale;
-        let angle_k = (k as f32) * GOLDEN_ANGLE;
-        let cx = center[0] + r_k * angle_k.cos();
-        let cy = center[1] + r_k * angle_k.sin();
-        for (local_idx, &node) in members[cid].iter().enumerate() {
-            let lr = 35.0 * (local_idx as f32).sqrt();
-            let la = (local_idx as f32) * GOLDEN_ANGLE;
-            pos[node * 2] = cx + lr * la.cos();
-            pos[node * 2 + 1] = cy + lr * la.sin();
-        }
-    }
-    seed_isolated_band(&mut pos, &isolated, num_macro, scale, center);
-    pos
-}
-
-fn seed_isolated_band(
-    pos: &mut [f32],
-    isolated: &[usize],
-    num_macro: usize,
-    scale: f32,
-    center: [f32; 2],
-) {
-    if isolated.is_empty() {
-        return;
-    }
-    let base_r = 420.0 * (num_macro.max(1) as f32).sqrt() * scale + 220.0;
-    let band_span = 180.0 * (isolated.len() as f32 / 20.0).sqrt().max(1.0);
-    let denom = isolated.len() as f32;
-    for (idx, &node) in isolated.iter().enumerate() {
-        let t = (idx as f32 + 0.5) / denom;
-        let r = base_r + t.sqrt() * band_span;
-        let angle = (idx as f32) * GOLDEN_ANGLE;
-        pos[node * 2] = center[0] + r * angle.cos();
-        pos[node * 2 + 1] = center[1] + r * angle.sin();
-    }
-}
-
-fn build_edge_springs(
-    layout: &LayoutGraph,
-    mode: LayoutMode,
-    communities: &[u32],
-) -> (Vec<(f32, f32)>, Vec<f32>) {
+fn build_edge_springs(layout: &LayoutGraph) -> Vec<(f32, f32)> {
     let mut edge_bias = Vec::with_capacity(layout.edges.len());
-    let mut edge_len_scale = if mode == LayoutMode::Clustered {
-        Vec::with_capacity(layout.edges.len())
-    } else {
-        Vec::new()
-    };
     for &(u, v) in &layout.edges {
         let du = (layout.degree.get(u as usize).copied().unwrap_or(1)).max(1) as f32;
         let dv = (layout.degree.get(v as usize).copied().unwrap_or(1)).max(1) as f32;
         let inv_min_deg = 1.0 / du.min(dv);
-        let mut bias_v = (du / (du + dv)) * inv_min_deg;
-        let mut bias_u = (dv / (du + dv)) * inv_min_deg;
-        if mode == LayoutMode::Clustered {
-            let same_comm = communities[u as usize] == communities[v as usize];
-            let scale = if same_comm {
-                INTRA_SPRING_BIAS_SCALE
-            } else {
-                INTER_SPRING_BIAS_SCALE
-            };
-            bias_u *= scale;
-            bias_v *= scale;
-            edge_len_scale.push(if same_comm {
-                1.0
-            } else {
-                INTER_SPRING_LEN_SCALE
-            });
-        }
+        let bias_v = (du / (du + dv)) * inv_min_deg;
+        let bias_u = (dv / (du + dv)) * inv_min_deg;
         edge_bias.push((bias_u, bias_v));
     }
-    (edge_bias, edge_len_scale)
+    edge_bias
 }
 
 impl ForceGraph {
@@ -320,40 +192,12 @@ impl ForceGraph {
     /// outside the existing hull. A cold open has no existing nodes, so the
     /// ring radius is the full `sqrt(3600 * n / pi)`.
     pub fn new(layout: &LayoutGraph, params: GraphParams) -> Self {
-        Self::new_with_mode(layout, params, LayoutMode::Classic, None)
-    }
-
-    /// Create a simulator with an explicit [`LayoutMode`] and optional
-    /// precomputed community labels (used when `mode == LayoutMode::Clustered`).
-    pub fn new_with_mode(
-        layout: &LayoutGraph,
-        params: GraphParams,
-        mode: LayoutMode,
-        communities: Option<&[u32]>,
-    ) -> Self {
         let n = layout.node_count;
-        let owned_comms;
-        let comm_slice: &[u32] = if mode == LayoutMode::Clustered {
-            match communities {
-                Some(c) if c.len() == n => c,
-                _ => {
-                    owned_comms = detect_communities(n, &layout.edges).labels;
-                    &owned_comms
-                }
-            }
-        } else {
-            &[]
-        };
-
-        let pos = if mode == LayoutMode::Clustered {
-            seed_clustered_positions(layout, comm_slice, params.center)
-        } else {
-            seed_positions(layout, params.center)
-        };
-        let (edge_bias, edge_len_scale) = build_edge_springs(layout, mode, comm_slice);
+        let pos = seed_positions(layout, params.center);
+        let edge_bias = build_edge_springs(layout);
         #[cfg(not(target_arch = "wasm32"))]
         let (spring_offsets, spring_half_edges) = if n >= PARALLEL_LINKS_THRESHOLD {
-            build_spring_csr(n, &layout.edges, &edge_bias, &edge_len_scale)
+            build_spring_csr(n, &layout.edges, &edge_bias)
         } else {
             (Vec::new(), Vec::new())
         };
@@ -365,8 +209,6 @@ impl ForceGraph {
             mass: vec![1.0f32; n],
             edges: layout.edges.clone(),
             edge_bias,
-            edge_len_scale,
-            mode,
             acc: vec![0.0f32; n * 2],
             #[cfg(not(target_arch = "wasm32"))]
             morton_acc: if n >= PARALLEL_THRESHOLD {
@@ -391,17 +233,10 @@ impl ForceGraph {
             params,
             alpha: 1.0,
             alpha_target: 0.0,
-            calm_steps: 0,
             drag_pin: None,
             phase: StepPhase::BuildTree,
             phase_cursor: 0,
         }
-    }
-
-    /// Active layout physics mode.
-    #[inline]
-    pub fn mode(&self) -> LayoutMode {
-        self.mode
     }
 
     /// Whether the simulation has settled and no node drag is active.
@@ -431,23 +266,18 @@ impl ForceGraph {
         if target.is_finite() {
             let clamped = target.clamp(0.0, 1.0);
             self.alpha_target = clamped;
-            if clamped > ALPHA_MIN {
-                self.calm_steps = 0;
-            }
         }
     }
 
     /// Restart the simulation (drag a node, reopen the view, etc.).
     pub fn reheat(&mut self) {
         self.alpha = 1.0;
-        self.calm_steps = 0;
     }
 
     /// Set the current simulation energy directly (clamped to `[0.0, 1.0]`).
     pub fn set_alpha(&mut self, alpha: f32) {
         if alpha.is_finite() {
             self.alpha = alpha.clamp(0.0, 1.0);
-            self.calm_steps = 0;
         }
     }
 
@@ -475,7 +305,6 @@ impl ForceGraph {
             self.vel[i * 2] = 0.0;
             self.vel[i * 2 + 1] = 0.0;
             self.drag_pin = Some((i, x, y));
-            self.calm_steps = 0;
         }
     }
 
@@ -495,7 +324,6 @@ impl ForceGraph {
         self.params
             .update(repulsion, spring_length, spring_strength, gravity);
         self.alpha = (self.alpha + 0.35).min(1.0);
-        self.calm_steps = 0;
     }
 
     /// Advance the simulation by one fixed timestep.
@@ -832,7 +660,7 @@ impl ForceGraph {
                         let dx = pred[ni] - px;
                         let dy = pred[ni + 1] - py;
                         let dist = (dx * dx + dy * dy).sqrt().max(1e-4);
-                        let target_len = spring_length * he.len_scale;
+                        let target_len = spring_length;
                         let stretch = (dist - target_len) / dist * k * he.bias;
                         dvx += dx * stretch;
                         dvy += dy * stretch;
@@ -842,7 +670,6 @@ impl ForceGraph {
                 });
             return;
         }
-        let clustered = self.mode == LayoutMode::Clustered;
         for idx in start..end {
             let (u, v) = self.edges[idx];
             let ui = u as usize * 2;
@@ -850,11 +677,7 @@ impl ForceGraph {
             let dx = (self.pos[vi] + self.vel[vi]) - (self.pos[ui] + self.vel[ui]);
             let dy = (self.pos[vi + 1] + self.vel[vi + 1]) - (self.pos[ui + 1] + self.vel[ui + 1]);
             let dist = (dx * dx + dy * dy).sqrt().max(1e-4);
-            let target_len = if clustered {
-                spring_length * self.edge_len_scale[idx]
-            } else {
-                spring_length
-            };
+            let target_len = spring_length;
             let stretch = (dist - target_len) / dist * spring_strength * alpha;
             let fx = dx * stretch;
             let fy = dy * stretch;
@@ -873,12 +696,7 @@ impl ForceGraph {
         if self.params.gravity <= 0.0 {
             return;
         }
-        let gravity = if self.mode == LayoutMode::Clustered {
-            self.params.gravity * CLUSTERED_GRAVITY_SCALE
-        } else {
-            self.params.gravity
-        };
-        let g = gravity * self.alpha;
+        let g = self.params.gravity * self.alpha;
         let cx = self.params.center[0];
         let cy = self.params.center[1];
         #[cfg(not(target_arch = "wasm32"))]
@@ -903,53 +721,30 @@ impl ForceGraph {
         let dt = self.params.dt;
         let retain = 1.0 - self.params.velocity_decay;
         let max_v2 = MAX_VELOCITY * MAX_VELOCITY;
-        let check_early_settle = self.mode == LayoutMode::Clustered
-            && self.drag_pin.is_none()
-            && self.alpha_target <= ALPHA_MIN
-            && self.alpha < 0.08;
         #[cfg(not(target_arch = "wasm32"))]
-        let max_disp_sq = if self.n >= PARALLEL_THRESHOLD {
+        if self.n >= PARALLEL_THRESHOLD {
             use rayon::prelude::*;
-            if check_early_settle {
-                self.vel
-                    .par_chunks_exact_mut(2)
-                    .zip(self.pos.par_chunks_exact_mut(2))
-                    .map(|(v, p)| integrate_body_disp_sq(v, p, retain, dt, max_v2))
-                    .reduce(|| 0.0f32, f32::max)
-            } else {
-                self.vel
-                    .par_chunks_exact_mut(2)
-                    .zip(self.pos.par_chunks_exact_mut(2))
-                    .for_each(|(v, p)| {
-                        let _ = integrate_body_disp_sq(v, p, retain, dt, max_v2);
-                    });
-                0.0
-            }
+            self.vel
+                .par_chunks_exact_mut(2)
+                .zip(self.pos.par_chunks_exact_mut(2))
+                .for_each(|(v, p)| {
+                    let _ = integrate_body_disp_sq(v, p, retain, dt, max_v2);
+                });
         } else {
-            let mut max_d2 = 0.0f32;
             let (vel_chunks, _) = self.vel.as_chunks_mut::<2>();
             let (pos_chunks, _) = self.pos.as_chunks_mut::<2>();
             for (v, p) in vel_chunks.iter_mut().zip(pos_chunks.iter_mut()) {
-                let d2 = integrate_body_disp_sq(v, p, retain, dt, max_v2);
-                if check_early_settle && d2 > max_d2 {
-                    max_d2 = d2;
-                }
+                let _ = integrate_body_disp_sq(v, p, retain, dt, max_v2);
             }
-            max_d2
-        };
+        }
         #[cfg(target_arch = "wasm32")]
-        let max_disp_sq = {
-            let mut max_d2 = 0.0f32;
+        {
             let (vel_chunks, _) = self.vel.as_chunks_mut::<2>();
             let (pos_chunks, _) = self.pos.as_chunks_mut::<2>();
             for (v, p) in vel_chunks.iter_mut().zip(pos_chunks.iter_mut()) {
-                let d2 = integrate_body_disp_sq(v, p, retain, dt, max_v2);
-                if check_early_settle && d2 > max_d2 {
-                    max_d2 = d2;
-                }
+                let _ = integrate_body_disp_sq(v, p, retain, dt, max_v2);
             }
-            max_d2
-        };
+        }
 
         // Enforce drag pin: keep pinned node exactly at cursor without cursor fighting
         if let Some((i, x, y)) = self.drag_pin {
@@ -961,18 +756,6 @@ impl ForceGraph {
             }
         }
 
-        if check_early_settle {
-            if max_disp_sq < 0.0625 {
-                self.calm_steps = self.calm_steps.saturating_add(1);
-                if self.calm_steps >= 3 {
-                    self.alpha = ALPHA_MIN;
-                }
-            } else {
-                self.calm_steps = 0;
-            }
-        } else {
-            self.calm_steps = 0;
-        }
     }
 
     /// Velocity of one node — used by the reference-law fixtures.
@@ -1001,7 +784,6 @@ fn build_spring_csr(
     n: usize,
     edges: &[(u32, u32)],
     edge_bias: &[(f32, f32)],
-    edge_len_scale: &[f32],
 ) -> (Vec<u32>, Vec<SpringHalfEdge>) {
     let mut offsets = vec![0u32; n + 1];
     for &(u, v) in edges {
@@ -1016,24 +798,16 @@ fn build_spring_csr(
         SpringHalfEdge {
             nbr: 0,
             bias: 0.0,
-            len_scale: 1.0,
         };
         total
     ];
     let mut cursor = offsets[..n].to_vec();
-    let has_len_scale = edge_len_scale.len() == edges.len();
     for (idx, &(u, v)) in edges.iter().enumerate() {
         let (bias_u, bias_v) = edge_bias[idx];
-        let len_scale = if has_len_scale {
-            edge_len_scale[idx]
-        } else {
-            1.0
-        };
         let pu = cursor[u as usize] as usize;
         half_edges[pu] = SpringHalfEdge {
             nbr: v,
             bias: bias_u,
-            len_scale,
         };
         cursor[u as usize] += 1;
 
@@ -1041,7 +815,6 @@ fn build_spring_csr(
         half_edges[pv] = SpringHalfEdge {
             nbr: u,
             bias: bias_v,
-            len_scale,
         };
         cursor[v as usize] += 1;
     }

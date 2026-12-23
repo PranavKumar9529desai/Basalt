@@ -26,4 +26,21 @@ describe("createGraphLeafStore", () => {
       localDepth: 3,
     });
   });
+
+  it("migrates legacy clustered and invalid layout modes to auto", () => {
+    expect(
+      createGraphLeafStore({ layoutMode: "clustered" as never }).getState()
+        .layoutMode,
+    ).toBe("auto");
+    expect(
+      createGraphLeafStore({ layoutMode: "bogus" as never }).getState()
+        .layoutMode,
+    ).toBe("auto");
+    expect(
+      createGraphLeafStore({ layoutMode: "map" }).getState().layoutMode,
+    ).toBe("map");
+    expect(
+      createGraphLeafStore({ layoutMode: "classic" }).getState().layoutMode,
+    ).toBe("classic");
+  });
 });

@@ -4,7 +4,7 @@ use std::f32::consts::PI;
 use basalt_graph::GraphParams;
 
 use super::filter::FilteredGraph;
-use super::types::{GraphForcesArgs, GraphLayoutMode, GraphSessionOpenArgs};
+use super::types::{GraphForcesArgs, GraphLayoutMode, GraphMapLens, GraphSessionOpenArgs};
 
 const SLIDER_CURVE: f32 = 0.01;
 const NEIGHBOR_JITTER_RADIUS: f32 = 15.0;
@@ -83,34 +83,11 @@ pub(crate) fn compute_config_hash(args: &GraphSessionOpenArgs) -> u64 {
     buf.push(match args.layout_mode {
         GraphLayoutMode::Auto => 0,
         GraphLayoutMode::Classic => 1,
-        GraphLayoutMode::Clustered => 2,
+        GraphLayoutMode::Map => 2,
     });
-    fnv1a_64(&buf)
-}
-
-/// Hash the topology-affecting filter arguments that determine visible nodes and edges.
-/// Excludes `color_groups`, `forces`, `layout_mode`, `session_id`, `reheat`, and `seed_*`.
-pub(crate) fn compute_topology_hash(args: &GraphSessionOpenArgs) -> u64 {
-    let mut buf = Vec::with_capacity(128);
-    buf.extend_from_slice(args.query.as_bytes());
-    buf.push(0);
-    for flag in [
-        args.show_orphans,
-        args.show_tags,
-        args.show_folders,
-        args.show_attach,
-        args.hide_unresolved,
-        args.local,
-        args.local_forelinks,
-        args.local_backlinks,
-        args.local_interlinks,
-    ] {
-        buf.push(u8::from(flag));
-    }
-    buf.extend_from_slice(&args.local_depth.to_le_bytes());
-    if let Some(root) = &args.local_root {
-        buf.extend_from_slice(root.as_bytes());
-    }
+    buf.push(match args.lens {
+        GraphMapLens::Folders => 0,
+    });
     fnv1a_64(&buf)
 }
 

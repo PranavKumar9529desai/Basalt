@@ -53,8 +53,11 @@ function makeContext() {
   const ctx = {
     sessionIdRef: { current: "loader-test-session" },
     openSessionRef: { current: async () => {} },
+    mapRef: { current: null },
+    setMapInfo: vi.fn(),
     settledRef: { current: false },
     landmarkScoresRef: { current: new Float32Array(0) },
+    landmarkOrderRef: { current: new Uint32Array(0) },
     colorGroupIndicesRef: { current: new Uint8Array(0) },
     edgeFoldersRef: { current: new Float32Array(0) },
     edgeDuplicatesRef: { current: new Float32Array(0) },
@@ -136,6 +139,60 @@ function makeContext() {
     unlistenSettled,
     errorMessages,
   };
+}
+
+
+function mapSessionPayload(): Uint8Array {
+  const parts: number[] = [];
+  const u32 = (v: number) => {
+    const b = new Uint8Array(4);
+    new DataView(b.buffer).setUint32(0, v, true);
+    parts.push(...b);
+  };
+  const f32 = (v: number) => {
+    const b = new Uint8Array(4);
+    new DataView(b.buffer).setFloat32(0, v, true);
+    parts.push(...b);
+  };
+  const str = (value: string) => {
+    const bytes = new TextEncoder().encode(value);
+    const len = new Uint8Array(2);
+    new DataView(len.buffer).setUint16(0, bytes.byteLength, true);
+    parts.push(...len, ...bytes);
+  };
+  // BGS1 v2 header: 2 areas, 1 backbone link.
+  const header = new Uint8Array(36);
+  header.set([66, 71, 83, 49], 0);
+  const hv = new DataView(header.buffer);
+  hv.setUint32(4, 2, true);
+  hv.setUint32(8, 2, true);
+  hv.setUint32(12, 1, true);
+  hv.setUint32(16, 1, true);
+  hv.setUint32(20, 0, true);
+  hv.setInt32(32, -1, true);
+  hv.setFloat32(24, 0, true);
+  header[28] = 1;
+  header[29] = 0;
+  parts.push(...header);
+  f32(0); f32(0); f32(100); f32(50); // positions
+  f32(12); f32(20); // sizes
+  f32(2); f32(4); // landmarks
+  u32(0); u32(0); // reveal times
+  u32(0); u32(1); // clusters
+  u32(0); u32(1); // edge pair
+  parts.push(255, 255); // color group indices
+  parts.push(2, 2); // node flags (folder)
+  parts.push(0); // edge flags
+  str("Root"); str("work"); // paths
+  // v2 trailer: mode=map, lens=folders, reserved, visible notes, link count+weights
+  parts.push(1, 0, 0, 0);
+  u32(6);
+  u32(1);
+  u32(3);
+  // areas: key/label/memberCount/provenance/tagCount/tags
+  str(""); str("Root"); u32(1); parts.push(1, 0);
+  str("work"); str("work"); u32(5); parts.push(0, 1); str("work");
+  return new Uint8Array(parts);
 }
 
 describe("initLoader", () => {
@@ -248,4 +305,38 @@ describe("initLoader", () => {
     await flushMicrotasks();
     expect(fixture.errorMessages()).toEqual(["internal: down"]);
   });
+
+  it("uploads a Map overview into map state and sends the folders lens", async () => {
+    openSession.mockResolvedValueOnce({
+      ok: true,
+      value: mapSessionPayload(),
+    });
+    const fixture = makeContext();
+    initLoader(fixture.ctx);
+    await flushMicrotasks();
+    await flushMicrotasks();
+    await flushMicrotasks();
+    expect(openSession).toHaveBeenCalledWith(
+      expect.objectContaining({ lens: "folders" }),
+    );
+    const mapRef = (fixture.ctx as unknown as { mapRef: { current: unknown } })
+      .mapRef;
+    expect(mapRef.current).toMatchObject({
+      effectiveMode: "map",
+      lens: "folders",
+      visibleNotes: 6,
+    });
+    const setMapInfo = fixture.ctx.setMapInfo as ReturnType<typeof vi.fn>;
+    expect(setMapInfo).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        effectiveMode: "map",
+        visibleNotes: 6,
+        edgeWeights: new Uint32Array([3]),
+      }),
+    );
+    expect(fixture.pathsRef.current).toEqual(["Root · 1", "work · 5"]);
+    expect(fixture.ctx.isFolderRef.current).toEqual([true, true]);
+    expect(fixture.errorMessages()).toEqual([null]);
+  });
+
 });

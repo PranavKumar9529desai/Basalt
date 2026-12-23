@@ -23,7 +23,7 @@ export const GRAPH_TOOL_SPECS: readonly AgentToolSpec[] = [
   {
     name: "graph_state",
     description:
-      "Read the mounted graph: node count, alpha, camera, render stats. `sample` returns N active nodes; `revealed` limits it to timelapse nodes; `paths` tracks exact nodes, including hidden ones. Returns {open:false} when no graph is mounted.",
+      "Read the mounted graph: mode, Map overview (lens, areas, area links, visible leaves, expansions), nodes, alpha, camera, render stats. Optional sample/paths/revealed select nodes. Returns {open:false} when unmounted; call graph_open first.",
     inputSchema: {
       type: "object",
       properties: {

@@ -6,6 +6,7 @@ import {
 } from "../../lib/graphSessionWire";
 import { emitGraphError, emitGraphFrame } from "../../lib/benchState";
 import { buildAlphaArray, buildColorArray } from "../../lib/themeColors";
+import { buildMapColors, buildMapDisplayPaths } from "../../lib/mapScene";
 import { ensureCameraVisible } from "./camera";
 import { buildColorContext } from "./colorContext";
 import type { EngineContext, OpenSessionOptions } from "./context";
@@ -16,10 +17,102 @@ export interface Loader {
   destroy: () => void;
 }
 
+function uploadMapSession(
+  ctx: EngineContext,
+  decoded: DecodedGraphSessionFull,
+): void {
+  const map = decoded.map;
+  if (!map) return;
+  const n = decoded.nodeCount;
+  const identityMap: number[] = Array.from({ length: n }, (_, i) => i);
+
+  ctx.pathsRef.current = buildMapDisplayPaths(map.areas);
+  ctx.tagsRef.current = [];
+  ctx.attachRef.current = Array.from({ length: n }, () => false);
+  ctx.isTagRef.current = Array.from({ length: n }, () => false);
+  ctx.isFolderRef.current = Array.from({ length: n }, () => true);
+  ctx.isUnresolvedRef.current = Array.from({ length: n }, () => false);
+  ctx.leafKindsRef.current = Array.from({ length: n }, () => null);
+  ctx.edgesRef.current = decoded.edges;
+  ctx.edgeWeightsRef.current = new Float32Array(map.edgeWeights);
+  ctx.clusterRef.current = decoded.clusters;
+  ctx.adjRef.current = decoded.adj;
+  ctx.forwardAdjRef.current = decoded.forwardAdj;
+  ctx.backwardAdjRef.current = [];
+  ctx.sizesRef.current = decoded.sizes;
+  ctx.landmarkScoresRef.current = decoded.landmarkScores;
+  const order = new Uint32Array(n);
+  for (let i = 0; i < n; i++) order[i] = i;
+  const scores = decoded.landmarkScores;
+  order.sort((a, b) => {
+    const diff = (scores[b] ?? 0) - (scores[a] ?? 0);
+    return diff !== 0 ? diff : a - b;
+  });
+  ctx.landmarkOrderRef.current = order;
+  ctx.colorGroupIndicesRef.current = decoded.colorGroupIndices;
+  ctx.edgeFoldersRef.current = decoded.edgeFolders;
+  ctx.edgeDuplicatesRef.current = decoded.edgeDuplicates;
+  ctx.revealRef.current = decoded.reveal;
+
+  ctx.mapRef.current = {
+    effectiveMode: "map",
+    lens: map.lens,
+    visibleNotes: map.visibleNotes,
+    areas: map.areas,
+    edgeWeights: map.edgeWeights,
+    edges: decoded.edges,
+  };
+  ctx.setMapInfo(ctx.mapRef.current);
+
+  ctx.activeMapRef.current = identityMap;
+  ctx.activeEdgesRef.current = decoded.edges;
+  ctx.activeAdjRef.current = decoded.adj;
+  ctx.activeEdgeAdjRef.current = decoded.edgeAdj;
+
+  ctx.flagsRef.current = new Float32Array(n);
+  ctx.flagsDirtyRef.current = true;
+  ctx.edgeFlagsRef.current = new Float32Array(decoded.edgeCount);
+  ctx.edgeFlagsDirtyRef.current = true;
+  ctx.hoverRef.current = -1;
+  ctx.hoverFadeRef.current = 0;
+  ctx.hoverEdgeFullRef.current = -1;
+  ctx.setHover(null);
+  ctx.setPreview(null);
+
+  const renderer = ctx.rendererRef.current;
+  if (renderer) {
+    const c = ctx.controls.current;
+    renderer.setSizes(decoded.sizes);
+    renderer.setNodeSizeMult(c.nodeSizeMult ?? 1);
+    renderer.setLineSizeMult(c.lineSizeMult ?? 1);
+    renderer.setColors(buildMapColors(n, ctx.themeColorsRef.current));
+    const alphas = new Float32Array(n).fill(1);
+    ctx.nodeAlphaBaseRef.current = alphas;
+    renderer.setNodeAlphas(alphas);
+    renderer.setEdges(decoded.edges, decoded.edgeCount);
+    renderer.setEdgeFolders(decoded.edgeFolders);
+    renderer.setEdgeDuplicates(decoded.edgeDuplicates);
+    renderer.setHasHover(false);
+    renderer.setHoverFade(0);
+    renderer.setHoverSpotlight?.(new Uint32Array(0));
+    renderer.setNodeSpotlight?.(-1, null);
+    renderer.setPositions(decoded.positions);
+  }
+
+  ctx.spatialGridRef.current.markDirty(decoded.positions, decoded.sizes, n);
+  ctx.lastArrowFrameRef.current = null;
+}
+
 function uploadFullSession(
   ctx: EngineContext,
   decoded: DecodedGraphSessionFull,
 ): void {
+  if (decoded.effectiveMode === "map" && decoded.map) {
+    uploadMapSession(ctx, decoded);
+    return;
+  }
+  ctx.mapRef.current = null;
+  ctx.setMapInfo(null);
   const n = decoded.nodeCount;
   const identityMap: number[] = Array.from({ length: n }, (_, i) => i);
 
@@ -141,6 +234,7 @@ export function initLoader(ctx: EngineContext): Loader {
         localBacklinks: c.localBacklinks ?? true,
         localInterlinks: c.localInterlinks ?? false,
         layoutMode: c.layoutMode ?? "auto",
+        lens: "folders",
         colorGroups: (c.colorGroups ?? []).map((g) => ({ query: g.query })),
         forces: {
           centerStrength: c.centerStrength ?? 0.52,

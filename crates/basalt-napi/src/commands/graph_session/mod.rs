@@ -1,8 +1,9 @@
-//! Vault-scoped native graph session (ADR-0148 Phase 2).
+//! Vault-scoped native graph session (ADR-0148 / ADR-0149).
 //!
-//! Owns filtered topology, incremental outer-annulus seeding, and the
-//! `ForceGraph` simulation inside the core process so the renderer never
-//! receives raw vault snapshots or runs force physics in WASM.
+//! Owns filtered topology, the Classic Obsidian-parity simulation, and the
+//! lensed graph map hierarchy/coarse layout inside the core process so the
+//! renderer receives only the current scene (leaves for Classic, areas and
+//! backbone links for Map).
 
 mod filter;
 mod seed;
@@ -15,49 +16,103 @@ mod tests;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use basalt_graph::{detect_communities, ForceGraph, LayoutGraph, LayoutMode};
+use basalt_graph::{build_folder_overview, ForceGraph, LayoutGraph, MapOverview};
 
 use crate::core::app_state::{AppState, CachedTree};
 use crate::core::session::{GraphSnapshotRevision, VaultSession};
 use crate::error::{AppError, AppResult};
 
 pub use types::{
-    GraphColorGroupRule, GraphForcesArgs, GraphLayoutMode, GraphPinArgs, GraphSessionCloseArgs,
-    GraphSessionOpenArgs, GraphSessionStepArgs,
+    GraphColorGroupRule, GraphForcesArgs, GraphLayoutMode, GraphMapLens, GraphPinArgs,
+    GraphSessionCloseArgs, GraphSessionOpenArgs, GraphSessionStepArgs,
 };
 
-const AUTO_CLUSTER_THRESHOLD: usize = 5_000;
+const AUTO_MAP_ENTER_NOTES: usize = 5_000;
+const AUTO_MAP_ENTER_EDGES: usize = 12_000;
+const AUTO_MAP_EXIT_NOTES: usize = 4_000;
+const AUTO_MAP_EXIT_EDGES: usize = 9_000;
 
 pub(crate) const MAX_GRAPH_SESSIONS: usize = 16;
-const MAX_COMMUNITY_CACHE_ENTRIES: usize = 4;
+
+/// Effective layout mode after resolving `Auto`, thresholds, hysteresis, and
+/// local-graph forcing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SessionMode {
+    Classic,
+    Map,
+}
 
 struct GraphSessionEntry {
     session_id: String,
-    sim: ForceGraph,
+    sim: Option<ForceGraph>,
+    map_positions: Vec<f32>,
     node_paths: Vec<String>,
     local_root_idx: Option<u32>,
     last_revision: GraphSnapshotRevision,
     last_config_hash: u64,
-    last_effective_mode: LayoutMode,
+    last_effective_mode: SessionMode,
 }
 
-fn resolve_layout_mode(requested: GraphLayoutMode, node_count: usize) -> LayoutMode {
+fn resolve_session_mode(
+    requested: GraphLayoutMode,
+    node_count: usize,
+    edge_count: usize,
+    local: bool,
+    previous: Option<SessionMode>,
+) -> SessionMode {
+    if local {
+        return SessionMode::Classic;
+    }
     match requested {
-        GraphLayoutMode::Classic => LayoutMode::Classic,
-        GraphLayoutMode::Clustered => LayoutMode::Clustered,
+        GraphLayoutMode::Classic => SessionMode::Classic,
+        GraphLayoutMode::Map => SessionMode::Map,
         GraphLayoutMode::Auto => {
-            if node_count >= AUTO_CLUSTER_THRESHOLD {
-                LayoutMode::Clustered
+            let was_map = previous == Some(SessionMode::Map);
+            if was_map {
+                if node_count < AUTO_MAP_EXIT_NOTES && edge_count < AUTO_MAP_EXIT_EDGES {
+                    SessionMode::Classic
+                } else {
+                    SessionMode::Map
+                }
+            } else if node_count > AUTO_MAP_ENTER_NOTES || edge_count > AUTO_MAP_ENTER_EDGES {
+                SessionMode::Map
             } else {
-                LayoutMode::Classic
+                SessionMode::Classic
             }
         }
     }
 }
 
+fn map_positions(overview: &MapOverview) -> Vec<f32> {
+    let mut positions = Vec::with_capacity(overview.areas.len() * 2);
+    for area in &overview.areas {
+        positions.push(area.x);
+        positions.push(area.y);
+    }
+    positions
+}
+
 impl GraphSessionEntry {
+    fn positions(&self) -> &[f32] {
+        match &self.sim {
+            Some(sim) => sim.positions(),
+            None => &self.map_positions,
+        }
+    }
+
+    fn alpha(&self) -> f32 {
+        self.sim.as_ref().map_or(0.0, |sim| sim.alpha())
+    }
+
+    fn is_settled(&self) -> bool {
+        self.sim.as_ref().is_none_or(|sim| sim.is_settled())
+    }
+
     fn build_state_map(&self) -> HashMap<u64, (f32, f32, f32, f32)> {
-        let pos = self.sim.positions();
+        let Some(sim) = &self.sim else {
+            return HashMap::new();
+        };
+        let pos = sim.positions();
         let mut map = HashMap::with_capacity(self.node_paths.len());
         for (i, path) in self.node_paths.iter().enumerate() {
             map.insert(
@@ -95,6 +150,13 @@ impl GraphSessionCache {
         } else {
             Some(idx)
         }
+    }
+
+    fn mode_of(&self, session_id: &str) -> Option<SessionMode> {
+        self.entries
+            .iter()
+            .find(|entry| entry.session_id == session_id)
+            .map(|entry| entry.last_effective_mode)
     }
 
     fn insert(&mut self, entry: GraphSessionEntry) {
@@ -169,43 +231,6 @@ fn build_snapshot(
     Ok((snapshot, revision))
 }
 
-fn cached_or_detect_communities(
-    session: &VaultSession,
-    revision: GraphSnapshotRevision,
-    topology_hash: u64,
-    node_count: usize,
-    sim_edges: &[(u32, u32)],
-) -> Arc<Vec<u32>> {
-    let key = (revision, topology_hash);
-    {
-        let mut guard = session.graph_community_cache.lock();
-        if let Some(pos) = guard.iter().position(|(k, _)| *k == key) {
-            if guard[pos].1.len() == node_count {
-                if pos + 1 < guard.len() {
-                    if let Some(entry) = guard.remove(pos) {
-                        guard.push_back(entry);
-                    }
-                }
-                return Arc::clone(&guard[guard.len() - 1].1);
-            }
-            guard.remove(pos);
-        }
-    }
-    let comm = detect_communities(node_count, sim_edges);
-    let labels = Arc::new(comm.labels);
-    {
-        let mut guard = session.graph_community_cache.lock();
-        if let Some(pos) = guard.iter().position(|(k, _)| *k == key) {
-            guard.remove(pos);
-        }
-        while guard.len() >= MAX_COMMUNITY_CACHE_ENTRIES {
-            guard.pop_front();
-        }
-        guard.push_back((key, Arc::clone(&labels)));
-    }
-    labels
-}
-
 fn current_revision(session: &VaultSession) -> GraphSnapshotRevision {
     let vault = session.vault.read();
     session.graph_snapshot_revision(&vault)
@@ -229,10 +254,10 @@ fn try_unchanged_response(
     let local_root_idx = entry.local_root_idx.map_or(-1, |i| i as i32);
     Some(wire::encode_open_unchanged(
         wire::revision_hash(rev),
-        entry.sim.alpha(),
-        entry.sim.is_settled(),
+        entry.alpha(),
+        entry.is_settled(),
         local_root_idx,
-        entry.sim.positions(),
+        entry.positions(),
     ))
 }
 
@@ -250,32 +275,61 @@ fn open_graph_session_sync(
 
     let (snapshot, revision) = build_snapshot(&session, &tree_cache)?;
     let mut filtered = filter::build_filtered_graph(&snapshot, &args);
-    let effective_mode = resolve_layout_mode(args.layout_mode, filtered.paths.len());
-    let is_clustered = effective_mode == LayoutMode::Clustered;
-    let comm_labels = if is_clustered {
-        let topology_hash = seed::compute_topology_hash(&args);
-        let labels = cached_or_detect_communities(
-            &session,
-            revision,
-            topology_hash,
-            filtered.paths.len(),
-            &filtered.sim_edges,
-        );
-        filtered.clusters = (*labels).clone();
-        Some(labels)
-    } else {
-        None
-    };
-    filter::sort_edges_by_importance(&mut filtered, is_clustered);
+    let previous_mode = session.graph_sessions.lock().mode_of(&args.session_id);
+    let effective_mode = resolve_session_mode(
+        args.layout_mode,
+        filtered.paths.len(),
+        filtered.directed_edges.len(),
+        args.local,
+        previous_mode,
+    );
 
+    if effective_mode == SessionMode::Map {
+        let is_leaf: Vec<bool> = filtered
+            .node_flags
+            .iter()
+            .map(|&flags| filter::is_map_leaf(flags))
+            .collect();
+        let overview = build_folder_overview(
+            &filtered.paths,
+            &is_leaf,
+            &filtered.directed_edges,
+            &filtered.tags,
+        );
+        let positions = map_positions(&overview);
+        let bytes = wire::encode_open_full_map(
+            wire::revision_hash(revision),
+            0.0,
+            true,
+            &overview,
+            &positions,
+            args.lens,
+        );
+        let entry = GraphSessionEntry {
+            session_id: args.session_id,
+            sim: None,
+            map_positions: positions,
+            node_paths: Vec::new(),
+            local_root_idx: None,
+            last_revision: revision,
+            last_config_hash: config_hash,
+            last_effective_mode: effective_mode,
+        };
+        ensure_fresh(&session)?;
+        session.graph_sessions.lock().insert(entry);
+        return Ok(bytes.into());
+    }
+
+    filter::sort_edges_by_importance(&mut filtered);
     let (prev_state, mode_changed) = {
         let mut cache = session.graph_sessions.lock();
         if let Some(idx) = cache.touch_idx(&args.session_id) {
-            let changed = cache.entries[idx].last_effective_mode != effective_mode;
+            let entry = &cache.entries[idx];
+            let changed = entry.last_effective_mode != effective_mode;
             if changed {
                 (HashMap::new(), true)
             } else {
-                (cache.entries[idx].build_state_map(), false)
+                (entry.build_state_map(), false)
             }
         } else {
             (
@@ -296,8 +350,7 @@ fn open_graph_session_sync(
         node_types,
     );
     let params = seed::map_forces(&args.forces);
-    let comm_opt = comm_labels.as_ref().map(|v| v.as_slice());
-    let mut sim = ForceGraph::new_with_mode(&layout, params, effective_mode, comm_opt);
+    let mut sim = ForceGraph::new(&layout, params);
     let had_seed = if !mode_changed {
         if let Some(seeded) = seed::seed_incremental_positions(&filtered, &prev_state) {
             sim.set_positions(&seeded);
@@ -324,10 +377,12 @@ fn open_graph_session_sync(
         sim.is_settled(),
         &filtered,
         sim.positions(),
+        args.lens,
     );
     let entry = GraphSessionEntry {
         session_id: args.session_id,
-        sim,
+        sim: Some(sim),
+        map_positions: Vec::new(),
         node_paths: filtered.paths,
         local_root_idx: filtered.local_root_idx,
         last_revision: revision,
@@ -350,38 +405,47 @@ fn step_graph_session_sync(
         .ok_or_else(|| AppError::Validation("graph session not found".into()))?;
     let entry = &mut cache.entries[idx];
 
+    let Some(sim) = entry.sim.as_mut() else {
+        let count = (entry.map_positions.len() / 2) as u32;
+        let bytes = wire::encode_step_response(
+            count,
+            0.0,
+            true,
+            &entry.map_positions[..(count as usize) * 2],
+        );
+        return Ok(bytes.into());
+    };
+
     if let Some(forces) = &args.forces {
         let p = seed::map_forces(forces);
-        entry
-            .sim
-            .update_params(p.repulsion, p.spring_length, p.spring_strength, p.gravity);
+        sim.update_params(p.repulsion, p.spring_length, p.spring_strength, p.gravity);
     }
     if args.reheat == Some(true) {
-        entry.sim.reheat();
+        sim.reheat();
     }
     if let Some(target) = args.alpha_target {
-        entry.sim.set_alpha_target(target);
+        sim.set_alpha_target(target);
     }
     if let Some(pin) = &args.pin {
-        entry.sim.set_position(pin.index as usize, pin.x, pin.y);
+        sim.set_position(pin.index as usize, pin.x, pin.y);
     }
     if args.unpin == Some(true) {
-        entry.sim.unpin();
+        sim.unpin();
     }
 
-    let should_step = !entry.sim.is_settled()
+    let should_step = !sim.is_settled()
         || args.reheat == Some(true)
         || args.pin.is_some()
         || args.alpha_target.is_some_and(|t| t > 0.0);
     if should_step {
-        entry.sim.step();
+        sim.step();
     }
 
     let bytes = wire::encode_step_response(
-        entry.sim.node_count() as u32,
-        entry.sim.alpha(),
-        entry.sim.is_settled(),
-        entry.sim.positions(),
+        sim.node_count() as u32,
+        sim.alpha(),
+        sim.is_settled(),
+        sim.positions(),
     );
     Ok(bytes.into())
 }

@@ -15,7 +15,15 @@ pub enum GraphLayoutMode {
     #[default]
     Auto,
     Classic,
-    Clustered,
+    Map,
+}
+
+/// Grouping lens used by the graph map.
+#[derive(Debug, Clone, Copy, Default, Deserialize, ts_rs::TS, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphMapLens {
+    #[default]
+    Folders,
 }
 
 /// UI slider force values passed across the graph session wire boundary.
@@ -49,6 +57,8 @@ pub struct GraphSessionOpenArgs {
     pub forces: GraphForcesArgs,
     #[serde(default)]
     pub layout_mode: GraphLayoutMode,
+    #[serde(default)]
+    pub lens: GraphMapLens,
     pub reheat: Option<bool>,
     pub seed_paths: Option<Vec<String>>,
     pub seed_positions: Option<Vec<f32>>,

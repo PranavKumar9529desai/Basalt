@@ -21,7 +21,7 @@ function encodeOpenHeader(opts: {
   const magic = opts.magic ?? "BGS1";
   for (let i = 0; i < 4; i++) buf[i] = magic.charCodeAt(i);
   const view = new DataView(buf.buffer);
-  view.setUint32(4, opts.version ?? 1, true);
+  view.setUint32(4, opts.version ?? 2, true);
   view.setUint32(8, opts.nodeCount, true);
   view.setUint32(12, opts.edgeCount, true);
   view.setBigUint64(16, opts.revisionHash, true);
@@ -55,6 +55,15 @@ function u32Bytes(values: number[]): Uint8Array {
   const out = new Uint8Array(values.length * 4);
   const view = new DataView(out.buffer);
   values.forEach((v, i) => view.setUint32(i * 4, v, true));
+  return out;
+}
+
+function classicTrailer(visibleNotes = 0): Uint8Array {
+  const out = new Uint8Array(8);
+  const view = new DataView(out.buffer);
+  out[0] = 0; // classic
+  out[1] = 0; // folders
+  view.setUint32(4, visibleNotes, true);
   return out;
 }
 
@@ -107,6 +116,7 @@ describe("graphSessionWire", () => {
       nodeFlags,
       edgeFlags,
       paths,
+      classicTrailer(),
     ]);
 
     const decoded = decodeGraphSessionOpen(buf);
@@ -143,10 +153,72 @@ describe("graphSessionWire", () => {
     expect(decoded.adj).toEqual([[1], [0, 2], [1]]);
     expect(decoded.edgeAdj).toEqual([[0], [0, 1], [1]]);
     expect(decoded.forwardAdj).toEqual([[1], [2], []]);
+    expect(decoded.effectiveMode).toBe("classic");
+    expect(decoded.lens).toBe("folders");
+    expect(decoded.map).toBeNull();
 
     // Verify positions is owned (mutating decoded does not mutate source buf)
     decoded.positions[0] = 999;
     expect(new DataView(buf.buffer).getFloat32(OPEN_HEADER_BYTES, true)).toBe(1);
+  });
+
+  it("decodes a Map BGS1 v2 payload with area manifest and link weights", () => {
+    const header = encodeOpenHeader({
+      nodeCount: 2,
+      edgeCount: 1,
+      revisionHash: 9n,
+      alpha: 0,
+      settled: true,
+      unchanged: false,
+      localRootIdx: -1,
+    });
+    const trailer = concatBytes([
+      new Uint8Array([1, 0, 0, 0]), // mode map, lens folders, reserved
+      u32Bytes([7]), // visible notes
+      u32Bytes([1]), // link count
+      u32Bytes([3]), // link weight
+      pathBytes([""]),
+      pathBytes(["Root"]),
+      u32Bytes([1]),
+      new Uint8Array([1, 0]), // root: provenance 1, 0 tags
+      pathBytes(["work"]),
+      pathBytes(["work"]),
+      u32Bytes([4]),
+      new Uint8Array([0, 1]), // work: provenance 0, 1 tag
+      pathBytes(["work"]),
+    ]);
+    const buf = concatBytes([
+      header,
+      f32Bytes([0, 0, 10, 10]),
+      f32Bytes([12, 20]),
+      f32Bytes([2, 4]),
+      u32Bytes([0, 0]),
+      u32Bytes([0, 1]),
+      u32Bytes([0, 1]),
+      new Uint8Array([255, 255]),
+      new Uint8Array([2, 2]),
+      new Uint8Array([0]),
+      pathBytes(["Root", "work"]),
+      trailer,
+    ]);
+    const decoded = decodeGraphSessionOpen(buf);
+    expect(decoded.unchanged).toBe(false);
+    if (decoded.unchanged) return;
+    expect(decoded.effectiveMode).toBe("map");
+    expect(decoded.lens).toBe("folders");
+    expect(decoded.map).not.toBeNull();
+    expect(decoded.map?.visibleNotes).toBe(7);
+    expect(Array.from(decoded.map?.edgeWeights ?? [])).toEqual([3]);
+    expect(decoded.map?.areas).toEqual([
+      { key: "", label: "Root", memberCount: 1, provenance: 1, topTags: [] },
+      {
+        key: "work",
+        label: "work",
+        memberCount: 4,
+        provenance: 0,
+        topTags: ["work"],
+      },
+    ]);
   });
 
   it("decodes an unchanged BGS1 payload with owned positions", () => {
@@ -206,7 +278,7 @@ describe("graphSessionWire", () => {
     expect(() => decodeGraphSessionOpen(badMagic)).toThrow(/magic/);
 
     const badVersion = encodeOpenHeader({
-      version: 2,
+      version: 3,
       nodeCount: 0,
       edgeCount: 0,
       revisionHash: 0n,

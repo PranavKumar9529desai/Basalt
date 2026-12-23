@@ -2,8 +2,9 @@
 import type { GraphColorGroupRule } from "./GraphColorGroupRule";
 import type { GraphForcesArgs } from "./GraphForcesArgs";
 import type { GraphLayoutMode } from "./GraphLayoutMode";
+import type { GraphMapLens } from "./GraphMapLens";
 
 /**
  * Arguments for opening or updating a core-process graph session.
  */
-export type GraphSessionOpenArgs = { sessionId: string, query: string, showOrphans: boolean, showTags: boolean, showFolders: boolean, showAttach: boolean, hideUnresolved: boolean, local: boolean, localRoot: string | null, localDepth: number, localForelinks: boolean, localBacklinks: boolean, localInterlinks: boolean, colorGroups: Array<GraphColorGroupRule>, forces: GraphForcesArgs, layoutMode: GraphLayoutMode, reheat: boolean | null, seedPaths: Array<string> | null, seedPositions: Array<number> | null, };
+export type GraphSessionOpenArgs = { sessionId: string, query: string, showOrphans: boolean, showTags: boolean, showFolders: boolean, showAttach: boolean, hideUnresolved: boolean, local: boolean, localRoot: string | null, localDepth: number, localForelinks: boolean, localBacklinks: boolean, localInterlinks: boolean, colorGroups: Array<GraphColorGroupRule>, forces: GraphForcesArgs, layoutMode: GraphLayoutMode, lens: GraphMapLens, reheat: boolean | null, seedPaths: Array<string> | null, seedPositions: Array<number> | null, };

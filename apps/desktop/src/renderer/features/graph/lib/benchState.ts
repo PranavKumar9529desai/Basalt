@@ -6,7 +6,7 @@ import { Emitter, DisposableStore } from "@workspace/utils";
  * code (lib/benchmark.ts) consumes both; prod runtime cost is one Set
  * iteration per frame with zero listeners.
  */
-import type { GraphFrame, ViewTransform } from "../types";
+import type { GraphFrame, GraphMapScene, ViewTransform } from "../types";
 import type { GpuPassTimings, GraphRenderStats } from "@workspace/graph";
 
 export interface GraphSample {
@@ -44,6 +44,7 @@ export interface GraphBenchHandle {
   gpuTimings?(): GpuPassTimings | null;
   pickNode?(sx: number, sy: number): number;
   refit?(): void;
+  map?(): GraphMapScene | null;
   isSettled?(target?: number): boolean;
 }
 
