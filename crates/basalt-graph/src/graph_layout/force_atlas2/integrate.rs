@@ -47,38 +47,30 @@ pub(crate) fn integrate_fa2(
     coeffs: Fa2Coeffs,
     drag_pin: Option<(usize, f32, f32)>,
     cooling: f32,
-) -> (f32, f32) {
+) -> f32 {
     let n = speed_boost.len();
-    let (disp_sum, max_disp): (f32, f32) = {
+    let max_disp: f32 = {
         #[cfg(not(target_arch = "wasm32"))]
         if n >= PARALLEL_THRESHOLD {
             use rayon::prelude::*;
-            let chunk_totals: Vec<(f32, f32)> = pos[..n * 2]
+            let chunk_max: Vec<f32> = pos[..n * 2]
                 .par_chunks_mut(PARALLEL_CHUNK_NODES * 2)
                 .zip(vel[..n * 2].par_chunks_mut(PARALLEL_CHUNK_NODES * 2))
                 .zip(force[..n * 2].par_chunks(PARALLEL_CHUNK_NODES * 2))
                 .zip(prev[..n * 2].par_chunks(PARALLEL_CHUNK_NODES * 2))
                 .zip(speed_boost.par_chunks(PARALLEL_CHUNK_NODES))
                 .map(|((((pc, vc), fc), prc), bc)| {
-                    let mut sum = 0.0f32;
                     let mut max = 0.0f32;
                     for (i, &boost) in bc.iter().enumerate() {
                         let d = displace_at(
                             pc, vc, fc, prc, i, boost, global_speed, coeffs, cooling,
                         );
-                        sum += d;
                         max = max.max(d);
                     }
-                    (sum, max)
+                    max
                 })
                 .collect();
-            let mut sum = 0.0f32;
-            let mut max = 0.0f32;
-            for (s, m) in chunk_totals {
-                sum += s;
-                max = max.max(m);
-            }
-            (sum, max)
+            chunk_max.into_iter().fold(0.0f32, f32::max)
         } else {
             integrate_fa2_serial(
                 pos, vel, force, prev, speed_boost, global_speed, coeffs, cooling,
@@ -99,7 +91,7 @@ pub(crate) fn integrate_fa2(
             vel[pin * 2 + 1] = 0.0;
         }
     }
-    (disp_sum / n as f32, max_disp)
+    max_disp
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -112,17 +104,15 @@ fn integrate_fa2_serial(
     global_speed: f32,
     coeffs: Fa2Coeffs,
     cooling: f32,
-) -> (f32, f32) {
-    let mut disp_sum = 0.0f32;
+) -> f32 {
     let mut max_disp = 0.0f32;
     for (i, &boost) in speed_boost.iter().enumerate() {
         let d = displace_at(
             pos, vel, force, prev, i, boost, global_speed, coeffs, cooling,
         );
-        disp_sum += d;
         max_disp = max_disp.max(d);
     }
-    (disp_sum, max_disp)
+    max_disp
 }
 
 #[inline]

@@ -159,3 +159,45 @@ fn force_atlas2_step_budgeted_matches_step() {
     }
     assert_eq!(full.positions(), budgeted.positions());
 }
+
+#[test]
+fn force_atlas2_rejects_non_finite_pins_and_stays_awake_for_active_target() {
+    let layout = clique_graph(2, 6);
+    let mut graph = ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    assert!(settle(&mut graph, 1_000));
+    graph.set_position(0, f32::NAN, f32::INFINITY);
+    graph.step();
+    assert!(graph.positions().iter().all(|v| v.is_finite()));
+
+    graph.set_alpha_target(0.3);
+    for _ in 0..20 {
+        graph.step();
+        assert!(!graph.is_settled(), "active alpha_target must keep FA2 awake");
+    }
+    graph.set_alpha_target(0.0);
+    assert!(settle(&mut graph, 1_000));
+}
+
+#[test]
+fn force_atlas2_wakes_on_force_change_and_reheat() {
+    let layout = clique_graph(2, 6);
+    let mut graph = ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
+    assert!(settle(&mut graph, 1_000));
+    let frozen = graph.positions().to_vec();
+    graph.update_params(2_000.0, 250.0, 1.0, 0.1);
+    assert!(!graph.is_settled());
+    for _ in 0..5 {
+        graph.step();
+    }
+    assert_ne!(graph.positions(), frozen.as_slice());
+    assert!(settle(&mut graph, 1_000));
+    let refrozen = graph.positions().to_vec();
+    graph.reheat();
+    assert!(!graph.is_settled());
+    for _ in 0..5 {
+        graph.step();
+    }
+    assert_ne!(graph.positions(), refrozen.as_slice());
+    assert!(settle(&mut graph, 1_000));
+    assert!(graph.step_timed().tree_ms >= 0.0 || graph.is_settled());
+}

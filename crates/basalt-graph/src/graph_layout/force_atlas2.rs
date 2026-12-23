@@ -52,10 +52,14 @@ pub(super) struct Fa2State {
     speed_boost: Vec<f32>,
     last_pin: Option<usize>,
     global_speed: f32,
-    avg_disp: f32,
-    max_disp: f32,
     calm_steps: u32,
     settled: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    last_tree_ms: f32,
+    #[cfg(not(target_arch = "wasm32"))]
+    last_force_ms: f32,
+    #[cfg(not(target_arch = "wasm32"))]
+    last_integ_ms: f32,
 }
 
 impl Fa2State {
@@ -68,10 +72,14 @@ impl Fa2State {
             speed_boost: vec![1.0f32; n],
             last_pin: None,
             global_speed: 1.0,
-            avg_disp: f32::INFINITY,
-            max_disp: f32::INFINITY,
             calm_steps: 0,
             settled: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            last_tree_ms: 0.0,
+            #[cfg(not(target_arch = "wasm32"))]
+            last_force_ms: 0.0,
+            #[cfg(not(target_arch = "wasm32"))]
+            last_integ_ms: 0.0,
         }
     }
 
@@ -79,8 +87,6 @@ impl Fa2State {
         self.prev_force.fill(0.0);
         self.force.fill(0.0);
         self.global_speed = 1.0;
-        self.avg_disp = f32::INFINITY;
-        self.max_disp = f32::INFINITY;
         self.calm_steps = 0;
         self.settled = false;
     }
@@ -92,6 +98,11 @@ impl Fa2State {
 
     pub(super) fn is_settled(&self, has_pin: bool) -> bool {
         !has_pin && self.settled
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn last_timings(&self) -> (f32, f32, f32) {
+        (self.last_tree_ms, self.last_force_ms, self.last_integ_ms)
     }
 
     /// Run one full ForceAtlas2 step: tree rebuild, parallel fused force pass,
@@ -111,8 +122,6 @@ impl Fa2State {
         }
         let n = mass.len();
         if n == 0 {
-            self.avg_disp = 0.0;
-            self.max_disp = 0.0;
             self.settled = true;
             return;
         }
@@ -120,13 +129,25 @@ impl Fa2State {
         forces::sanitize_positions(pos, coeffs.center);
         self.update_drag_boost(drag_pin.map(|(i, _, _)| i));
 
+        #[cfg(not(target_arch = "wasm32"))]
+        let t0 = std::time::Instant::now();
         rebuild_tree(tree, pos, mass, FA2_THETA);
+        #[cfg(not(target_arch = "wasm32"))]
+        let tree_ms = t0.elapsed().as_secs_f64() as f32 * 1000.0;
+
+        #[cfg(not(target_arch = "wasm32"))]
+        let t1 = std::time::Instant::now();
         compute_forces_into(tree, &self.csr, pos, mass, coeffs, &mut self.force);
         let (total_swing, total_tract) =
             accumulate_swing_traction(n, mass, &self.force, &self.prev_force);
         self.global_speed =
             next_global_speed(self.global_speed, total_swing, total_tract);
-        let (avg, max) = integrate_fa2(
+        #[cfg(not(target_arch = "wasm32"))]
+        let force_ms = t1.elapsed().as_secs_f64() as f32 * 1000.0;
+
+        #[cfg(not(target_arch = "wasm32"))]
+        let t2 = std::time::Instant::now();
+        let max = integrate_fa2(
             pos,
             vel,
             &self.force,
@@ -137,8 +158,12 @@ impl Fa2State {
             drag_pin,
             cooling,
         );
-        self.avg_disp = avg;
-        self.max_disp = max;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.last_tree_ms = tree_ms;
+            self.last_force_ms = force_ms;
+            self.last_integ_ms = t2.elapsed().as_secs_f64() as f32 * 1000.0;
+        }
         if drag_pin.is_none() && max <= SETTLED_DISP_THRESHOLD {
             self.calm_steps = self.calm_steps.saturating_add(1);
             if self.calm_steps >= SETTLE_CALM_STEPS {

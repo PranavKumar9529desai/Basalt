@@ -44,6 +44,17 @@ struct SpringHalfEdge {
     bias: f32,
 }
 
+/// Sub-phase wall-clock durations (ms) for one `step_timed()` call.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StepTimings {
+    pub tree_ms: f32,
+    pub repel_ms: f32,
+    pub collide_ms: f32,
+    pub links_ms: f32,
+    pub integ_ms: f32,
+}
+
 /// Force-directed simulator over a `LayoutGraph`.
 ///
 /// Positions and velocities are stored as flat `[x0, y0, x1, y1, ...]` `f32`
@@ -283,7 +294,7 @@ impl ForceGraph {
     /// Whether the simulation has settled and no node drag is active.
     pub fn is_settled(&self) -> bool {
         if let Some(fa2) = &self.fa2 {
-            fa2.is_settled(self.drag_pin.is_some())
+            self.alpha_target <= ALPHA_MIN && fa2.is_settled(self.drag_pin.is_some())
         } else {
             self.drag_pin.is_none() && self.alpha_target <= ALPHA_MIN && self.alpha <= ALPHA_MIN + 1e-6
         }
@@ -351,6 +362,9 @@ impl ForceGraph {
 
     /// Pin a node (e.g. while dragging) to lock its position and cancel velocity.
     pub fn set_position(&mut self, i: usize, x: f32, y: f32) {
+        if !x.is_finite() || !y.is_finite() {
+            return;
+        }
         if i < self.n {
             self.pos[i * 2] = x;
             self.pos[i * 2 + 1] = y;
@@ -421,6 +435,66 @@ impl ForceGraph {
                 self.drag_pin,
                 cooling,
             );
+        }
+    }
+
+    /// Advance one full timestep and return per-phase wall-clock durations.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn step_timed(&mut self) -> StepTimings {
+        use std::time::Instant;
+        if self.is_settled() {
+            return StepTimings::default();
+        }
+        if self.fa2.is_some() {
+            self.fa2_step();
+            let (tree_ms, repel_ms, integ_ms) = self
+                .fa2
+                .as_ref()
+                .map_or((0.0, 0.0, 0.0), |fa2| fa2.last_timings());
+            return StepTimings {
+                tree_ms,
+                repel_ms,
+                collide_ms: 0.0,
+                links_ms: 0.0,
+                integ_ms,
+            };
+        }
+        let t0 = Instant::now();
+        self.sanitize_finite();
+        self.cool_alpha();
+        self.tree.begin_build(&self.pos);
+        self.tree.insert_range(&self.pos, &self.mass, 0, self.n);
+        let theta = self.effective_theta();
+        self.tree.finish_build(theta * theta, &self.pos, &self.mass);
+        let tree_ms = t0.elapsed().as_secs_f64() as f32 * 1000.0;
+
+        let t1 = Instant::now();
+        self.compute_repulsion_range(0, self.n);
+        self.apply_repulsion();
+        let repel_ms = t1.elapsed().as_secs_f64() as f32 * 1000.0;
+
+        let t2 = Instant::now();
+        self.collision
+            .apply_with_bounds(&self.pos, &mut self.vel, self.tree.bounds());
+        let collide_ms = t2.elapsed().as_secs_f64() as f32 * 1000.0;
+
+        let t3 = Instant::now();
+        self.apply_links_range(0, self.edges.len());
+        let links_ms = t3.elapsed().as_secs_f64() as f32 * 1000.0;
+
+        let t4 = Instant::now();
+        self.apply_center();
+        self.integrate();
+        let integ_ms = t4.elapsed().as_secs_f64() as f32 * 1000.0;
+
+        self.phase_cursor = 0;
+        self.phase = StepPhase::BuildTree;
+        StepTimings {
+            tree_ms,
+            repel_ms,
+            collide_ms,
+            links_ms,
+            integ_ms,
         }
     }
 
