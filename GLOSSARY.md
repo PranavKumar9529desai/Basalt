@@ -614,6 +614,42 @@ _Avoid_: glyph, silhouette
 The derived categorical hues used by the tag, folder and cluster colour modes.
 _Avoid_: palette, colors
 
+**Classic**:
+The exact Obsidian-parity graph mode used below the size threshold and for local graphs: every visible node and link renders with the original force simulation, hover and label behavior.
+_Avoid_: old graph, plain graph, small-graph mode
+
+**graph map**:
+The aggregated graph view used above the Classic size threshold: shows areas, aggregate links and named anchors, revealing individual notes only as areas expand.
+_Avoid_: cluster map, galaxy view, overview graph
+
+**lens**:
+The grouping rule that partitions a graph map into areas — Folder, Tag or Community.
+_Avoid_: mode, grouping, clustering
+
+**area**:
+One aggregate unit rendered in a graph map, defined by the active lens and carrying a label, member count, provenance and aggregate links to other areas.
+_Avoid_: cluster, bubble, supernode
+
+**anchor note**:
+A real note promoted as a named landmark inside a graph-map area by a measured importance rule.
+_Avoid_: hub, star, representative
+
+**community**:
+A group of notes found by Louvain/Leiden modularity clustering; a derived grouping usable as a graph-map lens and always labelled as derived.
+_Avoid_: cluster, topic
+
+**hub**:
+A note with a high measured link degree or centrality across the graph or within an area; distinct from an anchor note, which may also be chosen for bridge or recency reasons.
+_Avoid_: centre node, main node
+
+**bridge note**:
+A note ranked by its measured count of distinct cross-area neighbours or links in the active graph-map lens; distinct from a degree hub.
+_Avoid_: connector, broker, gateway
+
+**area link**:
+An aggregated undirected connection between two graph-map areas, weighted by crossing note-to-note wikilink references.
+_Avoid_: cluster edge, aggregate edge
+
 **canvas**:
 A spatial note in the JSON Canvas format.
 _Avoid_: viewport
