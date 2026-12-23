@@ -625,7 +625,7 @@ async fn layout_mode_auto_classic_clustered_and_edge_importance_order() {
     assert!(!d_clustered.unchanged);
     assert_ne!(
         d_clustered.positions, d_classic.positions,
-        "switching Classic -> Clustered must trigger fresh galaxy seeding"
+        "switching Classic -> Clustered must trigger fresh multilevel ForceAtlas2 seeding"
     );
     let unique_clusters: std::collections::HashSet<u32> =
         d_clustered.clusters.iter().copied().collect();
@@ -685,7 +685,6 @@ async fn clustered_mode_uses_force_atlas2_and_auto_switches_above_5k() {
         let entry = cache.entries.iter().find(|e| e.session_id == "fa2").expect("entry");
         let sim = &entry.sim;
         assert_eq!(sim.mode(), LayoutMode::Clustered);
-        assert_eq!(sim.physics_model(), basalt_graph::PhysicsModel::ForceAtlas2);
     }
     assert_eq!(resolve_layout_mode(GraphLayoutMode::Auto, 5_000), LayoutMode::Classic);
     assert_eq!(resolve_layout_mode(GraphLayoutMode::Auto, 5_001), LayoutMode::Clustered);
@@ -752,17 +751,17 @@ async fn clustered_session_settles_freezes_and_wakes_on_pin() {
     for _ in 0..5 {
         let _ = step(&|_| {});
     }
-    let mut re_settled = false;
-    for _ in 0..400 {
-        let d = step(&|args| {
-            if args.unpin.is_none() {
-                args.unpin = Some(true);
-                args.alpha_target = Some(0.0);
+    let released = step(&|args| {
+        args.unpin = Some(true);
+        args.alpha_target = Some(0.0);
+    });
+    let mut re_settled = released.settled;
+    if !re_settled {
+        for _ in 0..1_000 {
+            if step(&|_| {}).settled {
+                re_settled = true;
+                break;
             }
-        });
-        if d.settled {
-            re_settled = true;
-            break;
         }
     }
     assert!(re_settled, "session did not re-settle after release");

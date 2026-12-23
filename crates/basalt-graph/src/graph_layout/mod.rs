@@ -31,10 +31,8 @@ mod quadtree;
 mod tests;
 
 pub use community::{detect_communities, CommunityResult};
-pub use force_atlas2::PhysicsModel;
 pub use force_graph::{ForceGraph, LayoutMode};
-#[cfg(not(target_arch = "wasm32"))]
-pub use force_graph::StepTimings;
-pub use multilevel::compute_multilevel_positions;
+#[cfg(test)]
+pub(crate) use multilevel::compute_multilevel_positions;
 pub use layout_graph::LayoutGraph;
 pub use params::GraphParams;

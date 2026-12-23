@@ -1,16 +1,20 @@
 //! Deterministic coarse-to-fine multilevel layout initialization (ADR-0148).
 //!
-//! 1. Separates zero-degree orphans so they never distort cluster geometry.
+//! 1. Separates zero-degree orphans so they never distort cluster geometry
+//!    `[hypothesis]`.
 //! 2. Coarsens the connected subgraph via deterministic heavy-edge matching
-//!    (each node pairs with at most one unmatched neighbor per level, so
-//!    mega-hub tags cannot collapse the entire graph in a single pass).
+//!    (each node pairs with at most one unmatched neighbor per level), which
+//!    bounds supernode growth around mega-hub tags `[hypothesis]`.
 //! 3. Lays out the coarsest graph (`<= 80` nodes) from a sunflower seed.
 //! 4. Projects coarse coordinates downward with tiny deterministic jitter and
 //!    runs budgeted parallel ForceAtlas2 refinement at each level.
-//! 5. Places orphans neatly in a deterministic outer halo around the core's
-//!    p95 radius.
+//! 5. Places orphans in a deterministic outer halo around the core's p95 radius
+//!    `[hypothesis]`.
 
-use super::force_atlas2::{compute_forces_into, rebuild_tree, CsrGraph, Fa2Coeffs, FA2_THETA};
+use super::force_atlas2::{
+    accumulate_swing_traction, compute_forces_into, integrate_fa2, next_global_speed, rebuild_tree,
+    softened_weight, CsrGraph, Fa2Coeffs, FA2_THETA,
+};
 use super::layout_graph::LayoutGraph;
 use super::params::GraphParams;
 use super::quadtree::QuadTree;
@@ -49,7 +53,7 @@ impl Lcg {
 }
 
 /// Compute deterministic multilevel initial positions for `layout`.
-pub fn compute_multilevel_positions(layout: &LayoutGraph, params: &GraphParams) -> Vec<f32> {
+pub(crate) fn compute_multilevel_positions(layout: &LayoutGraph, params: &GraphParams) -> Vec<f32> {
     let n = layout.node_count;
     let mut out = vec![0.0f32; n * 2];
     if n == 0 {
@@ -110,7 +114,7 @@ fn layout_connected_multilevel(
                 n: cur_n,
                 parent: Vec::new(),
                 csr,
-                mass: weights.iter().map(|w| (w + 1.0).sqrt()).collect(),
+                mass: weights.iter().map(|&w| softened_weight(w)).collect(),
             });
             break;
         }
@@ -120,7 +124,7 @@ fn layout_connected_multilevel(
             n: cur_n,
             parent: coarse.parent,
             csr,
-            mass: weights.iter().map(|w| (w + 1.0).sqrt()).collect(),
+            mass: weights.iter().map(|&w| softened_weight(w)).collect(),
         });
         if ratio > COARSE_STOP_RATIO || coarse.node_count <= COARSE_STOP_NODES {
             let coarse_csr = CsrGraph::from_edges(coarse.node_count, &coarse.edges);
@@ -128,7 +132,7 @@ fn layout_connected_multilevel(
                 n: coarse.node_count,
                 parent: Vec::new(),
                 csr: coarse_csr,
-                mass: coarse.weights.iter().map(|w| (w + 1.0).sqrt()).collect(),
+                mass: coarse.weights.iter().map(|&w| softened_weight(w)).collect(),
             });
             break;
         }
@@ -208,7 +212,7 @@ fn best_unmatched_neighbor(
         let score = weights[vi];
         match best {
             None => best = Some((score, v)),
-            Some((bs, bv)) if score < bs || (score == bs && v < bv) => best = Some((score, v)),
+            Some((bs, bv)) if score > bs || (score == bs && v < bv) => best = Some((score, v)),
             _ => {}
         }
     }
@@ -290,50 +294,27 @@ fn refine_level(
     force.resize(n * 2, 0.0);
     let coeffs = Fa2Coeffs::from_params(params);
     let mut prev = vec![0.0f32; n * 2];
+    let mut vel = vec![0.0f32; n * 2];
+    let boost = vec![1.0f32; n];
     let mut global_speed = 1.0f32;
 
     for _ in 0..steps {
         rebuild_tree(tree, pos, &level.mass, FA2_THETA);
         compute_forces_into(tree, &level.csr, pos, &level.mass, coeffs, force);
-
-        let mut total_swing = 0.0f32;
-        let mut total_tract = 0.0f32;
-        for (i, &m) in level.mass.iter().enumerate().take(n) {
-            let ix = i * 2;
-            let dfx = force[ix] - prev[ix];
-            let dfy = force[ix + 1] - prev[ix + 1];
-            let tfx = force[ix] + prev[ix];
-            let tfy = force[ix + 1] + prev[ix + 1];
-            total_swing += m * (dfx * dfx + dfy * dfy).sqrt();
-            total_tract += m * 0.5 * (tfx * tfx + tfy * tfy).sqrt();
-        }
-        if total_swing > 1e-4 && total_tract.is_finite() {
-            let target = (total_tract / total_swing).clamp(0.05, 6.0);
-            global_speed =
-                (global_speed + (target - global_speed).min(global_speed * 0.5)).clamp(0.05, 4.0);
-        }
-
-        for i in 0..n {
-            let ix = i * 2;
-            let dfx = force[ix] - prev[ix];
-            let dfy = force[ix + 1] - prev[ix + 1];
-            let swing = (dfx * dfx + dfy * dfy).sqrt();
-            let s = global_speed / (1.0 + global_speed * swing.sqrt());
-            let mut dx = force[ix] * s * coeffs.dt;
-            let mut dy = force[ix + 1] * s * coeffs.dt;
-            let d = (dx * dx + dy * dy).sqrt();
-            if d > coeffs.max_disp_base && d > 1e-6 {
-                let c = coeffs.max_disp_base / d;
-                dx *= c;
-                dy *= c;
-            }
-            if dx.is_finite() && dy.is_finite() {
-                pos[ix] += dx;
-                pos[ix + 1] += dy;
-            }
-            prev[ix] = force[ix];
-            prev[ix + 1] = force[ix + 1];
-        }
+        let (swing, tract) = accumulate_swing_traction(n, &level.mass, force, &prev);
+        global_speed = next_global_speed(global_speed, swing, tract);
+        let _ = integrate_fa2(
+            pos,
+            &mut vel,
+            force,
+            &prev,
+            &boost,
+            global_speed,
+            coeffs,
+            None,
+            1.0,
+        );
+        prev.copy_from_slice(force);
     }
 }
 

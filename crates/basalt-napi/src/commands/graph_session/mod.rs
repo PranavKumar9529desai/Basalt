@@ -252,7 +252,7 @@ fn open_graph_session_sync(
     let mut filtered = filter::build_filtered_graph(&snapshot, &args);
     let effective_mode = resolve_layout_mode(args.layout_mode, filtered.paths.len());
     let is_clustered = effective_mode == LayoutMode::Clustered;
-    let comm_labels = if is_clustered {
+    if is_clustered {
         let topology_hash = seed::compute_topology_hash(&args);
         let labels = cached_or_detect_communities(
             &session,
@@ -262,10 +262,7 @@ fn open_graph_session_sync(
             &filtered.sim_edges,
         );
         filtered.clusters = (*labels).clone();
-        Some(labels)
-    } else {
-        None
-    };
+    }
     filter::sort_edges_by_importance(&mut filtered, is_clustered);
 
     let (prev_state, mode_changed) = {
@@ -296,8 +293,7 @@ fn open_graph_session_sync(
         node_types,
     );
     let params = seed::map_forces(&args.forces);
-    let comm_opt = comm_labels.as_ref().map(|v| v.as_slice());
-    let mut sim = ForceGraph::new_with_mode(&layout, params, effective_mode, comm_opt);
+    let mut sim = ForceGraph::new_with_mode(&layout, params, effective_mode);
     let had_seed = if !mode_changed {
         if let Some(seeded) = seed::seed_incremental_positions(&filtered, &prev_state) {
             sim.set_positions(&seeded);

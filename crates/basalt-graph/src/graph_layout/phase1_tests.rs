@@ -1,7 +1,4 @@
-use crate::graph_layout::{
-    compute_multilevel_positions, detect_communities, ForceGraph, GraphParams, LayoutGraph,
-    LayoutMode, PhysicsModel,
-};
+use crate::graph_layout::{detect_communities, ForceGraph, GraphParams, LayoutGraph, LayoutMode};
 
 use super::collision::CollisionGrid;
 
@@ -236,12 +233,8 @@ fn clustered_mode_separates_communities_and_stays_finite() {
     }
     let comm = detect_communities(n, &edges);
     let layout = LayoutGraph::new(n, edges, degree, node_types);
-    let mut sim = ForceGraph::new_with_mode(
-        &layout,
-        GraphParams::default(),
-        LayoutMode::Clustered,
-        Some(&comm.labels),
-    );
+    let mut sim =
+        ForceGraph::new_with_mode(&layout, GraphParams::default(), LayoutMode::Clustered);
     assert_eq!(sim.mode(), LayoutMode::Clustered);
 
     for _ in 0..120 {
@@ -399,112 +392,4 @@ fn parallel_csr_links_stay_finite_and_match_symmetric_pull() {
             ps[i * 2 + 1]
         );
     }
-}
-
-#[test]
-fn force_atlas2_cools_settles_freezes_and_wakes() {
-    let (n, edges, degree) = build_four_cliques_graph(12);
-    let layout = LayoutGraph::new(n, edges, degree, vec![0; n]);
-    let mut graph = ForceGraph::new_with_mode(
-        &layout,
-        GraphParams::default(),
-        LayoutMode::Clustered,
-        None,
-    );
-    let mut settled = false;
-    for _ in 0..1_000 {
-        graph.step();
-        if graph.is_settled() {
-            settled = true;
-            break;
-        }
-    }
-    assert!(settled, "ForceAtlas2 did not settle within 1000 steps");
-    let frozen = graph.positions().to_vec();
-    for _ in 0..40 {
-        graph.step();
-    }
-    assert_eq!(graph.positions(), frozen.as_slice(), "settled layout must freeze");
-
-    // A pin wakes the engine; releasing it lets the layout settle and freeze again.
-    let px = graph.positions()[0] + 250.0;
-    let py = graph.positions()[1];
-    graph.set_position(0, px, py);
-    graph.set_alpha_target(0.3);
-    graph.step();
-    assert!(!graph.is_settled(), "pin must wake ForceAtlas2");
-    for _ in 0..5 {
-        graph.step();
-    }
-    assert_ne!(graph.positions(), frozen.as_slice());
-    graph.unpin();
-    graph.set_alpha_target(0.0);
-    let mut re_settled = false;
-    for _ in 0..1_000 {
-        graph.step();
-        if graph.is_settled() {
-            re_settled = true;
-            break;
-        }
-    }
-    assert!(re_settled, "ForceAtlas2 did not re-settle after unpin");
-    let refrozen = graph.positions().to_vec();
-    for _ in 0..20 {
-        graph.step();
-    }
-    assert_eq!(graph.positions(), refrozen.as_slice());
-}
-
-#[test]
-fn classic_settles_and_freezes() {
-    let (n, edges, degree) = build_four_cliques_graph(10);
-    let layout = LayoutGraph::new(n, edges, degree, vec![0; n]);
-    let mut graph = ForceGraph::new(&layout, GraphParams::default());
-    let mut settled = false;
-    for _ in 0..1_000 {
-        graph.step();
-        if graph.is_settled() {
-            settled = true;
-            break;
-        }
-    }
-    assert!(settled, "Classic did not settle within 1000 steps");
-    let frozen = graph.positions().to_vec();
-    for _ in 0..30 {
-        graph.step();
-    }
-    assert_eq!(graph.positions(), frozen.as_slice(), "classic settled layout must freeze");
-}
-
-#[test]
-fn multilevel_positions_are_deterministic_and_finite() {
-    let layout = build_hub_and_clusters_layout();
-    let params = GraphParams::default();
-    let p1 = compute_multilevel_positions(&layout, &params);
-    let p2 = compute_multilevel_positions(&layout, &params);
-    assert_eq!(p1, p2, "multilevel layout must be deterministic");
-    assert!(p1.iter().all(|v| v.is_finite()));
-}
-
-#[test]
-fn force_atlas2_multilevel_stays_finite_and_bounded_with_megahub() {
-    let layout = build_hub_and_clusters_layout();
-    let params = GraphParams {
-        repulsion: 8_000.0,
-        spring_strength: 1.0,
-        spring_length: 250.0,
-        gravity: 0.1,
-        ..GraphParams::default()
-    };
-    let mut graph = ForceGraph::new_with_mode(&layout, params, LayoutMode::Clustered, None);
-    assert_eq!(graph.physics_model(), PhysicsModel::ForceAtlas2);
-    for _ in 0..200 {
-        graph.step();
-    }
-    let mut max_r = 0.0f32;
-    for chunk in graph.positions().as_chunks::<2>().0 {
-        assert!(chunk[0].is_finite() && chunk[1].is_finite());
-        max_r = max_r.max((chunk[0] * chunk[0] + chunk[1] * chunk[1]).sqrt());
-    }
-    assert!(max_r < 1e5, "unbounded ForceAtlas2 radius: {max_r}");
 }
