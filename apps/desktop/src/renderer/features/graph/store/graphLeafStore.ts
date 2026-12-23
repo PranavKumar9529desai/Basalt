@@ -2,8 +2,7 @@ import { createContext, useContext } from "react";
 import { useStore, type StoreApi } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 import { createStore } from "zustand/vanilla";
-import type { GraphColorGroup, GraphLayoutMode, GraphMapLens } from "../types";
-import { migrateLayoutMode } from "../lib/layoutModeMigration";
+import type { GraphColorGroup, GraphLayoutMode } from "../types";
 
 export interface GraphControlsData {
   query: string;
@@ -17,7 +16,6 @@ export interface GraphControlsData {
   overviewLandmarks: boolean;
   labelHalo: boolean;
   layoutMode: GraphLayoutMode;
-  mapLens: GraphMapLens | null;
   repelStrength: number;
   linkDistance: number;
   linkStrength: number;
@@ -46,7 +44,6 @@ export interface GraphControlsActions {
   setOverviewLandmarks: (overviewLandmarks: boolean) => void;
   setLabelHalo: (labelHalo: boolean) => void;
   setLayoutMode: (layoutMode: GraphLayoutMode) => void;
-  setMapLens: (mapLens: GraphMapLens | null) => void;
   setRepelStrength: (repelStrength: number) => void;
   setLinkDistance: (linkDistance: number) => void;
   setLinkStrength: (linkStrength: number) => void;
@@ -80,7 +77,6 @@ export const DEFAULT_GRAPH_CONTROLS: GraphControlsData = {
   overviewLandmarks: false,
   labelHalo: true,
   layoutMode: "auto",
-  mapLens: null,
   repelStrength: 10,
   linkDistance: 250,
   linkStrength: 1,
@@ -104,13 +100,12 @@ function sanitizeInitialControls(
   return {
     ...DEFAULT_GRAPH_CONTROLS,
     ...initial,
-    layoutMode: migrateLayoutMode(initial.layoutMode),
-    mapLens:
-      initial.mapLens === "folders" ||
-      initial.mapLens === "tags" ||
-      initial.mapLens === "communities"
-        ? initial.mapLens
-        : null,
+    layoutMode:
+      initial.layoutMode === "classic" ||
+      initial.layoutMode === "clustered" ||
+      initial.layoutMode === "auto"
+        ? initial.layoutMode
+        : DEFAULT_GRAPH_CONTROLS.layoutMode,
     localDepth: Math.max(
       1,
       Math.min(5, initial.localDepth ?? DEFAULT_GRAPH_CONTROLS.localDepth),
@@ -153,7 +148,6 @@ export function createGraphLeafStore(
       setOverviewLandmarks: (overviewLandmarks) => set({ overviewLandmarks }),
       setLabelHalo: (labelHalo) => set({ labelHalo }),
       setLayoutMode: (layoutMode) => set({ layoutMode }),
-      setMapLens: (mapLens) => set({ mapLens }),
       setRepelStrength: (repelStrength) => set({ repelStrength }),
       setLinkDistance: (linkDistance) => set({ linkDistance }),
       setLinkStrength: (linkStrength) => set({ linkStrength }),
@@ -185,7 +179,6 @@ export function createGraphLeafStore(
           overviewLandmarks: s.overviewLandmarks,
           labelHalo: s.labelHalo,
           layoutMode: s.layoutMode,
-          mapLens: s.mapLens,
           repelStrength: s.repelStrength,
           linkDistance: s.linkDistance,
           linkStrength: s.linkStrength,

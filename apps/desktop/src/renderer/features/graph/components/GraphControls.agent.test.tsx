@@ -95,41 +95,24 @@ describe("GraphControls agent snapshot", () => {
     expect(store.getState().labelHalo).toBe(false);
   });
 
-  it("exposes Auto/Classic/Map layout mode and swaps Classic-only controls for Map", async () => {
+  it("exposes Layout mode segmented control in Forces and updates store", async () => {
     const store = createGraphLeafStore();
-    const onResetLayout = vi.fn();
     render(
       <GraphLeafContext.Provider value={store}>
-        <GraphControls
-          onAnimate={vi.fn()}
-          onResetLayout={onResetLayout}
-        />
+        <GraphControls onAnimate={vi.fn()} />
       </GraphLeafContext.Provider>,
     );
 
     expect(store.getState().layoutMode).toBe("auto");
+    fireEvent.click(screen.getByRole("button", { name: "Forces" }));
+
     const layoutMode = live("Layout mode");
     expect(layoutMode).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("radio", { name: "Map" }));
-    expect(store.getState().layoutMode).toBe("map");
-
-    expect(live("Reset layout")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Forces" })).toBeNull();
-    expect(screen.getByText("Lens")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Folders" })).toBeTruthy();
-    expect(screen.getByText("Visible notes: 0")).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: "Tags" }));
-    expect(store.getState().mapLens).toBe("tags");
-    fireEvent.click(screen.getByRole("radio", { name: "Communities" }));
-    expect(store.getState().mapLens).toBe("communities");
-
-    fireEvent.click(screen.getByRole("button", { name: "Reset layout" }));
-    expect(onResetLayout).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("radio", { name: "Clustered" }));
+    expect(store.getState().layoutMode).toBe("clustered");
 
     fireEvent.click(screen.getByRole("radio", { name: "Classic" }));
     expect(store.getState().layoutMode).toBe("classic");
-    expect(screen.getByRole("button", { name: "Forces" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Reset layout" })).toBeNull();
   });
 });

@@ -10,7 +10,7 @@ import {
   type LeafMode,
 } from "@workspace/utils";
 import { applyCameraKey, clearCameraKeys } from "./cameraKeys";
-import type { GraphFrame, GraphMapScene } from "../types";
+import type { GraphFrame } from "../types";
 import type { GraphRenderer } from "@workspace/graph";
 import type { SpatialGrid } from "./spatialGrid";
 import type { CameraKeys } from "./cameraKeys";
@@ -84,8 +84,6 @@ export interface InteractionsContext {
   timelapseReveal?: Ref<Float32Array | null>;
   spatialGrid?: Ref<SpatialGrid>;
   controls?: Ref<{ nodeSizeMult?: number }>;
-  /** Non-null while the Map overview scene is active. */
-  map?: Ref<GraphMapScene | null>;
   excerptCache: Ref<Map<string, string>>;
   hoverFetch: Ref<number>;
   hoverFull: Ref<number>;
@@ -377,10 +375,6 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
         if (renderer) applyHoverHighlight(hit, prevHit, renderer);
         ctx.hoverFull.current = -1;
       }
-      if (ctx.map?.current) {
-        ctx.hoverFetch.current++;
-        return;
-      }
       ctx.drag.current = { index: hit, moved: false };
       ctx.canvas.style.cursor = "grabbing";
     } else {
@@ -537,10 +531,6 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   // Right-click a node -> context menu (Open / Open in New Tab / Center / Local).
   const onContext = (e: MouseEvent) => {
     e.preventDefault();
-    if (ctx.map?.current) {
-      ctx.setMenu(null);
-      return;
-    }
     const [mx, my] = canvasCoords(e);
     const hit = hitTest(mx, my);
     if (hit >= 0) {

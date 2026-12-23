@@ -5,17 +5,12 @@
 // - `BGS1` (36-byte header): `graph_session_open` response (full or unchanged).
 // - `BGST` (16-byte header): `graph_session_step` response (positions frame).
 
-import type { GraphMapLens } from "../types";
-
 export const OPEN_MAGIC = "BGS1";
-export const OPEN_VERSION = 2;
+export const OPEN_VERSION = 1;
 export const OPEN_HEADER_BYTES = 36;
 
 export const STEP_MAGIC = "BGST";
 export const STEP_HEADER_BYTES = 16;
-
-const MODE_CLASSIC = 0;
-const MODE_MAP = 1;
 
 const NODE_FLAG_TAG = 1 << 0;
 const NODE_FLAG_FOLDER = 1 << 1;
@@ -35,21 +30,6 @@ const LEAF_KINDS: readonly (string | null)[] = [
 ];
 
 const utf8Decoder = new TextDecoder("utf-8");
-
-export interface DecodedMapArea {
-  key: string;
-  label: string;
-  memberCount: number;
-  provenance: number;
-  topTags: string[];
-}
-
-export interface DecodedMapOverview {
-  lens: GraphMapLens;
-  visibleNotes: number;
-  edgeWeights: Uint32Array;
-  areas: DecodedMapArea[];
-}
 
 export interface DecodedGraphSessionUnchanged {
   unchanged: true;
@@ -91,9 +71,6 @@ export interface DecodedGraphSessionFull {
   adj: number[][];
   edgeAdj: number[][];
   forwardAdj: number[][];
-  effectiveMode: "classic" | "map";
-  lens: GraphMapLens;
-  map: DecodedMapOverview | null;
 }
 
 export type DecodedGraphSessionOpen =
@@ -170,26 +147,6 @@ function copyU8Array(
   return [out, offset + count];
 }
 
-function readString(
-  view: DataView,
-  bytes: Uint8Array,
-  offset: number,
-  label: string,
-): [string, number] {
-  assertRemaining(bytes, offset, 2, `${label} len`);
-  const len = view.getUint16(offset, true);
-  const start = offset + 2;
-  assertRemaining(bytes, start, len, label);
-  return [utf8Decoder.decode(bytes.subarray(start, start + len)), start + len];
-}
-
-function decodeMapLens(code: number): GraphMapLens {
-  if (code === 0) return "folders";
-  if (code === 1) return "tags";
-  if (code === 2) return "communities";
-  throw new Error(`Unknown graph map lens code: ${code}`);
-}
-
 /** Decode a `BGS1` `graph_session_open` binary payload into owned typed arrays. */
 export function decodeGraphSessionOpen(
   buf: Uint8Array,
@@ -249,59 +206,12 @@ export function decodeGraphSessionOpen(
 
   const paths: string[] = [];
   for (let i = 0; i < nodeCount; i++) {
-    let path: string;
-    [path, offset] = readString(view, buf, offset, `path[${i}]`);
-    paths.push(path);
-  }
-  assertRemaining(buf, offset, 8, "mode trailer");
-  const mode = buf[offset];
-  const lensByte = buf[offset + 1];
-  offset += 4; // mode, lens, u16 reserved
-  const visibleNotes = view.getUint32(offset, true);
-  offset += 4;
-  if (mode !== MODE_CLASSIC && mode !== MODE_MAP) {
-    throw new Error(`Unknown graph session effective mode: ${mode}`);
-  }
-  const effectiveMode: "classic" | "map" =
-    mode === MODE_MAP ? "map" : "classic";
-  const lens = decodeMapLens(lensByte);
-  let map: DecodedMapOverview | null = null;
-  if (effectiveMode === "map") {
-    assertRemaining(buf, offset, 4, "map link count");
-    const linkCount = view.getUint32(offset, true);
-    offset += 4;
-    if (linkCount !== edgeCount) {
-      throw new Error(
-        `Map trailer link count ${linkCount} does not match edgeCount ${edgeCount}`,
-      );
-    }
-    let edgeWeights: Uint32Array;
-    [edgeWeights, offset] = copyU32Array(view, buf, offset, linkCount);
-    const areas: DecodedMapArea[] = [];
-    for (let i = 0; i < nodeCount; i++) {
-      let key: string;
-      let label: string;
-      [key, offset] = readString(view, buf, offset, `area[${i}].key`);
-      [label, offset] = readString(view, buf, offset, `area[${i}].label`);
-      assertRemaining(buf, offset, 6, `area[${i}].meta`);
-      const memberCount = view.getUint32(offset, true);
-      const provenance = buf[offset + 4];
-      const tagCount = buf[offset + 5];
-      offset += 6;
-      const topTags: string[] = [];
-      for (let t = 0; t < tagCount; t++) {
-        let tag: string;
-        [tag, offset] = readString(view, buf, offset, `area[${i}].tag[${t}]`);
-        topTags.push(tag);
-      }
-      areas.push({ key, label, memberCount, provenance, topTags });
-    }
-    map = { lens, visibleNotes, edgeWeights, areas };
-  }
-  if (offset !== buf.byteLength) {
-    throw new Error(
-      `Trailing bytes in graph session wire buffer: ${buf.byteLength - offset}`,
-    );
+    assertRemaining(buf, offset, 2, `path[${i}] len`);
+    const len = view.getUint16(offset, true);
+    offset += 2;
+    assertRemaining(buf, offset, len, `path[${i}] bytes`);
+    paths.push(utf8Decoder.decode(buf.subarray(offset, offset + len)));
+    offset += len;
   }
 
   const isTag: boolean[] = Array.from({ length: nodeCount }, () => false);
@@ -373,9 +283,6 @@ export function decodeGraphSessionOpen(
     adj,
     edgeAdj,
     forwardAdj,
-    effectiveMode,
-    lens,
-    map,
   };
 }
 

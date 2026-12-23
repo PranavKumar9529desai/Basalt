@@ -330,7 +330,7 @@ paste frame bytes or base64 into context.
 | `editor_scroll` | renderer | yes | scroll the editor to top/middle/bottom/line/delta across N frames |
 | `editor_dom_audit` | renderer | no | audit CM6 DOM for line height drift, leaked widgets, focus traps, overflow, and overlaps |
 | `editor_perf_gate` | cdp | yes | run an editor perf scenario and return frames, Chromium metrics, Lens, and DOM audit scorecard |
-| `graph_state` | renderer | no | mounted graph: effective `mode` (`classic`/`map`), Map overview state (`lens`, `areaCount`, `areaLinkCount`, `visibleLeafCount`, `expandedAreas`), node count, alpha, camera, render stats, node sampling (`sample`, `paths`, `revealed`), timelapse `progression` |
+| `graph_state` | renderer | no | mounted graph: node count, alpha, camera, render stats, node sampling (`sample`, `paths`, `revealed`), timelapse `progression` |
 | `graph_refit` | renderer | yes | fit the graph camera to node bounds after a rebuild |
 | `canvas_state` | renderer | no | active canvas scene: node count and a sample of file nodes (id, path, fileType) |
 | `frame_probe` | cdp | yes | one UI action: frame gaps, phase deltas, IPC, per-step rows and `observe` evidence (layout reads, mutation diff, shifts, long frames); `tabs` activates 20 warmed switches; menu surfaces report open/Escape-close |

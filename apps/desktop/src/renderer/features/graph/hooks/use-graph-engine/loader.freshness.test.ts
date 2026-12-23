@@ -29,7 +29,7 @@ function encodeUnchanged(positions: number[], alpha = 0.01, settled = true): Uin
   const buf = new Uint8Array(OPEN_HEADER_BYTES + positions.length * 4);
   buf.set([66, 71, 83, 49], 0); // "BGS1"
   const view = new DataView(buf.buffer);
-  view.setUint32(4, 2, true);
+  view.setUint32(4, 1, true);
   view.setUint32(8, nodeCount, true);
   view.setUint32(12, 0, true);
   view.setBigUint64(16, 1n, true);
@@ -53,11 +53,11 @@ function makeFullSession(paths: string[], alpha = 0.5, settled = false): Uint8Ar
   const pathBytesLen = pathChunks.reduce((s, c) => s + c.byteLength, 0);
   const n = paths.length;
   // positions(8) + sizes(4) + landmarkScores(4) + revealTimes(4) + clusters(4) + colorGroup(1) + nodeFlags(1) = 26 bytes/node
-  const total = OPEN_HEADER_BYTES + n * 26 + pathBytesLen + 8;
+  const total = OPEN_HEADER_BYTES + n * 26 + pathBytesLen;
   const buf = new Uint8Array(total);
   buf.set([66, 71, 83, 49], 0);
   const view = new DataView(buf.buffer);
-  view.setUint32(4, 2, true);
+  view.setUint32(4, 1, true);
   view.setUint32(8, n, true);
   view.setUint32(12, 0, true);
   view.setBigUint64(16, 2n, true);
@@ -70,10 +70,6 @@ function makeFullSession(paths: string[], alpha = 0.5, settled = false): Uint8Ar
     buf.set(chunk, off);
     off += chunk.byteLength;
   }
-  // v2 mode trailer: classic, folders lens, reserved, visible notes.
-  buf[off] = 0;
-  buf[off + 1] = 0;
-  view.setUint32(off + 4, n, true);
   return buf;
 }
 
@@ -94,11 +90,8 @@ function makeContext() {
   const ctx = {
     sessionIdRef: { current: "test-session" },
     openSessionRef: { current: async () => {} },
-    mapRef: { current: null },
-    setMapInfo: () => {},
     settledRef: { current: false },
     landmarkScoresRef: { current: new Float32Array(0) },
-    landmarkOrderRef: { current: new Uint32Array(0) },
     colorGroupIndicesRef: { current: new Uint8Array(0) },
     edgeFoldersRef: { current: new Float32Array(0) },
     edgeDuplicatesRef: { current: new Float32Array(0) },

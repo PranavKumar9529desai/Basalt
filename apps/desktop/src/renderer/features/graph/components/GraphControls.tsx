@@ -1,5 +1,5 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { useEffect, useState, type FC } from "react";
+import type { FC } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Label } from "@workspace/ui/components/ui/label";
@@ -16,8 +16,7 @@ import {
   AccordionTrigger,
   AccordionPanel,
 } from "@workspace/ui/components/ui/accordion";
-import type { GraphColorGroup, GraphLayoutMode, GraphMapScene } from "../types";
-import { GraphMapSection } from "./GraphMapSection";
+import type { GraphColorGroup, GraphLayoutMode } from "../types";
 import { readThemeColors } from "../lib/themeColors";
 import { useGraphLeafStore } from "../store/graphLeafStore";
 
@@ -168,18 +167,9 @@ function ColorGroupRow({
 // Groups, Display, and Forces. Pure presentational — state lives in useGraphControlsStore.
 export interface GraphControlsProps {
   onAnimate: () => void;
-  /** Effective scene mode resolved by the native graph session. */
-  effectiveMode?: "classic" | "map";
-  mapInfo?: GraphMapScene | null;
-  onResetLayout?: () => void;
 }
 
-export const GraphControls: FC<GraphControlsProps> = ({
-  onAnimate,
-  effectiveMode,
-  mapInfo,
-  onResetLayout,
-}) => {
+export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
   const query = useGraphLeafStore((s) => s.query);
   const local = useGraphLeafStore((s) => s.local);
   const localDepth = useGraphLeafStore((s) => s.localDepth);
@@ -191,7 +181,6 @@ export const GraphControls: FC<GraphControlsProps> = ({
   const overviewLandmarks = useGraphLeafStore((s) => s.overviewLandmarks);
   const labelHalo = useGraphLeafStore((s) => s.labelHalo);
   const layoutMode = useGraphLeafStore((s) => s.layoutMode);
-  const mapLens = useGraphLeafStore((s) => s.mapLens);
   const colorGroups = useGraphLeafStore((s) => s.colorGroups);
   const localForelinks = useGraphLeafStore((s) => s.localForelinks);
   const localBacklinks = useGraphLeafStore((s) => s.localBacklinks);
@@ -214,7 +203,6 @@ export const GraphControls: FC<GraphControlsProps> = ({
   const setOverviewLandmarks = useGraphLeafStore((s) => s.setOverviewLandmarks);
   const setLabelHalo = useGraphLeafStore((s) => s.setLabelHalo);
   const setLayoutMode = useGraphLeafStore((s) => s.setLayoutMode);
-  const setMapLens = useGraphLeafStore((s) => s.setMapLens);
   const setColorGroups = useGraphLeafStore((s) => s.setColorGroups);
   const setLocalForelinks = useGraphLeafStore((s) => s.setLocalForelinks);
   const setLocalBacklinks = useGraphLeafStore((s) => s.setLocalBacklinks);
@@ -226,14 +214,6 @@ export const GraphControls: FC<GraphControlsProps> = ({
   const setLinkDistance = useGraphLeafStore((s) => s.setLinkDistance);
   const setLinkStrength = useGraphLeafStore((s) => s.setLinkStrength);
   const setCenterStrength = useGraphLeafStore((s) => s.setCenterStrength);
-  const showMap =
-    (effectiveMode ?? (layoutMode === "map" ? "map" : "classic")) === "map";
-  const [openSections, setOpenSections] = useState<string[]>(() =>
-    showMap ? ["filters", "map"] : ["filters", "display"],
-  );
-  useEffect(() => {
-    setOpenSections(showMap ? ["filters", "map"] : ["filters", "display"]);
-  }, [showMap]);
   const moveGroup = (from: number, to: number) => {
     if (from === to || from < 0 || from >= colorGroups.length) return;
     const next = [...colorGroups];
@@ -245,22 +225,7 @@ export const GraphControls: FC<GraphControlsProps> = ({
   };
   return (
     <div className="absolute top-12 right-3 z-40 w-60 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/95 backdrop-blur-sm shadow-[var(--sat-shadow-md)]">
-      <div className="flex flex-col gap-1 border-b border-[var(--sat-layout-border)] p-2 sat-type-compact text-[var(--sat-text-primary)]">
-        <span>Layout</span>
-        <SegmentedControl<GraphLayoutMode>
-          name="graph-layout-mode"
-          aria-label="Layout mode"
-          size="sm"
-          value={layoutMode}
-          onValueChange={setLayoutMode}
-          className="w-full"
-        >
-          <SegmentedControlItem value="auto" className="flex-1">Auto</SegmentedControlItem>
-          <SegmentedControlItem value="classic" className="flex-1">Classic</SegmentedControlItem>
-          <SegmentedControlItem value="map" className="flex-1">Map</SegmentedControlItem>
-        </SegmentedControl>
-      </div>
-      <Accordion value={openSections} onValueChange={setOpenSections}>
+      <Accordion defaultValue={["filters", "display"]}>
         {/* ── Filters ── */}
         <AccordionItem value="filters">
           <AccordionHeader>
@@ -362,32 +327,26 @@ export const GraphControls: FC<GraphControlsProps> = ({
             <AccordionTrigger>Display</AccordionTrigger>
           </AccordionHeader>
           <AccordionPanel>
-            {!showMap && (
-              <ToggleRow label="Arrows" checked={showArrows} onChange={() => setShowArrows(!showArrows)} />
-            )}
-            {!showMap && (
-              <ToggleRow
-                label="Overview landmarks"
-                checked={overviewLandmarks}
-                onChange={() => setOverviewLandmarks(!overviewLandmarks)}
-              />
-            )}
+            <ToggleRow label="Arrows" checked={showArrows} onChange={() => setShowArrows(!showArrows)} />
+            <ToggleRow
+              label="Overview landmarks"
+              checked={overviewLandmarks}
+              onChange={() => setOverviewLandmarks(!overviewLandmarks)}
+            />
             <ToggleRow
               label="Label halo"
               checked={labelHalo}
               onChange={() => setLabelHalo(!labelHalo)}
             />
-            {!showMap && (
-              <SliderRow
-                label="Text fade threshold"
-                value={textFadeMult}
-                min={-3}
-                max={3}
-                step={0.1}
-                onChange={setTextFadeMult}
-                format={(v) => v.toFixed(2)}
-              />
-            )}
+            <SliderRow
+              label="Text fade threshold"
+              value={textFadeMult}
+              min={-3}
+              max={3}
+              step={0.1}
+              onChange={setTextFadeMult}
+              format={(v) => v.toFixed(2)}
+            />
             <SliderRow
               label="Node size"
               value={nodeSizeMult}
@@ -406,7 +365,7 @@ export const GraphControls: FC<GraphControlsProps> = ({
               onChange={setLineSizeMult}
               format={(v) => v.toFixed(2)}
             />
-            {!local && !showMap && (
+            {!local && (
               <Button
                 variant="secondary"
                 size="xs"
@@ -419,59 +378,65 @@ export const GraphControls: FC<GraphControlsProps> = ({
           </AccordionPanel>
         </AccordionItem>
 
-        {/* Map — active while the Map overview is shown */}
-        <GraphMapSection
-          visible={showMap}
-          mapLens={mapLens}
-          mapInfo={mapInfo}
-          onLensChange={setMapLens}
-          onResetLayout={onResetLayout}
-        />
-
-        {/* Forces — Classic-only */}
-          <AccordionItem value="forces" hidden={showMap}>
-            <AccordionHeader>
-              <AccordionTrigger>Forces</AccordionTrigger>
-            </AccordionHeader>
-            <AccordionPanel>
-              <SliderRow
-                label="Center force"
-                value={centerStrength}
-                min={0}
-                max={1}
-                step={0.01}
-                onChange={setCenterStrength}
-                format={(v) => v.toFixed(2)}
-              />
-              <SliderRow
-                label="Repel force"
-                value={repelStrength}
-                min={0}
-                max={20}
-                step={0.5}
-                onChange={setRepelStrength}
-                format={(v) => v.toFixed(1)}
-              />
-              <SliderRow
-                label="Link force"
-                value={linkStrength}
-                min={0}
-                max={1}
-                step={0.05}
-                onChange={setLinkStrength}
-                format={(v) => v.toFixed(2)}
-              />
-              <SliderRow
-                label="Link distance"
-                value={linkDistance}
-                min={30}
-                max={500}
-                step={10}
-                onChange={setLinkDistance}
-                format={(v) => `${Math.round(v)}`}
-              />
-            </AccordionPanel>
-          </AccordionItem>
+        {/* Forces */}
+        <AccordionItem value="forces">
+          <AccordionHeader>
+            <AccordionTrigger>Forces</AccordionTrigger>
+          </AccordionHeader>
+          <AccordionPanel>
+            <div className="mb-1.5 flex flex-col gap-1 py-1 sat-type-compact text-[var(--sat-text-primary)]">
+              <span>Layout</span>
+              <SegmentedControl<GraphLayoutMode>
+                name="graph-layout-mode"
+                aria-label="Layout mode"
+                size="sm"
+                value={layoutMode}
+                onValueChange={setLayoutMode}
+                className="w-full"
+              >
+                <SegmentedControlItem value="auto" className="flex-1">Auto</SegmentedControlItem>
+                <SegmentedControlItem value="classic" className="flex-1">Classic</SegmentedControlItem>
+                <SegmentedControlItem value="clustered" className="flex-1">Clustered</SegmentedControlItem>
+              </SegmentedControl>
+            </div>
+            <SliderRow
+              label="Center force"
+              value={centerStrength}
+              min={0}
+              max={1}
+              step={0.01}
+              onChange={setCenterStrength}
+              format={(v) => v.toFixed(2)}
+            />
+            <SliderRow
+              label="Repel force"
+              value={repelStrength}
+              min={0}
+              max={20}
+              step={0.5}
+              onChange={setRepelStrength}
+              format={(v) => v.toFixed(1)}
+            />
+            <SliderRow
+              label="Link force"
+              value={linkStrength}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={setLinkStrength}
+              format={(v) => v.toFixed(2)}
+            />
+            <SliderRow
+              label="Link distance"
+              value={linkDistance}
+              min={30}
+              max={500}
+              step={10}
+              onChange={setLinkDistance}
+              format={(v) => `${Math.round(v)}`}
+            />
+          </AccordionPanel>
+        </AccordionItem>
 
       </Accordion>
     </div>

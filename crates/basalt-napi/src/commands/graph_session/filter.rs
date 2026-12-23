@@ -116,14 +116,8 @@ pub(crate) fn node_matches_query(
         .all(|tok| stem_lower.contains(tok.as_str()))
 }
 
-/// True for a visible note-like node (not a synthetic tag/folder node).
-pub(crate) fn is_map_leaf(flags: u8) -> bool {
-    flags & (NODE_FLAG_TAG | NODE_FLAG_FOLDER) == 0
-}
-
 pub(crate) struct FilteredGraph {
     pub paths: Vec<String>,
-    pub tags: Vec<Vec<String>>,
     pub sizes: Vec<f32>,
     pub landmark_scores: Vec<f32>,
     pub reveal_times: Vec<u32>,
@@ -550,8 +544,8 @@ fn build_subset_edges(
 }
 
 /// Pack non-duplicate edges first, ordered descending by endpoint landmark
-/// importance.
-pub(crate) fn sort_edges_by_importance(filtered: &mut FilteredGraph) {
+/// importance (with a `1.25x` boost for intra-community edges when clustered).
+pub(crate) fn sort_edges_by_importance(filtered: &mut FilteredGraph, use_clusters: bool) {
     let mut records: Vec<(u8, f32, u32, u32, u8)> = filtered
         .directed_edges
         .iter()
@@ -559,7 +553,7 @@ pub(crate) fn sort_edges_by_importance(filtered: &mut FilteredGraph) {
         .zip(filtered.edge_flags.iter().copied())
         .map(|((u, v), flag)| {
             let rev = u8::from((flag & EDGE_FLAG_REVERSE_DUPLICATE) != 0);
-            let score = edge_importance(filtered, u, v);
+            let score = edge_importance(filtered, u, v, use_clusters);
             (rev, score, u, v, flag)
         })
         .collect();
@@ -582,10 +576,14 @@ pub(crate) fn sort_edges_by_importance(filtered: &mut FilteredGraph) {
 }
 
 #[inline]
-fn edge_importance(filtered: &FilteredGraph, u: u32, v: u32) -> f32 {
+fn edge_importance(filtered: &FilteredGraph, u: u32, v: u32, use_clusters: bool) -> f32 {
     let su = filtered.landmark_scores[u as usize];
     let sv = filtered.landmark_scores[v as usize];
-    su.max(sv) + 0.35 * su.min(sv)
+    let mut score = su.max(sv) + 0.35 * su.min(sv);
+    if use_clusters && filtered.clusters[u as usize] == filtered.clusters[v as usize] {
+        score *= 1.25;
+    }
+    score
 }
 
 /// Filter, remap, size, score, and deduplicate a vault `GraphSnapshot` for a graph session.
@@ -609,7 +607,6 @@ pub(crate) fn build_filtered_graph(
     let mut full_to_sub = vec![-1i32; full_n];
     let sub_n = visible.len();
     let mut paths = Vec::with_capacity(sub_n);
-    let mut tags = Vec::with_capacity(sub_n);
     let mut sizes = Vec::with_capacity(sub_n);
     let mut landmark_scores = Vec::with_capacity(sub_n);
     let mut initial_times = Vec::with_capacity(sub_n);
@@ -634,7 +631,6 @@ pub(crate) fn build_filtered_graph(
         let landmark = importance * if node.is_tag { 1.35 } else { 1.0 }
             + if is_local_root { 1000.0 } else { 0.0 };
         paths.push(node.path.clone());
-        tags.push(node.tags.clone());
         sizes.push(size);
         landmark_scores.push(landmark);
         initial_times.push(snapshot.times.get(full_i).copied().unwrap_or(0));
@@ -658,7 +654,6 @@ pub(crate) fn build_filtered_graph(
 
     FilteredGraph {
         paths,
-        tags,
         sizes,
         landmark_scores,
         reveal_times,

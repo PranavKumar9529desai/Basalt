@@ -45,7 +45,6 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     timelapseReveal: ctx.timelapseRevealRef,
     spatialGrid: ctx.spatialGridRef,
     controls: ctx.controls,
-    map: ctx.mapRef,
     excerptCache: ctx.excerptCacheRef,
     hoverFetch: ctx.hoverFetchRef,
     hoverFull: ctx.hoverFullRef,

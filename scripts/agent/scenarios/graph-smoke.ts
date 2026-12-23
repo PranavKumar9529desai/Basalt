@@ -22,14 +22,6 @@ import { retryingCall, session } from "../session";
 
 interface GraphState {
   open: boolean;
-  mode?: "classic" | "map";
-  map?: {
-    lens: string;
-    areaCount: number;
-    areaLinkCount: number;
-    visibleLeafCount: number;
-    expandedAreas: number;
-  } | null;
   nodeCount?: number;
   alpha?: number | null;
   settled?: boolean;
@@ -105,17 +97,15 @@ for (const vault of vaults) {
   );
 
   let state: GraphState = { open: false };
-  const isLarge = vault.id === "25k";
-  const minNodes = isLarge ? 20_000 : 500;
-  const deadline = Date.now() + (isLarge ? 240_000 : 120_000);
+  const minNodes = vault.id === "25k" ? 20_000 : 500;
+  const deadline = Date.now() + (vault.id === "25k" ? 240_000 : 120_000);
   for (;;) {
     state = await retryingCall<GraphState>(api, "graph_state");
-    const ready = isLarge
-      ? state.mode === "map" &&
-        (state.map?.areaCount ?? 0) > 0 &&
-        (state.map?.visibleLeafCount ?? 0) >= minNodes
-      : state.mode === "classic" && (state.nodeCount ?? 0) >= minNodes;
-    if (ready && (state.settled === true || (state.alpha ?? 1) <= 0.002)) {
+    if (
+      state.open &&
+      (state.nodeCount ?? 0) >= minNodes &&
+      (state.settled === true || (state.alpha ?? 1) <= 0.002)
+    ) {
       break;
     }
     if (Date.now() > deadline) break;
@@ -123,29 +113,11 @@ for (const vault of vaults) {
   }
 
   check(`${vault.id}: graph mounted`, state.open === true, JSON.stringify(state));
-  if (isLarge) {
-    check(
-      `${vault.id}: Map overview`,
-      state.mode === "map" &&
-        (state.map?.visibleLeafCount ?? 0) >= minNodes &&
-        (state.map?.areaCount ?? 0) > 0,
-      JSON.stringify(state.map),
-    );
-    check(
-      `${vault.id}: overview caps (no leaf dots)`,
-      !!state.map &&
-        state.map.areaCount <= 300 &&
-        state.map.areaLinkCount <= 600 &&
-        (state.nodeCount ?? Number.POSITIVE_INFINITY) === state.map.areaCount,
-      JSON.stringify({ map: state.map, nodeCount: state.nodeCount }),
-    );
-  } else {
-    check(
-      `${vault.id}: full Classic graph`,
-      state.mode === "classic" && (state.nodeCount ?? 0) >= minNodes,
-      `${state.nodeCount ?? 0} nodes (need ${minNodes})`,
-    );
-  }
+  check(
+    `${vault.id}: full graph`,
+    (state.nodeCount ?? 0) >= minNodes,
+    `${state.nodeCount ?? 0} nodes (need ${minNodes})`,
+  );
   const bounds = state.bounds;
   check(
     `${vault.id}: finite bounds`,
@@ -197,29 +169,24 @@ for (;;) {
 }
 check(
   "cache: 25k reopened",
-  cached.open === true &&
-    cached.mode === "map" &&
-    (cached.map?.visibleLeafCount ?? 0) >= 20_000,
+  cached.open === true && (cached.nodeCount ?? 0) >= 20_000,
   JSON.stringify(cached),
 );
 check(
-  "cache: 25k reopened settled Map",
+  "cache: 25k reopened settled",
   cached.open === true &&
-    cached.mode === "map" &&
-    (cached.map?.visibleLeafCount ?? 0) >= 20_000 &&
-    (cached.map?.areaCount ?? 0) > 0 &&
+    (cached.nodeCount ?? 0) >= 20_000 &&
     cached.settled === true &&
     (cached.alpha ?? 1) <= 0.002,
   JSON.stringify(cached),
 );
 console.log(
-  `cache: 25k reopened ${cached.map?.areaCount ?? "?"} areas · ${cached.map?.visibleLeafCount ?? "?"} notes · alpha ${cached.alpha ?? "?"}`,
+  `cache: 25k reopened ${cached.nodeCount ?? "?"} nodes · alpha ${cached.alpha ?? "?"}`,
 );
 
 for (const result of results) {
   console.log(
-    `${result.vault}: mode ${result.state.mode ?? "?"} · ` +
-      `${result.state.mode === "map" ? `${result.state.map?.areaCount ?? "?"} areas / ${result.state.map?.visibleLeafCount ?? "?"} notes` : `${result.state.nodeCount ?? "?"} graph nodes`} · ` +
+    `${result.vault}: ${result.state.nodeCount ?? "?"} graph nodes · ` +
       `alpha ${result.state.alpha ?? "?"} · settled ${result.state.settled} · ` +
       `${result.bytes} B → ${result.screenshot}`,
   );

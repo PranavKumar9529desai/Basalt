@@ -17,10 +17,12 @@
 
 mod collision;
 mod community;
+mod force_atlas2;
 mod force_graph;
 mod layout_graph;
 #[cfg(not(target_arch = "wasm32"))]
 mod morton;
+mod multilevel;
 mod params;
 #[cfg(test)]
 mod phase1_tests;
@@ -29,8 +31,10 @@ mod quadtree;
 mod tests;
 
 pub use community::{detect_communities, CommunityResult};
-pub use force_graph::ForceGraph;
+pub use force_atlas2::PhysicsModel;
+pub use force_graph::{ForceGraph, LayoutMode};
 #[cfg(not(target_arch = "wasm32"))]
 pub use force_graph::StepTimings;
+pub use multilevel::compute_multilevel_positions;
 pub use layout_graph::LayoutGraph;
 pub use params::GraphParams;

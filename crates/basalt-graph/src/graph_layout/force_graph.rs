@@ -1,7 +1,19 @@
 use super::collision::CollisionGrid;
+use super::force_atlas2::{softened_mass, Fa2State, PhysicsModel};
 use super::layout_graph::LayoutGraph;
+use super::multilevel::compute_multilevel_positions;
 use super::params::GraphParams;
 use super::quadtree::QuadTree;
+
+/// Layout physics mode for [`ForceGraph`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LayoutMode {
+    /// Original Obsidian-parity force simulation.
+    #[default]
+    Classic,
+    /// ForceAtlas2 with deterministic multilevel initialization.
+    Clustered,
+}
 
 /// Cooling: layout force is scaled by `alpha`, which decays each step so the
 /// graph settles and the render worker can stop ticking (Obsidian-style).
@@ -55,6 +67,12 @@ pub struct ForceGraph {
     mass: Vec<f32>,
     edges: Vec<(u32, u32)>,
     edge_bias: Vec<(f32, f32)>,
+    /// Layout physics mode.
+    mode: LayoutMode,
+    /// Selected physics model.
+    model: PhysicsModel,
+    /// Persistent ForceAtlas2 state (present only for `PhysicsModel::ForceAtlas2`).
+    fa2: Option<Fa2State>,
     /// Scratch acceleration buffer (reused each step to avoid realloc).
     acc: Vec<f32>,
     /// Reusable Morton-ordered repulsion buffer (native parallel builds).
@@ -186,14 +204,36 @@ fn build_edge_springs(layout: &LayoutGraph) -> Vec<(f32, f32)> {
 }
 
 impl ForceGraph {
-    /// Create a simulator and seed it the way Obsidian's graph view does: each
-    /// node starts at the mean of its already-positioned neighbours plus a
-    /// square jitter, and nodes with no positioned neighbour start on a ring
-    /// outside the existing hull. A cold open has no existing nodes, so the
-    /// ring radius is the full `sqrt(3600 * n / pi)`.
+    /// Create a simulator and seed it the way Obsidian's graph view does.
     pub fn new(layout: &LayoutGraph, params: GraphParams) -> Self {
+        Self::new_with_mode(layout, params, LayoutMode::Classic, None)
+    }
+
+    /// Create a simulator with an explicit [`LayoutMode`]. `Classic` keeps the
+    /// Obsidian force laws; `Clustered` uses deterministic multilevel ForceAtlas2.
+    pub fn new_with_mode(
+        layout: &LayoutGraph,
+        params: GraphParams,
+        mode: LayoutMode,
+        _communities: Option<&[u32]>,
+    ) -> Self {
         let n = layout.node_count;
-        let pos = seed_positions(layout, params.center);
+        let model = match mode {
+            LayoutMode::Classic => PhysicsModel::Obsidian,
+            LayoutMode::Clustered => PhysicsModel::ForceAtlas2,
+        };
+        let pos = if mode == LayoutMode::Clustered {
+            compute_multilevel_positions(layout, &params)
+        } else {
+            seed_positions(layout, params.center)
+        };
+        let (mass, fa2) = match model {
+            PhysicsModel::Obsidian => (vec![1.0f32; n], None),
+            PhysicsModel::ForceAtlas2 => (
+                softened_mass(&layout.degree, n),
+                Some(Fa2State::new(layout)),
+            ),
+        };
         let edge_bias = build_edge_springs(layout);
         #[cfg(not(target_arch = "wasm32"))]
         let (spring_offsets, spring_half_edges) = if n >= PARALLEL_LINKS_THRESHOLD {
@@ -206,9 +246,12 @@ impl ForceGraph {
             n,
             pos,
             vel: vec![0.0f32; n * 2],
-            mass: vec![1.0f32; n],
+            mass,
             edges: layout.edges.clone(),
             edge_bias,
+            mode,
+            model,
+            fa2,
             acc: vec![0.0f32; n * 2],
             #[cfg(not(target_arch = "wasm32"))]
             morton_acc: if n >= PARALLEL_THRESHOLD {
@@ -239,9 +282,24 @@ impl ForceGraph {
         }
     }
 
+    /// Active layout physics mode.
+    #[inline]
+    pub fn mode(&self) -> LayoutMode {
+        self.mode
+    }
+
+    /// Selected physics model.
+    pub fn physics_model(&self) -> PhysicsModel {
+        self.model
+    }
+
     /// Whether the simulation has settled and no node drag is active.
     pub fn is_settled(&self) -> bool {
-        self.drag_pin.is_none() && self.alpha_target <= ALPHA_MIN && self.alpha <= ALPHA_MIN + 1e-6
+        if let Some(fa2) = &self.fa2 {
+            fa2.is_settled(self.drag_pin.is_some())
+        } else {
+            self.drag_pin.is_none() && self.alpha_target <= ALPHA_MIN && self.alpha <= ALPHA_MIN + 1e-6
+        }
     }
 
     /// Replace node positions from a flat `[x0, y0, ...]` buffer and zero velocities.
@@ -253,6 +311,9 @@ impl ForceGraph {
             }
         }
         self.vel.fill(0.0);
+        if let Some(fa2) = &mut self.fa2 {
+            fa2.reset_dynamics();
+        }
     }
 
     /// Current cooling factor (1.0 = full force, decays toward `alpha_target` / `ALPHA_MIN`).
@@ -272,12 +333,18 @@ impl ForceGraph {
     /// Restart the simulation (drag a node, reopen the view, etc.).
     pub fn reheat(&mut self) {
         self.alpha = 1.0;
+        if let Some(fa2) = &mut self.fa2 {
+            fa2.reset_dynamics();
+        }
     }
 
     /// Set the current simulation energy directly (clamped to `[0.0, 1.0]`).
     pub fn set_alpha(&mut self, alpha: f32) {
         if alpha.is_finite() {
             self.alpha = alpha.clamp(0.0, 1.0);
+            if let Some(fa2) = &mut self.fa2 {
+                fa2.reset_dynamics();
+            }
         }
     }
 
@@ -324,6 +391,9 @@ impl ForceGraph {
         self.params
             .update(repulsion, spring_length, spring_strength, gravity);
         self.alpha = (self.alpha + 0.35).min(1.0);
+        if let Some(fa2) = &mut self.fa2 {
+            fa2.reset_dynamics();
+        }
     }
 
     /// Advance the simulation by one fixed timestep.
@@ -332,12 +402,28 @@ impl ForceGraph {
     /// sequential link springs, per-node centre attraction, then velocity
     /// damping + position.
     pub fn step(&mut self) {
+        if let Some(fa2) = &mut self.fa2 {
+            self.alpha = (self.alpha * ALPHA_DECAY).max(ALPHA_MIN);
+            fa2.step(
+                &mut self.pos,
+                &mut self.vel,
+                &self.mass,
+                &mut self.tree,
+                &self.params,
+                self.drag_pin,
+            );
+            return;
+        }
         while !self.step_budgeted(usize::MAX) {}
     }
 
     /// Advance one full timestep and return per-phase wall-clock durations.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn step_timed(&mut self) -> StepTimings {
+        if self.fa2.is_some() {
+            self.step();
+            return StepTimings::default();
+        }
         use std::time::Instant;
         let t0 = Instant::now();
         self.sanitize_finite();

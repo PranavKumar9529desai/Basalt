@@ -7,7 +7,7 @@ use basalt_search::SearchState;
 use basalt_types::GenerationToken;
 use basalt_vault::{watcher::VaultWatcher, Vault};
 use parking_lot::{Mutex, RwLock};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -18,6 +18,7 @@ pub struct GraphSnapshotRevision {
     pub tree_revision: u64,
 }
 
+pub(crate) type GraphCommunityCacheEntry = ((GraphSnapshotRevision, u64), Arc<Vec<u32>>);
 
 /// Maximum aggregate memory capacity for in-memory note bodies (16 MB).
 /// The cache is a tab-switch optimisation, not the note source of truth: a miss
@@ -129,6 +130,8 @@ pub struct VaultSession {
     /// Revision-keyed cached `GraphSnapshot` so filter/layout toggles skip rebuilding.
     pub(crate) graph_snapshot_cache:
         Mutex<Option<(GraphSnapshotRevision, Arc<basalt_vault::GraphSnapshot>)>>,
+    /// Small LRU cache of Louvain community labels keyed by `(revision, topology_hash)`.
+    pub(crate) graph_community_cache: Mutex<VecDeque<GraphCommunityCacheEntry>>,
 }
 impl VaultSession {
     pub fn new(path: PathBuf, token: GenerationToken) -> Self {
@@ -175,6 +178,7 @@ impl VaultSession {
             base_sessions,
             graph_sessions,
             graph_snapshot_cache: Mutex::new(None),
+            graph_community_cache: Mutex::new(VecDeque::with_capacity(4)),
         }
     }
 

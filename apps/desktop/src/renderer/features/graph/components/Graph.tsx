@@ -17,7 +17,6 @@ import {
   type GraphEngineControls,
 } from "../hooks/use-graph-engine";
 import { MIN_SCALE } from "../lib/geometry";
-import { MapAreaCard } from "./MapAreaCard";
 import { graphLeafRegistry } from "../lib/graphLeafRegistry";
 import {
   createGraphLeafStore,
@@ -105,7 +104,6 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
     menu,
     loaded,
     error,
-    mapInfo,
     recolor,
     refreshDisplay,
     rebuild,
@@ -114,7 +112,6 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
     stopProgression,
     centerOn,
     refit,
-    resetLayout,
     retry,
     syncCamera,
     closeMenu,
@@ -248,8 +245,7 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
         state.localForelinks !== prev.localForelinks ||
         state.localBacklinks !== prev.localBacklinks ||
         state.localInterlinks !== prev.localInterlinks ||
-        state.layoutMode !== prev.layoutMode ||
-        state.mapLens !== prev.mapLens
+        state.layoutMode !== prev.layoutMode
       ) {
         rebuildScheduler().schedule();
       }
@@ -319,12 +315,6 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
         >
           <Icon name="settings" className="size-4" />
         </Button>
-        <span
-          aria-label="Graph mode"
-          className="px-1.5 sat-type-compact text-[var(--sat-text-muted)]"
-        >
-          {mapInfo ? `Map · ${mapInfo.visibleNotes} notes` : "Classic"}
-        </span>
         {!local && (
           <Button
             variant="ghost"
@@ -349,14 +339,7 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
           <Icon name="rotate" className="size-4" />
         </Button>
       </div>
-      {controlsOpen && (
-        <GraphControls
-          onAnimate={startRadialProgression}
-          effectiveMode={mapInfo ? "map" : "classic"}
-          mapInfo={mapInfo}
-          onResetLayout={resetLayout}
-        />
-      )}
+      {controlsOpen && <GraphControls onAnimate={startRadialProgression} />}
       <div
         ref={wrapRef}
         style={{
@@ -432,15 +415,7 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
         {/* The canvas label already names the hovered node; the tooltip adds
             only the note excerpt. Showing the title here duplicated the label
             (and the hover set made it look like a second node label). */}
-        {hover && mapInfo && (
-          <MapAreaCard
-            x={hover.x}
-            y={hover.y}
-            areaIndex={hover.full}
-            scene={mapInfo}
-          />
-        )}
-        {!mapInfo && hover && !hover.isTag && !hover.isFolder && preview?.excerpt && (
+        {hover && !hover.isTag && !hover.isFolder && preview?.excerpt && (
           <div
             style={{
               position: "absolute",
