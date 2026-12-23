@@ -249,7 +249,8 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         renderer.setEdgeFlags(ctx.edgeFlagsRef.current);
         ctx.edgeFlagsDirtyRef.current = false;
       }
-      const showArrows = !!ctx.controls.current.showArrows;
+      const showArrows =
+        !!ctx.controls.current.showArrows && !ctx.mapRef?.current;
       const masked = !!ctx.timelapseRevealRef.current;
       const arrowsToggledOn = showArrows && !lastShowArrows;
       lastShowArrows = showArrows;
