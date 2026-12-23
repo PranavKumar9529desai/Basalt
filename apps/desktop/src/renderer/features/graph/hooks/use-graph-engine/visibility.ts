@@ -30,9 +30,6 @@ export function attachLeafVisibility(ctx: EngineContext): LeafVisibility {
     ctx.visibleRef.current = visible;
     if (visible) {
       ctx.dirtyRef.current = true;
-      ctx.workerRef.current?.postMessage({ action: "resume" });
-    } else {
-      ctx.workerRef.current?.postMessage({ action: "pause" });
     }
     ctx.visibilityListenersRef.current?.forEach((listener) => {
       listener(visible);

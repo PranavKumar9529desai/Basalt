@@ -50,8 +50,9 @@ const directSurface: DirectCoreSurface = {
 };
 
 const DIRECT_BINARY_COMMANDS: ReadonlySet<string> = new Set([
-  "get_graph",
   "get_vault_tree",
+  "graph_session_open",
+  "graph_session_step",
 ]);
 
 const parentPort = process.parentPort;

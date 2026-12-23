@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import type { GraphRenderer, GraphSim } from "@workspace/graph";
+import type { GraphRenderer } from "@workspace/graph";
 import type { LeafMode } from "@workspace/utils";
-import type { GraphColorGroup } from "../../types";
+import type { GraphColorGroup, GraphLayoutMode } from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
 import type { GraphProgression } from "../../lib/benchState";
 import type { CameraMotion } from "../../lib/cameraMotion";
@@ -22,6 +22,9 @@ export interface GraphEngineControls {
   showAttach: boolean;
   hideUnresolved?: boolean;
   showArrows?: boolean;
+  overviewLandmarks?: boolean;
+  labelHalo?: boolean;
+  layoutMode?: GraphLayoutMode;
   repelStrength?: number;
   linkDistance?: number;
   linkStrength?: number;
@@ -86,13 +89,41 @@ export interface GraphEngine {
  * Created once per render (hooks rules); the mount-only effect and the
  * call-throughs read/write through it, so nothing closes over stale values.
  */
+export interface PendingStepPatch {
+  pin?: { index: number; x: number; y: number };
+  unpin?: boolean;
+  alphaTarget?: number;
+  forces?: {
+    centerStrength: number;
+    repelStrength: number;
+    linkStrength: number;
+    linkDistance: number;
+  };
+  reheat?: boolean;
+}
+
+export interface OpenSessionOptions {
+  reheat?: boolean;
+  respawnSeed?: boolean;
+  refitNarrow?: boolean;
+}
+
 export interface EngineContext {
   glRef: Ref<HTMLCanvasElement | null>;
   labelRef: Ref<HTMLCanvasElement | null>;
   wrapRef: Ref<HTMLDivElement | null>;
-  workerRef: Ref<Worker | null>;
   rendererRef: Ref<GraphRenderer | null>;
-  simRef: Ref<GraphSim | null>;
+  sessionIdRef: Ref<string>;
+  settledRef: Ref<boolean>;
+  landmarkScoresRef: Ref<Float32Array>;
+  landmarkOrderRef: Ref<Uint32Array>;
+  colorGroupIndicesRef: Ref<Uint8Array>;
+  edgeFoldersRef: Ref<Float32Array>;
+  edgeDuplicatesRef: Ref<Float32Array>;
+  pendingStepRef: Ref<PendingStepPatch | null>;
+  hoverFadeRef: Ref<number>;
+  hoverPointerRef: Ref<{ x: number; y: number } | null>;
+  openSessionRef: Ref<(opts?: OpenSessionOptions) => Promise<void>>;
 
   // Full-graph data (set once on load).
   pathsRef: Ref<string[]>;
@@ -209,9 +240,24 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   vaultPathRef.current = opts.vaultPath;
   const labelRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const workerRef = useRef<Worker | null>(null);
   const rendererRef = useRef<GraphRenderer | null>(null);
-  const simRef = useRef<GraphSim | null>(null);
+  const sessionIdRef = useRef<string>(
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `graph-${Math.random().toString(36).slice(2)}`,
+  );
+  const settledRef = useRef(false);
+  const landmarkScoresRef = useRef<Float32Array>(new Float32Array(0));
+  const landmarkOrderRef = useRef<Uint32Array>(new Uint32Array(0));
+  const colorGroupIndicesRef = useRef<Uint8Array>(new Uint8Array(0));
+  const edgeFoldersRef = useRef<Float32Array>(new Float32Array(0));
+  const edgeDuplicatesRef = useRef<Float32Array>(new Float32Array(0));
+  const pendingStepRef = useRef<PendingStepPatch | null>(null);
+  const hoverFadeRef = useRef(0);
+  const hoverPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const openSessionRef = useRef<(opts?: OpenSessionOptions) => Promise<void>>(
+    async () => {},
+  );
 
   // Full-graph data (set once on load).
   const pathsRef = useRef<string[]>([]);
@@ -298,9 +344,18 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     glRef,
     labelRef,
     wrapRef,
-    workerRef,
     rendererRef,
-    simRef,
+    sessionIdRef,
+    settledRef,
+    landmarkScoresRef,
+    landmarkOrderRef,
+    colorGroupIndicesRef,
+    edgeFoldersRef,
+    edgeDuplicatesRef,
+    pendingStepRef,
+    hoverFadeRef,
+    hoverPointerRef,
+    openSessionRef,
     pathsRef,
     tagsRef,
     attachRef,

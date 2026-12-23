@@ -5,6 +5,9 @@
  * component `Graph` remains in the feature barrel.
  */
 
+/** Graph layout algorithm mode. */
+export type GraphLayoutMode = "auto" | "classic" | "clustered";
+
 /** Priority query-based color rule for custom node coloring. */
 export interface GraphColorGroup {
   id: string;
@@ -93,6 +96,9 @@ export interface PersistedGraphState {
   showAttach: boolean;
   hideUnresolved?: boolean;
   showArrows?: boolean;
+  overviewLandmarks?: boolean;
+  labelHalo?: boolean;
+  layoutMode?: GraphLayoutMode;
   colorGroups?: GraphColorGroup[];
   nodeSizeMult?: number;
   lineSizeMult?: number;
@@ -120,6 +126,9 @@ export interface PersistenceValues {
   showAttach: boolean;
   hideUnresolved?: boolean;
   showArrows?: boolean;
+  overviewLandmarks?: boolean;
+  labelHalo?: boolean;
+  layoutMode?: GraphLayoutMode;
   colorGroups?: GraphColorGroup[];
   nodeSizeMult?: number;
   lineSizeMult?: number;

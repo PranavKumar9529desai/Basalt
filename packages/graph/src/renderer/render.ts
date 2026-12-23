@@ -1,7 +1,6 @@
-// Per-frame draw (the hot path), camera/color state, resize handling, and GPU
-// node picking (ID-in-color FBO pass). Kept separate from uploads and setup so
-// the per-frame state is contiguous. Split out of renderer.ts per the 200-line
-// module budget.
+// Per-frame draw (the hot path), camera/color state, and resize handling.
+// Kept separate from uploads and setup so the per-frame state is contiguous.
+// Split out of renderer.ts per the 200-line module budget.
 
 import type { GraphTransform, GraphRenderStats } from "./types";
 import type { ContextTracker } from "./context";
@@ -9,20 +8,79 @@ import type { ProgramSet } from "./setup";
 import type { BufferSet } from "./buffers";
 import type { GpuTimer } from "./timings";
 
-/** Full-detail scale. Below it a camera gesture subsamples the links. */
-const GESTURE_LOD_FULL_SCALE = 0.2;
-/** Share of edges drawn at the bottom of the gesture range. */
-const GESTURE_LOD_MIN_KEEP = 0.35;
+/**
+ * Zoom- and density-adaptive resting edge opacity. Returns exact `1.0` for
+ * graphs up to 8,000 edges (Obsidian parity on typical vaults). Above 8,000
+ * edges, attenuates at overview zoom to prevent an opaque hairball while
+ * smoothly restoring full opacity on zoom-in.
+ */
+export function computeEdgeRestAlpha(edgeCount: number, scale: number): number {
+  if (edgeCount <= 8_000) return 1.0;
+  const densityFloor = Math.max(
+    0.035,
+    Math.min(1.0, 4_500 / edgeCount),
+  );
+  const zoomT = Math.min(1, Math.max(0, (scale - 0.12) / 0.65));
+  const s = zoomT * zoomT * (3 - 2 * zoomT);
+  return densityFloor + (1 - densityFloor) * s;
+}
 
 /**
- * Share of edges to draw during a camera gesture at `scale` (1 = all). The
- * resting frame always draws every link (Obsidian's look); only a live pan or
- * zoom pays the fill rate, and a deterministic per-instance hash keeps the
- * surviving subset stable so nothing flickers.
+ * Importance-ordered edge prefix draw count. Returns exact `edgeCount` up to
+ * 12,000 edges (full Obsidian parity on typical vaults). Above 12,000 edges,
+ * draws a bounded prefix at overview zoom (smaller while a camera gesture is
+ * in flight) and smoothly restores all edges as the camera zooms in.
  */
-export function gestureEdgeKeep(scale: number): number {
-  if (scale >= GESTURE_LOD_FULL_SCALE) return 1;
-  return Math.min(1, Math.max(GESTURE_LOD_MIN_KEEP, scale / GESTURE_LOD_FULL_SCALE));
+export function computeEdgeDrawCount(
+  edgeCount: number,
+  scale: number,
+  interacting: boolean,
+): number {
+  if (edgeCount <= 12_000) return edgeCount;
+  if (interacting) {
+    if (scale < 0.35) return Math.min(edgeCount, 6_000);
+    if (scale < 0.65) return Math.min(edgeCount, 18_000);
+    return edgeCount;
+  }
+  if (scale <= 0.3) return Math.min(edgeCount, 18_000);
+  if (scale >= 0.75) return edgeCount;
+  const t = (scale - 0.3) / 0.45;
+  const s = t * t * (3 - 2 * t);
+  return Math.min(edgeCount, Math.round(18_000 + (edgeCount - 18_000) * s));
+}
+
+/**
+ * Density- and zoom-aware overview starfield factor in `[0, 1]`. Returns exact
+ * `0.0` up to 4,000 nodes; ramps smoothly up as both node count (4k -> 18k+)
+ * and zoom-out (0.28 -> 0.08) increase.
+ */
+export function computeOverviewDensity(
+  nodeCount: number,
+  scale: number,
+): number {
+  if (nodeCount <= 4_000) return 0.0;
+  const countT = Math.min(1, Math.max(0, (nodeCount - 4_000) / 14_000));
+  const zoomT = Math.min(1, Math.max(0, (0.28 - scale) / 0.2));
+  const s = zoomT * zoomT * (3 - 2 * zoomT);
+  return countT * s;
+}
+
+/**
+ * Opacity multiplier for off-screen-to-off-screen "transiting" edges (both
+ * endpoints outside ±1.15 clip space). Returns exact `1.0` up to 12,000 edges
+ * or at overview zoom (`scale <= 0.12`), smoothsteps to `0.0` across
+ * `scale = 0.12..0.32`, and hard-culls in the vertex shader at `scale >= 0.32`
+ * to eliminate dense zoomed-in steel-wool overdraw while keeping 100% of edges
+ * attached to on-screen nodes crisp.
+ */
+export function computeTransitingEdgeAlpha(
+  edgeCount: number,
+  scale: number,
+): number {
+  if (edgeCount <= 12_000) return 1.0;
+  const t = Math.min(1, Math.max(0, (scale - 0.12) / 0.2));
+  const s = t * t * (3 - 2 * t);
+  return 1.0 - s;
 }
 
 export class FrameRenderer {
@@ -37,15 +95,10 @@ export class FrameRenderer {
   private cssW = 800;
   private cssH = 600;
   private dpr = 1;
-  /** True while the camera is moving (wheel, held key, released pan). */
-  private interacting = false;
-  /** Backing-store scale (1 = native). Reduced while the layout converges: the
-   *  frame is fill-bound there, so 0.5 linear costs a quarter of the pixels for
-   *  a transient blur the user is not reading through anyway. */
-  private resolutionScale = 1;
   private showArrows = false;
   private showEdges = true;
-  private hasHover = false;
+  private hoverFade = 0;
+  private interacting = false;
   private view: GraphTransform = { scale: 1, ox: 0, oy: 0 };
   private nodeSizeMult = 1;
   private lineSizeMult = 1;
@@ -55,16 +108,6 @@ export class FrameRenderer {
   private hoverInk = 1;
   private hoverAccent: [number, number, number] = [0.3, 0.76, 1];
   private hoverRing: [number, number, number] = [0.9, 0.93, 0.95];
-
-  // GPU picking: offscreen RGBA8 FBO holding node-id colors; 1px readback.
-  // pickW/pickH track the FBO's device-pixel size so it is rebuilt on
-  // window resize or dpr change (readPixels against a stale-size FBO reads
-  // the wrong pixels — hover/drag silently break after a resize).
-  private pickFbo: WebGLFramebuffer | null = null;
-  private pickTex: WebGLTexture | null = null;
-  private pickBuf: Uint8Array = new Uint8Array(16);
-  private pickW = 0;
-  private pickH = 0;
 
   constructor(
     ctx: ContextTracker,
@@ -85,32 +128,12 @@ export class FrameRenderer {
     this.applyBackingStore();
   }
 
-  /**
-   * Set the backing-store scale (1 = native pixels). Used to trade resolution
-   * for frame rate while the layout is still converging; geometry is expressed
-   * in CSS pixels and mapped to NDC, so only sharpness changes, never the view.
-   */
-  setResolutionScale(scale: number): void {
-    const next = Math.min(1, Math.max(0.25, scale));
-    if (next === this.resolutionScale) return;
-    this.resolutionScale = next;
-    this.applyBackingStore();
-  }
-
   private applyBackingStore(): void {
-    // Size the drawing buffer to the CSS box x DPR (x the resolution scale) and
-    // match the viewport. Without this the canvas keeps its default 300x150
-    // backing store, CSS-stretched to the panel: every node/edge misaligns and
-    // blurs. (Resizing the buffer also resets the viewport, keeping the pick
-    // pass consistent.)
     const canvas = this.gl.canvas as HTMLCanvasElement;
-    const scale = this.dpr * this.resolutionScale;
-    canvas.width = Math.max(1, Math.round(this.cssW * scale));
-    canvas.height = Math.max(1, Math.round(this.cssH * scale));
+    canvas.width = Math.max(1, Math.round(this.cssW * this.dpr));
+    canvas.height = Math.max(1, Math.round(this.cssH * this.dpr));
     // Setting canvas.width/.height resets ALL WebGL state, including the
-    // viewport. Without an explicit restore the context stays at the default
-    // 300x150 after any double-init (which renders the whole scene into a
-    // tiny corner — the magic-corner-blob bug of 2026-10).
+    // viewport. Restore explicitly so double-init never renders into a corner.
     this.gl.viewport(0, 0, canvas.width, canvas.height);
   }
 
@@ -119,7 +142,15 @@ export class FrameRenderer {
   }
 
   setHasHover(v: boolean): void {
-    this.hasHover = v;
+    this.hoverFade = v ? Math.max(this.hoverFade, 1) : 0;
+  }
+
+  setHoverFade(t: number): void {
+    this.hoverFade = Math.min(1, Math.max(0, t));
+  }
+
+  setInteracting(v: boolean): void {
+    this.interacting = v;
   }
 
   setShowArrows(v: boolean): void {
@@ -148,127 +179,8 @@ export class FrameRenderer {
     this.nodeSizeMult = v;
   }
 
-  /** Camera gesture in flight: the only time links are subsampled. */
-  setInteracting(v: boolean): void {
-    this.interacting = v;
-  }
   setLineSizeMult(v: number): void {
     this.lineSizeMult = v;
-  }
-
-  /**
-   * GPU pick: render nodes (id-as-color) into an offscreen FBO, read the 1px
-   * under the cursor, decode the node index. O(1) readback replaces the CPU
-   * spatial-grid hit test — no per-frame rebuild, no per-move O(local) scan.
-   */
-  pickNode(cssX: number, cssY: number): number {
-    const gl = this.gl;
-    if (this.buffers.nodeCount === 0) return -1;
-    if (cssX < 0 || cssX >= this.cssW || cssY < 0 || cssY >= this.cssH)
-      return -1;
-    const W = Math.max(1, Math.round(this.cssW * this.dpr));
-    const H = Math.max(1, Math.round(this.cssH * this.dpr));
-    // (GL origin is bottom-left; the canvas overlay reports top-left.)
-    const px = Math.min(W - 1, Math.max(0, Math.round(cssX * this.dpr)));
-    const py = Math.min(
-      H - 1,
-      Math.max(0, Math.round((this.cssH - cssY) * this.dpr)),
-    );
-
-    // Allocate/reallocate the pick FBO at device size (dpr, resize).
-    if (
-      !this.pickFbo ||
-      !this.pickTex ||
-      this.pickW !== W ||
-      this.pickH !== H
-    ) {
-      if (this.pickFbo) gl.deleteFramebuffer(this.pickFbo);
-      if (this.pickTex) gl.deleteTexture(this.pickTex);
-      this.pickFbo = this.createPickFbo(W, H, gl);
-      this.pickW = W;
-      this.pickH = H;
-    }
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickFbo);
-    gl.viewport(0, 0, W, H);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-
-    const v = this.view;
-    gl.useProgram(this.progs.progPick);
-    // CSS px, matching the scene pass (aPos*uScale+uOffset is CSS px; the
-    // viewport maps NDC onto the device-size FBO). Passing device px here
-    // mis-scales the pick render by dpr, so readPixels at cssX*dpr misses.
-    gl.uniform2f(this.progs.uPickRes, this.cssW, this.cssH);
-    gl.uniform1f(this.progs.uPickScale, v.scale);
-    gl.uniform2f(this.progs.uPickOffset, v.ox, v.oy);
-    gl.uniform1f(this.progs.uPickDpr, this.dpr);
-    if (this.progs.uPickMaxPoint)
-      gl.uniform1f(
-        this.progs.uPickMaxPoint,
-        Math.max(1, this.progs.maxPointSize / this.dpr - 6),
-      );
-    if (this.progs.uPickNodeSizeMult)
-      gl.uniform1f(this.progs.uPickNodeSizeMult, this.nodeSizeMult);
-    this.buffers.refreshSimTexture();
-    const pickPosTex = this.buffers.simTexture ?? this.buffers.positionsTex;
-    const pickPosTexW = this.buffers.simSource
-      ? this.buffers.simTextureW
-      : this.buffers.positionsTexW;
-    if (this.progs.pickTexelFetch && pickPosTex && pickPosTexW > 0) {
-      gl.uniform1i(this.progs.uPickPositions, 0);
-      gl.uniform1f(this.progs.uPickPositionsW, pickPosTexW);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, pickPosTex);
-    }
-    gl.bindVertexArray(this.buffers.vaoScene);
-    gl.drawArrays(gl.POINTS, 0, this.buffers.nodeCount);
-
-    if (this.pickBuf.length < 4) this.pickBuf = new Uint8Array(4);
-    gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pickBuf);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindVertexArray(null);
-    // Restore the main viewport: pickNode changes it for the FBO pass and
-    // the later scene/edge/arrow draws in the same frame depend on it.
-    gl.viewport(0, 0, this.gl.drawingBufferWidth, this.gl.drawingBufferHeight);
-
-    const [r, g, b] = this.pickBuf;
-    if (r === 0 && g === 0 && b === 0) return -1; // cleared = no node
-    const raw = (r | (g << 8) | (b << 16)) >>> 0;
-    return raw > 0 ? raw - 1 : -1;
-  }
-
-  private createPickFbo(
-    W: number,
-    H: number,
-    gl: WebGL2RenderingContext,
-  ): WebGLFramebuffer {
-    this.pickTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this.pickTex);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA8,
-      W,
-      H,
-      0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      null,
-    );
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    const fbo = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(
-      gl.FRAMEBUFFER,
-      gl.COLOR_ATTACHMENT0,
-      gl.TEXTURE_2D,
-      this.pickTex,
-      0,
-    );
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return fbo;
   }
 
   /** Attach a GPU timer so scene passes are measured. `null` detaches. */
@@ -280,75 +192,84 @@ export class FrameRenderer {
     return this.lastStats;
   }
 
-  render(): void {
-    if (this.ctx.lost) return;
+  private bindEdgeUniforms(
+    pass: number,
+    restAlpha: number,
+    lineSizeMult: number,
+    transitingAlpha: number,
+  ): void {
     const gl = this.gl;
-    this.timer?.poll();
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    if (this.buffers.nodeCount === 0) return;
-    this.buffers.refreshSimTexture();
-
-    const t0 = performance.now();
     const v = this.view;
-    const timer = this.timer;
-
-    // Edges (instanced variable-width quads; weight drives thickness). Drawn
-    // first so nodes sit on top of their connections. TexelFetch path binds
-    // the positions texture the vertex shader samples for endpoints.
-    if (this.showEdges && this.buffers.edgeCount > 0) {
-      timer?.begin("scene.edges");
-      gl.useProgram(this.progs.progEdge);
-      gl.uniform2f(this.progs.uEdgeRes, this.cssW, this.cssH);
-      gl.uniform1f(this.progs.uEdgeScale, v.scale);
-      gl.uniform2f(this.progs.uEdgeOffset, v.ox, v.oy);
-      gl.uniform1f(this.progs.uEdgeHasHover, this.hasHover ? 1 : 0);
-      gl.uniform3fv(this.progs.uEdgeColor, this.edgeColor);
-      gl.uniform3fv(this.progs.uEdgeAccent, this.hoverAccent);
-      gl.uniform1f(this.progs.uEdgeHoverInk, this.hoverInk);
-      if (this.progs.uEdgeLineSizeMult)
-        gl.uniform1f(this.progs.uEdgeLineSizeMult, this.lineSizeMult);
-      gl.uniform1f(
-        this.progs.uEdgeKeep,
-        this.interacting ? gestureEdgeKeep(v.scale) : 1,
-      );
-      const edgePosTex = this.buffers.simTexture ?? this.buffers.positionsTex;
-      const edgePosTexW = this.buffers.simSource
-        ? this.buffers.simTextureW
-        : this.buffers.positionsTexW;
-      if (this.progs.edgeTexelFetch && edgePosTex && edgePosTexW > 0) {
-        gl.uniform1i(this.progs.uEdgePositions, 0);
-        gl.uniform1f(this.progs.uEdgePositionsW, edgePosTexW);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, edgePosTex);
-      }
-      gl.bindVertexArray(this.buffers.vaoEdges);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.buffers.edgeCount);
+    gl.useProgram(this.progs.progEdge);
+    gl.uniform2f(this.progs.uEdgeRes, this.cssW, this.cssH);
+    gl.uniform1f(this.progs.uEdgeScale, v.scale);
+    gl.uniform2f(this.progs.uEdgeOffset, v.ox, v.oy);
+    if (this.progs.uEdgeDpr) gl.uniform1f(this.progs.uEdgeDpr, this.dpr);
+    gl.uniform1f(this.progs.uEdgeHoverFade, this.hoverFade);
+    gl.uniform1f(this.progs.uEdgeRestAlpha, restAlpha);
+    if (this.progs.uEdgeTransitingAlpha)
+      gl.uniform1f(this.progs.uEdgeTransitingAlpha, transitingAlpha);
+    gl.uniform1f(this.progs.uEdgePass, pass);
+    gl.uniform3fv(this.progs.uEdgeColor, this.edgeColor);
+    gl.uniform3fv(this.progs.uEdgeAccent, this.hoverAccent);
+    gl.uniform1f(this.progs.uEdgeHoverInk, this.hoverInk);
+    if (this.progs.uEdgeLineSizeMult)
+      gl.uniform1f(this.progs.uEdgeLineSizeMult, lineSizeMult);
+    const edgePosTex = this.buffers.positionsTex;
+    const edgePosTexW = this.buffers.positionsTexW;
+    if (this.progs.edgeTexelFetch && edgePosTex && edgePosTexW > 0) {
+      gl.uniform1i(this.progs.uEdgePositions, 0);
+      gl.uniform1f(this.progs.uEdgePositionsW, edgePosTexW);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, edgePosTex);
     }
-    timer?.end();
-    const t1 = performance.now();
+  }
 
-    // Nodes (points) + hover highlight. The point quad carries no texture:
-    // the fragment builds the disc analytically from the point size.
-    timer?.begin("scene.nodes");
+  private drawEdges(
+    pass: number,
+    restAlpha: number,
+    drawCount: number,
+    transitingAlpha: number,
+  ): void {
+    if (drawCount <= 0) return;
+    const gl = this.gl;
+    const v = this.view;
+    const lineSizeMult =
+      this.buffers.edgeCount > 15_000 && v.scale < 0.25
+        ? Math.min(this.lineSizeMult, 1.0)
+        : this.lineSizeMult;
+    this.bindEdgeUniforms(pass, restAlpha, lineSizeMult, transitingAlpha);
+    gl.bindVertexArray(this.buffers.vaoEdges);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, drawCount);
+  }
+
+  private drawSpotEdges(restAlpha: number): void {
+    const count = this.buffers.spotEdgeCount;
+    if (count <= 0) return;
+    const gl = this.gl;
+    this.bindEdgeUniforms(1, restAlpha, this.lineSizeMult, 1.0);
+    gl.bindVertexArray(this.buffers.vaoSpotEdges);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+  }
+
+  private drawNodes(pass: number, overviewDensity: number): void {
+    const gl = this.gl;
+    const v = this.view;
     gl.useProgram(this.progs.progScene);
     gl.uniform2f(this.progs.uSceneRes, this.cssW, this.cssH);
     gl.uniform1f(this.progs.uSceneScale, v.scale);
     gl.uniform2f(this.progs.uSceneOffset, v.ox, v.oy);
     gl.uniform1f(this.progs.uSceneDpr, this.dpr);
-    if (this.progs.uSceneMaxPoint)
-      gl.uniform1f(
-        this.progs.uSceneMaxPoint,
-        this.progs.maxPointSize / this.dpr,
-      );
-    gl.uniform1f(this.progs.uSceneHasHover, this.hasHover ? 1 : 0);
+    gl.uniform1f(this.progs.uSceneHoverFade, this.hoverFade);
+    gl.uniform1f(this.progs.uScenePass, pass);
     gl.uniform3fv(this.progs.uSceneAccent, this.hoverAccent);
     gl.uniform3fv(this.progs.uSceneRing, this.hoverRing);
     if (this.progs.uSceneNodeSizeMult)
       gl.uniform1f(this.progs.uSceneNodeSizeMult, this.nodeSizeMult);
-    const scenePosTex = this.buffers.simTexture ?? this.buffers.positionsTex;
-    const scenePosTexW = this.buffers.simSource
-      ? this.buffers.simTextureW
-      : this.buffers.positionsTexW;
+    if (this.progs.uSceneOverviewDensity)
+      gl.uniform1f(this.progs.uSceneOverviewDensity, overviewDensity);
+    const scenePosTex = this.buffers.positionsTex;
+    const scenePosTexW = this.buffers.positionsTexW;
     if (this.progs.sceneTexelFetch && scenePosTex && scenePosTexW > 0) {
       gl.uniform1i(this.progs.uScenePositions, 0);
       gl.uniform1f(this.progs.uScenePositionsW, scenePosTexW);
@@ -356,60 +277,183 @@ export class FrameRenderer {
       gl.bindTexture(gl.TEXTURE_2D, scenePosTex);
     }
     gl.bindVertexArray(this.buffers.vaoScene);
-    gl.drawArrays(gl.POINTS, 0, this.buffers.nodeCount);
-    timer?.end();
-    const t2 = performance.now();
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.buffers.nodeCount);
+  }
 
-    // Directional arrowheads. Obsidian fades arrows (only arrows — links stay
-    // at full alpha) across 0.3..0.8 camera scale, so the overview is a clean
-    // web instead of a field of specks.
-    const arrowAlpha =
-      this.hasHover ? 0.85 : 0.5 * Math.min(1, Math.max(0, 2 * (v.scale - 0.3)));
+  private drawSpotNodes(overviewDensity: number): void {
+    const count = this.buffers.spotNodeCount;
+    if (count <= 0) return;
+    const gl = this.gl;
+    const v = this.view;
+    const u = this.progs.spotSceneUniforms;
+    gl.useProgram(this.progs.progSceneSpot);
+    gl.uniform2f(u.res, this.cssW, this.cssH);
+    gl.uniform1f(u.scale, v.scale);
+    gl.uniform2f(u.offset, v.ox, v.oy);
+    gl.uniform1f(u.dpr, this.dpr);
+    gl.uniform1f(u.hoverFade, this.hoverFade);
+    gl.uniform1f(u.pass, -1);
+    gl.uniform3fv(u.accent, this.hoverAccent);
+    gl.uniform3fv(u.ring, this.hoverRing);
+    if (u.nodeSizeMult) gl.uniform1f(u.nodeSizeMult, this.nodeSizeMult);
+    if (u.overviewDensity) gl.uniform1f(u.overviewDensity, overviewDensity);
+    gl.bindVertexArray(this.buffers.vaoSpotNodes);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+  }
+
+  private bindArrowUniforms(pass: number, arrowBaseAlpha: number): void {
+    const gl = this.gl;
+    const v = this.view;
+    gl.useProgram(this.progs.progArrows);
+    gl.uniform2f(this.progs.uArrowRes, this.cssW, this.cssH);
+    gl.uniform1f(this.progs.uArrowScale, v.scale);
+    gl.uniform2f(this.progs.uArrowOffset, v.ox, v.oy);
+    gl.uniform1f(this.progs.uArrowBaseAlpha, arrowBaseAlpha);
+    gl.uniform1f(this.progs.uArrowHoverFade, this.hoverFade);
+    gl.uniform1f(this.progs.uArrowHoverInk, this.hoverInk);
+    gl.uniform3fv(this.progs.uArrowEdgeColor, this.edgeColor);
+    gl.uniform3fv(this.progs.uArrowEdgeAccent, this.hoverAccent);
+    if (this.progs.arrowTexelFetch) {
+      if (this.progs.uArrowDpr) gl.uniform1f(this.progs.uArrowDpr, this.dpr);
+      if (this.progs.uArrowNodeSizeMult)
+        gl.uniform1f(this.progs.uArrowNodeSizeMult, this.nodeSizeMult);
+      if (this.progs.uArrowPass) gl.uniform1f(this.progs.uArrowPass, pass);
+      const arrowPosTex = this.buffers.positionsTex;
+      const arrowPosTexW = this.buffers.positionsTexW;
+      if (arrowPosTex && arrowPosTexW > 0) {
+        gl.uniform1i(this.progs.uArrowPositions, 0);
+        gl.uniform1f(this.progs.uArrowPositionsW, arrowPosTexW);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, arrowPosTex);
+      }
+    }
+  }
+
+  private drawArrows(
+    pass: number,
+    arrowBaseAlpha: number,
+    drawCount: number,
+  ): void {
+    const gl = this.gl;
+    this.bindArrowUniforms(pass, arrowBaseAlpha);
+    if (this.progs.arrowTexelFetch) {
+      if (drawCount <= 0) return;
+      gl.bindVertexArray(this.buffers.vaoArrows);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, drawCount);
+    } else {
+      gl.bindVertexArray(this.buffers.vaoArrows);
+      gl.drawArrays(gl.TRIANGLES, 0, this.buffers.arrowVertCount);
+    }
+  }
+
+  private drawSpotArrows(arrowBaseAlpha: number): void {
+    const count = this.buffers.spotEdgeCount;
+    if (count <= 0 || !this.buffers.vaoSpotArrows) return;
+    const gl = this.gl;
+    this.bindArrowUniforms(1, arrowBaseAlpha);
+    gl.bindVertexArray(this.buffers.vaoSpotArrows);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, count);
+  }
+
+  render(): void {
+    if (this.ctx.lost) return;
+    const gl = this.gl;
+    this.timer?.poll();
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (this.buffers.nodeCount === 0) return;
+
+    const t0 = performance.now();
+    const v = this.view;
+    const timer = this.timer;
+
+    const hasEdgesToDraw = this.showEdges && this.buffers.edgeCount > 0;
+    const uniqueEdges =
+      this.buffers.uniqueEdgeCount ?? this.buffers.edgeCount;
+    const bgEdgeCount = Math.min(
+      uniqueEdges,
+      computeEdgeDrawCount(uniqueEdges, v.scale, this.interacting),
+    );
+    const overviewDensity = computeOverviewDensity(
+      this.buffers.nodeCount,
+      v.scale,
+    );
+    const edgeRestAlpha = computeEdgeRestAlpha(this.buffers.edgeCount, v.scale);
+    const transitingAlpha = computeTransitingEdgeAlpha(
+      this.buffers.edgeCount,
+      v.scale,
+    );
+    const arrowBaseAlpha = 0.5 * Math.min(1, Math.max(0, 2 * (v.scale - 0.3)));
     const hasArrowsToDraw =
       this.showArrows &&
-      arrowAlpha > 0.001 &&
+      (arrowBaseAlpha > 0.001 || this.hoverFade > 0.001) &&
       (this.progs.arrowTexelFetch
         ? this.buffers.edgeCount > 0
         : this.buffers.arrowVertCount > 0);
-    if (hasArrowsToDraw) {
-      timer?.begin("scene.arrows");
-      gl.useProgram(this.progs.progArrows);
-      gl.uniform2f(this.progs.uArrowRes, this.cssW, this.cssH);
-      gl.uniform1f(this.progs.uArrowScale, v.scale);
-      gl.uniform2f(this.progs.uArrowOffset, v.ox, v.oy);
-      // Arrowheads share the link hue: Obsidian has a separate `color-arrow`
-      // token, but ours is the same theme input until that token exists.
-      gl.uniform4f(
-        this.progs.uArrowColor,
-        this.edgeColor[0],
-        this.edgeColor[1],
-        this.edgeColor[2],
-        arrowAlpha,
-      );
-      if (this.progs.arrowTexelFetch) {
-        if (this.progs.uArrowDpr) gl.uniform1f(this.progs.uArrowDpr, this.dpr);
-        if (this.progs.uArrowNodeSizeMult)
-          gl.uniform1f(this.progs.uArrowNodeSizeMult, this.nodeSizeMult);
-        const arrowPosTex =
-          this.buffers.simTexture ?? this.buffers.positionsTex;
-        const arrowPosTexW = this.buffers.simSource
-          ? this.buffers.simTextureW
-          : this.buffers.positionsTexW;
-        if (arrowPosTex && arrowPosTexW > 0) {
-          gl.uniform1i(this.progs.uArrowPositions, 0);
-          gl.uniform1f(this.progs.uArrowPositionsW, arrowPosTexW);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, arrowPosTex);
-        }
-        gl.bindVertexArray(this.buffers.vaoArrows);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, this.buffers.edgeCount);
-      } else {
-        gl.bindVertexArray(this.buffers.vaoArrows);
-        gl.drawArrays(gl.TRIANGLES, 0, this.buffers.arrowVertCount);
+
+    let t1 = t0;
+    let t2 = t0;
+    let t3 = t0;
+
+    if (this.hoverFade <= 0.001) {
+      // Rest mode: single pass, edges -> nodes -> arrows.
+      if (hasEdgesToDraw) {
+        timer?.begin("scene.edges");
+        this.drawEdges(-1, edgeRestAlpha, bgEdgeCount, transitingAlpha);
+        timer?.end();
       }
+      t1 = performance.now();
+
+      timer?.begin("scene.nodes");
+      this.drawNodes(-1, overviewDensity);
+      timer?.end();
+      t2 = performance.now();
+
+      if (hasArrowsToDraw) {
+        timer?.begin("scene.arrows");
+        this.drawArrows(-1, arrowBaseAlpha, bgEdgeCount);
+        timer?.end();
+      }
+      t3 = performance.now();
+    } else {
+      // 2-pass hover Z-lift (exact premultiplied alpha, no depth-buffer AA halos):
+      // 1. Dimmed background: edges(0) -> nodes(0) -> arrows(0)
+      // 2. Spotlight foreground: incident edges(1) -> incident arrows(1) -> neighbors(1) -> hovered node + ring(2)
+      timer?.begin("scene.edges");
+      if (hasEdgesToDraw) {
+        this.drawEdges(0, edgeRestAlpha, bgEdgeCount, transitingAlpha);
+      }
+      timer?.end();
+      t1 = performance.now();
+
+      timer?.begin("scene.nodes");
+      this.drawNodes(0, overviewDensity);
+      timer?.end();
+      t2 = performance.now();
+
+      timer?.begin("scene.arrows");
+      if (hasArrowsToDraw) this.drawArrows(0, arrowBaseAlpha, bgEdgeCount);
+      if (this.buffers.spotEdgeCount > 0) {
+        if (this.showEdges) this.drawSpotEdges(edgeRestAlpha);
+        if (hasArrowsToDraw && this.progs.arrowTexelFetch) {
+          this.drawSpotArrows(arrowBaseAlpha);
+        }
+      } else {
+        if (hasEdgesToDraw) {
+          this.drawEdges(1, edgeRestAlpha, this.buffers.edgeCount, 1.0);
+        }
+        if (hasArrowsToDraw) {
+          this.drawArrows(1, arrowBaseAlpha, this.buffers.edgeCount);
+        }
+      }
+      if (this.buffers.spotNodeCount > 0 && this.progs.progSceneSpot) {
+        this.drawSpotNodes(overviewDensity);
+      } else {
+        this.drawNodes(1, overviewDensity);
+        this.drawNodes(2, overviewDensity);
+      }
+      timer?.end();
+      t3 = performance.now();
     }
-    timer?.end();
-    const t3 = performance.now();
 
     this.lastStats = {
       edgeMs: t1 - t0,
@@ -422,12 +466,6 @@ export class FrameRenderer {
   }
 
   dispose(): void {
-    const gl = this.gl;
-    if (this.pickFbo) gl.deleteFramebuffer(this.pickFbo);
-    if (this.pickTex) gl.deleteTexture(this.pickTex);
-    this.pickFbo = null;
-    this.pickTex = null;
-    this.pickW = 0;
-    this.pickH = 0;
+    // Pick FBO removed in Phase 3a; kept for lifecycle symmetry.
   }
 }

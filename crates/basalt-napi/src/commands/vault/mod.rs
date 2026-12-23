@@ -1,5 +1,3 @@
-pub mod graph;
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -166,13 +164,6 @@ pub fn get_vault_revision(state: &AppState) -> AppResult<VaultRevision> {
             .data_revision
             .load(std::sync::atomic::Ordering::SeqCst),
     })
-}
-
-pub async fn get_graph(state: &AppState) -> AppResult<std::sync::Arc<[u8]>> {
-    let session = state.session()?;
-    let tree_cache = Arc::clone(&state.cached_tree);
-    let bytes = graph::get_graph_impl(session, tree_cache).await?;
-    Ok(bytes)
 }
 
 #[cfg(test)]

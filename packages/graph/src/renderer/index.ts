@@ -1,4 +1,10 @@
 export { GraphRenderer, createGraphSceneRenderer } from "./graph-renderer";
+export {
+  computeEdgeRestAlpha,
+  computeEdgeDrawCount,
+  computeOverviewDensity,
+  computeTransitingEdgeAlpha,
+} from "./render";
 export type {
   GraphSceneRenderer,
   GraphSceneRendererKind,

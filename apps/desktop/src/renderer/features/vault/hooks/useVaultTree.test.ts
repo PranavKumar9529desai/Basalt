@@ -20,7 +20,7 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...actual,
     createEndpointTables: () => ({
-      bulk: { get_vault_tree: treeMock, get_graph: vi.fn() },
+      bulk: { get_vault_tree: treeMock },
       queries: {},
       hostCommands: {},
     }),

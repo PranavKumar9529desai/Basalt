@@ -133,6 +133,7 @@ export function fitView(
   for (let i = 0; i < count; i++) {
     const x = positions[i * 2];
     const y = positions[i * 2 + 1];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
     if (y < minY) minY = y;
@@ -146,6 +147,77 @@ export function fitView(
   const bh = Math.max(1e-6, maxY - minY);
   const s = Math.min((width - pad * 2) / bw, (height - pad * 2) / bh);
   const scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, s));
+  const ox = width / 2 - ((minX + maxX) / 2) * scale;
+  const oy = height / 2 - ((minY + maxY) / 2) * scale;
+  if (Number.isFinite(scale) && Number.isFinite(ox) && Number.isFinite(oy)) {
+    view.scale = scale;
+    view.ox = ox;
+    view.oy = oy;
+  }
+}
+
+/** Fit the 95% core ([p2.5, p97.5]) bounds, or exact min/max for count < 20. */
+export function fitCoreView(
+  view: ViewTransform,
+  positions: Float32Array,
+  count: number,
+  width: number,
+  height: number,
+  maxScale = 1.0,
+): void {
+  if (!positions || positions.length < count * 2 || count === 0) return;
+  const cap = Math.min(MAX_SCALE, maxScale);
+  let minX: number;
+  let maxX: number;
+  let minY: number;
+  let maxY: number;
+  if (count < 20) {
+    minX = Infinity;
+    minY = Infinity;
+    maxX = -Infinity;
+    maxY = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const x = positions[i * 2];
+      const y = positions[i * 2 + 1];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  } else {
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const x = positions[i * 2];
+      const y = positions[i * 2 + 1];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      xs.push(x);
+      ys.push(y);
+    }
+    if (xs.length === 0) return;
+    xs.sort((a, b) => a - b);
+    ys.sort((a, b) => a - b);
+    const lo = Math.floor((xs.length - 1) * 0.025);
+    const hi = Math.ceil((xs.length - 1) * 0.975);
+    minX = xs[lo];
+    maxX = xs[hi];
+    minY = ys[lo];
+    maxY = ys[hi];
+  }
+  if (
+    !Number.isFinite(minX) ||
+    !Number.isFinite(maxX) ||
+    !Number.isFinite(minY) ||
+    !Number.isFinite(maxY)
+  ) {
+    return;
+  }
+  const pad = 40;
+  const bw = Math.max(1e-6, maxX - minX);
+  const bh = Math.max(1e-6, maxY - minY);
+  const s = Math.min((width - pad * 2) / bw, (height - pad * 2) / bh);
+  const scale = Math.max(MIN_SCALE, Math.min(cap, s));
   const ox = width / 2 - ((minX + maxX) / 2) * scale;
   const oy = height / 2 - ((minY + maxY) / 2) * scale;
   if (Number.isFinite(scale) && Number.isFinite(ox) && Number.isFinite(oy)) {

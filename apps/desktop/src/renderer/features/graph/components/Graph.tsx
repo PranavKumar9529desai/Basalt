@@ -1,5 +1,5 @@
 // The real vault note-link graph, rendered as a full workbench leaf. Feeds
-// `get_graph` to the wasm force graph (lib/graphWorker), then draws on a WebGL2
+// native graph session, then draws on a WebGL2 canvas.
 // canvas (packages/graph) with Obsidian-style interactions + controls.
 // State lives per-leaf in `GraphLeafStore` (provided via `GraphLeafContext`);
 // persistence flows through `viewStateRegistry` and `tab.viewState`.
@@ -213,13 +213,22 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
         });
       }
       if (state.colorGroups !== prev.colorGroups) {
-        recolor();
+        const queriesChanged =
+          state.colorGroups.length !== prev.colorGroups.length ||
+          state.colorGroups.some((g, i) => g.query !== prev.colorGroups[i]?.query);
+        if (queriesChanged) {
+          rebuildScheduler().schedule();
+        } else {
+          recolor();
+        }
       }
       if (
         state.nodeSizeMult !== prev.nodeSizeMult ||
         state.lineSizeMult !== prev.lineSizeMult ||
         state.showArrows !== prev.showArrows ||
-        state.textFadeMult !== prev.textFadeMult
+        state.textFadeMult !== prev.textFadeMult ||
+        state.overviewLandmarks !== prev.overviewLandmarks ||
+        state.labelHalo !== prev.labelHalo
       ) {
         refreshDisplay();
       }
@@ -235,7 +244,8 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
         state.localRoot !== prev.localRoot ||
         state.localForelinks !== prev.localForelinks ||
         state.localBacklinks !== prev.localBacklinks ||
-        state.localInterlinks !== prev.localInterlinks
+        state.localInterlinks !== prev.localInterlinks ||
+        state.layoutMode !== prev.layoutMode
       ) {
         rebuildScheduler().schedule();
       }
@@ -321,6 +331,7 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
           onClick={() => {
             stopProgression();
             resetControls();
+            rebuild();
             refit();
           }}
           aria-label="Restore default settings"
@@ -408,8 +419,8 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
           <div
             style={{
               position: "absolute",
-              left: hover.x + 10,
-              top: hover.y + 10,
+              left: hover.x + 12,
+              top: hover.y + 44,
               maxWidth: 280,
               padding: "6px 8px",
               background: "var(--sat-surface-1)",

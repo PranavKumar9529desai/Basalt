@@ -17,7 +17,6 @@
 // readPixels under the cursor decodes the node — O(1) per query, no CPU
 // spatial structure to rebuild when the camera moves.
 
-import { GraphSim } from "./sim";
 import { ContextTracker } from "./context";
 import { ProgramSet } from "./setup";
 import { BufferSet } from "./buffers";
@@ -41,6 +40,7 @@ export class GraphRenderer {
       gl,
       this.progs.edgeTexelFetch,
       this.progs.arrowTexelFetch,
+      this.progs.sceneTexelFetch,
     );
     this.frame = new FrameRenderer(this.ctx, gl, this.progs, this.buffers);
   }
@@ -93,6 +93,7 @@ export class GraphRenderer {
       gl,
       this.progs.edgeTexelFetch,
       this.progs.arrowTexelFetch,
+      this.progs.sceneTexelFetch,
     );
     this.frame = new FrameRenderer(this.ctx, gl, this.progs, this.buffers);
     if (this.timer) this.frame.attachTimer(this.timer);
@@ -101,20 +102,6 @@ export class GraphRenderer {
 
   resize(cssW: number, cssH: number, dpr: number): void {
     this.frame.resize(cssW, cssH, dpr);
-  }
-
-  /**
-   * Backing-store scale (1 = native). The layout phase is fill-bound on a large
-   * canvas, so the leaf drops to a fraction of the pixels while the sim
-   * converges and restores native resolution once it settles.
-   */
-  setResolutionScale(scale: number): void {
-    this.frame.setResolutionScale(scale);
-  }
-
-  /** Camera gesture in flight (see `FrameRenderer.setInteracting`). */
-  setInteracting(v: boolean): void {
-    this.frame.setInteracting(v);
   }
 
   setPositions(positions: Float32Array): void {
@@ -141,6 +128,11 @@ export class GraphRenderer {
     this.buffers.setEdgeReveal(reveals);
   }
 
+  /** Per-edge duplicate reverse flag (1 = reverse of bidirectional A<->B pair). */
+  setEdgeDuplicates(flags: Float32Array): void {
+    this.buffers.setEdgeDuplicates(flags);
+  }
+
   setSizes(sizes: Float32Array): void {
     this.buffers.setSizes(sizes);
   }
@@ -153,6 +145,19 @@ export class GraphRenderer {
     this.buffers.setEdges(edges, edgeCount);
   }
 
+  /** Upload only the hovered node's incident edge pairs for fast Pass 2 drawing. */
+  setHoverSpotlight(incidentEdgePairs: Uint32Array): void {
+    this.buffers.setHoverSpotlight(incidentEdgePairs);
+  }
+
+  /** Upload only the hovered node and its neighbors for fast Pass 2 Z-lift drawing. */
+  setNodeSpotlight(
+    hoverIndex: number,
+    neighbors: readonly number[] | Uint32Array | null,
+  ): void {
+    this.buffers.setNodeSpotlight(hoverIndex, neighbors);
+  }
+
   setArrows(arrows: Float32Array): void {
     this.buffers.setArrows(arrows);
   }
@@ -163,6 +168,14 @@ export class GraphRenderer {
 
   setHasHover(v: boolean): void {
     this.frame.setHasHover(v);
+  }
+
+  setHoverFade(t: number): void {
+    this.frame.setHoverFade(t);
+  }
+
+  setInteracting(v: boolean): void {
+    this.frame.setInteracting(v);
   }
 
   setShowEdges(v: boolean): void {
@@ -192,59 +205,8 @@ export class GraphRenderer {
     this.frame.setHoverColors(accent, ring);
   }
 
-  /** GPU-sim texture path live: vertex shaders sample sim state directly. */
-  get usesSimTexture(): boolean {
-    return (
-      this.progs.sceneTexelFetch &&
-      this.progs.edgeTexelFetch &&
-      this.progs.pickTexelFetch &&
-      this.buffers.simSource !== null
-    );
-  }
-
   get arrowTexelFetch(): boolean {
     return this.progs.arrowTexelFetch;
-  }
-
-  /** Hand the renderer the GPU sim so shaders can sample its state texture.
-   *  Sim source is only accepted when every texelFetch probe passed; any
-   *  fallback keeps the CPU mirror path fully intact. */
-  setSimSource(sim: GraphSim | null): void {
-    this.buffers.simSource =
-      sim &&
-      this.progs.sceneTexelFetch &&
-      this.progs.edgeTexelFetch &&
-      this.progs.pickTexelFetch
-        ? sim
-        : null;
-  }
-
-  /** GPU pick: node index under (cssX, cssY) in CSS pixels, or -1. */
-  pickNode(cssX: number, cssY: number): number {
-    return this.frame.pickNode(cssX, cssY);
-  }
-
-  /**
-   * Create a GPU force sim bound to this renderer's GL context, or null when
-   * the device can't run it (no EXT_color_buffer_float / EXT_float_blend /
-   * incomplete float FBO). The engine owns the returned instance.
-   */
-  createSim(): GraphSim | null {
-    if (!GraphSim.isSupported(this.ctxGl)) return null;
-    try {
-      const sim = new GraphSim(this.ctxGl);
-      // The sim is owned by the caller; keep a handle only to share the timing
-      // probe, which must cover the step passes as well as the scene passes.
-      sim.attachTimer(this.timer);
-      return sim;
-    } catch (err) {
-      console.warn("[GraphRenderer] Failed to initialize GraphSim:", err);
-      return null;
-    }
-  }
-
-  private get ctxGl(): WebGL2RenderingContext {
-    return this.ctx.gl;
   }
 
   getLastRenderStats(): GraphRenderStats | null {
@@ -269,7 +231,6 @@ export interface GraphSceneRenderer {
   setView(transform: GraphTransform): void;
   setEdgeColor(color: [number, number, number]): void;
   render(): void;
-  pickNode(cssX: number, cssY: number): number;
   dispose(): void;
 }
 

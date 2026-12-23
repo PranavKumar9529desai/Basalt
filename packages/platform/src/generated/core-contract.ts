@@ -42,6 +42,9 @@ import type { FileResult } from "./types/FileResult";
 import type { FinalizeDeletePathsArgs } from "./types/FinalizeDeletePathsArgs";
 import type { FolderViewResult } from "./types/FolderViewResult";
 import type { GetVaultTreeArgs } from "./types/GetVaultTreeArgs";
+import type { GraphSessionCloseArgs } from "./types/GraphSessionCloseArgs";
+import type { GraphSessionOpenArgs } from "./types/GraphSessionOpenArgs";
+import type { GraphSessionStepArgs } from "./types/GraphSessionStepArgs";
 import type { IdArgs } from "./types/IdArgs";
 import type { JsonValue } from "./types/JsonValue";
 import type { KanbanBoard } from "./types/KanbanBoard";
@@ -191,6 +194,7 @@ export interface CoreEndpoints {
   get_untagged_notes: { args: EmptyArgs; result: Array<string> };
   get_vault_revision: { args: EmptyArgs; result: VaultRevision };
   get_workspace_snapshot: { args: EmptyArgs; result: WorkspaceSnapshot };
+  graph_session_close: { args: GraphSessionCloseArgs; result: boolean };
   list_named_workspaces: { args: EmptyArgs; result: Array<string> };
   list_plugins: { args: EmptyArgs; result: Array<PluginInfo> };
   list_recovery_files: { args: EmptyArgs; result: Array<string> };
@@ -285,8 +289,9 @@ export interface CoreEndpoints {
 export type QueryEndpoint = keyof CoreEndpoints;
 
 export interface BulkEndpoints {
-  get_graph: { args: EmptyArgs; result: Uint8Array };
   get_vault_tree: { args: GetVaultTreeArgs; result: Uint8Array };
+  graph_session_open: { args: GraphSessionOpenArgs; result: Uint8Array };
+  graph_session_step: { args: GraphSessionStepArgs; result: Uint8Array };
 }
 
 export type BulkEndpoint = keyof BulkEndpoints;

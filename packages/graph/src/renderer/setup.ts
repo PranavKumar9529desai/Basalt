@@ -10,65 +10,93 @@
 import {
   VERT_SCENE,
   VERT_SCENE_TEX,
-  FRAG_POINTS,
+  FRAG_NODE,
   VERT_EDGE,
   VERT_EDGE_TEX,
   FRAG_EDGE,
   VERT_ARROW,
   VERT_ARROW_TEX,
   FRAG_ARROW,
-  VERT_PICK,
-  VERT_PICK_TEX,
-  FRAG_PICK,
 } from "../shaders";
 import { link } from "../programs";
 
+export interface SceneUniforms {
+  res: WebGLUniformLocation | null;
+  scale: WebGLUniformLocation | null;
+  offset: WebGLUniformLocation | null;
+  dpr: WebGLUniformLocation | null;
+  hoverFade: WebGLUniformLocation | null;
+  pass: WebGLUniformLocation | null;
+  accent: WebGLUniformLocation | null;
+  ring: WebGLUniformLocation | null;
+  nodeSizeMult: WebGLUniformLocation | null;
+  overviewDensity: WebGLUniformLocation | null;
+  positions: WebGLUniformLocation | null;
+  positionsW: WebGLUniformLocation | null;
+}
+
+function lookupSceneUniforms(
+  gl: WebGL2RenderingContext,
+  prog: WebGLProgram,
+): SceneUniforms {
+  return {
+    res: gl.getUniformLocation(prog, "uResolution"),
+    scale: gl.getUniformLocation(prog, "uScale"),
+    offset: gl.getUniformLocation(prog, "uOffset"),
+    dpr: gl.getUniformLocation(prog, "uDpr"),
+    hoverFade: gl.getUniformLocation(prog, "uHoverFade"),
+    pass: gl.getUniformLocation(prog, "uPass"),
+    accent: gl.getUniformLocation(prog, "uAccent"),
+    ring: gl.getUniformLocation(prog, "uRing"),
+    nodeSizeMult: gl.getUniformLocation(prog, "uNodeSizeMult"),
+    overviewDensity: gl.getUniformLocation(prog, "uOverviewDensity"),
+    positions: gl.getUniformLocation(prog, "uPositions"),
+    positionsW: gl.getUniformLocation(prog, "uPositionsW"),
+  };
+}
+
 export class ProgramSet {
   readonly progScene: WebGLProgram;
+  readonly progSceneSpot: WebGLProgram;
   readonly progEdge: WebGLProgram;
   readonly progArrows: WebGLProgram;
-  readonly progPick: WebGLProgram;
 
   // True when the texelFetch edge program compiled (VERT_EDGE_TEX); false on
   // fallback to the CPU-gather program. The flag is read by BufferSet (VAO
   // attribute width + upload path) and FrameRenderer (texture binding).
   readonly edgeTexelFetch: boolean;
   readonly sceneTexelFetch: boolean;
-  readonly pickTexelFetch: boolean;
   readonly arrowTexelFetch: boolean;
   // Uniform locations (locations are per-program, so each program has its own set).
   readonly uSceneRes: WebGLUniformLocation | null;
   readonly uSceneScale: WebGLUniformLocation | null;
   readonly uSceneOffset: WebGLUniformLocation | null;
   readonly uSceneDpr: WebGLUniformLocation | null;
-  readonly uSceneHasHover: WebGLUniformLocation | null;
+  readonly uSceneHoverFade: WebGLUniformLocation | null;
+  readonly uScenePass: WebGLUniformLocation | null;
   readonly uSceneAccent: WebGLUniformLocation | null;
   readonly uSceneRing: WebGLUniformLocation | null;
   readonly uSceneNodeSizeMult: WebGLUniformLocation | null;
-  readonly uSceneMaxPoint: WebGLUniformLocation | null;
-  /** Driver's maximum aliased point size in device px. */
-  readonly maxPointSize: number;
+  readonly uSceneOverviewDensity: WebGLUniformLocation | null;
+  readonly uScenePositions: WebGLUniformLocation | null;
+  readonly uScenePositionsW: WebGLUniformLocation | null;
+  readonly spotSceneUniforms: SceneUniforms;
+
   readonly uEdgeRes: WebGLUniformLocation | null;
   readonly uEdgeScale: WebGLUniformLocation | null;
   readonly uEdgeOffset: WebGLUniformLocation | null;
+  readonly uEdgeDpr: WebGLUniformLocation | null;
   readonly uEdgeColor: WebGLUniformLocation | null;
-  readonly uEdgeHasHover: WebGLUniformLocation | null;
+  readonly uEdgeHoverFade: WebGLUniformLocation | null;
+  readonly uEdgeRestAlpha: WebGLUniformLocation | null;
+  readonly uEdgeTransitingAlpha: WebGLUniformLocation | null;
+  readonly uEdgePass: WebGLUniformLocation | null;
   readonly uEdgeAccent: WebGLUniformLocation | null;
   readonly uEdgeHoverInk: WebGLUniformLocation | null;
   readonly uEdgeLineSizeMult: WebGLUniformLocation | null;
-  readonly uEdgeKeep: WebGLUniformLocation | null;
   readonly uEdgePositions: WebGLUniformLocation | null;
   readonly uEdgePositionsW: WebGLUniformLocation | null;
-  readonly uPickRes: WebGLUniformLocation | null;
-  readonly uPickScale: WebGLUniformLocation | null;
-  readonly uPickOffset: WebGLUniformLocation | null;
-  readonly uPickDpr: WebGLUniformLocation | null;
-  readonly uPickNodeSizeMult: WebGLUniformLocation | null;
-  readonly uPickMaxPoint: WebGLUniformLocation | null;
-  readonly uScenePositions: WebGLUniformLocation | null;
-  readonly uScenePositionsW: WebGLUniformLocation | null;
-  readonly uPickPositions: WebGLUniformLocation | null;
-  readonly uPickPositionsW: WebGLUniformLocation | null;
+
   readonly uArrowRes: WebGLUniformLocation | null;
   readonly uArrowScale: WebGLUniformLocation | null;
   readonly uArrowOffset: WebGLUniformLocation | null;
@@ -76,23 +104,31 @@ export class ProgramSet {
   readonly uArrowNodeSizeMult: WebGLUniformLocation | null;
   readonly uArrowPositions: WebGLUniformLocation | null;
   readonly uArrowPositionsW: WebGLUniformLocation | null;
-  readonly uArrowColor: WebGLUniformLocation | null;
+  readonly uArrowPass: WebGLUniformLocation | null;
+  readonly uArrowBaseAlpha: WebGLUniformLocation | null;
+  readonly uArrowHoverFade: WebGLUniformLocation | null;
+  readonly uArrowHoverInk: WebGLUniformLocation | null;
+  readonly uArrowEdgeColor: WebGLUniformLocation | null;
+  readonly uArrowEdgeAccent: WebGLUniformLocation | null;
 
   constructor(gl: WebGL2RenderingContext) {
     let progScene: WebGLProgram;
     let sceneTexelFetch = true;
     try {
-      progScene = link(gl, VERT_SCENE_TEX, FRAG_POINTS);
+      progScene = link(gl, VERT_SCENE_TEX, FRAG_NODE);
     } catch (err) {
       console.warn(
         "GraphRenderer: texelFetch scene shader rejected — falling back to CPU positions.",
         err,
       );
-      progScene = link(gl, VERT_SCENE, FRAG_POINTS);
+      progScene = link(gl, VERT_SCENE, FRAG_NODE);
       sceneTexelFetch = false;
     }
     this.progScene = progScene;
     this.sceneTexelFetch = sceneTexelFetch;
+    this.progSceneSpot = sceneTexelFetch
+      ? link(gl, VERT_SCENE, FRAG_NODE)
+      : progScene;
 
     // Probe texelFetch first; the existing link() diagnostics print the full
     // shader source on failure. Fallback is the previous CPU-gather program.
@@ -125,71 +161,60 @@ export class ProgramSet {
     }
     this.progArrows = progArrows;
     this.arrowTexelFetch = arrowTexelFetch;
-    let progPick: WebGLProgram;
-    let pickTexelFetch = true;
-    try {
-      progPick = link(gl, VERT_PICK_TEX, FRAG_PICK);
-    } catch (err) {
-      console.warn(
-        "GraphRenderer: texelFetch pick shader rejected — falling back to CPU positions.",
-        err,
-      );
-      progPick = link(gl, VERT_PICK, FRAG_PICK);
-      pickTexelFetch = false;
-    }
-    this.progPick = progPick;
-    this.pickTexelFetch = pickTexelFetch;
 
-    this.uSceneRes = gl.getUniformLocation(this.progScene, "uResolution");
-    this.uSceneScale = gl.getUniformLocation(this.progScene, "uScale");
-    this.uSceneOffset = gl.getUniformLocation(this.progScene, "uOffset");
-    this.uSceneDpr = gl.getUniformLocation(this.progScene, "uDpr");
-    this.uSceneHasHover = gl.getUniformLocation(this.progScene, "uHasHover");
-    this.uSceneAccent = gl.getUniformLocation(this.progScene, "uAccent");
-    this.uSceneRing = gl.getUniformLocation(this.progScene, "uRing");
-    this.uScenePositions = gl.getUniformLocation(this.progScene, "uPositions");
-    this.uScenePositionsW = gl.getUniformLocation(this.progScene, "uPositionsW");
-    this.uSceneNodeSizeMult = gl.getUniformLocation(this.progScene, "uNodeSizeMult");
-    this.uSceneMaxPoint = gl.getUniformLocation(this.progScene, "uMaxPointCss");
+    const sceneUniforms = lookupSceneUniforms(gl, this.progScene);
+    this.uSceneRes = sceneUniforms.res;
+    this.uSceneScale = sceneUniforms.scale;
+    this.uSceneOffset = sceneUniforms.offset;
+    this.uSceneDpr = sceneUniforms.dpr;
+    this.uSceneHoverFade = sceneUniforms.hoverFade;
+    this.uScenePass = sceneUniforms.pass;
+    this.uSceneAccent = sceneUniforms.accent;
+    this.uSceneRing = sceneUniforms.ring;
+    this.uScenePositions = sceneUniforms.positions;
+    this.uScenePositionsW = sceneUniforms.positionsW;
+    this.uSceneNodeSizeMult = sceneUniforms.nodeSizeMult;
+    this.uSceneOverviewDensity = sceneUniforms.overviewDensity;
+    this.spotSceneUniforms = sceneTexelFetch
+      ? lookupSceneUniforms(gl, this.progSceneSpot)
+      : sceneUniforms;
+
     this.uEdgeRes = gl.getUniformLocation(this.progEdge, "uResolution");
     this.uEdgeScale = gl.getUniformLocation(this.progEdge, "uScale");
     this.uEdgeOffset = gl.getUniformLocation(this.progEdge, "uOffset");
+    this.uEdgeDpr = gl.getUniformLocation(this.progEdge, "uDpr");
     this.uEdgeColor = gl.getUniformLocation(this.progEdge, "uEdgeColor");
-    this.uEdgeHasHover = gl.getUniformLocation(this.progEdge, "uHasHover");
+    this.uEdgeHoverFade = gl.getUniformLocation(this.progEdge, "uHoverFade");
+    this.uEdgeRestAlpha = gl.getUniformLocation(this.progEdge, "uEdgeRestAlpha");
+    this.uEdgeTransitingAlpha = gl.getUniformLocation(this.progEdge, "uTransitingAlpha");
+    this.uEdgePass = gl.getUniformLocation(this.progEdge, "uPass");
     this.uEdgeAccent = gl.getUniformLocation(this.progEdge, "uEdgeAccent");
     this.uEdgeHoverInk = gl.getUniformLocation(this.progEdge, "uHoverInk");
-    // TexelFetch edge program only; null on the gather program (unused there).
     this.uEdgePositions = gl.getUniformLocation(this.progEdge, "uPositions");
     this.uEdgeLineSizeMult = gl.getUniformLocation(this.progEdge, "uLineSizeMult");
-    this.uEdgeKeep = gl.getUniformLocation(this.progEdge, "uEdgeKeep");
     this.uEdgePositionsW = gl.getUniformLocation(this.progEdge, "uPositionsW");
-    this.uPickRes = gl.getUniformLocation(this.progPick, "uResolution");
-    this.uPickScale = gl.getUniformLocation(this.progPick, "uScale");
-    this.uPickOffset = gl.getUniformLocation(this.progPick, "uOffset");
-    this.uPickDpr = gl.getUniformLocation(this.progPick, "uDpr");
-    this.uPickPositions = gl.getUniformLocation(this.progPick, "uPositions");
-    this.uPickPositionsW = gl.getUniformLocation(this.progPick, "uPositionsW");
-    this.uPickNodeSizeMult = gl.getUniformLocation(this.progPick, "uNodeSizeMult");
-    this.uPickMaxPoint = gl.getUniformLocation(this.progPick, "uMaxPointCss");
+
     this.uArrowRes = gl.getUniformLocation(this.progArrows, "uResolution");
     this.uArrowScale = gl.getUniformLocation(this.progArrows, "uScale");
     this.uArrowOffset = gl.getUniformLocation(this.progArrows, "uOffset");
-    this.uArrowColor = gl.getUniformLocation(this.progArrows, "uArrowColor");
     this.uArrowDpr = gl.getUniformLocation(this.progArrows, "uDpr");
     this.uArrowNodeSizeMult = gl.getUniformLocation(this.progArrows, "uNodeSizeMult");
     this.uArrowPositions = gl.getUniformLocation(this.progArrows, "uPositions");
     this.uArrowPositionsW = gl.getUniformLocation(this.progArrows, "uPositionsW");
-    const pointRange = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as
-      | Float32Array
-      | null;
-    this.maxPointSize =
-      pointRange && pointRange.length > 1 ? Number(pointRange[1]) : 255;
+    this.uArrowPass = gl.getUniformLocation(this.progArrows, "uPass");
+    this.uArrowBaseAlpha = gl.getUniformLocation(this.progArrows, "uArrowBaseAlpha");
+    this.uArrowHoverFade = gl.getUniformLocation(this.progArrows, "uHoverFade");
+    this.uArrowHoverInk = gl.getUniformLocation(this.progArrows, "uHoverInk");
+    this.uArrowEdgeColor = gl.getUniformLocation(this.progArrows, "uEdgeColor");
+    this.uArrowEdgeAccent = gl.getUniformLocation(this.progArrows, "uEdgeAccent");
   }
 
   dispose(gl: WebGL2RenderingContext): void {
     gl.deleteProgram(this.progScene);
+    if (this.progSceneSpot !== this.progScene) {
+      gl.deleteProgram(this.progSceneSpot);
+    }
     gl.deleteProgram(this.progEdge);
     gl.deleteProgram(this.progArrows);
-    gl.deleteProgram(this.progPick);
   }
 }

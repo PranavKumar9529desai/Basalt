@@ -602,6 +602,10 @@ _Avoid_: custom order, pinned order, child-name order
 **graph**:
 The network of links between notes.
 
+**graph session**:
+A `VaultSession`-owned live graph instance scoped to one open graph `leaf`, holding its filtered subset, local neighborhood, color-group matches and in-memory layout state directly against the `vault index`.
+_Avoid_: graph worker, simulation handle, full-graph renderer cache
+
 **graph node type**:
 The fill role a graph node draws — note, tag, attachment, unresolved or focused.
 _Avoid_: glyph, silhouette

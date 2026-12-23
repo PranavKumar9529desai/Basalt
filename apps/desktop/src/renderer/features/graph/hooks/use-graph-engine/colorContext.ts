@@ -13,7 +13,7 @@ export function buildColorContext(ctx: EngineContext): ColorContext {
     focusedPath: ctx.controls.current.activeNotePath,
     paths: ctx.pathsRef.current,
     attach: ctx.attachRef.current,
-    tags: ctx.tagsRef.current,
+    colorGroupIndices: ctx.colorGroupIndicesRef.current,
     colorGroups: ctx.controls.current.colorGroups,
   };
 }

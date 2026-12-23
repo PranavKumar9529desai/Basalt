@@ -6,13 +6,17 @@ import { Label } from "@workspace/ui/components/ui/label";
 import { Slider } from "@workspace/ui/components/ui/slider";
 import { Switch } from "@workspace/ui/components/ui/switch";
 import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/ui/segmented-control";
+import {
   Accordion,
   AccordionItem,
   AccordionHeader,
   AccordionTrigger,
   AccordionPanel,
 } from "@workspace/ui/components/ui/accordion";
-import type { GraphColorGroup } from "../types";
+import type { GraphColorGroup, GraphLayoutMode } from "../types";
 import { readThemeColors } from "../lib/themeColors";
 import { useGraphLeafStore } from "../store/graphLeafStore";
 
@@ -174,6 +178,9 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
   const showAttach = useGraphLeafStore((s) => s.showAttach);
   const hideUnresolved = useGraphLeafStore((s) => s.hideUnresolved);
   const showArrows = useGraphLeafStore((s) => s.showArrows);
+  const overviewLandmarks = useGraphLeafStore((s) => s.overviewLandmarks);
+  const labelHalo = useGraphLeafStore((s) => s.labelHalo);
+  const layoutMode = useGraphLeafStore((s) => s.layoutMode);
   const colorGroups = useGraphLeafStore((s) => s.colorGroups);
   const localForelinks = useGraphLeafStore((s) => s.localForelinks);
   const localBacklinks = useGraphLeafStore((s) => s.localBacklinks);
@@ -193,6 +200,9 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
   const setShowAttach = useGraphLeafStore((s) => s.setShowAttach);
   const setHideUnresolved = useGraphLeafStore((s) => s.setHideUnresolved);
   const setShowArrows = useGraphLeafStore((s) => s.setShowArrows);
+  const setOverviewLandmarks = useGraphLeafStore((s) => s.setOverviewLandmarks);
+  const setLabelHalo = useGraphLeafStore((s) => s.setLabelHalo);
+  const setLayoutMode = useGraphLeafStore((s) => s.setLayoutMode);
   const setColorGroups = useGraphLeafStore((s) => s.setColorGroups);
   const setLocalForelinks = useGraphLeafStore((s) => s.setLocalForelinks);
   const setLocalBacklinks = useGraphLeafStore((s) => s.setLocalBacklinks);
@@ -318,6 +328,16 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
           </AccordionHeader>
           <AccordionPanel>
             <ToggleRow label="Arrows" checked={showArrows} onChange={() => setShowArrows(!showArrows)} />
+            <ToggleRow
+              label="Overview landmarks"
+              checked={overviewLandmarks}
+              onChange={() => setOverviewLandmarks(!overviewLandmarks)}
+            />
+            <ToggleRow
+              label="Label halo"
+              checked={labelHalo}
+              onChange={() => setLabelHalo(!labelHalo)}
+            />
             <SliderRow
               label="Text fade threshold"
               value={textFadeMult}
@@ -364,6 +384,21 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
             <AccordionTrigger>Forces</AccordionTrigger>
           </AccordionHeader>
           <AccordionPanel>
+            <div className="mb-1.5 flex flex-col gap-1 py-1 sat-type-compact text-[var(--sat-text-primary)]">
+              <span>Layout</span>
+              <SegmentedControl<GraphLayoutMode>
+                name="graph-layout-mode"
+                aria-label="Layout mode"
+                size="sm"
+                value={layoutMode}
+                onValueChange={setLayoutMode}
+                className="w-full"
+              >
+                <SegmentedControlItem value="auto" className="flex-1">Auto</SegmentedControlItem>
+                <SegmentedControlItem value="classic" className="flex-1">Classic</SegmentedControlItem>
+                <SegmentedControlItem value="clustered" className="flex-1">Clustered</SegmentedControlItem>
+              </SegmentedControl>
+            </div>
             <SliderRow
               label="Center force"
               value={centerStrength}

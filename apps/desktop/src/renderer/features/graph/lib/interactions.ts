@@ -11,9 +11,22 @@ import {
 } from "@workspace/utils";
 import { applyCameraKey, clearCameraKeys } from "./cameraKeys";
 import type { GraphFrame } from "../types";
-import type { GraphRenderer, GraphSim } from "@workspace/graph";
+import type { GraphRenderer } from "@workspace/graph";
 import type { SpatialGrid } from "./spatialGrid";
 import type { CameraKeys } from "./cameraKeys";
+
+export interface PendingStepPatch {
+  pin?: { index: number; x: number; y: number };
+  unpin?: boolean;
+  alphaTarget?: number;
+  forces?: {
+    centerStrength: number;
+    repelStrength: number;
+    linkStrength: number;
+    linkDistance: number;
+  };
+  reheat?: boolean;
+}
 
 /** Mutable reference slot (usable with React's stable `useRef` objects). */
 export interface Ref<T> {
@@ -78,8 +91,8 @@ export interface InteractionsContext {
   lastWheel: Ref<number>;
   keys: Ref<CameraKeys>;
   panVelocity: Ref<{ x: number; y: number }>;
-  worker: Ref<Worker | null>;
-  sim: Ref<GraphSim | null>;
+  queueStep: (patch: PendingStepPatch) => void;
+  hoverPointer?: Ref<{ x: number; y: number } | null>;
   openNote: Ref<(path: string, mode?: LeafMode) => void>;
   setMenu: (menu: MenuState | null) => void;
   setHover: (hover: HoverState | null) => void;
@@ -119,15 +132,9 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
    *  again, which is exactly the "node stays out there, graph looks stopped"
    *  symptom. `pointerup`, `mouseleave` and window blur all route through here. */
   const endDrag = () => {
-    // A press that never moved is a click: release the (never taken) pin but
-    // leave the settled simulation alone — reheating would re-run the whole
-    // cooling schedule for nothing.
     const moved = ctx.drag.current?.moved ?? false;
-    if (ctx.sim.current) {
-      ctx.sim.current.unpin();
-      if (moved) ctx.sim.current.reheat();
-    } else if (moved) {
-      ctx.worker.current?.postMessage({ action: "unpin" });
+    if (moved) {
+      ctx.queueStep({ unpin: true, alphaTarget: 0.0 });
     }
     ctx.drag.current = null;
     ctx.dirty.current = true;
@@ -135,17 +142,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   const flushDragPin = () => {
     dragRaf = 0;
     if (pendingPin) {
-      if (ctx.sim.current) {
-        ctx.sim.current.pin(pendingPin.index, pendingPin.x, pendingPin.y);
-        ctx.sim.current.reheat();
-      } else {
-        ctx.worker.current?.postMessage({
-          action: "pin",
-          index: pendingPin.index,
-          x: pendingPin.x,
-          y: pendingPin.y,
-        });
-      }
+      ctx.queueStep({ pin: pendingPin, alphaTarget: 0.3 });
       ctx.dirty.current = true;
       pendingPin = null;
     }
@@ -175,19 +172,15 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   };
 
   const hitTest = (sx: number, sy: number): number => {
-    let hit: number;
-    if (ctx.spatialGrid?.current) {
-      if (ctx.spatialGrid.current.count === 0) return -1;
-      const [wx, wy] = ctx.toWorld(sx, sy);
-      hit = ctx.spatialGrid.current.pick(
-        wx,
-        wy,
-        ctx.view.current.scale,
-        ctx.controls?.current.nodeSizeMult ?? 1,
-      );
-    } else {
-      hit = ctx.renderer.current?.pickNode(sx, sy) ?? -1;
-    }
+    const grid = ctx.spatialGrid?.current;
+    if (!grid || grid.count === 0) return -1;
+    const [wx, wy] = ctx.toWorld(sx, sy);
+    const hit = grid.pick(
+      wx,
+      wy,
+      ctx.view.current.scale,
+      ctx.controls?.current.nodeSizeMult ?? 1,
+    );
     const reveal = ctx.timelapseReveal?.current;
     if (hit >= 0 && reveal) {
       const full = ctx.activeMap.current[hit];
@@ -197,36 +190,95 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   };
 
   const clearHoverVisuals = () => {
-    const prevHit = ctx.hover.current;
     ctx.hover.current = -1;
     ctx.setHover(null);
     ctx.setPreview(null);
     ctx.hoverFull.current = -1;
     ctx.hoverFetch.current++;
+    ctx.hoverEdgeFull.current = -1;
+    // Pass 0 culls nodes/edges carrying hover flags and the spotlight pass draws
+    // only the explicit spotlight list. Clear both together so a stale flag set
+    // can never leave nodes culled with no spotlight entry to redraw them.
+    if (ctx.flags.current.length > 0) ctx.flags.current.fill(0);
+    if (ctx.edgeFlags.current.length > 0) ctx.edgeFlags.current.fill(0);
+    ctx.flagsDirty.current = true;
+    ctx.edgeFlagsDirty.current = true;
+    ctx.renderer.current?.setHoverSpotlight?.(new Uint32Array(0));
+    ctx.renderer.current?.setNodeSpotlight?.(-1, null);
+    ctx.dirty.current = true;
+    ctx.canvas.style.cursor = "grab";
+  };
+
+  const applyHoverHighlight = (
+    hit: number,
+    prevHit: number,
+    renderer: GraphRenderer,
+  ) => {
+    const fl = ctx.flags.current;
+    const ef = ctx.edgeFlags.current;
+
+    // No known previous hit (hover was cleared or drifted off-node): clear the
+    // whole flag mask before applying the new highlight so stale flagged nodes
+    // cannot stay culled from the background pass while absent from the
+    // spotlight pass.
+    if (prevHit < 0) {
+      if (fl.length > 0) fl.fill(0);
+      if (ef.length > 0) ef.fill(0);
+    }
+
+    // Delta-clear previous hover if any
     if (prevHit >= 0) {
-      const fl = ctx.flags.current;
       const prevNb = ctx.activeAdj.current[prevHit] ?? [];
       if (prevHit < fl.length) fl[prevHit] = 0;
       for (let k = 0; k < prevNb.length; k++) {
         const j = prevNb[k];
         if (j < fl.length) fl[j] = 0;
       }
-      ctx.flagsDirty.current = true;
-      const ef = ctx.edgeFlags.current;
       const prevEdges = ctx.activeEdgeAdj?.current?.[prevHit] ?? [];
       for (let k = 0; k < prevEdges.length; k++) {
         const eIdx = prevEdges[k];
         if (eIdx < ef.length) ef[eIdx] = 0;
       }
-      ctx.edgeFlagsDirty.current = true;
-    } else {
-      if (ctx.flags.current.length > 0) ctx.flags.current.fill(0);
-      if (ctx.edgeFlags.current.length > 0) ctx.edgeFlags.current.fill(0);
     }
-    ctx.hoverEdgeFull.current = -1;
-    ctx.renderer.current?.setHasHover(false);
+
+    // Set new hover
+    const nb = ctx.activeAdj.current[hit] ?? [];
+    if (hit < fl.length) fl[hit] = 1;
+    for (let k = 0; k < nb.length; k++) {
+      const j = nb[k];
+      if (j < fl.length) fl[j] = 2;
+    }
+    ctx.flagsDirty.current = true;
+    renderer.setHasHover(true);
+
+    const hitEdges = ctx.activeEdgeAdj?.current?.[hit];
+    const edges = ctx.activeEdges.current;
+    if (hitEdges) {
+      const spotEdges = new Uint32Array(hitEdges.length * 2);
+      for (let k = 0; k < hitEdges.length; k++) {
+        const eIdx = hitEdges[k];
+        if (eIdx < ef.length) ef[eIdx] = 1;
+        spotEdges[k * 2] = edges[eIdx * 2];
+        spotEdges[k * 2 + 1] = edges[eIdx * 2 + 1];
+      }
+      ctx.edgeFlagsDirty.current = true;
+      renderer.setHoverSpotlight?.(spotEdges);
+    } else {
+      // Fallback if activeEdgeAdj not built
+      const spotPairs: number[] = [];
+      for (let e = 0; e < edges.length; e += 2) {
+        const match = edges[e] === hit || edges[e + 1] === hit;
+        ef[e / 2] = match ? 1 : 0;
+        if (match) {
+          spotPairs.push(edges[e], edges[e + 1]);
+        }
+      }
+      ctx.edgeFlagsDirty.current = true;
+      renderer.setHoverSpotlight?.(new Uint32Array(spotPairs));
+    }
+    renderer.setNodeSpotlight?.(hit, ctx.activeAdj.current[hit] ?? null);
+    ctx.hoverEdgeFull.current = hit;
     ctx.dirty.current = true;
-    ctx.canvas.style.cursor = "grab";
   };
 
   // Deferred hover body: runs at most once per frame with the latest coords.
@@ -258,51 +310,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     }
 
     ctx.hover.current = hit;
-    const fl = ctx.flags.current;
-    const ef = ctx.edgeFlags.current;
-
-    // Delta-clear previous hover if any
-    if (prevHit >= 0) {
-      const prevNb = ctx.activeAdj.current[prevHit] ?? [];
-      if (prevHit < fl.length) fl[prevHit] = 0;
-      for (let k = 0; k < prevNb.length; k++) {
-        const j = prevNb[k];
-        if (j < fl.length) fl[j] = 0;
-      }
-      const prevEdges = ctx.activeEdgeAdj?.current?.[prevHit] ?? [];
-      for (let k = 0; k < prevEdges.length; k++) {
-        const eIdx = prevEdges[k];
-        if (eIdx < ef.length) ef[eIdx] = 0;
-      }
-    }
-
-    // Set new hover
-    const nb = ctx.activeAdj.current[hit] ?? [];
-    if (hit < fl.length) fl[hit] = 1;
-    for (let k = 0; k < nb.length; k++) {
-      const j = nb[k];
-      if (j < fl.length) fl[j] = 2;
-    }
-    ctx.flagsDirty.current = true;
-    renderer.setHasHover(true);
-
-    const hitEdges = ctx.activeEdgeAdj?.current?.[hit];
-    if (hitEdges) {
-      for (let k = 0; k < hitEdges.length; k++) {
-        const eIdx = hitEdges[k];
-        if (eIdx < ef.length) ef[eIdx] = 1;
-      }
-      ctx.edgeFlagsDirty.current = true;
-    } else {
-      // Fallback if activeEdgeAdj not built
-      const edges = ctx.activeEdges.current;
-      for (let e = 0; e < edges.length; e += 2) {
-        ef[e / 2] = edges[e] === hit || edges[e + 1] === hit ? 1 : 0;
-      }
-      ctx.edgeFlagsDirty.current = true;
-    }
-    ctx.hoverEdgeFull.current = hit;
-    ctx.dirty.current = true;
+    applyHoverHighlight(hit, prevHit, renderer);
 
     const [px, py] = ctx.toScreen(
       f.positions[hit * 2],
@@ -352,15 +360,25 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     ctx.down.current = { x: mx, y: my };
     const hit = hitTest(mx, my);
     cancelHover();
-    if (ctx.hover.current >= 0) clearHoverVisuals();
     // Pressing anywhere ends the glide: otherwise a node drag slides the view
     // under the cursor and the pinned node drifts away from the pointer.
     ctx.panVelocity.current = { x: 0, y: 0 };
     panVx = panVy = 0;
     if (hit >= 0) {
+      // Keep the grabbed node + incident edges highlighted; dismiss only excerpt preview.
+      ctx.hoverFetch.current++;
+      ctx.setPreview(null);
+      const prevHit = ctx.hover.current;
+      if (prevHit !== hit) {
+        ctx.hover.current = hit;
+        const renderer = ctx.renderer.current;
+        if (renderer) applyHoverHighlight(hit, prevHit, renderer);
+        ctx.hoverFull.current = -1;
+      }
       ctx.drag.current = { index: hit, moved: false };
       ctx.canvas.style.cursor = "grabbing";
     } else {
+      if (ctx.hover.current >= 0) clearHoverVisuals();
       ctx.pan.current = { x: mx, y: my };
       lastPanAt = performance.now();
       // A drag owns the pan: an anchored zoom would snap it back each frame.
@@ -386,6 +404,9 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
           return;
         }
         ctx.drag.current.moved = true;
+        ctx.hoverFetch.current++;
+        ctx.setHover(null);
+        ctx.setPreview(null);
       }
       const [wx, wy] = ctx.toWorld(mx, my);
       const dragIdx = ctx.drag.current.index;
@@ -394,21 +415,10 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
         p[dragIdx * 2] = wx;
         p[dragIdx * 2 + 1] = wy;
       }
-      if (ctx.sim.current) {
-        ctx.sim.current.pin(dragIdx, wx, wy);
-        // The scene samples the sim's state texture, not this CPU mirror, so
-        // the pinned position has to land there to appear now. A step costs
-        // ~140 ms at 25k; without this the node only moves once per step and
-        // reads as frozen. The integrate pass forces the same position on the
-        // next step, so this is a visual write, not a second source of truth.
-        ctx.sim.current.setPosition(dragIdx, wx, wy);
-        ctx.sim.current.reheat();
-        ctx.dirty.current = true;
-      } else {
-        pendingPin = { index: dragIdx, x: wx, y: wy };
-        if (dragRaf === 0) {
-          dragRaf = requestAnimationFrame(flushDragPin);
-        }
+      pendingPin = { index: dragIdx, x: wx, y: wy };
+      ctx.dirty.current = true;
+      if (dragRaf === 0) {
+        dragRaf = requestAnimationFrame(flushDragPin);
       }
       return;
     }
@@ -435,6 +445,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       return;
     }
     // resolve under B's tooltip after a fast sweep.
+    if (ctx.hoverPointer) ctx.hoverPointer.current = { x: mx, y: my };
     ctx.hoverFetch.current++;
     hoverX = mx;
     hoverY = my;
@@ -468,8 +479,15 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
         }
       }
       endDrag();
+      if (moved) {
+        flushHover(mx, my);
+      }
     }
     if (ctx.pan.current) {
+      if (performance.now() - lastPanAt > 100) {
+        panVx = 0;
+        panVy = 0;
+      }
       ctx.panVelocity.current = { x: panVx, y: panVy };
       panVx = panVy = 0;
     }
@@ -503,20 +521,9 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   const onLeave = () => {
     cachedRect = null;
     cancelHover();
-    ctx.hover.current = -1;
-    ctx.setHover(null);
-    ctx.setPreview(null);
-    ctx.hoverFull.current = -1;
-    ctx.hoverFetch.current++;
-    ctx.flags.current.fill(0);
-    ctx.flagsDirty.current = true;
-    ctx.edgeFlags.current.fill(0);
-    ctx.edgeFlagsDirty.current = true;
-    ctx.hoverEdgeFull.current = -1;
-    ctx.renderer.current?.setHasHover(false);
-    ctx.dirty.current = true;
+    if (ctx.hoverPointer) ctx.hoverPointer.current = null;
+    clearHoverVisuals();
     ctx.pan.current = null;
-    ctx.drag.current = null;
     ctx.panVelocity.current = { x: 0, y: 0 };
     endDrag();
   };

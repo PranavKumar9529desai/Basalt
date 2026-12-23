@@ -66,4 +66,53 @@ describe("GraphControls agent snapshot", () => {
     expect(confirmed.ok).toBe(true);
     expect(store.getState().colorGroups).toHaveLength(0);
   });
+
+  it("exposes Overview landmarks and Label halo toggles in Display", async () => {
+    const store = createGraphLeafStore();
+    render(
+      <GraphLeafContext.Provider value={store}>
+        <GraphControls onAnimate={vi.fn()} />
+      </GraphLeafContext.Provider>,
+    );
+
+    const landmarks = live("Overview landmarks")!;
+    const halo = live("Label halo")!;
+    expect(landmarks).toBeTruthy();
+    expect(halo).toBeTruthy();
+    expect(store.getState().overviewLandmarks).toBe(false);
+    expect(store.getState().labelHalo).toBe(true);
+
+    const r1 = await agent.act({
+      steps: [{ ref: landmarks.ref, action: "toggle" }],
+    });
+    expect(r1.ok).toBe(true);
+    expect(store.getState().overviewLandmarks).toBe(true);
+
+    const r2 = await agent.act({
+      steps: [{ ref: halo.ref, action: "toggle" }],
+    });
+    expect(r2.ok).toBe(true);
+    expect(store.getState().labelHalo).toBe(false);
+  });
+
+  it("exposes Layout mode segmented control in Forces and updates store", async () => {
+    const store = createGraphLeafStore();
+    render(
+      <GraphLeafContext.Provider value={store}>
+        <GraphControls onAnimate={vi.fn()} />
+      </GraphLeafContext.Provider>,
+    );
+
+    expect(store.getState().layoutMode).toBe("auto");
+    fireEvent.click(screen.getByRole("button", { name: "Forces" }));
+
+    const layoutMode = live("Layout mode");
+    expect(layoutMode).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Clustered" }));
+    expect(store.getState().layoutMode).toBe("clustered");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Classic" }));
+    expect(store.getState().layoutMode).toBe("classic");
+  });
 });

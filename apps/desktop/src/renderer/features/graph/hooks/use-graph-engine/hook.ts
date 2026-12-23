@@ -20,7 +20,7 @@ import { setRecolor, useThemeObserver } from "./theme";
 import { startTimelapse, stopTimelapse } from "./timelapse";
 import { registerGraphBenchHandle } from "../../lib/benchState";
 import { sampleGraphNodes } from "./benchSample";
-import { centerGravity, linkStrength, repelForce } from "../../lib/forces";
+import { toWorld } from "../../lib/geometry";
 
 export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
   // Every ctx member is a stable ref/setter; the callbacks and effect below
@@ -55,15 +55,23 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
       renderStats: () => ctx.rendererRef.current?.getLastRenderStats() ?? null,
       progression: () => ctx.timelapseProgressRef.current,
       gpuTimings: () => ctx.rendererRef.current?.getGpuTimings() ?? null,
-      pickNode: (sx, sy) => ctx.rendererRef.current?.pickNode(sx, sy) ?? -1,
+      pickNode: (sx, sy) => {
+        const grid = ctx.spatialGridRef.current;
+        if (!grid || grid.count === 0) return -1;
+        const [wx, wy] = toWorld(sx, sy, ctx.viewRef.current);
+        return grid.pick(
+          wx,
+          wy,
+          ctx.viewRef.current.scale,
+          ctx.controls.current.nodeSizeMult ?? 1,
+        );
+      },
       refit: () => {
         ctx.fitRef.current();
         ctx.dirtyRef.current = true;
       },
       isSettled: (target = 0.03) =>
-        ctx.simRef.current
-          ? ctx.simRef.current.settled || ctx.simRef.current.alphaValue <= target
-          : (ctx.frameRef.current?.alpha ?? 1) <= target,
+        ctx.settledRef.current || (ctx.frameRef.current?.alpha ?? 1) <= target,
     });
     const interactions = bindInteractions(ctx);
     const draw = startDrawLoop(ctx);
@@ -120,25 +128,10 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
       linkStrength: number;
       centerStrength: number;
     }) => {
-      if (ctx.simRef.current) {
-        const repel = repelForce(forces.repelStrength);
-        const dist = Math.max(10, forces.linkDistance);
-        const strength = linkStrength(forces.linkStrength);
-        const gravity = centerGravity(forces.centerStrength);
-        ctx.simRef.current.updateParams({
-          repulsion: repel,
-          springLength: dist,
-          springStrength: strength,
-          gravity,
-        });
-        // The sim reheats in place; the build-time layout keys are now stale.
-        ctx.markLayoutDirtyRef.current();
-      } else {
-        ctx.workerRef.current?.postMessage({
-          action: "setParams",
-          ...forces,
-        });
-      }
+      ctx.pendingStepRef.current = {
+        ...ctx.pendingStepRef.current,
+        forces,
+      };
       ctx.dirtyRef.current = true;
     },
     [],

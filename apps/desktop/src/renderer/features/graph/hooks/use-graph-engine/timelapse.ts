@@ -17,7 +17,6 @@
 // Rebuilding the subset on every tick re-sorted the active map and re-seeded
 // the layout, which is what made the old animation wobble.
 import { toScreen, toWorld } from "../../lib/geometry";
-import { buildVisible } from "../../lib/filters";
 import type { EngineContext, GraphEngineControls } from "./context";
 import { applyTimelapseReveal } from "./reveal";
 
@@ -79,29 +78,15 @@ export function startTimelapse(ctx: EngineContext, mode: TimelapseMode = "time")
 
   const paths = ctx.pathsRef.current;
   if (paths.length === 0) return;
-  const tags = ctx.tagsRef.current;
   const isTag = ctx.isTagRef.current;
   const isUnresolved = ctx.isUnresolvedRef.current;
   const isFolder = ctx.isFolderRef.current;
-  const attach = ctx.attachRef.current;
-  const adj = ctx.adjRef.current;
   const forwardAdj = ctx.forwardAdjRef.current;
   const revealTime = ctx.revealRef.current;
 
-  const visible = buildVisible(c.query, {
-    paths,
-    tags,
-    isTag,
-    isFolder,
-    isUnresolved,
-    adj,
-    attach,
-    showOrphans: c.showOrphans,
-    showTags: !!c.showTags,
-    showFolders: !!c.showFolders,
-    showAttach: !!c.showAttach,
-    hideUnresolved: !!c.hideUnresolved,
-  });
+  // The active subset in ctx IS already the filtered visible graph (0..paths.length - 1).
+  const visible: number[] = [];
+  for (let i = 0; i < paths.length; i++) visible.push(i);
   const visibleSet = new Set(visible);
   const noteIndices = visible.filter(
     (i) => !isTag[i] && !isUnresolved[i] && !isFolder[i],

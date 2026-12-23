@@ -7,7 +7,7 @@ use basalt_search::SearchState;
 use basalt_types::GenerationToken;
 use basalt_vault::{watcher::VaultWatcher, Vault};
 use parking_lot::{Mutex, RwLock};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -17,6 +17,8 @@ pub struct GraphSnapshotRevision {
     pub vault: basalt_vault::VaultGraphRevision,
     pub tree_revision: u64,
 }
+
+pub(crate) type GraphCommunityCacheEntry = ((GraphSnapshotRevision, u64), Arc<Vec<u32>>);
 
 /// Maximum aggregate memory capacity for in-memory note bodies (16 MB).
 /// The cache is a tab-switch optimisation, not the note source of truth: a miss
@@ -111,8 +113,6 @@ pub struct VaultSession {
     /// never serve stale line numbers, excerpts, or anchors after prose edits.
     pub body_revision: Arc<AtomicU64>,
     pub change_publisher: Arc<crate::core::change::ChangePublisher>,
-    graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Arc<[u8]>)>>,
-    pub(crate) graph_snapshot_build: Mutex<()>,
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
     pub(crate) body_cache: moka::sync::Cache<String, Arc<str>>,
     /// Revision-keyed backlink query cache (`(link_revision, body_revision, rel_path)`).
@@ -125,6 +125,13 @@ pub struct VaultSession {
     note_write_locks: Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>,
     /// Vault-scoped cached `base query session` LRU (ADR-0128, ADR-0143).
     pub(crate) base_sessions: Arc<Mutex<crate::commands::bases::BaseSessionCache>>,
+    /// Vault-scoped native graph sessions (ADR-0148).
+    pub(crate) graph_sessions: Arc<Mutex<crate::commands::graph_session::GraphSessionCache>>,
+    /// Revision-keyed cached `GraphSnapshot` so filter/layout toggles skip rebuilding.
+    pub(crate) graph_snapshot_cache:
+        Mutex<Option<(GraphSnapshotRevision, Arc<basalt_vault::GraphSnapshot>)>>,
+    /// Small LRU cache of Louvain community labels keyed by `(revision, topology_hash)`.
+    pub(crate) graph_community_cache: Mutex<VecDeque<GraphCommunityCacheEntry>>,
 }
 impl VaultSession {
     pub fn new(path: PathBuf, token: GenerationToken) -> Self {
@@ -140,6 +147,9 @@ impl VaultSession {
             vault
         };
         let base_sessions = Arc::new(Mutex::new(crate::commands::bases::BaseSessionCache::new()));
+        let graph_sessions = Arc::new(Mutex::new(
+            crate::commands::graph_session::GraphSessionCache::new(),
+        ));
         Self {
             token,
             path,
@@ -158,8 +168,6 @@ impl VaultSession {
             data_revision,
             body_revision: Arc::new(AtomicU64::new(0)),
             change_publisher,
-            graph_snapshot_cache: Mutex::new(None),
-            graph_snapshot_build: Mutex::new(()),
             body_cache: moka::sync::Cache::builder()
                 .max_capacity(BODY_CACHE_MAX_BYTES)
                 .weigher(|_key, val: &Arc<str>| val.len().min(u32::MAX as usize) as u32)
@@ -168,6 +176,9 @@ impl VaultSession {
             outgoing_links_cache: moka::sync::Cache::builder().max_capacity(256).build(),
             note_write_locks: Mutex::new(HashMap::new()),
             base_sessions,
+            graph_sessions,
+            graph_snapshot_cache: Mutex::new(None),
+            graph_community_cache: Mutex::new(VecDeque::with_capacity(4)),
         }
     }
 
@@ -243,28 +254,6 @@ impl VaultSession {
     pub(crate) fn bump_body_revision(&self) {
         self.body_revision.fetch_add(1, Ordering::AcqRel);
     }
-    pub(crate) fn cached_graph_snapshot(
-        &self,
-        revision: GraphSnapshotRevision,
-    ) -> Option<Arc<[u8]>> {
-        let cache = self.graph_snapshot_cache.lock();
-        let (cached_revision, bytes) = cache.as_ref()?;
-        (*cached_revision == revision).then(|| Arc::clone(bytes))
-    }
-
-    pub(crate) fn cache_graph_snapshot(
-        &self,
-        revision: GraphSnapshotRevision,
-        bytes: impl Into<Arc<[u8]>>,
-    ) {
-        *self.graph_snapshot_cache.lock() = Some((revision, bytes.into()));
-    }
-    pub(crate) fn current_cached_graph_snapshot(&self) -> Option<Arc<[u8]>> {
-        let vault = self.vault.read();
-        let revision = self.graph_snapshot_revision(&vault);
-        self.cached_graph_snapshot(revision)
-    }
-
     pub(crate) fn graph_snapshot_revision(&self, vault: &Vault) -> GraphSnapshotRevision {
         GraphSnapshotRevision {
             vault: vault.graph_revision(),
@@ -368,35 +357,6 @@ impl VaultSession {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn graph_snapshot_cache_only_serves_matching_revision() {
-        let session = VaultSession::new(
-            PathBuf::from("/vault"),
-            basalt_types::GenerationSource::new(0).token(),
-        );
-        let vault = Vault::new();
-        let revision = session.graph_snapshot_revision(&vault);
-
-        session.cache_graph_snapshot(revision, vec![1, 2, 3]);
-
-        assert_eq!(
-            session.cached_graph_snapshot(revision).map(|b| b.to_vec()),
-            Some(vec![1, 2, 3])
-        );
-        session.bump_graph_tree_revision();
-        assert_eq!(
-            session.cached_graph_snapshot(session.graph_snapshot_revision(&vault)),
-            None
-        );
-        session.cache_graph_snapshot(revision, vec![4]);
-        let mut changed_vault = vault;
-        changed_vault.add_note("note.md", "# tag");
-        assert_eq!(
-            session.cached_graph_snapshot(session.graph_snapshot_revision(&changed_vault)),
-            None
-        );
-    }
 
     #[test]
     fn search_tickets_are_per_channel() {

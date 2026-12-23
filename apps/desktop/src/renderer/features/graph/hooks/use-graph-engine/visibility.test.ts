@@ -48,17 +48,15 @@ function fireIntersecting(isIntersecting: boolean): void {
 }
 
 function makeContext() {
-  const postMessage = vi.fn();
   const listener = vi.fn();
   const ctx = {
     glRef: { current: { clientWidth: 640 } },
     wrapRef: { current: null },
     visibleRef: { current: true },
     dirtyRef: { current: false },
-    workerRef: { current: { postMessage } },
     visibilityListenersRef: { current: new Set([listener]) },
   } as unknown as EngineContext;
-  return { ctx, postMessage, listener };
+  return { ctx, listener };
 }
 
 beforeEach(() => {
@@ -70,22 +68,19 @@ afterEach(() => {
 });
 
 describe("attachLeafVisibility", () => {
-  it("pauses the worker and notifies on hide, resumes on show", () => {
-    const { ctx, postMessage, listener } = makeContext();
+  it("notifies listeners on hide and marks dirty on show", () => {
+    const { ctx, listener } = makeContext();
     const handle = attachLeafVisibility(ctx);
 
     fireIntersecting(false);
     expect(ctx.visibleRef.current).toBe(false);
-    expect(postMessage).toHaveBeenCalledWith({ action: "pause" });
     expect(listener).toHaveBeenCalledWith(false);
 
-    postMessage.mockClear();
     listener.mockClear();
     ctx.dirtyRef.current = false;
     fireIntersecting(true);
     expect(ctx.visibleRef.current).toBe(true);
     expect(ctx.dirtyRef.current).toBe(true);
-    expect(postMessage).toHaveBeenCalledWith({ action: "resume" });
     expect(listener).toHaveBeenCalledWith(true);
 
     handle.destroy();
@@ -108,14 +103,11 @@ describe("attachLeafVisibility", () => {
   });
 
   it("does not re-notify on duplicate transitions", () => {
-    const { ctx, postMessage, listener } = makeContext();
+    const { ctx, listener } = makeContext();
     const handle = attachLeafVisibility(ctx);
 
     fireIntersecting(false);
     fireIntersecting(false);
-    expect(
-      postMessage.mock.calls.filter((c) => c[0].action === "pause"),
-    ).toHaveLength(1);
     expect(listener).toHaveBeenCalledTimes(1);
 
     handle.destroy();

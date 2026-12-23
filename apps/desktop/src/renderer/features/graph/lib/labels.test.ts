@@ -1,14 +1,11 @@
 import { describe, expect, it, vi, type Mock } from "vitest";
 import {
+  Canvas2dLabelPainter,
   drawOverlayLabels,
-  LABEL_MAX_DRAW_PER_FRAME,
-  LABEL_MAX_WRAP_PER_FRAME,
   labelText,
   wrapLabel,
 } from "./labels";
 
-/** Canvas stub whose drawing calls stay typed as mocks, so assertions can read
- *  `.mock.calls` without casting at every use. */
 type MockContext = CanvasRenderingContext2D & {
   clearRect: Mock;
   fillText: Mock;
@@ -24,14 +21,17 @@ function makeContext(): MockContext {
     measureText: vi.fn((text: string) => ({ width: text.length * 6 })),
     font: "",
     fillStyle: "",
+    strokeStyle: "",
+    lineJoin: "round",
+    lineWidth: 0,
     globalAlpha: 1,
   } as unknown as MockContext;
 }
 
 const base = {
-  canvasW: 200,
-  canvasH: 120,
-  positions: new Float32Array([20, 20, 21, 20]),
+  canvasW: 400,
+  canvasH: 240,
+  positions: new Float32Array([20, 20, 200, 20]),
   count: 2,
   map: [0, 1],
   hoverIndex: -1,
@@ -77,7 +77,22 @@ describe("wrapLabel", () => {
 });
 
 describe("drawOverlayLabels", () => {
-  it("draws every visible label — Obsidian does not cull overlaps", () => {
+  it("culls overlapping labels and prioritizes higher landmarkScores", () => {
+    const ctx = makeContext();
+
+    drawOverlayLabels(ctx, {
+      ...base,
+      positions: new Float32Array([100, 100, 101, 100]),
+      paths: ["low-degree.md", "hub-note.md"],
+      landmarkScores: new Float32Array([0.1, 0.95]),
+      motions: new Map(),
+    });
+
+    expect(ctx.fillText).toHaveBeenCalledTimes(1);
+    expect(ctx.fillText.mock.calls[0][0]).toBe("hub-note");
+  });
+
+  it("draws non-overlapping labels", () => {
     const ctx = makeContext();
 
     drawOverlayLabels(ctx, base);
@@ -96,27 +111,63 @@ describe("drawOverlayLabels", () => {
       isTag: [false, false],
       hoverIndex: 0,
       neighbors: [0],
+      motions: new Map(),
     });
 
     const drawn = ctx.fillText.mock.calls.map((call) => call[0]);
     expect(drawn.filter((text) => text === "same-note")).toHaveLength(1);
   });
 
-  it("never strokes labels — no halo, matching Obsidian", () => {
-    const ctx = makeContext();
+  it("strokes halo only when labelHalo is enabled", () => {
+    const ctxOn = makeContext();
+    drawOverlayLabels(ctxOn, {
+      ...base,
+      labelHalo: true,
+      haloColor: "#101514",
+      motions: new Map(),
+    });
+    expect(ctxOn.strokeText).toHaveBeenCalledTimes(2);
 
-    drawOverlayLabels(ctx, { ...base, hoverIndex: 0, neighbors: [1] });
+    const ctxOff = makeContext();
+    drawOverlayLabels(ctxOff, {
+      ...base,
+      labelHalo: false,
+      haloColor: "#101514",
+      motions: new Map(),
+    });
+    expect(ctxOff.strokeText).not.toHaveBeenCalled();
+  });
 
-    expect(ctx.strokeText).not.toHaveBeenCalled();
+  it("shows overview landmarks at zoomed-out scale only when enabled", () => {
+    const opts = {
+      ...base,
+      scale: 0.08,
+      landmarkScores: new Float32Array([0.9, 0.0]),
+      motions: new Map(),
+    };
+
+    const ctxOff = makeContext();
+    drawOverlayLabels(ctxOff, { ...opts, overviewLandmarks: false });
+    expect(ctxOff.fillText).not.toHaveBeenCalled();
+
+    const ctxOn = makeContext();
+    drawOverlayLabels(ctxOn, { ...opts, overviewLandmarks: true, motions: new Map() });
+    expect(ctxOn.fillText.mock.calls.map((call) => call[0])).toEqual(["first-note"]);
   });
 
   it("fades labels in below the octave and still shows the focused one", () => {
     const ctx = makeContext();
 
-    drawOverlayLabels(ctx, { ...base, scale: 0.4 });
+    drawOverlayLabels(ctx, { ...base, scale: 0.4, motions: new Map() });
     expect(ctx.fillText).not.toHaveBeenCalled();
 
-    drawOverlayLabels(ctx, { ...base, scale: 0.4, hoverIndex: 1, neighbors: [] });
+    drawOverlayLabels(ctx, {
+      ...base,
+      scale: 0.4,
+      hoverIndex: 1,
+      neighbors: [],
+      motions: new Map(),
+    });
     expect(ctx.fillText.mock.calls.map((call) => call[0])).toEqual(["second-note"]);
   });
 
@@ -125,7 +176,8 @@ describe("drawOverlayLabels", () => {
     const motions = new Map<number, { fade: number; move: number }>();
     const opts = {
       ...base,
-      positions: new Float32Array([20, 20, 80, 20, 150, 20]),
+      canvasW: 600,
+      positions: new Float32Array([40, 40, 180, 40, 340, 40]),
       count: 3,
       map: [0, 1, 2],
       paths: ["a.md", "b.md", "c.md"],
@@ -136,15 +188,12 @@ describe("drawOverlayLabels", () => {
       scale: 2,
     };
 
-    // Warm the fade toward 1 for every label.
     for (let frame = 0; frame < 80; frame++) drawOverlayLabels(ctx, opts);
-    // Now hover node 0: unrelated node 2 eases to 0.2, node 1 stays 1.
     for (let frame = 0; frame < 80; frame++) drawOverlayLabels(ctx, opts);
 
     expect(motions.get(0)!.fade).toBeCloseTo(1, 2);
     expect(motions.get(1)!.fade).toBeCloseTo(1, 2);
     expect(motions.get(2)!.fade).toBeCloseTo(0.2, 2);
-    // The focused label is moved down by the eased 15 px.
     expect(motions.get(0)!.move).toBeCloseTo(15, 1);
     expect(motions.get(2)!.move).toBeCloseTo(0, 1);
   });
@@ -158,8 +207,9 @@ describe("drawOverlayLabels", () => {
       map: [0],
       paths: ["a very long note name that cannot fit on one single line.md"],
       isTag: [false],
-      positions: new Float32Array([20, 20]),
+      positions: new Float32Array([180, 20]),
       scale: 1,
+      motions: new Map(),
     });
 
     expect(ctx.fillText.mock.calls.length).toBeGreaterThan(1);
@@ -170,50 +220,89 @@ describe("drawOverlayLabels", () => {
 
   it("bounds labels drawn per frame, focused label first", () => {
     const ctx = makeContext();
-    const n = 5000;
+    const n = 500;
     const positions = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      positions[i * 2] = (i % 10) * 120;
+      positions[i * 2 + 1] = Math.floor(i / 10) * 40;
+    }
     const map = Array.from({ length: n }, (_, i) => i);
     const paths = Array.from({ length: n }, (_, i) => `note-${i}.md`);
     const isTag = Array.from({ length: n }, () => false);
 
     drawOverlayLabels(ctx, {
       ...base,
+      canvasW: 1600,
+      canvasH: 2000,
       positions,
       count: n,
       map,
       paths,
       isTag,
-      hoverIndex: 4999,
+      hoverIndex: n - 1,
       neighbors: [0, 1, 2],
-      maxLabelsPerFrame: 100,
+      maxLabelsPerFrame: 20,
+      motions: new Map(),
     });
 
-    expect(ctx.fillText.mock.calls.length).toBeLessThanOrEqual(100);
-    // The focused label is prioritized ahead of grid order.
-    expect(ctx.fillText.mock.calls[0][0]).toBe("note-4999");
+    expect(ctx.fillText.mock.calls.length).toBeLessThanOrEqual(20);
+    expect(ctx.fillText.mock.calls[0][0]).toBe(`note-${n - 1}`);
   });
 
-  it("bounds fresh wrap measurements per frame", () => {
+  it("uses pre-sorted landmarkOrder to prioritize highest-landmark nodes", () => {
     const ctx = makeContext();
-    const n = 1000;
-    const positions = new Float32Array(n * 2).map(() => 20);
-    const map = Array.from({ length: n }, (_, i) => i);
-    // Short names: wrapLabel measures exactly once per label when it fits,
-    // so measureText calls count the wraps actually performed this frame.
-    const paths = Array.from({ length: n }, (_, i) => `n${i}.md`);
-    const isTag = Array.from({ length: n }, () => false);
+    const painter = new Canvas2dLabelPainter(ctx);
 
-    drawOverlayLabels(ctx, {
+    painter.paint({
       ...base,
-      positions,
-      count: n,
-      map,
-      paths,
-      isTag,
+      positions: new Float32Array([100, 100, 101, 100]),
+      paths: ["low-degree.md", "hub-note.md"],
+      landmarkScores: new Float32Array([0.1, 0.95]),
+      landmarkOrder: new Uint32Array([1, 0]),
+      motions: new Map(),
     });
 
-    expect(ctx.fillText.mock.calls.length).toBe(n);
-    expect(ctx.measureText.mock.calls.length).toBe(LABEL_MAX_WRAP_PER_FRAME);
-    expect(LABEL_MAX_DRAW_PER_FRAME).toBeGreaterThan(0);
+    expect(ctx.fillText).toHaveBeenCalledTimes(1);
+    expect(ctx.fillText.mock.calls[0][0]).toBe("hub-note");
+  });
+
+  it("skips clearRect when returning early on consecutive empty frames", () => {
+    const ctx = makeContext();
+    const painter = new Canvas2dLabelPainter(ctx);
+
+    // Initially empty: no clearRect needed when zoomed out with no labels.
+    painter.paint({
+      ...base,
+      scale: 0.1,
+      overviewLandmarks: false,
+      motions: new Map(),
+    });
+    expect(ctx.clearRect).not.toHaveBeenCalled();
+
+    // Draw a visible frame: clears once.
+    painter.paint({
+      ...base,
+      scale: 2,
+      motions: new Map(),
+    });
+    expect(ctx.clearRect).toHaveBeenCalledTimes(1);
+
+    // Transition back to empty: clears once to erase previous labels.
+    painter.paint({
+      ...base,
+      scale: 0.1,
+      overviewLandmarks: false,
+      motions: new Map(),
+    });
+    expect(ctx.clearRect).toHaveBeenCalledTimes(2);
+
+    // Consecutive empty frame: skips clearRect.
+    painter.paint({
+      ...base,
+      scale: 0.1,
+      overviewLandmarks: false,
+      motions: new Map(),
+    });
+    expect(ctx.clearRect).toHaveBeenCalledTimes(2);
   });
 });

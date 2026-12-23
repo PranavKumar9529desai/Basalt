@@ -9,6 +9,9 @@ serde = { version = "1", features = ["derive"] }
 smallvec = { version = "1.16", features = ["serde"] }
 hashbrown = "0.15"
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = "1.11"
+
 
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }

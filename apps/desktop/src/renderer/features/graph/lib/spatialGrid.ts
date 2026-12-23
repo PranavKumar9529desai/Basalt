@@ -7,7 +7,8 @@
 const MAX_GRID_CELLS = 1_048_576;
 
 export class SpatialGrid {
-  private readonly cellSize: number;
+  private readonly minCellSize: number;
+  private cellSize: number;
   private minX = 0;
   private minY = 0;
   private cols = 0;
@@ -17,25 +18,54 @@ export class SpatialGrid {
   private positions: Float32Array = new Float32Array(0);
   private sizes: Float32Array | null = null;
   private nodeCount = 0;
+  private dirty = false;
   private warned = false;
 
-  constructor(cellSize = 50) {
-    this.cellSize = cellSize;
+  constructor(minCellSize = 50) {
+    this.minCellSize = Math.max(1, minCellSize);
+    this.cellSize = this.minCellSize;
   }
 
   get count(): number {
     return this.nodeCount;
   }
 
+  get cellCount(): number {
+    this.ensureBuilt();
+    return this.cols * this.rows;
+  }
+
   /**
-   * Rebuild the spatial grid from current world positions.
-   * Runs in < 0.5ms for 25k nodes with zero object allocations.
+   * Mark the grid stale with the latest buffers in O(1) without rebuilding
+   * buckets. Buckets are rebuilt lazily on the next spatial query.
    */
-  build(positions: Float32Array, sizes?: Float32Array, count?: number): void {
+  markDirty(positions: Float32Array, sizes?: Float32Array, count?: number): void {
     const n = count ?? (positions.length >> 1);
     this.nodeCount = n;
     this.positions = positions;
     this.sizes = sizes ?? null;
+    this.dirty = true;
+  }
+
+  /**
+   * Rebuild the spatial grid from current world positions immediately.
+   * Dynamically scales `cellSize` so grid dimensions stay <= 260 x 260
+   * at any finite coordinate span.
+   */
+  build(positions: Float32Array, sizes?: Float32Array, count?: number): void {
+    this.markDirty(positions, sizes, count);
+    this.rebuild();
+  }
+
+  private ensureBuilt(): void {
+    if (!this.dirty) return;
+    this.rebuild();
+  }
+
+  private rebuild(): void {
+    this.dirty = false;
+    const n = this.nodeCount;
+    const positions = this.positions;
 
     if (n === 0) {
       this.cols = 0;
@@ -43,7 +73,7 @@ export class SpatialGrid {
       return;
     }
 
-    // Compute bounding box
+    // Compute finite bounding box (skip any non-finite coordinates safely).
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -52,20 +82,35 @@ export class SpatialGrid {
     for (let i = 0; i < n; i++) {
       const x = positions[i * 2];
       const y = positions[i * 2 + 1];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
     }
 
+    if (
+      !Number.isFinite(minX) ||
+      !Number.isFinite(maxX) ||
+      !Number.isFinite(minY) ||
+      !Number.isFinite(maxY)
+    ) {
+      this.cols = 0;
+      this.rows = 0;
+      this.nodeCount = 0;
+      return;
+    }
+
+    const spanX = maxX - minX;
+    const spanY = maxY - minY;
+    this.cellSize = Math.max(this.minCellSize, Math.max(spanX, spanY) / 256);
+
     const pad = this.cellSize;
     this.minX = minX - pad;
     this.minY = minY - pad;
-    const w = Math.max(1, maxX - minX + pad * 2);
-    const h = Math.max(1, maxY - minY + pad * 2);
-    if (!Number.isFinite(w) || !Number.isFinite(h) || w > 1e7 || h > 1e7) {
-      // A diverged simulation would crash the draw loop on an impossible
-      // grid allocation; disable picking/labels for this frame instead.
+    const w = Math.max(1, spanX + pad * 2);
+    const h = Math.max(1, spanY + pad * 2);
+    if (!Number.isFinite(w) || !Number.isFinite(h)) {
       if (!this.warned) {
         console.warn("[graph] spatial grid skipped: invalid bounds", { w, h });
         this.warned = true;
@@ -80,8 +125,6 @@ export class SpatialGrid {
     this.rows = Math.ceil(h / this.cellSize);
     const cellCount = this.cols * this.rows;
     if (cellCount > MAX_GRID_CELLS) {
-      // A 1e6-wide bound is finite but still tens of millions of cells; the
-      // old guard only checked the span and could allocate a multi-GB head.
       if (!this.warned) {
         console.warn("[graph] spatial grid skipped: cell budget", {
           w,
@@ -105,7 +148,7 @@ export class SpatialGrid {
       this.next = new Int32Array(Math.ceil(n * 1.2));
     }
 
-    // Insert each node into its cell bucket (linked list in flat array)
+    // Insert each finite node into its cell bucket (linked list in flat array)
     const invCell = 1 / this.cellSize;
     const cols = this.cols;
     const rows = this.rows;
@@ -113,8 +156,11 @@ export class SpatialGrid {
     const originY = this.minY;
 
     for (let i = 0; i < n; i++) {
-      const cx = Math.max(0, Math.min(cols - 1, Math.floor((positions[i * 2] - originX) * invCell)));
-      const cy = Math.max(0, Math.min(rows - 1, Math.floor((positions[i * 2 + 1] - originY) * invCell)));
+      const x = positions[i * 2];
+      const y = positions[i * 2 + 1];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const cx = Math.max(0, Math.min(cols - 1, Math.floor((x - originX) * invCell)));
+      const cy = Math.max(0, Math.min(rows - 1, Math.floor((y - originY) * invCell)));
       const cellIdx = cy * cols + cx;
       this.next[i] = this.head[cellIdx];
       this.head[cellIdx] = i;
@@ -127,7 +173,11 @@ export class SpatialGrid {
    */
   pick(wx: number, wy: number, scale: number, nodeSizeMult = 1): number {
     const n = this.nodeCount;
-    if (n === 0 || this.cols === 0 || this.rows === 0 || scale <= 0) {
+    if (n === 0 || scale <= 0) {
+      return -1;
+    }
+    this.ensureBuilt();
+    if (this.cols === 0 || this.rows === 0) {
       return -1;
     }
 
@@ -135,11 +185,23 @@ export class SpatialGrid {
     const centerCol = Math.floor((wx - this.minX) * invCell);
     const centerRow = Math.floor((wy - this.minY) * invCell);
 
-    // Search 3x3 neighborhood around cursor cell
-    const minCol = Math.max(0, centerCol - 1);
-    const maxCol = Math.min(this.cols - 1, centerCol + 1);
-    const minRow = Math.max(0, centerRow - 1);
-    const maxRow = Math.min(this.rows - 1, centerRow + 1);
+    // Search dynamic neighborhood around cursor cell based on max hit radius.
+    const maxNodeHitWorld =
+      ((Math.max(
+        2.5,
+        2 * 30 * Math.sqrt(Math.max(scale, 0.001)) * nodeSizeMult,
+      ) +
+        6) *
+        0.5) /
+      scale;
+    const cellRadius = Math.max(
+      1,
+      Math.min(4, Math.ceil(maxNodeHitWorld / this.cellSize)),
+    );
+    const minCol = Math.max(0, centerCol - cellRadius);
+    const maxCol = Math.min(this.cols - 1, centerCol + cellRadius);
+    const minRow = Math.max(0, centerRow - cellRadius);
+    const maxRow = Math.min(this.rows - 1, centerRow + cellRadius);
 
     let bestHit = -1;
     let bestDistSq = Infinity;
@@ -190,13 +252,15 @@ export class SpatialGrid {
     const n = this.nodeCount;
     if (
       n === 0 ||
-      this.cols === 0 ||
-      this.rows === 0 ||
       !Number.isFinite(minWx) ||
       !Number.isFinite(minWy) ||
       !Number.isFinite(maxWx) ||
       !Number.isFinite(maxWy)
     ) {
+      return [];
+    }
+    this.ensureBuilt();
+    if (this.cols === 0 || this.rows === 0) {
       return [];
     }
 

@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import { useStore, type StoreApi } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 import { createStore } from "zustand/vanilla";
-import type { GraphColorGroup } from "../types";
+import type { GraphColorGroup, GraphLayoutMode } from "../types";
 
 export interface GraphControlsData {
   query: string;
@@ -13,6 +13,9 @@ export interface GraphControlsData {
   showAttach: boolean;
   hideUnresolved: boolean;
   showArrows: boolean;
+  overviewLandmarks: boolean;
+  labelHalo: boolean;
+  layoutMode: GraphLayoutMode;
   repelStrength: number;
   linkDistance: number;
   linkStrength: number;
@@ -38,6 +41,9 @@ export interface GraphControlsActions {
   setShowAttach: (showAttach: boolean) => void;
   setHideUnresolved: (hideUnresolved: boolean) => void;
   setShowArrows: (showArrows: boolean) => void;
+  setOverviewLandmarks: (overviewLandmarks: boolean) => void;
+  setLabelHalo: (labelHalo: boolean) => void;
+  setLayoutMode: (layoutMode: GraphLayoutMode) => void;
   setRepelStrength: (repelStrength: number) => void;
   setLinkDistance: (linkDistance: number) => void;
   setLinkStrength: (linkStrength: number) => void;
@@ -68,6 +74,9 @@ export const DEFAULT_GRAPH_CONTROLS: GraphControlsData = {
   showAttach: false,
   hideUnresolved: false,
   showArrows: false,
+  overviewLandmarks: false,
+  labelHalo: true,
+  layoutMode: "auto",
   repelStrength: 10,
   linkDistance: 250,
   linkStrength: 1,
@@ -91,6 +100,12 @@ function sanitizeInitialControls(
   return {
     ...DEFAULT_GRAPH_CONTROLS,
     ...initial,
+    layoutMode:
+      initial.layoutMode === "classic" ||
+      initial.layoutMode === "clustered" ||
+      initial.layoutMode === "auto"
+        ? initial.layoutMode
+        : DEFAULT_GRAPH_CONTROLS.layoutMode,
     localDepth: Math.max(
       1,
       Math.min(5, initial.localDepth ?? DEFAULT_GRAPH_CONTROLS.localDepth),
@@ -130,6 +145,9 @@ export function createGraphLeafStore(
       setShowAttach: (showAttach) => set({ showAttach }),
       setHideUnresolved: (hideUnresolved) => set({ hideUnresolved }),
       setShowArrows: (showArrows) => set({ showArrows }),
+      setOverviewLandmarks: (overviewLandmarks) => set({ overviewLandmarks }),
+      setLabelHalo: (labelHalo) => set({ labelHalo }),
+      setLayoutMode: (layoutMode) => set({ layoutMode }),
       setRepelStrength: (repelStrength) => set({ repelStrength }),
       setLinkDistance: (linkDistance) => set({ linkDistance }),
       setLinkStrength: (linkStrength) => set({ linkStrength }),
@@ -158,6 +176,9 @@ export function createGraphLeafStore(
           showAttach: s.showAttach,
           hideUnresolved: s.hideUnresolved,
           showArrows: s.showArrows,
+          overviewLandmarks: s.overviewLandmarks,
+          labelHalo: s.labelHalo,
+          layoutMode: s.layoutMode,
           repelStrength: s.repelStrength,
           linkDistance: s.linkDistance,
           linkStrength: s.linkStrength,

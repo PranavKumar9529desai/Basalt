@@ -16,13 +16,21 @@
 //! primary Obsidian kernel (`.9`); the previous coarser `2.0` diverged from it.
 
 mod collision;
+mod community;
 mod force_graph;
 mod layout_graph;
+#[cfg(not(target_arch = "wasm32"))]
+mod morton;
 mod params;
+#[cfg(test)]
+mod phase1_tests;
 mod quadtree;
 #[cfg(test)]
 mod tests;
 
-pub use force_graph::ForceGraph;
+pub use community::{detect_communities, CommunityResult};
+pub use force_graph::{ForceGraph, LayoutMode};
+#[cfg(not(target_arch = "wasm32"))]
+pub use force_graph::StepTimings;
 pub use layout_graph::LayoutGraph;
 pub use params::GraphParams;

@@ -142,6 +142,7 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     heavy_unit_ep!("get_untagged_notes", Vec<String>, commands::get_untagged_notes),
     sync_unit_ep!("get_vault_revision", commands::VaultRevision, commands::get_vault_revision),
     heavy_unit_ep!("get_workspace_snapshot", basalt_types::WorkspaceSnapshot, commands::get_workspace_snapshot),
+    sync_ep!("graph_session_close", commands::graph_session::GraphSessionCloseArgs, bool, commands::graph_session::graph_session_close),
     sync_unit_ep!("list_named_workspaces", Vec<String>, commands::list_named_workspaces),
     async_ep!("list_plugins", EmptyArgs, Vec<basalt_plugin_host::PluginInfo>, |st, _a| {
         commands::list_plugins(st)
@@ -537,8 +538,9 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
 
 #[rustfmt::skip]
 pub static BULK_ENDPOINTS: &[BulkEndpointSpec] = &[
-    bulk_async_ep!("get_graph", crate::commands::get_graph),
     bulk_sync_ep!("get_vault_tree", GetVaultTreeArgs, crate::commands::get_vault_tree),
+    bulk_async_ep!("graph_session_open", commands::graph_session::GraphSessionOpenArgs, crate::commands::graph_session::graph_session_open),
+    bulk_async_ep!("graph_session_step", commands::graph_session::GraphSessionStepArgs, crate::commands::graph_session::graph_session_step),
 ];
 
 pub fn find_bulk(name: &str) -> Option<&'static BulkEndpointSpec> {
@@ -681,9 +683,7 @@ mod tests {
 
     #[test]
     fn bulk_endpoints_are_findable_and_not_in_the_query_table() {
-        assert!(find_bulk("get_graph").is_some());
         assert!(find_bulk("get_vault_tree").is_some());
-        assert!(find("get_graph").is_none());
         assert!(find("get_vault_tree").is_none());
     }
 }

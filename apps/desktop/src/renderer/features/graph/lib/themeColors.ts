@@ -8,9 +8,42 @@
 // size. Graph colors resolve from tokens, so a theme swap repaints the whole
 // graph in the new palette.
 import type { GraphColorGroup } from "../types";
-import { evaluateColorGroups } from "./colorGroups";
 
 type Rgb = [number, number, number];
+
+/** Parse a CSS hex (`#rgb` / `#rrggbb`) or `rgb()/rgba()` color into 0..1 RGB. */
+export function parseCssColor01(color: string): Rgb | null {
+  const s = color.trim();
+  if (s.startsWith("#")) {
+    const hex = s.slice(1);
+    if (hex.length === 3) {
+      const r = Number.parseInt(hex[0] + hex[0], 16);
+      const g = Number.parseInt(hex[1] + hex[1], 16);
+      const b = Number.parseInt(hex[2] + hex[2], 16);
+      if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+        return [r / 255, g / 255, b / 255];
+      }
+      return null;
+    }
+    if (hex.length >= 6) {
+      const r = Number.parseInt(hex.slice(0, 2), 16);
+      const g = Number.parseInt(hex.slice(2, 4), 16);
+      const b = Number.parseInt(hex.slice(4, 6), 16);
+      if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+        return [r / 255, g / 255, b / 255];
+      }
+      return null;
+    }
+    return null;
+  }
+  const m =
+    /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?/.exec(
+      s,
+    );
+  if (!m) return null;
+  if (m[4] !== undefined && Number(m[4]) === 0) return null;
+  return [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
+}
 
 export interface ThemeColors {
   note: Rgb;
@@ -22,6 +55,7 @@ export interface ThemeColors {
   edge: Rgb;
   label: string;
   labelAlpha: number;
+  backgroundCss: string;
   /** True when the background is light; the graph spends less ink there. */
   light: boolean;
   hoverFill: Rgb;
@@ -45,6 +79,7 @@ export const FALLBACK_COLORS: ThemeColors = {
   edge: [0.45, 0.49, 0.58],
   label: "#f2f4f8",
   labelAlpha: 1,
+  backgroundCss: "#101514",
   light: false,
   hoverFill: [1, 0.42, 0],
   hoverRing: [0.58, 0.83, 1],
@@ -112,6 +147,10 @@ export function readThemeColors(): ThemeColors {
     edge: resolve("--sat-graph-edge", "#737c94"),
     label: resolveCss("--sat-graph-label", light ? "#1f2328" : "#f2f4f8"),
     labelAlpha: resolveOpacity("--sat-graph-label-opacity", "1"),
+    backgroundCss: resolveCss(
+      "--sat-graph-background",
+      light ? "#ffffff" : "#101514",
+    ),
     light,
     hoverFill: resolve("--sat-graph-hover-fill", "#ff6a00"),
     hoverRing: resolve("--sat-graph-hover-ring", "#94d5ff"),
@@ -127,7 +166,7 @@ export interface ColorContext {
   focusedPath?: string | null;
   paths: string[];
   attach: boolean[];
-  tags: string[][];
+  colorGroupIndices?: Uint8Array;
   colorGroups?: GraphColorGroup[];
 }
 
@@ -148,14 +187,14 @@ function paintFor(full: number, ctx: ColorContext): NodePaint {
   if (ctx.focusedPath && ctx.paths[full] === ctx.focusedPath) {
     return { color: tc.focused, alpha: 1 };
   }
-  // Priority: user-defined color groups evaluated in definition order.
-  if (ctx.colorGroups?.length) {
-    const match = evaluateColorGroups(
-      full,
-      ctx.colorGroups,
-      { tags: ctx.tags, paths: ctx.paths, isTag: ctx.isTag },
-    );
-    if (match) return { color: match, alpha: 1 };
+  // Priority: Rust-evaluated color group index (0..254; 255 = unmatched).
+  if (ctx.colorGroups?.length && ctx.colorGroupIndices) {
+    const idx = ctx.colorGroupIndices[full];
+    if (idx !== undefined && idx < 255) {
+      const hex = ctx.colorGroups[idx]?.color;
+      const parsed = hex ? parseCssColor01(hex) : null;
+      if (parsed) return { color: parsed, alpha: 1 };
+    }
   }
   if (ctx.isTag[full]) return { color: tc.tag, alpha: 1 };
   // `color-fill-unresolved` is text.faint at opacity 0.5; the alpha travels

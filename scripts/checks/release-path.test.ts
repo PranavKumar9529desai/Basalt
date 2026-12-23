@@ -36,9 +36,8 @@ describe("canonical release command", () => {
     }
   });
 
-  it("verifies both generated WASM artifacts in the one verify:wasm gate", () => {
+  it("verifies the generated frontmatter WASM artifact in the one verify:wasm gate", () => {
     expect(steps(pkg.scripts["verify:wasm"] ?? "")).toEqual([
-      "node crates/basalt-wasm/graph-wasm/verify.mjs",
       "node crates/basalt-wasm/frontmatter-wasm/verify.mjs",
     ]);
   });

@@ -16,7 +16,7 @@ describe("graph shaders compilation", () => {
         typeof val === "string" && val.startsWith("#version 300 es"),
     );
 
-    expect(entries.length).toBeGreaterThanOrEqual(10);
+    expect(entries.length).toBeGreaterThanOrEqual(8);
 
     for (const [name, src] of entries) {
       const stage = name.includes("VERT") ? "vert" : "frag";

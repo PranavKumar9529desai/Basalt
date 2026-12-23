@@ -14,7 +14,6 @@ function context(overrides: Partial<ColorContext> = {}): ColorContext {
     isUnresolved: [false],
     paths: ["note.md"],
     attach: [false],
-    tags: [[]],
     ...overrides,
   };
 }
@@ -115,6 +114,7 @@ describe("Obsidian fill priority", () => {
   it("lets a colour group override type, and the focused path override the group", () => {
     const grouped = context({
       isUnresolved: [true],
+      colorGroupIndices: new Uint8Array([0]),
       colorGroups: [{ id: "g", query: "path:note", color: "#123456" }],
     });
     const color = buildColorArray([0], grouped);

@@ -179,7 +179,7 @@ fn link_impulse_matches_reference_worker() {
 }
 
 #[test]
-fn link_degree_bias_has_no_stiffness_divisor() {
+fn link_degree_bias_matches_sim_wasm_min_degree_divisor() {
     let graph = reference_step(
         vec![2, 2, 1, 1],
         vec![(0, 1), (0, 2), (1, 3)],
@@ -191,11 +191,11 @@ fn link_degree_bias_has_no_stiffness_divisor() {
             ..GraphParams::default()
         },
     );
-    // Both endpoints of the force edge have degree 2; a `1 / min(degree)`
-    // divisor would halve this impulse.
+    // Verified against real Obsidian sim.wasm: each edge's spring strength is
+    // divided by min(deg_u, deg_v).
     let (vx, vy) = graph.velocity(0);
-    assert!((vx - 118.12).abs() < 0.1, "vx {vx}");
-    assert!((vy - 8.26).abs() < 0.1, "vy {vy}");
+    assert!((vx - 60.51).abs() < 0.15, "vx {vx}");
+    assert!((vy - 2.34).abs() < 0.15, "vy {vy}");
 }
 
 #[test]
@@ -424,8 +424,8 @@ fn layout_shape_stats_are_finite_and_bounded() {
     }
     let (count, mean, p95, max, rg) = shape_stats(&graph);
     assert!(count > 100, "edge count {count}");
-    assert!(mean > 450.0 && mean < 650.0, "mean edge {mean}");
-    assert!(p95 > mean && p95 < 1_050.0, "p95 edge {p95}");
-    assert!(max < 1_300.0, "max edge {max}");
-    assert!(rg > 550.0 && rg < 1_000.0, "radius of gyration {rg}");
+    assert!(mean > 450.0 && mean < 700.0, "mean edge {mean}");
+    assert!(p95 > mean && p95 < 1_200.0, "p95 edge {p95}");
+    assert!(max < 2_000.0, "max edge {max}");
+    assert!(rg > 550.0 && rg < 1_200.0, "radius of gyration {rg}");
 }

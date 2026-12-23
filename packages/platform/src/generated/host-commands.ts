@@ -374,6 +374,11 @@ export function createEndpointTables(transport: DirectTransport) {
           "get_workspace_snapshot",
           args[0] as Record<string, unknown> | undefined,
         ),
+      graph_session_close: (...args: RequestArgs<CoreEndpoints["graph_session_close"]["args"]>) =>
+        sendQuery<CoreEndpoints["graph_session_close"]["result"]>(
+          "graph_session_close",
+          args[0] as Record<string, unknown> | undefined,
+        ),
       list_named_workspaces: (...args: RequestArgs<CoreEndpoints["list_named_workspaces"]["args"]>) =>
         sendQuery<CoreEndpoints["list_named_workspaces"]["result"]>(
           "list_named_workspaces",
@@ -821,14 +826,19 @@ export function createEndpointTables(transport: DirectTransport) {
         ),
     } as const,
     bulk: {
-      get_graph: (...args: RequestArgs<BulkEndpoints["get_graph"]["args"]>) =>
-        sendBulk<BulkEndpoints["get_graph"]["result"]>(
-          "get_graph",
-          args[0] as Record<string, unknown> | undefined,
-        ),
       get_vault_tree: (...args: RequestArgs<BulkEndpoints["get_vault_tree"]["args"]>) =>
         sendBulk<BulkEndpoints["get_vault_tree"]["result"]>(
           "get_vault_tree",
+          args[0] as Record<string, unknown> | undefined,
+        ),
+      graph_session_open: (...args: RequestArgs<BulkEndpoints["graph_session_open"]["args"]>) =>
+        sendBulk<BulkEndpoints["graph_session_open"]["result"]>(
+          "graph_session_open",
+          args[0] as Record<string, unknown> | undefined,
+        ),
+      graph_session_step: (...args: RequestArgs<BulkEndpoints["graph_session_step"]["args"]>) =>
+        sendBulk<BulkEndpoints["graph_session_step"]["result"]>(
+          "graph_session_step",
           args[0] as Record<string, unknown> | undefined,
         ),
     } as const,

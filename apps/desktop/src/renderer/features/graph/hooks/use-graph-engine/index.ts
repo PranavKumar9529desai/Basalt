@@ -12,7 +12,7 @@
 //! `[theme]` the color context + theme change tracking. `[hook]` composes
 //! them all into `useGraphEngine`.
 //!
-//! Kept as a folder (not folded into lib/graphWorker.ts) so main-thread code
+//! Kept as a folder so main-thread code
 //! never statically imports the worker module — the worker is loaded only via
 //! `new Worker(new URL(...))`, preserving the original side-effect boundary.
 export { useGraphEngine } from "./hook";

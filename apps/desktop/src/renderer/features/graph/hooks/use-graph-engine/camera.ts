@@ -10,6 +10,7 @@ import {
   MAX_SCALE,
   MIN_SCALE,
   centerView,
+  fitCoreView,
   fitView,
   openView,
   toScreen,
@@ -265,17 +266,56 @@ function centerOn(ctx: EngineContext, full: number): void {
 }
 
 /**
- * First frame of a graph with no remembered camera: unit scale, layout centre
- * on screen (Obsidian's `setScale(1)` + `resetPan`). Deliberately not a fit —
- * see `OPEN_SCALE`.
+ * First frame of a graph with no remembered camera: fit the 95% core of
+ * positions (clamped to `<= 1.0`), falling back to `openView` if no positions
+ * exist yet.
  */
 export function open(ctx: EngineContext): void {
   const canvas = ctx.glRef.current;
   const width = canvas?.clientWidth ?? 0;
   const height = canvas?.clientHeight ?? 0;
   if (width <= 0 || height <= 0) return;
-  openView(ctx.viewRef.current, width, height);
+  const f = ctx.frameRef.current;
+  const count = ctx.activeMapRef.current.length;
+  if (f && f.positions && f.positions.length >= count * 2 && count > 0) {
+    fitCoreView(ctx.viewRef.current, f.positions, count, width, height, 1.0);
+  } else {
+    openView(ctx.viewRef.current, width, height);
+  }
   commitView(ctx);
+}
+
+/**
+ * Guarantee the camera frames visible nodes after session open/refresh:
+ * - Unplaced camera: calls `open(ctx)`.
+ * - Placed camera that drifted off-scene, or a narrow query/local result:
+ *   refits with `fitCoreView`.
+ */
+export function ensureCameraVisible(
+  ctx: EngineContext,
+  autoRefitNarrow: boolean,
+): void {
+  if (!ctx.viewRef.current.placed) {
+    open(ctx);
+    return;
+  }
+  const f = ctx.frameRef.current;
+  const count = ctx.activeMapRef.current.length;
+  const canvas = ctx.glRef.current;
+  const width = canvas?.clientWidth ?? 0;
+  const height = canvas?.clientHeight ?? 0;
+  if (!f || count === 0 || width <= 0 || height <= 0) return;
+  const visible = isCameraViewingScene(
+    ctx.viewRef.current,
+    f.positions,
+    count,
+    width,
+    height,
+  );
+  if (!visible || (autoRefitNarrow && count > 0 && count < 500)) {
+    fitCoreView(ctx.viewRef.current, f.positions, count, width, height, 1.0);
+    commitView(ctx);
+  }
 }
 
 /** Wire the stable call-throughs (`fitRef`/`centerOnRef`). */

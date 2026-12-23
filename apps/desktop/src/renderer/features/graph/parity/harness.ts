@@ -160,7 +160,6 @@ async function run(): Promise<void> {
     webgl.setNodeSizeMult(1);
     webgl.setLineSizeMult(1);
     webgl.render();
-    pick = webgl.pickNode(FIXTURE_WIDTH / 2, FIXTURE_HEIGHT / 2);
 
     const labelCanvas = mountCanvas(host, "parity-labels");
     drawLabels(labelCanvas, frame, view);

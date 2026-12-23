@@ -6,34 +6,24 @@
 
 ---
 
-## 1. Dual-Engine Architecture (Measured Choice: GPU-First, WASM Fallback)
+## 1. Single-Engine Architecture (Native Graph Session + WebGL2 Renderer)
 
-The graph layout computation has two engines designed as a runtime fallback pair:
+The graph layout computation runs on the native Rust host as a `graph session` (ADR-0148):
 
 ```mermaid
 flowchart TD
-    Engine[use-graph-engine] --> Probe{GraphSim.isSupported}
-    Probe -->|Yes| Primary[PRIMARY: GraphSim on GPU]
-    Probe -->|No| Fallback[FALLBACK: Rust WASM Worker]
-    Primary -->|simTexture| Renderer[GraphRenderer WebGL2]
-    Fallback -->|positionsTex| Renderer
+    Engine[use-graph-engine] -->|graph session IPC| Native[basalt-graph native session]
+    Native -->|positions & scene frames| Renderer[GraphRenderer WebGL2]
 ```
 
-1. **Primary: `GraphSim` (GPU Barnes-Hut on a cell hierarchy)**:
-   - When WebGL2 supports `EXT_color_buffer_float` and `EXT_float_blend`, `renderer.createSim()` returns a `GraphSim` instance.
-   - **`GraphSim` mirrors the CPU constants and force laws; the CPU is the reference.** The GPU evaluates all incident links from raw positions in one parallel pass; the CPU evaluates predicted endpoints sequentially. Every shared constant is pinned to the Rust source by `packages/graph/tests/sim-params.test.ts`.
-   - WebGL2 has no compute shaders, SSBOs or atomics, so the CPU engine's data-dependent quadtree is replaced by a uniform cell hierarchy: 256×256 base cells holding `(mass, sumX, sumY)`, downsampled by 2×2 per level (8 levels), ping-ponged between two texture arrays. Per step: bounds reduction → base grid splat → pyramid downsample → collision field → integrate.
-   - `FRAG_SIM_INTEGRATE` descends the hierarchy depth-first per body, accepting a cell as one point mass when `size² < θ²·d²` (θ = 0.9) and refining into its four children otherwise, so every other body is visited exactly once. Springs come from the CSR neighbour list; the 120 u pairwise separation term is an additive field (linear kernel ⇒ exact sum), scaled by the cooling alpha.
-   - Bounds are reduced **on the GPU** every step. Do not reintroduce a host-side bounding box: the CPU mirror is throttled to label/drag cadence, and at 25k nodes positions are sampled from VRAM, so a host bbox is never refreshed.
-2. **CPU reference: `graph_sim.wasm` (Rust WASM Worker)**:
-   - The worker runs the reference Barnes-Hut quadtree and d3-force laws on a background CPU thread, driving the phase-split `graph_step_budgeted` protocol (#491) in time-compensated ~8 ms slices — frames post only when a step completes, so ticked physics is bit-identical to whole-step physics.
+1. **Layout & Filtering (`basalt-graph` native session)**:
+   - The native host owns the graph snapshot revision, Barnes-Hut force layout, filter/color-group evaluation, and incremental frame streaming.
    - Positions are uploaded via `renderer.setPositions(positions)` to `this.buffers.positionsTex`.
+2. **Rendering (`GraphRenderer` WebGL2)**:
+   - Single WebGL2 scene renderer with instanced node quads, edges, and directional arrows.
+   - Picking uses the main-thread `SpatialGrid` (`lib/spatialGrid.ts`).
 
-**Engine choice is measured, not a node-count cutoff** (`lib/engineChoice.ts`, ADR-0140 decision 30). The reference figure [derived] is a ~140 ms GPU step at 25k nodes on an integrated GPU (≈0.0056 ms/node, blocking the main thread for its full duration; single-machine local timing from #496, no paired scorecard). The loader predicts the GPU step from that coefficient against the 16.7 ms frame budget; near the budget it runs one timed probe step on the user's own GPU and falls back to the worker only when the measured step busts the budget. Decisively over budget (the 25k reference case) it goes straight to the budgeted worker. The explicit `basalt_graph_engine` override still wins both ways.
-
-🚫 **NEVER** remove the GPU path, globally prefer the worker, or delete the worker fallback. The measured step budget in `engineChoice.ts` is the one sanctioned selector.
-
-**Runtime gating** (`hooks/use-graph-engine/visibility.ts`, decision 31): leaf visibility (IntersectionObserver + document visibility) gates the sim pump, worker ticks (`pause`/`resume` messages), and repaint — a hidden leaf schedules no rAF frames and the worker stops ticking. Vault refreshes for a hidden leaf defer to the next visible transition (pull-on-visible). Unchanged snapshots short-circuit before decode (`lib/snapshotFreshness.ts`, decision 50): no adjacency rebuild, reseed, or re-cool. Labels enforce per-frame draw/wrap budgets in `lib/labels.ts` (focused + neighbours first). WebGL context loss is recovered in place by the draw loop (`scene.ts` `restoreRendererResources` + `GraphRenderer.rebuildResources()`): GL resources and the GPU sim are rebuilt from the last frame without a leaf remount.
+**Runtime gating** (`hooks/use-graph-engine/visibility.ts`): leaf visibility (IntersectionObserver + document visibility) gates repaint — a hidden leaf schedules no rAF frames. Vault refreshes for a hidden leaf defer to the next visible transition (pull-on-visible). Labels enforce per-frame draw/wrap budgets in `lib/labels.ts` (focused + neighbours first). WebGL context loss is recovered in place by the draw loop (`scene.ts` `restoreRendererResources` + `GraphRenderer.rebuildResources()`): GL resources are rebuilt from the last frame without a leaf remount.
 
 ---
 
@@ -41,11 +31,7 @@ flowchart TD
 
 1. **`uPositions` & `uPositionsW` Texture Binding Contract**:
    `VERT_SCENE_TEX` and `VERT_EDGE_TEX` sample node positions via `texelFetch(uPositions, ivec2(id % w, id / w), 0)`.
-   - In **both** primary and fallback paths, `render.ts` MUST resolve:
-     ```typescript
-     const activePosTex = this.buffers.simTexture ?? this.buffers.positionsTex;
-     const activeWidth = this.buffers.simSource ? this.buffers.simTextureW : this.buffers.positionsTexW;
-     ```
+   - `render.ts` binds `this.buffers.positionsTex` with width `this.buffers.positionsTexW`.
    - 🚫 **NEVER** leave `uPositionsW = 0`. Division by zero in GLSL (`id % 0`) corrupts node rendering across all drivers.
 
 2. **Colors & CSS Custom Properties**:

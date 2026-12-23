@@ -52,8 +52,14 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     lastWheel: ctx.lastWheelRef,
     keys: ctx.keysRef,
     panVelocity: ctx.panVelocityRef,
-    worker: ctx.workerRef,
-    sim: ctx.simRef,
+    hoverPointer: ctx.hoverPointerRef,
+    queueStep: (patch) => {
+      ctx.pendingStepRef.current = {
+        ...ctx.pendingStepRef.current,
+        ...patch,
+      };
+      ctx.dirtyRef.current = true;
+    },
     openNote: ctx.openNoteRef,
     setMenu: ctx.setMenu,
     setHover: ctx.setHover,

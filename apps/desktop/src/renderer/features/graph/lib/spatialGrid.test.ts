@@ -84,4 +84,39 @@ describe("SpatialGrid", () => {
     // Query with degenerate/NaN inputs
     expect(grid.queryBounds(NaN, 0, 100, 100)).toEqual([]);
   });
+
+  it("adapts cellSize for huge coordinate spans with bounded cell count", () => {
+    const grid = new SpatialGrid(50);
+    const positions = new Float32Array([-50000, -50000, 0, 0, 50000, 50000]);
+    const sizes = new Float32Array([10, 10, 10]);
+    grid.build(positions, sizes, 3);
+
+    expect(grid.count).toBe(3);
+    expect(grid.cellCount).toBeLessThanOrEqual(260 * 260);
+    expect(grid.pick(-50000, -50000, 1.0)).toBe(0);
+    expect(grid.pick(0, 0, 1.0)).toBe(1);
+    expect(grid.pick(50000, 50000, 1.0)).toBe(2);
+  });
+
+  it("defers bucket rebuild on markDirty until queried", () => {
+    const grid = new SpatialGrid(40);
+    const positions1 = new Float32Array([0, 0, 100, 100]);
+    grid.build(positions1, undefined, 2);
+    expect(grid.pick(0, 0, 1.0)).toBe(0);
+
+    // Move node 0 far away and markDirty without calling pick/queryBounds yet.
+    const positions2 = new Float32Array([300, 300, 100, 100]);
+    grid.markDirty(positions2, undefined, 2);
+    expect(grid.count).toBe(2);
+
+    // First query triggers the lazy rebuild against positions2.
+    expect(grid.pick(0, 0, 1.0)).toBe(-1);
+    expect(grid.pick(300, 300, 1.0)).toBe(0);
+
+    // queryBounds also sees freshly marked dirty positions.
+    const positions3 = new Float32Array([500, 500, 100, 100]);
+    grid.markDirty(positions3, undefined, 2);
+    expect(grid.queryBounds(490, 490, 510, 510)).toEqual([0]);
+    expect(grid.cellCount).toBeGreaterThan(0);
+  });
 });

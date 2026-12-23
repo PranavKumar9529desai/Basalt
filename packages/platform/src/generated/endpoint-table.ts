@@ -74,6 +74,7 @@ export const queryEndpoints = [
   "get_untagged_notes",
   "get_vault_revision",
   "get_workspace_snapshot",
+  "graph_session_close",
   "list_named_workspaces",
   "list_plugins",
   "list_recovery_files",
@@ -166,6 +167,7 @@ export const queryEndpoints = [
 ] as const;
 
 export const bulkEndpoints = [
-  "get_graph",
-  "get_vault_tree"
+  "get_vault_tree",
+  "graph_session_open",
+  "graph_session_step"
 ] as const;

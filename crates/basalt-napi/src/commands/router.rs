@@ -158,7 +158,6 @@ pub fn cached_binary(cmd: &str) -> napi::Result<Option<std::sync::Arc<[u8]>>> {
                     .map(|(_, bytes)| bytes),
             )
         }
-        "get_graph" => ("get_graph", session.current_cached_graph_snapshot()),
         _ => ("", None),
     };
     if let (Some(start), Some(bytes)) = (t0, out.as_ref()) {

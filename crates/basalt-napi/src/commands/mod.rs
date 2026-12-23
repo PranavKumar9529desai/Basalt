@@ -15,6 +15,7 @@ pub mod files;
 pub mod folder_view;
 pub mod folders;
 pub mod fonts;
+pub mod graph_session;
 pub mod hotkeys;
 pub mod kanban;
 pub mod links;
@@ -96,6 +97,11 @@ pub use event_calendar::{
     save_calendar,
 };
 pub use fonts::get_system_fonts;
+pub use graph_session::{
+    graph_session_close, graph_session_open, graph_session_step, GraphColorGroupRule,
+    GraphForcesArgs, GraphPinArgs, GraphSessionCloseArgs, GraphSessionOpenArgs,
+    GraphSessionStepArgs,
+};
 pub use kanban::{
     create_untitled_kanban, parse_kanban_content, read_kanban, read_kanban_with_rev, save_kanban,
 };
@@ -119,7 +125,7 @@ pub use settings::{list_snippets, set_setting, set_snippet_enabled};
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};
 pub use templates::{list_templates, read_template};
 pub use vault::{
-    get_graph, get_vault_revision, get_vault_tree, reindex_vault,
+    get_vault_revision, get_vault_tree, reindex_vault,
     VaultRevision,
 };
 pub use vault_registry::{list_vaults, remove_vault};

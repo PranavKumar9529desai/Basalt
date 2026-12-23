@@ -458,6 +458,37 @@ macro_rules! bytes_ep {
 
 #[macro_export]
 macro_rules! bulk_async_ep {
+    ($name:literal, $args:ty, $cmd:path) => {
+        $crate::ipc::contract::BulkEndpointSpec {
+            name: $name,
+            heavy: false,
+            handler: |st, payload| {
+                Box::pin(async move {
+                    let args: $args = $crate::commands::args::parse(payload)?;
+                    let t0 = $crate::ipc::trace::is_enabled().then(std::time::Instant::now);
+                    let bytes = $cmd(st, args).await?;
+                    if let Some(start) = t0 {
+                        let elapsed_us = start.elapsed().as_micros() as u64;
+                        $crate::ipc::trace::push($crate::ipc::trace::RustIpcSpan {
+                            cmd: $name,
+                            payload_format: "binary",
+                            payload_bytes: bytes.len(),
+                            lock_wait_us: 0,
+                            disk_io_us: 0,
+                            parse_us: elapsed_us,
+                            serialize_us: 0,
+                            rust_total_us: elapsed_us,
+                        });
+                    }
+                    Ok(bytes)
+                })
+            },
+            export_types: |dir, imports| {
+                $crate::ipc::contract::collect_type_exports::<$args>(dir, imports);
+                <$args as ts_rs::TS>::name()
+            },
+        }
+    };
     ($name:literal, $cmd:path) => {
         $crate::ipc::contract::BulkEndpointSpec {
             name: $name,

@@ -61,7 +61,6 @@ vi.mock("@workspace/platform", async (importOriginal) => {
       },
       bulk: {
         get_vault_tree: vi.fn().mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
-        get_graph: vi.fn().mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
       },
     }),
   };

@@ -1,27 +1,29 @@
-//! The rAF draw loop: advance the GPU sim, mirror frames into the store,
-//! and repaint only when something changed. Idle when nothing changed
-//! (dirty flag off) — a settled graph costs zero GPU/CPU work. A hidden
-//! leaf schedules no frames at all (visibility gating, ADR-0140 §31), and
-//! a restored WebGL context rebuilds its resources in place here.
-//!
-//! Per-frame work is gated: GPU position upload + arrow rebuild only run when
-//! a NEW sim frame arrived; camera-only frames (pan/zoom, same positions
-//! array) just re-render with the new view. Hover hit-testing is GPU picking
-//! (renderer.pickNode), so there is no CPU spatial structure to maintain.
+//! The rAF draw loop: pull-paced single-in-flight native session steps,
+//! smooth hover fade easing, stationary-cursor hover drift re-check,
+//! collision-free overlay labels, and dirty-gated WebGL2 rendering.
 
-import type { EngineContext } from "./context";
-import { drawOverlayLabels, labelTextAlpha } from "../../lib/labels";
+import { getViewEndpoints } from "@workspace/views";
 import { emitGraphFrame } from "../../lib/benchState";
 import {
   ARROW_EDGE_CAP,
   ARROW_SCALE_DELTA_THRESHOLD,
-  LABEL_CAP,
   buildArrows,
   toWorld,
 } from "../../lib/geometry";
+import { decodeGraphSessionStep } from "../../lib/graphSessionWire";
+import { Canvas2dLabelPainter } from "../../lib/labels";
 import type { LabelMotion } from "../../types";
 import { advanceCamera, open, project } from "./camera";
+import type { EngineContext } from "./context";
 import { restoreRendererResources } from "./scene";
+
+const MAX_RECOVERIES = 2;
+const WHEEL_IDLE_MS = 150;
+const REFERENCE_FRAME_MS = 16.67;
+
+function frameFactor(dtMs: number): number {
+  return Math.min(4, Math.max(0.25, dtMs / REFERENCE_FRAME_MS));
+}
 
 export function shouldSyncLivePositions(
   scale: number,
@@ -30,11 +32,23 @@ export function shouldSyncLivePositions(
   dragging: boolean,
 ): boolean {
   if (hovered || dragging) return true;
-  return Math.log2(Math.max(scale, Number.MIN_VALUE)) + 1 - (textFadeMult ?? 0) > 0.02;
+  return (
+    Math.log2(Math.max(scale, Number.MIN_VALUE)) + 1 - (textFadeMult ?? 0) >
+    0.02
+  );
 }
 
 export interface DrawLoop {
   destroy: () => void;
+}
+
+function isSessionMissingError(err: unknown): boolean {
+  if (err && typeof err === "object" && "code" in err) {
+    const code = (err as { code?: unknown }).code;
+    if (code === "core_restarted") return true;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return /core_restarted|session.*not found|missing.*session/i.test(msg);
 }
 
 /** Kick off the rAF loop; returns its cancellation handle. */
@@ -42,180 +56,191 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   const glCanvas = ctx.glRef.current;
   const labelCanvas = ctx.labelRef.current;
   const labelCtx = labelCanvas?.getContext("2d");
+  const labelPainter = labelCtx ? new Canvas2dLabelPainter(labelCtx) : null;
   let raf = 0;
+  let disposed = false;
 
-  // Cache of the positions array last uploaded to the GPU, so camera-only
-  // frames skip the O(E) endpoint gather + upload entirely.
   let lastUploadedP: Float32Array | null = null;
-  // CPU-mirror readback stays throttled while labels are hidden, then becomes
-  // frame-synchronous while labels or drag interaction need live positions.
-  let lastCpuReadAt = 0;
-  let lastReadSettled = false;
   let lastShowArrows = false;
   let lastMasked = false;
-  // Obsidian eases each label's fade and focused offset across frames; the
-  // state survives rebuilds so hover/zoom do not snap.
   const labelMotions = new Map<number, LabelMotion>();
-  const wrapCache = new Map<string, string[]>();
   let lastPaths: string[] | null = null;
-  // Resolution is halved while a LARGE layout converges and restored the frame
-  // it settles. Below the threshold the frame is not fill-bound, so the trade
-  // buys no frames and only blurs a graph the user is already reading.
-  // Starts at native, so a graph that opens from the layout store never drops.
-  const CONVERGE_SCALE = 0.5;
-  const CONVERGE_MIN_NODES = 5000;
-  let appliedScale = 1;
-  // How long after the last camera gesture the gesture still counts as live.
-  const WHEEL_IDLE_MS = 150;
-  // Frame clock for the camera integrator, whose constants are per 60 Hz frame.
   let lastFrameAt = 0;
+  let stepInFlight = false;
+  let consecutiveRecoveries = 0;
+  let positionsUpdated = false;
+  let bufferedStep: {
+    positions: Float32Array;
+    nodeCount: number;
+    alpha: number;
+    settled: boolean;
+  } | null = null;
 
-  /** Advance the GPU sim one step and mirror the result into ctx.frameRef. */
-  const pumpSim = () => {
-    const sim = ctx.simRef.current;
-    if (!sim || !sim.ready || sim.settled || ctx.syntheticRef.current) return;
-    // Physics yields while the camera moves. One step costs as much GPU time as
-    // the entire scene at 25k (~140 ms on an iGPU), so a step taken during a
-    // gesture is paid by the gesture's own frames — zoom drops from 60 fps to
-    // ~13 fps. Nothing is lost by waiting: positions already live in the sim
-    // texture and the camera is a shader uniform, so pan/zoom/hover/labels keep
-    // working, and `alpha` is preserved, so stepping resumes mid-layout from
-    // the same state once the gesture ends. Dragging is exempt — a pinned node
-    // must carry its neighbours, which is exactly what the step computes.
-    const gestureInFlight =
-      performance.now() - ctx.lastWheelRef.current < WHEEL_IDLE_MS;
-    if (ctx.dragRef.current === null && gestureInFlight) return;
-    const useSimTex = !!ctx.rendererRef.current?.usesSimTexture;
+  const isVisible = (): boolean => ctx.visibleRef?.current !== false;
 
-    sim.step();
-    const now = performance.now();
-    let p = ctx.frameRef.current?.positions ?? null;
-    if (!useSimTex) {
-      if (now - lastCpuReadAt > 150 || (sim.settled && !lastReadSettled)) {
-        p = sim.readPositions();
-        lastCpuReadAt = now;
-        lastReadSettled = sim.settled;
-      }
-    } else if (
-      !ctx.frameRef.current ||
-      ctx.frameRef.current.nodeCount !== ctx.activeMapRef.current.length
+  const applyBufferedStep = (): void => {
+    const step = bufferedStep;
+    if (!step) return;
+    bufferedStep = null;
+    const drag = ctx.dragRef.current;
+    const curPos = ctx.frameRef.current?.positions;
+    if (
+      drag?.moved &&
+      curPos &&
+      drag.index * 2 + 1 < step.positions.length &&
+      drag.index * 2 + 1 < curPos.length
     ) {
-      // One CPU mirror read to seed labels/fit; nothing per-frame. The
-      // per-frame positions path is the sim state texture, not this.
-      p = sim.readPositions();
+      // Preserve optimistic drag coordinate while pointer is still down.
+      step.positions[drag.index * 2] = curPos[drag.index * 2];
+      step.positions[drag.index * 2 + 1] = curPos[drag.index * 2 + 1];
     }
-    if (p) {
-      // Same positions array (sim-texture path between seed and settle):
-      // mutate alpha in place so the frame object keeps its identity —
-      // identity-based caches (arrow rebuild, last-uploaded) must not
-      // invalidate every frame.
-      const cur = ctx.frameRef.current;
-      if (cur && cur.positions === p) {
-        cur.alpha = sim.alphaValue;
-        emitGraphFrame(cur);
-      } else {
-        ctx.frameRef.current = {
-          positions: p,
-          nodeCount: ctx.activeMapRef.current.length,
-          alpha: sim.alphaValue,
-        };
-        emitGraphFrame(ctx.frameRef.current);
-      }
-    }
-    ctx.dirtyRef.current = true;
-  };
-
-  /** Settled GPU sim: one CPU mirror read for labels/grid/arrows, then stop. */
-  const collectSettledFrame = () => {
-    const sim = ctx.simRef.current;
-    if (!sim || !sim.ready || !sim.settled || lastReadSettled) return;
-    const p = sim.readPositions();
-    ctx.frameRef.current = {
-      positions: p,
-      nodeCount: ctx.activeMapRef.current.length,
-      alpha: sim.alphaValue,
+    const frame = {
+      positions: step.positions,
+      nodeCount: step.nodeCount,
+      alpha: step.alpha,
     };
-    emitGraphFrame(ctx.frameRef.current);
-    // One-shot: whoever owns the layout cache decides whether to keep it.
-    ctx.onSettledRef.current?.(p);
-    lastReadSettled = true;
-    lastCpuReadAt = performance.now();
+    ctx.frameRef.current = frame;
+    ctx.settledRef.current = step.settled;
+    emitGraphFrame(frame);
+    ctx.spatialGridRef.current.markDirty(
+      step.positions,
+      ctx.sizesRef.current,
+      step.nodeCount,
+    );
+    positionsUpdated = true;
     ctx.dirtyRef.current = true;
   };
 
-  /** Upload changed positions, rebuild arrows, render, paint labels. */
-  const repaint = () => {
+  const pumpNativeStep = (gesturing: boolean): void => {
+    if (
+      stepInFlight ||
+      bufferedStep !== null ||
+      !ctx.frameRef.current ||
+      !isVisible() ||
+      ctx.syntheticRef.current
+    ) {
+      return;
+    }
+    const pending = ctx.pendingStepRef.current;
+    const needsStep = !ctx.settledRef.current || pending !== null;
+    if (!needsStep) return;
+    // Yield during camera gesture only when not dragging and nothing is queued.
+    if (!pending && !ctx.dragRef.current && gesturing) return;
+
+    ctx.pendingStepRef.current = null;
+    stepInFlight = true;
+    const sessionId = ctx.sessionIdRef.current;
+
+    void getViewEndpoints()
+      .bulk.graph_session_step({
+        sessionId,
+        pin: pending?.pin ?? null,
+        unpin: pending?.unpin ?? null,
+        alphaTarget: pending?.alphaTarget ?? null,
+        forces: pending?.forces ?? null,
+        reheat: pending?.reheat ?? null,
+      })
+      .then((outcome) => {
+        stepInFlight = false;
+        if (disposed) return;
+        if (!outcome.ok) {
+          if (
+            (outcome.error.code === "core_restarted" ||
+              /session.*not found|missing.*session/i.test(outcome.error.message)) &&
+            consecutiveRecoveries < MAX_RECOVERIES
+          ) {
+            consecutiveRecoveries++;
+            void ctx.openSessionRef.current({ respawnSeed: true });
+            return;
+          }
+          console.error("[graph] graph_session_step failed:", outcome);
+          return;
+        }
+        consecutiveRecoveries = 0;
+        bufferedStep = decodeGraphSessionStep(outcome.value);
+        applyBufferedStep();
+        // Pipeline: request the next frame now instead of waiting for the next
+        // rAF. `applyBufferedStep` clears the buffer, so the guard above lets
+        // the next request start immediately.
+        pumpNativeStep(false);
+      })
+      .catch((err) => {
+        stepInFlight = false;
+        if (disposed) return;
+        if (isSessionMissingError(err) && consecutiveRecoveries < MAX_RECOVERIES) {
+          consecutiveRecoveries++;
+          void ctx.openSessionRef.current({ respawnSeed: true });
+          return;
+        }
+        console.error("[graph] graph_session_step failed:", err);
+      });
+  };
+
+  const recheckStationaryHover = (): void => {
+    const ptr = ctx.hoverPointerRef.current;
+    if (
+      ctx.hoverRef.current < 0 ||
+      !ptr ||
+      ctx.dragRef.current ||
+      ctx.panRef.current
+    ) {
+      return;
+    }
+    const grid = ctx.spatialGridRef.current;
+    if (grid.count === 0) return;
+    const [wx, wy] = toWorld(ptr.x, ptr.y, ctx.viewRef.current);
+    const hit = grid.pick(
+      wx,
+      wy,
+      ctx.viewRef.current.scale,
+      ctx.controls.current.nodeSizeMult ?? 1,
+    );
+    if (hit !== ctx.hoverRef.current) {
+      ctx.hoverRef.current = -1;
+      ctx.setHover(null);
+      ctx.setPreview(null);
+      ctx.hoverFullRef.current = -1;
+      ctx.hoverFetchRef.current++;
+      ctx.hoverEdgeFullRef.current = -1;
+      // Clear the flag mask together with the spotlight: Pass 0 culls flagged
+      // nodes, so leaving stale flags here blanks them until a later full clear.
+      if (ctx.flagsRef.current.length > 0) ctx.flagsRef.current.fill(0);
+      if (ctx.edgeFlagsRef.current.length > 0)
+        ctx.edgeFlagsRef.current.fill(0);
+      ctx.flagsDirtyRef.current = true;
+      ctx.edgeFlagsDirtyRef.current = true;
+      ctx.rendererRef.current?.setHoverSpotlight?.(new Uint32Array(0));
+      ctx.rendererRef.current?.setNodeSpotlight?.(-1, null);
+      ctx.dirtyRef.current = true;
+    }
+  };
+
+  const repaint = (isInteracting: boolean): void => {
     const map = ctx.activeMapRef.current;
     const count = map.length;
-    // Only redraw when something changed: a new sim frame, camera move,
-    // hover, resize, or rebuild.
     if (count === 0 || !ctx.dirtyRef.current) return;
     if (lastPaths !== ctx.pathsRef.current) {
-      // Full-graph indices are only meaningful for one snapshot; stale motion
-      // and wrap entries would attach to a different note after a reload.
       lastPaths = ctx.pathsRef.current;
       labelMotions.clear();
-      wrapCache.clear();
+      labelPainter?.reset();
     }
 
     if (!ctx.viewRef.current.placed) open(ctx);
     const v = ctx.viewRef.current;
-    const sim = ctx.simRef.current;
-    const hovered = ctx.hoverRef.current >= 0;
-    const isDragging = ctx.dragRef.current !== null;
-    const labelsActive =
-      (hovered ||
-        labelTextAlpha(v.scale, ctx.controls.current.textFadeMult) > 0.001) &&
-      shouldSyncLivePositions(
-        v.scale,
-        ctx.controls.current.textFadeMult,
-        hovered,
-        isDragging,
-      );
-    const now = performance.now();
-    // Invariant (Obsidian zoom-driven label model):
-    // 1. Zoomed OUT (v.scale < 0.65 && !hovered): No labels exist on screen
-    //    (drawOverlayLabels returns early). Dragging runs 100% on the GPU
-    //    (vertex shaders sample simTexture directly in VRAM) with zero
-    //    gl.readPixels stalls, keeping 25k nodes completely smooth.
-    // 2. Zoomed IN (v.scale >= 0.65 || hovered): Labels are actively visible
-    //    on screen. readPositions() syncs live coordinates (throttled to ~30ms)
-    //    so 2D overlay labels stay locked to their moving nodes and spring-connected
-    //    neighbors in real time without lag.
-    // textFadeMult can lower the label octave below 0.5; use the same alpha
-    // test as the overlay instead of a fixed scale threshold.
-    const isZoomedInForLabels =
-      labelTextAlpha(v.scale, ctx.controls.current.textFadeMult) > 0.001 ||
-      hovered;
-    // A full 25k readback every frame is too expensive; labels still track the
-    // layout at ~7 fps while it converges, then land exactly on settle.
-    const liveReadInterval = count > LABEL_CAP ? 150 : 16;
-    const canReadLivePositions =
-      isZoomedInForLabels &&
-      (now - lastCpuReadAt > liveReadInterval ||
-        (sim?.settled && !lastReadSettled));
-    if (sim?.ready && !sim.settled && labelsActive && canReadLivePositions) {
-      const positions = sim.readPositions();
-      lastCpuReadAt = now;
-      ctx.frameRef.current = {
-        positions,
-        nodeCount: count,
-        alpha: sim.alphaValue,
-      };
-    }
     const f = ctx.frameRef.current;
     if (!f) return;
     const p = f.positions;
     const renderer = ctx.rendererRef.current;
     if (renderer) {
       const positionsChanged =
-        p !== lastUploadedP || (p && lastUploadedP && p.length !== lastUploadedP.length);
-      if (positionsChanged) {
+        p !== lastUploadedP ||
+        (p && lastUploadedP && p.length !== lastUploadedP.length);
+      if (positionsChanged || ctx.dragRef.current?.moved) {
         renderer.setPositions(p);
-        ctx.spatialGridRef.current.build(p, ctx.sizesRef.current, count);
         lastUploadedP = p;
       }
       renderer.setView({ scale: v.scale, ox: v.ox, oy: v.oy });
+      renderer.setHoverFade(ctx.hoverFadeRef.current);
       if (ctx.flagsDirtyRef.current) {
         renderer.setFlags(ctx.flagsRef.current);
         ctx.flagsDirtyRef.current = false;
@@ -224,9 +249,6 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         renderer.setEdgeFlags(ctx.edgeFlagsRef.current);
         ctx.edgeFlagsDirtyRef.current = false;
       }
-      // Arrowheads: only build and upload when arrows are explicitly enabled.
-      // Quantize zoom updates so continuous camera easing does not upload
-      // 480KB via gl.bufferSubData on every micro-fraction of scale change.
       const showArrows = !!ctx.controls.current.showArrows;
       const masked = !!ctx.timelapseRevealRef.current;
       const arrowsToggledOn = showArrows && !lastShowArrows;
@@ -235,7 +257,9 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       if (showArrows && !renderer.arrowTexelFetch) {
         const lastScale = ctx.lastArrowScaleRef.current;
         const scaleDelta =
-          lastScale > 0 ? Math.abs(Math.log2(v.scale) - Math.log2(lastScale)) : 1;
+          lastScale > 0
+            ? Math.abs(Math.log2(v.scale) - Math.log2(lastScale))
+            : 1;
         if (
           f !== ctx.lastArrowFrameRef.current ||
           scaleDelta > ARROW_SCALE_DELTA_THRESHOLD ||
@@ -266,15 +290,13 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         }
       }
       lastMasked = masked;
+      renderer.setInteracting?.(isInteracting);
       renderer.render();
     }
-    // Labels on the transparent 2D overlay. Density and visibility mirror
-    // Obsidian: every label in the viewport is drawn, faded by the zoom
-    // octave; the hovered node's label is pinned and its neighbours stay
-    // readable while unrelated labels ease to the 0.2 floor.
+
     let labelsNeedFrame = false;
-    if (labelCtx) {
-      labelsNeedFrame = drawOverlayLabels(labelCtx, {
+    if (labelPainter) {
+      labelsNeedFrame = labelPainter.paint({
         canvasW: glCanvas?.clientWidth || 800,
         canvasH: glCanvas?.clientHeight || 600,
         positions: p,
@@ -286,7 +308,6 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
             ? ctx.activeAdjRef.current[ctx.hoverRef.current]
             : null,
         motions: labelMotions,
-        wrapCache,
         project: (wx, wy) => project(ctx, wx, wy),
         unproject: (sx, sy) => toWorld(sx, sy, v),
         spatialGrid: ctx.spatialGridRef.current,
@@ -299,24 +320,27 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         textFadeMult: ctx.controls.current.textFadeMult,
         nodeSizeMult: ctx.controls.current.nodeSizeMult,
         sizes: ctx.sizesRef.current,
+        landmarkScores: ctx.landmarkScoresRef.current,
+        landmarkOrder: ctx.landmarkOrderRef.current,
+        interacting: isInteracting,
+        overviewLandmarks: !!ctx.controls.current.overviewLandmarks,
+        labelHalo: ctx.controls.current.labelHalo !== false,
+        haloColor: ctx.themeColorsRef.current.backgroundCss,
       });
     }
-    // Keep painting while labels ease their fade/focus offset; otherwise a
-    // settled graph would freeze them at the first easing step.
-    ctx.dirtyRef.current = labelsNeedFrame;
+
+    const hoverTarget = ctx.hoverRef.current >= 0 ? 1 : 0;
+    const hoverEasing = Math.abs(hoverTarget - ctx.hoverFadeRef.current) > 0.002;
+    ctx.dirtyRef.current = labelsNeedFrame || hoverEasing;
   };
 
-  // Visibility gating (ADR-0140 decision 31): a hidden leaf schedules no
-  // frames at all — the rAF simply stops, so hidden costs ~zero CPU. The
-  // visibility listener below restarts it on show.
-  const isVisible = (): boolean => ctx.visibleRef?.current !== false;
   const onVisibility = (visible: boolean): void => {
     if (!visible) {
       cancelAnimationFrame(raf);
       raf = 0;
       return;
     }
-    if (raf === 0) {
+    if (raf === 0 && !disposed) {
       lastFrameAt = 0;
       ctx.dirtyRef.current = true;
       raf = requestAnimationFrame(draw);
@@ -326,12 +350,8 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
 
   const draw = () => {
     raf = 0;
-    if (!isVisible()) return;
-    // Context-loss recovery (decision 31): on restore, rebuild GL resources
-    // in place (no leaf remount) and force the resolution scale to reapply
-    // on the fresh frame renderer.
+    if (disposed || !isVisible()) return;
     if (restoreRendererResources(ctx)) {
-      appliedScale = -1;
       lastUploadedP = null;
     }
     if (ctx.rendererRef.current?.isContextLost()) {
@@ -339,46 +359,50 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       return;
     }
     const now = performance.now();
-    const dt = lastFrameAt === 0 ? 16.67 : now - lastFrameAt;
+    const dt = lastFrameAt === 0 ? REFERENCE_FRAME_MS : now - lastFrameAt;
     lastFrameAt = now;
-    const sim = ctx.simRef.current;
-    // One gesture clock for the whole frame: physics yields to it and links are
-    // subsampled only while it is live (the resting frame always draws all of
-    // them).
     const gesturing = now - ctx.lastWheelRef.current < WHEEL_IDLE_MS;
-    // Convergence is fill-bound on a large canvas: one 25k layout frame costs
-    // ~26 ms of passes, and quartering the pixels while alpha is high turns
-    // that into a steady 60 fps. Restored the frame it settles, so the resting
-    // view is always native resolution.
-    const nodeCount = ctx.frameRef.current?.nodeCount ?? 0;
-    if (sim) {
-      const wantedScale =
-        sim.settled || nodeCount < CONVERGE_MIN_NODES ? 1 : CONVERGE_SCALE;
-      if (wantedScale !== appliedScale) {
-        appliedScale = wantedScale;
-        ctx.rendererRef.current?.setResolutionScale(wantedScale);
-        ctx.dirtyRef.current = true;
+
+    pumpNativeStep(gesturing);
+
+    if (positionsUpdated) {
+      positionsUpdated = false;
+      recheckStationaryHover();
+    }
+
+    // Obsidian hover fade easing (~0.1/frame at 60 Hz).
+    const hoverTarget = ctx.hoverRef.current >= 0 ? 1 : 0;
+    const prevFade = ctx.hoverFadeRef.current;
+    if (Math.abs(hoverTarget - prevFade) > 0.002) {
+      const k = 1 - Math.pow(0.9, frameFactor(dt));
+      const nextFade = prevFade + (hoverTarget - prevFade) * k;
+      ctx.hoverFadeRef.current =
+        Math.abs(hoverTarget - nextFade) <= 0.002 ? hoverTarget : nextFade;
+      ctx.dirtyRef.current = true;
+      if (ctx.hoverRef.current < 0 && ctx.hoverFadeRef.current === 0) {
+        if (ctx.flagsRef.current.length > 0) ctx.flagsRef.current.fill(0);
+        if (ctx.edgeFlagsRef.current.length > 0) ctx.edgeFlagsRef.current.fill(0);
+        ctx.flagsDirtyRef.current = true;
+        ctx.edgeFlagsDirtyRef.current = true;
+        ctx.rendererRef.current?.setHasHover(false);
+        ctx.rendererRef.current?.setHoverSpotlight?.(new Uint32Array(0));
+        ctx.rendererRef.current?.setNodeSpotlight?.(-1, null);
       }
     }
-    pumpSim();
-    collectSettledFrame();
-    ctx.rendererRef.current?.setInteracting(gesturing);
+
     const cameraEasing = advanceCamera(ctx, dt);
     if (cameraEasing) ctx.dirtyRef.current = true;
-    // New build/reheat pushes alpha back up — re-arm the settle read. Use
-    // `settled` (alpha < STOP_ALPHA), not a fixed threshold: `updateParams`
-    // (force sliders) restarts a cool from 0.35, below the old 0.5 test, and
-    // that settle was never read or persisted.
-    if (ctx.simRef.current && !ctx.simRef.current.settled) {
-      lastReadSettled = false;
-    }
-    repaint();
-    if (isVisible()) raf = requestAnimationFrame(draw);
+
+    const isInteracting =
+      gesturing || ctx.panRef.current !== null || cameraEasing;
+    repaint(isInteracting);
+    if (!disposed && isVisible()) raf = requestAnimationFrame(draw);
   };
   raf = requestAnimationFrame(draw);
 
   return {
     destroy: () => {
+      disposed = true;
       cancelAnimationFrame(raf);
       raf = 0;
       ctx.visibilityListenersRef?.current.delete(onVisibility);
