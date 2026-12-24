@@ -1,5 +1,11 @@
 # Single-source core–host seam
 
+> **Amended by [ADR-0153](../vault-runtime/0153-v5-direct-wire-lifecycle-and-columnar-tree.md):**
+> the manifest generates every endpoint table, byte/binary/host table,
+> error-code set, binary-body response kind, and settings schema; Rust owns v5
+> framing/dispatch/coded errors and Core forwards bytes. Generated-contract
+> single-source rules stand.
+
 - Status: accepted (extends [ADR-091](./0091-electron-migration.md))
 - **Implementation correction:** the generated TS surface is exposed as bound endpoint **tables** (`createEndpointTables(transport)` → `queries`/`bulk`/`hostCommands`) rather than a generic `invoke` signature; the platform deliberately does not expose generic `invoke`. See [`ARCHITECTURE.md`](../../../ARCHITECTURE.md) §1/§8.
 

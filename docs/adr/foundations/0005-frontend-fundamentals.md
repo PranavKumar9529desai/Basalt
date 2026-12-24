@@ -1,5 +1,12 @@
 # Frontend fundamentals
 
+> **Amended by [ADR-0149](0149-imperative-host-vault-runtime-app-api.md) and [ADR-0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md):**
+> the single-route React router is removed and navigation is state-driven
+> through the imperative host; Zustand is retired in favour of local state +
+> the one signal primitive; first-party code is vanilla TS with React
+> quarantined to the escape root/vendor islands. TS/Rust responsibility split
+> and no-mirror-store rules stand.
+
 - Status: accepted — amended by [ADR-0139](../ui-layout/0139-unified-imperative-workspace-and-app-hub.md): navigation stays state-driven and Zustand stays the rule for leaf-view UI state; workspace geometry moves to the imperative `Workspace` tree and vault/metadata reads move to `App` hub pull-on-read instead of mirror stores.
 - Absorbs: ADR-003, ADR-004
 

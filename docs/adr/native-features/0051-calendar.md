@@ -1,5 +1,10 @@
 # Calendar
 
+> **Amended by [ADR-0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md):**
+> the Calendar leaf migrates to a native vanilla `BasaltView` on
+> `@fullcalendar/core`; `@fullcalendar/react` is removed. Storage,
+> classification, editor, and ICS compatibility contracts stand.
+
 - Status: accepted
 
 Calendar is a core Markdown feature, not an `.ics` plugin: events live in `.md` notes carrying a `calendar-plugin: calendar` frontmatter marker plus one fenced ` ```ics ` block, parsed by `crates/basalt-calendar` through the standard classify → index → search → registry → cache → IPC → leaf pipeline. A calendar note opens, edits, saves, searches and links exactly like any other markdown note — global search hits event titles, external edits reindex, backlinks work — with zero calendar-specific arms outside the calendar crate and its commands. The WASM calendar guest and its `.ics` handling are deleted; the third-party iframe leaf pipeline stays untouched.

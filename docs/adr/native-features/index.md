@@ -6,7 +6,7 @@
 | [0020](0020-dql-engine.md) | Rust DQL engine: written-order commands, full expression grammar, groups/FLATTEN, push-down + top-K execution |
 | [0040](0040-task-management.md) | Native Tasks-compatible signifiers, scanner, task query blocks, urgency and commands |
 | [0042](0042-kanban.md) | Byte-identical Obsidian kanban board leaf backed by basalt-kanban |
-| [0051](0051-calendar.md) | Calendar is a core marker + ICS-fence markdown leaf, not an .ics plugin |
+| [0051](0051-calendar.md) | Calendar is a core marker + ICS-fence markdown leaf, not an .ics plugin — amended by [0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md) (native `@fullcalendar/core`) |
 | [0121](0121-folder-base-workspacedb-persistence.md) | Superseded by ADR-0138: Folder base customizations and manual order persist in WorkspaceDb, not auto-written `.base` files |
 | [0124](0124-folder-base-architecture-and-dnd.md) | Amended by ADR-0138: Folder base reuses `basalt-bases`/`BasesView` with tab-scoped history and pointer zone DnD (`move_paths` vs `manual` reorder) |
 | [0128](0128-bases-cached-query-and-unified-surface.md) | Proposed: `VaultSession` staged `base query session` + viewport windowing, canonical Rust `base property mutator`, and unified Card-default Base surface (unified-surface clause superseded by ADR-0138) |

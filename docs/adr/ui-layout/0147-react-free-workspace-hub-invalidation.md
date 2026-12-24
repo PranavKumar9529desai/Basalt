@@ -1,5 +1,11 @@
 # ADR-0147: React-Free Workspace Shell, Hub Workspace Events, and Local Tab Activation
 
+> **Amended by [ADR-0149](../foundations/0149-imperative-host-vault-runtime-app-api.md), [ADR-0150](../foundations/0150-feature-runtime-and-package-purity.md), and [ADR-0151](0151-vanilla-ui-signals-basalt-view.md):**
+> the React-free workspace package, workspace hub event topics, leaf-local
+> signals, and local class-swap tab activation stand. Shell-side
+> `LeafPortalHost` and React chrome islands (`LeafHeader`, `StatusBar`) are
+> replaced by native shell chrome and one host-owned lazy React escape root.
+
 - **Status:** proposed
 - **Date:** 2026-12-22
 - **Cost claims:** yes

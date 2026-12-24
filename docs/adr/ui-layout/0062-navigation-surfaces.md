@@ -1,5 +1,10 @@
 # Navigation surfaces
 
+> **Amended by [ADR-0149](../foundations/0149-imperative-host-vault-runtime-app-api.md) and [ADR-0150](../foundations/0150-feature-runtime-and-package-purity.md):**
+> TanStack route invalidation/`routerInvalidator` and module command/keybinding
+> services are removed; navigation stays state-driven through host/vault
+> registries. Durable tab model, content facts, and `openNote` routing stand.
+
 - Status: accepted
 - Absorbs: ADR-082, ADR-114
 

@@ -1,5 +1,10 @@
 # Change propagation
 
+> **Amended by [ADR-0153](0153-v5-direct-wire-lifecycle-and-columnar-tree.md):**
+> batches and all Rust-origin events reach the renderer as framed v5 event
+> messages on the direct port, fenced by `(coreInstanceId, vaultEpoch)`;
+> `ChangePublisher` coalescing and revision invariants stand.
+
 - Status: accepted
 - Absorbs: ADR-070
 

@@ -1,5 +1,13 @@
 # ADR-0139: Unified Imperative Workspace Tree & Headless App Hub
 
+> **Superseded in part by [ADR-0149](../foundations/0149-imperative-host-vault-runtime-app-api.md), [ADR-0150](../foundations/0150-feature-runtime-and-package-purity.md), [ADR-0151](0151-vanilla-ui-signals-basalt-view.md), and [ADR-0152](../cache-storage/0152-workspacedb-persistence-authority.md):**
+> the imperative workspace tree, zero-dependency `DragController`, and
+> push-invalidation/pull-on-read model stand. `AppRuntime`/`LeafPortalHost`/
+> `ViewServices`, per-leaf React views, v4 snapshot, and module-owned command/
+> keybinding services are replaced by `BasaltHost`/`VaultRuntime`/`AppHub`,
+> native `BasaltView` + single React escape root, v5 snapshot, and per-host
+> factories. Amendments below are history.
+
 > **Amended by [ADR-0147](0147-react-free-workspace-hub-invalidation.md):**
 > the workspace package is now React/Zustand-free, `LeafPortalHost` lives in
 > the app shell, workspace lifecycle uses hub topics plus leaf-local signals,

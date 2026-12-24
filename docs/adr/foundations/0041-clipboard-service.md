@@ -1,5 +1,10 @@
 # Clipboard service
 
+> **Amended by [ADR-0149](0149-imperative-host-vault-runtime-app-api.md):**
+> clipboard and file drag/drop are `BasaltHost` services with cleanup on vault
+> switch/quit; no module-global clipboard/drag state or production window paste
+> global. VS Code layering and MIME dispatch stand.
+
 - Status: accepted
 
 Adopt the VS Code three-layer clipboard model (§Decision 2/3): Layer 1 `ClipboardService` (OS access) in `shared/clipboardService.ts`; Layer 2 MIME-dispatched paste pipelines in `packages/editor/src/input` and `features/canvas`; Layer 3 feature copy/paste handlers in vault, canvas and editor commands. One shared service is imported by vault, editor, canvas and shell — never duplicated per feature. Product bar: Obsidian clipboard parity (image paste → embed, canvas node copy/paste across sheets, file-tree cut/copy with in-memory-only semantics).

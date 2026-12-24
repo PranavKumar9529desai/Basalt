@@ -1,5 +1,12 @@
 # Settings system
 
+> **Amended by [ADR-0152](../cache-storage/0152-workspacedb-persistence-authority.md):**
+> Rust defines the single `SettingsSchema` (explicit scope + default per key);
+> generated TypeScript replaces the hand-maintained TS/onboarding scope maps;
+> `BasaltHost` owns settings as an app layer plus replaceable vault overlay;
+> `set` is optimistic with rollback; scope migration is explicit and lossless.
+> This resolves the double-source note below.
+
 - Status: accepted
 - Implementation correction (../../../ARCHITECTURE.md)):
   the live `SettingsClient` API is `get/getAll/set/applyAll/onChanged` (no

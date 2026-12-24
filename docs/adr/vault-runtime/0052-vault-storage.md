@@ -1,5 +1,10 @@
 # Vault storage
 
+> **Amended by [ADR-0152](../cache-storage/0152-workspacedb-persistence-authority.md):**
+> reusable frontend caching is deleted and stays in Rust `VaultDb`/`WorkspaceDb`/
+> Moka/Tantivy; `VaultDb` remains a disposable derived cache. Path identity and
+> metadata storage rules stand.
+
 - Status: accepted
 - Absorbs: ADR-057, ADR-079, ADR-080
 

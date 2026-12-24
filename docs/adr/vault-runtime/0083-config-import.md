@@ -1,5 +1,10 @@
 # Obsidian config import
 
+> **Amended by [ADR-0152](../cache-storage/0152-workspacedb-persistence-authority.md):**
+> settings scopes/defaults come from the single Rust-generated schema; the
+> onboarding scope map and TS scope mirrors are deleted, and imports validate
+> against the generated schema. Rust-owned import plans stand.
+
 - Status: accepted
 
 Obsidian config import is Rust-owned: `crates/basalt-onboarding` produces a validated plan and thin commands apply it to the tier that owns each key. Settings are two-tier — app `config.json` ⊕ vault `WorkspaceDb::vault_settings` (§2.1); mixed flat/nested attachment layouts are reported lossy (§2.7). Revert deletes only keys that were default-only.

@@ -1,5 +1,11 @@
 # Entry architecture
 
+> **Superseded in part by [ADR-0149](../foundations/0149-imperative-host-vault-runtime-app-api.md) and [ADR-0150](../foundations/0150-feature-runtime-and-package-purity.md):**
+> TanStack Router, the route loader, `main.tsx`, `AppShell`/`WorkspaceHost`,
+> `bootstrapSession`, and React 19 entry scaffolding are deleted. Boot is
+> pure-TS `main.ts` + `BasaltHost`; vault data hydrates in `VaultRuntime`.
+> State-driven single-`/` navigation and boot-latency goals stand.
+
 - Status: accepted — amended by [ADR-0139](0139-unified-imperative-workspace-and-app-hub.md) §2.6: session wiring lives in `AppRuntime` (`app-shell/appRuntime.ts`); `AppShell` mounts `WorkspaceHost`, which hydrates the imperative `Workspace` tree. `Boot.tsx`/`Shell.tsx` and the old `WorkspaceShell` trampoline are gone.
 
 The router loader is a pure data fetcher; entry plumbing does not bounce through a component trampoline.

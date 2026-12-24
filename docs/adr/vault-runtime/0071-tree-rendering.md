@@ -1,5 +1,11 @@
 # Tree rendering
 
+> **Amended by [ADR-0153](0153-v5-direct-wire-lifecycle-and-columnar-tree.md):**
+> the mono-morphic `FlatTreeNode[]` decode is replaced by a versioned columnar
+> `VaultTreeIndex` decoded directly from BTRE, with ancestor-stack visibility,
+> cached visible rows, separate link-key row/rank storage, and Rust-owned
+> sorting. Subtree skipping and presence-only tree disclosure semantics stand.
+
 - Status: accepted
 - Absorbs: ADR-074
 

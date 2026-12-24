@@ -1,5 +1,11 @@
 # Canvas and drawing
 
+> **Amended by [ADR-0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md):**
+> Canvas (`@xyflow/react`) and Drawing (`@excalidraw/excalidraw`) remain lazy
+> vendor islands under the single host-owned React escape root; conflict
+> banners, pickers, and canvas modals hoist into host overlay layers. Storage,
+> format, and Obsidian-interop invariants stand.
+
 - Status: accepted
 - Absorbs: ADR-039
 

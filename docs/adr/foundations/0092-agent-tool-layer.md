@@ -1,5 +1,10 @@
 # Agent tool layer
 
+> **Amended by [ADR-0149](0149-imperative-host-vault-runtime-app-api.md) and [ADR-0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md):**
+> dev/bench/agent window globals consolidate under `HostDevBridge`; the agent
+> bridge imports `@ui-sdk/core/agent`; vendor-island agent coverage limits are
+> documented, not claimed. Domain-tool and dev-gating contracts stand.
+
 - Status: accepted
 
 A dev-only, descriptor-based tool registry over CDP gives coding agents a reusable interface to the running app instead of one-off `Runtime.evaluate` DOM dumps (the shell's `innerHTML` is ~350 KB; the same state read from its owning store is ~315 bytes). WebMCP (`document.modelContext`) is absent in Electron/Chromium; only its descriptor contract is reusable.

@@ -18,21 +18,29 @@ Only the `sidebar` and `strip` _Avoid_ lines are lint-enforced (`no-sidebar-voca
 **workspace**:
 The top-level desktop container governing one recursive, imperative layout tree: ribbon, left and right sidedocks, the main workspace area, and every leaf inside them. The status bar is a floating overlay on the workspace, not a grid row. Distinct from `WorkspaceDb`, the authoritative store of its persisted state, and from the `App` hub that owns it.
 
-**app hub**:
-The single headless `App` object owning frontend services and their disposal — `app.events`, `app.recents`, `app.directTransport`, `app.endpoints`, `app.vault`, `app.views`, `app.documentAuthority`, `app.workingCopies`, `app.viewStates`, `app.settings`, `app.plugins`, with optional attached `app.workspace`, `app.keymap` and `app.editorControllers`. Commands live in `@workspace/commands` (`commandService`); keybindings in `@workspace/keybindings` (`keybindingService`). It is a plain object, never a React context, and replaces the former singletons (`workspaceRuntime`, `AppEventBridge`, `workbenchServices`, `workspacePersistence`, `viewStateRegistry`, …). See [`ARCHITECTURE.md`](./ARCHITECTURE.md) §3.
-_Avoid_: app context, service locator, global singleton
+**BasaltHost**:
+The app-lifetime imperative owner created once by pure-TS `main.ts`, surviving splash, vault switches, and recovery. Owns one `DisposableStore`: transport + generated endpoint tables, app event bus shared as `app.events`, settings service (app layer + replaceable active-vault overlay), command/keybinding factory instances + scopes + keydown listener, appearance/theme/zoom/window chrome, host overlay/notice/recovery state, clipboard/file-DnD, lazy WASM runtime, boot failure screen, transition overlay, `HostDevBridge`, and the single lazy React escape root. See ADR-0149 and [`ARCHITECTURE.md`](./ARCHITECTURE.md) §3.
+_Avoid_: AppRuntime, route loader, React root, service locator, global singleton
 
-**app runtime**:
-`AppRuntime` (`apps/desktop/src/renderer/app-shell/appRuntime.ts`) — the sole vault-runtime owner, one per loaded vault, created by `WorkspaceHost` only when a vault path exists. It owns one `DisposableStore`, hydrates the `Workspace`, installs/clears `view services` and `picker services`, binds settings/plugins/closed-leaf tracking, and disposes on vault switch. The no-vault `VaultSplash` has no app runtime.
-_Avoid_: second runtime, workspace runtime, global service container
+**vault runtime** / **app hub**:
+`VaultRuntime` (implementation) and `AppHub` (pure contract in `@workspace/app-api`) — the vault-lifetime owner constructed once per active vault before paint and disposed as one unit on switch/close. Owns `DisposableStore` + reset registry, vault/tree (`VaultTreeIndex`), `DocumentAuthority`, `ViewStateRegistry`, workspace/drag/persistence, `ViewRegistry`/`ViewHost`, plugin host + contribution registry, search, graph sessions, recents, bookmarks, tag records, and bounded presentation caches. It is a plain contract/object, never a React context.
+_Avoid_: app runtime, global singleton, second vault runtime
 
-**view services**:
-Per-vault capability bag (`ViewServices`) built by `createViewServices` and installed by `AppRuntime` into the `@workspace/views` module store; `useViewServices()` / `getViewEndpoints()` read it and throw when no runtime is installed. Views and feature hooks consume it only inside the vault host; pre-vault surfaces use the boot/session endpoints in `shared/session/bootTransport.ts`.
-_Avoid_: global service locator, app context, boot services
+**app-api**:
+`@workspace/app-api`, the pure TypeScript contract package below `features/`: canonical interfaces (`BasaltHost`, `VaultRuntime`/`AppHub`, service ports, `BasaltView`, `ViewMountContext`, `ViewDescriptor` metadata, event map, document/settings/workspace contracts, shared domain types) plus pure domain classes (`DocumentAuthority`, `ViewStateRegistry`, `EventBus`). Forbidden imports: React/JSX, UI/editor/views/commands/keybindings packages, features, app-shell. Client implementations stay in shared wiring behind its interfaces.
+_Avoid_: contract bucket with runtime implementations, service locator
 
-**picker services**:
-Per-vault picker capability bag installed/cleared by `AppRuntime` beside `view services`; consumed through `usePickerServices()`.
-_Avoid_: global picker registry
+**view services** / **picker services**:
+Retired per-vault service locators (`ViewServices`, `PickerServices`, `useViewServices`, `getViewEndpoints`, etc.) deleted in Stage 2. Views/controllers receive typed `ctx.app` capabilities or host/vault ports from `@workspace/app-api`; there are no module service stores.
+_Avoid_: ViewServices, PickerServices, service locator, boot services
+
+**legacy view bridge**:
+One typed, allowlisted temporary compatibility surface owned by `BasaltHost`/`VaultRuntime` that feeds not-yet-migrated legacy React views/modals/pickers and vendor islands during Stage 2–4. It never owns state, never becomes a second service locator, has a deletion ledger, and is deleted in Stage 4 with absent-module tests.
+_Avoid_: permanent compatibility layer, second service locator
+
+**overlay host**:
+The imperative, lazy host-owned stack for modals, pickers, notices, and recovery UI. Owns modal/picker/notice state, mounts a remaining React modal only while open, resets recovery/overlay state on vault switch, and hoists modal pickers/conflict banners/context menus out of leaf containment. See ADR-0151.
+_Avoid_: React `Overlays.tsx` gate, per-leaf modal root
 
 **pull-on-read**:
 The data rule that a visible view pulls `app.vault` / hub endpoint-derived data through the shared feature/secondary-read hooks when it mounts and when a targeted invalidation event names its data, instead of duplicating Rust state into a renderer store. Hidden and collapsed views fetch nothing.
@@ -65,7 +73,7 @@ The popover at the right end of a tab strip that lists every open tab in the pan
 _Avoid_: tab switcher, tab list, dropdown, "show all tabs"
 
 **leaf**:
-A `WorkspaceLeaf`: one view host — its tab header plus content container — rendering one `view descriptor` component in any pane of `main`, `left` or `right`. The leaf owns `viewType`, `state`, `pinned`, `history` and its `contentEl`; a move reparents that DOM without remounting the view.
+A `WorkspaceLeaf`: one view host — its tab header plus content container — rendering one registered `view descriptor` (`BasaltView`) in any pane of `main`, `left` or `right`. The leaf owns stable `id`, `viewType`, `state`, `pinned`, `history` and its `contentEl`; a move reparents that DOM without remounting the view.
 _Avoid_: editor type, content kind (a separate text-versus-binary classification), tab content
 
 **view**:
@@ -73,8 +81,20 @@ A registered surface — one `view descriptor` on `app.views`; a leaf renders a 
 _Avoid_: panel, sidebar tab, dock-only view
 
 **view descriptor**:
-The single registration record on `app.views`: stable `type`, `component`, extension contract, chrome flags (`canRename`, `canToggleMode`, `canPin`, `closable`, `defaultOpen`, `keepAlive`) and `navigation: boolean` — false for tool views (File Explorer, Backlinks, Outgoing Links, Calendar, Bookmarks, Tags, Search, Recent files, Assets), which never take the active note target or `Escape` focus. Replaces the former leaf-registry / dock-view split.
-_Avoid_: leafRegistry, dock view registration (the descriptor's `placement`/`side`/`dockable` fields are live registration facts, not a separate dock registry)
+The single registration record on `app.views`: stable `type`, primary native `BasaltView` factory/lifecycle, extension contract, chrome flags (`canRename`, `canToggleMode`, `canPin`, `closable`, `defaultOpen`, `keepAlive`), all placement metadata (side, `defaultOpen`, dock/ribbon order, icon), and `navigation: boolean` — false for tool views (File Explorer, Backlinks, Outgoing Links, Calendar, Bookmarks, Tags, Search, Recent files, Assets), which never take the active note target or `Escape` focus. Legacy React components are adapted only through the temporary bridge. Replaces the former leaf-registry/dock-view split and duplicated dock/ribbon lists.
+_Avoid_: leafRegistry, dock view registration, duplicated dock/ribbon metadata, component switch
+
+**BasaltView**:
+The native view lifecycle contract in `@workspace/app-api`: `mount(containerEl, ctx)`, `updateState?`, `onShow?`, `onHide?`, `getViewState?`, `dispose()`. Mounted lazily on first visibility by `ViewHost` once per stable leaf; stays mounted across tab switches, occlusion, and pane moves (`onShow`/`onHide` suspend/resume heavy engines); disposed only on leaf close or view-type change. `ctx.disposables` owns listeners/effects and `ctx` provides passive view-state provider registration.
+_Avoid_: React component as primary descriptor shape, remount-on-move, per-pane root
+
+**ViewHost**:
+Pure-TS vault-lifetime service on `AppHub` that owns mounted `BasaltView` instances keyed by stable `leaf.id`, mounts them on `leaf.contentEl`, delivers state/update/visibility, harvests view state only through `ViewStateRegistry`, and disposes on close/type change.
+_Avoid_: LeafPortalHost, per-leaf React root, view-service store
+
+**signal**:
+The single pure reactivity primitive in `@workspace/utils`: `signal`, `computed`, `effect`, `untrack`, `batch` with synchronous glitch-free propagation, lazy computed, equality guard, cycle detection/error, safe disposal during effects, cleanup integration with `DisposableStore`, error isolation, and no tracking outside a scope. DOM bindings (`bindText`/`bindAttr`/`bindClass`/`bindShow`/keyed list) live in `@workspace/ui` on top of it. Continuous state exposes `ReadonlySignal<T>`; discrete notifications stay on `app.events`.
+_Avoid_: Zustand, second signal implementation, SolidJS signals, ad-hoc observable
 
 **sash**:
 The divider between workspace regions — either an interactive resize handle on a split or side dock, or a static chrome boundary (ribbon edge, tab strip rule, active-tab outline, status bar).
@@ -94,9 +114,9 @@ _Avoid_: drop indicator, drop ghost
 The clone of a destination pane that the `DragController` slides into the post-split complement rectangle while the real pane is hidden, previewing the resulting geometry.
 _Avoid_: split preview, drag preview pane
 
-**leaf portal host**:
-The `LeafPortalHost` React adapter in the app shell that mounts every leaf view into `leaf.contentEl` with `createPortal(<LeafView leaf={leaf} />, …)`, keyed by stable `leaf.id`. The workspace package itself is React-free; moving a leaf reparents DOM instead of React.
-_Avoid_: per-pane React root, pane portal registry, portal inside the workspace package
+**React escape root** / **vendor island**:
+The single host-owned lazy React portal root (`BasaltHost`) used only by the temporary legacy bridge and third-party React-only vendor libraries (`@excalidraw/excalidraw` in `features/drawing`, `@xyflow/react` in `features/canvas`). Keyed by stable per-leaf host elements so reparenting/hiding moves DOM without unmounting; modals/pickers/banners hoist to `OverlayHost`. A **vendor island** is one such lazy vendor leaf with documented agent coverage limits. After Stage 4 no first-party React remains; Calendar runs natively on `@fullcalendar/core`.
+_Avoid_: LeafPortalHost, per-leaf React root, React in first-party code, multiple React roots
 
 **canonical document authority**:
 The principle that dirty state, title and disk synchronization are keyed by canonical path, keeping cloned tabs consistent. At runtime `DocumentAuthority` owns one `DocumentPath` state machine per canonical path — the single baseline revision and fingerprint, conflict state, one in-flight save and autosave timer shared by every lease of that path — plus the path registry, the one external-change subscription and the one quit/vault-switch flush barrier (spec #510).
@@ -125,12 +145,12 @@ The persistence form of the layout tree: typed split / tabs / leaf nodes with st
 _Avoid_: layout snapshot, serialized split tree
 
 **workspace snapshot**:
-The versioned envelope persisted in `WorkspaceDb` — v4 `{ version: 4, main, left, right, active, vaultTree? }`, with a one-way v3→v4 migration on boot. Legacy outer fields (`treeExpandedFolders`, recents) are still written alongside v4 during transition; see [`ARCHITECTURE.md`](./ARCHITECTURE.md) §9 before reading either copy.
-_Avoid_: session state, workspace.json as live state, layout snapshot
+The clean v5 envelope persisted in `WorkspaceDb` — layout tree, active leaf, pinned/stacked/tab state and workspace presentation state (explorer `openFolders`, recents, etc.), with no legacy outer duplicates (`treeExpandedFolders`, recents) and no stale inner `vaultTree.expandedPaths`/`sortOrder`. All v3/v4 migration is isolated in one explicit module; corrupt/partial snapshots recover to a known-good/default layout without deleting vault files.
+_Avoid_: session state, workspace.json as live state, v4 snapshot as live, duplicate outer/inner fields, layout snapshot
 
 **flat tree node**:
-One row of the pre-order, pre-annotated vault tree built by Rust and decoded once in the renderer; the only tree shape the file tree consumes.
-_Avoid_: nodeMap, mappedNodes, virtual tree
+Legacy row wrapper from the old `FlatTreeNode[]` decode; replaced as the live model by columnar `VaultTreeIndex`. A `toFlatNodes()` compatibility adapter may exist only during migration.
+_Avoid_: FlatTreeNode[] as live tree model, nodeMap, mappedNodes, virtual tree
 
 **windowed projection**:
 The bounded slice of flat tree nodes left after open-folder and depth filtering, handed to the virtualizer as the visible rows. Distinct from the editor's `preview window`, which bounds syntax-tree decoration work.
@@ -240,15 +260,26 @@ The canonical spelling table, with a precedence rank, that decides which wikilin
 _Avoid_: normalized link, per-surface resolution rules
 
 **bookmark**:
-A saved shortcut to a file, folder, search, heading, or a group of bookmarks, persisted with the vault (`.basalt/bookmarks.json`).
-(code: `BookmarkItem` in `features/bookmarks/types.ts`)
-_Avoid_: favourite
+A saved shortcut to a file, folder, search, heading, or a group of bookmarks, stored in the vault's redb `WorkspaceDb` bookmarks table (preserving nested groups/opaque fields, validating vault-relative paths). Legacy `.obsidian`/`.basalt` bookmark JSON is read once only when the table is empty, preserved untouched, with errors/invalid entries reported and no JSON writeback; explicit Obsidian export is a future command. (code: `BookmarkItem` in `features/bookmarks/types.ts`)
+_Avoid_: bookmarks.json as live authority, dual-write bookmarks JSON, favourite
+
+**HostDevBridge**:
+The one dev/bench-gated host bridge for dev-only window globals/probes (benchmark hooks, React probes, drawing/bench state, TTI hooks, active editor/drawing diagnostics). Production code uses host APIs; tests inject fakes; the only separate global handoff is the one-shot early-IPC object consumed and deleted by `BasaltHost`.
+_Avoid_: ad-hoc `window.__basalt*`, production state on window
 
 ## Storage model
 
 **WorkspaceDb**:
-The authoritative redb store for live per-vault state — the v4 `workspace snapshot`/recovery, named workspaces, `vault_settings`, file/folder view state, `tag_records`, onboarding state and theme bundle — persisted at `.basalt/workspace.redb`.
-_Avoid_: workspace.json as a live store, workspace cache
+The authoritative redb store for live per-vault state — workspace snapshot v5/recovery, named workspaces, `vault_settings` (validated against the Rust `SettingsSchema`), bookmarks, file/folder view state, snippets, `tag_records`, onboarding state, theme bundle, and recovery/web state — persisted at `.basalt/workspace.redb`. Legacy vault JSON is compatibility import/export only; legacy bookmark JSON is read once when the bookmarks table is empty and left untouched. App bootstrap config remains `config.json`; no JSON dual-write.
+_Avoid_: workspace.json as a live store, bookmarks.json as live store, workspace cache
+
+**settings schema**:
+The single Rust-defined `SettingsSchema`: every key has an explicit `app`/`vault` scope and canonical default (zero wildcard fallback). Generated TypeScript `settings-schema.generated.ts` supplies the host settings client, `basalt-napi`, and onboarding; hand-maintained TS/onboarding scope maps are deleted. `set` applies optimistically, emits `settings:changed`, persists via Rust, and rolls back with a correction signal; bulk apply is boot/import only; scope migration is explicit/lossless.
+_Avoid_: TS scope map, onboarding scope map, wildcard default
+
+**VaultTreeIndex**:
+The versioned columnar tree read model on `app.vault`, decoded directly from BTRE v4 bytes: typed columns (`flags`, `depth`, `childCount`, `mtime`, `ctime`), decoded string columns with one shared `TextDecoder`, O(1) path lookup, separate link-key row/rank storage (never packed/sorted integers), ancestor-stack visibility matching the visual filter, cached visible rows, Rust-owned sorting, copy-on-write metadata updates with version/signal notification, previous-index retention on malformed decode, and a temporary `toFlatNodes()` adapter. `openFolders`/sort order live outside the index.
+_Avoid_: FlatTreeNode[] live model, client-side tree sort, mutable snapshot, packed rank/index
 
 **VaultDb**:
 The disposable, rebuildable redb cache of vault-derived metadata in the OS app-cache dir, keyed by canonical `VaultPath`; the note files on disk remain the source of truth.
@@ -264,8 +295,8 @@ The mandatory contract for every backend note or asset write: register a self-wr
 _Avoid_: write-behind cache, ad-hoc `fs::write`
 
 **write lane**:
-The one implementation of the `write choke point` tail in `WriteState`: `commit` for one document save and `commit_batch` for an all-or-nothing multi-file content transaction — sorted per-path locks, one read/CAS/prepare pass before any disk write, rollback of written bytes on I/O failure, then batched `vault index`, `VaultDb`, search, recovery, body-cache and `body revision` updates. Rename, move and delete stay structural operations and compose the lane for their content-rewrite phase.
-_Avoid_: write queue, generic filesystem transaction, per-note tail
+The one implementation of the `write choke point` tail in `WriteState`: `commit` for one document save, `commit_batch` for an all-or-nothing multi-file content transaction, and `commit_delete`/`commit_rename` for guarded note deletion/rename — sorted per-path locks, one read/CAS/prepare pass before disk writes, rollback of written bytes on I/O failure, then batched `vault index`, `VaultDb`, search, recovery, body-cache, `body revision`, and Base-notification updates. Every first-party and plugin note mutation routes through it; raw `std::fs::{write,remove_file,rename}` on vault note paths outside `write_lane.rs`/`write_choke.rs` is banned.
+_Avoid_: write queue, generic filesystem transaction, per-note tail, raw fs note mutation
 
 ## Asset model
 
@@ -300,8 +331,16 @@ The single transport seam: the renderer calls `invoke(cmd, args)`, the router re
 _Avoid_: raw `ipcRenderer.invoke` in features, Tauri command
 
 **core port**:
-A `MessagePort` created by Electron main and brokered between the core process and the renderer through preload, used for large binary snapshots so the byte path avoids main; a core restart rejects in-flight requests.
-_Avoid_: ipcMain binary channel, slice-paged streaming
+The single direct v5 `MessagePort` brokered between the core process and renderer through preload. Carries all RPC request/response/error frames plus framed event messages (`DirectFrameKind.Event`), with a bounded pre-attach buffer/latest-stage replay and a replaceable `activePort` (HMR/reload closes/detaches the old port). Rust owns framing/dispatch/coded errors; Core is a byte forwarder. A core restart settles in-flight calls with `core_restarted` and adopts the new identity.
+_Avoid_: ipcMain binary channel, slice-paged streaming, v4 frame path, Main event detour
+
+**session identity**:
+The Rust-owned fencing pair `(coreInstanceId, vaultEpoch)` stamped on every v5 frame and every event, including indexing events. `coreInstanceId` is generated once per Core process; `vaultEpoch` increments on every session switch/clear. A bootstrap/activation handshake informs the renderer; requests carry expected identity, responses carry current identity; `set_vault` transitions old→new in one response; stale replies reject with `stale_generation`; port replacement adopts the new core id and emits `vault:reset{reason:"core-respawn"}`. A new `coreInstanceId` is never rejected as `< oldGeneration`.
+_Avoid_: DirectTransport.generation, eventIngress.generation, SessionEpoch (ambiguous), separate renderer epoch counters
+
+**binary-body endpoint**:
+A generated v5 endpoint response kind (used by `open_note_bundle`) carrying tiny metadata JSON (revision/view state) plus a raw binary sidecar. The note body is raw UTF-8 from disk/Rust cache via `Arc<str>`/bytes with no owned `String` clone and no JSON escaping/parsing; invalid UTF-8/file errors are coded errors. `open_note`/`open_note_with_rev` stay JSON for small callers.
+_Avoid_: JSON-encoded markdown body, owned content clone in open_note_bundle
 
 **host adapter**:
 The Electron-main façade for OS concerns — dialogs, shell, clipboard and window chrome — serving `host_*` commands; it is TypeScript, not part of the Rust core.
@@ -324,12 +363,12 @@ The privileged, unsandboxed `asset://` scheme registered by the host so the rend
 _Avoid_: file:// URL for vault media, widget:// URL
 
 **app events**:
-The `App` hub's single renderer ingress for host events (`app.events`): all channels installed before subscription resolves, early batches buffered and replayed, stale generations dropped, and one revisioned batch dispatched once to each subscriber; components never install raw vault listeners. Supersedes the `AppEventBridge` module, deleted in the same cutover (ADR-0139). Generation adoption is local to this ingress: the batch and boot-stage handlers call `transport.adoptGeneration` for the generation-carrying topics, and the raw platform `listen` adopts nothing.
-_Avoid_: event bus, second bus, raw `vault://batch-file-changed` listener, AppEventBridge
+The host-shared event bus (`app.events`) and its single renderer ingress (`shared/app/eventIngress.ts`): framed v5 direct-port events and host topics are fenced by `(coreInstanceId, vaultEpoch)`/revision, classified once, and dispatched to typed `AppEventMap` topics. Host listeners survive vault switches; vault listeners register on the runtime disposal store. Views pull on visible mount/targeted invalidation; components never install raw vault listeners. Supersedes `AppEventBridge` (ADR-0139/0149/0153).
+_Avoid_: event bus (as a second owner), second bus, raw `vault://batch-file-changed` listener, AppEventBridge, platform listen for vault events
 
-**ingress epoch**:
-The ingress reset counter carried as `ingressEpoch` on `vault:reset` and `vault:event-dropped` payloads. It bumps on vault switch, core respawn, and generation change so late events from the superseded vault fence at ingress; the `stale-ingress-epoch` drop reason names that fence. Distinct from `generation`, the core's session stamp the transport fences frames by.
-_Avoid_: generation, version (for this counter)
+**ingress reset** / **ingress epoch**:
+The vault-switch/Core-respawn reset fence. `vault:reset` invalidates all cached/inflight renderer state and bumps the ingress reset counter carried on reset/dropped payloads so late events from a superseded vault/core fence out (`stale-ingress-epoch`). Distinct from `session identity`, the Rust-owned `(coreInstanceId, vaultEpoch)` stamped on every frame/event.
+_Avoid_: session identity, generation (for this counter), revision
 
 **ChangePublisher**:
 The session-owned coalescer that turns committed mutations and watcher batches into one revisioned `VaultChangeBatch`, dropping batches from stale generations.
@@ -340,8 +379,12 @@ The wire contract for change notification: changed paths coalesced into one gene
 _Avoid_: vault://file-changed, pane snapshot
 
 **generation**:
-The session-lifetime stamp — an atomic counter plus an unforgeable token — that lets superseded lanes detect staleness and be dropped instead of clobbering the active vault.
-_Avoid_: epoch, version, revision
+The Rust-internal session-lifetime stamp — an atomic counter plus unforgeable token in `GenerationSource`/`GenerationToken` — that lets superseded lanes detect staleness and be dropped instead of clobbering the active vault. Renderer/wire fencing uses Rust-owned `session identity` `(coreInstanceId, vaultEpoch)`, not a separate renderer generation counter.
+_Avoid_: session identity, wire epoch, version, revision
+
+**v5 frame**:
+The clean direct-port framing that replaces v4 outright (renderer and Core ship together): header fields magic, version, kind, flags, request id, `coreInstanceId`, `vaultEpoch`, JSON length/body presence, and explicit event frame kind; payload is small JSON plus optional raw binary body. Rust owns framing/dispatch/argument parsing/coded errors/response framing; Core forwards bytes; TS decoder/reference dispatcher is only a test oracle/minimal addon-failure fallback.
+_Avoid_: v4 parser path, Core JSON parse/stringify, Main response snooping
 
 **VaultSession**:
 The atomic-swapped owner of all resources scoped to one active vault — `vault index`, search state, both databases, watcher, change publisher and body cache — replaced as a unit when the generation changes.
@@ -354,7 +397,7 @@ The startup design that branches once on cache state: a warm vault returns immed
 _Avoid_: parallel booting, two-tier launch
 
 **preboot lane**:
-The host-side lane started at native-core init that claims the boot stage and runs boot in parallel with webview and React startup.
+The host-side lane started at native-core init that claims the boot stage and runs boot in parallel with webview/renderer startup.
 _Avoid_: PREBOOT mutex, parallel boot
 
 **boot stage**:
@@ -370,8 +413,8 @@ The startup path when the redb lookup misses or a cache load fails: a background
 _Avoid_: cold start, full scan, cold index
 
 **early IPC**:
-Firing the `boot` and `get_vault_tree` invokes from the document head through a one-shot token, before React mounts, so a warm vault's tree bytes are ready at first render.
-_Avoid_: preload boot, prime IPC
+Firing the `boot` and `get_vault_tree` invokes from the document head through a tiny separate boot-kickstart entry and one documented one-shot handoff object, consumed and deleted by `BasaltHost`, so a warm vault's tree bytes are ready at first paint without a router/React entry.
+_Avoid_: preload boot, prime IPC, `window.__BASALT_EARLY_IPC__` as persistent state
 
 **fused indexing**:
 The cold-path indexer that parses each file once and feeds all derived structures in a single pass off the IPC thread.
@@ -801,7 +844,7 @@ The shared grid prompt opened by Table's slash entry and `Insert ▸` Table; cho
 _Avoid_: table dialog, table wizard, table grid popup
 
 **scroll header**:
-The scroller-injected slot that hosts the `inline title` above the content row and publishes the gutter width; the caller owns the React root mounted into it.
+The scroller-injected slot that hosts the `inline title` above the content row and publishes the gutter width; the caller owns the view mounted into it.
 _Avoid_: editor header, title bar
 
 **marquee selection**:

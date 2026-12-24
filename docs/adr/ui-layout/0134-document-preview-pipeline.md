@@ -1,5 +1,11 @@
 # ADR-0134: Unified Document Preview Pipeline and Renderer LRU
 
+> **Superseded in part by [ADR-0151](0151-vanilla-ui-signals-basalt-view.md) and [ADR-0152](../cache-storage/0152-workspacedb-persistence-authority.md):**
+> module-global `PreviewLruCache`, preview-trace caches, and the boot-time
+> preview-adapter prefetch are deleted; reusable caching stays in Rust and only
+> bounded view-local presentation state survives. Excalidraw `exportToSvg`,
+> frame-yielding, and lazy vendor previews stand.
+
 ## Context
 
 Folder Base cards (`compact` `preview variant`) and Search previews (`full` `preview variant`) share `DocumentPreview` and `previewRegistry` in `@workspace/views` (ADR-0125). Profiling on a real 25k-scale Obsidian vault (`VITE_BENCH=1`) showed:

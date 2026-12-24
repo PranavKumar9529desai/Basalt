@@ -1,5 +1,10 @@
 # ADR-0130: Desktop Runtime Migration: Tauri CEF / WebKitGTK -> Electron + Node-API (napi-rs)
 
+> **Amended by [ADR-0153](../vault-runtime/0153-v5-direct-wire-lifecycle-and-columnar-tree.md):**
+> the renderer↔core direct port moves from v4 to the clean v5 protocol with
+> Rust-owned framing/errors and `(coreInstanceId, vaultEpoch)`. Electron +
+> napi-rs process/packaging decisions stand.
+
 - **Status:** Accepted (2026-10-31)
 - **Current implementation:** Electron main + isolated `utilityProcess` core over N-API, with direct renderer↔core v4 `MessagePort` + host bridge, `extraResources` addon packaging, and `panic = "unwind"`. The body below is historical migration context; follow [`ARCHITECTURE.md`](../../../ARCHITECTURE.md) §1/§8 for current process/transport/contract facts.
 - **Deciders:** Basalt Core

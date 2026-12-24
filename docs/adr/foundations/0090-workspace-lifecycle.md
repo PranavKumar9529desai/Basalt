@@ -1,5 +1,12 @@
 # Workspace lifecycle
 
+> **Amended by [ADR-0149](0149-imperative-host-vault-runtime-app-api.md) and [ADR-0152](../cache-storage/0152-workspacedb-persistence-authority.md):**
+> snapshots move to clean v5 with v3/v4 migration isolated; `DocumentAuthority`
+> is the sole dirty/save/flush owner for Markdown and non-Markdown files
+> (`WorkingCopyRegistry`, editor dirty sets/timers, and `markTabDirty` are
+> deleted); `BasaltHost`/`VaultRuntime` own lifecycle. Leaf identity, history,
+> pin/close rules, and the flush barrier stand.
+
 - Status: accepted — snapshot schema amended by [ADR-0139](../ui-layout/0139-unified-imperative-workspace-and-app-hub.md) §2.5: v2/v3 envelopes below are replaced by v4 `{ version: 4, main, left, right, active, vaultTree? }` with one-way v3→v4 migration. Tab identity, pin and close-selection rules, keybinding scopes and the flush barrier stand, extended by per-`WorkspaceLeaf` `LeafHistory` and pinned-`Mod+W` unpin.
 - Absorbs: ADR-018, ADR-089
 - **Implementation corrections (../../../ARCHITECTURE.md) §2/§3/§5):** duplicate paths in separate leaves are legal (`openNote` reuses active/nav leaves, explicit new-tab still creates one); persistence debounce is 1000 ms (`PersistenceController.ts`) keyed on layout state, not `persistVersion`; persisted v4 leaf fields are `id/type/pinned/state`; commands are `commandDeclaration`/`defineCommand` + `ContributionHost` (no `registerCommand`/`checkCallback`); the flush barrier is `DocumentAuthority.flushAll()` for quit/vault-switch (with `WorkingCopyRegistry` still registered by the lease hook as supporting state); `bootstrapSession` still has a boot-session store alongside `AppRuntime`.

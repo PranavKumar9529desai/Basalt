@@ -1,5 +1,12 @@
 # Workbench registry
 
+> **Amended by [ADR-0149](0149-imperative-host-vault-runtime-app-api.md) and [ADR-0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md):**
+> `ViewDescriptor`'s primary contract is the native `BasaltView`
+> factory/lifecycle; React components are adapted only through the temporary
+> legacy bridge. All view metadata (`navigation`, side/dock/ribbon placement,
+> icon, capabilities) lives on the descriptor; registration is explicit from
+> feature runtime descriptors. Registry-first rendering stands.
+
 - Status: accepted — registry contract amended by [ADR-0139](../ui-layout/0139-unified-imperative-workspace-and-app-hub.md) §2.3: one `ViewDescriptor` on the App hub's `ViewRegistry` (`app.views.register(ViewDescriptorInput)`) replaces the leaf/view split, and `navigation: boolean` decides whether a focused leaf updates the active note target. Registry-first rendering, declarative chrome flags and boot registration stand.
 
 **The workbench shell renders from registries; features and plugins contribute to registries. The shell imports no feature component directly.** This is the single architectural spine for side docks, editor panes, modal card previews, commands and plugin contributions.

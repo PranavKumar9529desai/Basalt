@@ -1,0 +1,160 @@
+# 05 — Mechanical Enforcement Matrix & Four-Stage Execution Roadmap
+
+> Documentation alone never holds an architecture across agent sessions. Each
+> locked rule must be enforced by `bun run lint`, typecheck, Rust tests, or the
+> production build, with no silent escape hatches. Gates land incrementally
+> with each stage under a suppression ratchet.
+
+## 1. Today's Enforcement Blind Spots (Fixed in Stage 1–4)
+
+1. 53 `no-deep-feature-imports` suppressions from single-barrel vs boot-
+   severance conflict, including file-level disables.
+2. `check-suppressions.mjs` checks only a reason string; no ratchet, no ban on
+   file-level disables in runtime layers.
+3. No `useEffect` ban in `shared/`/`app-shell/`; `react/set-state-in-effect`
+   turned off.
+4. No ban on module-level mutable singletons.
+5. No Zustand/store-placement/cardinality enforcement.
+6. `no-mirror-store-fields` checks only four hardcoded names.
+7. `no-direct-vault-reads` checks only six literal `invoke()` strings.
+8. Exported rule completeness is unverified (`no-adhoc-font-size` missing from
+   `.oxlintrc.json`).
+9. No eager-chunk React ban, no `app-api` package-graph check, no generated
+   settings/endpoint clean-diff, no raw-filesystem write-lane Rust check, and no
+   `window.__basalt*` confinement.
+
+## 2. Final Mechanical Gates
+
+| # | Gate | Enforces |
+| --- | --- | --- |
+| G1 | `basalt/no-react-in-runtime-layers` | No React/JSX/`useEffect` in `main.ts`, host, `packages/app-api`, `shared`, `app-shell` runtime/chrome, `features/*/runtime.ts`; extended at Stage 4 to all first-party code outside the vendor-island/escape-root allowlist. |
+| G2 | `basalt/no-module-mutable-singleton` | No top-level mutable `let`/Map/Set/Emitter/`create()` in host/shared/app-shell/pure runtime entries (single `main.ts` bootstrap exempt); dev/bench globals only through `HostDevBridge`. |
+| G3 | Two-entrypoint import rule + suppression ratchet | Only `features/<f>/{types.ts,runtime.ts,index.ts}` from outside; runtime React/heavy-vendor-free; lazy UI barrel has no runtime re-exports; file-level disables banned in runtime layers; shrink-only suppression ledger; target zero `no-deep-feature-imports`. |
+| G4 | Package graph check | `app-api` forbidden edges; allowed downward edges acyclic; pure leaf package entries (`utils`, `commands`, `keybindings`, `icons`, `ui` main barrel) have no transitive React/heavy imports. |
+| G5 | Eager-chunk zero-React build assertion | Production entry/eager chunks contain no React/React DOM/scheduler/`@ui-sdk/react`; only allowlisted lazy vendor chunks may contain React. Active from Stage 1 completion; final first-party React ban in Stage 4. |
+| G6 | Generated-contract clean-diff | Rust-sourced `endpoint-table.ts` (query/bulk/byte/host), `error-codes.ts`, `settings-schema.generated.ts`, binary-body response kind reproduce cleanly in lint; exhaustive Rust settings-scope test bans wildcard defaults. |
+| G7 | Manifest/registry/write-lane checks | Unfiltered `commands.json` 1:1 validation; view descriptors own all metadata (no dock/ribbon/NON_NAVIGATION duplicates); absent-module checks for every deleted legacy owner; Rust check banning raw `std::fs::{write,remove_file,rename}` on vault note paths outside lane/choke; `save_note`/`write_note` restricted to `DocumentAuthority`. |
+| G8 | Docs/agent/rule completeness | Every exported `basalt/*` rule configured or explicitly documented; `check-context-docs` budgets/links/ADRs; agent adapter tests for every vanilla primitive; `window.__basalt*` only through `HostDevBridge`/one early-IPC handoff. |
+
+Enforcement lands incrementally with each stage: no new bypasses, file-level
+disables banned in runtime layers, eager zero-React gate from Stage 1
+completion, final first-party React ban in Stage 4.
+
+## 3. Four-Stage Execution Roadmap
+
+Review prerequisites are folded into these four stages; there is no separate
+Stage 0. Every stage deletes replaced runtime paths in the same change; only
+persisted-data migrations and the bounded Stage 2 legacy bridge survive to
+their deletion points. Each stage touching boot, wire, tree, or views requires
+packaged 25k-vault before/after evidence.
+
+### Stage 1 — Single-Source Authorities, Package Purity & App Contract
+
+Lands as separately mergeable units in order:
+
+- **(a) Leaf-package purity:** split pure entries in `utils`/`commands`/
+  `keybindings`/`ui`/`views`; extract pure `@workspace/icons` with React `Icon`
+  moved out; remove boot preview prefetch; add pure-leaf/package graph gate and
+  eager-chunk React build assertion.
+- **(b) Authoritative Rust contracts:** generated Rust `SettingsSchema` +
+  lossless scope migration; write-lane `commit_delete`/`commit_rename` with all
+  plugin note mutations routed through it; bookmarks redb table + one-time
+  legacy import (no dual writeback).
+- **(c) Contracts & feature shape:** create pure `@workspace/app-api`; split
+  features into `runtime.ts` (boot-safe pure descriptor/activation) vs lazy
+  `index.ts`; mark `@workspace/views` temporary with no new consumers; delete
+  deep-import suppressions and negative-lookahead feature chunk regexes.
+- **(d) Owner consolidation:** `DocumentAuthority` sole Markdown+non-Markdown
+  owner (delete `WorkingCopyRegistry`, editor dirty/timers, `markTabDirty`,
+  `pendingFileViewStates`, noteIO flight singletons); `ViewStateRegistry` sole
+  harvester; vault tree index single read model; unified recents/notices;
+  vault-scoped bookmarks/tags/search/graph services; delete generic frontend
+  caches/preview caches; host-lifetime WASM runtime; `HostDevBridge`
+  consolidation; reset/cleanup tests.
+
+**Verification:** `bun run lint`, `bun run lint:rust`, desktop typecheck,
+bounded tests for settings scope/migration, DocumentAuthority, plugin
+mutations, bookmarks import, workspace/reset lifecycle, plus the build gate.
+
+### Stage 2 — Imperative Host, Shell Chrome & Legacy Bridge
+
+- Implement pure-TS `main.ts` + `BasaltHost` + `VaultRuntime`/`AppHub` (incl.
+  settings app/vault overlay, host event bus, command/keybinding factories,
+  appearance/zoom/window chrome, overlay/notice/recovery host, clipboard/file
+  DnD, WASM, HostDevBridge, single React escape root).
+- Delete TanStack Router/React entry/`AppShell`/`WorkspaceHost`/
+  `bootstrapSession`/`AppRuntime`/`ViewServices`/`PickerServices`/pending boot/
+  route invalidation/StrictMode workaround.
+- Introduce native `BasaltView` + `ViewHost` lazy first-visible lifecycle;
+  temporary allowlisted `LegacyViewBridge` + imperative lazy `OverlayHost`.
+- Port shell chrome and plugin hosts to native vanilla primitives; switch agent
+  bridge to `@ui-sdk/core/agent`; record `@ui-sdk/web` spike go/no-go.
+- Keep TTI marks, report shape, benchmark hooks, and agent probes stable.
+
+**Verification:** boot, cold/warm vault switch, dirty-flush abort/timeout,
+splash↔workspace, boot error recovery, Core respawn, dev HMR,
+`agent:doctor` + `ui_snapshot`/`ui_act` parity, TTI comparison.
+
+### Stage 3 — v5 Direct Wire, Direct Events & Columnar Tree
+
+Mergeable slices allowed within the stage:
+
+- **3A framing/lifecycle:** Rust `invoke_framed` byte framing/dispatch/coded
+  errors; Core byte forwarder; generated all endpoint/error/settings/binaryBody
+  tables; Rust-owned `(coreInstanceId, vaultEpoch)` handshake + fencing; Main
+  `active-vault`/`indexing-complete` lifecycle channel; `open_note_bundle`
+  binary-body endpoint with `Arc<str>` cache read.
+- **3B events/tree:** direct-port event frames with pre-attach buffer/replay/
+  overflow reset, replaceable `activePort`, `eventIngress` migration; direct
+  BTRE v4 columnar `VaultTreeIndex` with versioned snapshot, ancestor-stack
+  visibility, separate row/rank, copy-on-write metadata; no v4 parser.
+
+**Verification:** JS-reference/Rust parity tests, crash-respawn and vault-switch
+event-fencing tests, large-note/UTF-8 tests, tree decoder/visibility/unicode/
+duplicate tests, packaged 25k benchmark (TTI, typing, tab switch, tree decode/
+memory, IPC timing, heap attribution).
+
+### Stage 4 — All First-Party Views Off React, Vendor Quarantine & Final Lock-In
+
+1. Port Tier 2 hot views (`empty`, `file-explorer`, `markdown` host, `graph`
+   host, `calendar` over `@fullcalendar/core`) to native `BasaltView`; boot
+   loads zero React.
+2. Fix/expand `vanilla-primitive` controls + DOM binding kit with
+   `.agent.test.ts` parity and element/focus cleanup.
+3. Migrate Tier 3 views after the Settings Appearance + Bases table/filter proof
+   slice (focus, cleanup, keyboard/a11y, agent parity, bundle, frame timing).
+   Retire Zustand, `@fullcalendar/react`, and `@ui-sdk/react` from first-party
+   features. Delete `@workspace/views`, `LegacyViewBridge`, `OverlayHost` React
+   bridge, and remaining React escapes except quarantined Excalidraw/XYFlow
+   vendor islands under the shared escape root.
+4. Land final gates: first-party React ban outside vendor allowlist, rule
+   completeness, absent-module checks, docs/ADRs updated with current truth.
+   Verify full lint with zero runtime-layer suppressions, clean entry preload,
+   packaged 25k TTI/typing/tab/tree/IPC/heap evidence archived, agent surfaces
+   working with documented vendor limits.
+
+## 4. Acceptance Invariants
+
+- Dirty flush aborts switch/quit on remaining dirty documents or timeout with
+  no silent discard; one vault resident; clean host lifetime.
+- Stale events/replies fenced; vault switch/quit never blanks workspace into a
+  boot error; Core respawn recovers.
+- Plugin write-lane delete/rename preserves locks/index/recovery/cache/Base
+  notifications; plugin unload/crash closes its contribution UI.
+- Settings migration, bookmarks import, snapshot v5 migration, and view-state
+  persistence are lossless/explicit; native state has one authority.
+- Boot into native views loads no React in eager chunks; agent snapshot/act
+  covers migrated controls; vendor limits documented.
+- Claims without packaged 25k evidence are not accepted.
+
+## 5. Testing Seams
+
+Tests assert external behaviour and observable contracts only (saved bytes/
+revisions, active vault/workspace/leaf state, DOM/mounted-view identity, emitted
+events, pulled data, agent snapshots/actions, protocol frames, migrations,
+timings, memory/session counts, error codes). The primary seam is the running
+packaged/agent app through existing agent tools and benchmark harness; lower
+seams are the existing platform direct-transport/Rust manifest tests (one
+protocol implementation, TS reference only as oracle), runtime/domain suites,
+Rust `WorkspaceDb` migration tests, and the production build itself. No new UI
+test framework or competing protocol oracle is added.

@@ -1,5 +1,10 @@
 # ADR-0125: Unified Card Preview Surface and Thumbnail Isolation
 
+> **Amended by [ADR-0149](../foundations/0149-imperative-host-vault-runtime-app-api.md), [ADR-0151](0151-vanilla-ui-signals-basalt-view.md), and [ADR-0152](../cache-storage/0152-workspacedb-persistence-authority.md):**
+> `ViewServices.showNotice` is replaced by the host notice service; preview
+> caches and boot prefetch are removed per ADR-0151/0152. Unified card surface
+> and thumbnail isolation stand.
+
 **Decision (TL;DR):** Markdown note cards render inside one unified `--sat-surface-2` card surface with background-transparent `.cm-editor` thumbnails (`readingExtensions({ thumbnail: true })`), static extension-based previews for non-Markdown binaries, and `ViewServices.showNotice` toasts for save confirmations.
 
 **Date:** 2026-12-04

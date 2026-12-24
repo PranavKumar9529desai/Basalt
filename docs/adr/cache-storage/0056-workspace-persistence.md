@@ -1,5 +1,12 @@
 # Workspace persistence
 
+> **Amended by [ADR-0152](0152-workspacedb-persistence-authority.md):**
+> `WorkspaceDb` is canonical for workspace snapshot v5, vault settings,
+> bookmarks, file/folder view state, snippets, tag records, and recovery state.
+> Legacy v3/v4 migration lives in one module; snapshot v5 has no duplicate
+> outer/inner fields. Vault JSON is compatibility import/export only; legacy
+> bookmark JSON is read once when the table is empty and left untouched.
+
 - Status: accepted — snapshot envelope amended by [ADR-0139](../ui-layout/0139-unified-imperative-workspace-and-app-hub.md) §2.5: the live record becomes the v4 unified tree (`main`/`left`/`right`/`active`) with one-way v3→v4 migration at hydrate. `WorkspaceDb` tables, the recovery ladder, typed `VaultPath` invariants and the single-transaction commit stand.
 - Absorbs: ADR-067
 - **Implementation correction (../../../ARCHITECTURE.md) §7):** the live endpoints are `get_workspace_snapshot` / `save_workspace_state` (not `save_workspace_snapshot`). `WorkspaceDb` is schema v6 and holds `workspace_snapshot`, `workspace_snapshot_recovery`, `vault_settings`, `file_view_state`, `folder_view_state`, `tag_records`, `onboarding_state`, `theme_bundle`, recovery tables and named workspaces; `.basalt/workspace.json` is migration input only. Live workspace state currently also emits outer legacy fields (`treeExpandedFolders`, recents) alongside v4 `vaultTree` — resolve per `ARCHITECTURE.md` §9 rather than adding another copy.

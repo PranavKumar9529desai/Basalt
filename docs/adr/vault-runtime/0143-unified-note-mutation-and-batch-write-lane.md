@@ -1,5 +1,10 @@
 # ADR-0143: Unified Note Mutation and Batch Write Lane
 
+> **Amended by [ADR-0152](../cache-storage/0152-workspacedb-persistence-authority.md):**
+> the write lane adds `commit_delete` and `commit_rename`; every first-party
+> and plugin note mutation routes through it, and raw filesystem note mutations
+> are banned outside the lane/choke modules. Existing lane invariants stand.
+
 - Status: accepted
 - Cost claims: yes
 - Verification archive: docs/benchmarks/2026-12-20-adr-0143-25k/

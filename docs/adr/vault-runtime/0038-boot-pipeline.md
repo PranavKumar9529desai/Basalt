@@ -1,5 +1,11 @@
 # Boot pipeline
 
+> **Amended by [ADR-0149](../foundations/0149-imperative-host-vault-runtime-app-api.md) and [ADR-0153](0153-v5-direct-wire-lifecycle-and-columnar-tree.md):**
+> runtime lifecycle is owned by app-lifetime `BasaltHost` + vault-lifetime
+> `VaultRuntime`; the route-loader/React preboot/loader-hydration assumptions
+> below are superseded. Rust two-tier boot, generationed `BootStage`, RCU
+> `VaultSession`, and the early-IPC boot kickstart remain.
+
 - Status: accepted
 - Absorbs: ADR-054, ADR-064, ADR-065, ADR-075, ADR-081
 

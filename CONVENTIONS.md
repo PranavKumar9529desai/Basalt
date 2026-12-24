@@ -11,106 +11,105 @@
 - **Cross-platform.** Linux, macOS, Windows. Platform seams isolated in one module (e.g. `platform.rs`), never scattered.
 - **Single-person project.** Obvious over clever; boring over novel; no indirection without payoff.
 - **Modular.** One job per module, explicit imports, no dead code, no parallel implementations. If a change needs three files to explain itself, the design is wrong.
-- **No legacy code.** Replacements delete the old implementation in the same change. Persisted-data migration is the only compatibility code.
+- **No legacy code.** Replacements delete the old implementation in the same change. The only compatibility code is persisted-data migration modules and the bounded, allowlisted Stage 2 `LegacyViewBridge`/`OverlayHost` with a deletion test in Stage 4.
 - **Doc economy + caps:** §15.
 
 ## 1. Naming & Layout
 
-- Components: `PascalCase.tsx` named after the exported component.
-- Hooks: `useThing.ts` exporting `useThing`.
-- Types: `types.ts` inside the feature (never `.types.ts`, `-types.ts`).
-- Folders: kebab-case for multi-word (`app-shell/`), single word otherwise. Domain folders are nouns (`vault/`, not `file-tree/`).
-- Every feature folder has `index.ts` (+ `.tsx` when it re-exports components). Other layers import only that barrel.
-- Domain-foldered modules don't repeat the folder in the filename (`frontmatter/widget.ts`, not `frontmatter/frontmatter-widget.ts`). Package modules use `{concern}-{role}` (`table-source.ts`, `table-render.ts`).
+- Native views implement `BasaltView` in vanilla modules/classes; `PascalCase.tsx`/`useThing.ts` cover remaining legacy/vendor React only.
+- Types live in `types.ts` (never `.types.ts`, `-types.ts`); folders are kebab-case, domain nouns (`vault/`, not `file-tree/`).
+- **Feature contract (ADR-0150):** `runtime.ts` = boot-safe pure descriptor/activation/controllers (no React, heavy vendors, or import-time side effects); `index.ts` = lazy UI views/modals/factories only (no runtime re-exports); `types.ts` = type-only. Other layers import only these entries.
+- Domain modules don't repeat the folder name (`frontmatter/widget.ts`); packages use `{concern}-{role}` (`table-source.ts`).
 - A file is named after the one thing it exports:
 
 | Kind | Name | Example |
 | --- | --- | --- |
-| Component | `PascalCase.tsx` | `FileExplorer.tsx` |
-| Hook | `useThing.ts` | `useVaultTree.ts` |
-| Store | `store.ts` / `store/index.ts` | `store/index.ts` |
+| Native view | `<Thing>View.ts` (`BasaltView`) | `FileExplorerView.ts` |
+| React component | `PascalCase.tsx` (legacy/vendor only) | `VendorPanel.tsx` |
+| Feature runtime entry | `runtime.ts` | `features/search/runtime.ts` |
+| Feature lazy UI entry | `index.ts` | `features/search/index.ts` |
+| Service/controller | `camelCase.ts`, one job | `lib/treeIndex.ts` |
+| Signal/state | `Signal` on host/vault service | `app.vault.treeVersion` |
 | Commands | `lib/commands.ts` | `features/search/lib/commands.ts` |
-| Pure helper | `camelCase.ts`, one job | `lib/treeIndex.ts` |
-| Test | beside its subject | `useVaultTree.test.ts` |
+| Test | beside its subject | `treeIndex.test.ts` |
 
 - **Vocabulary is reserved.** The full lexicon is [`GLOSSARY.md`](./GLOSSARY.md). Lint enforces only `sidebar` → dock and noun `strip` → tab strip (`no-sidebar-vocabulary`, `no-strip-vocabulary`); the rest is guidance, not lint. One concept, one word: introduce no synonyms.
 - `group`, `panel`, and `session` are not names for tab containers or editor state (guidance; see above).
 - In Bases, use the qualified terms base file, base view, base leaf, base property, base result, and config patch; **view** alone means the registered surface (`view descriptor`) in any pane or sidedock.
 - **Name states what it owns**, not where it sits: `useActiveNote` ✅, `useFocusedPaneStore` ❌.
-- **Registered view components are named `<Thing>View`** (`FileExplorerView`, `BacklinksView`, `TagsView`). The suffix belongs to views, not leaves.
-- **Registry-first.** Every surface — note, canvas, graph, base, asset, File Explorer, Backlinks, Outline, Calendar, Bookmarks, Search, Tags, plugin iframe — is one `ViewDescriptor` (`packages/views/src/types/descriptor.ts`) on `app.views`, registered in `app-shell/registrations.ts`. No component switches in the shell; chrome capabilities (`canRename`, `canToggleMode`) are flags, and `navigation: boolean` decides whether a focused leaf takes the active note target (ADR-0139).
-- **No unwired exports.** Exported means imported; otherwise delete it.
-- **A dead concept is renamed everywhere immediately** — a retired idea must not survive inside a name.
-- **Commands:** `packages/commands/src/commands.json` is the single source of truth for command IDs, names (`name` field), categories, and icons. Every user-triggerable action targetable by a keybinding or the palette is declared there. Handlers are declared in TS with `commandDeclaration`/`defineCommand` and contributed through `ContributionHost`; `commandService` and `keybindingService` are module services (not fields on `App`). `registerAction` is not the path for new features.
-- **Icons:** every icon comes from the shared icons module at `@workspace/ui/components/icons` (ADR-115). 🚫 No third-party icon library imports in `apps/`, `features/`, `shared/`, `app-shell/`, or other packages. Add geometry under `packages/ui/src/components/icons/` and consume it by semantic name through `Icon` / `resolveIcon` (React) or `createIconSvg` (imperative DOM). Domain data carries semantic icon names only; raw icon SVG and markup helpers are banned.
-- **Keybinding scopes:** modals, overlays, and palettes trap keys (`Escape`) by pushing an isolated scope (`keybindingService.pushScope(undefined, "MyModal", true)`) and popping it on unmount. Never a flat global boolean.
-- **Standard feature layout:** `index.ts · types.ts · lib/ · store/ · hooks/ · components/`. Feature commands live in `lib/commands.ts`; non-UI context definitions in `lib/`; pure logic in `lib/`, never in components or hooks; Zustand stores in `store/` (`store/index.ts` when several).
+- **Registered views are named `<Thing>View`** (`FileExplorerView`, `BacklinksView`, `TagsView`) and implement native `BasaltView`; the suffix belongs to views, not leaves.
+- **Registry-first.** Every surface is one native-`BasaltView` `ViewDescriptor` from `@workspace/app-api` on `app.views`, registered explicitly from feature runtimes. All metadata (extensions, `navigation`, placement/dock/ribbon order, `defaultOpen`, icon, capabilities) lives on it; no shell component switches or duplicate lists, no unwired exports.
+- **A dead concept is renamed everywhere immediately** — a retired idea must not survive in a name.
+- **Commands:** `packages/commands/src/commands.json` is the single metadata/ID source, validated one-to-one without pre-filtering. Handlers use `commandDeclaration`/`defineCommand` via scoped `ContributionHost`. `BasaltHost` factory-creates `commands`/`keymap` on `AppHub` (no module singletons); `registerAction` is not for new features.
+- **Icons:** geometry/names/DOM SVG live in pure `@workspace/icons`; React `Icon` stays in `@workspace/ui/components/icons` (ADR-115/0150). 🚫 No third-party icon libraries or ad-hoc SVG. Pure code imports `@workspace/icons`, never the React barrel.
+- **Keybinding scopes:** push/pop isolated scopes on the host keymap around modals/overlays (never a global boolean); vault/plugin scopes clear on switch.
+- **Feature layout:** `types.ts · runtime.ts · index.ts · lib/ · components/ · store/` (store only for genuine shared presentation state; signals/local state first). Pure logic in `lib/`; no runtime re-exports from lazy `index.ts`; delete dead legacy directories in the replacing change.
 
 File map by folder: [`docs/conventions/file-org.md`](./docs/conventions/file-org.md).
 
 ## 2. Layer Architecture
 
-- **packages/ui/** primitives: props in, DOM out. No host runtime, IPC, business state, or `electron`.
-- **features/** domain logic: hooks, stores, IPC calls. No cross-feature imports (type-only `types.ts` exempt, never re-exported).
-- **shared/** cross-feature orchestration for anything importing 2+ features. Never in a feature, never in `app-shell/`.
-- **app-shell/** thin glue: layout composition, providers, registrations.
-- **routes/** TanStack Router, exactly one route.
+- **Pure leaf packages** (`utils`, `theme`, `platform`, `commands`, `keybindings`, `icons`): boot-safe entries import no React/heavy vendors. `utils` splits pure core (signal, `DisposableStore`) from React hooks; commands/keybindings split pure services from React entries.
+- **packages/app-api:** pure contracts + pure domain classes (`BasaltHost`/`VaultRuntime`/`AppHub` interfaces, `BasaltView`, `ViewDescriptor`, event map/contracts, `DocumentAuthority`, `ViewStateRegistry`, `EventBus`). 🚫 No React/JSX, UI/editor/views/commands/keybindings/features/app-shell imports. Clients stay in shared wiring behind interfaces.
+- **packages/ui:** pure main barrel + explicit React subpaths until Stage 4; props in, DOM out; no runtime/IPC/business state/`electron`.
+- **features/**: exposed via `types.ts`/`runtime.ts`/`index.ts`; no cross-feature imports except type-only `types.ts`; vault services register reset/disposal with `VaultRuntime`; no module mutable state.
+- **shared/**: cross-feature imperative wiring behind `app-api`; no React in runtime layers.
+- **app-shell/**: `main.ts`, `BasaltHost`/`VaultRuntime` wiring, imperative chrome, explicit registrations. **No router.**
 
-Downward only, no exception: `packages/` → `features/` → `shared/` → `app-shell/` → `routes/`.
+Downward only, no exception: `packages/` → `features/` → `shared/` → `app-shell/`.
 
-**Workspace shell boundary (ADR-0139, amended by ADR-0147).** `features/workspace` is imperative and React/Zustand-free: its core, dnd and persistence modules build DOM, own layout geometry, drag hit-testing and the v4 snapshot, and emit lifecycle invalidation through an injected App-hub event sink. The React adapter — `LeafPortalHost` — lives in the app shell and mounts every leaf view into `leaf.contentEl` (`createPortal(<LeafView leaf={leaf} />, leaf.contentEl)`), so leaf views stay React and keep `@workspace/ui` adapters and shared providers. The shell never imports a feature component; it consults `app.views`.
+**Workspace boundary (ADR-0139/0147, amended 0149–0152).** `features/workspace` is imperative React/Zustand-free DOM geometry + v5 snapshot, emitting lifecycle invalidation through the hub event sink. `ViewHost` mounts native `BasaltView` on stable `leaf.contentEl`; reparenting moves DOM without remounting. One host-owned lazy React escape root serves only the temporary legacy bridge and React-only vendor islands; `LeafPortalHost` is retired. Shell consults `app.views`, never feature components.
 
-🚫 `features/` never imports `shared/`, `app-shell/`, `routes/`. 🚫 `shared/` never imports `app-shell/` or `routes/`. 🚫 `packages/` never imports `apps/`. Cross-cutting pure utilities belong in `@workspace/ui` (`packages/ui/src/lib/`), never `shared/`.
+🚫 `features/` no `shared/`/`app-shell/`; 🚫 `shared/` no `app-shell/`; 🚫 `packages/` no `apps/`. Pure utilities live in `@workspace/utils`/`@workspace/icons`/`@workspace/ui` (`packages/ui/src/lib/`), never `shared/`.
 
 **Budgets (smell signals, not hard limits):** cohesion, not line count. A file over budget with one responsibility stays whole; a file at budget that interleaves jobs splits. The numbers (4 hooks / 2 stores / 15 exports / 200-150-300 lines) and rationale live in [`docs/conventions/frontend.md`](./docs/conventions/frontend.md) § File budgets.
 
-**Lazy leaf boundaries (startup TTI):** heavy runtimes never land in the root entry chunk. The oxlint `no-heavy-vendor-in-shell` rule covers `@excalidraw/*`, `mermaid`, `@xyflow/*`, and `katex` in shell/shared/routes; `@codemirror/*` is caught only by vite `assertCleanEntryPreload` (`apps/desktop/vite/plugins.ts`, wired in `vite.config.ts`; forbids entry-chunk preload of `codemirror-vendor`/`editor-controller` and the other heavy vendors) — violations fail `bun run build`. (1) UI components export no domain constants/tokens/regexes — a caller importing one would pull the heavy dep. (2) Cross-feature service hooks dynamically `await import(...)` heavy feature methods instead of statically importing the barrel.
+**Lazy leaf boundaries (startup TTI):** heavy runtimes/React never enter eager chunks. The two-entrypoint contract + pure leaf entries remove deep-import hacks; the production build asserts zero React/React DOM/scheduler/`@ui-sdk/react` in eager chunks (from Stage 1 completion; final first-party ban Stage 4), alongside `assertCleanEntryPreload` for heavy vendors. Only explicit lazy vendor island groups may contain React. No boot preview prefetch; pure entries export no heavy/React coupling; lazy UI entries re-export no runtime symbols.
 
-**Machine-checked, not advice.** Machine-checked: rules in `.oxlintrc.json` + `oxlint-plugins/basalt-architecture.mjs` (33 enabled `basalt/*` rules, verified count); lint steps = `lint` script in root `package.json`. The imperative prompt stack stays React-free (`basalt/no-react-in-imperative-prompt`), icons across the codebase use semantic names with the React/DOM adapters (`basalt/no-adhoc-icon-dom`), and list windowing stays in `PromptList` over `@tanstack/virtual-core` (`basalt/no-adhoc-prompt-virtualizer`); `check-ui-contract` keeps the deleted React-node renderer, prompt glyph wrapper and custom virtualizer paths absent. `basalt/max-file-lines` is warn-level in `.oxlintrc.json`; the hard gate is the `check-file-budget.mjs` ledger.
+**Machine-checked, not advice.** Rules live in `.oxlintrc.json` + `oxlint-plugins/basalt-architecture.mjs` and run in `bun run lint`. Imperative prompt stack stays React-free (`basalt/no-react-in-imperative-prompt`); icons use semantic names (`basalt/no-adhoc-icon-dom`); prompt list windowing stays over `@tanstack/virtual-core` (`basalt/no-adhoc-prompt-virtualizer`); `check-ui-contract` blocks deleted renderer/prompt/virtualizer paths. `basalt/max-file-lines` is warn-level; the hard gate is the `check-file-budget.mjs` ledger.
 
 **Implication:** never "fix" a violation silently. Route the import or name through the canonical surface the rule names. If a rule is wrong, update rule + `.oxlintrc.json` together; never bypass with an unreasoned disable. New architecture rules are added after a real violation exists (bug → rule), never speculatively.
 
-**Barrels are pure.** Importing an `index.ts` or route entry executes nothing. `app-shell/contributions.ts` exposes only `runBootContributions()` (boot wiring: keybinding persistence, command contribution, base opener, benchmarks). `app-shell/registrations.ts` exports `registerBuiltinViews(register)`; `app-shell/appViews.ts::registerAppViews(app)` adapts it and is called by `AppRuntime` to register into `app.views`. There is no top-level `viewRegistry` singleton or side-effect registration import; adding a view means adding its descriptor in `registrations.ts`.
+**Barrels are pure.** Importing any `index.ts` executes nothing. Feature runtimes declare explicit descriptors/activation; `BasaltHost` registers them explicitly; views register from runtime descriptors into `app.views`. No top-level `viewRegistry` singleton, side-effect registration import, or `runBootContributions` barrel.
 
 **Listeners are disposable.** Pick the primitive by what the key means:
 
 | Situation | Use |
 | --- | --- |
-| App-level shortcut, or close-this-layer on Escape | `useKeybindingScope` (`@workspace/keybindings`) |
-| Leaf-local keymap that ignores typing | `useEventListener` with an input-target guard |
-| Any other DOM event in a component | `useEventListener` (`@workspace/utils`) |
+| App-level shortcut, or close-this-layer on Escape | host `keymap.pushScope(...)` (native) or legacy `useKeybindingScope` |
+| Leaf-local keymap that ignores typing | native keydown guard or `useEventListener` with input-target guard |
+| Any other DOM event in a native view/component | the view's `ctx.disposables.addEventListener(...)` |
 | Imperative class or service | `DisposableStore#addEventListener` |
 | Popover/menu/select/dialog dismissal | the `@workspace/ui` primitive (UI SDK owns Escape precedence) |
 | Inline editing in one focused input | plain `onKeyDown` prop |
 
 A hand-written `addEventListener`/`removeEventListener` pair is acceptable only when the listener must attach synchronously inside `pointerdown` (drag gestures). `{ once: true }` is exempt — the browser detaches it. The workspace gesture modules (`features/workspace/core|dnd`) attach frame-wide pointer and resize listeners per gesture inside one `DisposableStore`; they are the single ledger exemption for `no-unregistered-listeners`.
 
-**`shared/` mirrors `features/`:** `actions/`, `app/` (the `App` hub), `agent/`, `benchmarks/`, `commands/`, `components/`, `file-dnd/`, `gestures/`, `hooks/`, `perf/`, `services/`, `session/`, `types/`. Only `index.ts` sits at the root. A file's folder answers "what kind of thing is this", not "which feature mentioned it first".
+**`shared/` mirrors `features/`:** `actions/`, `app/` (imperative host/vault wiring behind `@workspace/app-api`), `agent/`, `benchmarks/`, `commands/`, `components/`, `file-dnd/`, `gestures/`, `hooks/`, `perf/`, `services/`, `session/`, `types/`. Only `index.ts` sits at the root. A file's folder answers "what kind of thing is this", not "which feature mentioned it first". No React or module-level mutable singleton lives in runtime layers.
 
 ## 3. State Management
 
-Decision tree: local UI state → `useState`; shared presentation state → Zustand; workspace geometry → the imperative `Workspace` tree; vault-derived data → pull-on-read through `app.vault` / `app.endpoints` and shared hooks on visible mount and on targeted `app.events` invalidation (ADR-0139/0140); heavy derived state → `useMemo` in the hook. Full ownership map: [`ARCHITECTURE.md`](./ARCHITECTURE.md).
+Decision tree: local UI state → view-local state; shared presentation state → host/vault controller with `ReadonlySignal<T>`; workspace geometry → imperative `Workspace` tree; vault-derived data → pull-on-read through `app.vault`/`app.endpoints` and shared visible-mount hooks + targeted `app.events` invalidation (ADR-0139/0140/0151). Full ownership map: [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
-- **`App` hub.** One headless object (`shared/app/`) owns events, transport/endpoint tables, vault client, document authority, working copies/view states, settings and plugins, and disposes through one `DisposableStore`. `workspace`, `keymap`, and `editorControllers` are optional attached slots; commands/keybindings live in `@workspace/commands`/`@workspace/keybindings`. It is a plain object, never a React context, and never broadcasts state. `app.metadata`/`app.commands`/`app.transport` do not exist.
-- 🚫 Never create a store that mirrors `app.vault` / endpoint-derived facts, or another store's state (`editorSessionsStore` was deleted for this). A visible view reads on mount and after a targeted invalidation; a hidden or collapsed view reads nothing.
-- One store per feature, not one per slice; per-leaf multi-instance views use `createStore` + a React Context holding the store ref (TkDodo pattern, e.g. `GraphLeafContext`). Store exports actions + selectors; components never call `set()`.
-- Read with selectors: `useVaultTreeStore(s => s.treeNodes)`, never object destructuring.
-- Vault-scoped caches clear or re-key on vault switch; `basalt.theme` in `localStorage` (`index.html` pre-paint bootstrap) is a disposable cache only, synced from `config.json`.
-- 🚫 No sync-store-to-UI effect copying hook state into a store. Pass data through props or read the hook at a shared parent.
+- **Two lifetimes (ADR-0149).** `BasaltHost` (app) owns transport/endpoints, `app.events`, settings app+overlay, command/keymap factories, appearance/zoom/chrome, overlays/notices/recovery, clipboard/DnD, WASM, `HostDevBridge`, single React escape root. `VaultRuntime`/`AppHub` (vault) owns vault/tree, `DocumentAuthority`, `ViewStateRegistry`, workspace/drag/persistence, views/`ViewHost`, plugins, search, graph, recents, bookmarks, tags, notices routing, bounded presentation caches. No module mutable state outside host/vault; no second bus/service locator.
+- **Signals (ADR-0151).** One `Signal`/`computed`/`effect`/`untrack`/`batch` in `@workspace/utils`; DOM bindings in `@workspace/ui`; continuous state via `ReadonlySignal`, discrete notifications on `app.events`; local view state stays local. 🚫 Zustand retired — no stores, mirror state, or sync effects.
+- 🚫 Never mirror `app.vault`/endpoint-derived facts or another service's state. Visible views read on mount + targeted invalidation; hidden views read nothing. Vault services register reset/disposal with `VaultRuntime` (no wiring deep-imports); only bounded view-local presentation state survives, reusable caches live in Rust. Vault switch replaces settings overlay, clears context keys/overlay/recovery state, disposes old runtime; host listeners survive.
+- 🚫 No webview `localStorage`/`sessionStorage` for workspace/preferences/pins/bookmarks/layout/vault data — only disposable pre-paint mirrors (`basalt.theme`, `cached_splash_rgb`) synced from config.
 
-**Persistence:** Basalt has native transactional storage (`WorkspaceDb`, `VaultDb`).
+**Persistence (ADR-0152):**
 
-- 🚫 Never use webview `localStorage`/`sessionStorage` for workspace state, preferences, pins, bookmarks, or layout. Chromium may wipe it, it does not travel with the vault, and it has no ACID guarantees. The only exception is the `basalt.theme` pre-paint cache.
-- Vault-scoped state (tabs, panes, docks, tree expansion, pinned commands, recovery, vault settings, view states, tag records, onboarding, theme bundle) persists to `WorkspaceDb` (`.basalt/workspace.redb`) via `save_workspace_state` (ADR-0056 / ADR-0139, see [`ARCHITECTURE.md`](./ARCHITECTURE.md) §7 for the full table).
-- Global app state (theme, known vaults, last vault, app-tier settings) persists to `app_data_dir()/config.json` (`config.json` is authoritative; `gpu-preference.json` is a mirrored boot copy).
-- Vault-interoperable metadata persists as `.basalt/bookmarks.json` / `.obsidian/bookmarks.json` (when present) and `.basalt/hotkeys.json`; plugin files + per-plugin `data.json` live under `<vault>/.basalt/plugins/<id>/`. `.basalt/workspace.json` is migration input only.
+- Vault-scoped state (workspace snapshot v5 + recovery, `vault_settings`, bookmarks, file/folder view state, snippets, `tag_records`, named workspaces, onboarding, theme bundle) persists in redb `WorkspaceDb` (`.basalt/workspace.redb`). `WorkspaceDb` is canonical; no JSON dual-write.
+- Legacy vault JSON is compatibility import/export only; legacy bookmark JSON is read once when the redb table is empty and left untouched (no writeback). `.basalt/workspace.json` is migration input only. All legacy migrations live in explicit modules.
+- Global app state (theme, known vaults, last vault, app-tier settings) persists to `app_data_dir()/config.json`; `gpu-preference.json` is a mirrored boot copy. Settings keys/scopes/defaults come only from the Rust-generated schema; scope migration is explicit/lossless; `set` is optimistic with rollback.
+- Plugin files + per-plugin `data.json` live under `<vault>/.basalt/plugins/<id>/`; plugin WIT/API and storage remain unchanged.
 
-## 4. Components
+## 4. Components & native views
 
-- **`packages/ui/`**: props in, DOM out. Internal state allowed (hover, open/close, animation); refs for measurement; handlers call prop callbacks. Never `invoke()`.
-- **`features/` components**: thin — call hooks, pass data to primitives. 🚫 No `invoke()` inside a component; use a hook.
-- **`app-shell/` components**: import only feature barrels, compose features, pass callbacks. Under 200 lines, no orchestration.
-- 🚫 Named exports only across `packages/` and `apps/desktop/`; `export default` is forbidden for components and modules. Named exports keep symbol names stable and machine-searchable.
+- **`packages/ui/`**: props in, DOM out; internal state/refs allowed; never `invoke()`. Native controls in `vanilla-primitive/`; React adapters only in temporary legacy/vendor code.
+- **`BasaltView`**: implement `mount`/`updateState`/`onShow`/`onHide`/`getViewState`/`dispose`; mount once per stable leaf, lazy first-visible, never remount on move/hide; clean up through `ctx.disposables`.
+- **`features/`**: logic in pure `runtime.ts`/controllers, UI in lazy `index.ts`; 🚫 no `invoke()` in a view/component — use injected `ctx.app` tools/runtime services.
+- **`app-shell/`**: `main.ts`, host/vault wiring, imperative chrome, explicit registrations; no component switches/router/React runtime layer.
+- 🚫 Named exports only across `packages/` and `apps/desktop/` (`export default` forbidden).
 
 ## 5. Styling
 
@@ -119,15 +118,13 @@ Decision tree: local UI state → `useState`; shared presentation state → Zust
 - The token contract (three layers, alias-never-copy, one meaning per name) is ADR-001.
 - The imperative workspace shell obeys the same contract: `features/workspace/styles/` styles through `--sat-*` tokens and `sat-type-*` roles, and `core|dnd` never sets inline colors or pixel font sizes.
 
-### shadcn-style primitives are mandatory
+### UI primitives are mandatory (vanilla first)
 
-`Button`, `Input`, `Dialog`, `ScrollArea`, `Separator`, `Tooltip`, `ContextMenu`, etc. from `packages/ui/src/components/ui/` — shadcn-style wrappers on UI SDK (`@ui-sdk/*` stays inside `packages/ui/`). Command palette/prompt surfaces live in `packages/ui/src/components/command-palette/` and `prompt/`.
+Native controls come from `packages/ui/src/components/ui/vanilla-primitive/` over `@ui-sdk/core` (one isolated adapter owns all private renderer calls; every adapter has `.agent.test.ts` parity). Legacy/vendor React uses `packages/ui/src/components/ui/` wrappers over `@ui-sdk/react` until Stage 4. Command palette/prompt surfaces live in `packages/ui/src/components/command-palette/` and `prompt/`.
 
-- 🚫 Never import `@ui-sdk/*` (or any direct `@radix-ui/*`) from `apps/` (except the agent bridge, ADR-0136) — vendor imports live only in `packages/ui/src/components/ui/` adapters (lint-enforced, ADR-0136); the `basalt-ui` skill is the seam map. If a wrapper is missing (e.g. `switch`, `slider`), add it to `packages/ui/src/components/ui/` first, then consume it.
-- 🚫 Never hand-roll a dialog, modal, context menu, or dropdown where a primitive exists. Modal chrome means `Dialog`; context menus mean `ContextMenu` (the editor's document context menu is the one imperative-DOM exception, ADR-0136 amendment).
-- 🚫 No `title=` tooltips on interactive controls — use `Tooltip` (ui-sdk needs no provider).
-- ✅ Raw elements allowed: modal backdrop buttons (`aria-hidden`, `tabIndex={-1}`), the `SplitPane` sash, `<input type="date">`, hidden/color form fields, and editor chrome (`InlineTitle`, `ScrollContainer`, `StatusLine`).
-- ✅ New primitives and features use shadcn from day one. Migration of hand-rolled UI is complete (ADR-001) and permanent.
+- 🚫 Never import `@ui-sdk/*` (or `@radix-ui/*`) from `apps/` except agent bridge `@ui-sdk/core/agent`; vendor imports live only in `packages/ui/src/components/ui/` adapters (ADR-0136/0151; `basalt-ui` skill is the seam map). Missing primitive? Add to `vanilla-primitive/` first.
+- 🚫 Never hand-roll dialogs/menus/dropdowns where a primitive exists; native overlays use vanilla dialog/`OverlayHost`, legacy React uses `Dialog`/`ContextMenu`; no `title=` tooltips.
+- ✅ Raw elements allowed: modal backdrop buttons (`aria-hidden`, `tabIndex={-1}`), `SplitPane` sash, `<input type="date">`, hidden/color fields, editor chrome. Every interactive native control mounts via a vanilla/agent descriptor adapter or documented workspace helper; vendor coverage limits documented (ADR-0151).
 
 The ui-sdk-import, raw-button, and raw-input bullets are lint errors (`no-ui-sdk-imports-in-apps`, `no-raw-button-in-apps`, `no-raw-input-in-apps`); the hand-rolled-dialog rule is structural. Disables name the exempt category (`-- Modal backdrop`, `-- SplitPane sash`, `-- Editor chrome`); a disable for a migratable site is itself a violation — delete the site.
 
@@ -158,12 +155,14 @@ Chrome type uses one class per role, carrying size and tracking. Prose uses `--s
 
 - 🚫 No `any`: use `unknown` and narrow with type guards.
 - Prefer `interface` for object shapes; `type` only for unions/intersections.
-- Virtualize lists over ~100 items (`@tanstack/react-virtual`): file trees, search results, backlinks. 🚫 Never mount `DropdownMenu`, `ContextMenu`, `ScrollArea`, or `Dialog` per row — portals, window listeners, and ResizeObservers per row cause DOM explosions and forced reflow.
-- At most one tooltip per row, only for information the row cannot show (full path, truncated name); never restate visible text. Native `title=` is never a tooltip; disable tooltips during inline editing; use the shell provider delay (400 ms).
-- 🚫 Never call `invoke()` N times in a loop when one batched call works.
-- Non-critical panels load through `lazy()` + `Suspense`.
-- Rust analytical queries triggered by navigation reject stopwords under 3 characters and bound disk scans (`take(100)`, Rayon `par_iter()`), never unbounded sequential reads.
-- Note switching is memory-to-memory: `EditorController.showTab` never synchronously awaits file writes, Tantivy indexing, or redb syncs; dirty state is captured in the in-memory cache and flushed in the background.
+- Virtualize lists over ~100 items with `@tanstack/virtual-core` (legacy React may use `react-virtual`). 🚫 Never mount popup/menu/dialog/ScrollArea per row.
+- At most one tooltip per row for hidden info (full path/truncated name); no `title=` tooltips; disable during inline edit.
+- 🚫 Never loop `invoke()` when one batched call works; use generated endpoint tables; all note writes go through `DocumentAuthority`/write lane.
+- Lazy non-critical views via feature lazy entry/`ViewHost`; no React/heavy vendor in eager chunks; no boot preview prefetch.
+- Rust analytical queries reject <3-char stopwords and bound scans (`take(100)`, Rayon `par_iter()`).
+- Note switching is memory-to-memory: never synchronously await writes/Tantivy/redb; `DocumentAuthority` owns dirty state and flushes via single-flight CAS saves.
+- Signals: one pure implementation in `@workspace/utils` (fixed API + UI DOM bindings). No alternate reactive framework/duplicate `Signal`.
+- Performance claims require packaged ≥25k evidence (TTI, typing, tab switch, tree decode/memory, IPC, heap); dev/small-vault numbers are not evidence.
 
 ## 8. Comments
 

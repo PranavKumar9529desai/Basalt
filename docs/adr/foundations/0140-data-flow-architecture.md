@@ -1,5 +1,10 @@
 # ADR-0140: Data-Flow Architecture — Freshness Model and Core Seam Redesign
 
+> **Amended by [ADR-0149](0149-imperative-host-vault-runtime-app-api.md) and [ADR-0153](../vault-runtime/0153-v5-direct-wire-lifecycle-and-columnar-tree.md):**
+> `app.events` is the host-shared event bus; all Rust-origin events arrive as
+> framed v5 events on the direct port with `(coreInstanceId, vaultEpoch)` and
+> feed one ingress; pure `EventBus`/domain contracts live in `@workspace/app-api`.
+
 > **Amended by [ADR-0147](../ui-layout/0147-react-free-workspace-hub-invalidation.md):**
 > workspace lifecycle invalidation (active leaf/note, leaves, tabs, layout)
 > joins the App hub's typed event bus; consumers pull the Workspace tree and
