@@ -69,6 +69,7 @@ pub struct NoteOutline {
 
 /// What a [`DocumentItem`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DocumentItemKind {
     Heading,
 }
@@ -82,13 +83,13 @@ impl DocumentItemKind {
     }
 }
 
-/// One heading or list item in a note, in document order.
+/// One heading item in a note, in document order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentItem {
     pub kind: DocumentItemKind,
     /// Plain inline display label projected uniformly for every kind.
     pub label: String,
-    /// Heading level, or indent-based list nesting (top level = 1).
+    /// Heading level.
     pub depth: u32,
     /// 1-based line number.
     pub line: u32,
@@ -924,7 +925,7 @@ mod tests {
 
     #[test]
     fn document_items_exclude_frontmatter_fences_and_non_headings() {
-        let doc = "---\ntitle: x\n# not heading\n---\n# Real\n```\n# fake\n```\n- bullet\n- not heading\n- ``` html\n";
+        let doc = "---\ntitle: x\n# not heading\n---\n# Real\n```\n# fake\n```\nplain paragraph\n";
         let items = scan_document_items(doc);
         let labels: Vec<&str> = items.iter().map(|item| item.label.as_str()).collect();
         assert_eq!(labels, ["Real"]);

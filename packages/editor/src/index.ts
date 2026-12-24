@@ -90,12 +90,9 @@ export type {
   RailActiveContext,
   RailAnchor,
   RailConfig,
-  RailGroup,
   RailItem,
   RailProvider,
   RailProviderContext,
-  RailRole,
-  RailSection,
   RailSnapshot,
 } from "./rail/types";
 export {
@@ -106,8 +103,6 @@ export {
   headingsRailProvider,
   railControllerFor,
   railExtension,
-  railItemsOf,
-  railItemVisible,
   resolveActiveRailItem,
 } from "./rail";
 export { captureFoldInfo, foldEffectsFor } from "./preview/fold-state";

@@ -7,7 +7,6 @@ import {
   headingsRailProvider,
   railControllerFor,
   railExtension,
-  railItemsOf,
   resolveActiveRailItem,
 } from "../../src/rail";
 import type {
@@ -25,36 +24,51 @@ const SCAN: DocumentItemScan = {
 };
 
 describe("rail snapshot model", () => {
-  it("orders headings by source line with the heading role", () => {
-    const snapshot = buildRailSnapshot([headingsRailProvider], SCAN, "");
-    expect(snapshot.groups).toHaveLength(1);
+  it("orders heading items by source line", () => {
+    const snapshot = buildRailSnapshot([headingsRailProvider], SCAN);
     expect(snapshot.activeItemId).toBeNull();
-    expect(snapshot.groups[0].label).toBeNull();
     expect(
-      snapshot.groups[0].items.map((item) => [
-        item.kind,
-        item.role,
+      snapshot.items.map((item) => [
         item.label,
         item.depth,
-        item.anchor?.line,
+        item.anchor.line,
       ]),
     ).toEqual([
-      ["heading", "heading", "First", 1, 1],
-      ["heading", "heading", "Head", 2, 2],
-      ["heading", "heading", "Sub", 3, 4],
+      ["First", 1, 1],
+      ["Head", 2, 2],
+      ["Sub", 3, 4],
     ]);
   });
 
-  it("resolves the active item from the reading anchor, bottom and activation pin", () => {
-    const items = railItemsOf(
-      buildRailSnapshot([headingsRailProvider], SCAN, ""),
+  it("skips throwing providers and tolerates empty scans", () => {
+    const broken: RailProvider = {
+      id: "broken",
+      collect: () => {
+        throw new Error("boom");
+      },
+    };
+    const snapshot = buildRailSnapshot(
+      [broken, headingsRailProvider],
+      SCAN,
     );
+    expect(snapshot.items.map((item) => item.label)).toEqual([
+      "First",
+      "Head",
+      "Sub",
+    ]);
+    expect(buildRailSnapshot([headingsRailProvider], { items: [] })).toEqual({
+      items: [],
+      activeItemId: null,
+    });
+  });
+
+  it("resolves the active item from the reading anchor and bottom", () => {
+    const items = buildRailSnapshot([headingsRailProvider], SCAN).items;
     const context = {
       anchorLine: 0,
       visibleFrom: 1,
       visibleTo: 20,
       atBottom: false,
-      pinnedItemId: null,
     };
     expect(resolveActiveRailItem(items, context)).toBeNull();
     expect(resolveActiveRailItem(items, { ...context, anchorLine: 1 })).toBe(
@@ -69,96 +83,10 @@ describe("rail snapshot model", () => {
     expect(
       resolveActiveRailItem(items, {
         ...context,
-        anchorLine: 2,
-        pinnedItemId: "heading:1",
-      }),
-    ).toBe("heading:1");
-    expect(
-      resolveActiveRailItem(items, {
-        ...context,
-        anchorLine: 1,
-        pinnedItemId: "heading:4",
-        visibleFrom: 1,
-        visibleTo: 2,
-      }),
-    ).toBe("heading:1");
-    expect(
-      resolveActiveRailItem(items, {
-        ...context,
         anchorLine: 1,
         atBottom: true,
       }),
     ).toBe("heading:4");
-  });
-
-  it("skips default-invisible and throwing providers and tolerates empty scans", () => {
-    const hidden: RailProvider = {
-      id: "hidden",
-      defaultVisible: false,
-      collect: () => [
-        {
-          id: "hidden:1",
-          kind: "x",
-          role: "heading",
-          label: "no",
-          depth: 1,
-          anchor: { line: 1 },
-        },
-      ],
-    };
-    const broken: RailProvider = {
-      id: "broken",
-      collect: () => {
-        throw new Error("boom");
-      },
-    };
-    const snapshot = buildRailSnapshot(
-      [hidden, broken, headingsRailProvider],
-      SCAN,
-      "",
-    );
-    expect(snapshot.groups[0].items.map((item) => item.label)).toEqual([
-      "First",
-      "Head",
-      "Sub",
-    ]);
-    expect(buildRailSnapshot([headingsRailProvider], { items: [] }, "")).toEqual({
-      groups: [],
-      activeItemId: null,
-    });
-  });
-
-  it("places sectioned providers in ordered groups after the default stream", () => {
-    const section = (id: string, order: number): RailProvider => ({
-      id,
-      section: { id, label: id, order },
-      collect: () => [
-        {
-          id: `${id}:1`,
-          kind: id,
-          role: "heading",
-          label: id,
-          depth: 1,
-          anchor: { line: 2 },
-        },
-      ],
-    });
-    const snapshot = buildRailSnapshot(
-      [section("links", 2), section("tables", 1), headingsRailProvider],
-      SCAN,
-      "",
-    );
-    expect(
-      snapshot.groups.map((group) => [
-        group.id,
-        group.label,
-        group.items.length,
-      ]),
-    ).toEqual([
-      ["", null, 3],
-      ["tables", "tables", 1],
-      ["links", "links", 1],
-    ]);
   });
 });
 
@@ -172,6 +100,7 @@ describe("rail controller", () => {
             ? {
                 items: [
                   { kind: "heading", label: "Changed", depth: 1, line: 1 },
+                  { kind: "heading", label: "End", depth: 2, line: 4 },
                 ],
               }
             : SCAN,
@@ -190,8 +119,9 @@ describe("rail controller", () => {
       const controller = railControllerFor(view);
       expect(controller).toBeDefined();
       expect(scan).toHaveBeenCalledTimes(1);
-      expect(controller!.getSnapshot().groups[0].items).toHaveLength(3);
+      expect(controller!.getSnapshot().items).toHaveLength(3);
       expect(controller!.getSnapshot().activeItemId).toBe("heading:1");
+      const originalItems = controller!.getSnapshot().items;
       const listener = vi.fn();
       const unsubscribe = controller!.subscribe(listener);
 
@@ -201,27 +131,17 @@ describe("rail controller", () => {
       vi.advanceTimersByTime(300);
       expect(scan).toHaveBeenCalledTimes(2);
       expect(listener).toHaveBeenCalledTimes(1);
-      expect(controller!.getSnapshot().groups[0].items[0].label).toBe(
-        "Changed",
-      );
+      expect(controller!.getSnapshot().items[0].label).toBe("Changed");
       expect(controller!.getSnapshot().activeItemId).toBe("heading:1");
 
-      controller!.activate(railItemsOf(controller!.getSnapshot())[0]);
-      const line = view.state.doc.line(
-        railItemsOf(controller!.getSnapshot())[0].anchor!.line,
+      controller!.activate(originalItems[2]);
+      expect(controller!.getSnapshot().activeItemId).toBe("heading:4");
+      expect(view.state.selection.main.head).toBe(
+        view.state.doc.line(4).from,
       );
-      expect(view.state.selection.main.head).toBe(line.from);
+      controller!.updateActive();
+      expect(controller!.getSnapshot().activeItemId).toBe("heading:4");
 
-      const custom = vi.fn();
-      controller!.activate({
-        id: "custom",
-        kind: "custom",
-        role: "heading",
-        label: "custom",
-        depth: 1,
-        activate: custom,
-      });
-      expect(custom).toHaveBeenCalledWith(view);
       unsubscribe();
       view.destroy();
       await Promise.resolve();
@@ -249,7 +169,7 @@ describe("rail controller", () => {
     });
     const controller = railControllerFor(view);
     expect(controller!.getSnapshot()).toEqual({
-      groups: [],
+      items: [],
       activeItemId: null,
     });
     view.setState(
@@ -264,9 +184,7 @@ describe("rail controller", () => {
       }),
     );
     expect(railControllerFor(view)).toBe(controller);
-    expect(controller!.getSnapshot().groups[0].items[0].label).toBe(
-      "# After swap",
-    );
+    expect(controller!.getSnapshot().items[0].label).toBe("# After swap");
     expect(controller!.getSnapshot().activeItemId).toBe("heading:1");
     view.destroy();
   });
@@ -286,7 +204,7 @@ describe("rail controller", () => {
       }),
     });
     expect(railControllerFor(view)!.getSnapshot()).toEqual({
-      groups: [],
+      items: [],
       activeItemId: null,
     });
     view.destroy();

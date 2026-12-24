@@ -2,7 +2,6 @@ import type { Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import {
   buildRailSnapshot,
-  railItemsOf,
   railItemVisible,
   resolveActiveRailItem,
 } from "./model";
@@ -27,7 +26,7 @@ function fallbackLine(view: EditorView): number {
 }
 
 /** One rail controller per editor view. Owns scanning, coalescing, snapshot
- * state, active-section resolution and subscriber notification. */
+ *  state, active-section resolution and subscriber notification. */
 export class RailController {
   private snapshot: RailSnapshot = EMPTY_RAIL_SNAPSHOT;
   private readonly listeners = new Set<() => void>();
@@ -75,14 +74,13 @@ export class RailController {
     }
     let built: RailSnapshot;
     try {
-      built = buildRailSnapshot(this.config.providers, scan, text);
+      built = buildRailSnapshot(this.config.providers, scan);
     } catch {
       built = EMPTY_RAIL_SNAPSHOT;
     }
-    const items = railItemsOf(built);
     this.snapshot = {
-      groups: built.groups,
-      activeItemId: this.resolveActive(items),
+      items: built.items,
+      activeItemId: this.resolveActive(built.items),
     };
     this.notify();
   }
@@ -100,8 +98,7 @@ export class RailController {
   /** Recompute the active rail item from the viewport without rescanning. */
   updateActive(): void {
     if (this.destroyed) return;
-    const items = railItemsOf(this.snapshot);
-    const activeItemId = this.resolveActive(items);
+    const activeItemId = this.resolveActive(this.snapshot.items);
     if (activeItemId === this.snapshot.activeItemId) return;
     this.snapshot = { ...this.snapshot, activeItemId };
     this.notify();
@@ -109,12 +106,7 @@ export class RailController {
 
   activate(item: RailItem): void {
     if (this.destroyed) return;
-    if (item.activate) {
-      item.activate(this.view);
-      return;
-    }
-    const lineNumber = item.anchor?.line;
-    if (!lineNumber) return;
+    const lineNumber = item.anchor.line;
     const doc = this.view.state.doc;
     if (lineNumber < 1 || lineNumber > doc.lines) return;
     const line = doc.line(lineNumber);
@@ -164,10 +156,16 @@ export class RailController {
         this.pinnedItemId = null;
       }
     }
-    return resolveActiveRailItem(items, {
-      ...context,
-      pinnedItemId: null,
-    });
+    return resolveActiveRailItem(items, context);
+  }
+
+  private fallbackContext(line: number): RailActiveContext {
+    return {
+      anchorLine: line,
+      visibleFrom: 1,
+      visibleTo: this.view.state.doc.lines,
+      atBottom: false,
+    };
   }
 
   private activeContext(): RailActiveContext {
@@ -175,15 +173,7 @@ export class RailController {
     const line = fallbackLine(this.view);
     try {
       const rect = this.view.scrollDOM.getBoundingClientRect();
-      if (rect.height <= 0) {
-        return {
-          anchorLine: line,
-          visibleFrom: 1,
-          visibleTo: doc.lines,
-          atBottom: false,
-          pinnedItemId: this.pinnedItemId,
-        };
-      }
+      if (rect.height <= 0) return this.fallbackContext(line);
       const scale = this.view.scaleY || 1;
       const top = Math.max(0, (rect.top - this.view.documentTop) / scale);
       const bottom = Math.max(top, top + rect.height / scale);
@@ -209,16 +199,9 @@ export class RailController {
         atBottom:
           maxScroll > 1 &&
           this.view.scrollDOM.scrollTop >= maxScroll - 1,
-        pinnedItemId: this.pinnedItemId,
       };
     } catch {
-      return {
-        anchorLine: line,
-        visibleFrom: 1,
-        visibleTo: doc.lines,
-        atBottom: false,
-        pinnedItemId: this.pinnedItemId,
-      };
+      return this.fallbackContext(line);
     }
   }
 

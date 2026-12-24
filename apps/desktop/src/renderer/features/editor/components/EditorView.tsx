@@ -113,7 +113,7 @@ export function EditorView({ tab, leafId, leaf }: ViewProps) {
           onReady={handleReady}
           className="min-h-0 flex-1"
         />
-        <MarginOutlineRail view={view} tabId={tab.id} />
+        <MarginOutlineRail view={view} />
       </ScrollContainer>
       {io.status && <StatusLine status={io.status} />}
       <ContextMenu

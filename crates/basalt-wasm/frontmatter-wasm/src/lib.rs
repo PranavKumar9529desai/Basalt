@@ -33,6 +33,8 @@ pub const WL_ERR_SELECTOR_NOT_ALLOCATED: i32 = -3;
 pub const WL_ERR_SELECTOR_OFFSET_MISMATCH: i32 = -4;
 /// A link-rule call received a payload that is not valid JSON/shape.
 pub const WL_ERR_BAD_PAYLOAD: i32 = -5;
+/// A document-item result could not be serialized to JSON.
+pub const FM_ERR_SERIALIZE: i32 = -6;
 /// The subpath selected nothing in the document.
 pub const WL_NO_MATCH: i32 = 0;
 
@@ -263,8 +265,8 @@ pub extern "C" fn wl_outline(input_offset: u32, input_len: u32) -> i32 {
     )
 }
 
-/// Scan the document text in the `fm_alloc` buffer for headings and list items
-/// in document order. Returns the byte length of
+/// Scan the document text in the `fm_alloc` buffer for heading items in
+/// document order. Returns the byte length of
 /// `{"items": [{kind, label, depth, line}]}` JSON or a negative error.
 #[no_mangle]
 pub extern "C" fn wl_document_items(input_offset: u32, input_len: u32) -> i32 {
@@ -272,7 +274,7 @@ pub extern "C" fn wl_document_items(input_offset: u32, input_len: u32) -> i32 {
         Ok(text) => text,
         Err(code) => return fail(code),
     };
-    let items: Vec<_> = basalt_parser::subpath::scan_document_items(&text)
+    let items: Vec<_> = basalt_parser::scan_document_items(&text)
         .into_iter()
         .map(|item| {
             serde_json::json!({
@@ -283,7 +285,10 @@ pub extern "C" fn wl_document_items(input_offset: u32, input_len: u32) -> i32 {
             })
         })
         .collect();
-    publish(serde_json::to_vec(&serde_json::json!({ "items": items })).unwrap_or_default())
+    match serde_json::to_vec(&serde_json::json!({ "items": items })) {
+        Ok(bytes) => publish(bytes),
+        Err(_) => fail(FM_ERR_SERIALIZE),
+    }
 }
 
 /// Clean heading text for writing inside `[[#...]]`: JSON string result.
@@ -475,7 +480,7 @@ mod tests {
         reset();
         assert_eq!(wl_document_items(0, 0), FM_ERR_NOT_ALLOCATED);
 
-        let doc = "---\ntitle: t\n---\n# **`Head`**\n\n- **`one`**\n  - two\n1. first\n```\n# fenced\n```\n";
+        let doc = "---\ntitle: t\n---\n# **`Head`**\n\nplain paragraph\n\n## Sub `head`\n```\n# fenced\n```\n";
         let input = fm_alloc(doc.len() as u32);
         INPUT.with(|i| write(i.borrow_mut().as_mut().unwrap(), doc.as_bytes()));
         assert_eq!(wl_document_items(input + 1, doc.len() as u32), FM_ERR_OFFSET_MISMATCH);
@@ -488,6 +493,7 @@ mod tests {
             json["items"],
             serde_json::json!([
                 { "kind": "heading", "label": "Head", "depth": 1, "line": 4 },
+                { "kind": "heading", "label": "Sub head", "depth": 2, "line": 8 },
             ])
         );
     }

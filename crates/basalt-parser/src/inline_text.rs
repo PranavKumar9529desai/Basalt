@@ -1,9 +1,8 @@
 //! Plain inline-text projection for display labels (rail items, titles).
 //!
-//! One shared stripper for every document-item kind: headings, list items,
-//! tasks and future kinds all get the same plain display label. This is not a
-//! Markdown renderer; it removes inline syntax markers and keeps the readable
-//! text so UI labels never show raw `**`, backticks or wikilink brackets.
+//! One shared stripper for document-item labels; future kinds reuse it so
+//! UI labels never show raw `**`, backticks or wikilink brackets. This is not a
+//! Markdown renderer; it removes inline syntax markers and keeps readable text.
 
 /// Project inline Markdown to a single-line plain-text label.
 #[must_use]

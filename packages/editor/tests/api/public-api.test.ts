@@ -30,8 +30,6 @@ const EXPECTED_VALUE_EXPORTS = [
   "headingsRailProvider",
   "railControllerFor",
   "railExtension",
-  "railItemsOf",
-  "railItemVisible",
   "resolveActiveRailItem",
   "activeNoteTitle",
   "attachScrollHeader",

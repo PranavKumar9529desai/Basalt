@@ -77,7 +77,7 @@ export const scanNoteOutlineSync: NoteOutlineScanner = (text) => {
   return { ...outline, headings };
 };
 
-/** Canonical document-item scan (headings + list items) for the rail. */
+/** Canonical heading-item scan for the margin outline rail. */
 export const scanDocumentItemsSync: DocumentItemScanner = (text) => {
   try {
     return recognizer()?.scanDocumentItems(text) ?? { items: [] };
