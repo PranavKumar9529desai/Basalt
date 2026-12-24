@@ -50,7 +50,11 @@ pub(super) fn run_commit_tail(
     }
     refresh_body_cache(st, writes);
     st.body_revision.fetch_add(1, Ordering::AcqRel);
-    notify_changed_paths(st, writes, &pass);
+    let changed: Vec<String> = writes
+        .iter()
+        .map(|write| write.relative_path.clone())
+        .collect();
+    notify_changed_paths(st, &changed, pass.revision_from, pass.revision_through);
 }
 
 fn stat_writes(writes: &[PreparedWrite]) -> Vec<FileStat> {
@@ -195,23 +199,24 @@ fn refresh_body_cache(st: &WriteState, writes: &[PreparedWrite]) {
 /// path is queued (assets included) because the span covers the vault's
 /// note, link and asset revisions alike. The plain callback stays as the
 /// detached/observable path.
-fn notify_changed_paths(st: &WriteState, writes: &[PreparedWrite], pass: &VaultPass) {
-    let changed: Vec<String> = writes
-        .iter()
-        .map(|write| write.relative_path.clone())
-        .collect();
+pub(super) fn notify_changed_paths(
+    st: &WriteState,
+    changed: &[String],
+    revision_from: basalt_vault::VaultGraphRevision,
+    revision_through: basalt_vault::VaultGraphRevision,
+) {
     if changed.is_empty() {
         return;
     }
     if let Some(session) = st.session.upgrade() {
         session.base_sessions.lock().mark_write_paths_changed(
-            pass.revision_from,
-            pass.revision_through,
-            &changed,
+            revision_from,
+            revision_through,
+            changed,
         );
     }
     if let Some(notify) = &st.notify_base_paths {
-        notify(&changed);
+        notify(changed);
     }
 }
 

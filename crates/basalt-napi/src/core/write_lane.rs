@@ -33,7 +33,8 @@
 //! committed save. Recovery capture failure is logged, never fatal.
 //!
 //! This file is the lane root: the batch transaction lives in
-//! [`batch`] and the shared commit tail in [`tail`]. It is a sibling of
+//! [`batch`], the structural delete/rename commits in [`structural`], and the
+//! shared commit tail in [`tail`]. It is a sibling of
 //! [`super::write_choke`] (which keeps the `WriteState` handle and the
 //! index/db helper fns) because the lane is a distinct concern with its own
 //! contract tests; folding it into `write_choke.rs` would push that file past
@@ -51,6 +52,7 @@ use crate::core::write_choke::{
 use crate::error::{AppError, AppResult};
 
 mod batch;
+mod structural;
 mod tail;
 
 #[cfg(test)]
@@ -58,6 +60,7 @@ mod tests;
 
 use batch::{rollback_pending_markers, rollback_written_files, BatchTarget, WrittenFile};
 pub(crate) use batch::{BatchCommitItem, BatchCommitOptions, BatchCommitRequest, PrepareOutcome};
+pub(crate) use structural::{DeleteRequest, RenameRequest};
 use tail::run_commit_tail;
 
 /// What the lane does with the search/vault indexes after the atomic write.

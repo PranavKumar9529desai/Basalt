@@ -1,0 +1,460 @@
+//! Contract tests for structural write-lane delete/rename.
+
+use super::*;
+use crate::commands::common::tests::temp_vault;
+use crate::core::write_lane::{CommitRequest, IndexPolicy};
+use basalt_search::SearchState;
+
+fn search_hits(session: &crate::core::session::VaultSession, token: &str) -> u32 {
+    let guard = session.search.read();
+    let search = guard.as_ref().expect("search installed");
+    search
+        .search_content_with_options(token, 10, basalt_types::SearchOptions::default())
+        .total_hits
+}
+
+fn search_paths(session: &crate::core::session::VaultSession, token: &str) -> Vec<String> {
+    let guard = session.search.read();
+    let search = guard.as_ref().expect("search installed");
+    search
+        .search_content_with_options(token, 10, basalt_types::SearchOptions::default())
+        .files
+        .into_iter()
+        .map(|file| file.path)
+        .collect()
+}
+
+fn install_stores(root: &Path, session: &crate::core::session::VaultSession) {
+    let search = SearchState::open_fast(&root.join(".search-index"), root, vec![]).unwrap();
+    *session.search.write() = Some(search);
+    session.install_workspace_db().unwrap();
+}
+
+fn create_note_via_lane(st: &WriteState, lock: &Arc<Mutex<()>>, abs: &Path, content: &str) {
+    let mut req = CommitRequest::new(
+        abs.to_path_buf(),
+        ExpectedRev::Absent,
+        false,
+        IndexPolicy::Note,
+    )
+    .recovery(crate::commands::recovery::REASON_EDITED);
+    req.cache_body = true;
+    req.touch_timestamps = true;
+    st.commit(lock, req, |_| Ok(content.to_string())).unwrap();
+}
+
+fn canonical(path: &Path) -> std::path::PathBuf {
+    basalt_types::path_utils::canonicalize(path).unwrap()
+}
+
+#[test]
+fn delete_commits_tail_recovery_cache_revision_search_and_notify() {
+    let (root, state) = temp_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let mut st = WriteState::from_session(&session);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    st.notify_base_paths = Some(Arc::new(move |paths: &[String]| {
+        sink.lock().extend(paths.iter().cloned());
+    }));
+
+    let abs = root.join("note.md");
+    let lock = session.note_write_lock(&abs);
+    let content = "---\ntags: [tagdelete]\n---\nuniquedeletetoken\n";
+    create_note_via_lane(&st, &lock, &abs, content);
+    assert_eq!(search_hits(&session, "uniquedeletetoken"), 1);
+    assert_eq!(session.get_cached_note("note.md").as_deref(), Some(content));
+    let rev_before = session.body_revision();
+    let abs_canonical = canonical(&abs);
+    st.self_writes.lock().clear();
+    seen.lock().clear();
+
+    let outcome = st
+        .commit_delete(
+            &lock,
+            DeleteRequest::new(abs.clone()).recovery(crate::core::workspace::REASON_DELETED),
+        )
+        .unwrap();
+
+    assert_eq!(outcome.relative_path, "note.md");
+    assert_eq!(outcome.rev, compute_md5(content.as_bytes()));
+    assert!(!abs.exists());
+    assert_eq!(session.body_revision(), rev_before + 1);
+    assert_eq!(session.get_cached_note("note.md"), None);
+    assert!(
+        st.self_writes.lock().contains(&abs_canonical),
+        "delete registers the self-write marker before unlinking"
+    );
+    assert!(session.vault.read().metadata("note.md").is_none());
+    assert_eq!(search_hits(&session, "uniquedeletetoken"), 0);
+
+    let db = resolve_or_open_vault_db(&session.vault_db, &root).unwrap();
+    assert!(db.get_note_metadata("note.md").unwrap().is_none());
+    assert!(!db.get_all_stamps().unwrap().contains_key("note.md"));
+
+    let workspace = session.current_workspace_db().unwrap();
+    let versions = workspace.list_recovery_versions("note.md").unwrap();
+    let deleted = versions
+        .iter()
+        .find(|version| version.reason == crate::core::workspace::REASON_DELETED)
+        .expect("delete captured a recovery version");
+    assert_eq!(
+        workspace
+            .get_recovery_version("note.md", deleted.timestamp)
+            .unwrap()
+            .as_deref(),
+        Some(content)
+    );
+    assert_eq!(*seen.lock(), vec!["note.md".to_string()]);
+}
+
+#[test]
+fn delete_cas_conflict_mutates_nothing() {
+    let (root, state) = temp_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let st = WriteState::from_session(&session);
+    let abs = root.join("note.md");
+    let lock = session.note_write_lock(&abs);
+    let content = "---\ntags: [tagcas]\n---\nuniquecasdelete\n";
+    create_note_via_lane(&st, &lock, &abs, content);
+    let rev_before = session.body_revision();
+    st.self_writes.lock().clear();
+
+    let err = st
+        .commit_delete(
+            &lock,
+            DeleteRequest::new(abs.clone())
+                .expected(ExpectedRev::Rev("deadbeef".to_string()))
+                .recovery(crate::core::workspace::REASON_DELETED),
+        )
+        .unwrap_err();
+
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), content);
+    assert!(session.vault.read().metadata("note.md").is_some());
+    assert_eq!(search_hits(&session, "uniquecasdelete"), 1);
+    assert_eq!(session.body_revision(), rev_before);
+    assert!(!st.self_writes.lock().contains(&canonical(&abs)));
+}
+
+#[test]
+fn delete_and_rename_reject_paths_outside_vault() {
+    let (root, state) = temp_vault();
+    let session = state.session().unwrap();
+    let st = WriteState::from_session(&session);
+    let outside_dir = tempfile::tempdir().unwrap();
+    let outside = outside_dir.path().join("outside.md");
+    std::fs::write(&outside, "outside").unwrap();
+
+    let outside_lock = session.note_write_lock(&outside);
+    let err = st
+        .commit_delete(&outside_lock, DeleteRequest::new(outside.clone()))
+        .unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&outside).unwrap(), "outside");
+
+    let inside = root.join("inside.md");
+    std::fs::write(&inside, "inside").unwrap();
+    session.vault.write().add_note("inside.md", "inside");
+    let inside_lock = session.note_write_lock(&inside);
+    let err = st
+        .commit_rename(
+            &inside_lock,
+            &outside_lock,
+            RenameRequest::new(inside.clone(), outside.clone()),
+        )
+        .unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&inside).unwrap(), "inside");
+    assert_eq!(std::fs::read_to_string(&outside).unwrap(), "outside");
+}
+
+#[cfg(unix)]
+#[test]
+fn delete_io_failure_keeps_bytes_and_derived_state() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, state) = temp_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let st = WriteState::from_session(&session);
+    let locked = root.join("locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    let abs = locked.join("note.md");
+    let lock = session.note_write_lock(&abs);
+    let content = "uniqueiofailtoken\n";
+    create_note_via_lane(&st, &lock, &abs, content);
+    let rev_before = session.body_revision();
+    st.self_writes.lock().clear();
+
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let result = st.commit_delete(&lock, DeleteRequest::new(abs.clone()));
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert!(result.is_err(), "unlink in a read-only directory must fail");
+    assert_eq!(std::fs::read_to_string(&abs).unwrap(), content);
+    assert!(session.vault.read().metadata("locked/note.md").is_some());
+    assert_eq!(search_hits(&session, "uniqueiofailtoken"), 1);
+    assert_eq!(session.body_revision(), rev_before);
+    assert!(!st.self_writes.lock().contains(&canonical(&abs)));
+
+    let db = resolve_or_open_vault_db(&session.vault_db, &root).unwrap();
+    assert!(db.get_note_metadata("locked/note.md").unwrap().is_some());
+}
+
+#[test]
+fn rename_commits_tail_recovery_cache_revision_search_and_notify() {
+    let (root, state) = temp_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let mut st = WriteState::from_session(&session);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    st.notify_base_paths = Some(Arc::new(move |paths: &[String]| {
+        sink.lock().extend(paths.iter().cloned());
+    }));
+
+    let from_abs = root.join("from.md");
+    let from_lock = session.note_write_lock(&from_abs);
+    let content = "---\ntags: [tagrename]\n---\nuniquerenametoken [[target]]\n";
+    create_note_via_lane(&st, &from_lock, &from_abs, content);
+    session.vault.write().add_note("target.md", "# Target\n");
+    let workspace_before = session.current_workspace_db().unwrap();
+    assert!(!workspace_before
+        .list_recovery_versions("from.md")
+        .unwrap()
+        .is_empty());
+    assert_eq!(search_hits(&session, "uniquerenametoken"), 1);
+    let rev_before = session.body_revision();
+    let from_canonical = canonical(&from_abs);
+    st.self_writes.lock().clear();
+    seen.lock().clear();
+
+    let to_abs = root.join("nested").join("renamed.md");
+    let to_lock = session.note_write_lock(&to_abs);
+    let outcome = st
+        .commit_rename(
+            &from_lock,
+            &to_lock,
+            RenameRequest::new(from_abs.clone(), to_abs.clone())
+                .recovery(crate::commands::recovery::REASON_EDITED),
+        )
+        .unwrap();
+
+    assert_eq!(outcome.from_relative_path, "from.md");
+    assert_eq!(outcome.to_relative_path, "nested/renamed.md");
+    assert_eq!(outcome.rev, compute_md5(content.as_bytes()));
+    assert!(!from_abs.exists());
+    assert_eq!(std::fs::read_to_string(&to_abs).unwrap(), content);
+    assert_eq!(session.body_revision(), rev_before + 1);
+    assert_eq!(session.get_cached_note("from.md"), None);
+    assert_eq!(
+        session.get_cached_note("nested/renamed.md").as_deref(),
+        Some(content)
+    );
+    {
+        let markers = st.self_writes.lock();
+        assert!(markers.contains(&from_canonical));
+        assert!(markers.contains(&canonical(&to_abs)));
+        assert!(markers.contains(&canonical(&root.join("nested"))));
+    }
+    {
+        let vault = session.vault.read();
+        assert!(vault.metadata("from.md").is_none());
+        let meta = vault
+            .metadata("nested/renamed.md")
+            .expect("renamed note indexed");
+        assert!(meta.tags.iter().any(|tag| tag == "tagrename"));
+        assert!(meta.links.iter().any(|link| link == "target"));
+        assert_eq!(
+            vault.tag_notes("tagrename"),
+            vec!["nested/renamed.md".to_string()]
+        );
+    }
+    assert_eq!(
+        search_paths(&session, "uniquerenametoken"),
+        vec!["nested/renamed.md".to_string()]
+    );
+
+    let db = resolve_or_open_vault_db(&session.vault_db, &root).unwrap();
+    assert!(db.get_note_metadata("from.md").unwrap().is_none());
+    assert!(db.get_note_metadata("nested/renamed.md").unwrap().is_some());
+    let stamps = db.get_all_stamps().unwrap();
+    assert!(!stamps.contains_key("from.md"));
+    assert_eq!(
+        stamps.get("nested/renamed.md"),
+        basalt_vault::indexer::file_stamp(&to_abs).as_ref()
+    );
+
+    let workspace = session.current_workspace_db().unwrap();
+    assert!(workspace
+        .list_recovery_versions("from.md")
+        .unwrap()
+        .is_empty());
+    let versions = workspace
+        .list_recovery_versions("nested/renamed.md")
+        .unwrap();
+    assert!(!versions.is_empty());
+    assert_eq!(
+        workspace
+            .get_recovery_version("nested/renamed.md", versions[0].timestamp)
+            .unwrap()
+            .as_deref(),
+        Some(content)
+    );
+    assert_eq!(
+        *seen.lock(),
+        vec!["from.md".to_string(), "nested/renamed.md".to_string()]
+    );
+}
+
+#[test]
+fn rename_rejects_target_collision_and_cas_conflict() {
+    let (root, state) = temp_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let st = WriteState::from_session(&session);
+    let from_abs = root.join("from.md");
+    let from_lock = session.note_write_lock(&from_abs);
+    let from_content = "uniqueconflicttoken from\n";
+    create_note_via_lane(&st, &from_lock, &from_abs, from_content);
+    let existing_abs = root.join("existing.md");
+    let existing_lock = session.note_write_lock(&existing_abs);
+    create_note_via_lane(&st, &existing_lock, &existing_abs, "existing body\n");
+    let rev_before = session.body_revision();
+    st.self_writes.lock().clear();
+
+    let err = st
+        .commit_rename(
+            &from_lock,
+            &existing_lock,
+            RenameRequest::new(from_abs.clone(), existing_abs.clone()),
+        )
+        .unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&from_abs).unwrap(), from_content);
+    assert_eq!(
+        std::fs::read_to_string(&existing_abs).unwrap(),
+        "existing body\n"
+    );
+    assert_eq!(session.body_revision(), rev_before);
+    assert!(session.vault.read().metadata("from.md").is_some());
+    assert!(session.vault.read().metadata("existing.md").is_some());
+    assert!(st.self_writes.lock().is_empty());
+
+    let dest_abs = root.join("dest.md");
+    let dest_lock = session.note_write_lock(&dest_abs);
+    let err = st
+        .commit_rename(
+            &from_lock,
+            &dest_lock,
+            RenameRequest::new(from_abs.clone(), dest_abs.clone())
+                .expected(ExpectedRev::Rev("deadbeef".to_string())),
+        )
+        .unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&from_abs).unwrap(), from_content);
+    assert!(!dest_abs.exists());
+    assert_eq!(session.body_revision(), rev_before);
+    assert_eq!(search_hits(&session, "uniqueconflicttoken"), 1);
+    assert!(st.self_writes.lock().is_empty());
+
+    let err = st
+        .commit_rename(
+            &from_lock,
+            &from_lock,
+            RenameRequest::new(from_abs.clone(), from_abs.clone()),
+        )
+        .unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&from_abs).unwrap(), from_content);
+}
+
+#[cfg(unix)]
+#[test]
+fn rename_io_failure_restores_source_and_markers() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, state) = temp_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let st = WriteState::from_session(&session);
+    let from_abs = root.join("from.md");
+    let from_lock = session.note_write_lock(&from_abs);
+    let content = "uniquerenamefailtoken\n";
+    create_note_via_lane(&st, &from_lock, &from_abs, content);
+    let locked = root.join("locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    let dest_abs = locked.join("renamed.md");
+    let dest_lock = session.note_write_lock(&dest_abs);
+    let rev_before = session.body_revision();
+    st.self_writes.lock().clear();
+
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let result = st.commit_rename(
+        &from_lock,
+        &dest_lock,
+        RenameRequest::new(from_abs.clone(), dest_abs.clone())
+            .recovery(crate::commands::recovery::REASON_EDITED),
+    );
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert!(
+        result.is_err(),
+        "rename into a read-only directory must fail"
+    );
+    assert_eq!(std::fs::read_to_string(&from_abs).unwrap(), content);
+    assert!(!dest_abs.exists());
+    assert!(session.vault.read().metadata("from.md").is_some());
+    assert!(session.vault.read().metadata("locked/renamed.md").is_none());
+    assert_eq!(search_hits(&session, "uniquerenamefailtoken"), 1);
+    assert_eq!(session.body_revision(), rev_before);
+    assert!(st.self_writes.lock().is_empty());
+
+    let db = resolve_or_open_vault_db(&session.vault_db, &root).unwrap();
+    assert!(db.get_note_metadata("from.md").unwrap().is_some());
+    assert!(db.get_note_metadata("locked/renamed.md").unwrap().is_none());
+    let workspace = session.current_workspace_db().unwrap();
+    assert!(!workspace
+        .list_recovery_versions("from.md")
+        .unwrap()
+        .is_empty());
+    assert!(workspace
+        .list_recovery_versions("locked/renamed.md")
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn rename_moves_non_note_asset_bytes_without_note_rows() {
+    let (root, state) = temp_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let st = WriteState::from_session(&session);
+    let from_abs = root.join("image.bin");
+    let bytes = [0u8, 1, 2, 3, 255, 254];
+    std::fs::write(&from_abs, bytes).unwrap();
+    let from_lock = session.note_write_lock(&from_abs);
+    let to_abs = root.join("moved.bin");
+    let to_lock = session.note_write_lock(&to_abs);
+    let rev_before = session.body_revision();
+
+    let outcome = st
+        .commit_rename(
+            &from_lock,
+            &to_lock,
+            RenameRequest::new(from_abs.clone(), to_abs.clone()),
+        )
+        .unwrap();
+
+    assert_eq!(outcome.to_relative_path, "moved.bin");
+    assert!(!from_abs.exists());
+    assert_eq!(std::fs::read(&to_abs).unwrap(), bytes);
+    assert_eq!(session.body_revision(), rev_before + 1);
+    assert!(session.vault.read().metadata("from.md").is_none());
+    assert!(session.vault.read().metadata("moved.bin").is_none());
+    assert_eq!(session.get_cached_note("moved.bin"), None);
+    let db = resolve_or_open_vault_db(&session.vault_db, &root).unwrap();
+    assert!(db.get_note_metadata("from.md").unwrap().is_none());
+    assert!(db.get_note_metadata("moved.bin").unwrap().is_none());
+}
