@@ -1,10 +1,19 @@
 import type { DirectTransport } from "@workspace/platform";
 import type { BookmarkItem } from "../types";
 
-let idCounter = 0;
 function generateId(prefix: string): string {
-  idCounter += 1;
-  return `${prefix}-${Date.now()}-${idCounter}`;
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function copyOpaqueFields(
+  item: Record<string, unknown>,
+  known: readonly string[],
+): Record<string, unknown> {
+  const extras: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(item)) {
+    if (!known.includes(key)) extras[key] = value;
+  }
+  return extras;
 }
 
 function ensureIds(rawItems: unknown[]): BookmarkItem[] {
@@ -19,10 +28,21 @@ function ensureIds(rawItems: unknown[]): BookmarkItem[] {
       const id = typeof item.id === "string" ? item.id : generateId(type);
       const ctime = typeof item.ctime === "number" ? item.ctime : Date.now();
       const title = typeof item.title === "string" ? item.title : undefined;
+      const extras = copyOpaqueFields(item, [
+        "id",
+        "type",
+        "ctime",
+        "title",
+        "items",
+        "query",
+        "path",
+        "subpath",
+      ]);
 
       if (type === "group") {
         const nested = Array.isArray(item.items) ? ensureIds(item.items) : [];
         return {
+          ...extras,
           id,
           type: "group",
           title: title || "New Group",
@@ -33,6 +53,7 @@ function ensureIds(rawItems: unknown[]): BookmarkItem[] {
 
       if (type === "search") {
         return {
+          ...extras,
           id,
           type: "search",
           query: (item.query as string) || "",
@@ -43,6 +64,7 @@ function ensureIds(rawItems: unknown[]): BookmarkItem[] {
 
       if (type === "folder") {
         return {
+          ...extras,
           id,
           type: "folder",
           path: (item.path as string) || "",
@@ -53,6 +75,7 @@ function ensureIds(rawItems: unknown[]): BookmarkItem[] {
 
       if (type === "heading") {
         return {
+          ...extras,
           id,
           type: "heading",
           path: (item.path as string) || "",
@@ -63,6 +86,7 @@ function ensureIds(rawItems: unknown[]): BookmarkItem[] {
       }
 
       return {
+        ...extras,
         id,
         type: "file",
         path: (item.path as string) || "",
@@ -74,8 +98,17 @@ function ensureIds(rawItems: unknown[]): BookmarkItem[] {
 
 function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
   return items.map((item) => {
+    const record = item as unknown as Record<string, unknown>;
     if (item.type === "group") {
+      const extras = copyOpaqueFields(record, [
+        "id",
+        "type",
+        "ctime",
+        "title",
+        "items",
+      ]);
       return {
+        ...extras,
         type: "group",
         ctime: item.ctime,
         title: item.title,
@@ -84,6 +117,7 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
     }
     if (item.type === "search") {
       const res: Record<string, unknown> = {
+        ...copyOpaqueFields(record, ["id", "type", "ctime", "title", "query"]),
         type: "search",
         ctime: item.ctime,
         query: item.query,
@@ -93,6 +127,7 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
     }
     if (item.type === "folder") {
       const res: Record<string, unknown> = {
+        ...copyOpaqueFields(record, ["id", "type", "ctime", "title", "path"]),
         type: "folder",
         ctime: item.ctime,
         path: item.path,
@@ -102,6 +137,14 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
     }
     if (item.type === "heading") {
       const res: Record<string, unknown> = {
+        ...copyOpaqueFields(record, [
+          "id",
+          "type",
+          "ctime",
+          "title",
+          "path",
+          "subpath",
+        ]),
         type: "heading",
         ctime: item.ctime,
         path: item.path,
@@ -111,6 +154,7 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
       return res;
     }
     const res: Record<string, unknown> = {
+      ...copyOpaqueFields(record, ["id", "type", "ctime", "title", "path"]),
       type: "file",
       ctime: item.ctime,
       path: item.path,

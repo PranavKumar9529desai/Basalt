@@ -1,7 +1,14 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { getViewServices, subscribeViewServices } from "@workspace/views";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import * as bookmarkService from "../lib/bookmarkService";
 import { useBookmarksStore } from "../store";
 import type { BookmarkItem, BookmarksAppLike } from "../types";
@@ -34,8 +41,9 @@ export function DockBookmarks({
   const expandAllGroups = useBookmarksStore((s) => s.expandAllGroups);
   const resetPresentation = useBookmarksStore((s) => s.reset);
 
-  const [items, setItems] = useState<BookmarkItem[]>(() =>
-    bookmarkService.getBookmarksSnapshot(),
+  const items = useSyncExternalStore(
+    bookmarkService.subscribeBookmarks,
+    bookmarkService.getBookmarksSnapshot,
   );
   const [allCollapsed, setAllCollapsed] = useState(false);
   const vaultPathRef = useRef<string | null>(
@@ -43,19 +51,12 @@ export function DockBookmarks({
   );
 
   useEffect(() => {
-    let cancelled = false;
     const pull = () => {
-      void bookmarkService.loadBookmarks().then((next) => {
-        if (!cancelled) setItems(next);
-      });
+      void bookmarkService.loadBookmarks();
     };
     pull();
 
-    const offs = [
-      bookmarkService.subscribeBookmarks((next) => {
-        if (!cancelled) setItems(next);
-      }),
-    ];
+    const offs: (() => void)[] = [];
     if (app) {
       offs.push(
         app.events.on("vault:reset", () => {
@@ -75,13 +76,10 @@ export function DockBookmarks({
         setAllCollapsed(false);
         if (vaultPath !== null) {
           pull();
-        } else if (!cancelled) {
-          setItems([]);
         }
       }),
     );
     return () => {
-      cancelled = true;
       for (const off of offs) off();
     };
   }, [app, resetPresentation]);

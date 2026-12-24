@@ -7,7 +7,7 @@ use redb::{Database, ReadableTable, TableDefinition};
 use serde_json::Value;
 use thiserror::Error;
 
-const WORKSPACE_DB_VERSION: u64 = 6;
+const WORKSPACE_DB_VERSION: u64 = 7;
 const META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("meta");
 const VALUES_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_values");
 const RECOVERY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_recovery");
@@ -24,6 +24,7 @@ pub const TAG_RECORDS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new
 /// Per-folder native folder-view customization (`layout`, `sort`, `folders_first`, `manual_order`).
 pub const FOLDER_VIEW_STATE_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("folder_view_state");
+mod bookmarks;
 mod folder_view;
 mod named;
 mod onboarding_state;
@@ -35,6 +36,10 @@ mod theme;
 mod vault_settings;
 mod view_state;
 
+pub use bookmarks::{
+    import_legacy_bookmarks, normalize_bookmarks_document, BookmarkPathError, LegacyBookmarkImport,
+    BOOKMARKS_TABLE,
+};
 pub use folder_view::FolderViewStatePatch;
 pub use named::NAMED_WORKSPACES_TABLE;
 pub use onboarding_state::OnboardingStateError;
@@ -193,6 +198,11 @@ impl WorkspaceDb {
         // Per-folder native folder-view state; older databases upgrade in place.
         write_txn
             .open_table(FOLDER_VIEW_STATE_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        // v6 → v7 (ADR-0152): vault-scoped bookmarks table; older databases
+        // upgrade in place without touching existing tables.
+        write_txn
+            .open_table(BOOKMARKS_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .commit()
@@ -602,7 +612,9 @@ mod tests {
         }
         write_txn.commit().expect("commit");
 
-        let loaded = db.load_snapshot_or_recover().expect("decode legacy snapshot");
+        let loaded = db
+            .load_snapshot_or_recover()
+            .expect("decode legacy snapshot");
         assert_eq!(loaded.pinned_commands, vec!["editor:save".to_string()]);
         assert!(loaded.command_recents.is_empty());
     }
@@ -692,7 +704,8 @@ mod tests {
         let path = dir.path().join("workspace.redb");
         let db = WorkspaceDb::open_or_create(&path).expect("open");
 
-        let state_json = br#"{"type":"markdown","scroll":{"top":142},"selection":{"anchor":250,"head":250}}"#;
+        let state_json =
+            br#"{"type":"markdown","scroll":{"top":142},"selection":{"anchor":250,"head":250}}"#;
         assert_eq!(
             db.get_file_view_state("non_existent.md").expect("get"),
             None
@@ -743,6 +756,36 @@ mod tests {
             db.get_file_view_state("Archive/Notes/Journal.md")
                 .expect("deleted"),
             None
+        );
+    }
+
+    #[test]
+    fn schema_v6_upgrades_to_bookmarks_table_idempotently() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("legacy-v6.redb");
+        {
+            let raw = Database::create(&path).expect("create");
+            let write_txn = raw.begin_write().expect("begin");
+            {
+                let mut meta = write_txn.open_table(META_TABLE).expect("meta");
+                meta.insert("version", 6).expect("v6");
+            }
+            write_txn.commit().expect("commit");
+        }
+
+        let db = WorkspaceDb::open_or_create(&path).expect("upgrade");
+        let document = serde_json::json!({"items": [{"type": "file", "path": "a.md"}]});
+        db.save_bookmarks(&document).expect("save bookmarks");
+        drop(db);
+
+        let reopened = WorkspaceDb::open_or_create(&path).expect("reopen idempotently");
+        assert_eq!(reopened.load_bookmarks().expect("load"), Some(document));
+
+        let read_txn = reopened.db.begin_read().expect("read");
+        let meta = read_txn.open_table(META_TABLE).expect("meta");
+        assert_eq!(
+            meta.get("version").expect("version").map(|v| v.value()),
+            Some(7)
         );
     }
 

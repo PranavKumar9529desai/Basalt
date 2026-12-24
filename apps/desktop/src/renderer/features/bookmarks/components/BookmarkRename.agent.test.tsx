@@ -56,6 +56,30 @@ async function openRename(title: string) {
   fireEvent.click(await screen.findByText("Rename"));
 }
 
+/**
+ * The shared Input adapter always emits a focus-ring color token; a
+ * `focus-visible:ring-0` override makes it inert, so strip that inert token
+ * before the generic chrome-less check (ring width 0 means no ring).
+ */
+function expectRenameChromeLess(el: HTMLElement) {
+  if (!el.className.split(/\s+/).includes("focus-visible:ring-0")) {
+    expectChromeLess(el);
+    return;
+  }
+  const clone = el.cloneNode() as HTMLElement;
+  clone.className = el.className
+    .split(/\s+/)
+    .filter(
+      (token) =>
+        !(
+          token.startsWith("focus-visible:ring-[") &&
+          !token.endsWith("ring-0")
+        ),
+    )
+    .join(" ");
+  expectChromeLess(clone);
+}
+
 describe("BookmarkRename agent snapshot", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -83,7 +107,7 @@ describe("BookmarkRename agent snapshot", () => {
       <BookmarkItemRow item={fileItem} onOpen={vi.fn()} />,
     );
     await openRename("Old bookmark");
-    expectChromeLess(screen.getByLabelText('Rename bookmark "Old bookmark"'));
+    expectRenameChromeLess(screen.getByLabelText('Rename bookmark "Old bookmark"'));
     unmount();
 
     render(
@@ -94,7 +118,7 @@ describe("BookmarkRename agent snapshot", () => {
       />,
     );
     await openRename("Work group");
-    expectChromeLess(screen.getByLabelText('Rename group "Work group"'));
+    expectRenameChromeLess(screen.getByLabelText('Rename group "Work group"'));
   });
 
   it("commits a bookmark rename via agent setValue + press", async () => {
