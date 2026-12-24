@@ -1,15 +1,17 @@
 /**
  * Vanilla DOM mount for the UI SDK dialog primitive: presence, content/backdrop
- * parts and open-state updates without React.
+ * parts and open-state updates without React. All private renderer imports
+ * travel through `renderer-adapter`.
  */
 import { dialog as dialogPrimitive } from "@ui-sdk/core/dialog";
 import type { PrimitiveInstance } from "@ui-sdk/core";
-import { present } from "@ui-sdk/core/renderer";
+import { present } from "./renderer-adapter";
 import {
   controlId,
   mergeAttributes,
   mountSlot,
   type AnyState,
+  type MountedSlot,
   type VanillaAttributes,
 } from "./shared";
 
@@ -69,8 +71,24 @@ export function mountVanillaDialog(
   );
   let backdropEl: HTMLDivElement | null = null;
   let contentEl: HTMLDivElement | null = null;
-  let backdropCleanup: (() => void) | null = null;
-  let contentCleanup: (() => void) | null = null;
+  let backdropMounted: MountedSlot | null = null;
+  let contentMounted: MountedSlot | null = null;
+  let lastContent: HTMLDivElement | null = null;
+  let lastBackdrop: HTMLDivElement | null = null;
+
+  const teardownContent = () => {
+    contentMounted?.destroy();
+    contentMounted = null;
+    contentEl?.remove();
+    contentEl = null;
+  };
+  const teardownBackdrop = () => {
+    backdropMounted?.destroy();
+    backdropMounted = null;
+    backdropEl?.remove();
+    backdropEl = null;
+  };
+
   const syncPresence = () => {
     const state = instance.get() as AnyState;
     const backdropPart = instance.part("backdrop", {});
@@ -82,13 +100,11 @@ export function mountVanillaDialog(
     };
     const contentPart = instance.part("content", contentProps);
     const showContent = present(contentPart, contentProps, state);
+
     if (showBackdrop && !backdropEl) {
       backdropEl = document.createElement("div");
-      if (current.overlayClassName) {
-        backdropEl.className = current.overlayClassName;
-      }
       (current.container ?? document.body).appendChild(backdropEl);
-      const mountedBackdrop = mountSlot(
+      backdropMounted = mountSlot(
         instance,
         "backdrop",
         {},
@@ -101,18 +117,16 @@ export function mountVanillaDialog(
             current.overlayAttributes,
           ),
       );
-      backdropCleanup = mountedBackdrop.destroy;
+    } else if (showBackdrop && backdropMounted) {
+      backdropMounted.sync();
     } else if (!showBackdrop && backdropEl) {
-      backdropCleanup?.();
-      backdropCleanup = null;
-      backdropEl.remove();
-      backdropEl = null;
+      teardownBackdrop();
     }
+
     if (showContent && !contentEl) {
       contentEl = document.createElement("div");
-      if (current.className) contentEl.className = current.className;
       (current.container ?? document.body).appendChild(contentEl);
-      const mountedContent = mountSlot(
+      contentMounted = mountSlot(
         instance,
         "content",
         contentProps,
@@ -123,15 +137,19 @@ export function mountVanillaDialog(
             current.contentAttributes,
           ),
       );
-      contentCleanup = mountedContent.destroy;
+    } else if (showContent && contentMounted) {
+      contentMounted.sync();
     } else if (!showContent && contentEl) {
-      contentCleanup?.();
-      contentCleanup = null;
-      contentEl.remove();
-      contentEl = null;
+      teardownContent();
     }
-    current.onContentChange?.(contentEl, backdropEl);
+
+    if (contentEl !== lastContent || backdropEl !== lastBackdrop) {
+      lastContent = contentEl;
+      lastBackdrop = backdropEl;
+      current.onContentChange?.(contentEl, backdropEl);
+    }
   };
+
   const unsubscribe = instance.subscribe(syncPresence);
   syncPresence();
   return {
@@ -153,13 +171,13 @@ export function mountVanillaDialog(
     },
     destroy() {
       unsubscribe();
-      backdropCleanup?.();
-      contentCleanup?.();
-      backdropEl?.remove();
-      contentEl?.remove();
-      backdropEl = null;
-      contentEl = null;
-      current.onContentChange?.(null, null);
+      teardownBackdrop();
+      teardownContent();
+      if (lastContent !== null || lastBackdrop !== null) {
+        lastContent = null;
+        lastBackdrop = null;
+        current.onContentChange?.(null, null);
+      }
       instance.destroy();
     },
   };

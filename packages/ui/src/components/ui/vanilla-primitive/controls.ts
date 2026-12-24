@@ -13,6 +13,7 @@ import {
   type AnyState,
   type AttributeFieldOptions,
   type ControlState,
+  type MountedSlot,
   type VanillaAttributes,
   type VanillaControl,
 } from "./shared";
@@ -175,9 +176,17 @@ export interface VanillaSegmentedControlOptions extends AttributeFieldOptions {
 }
 
 export interface VanillaSegmentedControl
-  extends VanillaControl<Omit<VanillaSegmentedControlOptions, "items">> {
+  extends VanillaControl<VanillaSegmentedControlOptions> {
   readonly element: HTMLDivElement;
   readonly items: ReadonlyMap<string, HTMLButtonElement>;
+}
+
+interface SegmentedItemRecord {
+  item: VanillaSegmentedItem;
+  button: HTMLButtonElement;
+  input: HTMLInputElement;
+  buttonMount: MountedSlot;
+  inputMount: MountedSlot;
 }
 
 function inputPartElement(
@@ -191,6 +200,12 @@ function inputPartElement(
   return input;
 }
 
+/**
+ * Mounts a segmented control. Unlike a recreate-only contract, `update`
+ * accepts a new `items` array: entries are reconciled by `value` (existing
+ * buttons/inputs are reused, new values mount, removed values unmount), so
+ * item text, disabled state, class and order can change without recreation.
+ */
 export function mountVanillaSegmentedControl(
   options: VanillaSegmentedControlOptions,
 ): VanillaSegmentedControl {
@@ -248,51 +263,134 @@ export function mountVanillaSegmentedControl(
     indicator,
     () => ({}),
   );
+
   const itemElements = new Map<string, HTMLButtonElement>();
-  const itemCleanups = new Map<string, () => void>();
-  for (const item of state.current.items) {
-    const button = document.createElement("button");
-    button.textContent = item.text;
-    const itemClassName = item.className ?? state.current.itemClassName;
-    const itemAttrs: VanillaAttributes = itemClassName
-      ? { className: itemClassName }
-      : {};
-    element.appendChild(button);
-    const hidden = inputPartElement(item.value, item.disabled);
-    element.appendChild(hidden);
-    const cleanupButton = mountSlot(
+  const records = new Map<string, SegmentedItemRecord>();
+
+  const mountItem = (record: SegmentedItemRecord) => {
+    const props = {
+      value: record.item.value,
+      disabled: record.item.disabled,
+    };
+    record.buttonMount = mountSlot(
       base.instance,
       "item",
-      { value: item.value, disabled: item.disabled },
-      button,
-      () => itemAttrs,
+      props,
+      record.button,
+      () => {
+        const className = record.item.className ?? state.current.itemClassName;
+        return className ? { className } : {};
+      },
     );
-    const cleanupInput = mountSlot(
+    record.inputMount = mountSlot(
       base.instance,
       "input",
-      { value: item.value, disabled: item.disabled },
-      hidden,
+      props,
+      record.input,
       () => ({ "aria-hidden": true, tabindex: -1 }) as VanillaAttributes,
     );
-    itemCleanups.set(item.value, () => {
-      cleanupButton.destroy();
-      cleanupInput.destroy();
-    });
-    itemElements.set(item.value, button);
-  }
+  };
+
+  const createItem = (item: VanillaSegmentedItem): SegmentedItemRecord => {
+    const button = document.createElement("button");
+    button.textContent = item.text;
+    const input = inputPartElement(item.value, item.disabled);
+    const record: SegmentedItemRecord = {
+      item: { ...item },
+      button,
+      input,
+      buttonMount: indicatorMounted,
+      inputMount: indicatorMounted,
+    };
+    mountItem(record);
+    return record;
+  };
+
+  const reconcileItems = (nextItems: readonly VanillaSegmentedItem[]) => {
+    const seen = new Set<string>();
+    for (const item of nextItems) {
+      if (seen.has(item.value)) {
+        throw new Error(
+          `Duplicate segmented control item value: ${item.value}`,
+        );
+      }
+      seen.add(item.value);
+    }
+    const ordered: SegmentedItemRecord[] = [];
+    for (const item of nextItems) {
+      let record = records.get(item.value);
+      if (!record) {
+        record = createItem(item);
+        records.set(item.value, record);
+      } else {
+        const previous = record.item;
+        const disabledChanged = previous.disabled !== item.disabled;
+        record.item = { ...item };
+        if (previous.text !== item.text) record.button.textContent = item.text;
+        if (disabledChanged) {
+          record.buttonMount.destroy();
+          record.inputMount.destroy();
+          record.input.disabled = Boolean(item.disabled);
+          mountItem(record);
+        } else {
+          record.buttonMount.sync();
+          record.inputMount.sync();
+        }
+      }
+      ordered.push(record);
+    }
+    for (const [value, record] of records) {
+      if (seen.has(value)) continue;
+      records.delete(value);
+      itemElements.delete(value);
+      record.buttonMount.destroy();
+      record.inputMount.destroy();
+      record.button.remove();
+      record.input.remove();
+    }
+    itemElements.clear();
+    for (const record of ordered) {
+      itemElements.set(record.item.value, record.button);
+    }
+    let cursor = indicator.nextSibling;
+    for (const record of ordered) {
+      for (const node of [record.button, record.input]) {
+        if (node === cursor) {
+          cursor = cursor.nextSibling;
+        } else {
+          element.insertBefore(node, cursor);
+        }
+      }
+    }
+  };
+
+  reconcileItems(state.current.items);
+  let lastIndicatorClassName = state.current.indicatorClassName;
+
   return {
     element,
     instance: base.instance,
     items: itemElements,
     update(next) {
-      base.update(next);
+      const nextItems =
+        next.items === undefined ? undefined : [...next.items];
+      base.update(nextItems ? { ...next, items: nextItems } : next);
+      if (nextItems) reconcileItems(state.current.items);
+      if (state.current.indicatorClassName !== lastIndicatorClassName) {
+        lastIndicatorClassName = state.current.indicatorClassName;
+        indicator.className = lastIndicatorClassName ?? "";
+      }
     },
     setAttributes(attributes: VanillaAttributes | undefined) {
       base.setAttributes(attributes);
     },
     destroy() {
-      for (const cleanup of itemCleanups.values()) cleanup();
-      itemCleanups.clear();
+      for (const record of records.values()) {
+        record.buttonMount.destroy();
+        record.inputMount.destroy();
+      }
+      records.clear();
+      itemElements.clear();
       indicatorMounted.destroy();
       base.destroy();
     },

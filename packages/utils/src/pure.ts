@@ -68,6 +68,23 @@ export {
   type DisposableItem,
 } from "./disposable";
 
+export {
+  signal,
+  computed,
+  effect,
+  untrack,
+  batch,
+  SignalCycleError,
+  type Cleanup,
+  type EffectFn,
+  type EffectHandle,
+  type EffectOptions,
+  type Equals,
+  type ReadonlySignal,
+  type Signal,
+  type SignalOptions,
+} from "./signal";
+
 export { Emitter, type Event } from "./event";
 
 export { isObjectRecord } from "./guards";
