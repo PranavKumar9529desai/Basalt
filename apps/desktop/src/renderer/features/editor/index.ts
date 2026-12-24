@@ -1,3 +1,8 @@
+// Lazy UI entry for the editor feature.
+
+// TEMPORARY (until T14): pre-existing compatibility exports for paste UI,
+// stores, controller registry, and editor helpers. Runtime API lives only in
+// `./runtime`.
 export {
   getPendingPasteAs,
   subscribePasteAsPicker,

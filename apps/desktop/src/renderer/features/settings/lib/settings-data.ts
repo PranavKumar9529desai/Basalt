@@ -1,18 +1,50 @@
-import {
-  normalizePasteMediaFetch,
-  type PasteMediaFetchMode,
-  getViewEndpoints,
-} from "@workspace/views";
+import { getViewEndpoints } from "@workspace/views";
 import { expectSuccess } from "@workspace/platform";
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 
 import {
-  SETTINGS_DEFAULTS as GENERATED_DEFAULTS,
-  SETTINGS_SCHEMA,
+  applySettingsChange,
+  createSettingsValues,
+  EDITOR_FONT_SIZE_BOUNDS,
+  mergeSettingsValues,
+  SETTINGS_DEFAULTS,
+  settingScope,
+  settingsDefaultsForKeys,
+  stepBoundedValue,
+  ZOOM_BOUNDS,
+  type BoundedNumericSettingSpec,
+  type FileSortOrder,
+  type GpuPreference,
+  type SettingsClientLike,
+  type SettingsEventsLike,
   type SettingsKey,
   type SettingsScopeName,
-} from "../../../../../../../packages/platform/src/generated/settings-schema.generated";
+  type SettingsValues,
+  type StringSettingKey,
+  type ThemeTransitionShape,
+  type WritingVoice,
+} from "./settingsCore";
+
+export {
+  EDITOR_FONT_SIZE_BOUNDS,
+  SETTINGS_DEFAULTS,
+  ZOOM_BOUNDS,
+  settingScope,
+};
+export type {
+  BoundedNumericSettingSpec,
+  FileSortOrder,
+  GpuPreference,
+  SettingsClientLike,
+  SettingsEventsLike,
+  SettingsKey,
+  SettingsScopeName,
+  SettingsValues,
+  StringSettingKey,
+  ThemeTransitionShape,
+  WritingVoice,
+};
 
 /**
  * Pure React projection of the settings owned by `SettingsClient`
@@ -21,102 +53,6 @@ import {
  * owner.
  */
 
-import type { FileSortOrder } from "../../vault/types";
-
-export type { FileSortOrder, SettingsKey, SettingsScopeName };
-/** Curated prose typography preset (Modern sans, Editorial serif, Drafting mono). */
-export type WritingVoice = "modern" | "editorial" | "drafting";
-/** Which GPU Chromium should prefer. Applied on the next launch. */
-export type GpuPreference = "auto" | "discrete";
-/** Geometric reveal animation shape for theme transitions (Magic UI). */
-export type ThemeTransitionShape =
-  | "circle"
-  | "square"
-  | "diamond"
-  | "hexagon"
-  | "star"
-  | "rectangle"
-  | "triangle";
-
-/** Generated defaults with the existing value-domain types for narrowed keys. */
-type SettingsValueTypes = {
-  themeTransitionShape: ThemeTransitionShape;
-  writingVoice: WritingVoice;
-  gpuPreference: GpuPreference;
-  fileAssociations: Record<string, string>;
-  fileSortOrder: FileSortOrder;
-  attachmentOrganization:
-    | "flat"
-    | "by_note"
-    | "by_type"
-    | "by_date"
-    | "vault_root"
-    | "same_folder"
-    | "subfolder";
-  attachmentNaming:
-    | "{original_name}"
-    | "{note_name}-{n}"
-    | "{date}-{original_name}";
-  attachmentOverrides: Record<
-    string,
-    { pathTemplate?: string; nameTemplate?: string; dateFormat?: string }
-  >;
-  attachmentExcludePaths: string[];
-  attachmentExcludeExtensions: string[];
-  defaultViewMode: "live-preview" | "reading";
-  spellcheckLanguages: string[];
-  tabSize: "2" | "4" | "tab";
-  defaultNoteLocation: "vault-root" | "same-folder" | "specified-folder";
-  newLinkFormat: "wikilink" | "markdown";
-  defaultPasteMode: "smart" | "keep-formatting" | "plain-text";
-  pastedUrlMode: "smart" | "always" | "never";
-  pasteMediaFetch: PasteMediaFetchMode;
-  tasksDefaultPriority:
-    | "none"
-    | "highest"
-    | "high"
-    | "medium"
-    | "low"
-    | "lowest";
-  tasksNewTaskPosition: "above" | "below";
-  enabledPlugins: Record<string, boolean>;
-};
-
-type WidenDefault<T> = T extends string
-  ? string
-  : T extends number
-    ? number
-    : T extends boolean
-      ? boolean
-      : T;
-type BaseSettingsValues = {
-  -readonly [K in SettingsKey]: WidenDefault<
-    (typeof SETTINGS_SCHEMA)[K]["default"]
-  >;
-};
-type SettingsValues = Omit<BaseSettingsValues, keyof SettingsValueTypes> &
-  SettingsValueTypes;
-
-/** Generated canonical defaults; the Rust schema is the single source. */
-const DEFAULTS: SettingsValues =
-  GENERATED_DEFAULTS as unknown as SettingsValues;
-
-/** Canonical defaults snapshot for the boot seeder: bootstrapSession spreads
- *  it under the persisted boot payload so absent keys reset to defaults on
- *  every boot/vault switch instead of leaking the previous vault's values. */
-export const SETTINGS_DEFAULTS: Readonly<Record<string, unknown>> = DEFAULTS;
-
-/**
- * Explicit persistence tier from the generated Rust settings schema.
- * Unknown keys have no wildcard fallback and return `undefined`.
- */
-export function settingScope(key: string): SettingsScopeName | undefined {
-  if (!Object.prototype.hasOwnProperty.call(SETTINGS_SCHEMA, key)) {
-    return undefined;
-  }
-  return SETTINGS_SCHEMA[key as SettingsKey].scope;
-}
-
 interface SettingsStore {
   values: Record<string, unknown>;
   set: (key: string, value: unknown) => void;
@@ -124,24 +60,12 @@ interface SettingsStore {
 
 type ChangedListener = (payload: { key: string; value: unknown }) => void;
 
-/** Structural slice of `App.settings` consumed by `bindSettingsClient`. */
-export interface SettingsClientLike {
-  getAll(): Record<string, unknown>;
-  set(key: string, value: unknown): Promise<void>;
-  onChanged?: (listener: ChangedListener) => () => void;
-  applyAll(values: Record<string, unknown>): void;
-}
-
-export type SettingsEventsLike = {
-  on(topic: "settings:changed", listener: ChangedListener): () => void;
-};
-
 let boundClient: SettingsClientLike | null = null;
 let boundUnsubscribe: (() => void) | null = null;
 
 export const useSettingsStore = create<SettingsStore>()(
   subscribeWithSelector((set) => ({
-    values: { ...DEFAULTS },
+    values: { ...SETTINGS_DEFAULTS },
     set: (key, value) => {
       if (boundClient) {
         void boundClient.set(key, value).catch(() => undefined);
@@ -152,24 +76,9 @@ export const useSettingsStore = create<SettingsStore>()(
   })),
 );
 
-/** Project one `settings:changed` payload into the store values. */
 function applySettingsChanged(key: string, value: unknown): void {
-  // An `undefined` payload is the owner's rollback for an unset key
-  // (SettingsClient deletes the key, then emits `undefined`): the store
-  // deletes too rather than projecting DEFAULTS back in — that projection
-  // left the store holding a value the owner did not have.
-  if (value === undefined) {
-    useSettingsStore.setState((state) => {
-      const values = { ...state.values };
-      delete values[key];
-      return { values };
-    });
-    return;
-  }
-  const next =
-    key === "pasteMediaFetch" ? normalizePasteMediaFetch(value) : value;
   useSettingsStore.setState((state) => ({
-    values: { ...state.values, [key]: next },
+    values: applySettingsChange(state.values, key, value),
   }));
 }
 
@@ -186,13 +95,7 @@ export function bindSettingsClient(
   boundUnsubscribe?.();
   boundUnsubscribe = null;
   boundClient = client;
-  const completed: Record<string, unknown> = {
-    ...DEFAULTS,
-    ...client.getAll(),
-  };
-  completed.pasteMediaFetch = normalizePasteMediaFetch(
-    completed.pasteMediaFetch,
-  );
+  const completed = createSettingsValues(client.getAll());
   client.applyAll(completed);
   useSettingsStore.setState({ values: client.getAll() });
   const handler: ChangedListener = ({ key, value }) =>
@@ -234,7 +137,6 @@ export function setSetting<K extends SettingsKey>(
     return;
   }
   useSettingsStore.getState().set(key, value);
-  // Rust owns the tier mapping so command callers cannot disagree on scope.
   getViewEndpoints()
     .queries.set_setting({ key, value })
     .then(expectSuccess)
@@ -248,63 +150,25 @@ export function writeSetting(key: string, value: unknown) {
   setSetting(key as SettingsKey, value as never);
 }
 
-/** Settings whose value is a plain string — the only kind the settings UI edits. */
-export type StringSettingKey = {
-  [K in SettingsKey]: SettingsValues[K] extends string ? K : never;
-}[SettingsKey];
-
 /**
  * Merge settings committed by a backend import: bound, to the owner only
  * (no persist — already committed); unbound, into the pre-bind projection.
  */
 export function mergeSettings(values: Record<string, unknown>) {
-  const normalized =
-    "pasteMediaFetch" in values
-      ? {
-          ...values,
-          pasteMediaFetch: normalizePasteMediaFetch(values.pasteMediaFetch),
-        }
-      : values;
+  const normalized = mergeSettingsValues({}, values);
   if (boundClient) {
     boundClient.applyAll(normalized);
   } else {
     useSettingsStore.setState((state) => ({
-      values: { ...state.values, ...normalized },
+      values: mergeSettingsValues(state.values, normalized),
     }));
   }
 }
 
 /** Restore removed settings to defaults after backend import rollback. */
 export function resetSettings(keys: string[]) {
-  const defaults: Record<string, unknown> = {};
-  for (const key of keys) {
-    if (key in DEFAULTS) {
-      defaults[key] = DEFAULTS[key as SettingsKey];
-    }
-  }
-  mergeSettings(defaults);
+  mergeSettings(settingsDefaultsForKeys(keys));
 }
-
-export interface BoundedNumericSettingSpec {
-  readonly min: number;
-  readonly max: number;
-  readonly default: number;
-}
-
-export const ZOOM_BOUNDS = {
-  min: 50,
-  max: 200,
-  default: 100,
-  sliderStep: 5,
-  keyboardStep: 10,
-} as const;
-
-export const EDITOR_FONT_SIZE_BOUNDS = {
-  min: 10,
-  max: 36,
-  default: 16,
-  step: 1,
-} as const;
 
 /** Step and clamp a numeric setting (`zoomLevel` or `editorFontSize`). */
 export function stepBoundedSetting(
@@ -313,10 +177,7 @@ export function stepBoundedSetting(
   bounds: BoundedNumericSettingSpec,
 ): number {
   const current = getSetting(key);
-  const next = Math.max(
-    bounds.min,
-    Math.min(bounds.max, Math.round(current + delta)),
-  );
+  const next = stepBoundedValue(current, delta, bounds);
   if (next !== current) {
     setSetting(key, next);
   }

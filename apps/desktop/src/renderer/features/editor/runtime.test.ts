@@ -1,0 +1,167 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  activateEditorRuntime,
+  editorRuntimeDescriptor,
+  type EditorRuntimeActivation,
+  type EditorRuntimeController,
+} from "./runtime";
+import type { EditorController } from "./lib/controller";
+
+function fakeController(
+  entries: unknown[],
+  options: { text?: string } = {},
+): EditorController {
+  let dirtyDocs = ["dirty.md"];
+  return {
+    activeTab: () => ({ path: "note.md" }),
+    getView: () => ({ hasFocus: true }),
+    applyRemoteChanges: (path: string, changes: unknown) =>
+      entries.push(["remote", path, changes]),
+    invalidateBufferPath: (path: string) => entries.push(["invalidate", path]),
+    reloadTabContent: (path: string) => entries.push(["reload", path]),
+    getLoadedDocTextForPath: (path: string) =>
+      path === "note.md" ? (options.text ?? "latest text") : undefined,
+    hasDocForPath: (path: string) =>
+      path === "note.md" || dirtyDocs.includes(path),
+    isPathDirty: (path: string) =>
+      path === "dirty.md" && dirtyDocs.includes(path),
+    hasLease: () => true,
+    markPathSaved: (path: string) => entries.push(["saved", path]),
+    markPathDirty: (path: string) => entries.push(["dirty", path]),
+    io: { setStatus: (message: string | null) => entries.push(["status", message]) },
+    renameDoc: (from: string, to: string) =>
+      entries.push(["rename", from, to]),
+    executeSave: async (path: string) => {
+      entries.push(["save", path]);
+      if (path === "dirty.md") dirtyDocs = [];
+    },
+    getDirtyDocPaths: () => dirtyDocs,
+  } as unknown as EditorController;
+}
+
+describe("editor runtime activation", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("exposes descriptor metadata and a live empty controller", () => {
+    expect(editorRuntimeDescriptor.id).toBe("editor");
+    expect(editorRuntimeDescriptor.name).toBe("editor");
+    expect(editorRuntimeDescriptor.activate).toBe(activateEditorRuntime);
+
+    const runtime = activateEditorRuntime();
+    expect(runtime.id).toBe("editor");
+    expect(runtime.name).toBe("editor");
+    expect(runtime.controller).toBeInstanceOf(Object);
+    expect(runtime.controller.has("pane-a")).toBe(false);
+    runtime.dispose();
+  });
+
+  it("registers, enumerates, and unregisters controllers by pane id", () => {
+    const runtime: EditorRuntimeActivation = activateEditorRuntime();
+    const entries: unknown[] = [];
+    const first = fakeController(entries);
+    const second = fakeController(entries);
+    const seen: string[] = [];
+    runtime.controller.subscribe(() => seen.push("changed"));
+
+    const registration = runtime.controller.register("pane-a", first);
+    runtime.controller.register("pane-b", second);
+    expect(runtime.controller.get("pane-a")).toBe(first);
+    expect(runtime.controller.has("pane-b")).toBe(true);
+    runtime.controller.forEach((controller, leafId) => {
+      entries.push(["visit", leafId, controller === first || controller === second]);
+    });
+    registration.dispose();
+    expect(runtime.controller.has("pane-a")).toBe(false);
+    runtime.controller.unregister("pane-b");
+    expect(runtime.controller.has("pane-b")).toBe(false);
+    expect(seen).toEqual(["changed", "changed", "changed", "changed"]);
+    runtime.dispose();
+  });
+
+  it("delegates registry operations to registered controllers", async () => {
+    vi.useFakeTimers();
+    const runtime: EditorRuntimeController =
+      activateEditorRuntime().controller;
+    const entries: unknown[] = [];
+    const controller = fakeController(entries);
+    runtime.register("pane-a", controller);
+
+    expect(runtime.findByPath("note.md")).toBe(controller);
+    expect(runtime.getLatestDocText("note.md")).toBe("latest text");
+    expect(runtime.isPathDirty("dirty.md")).toBe(true);
+    expect(runtime.isPathDirty("note.md")).toBe(false);
+
+    const changes = { marker: "changes" } as never;
+    runtime.broadcastChanges("note.md", changes);
+    runtime.reloadPath("note.md");
+    runtime.rekeyPaths([{ from: "old.md", to: "new.md" }]);
+    runtime.notifySaved("note.md");
+    runtime.notifyDirty("dirty.md");
+    runtime.notifyStatus("saved");
+    runtime.scheduleSave("note.md");
+    runtime.cancelScheduledSave("note.md");
+    await runtime.savePath("note.md");
+    await runtime.flushPathIfDirty("dirty.md");
+    expect(await runtime.flushAllDirty()).toEqual([]);
+
+    expect(entries).toContainEqual(["remote", "note.md", changes]);
+    expect(entries).toContainEqual(["invalidate", "note.md"]);
+    expect(entries).toContainEqual(["reload", "note.md"]);
+    expect(entries).toContainEqual(["rename", "old.md", "new.md"]);
+    expect(entries).toContainEqual(["saved", "note.md"]);
+    expect(entries).toContainEqual(["dirty", "dirty.md"]);
+    expect(entries).toContainEqual(["status", "saved"]);
+    expect(entries).toContainEqual(["save", "note.md"]);
+    expect(entries).toContainEqual(["save", "dirty.md"]);
+    runtime.dispose();
+  });
+
+  it("reset clears controllers while keeping subscriptions", () => {
+    const runtime = activateEditorRuntime();
+    const notifications: number[] = [];
+    runtime.controller.subscribe(() => notifications.push(notifications.length));
+    runtime.controller.register("pane-a", fakeController([]));
+
+    runtime.reset();
+    expect(runtime.controller.has("pane-a")).toBe(false);
+    expect(notifications).toEqual([0, 1]);
+
+    runtime.controller.register("pane-a", fakeController([]));
+    expect(notifications).toEqual([0, 1, 2]);
+    runtime.dispose();
+  });
+
+  it("dispose clears state, unsubscribes listeners, and fences later calls", async () => {
+    const runtime = activateEditorRuntime();
+    const notifications: number[] = [];
+    runtime.controller.subscribe(() => notifications.push(notifications.length));
+    runtime.controller.register("pane-a", fakeController([]));
+    expect(notifications).toHaveLength(1);
+
+    runtime.dispose();
+    runtime.dispose();
+
+    expect(notifications).toHaveLength(1);
+    expect(runtime.controller.has("pane-a")).toBe(false);
+    expect(runtime.controller.get("pane-a")).toBeUndefined();
+    expect(runtime.controller.findByPath("note.md")).toBeUndefined();
+    expect(runtime.controller.isPathDirty("dirty.md")).toBe(false);
+    expect(runtime.controller.getLatestDocText("note.md")).toBeUndefined();
+    expect(await runtime.controller.flushAllDirty()).toEqual([]);
+    expect(await runtime.controller.flushPathIfDirty("dirty.md")).toBeUndefined();
+
+    const registration = runtime.controller.register("pane-b", fakeController([]));
+    expect(runtime.controller.has("pane-b")).toBe(false);
+    registration.dispose();
+    const unsubscribe = runtime.controller.subscribe(() => {
+      notifications.push(99);
+    });
+    unsubscribe();
+    runtime.controller.reset();
+    runtime.controller.clear();
+    expect(notifications).toHaveLength(1);
+  });
+});

@@ -1,0 +1,79 @@
+/**
+ * Boot-safe runtime entry (ADR-0150): pure settings controller and
+ * activation. React components, zustand stores, and endpoint persistence
+ * stay behind the lazy `index.ts` entry.
+ */
+import {
+  createSettingsController,
+  type BoundedNumericSettingSpec,
+  type SettingsController,
+  type SettingsControllerOptions,
+  type SettingsKey,
+  type SettingsValues,
+} from "./lib/settingsCore";
+
+export type {
+  SettingsController,
+  SettingsControllerOptions,
+  SettingsPersist,
+} from "./lib/settingsCore";
+
+export interface SettingsRuntimeActivation {
+  readonly id: "settings";
+  readonly name: "settings";
+  readonly controller: SettingsController;
+  getSnapshot(): Readonly<Record<string, unknown>>;
+  getSetting<K extends SettingsKey>(key: K): SettingsValues[K];
+  setSetting<K extends SettingsKey>(key: K, value: SettingsValues[K]): void;
+  mergeSettings(values: Record<string, unknown>): void;
+  resetSettings(keys: readonly string[]): void;
+  stepBoundedSetting(
+    key: "zoomLevel" | "editorFontSize",
+    delta: number,
+    bounds: BoundedNumericSettingSpec,
+  ): number;
+  resetBoundedSetting(
+    key: "zoomLevel" | "editorFontSize",
+    bounds: BoundedNumericSettingSpec,
+  ): number;
+  subscribe(
+    listener: (values: Readonly<Record<string, unknown>>) => void,
+  ): () => void;
+  reset(): void;
+  dispose(): void;
+}
+
+export interface SettingsRuntimeDescriptor {
+  readonly id: "settings";
+  readonly name: "settings";
+  activate(options?: SettingsControllerOptions): SettingsRuntimeActivation;
+}
+
+export function activateSettingsRuntime(
+  options?: SettingsControllerOptions,
+): SettingsRuntimeActivation {
+  const controller = createSettingsController(options);
+  return {
+    id: "settings",
+    name: "settings",
+    controller,
+    getSnapshot: () => controller.getSnapshot(),
+    getSetting: (key) => controller.getSetting(key),
+    setSetting: (key, value) => controller.setSetting(key, value),
+    mergeSettings: (values) => controller.mergeSettings(values),
+    resetSettings: (keys) => controller.resetSettings(keys),
+    stepBoundedSetting: (key, delta, bounds) =>
+      controller.stepBoundedSetting(key, delta, bounds),
+    resetBoundedSetting: (key, bounds) =>
+      controller.resetBoundedSetting(key, bounds),
+    subscribe: (listener) => controller.subscribe(listener),
+    reset: () => controller.reset(),
+    dispose: () => controller.dispose(),
+  };
+}
+
+export const settingsRuntimeDescriptor: SettingsRuntimeDescriptor = {
+  id: "settings",
+  name: "settings",
+  activate: activateSettingsRuntime,
+};

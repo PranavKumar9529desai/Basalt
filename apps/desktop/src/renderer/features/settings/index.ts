@@ -1,3 +1,5 @@
+// Lazy UI entry for the settings feature.
+
 // lib/registrations is NOT imported here: this barrel is on the boot-critical
 // path (mergeSettings, useSetting, AppearanceEffects), and the registrations
 // pull every settings section (Hotkeys, Plugins, …) into the entry chunk.
@@ -6,6 +8,9 @@
 // registrations) and must be eager — the keybinding resolver skips
 // unregistered command ids, so deferred registration silently dead-ends
 // Ctrl+, / Ctrl+Shift+T and hides them from the palette.
+// TEMPORARY (until T14): pre-existing compatibility exports for commands,
+// components, stores, and settings helpers. Runtime API lives only in
+// `./runtime`.
 export { settingsCommandDeclarations } from "./lib/commands";
 export { AppearanceEffects } from "./lib/appearance-effects";
 export { ZoomIndicatorPill } from "./components/ZoomIndicatorPill";
