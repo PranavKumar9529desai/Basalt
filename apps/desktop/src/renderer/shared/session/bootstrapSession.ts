@@ -1,5 +1,5 @@
 import { clearMermaidCache } from "@workspace/editor";
-import { DisposableStore } from "@workspace/utils";
+import { DisposableStore } from "@workspace/utils/pure";
 import { type BootResult, useVaultTreeStore } from "../../features/vault";
 import { createSpellcheck } from "@workspace/platform";
 import { getBootEndpoints } from "./bootTransport";

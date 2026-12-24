@@ -1,4 +1,4 @@
-import { fuzzyMatch } from "@workspace/utils";
+import { fuzzyMatch } from "@workspace/utils/pure";
 import { serializeTableSource } from "../tables/model";
 import type { InsertEntry } from "./types";
 

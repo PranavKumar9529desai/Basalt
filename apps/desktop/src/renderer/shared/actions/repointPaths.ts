@@ -1,4 +1,4 @@
-import type { PathMove } from "@workspace/views";
+import type { PathMove } from "@workspace/views/contracts";
 import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "./appRuntimeRef";
 import { repointLeafPaths } from "./workspaceLeaves";

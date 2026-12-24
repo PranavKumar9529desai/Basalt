@@ -16,7 +16,7 @@ const flushMock = vi.fn<
     "clean" | "written" | "failed"
   >
 >(async () => "clean");
-import { DocumentAuthority } from "@workspace/views";
+import { DocumentAuthority } from "@workspace/views/contracts";
 
 const editorControllerRegistry = new EditorControllerRegistry();
 let documentAuthority: DocumentAuthority;

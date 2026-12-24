@@ -1,5 +1,5 @@
 import { declareForTest } from "./testUtils";
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

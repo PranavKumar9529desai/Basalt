@@ -3,11 +3,11 @@ import {
   type CommandDeclaration,
   type CommandPaletteOption,
   type CommandPaletteStep,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import { expectSuccess } from "@workspace/platform";
 import { getSharedEndpoints } from "../session/bootTransport";
-import { basename, dirname, type LeafMode } from "@workspace/ui";
-import { joinPath } from "@workspace/utils";
+import { basename, dirname, type LeafMode } from "@workspace/utils/pure";
+import { joinPath } from "@workspace/utils/pure";
 import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { repointPaths } from "../actions/repointPaths";

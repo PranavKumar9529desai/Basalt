@@ -1,4 +1,4 @@
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "../../features/workspace";
 import {

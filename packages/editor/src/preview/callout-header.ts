@@ -1,5 +1,5 @@
 import { EditorView, WidgetType } from "@codemirror/view";
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 import { renderInlineText } from "../markdown/inline";
 import { calloutTypeName, calloutTypeDef } from "./callout-data";
 import { setCalloutFold } from "./callout-fold";

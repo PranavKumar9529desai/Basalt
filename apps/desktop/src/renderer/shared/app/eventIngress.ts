@@ -1,6 +1,6 @@
 import { listen as platformListen } from "@workspace/platform";
 import type { DirectTransport, VaultChangeBatch } from "@workspace/platform";
-import type { DisposableStore } from "@workspace/utils";
+import type { DisposableStore } from "@workspace/utils/pure";
 import type { EventBus } from "./EventBus";
 import type {
   BootStagePayload,

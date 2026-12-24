@@ -4,10 +4,10 @@ import {
   type CommandKeybinding,
   type CommandMetadata,
   type ContextSubmenuDefinition,
-} from "@workspace/commands";
-import { commandContributionHost } from "@workspace/keybindings";
-import { DisposableStore, type IDisposable } from "@workspace/utils";
-import type { ViewDescriptor } from "@workspace/views";
+} from "@workspace/commands/pure";
+import { commandContributionHost } from "@workspace/keybindings/pure";
+import { DisposableStore, type IDisposable } from "@workspace/utils/pure";
+import type { ViewDescriptor } from "@workspace/views/contracts";
 import type { ViewRegistry } from "../app/ViewRegistry";
 
 export type ContributionOwnerKind = "feature" | "plugin";

@@ -42,7 +42,7 @@ import {
   commandDeclaration,
   commandService,
   type CommandDeclaration,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import { imageExtensionForMime } from "@workspace/platform";
 import {
   FORMAT_PASTE_MARKER,

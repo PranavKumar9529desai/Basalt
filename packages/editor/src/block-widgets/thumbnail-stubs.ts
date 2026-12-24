@@ -1,6 +1,6 @@
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { createIconSvg, type GlyphName } from "@workspace/ui/components/icons";
+import { createIconSvg, type GlyphName } from "@workspace/icons";
 import { BUILTIN_BLOCK_LANGUAGES } from "../syntax/block-language-data";
 import { blockWidgetSpecsFacet, type BlockWidgetSpec } from "./registry";
 

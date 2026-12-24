@@ -11,7 +11,7 @@ import {
   isDrawingPath,
   isKanbanPath,
   isMarkdownPath,
-} from "@workspace/utils";
+} from "@workspace/utils/pure";
 import { bodyStart } from "../frontmatter/body-start";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import type { SubpathResolver } from "../types";

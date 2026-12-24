@@ -4,7 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { InlineContext, MarkdownConfig } from "@lezer/markdown";
-import { leafModeForEvent, type LeafMode } from "@workspace/utils";
+import { leafModeForEvent, type LeafMode } from "@workspace/utils/pure";
 import { isLinkSourceRevealed } from "../preview/link-reveal";
 
 /** Syntax node for the `!` prefix of an `![[embed]]` (sibling of its `WikiLink`). */

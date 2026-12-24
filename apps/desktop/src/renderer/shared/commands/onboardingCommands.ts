@@ -1,7 +1,7 @@
 import {
   commandDeclaration,
   type CommandDeclaration,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import { expectSuccess } from "@workspace/platform";
 import { getSharedEndpoints } from "../session/bootTransport";
 import { resetSettings } from "../../features/settings";

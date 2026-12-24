@@ -1,11 +1,11 @@
 /** Link commands and their navigation rows in the context menu. */
-import type { CommandDeclaration } from "@workspace/commands";
+import type { CommandDeclaration } from "@workspace/commands/pure";
 import type { SyntaxNode } from "@lezer/common";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { ContextMenuState } from "@workspace/editor";
 import { targetFromWikiLinkNode } from "@workspace/editor/wiki-links";
 import { wrapSelection } from "@workspace/editor/formatting";
-import type { LeafMode } from "@workspace/utils";
+import type { LeafMode } from "@workspace/utils/pure";
 import { resolveActiveController } from "../actions/activeEditor";
 import {
   onActiveView,

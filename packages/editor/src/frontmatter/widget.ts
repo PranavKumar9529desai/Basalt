@@ -5,7 +5,7 @@ import type {
   FrontmatterModel,
   FrontmatterValue,
 } from "../types";
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 import { createFrontmatterIcon } from "./icons";
 import { coerce, displayValue, hasType, inferValue } from "./value-utils";
 import { isNullValue } from "./utils";

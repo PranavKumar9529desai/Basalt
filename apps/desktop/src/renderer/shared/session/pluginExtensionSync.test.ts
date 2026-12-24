@@ -1,4 +1,4 @@
-import type { ViewDescriptor } from "@workspace/views";
+import type { ViewDescriptor } from "@workspace/views/contracts";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { describe, expect, it, vi } from "vitest";
 

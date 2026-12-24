@@ -1,5 +1,5 @@
 /** Inline and block formatting commands (Format ▸ / Paragraph ▸ submenus). */
-import type { CommandDeclaration } from "@workspace/commands";
+import type { CommandDeclaration } from "@workspace/commands/pure";
 import {
   HIGHLIGHT_COLORS,
   type ContextMenuState,

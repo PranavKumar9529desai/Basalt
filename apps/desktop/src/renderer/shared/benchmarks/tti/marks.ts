@@ -1,4 +1,4 @@
-import { basename } from "@workspace/utils";
+import { basename } from "@workspace/utils/pure";
 /**
  * Shared TTI marks (ADR-010 counterpart on the boot path).
  *

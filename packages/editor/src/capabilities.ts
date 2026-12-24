@@ -5,7 +5,7 @@ import {
   type EditorView,
   type ViewUpdate,
 } from "@codemirror/view";
-import { DisposableStore } from "@workspace/utils";
+import { DisposableStore } from "@workspace/utils/pure";
 
 /**
  * The one capability bundle handed to consumers that must read or write the

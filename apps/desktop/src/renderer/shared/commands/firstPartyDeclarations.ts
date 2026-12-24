@@ -1,9 +1,9 @@
-import type { IDisposable } from "@workspace/utils";
+import type { IDisposable } from "@workspace/utils/pure";
 import {
   commandDeclaration,
   COMMANDS,
   type CommandDeclaration,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import {
   contributionHost,
   featureOwner,

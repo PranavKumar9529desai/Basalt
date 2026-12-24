@@ -2,7 +2,7 @@ import {
   expectSuccess,
   type EndpointTables,
 } from "@workspace/platform";
-import { basename } from "@workspace/utils";
+import { basename } from "@workspace/utils/pure";
 import type { EventBus } from "./EventBus";
 import type {
   IndexingProgressPayload,

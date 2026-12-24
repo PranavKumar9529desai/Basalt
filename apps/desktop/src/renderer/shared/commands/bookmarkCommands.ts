@@ -4,8 +4,8 @@ import {
   type CommandDeclaration,
   type CommandPaletteOption,
   type CommandPaletteStep,
-} from "@workspace/commands";
-import { basename, dirname } from "@workspace/utils";
+} from "@workspace/commands/pure";
+import { basename, dirname } from "@workspace/utils/pure";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the bookmark service module only; the feature barrel pulls heavy leaf components into the entry graph
 import {
   addBookmark,

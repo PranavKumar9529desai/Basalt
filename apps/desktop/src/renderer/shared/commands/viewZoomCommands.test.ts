@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keybindingService } from "@workspace/keybindings";
-import { installViewServices, type ViewServices } from "@workspace/views";
+import { keybindingService } from "@workspace/keybindings/pure";
+import { installViewServices, type ViewServices } from "@workspace/views/contracts";
 import {
   EDITOR_FONT_SIZE_BOUNDS,
   useSettingsModalStore,

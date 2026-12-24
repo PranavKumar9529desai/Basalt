@@ -4,7 +4,7 @@
 import type {
   CommandContextMenuConfig,
   CommandDeclaration,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import {
   insertMenuEntries,
   invokeInsert,

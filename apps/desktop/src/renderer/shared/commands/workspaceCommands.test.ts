@@ -4,7 +4,7 @@ import {
   openTabForTest,
   resetTestWorkspace,
 } from "./testUtils";
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { dockCommandDeclarations } from "./dockCommands";
 import { workspaceCommandDeclarations } from "./workspaceCommands";

@@ -1,4 +1,4 @@
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import {
   expectSuccess,
   type BaseConfigPatch,

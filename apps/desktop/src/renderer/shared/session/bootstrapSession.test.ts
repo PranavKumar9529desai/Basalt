@@ -11,7 +11,7 @@ import {
   recordRecentCommand,
   setPinnedCommands,
   setRecentStorageAdapter,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import * as CommandPins from "../commands/workspacePins";
 import * as CommandRecents from "../commands/workspaceCommandRecents";
 import { setAppRuntime, clearAppRuntime } from "../actions/appRuntimeRef";

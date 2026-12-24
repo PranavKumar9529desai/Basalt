@@ -1,4 +1,4 @@
-import { basename } from "@workspace/utils";
+import { basename } from "@workspace/utils/pure";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { EditorView, WidgetType } from "@codemirror/view";
 import { renderModeFacet } from "./render-mode";

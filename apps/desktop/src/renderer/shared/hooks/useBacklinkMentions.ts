@@ -1,4 +1,4 @@
-import { pathWithoutExt } from "@workspace/ui";
+import { pathWithoutExt } from "@workspace/utils/pure";
 import {
   findVaultNode,
   type BacklinkEntry,

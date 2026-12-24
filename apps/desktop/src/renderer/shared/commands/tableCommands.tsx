@@ -19,7 +19,7 @@ import {
 import {
   commandDeclaration,
   type CommandDeclaration,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import type { ContextMenuState } from "@workspace/editor";
 import { getActiveView } from "./editorCommandContext";
 

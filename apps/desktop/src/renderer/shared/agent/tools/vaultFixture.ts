@@ -6,7 +6,7 @@ import {
   dirname,
   isMarkdownPath,
   joinPath,
-} from "@workspace/utils";
+} from "@workspace/utils/pure";
 import { expectSuccess, trashPaths } from "@workspace/platform";
 import { getSharedEndpoints } from "../../session/bootTransport";
 import { getAppRuntime } from "../../actions/appRuntimeRef";

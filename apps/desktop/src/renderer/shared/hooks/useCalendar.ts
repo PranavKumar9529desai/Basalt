@@ -4,7 +4,7 @@ import { getSharedEndpoints } from "../session/bootTransport";
 import { useSetting } from "../../features/settings";
 import type { DayActivity } from "../../features/calendar";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import { createDebouncer } from "@workspace/utils";
+import { createDebouncer } from "@workspace/utils/pure";
 import { openPeriodicNoteAt } from "./usePeriodicNotes";
 /**
  * Calendar orchestration (cross-feature seam — lives in shared/, ADR-011):

@@ -6,7 +6,7 @@
  * contracts stay one readable table: a component that renames its anchor
  * breaks one line here, not the engine.
  */
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { getAppRuntime } from "../../actions/appRuntimeRef";

@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import type { EditorView } from "@codemirror/view";
 import type { VaultChangeBatch } from "@workspace/platform";
-import type { PreviewRenderProps } from "@workspace/views";
+import type { PreviewRenderProps } from "@workspace/views/contracts";
 import type { WorkspaceEventMap } from "../../features/workspace";
 
 /** A change batch plus the path set derived from its changes. */
@@ -160,7 +160,7 @@ export interface ViewDescriptorInput {
   name?: string;
   /**
    * Canonical glyph name for the view type (a `GlyphName` from
-   * `@workspace/ui/components/icons`), read by tab chrome and view menus.
+   * `@workspace/icons`), read by tab chrome and view menus.
    */
   glyph?: string;
   component?: unknown;

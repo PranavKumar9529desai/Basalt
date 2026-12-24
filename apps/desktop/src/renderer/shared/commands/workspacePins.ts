@@ -1,4 +1,4 @@
-import { getPinnedCommands, setPinnedStorageAdapter } from "@workspace/commands";
+import { getPinnedCommands, setPinnedStorageAdapter } from "@workspace/commands/pure";
 
 /**
  * Wires the canonical pinned-command store to the workspace snapshot adapter.

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { VaultChangeBatch } from "@workspace/platform";
-import { DisposableStore } from "@workspace/utils";
+import { DisposableStore } from "@workspace/utils/pure";
 import { createApp, type App } from "./index";
 import { EventBus } from "./EventBus";
 import { createEventIngress, type EventIngress } from "./eventIngress";

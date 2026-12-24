@@ -15,7 +15,7 @@ import {
   type SetStateAction,
 } from "react";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import { createSeqGuard, type SeqGuard } from "@workspace/utils";
+import { createSeqGuard, type SeqGuard } from "@workspace/utils/pure";
 import { useActiveNote } from "./useActiveNote";
 import { useLeafVisible } from "./useLeafVisible";
 import {

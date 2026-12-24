@@ -11,7 +11,7 @@ import {
   getOrCreateBootTransport,
 } from "../../session/bootTransport";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import { getEditorControllerRegistry } from "../../../features/editor";
 import { searchContent as runContentSearch } from "../../../features/search";
 import { clampList, clampText, sliceLines } from "../output";

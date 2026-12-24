@@ -1,5 +1,5 @@
 import { EditorView } from "@codemirror/view";
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 import type { EditorCapabilities } from "../capabilities";
 
 export interface CodeToggleButtonOptions {

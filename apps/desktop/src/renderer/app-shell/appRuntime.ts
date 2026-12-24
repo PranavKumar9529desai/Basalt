@@ -2,9 +2,9 @@ import {
   clearRecentCommands,
   getPinnedCommands,
   getRecentCommands,
-} from "@workspace/commands";
-import { keybindingService } from "@workspace/keybindings";
-import { DisposableStore } from "@workspace/utils";
+} from "@workspace/commands/pure";
+import { keybindingService } from "@workspace/keybindings/pure";
+import { DisposableStore } from "@workspace/utils/pure";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining frontmatter module only; the editor barrel would pull the full leaf graph into the boot runtime
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): instantiate the editor controller registry without pulling the full editor barrel into boot
 import {
@@ -42,7 +42,7 @@ import {
   installPickerServices,
   installViewServices,
   type ViewServices,
-} from "@workspace/views";
+} from "@workspace/views/contracts";
 // oxlint-disable basalt/no-deep-feature-imports -- persistence internals stay out of the narrow workspace barrel; the persistence barrel is the permanent public seam here
 import {
   WorkspacePersistenceController,

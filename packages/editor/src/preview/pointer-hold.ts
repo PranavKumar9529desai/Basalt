@@ -1,6 +1,6 @@
 import { StateEffect, StateField } from "@codemirror/state";
 import { EditorView, ViewPlugin, type PluginValue } from "@codemirror/view";
-import { DisposableStore } from "@workspace/utils";
+import { DisposableStore } from "@workspace/utils/pure";
 
 /**
  * StateEffect to set pointer hold state.

@@ -1,8 +1,8 @@
 import { declareForTest } from "./testUtils";
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { installViewServices, type ViewServices } from "@workspace/views";
+import { installViewServices, type ViewServices } from "@workspace/views/contracts";
 import {
   addBookmark,
   getBookmarksSnapshot,

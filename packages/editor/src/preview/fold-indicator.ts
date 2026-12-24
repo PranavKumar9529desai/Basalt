@@ -13,7 +13,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { foldedRanges, language, unfoldEffect } from "@codemirror/language";
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 import {
   foldOwnedFacet,
   foldProviderFacet,

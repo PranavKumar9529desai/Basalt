@@ -3,7 +3,7 @@ import { getBootEndpoints } from "../session/bootTransport";
 import type {
   CommandPaletteOption,
   CommandPaletteStep,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import type { VaultRegistryEntry } from "../../features/vault";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { switchVaultOrchestrated } from "../session";

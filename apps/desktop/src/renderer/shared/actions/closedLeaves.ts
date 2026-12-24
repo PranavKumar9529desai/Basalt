@@ -1,4 +1,4 @@
-import type { IDisposable } from "@workspace/utils";
+import type { IDisposable } from "@workspace/utils/pure";
 import type { Workspace, WorkspaceLeaf } from "../../features/workspace";
 import type { App } from "../app";
 import { getAppRuntime } from "./appRuntimeRef";

@@ -1,7 +1,7 @@
 import { createElement, lazy, useLayoutEffect } from "react";
 import { ttiMark } from "./tti";
-import { ASSET_VIEW_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/ui";
-import type { ViewProps } from "@workspace/views";
+import { IN_APP_ASSET_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/utils/pure";
+import type { ViewProps } from "@workspace/views/contracts";
 import type { ViewDescriptorInput } from "../shared/app";
 
 import { FileExplorerView } from "./views/FileExplorer";
@@ -280,7 +280,7 @@ export function registerBuiltinViews(
   glyph: "photo",
   name: "Asset",
   placement: "pane",
-  extensions: [...ASSET_VIEW_EXTENSIONS],
+  extensions: [...IN_APP_ASSET_EXTENSIONS],
   dataMode: "binary",
   priority: "builtin",
   component: AssetView,
@@ -343,21 +343,3 @@ export function registerBuiltinViews(
 // Rich previews ride each document descriptor above (`preview:`): every
 // document kind declares one, because a missing entry silently degrades to
 // raw markdown, which is how calendar notes used to render.
-
-if (typeof window !== "undefined") {
-  setTimeout(() => {
-    // Prefetch failures are swallowed here: previews still lazy-load on
-    // demand, and a torn-down environment has nothing left to prefetch.
-    const prefetch = (load: () => Promise<unknown>) => {
-      try {
-        void load().catch(() => undefined);
-      } catch {
-        // Environment already gone (e.g. test teardown) — nothing to prefetch.
-      }
-    };
-    prefetch(() => import("../features/drawing/components/DrawingPreview"));
-    prefetch(() => import("../features/kanban/components/KanbanPreview"));
-    prefetch(() => import("../features/canvas/components/CanvasPreview"));
-    prefetch(() => import("../features/calendar/components/CalendarPreview"));
-  }, 50);
-}

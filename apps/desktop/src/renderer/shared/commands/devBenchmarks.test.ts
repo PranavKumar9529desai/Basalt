@@ -1,4 +1,4 @@
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import { declareForTest } from "./testUtils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BenchmarkEntry } from "@workspace/benchmarks";

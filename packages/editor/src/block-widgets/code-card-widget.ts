@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view";
 import { highlightTree } from "@lezer/highlight";
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 import type { BlockSource, BlockWidgetSpec } from "./registry";
 import { codeSyntaxHighlighter } from "../syntax/code-highlight-style";
 import { matchCodeLanguage } from "../syntax/code-languages";

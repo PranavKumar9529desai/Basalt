@@ -3,7 +3,7 @@
  * kernel guarantees them. No behaviour lives here.
  */
 import { Facet, type EditorState, type Extension } from "@codemirror/state";
-import type { LeafMode } from "@workspace/utils";
+import type { LeafMode } from "@workspace/utils/pure";
 import type {
   FrontmatterEditFn,
   FrontmatterFetch,

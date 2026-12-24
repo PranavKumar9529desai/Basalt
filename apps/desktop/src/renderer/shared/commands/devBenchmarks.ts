@@ -40,7 +40,7 @@ import {
   commandDeclaration,
   COMMAND_IDS,
   type CommandDeclaration,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import {
   formatWatchdogReport,
   getWatchdogStats,

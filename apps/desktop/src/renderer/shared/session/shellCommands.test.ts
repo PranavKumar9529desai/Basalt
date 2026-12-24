@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { commandService } from "@workspace/commands";
-import { keybindingService } from "@workspace/keybindings";
+import { commandService } from "@workspace/commands/pure";
+import { keybindingService } from "@workspace/keybindings/pure";
 import { registerShellCommands } from "./shellCommands";
 
 const mocks = vi.hoisted(() => ({

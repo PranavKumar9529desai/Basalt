@@ -1,4 +1,4 @@
-import type { GlyphName } from "@workspace/ui/components/icons";
+import type { GlyphName } from "@workspace/icons";
 import type { ComposerStepSurface } from "../composer/types";
 import type { OnPasteImageFn } from "../types";
 import type { WriteChange } from "../write";

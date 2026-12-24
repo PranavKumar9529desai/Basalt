@@ -8,7 +8,7 @@
  * register under their leaf id). With no runtime registered (unit tests,
  * pre-boot surfaces) resolution is null.
  */
-import { ContextKey, keybindingService } from "@workspace/keybindings";
+import { ContextKey, keybindingService } from "@workspace/keybindings/pure";
 import {
   getEditorControllerRegistry,
   useEditorStatusStore,

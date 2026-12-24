@@ -1,7 +1,7 @@
 import {
   commandDeclaration,
   type CommandDeclaration,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { openDockView } from "../actions/workspaceLeaves";
 

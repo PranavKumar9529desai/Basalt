@@ -1,4 +1,4 @@
-import type { ViewTabInfo } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/views/contracts";
 import {
   Workspace,
   WorkspaceLeaf,

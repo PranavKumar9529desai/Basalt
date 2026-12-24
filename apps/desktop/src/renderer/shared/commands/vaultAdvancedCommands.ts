@@ -1,7 +1,7 @@
 import {
   commandDeclaration,
   type CommandDeclaration,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import { expectSuccess } from "@workspace/platform";
 import { getBootEndpoints } from "../session/bootTransport";
 import {
@@ -12,7 +12,7 @@ import {
   isMarkdownPath,
   joinPath,
   pathWithoutExt,
-} from "@workspace/utils";
+} from "@workspace/utils/pure";
 import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { getAppRuntime } from "../actions/appRuntimeRef";

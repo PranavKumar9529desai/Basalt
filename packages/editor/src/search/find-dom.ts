@@ -2,7 +2,7 @@
  * Small DOM constructors for the find panel. Kept out of the panel module so
  * the panel reads as behaviour (state, events, scan), not markup plumbing.
  */
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 
 const ICON_NAMES = {
   search: "search",

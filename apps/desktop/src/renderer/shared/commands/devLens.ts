@@ -8,7 +8,7 @@
  * Loaded from `app-shell/deferred.ts` next to devBenchmarks: registration is a
  * side effect of importing this module, exactly like the other dev commands.
  */
-import { commandDeclaration, type CommandDeclaration } from "@workspace/commands";
+import { commandDeclaration, type CommandDeclaration } from "@workspace/commands/pure";
 import { lens } from "@workspace/editor/lens";
 import { resolveActiveController } from "../actions/activeEditor";
 import { getActiveView } from "./editorCommandContext";

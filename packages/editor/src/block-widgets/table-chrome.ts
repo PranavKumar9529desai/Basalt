@@ -1,4 +1,4 @@
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 import type { EditorCapabilities } from "../capabilities";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { setEditSession } from "../preview/edit-session";

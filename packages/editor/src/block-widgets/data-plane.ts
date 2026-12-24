@@ -4,7 +4,7 @@
  * unmounts removes only its own subscription, so closing one pane can never
  * reject a load another pane is still displaying.
  */
-import { CancellationTokenSource } from "@workspace/utils";
+import { CancellationTokenSource } from "@workspace/utils/pure";
 
 export interface Subscription {
   /** False once the controller unsubscribes; deliveries skip it. */

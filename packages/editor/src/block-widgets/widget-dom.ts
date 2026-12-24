@@ -1,5 +1,5 @@
-import { createIconSvg } from "@workspace/ui/components/icons";
-import { leafModeOrDefault } from "@workspace/utils";
+import { createIconSvg } from "@workspace/icons";
+import { leafModeOrDefault } from "@workspace/utils/pure";
 import type { OpenLinkFn } from "./query-types";
 import type { BlockUi } from "./registry";
 

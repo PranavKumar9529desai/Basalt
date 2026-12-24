@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@workspace/commands", () => ({
+vi.mock("@workspace/commands/pure", () => ({
   commandService: { execute: vi.fn(() => true) },
 }));
 vi.mock("../../../features/settings", () => ({ setSetting: vi.fn() }));

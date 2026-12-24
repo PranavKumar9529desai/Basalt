@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installViewServices } from "@workspace/views";
+import { installViewServices } from "@workspace/views/contracts";
 import { clearAppRuntime } from "../actions/appRuntimeRef";
 import {
   createNewVault,

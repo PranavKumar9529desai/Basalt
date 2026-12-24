@@ -22,7 +22,7 @@ import {
   type ContextMenuEmbedTarget,
 } from "../input/context-menu";
 import { resetEmbedSyntaxWidth } from "../input/embed-resize";
-import { DisposableStore } from "@workspace/utils";
+import { DisposableStore } from "@workspace/utils/pure";
 import {
   type AnyBlockWidgetSpec,
   type BlockHost,

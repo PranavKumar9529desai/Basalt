@@ -1,7 +1,7 @@
 import type { Extension } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
-import { leafModeOrDefault, type LeafMode } from "@workspace/utils";
+import { leafModeOrDefault, type LeafMode } from "@workspace/utils/pure";
 import { openLinkFacet } from "../block-widgets/query-facets";
 import {
   parseWikiLinkTarget,

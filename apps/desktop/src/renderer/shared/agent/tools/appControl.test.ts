@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commandExecute, uiState } from "./appControl";
 

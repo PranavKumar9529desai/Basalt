@@ -1,7 +1,7 @@
 import {
   commandDeclaration,
   type CommandDeclaration,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import {
   EDITOR_FONT_SIZE_BOUNDS,
   resetBoundedSetting,

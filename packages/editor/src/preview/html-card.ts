@@ -8,7 +8,7 @@
  * frame. Pasting a document does not run it; only this explicit action does.
  */
 import { EditorView, WidgetType } from "@codemirror/view";
-import { basename } from "@workspace/utils";
+import { basename } from "@workspace/utils/pure";
 import { openLinkFacet } from "../facets";
 import { extensionOf, type EmbedDimensions } from "../input/embed-utils";
 import {

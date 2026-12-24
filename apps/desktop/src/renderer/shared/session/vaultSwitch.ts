@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { keybindingService } from "@workspace/keybindings";
+import { keybindingService } from "@workspace/keybindings/pure";
 import {
   expectSuccess,
   type BootResult,

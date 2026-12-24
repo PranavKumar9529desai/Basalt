@@ -11,7 +11,7 @@
  * outgoing accordion is pane-level state: it survives note switches, and it
  * starts collapsed, matching the Obsidian pane.
  */
-import { pathWithoutExt } from "@workspace/ui";
+import { pathWithoutExt } from "@workspace/utils/pure";
 import { useState } from "react";
 import type {
   OutgoingLinkEntry,

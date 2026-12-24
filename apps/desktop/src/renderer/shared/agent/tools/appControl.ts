@@ -1,7 +1,7 @@
 /**
  * App-control tools: `search_modal`, `quick_switcher`, `command_palette`, `command_execute`, and `ui_state`.
  */
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import {
   useCommandPaletteStore,
   useLightboxStore,

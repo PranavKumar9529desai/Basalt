@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import { GestureService } from "./GestureService";
 
 describe("GestureService", () => {

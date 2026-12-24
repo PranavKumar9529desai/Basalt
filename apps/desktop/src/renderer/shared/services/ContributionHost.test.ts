@@ -3,9 +3,9 @@ import {
   type CommandDeclaration,
   type CommandDeclarationServices,
   type CommandId,
-} from "@workspace/commands";
-import { KeybindingService } from "@workspace/keybindings";
-import type { ViewDescriptor } from "@workspace/views";
+} from "@workspace/commands/pure";
+import { KeybindingService } from "@workspace/keybindings/pure";
+import type { ViewDescriptor } from "@workspace/views/contracts";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { describe, expect, it, vi } from "vitest";
 import {

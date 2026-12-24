@@ -1,10 +1,10 @@
-import { DisposableStore, type IDisposable } from "@workspace/utils";
+import { DisposableStore, type IDisposable } from "@workspace/utils/pure";
 import { listen } from "@workspace/platform";
-import { type CommandDeclaration, type CommandId } from "@workspace/commands";
+import { type CommandDeclaration, type CommandId } from "@workspace/commands/pure";
 import {
   type ViewDescriptor,
   type ViewProps,
-} from "@workspace/views";
+} from "@workspace/views/contracts";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { PluginViewHost } from "../../features/plugins/components/PluginViewHost";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph

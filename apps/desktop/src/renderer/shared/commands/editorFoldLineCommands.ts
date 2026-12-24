@@ -1,7 +1,7 @@
 import { moveLineDown, moveLineUp } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import { foldLess, foldMore, toggleFoldTargets } from "@workspace/editor";
-import type { CommandDeclaration } from "@workspace/commands";
+import type { CommandDeclaration } from "@workspace/commands/pure";
 import {
   getActiveView,
   onActiveView,

@@ -11,11 +11,11 @@ import {
   buildContextMenuTree,
   commandService,
   type MenuItemNode,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import {
   commandDeclarationServices,
   keybindingService,
-} from "@workspace/keybindings";
+} from "@workspace/keybindings/pure";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSetting } from "../../features/settings";
 import {

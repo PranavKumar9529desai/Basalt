@@ -1,4 +1,4 @@
-import { commandDeclarationServices } from "@workspace/keybindings";
+import { commandDeclarationServices } from "@workspace/keybindings/pure";
 import type { ViewDescriptorInput } from "../app";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 

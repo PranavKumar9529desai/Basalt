@@ -8,7 +8,7 @@
  * Designed to scale: new gesture recognizers (e.g. edge touch gestures,
  * right-click mouse movement gestures) can be registered via `registerRecognizer`.
  */
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import type {
   GestureEvent,
   GestureHandler,

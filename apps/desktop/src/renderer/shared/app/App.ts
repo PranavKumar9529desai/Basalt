@@ -2,7 +2,7 @@ import type {
   DocumentAuthority,
   ViewStateRegistry,
   WorkingCopyRegistry,
-} from "@workspace/views";
+} from "@workspace/views/contracts";
 import type {
   DirectTransport,
   EndpointTables,

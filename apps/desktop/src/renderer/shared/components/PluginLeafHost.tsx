@@ -1,5 +1,5 @@
 import { Badge } from "@workspace/ui/components/ui/badge";
-import type { ViewProps } from "@workspace/views";
+import type { ViewProps } from "@workspace/views/contracts";
 import { useEffect, useState } from "react";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { pluginEventBus } from "../../features/plugins/lib/pluginEventBus";

@@ -17,7 +17,7 @@ import {
   type PluginValue,
   type ViewUpdate,
 } from "@codemirror/view";
-import { DisposableStore } from "@workspace/utils";
+import { DisposableStore } from "@workspace/utils/pure";
 import { renderModeFacet } from "../preview/render-mode";
 import {
   WIDGET_SELECTOR,

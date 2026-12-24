@@ -4,7 +4,7 @@ import {
   getRecentCommands,
   recordRecentCommand,
   setRecentStorageAdapter,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import { initWorkspaceCommandRecents } from "./workspaceCommandRecents";
 
 afterEach(() => {

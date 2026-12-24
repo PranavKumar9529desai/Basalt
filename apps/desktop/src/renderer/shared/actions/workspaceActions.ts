@@ -13,7 +13,7 @@ import {
   getOrCreateBootTransport,
   getSharedEndpoints,
 } from "../session/bootTransport";
-import { basename, isMarkdownPath, label } from "@workspace/ui";
+import { basename, isMarkdownPath, label } from "@workspace/utils/pure";
 import {
   dirname,
   folderPathFromUri,
@@ -22,8 +22,8 @@ import {
   joinPath,
   segmentsOf,
   type LeafMode,
-} from "@workspace/utils";
-import type { OpenNoteOptions, RenameResult } from "@workspace/views";
+} from "@workspace/utils/pure";
+import type { OpenNoteOptions, RenameResult } from "@workspace/views/contracts";
 import { getSetting } from "../../features/settings";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault modules only; the barrel re-exports dialogs that pull ui-popup into the boot graph
 import { refreshVaultTree } from "../../features/vault/lib/refreshTree";

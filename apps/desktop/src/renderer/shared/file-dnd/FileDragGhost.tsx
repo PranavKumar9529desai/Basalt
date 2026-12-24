@@ -6,7 +6,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { stemOf } from "@workspace/ui";
+import { stemOf } from "@workspace/utils/pure";
 import { Icon } from "@workspace/ui/components/icons";
 import { getCursorSnapshot, getDragSnapshot, subscribe } from "./state";
 

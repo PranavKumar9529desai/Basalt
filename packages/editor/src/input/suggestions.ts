@@ -9,7 +9,7 @@ import {
 } from "@codemirror/autocomplete";
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 import type { FetchLinksFn, FetchTagsFn } from "../types";
 import type { NoteOutline } from "../preview/outline";
 import {

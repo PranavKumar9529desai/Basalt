@@ -1,9 +1,9 @@
-import { DisposableStore } from "@workspace/utils";
+import { DisposableStore } from "@workspace/utils/pure";
 import {
   DocumentAuthority,
   ViewStateRegistry,
   WorkingCopyRegistry,
-} from "@workspace/views";
+} from "@workspace/views/contracts";
 import type { App } from "./App";
 import { EventBus } from "./EventBus";
 import { RecentsModel } from "./recents";

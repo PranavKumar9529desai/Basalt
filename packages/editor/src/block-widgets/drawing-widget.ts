@@ -1,5 +1,4 @@
-import { isDrawingPath } from "@workspace/ui";
-import { leafModeOrDefault } from "@workspace/utils";
+import { isDrawingPath, leafModeOrDefault } from "@workspace/utils/pure";
 import { EditorView } from "@codemirror/view";
 import type { BlockWidgetSpec } from "./registry";
 import { createBoundedCache } from "../lib/cache";

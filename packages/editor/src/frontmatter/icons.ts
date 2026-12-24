@@ -1,4 +1,4 @@
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 import type { FrontmatterEntry } from "../types";
 import { valueType } from "./utils";
 

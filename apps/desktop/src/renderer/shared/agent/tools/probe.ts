@@ -3,7 +3,7 @@
  * sampling, rAF gaps and IPC calls; `scripts/agent/probes.ts` owns protocol
  * numbers. Installed by the registry in dev/bench builds only.
  */
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import type { ThemeId } from "@workspace/theme/manifest";
 import { setSetting } from "../../../features/settings";
 import { installReactCommitProbe } from "../../perf/reactCommitProbe";

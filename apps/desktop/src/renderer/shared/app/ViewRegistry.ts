@@ -1,4 +1,4 @@
-import { basename, type Event, type IDisposable } from "@workspace/utils";
+import { basename, type Event, type IDisposable } from "@workspace/utils/pure";
 import type {
   AssociationMap,
   EntryFacts,
@@ -6,7 +6,7 @@ import type {
   ViewPlacement,
   ViewPriority,
   ViewSide,
-} from "@workspace/views";
+} from "@workspace/views/contracts";
 import type { ViewDescriptor, ViewDescriptorInput } from "./types";
 
 const PRIORITY_RANK: Record<ViewPriority, number> = {

@@ -5,7 +5,7 @@ import {
   resetTestWorkspace,
 } from "./testUtils";
 import { render, waitFor } from "@testing-library/react";
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Graph } from "../../features/graph";
 import { leafToTabModel } from "../actions/workspaceLeaves";

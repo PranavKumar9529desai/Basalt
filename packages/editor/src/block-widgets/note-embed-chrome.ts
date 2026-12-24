@@ -5,8 +5,8 @@
  */
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { leafModeOrDefault } from "@workspace/utils";
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { leafModeOrDefault } from "@workspace/utils/pure";
+import { createIconSvg } from "@workspace/icons";
 import type { BlockHost } from "./contract";
 import {
   noteEmbedFoldExtension,

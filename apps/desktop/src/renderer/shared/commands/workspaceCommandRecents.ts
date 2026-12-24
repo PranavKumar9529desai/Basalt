@@ -1,7 +1,7 @@
 import {
   normalizeRecentCommands,
   setRecentStorageAdapter,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 
 /**
  * Wires the canonical recent-command store to the workspace snapshot adapter.

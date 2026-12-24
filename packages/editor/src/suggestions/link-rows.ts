@@ -4,7 +4,7 @@ import {
   isMarkdownPath,
   pathWithoutExt,
   stemOf,
-} from "@workspace/utils";
+} from "@workspace/utils/pure";
 import type { LinkSuggestion, LinkSuggestionKind } from "../types";
 import type { LinkStage } from "./link-accept";
 

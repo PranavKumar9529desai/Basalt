@@ -9,7 +9,7 @@
  */
 import { expectSuccess, setIpcTimingListener } from "@workspace/platform";
 import { getSharedEndpoints } from "../session/bootTransport";
-import { extensionOf, isCanvasPath, isMarkdownPath } from "@workspace/ui";
+import { extensionOf, isCanvasPath, isMarkdownPath } from "@workspace/utils/pure";
 import {
   benchTrace,
   type BenchServices,

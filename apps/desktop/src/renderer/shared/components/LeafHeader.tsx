@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { segmentsOf, stemOf } from "@workspace/ui";
+import { segmentsOf, stemOf } from "@workspace/utils/pure";
 import { BookOpenIcon, Icon, PenLineIcon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -13,8 +13,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
-import { folderPathFromUri, isFolderUri } from "@workspace/utils";
-import { LeafHistoryControls, type RenameResult } from "@workspace/views";
+import { folderPathFromUri, isFolderUri } from "@workspace/utils/pure";
+import { LeafHistoryControls } from "@workspace/views";
+import type { RenameResult } from "@workspace/views/contracts";
 import { useRenameSignalStore } from "../../features/editor";
 import {
   type Workspace,

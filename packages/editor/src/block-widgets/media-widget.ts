@@ -37,7 +37,7 @@ import {
   updateEmbedSyntaxWithWidth,
 } from "../input/embed-resize";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 
 export type MediaKind = "image" | "audio" | "video" | "pdf";
 

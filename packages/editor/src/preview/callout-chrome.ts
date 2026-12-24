@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 import { outermostCallout, type CalloutInfo } from "./callouts";
 import {
   clearCalloutRaw,

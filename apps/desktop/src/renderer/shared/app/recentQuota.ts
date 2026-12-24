@@ -3,7 +3,7 @@ import {
   isCanvasPath,
   isDrawingPath,
   extensionOf,
-} from "@workspace/ui";
+} from "@workspace/utils/pure";
 
 export type RecentFileType = "md" | "canvas" | "image" | "other";
 

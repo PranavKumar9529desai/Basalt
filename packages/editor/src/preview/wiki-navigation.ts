@@ -1,5 +1,5 @@
 import type { EditorView } from "@codemirror/view";
-import type { LeafMode } from "@workspace/utils";
+import type { LeafMode } from "@workspace/utils/pure";
 import { openLinkFacet } from "../block-widgets/query-facets";
 import type { WikiLinkTarget } from "../syntax/wiki-links";
 import { revealSubpathInView } from "./subpath";

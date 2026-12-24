@@ -3,7 +3,7 @@ import {
   type CommandDeclaration,
   type CommandContextMenuConfig,
   type CommandPaletteStep,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import type { EditorView } from "@codemirror/view";
 import {
   resolveActiveController,

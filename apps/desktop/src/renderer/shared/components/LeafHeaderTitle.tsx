@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { isMarkdownPath } from "@workspace/ui";
+import { isMarkdownPath } from "@workspace/utils/pure";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import {
@@ -7,7 +7,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
-import type { RenameResult, ViewTabInfo } from "@workspace/views";
+import type { RenameResult, ViewTabInfo } from "@workspace/views/contracts";
 import { useRenameSignalStore } from "../../features/editor";
 import { resolveActiveController } from "../actions/activeEditor";
 

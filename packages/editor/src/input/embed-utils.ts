@@ -4,11 +4,21 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import type { EditorView } from "@codemirror/view";
 import type { EmbedField } from "./embed-contract";
 
-// Media classification is shared primitives — the authoritative copies live
-// in @workspace/ui (beside extensionOf, which they are always paired with).
-// The editor barrel re-exports these names as public API; the implementation
-// is single-sourced in ui.
-export { classifyMediaExtension, extensionOf } from "@workspace/ui";
+// Media classification mirrors the table-driven helper in the ui package
+// directly over the generated pure asset table so the editor/boot import
+// graph stays on pure entries. The editor barrel re-exports these names as
+// public API.
+import {
+  ASSET_FORMATS,
+  extensionOf,
+  type AssetKind,
+} from "@workspace/utils/pure";
+
+export { extensionOf };
+
+export function classifyMediaExtension(ext: string): AssetKind {
+  return ASSET_FORMATS[ext.toLowerCase()]?.kind ?? "other";
+}
 
 export interface EmbedDimensions {
   width?: number;

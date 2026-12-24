@@ -1,4 +1,4 @@
-import type { LeafMode } from "@workspace/utils";
+import type { LeafMode } from "@workspace/utils/pure";
 
 export type TypedValue =
   | { type: "text"; value: string }

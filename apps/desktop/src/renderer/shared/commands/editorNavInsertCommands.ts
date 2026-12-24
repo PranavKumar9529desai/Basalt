@@ -5,7 +5,7 @@ import {
   type CommandDeclaration,
   type CommandPaletteOption,
   type CommandPaletteStep,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import { headingText } from "@workspace/editor";
 import { resolveActiveController } from "../actions/activeEditor";
 import { getSetting, setSetting } from "../../features/settings";

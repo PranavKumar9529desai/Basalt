@@ -1,7 +1,7 @@
 import { expectSuccess, openUrl } from "@workspace/platform";
 import { getBootEndpoints } from "../session/bootTransport";
 import { useEffect, useMemo } from "react";
-import type { ViewServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/views/contracts";
 import {
   HoverPopoverManager,
   linkSurfaceConfig,

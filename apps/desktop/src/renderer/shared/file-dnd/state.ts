@@ -1,4 +1,4 @@
-import { Emitter } from "@workspace/utils";
+import { Emitter } from "@workspace/utils/pure";
 /**
  * fileDnd/state — module-global drag state for file-tree drags.
  *

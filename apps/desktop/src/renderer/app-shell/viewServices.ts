@@ -1,18 +1,17 @@
 import type { EditorSettings } from "@workspace/editor";
-import { commandService } from "@workspace/commands";
-import { DisposableStore } from "@workspace/utils";
+import { commandService } from "@workspace/commands/pure";
+import { ASSET_FORMATS, DisposableStore, extensionOf } from "@workspace/utils/pure";
 import {
   convertFileSrc,
   expectSuccess,
   materializePasteAssets,
 } from "@workspace/platform";
-import { extensionOf, isInAppAsset } from "@workspace/ui";
 import {
   normalizePasteMediaFetch,
   type PastedImageData,
   type PickerServices,
   type ViewServices,
-} from "@workspace/views";
+} from "@workspace/views/contracts";
 import type { Workspace, WorkspaceLeaf } from "../features/workspace";
 import { leafPath, leafTitle } from "../shared/actions/workspaceLeaves";
 import type { App, AppEventTopic } from "../shared/app";
@@ -344,7 +343,11 @@ export function createViewServices(
     resolveAsset: (target, sourcePath) => {
       if (!vaultPath) return null;
       const path = findLinkTarget(target, sourcePath)?.path ?? vaultRelativeTarget(target);
-      if (!path || extensionOf(path) === "html" || !isInAppAsset(path)) return null;
+      if (!path) return null;
+      const ext = extensionOf(path);
+      if (ext === "html" || ASSET_FORMATS[ext.toLowerCase()]?.surface !== "in-app") {
+        return null;
+      }
       const normalizedVault = vaultPath.replace(/\\/g, "/").replace(/\/+$/, "");
       return getAssetUrl(`${normalizedVault}/${path}`);
     },

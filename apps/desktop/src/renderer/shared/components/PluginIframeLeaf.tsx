@@ -1,5 +1,5 @@
-import type { ViewProps } from "@workspace/views";
-import { useDisposables } from "@workspace/utils";
+import type { ViewProps } from "@workspace/views/contracts";
+import { DisposableStore } from "@workspace/utils/pure";
 import { convertFileSrc } from "@workspace/platform";
 import { useEffect, useRef, useState } from "react";
 import { getAppRuntime } from "../actions/appRuntimeRef";
@@ -96,9 +96,10 @@ export function PluginIframeLeaf({
   uiDir,
 }: PluginIframeLeafProps) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
-  const disposables = useDisposables();
+  const [disposables] = useState(() => new DisposableStore());
   const [entryUrl, setEntryUrl] = useState<string | null>(null);
 
+  useEffect(() => () => disposables.dispose(), [disposables]);
   useEffect(() => {
     // Normalize Windows backslashes while preserving POSIX root slashes
     const normalizedDir = uiDir.replace(/\\/g, "/").replace(/\/+$/, "");

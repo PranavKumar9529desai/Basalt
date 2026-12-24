@@ -3,7 +3,7 @@
  * Commands name their row via `contextMenu.submenu`; this file owns where the
  * submenu itself sits.
  */
-import type { ContextSubmenuDefinition } from "@workspace/commands";
+import type { ContextSubmenuDefinition } from "@workspace/commands/pure";
 import type { ContextMenuState } from "@workspace/editor";
 
 const isEditable = (ctx: ContextMenuState) => !ctx.isReadOnly;

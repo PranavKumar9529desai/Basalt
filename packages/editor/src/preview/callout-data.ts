@@ -9,7 +9,7 @@
 // are the `--sat-callout-*` tokens the card reads. Both are the same table
 // `callout-theme.ts` iterates, so a new type is one row.
 
-import type { GlyphName } from "@workspace/ui/components/icons";
+import type { GlyphName } from "@workspace/icons";
 
 export interface CalloutTypeDef {
   glyph: GlyphName;

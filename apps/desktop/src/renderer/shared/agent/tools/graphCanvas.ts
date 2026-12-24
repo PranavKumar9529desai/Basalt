@@ -2,7 +2,7 @@
  * Graph and canvas state tools extracted from `registry.ts` to keep the
  * registry concise.
  */
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining nodeKinds module only; the canvas barrel pulls CanvasView and xyflow into the entry graph
 import { classifyFileType } from "../../../features/canvas/lib/nodeKinds";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the leaf commands module only; the feature barrel pulls the heavy leaf view into the entry graph

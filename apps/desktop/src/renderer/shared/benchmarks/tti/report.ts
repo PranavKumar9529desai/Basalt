@@ -1,6 +1,6 @@
 import { expectSuccess } from "@workspace/platform";
 import { getSharedEndpoints } from "../../session/bootTransport";
-import { basename } from "@workspace/ui";
+import { basename } from "@workspace/utils/pure";
 import type { DirectSpec, StatRow } from "@workspace/benchmarks";
 
 import {

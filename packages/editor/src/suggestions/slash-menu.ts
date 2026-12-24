@@ -5,7 +5,7 @@ import {
   keymap,
   type ViewUpdate,
 } from "@codemirror/view";
-import { createIconSvg } from "@workspace/ui/components/icons";
+import { createIconSvg } from "@workspace/icons";
 import { insertEntriesInGroup, searchInsertEntries } from "../insert/catalogue";
 import {
   invokeInsert,

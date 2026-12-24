@@ -1,4 +1,4 @@
-import { migrateLegacyVaultPath } from "@workspace/ui";
+import { migrateLegacyVaultPath } from "@workspace/utils/pure";
 import {
   collectRecentPath,
   DEFAULT_RECENT_QUOTAS,

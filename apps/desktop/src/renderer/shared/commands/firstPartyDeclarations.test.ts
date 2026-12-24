@@ -1,5 +1,5 @@
-import { commandService } from "@workspace/commands";
-import { keybindingService } from "@workspace/keybindings";
+import { commandService } from "@workspace/commands/pure";
+import { keybindingService } from "@workspace/keybindings/pure";
 import { describe, expect, it } from "vitest";
 import { contributeCommands, firstPartyCommandDeclarations } from "./firstPartyDeclarations";
 

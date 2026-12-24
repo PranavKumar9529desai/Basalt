@@ -1,10 +1,10 @@
 import { declareForTest } from "./testUtils";
 import { EditorView } from "@codemirror/view";
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEndpointTables } from "@workspace/platform";
-import { installViewServices, type ViewServices } from "@workspace/views";
+import { installViewServices, type ViewServices } from "@workspace/views/contracts";
 import { getEditorControllerRegistry } from "../../features/editor";
 import { getSetting } from "../../features/settings";
 import { resetTestWorkspace, unregisterTestEditor } from "./testUtils";

@@ -3,7 +3,7 @@ import {
   resetAllPreviewCaches,
   setPreviewObserver,
   type PreviewTraceEvent,
-} from "@workspace/views";
+} from "@workspace/views/contracts";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { leafPath } from "../actions/workspaceLeaves";
 import { useSearchStore } from "../../features/search";

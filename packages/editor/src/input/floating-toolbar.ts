@@ -21,8 +21,8 @@ import {
   HIGHLIGHT_COLORS,
   type HighlightColorId,
 } from "../pure/highlight-colors";
-import { DisposableStore } from "@workspace/utils";
-import { createIconSvg, type IconName } from "@workspace/ui/components/icons";
+import { DisposableStore } from "@workspace/utils/pure";
+import { createIconSvg, type IconName } from "@workspace/icons";
 
 interface ToolbarSubAction {
   id: string;

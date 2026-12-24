@@ -2,8 +2,8 @@ import {
   commandDeclaration,
   COMMANDS,
   type CommandDeclaration,
-} from "@workspace/commands";
-import type { IDisposable } from "@workspace/utils";
+} from "@workspace/commands/pure";
+import type { IDisposable } from "@workspace/utils/pure";
 import { useVaultTreeStore } from "../../features/vault";
 import {
   createUntitledLeaf,

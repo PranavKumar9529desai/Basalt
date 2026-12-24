@@ -1,6 +1,6 @@
 import { expectSuccess } from "@workspace/platform";
 import { getSharedEndpoints } from "../session/bootTransport";
-import { normalizePath, stemOf } from "@workspace/ui";
+import { normalizePath, stemOf } from "@workspace/utils/pure";
 import { getSetting } from "../../features/settings";
 import {
   expandPeriodicTemplate,

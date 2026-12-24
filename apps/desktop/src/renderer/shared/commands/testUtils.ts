@@ -1,10 +1,10 @@
-import type { IDisposable } from "@workspace/utils";
+import type { IDisposable } from "@workspace/utils/pure";
 import {
   commandService,
   defineCommands,
   type CommandDeclaration,
   type CommandDeclarationServices,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions } from "@workspace/editor";
