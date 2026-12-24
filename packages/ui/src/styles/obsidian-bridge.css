@@ -9,13 +9,13 @@
   --background-secondary: var(--sat-surface-2);
   --background-secondary-alt: var(--sat-surface-3);
   --background-modifier-border: var(--sat-layout-border);
-  --background-modifier-border-hover: color-mix(in srgb, var(--sat-layout-border) 80%, white);
-  --background-modifier-hover: color-mix(in srgb, var(--sat-text-primary) 8%, transparent);
-  --background-modifier-active-hover: color-mix(in srgb, var(--sat-accent-primary) 12%, transparent);
+  --background-modifier-border-hover: color-mix(in oklch, var(--sat-layout-border) 80%, white);
+  --background-modifier-hover: color-mix(in oklch, var(--sat-text-primary) 8%, transparent);
+  --background-modifier-active-hover: color-mix(in oklch, var(--sat-accent-primary) 12%, transparent);
 
   --text-normal: var(--sat-text-primary);
   --text-muted: var(--sat-text-muted);
-  --text-faint: color-mix(in srgb, var(--sat-text-muted) 60%, transparent);
+  --text-faint: color-mix(in oklch, var(--sat-text-muted) 60%, transparent);
   --text-accent: var(--sat-accent-primary);
   --text-accent-hover: var(--sat-accent-strong);
   --text-on-accent: var(--sat-text-inverse, #ffffff);

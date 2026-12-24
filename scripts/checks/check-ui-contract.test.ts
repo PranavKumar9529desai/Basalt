@@ -218,4 +218,32 @@ describe("check-ui-contract", () => {
 
     expect(run(root).status).toBe(0);
   });
+
+  it("fails when a file defines @keyframes without prefers-reduced-motion", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/styles/pulse.css",
+      "@keyframes pulse-in { from { opacity: 0; } to { opacity: 1; } }\n",
+    );
+
+    const result = run(root);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("REDUCED_MOTION_MISSING");
+    expect(result.stderr).toContain("pulse.css");
+  });
+
+  it("fails when a floating overlay owner uses recessed --sat-surface-2", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/components/ui/popup-placement.ts",
+      'export const c = "bg-[var(--sat-surface-2)]";\n',
+    );
+
+    const result = run(root);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("FLOATING_SURFACE_RECESSED_BG");
+    expect(result.stderr).toContain("popup-placement.ts");
+  });
 });

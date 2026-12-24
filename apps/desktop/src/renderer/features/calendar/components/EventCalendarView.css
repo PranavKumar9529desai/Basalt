@@ -107,7 +107,7 @@
 .event-calendar-view-tab[data-active] {
   background: var(--sat-surface-1);
   color: var(--sat-text-primary);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--sat-text-primary) 10%, transparent);
+  box-shadow: 0 1px 2px color-mix(in oklch, var(--sat-text-primary) 10%, transparent);
 }
 
 .event-calendar-header-right {
@@ -175,7 +175,7 @@
 }
 
 .event-calendar-leaf .fc-day-other {
-  background: color-mix(in srgb, var(--sat-surface-2) 45%, transparent);
+  background: color-mix(in oklch, var(--sat-surface-2) 45%, transparent);
 }
 
 .event-calendar-leaf .fc-day-other .fc-daygrid-day-number {
@@ -183,7 +183,7 @@
 }
 
 .event-calendar-leaf .fc-daygrid-day:hover {
-  background: color-mix(in srgb, var(--sat-surface-2) 60%, transparent);
+  background: color-mix(in oklch, var(--sat-surface-2) 60%, transparent);
 }
 
 .event-calendar-leaf .fc-daygrid-day.fc-day-today:hover {

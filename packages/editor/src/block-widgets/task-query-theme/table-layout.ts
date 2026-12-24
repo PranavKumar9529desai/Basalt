@@ -29,13 +29,13 @@ export const tableLayout = {
     minHeight: "38px",
     padding: "6px 0",
     borderBottom:
-      "1px solid color-mix(in srgb, var(--sat-layout-border, #334155) 55%, transparent)",
+      "1px solid color-mix(in oklch, var(--sat-layout-border, #334155) 55%, transparent)",
     fontSize: "var(--sat-type-compact)",
     letterSpacing: "var(--sat-type-compact-tracking)",
   },
   ".cm-task-table-row:hover": {
     backgroundColor:
-      "color-mix(in srgb, var(--sat-surface-3, #1e293b) 55%, transparent)",
+      "color-mix(in oklch, var(--sat-surface-3, #1e293b) 55%, transparent)",
   },
   ".cm-task-table-status": {
     display: "inline-flex",

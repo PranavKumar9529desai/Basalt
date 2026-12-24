@@ -68,7 +68,7 @@ export const FolderCardSlot = memo(function FolderCardSlot({
         isDragged &&
           "rounded-[var(--sat-radius-lg)] bg-[var(--sat-surface-2)]/45",
         isSelected &&
-          "rounded-[var(--sat-radius-xl)] ring-1 ring-[color-mix(in_srgb,var(--sat-accent-primary)_55%,transparent)]",
+          "rounded-[var(--sat-radius-xl)] ring-1 ring-[color-mix(in_oklch,var(--sat-accent-primary)_55%,transparent)]",
       )}
       style={{ aspectRatio: "5 / 6" }}
     >

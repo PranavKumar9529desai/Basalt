@@ -38,6 +38,11 @@
     "danger": "{palette.danger}",
     "info": "{palette.info}"
   },
+  "wash": {
+    "hover": "color-mix(in oklch, var(--sat-text-primary) 6%, transparent)",
+    "active": "color-mix(in oklch, var(--sat-text-primary) 10%, transparent)",
+    "accent": "color-mix(in oklch, var(--sat-accent-fill) 14%, transparent)"
+  },
   "overlay": {
     "scrim": "{palette.overlayScrim}"
   }

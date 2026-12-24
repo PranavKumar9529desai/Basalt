@@ -44,7 +44,7 @@ export function WindowControls({
         data-app-region="no-drag"
         style={noDragStyle}
         onClick={onMinimize}
-        className="flex h-full w-[var(--sat-chrome-caption-button-width)] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[color-mix(in_srgb,var(--sat-text-primary)_7%,transparent)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
+        className="flex h-full w-[var(--sat-chrome-caption-button-width)] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
       >
         <Icon name="minus" size={12} aria-hidden />
       </Button>
@@ -57,7 +57,7 @@ export function WindowControls({
         data-app-region="no-drag"
         style={noDragStyle}
         onClick={onMaximize}
-        className="flex h-full w-[var(--sat-chrome-caption-button-width)] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[color-mix(in_srgb,var(--sat-text-primary)_7%,transparent)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
+        className="flex h-full w-[var(--sat-chrome-caption-button-width)] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
       >
         {isMaximized ? (
           <Icon name="copy" size={12} aria-hidden />

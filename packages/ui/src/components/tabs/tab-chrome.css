@@ -61,7 +61,7 @@
   width: 1px;
   height: 1em;
   content: "";
-  background-color: color-mix(in srgb, var(--sat-sash-idle) 55%, transparent);
+  background-color: color-mix(in oklch, var(--sat-sash-idle) 55%, transparent);
   pointer-events: none;
 }
 

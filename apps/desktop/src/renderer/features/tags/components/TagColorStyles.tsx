@@ -55,7 +55,7 @@ export function TagColorStyles({ app }: TagColorStylesProps = {}) {
         .replace(/\\/g, "\\\\")
         .replace(/"/g, '\\"');
       const color = record.color;
-      return `[data-tag-key="${key}"]{--sat-tag-color:${color};--sat-tag-bg:color-mix(in srgb, ${color} 16%, transparent);--sat-tag-hover-bg:color-mix(in srgb, ${color} 26%, transparent);}`;
+      return `[data-tag-key="${key}"]{--sat-tag-color:${color};--sat-tag-bg:color-mix(in oklch, ${color} 16%, transparent);--sat-tag-hover-bg:color-mix(in oklch, ${color} 26%, transparent);}`;
     })
     .join("");
 

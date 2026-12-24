@@ -265,6 +265,39 @@ function readAntiHalation(theme: ThemeLike, layers: TokenLayers): PairReading[] 
   return [{ id: "halation:text.primary/surface.1", fg, bg, value, minimum: maxLc, preferred: maxLc, verdict }];
 }
 
+function readSurfacePolarity(theme: ThemeLike, layers: TokenLayers): PairReading[] {
+  const canvas = effectiveHex(theme, "surface.1", layers);
+  const chrome = effectiveHex(theme, "surface.2", layers);
+  const popover = effectiveHex(theme, "editor.popoverBg", layers);
+  const out: PairReading[] = [];
+  if (canvas && chrome && theme.meta.mode !== "light") {
+    const delta = lstar(canvas) - lstar(chrome);
+    out.push({
+      id: "polarity:surface.1>surface.2",
+      fg: canvas,
+      bg: chrome,
+      value: delta,
+      minimum: 2.0,
+      preferred: 2.5,
+      verdict: delta >= 2.0 ? "pass" : "fail",
+    });
+  }
+  if (popover && canvas) {
+    const delta = lstar(popover) - lstar(canvas);
+    const min = theme.meta.mode === "light" ? 0 : 1.0;
+    out.push({
+      id: "elevation:popoverBg>=surface.1",
+      fg: popover,
+      bg: canvas,
+      value: delta,
+      minimum: min,
+      preferred: min,
+      verdict: delta >= min ? "pass" : "fail",
+    });
+  }
+  return out;
+}
+
 export function evaluateThemes(
   themes: ThemeLike[],
   layers: TokenLayers,
@@ -277,6 +310,7 @@ export function evaluateThemes(
       ...readDepth(theme, layers),
       ...readChromaCeilings(theme, layers),
       ...readAntiHalation(theme, layers),
+      ...readSurfacePolarity(theme, layers),
     ],
   }));
 }
@@ -365,7 +399,7 @@ export function runGates(options: GateOptions): GateSummary {
   const failingThemes = Object.keys(current);
   const summary: GateSummary = {
     themes: readings.length,
-    pairs: CONTRAST_PAIRS.length + DEPTH_PAIRS.length + CHROMA_CEILINGS.length + 1,
+    pairs: CONTRAST_PAIRS.length + DEPTH_PAIRS.length + CHROMA_CEILINGS.length + 3,
     hardFailures,
     tolerated,
     thin,

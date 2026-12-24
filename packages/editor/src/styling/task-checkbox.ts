@@ -127,7 +127,7 @@ export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
     outline: "none",
     borderColor: "var(--sat-control-focus-ring, var(--sat-accent-primary))",
     boxShadow:
-      "0 0 0 3px color-mix(in srgb, var(--sat-control-focus-ring, var(--sat-accent-primary)) 22%, transparent)",
+      "0 0 0 3px color-mix(in oklch, var(--sat-control-focus-ring, var(--sat-accent-primary)) 22%, transparent)",
   },
   // Invisible, input-covering hit + a11y surface (editor widget only).
   ".cm-task-checkbox-input": {

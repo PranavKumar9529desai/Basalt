@@ -189,9 +189,9 @@ export const FRONTMATTER_WIDGET_THEME = EditorView.baseTheme({
     display: "inline-flex",
     alignItems: "center",
     gap: "var(--sat-spacing-xs, 4px)",
-    background: "color-mix(in srgb, var(--sat-text-primary) 8%, transparent)",
+    background: "color-mix(in oklch, var(--sat-text-primary) 8%, transparent)",
     border:
-      "1px solid color-mix(in srgb, var(--sat-text-primary) 12%, transparent)",
+      "1px solid color-mix(in oklch, var(--sat-text-primary) 12%, transparent)",
     borderRadius: "var(--sat-radius-pill, 999px)",
     padding: "1px 8px",
     color: "var(--sat-text-primary)",

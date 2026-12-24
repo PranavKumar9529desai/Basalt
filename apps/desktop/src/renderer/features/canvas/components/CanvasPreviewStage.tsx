@@ -316,7 +316,7 @@ export function CanvasPreviewStage({
                 width: group.width,
                 height: group.height,
                 borderColor: group.borderColor,
-                backgroundColor: `color-mix(in srgb, ${group.borderColor} 10%, transparent)`,
+                backgroundColor: `color-mix(in oklch, ${group.borderColor} 10%, transparent)`,
               }}
             >
               {group.label && (

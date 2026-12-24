@@ -3,7 +3,8 @@
     "border": "{palette.border}",
     "divider": "color-mix(in oklch, var(--sat-text-muted) 28%, var(--sat-layout-border))",
     "sashDivider": "color-mix(in oklch, var(--sat-layout-border) 50%, var(--sat-text-faint))",
-    "borderLight": "color-mix(in oklch, var(--sat-layout-border) 55%, transparent)"
+    "borderLight": "color-mix(in oklch, var(--sat-layout-border) 55%, transparent)",
+    "borderSubtle": "color-mix(in oklch, var(--sat-layout-border) 70%, transparent)"
   },
   "sash": {
     "lineWidth": "1px",

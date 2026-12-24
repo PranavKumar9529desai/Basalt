@@ -430,7 +430,7 @@ const insertMenuTheme = EditorView.baseTheme({
   ".basalt-insert-section + .basalt-insert-section": {
     marginTop: "2px",
     paddingTop: "4px",
-    borderTop: "1px solid color-mix(in oklch, var(--sat-layout-border) 65%, transparent)",
+    borderTop: "1px solid var(--sat-layout-border-subtle)",
   },
   ".basalt-insert-section-header": {
     display: "flex",

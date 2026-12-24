@@ -35,8 +35,18 @@ export const DELETED_MODULES = [
 export const INPUT_CLEAR_ALLOWLIST = new Set(["search-input", "PromptHeader", "input"]);
 
 const SOURCE_ROOTS = ["apps/desktop/src", "packages/ui/src"];
+const MOTION_ROOTS = ["apps/desktop/src", "packages/ui/src", "packages/editor/src"];
 const SKIP_DIRS = new Set(["node_modules", "dist", "dist-bench", "dist-packages", "target", ".git"]);
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
+const MOTION_EXTENSIONS = new Set([".css", ".ts", ".tsx"]);
+
+/** Floating overlay owners that must sit on --sat-editor-popover-bg, never recessed --sat-surface-2. */
+export const FLOATING_SURFACE_OWNERS = [
+  "packages/ui/src/components/ui/popup-placement.ts",
+  "packages/ui/src/lib/dialogClasses.ts",
+  "packages/editor/src/suggestions/slash-menu.ts",
+  "apps/desktop/src/renderer/features/editor/lib/popover/manager.ts",
+];
 
 /**
  * Statements that bind or forward InputClearButton, including multi-line ones:
@@ -50,7 +60,7 @@ const INPUT_CLEAR_BINDINGS = [
   /export\s+\*\s+(?:as\s+\w+\s+)?from\s+["']([^"']*input-clear-button(?:\.(?:ts|tsx|js|jsx|mts|cts))?)["']/g,
 ];
 
-function walk(dir) {
+function walk(dir, extensions = SOURCE_EXTENSIONS) {
   const out = [];
   let entries;
   try {
@@ -61,8 +71,8 @@ function walk(dir) {
   for (const entry of entries) {
     if (SKIP_DIRS.has(entry)) continue;
     const full = path.join(dir, entry);
-    if (statSync(full).isDirectory()) out.push(...walk(full));
-    else if (SOURCE_EXTENSIONS.has(path.extname(full))) out.push(full);
+    if (statSync(full).isDirectory()) out.push(...walk(full, extensions));
+    else if (extensions.has(path.extname(full))) out.push(full);
   }
   return out;
 }
@@ -101,8 +111,47 @@ export function checkInputClearImporters(root) {
   return problems;
 }
 
+/** Every file declaring @keyframes must also respect prefers-reduced-motion. */
+export function checkReducedMotion(root) {
+  const problems = [];
+  for (const motionRoot of MOTION_ROOTS) {
+    for (const file of walk(path.join(root, motionRoot), MOTION_EXTENSIONS)) {
+      if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
+      const contents = readFileSync(file, "utf8");
+      if (!/@keyframes\s+[a-zA-Z0-9_-]+/.test(contents)) continue;
+      if (!contents.includes("prefers-reduced-motion")) {
+        problems.push(
+          `REDUCED_MOTION_MISSING: ${path.relative(root, file)} defines @keyframes without a prefers-reduced-motion fallback`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
+/** Floating overlay surfaces must use --sat-editor-popover-bg, never recessed --sat-surface-2. */
+export function checkFloatingSurfacePolarity(root) {
+  const problems = [];
+  for (const rel of FLOATING_SURFACE_OWNERS) {
+    const full = path.join(root, rel);
+    if (!existsSync(full)) continue;
+    const contents = readFileSync(full, "utf8");
+    if (/bg-\[var\(--sat-surface-2\)\]|backgroundColor:\s*["']var\(--sat-surface-2\)["']|background:\s*["']var\(--sat-surface-2\)["']/.test(contents)) {
+      problems.push(
+        `FLOATING_SURFACE_RECESSED_BG: ${rel} uses recessed --sat-surface-2 on a floating overlay; use --sat-editor-popover-bg instead`,
+      );
+    }
+  }
+  return problems;
+}
+
 export function checkUiContract(root) {
-  return [...checkDeletedModules(root), ...checkInputClearImporters(root)];
+  return [
+    ...checkDeletedModules(root),
+    ...checkInputClearImporters(root),
+    ...checkReducedMotion(root),
+    ...checkFloatingSurfacePolarity(root),
+  ];
 }
 
 function main(argv) {

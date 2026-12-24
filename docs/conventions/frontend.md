@@ -327,6 +327,16 @@ When a rule needs a new example, add it here and leave the rule one line long.
 
 
 
+## UI Anti-Slop & Materiality Contract
+
+Enforced by `packages/theme/gates.ts`, `scripts/checks/check-tokens.mjs`, and `scripts/checks/check-ui-contract.mjs` (plus `code-review` on visual PRs):
+
+1. **Canonical materiality tokens:** Prefer `--sat-wash-hover`, `--sat-wash-active`, `--sat-wash-accent`, and `--sat-layout-border-subtle` over opaque `surface-3` hovers or ad-hoc mixes. Always mix in `oklch`, never `srgb` [lint: `check-tokens`].
+2. **Floating surface polarity:** Popovers, menus, dialogs, and hover-peeks sit on `--sat-editor-popover-bg` with `--sat-shadow-lg` / `--sat-shadow-md` — never recessed `--sat-surface-2` or raw Tailwind `shadow-md`/`shadow-lg` [lint: `check-ui-contract`].
+3. **Concentric geometry & full-width grids:** Nested items inside padded overlays obey `R_inner = max(4px, R_outer - padding)` (`8px` + `4px` pad → `4px`; `10px` + `4px` pad → `6px`). Icon grids inside popovers use `repeat(N, 1fr)`, never fixed pixel tracks that leave dead right-side gaps.
+4. **Zero decorative slop:** Do not add unrequested logos, marketing taglines, item counters (`1 / 8`), or obvious `Close menu · esc` footers to utilitarian desktop surfaces (empty tabs, slash menus, toolbars, pickers).
+5. **Zero-reflow drawers & reduced motion:** Collapsible docks lock inner content to `--dock-width` and delay `visibility: hidden` until close completes; every `@keyframes` file must ship a `prefers-reduced-motion` rule [lint: `check-ui-contract`]. Verify UI changes visually via `agent:screenshot` on both `dark` and `paper`/`light`.
+
 ## T27 Agent Decision Rules (pointer-style, context-doc caps)
 
 - **toggle vs segmented vs radio**: radio is a no-go (no shipped adapter); toggle owns pressed semantics via Toggle adapter; segmentedControl is the shipped adapter for single-select rows (basalt/no-bridge-token-classes guards token classes).

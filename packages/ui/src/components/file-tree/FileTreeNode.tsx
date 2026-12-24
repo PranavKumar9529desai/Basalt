@@ -147,8 +147,8 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
             isEditing
               ? "bg-[var(--sat-surface-2)] font-normal"
               : isSelected
-                ? "bg-[color-mix(in_oklch,var(--sat-accent-fill)_14%,transparent)] text-[var(--sat-text-primary)] font-normal"
-                : "font-normal text-[var(--sat-text-muted)] hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_6%,transparent)] hover:text-[var(--sat-text-primary)]",
+                ? "bg-[var(--sat-wash-accent)] text-[var(--sat-text-primary)] font-normal"
+                : "font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)]",
             isCut ? "opacity-60" : "",
           )}
           role="treeitem"

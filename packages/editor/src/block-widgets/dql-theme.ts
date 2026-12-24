@@ -47,7 +47,7 @@ export const DQL_WIDGET_THEME = EditorView.baseTheme({
   },
   ".cm-dql-table-container::-webkit-scrollbar-thumb": {
     background:
-      "color-mix(in srgb, var(--sat-layout-divider, #334155) 70%, transparent)",
+      "color-mix(in oklch, var(--sat-layout-divider, #334155) 70%, transparent)",
     borderRadius: "3px",
   },
   ".cm-dql-table-container::-webkit-scrollbar-thumb:hover": {
@@ -65,7 +65,7 @@ export const DQL_WIDGET_THEME = EditorView.baseTheme({
   },
   ".cm-dql-table tbody tr:hover": {
     backgroundColor:
-      "color-mix(in srgb, var(--sat-surface-3, #1e293b) 50%, transparent)",
+      "color-mix(in oklch, var(--sat-surface-3, #1e293b) 50%, transparent)",
   },
   ".cm-dql-th": {
     textAlign: "left",

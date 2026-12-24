@@ -20,7 +20,7 @@ describe("Button", () => {
     expect(button.className).toContain("text-[var(--sat-text-secondary)]");
     expect(button.className).toContain("hover:text-[var(--sat-text-primary)]");
     expect(button.className).toContain(
-      "hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_6%,transparent)]",
+      "hover:bg-[var(--sat-wash-hover)]",
     );
     expect(button.className).not.toContain("hover:bg-[var(--sat-surface-3)]");
   });

@@ -170,9 +170,9 @@ export function createCommandRow(
           "shrink-0 rounded-sm border px-1 py-px sat-type-micro font-medium uppercase leading-none tracking-wide";
         badge.style.color = "var(--sat-accent-primary)";
         badge.style.borderColor =
-          "color-mix(in srgb, var(--sat-accent-fill) 32%, transparent)";
+          "color-mix(in oklch, var(--sat-accent-fill) 32%, transparent)";
         badge.style.backgroundColor =
-          "color-mix(in srgb, var(--sat-accent-fill) 10%, transparent)";
+          "color-mix(in oklch, var(--sat-accent-fill) 10%, transparent)";
         badge.textContent = item.badge;
         left.appendChild(badge);
       }

@@ -196,7 +196,7 @@ export function GridDragOverlay({
         }
       }}
       className={cn(
-        "pointer-events-none fixed left-0 top-0 z-50 flex overflow-hidden border border-[color-mix(in_srgb,var(--sat-text-primary)_8%,var(--sat-layout-border))] bg-[var(--sat-surface-2)] shadow-lg",
+        "pointer-events-none fixed left-0 top-0 z-50 flex overflow-hidden border border-[color-mix(in_oklch,var(--sat-text-primary)_8%,var(--sat-layout-border))] bg-[var(--sat-surface-2)] shadow-lg",
         isPill ? "items-center gap-2 rounded-full px-3" : "flex-col rounded-[10px] px-3 py-3",
       )}
       style={{
@@ -231,14 +231,14 @@ export function GridDragOverlay({
       ) : (
         <div className="flex h-full w-full flex-col">
           <span
-            className="mb-[10px] block h-1 shrink-0 rounded-[2px] bg-[color-mix(in_srgb,var(--sat-text-primary)_55%,transparent)]"
+            className="mb-[10px] block h-1 shrink-0 rounded-[2px] bg-[color-mix(in_oklch,var(--sat-text-primary)_55%,transparent)]"
             style={{ width: `${skeleton.titleWidthPct}%` }}
           />
           <div className="flex flex-col gap-[5.5px]">
             {skeleton.lines.map((line, index) => (
               <span
                 key={index}
-                className="block h-[3px] shrink-0 rounded-[1.5px] bg-[color-mix(in_srgb,var(--sat-text-primary)_11%,transparent)]"
+                className="block h-[3px] shrink-0 rounded-[1.5px] bg-[color-mix(in_oklch,var(--sat-text-primary)_11%,transparent)]"
                 style={{ width: `${line.widthPct}%` }}
               />
             ))}

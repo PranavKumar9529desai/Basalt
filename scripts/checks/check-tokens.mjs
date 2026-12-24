@@ -73,6 +73,10 @@ const missing = new Map();
 const consumed = new Set();
 /** Stylesheets must size type through a token or a role class, never a literal. */
 const fontSizes = [];
+/** Stylesheets must declare font families through --sat-font-* tokens (or inherit). */
+const rawFontFamilies = [];
+/** Color mixing must use oklch, never srgb (srgb washes out to muddy gray). */
+const srgbMixes = [];
 for (const sourceRoot of SOURCE_ROOTS) {
   const dir = path.join(root, sourceRoot);
   let files;
@@ -104,7 +108,31 @@ for (const sourceRoot of SOURCE_ROOTS) {
         if (/font-size:\s*[0-9.]+(?:px|rem)\b/.test(line)) {
           fontSizes.push(`${rel}:${index + 1} — ${line.trim()}`);
         }
+        const fontFamilyMatch = /\bfont-family:\s*([^;]+)/.exec(line);
+        if (
+          fontFamilyMatch &&
+          !rel.startsWith("apps/plugins/examples/") &&
+          !/^(?:var\(--sat-font-|inherit\b|initial\b|unset\b)/.test(
+            fontFamilyMatch[1].trim(),
+          )
+        ) {
+          rawFontFamilies.push(`${rel}:${index + 1} — ${line.trim()}`);
+        }
       });
+    }
+    if (!/\.(test|spec)\.[cm]?[jt]sx?$/.test(file) && !file.endsWith("styles/globals.css")) {
+      const rel = path.relative(root, file);
+      if (
+        rel.startsWith("apps/desktop/src/") ||
+        rel.startsWith("packages/ui/src/") ||
+        rel.startsWith("packages/editor/src/")
+      ) {
+        text.split("\n").forEach((line, index) => {
+          if (/color-mix\(in(?:\s+|_)srgb\b/i.test(line)) {
+            srgbMixes.push(`${rel}:${index + 1} — ${line.trim()}`);
+          }
+        });
+      }
     }
   }
 }
@@ -181,6 +209,20 @@ if (fontSizes.length > 0) {
   console.error(`check-tokens: ${fontSizes.length} literal font-size(s) in a stylesheet:`);
   for (const entry of fontSizes) console.error(`  ${entry}`);
   console.error("\nUse var(--sat-type-*) or a sat-type-* role class (ADR-009).");
+}
+
+if (rawFontFamilies.length > 0) {
+  failed = true;
+  console.error(`check-tokens: ${rawFontFamilies.length} raw font-family declaration(s) in a stylesheet:`);
+  for (const entry of rawFontFamilies) console.error(`  ${entry}`);
+  console.error("\nUse var(--sat-font-sans|serif|mono|prose) so bundled variable fonts are never bypassed.");
+}
+
+if (srgbMixes.length > 0) {
+  failed = true;
+  console.error(`check-tokens: ${srgbMixes.length} srgb color-mix() call(s) found:`);
+  for (const entry of srgbMixes) console.error(`  ${entry}`);
+  console.error("\nUse color-mix(in oklch, ...) or a --sat-wash-* token instead of srgb.");
 }
 
 if (layerViolations.length > 0) {

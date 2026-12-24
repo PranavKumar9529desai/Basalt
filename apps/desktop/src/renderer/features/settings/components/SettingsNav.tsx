@@ -98,8 +98,8 @@ export function SettingsNav() {
                         className={cn(
                           "w-full justify-start gap-2.5 rounded-md px-2 sat-type-body font-normal",
                           active
-                            ? "font-medium bg-[color-mix(in_srgb,var(--sat-text-primary)_7%,transparent)] text-[var(--sat-text-primary)]"
-                            : "text-[var(--sat-text-muted)] hover:bg-[color-mix(in_srgb,var(--sat-text-primary)_6%,transparent)] hover:text-[var(--sat-text-primary)]",
+                            ? "font-medium bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)] text-[var(--sat-text-primary)]"
+                            : "text-[var(--sat-text-muted)] hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_6%,transparent)] hover:text-[var(--sat-text-primary)]",
                         )}
                       >
                         <span className="flex h-4 w-4 shrink-0 items-center justify-center">

@@ -113,10 +113,10 @@ export function buildFolderPaths(
 }
 
 const POCKET_GLASS_DEFAULT =
-  "linear-gradient(180deg, color-mix(in srgb, var(--sat-surface-3) 78%, transparent) 0%, color-mix(in srgb, var(--sat-surface-2) 97%, transparent) 42%, color-mix(in srgb, var(--sat-surface-2) 98%, transparent) 100%)";
+  "linear-gradient(180deg, color-mix(in oklch, var(--sat-surface-3) 78%, transparent) 0%, color-mix(in oklch, var(--sat-surface-2) 97%, transparent) 42%, color-mix(in oklch, var(--sat-surface-2) 98%, transparent) 100%)";
 
 const POCKET_GLASS_DROP =
-  "linear-gradient(180deg, color-mix(in srgb, var(--sat-accent-primary) 16%, color-mix(in srgb, var(--sat-surface-3) 80%, transparent)) 0%, color-mix(in srgb, var(--sat-accent-primary) 12%, color-mix(in srgb, var(--sat-surface-2) 97%, transparent)) 42%, color-mix(in srgb, var(--sat-accent-primary) 10%, color-mix(in srgb, var(--sat-surface-2) 98%, transparent)) 100%)";
+  "linear-gradient(180deg, color-mix(in oklch, var(--sat-accent-primary) 16%, color-mix(in oklch, var(--sat-surface-3) 80%, transparent)) 0%, color-mix(in oklch, var(--sat-accent-primary) 12%, color-mix(in oklch, var(--sat-surface-2) 97%, transparent)) 42%, color-mix(in oklch, var(--sat-accent-primary) 10%, color-mix(in oklch, var(--sat-surface-2) 98%, transparent)) 100%)";
 
 export interface FolderShapeProps {
   children?: ReactNode;
@@ -261,7 +261,7 @@ export function FolderShape({
             stroke={
               isDropTarget
                 ? "var(--sat-accent-primary)"
-                : "color-mix(in srgb, var(--sat-text-primary) 18%, transparent)"
+                : "color-mix(in oklch, var(--sat-text-primary) 18%, transparent)"
             }
             strokeWidth={1.5}
             vectorEffect="non-scaling-stroke"
@@ -270,13 +270,13 @@ export function FolderShape({
                 ? undefined
                 : {
                     filter:
-                      "drop-shadow(0 -1px 3px color-mix(in srgb, var(--sat-text-primary) 12%, transparent))",
+                      "drop-shadow(0 -1px 3px color-mix(in oklch, var(--sat-text-primary) 12%, transparent))",
                   }
             }
             className={cn(
               "transition-colors duration-200 motion-reduce:transition-none",
               !isDropTarget &&
-                "[[data-theme-mode=light]_&]:stroke-[color-mix(in_srgb,var(--sat-surface-1)_85%,transparent)]",
+                "[[data-theme-mode=light]_&]:stroke-[color-mix(in_oklch,var(--sat-surface-1)_85%,transparent)]",
             )}
           />
         </svg>

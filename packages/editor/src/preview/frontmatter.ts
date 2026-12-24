@@ -11,7 +11,7 @@ export const FRONTMATTER_THEME = EditorView.baseTheme({
     backgroundColor: "transparent",
     color: "var(--sat-frontmatter-text, #94a3b8)",
     borderLeft:
-      "2px solid color-mix(in srgb, var(--sat-text-muted) 22%, transparent)",
+      "2px solid color-mix(in oklch, var(--sat-text-muted) 22%, transparent)",
     paddingLeft: "10px",
   },
   ".cm-line.cm-live-frontmatter-fence": {

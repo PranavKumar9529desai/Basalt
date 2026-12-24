@@ -18,7 +18,7 @@ export function ConflictBanner({
   onSaveConflictCopy,
 }: ConflictBannerProps) {
   return (
-    <div className="flex items-center gap-3 px-3 py-2 bg-[color-mix(in_srgb,var(--sat-state-danger) 18%,transparent)] border-b border-[var(--sat-state-danger)] sat-type-body text-[var(--sat-text-primary)] shrink-0">
+    <div className="flex items-center gap-3 px-3 py-2 bg-[color-mix(in_oklch,var(--sat-state-danger) 18%,transparent)] border-b border-[var(--sat-state-danger)] sat-type-body text-[var(--sat-text-primary)] shrink-0">
       <span className="flex-1 sat-type-compact leading-snug">
         File changed externally. Keep your edits, save a conflict copy, or discard?
       </span>

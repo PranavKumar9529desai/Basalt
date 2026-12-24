@@ -11,11 +11,11 @@ const buttonVariants = cva(
         default:
           "bg-[var(--sat-accent-fill)] text-[var(--sat-text-on-accent)] hover:brightness-110 active:brightness-95",
         outline:
-          "border-[var(--sat-layout-border)] bg-transparent text-[var(--sat-text-primary)] hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_6%,transparent)] aria-expanded:bg-[color-mix(in_oklch,var(--sat-text-primary)_8%,transparent)]",
+          "border-[var(--sat-layout-border)] bg-transparent text-[var(--sat-text-primary)] hover:bg-[var(--sat-wash-hover)] aria-expanded:bg-[var(--sat-wash-active)]",
         secondary:
           "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-4)] aria-expanded:bg-[var(--sat-surface-4)]",
         ghost:
-          "text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_6%,transparent)]",
+          "text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-wash-hover)]",
         destructive:
           "bg-[var(--sat-state-danger)] text-[var(--sat-text-inverse)] hover:opacity-90",
       },

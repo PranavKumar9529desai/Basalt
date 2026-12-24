@@ -184,12 +184,12 @@ const baseTheme = EditorView.theme({
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection":
     {
       backgroundColor:
-        "var(--sat-editor-selection, color-mix(in srgb, var(--sat-accent-primary, #6366f1) 28%, transparent))",
+        "var(--sat-editor-selection, color-mix(in oklch, var(--sat-accent-primary, #6366f1) 28%, transparent))",
     },
   "&:not(.cm-focused) > .cm-scroller > .cm-selectionLayer .cm-selectionBackground":
     {
       backgroundColor:
-        "var(--sat-editor-selection-blur, color-mix(in srgb, var(--sat-surface-3, #334155) 50%, transparent))",
+        "var(--sat-editor-selection-blur, color-mix(in oklch, var(--sat-surface-3, #334155) 50%, transparent))",
     },
   ".cm-cursor, .cm-dropCursor": {
     borderLeft:
@@ -201,12 +201,12 @@ const baseTheme = EditorView.theme({
   },
   ".cm-matchingBracket": {
     backgroundColor:
-      "color-mix(in srgb, var(--sat-surface-3, rgba(255, 255, 255, 0.15)) 20%, transparent)",
+      "color-mix(in oklch, var(--sat-surface-3, rgba(255, 255, 255, 0.15)) 20%, transparent)",
     borderRadius: "2px",
   },
   ".cm-nonmatchingBracket": {
     backgroundColor:
-      "color-mix(in srgb, var(--sat-state-danger, #ef4444) 25%, transparent)",
+      "color-mix(in oklch, var(--sat-state-danger, #ef4444) 25%, transparent)",
     color: "var(--sat-state-danger, #ef4444)",
   },
   ".cm-specialChar": {

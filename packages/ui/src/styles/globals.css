@@ -98,11 +98,15 @@
   --sat-state-warning: var(--sat-palette-warning);
   --sat-state-danger: var(--sat-palette-danger);
   --sat-state-info: var(--sat-palette-info);
+  --sat-wash-hover: color-mix(in oklch, var(--sat-text-primary) 6%, transparent);
+  --sat-wash-active: color-mix(in oklch, var(--sat-text-primary) 10%, transparent);
+  --sat-wash-accent: color-mix(in oklch, var(--sat-accent-fill) 14%, transparent);
   --sat-overlay-scrim: var(--sat-palette-overlay-scrim);
   --sat-layout-border: var(--sat-palette-border);
   --sat-layout-divider: color-mix(in oklch, var(--sat-text-muted) 28%, var(--sat-layout-border));
   --sat-layout-sash-divider: color-mix(in oklch, var(--sat-layout-border) 50%, var(--sat-text-faint));
   --sat-layout-border-light: color-mix(in oklch, var(--sat-layout-border) 55%, transparent);
+  --sat-layout-border-subtle: color-mix(in oklch, var(--sat-layout-border) 70%, transparent);
   --sat-sash-line-width: 1px;
   --sat-sash-grab-width: 3px;
   --sat-sash-idle: var(--sat-layout-sash-divider);

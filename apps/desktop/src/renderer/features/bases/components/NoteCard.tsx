@@ -156,13 +156,13 @@ export function NoteCard({
   return (
     <div
       data-note-card={row.path}
-      className="group relative flex h-full w-full flex-col rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] transition-[transform,border-color,box-shadow,background-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[color-mix(in_srgb,var(--sat-text-primary)_18%,var(--sat-layout-border))] hover:shadow-sm focus-within:border-[color-mix(in_srgb,var(--sat-text-primary)_28%,var(--sat-layout-border))] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      className="group relative flex h-full w-full flex-col rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] transition-[transform,border-color,box-shadow,background-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[color-mix(in_oklch,var(--sat-text-primary)_18%,var(--sat-layout-border))] hover:shadow-sm focus-within:border-[color-mix(in_oklch,var(--sat-text-primary)_28%,var(--sat-layout-border))] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       style={{ aspectRatio: "5 / 6" }}
     >
       <UnstyledButton
         data-card-surface="true"
         tabIndex={tabIndex}
-        className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch overflow-hidden rounded-[var(--sat-radius-lg)] bg-transparent p-0 text-left font-normal focus-visible:ring-1 focus-visible:ring-[color-mix(in_srgb,var(--sat-text-muted)_45%,transparent)] focus-visible:ring-inset"
+        className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch overflow-hidden rounded-[var(--sat-radius-lg)] bg-transparent p-0 text-left font-normal focus-visible:ring-1 focus-visible:ring-[color-mix(in_oklch,var(--sat-text-muted)_45%,transparent)] focus-visible:ring-inset"
         onClick={(event) => onOpen(row.path, event)}
       >
         <span className="flex w-full shrink-0 items-start gap-1.5 px-3 pb-1 pt-2.5">

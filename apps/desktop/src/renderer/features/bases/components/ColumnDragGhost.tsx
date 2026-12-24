@@ -86,7 +86,7 @@ export function ColumnDragGhost({ ghost, onSettleComplete }: ColumnDragGhostProp
           onSettleComplete();
         }
       }}
-      className="pointer-events-none fixed left-0 top-0 z-[80] flex items-center truncate rounded-[var(--sat-radius-sm)] border border-[color-mix(in_srgb,var(--sat-text-primary)_8%,var(--sat-layout-border))] bg-[var(--sat-surface-3)] px-3 shadow-lg"
+      className="pointer-events-none fixed left-0 top-0 z-[80] flex items-center truncate rounded-[var(--sat-radius-sm)] border border-[color-mix(in_oklch,var(--sat-text-primary)_8%,var(--sat-layout-border))] bg-[var(--sat-surface-3)] px-3 shadow-lg"
       style={{
         width: ghost.width,
         height: ghost.height,

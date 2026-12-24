@@ -168,9 +168,9 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             variant="ghost"
             onClick={onOpenVault}
             disabled={isIndexing}
-            className="group flex h-auto w-full items-center gap-3.5 rounded-none px-4 py-3.5 text-left whitespace-normal hover:bg-[color-mix(in_srgb,var(--sat-text-primary)_5%,transparent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--sat-control-focus-ring)] disabled:opacity-40 disabled:pointer-events-none"
+            className="group flex h-auto w-full items-center gap-3.5 rounded-none px-4 py-3.5 text-left whitespace-normal hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_5%,transparent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--sat-control-focus-ring)] disabled:opacity-40 disabled:pointer-events-none"
           >
-            <span className="grid size-9 shrink-0 place-items-center rounded-[var(--sat-radius-md)] bg-[color-mix(in_srgb,var(--sat-accent-fill)_14%,transparent)] text-[var(--sat-accent-fill)]">
+            <span className="grid size-9 shrink-0 place-items-center rounded-[var(--sat-radius-md)] bg-[color-mix(in_oklch,var(--sat-accent-fill)_14%,transparent)] text-[var(--sat-accent-fill)]">
               <Icon name="folder" size={18} stroke={1.75} />
             </span>
             <span className="min-w-0 flex-1">
@@ -194,7 +194,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             variant="ghost"
             onClick={handleCreateCardClick}
             disabled={isIndexing}
-            className="group flex h-auto w-full items-center gap-3.5 rounded-none px-4 py-3.5 text-left whitespace-normal hover:bg-[color-mix(in_srgb,var(--sat-text-primary)_5%,transparent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--sat-control-focus-ring)] disabled:opacity-40 disabled:pointer-events-none"
+            className="group flex h-auto w-full items-center gap-3.5 rounded-none px-4 py-3.5 text-left whitespace-normal hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_5%,transparent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--sat-control-focus-ring)] disabled:opacity-40 disabled:pointer-events-none"
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-[var(--sat-radius-md)] bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]">
               <Icon name="plus" size={18} stroke={1.75} />

@@ -136,7 +136,7 @@ export const matchHighlightTheme = EditorView.baseTheme({
   },
   ".cm-search-match-inline": {
     backgroundColor:
-      "color-mix(in srgb, var(--sat-accent-fill) 28%, transparent)",
+      "color-mix(in oklch, var(--sat-accent-fill) 28%, transparent)",
     color: "var(--sat-text-primary)",
     borderRadius: "3px",
     padding: "0 2px",
