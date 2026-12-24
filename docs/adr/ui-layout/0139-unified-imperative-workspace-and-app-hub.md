@@ -84,7 +84,7 @@ A move, split or dock transfer reparents `leaf.containerEl` directly in the DOM 
 
 ### 2.3 One `ViewDescriptor` registry
 
-The separate leaf and view registrations collapse into one `ViewDescriptor` on `app.views`: stable `type`, `component`, extension contract, chrome capabilities, and `navigation: boolean` (default `true` for notes, canvas, graph, bases and assets; `false` for tool views such as File Explorer, Backlinks, Outgoing Links, Outline, Calendar, Bookmarks, Tags and Search). `navigation` is the single fact that decides whether focusing a leaf updates the active note target. There is no second registry, no `placement` fork between "dock view" and "leaf", and no component switch in the shell.
+The separate leaf and view registrations collapse into one `ViewDescriptor` on `app.views`: stable `type`, `component`, extension contract, chrome capabilities, and `navigation: boolean` (default `true` for notes, canvas, graph and bases; `false` for tool views such as File Explorer, Backlinks, Outgoing Links, Outline, Calendar, Bookmarks, Tags and Search). `navigation` is the single fact that decides whether focusing a leaf updates the active note target. There is no second registry, no `placement` fork between "dock view" and "leaf", and no component switch in the shell.
 
 ### 2.4 One zero-dependency pointer `DragController`
 

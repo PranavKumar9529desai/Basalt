@@ -503,7 +503,6 @@ describe("createAppRuntime", () => {
         mtime: null,
         tagsChanged: false,
         linksChanged: false,
-        assetsChanged: false,
         structural: true,
       });
 
@@ -518,7 +517,6 @@ describe("createAppRuntime", () => {
         truncated: false,
         needsTreeRefresh: true,
         needsLinkRefresh: false,
-        needsAssetsRefresh: false,
         paths: new Set(["a.md", "d.md"]),
       } as never);
 

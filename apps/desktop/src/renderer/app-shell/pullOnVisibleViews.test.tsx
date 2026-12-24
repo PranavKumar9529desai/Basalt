@@ -1,6 +1,6 @@
 /**
  * Pull-on-visible-view seam (ADR-0139, #454): Backlinks, Outgoing Links,
- * Tags and Assets render inside a real `Workspace` + `LeafPortalHost`
+ * and Tags render inside a real `Workspace` + `LeafPortalHost`
  * against a real `createApp` hub over a fake transport. Visible leaves
  * pull from `app.metadata`; collapsing a dock or switching away from a
  * tab makes vault invalidations perform ZERO transport fetches, and
@@ -23,7 +23,6 @@ import {
   type App,
 } from "../shared/app";
 import { createFakeTransport, type FakeTransport } from "../shared/app/testing";
-import { AssetsView } from "./views/AssetsView";
 import { BacklinksView } from "./views/Backlinks";
 import { OutgoingLinksView } from "./views/OutgoingLinks";
 import { TagsView } from "./views/Tags";
@@ -31,7 +30,7 @@ import { TagsView } from "./views/Tags";
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Virtualized rows measure the scroll element; jsdom reports 0, so force a
-// viewport (same stub as the Tags/Assets view tests).
+// viewport (same stub as the Tags view tests).
 beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
     configurable: true,
@@ -43,15 +42,8 @@ beforeAll(() => {
   });
 });
 
-// The asset audit still rides the feature IPC owner (no hub method yet);
-// every other read in this seam goes through the fake transport.
-const { auditMock } = vi.hoisted(() => ({
-  auditMock: vi.fn(async () => ({
-    ok: true,
-    value: { orphan_count: 0, duplicate_count: 0, assets: [] },
-  })),
-}));
-
+// Every read in this seam goes through the fake transport; the platform
+// proxy only fills the one untagged-notes read that the Tags view calls.
 vi.mock("@workspace/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/platform")>();
   return {
@@ -62,7 +54,6 @@ vi.mock("@workspace/platform", async (importOriginal) => {
         ...tables,
         queries: new Proxy(tables.queries, {
           get(target, prop: string) {
-            if (prop === "get_asset_audit") return auditMock;
             if (prop === "get_untagged_notes") {
               return async () => ({ ok: true, value: [] });
             }
@@ -121,10 +112,7 @@ function snapshot(): WorkspaceSnapshotV4 {
           id: "pane-right",
           type: "tabs",
           currentTab: 0,
-          children: [
-            leafNode("tags-1", "tags"),
-            leafNode("assets-1", "assets"),
-          ],
+          children: [leafNode("tags-1", "tags")],
         },
       ],
     },
@@ -144,20 +132,6 @@ interface Harness {
 let harness: Harness | null = null;
 
 const TAG_ROWS = [{ tag: "ideas", count: 2, recursive: 2 }];
-const ASSET_ROWS = [
-  {
-    path: "_attachments/cat.png",
-    file_name: "cat.png",
-    file_type: "image",
-    mime_type: "image/png",
-    size_bytes: 1024,
-    content_hash: "hash-cat",
-    width: null,
-    height: null,
-    embeds_by: ["a.md"],
-    linked_by: [],
-  },
-];
 
 async function makeHarness(): Promise<Harness> {
   const transport = createFakeTransport();
@@ -197,12 +171,6 @@ async function makeHarness(): Promise<Harness> {
   transport.setResult("get_tag_counts", TAG_ROWS);
   transport.setResult("get_tag_records", []);
   transport.setResult("get_tag_hygiene", { tags: 1, singletons: 0 });
-  transport.setResult("get_assets", ASSET_ROWS);
-  transport.setResult("get_asset_audit", {
-    orphan_count: 0,
-    duplicate_count: 0,
-    assets: ASSET_ROWS,
-  });
 
   app.views.register({
     type: "markdown",
@@ -213,11 +181,6 @@ async function makeHarness(): Promise<Harness> {
   app.views.register({ type: "backlinks", component: BacklinksView });
   app.views.register({ type: "outgoing-links", component: OutgoingLinksView });
   app.views.register({ type: "tags", component: TagsView });
-  app.views.register({
-    type: "assets",
-    component: AssetsView,
-    navigation: false,
-  });
 
   const workspace = new Workspace({
     views: app.views,
@@ -297,7 +260,6 @@ function emitVaultChanged(app: App): void {
       truncated: true,
       needsTreeRefresh: true,
       needsLinkRefresh: true,
-      needsAssetsRefresh: true,
       paths: new Set<string>(),
     });
     app.events.emit("vault:indexing-complete", { total: 3, duration_ms: 1 });
@@ -308,7 +270,6 @@ const DERIVED_ENDPOINTS = [
   "get_metadata_bundle",
   "get_outgoing_links",
   "get_tag_counts",
-  "get_assets",
 ];
 
 describe("pull-on-visible-view (App + Workspace seam)", () => {
@@ -316,12 +277,11 @@ describe("pull-on-visible-view (App + Workspace seam)", () => {
     const { app, transport, workspace } = await makeHarness();
 
     // Mount: left dock expanded (backlinks visible), right collapsed
-    // (tags/assets hidden), outgoing behind the markdown tab (hidden).
+    // (tags hidden), outgoing behind the markdown tab (hidden).
     await waitForCalls(transport, "get_metadata_bundle", 1);
     await flushPromises();
     expect(transport.callsTo("get_outgoing_links")).toHaveLength(0);
     expect(transport.callsTo("get_tag_counts")).toHaveLength(0);
-    expect(transport.callsTo("get_assets")).toHaveLength(0);
 
     // Hide everything: collapse the left dock too, then invalidate.
     transport.clearCalls();
@@ -351,17 +311,8 @@ describe("pull-on-visible-view (App + Workspace seam)", () => {
     expect(transport.callsTo("get_metadata_bundle")).toHaveLength(1);
     expect(transport.callsTo("get_outgoing_links")).toHaveLength(1);
     expect(transport.callsTo("get_tag_counts")).toHaveLength(1);
-    // Assets still sits behind the tags tab: zero fetches.
-    expect(transport.callsTo("get_assets")).toHaveLength(0);
     expect(leafEl("tags-1").textContent).toContain("fresh");
     expect(leafEl("out-1").textContent).toContain("b.md");
-
-    // Switching the right pane to Assets pulls exactly once.
-    act(() => workspace.setActiveLeaf(workspace.getLeafById("assets-1")!));
-    await waitForCalls(transport, "get_assets", 1);
-    await flushPromises();
-    expect(transport.callsTo("get_assets")).toHaveLength(1);
-    expect(leafEl("assets-1").textContent).toContain("cat.png");
   });
 
   it("tracks visibility after a leaf is reparented into another dock", async () => {

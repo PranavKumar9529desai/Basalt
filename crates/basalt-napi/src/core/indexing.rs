@@ -771,7 +771,6 @@ pub fn start_background_mtime_sync(
                         mtime: None,
                         tags_changed: false,
                         links_changed: false,
-                        assets_changed: false,
                         structural: true,
                     }]);
                 }
@@ -928,7 +927,6 @@ pub fn start_background_mtime_sync(
                         mtime: None,
                         tags_changed: false,
                         links_changed: false,
-                        assets_changed: false,
                         structural: true,
                     }]);
                 }

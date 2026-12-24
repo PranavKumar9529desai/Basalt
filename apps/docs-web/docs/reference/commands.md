@@ -39,7 +39,6 @@ Complete catalog of workbench commands registered in Basalt, categorized by feat
 | `dock:open-backlinks`     | Open Backlinks       | —                              | Inspect inbound references to active note |
 | `dock:open-tags`          | Open Tags            | —                              | Displays vault tag cloud                  |
 | `dock:open-calendar`      | Open Calendar        | —                              | Displays monthly daily-notes calendar     |
-| `dock:open-assets`        | Open Assets          | —                              | Attachment gallery                        |
 
 ---
 

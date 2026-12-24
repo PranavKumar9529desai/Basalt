@@ -30,10 +30,9 @@ Basalt's headless primitives are `@ui-sdk/react` / `@ui-sdk/core`, consumed only
 | File tree | 8 / 26px | 1 (full path) | keep |
 | Backlinks | 12 / 26px | 1 note, 1 mention, 2 unlinked | keep |
 | Outgoing links | 12 / 30px | 1 link; 1 per candidate button | keep |
-| Assets | 12 / 26px | 2 max (icon + badge, badges exclusive) | keep |
 | Tag notes | 10 / 26px | 1 (full path) | keep |
 
-A shared tooltip instance (`createTooltipController`) was rejected at current numbers: it changes the caller interface at all five sites for no measured mount-cost win. Revisit only if a surface loses virtualization or profiling shows tooltip mount cost.
+A shared tooltip instance (`createTooltipController`) was rejected at current numbers: it changes the caller interface at all four sites for no measured mount-cost win. Revisit only if a surface loses virtualization or profiling shows tooltip mount cost.
 
 **Module inventory.** Current adapter surface derived from `ls packages/ui/src/components/ui/ *.tsx` + `packages/ui/package.json` exports:
 

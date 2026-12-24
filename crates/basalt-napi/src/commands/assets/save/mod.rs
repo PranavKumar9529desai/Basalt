@@ -2,18 +2,14 @@
 //! naming them lives in `super::infer`.
 
 mod commands;
-mod dates;
 mod pipeline;
 
 pub use commands::{copy_attachment_from_path, save_attachment};
-pub(crate) use dates::file_mtime_date;
 // The one write path for binary assets: paste materialization calls it so
 // placement, naming, extension and content-hash dedupe stay in one place.
 pub(crate) use pipeline::save_attachment_impl;
 
 // Keep the pipeline internals nameable from the shared test module below.
-#[cfg(test)]
-use dates::current_date;
 #[cfg(test)]
 use pipeline::read_external;
 
@@ -43,14 +39,6 @@ mod tests {
             .map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string())))
             .collect();
         Settings::from_map(&map)
-    }
-
-    #[test]
-    fn current_date_returns_plausible_values() {
-        let (y, m, d) = super::current_date();
-        assert!((2024..=2030).contains(&y), "year should be around now: {y}");
-        assert!((1..=12).contains(&m), "month should be 1..=12: {m}");
-        assert!((1..=31).contains(&d), "day should be 1..=31: {d}");
     }
 
     #[test]

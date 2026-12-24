@@ -105,7 +105,7 @@ template recents/open-folder save subscriptions, task context,
 - `shared/app/eventIngress.ts` is the **only** renderer ingress: fences by
   generation/revision/ingress epoch, classifies once, emits typed `app.events`
   topics (`vault:changed`, `vault:external-changed`, `vault:structure-changed`,
-  `vault:links-changed`, `vault:assets-changed`, `vault:reset`, vault
+  `vault:links-changed`, `vault:reset`, vault
   stage/indexing, settings/plugin/bookmark/theme, focus).
 - Views pull on visible mount and re-pull on the narrow topic naming their data;
   hidden/collapsed views read nothing; `vault:reset` is the hard invalidate.

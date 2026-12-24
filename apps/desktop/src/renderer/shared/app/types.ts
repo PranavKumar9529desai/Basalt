@@ -99,7 +99,6 @@ export interface AppEventMap extends WorkspaceEventMap {
   "vault:external-changed": VaultChangeBatchView;
   "vault:structure-changed": VaultChangeBatchView;
   "vault:links-changed": VaultChangeBatchView;
-  "vault:assets-changed": VaultChangeBatchView;
   "vault:event-dropped": VaultEventDroppedPayload;
   "vault:reset": VaultResetPayload;
   "vault:stage": BootStagePayload;

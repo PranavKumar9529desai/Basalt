@@ -18,7 +18,7 @@ const PRIORITY_RANK: Record<ViewPriority, number> = {
 /**
  * Tool views outside navigation: focusing one leaves the active note
  * target alone. Every other registered type (notes, canvas, graph, bases,
- * assets, …) navigates by default; an explicit `navigation` decides.
+ * …) navigates by default; an explicit `navigation` decides.
  */
 const NON_NAVIGATION_TYPES: ReadonlySet<string> = new Set([
   "file-explorer",
@@ -32,7 +32,6 @@ const NON_NAVIGATION_TYPES: ReadonlySet<string> = new Set([
   "search",
   "explorer",
   "recent-files",
-  "assets",
   "editor-lens",
   "empty",
 ]);

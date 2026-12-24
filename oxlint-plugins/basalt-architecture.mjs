@@ -1367,14 +1367,7 @@ const DERIVED_READS = new Map([
   ["get_graph", ["/features/graph/hooks/use-graph-engine/loader.ts"]],
   ["get_tag_counts", ["/shared/app/MetadataClient.ts"]],
   ["get_backlinks", ["/shared/app/MetadataClient.ts"]],
-  [
-    "get_assets",
-    [
-      "/features/assets/lib/assetIPC.ts",
-      "/features/canvas/components/AssetPickerModal.tsx",
-    ],
-  ],
-  ["get_asset_audit", ["/features/assets/lib/assetIPC.ts"]],
+  ["get_assets", ["/features/assets/lib/assetIPC.ts"]],
 ]);
 
 const APP_HUB = "/apps/desktop/src/renderer/shared/app/";

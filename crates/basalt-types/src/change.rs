@@ -46,8 +46,6 @@ pub struct VaultChange {
     pub tags_changed: bool,
     /// A link or embed changed.
     pub links_changed: bool,
-    /// An attachment row was added, removed, or re-resolved.
-    pub assets_changed: bool,
     /// The path set, leaf kind, or folder structure changed. `Modified`
     /// content edits are not structural.
     pub structural: bool,
@@ -68,5 +66,4 @@ pub struct VaultChangeBatch {
     pub truncated: bool,
     pub needs_tree_refresh: bool,
     pub needs_link_refresh: bool,
-    pub needs_assets_refresh: bool,
 }

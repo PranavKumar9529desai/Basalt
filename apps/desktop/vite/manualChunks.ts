@@ -85,7 +85,6 @@ const rules: readonly ChunkRule[] = [
   // Boot-needed search store/commands/api stay out; only UI/components belong in the lazy SearchView chunk.
   { name: "SearchView", test: /[\\/]features[\\/]search[\\/](?!store\.ts$|types\.ts$|lib[\\/])/ },
   { name: "BookmarksView", test: /[\\/]features[\\/]bookmarks[\\/]/ },
-  { name: "AssetsView", test: /[\\/]features[\\/]assets[\\/]/ },
   { name: "editorBench", test: /[\\/]benchmarks[\\/]editorBench/ },
   // Precise vendor matches — a broad `react` rule would sweep @tanstack/react-*
   // into the React chunk.

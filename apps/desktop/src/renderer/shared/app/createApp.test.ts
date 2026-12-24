@@ -50,14 +50,12 @@ function makeBatch(
         mtime: null,
         tagsChanged: false,
         linksChanged: true,
-        assetsChanged: false,
         structural: false,
       },
     ],
     truncated: false,
     needsTreeRefresh: false,
     needsLinkRefresh: true,
-    needsAssetsRefresh: false,
     ...overrides,
   };
 }
@@ -457,7 +455,6 @@ describe("createApp", () => {
       { type: "backlinks", glyph: "links-coming-in", navigation: false },
       { type: "outgoing-links", glyph: "links-going-out", navigation: false },
       { type: "tags", glyph: "tags", navigation: false },
-      { type: "assets", glyph: "paperclip", navigation: false },
       { type: "daily-calendar", glyph: "calendar-days", navigation: false },
       { type: "empty", glyph: "file-text", navigation: false },
       { type: "markdown", glyph: "file-text", navigation: true },

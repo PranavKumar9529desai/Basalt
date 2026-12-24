@@ -147,9 +147,6 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     if (raw.needsLinkRefresh || raw.truncated) {
       events.emit("vault:links-changed", batch);
     }
-    if (raw.needsAssetsRefresh || raw.truncated) {
-      events.emit("vault:assets-changed", batch);
-    }
   }
 
   function acceptStage(payload: BootStagePayload): void {

@@ -54,8 +54,6 @@ the adapter passes no `data-slot` of its own (Strategy A, spec §6.8).
 
 - `app-shell/DockControl.tsx` — icon-only, stable "Toggle <side> dock" name,
   `pressed={!collapsed}`, inverted handler.
-- `features/assets/components/AssetsBrowser.tsx` — orphan/duplicate filters,
-  tinted via `className`.
 - `features/calendar/components/EventCalendarHeader.tsx` — hide completed.
 - `features/bases/components/ViewConfigPopover.tsx` — per-field toggles.
 - `features/bases/components/BasesToolbar.tsx` — search-open toggle.

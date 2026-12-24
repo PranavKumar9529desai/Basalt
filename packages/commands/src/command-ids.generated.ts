@@ -235,7 +235,6 @@ export const COMMAND_IDS = [
   "dock:open-backlinks",
   "dock:open-outgoing-links",
   "dock:open-tags",
-  "dock:open-assets",
   "dock:open-calendar",
   "dock:open-editor-lens",
   "view:zoom-in",

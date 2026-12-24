@@ -73,10 +73,7 @@ pub use folders::{
     PrepareDeleteResult,
 };
 
-pub use assets::{
-    cleanup_assets, copy_attachment_from_path, get_asset_audit, get_assets, reorganize_assets,
-    save_attachment,
-};
+pub use assets::{copy_attachment_from_path, get_assets, save_attachment};
 pub use bases::{
     create_base, create_base_item, open_base, open_base_with_rev, patch_base, run_base, save_base,
     CreateBaseItemResult, CreateBaseResult, SaveBaseResult,

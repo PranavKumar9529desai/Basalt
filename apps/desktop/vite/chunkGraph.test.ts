@@ -40,7 +40,7 @@ describe("normalizeChunkName", () => {
   it.each([
     ["app-shared-AbC12345.js", "app-shared"],
     ["index-B2QbEuoJ.js", "index"],
-    ["AssetsView-hGd4fc-1.js", "AssetsView"],
+    ["Tags-hGd4fc-1.js", "Tags"],
     // Exactly one trailing hash is stripped; the upstream prebundled
     // segment stays part of the name.
     [

@@ -1368,12 +1368,6 @@
     "icon": "layout-grid"
   },
   {
-    "id": "dock:open-assets",
-    "name": "Open Assets view",
-    "category": "Dock",
-    "icon": "folder"
-  },
-  {
     "id": "dock:open-calendar",
     "name": "Open Calendar view",
     "category": "Dock",

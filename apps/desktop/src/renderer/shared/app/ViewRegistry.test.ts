@@ -21,7 +21,6 @@ describe("ViewRegistry", () => {
     expect(defaultNavigationFor("outline")).toBe(false);
     // Tool views leave the active note target alone when focused.
     expect(defaultNavigationFor("recent-files")).toBe(false);
-    expect(defaultNavigationFor("assets")).toBe(false);
     expect(defaultNavigationFor("editor-lens")).toBe(false);
     expect(defaultNavigationFor("empty")).toBe(false);
     // The right-dock mini calendar is a tool view; the calendar leaf navigates.

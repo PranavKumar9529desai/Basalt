@@ -22,10 +22,6 @@ tagsChanged: boolean,
  */
 linksChanged: boolean, 
 /**
- * An attachment row was added, removed, or re-resolved.
- */
-assetsChanged: boolean, 
-/**
  * The path set, leaf kind, or folder structure changed. `Modified`
  * content edits are not structural.
  */

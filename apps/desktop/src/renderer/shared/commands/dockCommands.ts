@@ -13,7 +13,6 @@ const DOCK_VIEWS = [
   { type: "backlinks", side: "right" },
   { type: "outgoing-links", side: "right" },
   { type: "tags", side: "right" },
-  { type: "assets", side: "right" },
   { type: "daily-calendar", commandSuffix: "calendar", side: "right" },
   { type: "editor-lens", side: "right" },
 ] as const satisfies ReadonlyArray<{

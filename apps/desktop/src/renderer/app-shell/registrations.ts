@@ -38,9 +38,6 @@ const CalendarView = lazy(() =>
 const EditorLensView = lazy(() =>
   import("./views/EditorLens").then((m) => ({ default: m.EditorLensView })),
 );
-const AssetsView = lazy(() =>
-  import("./views/AssetsView").then((m) => ({ default: m.AssetsView })),
-);
 
 let editorPrefetchPromise: Promise<{
   default: React.ComponentType<ViewProps>;
@@ -222,15 +219,6 @@ export function registerBuiltinViews(
   placement: "both",
   side: "right",
   component: Tags,
-});
-
-  register({
-  type: "assets",
-  glyph: "paperclip",
-  name: "Assets",
-  placement: "both",
-  side: "right",
-  component: AssetsView,
 });
 
   register({

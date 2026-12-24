@@ -6,4 +6,4 @@ import type { VaultChangeOrigin } from "./VaultChangeOrigin";
  * One coalesced notification. `changes` is capped; when `truncated` is set,
  * consumers re-derive instead of patching.
  */
-export type VaultChangeBatch = { generation: number, revision: number, origin: VaultChangeOrigin, changes: Array<VaultChange>, truncated: boolean, needsTreeRefresh: boolean, needsLinkRefresh: boolean, needsAssetsRefresh: boolean, };
+export type VaultChangeBatch = { generation: number, revision: number, origin: VaultChangeOrigin, changes: Array<VaultChange>, truncated: boolean, needsTreeRefresh: boolean, needsLinkRefresh: boolean, };

@@ -47,7 +47,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     heavy_ep!("classify_entry", PathArgs, basalt_types::EntryFacts, |st, a| {
         commands::classify_entry(a.path, st)
     }),
-    heavy_unit_ep!("cleanup_assets", commands::assets::CleanupResult, commands::cleanup_assets),
     heavy_ep!("copy_attachment_from_path", CopyAttachmentFromPathArgs, commands::assets::SaveAttachmentResult, |st, a| {
         commands::copy_attachment_from_path(a.source_path, a.note_path, st)
     }),
@@ -102,7 +101,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         Ok(SuccessResult { success: true })
     }),
     heavy_unit_ep!("flush_recovery_snapshots", usize, commands::flush_recovery_snapshots),
-    heavy_unit_ep!("get_asset_audit", basalt_vault::AssetAuditReport, commands::get_asset_audit),
     heavy_unit_ep!("get_assets", Vec<basalt_types::AssetInfo>, commands::get_assets),
     async_ep!("get_backlinks", PathArgs, Vec<basalt_vault::BacklinkContext>, |st, a| {
         commands::get_backlinks_async(a.path, st)
@@ -337,7 +335,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     heavy_ep!("rename_path", RenamePathArgs, commands::folders::RenamePathResult, |st, a| {
         commands::rename_path(a.path, a.new_name, st)
     }),
-    heavy_unit_ep!("reorganize_assets", commands::assets::ReorganizeResult, commands::reorganize_assets),
     heavy_ep!("reset_folder_view", commands::folder_view::ResetFolderViewArgs, basalt_folder_view::FolderViewResult, |st, a| {
         commands::reset_folder_view(a, st)
     }),
@@ -452,7 +449,6 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "boot",
     "calendar_activity",
     "classify_entry",
-    "cleanup_assets",
     "copy_attachment_from_path",
     "create_base",
     "create_base_item",
@@ -467,7 +463,6 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "duplicate_file",
     "finalize_delete_paths",
     "flush_recovery_snapshots",
-    "get_asset_audit",
     "get_assets",
     "get_metadata_bundle",
     "get_outgoing_unlinked_mentions",
@@ -513,7 +508,6 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "rename_file",
     "rename_note",
     "rename_path",
-    "reorganize_assets",
     "reset_folder_view",
     "restore_recovery_version",
     "revert_obsidian_import",

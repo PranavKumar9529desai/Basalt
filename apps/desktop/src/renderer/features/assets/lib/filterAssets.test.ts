@@ -5,10 +5,7 @@ import { filterAssets } from "./filterAssets";
 
 function sampleAsset(
   path: string,
-  contentHash: string,
   fileType: AssetInfo["file_type"] = "image",
-  embedsBy: string[] = [],
-  linkedBy: string[] = [],
 ): AssetInfo {
   return {
     path,
@@ -16,44 +13,33 @@ function sampleAsset(
     file_type: fileType,
     mime_type: "image/png",
     size_bytes: 1024,
-    content_hash: contentHash,
+    content_hash: "hash",
     width: null,
     height: null,
-    embeds_by: embedsBy,
-    linked_by: linkedBy,
+    embeds_by: [],
+    linked_by: [],
   };
 }
 
 const assets: AssetInfo[] = [
-  sampleAsset("_attachments/a.png", "hash-a", "image", ["note.md"]),
-  sampleAsset("_attachments/dup1.png", "hash-b", "image", ["note.md"]),
-  sampleAsset("_attachments/dup2.png", "hash-b", "image", []),
-  sampleAsset("_attachments/clip.mp3", "hash-c", "audio", []),
+  sampleAsset("_attachments/a.png", "image"),
+  sampleAsset("_attachments/clip.mp3", "audio"),
+  sampleAsset("_attachments/report.pdf", "document"),
 ];
 
 describe("filterAssets", () => {
   it("passes everything through with defaults", () => {
-    const out = filterAssets(assets, "all", "", false, false);
-    expect(out).toHaveLength(4);
+    const out = filterAssets(assets, "all", "");
+    expect(out).toHaveLength(3);
   });
 
   it("filters by type", () => {
-    const out = filterAssets(assets, "audio", "", false, false);
+    const out = filterAssets(assets, "audio", "");
     expect(out.map((a) => a.file_name)).toEqual(["clip.mp3"]);
   });
 
-  it("filters orphans", () => {
-    const out = filterAssets(assets, "all", "", false, true);
-    expect(out.map((a) => a.file_name)).toEqual(["dup2.png", "clip.mp3"]);
-  });
-
-  it("filters duplicates by content hash group", () => {
-    const out = filterAssets(assets, "all", "", true, false);
-    expect(out.map((a) => a.file_name)).toEqual(["dup1.png", "dup2.png"]);
-  });
-
   it("filters by filename search", () => {
-    const out = filterAssets(assets, "all", "clip", false, false);
+    const out = filterAssets(assets, "all", "clip");
     expect(out.map((a) => a.file_name)).toEqual(["clip.mp3"]);
   });
 });

@@ -164,11 +164,6 @@ export function createEndpointTables(transport: DirectTransport) {
           "classify_entry",
           args[0] as Record<string, unknown> | undefined,
         ),
-      cleanup_assets: (...args: RequestArgs<CoreEndpoints["cleanup_assets"]["args"]>) =>
-        sendQuery<CoreEndpoints["cleanup_assets"]["result"]>(
-          "cleanup_assets",
-          args[0] as Record<string, unknown> | undefined,
-        ),
       copy_attachment_from_path: (...args: RequestArgs<CoreEndpoints["copy_attachment_from_path"]["args"]>) =>
         sendQuery<CoreEndpoints["copy_attachment_from_path"]["result"]>(
           "copy_attachment_from_path",
@@ -262,11 +257,6 @@ export function createEndpointTables(transport: DirectTransport) {
       flush_recovery_snapshots: (...args: RequestArgs<CoreEndpoints["flush_recovery_snapshots"]["args"]>) =>
         sendQuery<CoreEndpoints["flush_recovery_snapshots"]["result"]>(
           "flush_recovery_snapshots",
-          args[0] as Record<string, unknown> | undefined,
-        ),
-      get_asset_audit: (...args: RequestArgs<CoreEndpoints["get_asset_audit"]["args"]>) =>
-        sendQuery<CoreEndpoints["get_asset_audit"]["result"]>(
-          "get_asset_audit",
           args[0] as Record<string, unknown> | undefined,
         ),
       get_assets: (...args: RequestArgs<CoreEndpoints["get_assets"]["args"]>) =>
@@ -617,11 +607,6 @@ export function createEndpointTables(transport: DirectTransport) {
       rename_path: (...args: RequestArgs<CoreEndpoints["rename_path"]["args"]>) =>
         sendQuery<CoreEndpoints["rename_path"]["result"]>(
           "rename_path",
-          args[0] as Record<string, unknown> | undefined,
-        ),
-      reorganize_assets: (...args: RequestArgs<CoreEndpoints["reorganize_assets"]["args"]>) =>
-        sendQuery<CoreEndpoints["reorganize_assets"]["result"]>(
-          "reorganize_assets",
           args[0] as Record<string, unknown> | undefined,
         ),
       reset_folder_view: (...args: RequestArgs<CoreEndpoints["reset_folder_view"]["args"]>) =>

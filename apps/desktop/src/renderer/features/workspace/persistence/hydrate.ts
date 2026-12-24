@@ -1,5 +1,6 @@
 import { isObjectRecord } from "@workspace/utils";
 import { migrateV3ToV4 } from "./migrateV3ToV4";
+import { retireAssetsView } from "./retireAssetsView";
 import {
   DEFAULT_SIDEDOCK_WIDTH,
   WORKSPACE_SNAPSHOT_VERSION,
@@ -130,7 +131,9 @@ function attempt(candidate: unknown, vaultPath?: string): Attempt {
     if (!validated.ok) return validated;
     return {
       ok: true,
-      snapshot: normalizeSnapshotDimensions(validated.snapshot),
+      snapshot: retireAssetsView(
+        normalizeSnapshotDimensions(validated.snapshot),
+      ),
       source: "v4",
     };
   }
@@ -140,7 +143,9 @@ function attempt(candidate: unknown, vaultPath?: string): Attempt {
   if (!validated.ok) return validated;
   return {
     ok: true,
-    snapshot: normalizeSnapshotDimensions(validated.snapshot),
+    snapshot: retireAssetsView(
+      normalizeSnapshotDimensions(validated.snapshot),
+    ),
     source: "migrated-v3",
   };
 }

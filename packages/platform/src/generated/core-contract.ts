@@ -2,7 +2,6 @@
 
 import type { AppliedReport } from "./types/AppliedReport";
 import type { ApplyObsidianImportArgs } from "./types/ApplyObsidianImportArgs";
-import type { AssetAuditReport } from "./types/AssetAuditReport";
 import type { AssetInfo } from "./types/AssetInfo";
 import type { BacklinkContext } from "./types/BacklinkContext";
 import type { BaseResult } from "./types/BaseResult";
@@ -11,7 +10,6 @@ import type { BootResult } from "./types/BootResult";
 import type { CalendarActivityArgs } from "./types/CalendarActivityArgs";
 import type { CalendarModel } from "./types/CalendarModel";
 import type { CanvasAnchorArgs } from "./types/CanvasAnchorArgs";
-import type { CleanupResult } from "./types/CleanupResult";
 import type { ClockAnchor } from "./types/ClockAnchor";
 import type { CodedError } from "./types/CodedError";
 import type { ContentArgs } from "./types/ContentArgs";
@@ -93,7 +91,6 @@ import type { RecoveryVersionArgs } from "./types/RecoveryVersionArgs";
 import type { RenameNoteResult } from "./types/RenameNoteResult";
 import type { RenamePathArgs } from "./types/RenamePathArgs";
 import type { RenamePathResult } from "./types/RenamePathResult";
-import type { ReorganizeResult } from "./types/ReorganizeResult";
 import type { ResetFolderViewArgs } from "./types/ResetFolderViewArgs";
 import type { RevertReport } from "./types/RevertReport";
 import type { RunBaseArgs } from "./types/RunBaseArgs";
@@ -152,7 +149,6 @@ export interface CoreEndpoints {
   calendar_activity: { args: CalendarActivityArgs; result: { [key in string]?: DayActivity } };
   canvas_anchor: { args: CanvasAnchorArgs; result: string | null };
   classify_entry: { args: PathArgs; result: EntryFacts };
-  cleanup_assets: { args: EmptyArgs; result: CleanupResult };
   copy_attachment_from_path: { args: CopyAttachmentFromPathArgs; result: SaveAttachmentResult };
   create_base: { args: ParentArgs; result: CreateBaseResult };
   create_base_item: { args: CreateBaseItemArgs; result: CreateBaseItemResult };
@@ -172,7 +168,6 @@ export interface CoreEndpoints {
   duplicate_file: { args: PathArgs; result: DuplicateFileResult };
   finalize_delete_paths: { args: FinalizeDeletePathsArgs; result: SuccessResult };
   flush_recovery_snapshots: { args: EmptyArgs; result: number };
-  get_asset_audit: { args: EmptyArgs; result: AssetAuditReport };
   get_assets: { args: EmptyArgs; result: Array<AssetInfo> };
   get_backlinks: { args: PathArgs; result: Array<BacklinkContext> };
   get_clock_anchor: { args: EmptyArgs; result: ClockAnchor };
@@ -243,7 +238,6 @@ export interface CoreEndpoints {
   rename_file: { args: RenamePathArgs; result: RenamePathResult };
   rename_note: { args: RenamePathArgs; result: RenameNoteResult };
   rename_path: { args: RenamePathArgs; result: RenamePathResult };
-  reorganize_assets: { args: EmptyArgs; result: ReorganizeResult };
   reset_folder_view: { args: ResetFolderViewArgs; result: FolderViewResult };
   resolve_system_open_path: { args: PathArgs; result: string };
   restore_recovery_version: { args: RecoveryVersionArgs; result: void };

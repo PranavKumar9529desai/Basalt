@@ -205,7 +205,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     // asset-index members) so ghost removals emit nothing downstream
     // (ADR-0140 §17), and whether asset relationships were complete before
     // the batch (incremental maintenance preserves completeness).
-    let mut note_deltas: Vec<(bool, bool, bool, bool)> = Vec::new();
+    let mut note_deltas: Vec<(bool, bool, bool)> = Vec::new();
     let mut live_removals: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let mut live_asset_removals: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let mut relationships_complete = false;
@@ -220,10 +220,9 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                         true,
                         old.tags != meta.tags,
                         old.links != meta.links || old.embeds != meta.embeds,
-                        old.embeds != meta.embeds,
                     ),
-                    (Some(_), None) => (false, true, true, true),
-                    (None, _) => (false, false, false, false),
+                    (Some(_), None) => (false, true, true),
+                    (None, _) => (false, false, false),
                 })
                 .collect();
         }
@@ -418,7 +417,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
 
     let mut changes = Vec::new();
     for (note, delta) in prepared_notes.iter().zip(&note_deltas) {
-        let (existed, tags_changed, links_changed, assets_changed) = *delta;
+        let (existed, tags_changed, links_changed) = *delta;
         changes.push(basalt_types::VaultChange {
             path: note.path.clone(),
             old_path: None,
@@ -430,7 +429,6 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             mtime: note.mtime,
             tags_changed,
             links_changed,
-            assets_changed,
             structural: !existed || classified.needs_tree_refresh,
         });
     }
@@ -445,7 +443,6 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             mtime: None,
             tags_changed: true,
             links_changed: true,
-            assets_changed: true,
             structural: true,
         });
     }
@@ -457,7 +454,6 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             mtime: None,
             tags_changed: false,
             links_changed: false,
-            assets_changed: true,
             structural: false,
         });
     }
@@ -469,7 +465,6 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             mtime: None,
             tags_changed: false,
             links_changed: false,
-            assets_changed: false,
             structural: true,
         });
     }
@@ -484,7 +479,6 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             mtime: None,
             tags_changed: false,
             links_changed: false,
-            assets_changed: true,
             structural: true,
         });
     }

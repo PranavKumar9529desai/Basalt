@@ -466,13 +466,7 @@ export function createViewServices(
     },
     listAssets: async (query, kind) => {
       const assets = await fetchAssets();
-      const filtered = filterAssets(
-        assets,
-        (kind ?? "all") as AssetFilter,
-        query,
-        false,
-        false,
-      );
+      const filtered = filterAssets(assets, (kind ?? "all") as AssetFilter, query);
       return filtered.map(assetToPickerCandidate);
     },
   };

@@ -232,7 +232,6 @@ impl Vault {
             mtime: None,
             tags_changed: false,
             links_changed: false,
-            assets_changed: true,
             structural: false,
         });
     }
@@ -251,7 +250,6 @@ impl Vault {
             mtime: None,
             tags_changed: false,
             links_changed: false,
-            assets_changed: true,
             structural: false,
         });
     }
@@ -269,7 +267,6 @@ impl Vault {
         let tags_changed = previous.is_none_or(|old| old.tags != meta.tags);
         let links_changed =
             previous.is_none_or(|old| old.links != meta.links || old.embeds != meta.embeds);
-        let assets_changed = previous.is_none_or(|old| old.embeds != meta.embeds);
         let structure_changed = previous.is_none_or(|old| old.leaf_kind != meta.leaf_kind);
         let previous_tags = previous
             .map(|old| crate::tag_index::tag_keys(&old.tags))
@@ -299,7 +296,6 @@ impl Vault {
             mtime: None,
             tags_changed,
             links_changed,
-            assets_changed,
             structural,
         });
     }
@@ -324,7 +320,6 @@ impl Vault {
             mtime: None,
             tags_changed: false,
             links_changed: false,
-            assets_changed: true,
             structural: false,
         });
     }
@@ -382,7 +377,6 @@ impl Vault {
             mtime: None,
             tags_changed: true,
             links_changed: true,
-            assets_changed: true,
             structural: true,
         });
     }
@@ -406,7 +400,6 @@ impl Vault {
                 mtime,
                 tags_changed: false,
                 links_changed: false,
-                assets_changed: false,
                 structural: false,
             });
         }
@@ -496,7 +489,6 @@ impl Vault {
             mtime: None,
             tags_changed: true,
             links_changed: false,
-            assets_changed: false,
             structural: false,
         });
     }
@@ -749,7 +741,6 @@ mod tests {
         assert_eq!(changes.len(), 2);
         assert!(!changes[1].tags_changed);
         assert!(!changes[1].links_changed);
-        assert!(!changes[1].assets_changed);
         assert!(!changes[1].structural);
     }
 

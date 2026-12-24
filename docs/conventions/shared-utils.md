@@ -103,7 +103,7 @@ of `AppEventMap` (`shared/app/types.ts`).
 - The ingress consumes the one wire batch (`vault://batch-file-changed`),
   fences it by generation/revision/epoch, and re-emits typed topics:
   `vault:changed`, `vault:external-changed`, `vault:structure-changed`,
-  `vault:links-changed`, `vault:assets-changed`, plus lifecycle topics
+  `vault:links-changed`, plus lifecycle topics
   (`vault:reset`, `vault:stage`, `vault:indexing-progress`,
   `vault:indexing-complete`, `vault:revalidated`, `vault:event-dropped`).
 - Subscribe to **exactly** the topic your data needs (ADR-0140 dec.7), and

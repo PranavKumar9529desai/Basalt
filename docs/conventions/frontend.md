@@ -354,7 +354,7 @@ Enforced by `packages/theme/gates.ts`, `scripts/checks/check-tokens.mjs`, and `s
 
 The write side has one choke point (ADR-063); the read side has one ingress.
 
-- **data family** — the vault-derived read groups: tree, tags, links, assets,
+- **data family** — the vault-derived read groups: tree, tags, links,
   notes/metadata. Reads go through the generated endpoint tables bound to the
   hub transport (`app.endpoints`; runtime views reach them via installed
   `ViewServices`/shared hooks). A new surface reuses the existing pull hook
@@ -370,7 +370,7 @@ The write side has one choke point (ADR-063); the read side has one ingress.
   await discards a read that started before a vault switch.
 - **derived read** — a visible view pulls on mount and after a targeted
   invalidation through existing hooks/actions (e.g. `useVisiblePathQuery`,
-  `useTagCounts`, `useAssetsData`, `refreshVaultTree`); hidden/collapsed views
+  `useTagCounts`, `refreshVaultTree`); hidden/collapsed views
   issue no reads. Raw `listen("vault:…")` is lint-rejected outside
   `shared/app/`; `basalt/no-direct-vault-reads` only checks legacy literal
   `invoke`/`coreBulk` calls, so endpoint-table usage relies on this convention.

@@ -63,8 +63,6 @@ modal's derived `"Search in vault"`.
   `clearLabel="Clear search query"`, Enter re-runs the search.
 - `features/settings/components/layout/SettingsSearch.tsx` — settings
   sidebar search; `onClear` clears and refocuses.
-- `features/assets/components/AssetsBrowser.tsx` — asset filter, no
-  `onClear` (adding one would be a UX change).
 - `features/vault/components/BacklinksView.tsx`,
   `OutgoingLinksView.tsx`, `features/tags/components/TagsView.tsx` —
   pane filters; `autoFocus` on mount, Escape runs the pane's close body

@@ -342,7 +342,6 @@ describe("viewServices - external-only file changes and bundle disposal", () => 
       truncated: false,
       needsTreeRefresh: false,
       needsLinkRefresh: false,
-      needsAssetsRefresh: false,
       paths: new Set([path]),
       changes: [
         {
@@ -352,7 +351,6 @@ describe("viewServices - external-only file changes and bundle disposal", () => 
           mtime: null,
           tagsChanged: false,
           linksChanged: false,
-          assetsChanged: false,
           structural: false,
         },
       ],

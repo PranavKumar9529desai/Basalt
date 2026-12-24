@@ -22,14 +22,12 @@ function makeBatch(
         mtime: null,
         tagsChanged: false,
         linksChanged: false,
-        assetsChanged: false,
         structural: false,
       },
     ],
     truncated: false,
     needsTreeRefresh: false,
     needsLinkRefresh: false,
-    needsAssetsRefresh: false,
     ...overrides,
   };
 }
@@ -46,7 +44,6 @@ describe("createEventIngress typed classification", () => {
     external: [] as number[],
     structure: [] as number[],
     links: [] as number[],
-    assets: [] as number[],
     order: [] as string[],
   };
 
@@ -55,7 +52,6 @@ describe("createEventIngress typed classification", () => {
     seen.external.length = 0;
     seen.structure.length = 0;
     seen.links.length = 0;
-    seen.assets.length = 0;
     seen.order.length = 0;
     transport = createFakeTransport();
     events = new EventBus();
@@ -78,7 +74,6 @@ describe("createEventIngress typed classification", () => {
       ["vault:external-changed", seen.external],
       ["vault:structure-changed", seen.structure],
       ["vault:links-changed", seen.links],
-      ["vault:assets-changed", seen.assets],
     ] as const) {
       events.on(topic, (batch) => {
         bucket.push(batch.revision);
@@ -97,13 +92,12 @@ describe("createEventIngress typed classification", () => {
 
     emit(makeBatch({ revision: 1, needsTreeRefresh: true }));
     emit(makeBatch({ revision: 2, needsLinkRefresh: true }));
-    emit(makeBatch({ revision: 3, needsAssetsRefresh: true }));
+    emit(makeBatch({ revision: 3 }));
     emit(
       makeBatch({
         revision: 4,
         needsTreeRefresh: true,
         needsLinkRefresh: true,
-        needsAssetsRefresh: true,
       }),
     );
     emit(makeBatch({ revision: 5 }));
@@ -122,7 +116,6 @@ describe("createEventIngress typed classification", () => {
     expect(seen.external).toEqual([1, 2, 3, 4, 5, 7]);
     expect(seen.structure).toEqual([1, 4, 7]);
     expect(seen.links).toEqual([2, 4, 6, 7]);
-    expect(seen.assets).toEqual([3, 4, 7]);
     // The legacy pair keeps its adjacency and payload; typed events follow.
     expect(seen.order.slice(0, 3)).toEqual([
       "vault:changed",

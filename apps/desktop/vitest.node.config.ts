@@ -9,7 +9,6 @@ import { defineConfig } from "vitest/config";
  */
 export const JSDOM_TS_SUITES: string[] = [
   "src/renderer/earlyIpc.test.ts",
-  "src/renderer/features/assets/store.test.ts",
   "src/renderer/features/canvas/lib/benchmark.test.ts",
   "src/renderer/features/canvas/lib/createNodes.test.ts",
   "src/renderer/features/drawing/lib/benchmark.test.ts",

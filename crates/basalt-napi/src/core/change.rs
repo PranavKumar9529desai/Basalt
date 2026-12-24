@@ -169,7 +169,6 @@ fn build_batch(
         needs_link_refresh: changes
             .iter()
             .any(|change| change.tags_changed || change.links_changed),
-        needs_assets_refresh: changes.iter().any(|change| change.assets_changed),
         changes,
         truncated,
     }
@@ -230,7 +229,6 @@ mod tests {
             mtime: None,
             tags_changed: false,
             links_changed: false,
-            assets_changed: false,
             structural: false,
         }
     }
