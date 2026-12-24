@@ -1,7 +1,7 @@
-import { useCallback, useRef, useState } from "react";
-import type { RefObject } from "react";
-import { basename, useEventListener } from "@workspace/utils";
-import { useViewServices } from "@workspace/views";
+import { type RefObject, useCallback, useRef, useState } from "react";
+import { basename } from "@workspace/utils";
+import { useEventListener } from "@workspace/utils/react";
+import { useViewServices } from "@workspace/views/react";
 import {
   type MutateBasePropertiesResult,
   type NotePropertyMutation,

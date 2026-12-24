@@ -14,7 +14,7 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
 import { folderPathFromUri, isFolderUri } from "@workspace/utils/pure";
-import { LeafHistoryControls } from "@workspace/views";
+import { LeafHistoryControls } from "@workspace/views/react";
 import type { RenameResult } from "@workspace/views/contracts";
 import { useRenameSignalStore } from "../../features/editor";
 import {

@@ -1,5 +1,5 @@
 import { FilePicker } from "@workspace/ui/components/file-picker";
-import { usePickerServices } from "@workspace/views";
+import { usePickerServices } from "@workspace/views/react";
 import { useMemo, useState } from "react";
 
 export interface AssetPickerModalProps {

@@ -1,11 +1,8 @@
+/**
+ * @workspace/keybindings — pure keybinding services, parsing, matching,
+ * scopes, contribution registration, and formatting.
+ *
+ * React integration lives on `@workspace/keybindings/react`.
+ */
+
 export * from "./pure";
-export {
-  KeybindingProvider,
-  KeybindingListener,
-  useKeybindingService,
-} from "./react";
-export {
-  useKeybindingScope,
-  type KeybindingScopeBindings,
-  type KeybindingScopeOptions,
-} from "./useKeybindingScope";

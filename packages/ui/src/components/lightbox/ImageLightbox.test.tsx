@@ -120,7 +120,7 @@ describe("ImageLightbox", () => {
 
       const tip = screen.getByRole("tooltip");
       expect(tip.textContent).toContain("Zoom in (+)");
-      expect(tip.className).toContain("sat-type-body");
+      expect(tip.className).toContain("sat-type-compact");
     } finally {
       vi.useRealTimers();
     }

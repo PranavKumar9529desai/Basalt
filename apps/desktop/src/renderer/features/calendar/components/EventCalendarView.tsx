@@ -6,7 +6,7 @@
  */
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { useEventListener } from "@workspace/utils";
+import { useEventListener } from "@workspace/utils/react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin, {
@@ -21,11 +21,8 @@ import type {
 } from "@fullcalendar/core";
 import listPlugin from "@fullcalendar/list";
 import timeGridPlugin from "@fullcalendar/timegrid";
-import {
-  DocumentConflictBanner,
-  useViewServices,
-  type ViewProps,
-} from "@workspace/views";
+import { type ViewProps } from "@workspace/views";
+import { DocumentConflictBanner, useViewServices } from "@workspace/views/react";
 import { useEventCalendar } from "../hooks/useEventCalendar";
 import {
   createEventFromDraft,

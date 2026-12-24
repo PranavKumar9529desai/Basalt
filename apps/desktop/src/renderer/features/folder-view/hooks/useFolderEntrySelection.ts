@@ -12,10 +12,8 @@ import {
   isMarkdownPath,
   joinPath,
 } from "@workspace/utils";
-import {
-  useViewServices,
-  getViewEndpoints,
-} from "@workspace/views";
+import { getViewEndpoints } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import type { FolderEntryDialogState } from "../components/FolderEntryDialogs";
 import { moveEntriesToFolder } from "../lib/folderMove";
 import type { EnsureRangeResult } from "./useFolderView";

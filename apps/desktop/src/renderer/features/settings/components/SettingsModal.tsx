@@ -1,11 +1,7 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { commandDeclaration, COMMANDS } from "@workspace/commands";
-import {
-  commandContributionHost,
-  ContextKey,
-  featureOwnerId,
-  useKeybindingService,
-} from "@workspace/keybindings";
+import { commandContributionHost, ContextKey, featureOwnerId } from "@workspace/keybindings";
+import { useKeybindingService } from "@workspace/keybindings/react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { useEffect } from "react";

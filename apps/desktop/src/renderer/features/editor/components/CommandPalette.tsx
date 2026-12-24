@@ -1,4 +1,4 @@
-import { useKeybindingService } from "@workspace/keybindings";
+import { useKeybindingService } from "@workspace/keybindings/react";
 import { useLayoutEffect, useRef } from "react";
 import { CommandPaletteController } from "../lib/commandPaletteController";
 

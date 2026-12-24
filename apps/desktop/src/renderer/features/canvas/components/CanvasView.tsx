@@ -11,11 +11,8 @@ import {
   MarkerType,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import {
-  DocumentConflictBanner,
-  getViewServices,
-  type ViewProps,
-} from "@workspace/views";
+import { getViewServices, type ViewProps } from "@workspace/views";
+import { DocumentConflictBanner } from "@workspace/views/react";
 
 import { CanvasToolbar } from "./CanvasToolbar";
 import { CanvasContextMenu, type ContextTarget } from "./CanvasContextMenu";

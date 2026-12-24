@@ -4,14 +4,8 @@ import {
   currentDrawingMountScope,
   markDrawingReadyStage,
 } from "../lib/benchHook";
-import {
-  stableDocumentFingerprint,
-  useDocumentLease,
-  getViewServices,
-  getViewEndpoints,
-  type LeafAdapter,
-  type ViewTabInfo,
-} from "@workspace/views";
+import { stableDocumentFingerprint, getViewServices, getViewEndpoints, type LeafAdapter, type ViewTabInfo } from "@workspace/views";
+import { useDocumentLease } from "@workspace/views/react";
 import type {
   DrawingViewMode,
   ExcalidrawAppStateStub,

@@ -1,10 +1,11 @@
 import { Icon } from "@workspace/ui/components/icons";
 import type { Command } from "@workspace/commands";
 import { commandService } from "@workspace/commands";
-import { formatHotkey, useKeybindingService } from "@workspace/keybindings";
+import { formatHotkey } from "@workspace/keybindings";
+import { useKeybindingService } from "@workspace/keybindings/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef, useState } from "react";
-import { useEventListener } from "@workspace/utils";
+import { useEventListener } from "@workspace/utils/react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import {

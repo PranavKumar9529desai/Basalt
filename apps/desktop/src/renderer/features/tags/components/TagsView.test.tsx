@@ -62,8 +62,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     queries: mockQueries(),
   };
 });
-vi.mock("@workspace/views", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@workspace/views")>();
+vi.mock("@workspace/views/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/views/react")>();
   return {
     ...actual,
     useViewServices: () => ({ openNote: openNoteMock }),

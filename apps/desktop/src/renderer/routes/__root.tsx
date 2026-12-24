@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createRootRoute, Outlet } from "@tanstack/react-router";
-import { KeybindingListener, KeybindingProvider } from "@workspace/keybindings";
+import { KeybindingListener, KeybindingProvider } from "@workspace/keybindings/react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { resetWorkspaceLayout } from "../shared/session/resetWorkspaceLayout";
 

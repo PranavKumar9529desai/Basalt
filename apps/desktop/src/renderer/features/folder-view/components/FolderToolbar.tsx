@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import {
-  LeafHistoryControls,
-  type ViewLeafHistory,
-} from "@workspace/views";
+import { type ViewLeafHistory } from "@workspace/views";
+import { LeafHistoryControls } from "@workspace/views/react";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {

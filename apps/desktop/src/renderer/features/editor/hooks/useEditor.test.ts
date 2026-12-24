@@ -54,15 +54,15 @@ vi.mock("@workspace/editor", () => ({
   },
 }));
 
-vi.mock("@workspace/keybindings", () => ({
+vi.mock("@workspace/keybindings/react", () => ({
   useKeybindingService: () => ({}),
 }));
 
-vi.mock("@workspace/utils", () => ({
+vi.mock("@workspace/utils/react", () => ({
   useEventListener: () => {},
 }));
 
-vi.mock("@workspace/views", () => ({
+vi.mock("@workspace/views/react", () => ({
   useViewServices: () => ({
     getActiveNote: () => null,
     getPastePolicy: () => undefined,

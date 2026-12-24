@@ -9,7 +9,8 @@
 // Window capture handlers so the pane works even when focus sits on a
 // non-editable element, where the browser fires no copy/paste on its own.
 
-import { isEditableTarget, useEventListener } from "@workspace/utils";
+import { isEditableTarget } from "@workspace/utils";
+import { useEventListener } from "@workspace/utils/react";
 import type { RefObject } from "react";
 import type { CanvasScene } from "../lib/scene";
 

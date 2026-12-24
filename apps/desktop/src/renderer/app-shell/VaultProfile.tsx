@@ -12,7 +12,7 @@ import {
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useRef, useState } from "react";
 import { useVaultSwitcher } from "../features/vault";
-import { useViewServices } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { switchVaultOrchestrated } from "../shared/session";
 
 /**

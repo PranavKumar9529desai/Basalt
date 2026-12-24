@@ -7,7 +7,7 @@ import {
 } from "../../shared/session/bootTransport";
 import { basename } from "@workspace/ui";
 import { AssetViewer } from "@workspace/ui/components/asset-viewer";
-import { useEventListener } from "@workspace/utils";
+import { useEventListener } from "@workspace/utils/react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { ViewHeader } from "@workspace/ui/components/view-header";
 import { prefetchNote } from "../../features/editor";

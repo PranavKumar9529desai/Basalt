@@ -1,5 +1,5 @@
 import type { ThemeMeta } from "@workspace/theme/manifest";
-import { useEventListener } from "@workspace/utils";
+import { useEventListener } from "@workspace/utils/react";
 import React, { useMemo, useState } from "react";
 import { ThemePreviewCard } from "./ThemePreviewCard";
 

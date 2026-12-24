@@ -9,7 +9,7 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
 } from "../icons";
-import { useEventListener } from "@workspace/utils";
+import { useEventListener } from "@workspace/utils/react";
 import { ToolbarIconButton } from "../toolbar-icon-button";
 import type { ImageLightboxProps } from "./types";
 

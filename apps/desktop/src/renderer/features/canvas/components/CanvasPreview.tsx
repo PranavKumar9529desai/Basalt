@@ -1,16 +1,8 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { useEffect, useMemo } from "react";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
-import {
-  emitPreviewEvent,
-  pickFocus,
-  PreviewFrame,
-  useViewServices,
-  type PreviewAlign,
-  type PreviewSize,
-  type PreviewVariant,
-  type ViewServices,
-} from "@workspace/views";
+import { emitPreviewEvent, pickFocus, type PreviewAlign, type PreviewSize, type PreviewVariant, type ViewServices } from "@workspace/views";
+import { PreviewFrame, useViewServices } from "@workspace/views/react";
 import { useCanvasNoteLines } from "../hooks/useCanvasNoteLines";
 import { resolveCanvasColor } from "../lib/colors";
 import {

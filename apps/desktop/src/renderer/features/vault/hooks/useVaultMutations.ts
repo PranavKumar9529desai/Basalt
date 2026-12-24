@@ -1,8 +1,6 @@
 import { expectSuccess } from "@workspace/platform";
-import {
-  useViewServices,
-  getViewEndpoints,
-} from "@workspace/views";
+import { getViewEndpoints } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { basename, joinPath, normalizePath } from "@workspace/utils";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 import { useCallback, useMemo, useState } from "react";

@@ -1,16 +1,9 @@
 /**
- * @workspace/utils — Pure algorithmic, path, lifecycle, concurrency, and
- * React-lifecycle utilities.
+ * @workspace/utils — pure algorithmic, path, lifecycle, concurrency, and
+ * signal utilities.
  *
- * Host-free: no `electron`, host IPC, or business state. DOM-adjacent React
- * hooks live here (`useDisposables`, `useEventListener`, `useDebouncedValue`);
- * boot-imported code imports the React-free `@workspace/utils/pure` entry.
+ * Host-free: no `electron`, host IPC, business state, React, or React DOM.
+ * React hooks live on the explicit `@workspace/utils/react` entry.
  */
 
 export * from "./pure";
-
-export { useDisposables } from "./useDisposables";
-
-export { useEventListener, type EventListenerOptions } from "./eventListener";
-
-export { useDebouncedValue } from "./useDebouncedValue";

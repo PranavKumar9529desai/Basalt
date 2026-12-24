@@ -7,7 +7,7 @@ import {
   type QueryResult,
   type TaskQuery,
 } from "@workspace/editor";
-import type { useKeybindingService } from "@workspace/keybindings";
+import type { useKeybindingService } from "@workspace/keybindings/react";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import type { LinkSuggestion, SaveStatus } from "../../../vault/types";
 

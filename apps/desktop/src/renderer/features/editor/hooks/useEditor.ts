@@ -6,14 +6,11 @@ import {
   invalidateBlockWidgets,
   requestPreviewRebuild,
 } from "@workspace/editor";
-import { useKeybindingService } from "@workspace/keybindings";
-import { useEventListener } from "@workspace/utils";
+import { useKeybindingService } from "@workspace/keybindings/react";
+import { useEventListener } from "@workspace/utils/react";
 import { afterPaint } from "@workspace/ui/lib/afterPaint";
-import {
-  type FileChangeBatch,
-  type ViewProps,
-  useViewServices,
-} from "@workspace/views";
+import { type FileChangeBatch, type ViewProps } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import {
   useCallback,
   useEffect,

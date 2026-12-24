@@ -10,11 +10,8 @@
 
 import { expectSuccess } from "@workspace/platform";
 import type { ViewProps } from "@workspace/views";
-import {
-  useDocumentModel,
-  getViewServices,
-  getViewEndpoints,
-} from "@workspace/views";
+import { getViewServices, getViewEndpoints } from "@workspace/views";
+import { useDocumentModel } from "@workspace/views/react";
 import type { KanbanBoard } from "../types";
 
 const SAVE_DEBOUNCE_MS = 450;

@@ -1,5 +1,5 @@
 import { RunOnceScheduler } from "@workspace/utils";
-import { useViewServices } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import {
   resolveEntryMenuAnchor,

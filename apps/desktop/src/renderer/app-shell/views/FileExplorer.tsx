@@ -6,7 +6,8 @@ import {
 import { NavHeader } from "@workspace/ui/components/view-header";
 import type { LeafMode } from "@workspace/utils";
 import { folderUriFor } from "@workspace/utils";
-import { useViewServices, type ViewProps } from "@workspace/views";
+import { type ViewProps } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import {
   getBookmarksSnapshot,
   isPathBookmarked,

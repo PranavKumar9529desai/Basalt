@@ -29,7 +29,7 @@ import type {
 import { CANVAS_BG } from "../lib/scene";
 import { detectTheme } from "../lib/export";
 import { scheduleDefaultLibrarySeed } from "../lib/defaultLibraries";
-import { useViewServices } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { basaltNoteUri, notePathFromUri } from "@workspace/utils";
 import { handleDrawingPaste } from "../lib/pasteImage";
 import { DRAWING_WIKI_LINK_RE } from "../constants";

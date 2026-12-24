@@ -1,11 +1,7 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { useEffect, useMemo, useRef } from "react";
-import {
-  pickFocus,
-  PreviewFrame,
-  useParsedPreview,
-  type PreviewAlign,
-} from "@workspace/views";
+import { pickFocus, type PreviewAlign } from "@workspace/views";
+import { PreviewFrame, useParsedPreview } from "@workspace/views/react";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
 import type { Card, Lane } from "../types";

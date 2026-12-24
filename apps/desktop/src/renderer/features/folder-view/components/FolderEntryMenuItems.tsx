@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator,
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { dirname, folderUriFor } from "@workspace/utils";
-import { useViewServices } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { buildVaultFolderRows, folderMoveOptions, resolveMoveTargets } from "../lib/folderMove";
 import type { FolderPathRow, FolderViewEntry } from "../types";
 

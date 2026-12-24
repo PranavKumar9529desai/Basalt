@@ -42,7 +42,6 @@ for (const [name, value] of Object.entries({
 const { sendMock } = vi.hoisted(() => ({ sendMock: vi.fn() }));
 
 vi.mock("@workspace/views", () => ({
-  useViewServices: () => undefined,
   getViewEndpoints: () => ({
     queries: {
       create_untitled_note: (args: Record<string, unknown>) =>
@@ -52,6 +51,9 @@ vi.mock("@workspace/views", () => ({
         })),
     },
   }),
+}));
+vi.mock("@workspace/views/react", () => ({
+  useViewServices: () => undefined,
 }));
 
 vi.mock("@workspace/platform", () => ({

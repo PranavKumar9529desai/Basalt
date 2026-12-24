@@ -1,9 +1,6 @@
 import { expectSuccess } from "@workspace/platform";
-import {
-  useViewServices,
-  type ViewServices,
-  getViewEndpoints,
-} from "@workspace/views";
+import { type ViewServices, getViewEndpoints } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { useEffect, useMemo, useState, type FC } from "react";
 import {
   buildTagTree,

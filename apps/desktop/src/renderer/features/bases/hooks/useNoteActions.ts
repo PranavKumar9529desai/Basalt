@@ -2,10 +2,8 @@ import { useCallback } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { leafModeForEvent, type LeafMode } from "@workspace/utils";
 import { expectSuccess } from "@workspace/platform";
-import {
-  useViewServices,
-  getViewEndpoints,
-} from "@workspace/views";
+import { getViewEndpoints } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { lineFromRowId } from "../lib/rowIdentity";
 import type { BaseRow } from "../types";
 

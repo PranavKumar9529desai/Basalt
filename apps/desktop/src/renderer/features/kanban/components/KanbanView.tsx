@@ -6,11 +6,8 @@
  */
 
 import { memo, useEffect, useRef, useState } from "react";
-import {
-  DocumentConflictBanner,
-  getViewServices,
-  type ViewProps,
-} from "@workspace/views";
+import { getViewServices, type ViewProps } from "@workspace/views";
+import { DocumentConflictBanner } from "@workspace/views/react";
 import { useKanbanBoard } from "../hooks/useKanbanBoard";
 import {
   addCard,

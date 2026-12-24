@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
-import { useViewServices, type ViewProps } from "@workspace/views";
+import { type ViewProps } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { useFolderEntrySelection } from "../hooks/useFolderEntrySelection";
 import { useFolderView } from "../hooks/useFolderView";
 import { useFolderViewActions } from "../hooks/useFolderViewActions";

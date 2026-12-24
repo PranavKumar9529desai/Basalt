@@ -6,7 +6,8 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useViewServices, type ViewProps } from "@workspace/views";
+import { type ViewProps } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { RunOnceScheduler, type LeafMode } from "@workspace/utils";
 import { Button } from "@workspace/ui/components/ui/button";
 import { useStore, type StoreApi } from "zustand";

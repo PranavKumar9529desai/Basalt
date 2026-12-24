@@ -1,7 +1,7 @@
 import { basename, classifyMediaExtension, extensionOf } from "@workspace/ui";
 import { AssetViewer } from "@workspace/ui/components/asset-viewer";
 import type { ViewProps } from "@workspace/views";
-import { useViewServices } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { useLightboxStore } from "../../features/editor";
 import { HtmlWidgetView } from "./HtmlWidgetView";
 

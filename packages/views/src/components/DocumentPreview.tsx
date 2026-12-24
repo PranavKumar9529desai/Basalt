@@ -18,7 +18,8 @@ import {
   type LoadedDocumentPreview,
 } from "../lib/preview-cache";
 import { emitPreviewEvent } from "../lib/preview-trace";
-import { getViewServices, useViewServices } from "../services/index";
+import { getViewServices } from "../services/viewServicesStore";
+import { useViewServices } from "../services/useViewServices";
 import type { DocumentKind } from "../types/entry";
 import type { PreviewAlign, PreviewVariant } from "../types/preview";
 import { PreviewFrame } from "./PreviewFrame";

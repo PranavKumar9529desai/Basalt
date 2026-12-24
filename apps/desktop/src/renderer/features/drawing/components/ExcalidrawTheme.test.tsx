@@ -41,7 +41,7 @@ vi.mock("../lib/scene", () => ({
 vi.mock("../lib/pasteImage", () => ({
   handleDrawingPaste: vi.fn(),
 }));
-vi.mock("@workspace/views", () => ({
+vi.mock("@workspace/views/react", () => ({
   useViewServices: () => ({
     readPasteImage: async () => null,
     openNote: () => {},

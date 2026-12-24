@@ -8,11 +8,8 @@ import {
   type LeafMode,
 } from "@workspace/utils";
 import { expectSuccess } from "@workspace/platform";
-import {
-  useViewServices,
-  type ViewServices,
-  getViewEndpoints,
-} from "@workspace/views";
+import { type ViewServices, getViewEndpoints } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { moveEntriesToFolder } from "../lib/folderMove";
 import type { FolderViewEntry } from "../types";
 

@@ -8,7 +8,7 @@ import type { FilterValueSuggestion } from "../lib/filterSuggestions";
 
 const suggestionsMock = vi.fn(async () => [] as FilterValueSuggestion[]);
 
-vi.mock("@workspace/views", () => ({
+vi.mock("@workspace/views/react", () => ({
   useViewServices: () => ({ listFolders: () => [] }),
 }));
 

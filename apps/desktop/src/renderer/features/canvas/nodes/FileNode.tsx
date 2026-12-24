@@ -2,9 +2,8 @@ import { memo, useEffect, useState, useMemo } from "react";
 import { NodeResizer, type NodeProps } from "@xyflow/react";
 import { expectSuccess } from "@workspace/platform";
 
-import { useViewServices, type ViewServices,
-  getViewEndpoints,
-} from "@workspace/views";
+import { type ViewServices, getViewEndpoints } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 
 import type { CanvasXYNode } from "../lib/mapper";
 import { resolveCanvasColor } from "../lib/colors";

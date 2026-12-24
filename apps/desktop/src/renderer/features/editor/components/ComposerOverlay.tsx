@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Popover, PopoverContent } from "@workspace/ui/components/ui/popover";
 import { cn } from "@workspace/ui/lib/utils";
-import { useKeybindingScope } from "@workspace/keybindings";
+import { useKeybindingScope } from "@workspace/keybindings/react";
 import {
   chooseComposerStep,
   commitComposerStep,

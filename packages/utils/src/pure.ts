@@ -3,7 +3,7 @@
  * concurrency, and DOM-predicate utilities.
  *
  * Host-free: no `electron`, host IPC, business state, React, or React DOM.
- * React hooks live on the legacy package root entry.
+ * React hooks live on the explicit `@workspace/utils/react` entry.
  */
 
 export {

@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { expectSuccess, suggestFiles } from "@workspace/platform";
-import {
-  useViewServices,
-  getViewEndpoints,
-} from "@workspace/views";
+import { getViewEndpoints } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { errorMessage, mergeRecoveryFiles } from "../lib/recovery";
 import type { RecoveryListStatus } from "../types";
 

@@ -1,7 +1,7 @@
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
 import { Icon } from "@workspace/ui/components/icons";
 import { basename, dirname } from "@workspace/utils";
-import { DocumentPreview } from "@workspace/views";
+import { DocumentPreview } from "@workspace/views/react";
 import type { MatchRow as MatchRowData } from "../lib/resultRows";
 import type { PreviewDeps } from "../types";
 import { LeafIcon } from "./LeafIcon";

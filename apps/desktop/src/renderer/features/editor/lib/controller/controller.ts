@@ -40,7 +40,7 @@ import {
   scanNoteOutlineSync,
 } from "../wikilink-wasm";
 import { installPluginRuntime } from "../pluginRuntime";
-import { useKeybindingService } from "@workspace/keybindings";
+import { useKeybindingService } from "@workspace/keybindings/react";
 import {
   getViewEndpoints,
   getViewServices,

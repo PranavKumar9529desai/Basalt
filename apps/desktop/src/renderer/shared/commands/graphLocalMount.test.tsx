@@ -71,8 +71,10 @@ const { services, engine } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@workspace/views", () => ({
+vi.mock("@workspace/views/react", () => ({
   useViewServices: () => services,
+}));
+vi.mock("@workspace/views", () => ({
   viewStateRegistry: {
     harvest: () => undefined,
     register: () => ({ dispose: () => {} }),

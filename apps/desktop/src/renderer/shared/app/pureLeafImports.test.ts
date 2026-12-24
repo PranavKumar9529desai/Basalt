@@ -26,23 +26,27 @@ const OWNED_ROOTS = [
 ].map((dir) => path.resolve(ROOT, dir));
 
 const REACT_BEARING_LEAF_BARRELS = new Set([
-  "@workspace/utils",
-  "@workspace/commands",
-  "@workspace/keybindings",
-  "@workspace/views",
-  "@workspace/ui",
+  "@workspace/utils/react",
+  "@workspace/commands/react",
+  "@workspace/keybindings/react",
+  "@workspace/views/react",
   "@workspace/ui/components/icons",
 ]);
 
 const REACT_HOOK_MODULE =
-  /^@workspace\/(?:utils\/(?:useDisposables|eventListener|useDebouncedValue)|commands\/react|keybindings\/(?:react|useKeybindingScope))$/;
+  /^@workspace\/(?:utils\/(?:react|useDisposables|eventListener|useDebouncedValue)|commands\/react|keybindings\/(?:react|useKeybindingScope)|views\/react)$/;
 
 const PURE_WORKSPACE_ENTRIES: Record<string, string> = {
+  "@workspace/utils": "packages/utils/src/index.ts",
   "@workspace/utils/pure": "packages/utils/src/pure.ts",
+  "@workspace/commands": "packages/commands/src/index.ts",
   "@workspace/commands/pure": "packages/commands/src/pure.ts",
+  "@workspace/keybindings": "packages/keybindings/src/index.ts",
   "@workspace/keybindings/pure": "packages/keybindings/src/pure.ts",
   "@workspace/icons": "packages/icons/src/index.ts",
+  "@workspace/views": "packages/views/src/index.ts",
   "@workspace/views/contracts": "packages/views/src/contracts.ts",
+  "@workspace/ui": "packages/ui/src/index.ts",
   "@workspace/ui/components/ui/agent": "packages/ui/src/components/ui/agent.ts",
   "@workspace/ui/lib/afterPaint": "packages/ui/src/lib/afterPaint.ts",
   "@workspace/ui/lib/dom-hit": "packages/ui/src/lib/dom-hit.ts",
@@ -247,7 +251,7 @@ describe("boot/leaf pure import graph", () => {
         // modules stay on pure entries.
         if (
           isReactComponent &&
-          (specifier === "@workspace/views" ||
+          (specifier === "@workspace/views/react" ||
             specifier === "@workspace/ui/components/icons")
         ) {
           continue;

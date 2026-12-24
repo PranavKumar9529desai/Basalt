@@ -2,15 +2,8 @@
 import { createElement } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  DocumentPreview,
-  clearDocumentPreviewCache,
-  getViewServices,
-  installViewServices,
-  type DocumentKind,
-  type PreviewVariant,
-  type ViewServices,
-} from "@workspace/views";
+import { clearDocumentPreviewCache, getViewServices, installViewServices, type DocumentKind, type PreviewVariant, type ViewServices } from "@workspace/views";
+import { DocumentPreview } from "@workspace/views/react";
 import { ViewRegistry } from "../shared/app/ViewRegistry";
 import { registerBuiltinViews } from "./registrations";
 

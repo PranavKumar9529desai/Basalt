@@ -1,18 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, RefObject } from "react";
-import {
-  basename,
-  joinPath,
-  normalizePath,
-  useDebouncedValue,
-  useEventListener,
-} from "@workspace/utils";
+import { basename, joinPath, normalizePath } from "@workspace/utils";
+import { useDebouncedValue, useEventListener } from "@workspace/utils/react";
 import { expectSuccess } from "@workspace/platform";
-import {
-  useViewServices,
-  type ViewProps,
-  getViewEndpoints,
-} from "@workspace/views";
+import { type ViewProps, getViewEndpoints } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { computeGridTemplateColumns } from "../lib/formatCell";
 import { notifyBasesBenchReady } from "../lib/benchHook";
 import { orderColumnsByIds } from "../lib/columnDrag";

@@ -9,12 +9,8 @@ import {
   type QueryResult,
 } from "@workspace/editor";
 import { expectSuccess, openUrl, suggestFiles, toLinkSuggestions } from "@workspace/platform";
-import {
-  useViewServices,
-  type ViewServices,
-  type OpenNoteOptions,
-  getViewEndpoints,
-} from "@workspace/views";
+import { type ViewServices, type OpenNoteOptions, getViewEndpoints } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 
 export interface CanvasCardEditorProps {
   text: string;

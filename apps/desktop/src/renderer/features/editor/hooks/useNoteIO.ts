@@ -1,10 +1,6 @@
 import { useMemo, useState } from "react";
-import {
-  useViewServices,
-  type PastePolicy,
-  getViewEndpoints,
-  getViewTransport,
-} from "@workspace/views";
+import { type PastePolicy, getViewEndpoints, getViewTransport } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import type { SaveStatus } from "../types";
 import { createNoteIO } from "../lib/noteIO";
 import { useLatestRef } from "./useLatestRef";

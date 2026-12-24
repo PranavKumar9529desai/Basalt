@@ -3,13 +3,8 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { Edge, ReactFlowInstance } from "@xyflow/react";
 import type { ViewTabInfo } from "@workspace/views";
 import { expectSuccess } from "@workspace/platform";
-import {
-  getViewEndpoints,
-  getViewServices,
-  stableDocumentFingerprint,
-  useDocumentLease,
-  type LeafAdapter,
-} from "@workspace/views";
+import { getViewEndpoints, getViewServices, stableDocumentFingerprint, type LeafAdapter } from "@workspace/views";
+import { useDocumentLease } from "@workspace/views/react";
 import {
   markCanvasStage,
   notifyCanvasBenchReady,

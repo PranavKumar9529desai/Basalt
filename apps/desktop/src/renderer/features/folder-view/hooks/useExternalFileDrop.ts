@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
-import { useViewServices } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { importDroppedFiles } from "../lib/importDroppedFiles";
 
 /** True when the drag payload carries OS files rather than internal app data. */

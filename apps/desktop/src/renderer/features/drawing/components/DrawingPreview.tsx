@@ -1,19 +1,10 @@
 import { Icon } from "@workspace/ui/components/icons";
-import {
-  emitPreviewEvent,
-  normalizePreviewSvg,
-  PreviewFrame,
-  PreviewLruCache,
-  registerPreviewCacheReset,
-  useCachedPreview,
-  type NormalizedPreviewSvg,
-  type PreviewAlign,
-  getViewEndpoints,
-} from "@workspace/views";
+import { emitPreviewEvent, normalizePreviewSvg, PreviewLruCache, registerPreviewCacheReset, type NormalizedPreviewSvg, type PreviewAlign, getViewEndpoints } from "@workspace/views";
+import { PreviewFrame, useCachedPreview } from "@workspace/views/react";
 import { expectSuccess } from "@workspace/platform";
 import {
   useViewServices,
-} from "@workspace/views";
+} from "@workspace/views/react";
 import { useEffect, useState } from "react";
 import { detectTheme, getDrawingSvgPreview } from "../lib/export";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";

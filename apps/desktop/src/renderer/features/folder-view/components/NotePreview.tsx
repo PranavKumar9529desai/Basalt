@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  DocumentPreview,
-  getViewServices,
-  PreviewFrame,
-  type DocumentKind,
-  type PreviewAlign,
-} from "@workspace/views";
+import { getViewServices, type DocumentKind, type PreviewAlign } from "@workspace/views";
+import { DocumentPreview, PreviewFrame } from "@workspace/views/react";
 
 type MarkdownThumbnailModule = typeof import("../lib/markdownThumbnail");
 let loadedMarkdownModule: MarkdownThumbnailModule | null = null;

@@ -3,7 +3,7 @@ import { SearchablePicker } from "@workspace/ui/components/searchable-picker";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/ui/popover";
-import { useViewServices } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { buildVaultFolderRows, folderMoveOptions, resolveMoveTargets } from "../lib/folderMove";
 import type { FolderPathRow } from "../types";
 

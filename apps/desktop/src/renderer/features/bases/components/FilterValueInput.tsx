@@ -10,7 +10,7 @@ import {
   AutocompleteItemText,
   AutocompleteList,
 } from "@workspace/ui/components/ui/autocomplete";
-import { useViewServices } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import {
   getFilterValueSuggestions,
   type FilterValueSuggestion,

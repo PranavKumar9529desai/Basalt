@@ -7,7 +7,7 @@ import {
 import { Icon } from "@workspace/ui/components/icons";
 import { Button, UnstyledButton } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
-import { useViewServices } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { createUntitledNoteInFolder } from "../hooks/useFolderViewActions";
 import { useExternalFileDrop } from "../hooks/useExternalFileDrop";
 import { buildPreviewSlots, folderTileLabel } from "../lib/folderSlots";

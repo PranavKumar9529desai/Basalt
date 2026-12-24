@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   openLightbox: vi.fn(),
 }));
 
-vi.mock("@workspace/views", () => ({
+vi.mock("@workspace/views/react", () => ({
   useViewServices: () => ({
     resolveAsset: mocks.resolveAsset,
     openInSystem: mocks.openInSystem,

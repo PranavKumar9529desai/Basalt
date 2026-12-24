@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  createDebouncer,
-  folderPathFromUri,
-  isFolderUri,
-  useDebouncedValue,
-} from "@workspace/utils";
+import { createDebouncer, folderPathFromUri, isFolderUri } from "@workspace/utils";
+import { useDebouncedValue } from "@workspace/utils/react";
 import { getViewServices } from "@workspace/views";
 import {
   FOLDER_WINDOW_SIZE,

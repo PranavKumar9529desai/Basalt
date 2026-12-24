@@ -1,8 +1,6 @@
 import { expectSuccess } from "@workspace/platform";
-import {
-  useViewServices,
-  getViewEndpoints,
-} from "@workspace/views";
+import { getViewEndpoints } from "@workspace/views";
+import { useViewServices } from "@workspace/views/react";
 import { useCallback, useEffect, useState } from "react";
 import type { SnippetItem } from "../types";
 import { applyThemeBundle } from "../lib/theme-bundle";

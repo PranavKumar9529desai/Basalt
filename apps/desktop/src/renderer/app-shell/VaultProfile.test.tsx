@@ -41,8 +41,10 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 });
 
 vi.mock("@workspace/views", () => ({
-  useViewServices: () => ({ vaultPath: "/vaults/a" }),
   getViewEndpoints: () => ({ queries: mockQueries() }),
+}));
+vi.mock("@workspace/views/react", () => ({
+  useViewServices: () => ({ vaultPath: "/vaults/a" }),
 }));
 
 vi.mock("../shared/session", () => ({
