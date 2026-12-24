@@ -1,4 +1,4 @@
-import type { IDisposable } from "@workspace/ui";
+import type { IDisposable } from "@workspace/utils/pure";
 
 /**
  * A ViewStateProvider supplies the live ephemeral presentation state

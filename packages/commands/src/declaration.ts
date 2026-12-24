@@ -1,7 +1,7 @@
-import type { IDisposable } from "@workspace/utils";
+import type { IDisposable } from "@workspace/utils/pure";
 import COMMANDS from "./commands.json";
 import type { CommandId } from "./command-ids.generated";
-import { resolveIconName } from "@workspace/ui/components/icons";
+import { resolveIconName } from "@workspace/icons";
 import type { CommandService } from "./service";
 import type {
   CommandContextMenuConfig,

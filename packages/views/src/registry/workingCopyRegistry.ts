@@ -1,4 +1,4 @@
-import type { IDisposable } from "@workspace/ui";
+import type { IDisposable } from "@workspace/utils/pure";
 
 /**
  * A WorkingCopy represents any open document surface in the workspace

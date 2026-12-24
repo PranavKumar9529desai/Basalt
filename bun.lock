@@ -107,6 +107,7 @@
       "name": "@workspace/commands",
       "version": "0.1.0",
       "dependencies": {
+        "@workspace/icons": "workspace:*",
         "@workspace/ui": "workspace:*",
         "@workspace/utils": "workspace:*",
       },
@@ -165,6 +166,13 @@
         "typescript": "^5.8.3",
       },
     },
+    "packages/icons": {
+      "name": "@workspace/icons",
+      "version": "0.1.0",
+      "devDependencies": {
+        "typescript": "^5.8.3",
+      },
+    },
     "packages/keybindings": {
       "name": "@workspace/keybindings",
       "version": "0.1.0",
@@ -210,6 +218,7 @@
         "@tanstack/virtual-core": "^3.13.19",
         "@ui-sdk/core": "catalog:default",
         "@ui-sdk/react": "catalog:default",
+        "@workspace/icons": "workspace:*",
         "@workspace/theme": "workspace:*",
         "@workspace/utils": "workspace:*",
         "class-variance-authority": "^0.7.1",
@@ -1860,6 +1869,8 @@
     "@workspace/editor": ["@workspace/editor@workspace:packages/editor"],
 
     "@workspace/graph": ["@workspace/graph@workspace:packages/graph"],
+
+    "@workspace/icons": ["@workspace/icons@workspace:packages/icons"],
 
     "@workspace/keybindings": ["@workspace/keybindings@workspace:packages/keybindings"],
 

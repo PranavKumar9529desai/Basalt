@@ -54,6 +54,7 @@
     "@tanstack/virtual-core": "^3.13.19",
     "@ui-sdk/core": "catalog:default",
     "@ui-sdk/react": "catalog:default",
+    "@workspace/icons": "workspace:*",
     "@workspace/theme": "workspace:*",
     "@workspace/utils": "workspace:*",
     "class-variance-authority": "^0.7.1",

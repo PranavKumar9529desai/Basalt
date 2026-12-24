@@ -1,8 +1,8 @@
 import {
   commandService,
   type CommandDeclarationServices,
-} from "@workspace/commands";
-import type { IDisposable } from "@workspace/utils";
+} from "@workspace/commands/pure";
+import type { IDisposable } from "@workspace/utils/pure";
 import { keybindingService } from "./keybinding-service";
 
 export const commandDeclarationServices: CommandDeclarationServices = {

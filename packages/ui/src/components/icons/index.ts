@@ -27,9 +27,9 @@ export type { PenLineIconProps } from "./PenLineIcon";
 
 export { Icon, resolveIcon, resolveIconName } from "./Icon";
 export type { IconProps, IconName } from "./Icon";
-export { createIconSvg } from "./dom";
-export type { IconOptions } from "./dom";
-export { createDockToggleIcon } from "./special";
+export { createIconSvg } from "@workspace/icons";
+export type { IconOptions } from "@workspace/icons";
+export { createDockToggleIcon } from "@workspace/icons";
 
 export {
   GLYPHS,
@@ -39,11 +39,11 @@ export {
   COMMAND_ICON_GLYPHS,
   ICON_ALIASES,
   findDuplicateIconAliases,
-} from "./glyphs";
+} from "@workspace/icons";
 export type {
   GlyphName,
   CommandGlyphElement,
   CommandGlyphName,
   GlyphCommandIconName,
   LegacyIconName,
-} from "./glyphs";
+} from "@workspace/icons";

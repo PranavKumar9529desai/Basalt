@@ -1,4 +1,4 @@
-import { isConflict } from "@workspace/utils";
+import { isConflict } from "@workspace/utils/pure";
 
 /**
  * Public contract of the canonical document authority (ADR-0140/44, #510).

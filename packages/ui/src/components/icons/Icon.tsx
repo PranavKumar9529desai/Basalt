@@ -4,10 +4,15 @@ import {
   type ReactNode,
   type SVGProps,
 } from "react";
-import { COMMAND_ICON_GLYPHS, type GlyphName, type ObsidianGlyphName } from "./glyphs";
-import { type CustomIconName } from "./customIcons";
-import { type IconGeometry } from "./geometry";
-import { resolveIconTarget } from "./target";
+import {
+  resolveIconName,
+  resolveIconTarget,
+  type IconGeometry,
+  type IconName,
+} from "@workspace/icons";
+
+export type { IconName };
+export { resolveIconName };
 
 export interface IconProps
   extends Omit<SVGProps<SVGSVGElement>, "stroke" | "width" | "height"> {
@@ -83,12 +88,6 @@ function IconTarget({ geometry, ...props }: IconProps & { geometry: IconGeometry
   );
 }
 
-export type IconName =
-  | GlyphName
-  | keyof typeof COMMAND_ICON_GLYPHS
-  | CustomIconName
-  | ObsidianGlyphName;
-
 const iconComponents = new Map<string, ComponentType<IconProps>>();
 
 function componentForTarget(target: IconGeometry): ComponentType<IconProps> {
@@ -106,11 +105,6 @@ export function resolveIcon(
 ): ComponentType<IconProps> | undefined {
   const target = resolveIconTarget(name);
   return target ? componentForTarget(target) : undefined;
-}
-
-export function resolveIconName(name: string | undefined): IconName | undefined {
-  const target = resolveIconTarget(name);
-  return target ? (target.name as IconName) : undefined;
 }
 
 export function Icon({ name, ...props }: IconProps & { name: IconName }) {

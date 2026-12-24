@@ -1,4 +1,4 @@
-import { isMacUserAgent } from "@workspace/utils";
+import { isMacUserAgent } from "@workspace/utils/pure";
 import { parseHotkey } from "./hotkey-parser";
 
 /**

@@ -5,8 +5,8 @@ import {
   type CommandDeclaration,
   type CommandDeclarationServices,
   type CommandMetadata,
-} from "@workspace/commands";
-import { DisposableStore, type IDisposable } from "@workspace/utils";
+} from "@workspace/commands/pure";
+import { DisposableStore, type IDisposable } from "@workspace/utils/pure";
 import { commandDeclarationServices } from "./command-declaration-services";
 
 /** Stable owner id format shared by the shell and feature contributions. */

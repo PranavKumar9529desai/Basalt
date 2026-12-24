@@ -1,4 +1,4 @@
-import { RunOnceScheduler, SingleFlight } from "@workspace/utils";
+import { RunOnceScheduler, SingleFlight } from "@workspace/utils/pure";
 import {
   DocumentConflictError,
   isDocumentConflictError,

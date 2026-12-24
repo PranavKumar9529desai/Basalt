@@ -1,5 +1,4 @@
-import { Emitter } from "@workspace/utils";
-import { useSyncExternalStore } from "react";
+import { Emitter } from "@workspace/utils/pure";
 
 const MAX_RECENT = 100;
 
@@ -37,10 +36,6 @@ export function subscribeRecentCommands(
   return () => {
     sub.dispose();
   };
-}
-
-export function useRecentCommands(): string[] {
-  return useSyncExternalStore(subscribeRecentCommands, getRecentCommands);
 }
 
 export function setRecentStorageAdapter(

@@ -1,4 +1,4 @@
-import type { IconName } from "@workspace/ui/components/icons";
+import type { IconName } from "@workspace/icons";
 
 /** Menu sections, rendered in this order with a separator between them. */
 export const CONTEXT_MENU_GROUP_ORDER = [

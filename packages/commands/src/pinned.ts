@@ -1,5 +1,4 @@
-import { Emitter } from "@workspace/utils";
-import { useSyncExternalStore } from "react";
+import { Emitter } from "@workspace/utils/pure";
 
 export interface PinnedStorageAdapter {
   getPinned: () => string[];
@@ -21,10 +20,6 @@ export function subscribePinnedCommands(listener: PinChangeListener): () => void
   return () => {
     sub.dispose();
   };
-}
-
-export function usePinnedCommands(): string[] {
-  return useSyncExternalStore(subscribePinnedCommands, getPinnedCommands);
 }
 
 export function setPinnedStorageAdapter(adapter: PinnedStorageAdapter | null): void {

@@ -1,6 +1,6 @@
-import type { IDisposable } from "@workspace/utils";
+import type { IDisposable } from "@workspace/utils/pure";
 import COMMANDS from "./commands.json";
-import { resolveIconName } from "@workspace/ui/components/icons";
+import { resolveIconName } from "@workspace/icons";
 import type {
   Command,
   CommandMetadata,
@@ -8,7 +8,7 @@ import type {
   ContextSubmenuDefinition,
   RankedCommand,
 } from "./types";
-import { fuzzyMatch } from "@workspace/utils";
+import { fuzzyMatch } from "@workspace/utils/pure";
 import { getPinnedCommands } from "./pinned";
 import { getRecentCommands, recordRecentCommand } from "./recents";
 

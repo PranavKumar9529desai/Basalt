@@ -1,18 +1,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { createIconSvg } from "./dom";
-import { Icon, resolveIcon, resolveIconName } from "./Icon";
 import {
   COMMAND_ICON_GLYPHS,
+  CUSTOM_ICON_ALIASES,
   GLYPHS,
   ICON_ALIASES,
   OBSIDIAN_GLYPHS,
-} from "./glyphs";
-import {
-  CUSTOM_ICON_ALIASES,
   STATIC_CUSTOM_ICONS,
-} from "./customIcons";
+  createIconSvg,
+} from "@workspace/icons";
+import { Icon, resolveIcon, resolveIconName } from "./Icon";
 
 const allNames = (() => {
   const names = new Set<string>([

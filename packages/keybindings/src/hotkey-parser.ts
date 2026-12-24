@@ -1,4 +1,4 @@
-import { isMacUserAgent } from "@workspace/utils";
+import { isMacUserAgent } from "@workspace/utils/pure";
 import { parseBinding } from "./hotkey-grammar";
 import type { ParsedHotkey } from "./types";
 export type { ParsedHotkey };

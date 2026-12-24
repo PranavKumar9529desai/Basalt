@@ -1,4 +1,4 @@
-import type { IDisposable } from "@workspace/utils";
+import type { IDisposable } from "@workspace/utils/pure";
 /**
  * KeybindingService — Keyboard shortcut registry and dispatcher (TS service).
  *
@@ -12,7 +12,7 @@ import type { IDisposable } from "@workspace/utils";
  * global keydown handler). Features set context values (editorFocused,
  * modalOpen) via setContext(); the service never imports from features.
  */
-import { commandService } from "@workspace/commands";
+import { commandService } from "@workspace/commands/pure";
 import { ContextKey, type ContextUpdate, isContextKey } from "./context-keys";
 import { parseHotkey, type ParsedHotkey } from "./hotkey-parser";
 import {

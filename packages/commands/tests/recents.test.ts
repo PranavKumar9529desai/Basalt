@@ -7,8 +7,8 @@ import {
   setRecentCommands,
   setRecentStorageAdapter,
   subscribeRecentCommands,
-  useRecentCommands,
 } from "../src/recents";
+import { useRecentCommands } from "../src/react";
 
 afterEach(() => {
   setRecentStorageAdapter(null);

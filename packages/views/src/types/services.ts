@@ -7,7 +7,7 @@ import type {
   DirectTransport,
   EndpointTables,
 } from "@workspace/platform";
-import type { LeafMode, PathMove } from "@workspace/utils";
+import type { LeafMode, PathMove } from "@workspace/utils/pure";
 import type { PastedImageData, RenameResult } from "./view-props";
 import type { ResolvedViewDescriptor } from "./descriptor";
 import type { EntryFacts } from "./entry";

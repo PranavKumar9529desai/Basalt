@@ -1,6 +1,7 @@
 import { Icon } from "./Icon";
+import type { ObsidianGlyphName } from "@workspace/icons";
 
-export type { ObsidianGlyphName } from "./glyphs";
+export type { ObsidianGlyphName };
 
 export interface ObsidianIconProps {
   size?: number;
