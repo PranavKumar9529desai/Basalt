@@ -1,25 +1,55 @@
 /**
- * Boot-safe runtime entry (ADR-0150): pure descriptor and activation only.
- * UI views remain behind the lazy `index.ts` entry.
+ * Boot-safe runtime entry (ADR-0150): pure template controllers, command
+ * metadata, and activation. UI views, heavy editor insertion, and zustand
+ * adapters remain behind the lazy `index.ts` entry.
  */
+import {
+  createTemplatesRuntimeController,
+  type TemplatesRuntimeController,
+  type TemplatesRuntimeDeps,
+} from "./lib/templateRuntime";
+
+export {
+  createTemplateCommandDeclarations,
+  createTemplatePaletteStep,
+  type TemplateCommandPorts,
+} from "./lib/templateCommands";
+export {
+  filterTemplates,
+  rankTemplatesByRecents,
+  type TemplatesRuntimeController,
+  type TemplatesRuntimeDeps,
+} from "./lib/templateRuntime";
+
 export interface TemplatesRuntimeActivation {
   readonly id: "templates";
+  readonly name: "templates";
+  readonly controller: TemplatesRuntimeController;
+  reset(): void;
   dispose(): void;
 }
 
 export interface TemplatesRuntimeDescriptor {
   readonly id: "templates";
-  activate(): TemplatesRuntimeActivation;
+  readonly name: "templates";
+  activate(deps?: TemplatesRuntimeDeps): TemplatesRuntimeActivation;
 }
 
-export function activateTemplatesRuntime(): TemplatesRuntimeActivation {
+export function activateTemplatesRuntime(
+  deps?: TemplatesRuntimeDeps,
+): TemplatesRuntimeActivation {
+  const controller = createTemplatesRuntimeController(deps);
   return {
     id: "templates",
-    dispose() {},
+    name: "templates",
+    controller,
+    reset: () => controller.reset(),
+    dispose: () => controller.dispose(),
   };
 }
 
 export const templatesRuntimeDescriptor: TemplatesRuntimeDescriptor = {
   id: "templates",
+  name: "templates",
   activate: activateTemplatesRuntime,
 };

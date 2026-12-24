@@ -9,6 +9,8 @@ export {
   type IndexingSnapshotSource,
 } from "./hooks/useIndexingSnapshot";
 
+// TEMPORARY (until T14): pre-existing tree/modal/explorer store compatibility
+// exports. Runtime API lives only in `./runtime`.
 export {
   setActiveVaultSortOrder,
   useVaultModalStore,

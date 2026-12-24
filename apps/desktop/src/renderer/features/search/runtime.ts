@@ -1,25 +1,45 @@
 /**
- * Boot-safe runtime entry (ADR-0150): pure descriptor and activation only.
- * UI views remain behind the lazy `index.ts` entry.
+ * Boot-safe runtime entry (ADR-0150): pure search controller + activation.
+ * React components, preview editor islands, and zustand presentation stay in
+ * the lazy `index.ts` entry.
  */
+import {
+  createSearchController,
+  type SearchController,
+  type SearchControllerDeps,
+} from "./lib/searchController";
+
+export type { SearchController, SearchControllerDeps };
+
 export interface SearchRuntimeActivation {
   readonly id: "search";
+  readonly name: "search";
+  readonly controller: SearchController;
+  reset(): void;
   dispose(): void;
 }
 
 export interface SearchRuntimeDescriptor {
   readonly id: "search";
-  activate(): SearchRuntimeActivation;
+  readonly name: "search";
+  activate(deps?: SearchControllerDeps): SearchRuntimeActivation;
 }
 
-export function activateSearchRuntime(): SearchRuntimeActivation {
+export function activateSearchRuntime(
+  deps?: SearchControllerDeps,
+): SearchRuntimeActivation {
+  const controller = createSearchController(deps);
   return {
     id: "search",
-    dispose() {},
+    name: "search",
+    controller,
+    reset: () => controller.reset(),
+    dispose: () => controller.dispose(),
   };
 }
 
 export const searchRuntimeDescriptor: SearchRuntimeDescriptor = {
   id: "search",
+  name: "search",
   activate: activateSearchRuntime,
 };

@@ -8,6 +8,9 @@
  * Create/edit open the modal; edit resolves the target line from the
  * cursor and the note path from the context injected by the shell
  * (features never import each other, AGENTS.md §3).
+ *
+ * Command metadata lives in the pure `commandMetadata.ts`; this legacy
+ * facade keeps the synchronous CM6 actions required by parser tests.
  */
 import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
@@ -16,10 +19,7 @@ import {
   hasTaskInSelection,
   toggleTaskCheckbox,
 } from "@workspace/editor";
-import {
-  commandDeclaration,
-  type CommandDeclaration,
-} from "@workspace/commands";
+import type { CommandDeclaration } from "@workspace/commands";
 import {
   DUE_EMOJI,
   parseTaskSignifiers,
@@ -30,6 +30,10 @@ import {
 
 import { useTaskModalStore } from "../store";
 
+import {
+  createTaskCommandDeclarations,
+  type TaskCommandActions,
+} from "./commandMetadata";
 import { getTaskContext } from "./taskContext";
 
 /** Local-time ISO date (YYYY-MM-DD) for tomorrow. */
@@ -120,7 +124,7 @@ export function taskCommandDeclarations(): CommandDeclaration[] {
     replaceMarkerAtCursor(view, marker, cycleStatus(status));
   };
 
-  const postpone = () => {
+  const postponeAtCursor = () => {
     const view = findActiveMarkdownEditor();
     if (!view) return;
     const marker = taskMarkerAtCursor(view);
@@ -138,46 +142,13 @@ export function taskCommandDeclarations(): CommandDeclaration[] {
     view.focus();
   };
 
-  return [
-    commandDeclaration("tasks:toggle", {
-      available: hasTaskAtCursor,
-      action: toggleDoneInSelection,
-      defaultKeybinding: "CmdOrCtrl+Enter",
-      when: "editorFocused",
-    }),
-    commandDeclaration("editor:toggle-task", {
-      available: hasTaskAtCursor,
-      action: toggleDoneInSelection,
-    }),
-    commandDeclaration("tasks:cycle-status", {
-      available: hasTaskAtCursor,
-      action: cycleStatusAtCursor,
-    }),
-    commandDeclaration("tasks:create", {
-      available: () => true,
-      action: () => {
-        useTaskModalStore.getState().openCreate();
-      },
-    }),
-    commandDeclaration("tasks:edit", {
-      available: () => true,
-      action: openEditAtCursor,
-    }),
-    commandDeclaration("tasks:set-priority", {
-      available: () => true,
-      action: openEditAtCursor,
-    }),
-    commandDeclaration("tasks:set-due-date", {
-      available: () => true,
-      action: openEditAtCursor,
-    }),
-    commandDeclaration("tasks:set-scheduled", {
-      available: () => true,
-      action: openEditAtCursor,
-    }),
-    commandDeclaration("tasks:postpone", {
-      available: hasTaskAtCursor,
-      action: postpone,
-    }),
-  ];
+  const actions: TaskCommandActions = {
+    hasTaskAtCursor,
+    toggleDoneInSelection,
+    cycleStatusAtCursor,
+    openCreate: () => useTaskModalStore.getState().openCreate(),
+    openEditAtCursor,
+    postponeAtCursor,
+  };
+  return createTaskCommandDeclarations(actions);
 }

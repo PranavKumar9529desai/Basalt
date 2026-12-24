@@ -1,4 +1,4 @@
-import { resolveIconName, type IconName } from "@workspace/ui/components/icons";
+import { resolveIconName, type IconName } from "@workspace/icons";
 import { extensionOf } from "@workspace/utils";
 import { getViewServices } from "@workspace/views";
 

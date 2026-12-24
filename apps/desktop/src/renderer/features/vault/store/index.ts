@@ -1,25 +1,17 @@
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
-import { RunOnceScheduler, segmentsOf } from "@workspace/utils";
-import { VaultTreeIndex } from "../lib/treeIndex";
-import { filterVisibleTreeNodes } from "../lib/visibleNodes";
+import {
+  VaultTreeController,
+  type VaultTreeSnapshot,
+} from "../lib/vaultTreeController";
 import type { FileSortOrder, FlatTreeNode } from "../types";
 
 /**
- * The batch fields the tree reads. Structurally compatible with the shared
- * `VaultChangeBatchView`; declared here because features may not import
- * `shared/` (basalt/no-upward-layer-imports).
+ * The batch fields the tree reads. Re-exported from the pure controller for
+ * existing store consumers/tests.
  */
-export interface VaultTreeChangeBatch {
-  changes: readonly {
-    path: string;
-    kind: "created" | "modified" | "metadata" | "removed";
-    /** Present for `metadata` changes (and only those are patched). */
-    mtime?: number | null;
-  }[];
-  truncated: boolean;
-  needsTreeRefresh: boolean;
-}
+export type { VaultTreeChangeBatch } from "../lib/vaultTreeController";
+import type { VaultTreeChangeBatch } from "../lib/vaultTreeController";
 
 interface VaultModalState {
   isRecoveryOpen: boolean;
@@ -36,11 +28,7 @@ export const useVaultModalStore = create<VaultModalState>()((set) => ({
   closeRecovery: () => set({ isRecoveryOpen: false, recoveryPath: null }),
 }));
 
-export interface VaultTreeState {
-  treeNodes: FlatTreeNode[];
-  treeIndex: VaultTreeIndex;
-  visibleNodes: FlatTreeNode[];
-  openFolders: Set<string>;
+export interface VaultTreeState extends VaultTreeSnapshot {
   setTreeNodes: (nodes: FlatTreeNode[]) => void;
   setSortedTreeNodes: (nodes: FlatTreeNode[]) => void;
   setOpenFolders: (folders: string[] | Set<string>) => void;
@@ -56,150 +44,36 @@ export interface VaultTreeState {
   reset: () => void;
 }
 
-let activeSortOrder: FileSortOrder = "name-asc";
+const treeController = new VaultTreeController({
+  onRefresh: () => {
+    // Lazy import: `refreshTree` reads this store, so a static import would
+    // close an import cycle (import/no-cycle) for no benefit — the module is
+    // already in the graph wherever the tree is rendered.
+    void import("../lib/refreshTree").then(({ refreshVaultTree }) =>
+      refreshVaultTree(),
+    );
+  },
+});
 
 export function setActiveVaultSortOrder(sortOrder: FileSortOrder): void {
-  activeSortOrder = sortOrder;
+  treeController.setSortOrder(sortOrder);
 }
 
-const treeRefreshScheduler = new RunOnceScheduler(() => {
-  // Lazy import: `refreshTree` reads this store, so a static import would
-  // close an import cycle (import/no-cycle) for no benefit — the module is
-  // already in the graph wherever the tree is rendered.
-  void import("../lib/refreshTree").then(({ refreshVaultTree }) =>
-    refreshVaultTree(),
-  );
-}, 200);
-
+/** Zustand adapter over the pure vault tree controller. */
 export const useVaultTreeStore = create<VaultTreeState>()(
-  subscribeWithSelector((set, get) => ({
-  treeNodes: [],
-  treeIndex: VaultTreeIndex.empty(),
-  visibleNodes: [],
-  openFolders: new Set<string>(),
-
-  setTreeNodes: (treeNodes) =>
-    set((state) => ({
-      treeNodes,
-      treeIndex: VaultTreeIndex.from(treeNodes),
-      visibleNodes: filterVisibleTreeNodes(treeNodes, state.openFolders),
-    })),
-
-  setSortedTreeNodes: (treeNodes) =>
-    set((state) => ({
-      treeNodes,
-      visibleNodes: filterVisibleTreeNodes(treeNodes, state.openFolders),
-    })),
-
-  setOpenFolders: (folders) =>
-    set((state) => {
-      const next = folders instanceof Set ? folders : new Set<string>(folders);
-      const current = state.openFolders;
-      if (
-        next.size === current.size &&
-        [...next].every((folder) => current.has(folder))
-      ) {
-        return state;
-      }
-      return {
-        openFolders: next,
-        visibleNodes: filterVisibleTreeNodes(state.treeNodes, next),
-      };
-    }),
-
-  toggleFolder: (path) =>
-    set((state) => {
-      const next = new Set(state.openFolders);
-      if (next.has(path)) {
-        next.delete(path);
-      } else {
-        next.add(path);
-      }
-      return {
-        openFolders: next,
-        visibleNodes: filterVisibleTreeNodes(state.treeNodes, next),
-      };
-    }),
-
-  openFolder: (path) =>
-    set((state) => {
-      if (!path) return state;
-      const parts = segmentsOf(path);
-      let next: Set<string> | null = null;
-      let acc = "";
-      for (const part of parts) {
-        acc = acc ? `${acc}/${part}` : part;
-        // Check the pending set once it exists, so a path whose ancestors are
-        // all open never allocates — revealing the active note runs on every
-        // navigation and a rewrite would wake every tree subscriber.
-        if ((next ?? state.openFolders).has(acc)) continue;
-        next ??= new Set(state.openFolders);
-        next.add(acc);
-      }
-      return next
-        ? {
-            openFolders: next,
-            visibleNodes: filterVisibleTreeNodes(state.treeNodes, next),
-          }
-        : state;
-    }),
-
-  applyVaultChanges: (batch) => {
-    if (batch.truncated || batch.needsTreeRefresh) {
-      // A full scan supersedes any metadata patch in the same batch.
-      treeRefreshScheduler.schedule();
-      return;
-    }
-    if (batch.changes.length === 0) return;
-
-    // Collect metadata patches first, then touch nodes in one pass: a save
-    // batch carries a handful of paths, but the tree carries every node.
-    let patches: Map<string, number> | null = null;
-    for (const change of batch.changes) {
-      if (change.kind !== "metadata" || change.mtime == null) continue;
-      patches ??= new Map();
-      patches.set(change.path, Number(change.mtime));
-    }
-    if (!patches) return;
-
-    // Patch the held node objects in place. visibleNodes entries reference
-    // these same objects, so the batch lands on the projection with the
-    // visible array identity intact — no filterVisibleTreeNodes rebuild.
-    const nodes = get().treeNodes;
-    let touched = false;
-    for (let i = 0; i < nodes.length; i++) {
-      const node = nodes[i]!;
-      const mtime = patches.get(node.path);
-      if (mtime === undefined || node.mtime === mtime) continue;
-      node.mtime = mtime;
-      touched = true;
-    }
-    if (!touched) return;
-    if (
-      activeSortOrder.startsWith("mtime-") ||
-      activeSortOrder.startsWith("ctime-")
-    ) {
-      treeRefreshScheduler.schedule();
-    }
-  },
-
-  reset: () => {
-    treeRefreshScheduler.cancel();
-    set({
-      treeNodes: [],
-      treeIndex: VaultTreeIndex.empty(),
-      visibleNodes: [],
-    });
-  },
-
-  resetTree: () => {
-    treeRefreshScheduler.cancel();
-    set({
-      treeNodes: [],
-      treeIndex: VaultTreeIndex.empty(),
-      visibleNodes: [],
-      openFolders: new Set(),
-    });
-  },
-  })),
+  subscribeWithSelector((set) => {
+    treeController.subscribe((snapshot) => set(snapshot));
+    return {
+      ...treeController.getSnapshot(),
+      setTreeNodes: (treeNodes) => treeController.setTreeNodes(treeNodes),
+      setSortedTreeNodes: (treeNodes) =>
+        treeController.setSortedTreeNodes(treeNodes),
+      setOpenFolders: (folders) => treeController.setOpenFolders(folders),
+      toggleFolder: (path) => treeController.toggleFolder(path),
+      openFolder: (path) => treeController.openFolder(path),
+      applyVaultChanges: (batch) => treeController.applyVaultChanges(batch),
+      resetTree: () => treeController.resetTree(),
+      reset: () => treeController.reset(),
+    };
+  }),
 );

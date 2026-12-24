@@ -2,7 +2,6 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { activateVaultRuntime, vaultRuntimeDescriptor } from "./runtime";
 
 function findRepoRoot(start: string): string {
   let dir = start;
@@ -63,20 +62,153 @@ const RUNTIME_EXPORTS: Record<
   },
 };
 
+/**
+ * Pre-existing external compatibility surface of each `index.ts`. UI views
+ * are expected here; runtime descriptors/activation/controllers are not.
+ */
+const INDEX_ALLOWLIST: Record<Feature, readonly string[]> = {
+  vault: [
+    "BacklinkEntry",
+    "BacklinkMention",
+    "BacklinksView",
+    "BootResult",
+    "CreateNoteResult",
+    "DraggedFile",
+    "FileSortOrder",
+    "FileTree",
+    "FlatTreeNode",
+    "IndexingProgressToast",
+    "IndexingSnapshotSource",
+    "LinkTarget",
+    "OutgoingLinkEntry",
+    "OutgoingLinksView",
+    "OutgoingSubpathKind",
+    "OutgoingUnlinkedMatch",
+    "SORT_OPTIONS",
+    "UseVaultControllerReturn",
+    "UseVaultMutationsReturn",
+    "VaultRegistryEntry",
+    "VaultSplash",
+    "VaultTreeIndex",
+    "WorkspaceSnapshot",
+    "copyPathsAs",
+    "decodeBinaryTree",
+    "findVaultNode",
+    "refreshVaultTree",
+    "setActiveVaultSortOrder",
+    "useIndexingSnapshot",
+    "useVaultController",
+    "useVaultExplorerStore",
+    "useVaultModalStore",
+    "useVaultMutations",
+    "useVaultNode",
+    "useVaultSwitcher",
+    "useVaultTree",
+    "useVaultTreeStore",
+  ],
+  bookmarks: [
+    "BookmarkGroupItem",
+    "BookmarkInput",
+    "BookmarkItem",
+    "BookmarkService",
+    "BookmarkServiceOptions",
+    "BookmarksAppLike",
+    "DockBookmarks",
+    "addBookmark",
+    "attachBookmarkService",
+    "bookmarkGroupCommandDeclarations",
+    "createBookmarkService",
+    "createGroup",
+    "detachBookmarkService",
+    "getAllGroupIds",
+    "getBookmarksSnapshot",
+    "isPathBookmarked",
+    "loadBookmarks",
+    "removeBookmark",
+    "renameBookmark",
+    "resetBookmarks",
+    "subscribeBookmarks",
+    "toggleBookmarkPath",
+    "useBookmarksStore",
+  ],
+  tags: [
+    "TagColorStyles",
+    "TagColorStylesProps",
+    "TagCountsAppLike",
+    "TagCountsLeafLike",
+    "TagEntry",
+    "TagRecord",
+    "TagsView",
+    "TagsViewProps",
+  ],
+  search: [
+    "DockSearch",
+    "PreviewDeps",
+    "SearchAppLike",
+    "SearchChangeBatch",
+    "SearchEventsLike",
+    "SearchOptions",
+    "noteToPickerCandidate",
+    "searchCommandDeclarations",
+    "searchContent",
+    "searchFiles",
+    "useSearchStore",
+  ],
+  templates: [
+    "DEFAULT_DATE_FORMAT",
+    "DEFAULT_MONTHLY_FORMAT",
+    "DEFAULT_QUARTERLY_FORMAT",
+    "DEFAULT_TIME_FORMAT",
+    "DEFAULT_WEEKLY_FORMAT",
+    "DEFAULT_YEARLY_FORMAT",
+    "PeriodicConfig",
+    "PeriodicContext",
+    "Periodicity",
+    "expandPeriodicTemplate",
+    "findNextChronologicalNote",
+    "findPrevChronologicalNote",
+    "formatDate",
+    "getRelativeDayOfWeek",
+    "getWeekStart",
+    "parsePeriodicFilename",
+    "stepDate",
+    "templateCommandDeclarations",
+    "useTemplatePickerStore",
+    "useTemplateRecentsStore",
+  ],
+  onboarding: [
+    "ObsidianImportPrompt",
+    "ObsidianImportStatus",
+    "requestObsidianImport",
+    "useOnboardingStore",
+  ],
+  tasks: [
+    "editTaskRow",
+    "setTaskContext",
+    "taskCommandDeclarations",
+    "toggleTaskRow",
+    "useTaskModalStore",
+  ],
+};
+
 const FORBIDDEN_SPECIFIER = new RegExp(
   "^(?:" +
     [
       "react",
       "react-dom",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime",
       "@ui-sdk/react",
       "@ui-sdk/core",
       "@base-ui",
       "@radix-ui",
       "react-day-picker",
       "zustand",
-      "@workspace/editor",
-      "@workspace/views/react",
       "@workspace/ui/components",
+      "@workspace/views/react",
+      "@workspace/utils/react",
+      "@workspace/commands/react",
+      "@workspace/keybindings/react",
       "@codemirror",
       "@lezer",
       "@xyflow",
@@ -89,6 +221,19 @@ const FORBIDDEN_SPECIFIER = new RegExp(
     ].join("|") +
     ")(?:/|$)",
 );
+
+const ALLOWED_EDITOR_SUBPATHS = new Set([
+  "@workspace/editor/pure",
+  "@workspace/editor/types",
+]);
+
+function isForbiddenSpecifier(specifier: string): boolean {
+  if (specifier === "@workspace/editor" || specifier.startsWith("@workspace/editor/")) {
+    return !ALLOWED_EDITOR_SUBPATHS.has(specifier);
+  }
+  if (specifier.startsWith("@workspace/ui/")) return true;
+  return FORBIDDEN_SPECIFIER.test(specifier);
+}
 
 interface GraphLoader {
   exists(file: string): boolean;
@@ -151,7 +296,11 @@ function isTypeOnlyExport(node: ts.ExportDeclaration): boolean {
   );
 }
 
-function runtimeSpecifiers(file: string, source: string): string[] {
+/**
+ * Only static imports/re-exports participate in the boot graph. Deferred
+ * `import()` expressions are allowed for lazy UI/editor actions.
+ */
+function staticSpecifiers(file: string, source: string): string[] {
   const sourceFile = parseSource(file, source);
   const specifiers = new Set<string>();
   const visit = (node: ts.Node): void => {
@@ -168,12 +317,6 @@ function runtimeSpecifiers(file: string, source: string): string[] {
       !isTypeOnlyExport(node)
     ) {
       specifiers.add(node.moduleSpecifier.text);
-    } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword
-    ) {
-      const first = node.arguments[0];
-      if (first && ts.isStringLiteralLike(first)) specifiers.add(first.text);
     }
     ts.forEachChild(node, visit);
   };
@@ -206,13 +349,7 @@ function resolveRelativeFile(
 function pickExportTarget(value: unknown): string | undefined {
   if (typeof value === "string") return value;
   if (!value || typeof value !== "object") return undefined;
-  for (const condition of [
-    "import",
-    "browser",
-    "module",
-    "default",
-    "require",
-  ]) {
+  for (const condition of ["import", "browser", "module", "default", "require"]) {
     if (condition in value) {
       const target = pickExportTarget(
         (value as Record<string, unknown>)[condition],
@@ -240,10 +377,7 @@ function lookupExport(exportsField: unknown, subpath: string): string | undefine
       subpath.endsWith(suffix) &&
       subpath.length >= prefix.length + suffix.length
     ) {
-      const matched = subpath.slice(
-        prefix.length,
-        subpath.length - suffix.length,
-      );
+      const matched = subpath.slice(prefix.length, subpath.length - suffix.length);
       const target = pickExportTarget(value);
       if (typeof target === "string") return target.replace("*", matched);
     }
@@ -272,10 +406,7 @@ function resolveWorkspaceFile(
   let target = lookupExport(pkg.exports, subpath);
   if (!target && subpath === ".") target = pkg.main;
   if (!target) return null;
-  return resolveRelativeFile(
-    path.resolve(path.dirname(pkgJsonPath), target),
-    loader,
-  );
+  return resolveRelativeFile(path.resolve(path.dirname(pkgJsonPath), target), loader);
 }
 
 interface GraphResult {
@@ -290,8 +421,7 @@ function collectRuntimeGraph(
 ): GraphResult {
   const files = new Set<string>();
   const violations: string[] = [];
-  const display = (file: string) =>
-    root ? path.relative(root, file) : file;
+  const display = (file: string) => (root ? path.relative(root, file) : file);
   const queue: Array<{ file: string; chain: string[] }> = [
     { file: entryFile, chain: [display(entryFile)] },
   ];
@@ -307,8 +437,8 @@ function collectRuntimeGraph(
     if (!/\.(?:tsx?|jsx?|mts|cts|mjs|cjs)$/.test(file)) continue;
     const source = loader.read(file);
     if (source === null) continue;
-    for (const specifier of runtimeSpecifiers(file, source)) {
-      if (FORBIDDEN_SPECIFIER.test(specifier)) {
+    for (const specifier of staticSpecifiers(file, source)) {
+      if (isForbiddenSpecifier(specifier)) {
         violations.push([...chain, specifier].join(" -> "));
         continue;
       }
@@ -340,14 +470,43 @@ function collectRuntimeGraph(
   return { files: [...files], violations };
 }
 
-function exportedNames(file: string, source: string): Set<string> {
-  const sourceFile = parseSource(file, source);
+function exportedNames(
+  file: string,
+  loader: GraphLoader = diskLoader,
+  root: string | null = ROOT,
+  seen = new Set<string>(),
+): Set<string> {
   const names = new Set<string>();
+  if (seen.has(file)) return names;
+  seen.add(file);
+  const source = loader.read(file);
+  if (source === null) return names;
+  const sourceFile = parseSource(file, source);
+  const expandAll = (specifier: string): void => {
+    let resolved: string | null = null;
+    if (specifier.startsWith(".")) {
+      resolved = resolveRelativeFile(
+        path.resolve(path.dirname(file), specifier),
+        loader,
+      );
+    } else if (root && specifier.startsWith("@workspace/")) {
+      resolved = resolveWorkspaceFile(root, specifier, loader);
+    }
+    if (resolved) {
+      for (const name of exportedNames(resolved, loader, root, seen)) {
+        names.add(name);
+      }
+    }
+  };
   for (const statement of sourceFile.statements) {
     if (ts.isExportDeclaration(statement)) {
       if (!statement.exportClause) {
-        names.add("*");
-      } else if (ts.isNamedExports(statement.exportClause)) {
+        if (statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)) {
+          expandAll(statement.moduleSpecifier.text);
+        }
+        continue;
+      }
+      if (ts.isNamedExports(statement.exportClause)) {
         for (const element of statement.exportClause.elements) {
           names.add(element.name.text);
         }
@@ -363,18 +522,12 @@ function exportedNames(file: string, source: string): Set<string> {
     const modifiers = ts.canHaveModifiers(statement)
       ? ts.getModifiers(statement)
       : undefined;
-    if (
-      !modifiers?.some(
-        (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-      )
-    ) {
+    if (!modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) {
       continue;
     }
     if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
-        if (ts.isIdentifier(declaration.name)) {
-          names.add(declaration.name.text);
-        }
+        if (ts.isIdentifier(declaration.name)) names.add(declaration.name.text);
       }
     } else if (
       (ts.isFunctionDeclaration(statement) ||
@@ -396,8 +549,10 @@ function runtimeBarrelViolations(
   runtimeFile: string,
   runtimeSource: string,
 ): string[] {
-  const runtimeNames = exportedNames(runtimeFile, runtimeSource);
-  const indexNames = exportedNames(indexFile, indexSource);
+  const runtimeNames = exportedNames(runtimeFile, memoryLoader(new Map([[runtimeFile, runtimeSource]])), null);
+  const indexNames = new Set(
+    exportedNames(indexFile, memoryLoader(new Map([[indexFile, indexSource]])), null),
+  );
   const violations: string[] = [];
   for (const name of runtimeNames) {
     if (indexNames.has(name)) {
@@ -442,18 +597,14 @@ describe("batch 1 feature runtime entry graph", () => {
     }
   });
 
-  it("exposes a consistent descriptor and activation surface", () => {
+  it("exposes consistent descriptor metadata and activation surface", () => {
     for (const feature of FEATURES) {
       const entry = featureFile(feature, "runtime.ts");
       const source = readFileSync(entry, "utf8");
-      const names = exportedNames(entry, source);
+      const names = exportedNames(entry, memoryLoader(new Map([[entry, source]])), ROOT);
       expect(names.has(RUNTIME_EXPORTS[feature].descriptor)).toBe(true);
       expect(names.has(RUNTIME_EXPORTS[feature].activate)).toBe(true);
     }
-    const activation = vaultRuntimeDescriptor.activate();
-    expect(activation.id).toBe("vault");
-    expect(() => activation.dispose()).not.toThrow();
-    expect(activateVaultRuntime().id).toBe("vault");
   });
 
   it("has no import-time side-effect statements in runtime entries", () => {
@@ -466,8 +617,7 @@ describe("batch 1 feature runtime entry graph", () => {
           const specifier = statement.moduleSpecifier;
           expect(
             statement.importClause !== undefined ||
-              (ts.isStringLiteral(specifier) &&
-                /\.(?:css|json)$/.test(specifier.text)),
+              (ts.isStringLiteral(specifier) && /\.(?:css|json)$/.test(specifier.text)),
             `${feature}/runtime.ts has a bare side-effect import`,
           ).toBe(true);
         }
@@ -475,22 +625,28 @@ describe("batch 1 feature runtime entry graph", () => {
     }
   });
 
-  it("keeps lazy UI entry barrels free of runtime re-exports", () => {
+  it("keeps lazy UI entry barrels on the legacy allowlist without runtime leaks", () => {
     for (const feature of FEATURES) {
       const indexFile = featureFile(feature, "index.ts");
       const runtimeFile = featureFile(feature, "runtime.ts");
       expect(existsSync(indexFile), `${feature}/index.ts missing`).toBe(true);
+      const indexSource = readFileSync(indexFile, "utf8");
+      const runtimeSource = readFileSync(runtimeFile, "utf8");
       const violations = runtimeBarrelViolations(
         indexFile,
-        readFileSync(indexFile, "utf8"),
+        indexSource,
         runtimeFile,
-        readFileSync(runtimeFile, "utf8"),
+        runtimeSource,
       );
       expect(violations, `${feature} UI barrel`).toEqual([]);
+      const names = [...exportedNames(indexFile, diskLoader, ROOT)].sort();
+      expect(new Set(names), `${feature} UI barrel allowlist`).toEqual(
+        new Set(INDEX_ALLOWLIST[feature]),
+      );
     }
   });
 
-  it("rejects React/heavy imports in fixture graphs and barrels", () => {
+  it("rejects transitive React/heavy static imports but allows deferred dynamic import()", () => {
     const fixtureFiles = new Map<string, string>([
       [
         "/fixture/runtime.ts",
@@ -505,40 +661,44 @@ describe("batch 1 feature runtime entry graph", () => {
         'import { useState } from "react";\nexport const helper = useState;',
       ],
       [
-        "/fixture/codemirror.ts",
-        'export const load = () => import("@codemirror/view");',
+        "/fixture/editor.ts",
+        'import { EditorView } from "@workspace/editor";\nexport const editor = EditorView;',
       ],
       [
-        "/fixture/index.ts",
-        'export { value } from "./runtime";',
+        "/fixture/dynamic.ts",
+        'export const loadEditor = () => import("@workspace/editor");\nexport const loadReact = () => import("react");\nexport const loadCM = () => import("@codemirror/view");',
       ],
     ]);
     const fixtureLoader = memoryLoader(fixtureFiles);
-    const transitive = collectRuntimeGraph(
-      "/fixture/runtime.ts",
-      fixtureLoader,
-      null,
-    );
+    const transitive = collectRuntimeGraph("/fixture/runtime.ts", fixtureLoader, null);
     expect(transitive.violations.join("\n")).toContain("heavy.tsx");
     expect(transitive.violations.join("\n")).toContain("react");
 
-    const heavyLoader = memoryLoader(
-      new Map([
-        [
-          "/heavy/runtime.ts",
-          'export const load = () => import("@workspace/editor");',
-        ],
-      ]),
-    );
-    const heavy = collectRuntimeGraph("/heavy/runtime.ts", heavyLoader, null);
+    const heavy = collectRuntimeGraph("/fixture/editor.ts", fixtureLoader, null);
     expect(heavy.violations.join("\n")).toContain("@workspace/editor");
 
-    const barrelViolations = runtimeBarrelViolations(
+    const dynamic = collectRuntimeGraph("/fixture/dynamic.ts", fixtureLoader, null);
+    expect(dynamic.violations).toEqual([]);
+  });
+
+  it("rejects barrels that re-export runtime symbols or the runtime entry", () => {
+    const runtimeSource = 'export const thing = 1;\nexport function activateThing() { return thing; }';
+    const indexSource = 'export { thing } from "./runtime";';
+    const violations = runtimeBarrelViolations(
       "/fixture/index.ts",
-      fixtureFiles.get("/fixture/index.ts")!,
+      indexSource,
       "/fixture/runtime.ts",
-      fixtureFiles.get("/fixture/runtime.ts")!,
+      runtimeSource,
     );
-    expect(barrelViolations.length).toBeGreaterThan(0);
+    expect(violations.join("\n")).toContain("re-exports runtime symbol thing");
+    expect(violations.join("\n")).toContain("references runtime entry");
+
+    const starViolations = runtimeBarrelViolations(
+      "/fixture/index.ts",
+      'export * from "./runtime";',
+      "/fixture/runtime.ts",
+      runtimeSource,
+    );
+    expect(starViolations.join("\n")).toContain("references runtime entry");
   });
 });

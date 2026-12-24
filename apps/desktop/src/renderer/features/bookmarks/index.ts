@@ -1,3 +1,8 @@
+// Lazy UI entry for the bookmarks feature.
+export { DockBookmarks } from "./components/DockBookmarks";
+
+// TEMPORARY (until T14): pre-existing compatibility exports for the dock,
+// commands, and persistence facade. Runtime API lives only in `./runtime`.
 export { bookmarkGroupCommandDeclarations } from "./lib/commands";
 export {
   BookmarkService,
@@ -17,7 +22,6 @@ export {
   toggleBookmarkPath,
 } from "./lib/bookmarkService";
 export type { BookmarkServiceOptions } from "./lib/bookmarkService";
-
 export { useBookmarksStore } from "./store";
 export type {
   BookmarkInput,
@@ -25,4 +29,3 @@ export type {
   BookmarkGroupItem,
   BookmarksAppLike,
 } from "./types";
-export { DockBookmarks } from "./components/DockBookmarks";
