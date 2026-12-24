@@ -22,4 +22,13 @@ export const GENERAL_SPECS: SettingItemSpec[] = [
     type: "dropdown",
     options: [{ label: "English", value: "en" }],
   },
+  {
+    key: "enabledPlugins",
+    name: "Core plugin enabled state",
+    description:
+      "Per-core-plugin enabled flags. Managed from the Core plugins manager.",
+    type: "text",
+    hidden: true,
+    keywords: ["plugin", "core", "enable", "disable"],
+  },
 ];

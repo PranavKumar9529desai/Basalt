@@ -12,6 +12,8 @@ pub mod line_ending;
 pub mod link_key;
 pub mod metadata;
 pub mod search;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod settings;
 pub mod tag;
 pub mod task;
 pub mod text_extract;
@@ -42,6 +44,11 @@ pub use metadata::{FileMetadata, Span};
 pub use search::{
     ContextLine, FileMatch, FileResult, Highlight, LeafType, LineMatch, SearchAnchor,
     SearchContentResult, SearchOptions,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use settings::{
+    SettingDefinition, SettingScope, SettingsMigrationConflict, SettingsMigrationReport,
+    SettingsSchema,
 };
 pub use tag::{TagError, TagKey, TagPattern, TagSegment};
 pub use task::{

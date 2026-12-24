@@ -1,11 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { normalizePasteMediaFetch } from "@workspace/views";
+import {
+  SETTINGS_DEFAULTS as GENERATED_DEFAULTS,
+  SETTINGS_SCHEMA,
+  type SettingsKey,
+} from "../../../../../../../packages/platform/src/generated/settings-schema.generated";
 import { APPEARANCE_SPECS } from "./specs/appearance";
+import { CORE_SPECS } from "./specs";
 import { FILES_LINKS_SPECS } from "./specs/filesLinks";
 import {
+  SETTINGS_DEFAULTS,
   bindSettingsClient,
   mergeSettings,
   setSetting,
+  settingScope,
   useSettingsStore,
 } from "./settings-data";
 
@@ -35,36 +43,45 @@ describe("appearance font settings", () => {
     ]);
   });
 });
-describe("settings scope (ADR-030 §6 Tier 2)", () => {
+describe("settings scope (ADR-0152 generated schema)", () => {
   const original = useSettingsStore.getState().values;
 
   afterEach(() => {
     useSettingsStore.setState({ values: original });
   });
 
-  it("classifies unknown and app-lifecycle keys as app-scoped", async () => {
-    const { settingScope } = await import("./settings-data");
+  it("returns each key's explicit generated scope and no wildcard fallback", () => {
+    for (const key of Object.keys(SETTINGS_SCHEMA)) {
+      expect(settingScope(key), key).toBe(
+        SETTINGS_SCHEMA[key as SettingsKey].scope,
+      );
+    }
+    expect(settingScope("misspelledKey")).toBeUndefined();
+  });
+
+  it("classifies app-lifecycle and appearance keys as app-scoped", () => {
     for (const key of [
       "theme",
       "themeTransitionShape",
+      "themeContrast",
+      "writingVoice",
       "accentColor",
       "fontFamily",
       "textFontFamily",
       "monospaceFontFamily",
       "fontSize",
+      "editorFontSize",
       "zoomLevel",
       "language",
       "autoUpdates",
       "earlyAccess",
-      "spellcheck",
-      "misspelledKey",
+      "gpuPreference",
     ]) {
-      expect(settingScope(key)).toBe("app");
+      expect(settingScope(key), key).toBe("app");
     }
   });
 
-  it("classifies vault-scoped keys Obsidian keeps in the vault", async () => {
-    const { settingScope } = await import("./settings-data");
+  it("classifies vault-scoped keys Obsidian keeps in the vault", () => {
     for (const key of [
       "attachmentFolder",
       "attachmentOrganization",
@@ -79,9 +96,7 @@ describe("settings scope (ADR-030 §6 Tier 2)", () => {
       "autoPairBrackets",
       "vimMode",
       "tabSize",
-      "tabWidth",
       "defaultViewMode",
-      "defaultViewModeNote",
       "fileSortOrder",
       "autoRevealActiveFile",
       "dailyNotesFolder",
@@ -90,8 +105,22 @@ describe("settings scope (ADR-030 §6 Tier 2)", () => {
       "templateFolder",
       "weeklyNotesEnabled",
       "enabledPlugins",
+      "mermaidVaultTrust",
+      "spellcheck",
+      "spellcheckLanguages",
+      "pasteMediaFetch",
+      "calendarWeekStart",
+      "fileAssociations",
+      "autoUpdateLinks",
+      "tasksGlobalFilter",
+      "tasksDoneDateAutoAdd",
+      "tasksCancelledDateAutoAdd",
+      "tasksCreatedDateAutoAdd",
+      "tasksStatusSequence",
+      "tasksNewTaskPosition",
+      "tasksRemoveScheduledOnRecurrence",
     ]) {
-      expect(settingScope(key)).toBe("vault");
+      expect(settingScope(key), key).toBe("vault");
     }
   });
 
@@ -101,6 +130,41 @@ describe("settings scope (ADR-030 §6 Tier 2)", () => {
     expect(values.theme).toBe("dracula");
     expect(values.templateFolder).toBe("T");
     expect(values.attachmentFolder).toBe("_attachments");
+  });
+
+  it("derives every default from the generated Rust schema", () => {
+    for (const key of Object.keys(SETTINGS_SCHEMA)) {
+      expect(SETTINGS_DEFAULTS[key], key).toEqual(
+        GENERATED_DEFAULTS[key as SettingsKey],
+      );
+      expect(SETTINGS_DEFAULTS[key], key).toEqual(
+        SETTINGS_SCHEMA[key as SettingsKey].default,
+      );
+    }
+  });
+
+  it("covers every schema key with exactly one UI spec and no orphans", () => {
+    const specs = Object.values(CORE_SPECS).flat();
+    const specKeys = specs.flatMap((spec) => (spec.key ? [spec.key] : []));
+    for (const key of Object.keys(SETTINGS_SCHEMA)) {
+      expect(
+        specKeys.filter((candidate) => candidate === key),
+        `UI spec coverage for ${key}`,
+      ).toHaveLength(1);
+    }
+    const orphans = specKeys.filter((key) => !(key in SETTINGS_SCHEMA));
+    expect(orphans).toEqual([]);
+    for (const spec of specs) {
+      if (!spec.key) continue;
+      expect(spec.name.trim().length, spec.key).toBeGreaterThan(0);
+      expect(
+        typeof spec.description === "string" && spec.description.length > 0,
+        `${spec.key} description`,
+      ).toBe(true);
+      if (spec.type === "dropdown" || spec.type === "color") {
+        expect(spec.options?.length, `${spec.key} options`).toBeGreaterThan(0);
+      }
+    }
   });
 });
 
@@ -331,8 +395,6 @@ describe("authoritative SettingsClient projection", () => {
       key: "pasteMediaFetch",
       value: undefined,
     });
-    expect("pasteMediaFetch" in useSettingsStore.getState().values).toBe(
-      false,
-    );
+    expect("pasteMediaFetch" in useSettingsStore.getState().values).toBe(false);
   });
 });

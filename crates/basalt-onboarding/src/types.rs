@@ -1,12 +1,16 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "snake_case")]
-pub enum SettingScope {
-    App,
-    Vault,
-}
+// Compile the canonical Rust schema module from `basalt-types` directly into
+// this crate: `basalt-onboarding` has no manifest dependency on `basalt-types`,
+// and this keeps onboarding parity with the single schema source without a
+// duplicate map.
+#[path = "../../basalt-types/src/settings.rs"]
+mod settings;
+
+pub use settings::{
+    SettingScope, SettingsMigrationConflict, SettingsMigrationReport, SettingsSchema,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]

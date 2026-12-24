@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::types::SettingScope;
+use crate::types::{SettingScope, SettingsSchema};
 
 pub const IMPORT_KEYS: &[&str] = &[
     "theme",
@@ -28,37 +28,13 @@ pub const IMPORT_KEYS: &[&str] = &[
     "enabledPlugins",
 ];
 
+/// The tier that owns a setting, derived from the canonical Rust schema.
 pub fn scope_of(key: &str) -> Option<SettingScope> {
-    Some(match key {
-        "theme"
-        | "accentColor"
-        | "fontSize"
-        | "fontFamily"
-        | "textFontFamily"
-        | "monospaceFontFamily" => SettingScope::App,
-        "attachmentFolder"
-        | "attachmentOrganization"
-        | "newLinkFormat"
-        | "defaultNoteLocation"
-        | "readableLineLength"
-        | "strictLineBreaks"
-        | "showLineNumbers"
-        | "foldHeading"
-        | "autoPairBrackets"
-        | "vimMode"
-        | "tabSize"
-        | "defaultViewMode"
-        | "dailyNotesFolder"
-        | "dailyNoteDateFormat"
-        | "dailyNoteTemplate"
-        | "templateFolder"
-        | "enabledPlugins" => SettingScope::Vault,
-        _ => return None,
-    })
+    SettingsSchema::scope_of(key)
 }
 
 pub fn validate_target(key: &str, value: &Value) -> Result<(), &'static str> {
-    if !IMPORT_KEYS.contains(&key) {
+    if SettingsSchema::scope_of(key).is_none() || !IMPORT_KEYS.contains(&key) {
         return Err("unknown import key");
     }
     match key {
@@ -200,10 +176,28 @@ mod tests {
     #[test]
     fn accepts_supported_values_and_scopes_every_import_key() {
         for key in IMPORT_KEYS {
-            assert!(scope_of(key).is_some(), "missing scope for {key}");
+            let declared = SettingsSchema::scope_of(key)
+                .unwrap_or_else(|| panic!("missing schema entry for {key}"));
+            assert_eq!(scope_of(key), Some(declared), "scope drift for {key}");
         }
+        assert_eq!(scope_of("misspelledKey"), None);
         assert!(validate_target("newLinkFormat", &json!("markdown")).is_ok());
         assert!(validate_target("enabledPlugins", &json!({"canvas": true})).is_ok());
+    }
+
+    #[test]
+    fn schema_defaults_are_importable_for_declared_sets() {
+        for (key, allowed) in DECLARED_SETS {
+            let default = SettingsSchema::default_value(key)
+                .unwrap_or_else(|| panic!("missing schema default for {key}"));
+            let default = default.as_str().unwrap_or_else(|| {
+                panic!("declared-set default for {key} must be a string")
+            });
+            assert!(
+                allowed.contains(&default),
+                "{key} default {default:?} is not in its declared set"
+            );
+        }
     }
 
     #[test]

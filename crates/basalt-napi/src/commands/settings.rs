@@ -1,46 +1,10 @@
 
+use basalt_types::settings::{
+    SettingScope, SettingsMigrationReport, SettingsSchema,
+};
+
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
-
-/// Which persistence tier owns a setting (ADR-030 §6, ADR-083 §2.1).
-///
-/// Declared once per key; `set_setting` routes by it, the settings UI labels
-/// rows with it, and the Obsidian importer targets by it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SettingScope {
-    App,
-    Vault,
-}
-
-impl SettingScope {
-    /// The tier that declares `key`. App-level: appearance, language, updates —
-    /// everything ADR-030 §6 lists under Tier 1. Everything Obsidian keeps
-    /// inside the vault is `Vault`.
-    #[must_use]
-    pub fn of_key(key: &str) -> Self {
-        if APP_SCOPED_KEYS.contains(&key) {
-            Self::App
-        } else {
-            Self::Vault
-        }
-    }
-}
-
-pub(super) const APP_SCOPED_KEYS: &[&str] = &[
-    "theme",
-    "themeTransitionShape",
-    "accentColor",
-    "fontFamily",
-    "textFontFamily",
-    "monospaceFontFamily",
-    "fontSize",
-    "zoomLevel",
-    "language",
-    "autoUpdates",
-    "earlyAccess",
-    "gpuPreference",
-];
 
 /// Write a setting into the tier its key declares.
 pub fn set_setting(
@@ -58,7 +22,17 @@ pub(super) fn set_setting_impl(
     value: serde_json::Value,
     state: &AppState,
 ) -> AppResult<()> {
-    match SettingScope::of_key(key) {
+    let scope = SettingsSchema::scope_of(key)
+        .ok_or_else(|| AppError::Validation(format!("unknown setting: {key}")))?;
+    if let Some(db) = state.current_workspace_db() {
+        let report = db.migrate_settings_scopes(state, |config| {
+            crate::core::config::persist_config(state, config)
+        })?;
+        if report.changed() {
+            state.load_vault_settings_cache(db.load_vault_settings_raw()?);
+        }
+    }
+    match scope {
         SettingScope::App => {
             let is_gpu = key == crate::core::gpu_preference::SETTING_KEY;
             let persisted = crate::config::update_config(state, |config| {
@@ -88,6 +62,19 @@ pub(super) fn set_setting_impl(
             Ok(())
         }
     }
+}
+
+/// Persist the lossless settings scope migration for the active vault and
+/// refresh the in-memory vault-tier cache.
+pub fn migrate_settings_scopes(
+    state: &AppState,
+    db: &crate::workspace::WorkspaceDb,
+) -> AppResult<SettingsMigrationReport> {
+    let report = db.migrate_settings_scopes(state, |config| {
+        crate::core::config::persist_config(state, config)
+    })?;
+    state.load_vault_settings_cache(db.load_vault_settings_raw()?);
+    Ok(report)
 }
 
 pub fn list_snippets(
@@ -138,8 +125,44 @@ pub(super) fn set_snippet_enabled_impl(
 }
 
 #[cfg(test)]
+mod export_bindings {
+    use basalt_types::settings::SettingsSchema;
+
+    /// `cargo test -p basalt-napi export_bindings` refreshes the generated TS.
+    #[test]
+    fn export_settings_schema() {
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/platform/src/generated/settings-schema.generated.ts");
+        std::fs::write(out, SettingsSchema::render_typescript()).unwrap();
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
+    use std::path::{Path, PathBuf};
+
+    fn collect_source_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                collect_source_files(&path, out);
+            } else if matches!(
+                path.extension().and_then(|ext| ext.to_str()),
+                Some("ts" | "tsx" | "rs")
+            ) && !path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.contains(".test."))
+            {
+                out.push(path);
+            }
+        }
+    }
 
     #[test]
     fn set_setting_mutates_in_memory_config() {
@@ -154,6 +177,257 @@ mod tests {
             state.config.read().settings.get("theme").unwrap(),
             &serde_json::json!("nord")
         );
+    }
+
+    #[test]
+    fn set_setting_rejects_unknown_keys_without_wildcard_scope() {
+        let state = AppState::default();
+        let result = set_setting_impl("misspelledKey", serde_json::json!(true), &state);
+        assert!(matches!(result, Err(AppError::Validation(_))));
+    }
+
+    #[test]
+    fn every_known_setting_key_is_classified_in_the_schema() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut files = Vec::new();
+        collect_source_files(
+            &root.join("apps/desktop/src/renderer/features/settings/lib/specs"),
+            &mut files,
+        );
+        let mut unclassified = HashSet::new();
+        for path in &files {
+            let source = std::fs::read_to_string(path).expect("read settings spec");
+            for literal in source.split("key: \"").skip(1) {
+                let Some(end) = literal.find('"') else {
+                    continue;
+                };
+                let key = &literal[..end];
+                if SettingsSchema::scope_of(key).is_none() {
+                    unclassified.insert(key.to_owned());
+                }
+            }
+        }
+        // Every key read or written by non-test renderer code must be schema
+        // classified too — adding a setting without a schema entry fails here.
+        let mut renderer_files = Vec::new();
+        collect_source_files(&root.join("apps/desktop/src/renderer"), &mut renderer_files);
+        for path in renderer_files {
+            if path
+                .components()
+                .any(|part| part.as_os_str().to_string_lossy().starts_with("test"))
+            {
+                continue;
+            }
+            let Ok(source) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            for marker in ["getSetting(\"", "setSetting(\"", "useSetting(\""] {
+                for rest in source.split(marker).skip(1) {
+                    let Some(end) = rest.find('"') else {
+                        continue;
+                    };
+                    let key = &rest[..end];
+                    if !key.is_empty()
+                        && key
+                            .chars()
+                            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                        && SettingsSchema::scope_of(key).is_none()
+                    {
+                        unclassified.insert(key.to_owned());
+                    }
+                }
+            }
+        }
+        // The existing defaults snapshot was deleted; keep a regression floor
+        // for the representative previously-contradictory keys.
+        for key in [
+            "editorFontSize",
+            "spellcheck",
+            "pasteMediaFetch",
+            "themeContrast",
+            "writingVoice",
+            "calendarWeekStart",
+            "fileAssociations",
+            "tasksGlobalFilter",
+            "tasksDoneDateAutoAdd",
+            "tasksCancelledDateAutoAdd",
+            "tasksStatusSequence",
+            "tasksNewTaskPosition",
+            "tasksRemoveScheduledOnRecurrence",
+            "autoUpdateLinks",
+        ] {
+            assert!(
+                SettingsSchema::scope_of(key).is_some(),
+                "representative setting {key} must be classified"
+            );
+        }
+        assert!(
+            unclassified.is_empty(),
+            "unclassified settings keys: {unclassified:?}"
+        );
+    }
+
+    #[test]
+    fn migration_moves_contradictory_keys_and_reports_conflicts_across_reopen() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config_path = dir.path().join("config.json");
+        let db_path = dir.path().join("workspace.redb");
+        let state = AppState::default();
+        {
+            let mut config = state.config.write();
+            config.settings.extend([
+                ("theme".to_owned(), serde_json::json!("nord")),
+                ("editorFontSize".to_owned(), serde_json::json!(18)),
+                ("spellcheck".to_owned(), serde_json::json!(false)),
+                ("pasteMediaFetch".to_owned(), serde_json::json!("off")),
+                ("calendarWeekStart".to_owned(), serde_json::json!("1")),
+                (
+                    "fileAssociations".to_owned(),
+                    serde_json::json!({"*.foo": "note"}),
+                ),
+                ("tasksGlobalFilter".to_owned(), serde_json::json!("#work")),
+                ("tasksDefaultPriority".to_owned(), serde_json::json!("high")),
+                ("tasksDoneDateAutoAdd".to_owned(), serde_json::json!(false)),
+                (
+                    "tasksCancelledDateAutoAdd".to_owned(),
+                    serde_json::json!(false),
+                ),
+                (
+                    "tasksCreatedDateAutoAdd".to_owned(),
+                    serde_json::json!(true),
+                ),
+                ("tasksStatusSequence".to_owned(), serde_json::json!("done")),
+                ("tasksNewTaskPosition".to_owned(), serde_json::json!("below")),
+                (
+                    "tasksRemoveScheduledOnRecurrence".to_owned(),
+                    serde_json::json!(true),
+                ),
+                ("autoUpdateLinks".to_owned(), serde_json::json!(false)),
+                ("fileSortOrder".to_owned(), serde_json::json!("name-asc")),
+            ]);
+        }
+        let db = crate::workspace::WorkspaceDb::open_or_create(&db_path).expect("open db");
+        db.set_vault_settings(&std::collections::HashMap::from([
+            ("attachmentFolder".to_owned(), serde_json::json!("_assets")),
+            ("editorFontSize".to_owned(), serde_json::json!(22)),
+            ("themeContrast".to_owned(), serde_json::json!("0.5")),
+            ("writingVoice".to_owned(), serde_json::json!("editorial")),
+            ("fileSortOrder".to_owned(), serde_json::json!("name-desc")),
+            ("unknownKey".to_owned(), serde_json::json!({"keep": true})),
+            ("enabled_snippets".to_owned(), serde_json::json!(["a.css"])),
+        ]))
+        .expect("seed vault settings");
+
+        let report = db
+            .migrate_settings_scopes(&state, |config| {
+                crate::core::config::update_config_at(&state, &config_path, |current| {
+                    *current = config.clone();
+                })
+            })
+            .expect("migrate");
+
+        assert!(report.moved_to_app.contains(&"themeContrast".to_owned()));
+        assert!(report.moved_to_app.contains(&"writingVoice".to_owned()));
+        assert!(report.moved_to_vault.contains(&"spellcheck".to_owned()));
+        assert!(report.moved_to_vault.contains(&"pasteMediaFetch".to_owned()));
+        assert!(report.moved_to_vault.contains(&"calendarWeekStart".to_owned()));
+        assert!(report.moved_to_vault.contains(&"fileAssociations".to_owned()));
+        assert!(report.moved_to_vault.contains(&"autoUpdateLinks".to_owned()));
+        for key in [
+            "editorFontSize",
+            "fileSortOrder",
+        ] {
+            assert!(
+                report.conflicts.iter().any(|conflict| conflict.key == key),
+                "missing conflict report for {key}"
+            );
+        }
+        let font_conflict = report
+            .conflicts
+            .iter()
+            .find(|conflict| conflict.key == "editorFontSize")
+            .unwrap();
+        assert_eq!(font_conflict.kept_value, serde_json::json!(22));
+
+        let app = state.config.read().settings.clone();
+        assert_eq!(app.get("theme"), Some(&serde_json::json!("nord")));
+        assert_eq!(app.get("editorFontSize"), Some(&serde_json::json!(22)));
+        assert_eq!(app.get("themeContrast"), Some(&serde_json::json!("0.5")));
+        assert_eq!(app.get("writingVoice"), Some(&serde_json::json!("editorial")));
+        for key in [
+            "spellcheck",
+            "pasteMediaFetch",
+            "calendarWeekStart",
+            "fileAssociations",
+            "tasksGlobalFilter",
+            "tasksDefaultPriority",
+            "tasksDoneDateAutoAdd",
+            "tasksCancelledDateAutoAdd",
+            "tasksCreatedDateAutoAdd",
+            "tasksStatusSequence",
+            "tasksNewTaskPosition",
+            "tasksRemoveScheduledOnRecurrence",
+            "autoUpdateLinks",
+            "fileSortOrder",
+        ] {
+            assert!(!app.contains_key(key), "stale app key {key}");
+        }
+
+        let vault = db.load_vault_settings_raw().expect("raw vault");
+        assert_eq!(
+            vault.get("attachmentFolder"),
+            Some(&serde_json::json!("_assets"))
+        );
+        assert_eq!(vault.get("spellcheck"), Some(&serde_json::json!(false)));
+        assert_eq!(
+            vault.get("pasteMediaFetch"),
+            Some(&serde_json::json!("off"))
+        );
+        assert_eq!(vault.get("calendarWeekStart"), Some(&serde_json::json!("1")));
+        assert_eq!(
+            vault.get("fileAssociations"),
+            Some(&serde_json::json!({"*.foo": "note"}))
+        );
+        assert_eq!(
+            vault.get("autoUpdateLinks"),
+            Some(&serde_json::json!(false))
+        );
+        assert_eq!(vault.get("fileSortOrder"), Some(&serde_json::json!("name-desc")));
+        assert!(!vault.contains_key("editorFontSize"));
+        assert!(!vault.contains_key("themeContrast"));
+        assert!(!vault.contains_key("writingVoice"));
+        assert_eq!(
+            vault.get("unknownKey"),
+            Some(&serde_json::json!({"keep": true}))
+        );
+        assert_eq!(
+            vault.get("enabled_snippets"),
+            Some(&serde_json::json!(["a.css"]))
+        );
+
+        // Reopen both stores: persisted config + redb carry the migrated tiers.
+        drop(db);
+        let persisted: crate::core::config::AppConfig =
+            serde_json::from_slice(&std::fs::read(&config_path).expect("read config"))
+                .expect("parse config");
+        assert_eq!(
+            persisted.settings.get("editorFontSize"),
+            Some(&serde_json::json!(22))
+        );
+        assert!(!persisted.settings.contains_key("spellcheck"));
+        let reopened = crate::workspace::WorkspaceDb::open_or_create(&db_path).expect("reopen");
+        let reopened_vault = reopened.load_vault_settings_raw().expect("load reopened");
+        assert_eq!(
+            reopened_vault.get("spellcheck"),
+            Some(&serde_json::json!(false))
+        );
+        assert!(!reopened_vault.contains_key("editorFontSize"));
+        let reopened_state = AppState::new(persisted);
+        let second = reopened
+            .migrate_settings_scopes(&reopened_state, |_| Ok(()))
+            .expect("second migration is a no-op");
+        assert!(!second.changed());
+        assert!(second.conflicts.is_empty());
     }
 
     #[test]

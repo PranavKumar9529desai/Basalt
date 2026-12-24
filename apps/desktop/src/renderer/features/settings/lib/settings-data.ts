@@ -7,16 +7,23 @@ import { expectSuccess } from "@workspace/platform";
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 
+import {
+  SETTINGS_DEFAULTS as GENERATED_DEFAULTS,
+  SETTINGS_SCHEMA,
+  type SettingsKey,
+  type SettingsScopeName,
+} from "../../../../../../../packages/platform/src/generated/settings-schema.generated";
+
 /**
  * Pure React projection of the settings owned by `SettingsClient`
  * (ADR-0140 decision 46): once bound, the client is the only writer and
  * the store follows `settings:changed`; pre-bind values stay out of the
- * owner. New keys join `DEFAULTS` below.
+ * owner.
  */
 
 import type { FileSortOrder } from "../../vault/types";
 
-export type { FileSortOrder };
+export type { FileSortOrder, SettingsKey, SettingsScopeName };
 /** Curated prose typography preset (Modern sans, Editorial serif, Drafting mono). */
 export type WritingVoice = "modern" | "editorial" | "drafting";
 /** Which GPU Chromium should prefer. Applied on the next launch. */
@@ -31,248 +38,83 @@ export type ThemeTransitionShape =
   | "rectangle"
   | "triangle";
 
-/** Where pasted/dropped attachments are saved. */
-const ATTACHMENT_FOLDER_DEFAULT = "_attachments";
-
-/** Canonical defaults for every setting. Add new settings here. */
-const DEFAULTS = {
-  theme: "dark" as string,
-  /** Geometric reveal shape when switching themes. */
-  themeTransitionShape: "circle" as ThemeTransitionShape,
-  /** −1…+1 text-tier scaling; "0" is the designed ladder. */
-  themeContrast: "0",
-  /** Curated prose typography voice (overridden when `textFontFamily` is set). */
-  writingVoice: "modern" as WritingVoice,
-  /** `discrete` pins the NVIDIA render node (ANGLE Vulkan rejected on Wayland). */
-  gpuPreference: "auto" as GpuPreference,
-  /** Folder where pasted/dropped attachments are stored, vault-relative. */
-  attachmentFolder: ATTACHMENT_FOLDER_DEFAULT,
-  /** Pattern → view type overrides (`*.ext` or exact name). Empty = registry default. */
-  fileAssociations: {} as Record<string, string>,
-  fileSortOrder: "name-asc" as FileSortOrder,
-  autoRevealActiveFile: false as boolean,
-  mermaidVaultTrust: false as boolean,
-  /** How attachments are organized under the attachment folder. */
-  attachmentOrganization: "flat" as
+/** Generated defaults with the existing value-domain types for narrowed keys. */
+type SettingsValueTypes = {
+  themeTransitionShape: ThemeTransitionShape;
+  writingVoice: WritingVoice;
+  gpuPreference: GpuPreference;
+  fileAssociations: Record<string, string>;
+  fileSortOrder: FileSortOrder;
+  attachmentOrganization:
     | "flat"
     | "by_note"
     | "by_type"
     | "by_date"
     | "vault_root"
     | "same_folder"
-    | "subfolder",
-  /** Template for attachment file naming. */
-  attachmentNaming: "{original_name}" as
+    | "subfolder";
+  attachmentNaming:
     | "{original_name}"
     | "{note_name}-{n}"
-    | "{date}-{original_name}",
-  /** Token template for the attachment folder. Empty = use attachmentOrganization. */
-  attachmentPathTemplate: "" as string,
-  /** Token template for the attachment file name (no extension). Empty = use attachmentNaming. */
-  attachmentNameTemplate: "" as string,
-  /** Format for bare `${date}` inside attachment templates. */
-  attachmentDateFormat: "YYYYMMDD" as string,
-  /** Per-note / per-folder template overrides, keyed by vault-relative path. */
-  attachmentOverrides: {} as Record<
+    | "{date}-{original_name}";
+  attachmentOverrides: Record<
     string,
     { pathTemplate?: string; nameTemplate?: string; dateFormat?: string }
-  >,
-  /** Folder prefixes whose notes always use the global templates. */
-  attachmentExcludePaths: [] as string[],
-  /** Extensions saved under their original name (lowercase, no dot). */
-  attachmentExcludeExtensions: [] as string[],
-  /** Auto-rename attachments when the parent note is renamed. */
-  renameAttachmentsWithNote: true as boolean,
-  /** Relative folder containing template notes (Templates plugin). */
-  templateFolder: "Templates" as string,
-  /** Folder where new daily notes are created (Daily notes plugin). */
-  dailyNotesFolder: "Daily" as string,
-  /** Daily note file-name pattern (Moment-style tokens, may contain slashes). */
-  dailyNoteDateFormat: "YYYY-MM-DD" as string,
-  /** Template file to apply to new daily notes; empty = blank note. */
-  dailyNoteTemplate: "" as string,
-  /** First day of week in the calendar sidebar: "auto" uses locale, or 0-6 (Sun-Sat). */
-  calendarWeekStart: "auto" as string,
-  /** Show week numbers in the calendar sidebar. */
-  calendarShowWeekNumbers: true as boolean,
-  /** Enable weekly notes (Periodic notes). */
-  weeklyNotesEnabled: true as boolean,
-  /** Folder where new weekly notes are created (Periodic notes). */
-  weeklyNotesFolder: "Weekly" as string,
-  /** Weekly note file-name pattern (default gggg-[W]ww). */
-  weeklyNoteFormat: "gggg-[W]ww" as string,
-  /** Template file to apply to new weekly notes. */
-  weeklyNoteTemplate: "" as string,
-  /** Enable monthly notes (Periodic notes). */
-  monthlyNotesEnabled: true as boolean,
-  /** Folder where new monthly notes are created (Periodic notes). */
-  monthlyNotesFolder: "Monthly" as string,
-  /** Monthly note file-name pattern (default YYYY-MM). */
-  monthlyNoteFormat: "YYYY-MM" as string,
-  /** Template file to apply to new monthly notes. */
-  monthlyNoteTemplate: "" as string,
-  /** Enable quarterly notes (Periodic notes). */
-  quarterlyNotesEnabled: true as boolean,
-  /** Folder where new quarterly notes are created (Periodic notes). */
-  quarterlyNotesFolder: "Quarterly" as string,
-  /** Quarterly note file-name pattern (default YYYY-[Q]Q). */
-  quarterlyNoteFormat: "YYYY-[Q]Q" as string,
-  /** Template file to apply to new quarterly notes. */
-  quarterlyNoteTemplate: "" as string,
-  /** Enable yearly notes (Periodic notes). */
-  yearlyNotesEnabled: true as boolean,
-  /** Folder where new yearly notes are created (Periodic notes). */
-  yearlyNotesFolder: "Yearly" as string,
-  /** Yearly note file-name pattern (default YYYY). */
-  yearlyNoteFormat: "YYYY" as string,
-  /** Template file to apply to new yearly notes. */
-  yearlyNoteTemplate: "" as string,
-  /** Auto-update to the latest stable release (General). */
-  autoUpdates: true as boolean,
-  /** Auto-update to early access builds (General). */
-  earlyAccess: false as boolean,
-  /** Display language code (General). */
-  language: "en" as string,
-  /** Accent color override; empty = follow the active theme (Appearance). */
-  accentColor: "" as string,
-  /** Interface font family override; empty = token default (Appearance). */
-  fontFamily: "" as string,
-  /** Note prose font family override; empty = use the interface font. */
-  textFontFamily: "" as string,
-  /** Monospace font family override; empty = token default (Appearance). */
-  monospaceFontFamily: "" as string,
-  /** Base interface font size in px (Appearance). */
-  fontSize: 14 as number,
-  /** Editor prose font size in px (Appearance / Ctrl+Wheel). */
-  editorFontSize: 16 as number,
-  /** Interface zoom percentage (Appearance). */
-  zoomLevel: 100 as number,
-  /** Default view mode for new tabs (Editor). */
-  defaultViewMode: "live-preview" as "live-preview" | "reading",
-  /** Center and limit text line width for reading comfort (Editor). */
-  readableLineLength: true as boolean,
-  /** CommonMark strict line break rules (Editor). */
-  strictLineBreaks: false as boolean,
-  /** Show line numbers in the editor gutter (Editor). */
-  showLineNumbers: false as boolean,
-  /** Allow collapsing sections underneath Markdown headings (Editor). */
-  foldHeading: true as boolean,
-  /** Allow collapsing indented blocks and lists (Editor). */
-  foldIndent: true as boolean,
-  /** Auto-close brackets and markdown formatting pairs (Editor). */
-  autoPairBrackets: true as boolean,
-  /** Show floating formatting toolbar on text selection (Editor). */
-  showFloatingToolbar: false as boolean,
-  /** Show "Press / to insert blocks" placeholder on focused empty lines (Editor). */
-  showInsertPlaceholder: false as boolean,
-  /** Enable native Chromium spellcheck in the editor and note title (Editor). */
-  spellcheck: true as boolean,
-  /** Active Chromium spellcheck languages on Windows/Linux (empty = OS locale). */
-  spellcheckLanguages: [] as string[],
-  /** Indentation unit: 2 spaces, 4 spaces, or a tab (Editor). */
-  tabSize: "2" as "2" | "4" | "tab",
-  /** Vim modal editing keybindings (Editor). */
-  vimMode: false as boolean,
-  /** Strip trailing whitespace on save; hard line breaks preserved (Editor). */
-  lintTrailingWhitespace: false as boolean,
-  /** Collapse blank runs to one blank on save (Editor). */
-  lintCollapseBlankLines: false as boolean,
-  /** Ensure blank lines around headings on save (Editor). */
-  lintHeadingSpacing: false as boolean,
-  /** Normalize `*`/`+` bullets to `-` on save (Editor). */
-  lintListMarkers: false as boolean,
-  /** Sort top-level frontmatter keys on save (Editor). */
-  lintYamlSort: false as boolean,
-  /** Where newly created notes are saved (Files & links). */
-  defaultNoteLocation: "vault-root" as
-    | "vault-root"
-    | "same-folder"
-    | "specified-folder",
-  /** Format used for new internal links (Files & links). */
-  newLinkFormat: "wikilink" as "wikilink" | "markdown",
-  /** Update internal links when a note is renamed or moved (Files & links). */
-  autoUpdateLinks: true as boolean,
-  /** Rich-paste mode; Plain text declines rich content and pastes raw text. */
-  defaultPasteMode: "smart" as "smart" | "keep-formatting" | "plain-text",
-  /** When a pasted URL wraps the current selection into a link (Files & links). */
-  pastedUrlMode: "smart" as "smart" | "always" | "never",
-  /** Save pasted images into the vault; Off keeps remote URLs. */
-  pasteMediaFetch: "all" as PasteMediaFetchMode,
-  /** Label the paste chooser with the source page's vendor (Files & links). */
-  pasteShowProvenance: true as boolean,
-  /** Global filter applied to all task queries (Tasks). */
-  tasksGlobalFilter: "" as string,
-  /** Priority applied to new tasks; "none" omits a signifier (Tasks). */
-  tasksDefaultPriority: "none" as
+  >;
+  attachmentExcludePaths: string[];
+  attachmentExcludeExtensions: string[];
+  defaultViewMode: "live-preview" | "reading";
+  spellcheckLanguages: string[];
+  tabSize: "2" | "4" | "tab";
+  defaultNoteLocation: "vault-root" | "same-folder" | "specified-folder";
+  newLinkFormat: "wikilink" | "markdown";
+  defaultPasteMode: "smart" | "keep-formatting" | "plain-text";
+  pastedUrlMode: "smart" | "always" | "never";
+  pasteMediaFetch: PasteMediaFetchMode;
+  tasksDefaultPriority:
     | "none"
     | "highest"
     | "high"
     | "medium"
     | "low"
-    | "lowest",
-  /** Auto-stamp ⭐ (done date) when a task is completed (Tasks). */
-  tasksDoneDateAutoAdd: true as boolean,
-  /** Auto-stamp ️✖️ (cancelled date) when a task is cancelled (Tasks). */
-  tasksCancelledDateAutoAdd: true as boolean,
-  /** Status-cycling sequence (`in_progress` = [/], `done` = [x]). */
-  tasksStatusSequence: "in_progress,done" as string,
-  /** Where a new task line is inserted relative to the cursor (Tasks). */
-  tasksNewTaskPosition: "above" as "above" | "below",
-  /** Remove the scheduled signifier when a recurring task is completed. */
-  tasksRemoveScheduledOnRecurrence: false as boolean,
-  /** Per-core-plugin enabled state (Core plugins manager). Absent = enabled. */
-  enabledPlugins: {} as Record<string, boolean>,
+    | "lowest";
+  tasksNewTaskPosition: "above" | "below";
+  enabledPlugins: Record<string, boolean>;
 };
+
+type WidenDefault<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends boolean
+      ? boolean
+      : T;
+type BaseSettingsValues = {
+  -readonly [K in SettingsKey]: WidenDefault<
+    (typeof SETTINGS_SCHEMA)[K]["default"]
+  >;
+};
+type SettingsValues = Omit<BaseSettingsValues, keyof SettingsValueTypes> &
+  SettingsValueTypes;
+
+/** Generated canonical defaults; the Rust schema is the single source. */
+const DEFAULTS: SettingsValues =
+  GENERATED_DEFAULTS as unknown as SettingsValues;
 
 /** Canonical defaults snapshot for the boot seeder: bootstrapSession spreads
  *  it under the persisted boot payload so absent keys reset to defaults on
  *  every boot/vault switch instead of leaking the previous vault's values. */
 export const SETTINGS_DEFAULTS: Readonly<Record<string, unknown>> = DEFAULTS;
 
-type SettingsKey = keyof typeof DEFAULTS;
-type SettingsValues = typeof DEFAULTS;
-
 /**
- * Persistence tier per setting (ADR-030 §6): mirrors
- * `SettingScope::of_key` in Rust; a parity test asserts they agree.
+ * Explicit persistence tier from the generated Rust settings schema.
+ * Unknown keys have no wildcard fallback and return `undefined`.
  */
-export type SettingScopeName = "app" | "vault";
-
-/** Vault tier per ADR-030 §6 Tier 2; every other key is app-scoped. */
-const VAULT_SCOPED_SETTING_KEYS = new Set<string>([
-  "attachmentFolder",
-  "attachmentOrganization",
-  "attachmentNaming",
-  "renameAttachmentsWithNote",
-  "newLinkFormat",
-  "defaultNoteLocation",
-  "readableLineLength",
-  "strictLineBreaks",
-  "showLineNumbers",
-  "foldHeading",
-  "foldIndent",
-  "autoPairBrackets",
-  "showFloatingToolbar",
-  "showInsertPlaceholder",
-  "vimMode",
-  "tabSize",
-  "tabWidth",
-  "defaultViewMode",
-  "defaultViewModeNote",
-  "fileSortOrder",
-  "autoRevealActiveFile",
-  "dailyNotesFolder",
-  "dailyNoteDateFormat",
-  "dailyNoteTemplate",
-  "templateFolder",
-  "weeklyNotesEnabled",
-  "enabledPlugins",
-  "mermaidVaultTrust",
-]);
-
-/** Scope of a setting key; keys not in the vault map are app-scoped. */
-export function settingScope(key: string): SettingScopeName {
-  return VAULT_SCOPED_SETTING_KEYS.has(key) ? "vault" : "app";
+export function settingScope(key: string): SettingsScopeName | undefined {
+  if (!Object.prototype.hasOwnProperty.call(SETTINGS_SCHEMA, key)) {
+    return undefined;
+  }
+  return SETTINGS_SCHEMA[key as SettingsKey].scope;
 }
 
 interface SettingsStore {
@@ -344,8 +186,13 @@ export function bindSettingsClient(
   boundUnsubscribe?.();
   boundUnsubscribe = null;
   boundClient = client;
-  const completed: Record<string, unknown> = { ...DEFAULTS, ...client.getAll() };
-  completed.pasteMediaFetch = normalizePasteMediaFetch(completed.pasteMediaFetch);
+  const completed: Record<string, unknown> = {
+    ...DEFAULTS,
+    ...client.getAll(),
+  };
+  completed.pasteMediaFetch = normalizePasteMediaFetch(
+    completed.pasteMediaFetch,
+  );
   client.applyAll(completed);
   useSettingsStore.setState({ values: client.getAll() });
   const handler: ChangedListener = ({ key, value }) =>
@@ -388,8 +235,8 @@ export function setSetting<K extends SettingsKey>(
   }
   useSettingsStore.getState().set(key, value);
   // Rust owns the tier mapping so command callers cannot disagree on scope.
-  getViewEndpoints().queries
-    .set_setting({ key, value })
+  getViewEndpoints()
+    .queries.set_setting({ key, value })
     .then(expectSuccess)
     .catch((err) => {
       console.error(`Failed to persist setting "${key}":`, err);

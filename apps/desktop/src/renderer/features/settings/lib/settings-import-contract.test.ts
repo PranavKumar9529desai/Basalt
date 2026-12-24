@@ -1,38 +1,43 @@
 import { describe, expect, it } from "vitest";
+import {
+  SETTINGS_DEFAULTS,
+  SETTINGS_SCHEMA,
+  type SettingsKey,
+} from "../../../../../../../packages/platform/src/generated/settings-schema.generated";
 import { settingScope, useSettingsStore } from "./settings-data";
 
-// Mirrored from basalt-onboarding::validate::{IMPORT_KEYS, scope_of, DECLARED_SETS}.
-// Keep this contract in sync with the Rust importer; the Rust unit suite checks
-// that every IMPORT_KEYS entry has a declared scope.
-const importScopes = {
-  theme: "app",
-  accentColor: "app",
-  fontSize: "app",
-  fontFamily: "app",
-  textFontFamily: "app",
-  monospaceFontFamily: "app",
-  attachmentFolder: "vault",
-  attachmentOrganization: "vault",
-  newLinkFormat: "vault",
-  defaultNoteLocation: "vault",
-  readableLineLength: "vault",
-  strictLineBreaks: "vault",
-  showLineNumbers: "vault",
-  foldHeading: "vault",
-  autoPairBrackets: "vault",
-  vimMode: "vault",
-  tabSize: "vault",
-  defaultViewMode: "vault",
-  dailyNotesFolder: "vault",
-  dailyNoteDateFormat: "vault",
-  dailyNoteTemplate: "vault",
-  templateFolder: "vault",
-  enabledPlugins: "vault",
-} as const;
+// Keys accepted by basalt-onboarding::validate::IMPORT_KEYS. The scope of
+// each is derived from the canonical Rust-generated schema — never mirrored
+// in a second hand-maintained map.
+const importKeys = [
+  "theme",
+  "accentColor",
+  "fontSize",
+  "fontFamily",
+  "textFontFamily",
+  "monospaceFontFamily",
+  "attachmentFolder",
+  "attachmentOrganization",
+  "newLinkFormat",
+  "defaultNoteLocation",
+  "readableLineLength",
+  "strictLineBreaks",
+  "showLineNumbers",
+  "foldHeading",
+  "autoPairBrackets",
+  "vimMode",
+  "tabSize",
+  "defaultViewMode",
+  "dailyNotesFolder",
+  "dailyNoteDateFormat",
+  "dailyNoteTemplate",
+  "templateFolder",
+  "enabledPlugins",
+] as const;
 
-// Mirrored from basalt-onboarding::validate::DECLARED_SETS, which must match
-// the value unions in settings-data.ts DEFAULTS. Any drift means the importer
-// accepts values the settings UI cannot represent (or vice versa).
+// Mirrored from basalt-onboarding::validate::DECLARED_SETS. The defaults and
+// value sets are checked against the generated schema so importer vocabulary
+// and the canonical defaults cannot drift.
 const declaredSets: Record<string, readonly string[]> = {
   theme: ["dark", "light"],
   attachmentOrganization: [
@@ -51,22 +56,30 @@ const declaredSets: Record<string, readonly string[]> = {
 };
 
 describe("Obsidian import scope contract", () => {
-  it("routes every Rust importer target to the matching settings tier", () => {
-    for (const [key, scope] of Object.entries(importScopes)) {
-      expect(settingScope(key), key).toBe(scope);
+  it("maps every Rust importer target to the canonical generated schema", () => {
+    for (const key of importKeys) {
+      expect(SETTINGS_SCHEMA[key as SettingsKey], key).toBeDefined();
+      expect(settingScope(key), key).toBe(
+        SETTINGS_SCHEMA[key as SettingsKey].scope,
+      );
     }
   });
 
-  it("matches every Rust declared value set against the settings defaults", () => {
-    const values = useSettingsStore.getState().values;
-    expect(Object.keys(declaredSets).sort()).toEqual(
-      ["attachmentOrganization", "defaultNoteLocation", "defaultViewMode", "newLinkFormat", "tabSize", "theme"],
-    );
+  it("matches every Rust declared value set against generated schema defaults", () => {
+    expect(Object.keys(declaredSets).sort()).toEqual([
+      "attachmentOrganization",
+      "defaultNoteLocation",
+      "defaultViewMode",
+      "newLinkFormat",
+      "tabSize",
+      "theme",
+    ]);
+    const storeDefaults = useSettingsStore.getState().values;
     for (const [key, allowed] of Object.entries(declaredSets)) {
       expect(new Set(allowed).size, key).toBe(allowed.length);
-      // The shipped default must be importable, or the importer and the
-      // settings UI disagree on the key's vocabulary.
-      expect(allowed, key).toContain(String(values[key]));
+      const generatedDefault = SETTINGS_DEFAULTS[key as SettingsKey];
+      expect(generatedDefault, key).toBe(storeDefaults[key]);
+      expect(allowed, key).toContain(String(generatedDefault));
     }
   });
 });

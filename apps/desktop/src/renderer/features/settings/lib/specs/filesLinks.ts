@@ -136,4 +136,93 @@ export const FILES_LINKS_SPECS: SettingItemSpec[] = [
     type: "toggle",
     keywords: ["paste", "source", "provenance", "claude", "chatgpt"],
   },
+  {
+    key: "attachmentNaming",
+    name: "Attachment naming",
+    description:
+      "Template for attachment file names when no explicit name template is set.",
+    type: "dropdown",
+    options: [
+      { label: "Original file name", value: "{original_name}" },
+      { label: "Note name with counter", value: "{note_name}-{n}" },
+      { label: "Date and original name", value: "{date}-{original_name}" },
+    ],
+    keywords: ["attachment", "naming", "filename", "rename"],
+  },
+  {
+    key: "renameAttachmentsWithNote",
+    name: "Rename attachments with note",
+    description:
+      "Automatically rename attachments when their parent note is renamed or moved.",
+    type: "toggle",
+    keywords: ["attachment", "rename", "move", "note"],
+  },
+  {
+    key: "fileSortOrder",
+    name: "File explorer sort order",
+    description:
+      "Order used by the file explorer tree (also available from its toolbar).",
+    type: "dropdown",
+    options: [
+      { label: "File name (A to Z)", value: "name-asc" },
+      { label: "File name (Z to A)", value: "name-desc" },
+      { label: "Modified time (new to old)", value: "mtime-desc" },
+      { label: "Modified time (old to new)", value: "mtime-asc" },
+      { label: "Created time (new to old)", value: "ctime-desc" },
+      { label: "Created time (old to new)", value: "ctime-asc" },
+    ],
+    keywords: ["file", "explorer", "sort", "order"],
+  },
+  {
+    key: "autoRevealActiveFile",
+    name: "Auto-reveal active file",
+    description:
+      "Scroll the file explorer to and expand the folder of the active note.",
+    type: "toggle",
+    keywords: ["file", "explorer", "reveal", "active"],
+  },
+  {
+    key: "mermaidVaultTrust",
+    name: "Trust Mermaid diagrams in this vault",
+    description:
+      "Allow Mermaid diagrams in this vault to use security-sensitive directives.",
+    type: "toggle",
+    keywords: ["mermaid", "diagram", "trust", "security"],
+  },
+  {
+    key: "fileAssociations",
+    name: "File associations",
+    description:
+      "Pattern to view-type overrides such as `*.excalidraw.md`: `note`. Managed as a JSON map; leave hidden unless editing by hand.",
+    type: "text",
+    hidden: true,
+    keywords: ["file", "association", "view", "pattern"],
+  },
+  {
+    key: "attachmentOverrides",
+    name: "Attachment template overrides",
+    description:
+      "Per-note or per-folder attachment path/name/date template overrides keyed by vault-relative path.",
+    type: "text",
+    hidden: true,
+    keywords: ["attachment", "override", "template", "folder", "note"],
+  },
+  {
+    key: "attachmentExcludePaths",
+    name: "Attachment override exclusions",
+    description:
+      "Folder prefixes whose notes always use the global attachment templates.",
+    type: "text",
+    hidden: true,
+    keywords: ["attachment", "exclude", "folder", "override"],
+  },
+  {
+    key: "attachmentExcludeExtensions",
+    name: "Attachment extension exclusions",
+    description:
+      "Lowercase extensions (without dot) that always keep their original file name.",
+    type: "text",
+    hidden: true,
+    keywords: ["attachment", "exclude", "extension", "rename"],
+  },
 ];

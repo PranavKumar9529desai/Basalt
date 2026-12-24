@@ -30,7 +30,6 @@ const ACCENT_PRESETS: SettingOption[] = [
 
 export const APPEARANCE_SPECS: SettingItemSpec[] = [
   {
-    key: "themePicker",
     name: "Theme picker",
     description: "Browse every palette as a full preview, then apply it.",
     type: "action",
