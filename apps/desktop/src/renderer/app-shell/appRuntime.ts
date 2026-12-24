@@ -163,12 +163,7 @@ function pruneRestoredLeaves(workspace: Workspace): void {
 }
 
 const DEFAULT_LEFT_DOCK_VIEWS = ["file-explorer", "search", "bookmarks"];
-const DEFAULT_RIGHT_DOCK_VIEWS = [
-  "backlinks",
-  "outgoing-links",
-  "outline",
-  "tags",
-];
+const DEFAULT_RIGHT_DOCK_VIEWS = ["backlinks", "outgoing-links", "tags"];
 
 function defaultDockTabs(
   side: "left" | "right",
@@ -194,8 +189,8 @@ function defaultDockTabs(
 /**
  * Registry-backed default layout for fresh/recovered vaults: the standard
  * dock tool views (left: Files/Search/Bookmarks, right: Backlinks/Outgoing
- * Links/Outline/Tags) that are actually registered, so a vault with no
- * readable snapshot boots with filled docks rather than empty auto-collapsed ones.
+ * Links/Tags) that are actually registered, so a vault with no readable
+ * snapshot boots with filled docks rather than empty auto-collapsed ones.
  */
 function createRegistryDefaultSnapshot(app: App): WorkspaceSnapshotV4 {
   const base = createDefaultWorkspaceSnapshot();

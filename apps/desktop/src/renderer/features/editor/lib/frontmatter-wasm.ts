@@ -14,6 +14,7 @@ export type EditorWasmExports = {
     selector_len: number,
   ): number;
   wl_outline(input_offset: number, input_len: number): number;
+  wl_document_items(input_offset: number, input_len: number): number;
   wl_heading_link(input_offset: number, input_len: number): number;
   wl_link_lookup(
     input_offset: number,

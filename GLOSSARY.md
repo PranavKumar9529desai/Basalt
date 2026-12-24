@@ -991,6 +991,18 @@ _Avoid_: query truncation, hard query limit
 The bounded per-pane ring of serialized undo history, selection, scroll, and fold mementos retained for recently visited notes after their live editor state leaves the hot LRU cache.
 _Avoid_: full state cache, tab snapshot
 
+**margin outline rail**:
+The quiet tick rail in the editor margin that marks a note's navigable outline and opens a jump card on hover or focus. It is a document-local navigation surface, distinct from a docked outline view.
+_Avoid_: outline view, preview rail, minimap
+
+**rail item**:
+One navigable or actionable note unit shown in the `margin outline rail`, carrying its kind, label, depth, activation and an optional badge. It is not every syntax node, only what a `rail provider` chooses to surface.
+_Avoid_: widget item, outline entry, tick
+
+**rail provider**:
+The declarative contributor that produces `rail item`s for one construct family, declaring what it collects, its default visibility and any section label and order. Providers compose into the rail's one source-ordered stream, so the shell never learns their kinds.
+_Avoid_: outline source, rail plugin, item factory
+
 ## Theme model
 
 ### Token graph

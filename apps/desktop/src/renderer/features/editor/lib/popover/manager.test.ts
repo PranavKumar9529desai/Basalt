@@ -6,6 +6,7 @@ import { resolveSubpathSync } from "../wikilink-wasm";
 vi.mock("../wikilink-wasm", () => ({
   resolveSubpathSync: vi.fn(() => null),
   scanNoteOutlineSync: vi.fn(() => ({ headings: [], blocks: [] })),
+  scanDocumentItemsSync: vi.fn(() => ({ items: [] })),
 }));
 
 // jsdom has no layout; CodeMirror's reveal measurement needs these.

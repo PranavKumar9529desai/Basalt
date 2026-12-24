@@ -67,6 +67,33 @@ pub struct NoteOutline {
     pub blocks: Vec<String>,
 }
 
+/// What a [`DocumentItem`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentItemKind {
+    Heading,
+}
+
+impl DocumentItemKind {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Heading => "heading",
+        }
+    }
+}
+
+/// One heading or list item in a note, in document order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentItem {
+    pub kind: DocumentItemKind,
+    /// Plain inline display label projected uniformly for every kind.
+    pub label: String,
+    /// Heading level, or indent-based list nesting (top level = 1).
+    pub depth: u32,
+    /// 1-based line number.
+    pub line: u32,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Line<'a> {
     start: usize,
@@ -557,6 +584,35 @@ pub fn scan_outline(content: &str) -> NoteOutline {
     }
 }
 
+/// Scan a note for heading items, in document order.
+///
+/// Headings reuse the outline scan (ATX and setext, frontmatter and fenced
+/// code excluded) and get the shared plain inline display-label projection.
+/// Items whose label is empty are dropped. Frontmatter and fenced code are
+/// ignored.
+#[must_use]
+pub fn scan_document_items(content: &str) -> Vec<DocumentItem> {
+    let fences = body_fences(content);
+    let lines = lines(content);
+    let line_number = |offset: usize| (lines.partition_point(|line| line.start < offset) + 1) as u32;
+
+    collect_headings(content, &fences)
+        .into_iter()
+        .filter_map(|heading| {
+            let label = crate::inline_text::plain_inline_text(&heading.text);
+            if label.is_empty() {
+                return None;
+            }
+            Some(DocumentItem {
+                kind: DocumentItemKind::Heading,
+                label,
+                depth: heading.level,
+                line: line_number(heading.line_start),
+            })
+        })
+        .collect()
+}
+
 /// 1-based line containing `offset`.
 #[must_use]
 pub fn line_of_offset(content: &str, offset: usize) -> u32 {
@@ -839,6 +895,50 @@ mod tests {
         let outline = scan_outline(doc);
         let texts: Vec<&str> = outline.headings.iter().map(|h| h.text.as_str()).collect();
         assert_eq!(texts, ["Three"]);
+    }
+
+    #[test]
+    fn document_items_include_atx_and_setext_headings_with_levels_and_lines() {
+        let doc = "# ATX\n\nSetext\n------\n\n## Deeper\n";
+        let items = scan_document_items(doc);
+        assert_eq!(items.len(), 3);
+        assert_eq!(items[0].kind, DocumentItemKind::Heading);
+        assert_eq!(items[0].label, "ATX");
+        assert_eq!(items[0].depth, 1);
+        assert_eq!(items[0].line, 1);
+        assert_eq!(items[1].label, "Setext");
+        assert_eq!(items[1].depth, 2);
+        assert_eq!(items[1].line, 3);
+        assert_eq!(items[2].label, "Deeper");
+        assert_eq!(items[2].depth, 2);
+        assert_eq!(items[2].line, 6);
+    }
+
+    #[test]
+    fn document_items_project_inline_marks_and_skip_empty_labels() {
+        let doc = "# **Bold** and `code`\n\n# **\n\n# 2.5 The `DD` Statement & **`DISP`**\n";
+        let items = scan_document_items(doc);
+        let labels: Vec<&str> = items.iter().map(|item| item.label.as_str()).collect();
+        assert_eq!(labels, ["Bold and code", "2.5 The DD Statement & DISP"]);
+    }
+
+    #[test]
+    fn document_items_exclude_frontmatter_fences_and_non_headings() {
+        let doc = "---\ntitle: x\n# not heading\n---\n# Real\n```\n# fake\n```\n- bullet\n- not heading\n- ``` html\n";
+        let items = scan_document_items(doc);
+        let labels: Vec<&str> = items.iter().map(|item| item.label.as_str()).collect();
+        assert_eq!(labels, ["Real"]);
+    }
+
+    #[test]
+    fn document_items_handle_crlf_and_keep_one_based_source_lines() {
+        let doc = "# Head\r\n\r\n## Next\r\n";
+        let items = scan_document_items(doc);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].label, "Head");
+        assert_eq!(items[0].line, 1);
+        assert_eq!(items[1].label, "Next");
+        assert_eq!(items[1].line, 3);
     }
 
     #[test]

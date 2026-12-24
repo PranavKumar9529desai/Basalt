@@ -19,6 +19,7 @@ interface FmExports {
     selectorLen: number,
   ): number;
   wl_outline(inputOffset: number, inputLen: number): number;
+  wl_document_items(inputOffset: number, inputLen: number): number;
   wl_heading_link(inputOffset: number, inputLen: number): number;
   wl_link_lookup(
     inputOffset: number,
@@ -119,6 +120,12 @@ describe("committed frontmatter artifact", () => {
       "Child",
     ]);
     expect(outline.blocks).toEqual(["blk"]);
+
+    const documentItems = result(ex.wl_document_items(docPtr, docBytes.length));
+    expect(documentItems.items).toEqual([
+      { kind: "heading", label: "Parent", depth: 1, line: 1 },
+      { kind: "heading", label: "Child", depth: 2, line: 2 },
+    ]);
 
     const headingText = encoder.encode("A: B # C");
     const headingPtr = ex.fm_alloc(headingText.length);

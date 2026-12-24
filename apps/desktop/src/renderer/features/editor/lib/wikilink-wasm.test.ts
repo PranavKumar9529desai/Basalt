@@ -93,6 +93,7 @@ describe("wikilink-wasm", () => {
         ],
         blocks: ["^kept"],
       }),
+      scanDocumentItems: () => ({ items: [] }),
       headingLinkText: (raw: string) => (raw === "###" ? "" : raw),
     });
 
@@ -110,5 +111,26 @@ describe("wikilink-wasm", () => {
       headings: [],
       blocks: [],
     });
+  });
+
+  it("scans document items and degrades to an empty scan when unavailable", async () => {
+    mocks.editorWasmExports.mockReturnValue({});
+    mocks.createSubpathRecognizer.mockReturnValue({
+      resolve: () => null,
+      scanOutline: () => ({ headings: [], blocks: [] }),
+      scanDocumentItems: (text: string) =>
+        text.includes("#")
+          ? { items: [{ kind: "heading", label: "Head", depth: 1, line: 1 }] }
+          : { items: [] },
+      headingLinkText: (raw: string) => raw,
+    });
+    const { scanDocumentItemsSync } = await import("./wikilink-wasm");
+    expect(scanDocumentItemsSync("# Head\n")).toEqual({
+      items: [{ kind: "heading", label: "Head", depth: 1, line: 1 }],
+    });
+    expect(scanDocumentItemsSync("plain\n")).toEqual({ items: [] });
+
+    mocks.editorWasmExports.mockReturnValue(null);
+    expect(scanDocumentItemsSync("# Head\n")).toEqual({ items: [] });
   });
 });

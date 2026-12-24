@@ -1,29 +1,41 @@
-import { EditorView } from "@codemirror/view";
-import type { OutlineHeading } from "@workspace/editor/types";
+import type { EditorView } from "@codemirror/view";
 import { Button } from "@workspace/ui/components/ui/button";
-import { useEffect, useState } from "react";
-import { scanNoteOutlineSync } from "../lib/wikilink-wasm";
+import {
+  EMPTY_RAIL_SNAPSHOT,
+  railControllerFor,
+  railItemsOf,
+  type RailItem,
+  type RailSnapshot,
+} from "@workspace/editor";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { railRowPresentation } from "./railPresentation";
 
-const REFRESH_DEBOUNCE_MS = 300;
-
-function tickWidthClass(level: number): string {
-  if (level <= 1) return "w-4";
-  if (level === 2) return "w-3";
+function tickWidthClass(depth: number): string {
+  if (depth <= 1) return "w-4";
+  if (depth === 2) return "w-3";
   return "w-2";
 }
 
-function sameHeadings(a: OutlineHeading[], b: OutlineHeading[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    if (
-      a[i].level !== b[i].level ||
-      a[i].line !== b[i].line ||
-      a[i].text !== b[i].text
-    ) {
-      return false;
-    }
-  }
-  return true;
+function useRail(view: EditorView | null): {
+  snapshot: RailSnapshot;
+  activate: (item: RailItem) => void;
+} {
+  const controller = view ? railControllerFor(view) : undefined;
+  const subscribe = useCallback(
+    (onStoreChange: () => void) =>
+      controller?.subscribe(onStoreChange) ?? (() => {}),
+    [controller],
+  );
+  const getSnapshot = useCallback(
+    () => controller?.getSnapshot() ?? EMPTY_RAIL_SNAPSHOT,
+    [controller],
+  );
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const activate = useCallback(
+    (item: RailItem) => controller?.activate(item),
+    [controller],
+  );
+  return { snapshot, activate };
 }
 
 export interface MarginOutlineRailProps {
@@ -33,65 +45,32 @@ export interface MarginOutlineRailProps {
 
 /**
  * Quiet margin outline rail on wide editor viewports. Shows minimal tick bars
- * at rest and reveals a floating heading jump card on hover or focus-within.
- * Scans headings via the canonical WASM outline scanner on mount, tab switch,
- * and debounced content input.
+ * at rest and reveals a floating jump card on hover or focus-within. Content,
+ * active section and activation all come from the rail controller snapshot.
  */
-export function MarginOutlineRail({ view, tabId }: MarginOutlineRailProps) {
-  const [headings, setHeadings] = useState<OutlineHeading[]>([]);
+export function MarginOutlineRail({ view }: MarginOutlineRailProps) {
+  const { snapshot, activate } = useRail(view);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const items = railItemsOf(snapshot);
 
   useEffect(() => {
-    if (!view) {
-      setHeadings([]);
-      return;
+    const card = cardRef.current;
+    if (!card || !snapshot.activeItemId) return;
+    const active = card.querySelector<HTMLElement>(
+      '[data-rail-active="true"]',
+    );
+    if (!active) return;
+    const rowRect = active.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    if (rowRect.height === 0 || cardRect.height === 0) return;
+    if (rowRect.top < cardRect.top) {
+      card.scrollTop += rowRect.top - cardRect.top;
+    } else if (rowRect.bottom > cardRect.bottom) {
+      card.scrollTop += rowRect.bottom - cardRect.bottom;
     }
+  }, [snapshot.activeItemId]);
 
-    const scan = () => {
-      const next = scanNoteOutlineSync(view.state.doc.toString()).headings;
-      setHeadings((prev) => (sameHeadings(prev, next) ? prev : next));
-    };
-
-    scan();
-
-    let timer: number | null = null;
-    const scheduleScan = () => {
-      if (timer !== null) window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        timer = null;
-        scan();
-      }, REFRESH_DEBOUNCE_MS);
-    };
-
-    const dom = view.contentDOM;
-    dom.addEventListener("input", scheduleScan);
-    dom.addEventListener("keyup", scheduleScan);
-    const observer = new MutationObserver(scheduleScan);
-    observer.observe(dom, { childList: true });
-
-    return () => {
-      if (timer !== null) window.clearTimeout(timer);
-      observer.disconnect();
-      dom.removeEventListener("input", scheduleScan);
-      dom.removeEventListener("keyup", scheduleScan);
-    };
-  }, [view, tabId]);
-
-  if (headings.length < 2) return null;
-
-  const jumpToHeading = (heading: OutlineHeading) => {
-    if (!view) return;
-    const doc = view.state.doc;
-    if (heading.line < 1 || heading.line > doc.lines) return;
-    const line = doc.line(heading.line);
-    view.dispatch({
-      selection: { anchor: line.from },
-      effects: EditorView.scrollIntoView(line.from, {
-        y: "start",
-        yMargin: 48,
-      }),
-    });
-    view.focus();
-  };
+  if (items.length < 2) return null;
 
   return (
     <nav
@@ -100,30 +79,59 @@ export function MarginOutlineRail({ view, tabId }: MarginOutlineRailProps) {
     >
       <div
         aria-hidden="true"
-        className="flex flex-col items-end gap-1.5 px-1.5 py-2 transition-opacity duration-150 group-hover/outline:opacity-0 group-focus-within/outline:opacity-0"
+        style={{ height: `min(${items.length * 8 - 6}px, 56vh)`, maxHeight: "56vh" }}
+        className="flex flex-col items-end justify-between overflow-hidden px-1.5 py-2 transition-opacity duration-150 group-hover/outline:opacity-0 group-focus-within/outline:opacity-0"
       >
-        {headings.map((heading, index) => (
+        {items.map((item, index) => (
           <span
-            key={`${heading.line}-${index}`}
-            className={`${tickWidthClass(heading.level)} h-[2px] rounded-full bg-[var(--sat-text-faint)] opacity-45`}
+            key={`${item.kind}-${item.id}-${index}`}
+            className={`${tickWidthClass(item.depth)} h-[2px] shrink-0 rounded-full bg-[var(--sat-text-faint)] opacity-45`}
           />
         ))}
       </div>
 
-      <div className="pointer-events-none absolute right-0 top-1/2 flex max-h-[56vh] w-52 -translate-y-1/2 scale-[0.98] flex-col gap-0.5 overflow-y-auto rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1.5 opacity-0 shadow-[var(--sat-shadow-lg)] transition-all duration-150 group-hover/outline:pointer-events-auto group-hover/outline:scale-100 group-hover/outline:opacity-100 group-focus-within/outline:pointer-events-auto group-focus-within/outline:scale-100 group-focus-within/outline:opacity-100 basalt-slim-scroll">
-        {headings.map((heading, index) => (
-          <Button
-            key={`${heading.line}-${index}`}
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => jumpToHeading(heading)}
-            style={{ paddingLeft: `${8 + (heading.level - 1) * 10}px` }}
-            className="w-full justify-start truncate rounded-[6px] sat-type-compact text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]"
-          >
-            <span className="truncate">{heading.text}</span>
-          </Button>
-        ))}
+      <div
+        ref={cardRef}
+        className="pointer-events-none absolute right-0 top-1/2 flex max-h-[56vh] w-52 -translate-y-1/2 scale-[0.98] flex-col gap-0.5 overflow-y-auto rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1.5 opacity-0 shadow-[var(--sat-shadow-lg)] transition-all duration-150 group-hover/outline:pointer-events-auto group-hover/outline:scale-100 group-hover/outline:opacity-100 group-focus-within/outline:pointer-events-auto group-focus-within/outline:scale-100 group-focus-within/outline:opacity-100 basalt-slim-scroll"
+      >
+        {snapshot.groups.map((group) => {
+          if (group.items.length === 0) return null;
+          return (
+            <div key={group.id || "outline"} className="flex flex-col gap-0.5">
+              {group.label && (
+                <p className="px-2 py-0.5 sat-type-compact uppercase tracking-wider text-[var(--sat-text-faint)]">
+                  {group.label}
+                </p>
+              )}
+              {group.items.map((item) => {
+                const active = snapshot.activeItemId === item.id;
+                const presentation = railRowPresentation(item.role, active);
+                return (
+                  <Button
+                    key={`${group.id}:${item.id}`}
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    data-rail-active={active ? "true" : undefined}
+                    aria-current={active ? "location" : undefined}
+                    onClick={() => activate(item)}
+                    style={{
+                      paddingLeft: `${8 + Math.max(0, Math.min(item.depth, 6) - 1) * 10}px`,
+                    }}
+                    className={presentation.className}
+                  >
+                    <span className="truncate">{item.label}</span>
+                    {item.badge && (
+                      <span className="ml-auto text-[var(--sat-text-faint)]">
+                        {item.badge}
+                      </span>
+                    )}
+                  </Button>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
     </nav>
   );

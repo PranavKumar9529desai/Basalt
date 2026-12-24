@@ -263,6 +263,29 @@ pub extern "C" fn wl_outline(input_offset: u32, input_len: u32) -> i32 {
     )
 }
 
+/// Scan the document text in the `fm_alloc` buffer for headings and list items
+/// in document order. Returns the byte length of
+/// `{"items": [{kind, label, depth, line}]}` JSON or a negative error.
+#[no_mangle]
+pub extern "C" fn wl_document_items(input_offset: u32, input_len: u32) -> i32 {
+    let text = match document_text(input_offset, input_len) {
+        Ok(text) => text,
+        Err(code) => return fail(code),
+    };
+    let items: Vec<_> = basalt_parser::subpath::scan_document_items(&text)
+        .into_iter()
+        .map(|item| {
+            serde_json::json!({
+                "kind": item.kind.as_str(),
+                "label": item.label,
+                "depth": item.depth,
+                "line": item.line,
+            })
+        })
+        .collect();
+    publish(serde_json::to_vec(&serde_json::json!({ "items": items })).unwrap_or_default())
+}
+
 /// Clean heading text for writing inside `[[#...]]`: JSON string result.
 #[no_mangle]
 pub extern "C" fn wl_heading_link(input_offset: u32, input_len: u32) -> i32 {
@@ -445,6 +468,28 @@ mod tests {
         INPUT.with(|i| write(i.borrow_mut().as_mut().unwrap(), raw.as_bytes()));
         assert!(wl_heading_link(input, raw.len() as u32) > 0);
         assert_eq!(read_result(), "\"A B C\"");
+    }
+
+    #[test]
+    fn document_items_publishes_plain_heading_labels() {
+        reset();
+        assert_eq!(wl_document_items(0, 0), FM_ERR_NOT_ALLOCATED);
+
+        let doc = "---\ntitle: t\n---\n# **`Head`**\n\n- **`one`**\n  - two\n1. first\n```\n# fenced\n```\n";
+        let input = fm_alloc(doc.len() as u32);
+        INPUT.with(|i| write(i.borrow_mut().as_mut().unwrap(), doc.as_bytes()));
+        assert_eq!(wl_document_items(input + 1, doc.len() as u32), FM_ERR_OFFSET_MISMATCH);
+
+        let len = wl_document_items(input, doc.len() as u32);
+        assert!(len > 0);
+        assert_eq!(fm_len() as i32, len);
+        let json: serde_json::Value = serde_json::from_str(&read_result()).unwrap();
+        assert_eq!(
+            json["items"],
+            serde_json::json!([
+                { "kind": "heading", "label": "Head", "depth": 1, "line": 4 },
+            ])
+        );
     }
 
     #[test]

@@ -33,7 +33,12 @@ import {
   requestPreviewRebuild,
 } from "@workspace/editor";
 import { cancelSubpathReveal, revealSubpathInView, subpathFlashField, subpathFlashTheme, subpathResolverFacet } from "@workspace/editor/live-preview";
-import { resolveSubpathSync, scanNoteOutlineSync } from "../wikilink-wasm";
+import { RAIL_PROVIDERS } from "../railProviders";
+import {
+  resolveSubpathSync,
+  scanDocumentItemsSync,
+  scanNoteOutlineSync,
+} from "../wikilink-wasm";
 import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
 import {
@@ -490,6 +495,7 @@ export class EditorController {
   ): EditorExtensionGroups {
     return createEditorExtensionGroups({
       settings: this.editorSettings,
+      rail: { providers: RAIL_PROVIDERS, scanDocumentItems: scanDocumentItemsSync },
       isIndexing: this.isIndexing,
       isMermaidTrusted: this.services.isMermaidTrusted,
       trustMermaidVault: this.services.trustMermaidVault,

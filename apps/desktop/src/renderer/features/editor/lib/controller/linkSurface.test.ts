@@ -4,6 +4,7 @@ import { linkSurfaceConfig } from "./linkSurface";
 
 vi.mock("../wikilink-wasm", () => ({
   resolveSubpathSync: () => null,
+  scanDocumentItemsSync: () => ({ items: [] }),
 }));
 
 vi.mock("./registry", () => ({

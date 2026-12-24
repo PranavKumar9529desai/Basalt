@@ -90,6 +90,7 @@ import {
   spellcheckLookupFacet,
 } from "./facets";
 import { insertHostFacet } from "./insert/host";
+import { railExtension } from "./rail/controller";
 
 /** The ONE grammar list for the editor (ADR-026) — base snapshot, folded from
  * the syntax registry's manifests at module load. Editor builders call
@@ -196,6 +197,7 @@ export function createEditorExtensionGroups(
       // anchors). In `base` because every editor surface that can host an
       // overlay needs it, in both render modes.
       editorCapabilitiesExtension,
+      ...(config.rail ? [railExtension(config.rail)] : []),
       ...(config.spellcheckLookup
         ? [spellcheckLookupFacet.of(config.spellcheckLookup)]
         : []),

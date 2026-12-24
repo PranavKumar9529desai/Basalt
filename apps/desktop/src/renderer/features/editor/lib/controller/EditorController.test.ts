@@ -50,6 +50,7 @@ vi.mock("../../lib/frontmatter", () => ({
 vi.mock("../wikilink-wasm", () => ({
   resolveSubpathSync: vi.fn(() => null),
   scanNoteOutlineSync: vi.fn(() => ({ headings: [], blocks: [] })),
+  scanDocumentItemsSync: vi.fn(() => ({ items: [] })),
 }));
 
 if (typeof Range !== "undefined") {

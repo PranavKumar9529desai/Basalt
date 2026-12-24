@@ -22,7 +22,17 @@ import type { FrontmatterModel as TypesFrontmatter } from "@workspace/editor/typ
 import type { PasteRichChoice as PasteChoiceType } from "@workspace/editor/paste-extension";
 const EXPECTED_VALUE_EXPORTS = [
   "DEFAULT_EDITOR_SETTINGS",
+  "EMPTY_RAIL_SNAPSHOT",
   "MERMAID_APPEARANCE_EVENT",
+  "RAIL_DEBOUNCE_MS",
+  "RailController",
+  "buildRailSnapshot",
+  "headingsRailProvider",
+  "railControllerFor",
+  "railExtension",
+  "railItemsOf",
+  "railItemVisible",
+  "resolveActiveRailItem",
   "activeNoteTitle",
   "attachScrollHeader",
   "blockLanguageDescriptors",

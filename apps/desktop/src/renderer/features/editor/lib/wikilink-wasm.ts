@@ -8,6 +8,7 @@ import {
   createSubpathRecognizer,
   setHostSubpathResolver,
 } from "@workspace/editor/live-preview";
+import type { DocumentItemScanner } from "@workspace/editor/types";
 import type {
   CanonicalSubpathRecognizer,
   NoteOutlineScanner,
@@ -74,6 +75,15 @@ export const scanNoteOutlineSync: NoteOutlineScanner = (text) => {
     return cleaned ? [{ ...heading, text: cleaned }] : [];
   });
   return { ...outline, headings };
+};
+
+/** Canonical document-item scan (headings + list items) for the rail. */
+export const scanDocumentItemsSync: DocumentItemScanner = (text) => {
+  try {
+    return recognizer()?.scanDocumentItems(text) ?? { items: [] };
+  } catch {
+    return { items: [] };
+  }
 };
 
 /**

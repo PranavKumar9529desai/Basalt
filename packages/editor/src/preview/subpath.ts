@@ -19,6 +19,7 @@ import {
   type DecorationSet,
 } from "@codemirror/view";
 import { foldedRanges, unfoldEffect } from "@codemirror/language";
+import type { DocumentItemScan } from "../rail/types";
 import type {
   CanonicalSubpathRecognizer,
   ScannedNoteOutline,
@@ -240,6 +241,20 @@ export function createSubpathRecognizer(
           blocks: [],
         }
       );
+    },
+    scanDocumentItems(text) {
+      const document = writeDocument(ex, text);
+      if (!document) return { items: [] };
+      try {
+        const len = ex.wl_document_items(document.ptr, document.len);
+        return (
+          (len > 0 ? readResult<DocumentItemScan>(ex) : null) ?? {
+            items: [],
+          }
+        );
+      } catch {
+        return { items: [] };
+      }
     },
     headingLinkText(raw) {
       const document = writeDocument(ex, raw);

@@ -83,6 +83,33 @@ export type { EditorSettings } from "./editor-settings";
 export { findSubpathOffset } from "./preview/subpath";
 export { collectNoteOutline, headingText } from "./preview/outline";
 export type { NoteOutline } from "./preview/outline";
+export type {
+  DocumentItem,
+  DocumentItemScan,
+  DocumentItemScanner,
+  RailActiveContext,
+  RailAnchor,
+  RailConfig,
+  RailGroup,
+  RailItem,
+  RailProvider,
+  RailProviderContext,
+  RailRole,
+  RailSection,
+  RailSnapshot,
+} from "./rail/types";
+export {
+  EMPTY_RAIL_SNAPSHOT,
+  RAIL_DEBOUNCE_MS,
+  RailController,
+  buildRailSnapshot,
+  headingsRailProvider,
+  railControllerFor,
+  railExtension,
+  railItemsOf,
+  railItemVisible,
+  resolveActiveRailItem,
+} from "./rail";
 export { captureFoldInfo, foldEffectsFor } from "./preview/fold-state";
 export { bodyStart } from "./frontmatter/body-start";
 export type { FoldInfo } from "./preview/fold-state";

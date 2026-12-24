@@ -1,4 +1,5 @@
 pub mod frontmatter;
+pub mod inline_text;
 pub mod link_rewrite;
 pub mod markdown_links;
 pub mod metadata;
@@ -8,6 +9,7 @@ pub mod task_scan;
 mod utf16;
 
 pub use frontmatter::parse_frontmatter;
+pub use inline_text::plain_inline_text;
 pub use link_rewrite::{
     rewrite_markdown_links, rewrite_wikilinks, rewrite_wikilinks_path, scan_wikilinks, NoteRename,
     PathRename, WikilinkSpec,
@@ -19,8 +21,9 @@ pub use metadata::{
 };
 pub use query::{parse_query, ParseError};
 pub use subpath::{
-    heading_link_text, line_of_offset, normalize_heading, resolve_subpath, scan_outline,
-    subpath_components, subpath_text, NoteOutline, OutlineHeading, SubpathKind, SubpathMatch,
+    heading_link_text, line_of_offset, normalize_heading, resolve_subpath, scan_document_items,
+    scan_outline, subpath_components, subpath_text, DocumentItem, DocumentItemKind, NoteOutline,
+    OutlineHeading, SubpathKind, SubpathMatch,
 };
 pub use task_scan::{recognize_task_line, TaskCheckbox};
 pub use utf16::SpanCursor;

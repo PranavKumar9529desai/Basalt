@@ -17,6 +17,13 @@ export type {
   RunTasksQueryFn,
   TaskRowActionFn,
 } from "./block-widgets/task-query-widget";
+import type { DocumentItemScanner, RailConfig } from "./rail/types";
+export type {
+  DocumentItem,
+  DocumentItemScan,
+  DocumentItemScanner,
+  RailConfig,
+} from "./rail/types";
 import type { LinkHoverTarget } from "./syntax/link-hover-plugin";
 export type { LinkHoverTarget };
 import type {
@@ -403,6 +410,8 @@ export interface EditorConfig {
     target: string,
     options?: Parameters<OpenLinkFn>[1],
   ) => void;
+  /** Provider-driven margin outline rail configuration for this editor. */
+  rail?: RailConfig;
 }
 
 /** What a wikilink subpath selected in the target note (ADR-0145). */
@@ -462,6 +471,7 @@ export interface SubpathWasmExports {
     selectorLen: number,
   ): number;
   wl_outline(inputOffset: number, inputLen: number): number;
+  wl_document_items(inputOffset: number, inputLen: number): number;
   wl_heading_link(inputOffset: number, inputLen: number): number;
   wl_link_lookup(
     inputOffset: number,
@@ -478,9 +488,10 @@ export interface SubpathWasmExports {
   memory: WebAssembly.Memory;
 }
 
-/** The three canonical operations the renderer needs from the recognizer. */
+/** The canonical operations the renderer needs from the recognizer. */
 export interface CanonicalSubpathRecognizer {
   resolve: SubpathResolver;
   scanOutline: NoteOutlineScanner;
+  scanDocumentItems: DocumentItemScanner;
   headingLinkText: (raw: string) => string | null;
 }
