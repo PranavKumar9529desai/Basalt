@@ -704,7 +704,7 @@ mod tests {
         let note_path = dir.path().join(note_id);
         std::fs::write(&note_path, content).unwrap();
 
-        state.update(note_id, SearchUpdate::Raw { content: content, tags: "" }).unwrap();
+        state.update(note_id, SearchUpdate::Raw { content, tags: "" }).unwrap();
         state.commit().unwrap();
 
         let results =
@@ -736,7 +736,7 @@ mod tests {
         assert!(tags.contains("architecture"), "got {tags:?}");
         assert!(tags.contains("sketch"), "got {tags:?}");
 
-        state.update(note_id, SearchUpdate::Raw { content: content, tags: &tags }).unwrap();
+        state.update(note_id, SearchUpdate::Raw { content, tags: &tags }).unwrap();
         state.commit().unwrap();
         assert!(!state
             .search_content_with_options("architecture", 5, basalt_types::SearchOptions::default())

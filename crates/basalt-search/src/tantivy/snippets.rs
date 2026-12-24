@@ -348,11 +348,11 @@ pub fn retain_whole_word_highlights(matches: &mut Vec<LineMatch>) {
                 || utf16_to_char
                     .get(h.start.saturating_sub(1))
                     .and_then(|&ci| chars.get(ci))
-                    .map_or(true, |&c| !is_word_char(c));
+                    .is_none_or(|&c| !is_word_char(c));
             let after_ok = utf16_to_char
                 .get(h.end)
                 .and_then(|&ci| chars.get(ci))
-                .map_or(true, |&c| !is_word_char(c));
+                .is_none_or(|&c| !is_word_char(c));
             before_ok && after_ok
         });
     }

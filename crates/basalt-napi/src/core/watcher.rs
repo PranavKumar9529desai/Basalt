@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use basalt_types::{is_searchable_path, FileMetadata, VaultPath};
+use basalt_types::{is_searchable_path, VaultPath};
 use basalt_vault::watcher::VaultWatcher;
 
 use crate::app_state::AppState;
@@ -375,13 +375,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
         );
         if let Some(db) = &db_opt {
             let vault = ctx.write_state.vault.read();
-            let batch_tuples: Vec<(
-                &str,
-                u64,
-                Option<u64>,
-                Option<basalt_vault::indexer::FileStamp>,
-                &FileMetadata,
-            )> = prepared_notes
+            let batch_tuples: Vec<basalt_vault::db::StampedUpsert<'_>> = prepared_notes
                 .iter()
                 .filter_map(|note| {
                     let meta = vault.metadata(&note.path)?;

@@ -183,7 +183,7 @@ fn word() -> impl Strategy<Value = String> {
     (97u8..123, prop::collection::vec(97u8..123, 0..8usize)).prop_map(|(first, rest)| {
         std::iter::once(first)
             .chain(rest)
-            .map(|b| char::from(b))
+            .map(char::from)
             .collect()
     })
 }

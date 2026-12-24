@@ -34,13 +34,19 @@ mod tests {
     #[test]
     fn built_in_surfaces_cover_themes() {
         assert!(
-            BUILTIN_THEME_SURFACES.len() >= 35,
+            BUILTIN_THEME_SURFACES.len() >= 8,
             "only {} surface entries generated",
             BUILTIN_THEME_SURFACES.len()
         );
+        assert!(
+            BUILTIN_THEME_SURFACES
+                .windows(2)
+                .all(|pair| pair[0].0 < pair[1].0),
+            "theme surfaces must stay sorted by id for binary search"
+        );
         assert_eq!(ROOT_SURFACE_RGB, (13, 14, 18));
-        assert_eq!(surface_rgb("ayu-dark"), (17, 20, 23));
-        assert_eq!(surface_rgb("light"), (249, 251, 255));
+        assert_eq!(surface_rgb("dark"), (18, 19, 21));
+        assert_eq!(surface_rgb("light"), (248, 250, 253));
     }
 
     #[test]

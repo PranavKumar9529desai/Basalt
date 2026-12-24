@@ -148,6 +148,19 @@ impl_boxed_from!(redb::TableError, Table);
 impl_boxed_from!(redb::StorageError, Storage);
 impl_boxed_from!(redb::CommitError, Commit);
 
+/// Upsert tuple accepted by batch note writers.
+pub type NoteUpsert<'a> = (&'a str, u64, &'a FileMetadata);
+/// Upsert tuple with an optional creation time.
+pub type NoteUpsertWithCtime<'a> = (&'a str, u64, Option<u64>, &'a FileMetadata);
+/// Upsert tuple with an optional creation time and exact file stamp.
+pub type StampedUpsert<'a> = (
+    &'a str,
+    u64,
+    Option<u64>,
+    Option<crate::indexer::FileStamp>,
+    &'a FileMetadata,
+);
+
 /// Thread-safe handle to the persistent vault database.
 #[derive(Clone)]
 pub struct VaultDb {
@@ -314,7 +327,6 @@ impl VaultDb {
     /// the transaction that last touched its stamp row), taken by a boot
     /// walk *before* it walks so [`Self::replace_stamps_merging`] can tell
     /// rows written after the walk began from untouched rows.
-    #[must_use]
     pub fn stamp_seq_baseline(&self) -> Result<HashMap<String, u64>, VaultDbError> {
         let read_txn = self.db.begin_read()?;
         let table = read_txn.open_table(FILE_STAMP_SEQ_TABLE)?;
@@ -338,7 +350,6 @@ impl VaultDb {
     /// concurrent commit either lands before this transaction (and is seen
     /// and preserved) or after it (and overwrites \u2014 newest wins). No
     /// in-memory registry is needed for the invariant.
-    #[must_use]
     pub fn replace_stamps_merging(
         &self,
         stamps: &HashMap<String, crate::indexer::FileStamp>,
@@ -412,7 +423,6 @@ impl VaultDb {
     /// transaction; `stamp: None` leaves any existing row untouched. The
     /// row's sequence bumps in the same transaction, so a concurrent boot
     /// merge protects it.
-    #[must_use]
     pub fn set_stamp(
         &self,
         path: &str,
@@ -598,7 +608,6 @@ impl VaultDb {
     /// is logged inside the transaction and never fails the note write;
     /// `stamp: None` (file gone before the stamp read) leaves any existing
     /// stamp row untouched.
-    #[must_use]
     pub fn upsert_note_with_stamp(
         &self,
         path: &str,
@@ -617,7 +626,7 @@ impl VaultDb {
     /// Atomically insert or update multiple notes in a single ACID transaction.
     pub fn batch_upsert_notes(
         &self,
-        notes: &[(&str, u64, &FileMetadata)],
+        notes: &[NoteUpsert<'_>],
     ) -> Result<(), VaultDbError> {
         self.apply_batch_changes(notes, &[], None)
     }
@@ -627,20 +636,13 @@ impl VaultDb {
         self.apply_batch_changes(&[], paths, None)
     }
     /// Atomically insert, update, and delete notes with optional creation times (exactly 1 fsync).
-    #[must_use]
     pub fn apply_batch_changes_with_ctimes(
         &self,
-        upserts: &[(&str, u64, Option<u64>, &FileMetadata)],
+        upserts: &[NoteUpsertWithCtime<'_>],
         deletions: &[&str],
         pool: Option<&FrontmatterPool>,
     ) -> Result<(), VaultDbError> {
-        let expanded: Vec<(
-            &str,
-            u64,
-            Option<u64>,
-            Option<crate::indexer::FileStamp>,
-            &FileMetadata,
-        )> = upserts
+        let expanded: Vec<StampedUpsert<'_>> = upserts
             .iter()
             .map(|&(p, m, c, meta)| (p, m, c, None, meta))
             .collect();
@@ -655,16 +657,9 @@ impl VaultDb {
     /// fail the save or batch it rides on. Deletions remove the stamp row
     /// alongside the note rows; `replace_stamps` remains the boot-seeding
     /// whole-table path.
-    #[must_use]
     pub fn apply_batch_changes_with_ctimes_and_stamps(
         &self,
-        upserts: &[(
-            &str,
-            u64,
-            Option<u64>,
-            Option<crate::indexer::FileStamp>,
-            &FileMetadata,
-        )],
+        upserts: &[StampedUpsert<'_>],
         deletions: &[&str],
         pool: Option<&FrontmatterPool>,
     ) -> Result<(), VaultDbError> {
@@ -677,16 +672,9 @@ impl VaultDb {
     /// row was rewritten after the walk began and the walk's stale view
     /// must not prune it. Decided inside this transaction against the live
     /// sequence table, so it is atomic with the writes it guards.
-    #[must_use]
     pub fn apply_batch_changes_with_ctimes_and_stamps_guarded(
         &self,
-        upserts: &[(
-            &str,
-            u64,
-            Option<u64>,
-            Option<crate::indexer::FileStamp>,
-            &FileMetadata,
-        )],
+        upserts: &[StampedUpsert<'_>],
         deletions: &[&str],
         pool: Option<&FrontmatterPool>,
         stamp_baseline: Option<&HashMap<String, u64>>,
@@ -847,14 +835,13 @@ impl VaultDb {
     }
 
     /// Atomically insert, update, and delete notes in a single ACID transaction (exactly 1 fsync).
-    #[must_use]
     pub fn apply_batch_changes(
         &self,
-        upserts: &[(&str, u64, &FileMetadata)],
+        upserts: &[NoteUpsert<'_>],
         deletions: &[&str],
         pool: Option<&FrontmatterPool>,
     ) -> Result<(), VaultDbError> {
-        let expanded: Vec<(&str, u64, Option<u64>, &FileMetadata)> = upserts
+        let expanded: Vec<NoteUpsertWithCtime<'_>> = upserts
             .iter()
             .map(|&(p, m, meta)| (p, m, None, meta))
             .collect();
@@ -865,21 +852,14 @@ impl VaultDb {
     /// whose stamp sequence moved since `stamp_baseline` are skipped
     /// inside the transaction (see
     /// [`Self::apply_batch_changes_with_ctimes_and_stamps_guarded`]).
-    #[must_use]
     pub fn apply_batch_changes_guarded(
         &self,
-        upserts: &[(&str, u64, &FileMetadata)],
+        upserts: &[NoteUpsert<'_>],
         deletions: &[&str],
         pool: Option<&FrontmatterPool>,
         stamp_baseline: Option<&HashMap<String, u64>>,
     ) -> Result<(), VaultDbError> {
-        let expanded: Vec<(
-            &str,
-            u64,
-            Option<u64>,
-            Option<crate::indexer::FileStamp>,
-            &FileMetadata,
-        )> = upserts
+        let expanded: Vec<StampedUpsert<'_>> = upserts
             .iter()
             .map(|&(p, m, meta)| (p, m, None, None, meta))
             .collect();
