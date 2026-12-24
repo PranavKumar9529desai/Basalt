@@ -77,6 +77,7 @@ function element<K extends keyof HTMLElementTagNameMap>(
 
 class InsertMenuPlugin {
   private root: HTMLElement | null = null;
+  private gridLabelEl: HTMLElement | null = null;
   private snapshot: MenuSnapshot = CLOSED;
 
   constructor(private readonly view: EditorView) {
@@ -118,6 +119,7 @@ class InsertMenuPlugin {
     window.removeEventListener("resize", this.reposition);
     this.root?.remove();
     this.root = null;
+    this.gridLabelEl = null;
   }
 
   /** Position in the measure phase: reading layout during an update throws. */
@@ -153,6 +155,7 @@ class InsertMenuPlugin {
     this.snapshot = CLOSED;
     this.root?.remove();
     this.root = null;
+    this.gridLabelEl = null;
   }
 
   private sync(): void {
@@ -228,6 +231,16 @@ class InsertMenuPlugin {
       item.classList.toggle("is-selected", on);
       if (on) item.scrollIntoView({ block: "nearest" });
     }
+    this.syncGridLabel();
+  }
+
+  private syncGridLabel(): void {
+    if (!this.gridLabelEl) return;
+    const { entries, gridCount, selected } = this.snapshot;
+    this.gridLabelEl.textContent =
+      gridCount > 0 && selected >= 0 && selected < gridCount
+        ? (entries[selected]?.label ?? "")
+        : "";
   }
 
   private hover(index: number): void {
@@ -243,9 +256,15 @@ class InsertMenuPlugin {
     menu.setAttribute("aria-label", "Insert blocks");
 
     const scroll = element("div", "basalt-insert-scroll");
+    this.gridLabelEl = null;
     if (gridCount > 0) {
       const basic = element("section", "basalt-insert-section");
-      basic.appendChild(this.sectionTitle("Basic"));
+      const basicHeader = this.sectionHeader("Basic");
+      const activeLabel = element("span", "basalt-insert-section-active");
+      basicHeader.appendChild(activeLabel);
+      this.gridLabelEl = activeLabel;
+      this.syncGridLabel();
+      basic.appendChild(basicHeader);
       const cells = element("div", "basalt-insert-grid");
       for (let i = 0; i < gridCount; i++) {
         cells.appendChild(this.cell(entries[i]!, i, selected));
@@ -254,7 +273,7 @@ class InsertMenuPlugin {
       scroll.appendChild(basic);
 
       const common = element("section", "basalt-insert-section");
-      common.appendChild(this.sectionTitle("Common"));
+      common.appendChild(this.sectionHeader("Common"));
       const rows = element("div", "basalt-insert-rows");
       for (let i = gridCount; i < entries.length; i++) {
         rows.appendChild(this.row(entries[i]!, i, selected));
@@ -270,24 +289,18 @@ class InsertMenuPlugin {
     }
 
     menu.appendChild(scroll);
-    const footer = element("div", "basalt-insert-footer");
-    footer.setAttribute("aria-hidden", "true");
-    const closeLabel = element("span", "basalt-insert-footer-label");
-    closeLabel.textContent = "Close menu";
-    const kbd = element("kbd", "basalt-insert-kbd");
-    kbd.textContent = "esc";
-    footer.append(closeLabel, kbd);
-    menu.appendChild(footer);
 
     if (this.root) this.root.replaceWith(menu);
     else this.view.dom.appendChild(menu);
     this.root = menu;
   }
 
-  private sectionTitle(text: string): HTMLElement {
-    const title = element("div", "basalt-insert-section-title");
+  private sectionHeader(text: string): HTMLElement {
+    const header = element("div", "basalt-insert-section-header");
+    const title = element("span", "basalt-insert-section-title");
     title.textContent = text;
-    return title;
+    header.appendChild(title);
+    return header;
   }
 
   private cell(entry: InsertEntry, index: number, selected: number): HTMLElement {
@@ -299,7 +312,7 @@ class InsertMenuPlugin {
     if (index === selected) cell.classList.add("is-selected");
     const glyph = element("span", "basalt-insert-glyph");
     glyph.replaceChildren(
-      createIconSvg(entry.icon, { size: 16, stroke: 2 }) ?? document.createDocumentFragment(),
+      createIconSvg(entry.icon, { size: 15, stroke: 1.75 }) ?? document.createDocumentFragment(),
     );
     cell.appendChild(glyph);
     cell.addEventListener("mousemove", () => this.hover(index));
@@ -316,7 +329,7 @@ class InsertMenuPlugin {
     if (index === selected) row.classList.add("is-selected");
     const glyph = element("span", "basalt-insert-glyph");
     glyph.replaceChildren(
-      createIconSvg(entry.icon, { size: 16, stroke: 2 }) ?? document.createDocumentFragment(),
+      createIconSvg(entry.icon, { size: 14, stroke: 1.75 }) ?? document.createDocumentFragment(),
     );
     const label = element("span", "basalt-insert-label");
     label.textContent = entry.label;
@@ -387,49 +400,77 @@ function menuKeymap(key: string) {
  *  padding, highlighted-row and type roles as the context menu, so the two
  *  never drift. */
 const insertMenuTheme = EditorView.baseTheme({
+  "@keyframes basalt-insert-in": {
+    from: { opacity: "0", transform: "translateY(2px) scale(0.99)" },
+    to: { opacity: "1", transform: "none" },
+  },
   ".basalt-insert-menu": {
     position: "fixed",
     zIndex: "60",
-    minWidth: "248px",
-    maxWidth: "320px",
-    padding: "6px",
+    minWidth: "240px",
+    maxWidth: "280px",
+    padding: "4px",
     borderRadius: "var(--sat-radius-md)",
     border: "1px solid var(--sat-layout-border)",
-    backgroundColor: "var(--sat-surface-2)",
+    backgroundColor: "var(--sat-editor-popover-bg)",
     color: "var(--sat-text-primary)",
     boxShadow: "var(--sat-shadow-lg)",
     fontFamily: "var(--sat-font-sans, system-ui, sans-serif)",
-    fontSize: "var(--sat-type-body)",
+    fontSize: "var(--sat-type-compact)",
+    animation: "basalt-insert-in 100ms cubic-bezier(0.2, 0, 0, 1) both",
+  },
+  "@media (prefers-reduced-motion: reduce)": {
+    ".basalt-insert-menu": { animation: "none" },
   },
   ".basalt-insert-scroll": {
-    maxHeight: "min(60vh, 420px)",
+    maxHeight: "min(60vh, 400px)",
     overflowY: "auto",
     overscrollBehavior: "contain",
   },
-  ".basalt-insert-section-title": {
-    padding: "4px 8px",
+  ".basalt-insert-section + .basalt-insert-section": {
+    marginTop: "2px",
+    paddingTop: "4px",
+    borderTop: "1px solid color-mix(in oklch, var(--sat-layout-border) 65%, transparent)",
+  },
+  ".basalt-insert-section-header": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "8px",
+    padding: "4px 6px 3px",
     fontSize: "var(--sat-type-label)",
     letterSpacing: "var(--sat-type-label-tracking)",
     color: "var(--sat-text-muted)",
   },
+  ".basalt-insert-section-title": {
+    color: "inherit",
+  },
+  ".basalt-insert-section-active": {
+    color: "var(--sat-text-secondary)",
+    fontWeight: "500",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
   ".basalt-insert-grid": {
     display: "grid",
-    gridTemplateColumns: `repeat(${GRID_COLUMNS}, 36px)`,
+    gridTemplateColumns: `repeat(${GRID_COLUMNS}, 1fr)`,
     gap: "2px",
-    padding: "0 2px 4px",
+    padding: "2px 0 4px",
   },
   ".basalt-insert-cell": {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    width: "36px",
-    height: "34px",
+    width: "100%",
+    height: "32px",
     borderRadius: "var(--sat-radius-sm)",
     color: "var(--sat-text-secondary)",
     cursor: "pointer",
+    transition: "background-color 100ms ease, color 100ms ease",
   },
   ".basalt-insert-cell.is-selected": {
-    backgroundColor: "var(--sat-surface-3)",
+    backgroundColor: "color-mix(in oklch, var(--sat-text-primary) 7%, transparent)",
     color: "var(--sat-text-primary)",
   },
   ".basalt-insert-rows": {
@@ -441,13 +482,14 @@ const insertMenuTheme = EditorView.baseTheme({
     display: "flex",
     alignItems: "center",
     gap: "8px",
-    padding: "4px 8px",
+    padding: "5px 8px",
     borderRadius: "var(--sat-radius-sm)",
-    color: "var(--sat-text-primary)",
+    color: "var(--sat-text-secondary)",
     cursor: "pointer",
+    transition: "background-color 100ms ease, color 100ms ease",
   },
   ".basalt-insert-row.is-selected": {
-    backgroundColor: "var(--sat-surface-3)",
+    backgroundColor: "color-mix(in oklch, var(--sat-text-primary) 7%, transparent)",
     color: "var(--sat-text-primary)",
   },
   ".basalt-insert-glyph": {
@@ -457,7 +499,10 @@ const insertMenuTheme = EditorView.baseTheme({
     width: "16px",
     height: "16px",
     flex: "none",
-    color: "inherit",
+    color: "var(--sat-text-muted)",
+  },
+  ".basalt-insert-cell.is-selected .basalt-insert-glyph, .basalt-insert-row.is-selected .basalt-insert-glyph": {
+    color: "var(--sat-text-primary)",
   },
   ".basalt-insert-glyph svg": {
     display: "block",
@@ -469,28 +514,10 @@ const insertMenuTheme = EditorView.baseTheme({
   },
   ".basalt-insert-hint": {
     marginLeft: "auto",
-    color: "var(--sat-text-muted)",
+    color: "var(--sat-text-faint)",
     fontFamily: "var(--sat-font-mono, monospace)",
     fontSize: "var(--sat-type-label)",
     letterSpacing: "var(--sat-type-label-tracking)",
-  },
-  ".basalt-insert-footer": {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: "4px",
-    padding: "6px 8px 2px",
-    borderTop: "1px solid var(--sat-layout-border)",
-    fontSize: "var(--sat-type-label)",
-    letterSpacing: "var(--sat-type-label-tracking)",
-    color: "var(--sat-text-muted)",
-  },
-  ".basalt-insert-kbd": {
-    padding: "1px 5px",
-    border: "1px solid var(--sat-layout-border)",
-    borderRadius: "var(--sat-radius-sm)",
-    fontFamily: "var(--sat-font-mono, monospace)",
-    fontSize: "var(--sat-type-micro)",
   },
 });
 
