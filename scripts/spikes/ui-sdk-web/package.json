@@ -1,0 +1,17 @@
+{
+  "name": "ui-sdk-web-spike",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "probe": "node probe.mjs"
+  },
+  "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.24",
+    "@ui-sdk/web": "0.1.0-beta.24"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.3",
+    "jsdom": "27.0.0"
+  }
+}
