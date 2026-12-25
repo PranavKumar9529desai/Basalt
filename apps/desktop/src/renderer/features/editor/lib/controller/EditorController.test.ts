@@ -134,6 +134,7 @@ function makeStubServices(overrides: Partial<EditorViewServices> = {}): EditorVi
     onTabStructureChanged: () => () => {},
     renameNote: vi.fn(),
     emitLifecycleEvent: vi.fn(),
+    documentAuthority: new DocumentAuthority(),
     ...overrides,
   } as EditorViewServices;
 }

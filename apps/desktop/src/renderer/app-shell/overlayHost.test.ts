@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { useSettingsModalStore } from "../features/settings";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  mountSettingsModal,
+  useSettingsModalStore,
+} from "../features/settings";
+import { mountVanillaPopover } from "@workspace/ui/components/ui/vanilla-primitive";
 import { useVaultModalStore } from "../features/vault";
 import { OverlayHost } from "./overlayHost";
 
@@ -29,6 +33,12 @@ function makeVaultSource() {
 }
 
 describe("OverlayHost", () => {
+  beforeAll(() => {
+    if (typeof Element.prototype.getAnimations !== "function") {
+      Element.prototype.getAnimations = () => [];
+    }
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     useVaultModalStore.getState().reset();
@@ -145,6 +155,114 @@ describe("OverlayHost", () => {
     );
     expect(host.getOverlays()).toEqual([]);
     expect(document.activeElement).toBe(trigger);
+    host.dispose();
+  });
+
+  it("lets an open nested SDK popup consume Escape before closing the top overlay", () => {
+    const host = new OverlayHost();
+    const onOverlayEscape = vi.fn(() => host.closeOverlay("settings"));
+    host.openOverlay({
+      id: "settings",
+      kind: "settings",
+      onEscape: onOverlayEscape,
+    });
+    const trigger = document.createElement("button");
+    trigger.textContent = "Open picker";
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const onPopoverOpenChange = vi.fn();
+    const popover = mountVanillaPopover({
+      triggerEl: trigger,
+      open: false,
+      onOpenChange: onPopoverOpenChange,
+    });
+    popover.setOpen(true);
+    expect(
+      document.querySelector('[role="dialog"][data-open]'),
+    ).not.toBeNull();
+
+    const event = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    document.body.dispatchEvent(event);
+
+    expect(onPopoverOpenChange).toHaveBeenCalledWith(
+      false,
+      expect.objectContaining({ reason: "escape-key" }),
+    );
+    expect(onOverlayEscape).not.toHaveBeenCalled();
+    expect(host.getOverlays().map((entry) => entry.id)).toEqual(["settings"]);
+
+    // The same guard forwards a window-dispatched Escape to the nested popup.
+    onPopoverOpenChange.mockClear();
+    popover.setOpen(true);
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(onPopoverOpenChange).toHaveBeenCalledWith(
+      false,
+      expect.objectContaining({ reason: "escape-key" }),
+    );
+    expect(onOverlayEscape).not.toHaveBeenCalled();
+    expect(host.getOverlays().map((entry) => entry.id)).toEqual(["settings"]);
+
+    popover.destroy();
+    host.dispose();
+  });
+
+  it("closes a modal-only settings overlay once and restores focus once", () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Open settings";
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const focusSpy = vi.spyOn(trigger, "focus");
+
+    const host = new OverlayHost();
+    const handle = mountSettingsModal({});
+    const unsubscribe = useSettingsModalStore.subscribe((state, previous) => {
+      if (state.isOpen === previous.isOpen) return;
+      if (state.isOpen) {
+        host.openOverlay({
+          id: "settings",
+          kind: "settings",
+          onEscape: () => useSettingsModalStore.getState().close(),
+        });
+      } else {
+        host.closeOverlay("settings");
+      }
+    });
+    useSettingsModalStore.getState().open();
+    expect(host.getTopOverlay()?.id).toBe("settings");
+    expect(
+      document.querySelector('[role="dialog"][aria-label="Settings"]'),
+    ).not.toBeNull();
+    const other = document.createElement("input");
+    document.body.appendChild(other);
+    other.focus();
+
+    other.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+    expect(useSettingsModalStore.getState().isOpen).toBe(false);
+    expect(host.getOverlays()).toEqual([]);
+    expect(document.querySelector('[role="dialog"][aria-label="Settings"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+
+    focusSpy.mockRestore();
+    unsubscribe();
+    handle.destroy();
     host.dispose();
   });
 

@@ -1,4 +1,11 @@
-import { Fragment, Suspense, type ComponentType } from "react";
+import {
+  Component,
+  Fragment,
+  Suspense,
+  type ComponentType,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import ReactDOM, { type Root } from "react-dom/client";
 import type { VendorViewProps } from "../shared/components/VendorViewProps";
@@ -38,6 +45,58 @@ interface VendorLeafEntry {
   readonly Component: ComponentType<VendorViewProps>;
   props: VendorViewProps;
   visible: boolean;
+}
+
+interface VendorLeafErrorBoundaryProps {
+  readonly leafId: string;
+  readonly children: ReactNode;
+}
+
+interface VendorLeafErrorBoundaryState {
+  readonly error: Error | null;
+}
+
+/** Keep one failing vendor island from unmounting the shared React root. */
+class VendorLeafErrorBoundary extends Component<
+  VendorLeafErrorBoundaryProps,
+  VendorLeafErrorBoundaryState
+> {
+  state: VendorLeafErrorBoundaryState = { error: null };
+
+  static getDerivedStateFromError(error: unknown): VendorLeafErrorBoundaryState {
+    return {
+      error: error instanceof Error ? error : new Error(String(error)),
+    };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error(
+      `[VendorEscapeRoot:leaf=${this.props.leafId}] leaf render failed:`,
+      error,
+      info.componentStack,
+    );
+  }
+
+  render(): ReactNode {
+    const { error } = this.state;
+    if (error) {
+      return (
+        <div
+          data-vendor-leaf-error={this.props.leafId}
+          role="alert"
+          className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-2 p-4 text-center sat-type-compact text-[var(--sat-text-muted)]"
+        >
+          <div className="font-medium text-[var(--sat-text-primary)]">
+            This view failed to render.
+          </div>
+          <div className="max-w-full break-words font-mono">
+            {error.message}
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function createLeafHostElement(leafId: string, viewType: string): HTMLDivElement {
@@ -110,13 +169,18 @@ export function createVendorEscapeRoot(
       return (
         <Fragment key={entry.leafId}>
           {createPortal(
-            <Suspense fallback={null}>
-              <LeafComponent
-                {...entry.props}
-                overlayHostEl={entry.props.overlayHostEl ?? overlayEl}
-                isVisible={entry.visible}
-              />
-            </Suspense>,
+            <VendorLeafErrorBoundary
+              key={`${entry.leafId}:${entry.viewType}`}
+              leafId={entry.leafId}
+            >
+              <Suspense fallback={null}>
+                <LeafComponent
+                  {...entry.props}
+                  overlayHostEl={entry.props.overlayHostEl ?? overlayEl}
+                  isVisible={entry.visible}
+                />
+              </Suspense>
+            </VendorLeafErrorBoundary>,
             entry.hostEl,
             entry.leafId,
           )}

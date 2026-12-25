@@ -385,6 +385,133 @@ describe("vendor quarantine (T33)", () => {
     disposables.dispose();
   });
 
+  it("isolates a throwing vendor leaf behind a per-leaf error fallback", async () => {
+    const sharedRoot = createVendorEscapeRoot({
+      rootEl: escapeContainer,
+      overlayEl: overlayContainer,
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    function ThrowingIsland(): never {
+      throw new Error("canvas render exploded");
+    }
+    function HealthyIsland(props: VendorViewProps) {
+      return createElement("div", {
+        "data-healthy-island": props.leafId,
+        "data-healthy-path": props.tab.path,
+      });
+    }
+    const app = makeFakeApp();
+    const disposablesA = new DisposableStore();
+    const disposablesB = new DisposableStore();
+    const leafA = makeFakeLeaf("bad-leaf", "canvas", "bad.canvas", leafAContainer);
+    const leafB = makeFakeLeaf("good-leaf", "drawing", "good.excalidraw.md", leafBContainer);
+    const viewA = createCanvasVendorView({
+      getEscapeRoot: async () => sharedRoot,
+      loadCanvas: async () => ThrowingIsland as unknown as ComponentType<VendorViewProps>,
+    });
+    const viewB = createDrawingVendorView({
+      getEscapeRoot: async () => sharedRoot,
+      loadDrawing: async () => HealthyIsland,
+    });
+
+    viewA.mount(leafAContainer, makeMountCtx(app, leafA, disposablesA));
+    viewB.mount(leafBContainer, makeMountCtx(app, leafB, disposablesB));
+    try {
+      await flushAsync();
+
+      expect(sharedRoot.getMountedLeafIds()).toEqual(["bad-leaf", "good-leaf"]);
+      expect(
+        sharedRoot
+          .getLeafHostEl("bad-leaf")
+          ?.querySelector('[data-vendor-leaf-error="bad-leaf"]')
+          ?.textContent,
+      ).toContain("canvas render exploded");
+      expect(
+        sharedRoot
+          .getLeafHostEl("good-leaf")
+          ?.querySelector('[data-healthy-island="good-leaf"]')
+          ?.getAttribute("data-healthy-path"),
+      ).toBe("good.excalidraw.md");
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+      viewA.dispose();
+      viewB.dispose();
+      await flushAsync();
+      sharedRoot.dispose();
+      disposablesA.dispose();
+      disposablesB.dispose();
+    }
+  });
+
+  it("does not restore focus when hiding or disposing a leaf clears its overlays", async () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "previous focus";
+    const other = document.createElement("input");
+    document.body.append(trigger, other);
+    trigger.focus();
+
+    const sharedRoot = createVendorEscapeRoot({
+      rootEl: escapeContainer,
+      overlayEl: overlayContainer,
+    });
+    const overlayHost = new OverlayHost(overlayContainer);
+    function OverlayIsland(props: VendorViewProps) {
+      const { leafId, isVisible, onOverlayStateChange } = props;
+      useEffect(() => {
+        onOverlayStateChange?.("conflict-banner", isVisible !== false);
+      }, [isVisible, onOverlayStateChange]);
+      return createElement("div", { "data-overlay-island": leafId });
+    }
+    const app = makeFakeApp();
+    const disposables = new DisposableStore();
+    const leaf = makeFakeLeaf("focus-leaf", "canvas", "focus.canvas", leafAContainer);
+    const view = createCanvasVendorView({
+      getEscapeRoot: async () => sharedRoot,
+      loadCanvas: async () => OverlayIsland,
+      overlayHost,
+    });
+
+    try {
+      view.mount(leafAContainer, makeMountCtx(app, leaf, disposables));
+      await flushAsync();
+      expect(overlayHost.getOverlays().map((entry) => entry.id)).toEqual([
+        "vendor:focus-leaf:conflict-banner",
+      ]);
+
+      other.focus();
+      act(() => {
+        view.onHide?.();
+      });
+      await flushAsync();
+      expect(overlayHost.getOverlays()).toEqual([]);
+      expect(document.activeElement).toBe(other);
+
+      act(() => {
+        view.onShow?.();
+      });
+      await flushAsync();
+      expect(overlayHost.getOverlays().map((entry) => entry.id)).toEqual([
+        "vendor:focus-leaf:conflict-banner",
+      ]);
+
+      other.focus();
+      act(() => {
+        view.dispose();
+      });
+      await flushAsync();
+      expect(overlayHost.getOverlays()).toEqual([]);
+      expect(document.activeElement).toBe(other);
+    } finally {
+      view.dispose();
+      sharedRoot.dispose();
+      overlayHost.dispose();
+      disposables.dispose();
+      trigger.remove();
+      other.remove();
+    }
+  });
+
   it("documents agent coverage limits for both canvas and drawing vendor islands", () => {
     expect(VENDOR_AGENT_COVERAGE_LIMITS.map((entry) => entry.viewType)).toEqual([
       "canvas",

@@ -24,7 +24,10 @@ import { createHostChromeController, type HostChromeController } from "./hostChr
 import { createHostSplashController } from "./hostSplash";
 import { startThemeSync } from "../shared/session/themeSync";
 import { executeHostVaultSwitch, type BasaltHostOptions, type BasaltHostState, type VaultSwitchSnapshot } from "./hostSwitch";
-import { OverlayHost } from "./overlayHost";
+import {
+  OverlayHost,
+  shouldDeferEscapeToNestedSdkPopup,
+} from "./overlayHost";
 import type { VendorEscapeRoot } from "./vendorEscapeRoot";
 import { ttiMark, writeTtiReport } from "./tti";
 
@@ -135,7 +138,11 @@ export class BasaltHost implements ActiveBasaltHost {
     this.store.add(() => clearActiveBasaltHost(this));
     this.store.add(startThemeSync(this.settings));
     if (typeof window !== "undefined") {
-      this.store.addEventListener(window, "keydown", (e) => this.keymap.handleKeydown(e as KeyboardEvent), { capture: true });
+      this.store.addEventListener(window, "keydown", (e) => {
+        const ke = e as KeyboardEvent;
+        if (ke.key === "Escape" && shouldDeferEscapeToNestedSdkPopup(ke)) return;
+        this.keymap.handleKeydown(ke);
+      }, { capture: true });
     }
     this.store.add(this.listen<void>("app://request-close", () => void this.requestClose()));
   }

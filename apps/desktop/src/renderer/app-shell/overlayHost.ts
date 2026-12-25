@@ -15,6 +15,95 @@ import {
   type ZoomIndicatorSource,
 } from "./hudChrome";
 
+interface UiSdkLayerLike {
+  readonly component?: string;
+  readonly parent?: UiSdkLayerLike | null;
+  active?: () => boolean;
+}
+
+interface UiSdkLayersRealm {
+  readonly stack?: readonly UiSdkLayerLike[];
+}
+
+/**
+ * True when an open nested @ui-sdk popover/menu/select/dialog sits above the
+ * active modal. Basalt Escape handlers yield so the innermost vendor layer
+ * gets the key first (its document listener closes that layer, then marks the
+ * event defaultPrevented).
+ *
+ * The vendor layer stack is read through its documented global realm symbol
+ * without importing @ui-sdk (the renderer's primitive seam is packages/ui).
+ * A DOM check catches open menu/listbox content and stacked dialogs as a
+ * fallback for tests or partially mounted trees.
+ */
+export function hasOpenNestedSdkPopup(): boolean {
+  const realm =
+    typeof globalThis === "undefined"
+      ? undefined
+      : (globalThis as Record<PropertyKey, unknown>)[
+          Symbol.for("ui-sdk.layers@2")
+        ];
+  if (realm && typeof realm === "object") {
+    const stack = (realm as UiSdkLayersRealm).stack;
+    if (Array.isArray(stack)) {
+      const active = stack.filter((layer) =>
+        typeof layer?.active === "function" ? layer.active() : true,
+      );
+      const top = active[active.length - 1];
+      if (top) {
+        const parent = top.parent ?? null;
+        const parentActive =
+          parent !== null &&
+          (typeof parent.active === "function" ? parent.active() : true);
+        if (parentActive) return true;
+        if (top.component !== undefined && top.component !== "dialog") {
+          return true;
+        }
+      }
+    }
+  }
+  if (typeof document === "undefined") return false;
+  if (
+    document.querySelector(
+      '[role="menu"][data-open], [role="listbox"][data-open]',
+    )
+  ) {
+    return true;
+  }
+  const openDialogs = document.querySelectorAll(
+    '[role="dialog"][data-open], [role="alertdialog"][data-open]',
+  );
+  return openDialogs.length > 1;
+}
+
+const forwardedEscapeEvents = new WeakSet<Event>();
+
+/**
+ * Yield Escape to an open nested SDK popup by dispatching the dismissal on the
+ * document (where the vendor layer stack listens), even when the original key
+ * event was dispatched directly on `window` (tests/global shortcuts). The real
+ * event is prevented so later Basalt handlers see it as consumed.
+ */
+export function shouldDeferEscapeToNestedSdkPopup(
+  event: KeyboardEvent,
+): boolean {
+  if (forwardedEscapeEvents.has(event)) return true;
+  if (!hasOpenNestedSdkPopup()) return false;
+  if (typeof document !== "undefined") {
+    const forwarded = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+      composed: event.composed,
+    });
+    forwardedEscapeEvents.add(forwarded);
+    document.dispatchEvent(forwarded);
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}
+
 export interface BootErrorActions {
   onReload: () => void;
   onResetLayout: () => Promise<void>;
@@ -330,6 +419,8 @@ export class OverlayHost {
     const onKeyDown = (event: Event) => {
       const ke = event as KeyboardEvent;
       if (ke.key !== "Escape" || ke.defaultPrevented) return;
+      // Let an open nested popover/menu/select/dialog consume Escape first.
+      if (shouldDeferEscapeToNestedSdkPopup(ke)) return;
       const top = this.getTopOverlay();
       if (!top || top.dismissible === false) return;
       ke.preventDefault();

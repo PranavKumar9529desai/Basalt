@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { decodeBinaryTree, decodeTreeColumns } from "./binaryTree";
+import {
+  columnsToFlatNodes,
+  decodeBinaryTree,
+  decodeTreeColumns,
+} from "./binaryTree";
+import type { VaultTreeColumns } from "../types";
+import { filterVisibleRows, filterVisibleTreeNodes } from "./visibleNodes";
 
 interface TestNode {
   path: string;
@@ -429,6 +435,236 @@ describe("decodeTreeColumns", () => {
       error: { code: "tree_invalid_link_rank" },
     });
     expect(decodeBinaryTree(new Uint8Array([1, 2, 3]))).toEqual([]);
+  });
+
+  it("fuzzes valid, truncated, mutated, and random BTRE frames without panics", () => {
+    const nextRandom = (seed: number) => {
+      let state = seed >>> 0;
+      return (): number => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = state;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+    const rand = nextRandom(0xb7e4f00d);
+    const keyPool = ["a", "plan", "notes/a.md", "dup", "Café", "plan"];
+
+    const makeTree = (maxNodes: number): TestNode[] => {
+      const count = Math.floor(rand() * (maxNodes + 1));
+      const nodes: TestNode[] = [];
+      const folderStack: Array<{ prefix: string; depth: number }> = [];
+      let serial = 0;
+      for (let i = 0; i < count; i++) {
+        let depth = 0;
+        while (
+          folderStack.length > 0 &&
+          rand() < 0.45 * (1 / (folderStack.length + 1))
+        ) {
+          folderStack.pop();
+        }
+        if (folderStack.length > 0) {
+          depth = folderStack[folderStack.length - 1]!.depth + 1;
+        }
+        const prefix =
+          folderStack.length > 0
+            ? `${folderStack[folderStack.length - 1]!.prefix}/`
+            : "";
+        const isFolder = rand() < 0.3;
+        const name = isFolder
+          ? `folder-${serial++}`
+          : `note-${serial++}.md`;
+        const path = `${prefix}${name}`;
+        const keyCount = Math.floor(rand() * 4);
+        const keys = Array.from({ length: keyCount }, () => ({
+          key: keyPool[Math.floor(rand() * keyPool.length)]!,
+          rank: Math.floor(rand() * 8),
+        }));
+        nodes.push({
+          path,
+          isFolder,
+          leafTag: isFolder ? 0 : 1 + Math.floor(rand() * 5),
+          depth,
+          childCount: Math.floor(rand() * 5),
+          mtime: Math.floor(rand() * 0xffffffff),
+          ctime: Math.floor(rand() * 0xffffffff),
+          keys,
+        });
+        if (isFolder) folderStack.push({ prefix: path, depth });
+      }
+      return nodes;
+    };
+
+    const assertInvariants = (columns: VaultTreeColumns): void => {
+      const { count } = columns;
+      expect(columns.flags).toHaveLength(count);
+      expect(columns.depth).toHaveLength(count);
+      expect(columns.childCount).toHaveLength(count);
+      expect(columns.mtime).toHaveLength(count);
+      expect(columns.ctime).toHaveLength(count);
+      expect(columns.paths).toHaveLength(count);
+      expect(columns.names).toHaveLength(count);
+      expect(columns.linkLookupStarts).toHaveLength(
+        columns.linkLookupIndex.size + 1,
+      );
+      expect(columns.linkLookupRows).toHaveLength(
+        columns.linkLookupRanks.length,
+      );
+      for (let index = 0; index < count; index++) {
+        expect(columns.byPath.get(columns.paths[index]!)).toBeDefined();
+      }
+      for (const [, lookup] of columns.linkLookups) {
+        expect(lookup.rows.length).toBe(lookup.ranks.length);
+        for (const row of lookup.rows) {
+          expect(row).toBeLessThan(count);
+        }
+        for (const rank of lookup.ranks) {
+          expect(rank).toBeLessThanOrEqual(7);
+        }
+      }
+      const materialized = columnsToFlatNodes(columns);
+      expect(materialized).toHaveLength(count);
+      expect(decodeBinaryTree(encodeV4([]))).toEqual([]);
+    };
+
+    const referenceLookup = (nodes: TestNode[]) => {
+      const buckets = new Map<string, Array<{ row: number; rank: number }>>();
+      for (let row = 0; row < nodes.length; row++) {
+        const node = nodes[row]!;
+        for (const entry of node.keys ?? []) {
+          const bucket = buckets.get(entry.key) ?? [];
+          bucket.push({ row, rank: entry.rank });
+          buckets.set(entry.key, bucket);
+        }
+      }
+      const reference = new Map<string, { rows: number[]; ranks: number[] }>();
+      for (const [key, entries] of buckets) {
+        entries.sort((left, right) => {
+          const rankDiff = left.rank - right.rank;
+          if (rankDiff !== 0) return rankDiff;
+          const leftNode = nodes[left.row]!;
+          const rightNode = nodes[right.row]!;
+          const depthDiff = (leftNode.depth ?? 0) - (rightNode.depth ?? 0);
+          if (depthDiff !== 0) return depthDiff;
+          return leftNode.path < rightNode.path
+            ? -1
+            : leftNode.path > rightNode.path
+              ? 1
+              : 0;
+        });
+        reference.set(key, {
+          rows: entries.map((entry) => entry.row),
+          ranks: entries.map((entry) => entry.rank),
+        });
+      }
+      return reference;
+    };
+
+    const fingerprintColumns = (columns: VaultTreeColumns): string =>
+      JSON.stringify({
+        version: columns.formatVersion,
+        flags: Array.from(columns.flags),
+        depth: Array.from(columns.depth),
+        childCount: Array.from(columns.childCount),
+        mtime: Array.from(columns.mtime),
+        ctime: Array.from(columns.ctime),
+        paths: columns.paths,
+        names: columns.names,
+        links: Array.from(columns.linkLookups.keys()).map((key) => [
+          key,
+          Array.from(columns.linkLookups.get(key)!.rows),
+          Array.from(columns.linkLookups.get(key)!.ranks),
+        ]),
+      });
+
+    for (let iteration = 0; iteration < 80; iteration++) {
+      const nodes = makeTree(20);
+      const bytes = encodeV4(nodes);
+      const first = decodeTreeColumns(bytes);
+      const second = decodeTreeColumns(bytes);
+      expect(first.ok).toBe(true);
+      if (!first.ok || !second.ok) continue;
+      const columns = first.value;
+      assertInvariants(columns);
+      expect(fingerprintColumns(second.value)).toBe(fingerprintColumns(columns));
+      expect(columns.paths).toEqual(nodes.map((node) => node.path));
+      expect(columns.depth[0]).toBe(nodes[0]?.depth ?? undefined);
+
+      // Link lookup matches an independent map/sort reference.
+      const expectedLinks = referenceLookup(nodes);
+      expect(columns.linkLookups.size).toBe(expectedLinks.size);
+      for (const [key, expected] of expectedLinks) {
+        const actual = columns.linkLookups.get(key);
+        expect(actual).toBeDefined();
+        expect(Array.from(actual!.rows)).toEqual(expected.rows);
+        expect(Array.from(actual!.ranks)).toEqual(expected.ranks);
+      }
+
+      // Columnar visibility matches the node-based reference for every
+      // generated open-folder subset.
+      const folders = nodes
+        .filter((node) => node.isFolder)
+        .map((node) => node.path);
+      const openFolders = new Set(
+        folders.filter(() => rand() < 0.5),
+      );
+      const columnar = Array.from(
+        filterVisibleRows(columns, openFolders),
+        (row) => columns.paths[row]!,
+      );
+      const legacy = filterVisibleTreeNodes(
+        columnsToFlatNodes(columns),
+        openFolders,
+      ).map((node) => node.path);
+      expect(columnar).toEqual(legacy);
+    }
+
+    // Every prefix of a valid tree fails closed or decodes cleanly, without throwing.
+    const valid = encodeV4(makeTree(12));
+    for (let length = 0; length <= valid.length; length++) {
+      expect(() => decodeTreeColumns(valid.slice(0, length))).not.toThrow();
+    }
+
+    // Mutated and wholly random frames stay panic-free and keep valid shape checks.
+    for (let iteration = 0; iteration < 120; iteration++) {
+      const mutated = valid.slice();
+      const edits = 1 + Math.floor(rand() * 4);
+      for (let edit = 0; edit < edits && mutated.length > 0; edit++) {
+        mutated[Math.floor(rand() * mutated.length)] = Math.floor(rand() * 256);
+      }
+      expect(() => decodeTreeColumns(mutated)).not.toThrow();
+      expect(() => decodeBinaryTree(mutated)).not.toThrow();
+      const resultA = decodeTreeColumns(mutated);
+      const resultB = decodeTreeColumns(mutated);
+      expect(resultA.ok).toBe(resultB.ok);
+      if (resultA.ok && resultB.ok) {
+        assertInvariants(resultA.value);
+        expect(fingerprintColumns(resultA.value)).toBe(
+          fingerprintColumns(resultB.value),
+        );
+      } else if (!resultA.ok && !resultB.ok) {
+        expect(resultA.error).toEqual(resultB.error);
+      }
+    }
+
+    for (let iteration = 0; iteration < 120; iteration++) {
+      const length = Math.floor(rand() * 160);
+      const bytes = new Uint8Array(length);
+      for (let index = 0; index < length; index++) {
+        bytes[index] = Math.floor(rand() * 256);
+      }
+      if (length >= 4 && rand() < 0.5) {
+        bytes[0] = 0x42;
+        bytes[1] = 0x54;
+        bytes[2] = 0x52;
+        bytes[3] = 0x45;
+      }
+      expect(() => decodeTreeColumns(bytes)).not.toThrow();
+      expect(() => decodeBinaryTree(bytes)).not.toThrow();
+      const result = decodeTreeColumns(bytes);
+      if (result.ok) assertInvariants(result.value);
+    }
   });
 
   it("decodes a 25k-node BTRE into columns and visible rows quickly", () => {

@@ -1,6 +1,6 @@
 import { EditorSelection, Transaction, type EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { DocumentAuthority, isDocumentConflictError, type DocumentLease, type DocumentLeaseState, type DocumentRev, type LeafAdapter, type LeafPersistCas } from "@workspace/app-api";
+import { isDocumentConflictError, type DocumentAuthority, type DocumentLease, type DocumentLeaseState, type DocumentRev, type LeafAdapter, type LeafPersistCas } from "@workspace/app-api";
 import type { FileChangeBatch } from "@workspace/app-api";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
 import {
@@ -21,7 +21,7 @@ import type { NoteIO } from "./types";
  */
 export interface MarkdownDocumentSurface {
   io: NoteIO;
-  /** Host-owned authority when the services provide one; undefined in tests. */
+  /** Host-owned authority injected by the runtime (`ViewServices.documentAuthority`). */
   sharedAuthority(): DocumentAuthority | undefined;
   /** Path the store currently names (status/banner target). */
   currentPath(): string | null;
@@ -124,7 +124,6 @@ export class MarkdownLeafAdapter implements LeafAdapter<string> {
 export class MarkdownDocumentLeases {
   private readonly surface: MarkdownDocumentSurface;
   private readonly ownerId: string;
-  private ownedAuthority: DocumentAuthority | null = null;
   private readonly leases = new Map<string, DocumentLease>();
   private readonly adapters = new Map<string, MarkdownLeafAdapter>();
   /** Last dirty verdict pushed to the pane projection, for edit/states dedupe. */
@@ -146,9 +145,12 @@ export class MarkdownDocumentLeases {
 
   private authority(): DocumentAuthority {
     const shared = this.surface.sharedAuthority();
-    if (shared) return shared;
-    this.ownedAuthority ??= new DocumentAuthority();
-    return this.ownedAuthority;
+    if (!shared) {
+      throw new Error(
+        "MarkdownDocumentLeases requires an injected DocumentAuthority (ViewServices.documentAuthority).",
+      );
+    }
+    return shared;
   }
 
   /** Register this pane as a lease holder, seeded with the already-read disk
@@ -245,9 +247,7 @@ export class MarkdownDocumentLeases {
       this.projectedDirty.delete(from);
       this.projectedDirty.set(to, projected);
     }
-    (
-      this.surface.sharedAuthority() ?? this.ownedAuthority
-    )?.rekey(from, to);
+    this.authority().rekey(from, to);
   }
 
   // --- Adapter host -------------------------------------------------------
@@ -348,8 +348,8 @@ export class MarkdownDocumentLeases {
     this.surface.projectDirty(path);
   }
 
-  /** Unmount: flush every lease, drop the external subscription and dispose a
-   *  test-owned authority once the releases settle. The set stays usable. */
+  /** Unmount: flush every lease and drop the external subscription. The set
+   *  stays usable while the injected authority remains owned by the runtime. */
   dispose(): void {
     const leases = [...this.leases.values()];
     this.leases.clear();
@@ -357,11 +357,7 @@ export class MarkdownDocumentLeases {
     this.projectedDirty.clear();
     this.externalSource?.dispose();
     this.externalSource = undefined;
-    const owned = this.ownedAuthority;
-    this.ownedAuthority = null;
-    void Promise.allSettled(leases.map((lease) => lease.release())).finally(
-      () => owned?.dispose(),
-    );
+    void Promise.allSettled(leases.map((lease) => lease.release()));
   }
 }
 

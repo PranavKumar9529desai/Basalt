@@ -49,6 +49,8 @@ export class DocumentPath {
   private revision = 0;
   private pendingExternal: "modified" | "deleted" | null = null;
   private discarded = false;
+  /** True after merge/dispose: in-flight work settles nothing into this path. */
+  private detached = false;
   /** Called once the last lease releases, so the registry can prune. */
   onEmpty: ((path: DocumentPath) => void) | null = null;
 
@@ -168,8 +170,13 @@ export class DocumentPath {
    * and then re-check, so mutations landing mid-write re-dirty instead of
    * being dropped.
    */
+  private isDetached(): boolean {
+    return this.discarded || this.detached;
+  }
+
   private async save(record: LeaseRecord, force: boolean): Promise<void> {
     for (;;) {
+      if (this.isDetached()) return;
       if (this.conflict && !force) throw new DocumentConflictError();
       const payload = record.adapter.serialize();
       const fingerprint = record.adapter.fingerprint(payload);
@@ -180,6 +187,7 @@ export class DocumentPath {
         try {
           savedRev = await record.adapter.persist(payload, { expected, force });
         } catch (error) {
+          if (this.isDetached()) return;
           if (isDocumentConflictError(error)) {
             this.enterConflict("modified");
             throw error instanceof DocumentConflictError
@@ -190,6 +198,9 @@ export class DocumentPath {
           }
           throw error;
         }
+        // A discard or rename/merge may have handed this lease to another
+        // path while the write was in flight: settle nothing into this one.
+        if (this.isDetached()) return;
         const previousFingerprint = this.fingerprint;
         this.rev = savedRev;
         this.fingerprint = fingerprint;
@@ -206,10 +217,12 @@ export class DocumentPath {
           previousFingerprint,
           force,
         );
+        if (this.isDetached()) return;
         this.refreshDirty();
         this.notifyState();
         await this.settlePendingExternal();
       });
+      if (this.isDetached()) return;
       if (this.conflict || this.revision === revisionAtEntry) return;
       // Edits landed during the flight: loop and write them too.
     }
@@ -243,7 +256,9 @@ export class DocumentPath {
       return;
     }
     for (const record of siblings) {
+      if (this.isDetached()) return;
       const applied = await record.adapter.apply(payload, savedRev);
+      if (this.isDetached()) return;
       if (applied === false) {
         // The leaf refused the bytes: leaving it saved-clean would hide the loss.
         record.dirty = true;
@@ -411,6 +426,16 @@ export class DocumentPath {
   /** Fail-closed reload: apply only what a successful read returned. */
   private async reload(record: LeaseRecord): Promise<void> {
     if (this.discarded || !this.conflict) return;
+    const revisionAtLoad = this.revision;
+    const revAtLoad = this.rev;
+    const fingerprintAtLoad = this.fingerprint;
+    const stillCurrent = (): boolean =>
+      !this.discarded &&
+      this.detached === false &&
+      this.conflict !== null &&
+      this.revision === revisionAtLoad &&
+      this.rev === revAtLoad &&
+      this.fingerprint === fingerprintAtLoad;
     let loaded: { doc: unknown; rev: DocumentRev };
     try {
       loaded = await record.adapter.load();
@@ -418,8 +443,11 @@ export class DocumentPath {
       // No apply happened: conflict, dirty state and baseline stay.
       return;
     }
-    if (this.discarded) return;
+    // An edit/save landed while the read was in flight: applying the older
+    // disk bytes would overwrite newer edits. Keep the conflict and baseline.
+    if (!stillCurrent()) return;
     const applied = await record.adapter.apply(loaded.doc, loaded.rev);
+    if (!stillCurrent()) return;
     if (applied === false) {
       // The leaf did not take the disk bytes: keep conflict and baseline.
       return;
@@ -430,6 +458,7 @@ export class DocumentPath {
     for (const lease of this.leases.values()) {
       if (lease === record) continue;
       const verdict = await lease.adapter.apply(loaded.doc, loaded.rev);
+      if (!stillCurrent()) return;
       if (verdict === false) refused.push(lease);
     }
     if (refused.length > 0) {
@@ -437,6 +466,7 @@ export class DocumentPath {
       this.enterConflict("modified");
       return;
     }
+    if (!stillCurrent()) return;
     this.rev = loaded.rev;
     this.fingerprint = record.adapter.fingerprint(loaded.doc);
     this.pendingExternal = null;
@@ -501,6 +531,7 @@ export class DocumentPath {
         transferredDirty = true;
       }
     }
+    this.leases.clear();
     if (this.conflict) {
       // Route through enterConflict so the target's leaves get onConflict.
       target.enterConflict(this.conflict);
@@ -534,6 +565,7 @@ export class DocumentPath {
   }
 
   dispose(): void {
+    this.detached = true;
     this.saveTimer?.cancel();
     this.saveTimer = null;
     this.flights.clear();

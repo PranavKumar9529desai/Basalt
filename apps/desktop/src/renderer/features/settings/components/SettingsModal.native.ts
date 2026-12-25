@@ -1,12 +1,5 @@
-import { commandDeclaration, COMMANDS } from "@workspace/commands/pure";
 import { createIconSvg } from "@workspace/icons";
-import {
-  ContextKey,
-  createCommandContributionHost,
-  createCommandDeclarationServices,
-  featureOwnerId,
-  type KeybindingService,
-} from "@workspace/keybindings/pure";
+import type { KeybindingService } from "@workspace/keybindings/pure";
 import {
   mountVanillaButton,
   mountVanillaDialog,
@@ -41,31 +34,9 @@ export function mountSettingsModal(
   const store = useSettingsModalStore;
   let destroyed = false;
   let open = false;
-  let previousFocus: HTMLElement | null = null;
   let navHandle: { destroy(): void } | null = null;
   let contentHandle: { destroy(): void } | null = null;
   let closeButton: VanillaControl<VanillaButtonOptions> | null = null;
-  let scope: ReturnType<KeybindingService["pushScope"]> | null = null;
-  let contribution: { dispose(): void } | null = null;
-  let contributions: { dispose(): void } | null = null;
-  let modalContextSet = false;
-
-  const captureFocus = (): void => {
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement &&
-      active !== document.body &&
-      active !== document.documentElement
-    ) {
-      previousFocus = active;
-    }
-  };
-
-  const restoreFocus = (): void => {
-    const target = previousFocus;
-    previousFocus = null;
-    if (target?.isConnected) target.focus({ preventScroll: true });
-  };
 
   const teardownContent = (): void => {
     const button = closeButton;
@@ -100,52 +71,6 @@ export function mountSettingsModal(
     content.appendChild(button.element);
   };
 
-  const registerScope = (): void => {
-    if (!keymap || scope) return;
-    keymap.setContext(ContextKey.ModalOpen, true);
-    modalContextSet = true;
-    const modalScope = keymap.pushScope(undefined, "SettingsModal", true);
-    modalScope.register("Escape", () => {
-      store.getState().close();
-      return true;
-    });
-    scope = modalScope;
-    const host = createCommandContributionHost({
-      services: createCommandDeclarationServices(
-        keymap.getCommandService(),
-        keymap,
-      ),
-    });
-    contributions = host;
-    contribution = host.apply(
-      featureOwnerId("settings"),
-      [
-        commandDeclaration("modal:close", {
-          available: () => true,
-          defaultBindings: [{ key: "Escape", when: "modalOpen" }],
-          action: () => store.getState().close(),
-        }),
-      ],
-      { manifest: COMMANDS.filter((entry) => entry.id === "modal:close") },
-    );
-  };
-
-  const unregisterScope = (): void => {
-    if (!keymap) return;
-    contribution?.dispose();
-    contribution = null;
-    contributions?.dispose();
-    contributions = null;
-    if (scope) {
-      keymap.popScope(scope);
-      scope = null;
-    }
-    if (modalContextSet) {
-      keymap.setContext(ContextKey.ModalOpen, false);
-      modalContextSet = false;
-    }
-  };
-
   const dialog: VanillaDialog = mountVanillaDialog({
     open: false,
     modal: true,
@@ -158,6 +83,9 @@ export function mountSettingsModal(
       "bg-[var(--sat-overlay-scrim)]",
     ),
     contentAttributes: { "aria-label": "Settings" },
+    // OverlayHost owns return focus for host overlays; the dialog skips its
+    // own capture/restore.
+    finalFocus: "none",
     onOpenChange: (nextOpen) => {
       if (!nextOpen) store.getState().close();
     },
@@ -169,17 +97,8 @@ export function mountSettingsModal(
 
   const syncOpen = (nextOpen: boolean): void => {
     if (destroyed || nextOpen === open) return;
-    if (nextOpen) {
-      captureFocus();
-      open = true;
-      dialog.setOpen(true);
-      registerScope();
-    } else {
-      open = false;
-      dialog.setOpen(false);
-      unregisterScope();
-      restoreFocus();
-    }
+    open = nextOpen;
+    dialog.setOpen(nextOpen);
   };
 
   const unsubscribe = store.subscribe((state, previous) => {
@@ -192,13 +111,9 @@ export function mountSettingsModal(
       if (destroyed) return;
       destroyed = true;
       unsubscribe();
-      unregisterScope();
       dialog.destroy();
       teardownContent();
-      if (open) {
-        open = false;
-        restoreFocus();
-      }
+      open = false;
     },
   };
 }

@@ -402,7 +402,7 @@ export class KeybindingService {
   }
 
   handleKeydown(event: KeyboardEvent): boolean {
-    if (shouldIgnoreKeyboardEvent(event)) {
+    if (event.defaultPrevented || shouldIgnoreKeyboardEvent(event)) {
       return false;
     }
 

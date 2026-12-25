@@ -523,6 +523,105 @@ describe("DocumentAuthority", () => {
     expect(a.conflicts).toEqual(["modified", null]);
   });
 
+  it("ignores a reload that lost the race to a concurrent edit", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    a.doc = { text: "mine" };
+    lease.mutated();
+    a.disk = { text: "external" };
+    a.diskRev = "rX";
+    authority.notifyExternal(batch(PATH));
+    await settle();
+    expect(lease.state()).toBe("conflict");
+
+    const gate = deferred();
+    a.loadGate = gate.promise;
+    const reloading = lease.resolveReload();
+    await settle();
+    expect(a.loads).toBe(1);
+
+    // The user keeps editing while the reload read is still in flight.
+    a.doc = { text: "newer edit" };
+    lease.mutated();
+    gate.resolve();
+    await reloading;
+
+    // Stale disk bytes are not applied over the newer edit; conflict stays.
+    expect(lease.state()).toBe("conflict");
+    expect(lease.revision()).toBe("r1");
+    expect(a.doc).toEqual({ text: "newer edit" });
+    expect(a.applies).toHaveLength(0);
+  });
+
+  it("ignores an in-flight save settlement after the path is discarded", async () => {
+    const authority = makeAuthority();
+    const a = new FakeAdapter({ text: "v1" }, "r1");
+    const lease = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    const gate = deferred();
+    a.persistGate = gate.promise;
+    a.doc = { text: "doomed" };
+    lease.mutated();
+    const saving = lease.flush();
+    await settle();
+    expect(a.persists).toHaveLength(1);
+
+    expect(authority.discardPath(PATH)).toBe(1);
+    a.states.length = 0;
+    a.conflicts.length = 0;
+    gate.resolve();
+    await saving;
+
+    expect(lease.revision()).toBe("r1");
+    expect(lease.state()).toBe("clean");
+    expect(a.states).toEqual([]);
+    expect(a.conflicts).toEqual([]);
+  });
+
+  it("ignores an in-flight save settlement after the path is merged", async () => {
+    const authority = makeAuthority();
+    const s = new FakeAdapter({ text: "v1" }, "r1");
+    const t = new FakeAdapter({ text: "v1" }, "r1");
+    authority.acquire("notes/b.md", "leaf-b", t, {
+      doc: t.doc,
+      rev: "r1",
+    });
+    const source = authority.acquire(PATH, "leaf-a", s, {
+      doc: s.doc,
+      rev: "r1",
+    });
+    const gate = deferred();
+    s.persistGate = gate.promise;
+    s.doc = { text: "edited" };
+    source.mutated();
+    const saving = source.flush();
+    await settle();
+    expect(s.persists).toHaveLength(1);
+
+    authority.rekey(PATH, "notes/b.md");
+    s.states.length = 0;
+    s.conflicts.length = 0;
+    t.states.length = 0;
+    t.conflicts.length = 0;
+    gate.resolve();
+    await saving;
+
+    // The stale source path settles nothing into the merged target baseline.
+    expect(source.path).toBe("notes/b.md");
+    expect(source.revision()).toBe("r1");
+    expect(source.state()).toBe("dirty");
+    expect(s.states).toEqual([]);
+    expect(s.conflicts).toEqual([]);
+    expect(t.states).toEqual([]);
+    expect(t.conflicts).toEqual([]);
+  });
+
   it("keeps the conflict when the leaf refuses the reloaded disk bytes", async () => {
     const authority = makeAuthority();
     const a = new FakeAdapter({ text: "v1" }, "r1");

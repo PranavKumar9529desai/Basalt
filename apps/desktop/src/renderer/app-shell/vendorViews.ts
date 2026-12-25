@@ -73,7 +73,8 @@ export function createVendorBasaltView(
       return;
     }
     for (const id of openOverlayIds) {
-      host.closeOverlay(id);
+      // Hide/dispose cleanup closes without pulling focus into a hidden leaf.
+      host.closeOverlay(id, { restoreFocus: false });
     }
     openOverlayIds.clear();
   };

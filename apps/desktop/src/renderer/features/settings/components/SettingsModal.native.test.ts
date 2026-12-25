@@ -25,7 +25,7 @@ describe("native SettingsModal", () => {
     document.body.innerHTML = "";
   });
 
-  it("mounts native nav/content, closes via modal scope Escape, and restores focus", () => {
+  it("mounts native nav/content and closes when the open dialog receives Escape", () => {
     settingsRegistry.register({
       id: "general",
       label: "General",
@@ -56,15 +56,19 @@ describe("native SettingsModal", () => {
     ).not.toBeNull();
     expect(document.body.textContent).toContain("General");
 
-    const event = new KeyboardEvent("keydown", {
-      key: "Escape",
-      bubbles: true,
-      cancelable: true,
-    });
-    expect(keymap.handleKeydown(event)).toBe(true);
+    const target =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : document;
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
     expect(useSettingsModalStore.getState().isOpen).toBe(false);
     expect(document.querySelector('[role="dialog"][aria-label="Settings"]')).toBeNull();
-    expect(document.activeElement).toBe(trigger);
     handle.destroy();
   });
 });
