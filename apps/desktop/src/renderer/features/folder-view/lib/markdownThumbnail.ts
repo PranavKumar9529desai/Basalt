@@ -89,48 +89,113 @@ export interface MountMarkdownThumbnailOptions {
 }
 
 const COLD_MOUNT_FRAME_BUDGET_MS = 8;
-const pendingColdMounts: Array<() => void> = [];
-let coldMountRafId: number | null = null;
-let currentFrameUsedMs = 0;
-let currentFrameResetScheduled = false;
 
-function resetFrameBudgetLater(): void {
-  if (currentFrameResetScheduled) return;
-  currentFrameResetScheduled = true;
-  requestAnimationFrame(() => {
-    currentFrameUsedMs = 0;
-    currentFrameResetScheduled = false;
-  });
+export interface MarkdownThumbnailRuntime {
+  /** Mount now when the frame budget allows, otherwise queue for the next frame. */
+  runOrQueue(task: () => void): () => void;
+  /** Record mount work already spent in the current frame. */
+  noteWork(durationMs: number): void;
+  /** Track cleanup so runtime disposal tears down every live thumbnail. */
+  track(cleanup: () => void): () => void;
+  dispose(): void;
 }
 
-function flushColdMounts(): void {
-  coldMountRafId = null;
-  const frameStart = performance.now();
-  while (pendingColdMounts.length > 0) {
-    const task = pendingColdMounts.shift();
-    task?.();
-    if (performance.now() - frameStart >= COLD_MOUNT_FRAME_BUDGET_MS) {
-      break;
-    }
+/**
+ * View-owned scheduler and lifecycle owner for markdown thumbnails. Never
+ * module-global: one runtime per mounted Folder View bounds cold CodeMirror
+ * mounts per frame and tears down every EditorView when the view unmounts.
+ */
+export function createMarkdownThumbnailRuntime(): MarkdownThumbnailRuntime {
+  interface PendingMount {
+    readonly run: () => void;
+    cancelled: boolean;
   }
-  if (pendingColdMounts.length > 0) {
-    coldMountRafId = requestAnimationFrame(flushColdMounts);
-  }
-}
+  const pending: PendingMount[] = [];
+  const cleanups = new Set<() => void>();
+  let frameRafId: number | null = null;
+  let resetRafId: number | null = null;
+  let usedMs = 0;
+  let resetScheduled = false;
+  let disposed = false;
 
-function enqueueColdMount(task: () => void): () => void {
-  let cancelled = false;
-  const wrapped = () => {
-    if (!cancelled) task();
+  const cancelRaf = (id: number | null) => {
+    if (id !== null) cancelAnimationFrame(id);
   };
-  pendingColdMounts.push(wrapped);
-  if (coldMountRafId === null) {
-    coldMountRafId = requestAnimationFrame(flushColdMounts);
-  }
-  return () => {
-    cancelled = true;
-    const idx = pendingColdMounts.indexOf(wrapped);
-    if (idx !== -1) pendingColdMounts.splice(idx, 1);
+
+  const resetFrameBudgetLater = () => {
+    if (resetScheduled || disposed) return;
+    resetScheduled = true;
+    resetRafId = requestAnimationFrame(() => {
+      resetRafId = null;
+      usedMs = 0;
+      resetScheduled = false;
+    });
+  };
+
+  const flushColdMounts = () => {
+    frameRafId = null;
+    if (disposed) return;
+    const frameStart = performance.now();
+    while (pending.length > 0) {
+      const entry = pending.shift()!;
+      if (!entry.cancelled) entry.run();
+      if (performance.now() - frameStart >= COLD_MOUNT_FRAME_BUDGET_MS) {
+        break;
+      }
+    }
+    if (pending.length > 0 && !disposed) {
+      frameRafId = requestAnimationFrame(flushColdMounts);
+    }
+  };
+
+  return {
+    runOrQueue(task) {
+      if (disposed) return () => {};
+      resetFrameBudgetLater();
+      if (usedMs < COLD_MOUNT_FRAME_BUDGET_MS) {
+        task();
+        return () => {};
+      }
+      const entry: PendingMount = { run: task, cancelled: false };
+      pending.push(entry);
+      if (frameRafId === null) {
+        frameRafId = requestAnimationFrame(flushColdMounts);
+      }
+      return () => {
+        entry.cancelled = true;
+        const idx = pending.indexOf(entry);
+        if (idx !== -1) pending.splice(idx, 1);
+      };
+    },
+    noteWork(durationMs) {
+      if (disposed) return;
+      usedMs += durationMs;
+      resetFrameBudgetLater();
+    },
+    track(cleanup) {
+      if (disposed) {
+        cleanup();
+        return () => {};
+      }
+      cleanups.add(cleanup);
+      return () => {
+        cleanups.delete(cleanup);
+      };
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const entry of pending) entry.cancelled = true;
+      pending.length = 0;
+      cancelRaf(frameRafId);
+      cancelRaf(resetRafId);
+      frameRafId = null;
+      resetRafId = null;
+      for (const cleanup of Array.from(cleanups)) {
+        cleanups.delete(cleanup);
+        cleanup();
+      }
+    },
   };
 }
 
@@ -152,12 +217,34 @@ export function mountMarkdownThumbnail(
     isMermaidTrusted,
     trustMermaidVault,
   }: MountMarkdownThumbnailOptions,
+  runtime?: MarkdownThumbnailRuntime,
 ): () => void {
+  const owner = runtime ?? createMarkdownThumbnailRuntime();
+  const ownsRuntime = runtime === undefined;
   let view: EditorView | null = null;
   let settledRafId: number | null = null;
   let cancelQueued: (() => void) | null = null;
+  let destroyed = false;
+
+  let untrack = (): void => {};
+  const destroyView = () => {
+    if (destroyed) return;
+    destroyed = true;
+    cancelQueued?.();
+    cancelQueued = null;
+    if (settledRafId !== null) {
+      cancelAnimationFrame(settledRafId);
+      settledRafId = null;
+    }
+    view?.destroy();
+    view = null;
+    untrack();
+    if (ownsRuntime) owner.dispose();
+  };
+  untrack = owner.track(destroyView);
 
   const mountCold = () => {
+    if (destroyed) return;
     const t0 = performance.now();
     const state = EditorState.create({
       doc,
@@ -177,8 +264,10 @@ export function mountMarkdownThumbnail(
       ],
     });
     view = new EditorView({ state, parent });
-    currentFrameUsedMs += performance.now() - t0;
+    owner.noteWork(performance.now() - t0);
     settledRafId = requestAnimationFrame(() => {
+      settledRafId = null;
+      if (destroyed) return;
       emitPreviewEvent({
         stage: "settled",
         path: cacheKey,
@@ -188,17 +277,7 @@ export function mountMarkdownThumbnail(
       });
     });
   };
+  cancelQueued = owner.runOrQueue(mountCold);
 
-  resetFrameBudgetLater();
-  if (currentFrameUsedMs < COLD_MOUNT_FRAME_BUDGET_MS) {
-    mountCold();
-  } else {
-    cancelQueued = enqueueColdMount(mountCold);
-  }
-
-  return () => {
-    cancelQueued?.();
-    if (settledRafId !== null) cancelAnimationFrame(settledRafId);
-    view?.destroy();
-  };
+  return destroyView;
 }
