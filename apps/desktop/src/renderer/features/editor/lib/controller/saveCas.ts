@@ -163,7 +163,6 @@ export interface CasSaveContext {
   getCachedState: (path: string) => EditorState | undefined;
   deleteCachedDoc: (path: string) => void;
   isDirtyPath: (path: string) => boolean;
-  cancelScheduledSave: (path: string) => void;
   markDirty: (path: string) => void;
   clearDirtyAfterResolution: (
     path: string,
@@ -230,7 +229,6 @@ export async function runCasSave(
           },
         });
         ctx.cacheDoc(path, view.state);
-        ctx.cancelScheduledSave(path);
       } else {
         const cached = ctx.getCachedState(path);
         if (cached && cached.doc.toString() === sent) {
@@ -267,7 +265,6 @@ export async function runCasSave(
   } catch (err) {
     if (isConflict(err)) {
       ctx.markDirty(path);
-      ctx.cancelScheduledSave(path);
       if (isActive) {
         ctx.io.setSaveStatus("conflict");
         ctx.io.setStatus(
@@ -298,7 +295,6 @@ export async function runSaveConflictCopy(
     // The copy did not touch the open document: reset the lease baseline to
     // the unchanged disk bytes so the conflict clears without discarding edits.
     await ctx.refreshLeaseBaseline(path);
-    ctx.cancelScheduledSave(path);
     ctx.clearDirtyAfterResolution(path, isActive, false);
     if (isActive) {
       ctx.onConflictChange?.(false);
@@ -341,7 +337,6 @@ export async function runReloadActiveFromDisk(
     ctx.onConflictChange?.(false);
     ctx.io.setSaveStatus("saved");
     ctx.io.setStatus(null);
-    ctx.cancelScheduledSave(tab.path);
   } catch (err) {
     console.error("[EditorView] discardAndReload failed:", err);
     ctx.io.setStatus(`Reload failed: ${String(err)}`);
@@ -376,7 +371,6 @@ export function runReloadTabContent(
           ctx.cacheDoc(path, liveView.state);
         }
         ctx.clearDirtyAfterResolution(path, false, false);
-        ctx.cancelScheduledSave(path);
       })
       .catch((err) => {
         console.error("[EditorController] reloadTabContent failed:", err);

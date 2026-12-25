@@ -55,6 +55,13 @@ export class DocumentAuthority {
     return dirty;
   }
 
+  /** Flush dirty leases for a single path, if open. */
+  async flushPath(path: string): Promise<void> {
+    const entry = this.entries.get(path);
+    if (!entry) return;
+    await entry.flushDirty();
+  }
+
   /**
    * Register a lease. `doc`/`rev` are the already-read disk state: the
    * authority creates leases only from a successful disk read, so a failed

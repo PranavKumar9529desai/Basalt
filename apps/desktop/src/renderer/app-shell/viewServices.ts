@@ -369,7 +369,7 @@ export function createViewServices(
     classifyEntry: (path) =>
       app.endpoints.queries.classify_entry({ path }).then(expectSuccess),
     onToggleTask: async (path: string, line: number, expectedLine?: string) => {
-      await app.editorControllers?.flushPathIfDirty(path);
+      await app.documentAuthority.flushPath(path);
       const configuredSequence = getSetting("tasksStatusSequence")
         .split(",")
         .map((status) => status.trim())
@@ -395,8 +395,7 @@ export function createViewServices(
       return next;
     },
     onEditTask: editTaskRow,
-    flushNoteIfDirty: (path) =>
-      app.editorControllers?.flushPathIfDirty(path) ?? Promise.resolve(),
+    flushNoteIfDirty: (path) => app.documentAuthority.flushPath(path),
     reloadNote: (path) => {
       app.editorControllers?.reloadPath(path);
     },

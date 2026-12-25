@@ -75,7 +75,6 @@ function makeCasCtx(doc: string, io: NoteIO): {
   stateRef: { current: EditorState };
   dirty: Set<string>;
   conflicts: Set<string>;
-  cancelScheduledSave: ReturnType<typeof vi.fn<(path: string) => void>>;
   clearDirtyAfterResolution: ReturnType<
     typeof vi.fn<(path: string, isActive: boolean, emitNoteSaved: boolean) => void>
   >;
@@ -84,7 +83,6 @@ function makeCasCtx(doc: string, io: NoteIO): {
   const cas = new NoteCasTracker();
   const stateRef = { current: EditorState.create({ doc }) };
   const dirty = new Set(["a.md"]);
-  const cancelScheduledSave = vi.fn<(path: string) => void>();
   const clearDirtyAfterResolution = vi.fn<
     (path: string, isActive: boolean, emitNoteSaved: boolean) => void
   >((path) => {
@@ -109,7 +107,6 @@ function makeCasCtx(doc: string, io: NoteIO): {
     getCachedState: () => stateRef.current,
     deleteCachedDoc: vi.fn(),
     isDirtyPath: (path) => dirty.has(path),
-    cancelScheduledSave,
     markDirty: (path) => {
       dirty.add(path);
     },
@@ -136,7 +133,6 @@ function makeCasCtx(doc: string, io: NoteIO): {
     stateRef,
     dirty,
     conflicts: authority.conflicts,
-    cancelScheduledSave,
     clearDirtyAfterResolution,
     onConflictChange,
   };
@@ -391,12 +387,11 @@ describe("saveCas helpers", () => {
         .mockRejectedValueOnce(conflictError())
         .mockRejectedValueOnce(new Error("EACCES: disk full")),
     });
-    const { ctx, conflicts, dirty, cancelScheduledSave, onConflictChange } = makeCasCtx("mine", io);
+    const { ctx, conflicts, dirty, onConflictChange } = makeCasCtx("mine", io);
 
     await runCasSave(ctx, "a.md");
     expect(conflicts.has("a.md")).toBe(true);
     expect(dirty.has("a.md")).toBe(true);
-    expect(cancelScheduledSave).toHaveBeenCalledWith("a.md");
     expect(onConflictChange).toHaveBeenLastCalledWith(true);
     expect(io.setSaveStatus).toHaveBeenLastCalledWith("conflict");
 

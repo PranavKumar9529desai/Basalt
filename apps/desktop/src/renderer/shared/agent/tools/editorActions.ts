@@ -2,7 +2,7 @@
  * Editor mutation & viewport driving tools: `editor_type` and `editor_scroll`.
  */
 import type { EditorView } from "@codemirror/view";
-import { getEditorControllerRegistry } from "../../../features/editor";
+import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { requireView } from "./preview";
 
 const MAX_PASTE_CHARS = 20_000;
@@ -158,7 +158,7 @@ export async function editorType(args: {
     },
     docLines: view.state.doc.lines,
     docChars: view.state.doc.length,
-    dirty: getEditorControllerRegistry()?.isPathDirty(path) ?? false,
+    dirty: getAppRuntime()?.app.documentAuthority.isDirty(path) ?? false,
     elapsedMs: Math.round((performance.now() - started) * 10) / 10,
   };
 }

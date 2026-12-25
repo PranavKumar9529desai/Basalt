@@ -59,7 +59,6 @@ import {
   type DehydratedCaches,
 } from "../pruneCache";
 import { editFrontmatter, initFrontmatterWasm } from "../frontmatter";
-import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
 import { openExternalUrl, openLinkedNote } from "./linkFetch";
 import { focusBodyAt } from "../focusBody";
 import { linkSurfaceConfig } from "./linkSurface";
@@ -240,9 +239,6 @@ export class EditorController {
     () => this.view,
     () => this.appliedDoc?.docKey ?? null,
   );
-  private saveTimer: number | NodeJS.Timeout | undefined;
-  /** The document the debounced autosave was armed for (see `scheduleSave`). */
-  private pendingSave: { tabId: string; docKey: string } | null = null;
   private statsScheduler: RunOnceScheduler;
   private selectionStatsScheduler: RunOnceScheduler;
   private foldPersistScheduler: RunOnceScheduler;
@@ -296,14 +292,7 @@ export class EditorController {
         cachedText: (path) => this.bodyCache.get(path),
         cacheState: (path, state) => this.cacheDoc(path, state),
         setSavedText: (path, text) => this.saveCas.setSavedText(path, text),
-        markDirty: () => {
-          // Dirty state is owned by DocumentAuthority leases.
-        },
-        clearDirty: () => {
-          // Dirty state is owned by DocumentAuthority leases.
-        },
         noteSaved: (path) => this.services.emitLifecycleEvent?.("workspace:note-saved", { path }),
-        cancelScheduledSave: (path) => this.cancelScheduledSave(path),
         projectDirty: (path) => this.projectDirty(path),
         isDirty: (path) => this.documentLeases.isDirty(path),
         onConflictChange: (conflict) => this.onConflictChange?.(conflict),
@@ -386,24 +375,12 @@ export class EditorController {
             changes,
             this.leafId,
           );
-          if (!wasDirty && !backToSaved) {
-            getEditorControllerRegistry()?.notifyDirty(docKey, this.leafId);
-          }
         }
         // A sibling's forwarded edit dirties this pane too; an authority
-        // apply is remote history, not an edit. The authority owns the
-        // debounce and the single-flight write for leased documents; the
-        // registry timer is the fallback for an unleased pane.
+        // apply is remote history, not an edit. DocumentAuthority owns the
+        // debounce and single-flight write for leased documents.
         if (!backToSaved && docKey && (!isRemote || !isAuthorityApply)) {
-          const lease = this.documentLeases.lease(docKey);
-          if (lease) lease.mutated();
-          else if (!isRemote) {
-            if (this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
-              getEditorControllerRegistry()?.scheduleSave(docKey, this.leafId);
-            } else {
-              this.scheduleSave();
-            }
-          }
+          this.documentLeases.lease(docKey)?.mutated();
         }
 
         // Debounce word & character count updates (never per-keystroke in React)
@@ -905,10 +882,6 @@ export class EditorController {
       const lease = this.documentLeases.lease(docKey);
       if (lease) lease.rebase(doc.toString(), lease.revision());
       this.projectDirty(docKey);
-      if (this.pendingSave?.docKey === docKey) this.cancelScheduledSave(docKey);
-      const registry = getEditorControllerRegistry();
-      registry?.cancelScheduledSave(docKey);
-      registry?.notifySaved(docKey);
     }
     return true;
   }
@@ -1112,7 +1085,9 @@ export class EditorController {
     }
 
     const liveText = getEditorControllerRegistry()?.getLatestDocText(t.path, this.leafId);
-    const isLiveDirty = getEditorControllerRegistry()?.isPathDirty(t.path) ?? false;
+    const isLiveDirty =
+      (this.services.documentAuthority ?? getViewServices()?.documentAuthority)?.isDirty(t.path) ??
+      this.documentLeases.isDirty(t.path);
     if (liveText === undefined) this.onConflictChange?.(this.hasConflict(docKey));
     this.io.setSaveStatus(isLiveDirty ? "unsaved" : "saved");
     try {
@@ -1227,9 +1202,6 @@ export class EditorController {
     if (this.appliedDoc?.docKey === from) {
       this.appliedDoc = { ...this.appliedDoc, docKey: to };
     }
-    if (this.pendingSave?.docKey === from) {
-      this.pendingSave = { ...this.pendingSave, docKey: to };
-    }
   }
 
   /** Apply tab-scoped view state to the live view. Never touches `docs`: the
@@ -1293,45 +1265,6 @@ export class EditorController {
     });
   }
 
-  scheduleSave() {
-    clearTimeout(this.saveTimer);
-    const t = this.currentTab;
-    if (!t) return;
-    // Capture the DOCUMENT now, not when the timer fires. A repoint (history
-    // back/forward, rename) swaps `currentTab` under the pending timer; reading
-    // it inside the callback would save the outgoing document's text to the
-    // incoming document's path.
-    const target = { tabId: t.id, docKey: t.path };
-    this.pendingSave = target;
-    this.saveTimer = setTimeout(() => {
-      this.saveTimer = undefined;
-      if (this.pendingSave === target) this.pendingSave = null;
-      void this.saveDocument(target);
-    }, AUTOSAVE_DEBOUNCE_MS);
-  }
-
-  /** True while this pane is still showing the captured document in that tab. */
-  private isShowing(target: { tabId: string; docKey: string }): boolean {
-    const t = this.currentTab;
-    return t?.id === target.tabId && t.path === target.docKey;
-  }
-
-  /** Persist a captured document (see scheduleSave). While it is still the
-   *  active one, route through the registry so multi-pane saves coalesce; once
-   *  the pane has repointed away, registry path-routing cannot find the owner,
-   *  so write directly from this pane's document cache. */
-  private async saveDocument(target: { tabId: string; docKey: string }) {
-    if (
-      this.isShowing(target) &&
-      this.leafId &&
-      getEditorControllerRegistry()?.has(this.leafId)
-    ) {
-      await getEditorControllerRegistry()?.savePath(target.docKey, this.leafId);
-      return;
-    }
-    await this.executeSave(target.docKey);
-  }
-
   /**
    * Persist the document a tab names. Path resolution is by DOCUMENT: history
    * navigation repoints the tab at another document, so only the document
@@ -1340,11 +1273,7 @@ export class EditorController {
   async saveTab(tabId: string) {
     const docKey = this.docKeyForTab(tabId);
     if (!docKey) return;
-    if (this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
-      await getEditorControllerRegistry()?.savePath(docKey, this.leafId);
-    } else {
-      await this.executeSave(docKey);
-    }
+    await this.executeSave(docKey);
   }
 
   private casSaveContext(): CasSaveContext {
@@ -1362,7 +1291,6 @@ export class EditorController {
       cachedState: (path) => this.docs.get(path),
       deleteCachedDoc: (path) => this.docs.delete(path),
       isDirty: (path) => this.documentLeases.isDirty(path),
-      cancelScheduledSave: (path) => this.cancelScheduledSave(path),
       markDirty: (path) => {
         this.documentLeases.lease(path)?.mutated();
         this.projectDirty(path);
@@ -1384,17 +1312,8 @@ export class EditorController {
   ): void {
     this.projectDirty(path);
     this.docAliases.delete(path);
-    if (this.pendingSave?.docKey === path) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = undefined;
-      this.pendingSave = null;
-    }
-    if (this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
-      getEditorControllerRegistry()?.cancelScheduledSave(path);
-    }
     if (emitNoteSaved) this.services.emitLifecycleEvent?.("workspace:note-saved", { path });
     if (isActive) this.io.setSaveStatus("saved");
-    getEditorControllerRegistry()?.notifySaved(path);
   }
 
   async executeSave(path: string, options?: { force?: boolean }): Promise<void> {
@@ -1404,7 +1323,6 @@ export class EditorController {
   async keepMine(tabId: string): Promise<void> {
     const docKey = this.docKeyForTab(tabId);
     if (!docKey) return;
-    this.cancelScheduledSave(docKey);
     await this.executeSave(docKey, { force: true });
   }
 
@@ -1449,22 +1367,7 @@ export class EditorController {
       });
       return;
     }
-    if (this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
-      void getEditorControllerRegistry()?.flushPathIfDirty(docKey, this.leafId);
-    } else {
-      void this.executeSave(docKey);
-    }
-  }
-  /** Cancel the pending debounced save for ONE document (a manual save just
-   *  wrote it, so re-firing would only repeat bytes). Never touches other
-   *  documents' timers. */
-  cancelScheduledSave(path?: string) {
-    clearTimeout(this.saveTimer);
-    this.saveTimer = undefined;
-    this.pendingSave = null;
-    if (path && this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
-      getEditorControllerRegistry()?.cancelScheduledSave(path);
-    }
+    void this.executeSave(docKey);
   }
 
   /** Path-only buffer invalidation: embeds pull live text on the next frame. */
@@ -1509,15 +1412,6 @@ export class EditorController {
       this.documentLeases.lease(path)?.mutated();
       this.projectDirty(path);
     }
-  }
-
-  markPathSaved(path: string): void {
-    this.projectDirty(path);
-  }
-
-  markPathDirty(path: string): void {
-    this.documentLeases.lease(path)?.mutated();
-    this.projectDirty(path);
   }
 
   isPathDirty(path: string): boolean {
@@ -1610,13 +1504,7 @@ export class EditorController {
     for (const docKey of Array.from(this.docs.keys())) {
       if (openPaths.has(docKey)) continue;
       if (this.documentLeases.isDirty(docKey)) {
-        // Through the registry: two prunes (rapid tab closes) would otherwise
-        // write the same document twice concurrently.
-        if (this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
-          await getEditorControllerRegistry()?.savePath(docKey, this.leafId);
-        } else {
-          await this.executeSave(docKey);
-        }
+        await this.executeSave(docKey);
         // The save failed: KEEP the document and its dirty flag. Deleting them
         // here would discard the only copy of the user's edits.
         if (this.documentLeases.isDirty(docKey)) continue;
@@ -1725,7 +1613,6 @@ export class EditorController {
     this.mentionLinks.cancelAll();
     this.pluginUnsubscribe?.();
     this.settingsUnsubscribe?.();
-    this.cancelScheduledSave(this.appliedDoc?.docKey ?? this.currentTab?.path);
     this.statsScheduler.dispose();
     this.selectionStatsScheduler.dispose();
     // Unmount: every lease flushes under CAS and unregisters.

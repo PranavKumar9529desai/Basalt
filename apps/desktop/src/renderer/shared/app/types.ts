@@ -201,6 +201,5 @@ export interface EditorControllerLike {
  */
 export interface EditorControllersLike {
   reloadPath(path: string): void;
-  flushPathIfDirty(path: string): Promise<void>;
   forEach(fn: (controller: EditorControllerLike) => void): void;
 }

@@ -129,7 +129,7 @@ describe("switchVaultOrchestrated", () => {
   });
 
   it("reports failure and skips hydration when set_vault rejects", async () => {
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
+    vi.spyOn(documentAuthority, "flushAll").mockResolvedValue([]);
     flushMock.mockResolvedValue("clean");
     vi.mocked(hostCall).mockRejectedValue(new Error("directory not found"));
     const setStatus = vi.fn();
@@ -158,7 +158,7 @@ describe("switchVaultOrchestrated", () => {
   });
 
   it("clears a retained switch error on dismiss and on the next successful switch", async () => {
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
+    vi.spyOn(documentAuthority, "flushAll").mockResolvedValue([]);
     flushMock.mockResolvedValue("clean");
     vi.mocked(hostCall).mockRejectedValue(new Error("directory not found"));
 
@@ -207,7 +207,7 @@ describe("switchVaultOrchestrated", () => {
   });
 
   it("never swaps the session when a working copy still reports dirty", async () => {
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
+    vi.spyOn(documentAuthority, "flushAll").mockResolvedValue([]);
     vi.spyOn(documentAuthority, "flushAll").mockResolvedValue(["canvas.canvas"]);
 
     const ok = await switchVaultOrchestrated("/new/vault", vi.fn());
@@ -217,7 +217,7 @@ describe("switchVaultOrchestrated", () => {
   });
 
   it("never swaps the session when the workspace flush verdict is failed", async () => {
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
+    vi.spyOn(documentAuthority, "flushAll").mockResolvedValue([]);
     flushMock.mockResolvedValue("failed");
 
     const ok = await switchVaultOrchestrated("/new/vault", vi.fn());
@@ -236,7 +236,7 @@ describe("switchVaultOrchestrated", () => {
       if (cmd === "set_vault") order.push("set_vault");
       return {} as never;
     });
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
+    vi.spyOn(documentAuthority, "flushAll").mockResolvedValue([]);
     flushMock.mockResolvedValue("clean");
 
     await switchVaultOrchestrated("/new/vault", async () => {});
@@ -250,7 +250,7 @@ describe("switchVaultOrchestrated", () => {
       order.push("advance");
       return 2;
     });
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockImplementation(
+    vi.spyOn(documentAuthority, "flushAll").mockImplementation(
       async () => {
         order.push("flushEditors");
         return [];
@@ -274,7 +274,7 @@ describe("switchVaultOrchestrated", () => {
   });
 
   it("re-checks still-dirty paths with a second drain before aborting", async () => {
-    vi.spyOn(editorControllerRegistry, "flushAllDirty")
+    vi.spyOn(documentAuthority, "flushAll")
       .mockResolvedValueOnce(["notes/a.md"])
       .mockResolvedValue([]);
     flushMock.mockResolvedValue("clean");
@@ -291,7 +291,7 @@ describe("switchVaultOrchestrated", () => {
   });
 
   it("ignores a second switch while one is in flight", async () => {
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
+    vi.spyOn(documentAuthority, "flushAll").mockResolvedValue([]);
     flushMock.mockResolvedValue("clean");
     const gate = Promise.withResolvers<unknown>();
     vi.mocked(hostCall).mockImplementation(() => gate.promise as never);

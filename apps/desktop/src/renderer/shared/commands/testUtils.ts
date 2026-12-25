@@ -97,7 +97,7 @@ export function resetTestWorkspace(): Workspace {
       // Mirrors the production wiring: one barrier drains editor tabs
       // through their registry.
       documentAuthority: {
-        flushAll: () => editors.flushAllDirty(),
+        flushAll: async () => [],
         rekey: () => {},
       },
     } as never,

@@ -53,46 +53,8 @@ export class EditorRuntimeController {
     return this.active?.getLatestDocText(path, excludeLeafId);
   }
 
-  isPathDirty(path: string): boolean {
-    return this.active?.isPathDirty(path) ?? false;
-  }
-
-  scheduleSave(path: string, sourceLeafId?: string): void {
-    this.active?.scheduleSave(path, sourceLeafId);
-  }
-
-  cancelScheduledSave(path: string): void {
-    this.active?.cancelScheduledSave(path);
-  }
-
   rekeyPaths(moves: Array<{ from: string; to: string }>): void {
     this.active?.rekeyPaths(moves);
-  }
-
-  rekeyPath(from: string, to: string): void {
-    this.active?.rekeyPath(from, to);
-  }
-
-  savePath(path: string, sourceLeafId?: string): Promise<void> {
-    return this.active?.savePath(path, sourceLeafId) ?? Promise.resolve();
-  }
-
-  flushAllDirty(): Promise<string[]> {
-    return this.active?.flushAllDirty() ?? Promise.resolve([]);
-  }
-
-  flushPathIfDirty(path: string, sourceLeafId?: string): Promise<void> {
-    return (
-      this.active?.flushPathIfDirty(path, sourceLeafId) ?? Promise.resolve()
-    );
-  }
-
-  notifySaved(path: string): void {
-    this.active?.notifySaved(path);
-  }
-
-  notifyDirty(path: string, excludeLeafId?: string): void {
-    this.active?.notifyDirty(path, excludeLeafId);
   }
 
   notifyStatus(message: string | null): void {

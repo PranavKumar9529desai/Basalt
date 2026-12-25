@@ -73,7 +73,7 @@ function runtimePanes() {
       title: leafTitle(leaf),
       viewType: leaf.viewType,
       dirty: path
-        ? (getEditorControllerRegistry()?.isPathDirty(path) ?? false)
+        ? (getAppRuntime()?.app.documentAuthority.isDirty(path) ?? false)
         : false,
       active: leaf === pane.getActiveLeaf(),
       deferred: false,
@@ -258,7 +258,7 @@ export function editorState(): unknown {
           0,
         )
       : 0,
-    dirty: path ? (getEditorControllerRegistry()?.isPathDirty(path) ?? false) : false,
+    dirty: path ? (getAppRuntime()?.app.documentAuthority.isDirty(path) ?? false) : false,
     deferred: false,
     viewType: tab?.viewType ?? null,
     hasEditor: Boolean(view),

@@ -91,31 +91,18 @@ describe("editor runtime activation", () => {
 
     expect(runtime.findByPath("note.md")).toBe(controller);
     expect(runtime.getLatestDocText("note.md")).toBe("latest text");
-    expect(runtime.isPathDirty("dirty.md")).toBe(true);
-    expect(runtime.isPathDirty("note.md")).toBe(false);
 
     const changes = { marker: "changes" } as never;
     runtime.broadcastChanges("note.md", changes);
     runtime.reloadPath("note.md");
     runtime.rekeyPaths([{ from: "old.md", to: "new.md" }]);
-    runtime.notifySaved("note.md");
-    runtime.notifyDirty("dirty.md");
     runtime.notifyStatus("saved");
-    runtime.scheduleSave("note.md");
-    runtime.cancelScheduledSave("note.md");
-    await runtime.savePath("note.md");
-    await runtime.flushPathIfDirty("dirty.md");
-    expect(await runtime.flushAllDirty()).toEqual([]);
 
     expect(entries).toContainEqual(["remote", "note.md", changes]);
     expect(entries).toContainEqual(["invalidate", "note.md"]);
     expect(entries).toContainEqual(["reload", "note.md"]);
     expect(entries).toContainEqual(["rename", "old.md", "new.md"]);
-    expect(entries).toContainEqual(["saved", "note.md"]);
-    expect(entries).toContainEqual(["dirty", "dirty.md"]);
     expect(entries).toContainEqual(["status", "saved"]);
-    expect(entries).toContainEqual(["save", "note.md"]);
-    expect(entries).toContainEqual(["save", "dirty.md"]);
     runtime.dispose();
   });
 
@@ -148,10 +135,7 @@ describe("editor runtime activation", () => {
     expect(runtime.controller.has("pane-a")).toBe(false);
     expect(runtime.controller.get("pane-a")).toBeUndefined();
     expect(runtime.controller.findByPath("note.md")).toBeUndefined();
-    expect(runtime.controller.isPathDirty("dirty.md")).toBe(false);
     expect(runtime.controller.getLatestDocText("note.md")).toBeUndefined();
-    expect(await runtime.controller.flushAllDirty()).toEqual([]);
-    expect(await runtime.controller.flushPathIfDirty("dirty.md")).toBeUndefined();
 
     const registration = runtime.controller.register("pane-b", fakeController([]));
     expect(runtime.controller.has("pane-b")).toBe(false);

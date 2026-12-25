@@ -34,7 +34,6 @@ import {
 } from "../../features/vault";
 import { openInSystem, routeEntry, routeEntrySync } from "./openEntry";
 import {
-  getEditorControllerRegistry,
   prefetchNote,
 } from "../../features/editor";
 import { resolveActiveTab } from "./activeEditor";
@@ -103,7 +102,7 @@ export async function openNote(
   // layer owns; the tabs feature cannot read editor state.
   const isDirty = isFolder
     ? false
-    : (getEditorControllerRegistry()?.isPathDirty(targetPath) ?? false);
+    : (getAppRuntime()?.app.documentAuthority?.isDirty?.(targetPath) ?? false);
   const runtimeForState = getAppRuntime();
   const existingViewState = runtimeForState?.workspace
     .getAllLeaves()

@@ -40,10 +40,7 @@ export interface MarkdownDocumentSurface {
   cachedText(path: string): string | undefined;
   cacheState(path: string, state: EditorState): void;
   setSavedText(path: string, text: string): void;
-  markDirty(path: string): void;
-  clearDirty(path: string): void;
   noteSaved(path: string): void;
-  cancelScheduledSave(path: string): void;
   projectDirty(path: string): void;
   isDirty(path: string): boolean;
   onConflictChange?(conflict: boolean): void;
@@ -301,7 +298,6 @@ export class MarkdownDocumentLeases {
       this.surface.cacheState(path, tr.state);
     }
     this.surface.setSavedText(path, text);
-    this.surface.clearDirty(path);
     this.surface.projectDirty(path);
     return true;
   }
@@ -338,26 +334,16 @@ export class MarkdownDocumentLeases {
         this.surface.setSavedText(path, written.text);
         if (current !== written.sent && current !== written.text) {
           // Edits landed while the write was in flight: the newer text wins.
-          this.surface.markDirty(path);
           this.surface.projectDirty(path);
           return;
         }
         this.applyDocument(path, written.text, written.rev);
-        this.surface.clearDirty(path);
         this.surface.projectDirty(path);
-        this.surface.cancelScheduledSave(path);
         this.surface.noteSaved(path);
         return;
       }
     }
-    // Keep the pane's dirty projection in step with the authority, but only
-    // dispatch chrome when the verdict actually flips: the edit listener has
-    // already marked a fresh edit dirty before `mutated()` reaches us.
-    const dirty = state !== "clean";
-    const was = this.surface.isDirty(path);
-    if (dirty === was) return;
-    if (dirty) this.surface.markDirty(path);
-    else this.surface.clearDirty(path);
+    // Keep the pane's status bar projection in step with the authority.
     this.surface.projectDirty(path);
   }
 
@@ -387,7 +373,6 @@ export interface CasSaveHost {
   cachedState(path: string): EditorState | undefined;
   deleteCachedDoc(path: string): void;
   isDirty(path: string): boolean;
-  cancelScheduledSave(path: string): void;
   markDirty(path: string): void;
   clearDirtyAfterResolution(
     path: string,
@@ -412,7 +397,6 @@ export function createCasSaveContext(host: CasSaveHost): CasSaveContext {
     getCachedState: (path) => host.cachedState(path),
     deleteCachedDoc: (path) => host.deleteCachedDoc(path),
     isDirtyPath: (path) => host.isDirty(path),
-    cancelScheduledSave: (path) => host.cancelScheduledSave(path),
     markDirty: (path) => host.markDirty(path),
     clearDirtyAfterResolution: (path, isActive, emitNoteSaved) =>
       host.clearDirtyAfterResolution(path, isActive, emitNoteSaved),

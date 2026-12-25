@@ -1168,11 +1168,10 @@ describe("EditorController", () => {
     controller.setView(view);
     await vi.advanceTimersByTimeAsync(1);
     io.saveFile = vi.fn().mockResolvedValue(undefined);
-    controller.markPathDirty(tabA.path);
+    view.dispatch({ changes: { from: 0, insert: "x" } });
 
     const atB = { ...tabA, path: "/v/b.md", title: "b", docEpoch: 1 };
     io.readFile = vi.fn().mockResolvedValue("b content");
-    controller.scheduleSave();
     controller.setCurrentTab(atB);
     await controller.showTab(atB); // repoint completes; A was flushed on the way
 
@@ -1181,7 +1180,7 @@ describe("EditorController", () => {
     // A was written once, on the swap; the dead timer must not write again —
     // and above all never at B's path.
     expect(io.saveFile).toHaveBeenCalledTimes(1);
-    expect(io.saveFile).toHaveBeenCalledWith(tabA.path, "disk content");
+    expect(io.saveFile).toHaveBeenCalledWith(tabA.path, "xdisk content");
     vi.useRealTimers();
   });
 
@@ -1279,15 +1278,15 @@ describe("EditorController", () => {
 
     // Dirty copy: kept — the conflict banner owns that decision, and silently
     // dropping it would lose the user's edits.
+    view.dispatch({ changes: { from: 0, insert: "!" } });
     controller.setCurrentTab(tabA);
     await controller.showTab(tabA);
-    controller.markPathDirty("/v/b.md");
     controller.invalidateDocumentPath("/v/b.md");
     io.readFile = vi.fn().mockResolvedValue("b v3");
     controller.setCurrentTab(atB);
     await controller.showTab(atB);
     expect(io.readFile).not.toHaveBeenCalled();
-    expect(lastState.current.doc.toString()).toBe("b v2");
+    expect(lastState.current.doc.toString()).toBe("!b v2");
   });
 
   it("rename repoint (path change, same docEpoch) keeps the cached doc hot", async () => {
@@ -2077,14 +2076,14 @@ describe("dirty settling after authority saves", () => {
       // The other pane has no lease or cached copy of a.md: it does not carry
       // a dirty flag only the authority can clear.
       expect(pane2.controller.getDirtyDocPaths()).toEqual([]);
-      expect(editorControllerRegistry.isPathDirty(tabA.path)).toBe(true);
+      expect(pane1.controller.isPathDirty(tabA.path)).toBe(true);
 
       await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
 
       expect(pane1.io.saveFileWithRev).toHaveBeenCalled();
       expect(pane1.controller.getDirtyDocPaths()).toEqual([]);
       expect(pane2.controller.getDirtyDocPaths()).toEqual([]);
-      expect(editorControllerRegistry.isPathDirty(tabA.path)).toBe(false);
+      expect(pane1.controller.isPathDirty(tabA.path)).toBe(false);
     } finally {
       pane1.controller.destroy();
       pane1.parent.remove();

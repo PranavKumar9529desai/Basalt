@@ -62,7 +62,7 @@ vi.mock("../../features/editor", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../features/editor")>();
   return {
     ...actual,
-    getEditorControllerRegistry: () => ({ isPathDirty: () => false }),
+    getEditorControllerRegistry: () => ({}),
     prefetchNote: vi.fn(async () => {}),
   };
 });
