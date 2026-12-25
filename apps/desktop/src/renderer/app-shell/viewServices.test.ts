@@ -439,3 +439,48 @@ describe("viewServices - external-only file changes and bundle disposal", () => 
     expect(seen).toEqual(["any", "links", "links", "any", "links"]);
   });
 });
+
+describe("viewServices - ViewStateRegistry single owner", () => {
+  it("exposes app.viewStates directly without legacy duplicate setters or drain methods", async () => {
+    const { ViewStateRegistry } = await import("@workspace/app-api");
+    const viewStates = new ViewStateRegistry();
+    const bundle = createViewServices({
+      app: { viewStates } as unknown as App,
+      workspace: {} as Workspace,
+      vaultPath: "/vault",
+    });
+
+    expect(bundle.services.viewStates).toBe(viewStates);
+    expect("setTabViewState" in bundle.services).toBe(false);
+    expect("persistFileViewState" in bundle.services).toBe(false);
+    expect("drainFileViewStates" in bundle).toBe(false);
+    bundle.dispose();
+  });
+
+  it("rekeys pending view states in app.viewStates when runPathMove moves files", async () => {
+    const { ViewStateRegistry } = await import("@workspace/app-api");
+    const viewStates = new ViewStateRegistry();
+    viewStates.recordFileState("old.canvas", {
+      type: "canvas",
+      pan: { x: 10, y: 20 },
+      zoom: 1.5,
+    });
+    const bundle = createViewServices({
+      app: { viewStates } as unknown as App,
+      workspace: {} as Workspace,
+      vaultPath: "/vault",
+    });
+
+    await bundle.services.runPathMove?.(async () => [
+      { from: "old.canvas", to: "new.canvas" },
+    ]);
+
+    expect(viewStates.getPendingFileState("old.canvas")).toBeUndefined();
+    expect(viewStates.getPendingFileState("new.canvas")).toEqual({
+      type: "canvas",
+      pan: { x: 10, y: 20 },
+      zoom: 1.5,
+    });
+    bundle.dispose();
+  });
+});

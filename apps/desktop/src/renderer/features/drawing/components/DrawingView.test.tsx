@@ -1,11 +1,17 @@
 import { render, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ViewTabInfo } from "@workspace/views";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ViewStateRegistry,
+  installViewServices,
+  type ViewServices,
+  type ViewTabInfo,
+} from "@workspace/views";
 import { DrawingView } from "./DrawingView";
 
 const holder = vi.hoisted(() => ({
   initialData: null as Record<string, unknown> | null,
   sourcePath: undefined as string | undefined,
+  onApiReady: null as null | ((api: unknown) => void),
   exportSvg: null as null | (() => Promise<void>),
   exportPng: null as null | (() => Promise<void>),
 }));
@@ -23,9 +29,11 @@ vi.mock("./ExcalidrawWrapper", () => ({
   ExcalidrawWrapper: (props: {
     initialData: Record<string, unknown> | null;
     sourcePath?: string;
+    onApiReady?: (api: unknown) => void;
   }) => {
     holder.initialData = props.initialData;
     holder.sourcePath = props.sourcePath;
+    holder.onApiReady = props.onApiReady ?? null;
     return null;
   },
 }));
@@ -77,9 +85,14 @@ describe("<DrawingView /> viewport restoration", () => {
   beforeEach(() => {
     holder.initialData = null;
     holder.sourcePath = undefined;
+    holder.onApiReady = null;
     exportSpies.exportSceneToSvg.mockClear();
     exportSpies.exportSceneToBlob.mockClear();
     exportSpies.downloadBlob.mockClear();
+  });
+
+  afterEach(() => {
+    installViewServices(null);
   });
 
   it("seeds ExcalidrawWrapper initialData.appState from tab.viewState", async () => {
@@ -153,5 +166,75 @@ describe("<DrawingView /> viewport restoration", () => {
         },
       });
     }
+  });
+
+  it("round-trips drawing viewport through ViewStateRegistry across navigate, rename, and dispose", async () => {
+    const viewStates = new ViewStateRegistry();
+    installViewServices({ viewStates } as unknown as ViewServices);
+    const first = drawingTab({
+      path: "Excalidraw/one.excalidraw.md",
+      docEpoch: 1,
+    });
+    const renamed = drawingTab({
+      path: "Excalidraw/one-renamed.excalidraw.md",
+      docEpoch: 1,
+    });
+    const second = drawingTab({
+      path: "Excalidraw/two.excalidraw.md",
+      docEpoch: 2,
+    });
+
+    const view = render(<DrawingView tab={first} leafId="leaf-1" />);
+    await waitFor(() => expect(holder.onApiReady).not.toBeNull());
+    let viewport = { scrollX: -120, scrollY: 64, zoom: { value: 1.5 } };
+    holder.onApiReady!({ getAppState: () => viewport });
+
+    const harvested = viewStates.harvest(first.id);
+    expect(harvested).toEqual({
+      type: "drawing",
+      scrollX: -120,
+      scrollY: 64,
+      zoom: 1.5,
+    });
+
+    // Rename (same docEpoch) keeps the provider active without writing a stale old path.
+    view.rerender(<DrawingView tab={renamed} leafId="leaf-1" />);
+    expect(viewStates.pendingSize).toBe(0);
+
+    // Navigate (new docEpoch) harvests outgoing viewport under the renamed path.
+    view.rerender(<DrawingView tab={second} leafId="leaf-1" />);
+    expect(viewStates.getPendingFileState("Excalidraw/one.excalidraw.md")).toBeUndefined();
+    expect(viewStates.getPendingFileState("Excalidraw/one-renamed.excalidraw.md")).toEqual({
+      type: "drawing",
+      scrollX: -120,
+      scrollY: 64,
+      zoom: 1.5,
+    });
+
+    // Unmount harvests the active drawing and disposes its registration cleanly.
+    viewport = { scrollX: 12, scrollY: -34, zoom: { value: 0.75 } };
+    view.unmount();
+    expect(viewStates.size).toBe(0);
+    expect(viewStates.harvest(first.id)).toBeUndefined();
+    expect(viewStates.getPendingFileState("Excalidraw/two.excalidraw.md")).toEqual({
+      type: "drawing",
+      scrollX: 12,
+      scrollY: -34,
+      zoom: 0.75,
+    });
+
+    // Restore on remount seeds initialData.appState from harvested viewState.
+    render(
+      <DrawingView
+        tab={drawingTab({ viewState: harvested })}
+        leafId="leaf-2"
+      />,
+    );
+    await waitFor(() => expect(holder.initialData).not.toBeNull());
+    expect(holder.initialData?.appState).toMatchObject({
+      scrollX: -120,
+      scrollY: 64,
+      zoom: { value: 1.5 },
+    });
   });
 });

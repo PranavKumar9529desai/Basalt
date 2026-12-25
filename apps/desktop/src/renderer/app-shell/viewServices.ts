@@ -109,11 +109,6 @@ export interface ViewServicesBundle {
   services: ViewServices;
   pickerServices: PickerServices;
   /**
-   * Per-file view states captured from closing tabs since the last drain,
-   * merged into the next workspace save by the runtime persistence write.
-   */
-  drainFileViewStates(): Array<{ path: string; state: string }>;
-  /**
    * Drop every subscription this bundle handed out (file-change and
    * indexing-settled) and refuse new ones. The runtime calls this when the
    * bundle is replaced on vault switch.
@@ -145,7 +140,6 @@ export function createViewServices(
     VaultTreeIndex.setLinkKeyRules(VaultTreeIndex.createLinkKeyRules(exports)),
   );
   const { app, workspace, vaultPath } = options;
-  const pendingFileViewStates = new Map<string, unknown>();
 
   // Every hub subscription handed out through this bundle rides one
   // DisposableStore, so replacing the bundle (vault switch) drops them all
@@ -212,7 +206,17 @@ export function createViewServices(
       setSetting("mermaidVaultTrust", true);
     },
     refreshVaultTree: () => refreshVaultTree(),
-    runPathMove: (applyMove) => repointPaths(applyMove, refreshVaultTree),
+    runPathMove: async (applyMove) => {
+      const capturedMoves: Array<{ from: string; to: string }> = [];
+      await repointPaths(async () => {
+        const moves = await applyMove();
+        capturedMoves.push(...moves);
+        return moves;
+      }, refreshVaultTree);
+      for (const { from, to } of capturedMoves) {
+        app.viewStates?.rekey(from, to);
+      }
+    },
     onIndexingSettled: (cb) => {
       const vault = app.vault;
       if (!vault?.subscribeIndexing || !vault.indexingSnapshot) return () => {};
@@ -289,22 +293,7 @@ export function createViewServices(
       useVaultTreeStore.subscribe((state, prev) => {
         if (state.treeIndex !== prev.treeIndex) cb();
       }),
-    setTabViewState: (tabId, state) => {
-      const leaf = leafById(tabId);
-      if (!leaf) return;
-      leaf.setViewState(
-        { state: { ...leaf.state, viewState: state } },
-        { pushHistory: false },
-      );
-    },
     scheduleWorkspaceSave: () => {
-      workspace.requestSaveLayout();
-    },
-    persistFileViewState: (path, state) => {
-      if (!path || path.startsWith("view://") || path.startsWith("folder://")) {
-        return;
-      }
-      pendingFileViewStates.set(path, state);
       workspace.requestSaveLayout();
     },
     openSearch: (query) => {
@@ -464,13 +453,6 @@ export function createViewServices(
   return {
     services,
     pickerServices,
-    drainFileViewStates: () => {
-      const drained = Array.from(pendingFileViewStates.entries()).map(
-        ([path, state]) => ({ path, state: JSON.stringify(state) }),
-      );
-      pendingFileViewStates.clear();
-      return drained;
-    },
     dispose: () => {
       bundleDisposed = true;
       subscriptions.dispose();

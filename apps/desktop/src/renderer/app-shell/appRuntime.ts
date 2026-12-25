@@ -71,7 +71,7 @@ import { startPluginBridge } from "../shared/session/pluginBridge";
 import { startPluginExtensionSync } from "../shared/session/pluginExtensionSync";
 import { applyThemeBundlePayload } from "../shared/session/themeSync";
 import { registerAppViews } from "./appViews";
-import { createViewServices, type ViewServicesBundle } from "./viewServices";
+import { createViewServices } from "./viewServices";
 
 export interface AppRuntime extends AppRuntimeLike {
   readonly app: App;
@@ -235,7 +235,6 @@ export function createAppRuntime(
   disposables.add(bindPluginHostClient(app.plugins));
 
   let workspaceRef: Workspace | null = null;
-  let viewServicesRef: ViewServicesBundle | null = null;
   const persistence = new Workspace.PersistenceController({
     capture: () => {
       if (!workspaceRef)
@@ -250,7 +249,6 @@ export function createAppRuntime(
         snapshot,
         immediate,
         state: readWorkspaceSaveState(app),
-        extraFileViewStates: viewServicesRef?.drainFileViewStates() ?? [],
         viewStates: app.viewStates,
       });
     },
@@ -260,12 +258,32 @@ export function createAppRuntime(
     views: app.views,
     persistence,
     events: createWorkspaceEventSink(app.events) satisfies WorkspaceEventSink,
+    onBeforeCloseLeaf: (leaf) => {
+      const path = typeof leaf.state.path === "string" ? leaf.state.path : "";
+      if (!path) return;
+      const harvested = app.viewStates.harvestToPath(leaf.id, path);
+      if (harvested !== undefined) {
+        leaf.state = { ...leaf.state, viewState: harvested };
+      }
+    },
   });
   workspaceRef = workspace;
   let hydrating = false;
   disposables.add(
     app.recents.subscribe(() => {
       if (!hydrating && workspace.layoutReady) workspace.requestSaveLayout();
+    }),
+  );
+  disposables.add(
+    app.events.on("workspace:active-leaf-changed", ({ previousLeafId }) => {
+      if (!previousLeafId) return;
+      const previous = workspace.getLeafById(previousLeafId);
+      const path =
+        previous && typeof previous.state.path === "string"
+          ? previous.state.path
+          : "";
+      if (!path) return;
+      app.viewStates.harvestToPath(previousLeafId, path);
     }),
   );
   disposables.add(
@@ -310,10 +328,10 @@ export function createAppRuntime(
     workspace,
     vaultPath: options.vaultPath ?? null,
   });
-  viewServicesRef = viewServices;
   installViewServices(viewServices.services);
   installPickerServices(viewServices.pickerServices);
   disposables.add(() => {
+    viewServices.dispose();
     if (getViewServices() === viewServices.services) {
       installViewServices(null);
     }
@@ -337,9 +355,9 @@ export function createAppRuntime(
       void refreshVaultTree({ sortOrder, sortOnly: true });
     }
   };
-  // Batch-scoped recents pruning: a `removed` change (or a rename's old
-  // path) drops matching recents, sized by the batch plus the bounded
-  // recents list instead of a full tree scan.
+  // Batch-scoped recents pruning and view-state rekey: a `removed` change
+  // (or a rename's old path) drops matching recents, and renames move any
+  // pending per-file view state to its new path.
   const pruneRecentsForBatch = (batch: {
     changes: readonly { kind: string; path: string; oldPath?: string | null }[];
   }) => {
@@ -348,6 +366,7 @@ export function createAppRuntime(
       if (change.kind === "removed") removed.add(change.path);
       if (change.oldPath && change.oldPath !== change.path) {
         removed.add(change.oldPath);
+        app.viewStates.rekey(change.oldPath, change.path);
       }
     }
     if (removed.size === 0) return;

@@ -1,6 +1,6 @@
 import { attachScrollHeader } from "@workspace/editor";
 import { type ViewProps } from "@workspace/views";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { InlineTitle } from "./InlineTitle";
 import { ConflictBanner } from "./ConflictBanner";
@@ -54,10 +54,33 @@ export function EditorView({ tab, leafId, leaf }: ViewProps) {
     s.tabId === tab.id ? s.seq : 0,
   );
 
+  const docRef = useRef({
+    id: tab.id,
+    path: tab.path,
+    prevPath: tab.path,
+  });
+  if (docRef.current.id !== tab.id) {
+    docRef.current = {
+      prevPath: docRef.current.path,
+      id: tab.id,
+      path: tab.path,
+    };
+  } else if (docRef.current.path !== tab.path) {
+    docRef.current = { ...docRef.current, path: tab.path };
+  }
   useEffect(() => {
-    return services.viewStates?.register(tab.id, {
+    const viewStates = services.viewStates;
+    const providerTabId = tab.id;
+    const reg = viewStates?.register(providerTabId, {
       getViewState: () => controller.captureCurrentViewState(),
-    }).dispose;
+    });
+    return () => {
+      const current = docRef.current;
+      const targetPath =
+        current.id !== providerTabId ? current.prevPath : current.path;
+      viewStates?.harvestToPath(providerTabId, targetPath);
+      reg?.dispose();
+    };
   }, [controller, services.viewStates, tab.id]);
 
   useEffect(() => {

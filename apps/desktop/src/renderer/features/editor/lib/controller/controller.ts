@@ -644,17 +644,10 @@ export class EditorController {
     if (this.view) restoreFoldsInView(this.view, this.foldRef.get(path));
   }
 
-  /** Update the tab's stored view state and its per-file memento now. */
+  /** Trigger a passive view-state harvest via the workspace save pipeline. */
   private persistCurrentViewState(): void {
     if (!this.currentTab || !this.view) return;
-    const viewState = EditorViewStateAdapter.capture(
-      this.view,
-      this.currentMode,
-      this.isSourceMode(),
-      this.propertiesCollapse.isCollapsed(this.currentTab.path),
-    );
-    this.services.setTabViewState?.(this.currentTab.id, viewState);
-    this.services.persistFileViewState?.(this.currentTab.path, viewState);
+    this.services.scheduleWorkspaceSave?.();
   }
 
   /** Re-read settings and apply them now (defensive path for commands that
@@ -817,9 +810,9 @@ export class EditorController {
     // Fold persistence is debounced by 500ms. Flush it against the outgoing
     // document before `currentTab` changes, or the timer would capture the
     // incoming view and write it under the new path.
-    if (this.foldPersistScheduler.isScheduled) {
+    const foldPending = this.foldPersistScheduler.isScheduled;
+    if (foldPending) {
       this.foldPersistScheduler.cancel();
-      this.persistCurrentViewState();
     }
     if (this.currentTab && this.view) {
       // Capture tab-scoped view state for the outgoing tab, and refresh its
@@ -836,12 +829,23 @@ export class EditorController {
       if (this.appliedDoc) {
         this.cacheDoc(this.appliedDoc.docKey, this.view.state);
       }
-      const outgoingId = this.currentTab.id;
-      setTimeout(() => {
-        if (this.view) {
-          this.services.setTabViewState?.(outgoingId, vs);
-        }
-      }, 0);
+      const isRename =
+        tab !== null &&
+        tab.id === this.currentTab.id &&
+        tab.path !== this.currentTab.path &&
+        (tab.docEpoch === this.currentTab.docEpoch ||
+          this.docAliases.get(this.currentTab.path) === tab.path);
+      const switchingDoc =
+        !tab ||
+        tab.id !== this.currentTab.id ||
+        (tab.path !== this.currentTab.path && !isRename);
+      if (foldPending || switchingDoc) {
+        this.services.viewStates?.harvestToPath(
+          this.currentTab.id,
+          this.currentTab.path,
+        );
+        this.services.scheduleWorkspaceSave?.();
+      }
     }
     this.currentTab = tab;
   }
@@ -1198,6 +1202,7 @@ export class EditorController {
     }
     this.propertiesCollapse.rename(from, to);
     this.mentionLinks.rekey(from, to);
+    this.services.viewStates?.rekey(from, to);
     if (this.appliedDoc?.docKey === from) {
       this.appliedDoc = { ...this.appliedDoc, docKey: to };
     }

@@ -57,8 +57,24 @@ const KanbanViewContent = memo(function KanbanViewContent({ tab }: ViewProps) {
   const [freshLaneIndex, setFreshLaneIndex] = useState<number | null>(null);
   const boardContainerRef = useRef<HTMLDivElement | null>(null);
 
+  const docRef = useRef({
+    path: tab.path,
+    docEpoch: tab.docEpoch,
+    prevPath: tab.path,
+  });
+  if (docRef.current.docEpoch !== tab.docEpoch) {
+    docRef.current = {
+      prevPath: docRef.current.path,
+      path: tab.path,
+      docEpoch: tab.docEpoch,
+    };
+  } else if (docRef.current.path !== tab.path) {
+    docRef.current = { ...docRef.current, path: tab.path };
+  }
   useEffect(() => {
-    return getViewServices()?.viewStates?.register(tab.id, {
+    const viewStates = getViewServices()?.viewStates;
+    const providerEpoch = docRef.current.docEpoch;
+    const reg = viewStates?.register(tab.id, {
       getViewState: () => {
         const left = boardContainerRef.current?.scrollLeft ?? 0;
         return {
@@ -66,8 +82,15 @@ const KanbanViewContent = memo(function KanbanViewContent({ tab }: ViewProps) {
           boardScrollLeft: left,
         };
       },
-    }).dispose;
-  }, [tab.id]);
+    });
+    return () => {
+      const current = docRef.current;
+      const targetPath =
+        current.docEpoch !== providerEpoch ? current.prevPath : current.path;
+      viewStates?.harvestToPath(tab.id, targetPath);
+      reg?.dispose();
+    };
+  }, [tab.id, tab.docEpoch]);
 
   useEffect(() => {
     const vs = tab.viewState;

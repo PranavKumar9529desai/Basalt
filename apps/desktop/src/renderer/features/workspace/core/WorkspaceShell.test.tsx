@@ -984,3 +984,66 @@ describe("sash drags", () => {
     expect(paneB.containerEl.style.flexGrow).toBe("");
   });
 });
+
+describe("onBeforeCloseLeaf harvest hook", () => {
+  it("invokes onBeforeCloseLeaf before detaching and disposing a closing leaf", () => {
+    const events: string[] = [];
+    host = document.createElement("div");
+    document.body.append(host);
+    const ws = new Workspace({
+      views: { isNavigation: () => true },
+      onBeforeCloseLeaf: (leaf) => {
+        events.push(`harvest:${leaf.id}:${String(leaf.state.path)}:${leaf.parent ? "attached" : "detached"}`);
+      },
+    });
+    workspaces.push(ws);
+    ws.attachTo(host);
+    ws.hydrate(makeSnapshot({ active: "leaf-main" }));
+
+    const leaf = mustLeaf(ws, "leaf-main");
+    const originalDetach = leaf.detach.bind(leaf);
+    const originalDispose = leaf.dispose.bind(leaf);
+    leaf.detach = () => {
+      events.push("detach");
+      originalDetach();
+    };
+    leaf.dispose = () => {
+      events.push("dispose");
+      originalDispose();
+    };
+
+    ws.closeLeaf(leaf);
+    expect(events).toEqual([
+      "harvest:leaf-main:main.md:attached",
+      "detach",
+      "dispose",
+    ]);
+  });
+
+  it("does not invoke onBeforeCloseLeaf when closeActiveOrUnpin only unpins", () => {
+    const onBeforeCloseLeaf = vi.fn();
+    host = document.createElement("div");
+    document.body.append(host);
+    const ws = new Workspace({
+      views: { isNavigation: () => true },
+      onBeforeCloseLeaf,
+    });
+    workspaces.push(ws);
+    ws.attachTo(host);
+    ws.hydrate(
+      makeSnapshot({
+        active: "leaf-main",
+        mainLeaves: [leafNode("leaf-main", "markdown", { path: "pinned.md" }, true)],
+      }),
+    );
+
+    const leaf = mustLeaf(ws, "leaf-main");
+    expect(ws.closeActiveOrUnpin(leaf)).toBe(true);
+    expect(leaf.pinned).toBe(false);
+    expect(onBeforeCloseLeaf).not.toHaveBeenCalled();
+
+    expect(ws.closeActiveOrUnpin(leaf)).toBe(true);
+    expect(onBeforeCloseLeaf).toHaveBeenCalledTimes(1);
+    expect(onBeforeCloseLeaf).toHaveBeenCalledWith(leaf);
+  });
+});

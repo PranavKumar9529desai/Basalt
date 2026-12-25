@@ -103,8 +103,24 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
     setActiveDrawing(api);
   }, []);
 
+  const docRef = useRef({
+    path: tab.path,
+    docEpoch: tab.docEpoch,
+    prevPath: tab.path,
+  });
+  if (docRef.current.docEpoch !== tab.docEpoch) {
+    docRef.current = {
+      prevPath: docRef.current.path,
+      path: tab.path,
+      docEpoch: tab.docEpoch,
+    };
+  } else if (docRef.current.path !== tab.path) {
+    docRef.current = { ...docRef.current, path: tab.path };
+  }
   useEffect(() => {
-    return getViewServices()?.viewStates?.register(tab.id, {
+    const viewStates = getViewServices()?.viewStates;
+    const providerEpoch = docRef.current.docEpoch;
+    const reg = viewStates?.register(tab.id, {
       getViewState: () => {
         const appState = apiRef.current?.getAppState();
         if (!appState) return null;
@@ -115,8 +131,15 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
           zoom: appState.zoom.value,
         };
       },
-    }).dispose;
-  }, [tab.id]);
+    });
+    return () => {
+      const current = docRef.current;
+      const targetPath =
+        current.docEpoch !== providerEpoch ? current.prevPath : current.path;
+      viewStates?.harvestToPath(tab.id, targetPath);
+      reg?.dispose();
+    };
+  }, [tab.id, tab.docEpoch]);
 
   const handleExportSvg = useCallback(async () => {
     try {

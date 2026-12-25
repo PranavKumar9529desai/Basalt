@@ -167,7 +167,6 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
     return () => {
       unsub();
       scheduler.dispose();
-      services.setTabViewState?.(tab.id, capture());
       viewReg?.dispose();
     };
   }, [tab.id, store, viewRef, services]);

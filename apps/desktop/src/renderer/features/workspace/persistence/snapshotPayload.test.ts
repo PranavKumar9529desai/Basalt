@@ -159,6 +159,23 @@ describe("harvestFileViewStates", () => {
     ]);
   });
 
+  it("seeds drained pending rows first so live harvested state takes precedence", () => {
+    const rows = harvestFileViewStates(workspace, {
+      harvestAll: () => ({
+        "tab-note": { scroll: 9 },
+      }),
+      drainPendingFileStates: () => [
+        { path: "notes/a.md", state: '{"scroll":1}' },
+        { path: "notes/closed.md", state: '{"scroll":2}' },
+        { path: "view://empty", state: '{"ignored":true}' },
+      ],
+    });
+    expect(rows).toEqual([
+      { path: "notes/a.md", state: '{"scroll":9}' },
+      { path: "notes/closed.md", state: '{"scroll":2}' },
+    ]);
+  });
+
   it("skips states without a matching persistable leaf and non-object states", () => {
     const rows = harvestFileViewStates(workspace, {
       harvestAll: () => ({
@@ -197,7 +214,7 @@ describe("buildWorkspaceSavePayload", () => {
     expect(payload.file_view_states).toEqual([]);
   });
 
-  it("dedupes file view states by path with extra rows taking precedence", () => {
+  it("dedupes harvested file view states by path keeping the last row", () => {
     const payload = buildWorkspaceSavePayload({
       snapshot: makeSnapshot(),
       pinnedCommands: [],
@@ -208,8 +225,8 @@ describe("buildWorkspaceSavePayload", () => {
       harvestedFileViewStates: [
         { path: "a.md", state: '{"scroll":1}' },
         { path: "b.md", state: '{"scroll":2}' },
+        { path: "a.md", state: '{"scroll":9}' },
       ],
-      extraFileViewStates: [{ path: "a.md", state: '{"scroll":9}' }],
     });
 
     expect(payload.file_view_states).toEqual([
@@ -220,7 +237,7 @@ describe("buildWorkspaceSavePayload", () => {
 });
 
 describe("saveWorkspaceSnapshot", () => {
-  it("harvests live state and writes one save_workspace_state query", async () => {
+  it("harvests live and pending state and writes one save_workspace_state query", async () => {
     const calls: Array<{ endpoint: string; args?: Record<string, unknown> }> =
       [];
     const transport: WorkspaceSaveTransport = {
@@ -248,8 +265,11 @@ describe("saveWorkspaceSnapshot", () => {
       },
       viewStates: {
         harvestAll: () => ({ "tab-note": { scroll: 3 } }),
+        drainPendingFileStates: () => [
+          { path: "a.md", state: '{"scroll":1}' },
+          { path: "b.md", state: '{"scroll":4}' },
+        ],
       },
-      extraFileViewStates: [{ path: "b.md", state: '{"scroll":4}' }],
     });
 
     expect(calls).toHaveLength(1);
@@ -273,5 +293,109 @@ describe("saveWorkspaceSnapshot", () => {
       { path: "a.md", state: '{"scroll":3}' },
       { path: "b.md", state: '{"scroll":4}' },
     ]);
+  });
+
+  it("embeds harvested live state onto matching snapshot leaves without mutating input", async () => {
+    const calls: Array<{ endpoint: string; args?: Record<string, unknown> }> =
+      [];
+    const transport: WorkspaceSaveTransport = {
+      send: async (endpoint, args) => {
+        calls.push({ endpoint, args });
+        return { ok: true, value: {} };
+      },
+    };
+    const snapshot = makeSnapshot();
+    snapshot.main = {
+      id: "pane-main",
+      type: "tabs",
+      currentTab: 0,
+      children: [
+        {
+          id: "leaf-graph",
+          type: "leaf",
+          state: { type: "graph", state: { path: "view://graph" } },
+        },
+      ],
+    };
+
+    await saveWorkspaceSnapshot({
+      transport,
+      workspace: {
+        getAllLeaves: () => [{ id: "leaf-graph", state: { path: "view://graph" } }],
+      },
+      snapshot,
+      immediate: false,
+      state: {
+        pinnedCommands: [],
+        commandRecents: [],
+        treeExpandedFolders: [],
+        recentFiles: [],
+        recentTemplates: [],
+      },
+      viewStates: {
+        harvestAll: () => ({ "leaf-graph": { type: "graph", local: true } }),
+      },
+    });
+
+    const saved = calls[0]!.args?.snapshot as {
+      tabs: { root: WorkspaceSnapshotV4 };
+    };
+    expect(saved.tabs.root).not.toBe(snapshot);
+    expect(saved.tabs.root.main.type).toBe("tabs");
+    if (saved.tabs.root.main.type === "tabs") {
+      expect(saved.tabs.root.main.children[0]?.state.state.viewState).toEqual({
+        type: "graph",
+        local: true,
+      });
+    }
+    if (snapshot.main.type === "tabs") {
+      expect(snapshot.main.children[0]?.state.state.viewState).toBeUndefined();
+    }
+    expect(calls[0]!.args?.file_view_states).toEqual([]);
+  });
+
+  it("restores drained pending rows when save_workspace_state fails", async () => {
+    const pending = new Map<string, unknown>([
+      ["closed.md", { type: "markdown", scroll: { top: 77 } }],
+    ]);
+    const transport: WorkspaceSaveTransport = {
+      send: async () => ({ ok: false, error: { message: "disk full" } }),
+    };
+
+    await expect(
+      saveWorkspaceSnapshot({
+        transport,
+        workspace: { getAllLeaves: () => [] },
+        snapshot: makeSnapshot(),
+        immediate: true,
+        state: {
+          pinnedCommands: [],
+          commandRecents: [],
+          treeExpandedFolders: [],
+          recentFiles: [],
+          recentTemplates: [],
+        },
+        viewStates: {
+          harvestAll: () => ({}),
+          drainPendingFileStates: () => {
+            const rows = Array.from(pending.entries()).map(([path, state]) => ({
+              path,
+              state: JSON.stringify(state),
+            }));
+            pending.clear();
+            return rows;
+          },
+          getPendingFileState: (path) => pending.get(path),
+          recordFileState: (path, state) => {
+            pending.set(path, state);
+          },
+        },
+      }),
+    ).rejects.toThrow("disk full");
+
+    expect(pending.get("closed.md")).toEqual({
+      type: "markdown",
+      scroll: { top: 77 },
+    });
   });
 });

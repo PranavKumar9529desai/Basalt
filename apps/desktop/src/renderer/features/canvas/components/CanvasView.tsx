@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -67,18 +67,43 @@ function CanvasFlow({ tab, leafId }: ViewProps) {
     });
     return () => setActiveCanvas(null);
   }, [scene, setIsNotePickerOpen, setIsAssetPickerOpen]);
+  const reactFlowRef = useRef(reactFlowInstance);
+  reactFlowRef.current = reactFlowInstance;
+  const docRef = useRef({
+    path: tab.path,
+    docEpoch: tab.docEpoch,
+    prevPath: tab.path,
+  });
+  if (docRef.current.docEpoch !== tab.docEpoch) {
+    docRef.current = {
+      prevPath: docRef.current.path,
+      path: tab.path,
+      docEpoch: tab.docEpoch,
+    };
+  } else if (docRef.current.path !== tab.path) {
+    docRef.current = { ...docRef.current, path: tab.path };
+  }
   useEffect(() => {
-    return getViewServices()?.viewStates?.register(tab.id, {
+    const viewStates = getViewServices()?.viewStates;
+    const providerEpoch = docRef.current.docEpoch;
+    const reg = viewStates?.register(tab.id, {
       getViewState: () => {
-        const vp = reactFlowInstance.getViewport();
+        const vp = reactFlowRef.current.getViewport();
         return {
           type: "canvas",
           pan: { x: vp.x, y: vp.y },
           zoom: vp.zoom,
         };
       },
-    }).dispose;
-  }, [reactFlowInstance, tab.id]);
+    });
+    return () => {
+      const current = docRef.current;
+      const targetPath =
+        current.docEpoch !== providerEpoch ? current.prevPath : current.path;
+      viewStates?.harvestToPath(tab.id, targetPath);
+      reg?.dispose();
+    };
+  }, [tab.id, tab.docEpoch]);
 
   const defaultViewport = useMemo(() => {
     const vs = tab.viewState;

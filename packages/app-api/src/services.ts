@@ -71,9 +71,7 @@ export interface ViewServices {
   onVaultLinksChanged?: (cb: () => void) => () => void;
   onVaultChanged?: (cb: () => void) => () => void;
   onVaultTreeChanged?: (handler: () => void) => () => void;
-  setTabViewState?: (tabId: string, state: unknown) => void;
   scheduleWorkspaceSave?: () => void;
-  persistFileViewState?: (path: string, state: unknown) => void;
   getActiveNote?: () => { path: string; name: string } | null;
   onActiveNoteChanged?: (
     cb: (note: { path: string; name: string } | null) => void,

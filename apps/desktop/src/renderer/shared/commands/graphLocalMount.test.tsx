@@ -6,6 +6,7 @@ import {
 } from "./testUtils";
 import { Suspense } from "react";
 import { render, waitFor } from "@testing-library/react";
+import { ViewStateRegistry } from "@workspace/app-api";
 import { commandService } from "@workspace/commands/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Graph } from "../../features/graph";
@@ -35,7 +36,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-const { services, engine } = vi.hoisted(() => ({
+const { services, viewStates, engine } = vi.hoisted(() => ({
+  viewStates: { current: null as unknown },
   services: {
     getActiveNote: () => null,
     onActiveNoteChanged: () => () => {},
@@ -43,7 +45,7 @@ const { services, engine } = vi.hoisted(() => ({
     openNote: vi.fn(),
     revealFolder: vi.fn(),
     vaultPath: "/vault",
-    setTabViewState: vi.fn(),
+    viewStates: null as unknown,
   },
   engine: {
     glRef: { current: null },
@@ -103,6 +105,9 @@ const GRAPH_TAB = {
 describe("Graph local-root intent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const registry = new ViewStateRegistry();
+    viewStates.current = registry;
+    services.viewStates = registry;
     resetTestWorkspace();
     declareForTest(workspaceCommandDeclarations());
   });
@@ -120,23 +125,23 @@ describe("Graph local-root intent", () => {
       localRoot: "notes/Alpha.md",
     });
 
+    const registry = viewStates.current as ViewStateRegistry;
     const view = render(
       <Suspense fallback={null}>
         <Graph tab={activeTab ?? GRAPH_TAB} leafId="leaf-graph" />
       </Suspense>,
     );
     await view.findByLabelText("Graph settings");
-    await waitFor(() =>
-      expect(services.setTabViewState).not.toHaveBeenCalled(),
-    );
-    view.unmount();
-    expect(services.setTabViewState).toHaveBeenCalledWith(
-      activeTab?.id,
+    await waitFor(() => expect(registry.size).toBe(1));
+    expect(registry.harvest(activeTab!.id)).toEqual(
       expect.objectContaining({
         type: "graph",
         local: true,
         localRoot: "notes/Alpha.md",
       }),
     );
+    view.unmount();
+    expect(registry.size).toBe(0);
+    expect(registry.harvest(activeTab!.id)).toBeUndefined();
   });
 });

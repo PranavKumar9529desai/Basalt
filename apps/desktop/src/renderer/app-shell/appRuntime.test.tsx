@@ -569,4 +569,179 @@ describe("createAppRuntime", () => {
     expect(getAppRuntime()).toBeNull();
     runtime = null;
   });
+
+  it("harvests closing leaf view state into ViewStateRegistry and persists on save_workspace_state", async () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
+    runtime.hydrate(V3_FIXTURE);
+
+    const leaf = runtime.workspace.getLeafById("t1");
+    if (!leaf) throw new Error("expected leaf t1");
+    let scrollTop = 240;
+    const reg = runtime.app.viewStates.register(leaf.id, {
+      getViewState: () => ({ type: "markdown", scroll: { top: scrollTop } }),
+    });
+
+    scrollTop = 480;
+    runtime.workspace.closeLeaf(leaf);
+    reg.dispose();
+
+    expect(runtime.app.viewStates.getPendingFileState("a.md")).toEqual({
+      type: "markdown",
+      scroll: { top: 480 },
+    });
+
+    await expect(runtime.flush()).resolves.toBe("written");
+    const saves = transport.queries.filter((q) => q.endpoint === "save_workspace_state");
+    expect(saves).toHaveLength(1);
+    expect(saves[0]!.args?.file_view_states).toEqual([
+      { path: "a.md", state: '{"type":"markdown","scroll":{"top":480}}' },
+    ]);
+    expect(runtime.app.viewStates.pendingSize).toBe(0);
+  });
+
+  it("harvests outgoing leaf on active-leaf switch and lets live state override stale pending state", async () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
+    runtime.hydrate(V3_FIXTURE);
+
+    const t1 = runtime.workspace.getLeafById("t1");
+    const t2 = runtime.workspace.getLeafById("t2");
+    if (!t1 || !t2) throw new Error("expected leaves t1 and t2");
+
+    let t1Scroll = 100;
+    runtime.app.viewStates.register(t1.id, {
+      getViewState: () => ({ type: "markdown", scroll: { top: t1Scroll } }),
+    });
+    runtime.app.viewStates.register(t2.id, {
+      getViewState: () => ({ type: "markdown", scroll: { top: 300 } }),
+    });
+
+    runtime.workspace.setActiveLeaf(t2, { focus: false });
+    runtime.workspace.setActiveLeaf(t1, { focus: false });
+    expect(runtime.app.viewStates.getPendingFileState("b.md")).toEqual({
+      type: "markdown",
+      scroll: { top: 300 },
+    });
+
+    t1Scroll = 999;
+    runtime.app.viewStates.recordFileState("a.md", {
+      type: "markdown",
+      scroll: { top: 50 },
+    });
+
+    await expect(runtime.flush({ forceHarvest: true })).resolves.toBe("written");
+    const saves = transport.queries.filter((q) => q.endpoint === "save_workspace_state");
+    const rows = saves[saves.length - 1]!.args?.file_view_states as Array<{
+      path: string;
+      state: string;
+    }>;
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { path: "a.md", state: '{"type":"markdown","scroll":{"top":999}}' },
+        { path: "b.md", state: '{"type":"markdown","scroll":{"top":300}}' },
+      ]),
+    );
+  });
+
+  it("persists non-file view state passively into snapshot leaf state on flush", async () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
+    runtime.hydrate(V3_FIXTURE);
+
+    const graphLeaf = runtime.workspace.getLeaf({
+      viewType: "graph",
+      state: { path: "view://graph", title: "Graph" },
+      newTab: true,
+    });
+    runtime.app.viewStates.register(graphLeaf.id, {
+      getViewState: () => ({
+        type: "graph",
+        local: true,
+        localRoot: "a.md",
+      }),
+    });
+
+    await expect(runtime.flush({ forceHarvest: true })).resolves.toBe("written");
+    const saves = transport.queries.filter((q) => q.endpoint === "save_workspace_state");
+    const snapshot = saves[saves.length - 1]!.args?.snapshot as {
+      tabs: {
+        root: {
+          main: {
+            type: string;
+            children: Array<{ id: string; state: { state: Record<string, unknown> } }>;
+          };
+        };
+      };
+    };
+    const savedLeaf = snapshot.tabs.root.main.children.find(
+      (child) => child.id === graphLeaf.id,
+    );
+    expect(savedLeaf?.state.state.viewState).toEqual({
+      type: "graph",
+      local: true,
+      localRoot: "a.md",
+    });
+  });
+
+  it("rekeys pending file view states across vault:changed rename batches", () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
+    runtime.app.viewStates.recordFileState("old.canvas", {
+      type: "canvas",
+      pan: { x: 4, y: 8 },
+      zoom: 2,
+    });
+
+    runtime.app.events.emit("vault:changed", {
+      generation: 1,
+      revision: 1,
+      origin: "external",
+      changes: [
+        {
+          path: "renamed.canvas",
+          oldPath: "old.canvas",
+          kind: "created",
+          mtime: null,
+          tagsChanged: false,
+          linksChanged: false,
+          structural: true,
+        },
+      ],
+      truncated: false,
+      needsTreeRefresh: true,
+      needsLinkRefresh: false,
+      paths: new Set(["renamed.canvas"]),
+    } as never);
+
+    expect(runtime.app.viewStates.getPendingFileState("old.canvas")).toBeUndefined();
+    expect(runtime.app.viewStates.getPendingFileState("renamed.canvas")).toEqual({
+      type: "canvas",
+      pan: { x: 4, y: 8 },
+      zoom: 2,
+    });
+  });
+
+  it("clears viewStates on runtime dispose so no state leaks across vault switches", () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault-one", directTransport: transport, listen: transport.listen });
+    const oldViewStates = runtime.app.viewStates;
+    oldViewStates.register("leaf-1", {
+      getViewState: () => ({ type: "markdown", scroll: { top: 120 } }),
+    });
+    oldViewStates.recordFileState("notes/one.md", {
+      type: "markdown",
+      scroll: { top: 120 },
+    });
+
+    runtime.dispose();
+    expect(oldViewStates.size).toBe(0);
+    expect(oldViewStates.pendingSize).toBe(0);
+
+    runtime = createAppRuntime({ vaultPath: "/vault-two", directTransport: transport, listen: transport.listen });
+    expect(runtime.app.viewStates).not.toBe(oldViewStates);
+    expect(runtime.app.viewStates.size).toBe(0);
+    expect(runtime.app.viewStates.pendingSize).toBe(0);
+    expect(runtime.app.viewStates.drainPendingFileStates()).toEqual([]);
+  });
 });

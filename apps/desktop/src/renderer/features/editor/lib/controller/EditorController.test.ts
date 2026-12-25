@@ -10,7 +10,12 @@ import {
 } from "@workspace/editor";
 import { EditorView } from "@codemirror/view";
 import { subpathFlashField } from "@workspace/editor/live-preview";
-import { DocumentAuthority, type ViewServices, type ViewTabInfo } from "@workspace/views";
+import {
+  DocumentAuthority,
+  ViewStateRegistry,
+  type ViewServices,
+  type ViewTabInfo,
+} from "@workspace/views";
 import { createEndpointTables } from "@workspace/platform";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
@@ -491,13 +496,17 @@ describe("EditorController", () => {
     expect(lastState.current.facet(foldSettingsFacet).foldHeading).toBe(false);
   });
 
-  it("flushes a pending fold save to the outgoing tab", async () => {
-    const persistFileViewState = vi.fn();
+  it("flushes a pending fold save to the outgoing tab through ViewStateRegistry", async () => {
+    const viewStates = new ViewStateRegistry();
+    const scheduleWorkspaceSave = vi.fn();
     const { controller } = makeController(
       tabA,
       { readFile: vi.fn().mockResolvedValue("# Heading\n\nbody") },
-      { persistFileViewState },
+      { viewStates, scheduleWorkspaceSave },
     );
+    const reg = viewStates.register(tabA.id, {
+      getViewState: () => controller.captureCurrentViewState(),
+    });
     const parent = document.createElement("div");
     document.body.appendChild(parent);
     const view = new EditorView({ state: controller.initialState, parent });
@@ -510,16 +519,75 @@ describe("EditorController", () => {
         to: view.state.doc.line(3).to,
       }),
     });
-    expect(persistFileViewState).not.toHaveBeenCalled();
+    expect(viewStates.pendingSize).toBe(0);
 
     controller.setCurrentTab(tabB);
-    expect(persistFileViewState).toHaveBeenCalledWith(
-      tabA.path,
+    expect(viewStates.getPendingFileState(tabA.path)).toEqual(
       expect.objectContaining({
         folds: expect.objectContaining({ folds: expect.any(Array) }),
       }),
     );
+    expect(scheduleWorkspaceSave).toHaveBeenCalledTimes(1);
 
+    reg.dispose();
+    expect(viewStates.size).toBe(0);
+    view.destroy();
+    parent.remove();
+  });
+
+  it("harvests outgoing path on same-leaf switch and rekeys pending state on rename without stale old path", async () => {
+    const viewStates = new ViewStateRegistry();
+    const scheduleWorkspaceSave = vi.fn();
+    const firstTab: ViewTabInfo = { ...tabA, docEpoch: 1 };
+    const renamedTab: ViewTabInfo = {
+      id: tabA.id,
+      path: "renamed-a.md",
+      title: "renamed-a",
+      viewType: "markdown",
+      docEpoch: 1,
+    };
+    const navigatedTab: ViewTabInfo = {
+      id: tabA.id,
+      path: "b.md",
+      title: "b",
+      viewType: "markdown",
+      docEpoch: 2,
+    };
+    const { controller } = makeController(
+      firstTab,
+      { readFile: vi.fn().mockResolvedValue("# Heading\n\nbody") },
+      { viewStates, scheduleWorkspaceSave },
+    );
+    const reg = viewStates.register(firstTab.id, {
+      getViewState: () => controller.captureCurrentViewState(),
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state: controller.initialState, parent });
+    controller.setView(view);
+    await tick();
+
+    viewStates.recordFileState(firstTab.path, {
+      type: "markdown",
+      scroll: { top: 88 },
+    });
+    controller.renameDoc(firstTab.path, renamedTab.path);
+    controller.setCurrentTab(renamedTab);
+
+    expect(viewStates.getPendingFileState(firstTab.path)).toBeUndefined();
+    expect(viewStates.getPendingFileState(renamedTab.path)).toEqual({
+      type: "markdown",
+      scroll: { top: 88 },
+    });
+
+    controller.setCurrentTab(navigatedTab);
+    expect(viewStates.getPendingFileState(renamedTab.path)).toEqual(
+      expect.objectContaining({
+        type: "markdown",
+      }),
+    );
+
+    reg.dispose();
     view.destroy();
     parent.remove();
   });

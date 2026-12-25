@@ -34,6 +34,7 @@ export interface WorkspaceOptions {
   events?: WorkspaceEventSink;
   onLeafMenu?: (menuEl: HTMLElement, leaf: WorkspaceLeaf) => void;
   onTabGroupMenu?: (menuEl: HTMLElement, tabs: WorkspaceTabs) => void;
+  onBeforeCloseLeaf?: (leaf: WorkspaceLeaf) => void;
 }
 
 export class Workspace {
@@ -55,6 +56,7 @@ export class Workspace {
   private readonly events: WorkspaceEventSink | undefined;
   private readonly onLeafMenu: WorkspaceOptions["onLeafMenu"];
   private readonly onTabGroupMenu: WorkspaceOptions["onTabGroupMenu"];
+  private readonly onBeforeCloseLeaf: WorkspaceOptions["onBeforeCloseLeaf"];
   private readonly store = new DisposableStore();
   private readonly leafMenuListeners = new Set<(menuEl: HTMLElement, leaf: WorkspaceLeaf) => void>();
   private readonly tabGroupMenuListeners = new Set<(menuEl: HTMLElement, tabs: WorkspaceTabs) => void>();
@@ -80,6 +82,7 @@ export class Workspace {
     this.events = options.events;
     this.onLeafMenu = options.onLeafMenu;
     this.onTabGroupMenu = options.onTabGroupMenu;
+    this.onBeforeCloseLeaf = options.onBeforeCloseLeaf;
     this.containerEl = createDomElement("div", "workspace-layout workspace");
     this.leftRibbon = new WorkspaceRibbon();
     this.leftRibbon.onToggleLeftDock = () => this.leftSplit.toggle();
@@ -245,6 +248,7 @@ export class Workspace {
     direction?: WorkspacePaneDirection,
   ): WorkspaceLeaf | null { return getAdjacentLeafImpl(this, leafOrDirection, direction); }
   closeLeaf(leaf: WorkspaceLeaf): void {
+    this.onBeforeCloseLeaf?.(leaf);
     leaf.detach();
     leaf.dispose();
     this.handleLayoutChange();

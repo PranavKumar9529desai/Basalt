@@ -12,7 +12,7 @@ import {
   toWorkspaceDbPayload,
   type WorkspaceDbSnapshotPayload,
 } from "./hydrate";
-import type { WorkspaceSnapshotV4 } from "./schema";
+import type { SerializedWorkspaceNode, WorkspaceSnapshotV4 } from "./schema";
 
 export {
   normalizeNodeDimensions,
@@ -36,6 +36,9 @@ export interface WorkspaceLeaves {
 /** Structural slice of `ViewStateRegistry` this module reads. */
 export interface ViewStateHarvester {
   harvestAll(): Record<string, unknown>;
+  drainPendingFileStates?(): readonly FileViewStateRow[];
+  recordFileState?(path: string, state: unknown): void;
+  getPendingFileState?(path: string): unknown | undefined;
 }
 
 /** Structural slice of the transport this module writes through. */
@@ -70,19 +73,83 @@ export function isPersistablePath(path: unknown): path is string {
 export function harvestFileViewStates(
   workspace: WorkspaceLeaves,
   viewStates: ViewStateHarvester,
+  preHarvested?: Record<string, unknown>,
+  pendingRows?: readonly FileViewStateRow[],
 ): FileViewStateRow[] {
+  const byPath = new Map<string, FileViewStateRow>();
+  for (const row of pendingRows ?? viewStates.drainPendingFileStates?.() ?? []) {
+    if (isPersistablePath(row.path)) {
+      byPath.set(row.path, row);
+    }
+  }
   const pathByLeafId = new Map<string, string>();
   for (const leaf of workspace.getAllLeaves()) {
     const path = leaf.state.path;
     if (isPersistablePath(path)) pathByLeafId.set(leaf.id, path);
   }
-  const rows: FileViewStateRow[] = [];
-  for (const [leafId, state] of Object.entries(viewStates.harvestAll())) {
+  const live = preHarvested ?? viewStates.harvestAll();
+  for (const [leafId, state] of Object.entries(live)) {
     if (!state || typeof state !== "object") continue;
     const path = pathByLeafId.get(leafId);
-    if (path) rows.push({ path, state: JSON.stringify(state) });
+    if (path) byPath.set(path, { path, state: JSON.stringify(state) });
   }
-  return rows;
+  return [...byPath.values()];
+}
+
+function applyHarvestedLeafStates(
+  node: SerializedWorkspaceNode,
+  liveByLeafId: Record<string, unknown>,
+): SerializedWorkspaceNode {
+  if (node.type === "split") {
+    let changed = false;
+    const children = node.children.map((child) => {
+      const next = applyHarvestedLeafStates(child, liveByLeafId);
+      if (next !== child) changed = true;
+      return next;
+    });
+    return changed ? { ...node, children } : node;
+  }
+  let changed = false;
+  const children = node.children.map((leaf) => {
+    const harvested = liveByLeafId[leaf.id];
+    if (!harvested || typeof harvested !== "object") return leaf;
+    changed = true;
+    return {
+      ...leaf,
+      state: {
+        ...leaf.state,
+        state: {
+          ...leaf.state.state,
+          viewState: harvested,
+        },
+      },
+    };
+  });
+  return changed ? { ...node, children } : node;
+}
+
+function withHarvestedLeafStates(
+  snapshot: WorkspaceSnapshotV4,
+  liveByLeafId: Record<string, unknown>,
+): WorkspaceSnapshotV4 {
+  const main = applyHarvestedLeafStates(snapshot.main, liveByLeafId);
+  const leftChildren = snapshot.left.children.map((child) =>
+    applyHarvestedLeafStates(child, liveByLeafId),
+  );
+  const leftChanged = leftChildren.some((c, i) => c !== snapshot.left.children[i]);
+  const rightChildren = snapshot.right.children.map((child) =>
+    applyHarvestedLeafStates(child, liveByLeafId),
+  );
+  const rightChanged = rightChildren.some((c, i) => c !== snapshot.right.children[i]);
+  if (main === snapshot.main && !leftChanged && !rightChanged) {
+    return snapshot;
+  }
+  return {
+    ...snapshot,
+    main,
+    left: leftChanged ? { ...snapshot.left, children: leftChildren } : snapshot.left,
+    right: rightChanged ? { ...snapshot.right, children: rightChildren } : snapshot.right,
+  };
 }
 
 /** The `save_workspace_state` `snapshot` argument: the v4 row plus the
@@ -98,7 +165,6 @@ export interface WorkspaceSaveEnvelope extends WorkspaceDbSnapshotPayload {
 export interface WorkspaceSavePayloadInput extends WorkspaceSaveState {
   snapshot: WorkspaceSnapshotV4;
   harvestedFileViewStates?: readonly FileViewStateRow[];
-  extraFileViewStates?: readonly FileViewStateRow[];
 }
 
 export interface WorkspaceSavePayload {
@@ -120,7 +186,6 @@ export function buildWorkspaceSavePayload(
   for (const row of input.harvestedFileViewStates ?? []) {
     byPath.set(row.path, row);
   }
-  for (const row of input.extraFileViewStates ?? []) byPath.set(row.path, row);
   return {
     snapshot: {
       ...toWorkspaceDbPayload(input.snapshot),
@@ -140,29 +205,61 @@ export interface SaveWorkspaceSnapshotInput {
   snapshot: WorkspaceSnapshotV4;
   immediate: boolean;
   state: WorkspaceSaveState;
-  extraFileViewStates?: readonly FileViewStateRow[];
   viewStates?: ViewStateHarvester;
+}
+
+function restorePendingRows(
+  viewStates: ViewStateHarvester | undefined,
+  rows: readonly FileViewStateRow[],
+): void {
+  if (!viewStates?.recordFileState || rows.length === 0) return;
+  for (const row of rows) {
+    if (viewStates.getPendingFileState?.(row.path) !== undefined) continue;
+    try {
+      const parsed: unknown = JSON.parse(row.state);
+      viewStates.recordFileState(row.path, parsed);
+    } catch {
+      // Ignore malformed serialized rows on rollback.
+    }
+  }
 }
 
 /** Harvest live view states, assemble the row, and write it once. */
 export async function saveWorkspaceSnapshot(
   input: SaveWorkspaceSnapshotInput,
 ): Promise<void> {
-  const harvested = input.viewStates
-    ? harvestFileViewStates(input.workspace, input.viewStates)
-    : [];
+  const pending = input.viewStates?.drainPendingFileStates?.() ?? [];
+  const liveByLeafId = input.viewStates ? input.viewStates.harvestAll() : null;
+  const harvested =
+    input.viewStates && liveByLeafId
+      ? harvestFileViewStates(
+          input.workspace,
+          input.viewStates,
+          liveByLeafId,
+          pending,
+        )
+      : [];
+  const snapshotWithLeafStates = liveByLeafId
+    ? withHarvestedLeafStates(input.snapshot, liveByLeafId)
+    : input.snapshot;
   const { snapshot, file_view_states } = buildWorkspaceSavePayload({
-    snapshot: input.snapshot,
+    snapshot: snapshotWithLeafStates,
     ...input.state,
     harvestedFileViewStates: harvested,
-    extraFileViewStates: input.extraFileViewStates,
   });
-  const outcome = await input.transport.send("save_workspace_state", {
-    snapshot,
-    file_view_states,
-    immediate: input.immediate,
-  });
+  let outcome: { ok: boolean; value?: unknown; error?: { message: string } };
+  try {
+    outcome = await input.transport.send("save_workspace_state", {
+      snapshot,
+      file_view_states,
+      immediate: input.immediate,
+    });
+  } catch (err) {
+    restorePendingRows(input.viewStates, pending);
+    throw err;
+  }
   if (!outcome.ok) {
+    restorePendingRows(input.viewStates, pending);
     throw new Error(outcome.error?.message ?? "save_workspace_state failed");
   }
 }

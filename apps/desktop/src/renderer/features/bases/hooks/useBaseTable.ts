@@ -250,11 +250,40 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
     };
   }, []);
 
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const docRef = useRef({
+    path: tab.path,
+    docEpoch: tab.docEpoch,
+    prevPath: tab.path,
+  });
+  if (docRef.current.docEpoch !== tab.docEpoch) {
+    docRef.current = {
+      prevPath: docRef.current.path,
+      path: tab.path,
+      docEpoch: tab.docEpoch,
+    };
+  } else if (docRef.current.path !== tab.path) {
+    docRef.current = { ...docRef.current, path: tab.path };
+  }
   useEffect(() => {
-    return getViewServices()?.viewStates?.register(tab.id, {
-      getViewState: (): BaseViewState => ({ type: "base", view, page: 0 }),
-    }).dispose;
-  }, [tab.id, view]);
+    const viewStates = getViewServices()?.viewStates;
+    const providerEpoch = docRef.current.docEpoch;
+    const reg = viewStates?.register(tab.id, {
+      getViewState: (): BaseViewState => ({
+        type: "base",
+        view: viewRef.current,
+        page: 0,
+      }),
+    });
+    return () => {
+      const current = docRef.current;
+      const targetPath =
+        current.docEpoch !== providerEpoch ? current.prevPath : current.path;
+      viewStates?.harvestToPath(tab.id, targetPath);
+      reg?.dispose();
+    };
+  }, [tab.id, tab.docEpoch]);
 
   return {
     result,
