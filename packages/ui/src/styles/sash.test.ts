@@ -55,14 +55,14 @@ describe("sash state contrast", () => {
     expect(luminance(hover ?? "")).toBeGreaterThan(luminance(active ?? ""));
   });
 
-  it("keeps the idle line subtle against the dock in the reproduced theme", () => {
-    const theme = themeBlock("wallhaven-gwmg23");
+  it("keeps the idle line subtle against the dock in the shipped dark theme", () => {
+    const theme = themeBlock("dark");
     const idle = /--sat-layout-sash-divider: (#[0-9a-f]{6})/i.exec(theme)?.[1];
     const chrome = /--sat-surface-2: (#[0-9a-f]{6})/i.exec(theme)?.[1];
-    if (!idle || !chrome) throw new Error("wallhaven sash tokens missing");
+    if (!idle || !chrome) throw new Error("dark sash tokens missing");
     const ratio = contrast(idle, chrome);
-    expect(ratio).toBeGreaterThan(1.3);
-    expect(ratio).toBeLessThan(2.2);
+    expect(ratio).toBeGreaterThan(1.1);
+    expect(ratio).toBeLessThan(1.5);
   });
 
   it("resolves dark hover and active to the base accent, not the inverted ladder", () => {

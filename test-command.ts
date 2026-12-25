@@ -104,7 +104,6 @@ export const PROJECT_SELECTORS: readonly ProjectSelector[] = [
   { key: "ui", project: "@workspace/ui", paths: ["packages/ui"] },
   { key: "keybindings", project: "@workspace/keybindings", paths: ["packages/keybindings"] },
   { key: "platform", project: "@workspace/platform", paths: ["packages/platform"] },
-  { key: "views", project: "@workspace/views", paths: ["packages/views"] },
   { key: "utils", project: "@workspace/utils", paths: ["packages/utils"] },
   { key: "lint-rules", project: "@workspace/lint-rules", paths: ["oxlint-plugins"] },
   { key: "agent-tools", project: "@workspace/agent-tools", paths: ["scripts/agent"] },
