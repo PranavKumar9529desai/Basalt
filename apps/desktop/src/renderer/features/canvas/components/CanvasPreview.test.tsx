@@ -1,7 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  clearDocumentPreviewCache,
   installViewServices,
   type ViewServices,
 } from "@workspace/views";
@@ -65,7 +64,6 @@ const DOC = {
 describe("CanvasPreview", () => {
   afterEach(() => {
     cleanup();
-    clearDocumentPreviewCache();
   });
 
   it("renders rich node cards, group labels, edge labels, and focus callout in full mode", () => {

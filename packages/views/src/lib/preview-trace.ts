@@ -43,18 +43,3 @@ export function emitPreviewEvent(event: PreviewTraceEvent): void {
     activeObserver(event);
   }
 }
-
-/**
- * No-op retained for callers that previously registered module-global preview
- * caches. Previews now pull fresh data from Rust endpoints without a global
- * reset registry.
- */
-export function registerPreviewCacheReset(_reset: () => void): () => void {
-  return () => {};
-}
-
-/**
- * No-op retained for callers that previously cleared module-global preview
- * caches before cold benchmark iterations.
- */
-export function resetAllPreviewCaches(): void {}

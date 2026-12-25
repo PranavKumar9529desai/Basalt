@@ -26,13 +26,6 @@ import {
   type NoteEmbedContent,
 } from "./note-embed-body";
 import {
-  invalidateNoteEmbedPath,
-  noteEmbedCacheKey,
-  noteEmbedRevision,
-  readNoteEmbedCache,
-  writeNoteEmbedCache,
-} from "./note-embed-cache";
-import {
   embedBlockReason,
   isEmbeddableNotePath,
   isNoteLikeTarget,
@@ -263,21 +256,14 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
         // read does not deliver into a disposed widget.
         if (signal.aborted) throw new DOMException("aborted", "AbortError");
         if (text == null) {
-          invalidateNoteEmbedPath(path);
           throw new NoteEmbedError("missing");
         }
-        const revision = noteEmbedRevision(text);
-        const key = noteEmbedCacheKey(path, target.subpath, revision);
-        const cached = readNoteEmbedCache<NoteEmbedContent>(key);
-        if (cached) return cached;
-        const content: NoteEmbedContent = {
+        return {
           path,
           subpath: target.subpath,
           title: target.label,
           text: sliceNoteSection(text, target.subpath, host.resolveSubpath),
         };
-        writeNoteEmbedCache(key, content);
-        return content;
       },
     };
   },
@@ -368,12 +354,6 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
         root.dataset.noteEmbedFrom = String(next.from);
         const target = resolveNoteEmbedTarget(next, nextUi.host);
         currentTarget = target;
-        const previousPath = root.dataset.noteEmbedTarget;
-        // A rename/repoint makes every cached render of the old key
-        // unreachable; drop it now instead of waiting for LRU eviction.
-        if (previousPath && previousPath !== target?.path) {
-          invalidateNoteEmbedPath(previousPath);
-        }
         syncTargetAttributes(root, target);
         paint(root, nextUi.state, target, nextUi, body, getTarget);
       },

@@ -1,11 +1,11 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { emitPreviewEvent, normalizePreviewSvg, PreviewLruCache, registerPreviewCacheReset, type NormalizedPreviewSvg, type PreviewAlign, getViewEndpoints } from "@workspace/views";
+import { emitPreviewEvent, normalizePreviewSvg, PreviewLruCache, type NormalizedPreviewSvg, type PreviewAlign, getViewEndpoints } from "@workspace/views";
 import { PreviewFrame, useCachedPreview } from "@workspace/views/react";
 import { expectSuccess } from "@workspace/platform";
 import {
   useViewServices,
 } from "@workspace/views/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { detectTheme, getDrawingSvgPreview } from "../lib/export";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 
@@ -20,11 +20,6 @@ export interface DrawingPreviewProps {
   rawContent?: string;
 }
 
-const previewCache = new PreviewLruCache<NormalizedPreviewSvg | null>(200);
-registerPreviewCacheReset(() => {
-  previewCache.clear();
-});
-
 /**
  * Rich vector SVG preview for Excalidraw drawings (.excalidraw and .excalidraw.md)
  * rendered directly inside the search modal preview pane.
@@ -38,6 +33,15 @@ export function DrawingPreview({
   query = "",
 }: DrawingPreviewProps) {
   const services = useViewServices();
+  const previewCacheRef = useRef<PreviewLruCache<NormalizedPreviewSvg | null> | null>(null);
+  if (!previewCacheRef.current) {
+    previewCacheRef.current = new PreviewLruCache<NormalizedPreviewSvg | null>(32);
+  }
+  useEffect(() => {
+    return () => {
+      previewCacheRef.current?.clear();
+    };
+  }, []);
   const [themeMode, setThemeMode] = useState<"light" | "dark">(detectTheme);
 
   useEffect(() => {
@@ -59,7 +63,7 @@ export function DrawingPreview({
     loading,
     error,
   } = useCachedPreview<NormalizedPreviewSvg>(cacheKey, {
-    cache: previewCache,
+    cache: previewCacheRef.current,
     debounceMs: variant === "compact" ? 0 : 60,
     label: "[DrawingPreview] Failed to render SVG preview",
     errorMessage: "Failed to load drawing preview.",

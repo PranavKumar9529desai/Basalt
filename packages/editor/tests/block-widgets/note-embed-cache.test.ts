@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { BlockHost, BlockSource } from "../../src/block-widgets/contract";
 import {
-  clearNoteEmbedCache,
-  invalidateNoteEmbedPath,
   NOTE_EMBED_CACHE_LIMIT,
   noteEmbedCacheKey,
   noteEmbedRevision,
-  readNoteEmbedCache,
-  writeNoteEmbedCache,
 } from "../../src/block-widgets/note-embed-cache";
 import { noteEmbedBlockSpec } from "../../src/block-widgets/note-embed-widget";
 
@@ -49,16 +45,11 @@ describe("note embed render cache", () => {
     expect(noteEmbedRevision("")).not.toBe(noteEmbedRevision("x"));
   });
 
-  it("keys distinctly by resolved path, subpath and revision without module-global retention", () => {
+  it("keys distinctly by resolved path, subpath and revision", () => {
     const key = noteEmbedCacheKey("a.md", "H", "1:2");
     expect(key).not.toBe(noteEmbedCacheKey("a.md", "H", "1:3"));
     expect(key).not.toBe(noteEmbedCacheKey("a.md", "Other", "1:2"));
     expect(key).not.toBe(noteEmbedCacheKey("b.md", "H", "1:2"));
-
-    writeNoteEmbedCache(key, "rendered");
-    expect(readNoteEmbedCache(key)).toBeUndefined();
-    invalidateNoteEmbedPath("a.md");
-    clearNoteEmbedCache();
     expect(NOTE_EMBED_CACHE_LIMIT).toBeGreaterThan(0);
   });
 

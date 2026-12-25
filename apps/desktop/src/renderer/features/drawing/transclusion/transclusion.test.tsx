@@ -13,7 +13,6 @@ vi.mock("@excalidraw/excalidraw", () => ({
 import { decorateWikiLinks } from "../components/ExcalidrawWrapper";
 import { FrameNode, TransclusionLayer } from "./FrameNode";
 import {
-  clearTransclusionCache,
   extractSubpathContent,
   loadTransclusionContent,
   materializeTransclusionElementsForExport,
@@ -148,7 +147,7 @@ describe("transclusion/types", () => {
 
 describe("transclusion/loader", () => {
   beforeEach(() => {
-    clearTransclusionCache();
+    // no-op: transclusion reads are no longer module-cached
   });
 
   const sampleDoc = [
@@ -386,7 +385,7 @@ describe("transclusion/loader", () => {
 
 describe("transclusion/FrameNode", () => {
   beforeEach(() => {
-    clearTransclusionCache();
+    // no-op: transclusion reads are no longer module-cached
   });
 
   it("renders live note markdown and opens note on header button click", async () => {

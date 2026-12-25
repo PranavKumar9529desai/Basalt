@@ -28,15 +28,3 @@ export function noteEmbedCacheKey(
   // the same revision are different renders.
   return `${path}\u0000${subpath}\u0000${revision}`;
 }
-
-export function readNoteEmbedCache<T>(_key: string): T | undefined {
-  return undefined;
-}
-
-export function writeNoteEmbedCache<T>(_key: string, _value: T): void {}
-
-/** No-op retained for callers that previously invalidated a module-global map. */
-export function invalidateNoteEmbedPath(_path: string): void {}
-
-/** No-op retained for callers that previously cleared a module-global map. */
-export function clearNoteEmbedCache(): void {}

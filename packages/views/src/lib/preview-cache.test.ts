@@ -1,13 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  clearDocumentPreviewCache,
-  getCachedDocumentPreview,
-  getCachedParsedPreview,
-  getDocumentPreviewRevision,
-  loadDocumentPreview,
-  setCachedParsedPreview,
-  subscribeDocumentPreviewInvalidation,
-} from "./preview-cache";
+import { loadDocumentPreview } from "./preview-cache";
 import type { ViewServices } from "../types/services";
 
 function makeServices(
@@ -32,16 +24,14 @@ describe("preview-cache (stateless Rust-backed reads)", () => {
 
     const first = await loadDocumentPreview({
       path: "note.md",
-      version: "1",
       services,
     });
     expect(first.rawContent).toBe("v1 content");
 
-    // Edit at the same path and version string still fetches fresh bytes.
+    // Edit at the same path still fetches fresh bytes.
     files.set("note.md", "v2 edited");
     const edited = await loadDocumentPreview({
       path: "note.md",
-      version: "1",
       services,
     });
     expect(edited.rawContent).toBe("v2 edited");
@@ -51,7 +41,6 @@ describe("preview-cache (stateless Rust-backed reads)", () => {
     files.set("renamed.md", "v2 edited");
     const deletedOld = await loadDocumentPreview({
       path: "note.md",
-      version: "1",
       services,
     });
     expect(deletedOld.isEmpty).toBe(true);
@@ -59,7 +48,6 @@ describe("preview-cache (stateless Rust-backed reads)", () => {
 
     const renamed = await loadDocumentPreview({
       path: "renamed.md",
-      version: "1",
       services,
     });
     expect(renamed.rawContent).toBe("v2 edited");
@@ -72,29 +60,14 @@ describe("preview-cache (stateless Rust-backed reads)", () => {
 
     const fromA = await loadDocumentPreview({
       path: "shared.md",
-      version: "1",
       services: vaultA,
     });
     const fromB = await loadDocumentPreview({
       path: "shared.md",
-      version: "1",
       services: vaultB,
     });
 
     expect(fromA.rawContent).toBe("from vault A");
     expect(fromB.rawContent).toBe("from vault B");
-    expect(getCachedDocumentPreview("shared.md\u00001")).toBeUndefined();
-    expect(getDocumentPreviewRevision("shared.md")).toBe("0:0");
-  });
-
-  it("does not retain parsed previews or global invalidation listeners", () => {
-    setCachedParsedPreview("k", { parsed: true });
-    expect(getCachedParsedPreview("k")).toBeUndefined();
-
-    const listener = vi.fn();
-    const unsub = subscribeDocumentPreviewInvalidation(listener);
-    clearDocumentPreviewCache();
-    expect(listener).not.toHaveBeenCalled();
-    expect(() => unsub()).not.toThrow();
   });
 });

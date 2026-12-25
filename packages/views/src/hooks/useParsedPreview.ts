@@ -1,8 +1,4 @@
 import { useEffect, useState } from "react";
-import {
-  getCachedParsedPreview,
-  setCachedParsedPreview,
-} from "../lib/preview-cache";
 import { emitPreviewEvent } from "../lib/preview-trace";
 import type { PreviewVariant } from "../types/preview";
 
@@ -35,12 +31,9 @@ export function useParsedPreview<T>(
       ? `${tracePath}\0${traceViewType}\0${rawContent}`
       : null;
 
-  const [state, setState] = useState<ParsedPreviewState<T>>(() => {
-    if (cacheKey) {
-      const cached = getCachedParsedPreview<T>(cacheKey);
-      if (cached !== undefined) return { value: cached, error: null };
-    }
-    return { value: null, error: null };
+  const [state, setState] = useState<ParsedPreviewState<T>>({
+    value: null,
+    error: null,
   });
 
   useEffect(() => {
@@ -51,30 +44,6 @@ export function useParsedPreview<T>(
           : { value: null, error: null },
       );
       return;
-    }
-
-    if (cacheKey) {
-      const cached = getCachedParsedPreview<T>(cacheKey);
-      if (cached !== undefined) {
-        setState({ value: cached, error: null });
-        if (tracePath && traceViewType && traceVariant) {
-          emitPreviewEvent({
-            stage: "parse",
-            path: tracePath,
-            viewType: traceViewType,
-            variant: traceVariant,
-            cached: true,
-            bytes: rawContent.length,
-          });
-          emitPreviewEvent({
-            stage: "settled",
-            path: tracePath,
-            viewType: traceViewType,
-            variant: traceVariant,
-          });
-        }
-        return;
-      }
     }
 
     // Reset first: a previous document's model or error must never describe the
@@ -89,7 +58,6 @@ export function useParsedPreview<T>(
     parse(rawContent)
       .then((value) => {
         if (!cancelled) {
-          if (cacheKey) setCachedParsedPreview(cacheKey, value);
           if (tracePath && traceViewType && traceVariant) {
             emitPreviewEvent({
               stage: "parse",

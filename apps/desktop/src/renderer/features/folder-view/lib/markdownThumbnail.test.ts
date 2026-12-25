@@ -12,15 +12,11 @@ vi.mock("@workspace/editor", async (importOriginal) => ({
   readingExtensions,
 }));
 
-import {
-  clearMarkdownThumbnailStateCache,
-  mountMarkdownThumbnail,
-} from "./markdownThumbnail";
+import { mountMarkdownThumbnail } from "./markdownThumbnail";
 
 describe("mountMarkdownThumbnail source scoping", () => {
   beforeEach(() => {
     readingExtensions.mockClear();
-    clearMarkdownThumbnailStateCache();
     // jsdom is not visual here: the frame budget scheduling needs a stub.
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       cb(0);

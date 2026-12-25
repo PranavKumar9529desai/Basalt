@@ -81,13 +81,6 @@ export class PreviewLruCache<V> {
   }
 }
 
-export function previewCacheKey(
-  path: string,
-  version: string | number | undefined,
-): string {
-  return `${path}\0${version ?? ""}`;
-}
-
 function extensionLabel(path: string): string {
   return extensionOf(path).toUpperCase() || "FILE";
 }
@@ -168,28 +161,6 @@ export function truncateMarkdownPreview(
   return slice.trim() === "" ? { isEmpty: true, slice: "" } : { isEmpty: false, slice };
 }
 
-export function subscribeDocumentPreviewInvalidation(_listener: () => void): () => void {
-  return () => {};
-}
-
-export function getDocumentPreviewRevision(_path: string): string {
-  return "0:0";
-}
-
-export function getCachedDocumentPreview(
-  _key: string,
-): LoadedDocumentPreview | undefined {
-  return undefined;
-}
-
-export function getCachedParsedPreview<T>(_key: string): T | undefined {
-  return undefined;
-}
-
-export function setCachedParsedPreview<T>(_key: string, _value: T): void {}
-
-export function clearDocumentPreviewCache(): void {}
-
 export function buildLoadedPreview(
   viewType: string,
   rawContent: string,
@@ -210,7 +181,6 @@ export function buildLoadedPreview(
 
 export interface LoadDocumentPreviewOptions {
   path: string;
-  version?: string;
   leafKind?: DocumentKind | null;
   services?: ViewServices | null;
 }

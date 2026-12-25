@@ -11,7 +11,6 @@ import {
   buildLoadedPreview,
   classifyPreviewEntry,
   loadDocumentPreview,
-  previewCacheKey,
   type AssetBadgeDescriptor,
   type AssetBadgeKind,
   type LoadedDocumentPreview,
@@ -175,7 +174,7 @@ export function DocumentPreview({
     () => classifyPreviewEntry(path, leafKind),
     [path, leafKind],
   );
-  const cacheKey = previewCacheKey(path, version);
+  const cacheKey = `${path}\0${version ?? ""}`;
 
   const callerLoaded = useMemo<LoadedDocumentPreview | null>(() => {
     if (rawContent === undefined || rawContent === null) return null;
@@ -198,7 +197,7 @@ export function DocumentPreview({
     }
     let cancelled = false;
     const t0 = performance.now();
-    void loadDocumentPreview({ path, version, leafKind, services }).then(
+    void loadDocumentPreview({ path, leafKind, services }).then(
       (result) => {
         if (!cancelled) {
           emitPreviewEvent({

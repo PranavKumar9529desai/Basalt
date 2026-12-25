@@ -1,6 +1,5 @@
 import { benchTrace, type SurfaceSpec } from "@workspace/benchmarks";
 import {
-  resetAllPreviewCaches,
   setPreviewObserver,
   type PreviewTraceEvent,
 } from "@workspace/views/contracts";
@@ -159,7 +158,6 @@ export const documentPreviewBenchSpec: SurfaceSpec<
       kind: "interaction",
       budgetMs: 250,
       reset: async (ctx) => {
-        resetAllPreviewCaches();
         ctx.leaf?.resetSettledCount();
       },
       run: async (ctx) => {
@@ -204,7 +202,6 @@ export const documentPreviewBenchSpec: SurfaceSpec<
       kind: "interaction",
       budgetMs: 50,
       reset: async (ctx) => {
-        resetAllPreviewCaches();
         ctx.leaf?.resetSettledCount();
         useSearchStore.setState({
           isSearchOpen: true,

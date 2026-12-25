@@ -33,8 +33,6 @@ export interface TransclusionLoaderDeps {
   sourcePath?: string;
 }
 
-export function clearTransclusionCache(): void {}
-
 /**
  * Strip the strict leading YAML block from markdown content, using the same
  * bounds as metadata and save paths (BOM and `...` accepted, padded fences

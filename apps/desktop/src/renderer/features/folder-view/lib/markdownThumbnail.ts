@@ -88,10 +88,6 @@ export interface MountMarkdownThumbnailOptions {
   trustMermaidVault?: () => void;
 }
 
-export function clearMarkdownThumbnailStateCache(): void {}
-
-export function invalidateMarkdownThumbnailStatePath(_path: string): void {}
-
 const COLD_MOUNT_FRAME_BUDGET_MS = 8;
 const pendingColdMounts: Array<() => void> = [];
 let coldMountRafId: number | null = null;

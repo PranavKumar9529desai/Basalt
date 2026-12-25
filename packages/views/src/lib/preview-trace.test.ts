@@ -1,8 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   emitPreviewEvent,
-  registerPreviewCacheReset,
-  resetAllPreviewCaches,
   setPreviewObserver,
   type PreviewTraceEvent,
 } from "./preview-trace";
@@ -52,15 +50,5 @@ describe("preview-trace", () => {
       variant: "compact",
     });
     expect(received).toHaveLength(1);
-  });
-
-  it("keeps cache-reset exports as no-ops without a global registry", () => {
-    const first = vi.fn();
-    const unregister = registerPreviewCacheReset(first);
-
-    resetAllPreviewCaches();
-    expect(first).not.toHaveBeenCalled();
-
-    expect(() => unregister()).not.toThrow();
   });
 });

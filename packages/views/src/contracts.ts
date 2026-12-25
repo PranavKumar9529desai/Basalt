@@ -96,8 +96,6 @@ export {
 
 export {
   emitPreviewEvent,
-  registerPreviewCacheReset,
-  resetAllPreviewCaches,
   setPreviewObserver,
   type PreviewObserver,
   type PreviewTraceEvent,
