@@ -1,4 +1,4 @@
-import type { ValueOptionsRequest } from "../../hooks/usePropertyEditor";
+import type { ValueOptionsRequest } from "../../lib/propertyEditorController";
 import type { BulkEditOpKind } from "../../lib/bulkEditModel";
 import { resolvePropertyType, type PropertyTypeId } from "../../lib/formatCell";
 import { pathFromRowId, rowKey as rowKeyOf } from "../../lib/rowIdentity";

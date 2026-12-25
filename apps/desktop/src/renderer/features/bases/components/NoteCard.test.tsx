@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseResult, BaseRow } from "../types";
-import { NoteCard, type NoteCardEditor } from "./NoteCard";
+import { mountNoteCard, type NoteCardEditor } from "./native/noteCard";
 
 const BASE_COLUMNS: BaseResult["columns"] = [
   { id: "file.name", name: "File name", kind: "text", editable: false },
@@ -25,6 +25,9 @@ function makeRow(
   };
 }
 
+const onOpen = vi.fn();
+let cleanups: Array<() => void> = [];
+
 function renderCard(
   row: BaseRow,
   options: {
@@ -33,18 +36,22 @@ function renderCard(
     editor?: NoteCardEditor;
   } = {},
 ) {
-  return render(
-    <NoteCard
-      row={row}
-      columns={options.columns ?? BASE_COLUMNS}
-      imageProperty={options.imageProperty}
-      onOpen={onOpen}
-      editor={options.editor}
-    />,
-  );
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const handle = mountNoteCard({
+    row,
+    columns: options.columns ?? BASE_COLUMNS,
+    imageProperty: options.imageProperty,
+    onOpen: (path, event) => onOpen(path, event),
+    editor: options.editor,
+  });
+  container.appendChild(handle.element);
+  cleanups.push(() => {
+    handle.destroy();
+    container.remove();
+  });
+  return { container, handle };
 }
-
-const onOpen = vi.fn();
 
 describe("NoteCard", () => {
   beforeEach(() => {
@@ -56,6 +63,8 @@ describe("NoteCard", () => {
   });
 
   afterEach(() => {
+    for (const dispose of cleanups) dispose();
+    cleanups = [];
     cleanup();
   });
 
@@ -170,10 +179,10 @@ describe("NoteCard", () => {
     });
   });
 
-  it("wraps card content in UnstyledButton", () => {
+  it("renders the card surface as a native button", () => {
     const { container } = renderCard(makeRow("notes/alpha.md", "alpha"));
     const surface = container.querySelector<HTMLElement>('[data-card-surface="true"]');
     expect(surface).not.toBeNull();
-    expect(surface?.getAttribute("data-slot")).toBe("unstyled-button");
+    expect(surface?.tagName).toBe("BUTTON");
   });
 });

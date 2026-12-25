@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
-import { ListBody } from "./ListBody";
+import { mountListBody, type NativeListBodyInput } from "./native/listBody";
 
 function mockEditor(rows: BaseRow[]) {
   const apply = vi.fn().mockResolvedValue({ applied: [], rejected: [] });
@@ -39,6 +39,26 @@ const SAMPLE_ROWS: BaseRow[] = [
   },
 ];
 
+let cleanups: Array<() => void> = [];
+
+function renderList(input: Partial<NativeListBodyInput> & Pick<NativeListBodyInput, "columns">) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const defaults: NativeListBodyInput = { rows: [], ...input };
+  const handle = mountListBody(defaults);
+  container.appendChild(handle.element);
+  const current = { ...defaults };
+  const update = (patch: Partial<NativeListBodyInput>) => {
+    Object.assign(current, patch);
+    handle.update({ ...current });
+  };
+  cleanups.push(() => {
+    handle.destroy();
+    container.remove();
+  });
+  return { container, handle, update };
+}
+
 describe("ListBody", () => {
   const openNote = vi.fn();
 
@@ -56,9 +76,16 @@ describe("ListBody", () => {
       configurable: true,
       value: 800,
     });
+    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+    proto.setPointerCapture ??= () => undefined;
+    proto.releasePointerCapture ??= () => undefined;
+    proto.hasPointerCapture ??= () => false;
+    proto.scrollIntoView ??= () => undefined;
   });
 
   afterEach(() => {
+    for (const dispose of cleanups) dispose();
+    cleanups = [];
     if (origOffsetHeight) {
       Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
     }
@@ -74,7 +101,7 @@ describe("ListBody", () => {
       { id: "status", name: "Status", kind: "text", editable: true },
     ];
 
-    render(<ListBody rows={SAMPLE_ROWS} columns={columns} />);
+    renderList({ rows: SAMPLE_ROWS, columns });
 
     const titleHeader = screen.getByRole("button", { name: /Sort by Title/i });
     const modifiedHeader = screen.getByRole("button", { name: /Sort by Date modified/i });
@@ -98,12 +125,10 @@ describe("ListBody", () => {
   });
 
   it("opens a note row on click and in a new tab on Cmd/Ctrl + click", () => {
-    render(
-      <ListBody
-        rows={SAMPLE_ROWS}
-        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
-      />,
-    );
+    renderList({
+      rows: SAMPLE_ROWS,
+      columns: [{ id: "file.name", name: "File name", kind: "text", editable: false }],
+    });
 
     fireEvent.click(screen.getByText("alpha"));
     expect(openNote).toHaveBeenCalledWith("projects/alpha.md", { mode: "current" });
@@ -114,14 +139,12 @@ describe("ListBody", () => {
 
   it("toggles column sort direction and shows directional chevron when header is clicked", () => {
     const onSortColumn = vi.fn();
-    const { rerender } = render(
-      <ListBody
-        rows={SAMPLE_ROWS}
-        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
-        sort={[{ property: "file.name", direction: "asc" }]}
-        onSortColumn={onSortColumn}
-      />,
-    );
+    const { update } = renderList({
+      rows: SAMPLE_ROWS,
+      columns: [{ id: "file.name", name: "File name", kind: "text", editable: false }],
+      sort: [{ property: "file.name", direction: "asc" }],
+      onSortColumn,
+    });
 
     const titleHeader = screen.getByRole("button", { name: /Sort by Title/i });
     expect(titleHeader).toHaveAttribute("data-sort-direction", "asc");
@@ -131,14 +154,9 @@ describe("ListBody", () => {
       { property: "file.name", direction: "desc" },
     ]);
 
-    rerender(
-      <ListBody
-        rows={SAMPLE_ROWS}
-        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
-        sort={[{ property: "file.mtime", direction: "desc" }]}
-        onSortColumn={onSortColumn}
-      />,
-    );
+    update({
+      sort: [{ property: "file.mtime", direction: "desc" }],
+    });
 
     expect(screen.getByRole("button", { name: /Sort by Title/i })).not.toHaveAttribute(
       "data-sort-direction",
@@ -150,19 +168,12 @@ describe("ListBody", () => {
   });
 
   it("renders empty state when rows are empty", () => {
-    const { rerender } = render(
-      <ListBody
-        rows={SAMPLE_ROWS}
-        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
-      />,
-    );
+    const { update } = renderList({
+      rows: SAMPLE_ROWS,
+      columns: [{ id: "file.name", name: "File name", kind: "text", editable: false }],
+    });
 
-    rerender(
-      <ListBody
-        rows={[]}
-        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
-      />,
-    );
+    update({ rows: [] });
     expect(screen.getByText("No results.")).toBeInTheDocument();
   });
 
@@ -186,7 +197,7 @@ describe("ListBody", () => {
     const editor = mockEditor(rows);
     const apply = editor.apply;
 
-    render(<ListBody rows={rows} columns={columns} onOpenRow={onOpenRow} editor={editor} />);
+    renderList({ rows, columns, onOpenRow, editor });
 
     fireEvent.click(screen.getByRole("button", { name: "Edit Status" }));
     expect(onOpenRow).not.toHaveBeenCalled();
@@ -240,7 +251,7 @@ describe("ListBody", () => {
     const editor = mockEditor(rows);
     const apply = editor.apply;
 
-    render(<ListBody rows={rows} columns={columns} onOpenRow={onOpenRow} editor={editor} />);
+    renderList({ rows, columns, onOpenRow, editor });
 
     fireEvent.click(screen.getAllByRole("button", { name: "Edit Tags" })[0]!);
     expect(onOpenRow).not.toHaveBeenCalled();
@@ -287,7 +298,7 @@ describe("ListBody", () => {
     const editor = mockEditor(rows);
     const apply = editor.apply;
 
-    render(<ListBody rows={rows} columns={columns} onOpenRow={onOpenRow} editor={editor} />);
+    renderList({ rows, columns, onOpenRow, editor });
 
     fireEvent.click(screen.getByRole("button", { name: "Edit Status" }));
     expect(onOpenRow).not.toHaveBeenCalled();
@@ -324,15 +335,13 @@ describe("ListBody", () => {
     };
     const onVisibleRangeChange = vi.fn();
 
-    const { container } = render(
-      <ListBody
-        rows={[]}
-        sparseRows={sparseRows}
-        totalCount={250}
-        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
-        onVisibleRangeChange={onVisibleRangeChange}
-      />,
-    );
+    const { container } = renderList({
+      rows: [],
+      sparseRows,
+      totalCount: 250,
+      columns: [{ id: "file.name", name: "File name", kind: "text", editable: false }],
+      onVisibleRangeChange,
+    });
 
     expect(screen.getByText("row-0")).toBeInTheDocument();
     expect(container.querySelector("[data-list-row-placeholder]")).not.toBeNull();

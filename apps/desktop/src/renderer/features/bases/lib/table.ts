@@ -1,5 +1,4 @@
-import { resolveIconName } from "@workspace/ui/components/icons";
-import type { SearchablePickerOption } from "@workspace/ui/components/searchable-picker";
+import { resolveIconName, type IconName } from "@workspace/icons";
 import type { BaseResult } from "../types";
 import { formatCell } from "./formatCell";
 import { createBasesTableCore } from "./tableCore";
@@ -34,7 +33,14 @@ export const hasInvalidFilterExpression = core.hasInvalidFilterExpression;
  * the tasks row source, file fields first on files), so the list needs
  * no grouping headers to be scannable.
  */
-export function catalogPickerOptions(result: BaseResult | null): SearchablePickerOption[] {
+export interface CatalogPickerOption {
+  id: string;
+  label: string;
+  icon?: IconName;
+  keywords: string;
+}
+
+export function catalogPickerOptions(result: BaseResult | null): CatalogPickerOption[] {
   return (result?.properties ?? []).map((descriptor) => ({
     id: descriptor.id,
     label: descriptor.label,

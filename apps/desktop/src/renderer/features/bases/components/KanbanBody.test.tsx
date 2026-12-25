@@ -1,8 +1,12 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseResult, BaseRow } from "../types";
-import { KanbanBody, resolveGroupDrop } from "./KanbanBody";
+import {
+  mountKanbanBody,
+  resolveGroupDrop,
+  type NativeKanbanBodyInput,
+} from "./native/kanbanBody";
 
 const columns = [
   { id: "file.name", name: "File name", kind: "text", editable: false },
@@ -30,6 +34,20 @@ const result = {
   ],
 } as unknown as BaseResult;
 
+let cleanups: Array<() => void> = [];
+
+function renderKanban(input: NativeKanbanBodyInput) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const handle = mountKanbanBody(input);
+  container.appendChild(handle.element);
+  cleanups.push(() => {
+    handle.destroy();
+    container.remove();
+  });
+  return { container, handle };
+}
+
 describe("KanbanBody drag-to-group", () => {
   beforeEach(() => {
     installViewServices({
@@ -38,19 +56,19 @@ describe("KanbanBody drag-to-group", () => {
   });
 
   afterEach(() => {
+    for (const dispose of cleanups) dispose();
+    cleanups = [];
     cleanup();
   });
 
   it("drops a task card onto another column by row id, not parent path", () => {
     const onDropToGroup = vi.fn();
-    render(
-      <KanbanBody
-        result={result}
-        visibleRows={rows}
-        columns={columns}
-        onDropToGroup={onDropToGroup}
-      />,
-    );
+    renderKanban({
+      result,
+      visibleRows: rows,
+      columns,
+      onDropToGroup,
+    });
 
     const store = new Map<string, string>();
     const dataTransfer = {
@@ -80,14 +98,12 @@ describe("KanbanBody drag-to-group", () => {
       cells: { "file.name": { type: "text", value: `Note ${index}` } },
     })) as unknown as BaseRow[];
 
-    render(
-      <KanbanBody
-        result={result}
-        visibleRows={manyRows}
-        columns={columns}
-        onDropToGroup={vi.fn()}
-      />,
-    );
+    renderKanban({
+      result,
+      visibleRows: manyRows,
+      columns,
+      onDropToGroup: vi.fn(),
+    });
 
     const buttons = screen.getAllByRole("button");
     expect(buttons.length).toBeGreaterThan(0);
@@ -124,16 +140,14 @@ describe("KanbanBody drag-to-group", () => {
     } as unknown as BaseResult;
     const onVisibleRangeChange = vi.fn();
 
-    const { container } = render(
-      <KanbanBody
-        result={sparseResult}
-        visibleRows={[]}
-        sparseRows={sparseRows}
-        totalCount={300}
-        columns={columns}
-        onVisibleRangeChange={onVisibleRangeChange}
-      />,
-    );
+    const { container } = renderKanban({
+      result: sparseResult,
+      visibleRows: [],
+      sparseRows,
+      totalCount: 300,
+      columns,
+      onVisibleRangeChange,
+    });
 
     expect(container.textContent).toContain("todo (200)");
     expect(container.textContent).toContain("done (100)");

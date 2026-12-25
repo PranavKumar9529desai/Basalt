@@ -4,9 +4,9 @@
  * `ensureRange` before mutating so sparse unloaded rows are included, and
  * reports skipped rows through `onNotice`.
  */
-import type { EnsureRangeResult } from "../../hooks/useBaseTable";
+import type { EnsureRangeResult } from "../../lib/baseTableController";
 import type { CellCoord } from "../../lib/cellCoord";
-import type { PropertyEditorActions } from "../../hooks/usePropertyEditor";
+import type { PropertyEditorActions } from "../../lib/propertyEditorController";
 import {
   formatCell,
   parsePropertyInput,

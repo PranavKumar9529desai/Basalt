@@ -12,7 +12,7 @@ import {
 } from "./native/tableGrid";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { BaseCellValue } from "../types";
-import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
+import type { PropertyEditorActions } from "../lib/propertyEditorController";
 import type { BaseSort } from "./ListBody.helpers";
 
 interface BaseTableGridProps {

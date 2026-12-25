@@ -7,12 +7,12 @@ import { sashBorder } from "@workspace/ui/components/sash";
 import { cn } from "@workspace/ui/lib/utils";
 import { DisposableStore, type Signal } from "@workspace/utils/pure";
 import type { CellCoord } from "../../lib/cellCoord";
-import type { PropertyEditorActions } from "../../hooks/usePropertyEditor";
+import { propertyEditFromOp } from "../../lib/propertyEditorController";
+import type { PropertyEditorActions } from "../../lib/propertyEditorController";
 import { rowKey } from "../../lib/rowIdentity";
 import { visualSlotAt, type GroupSegment } from "../../lib/sparseIndexSpace";
 import type { BaseCellValue, BaseGroup, BaseResult, BaseRow } from "../../types";
-import { groupDropValue } from "../KanbanBody";
-import { propertyEditFromOp } from "../NoteCard";
+import { groupDropValue } from "../../lib/rowDrag";
 import { mountPropertyCell, type PropertyCellHandle } from "./propertyCell";
 
 export type NativeTableRowHeight = "short" | "medium" | "tall" | "extratall";

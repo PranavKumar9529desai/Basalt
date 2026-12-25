@@ -6,7 +6,7 @@
 import { cycleStatus } from "@workspace/editor/task-signifier-schema";
 import type { Signal } from "@workspace/utils/pure";
 import type { CellCoord } from "../../lib/cellCoord";
-import type { PropertyEditorActions } from "../../hooks/usePropertyEditor";
+import type { PropertyEditorActions } from "../../lib/propertyEditorController";
 import { formatCell, resolvePropertyType } from "../../lib/formatCell";
 import { rowKey } from "../../lib/rowIdentity";
 import type { BaseResult, BaseRow } from "../../types";

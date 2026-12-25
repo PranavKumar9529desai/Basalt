@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseResult, BaseRow } from "../types";
-import { CardsBody } from "./CardsBody";
+import { mountCardsBody, type NativeCardsBodyInput } from "./native/cardsBody";
 
 const COLUMNS: BaseResult["columns"] = [
   { id: "file.name", name: "File name", kind: "text", editable: false },
@@ -25,6 +25,24 @@ function makeRow(
   };
 }
 
+let cleanups: Array<() => void> = [];
+
+function renderCards(input: Partial<NativeCardsBodyInput> & Pick<NativeCardsBodyInput, "columns">) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const handle = mountCardsBody({
+    rows: [],
+    imageAspectRatio: 1,
+    ...input,
+  });
+  container.appendChild(handle.element);
+  cleanups.push(() => {
+    handle.destroy();
+    container.remove();
+  });
+  return { container, handle };
+}
+
 describe("CardsBody", () => {
   const openNoteService = vi.fn();
 
@@ -37,6 +55,8 @@ describe("CardsBody", () => {
   });
 
   afterEach(() => {
+    for (const dispose of cleanups) dispose();
+    cleanups = [];
     cleanup();
   });
 
@@ -46,9 +66,7 @@ describe("CardsBody", () => {
       makeRow("projects/alpha.md", "alpha"),
     ];
 
-    const { container } = render(
-      <CardsBody rows={rows} columns={COLUMNS} imageAspectRatio={1} />,
-    );
+    const { container } = renderCards({ rows, columns: COLUMNS, imageAspectRatio: 1 });
 
     const noteCard = container.querySelector('[data-note-card="projects/roadmap.md"]') as HTMLElement;
     expect(noteCard).not.toBeNull();
@@ -67,9 +85,12 @@ describe("CardsBody", () => {
       }),
     ];
 
-    const { container } = render(
-      <CardsBody rows={rows} columns={COLUMNS} imageProperty="cover" imageAspectRatio={1.5} />,
-    );
+    const { container } = renderCards({
+      rows,
+      columns: COLUMNS,
+      imageProperty: "cover",
+      imageAspectRatio: 1.5,
+    });
 
     const img = container.querySelector('[data-note-card-cover="true"] img') as HTMLImageElement;
     expect(img).not.toBeNull();
@@ -77,7 +98,7 @@ describe("CardsBody", () => {
   });
 
   it("opens a note on click and in a new tab on Cmd/Ctrl + click", async () => {
-    render(<CardsBody rows={[makeRow("notes/alpha.md", "alpha")]} columns={COLUMNS} imageAspectRatio={1} />);
+    renderCards({ rows: [makeRow("notes/alpha.md", "alpha")], columns: COLUMNS, imageAspectRatio: 1 });
 
     const cardTitle = await screen.findByText("alpha");
     fireEvent.click(cardTitle);
@@ -88,7 +109,7 @@ describe("CardsBody", () => {
   });
 
   it("shows No results for empty rows", () => {
-    render(<CardsBody rows={[]} columns={COLUMNS} imageAspectRatio={1} />);
+    renderCards({ rows: [], columns: COLUMNS, imageAspectRatio: 1 });
     expect(screen.getByText("No results.")).toBeInTheDocument();
   });
 
@@ -104,15 +125,13 @@ describe("CardsBody", () => {
       { id: "null:", label: "", count: 0, key: { type: "null" as const } },
     ];
 
-    const { container } = render(
-      <CardsBody
-        rows={rows}
-        groups={groups}
-        columns={COLUMNS}
-        imageAspectRatio={1}
-        onDropToGroup={onDropToGroup}
-      />,
-    );
+    const { container } = renderCards({
+      rows,
+      groups,
+      columns: COLUMNS,
+      imageAspectRatio: 1,
+      onDropToGroup,
+    });
 
     const todoHeader = container.querySelector('[data-base-group="string:todo"]')!;
     const doneHeader = container.querySelector('[data-base-group="string:done"]')!;
@@ -145,9 +164,7 @@ describe("CardsBody", () => {
     ];
     const rows = [makeRow("notes/a.md", "a", { status: { type: "text", value: "draft" } })];
 
-    render(
-      <CardsBody rows={rows} columns={columns} imageAspectRatio={1} editor={{ apply, options }} />,
-    );
+    renderCards({ rows, columns, imageAspectRatio: 1, editor: { apply, options } });
 
     fireEvent.click(screen.getByRole("button", { name: "Edit Status" }));
     const input = screen.getByLabelText("Edit Status") as HTMLInputElement;
@@ -171,16 +188,14 @@ describe("CardsBody", () => {
     sparseRows[240] = makeRow("notes/row-240.md", "row-240");
     const onVisibleRangeChange = vi.fn();
 
-    const { container } = render(
-      <CardsBody
-        rows={[]}
-        sparseRows={sparseRows}
-        totalCount={300}
-        columns={COLUMNS}
-        imageAspectRatio={1}
-        onVisibleRangeChange={onVisibleRangeChange}
-      />,
-    );
+    const { container } = renderCards({
+      rows: [],
+      sparseRows,
+      totalCount: 300,
+      columns: COLUMNS,
+      imageAspectRatio: 1,
+      onVisibleRangeChange,
+    });
 
     expect(screen.getByText("row-0")).toBeInTheDocument();
     expect(container.querySelector("[data-base-row-placeholder]")).not.toBeNull();

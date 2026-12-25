@@ -13,10 +13,10 @@ import {
 import { sashBorder } from "@workspace/ui/components/sash";
 import { cn } from "@workspace/ui/lib/utils";
 import { DisposableStore, signal } from "@workspace/utils/pure";
-import type { EnsureRangeResult } from "../../hooks/useBaseTable";
+import type { EnsureRangeResult } from "../../lib/baseTableController";
 import { sameCellCoord } from "../../lib/cellCoord";
 import type { CellCoord } from "../../lib/cellCoord";
-import type { PropertyEditorActions } from "../../hooks/usePropertyEditor";
+import type { PropertyEditorActions } from "../../lib/propertyEditorController";
 import { orderColumnsByIds } from "../../lib/columnDrag";
 import { rowKey } from "../../lib/rowIdentity";
 import {

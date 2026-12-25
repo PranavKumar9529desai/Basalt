@@ -15,7 +15,7 @@ import type {
   PropertyEdit,
   PropertyRowEdit,
   ValueOptionsRequest,
-} from "../../hooks/usePropertyEditor";
+} from "../../lib/propertyEditorController";
 import { parsePropertyInput } from "../../lib/formatCell";
 import { rowKey as rowKeyOf } from "../../lib/rowIdentity";
 import { createBulkValueControl } from "./bulkValueControl";

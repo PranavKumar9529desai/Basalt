@@ -1,7 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BaseColumn, BaseRow } from "../types";
-import { PropertyCell, type PropertyCellProps } from "./PropertyCell";
+import {
+  mountPropertyCell,
+  type MountPropertyCellOptions,
+} from "./native/propertyCell";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import { createEndpointTables } from "@workspace/platform";
 
@@ -21,7 +24,11 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
+let cleanups: Array<() => void> = [];
+
 afterEach(() => {
+  for (const dispose of cleanups) dispose();
+  cleanups = [];
   cleanup();
   vi.useRealTimers();
 });
@@ -31,35 +38,61 @@ beforeEach(() => {
     endpoints: createEndpointTables({} as never),
   } as unknown as ViewServices);
   autocompleteTagsMock.mockReset();
+  const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+  proto.setPointerCapture ??= () => undefined;
+  proto.releasePointerCapture ??= () => undefined;
+  proto.hasPointerCapture ??= () => false;
+  proto.scrollIntoView ??= () => undefined;
 });
 
 const DUE_COLUMN: BaseColumn = { id: "due", name: "Due", kind: "date", editable: true };
 const TAGS_COLUMN: BaseColumn = { id: "file.tags", name: "Tags", kind: "list", editable: true };
 
-function renderEditing(
+function mountCell(
   column: BaseColumn,
   row: Pick<BaseRow, "cells">,
   props: {
-    valueOptions?: PropertyCellProps["valueOptions"];
-    onTabMove?: PropertyCellProps["onTabMove"];
+    valueOptions?: MountPropertyCellOptions["valueOptions"];
+    onTabMove?: MountPropertyCellOptions["onTabMove"];
+    editing?: boolean;
+    container?: HTMLElement;
   } = {},
 ) {
   const onMutate = vi.fn().mockResolvedValue(undefined);
   const onCancelEdit = vi.fn();
-  render(
-    <PropertyCell
-      value={row.cells[column.id]}
-      column={column}
-      rowPath="notes/task.md"
-      editing
-      editable
-      onMutate={onMutate}
-      onCancelEdit={onCancelEdit}
-      valueOptions={props.valueOptions}
-      onTabMove={props.onTabMove}
-    />,
-  );
-  return { onMutate, onCancelEdit };
+  const container = props.container ?? document.createElement("div");
+  if (!props.container) document.body.appendChild(container);
+  const handle = mountPropertyCell({
+    value: row.cells[column.id],
+    column,
+    rowPath: "notes/task.md",
+    editing: props.editing ?? true,
+    editable: true,
+    onMutate,
+    onCancelEdit,
+    valueOptions: props.valueOptions,
+    onTabMove: props.onTabMove,
+    container: props.container,
+  });
+  container.appendChild(handle.element);
+  if (!props.container) {
+    cleanups.push(() => {
+      handle.destroy();
+      container.remove();
+    });
+  }
+  return { onMutate, onCancelEdit, handle, container };
+}
+
+function renderEditing(
+  column: BaseColumn,
+  row: Pick<BaseRow, "cells">,
+  props: {
+    valueOptions?: MountPropertyCellOptions["valueOptions"];
+    onTabMove?: MountPropertyCellOptions["onTabMove"];
+  } = {},
+) {
+  return mountCell(column, row, props);
 }
 
 describe("PropertyCell due-date presets", () => {
@@ -97,7 +130,7 @@ describe("PropertyCell due-date presets", () => {
       op: "set",
       value: { type: "date", value: "2026-06-22" },
     });
-    cleanup();
+    for (const dispose of cleanups.splice(0)) dispose();
 
     const cleared = renderEditing(DUE_COLUMN, {
       cells: { due: { type: "date", value: "2026-01-10" } },
@@ -165,23 +198,23 @@ describe("PropertyCell vault tag suggestions", () => {
 
   it("falls back to visible-row values when the vault lookup fails", async () => {
     autocompleteTagsMock.mockRejectedValue(new Error("host unavailable"));
-    render(
-      <PropertyCell
-        value={{
-          type: "list",
-          items: [{ type: "text", value: "work" }],
-        }}
-        column={TAGS_COLUMN}
-        rowPath="notes/task.md"
-        editing
-        editable
-        onMutate={vi.fn()}
-        valueOptions={{
+    mountCell(
+      TAGS_COLUMN,
+      {
+        cells: {
+          "file.tags": {
+            type: "list",
+            items: [{ type: "text", value: "work" }],
+          },
+        },
+      },
+      {
+        valueOptions: {
           editorKind: "list",
           freeText: true,
           values: [{ value: "home", label: "home" }],
-        }}
-      />,
+        },
+      },
     );
 
     await waitFor(() => {
@@ -216,7 +249,7 @@ describe("PropertyCell vault tag suggestions", () => {
 
 describe("PropertyCell select Tab", () => {
   const STATUS_COLUMN: BaseColumn = { id: "status", name: "Status", kind: "text", editable: true };
-  const selectOptions: PropertyCellProps["valueOptions"] = {
+  const selectOptions: MountPropertyCellOptions["valueOptions"] = {
     editorKind: "select",
     freeText: false,
     values: [
@@ -290,21 +323,14 @@ describe("PropertyCell select Tab", () => {
   });
 
   it("commits a mouse-picked option without letting the click reach ancestors", async () => {
-    const onMutate = vi.fn().mockResolvedValue(undefined);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
     const rowClick = vi.fn();
-    render(
-      // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test row stand-in captures bubbled clicks
-      <div onClick={rowClick}>
-        <PropertyCell
-          value={{ type: "text", value: "todo" }}
-          column={STATUS_COLUMN}
-          rowPath="notes/task.md"
-          editing
-          editable
-          onMutate={onMutate}
-          valueOptions={selectOptions}
-        />
-      </div>,
+    container.addEventListener("click", rowClick);
+    const { onMutate } = mountCell(
+      STATUS_COLUMN,
+      { cells: { status: { type: "text", value: "todo" } } },
+      { valueOptions: selectOptions, container },
     );
 
     const done = await screen.findByRole("option", { name: "done" });

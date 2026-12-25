@@ -1,9 +1,39 @@
+import { useEffect, useRef, useState } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import { deriveValueOptions, mergeTagOptions } from "../lib/valueOptions";
 import type { BaseRow } from "../types";
-import { usePropertyEditor } from "./usePropertyEditor";
+import {
+  createPropertyEditorController,
+  type PropertyEditorController,
+  type PropertyEditorOptions,
+} from "../lib/propertyEditorController";
+
+function usePropertyEditor(
+  options: PropertyEditorOptions & { containerRef?: { current: HTMLElement | null } } = {},
+): PropertyEditorController {
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const [, bump] = useState(0);
+  const [controller] = useState(() =>
+    createPropertyEditorController({
+      rows: options.rows,
+      editablePropertyIds: options.editablePropertyIds,
+      container: options.containerRef?.current ?? null,
+      onRefresh: async () => { await optionsRef.current.onRefresh?.(); },
+      onNotice: (message) => optionsRef.current.onNotice?.(message),
+      onChange: () => bump((value) => value + 1),
+    }),
+  );
+  useEffect(() => () => controller.dispose(), [controller]);
+  controller.updateContext({
+    rows: options.rows,
+    editablePropertyIds: options.editablePropertyIds,
+    container: options.containerRef?.current,
+  });
+  return controller;
+}
 
 const mutateBasePropertiesMock = vi.fn();
 

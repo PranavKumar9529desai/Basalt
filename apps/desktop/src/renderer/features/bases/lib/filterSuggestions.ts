@@ -2,7 +2,7 @@ import { suggestFiles } from "@workspace/platform";
 import {
   getViewEndpoints,
 } from "@workspace/views";
-import type { IconName } from "@workspace/ui/components/icons";
+import type { IconName } from "@workspace/icons";
 import { dirname } from "@workspace/utils";
 import type { BaseCellValue, BaseResult } from "../types";
 import { formatCell } from "./formatCell";

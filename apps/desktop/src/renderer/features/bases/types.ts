@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { IconName } from "@workspace/ui/components/icons";
 import type {
   BaseColumn as GeneratedBaseColumn,
@@ -59,12 +58,11 @@ export interface BaseLayoutOptionField {
 }
 
 /** Declarative `base layout definition` seam for layout switching, options, & rendering. */
-export interface BaseLayoutDefinition<TRenderContext = unknown> {
+export interface BaseLayoutDefinition {
   id: BaseLayoutId;
   label: string;
   icon: IconName;
   getViewOptions: () => readonly BaseLayoutOptionField[];
-  render?: (context: TRenderContext) => ReactNode;
 }
 
 /** Unified `(source, thisPath, saveTarget)` controller input for `.base` and future embeds. */

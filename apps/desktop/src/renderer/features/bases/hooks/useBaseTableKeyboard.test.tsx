@@ -2,7 +2,7 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { signal } from "@workspace/utils/pure";
-import type { PropertyEditorActions } from "./usePropertyEditor";
+import type { PropertyEditorActions } from "../lib/propertyEditorController";
 import type { BaseResult, BaseRow } from "../types";
 import { handleTableGridKeyDown } from "../components/native/tableGridKeyboard";
 

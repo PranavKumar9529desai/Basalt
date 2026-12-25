@@ -1,55 +1,12 @@
-import { createRequire } from "node:module";
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import type { RunBaseWindowArgs } from "../lib/commands";
+import {
+  BASE_WINDOW_SIZE,
+  createBaseTableController,
+  type BaseTableController,
+  type BaseTableSnapshot,
+} from "../lib/baseTableController";
 import type { BaseResult, BaseRow } from "../types";
-
-// The desktop node project runs this suite without a DOM global, so the
-// harness installs a jsdom window before loading React and the hook.
-interface JsdomWindowLike {
-  document: Document;
-  navigator: Navigator;
-  HTMLElement: typeof HTMLElement;
-  Element: typeof Element;
-  Node: typeof Node;
-  Event: typeof Event;
-  MouseEvent: typeof MouseEvent;
-  KeyboardEvent: typeof KeyboardEvent;
-}
-const { JSDOM } = createRequire(import.meta.url)("jsdom") as {
-  JSDOM: new (
-    html: string,
-    options: { url: string },
-  ) => { window: JsdomWindowLike };
-};
-const jsdomWindow = new JSDOM("<!doctype html><html><body></body></html>", {
-  url: "http://localhost/",
-}).window;
-for (const [name, value] of Object.entries({
-  window: jsdomWindow,
-  document: jsdomWindow.document,
-  navigator: jsdomWindow.navigator,
-  HTMLElement: jsdomWindow.HTMLElement,
-  Element: jsdomWindow.Element,
-  Node: jsdomWindow.Node,
-  Event: jsdomWindow.Event,
-  MouseEvent: jsdomWindow.MouseEvent,
-  KeyboardEvent: jsdomWindow.KeyboardEvent,
-  IS_REACT_ACT_ENVIRONMENT: true,
-})) {
-  Object.defineProperty(globalThis, name, {
-    value,
-    configurable: true,
-    writable: true,
-  });
-}
 
 const runBaseWindowMock =
   vi.fn<(args: RunBaseWindowArgs) => Promise<BaseResult>>();
@@ -96,66 +53,54 @@ function makePage(offset: number, count: number): BaseResult {
   } as unknown as BaseResult;
 }
 
-type HookResult = ReturnType<typeof import("./useBaseTable").useBaseTable>;
-
-let React: typeof import("react");
-let createRoot: typeof import("react-dom/client").createRoot;
-let act: typeof import("react").act;
-let useBaseTable: typeof import("./useBaseTable").useBaseTable;
-let BASE_WINDOW_SIZE: number;
-
-beforeAll(async () => {
-  React = await import("react");
-  act = React.act;
-  createRoot = (await import("react-dom/client")).createRoot;
-  const hookModule = await import("./useBaseTable");
-  BASE_WINDOW_SIZE = hookModule.BASE_WINDOW_SIZE;
-  useBaseTable = hookModule.useBaseTable;
-});
+type HookResult = BaseTableSnapshot & {
+  ensureRange: BaseTableController["ensureRange"];
+  refresh: BaseTableController["refresh"];
+  setView: BaseTableController["setView"];
+};
 
 interface MountedHook {
   current: () => HookResult;
   unmount: () => Promise<void>;
 }
 
-async function mountHook(): Promise<MountedHook> {
-  let latest: HookResult | null = null;
-  function Probe() {
-    const hookResult = useBaseTable(
-      { id: "tab-1", path: "test.base", title: "test" } as Parameters<
-        typeof useBaseTable
-      >[0],
-      "",
-    );
-    React.useEffect(() => {
-      latest = hookResult;
-    });
-    return null;
-  }
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  await act(async () => {
-    root.render(React.createElement(Probe));
-  });
-  await flushUntil(() => latest?.result != null);
-  return {
-    current: () => latest!,
-    unmount: async () => {
-      await act(async () => {
-        root.unmount();
-      });
-      container.remove();
-    },
-  };
+async function act<T>(run: () => T | Promise<T>): Promise<T> {
+  const value = await run();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return value;
 }
 
-async function flushUntil(condition: () => boolean): Promise<void> {
-  for (let i = 0; i < 100 && !condition(); i++) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
+function flushUntil(condition: () => boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const check = () => {
+      if (condition()) {
+        resolve();
+        return;
+      }
+      setTimeout(check, 0);
+    };
+    check();
+  });
+}
+
+async function mountHook(): Promise<MountedHook> {
+  const controller = createBaseTableController({
+    id: "tab-1",
+    path: "test.base",
+  });
+  await flushUntil(() => controller.getSnapshot().result != null);
+  return {
+    current: () => ({
+      ...controller.getSnapshot(),
+      ensureRange: (startIndex, endIndex) =>
+        controller.ensureRange(startIndex, endIndex),
+      refresh: () => controller.refresh(),
+      setView: (next) => controller.setView(next),
+    }),
+    unmount: async () => {
+      controller.dispose();
+    },
+  };
 }
 
 describe("useBaseTable sparse window", () => {

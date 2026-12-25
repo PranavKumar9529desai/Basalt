@@ -10,6 +10,7 @@ import {
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore, signal } from "@workspace/utils/pure";
 import type { ValueOption } from "../../lib/valueOptions";
+import { bindInputChangeFallback } from "./inputBridge";
 
 export interface PropertySuggestionInputOptions {
   readonly value: string;
@@ -67,6 +68,25 @@ export function mountPropertySuggestionInput(
   });
   disposables.add(() => input.destroy());
   const inputEl = input.element as HTMLInputElement;
+  bindInputChangeFallback(
+    inputEl,
+    () => draft,
+    (next) => {
+      draft = next;
+      input.update({ value: next });
+      options.onChange(next);
+      open = true;
+      activeIndex = -1;
+      activeSig.set(-1);
+      syncOptions();
+      dropdown.hidden = filtered().length === 0;
+      inputEl.setAttribute(
+        "aria-expanded",
+        String(open && filtered().length > 0),
+      );
+    },
+    disposables,
+  );
 
   const filtered = () => {
     const query = draft.trim().toLowerCase();

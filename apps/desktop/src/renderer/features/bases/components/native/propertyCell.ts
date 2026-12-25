@@ -1,13 +1,11 @@
 /**
- * Native Vanilla TS + vanilla-primitive cell renderer & inline editor for all
- * 7 Bases `PropertyType`s (T38 / #637 proof slice, ADR-0151).
+ * Native Vanilla TS cell renderer & inline editor shell for all 7 Bases
+ * property types (ADR-0151), delegating complex editors to sibling modules.
  */
 import { createIconSvg } from "@workspace/icons";
 import {
   mountVanillaButton,
   mountVanillaCheckbox,
-  mountVanillaInput,
-  mountVanillaSelect,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { cn } from "@workspace/ui/lib/utils";
 import { DisposableStore } from "@workspace/utils/pure";
@@ -15,13 +13,13 @@ import type { PropertyMutationOp } from "../../lib/commands";
 import {
   formatCell,
   listItemsFromCell,
-  parsePropertyInput,
   resolvePropertyType,
 } from "../../lib/formatCell";
 import { isEditableNotePath } from "../../lib/table";
 import type { ValueOptions } from "../../lib/valueOptions";
 import type { BaseCellValue, BaseColumn } from "../../types";
-import { mountPropertySuggestionInput } from "./propertySuggestionInput";
+import { mountPropertyCellEditor } from "./propertyCellEditors";
+import { mountPropertyTagEditor } from "./propertyTagEditor";
 
 export interface MountPropertyCellOptions {
   readonly value: BaseCellValue | undefined;
@@ -33,6 +31,7 @@ export interface MountPropertyCellOptions {
   readonly valueOptions?: ValueOptions;
   readonly container?: HTMLElement;
   readonly className?: string;
+  readonly compact?: boolean;
   readonly onStartEdit?: () => void;
   readonly onCancelEdit?: () => void;
   readonly onMutate?: (op: PropertyMutationOp) => Promise<void> | void;
@@ -43,12 +42,6 @@ export interface MountPropertyCellOptions {
 export interface PropertyCellHandle {
   readonly element: HTMLElement;
   destroy(): void;
-}
-
-function toDatetimeLocalValue(raw: string): string {
-  if (!raw) return "";
-  const match = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
-  return match ? `${match[1]}T${match[2]}` : raw;
 }
 
 export function mountPropertyCell(
@@ -67,6 +60,7 @@ export function mountPropertyCell(
     onMutate,
     onOpenPath,
     onTabMove,
+    compact = false,
     className,
   } = options;
   const canEdit =
@@ -120,7 +114,9 @@ export function mountPropertyCell(
         });
       },
     });
-    disposables.addEventListener(cb.element, "click", (e) => e.stopPropagation());
+    disposables.addEventListener(cb.element, "click", (event) =>
+      event.stopPropagation(),
+    );
     disposables.add(() => cb.destroy());
     wrap.appendChild(cb.element);
     return destroyWith(wrap);
@@ -128,15 +124,45 @@ export function mountPropertyCell(
 
   if (propType === "list") {
     const items = listItemsFromCell(value);
+    if (editing && canEdit && onMutate) {
+      const frame = document.createElement("div");
+      frame.className = "min-w-0 flex-1";
+      disposables.addEventListener(frame, "click", (event) =>
+        event.stopPropagation(),
+      );
+      const editor = mountPropertyTagEditor({
+        ariaLabel: `Add to ${column.name}`,
+        items,
+        valueOptions,
+        isTagColumn: column.id === "file.tags" || column.id === "tags",
+        onAdd: (tag) => {
+          void onMutate({
+            op: "listAdd",
+            item: { type: "text", value: tag },
+          });
+        },
+        onRemove: (tag) => {
+          void onMutate({
+            op: "listRemove",
+            item: { type: "text", value: tag },
+          });
+        },
+        onFinish: () => onCancelEdit?.(),
+        onTabMove: onTabMove
+          ? (direction) => onTabMove(direction)
+          : undefined,
+      });
+      disposables.add(() => editor.destroy());
+      frame.appendChild(editor.element);
+      queueMicrotask(() => editor.focus());
+      return destroyWith(frame);
+    }
+
     const wrap = document.createElement("div");
     wrap.className = cn(
-      "flex min-w-0 flex-1 flex-wrap items-center gap-1",
+      "flex min-w-0 flex-wrap items-center gap-1",
       className,
     );
-    disposables.addEventListener(wrap, "click", (e) => {
-      if (editing) e.stopPropagation();
-    });
-
     for (const item of items) {
       const badge = document.createElement("span");
       badge.className =
@@ -145,88 +171,14 @@ export function mountPropertyCell(
       text.className = "max-w-32 truncate";
       text.textContent = item;
       badge.appendChild(text);
-
-      if (editing && canEdit && onMutate) {
-        const rm = mountVanillaButton({
-          type: "button",
-          ariaLabel: `Remove ${item}`,
-          className:
-            "inline-flex cursor-pointer items-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-          onClick: (event) => {
-            event?.stopPropagation();
-            void onMutate({
-              op: "listRemove",
-              item: { type: "text", value: item },
-            });
-          },
-        });
-        const xIcon = createIconSvg("x", { size: 10 });
-        if (xIcon) rm.element.appendChild(xIcon);
-        disposables.add(() => rm.destroy());
-        badge.appendChild(rm.element);
-      }
       wrap.appendChild(badge);
     }
-
-    if (editing && canEdit && onMutate) {
-      let tagDraft = "";
-      let finished = false;
-      const input = mountVanillaInput({
-        ariaLabel: `Add to ${column.name}`,
-        value: "",
-        className:
-          "h-5 min-w-14 flex-1 border-0 bg-transparent px-0 sat-type-compact text-[var(--sat-text-primary)] outline-none",
-        attributes: { placeholder: "Add…" },
-        onValueChange: (next) => {
-          tagDraft = next;
-          input.update({ value: next });
-        },
-      });
-      disposables.add(() => input.destroy());
-      const inputEl = input.element as HTMLInputElement;
-      disposables.addEventListener(inputEl, "keydown", (event) => {
-        const keyEvent = event as KeyboardEvent;
-        if (keyEvent.key === "Enter") {
-          keyEvent.preventDefault();
-          keyEvent.stopPropagation();
-          const trimmed = tagDraft.trim();
-          if (trimmed) {
-            void onMutate({
-              op: "listAdd",
-              item: { type: "text", value: trimmed },
-            });
-          }
-          finished = true;
-          onCancelEdit?.();
-        } else if (keyEvent.key === "Escape") {
-          keyEvent.preventDefault();
-          keyEvent.stopPropagation();
-          finished = true;
-          onCancelEdit?.();
-        } else if (keyEvent.key === "Tab" && onTabMove) {
-          keyEvent.preventDefault();
-          keyEvent.stopPropagation();
-          finished = true;
-          onTabMove(keyEvent.shiftKey ? -1 : 1);
-        }
-      });
-      disposables.addEventListener(inputEl, "blur", () => {
-        if (finished) return;
-        finished = true;
-        onCancelEdit?.();
-      });
-      wrap.appendChild(inputEl);
-      queueMicrotask(() => inputEl.focus());
-      return destroyWith(wrap);
-    }
-
-    if (items.length === 0 && canEdit) {
+    if (items.length === 0 && canEdit && !compact) {
       const dash = document.createElement("span");
       dash.className = "sat-type-micro text-[var(--sat-text-faint)] opacity-50";
       dash.textContent = "—";
       wrap.appendChild(dash);
     }
-
     if (canEdit && onStartEdit) {
       const btn = mountVanillaButton({
         type: "button",
@@ -241,182 +193,23 @@ export function mountPropertyCell(
       disposables.add(() => btn.destroy());
       return destroyWith(btn.element);
     }
-
     return destroyWith(wrap);
   }
 
   if (editing && canEdit && onMutate) {
-    let finished = false;
-    const frame = document.createElement("div");
-    frame.className = "min-w-0 flex-1";
-    disposables.addEventListener(frame, "click", (e) => e.stopPropagation());
-
-    if (valueOptions?.editorKind === "select") {
-      const currentRaw = formatCell(value);
-      const select = mountVanillaSelect({
-        ariaLabel: `Edit ${column.name}`,
-        value: currentRaw || null,
-        defaultOpen: true,
-        container: options.container,
-        triggerClassName: "h-6 w-full border-0 bg-transparent px-0 sat-type-compact",
-        items: valueOptions.values.map((opt) => ({
-          value: opt.value,
-          label: opt.label,
-        })),
-        onValueChange: (next) => {
-          if (finished || next === null) return;
-          finished = true;
-          void onMutate({
-            op: "set",
-            value: parsePropertyInput(propType, next),
-          });
-          onCancelEdit?.();
-        },
-        onOpenChange: (nextOpen) => {
-          if (!nextOpen && !finished) {
-            finished = true;
-            onCancelEdit?.();
-          }
-        },
-      });
-      disposables.add(() => select.destroy());
-      frame.appendChild(select.trigger);
-      queueMicrotask(() => select.trigger.focus());
-      return destroyWith(frame);
-    }
-
-    let draft =
-      propType === "datetime"
-        ? toDatetimeLocalValue(formatCell(value))
-        : propType === "link"
-          ? value?.type === "link"
-            ? value.path || value.name
-            : formatCell(value)
-          : formatCell(value);
-
-    const inputType =
-      propType === "number"
-        ? "number"
-        : propType === "date"
-          ? "date"
-          : propType === "datetime"
-            ? "datetime-local"
-            : "text";
-
-    const commit = (closeAfter = true) => {
-      if (finished) return;
-      finished = true;
-      draft = inputEl.value;
-      void onMutate({
-        op: "set",
-        value: parsePropertyInput(propType, draft),
-      });
-      if (closeAfter) onCancelEdit?.();
-    };
-
-    const hasScalarSuggestions =
-      propType === "text" &&
-      valueOptions?.editorKind === "text" &&
-      valueOptions.values.length > 0;
-
-    if (hasScalarSuggestions && valueOptions) {
-      const suggestion = mountPropertySuggestionInput({
-        value: draft,
-        options: valueOptions.values,
-        ariaLabel: `Edit ${column.name}`,
-        className: cn(
-          "h-6 w-full rounded-none border-0 bg-transparent px-0 py-0 shadow-none sat-type-compact text-[var(--sat-text-primary)] outline-none",
-          className,
-        ),
-        onChange: (next) => {
-          draft = next;
-        },
-        onCommit: (text) => {
-          if (finished) return;
-          finished = true;
-          draft = text;
-          void onMutate({
-            op: "set",
-            value: parsePropertyInput(propType, text),
-          });
-          onCancelEdit?.();
-        },
-        onTabMove: onTabMove
-          ? (direction, text) => {
-              if (finished) return;
-              finished = true;
-              void onMutate({
-                op: "set",
-                value: parsePropertyInput(propType, text),
-              });
-              onTabMove(direction);
-            }
-          : undefined,
-        onEscape: () => {
-          if (!finished) {
-            finished = true;
-            onCancelEdit?.();
-          }
-        },
-      });
-      disposables.add(() => suggestion.destroy());
-      disposables.addEventListener(suggestion.inputEl, "click", (e) =>
-        e.stopPropagation(),
-      );
-      frame.appendChild(suggestion.element);
-      queueMicrotask(() => suggestion.focus());
-      return destroyWith(frame);
-    }
-
-    const inputAttrs: Record<string, string | number | boolean | undefined> = {};
-    if (propType === "number") inputAttrs.step = "any";
-
-    const input = mountVanillaInput({
-      type: inputType,
-      ariaLabel: `Edit ${column.name}`,
-      value: draft,
-      className: cn(
-        "h-6 w-full rounded-none border-0 bg-transparent px-0 py-0 shadow-none sat-type-compact text-[var(--sat-text-primary)] outline-none",
-        propType === "number" && "tabular-nums",
-        className,
-      ),
-      attributes: Object.keys(inputAttrs).length > 0 ? inputAttrs : undefined,
-      onValueChange: (next) => {
-        draft = next;
-        input.update({ value: next });
-      },
+    const editor = mountPropertyCellEditor({
+      value,
+      column,
+      propType,
+      className,
+      valueOptions,
+      container: options.container,
+      onMutate,
+      onCancelEdit,
+      onTabMove,
     });
-    disposables.add(() => input.destroy());
-    const inputEl = input.element as HTMLInputElement;
-
-    disposables.addEventListener(inputEl, "click", (e) => e.stopPropagation());
-    disposables.addEventListener(inputEl, "keydown", (event) => {
-      const keyEvent = event as KeyboardEvent;
-      if (keyEvent.key === "Enter") {
-        keyEvent.preventDefault();
-        keyEvent.stopPropagation();
-        commit(true);
-      } else if (keyEvent.key === "Escape") {
-        keyEvent.preventDefault();
-        keyEvent.stopPropagation();
-        if (!finished) {
-          finished = true;
-          onCancelEdit?.();
-        }
-      } else if (keyEvent.key === "Tab" && onTabMove) {
-        keyEvent.preventDefault();
-        keyEvent.stopPropagation();
-        commit(false);
-        onTabMove(keyEvent.shiftKey ? -1 : 1);
-      }
-    });
-    disposables.addEventListener(inputEl, "blur", () => {
-      if (!finished) commit(true);
-    });
-
-    frame.appendChild(inputEl);
-    queueMicrotask(() => inputEl.focus());
-    return destroyWith(frame);
+    disposables.add(() => editor.destroy());
+    return destroyWith(editor.element);
   }
 
   if (propType === "link" && value?.type === "link") {
@@ -439,9 +232,26 @@ export function mountPropertyCell(
       wrap.appendChild(linkBtn.element);
     } else {
       const span = document.createElement("span");
-      span.className = "truncate sat-type-compact text-[var(--sat-accent-primary)]";
+      span.className =
+        "truncate sat-type-compact text-[var(--sat-accent-primary)]";
       span.textContent = label;
       wrap.appendChild(span);
+    }
+    if (canEdit && onStartEdit && !compact) {
+      const editBtn = mountVanillaButton({
+        type: "button",
+        ariaLabel: `Edit ${column.name}`,
+        className:
+          "h-4 w-4 shrink-0 p-0 opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100",
+        onClick: (event) => {
+          event?.stopPropagation();
+          onStartEdit();
+        },
+      });
+      const pencil = createIconSvg("pencil", { size: 10 });
+      if (pencil) editBtn.element.appendChild(pencil);
+      disposables.add(() => editBtn.destroy());
+      wrap.appendChild(editBtn.element);
     }
     return destroyWith(wrap);
   }
@@ -469,7 +279,7 @@ export function mountPropertyCell(
             !display && "text-[var(--sat-text-faint)] opacity-50",
             className,
           );
-          span.textContent = display || "—";
+          span.textContent = display || (compact ? "" : "—");
           return span;
         })();
 

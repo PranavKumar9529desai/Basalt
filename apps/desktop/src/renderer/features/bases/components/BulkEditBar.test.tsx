@@ -15,12 +15,38 @@ import type {
   PropertyUndoPayload,
 } from "../lib/commands";
 import {
-  usePropertyEditor,
+  createPropertyEditorController,
   type PropertyApplyRequest,
   type PropertyApplyResult,
-} from "../hooks/usePropertyEditor";
+  type PropertyEditorController,
+  type PropertyEditorOptions,
+} from "../lib/propertyEditorController";
 import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseColumn, BaseRow } from "../types";
+function usePropertyEditor(
+  options: PropertyEditorOptions & { containerRef?: { current: HTMLElement | null } } = {},
+): PropertyEditorController {
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const [, bump] = useState(0);
+  const [controller] = useState(() =>
+    createPropertyEditorController({
+      rows: options.rows,
+      editablePropertyIds: options.editablePropertyIds,
+      container: options.containerRef?.current ?? null,
+      onRefresh: async () => { await optionsRef.current.onRefresh?.(); },
+      onNotice: (message) => optionsRef.current.onNotice?.(message),
+      onChange: () => bump((value) => value + 1),
+    }),
+  );
+  controller.updateContext({
+    rows: options.rows,
+    editablePropertyIds: options.editablePropertyIds,
+    container: options.containerRef?.current,
+  });
+  return controller;
+}
+
 import {
   mountBulkEditBar,
   type NativeBulkEditBarHandle,
