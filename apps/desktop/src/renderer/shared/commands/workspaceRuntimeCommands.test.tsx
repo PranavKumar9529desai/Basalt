@@ -45,7 +45,7 @@ describe("workspace commands over the imperative runtime", () => {
     workspace = new Workspace();
     workspace.attachTo(host);
     workspace.hydrate({
-      version: 4,
+      version: 5,
       main: {
         id: "pane-main",
         type: "tabs",

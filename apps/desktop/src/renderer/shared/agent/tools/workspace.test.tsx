@@ -23,7 +23,7 @@ describe("agent workspace tools over the imperative runtime", () => {
   beforeEach(() => {
     workspace = new Workspace();
     workspace.hydrate({
-      version: 4,
+      version: 5,
       main: {
         id: "pane-main",
         type: "tabs",

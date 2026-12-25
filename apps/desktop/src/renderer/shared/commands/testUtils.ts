@@ -66,7 +66,7 @@ export function resetTestWorkspace(): Workspace {
     events: createWorkspaceEventSink(events),
   });
   workspace.hydrate({
-    version: 4,
+    version: 5,
     main: {
       id: "test-pane-main",
       type: "tabs",
