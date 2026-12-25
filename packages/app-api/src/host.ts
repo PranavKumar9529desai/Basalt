@@ -25,11 +25,14 @@ import type {
 import type { EventBus } from "./events";
 import type { ViewStateRegistry } from "./viewStateRegistry";
 import type {
+  BasaltView,
+  BasaltViewDescriptor,
   ResolvedViewDescriptor,
-  ViewDescriptorMetadata,
+  ViewFactory,
+  ViewMountContext,
   ViewPlacement,
   ViewSide,
-  WorkspaceLeafHandle,
+  ViewStateUpdateMeta,
 } from "./views";
 
 export interface SettingsService {
@@ -79,7 +82,7 @@ export interface VaultService {
 }
 
 export interface ViewRegistryService {
-  register(input: ViewDescriptorMetadata): IDisposable;
+  register(input: BasaltViewDescriptor): IDisposable;
   unregister(type: string): void;
   get(type: string): ResolvedViewDescriptor | undefined;
   has(type: string): boolean;
@@ -157,25 +160,13 @@ export interface VaultResetRegistry {
   clear(): void;
 }
 
-export interface ViewMountContext {
-  readonly app: AppHub;
-  readonly leaf: WorkspaceLeafHandle;
-  readonly disposables: DisposableStore;
-}
-
-export interface BasaltView {
-  readonly type: string;
-  mount(containerEl: HTMLElement, ctx: ViewMountContext): void;
-  updateState?(state: unknown): void;
-  onShow?(): void;
-  onHide?(): void;
-  getViewState?(): unknown;
-  dispose(): void;
-}
-
-export interface BasaltViewDescriptor extends ViewDescriptorMetadata {
-  createView?: (ctx: ViewMountContext) => BasaltView;
-}
+export type {
+  BasaltView,
+  BasaltViewDescriptor,
+  ViewFactory,
+  ViewMountContext,
+  ViewStateUpdateMeta,
+};
 
 export interface AppHub {
   readonly events: EventBus;

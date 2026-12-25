@@ -233,4 +233,38 @@ describe("ViewRegistry", () => {
     expect(registry.getAll()).toEqual([]);
     expect(registry.has("canvas")).toBe(false);
   });
+
+  it("registers native BasaltView descriptors with single-source metadata", () => {
+    const registry = new ViewRegistry();
+    const createView = () => ({
+      type: "native-note",
+      mount() {},
+      dispose() {},
+    });
+
+    registry.register({
+      type: "native-note",
+      name: "Native Note",
+      glyph: "file-text",
+      placement: "pane",
+      extensions: [".nmd"],
+      dataMode: "text",
+      createView,
+    });
+    registry.register({
+      type: "legacy-panel",
+      name: "Legacy Panel",
+      component: () => null,
+    });
+
+    const resolved = registry.get("native-note");
+    expect(resolved?.createView).toBe(createView);
+    expect(resolved?.title).toBe("Native Note");
+    expect(resolved?.glyph).toBe("file-text");
+    expect(resolved?.navigation).toBe(true);
+    expect(registry.isNative("native-note")).toBe(true);
+    expect(registry.isNative("legacy-panel")).toBe(false);
+    expect(registry.isNative("missing")).toBe(false);
+    expect(registry.viewTypeForPath("demo.nmd")).toBe("native-note");
+  });
 });

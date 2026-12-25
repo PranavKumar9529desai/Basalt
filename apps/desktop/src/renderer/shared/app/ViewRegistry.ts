@@ -1,13 +1,23 @@
 import { basename, type Event, type IDisposable } from "@workspace/utils/pure";
 import type {
   AssociationMap,
+  BasaltViewDescriptor,
   EntryFacts,
   Route,
+  ViewFactory,
   ViewPlacement,
   ViewPriority,
   ViewSide,
-} from "@workspace/views/contracts";
+} from "@workspace/app-api";
 import type { ViewDescriptor, ViewDescriptorInput } from "./types";
+
+export type RegisteredViewInput = ViewDescriptorInput & {
+  createView?: ViewFactory;
+};
+
+export type RegisteredViewDescriptor = ViewDescriptor & {
+  createView?: ViewFactory;
+};
 
 const PRIORITY_RANK: Record<ViewPriority, number> = {
   option: 0,
@@ -40,7 +50,7 @@ export function defaultNavigationFor(type: string): boolean {
   return !NON_NAVIGATION_TYPES.has(type);
 }
 
-function resolve(input: ViewDescriptorInput): ViewDescriptor {
+function resolve(input: RegisteredViewInput): RegisteredViewDescriptor {
   const title = input.title ?? input.name ?? input.type;
   return {
     ...input,
@@ -56,11 +66,11 @@ function resolve(input: ViewDescriptorInput): ViewDescriptor {
  * `dispose()` drops every registration deterministically.
  */
 export class ViewRegistry {
-  private views = new Map<string, ViewDescriptor>();
+  private views = new Map<string, RegisteredViewDescriptor>();
   private listeners = new Set<() => void>();
 
-  register(input: ViewDescriptorInput): IDisposable {
-    const descriptor = resolve(input);
+  register(input: RegisteredViewInput | BasaltViewDescriptor): IDisposable {
+    const descriptor = resolve(input as RegisteredViewInput);
     this.views.set(descriptor.type, descriptor);
     this.notify();
     return {
@@ -76,7 +86,7 @@ export class ViewRegistry {
     if (this.views.delete(type)) this.notify();
   }
 
-  get(type: string): ViewDescriptor | undefined {
+  get(type: string): RegisteredViewDescriptor | undefined {
     return this.views.get(type);
   }
 
@@ -84,17 +94,17 @@ export class ViewRegistry {
     return this.views.has(type);
   }
 
-  getAll(): ViewDescriptor[] {
+  getAll(): RegisteredViewDescriptor[] {
     return [...this.views.values()];
   }
 
   /** All views for a side dock, in registration order. */
-  getBySide(side: ViewSide): ViewDescriptor[] {
+  getBySide(side: ViewSide): RegisteredViewDescriptor[] {
     return [...this.views.values()].filter((v) => v.side === side);
   }
 
   /** All views matching a placement constraint ("dock", "pane", or "both"). */
-  getByPlacement(placement: ViewPlacement): ViewDescriptor[] {
+  getByPlacement(placement: ViewPlacement): RegisteredViewDescriptor[] {
     return [...this.views.values()].filter(
       (v) =>
         (v.placement ?? "both") === placement ||
@@ -201,6 +211,11 @@ export class ViewRegistry {
   /** Whether focusing this view type takes the active note target. */
   isNavigation(type: string): boolean {
     return this.views.get(type)?.navigation ?? defaultNavigationFor(type);
+  }
+
+  /** Whether the registered descriptor provides a native `BasaltView` factory. */
+  isNative(type: string): boolean {
+    return typeof this.views.get(type)?.createView === "function";
   }
 
   /** Canonical glyph name registered for this view type. */

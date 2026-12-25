@@ -58,12 +58,18 @@ export {
 } from "./events";
 
 export {
+  isNativeViewDescriptor,
+  type BasaltView,
+  type BasaltViewDescriptor,
   type ResolvedViewDescriptor,
   type ViewDescriptorMetadata,
+  type ViewFactory,
   type ViewLeafHistorySnapshot,
+  type ViewMountContext,
   type ViewPlacement,
   type ViewPriority,
   type ViewSide,
+  type ViewStateUpdateMeta,
   type WorkspaceLeafHandle,
 } from "./views";
 
@@ -99,8 +105,6 @@ export {
 export {
   type AppHub,
   type BasaltHost,
-  type BasaltView,
-  type BasaltViewDescriptor,
   type DocumentLeaseService,
   type EditorControllerLike,
   type EditorControllersLike,
@@ -115,7 +119,6 @@ export {
   type VaultService,
   type VaultSessionInfo,
   type VaultTreeSortOrder,
-  type ViewMountContext,
   type ViewRegistryService,
 } from "./host";
 export type {
