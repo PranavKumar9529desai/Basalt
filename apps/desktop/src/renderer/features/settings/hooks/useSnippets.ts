@@ -1,59 +1,55 @@
-import { expectSuccess } from "@workspace/platform";
 import { getViewEndpoints } from "@workspace/views";
 import { useViewServices } from "@workspace/views/react";
-import { useCallback, useEffect, useState } from "react";
+import { effect } from "@workspace/utils/pure";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SnippetItem } from "../types";
-import { applyThemeBundle } from "../lib/theme-bundle";
+import {
+  createSnippetsController,
+  type SnippetQueriesPort,
+  type SnippetsController,
+} from "./useSnippetsController";
 
 export function useSnippets() {
-  const queries =
-    useViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
+  const queries = (useViewServices()?.endpoints?.queries ??
+    getViewEndpoints().queries) as unknown as SnippetQueriesPort;
+  const controllerRef = useRef<SnippetsController | null>(null);
   const [snippets, setSnippets] = useState<SnippetItem[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const loadSnippets = useCallback(async () => {
-    try {
-      setLoading(true);
-      const list = await queries.list_snippets().then(expectSuccess);
-      setSnippets(
-        list.map((snippet) => ({ ...snippet, mtime: Number(snippet.mtime) })),
-      );
-    } catch (e) {
-      console.warn("Failed to list snippets:", e);
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    const controller = createSnippetsController({ queries, autoLoad: true });
+    controllerRef.current = controller;
+    const stopSnippets = effect(() => {
+      setSnippets([...controller.snippets.get()]);
+    });
+    const stopLoading = effect(() => {
+      setLoading(controller.loading.get());
+    });
+    return () => {
+      stopSnippets.dispose();
+      stopLoading.dispose();
+      controller.dispose();
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+      }
+    };
   }, [queries]);
 
-  useEffect(() => {
-    void loadSnippets();
-  }, [loadSnippets]);
+  const refresh = useCallback(async () => {
+    await controllerRef.current?.refresh();
+  }, []);
 
   const toggleSnippet = useCallback(
     async (snippetId: string, enabled: boolean) => {
-      setSnippets((prev) =>
-        prev.map((s) => (s.id === snippetId ? { ...s, enabled } : s)),
-      );
-      try {
-        const bundle = await queries
-          .set_snippet_enabled({
-            id: snippetId,
-            enabled,
-          })
-          .then(expectSuccess);
-        applyThemeBundle(bundle.compiledCss);
-      } catch (e) {
-        console.error("Failed to toggle snippet:", e);
-        void loadSnippets();
-      }
+      await controllerRef.current?.toggleSnippet(snippetId, enabled);
     },
-    [loadSnippets, queries],
+    [],
   );
 
   return {
     snippets,
     loading,
-    refresh: loadSnippets,
+    refresh,
     toggleSnippet,
   };
 }

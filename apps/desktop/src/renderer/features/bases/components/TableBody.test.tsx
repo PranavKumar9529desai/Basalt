@@ -4,7 +4,6 @@ import { installViewServices, type ViewServices } from "@workspace/views";
 import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
 import { BaseTableGrid } from "./BaseTableGrid";
-import { TableBody } from "./TableBody";
 
 afterEach(() => {
   cleanup();
@@ -21,31 +20,52 @@ function mockEditor(rows: BaseRow[]) {
   };
 }
 
-describe("TableBody column alignment and interactions", () => {
+function mockHeaderRects(container: HTMLElement, widths: Record<string, number>) {
+  let left = 0;
+  for (const [id, width] of Object.entries(widths)) {
+    const header = container.querySelector<HTMLElement>(
+      `[data-reflow-key="${id}"]`,
+    )!;
+    const origin = left;
+    header.getBoundingClientRect = () =>
+      ({
+        width,
+        height: 28,
+        left: origin,
+        top: 0,
+        right: origin + width,
+        bottom: 28,
+        x: origin,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    left += width;
+  }
+}
+
+describe("BaseTableGrid column alignment and interactions", () => {
   it("gives the header and a data row identical grid geometry", () => {
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text", editable: false },
       { id: "created_at", name: "created_at", kind: "date", editable: true },
     ];
-    const virtualizer = {
-      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
-      getTotalSize: () => 28,
-    };
+    const row: BaseRow = { path: "a.md", cells: {}, group: null };
     const { container } = render(
-      <TableBody
-        items={[{ kind: "row", key: "row-0", row: { path: "a.md", cells: {}, group: null } }]}
-        virtualizer={virtualizer as never}
+      <BaseTableGrid
+        rows={[row]}
+        groups={[]}
         columns={columns}
         gridTemplateColumns="minmax(180px, 1fr) minmax(120px, 1fr)"
         onRowClick={() => {}}
+        onRefresh={async () => {}}
       />,
     );
 
-    const header = container.querySelector('[class*="sticky"]') as HTMLElement;
-    const row = screen.getByRole("row") as HTMLElement;
-    expect(header.style.gridTemplateColumns).toBe(row.style.gridTemplateColumns);
-    expect(header.style.columnGap).toBe(row.style.columnGap);
-    expect(row.style.padding).toBe("0px");
+    const header = container.querySelector('[role="rowgroup"]') as HTMLElement;
+    const bodyRow = container.querySelector('[role="row"][data-table-row]') as HTMLElement;
+    expect(header.style.gridTemplateColumns).toBe(bodyRow.style.gridTemplateColumns);
+    expect(header.style.columnGap).toBe(bodyRow.style.columnGap);
+    expect(bodyRow.style.padding).toBe("0px");
   });
 
   it("portals the column drag ghost to the body and locks vertical position to the header row", async () => {
@@ -53,36 +73,36 @@ describe("TableBody column alignment and interactions", () => {
       { id: "file.name", name: "File name", kind: "text", editable: false },
       { id: "status", name: "Status", kind: "text", editable: true },
     ];
-    const virtualizer = {
-      getVirtualItems: () => [],
-      getTotalSize: () => 0,
-    };
     const { container } = render(
-      <TableBody
-        items={[]}
-        virtualizer={virtualizer as never}
+      <BaseTableGrid
+        rows={[]}
+        groups={[]}
         columns={columns}
         gridTemplateColumns="180px 140px"
         onRowClick={() => {}}
+        onPreviewColumnOrder={() => {}}
+        onReorderColumns={() => {}}
+        onRefresh={async () => {}}
       />,
     );
+    mockHeaderRects(container, { "file.name": 180, status: 140 });
 
-    const nameHeader = container.querySelector('[data-reflow-key="file.name"]') as HTMLElement;
     const statusHeader = container.querySelector('[data-reflow-key="status"]') as HTMLElement;
-    nameHeader.getBoundingClientRect = () =>
-      ({ width: 180, height: 28, left: 0, top: 0, right: 180, bottom: 28, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
-    statusHeader.getBoundingClientRect = () =>
-      ({ width: 140, height: 28, left: 180, top: 0, right: 320, bottom: 28, x: 180, y: 0, toJSON: () => ({}) }) as DOMRect;
-
-    fireEvent.pointerDown(statusHeader, { button: 0, clientX: 200, clientY: 10 });
-    fireEvent.pointerMove(window, { clientX: 250, clientY: 70 });
+    statusHeader.dispatchEvent(
+      new MouseEvent("pointerdown", { button: 0, clientX: 200, clientY: 10, bubbles: true }),
+    );
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 250, clientY: 70 }));
 
     await waitFor(() => {
-      const ghost = document.body.querySelector('[data-column-drag-ghost="status"]') as HTMLElement | null;
+      const ghost = document.body.querySelector(
+        '[data-column-drag-ghost="status"]',
+      ) as HTMLElement | null;
       expect(ghost).not.toBeNull();
       expect(container.contains(ghost)).toBe(false);
       expect(ghost?.style.transform).toContain("translate3d(230px, 0px, 0)");
     });
+    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 250, clientY: 70 }));
+    expect(document.body.querySelector('[data-column-drag-ghost="status"]')).toBeNull();
   });
 
   it("paints every column and row boundary from the shared sash, never layout-border opacity", () => {
@@ -90,22 +110,18 @@ describe("TableBody column alignment and interactions", () => {
       { id: "file.name", name: "File name", kind: "text", editable: false },
       { id: "status", name: "Status", kind: "text", editable: true },
     ];
-    const virtualizer = {
-      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
-      getTotalSize: () => 28,
-    };
+    const row: BaseRow = { path: "a.md", cells: {}, group: null };
     const { container } = render(
-      <TableBody
-        items={[{ kind: "row", key: "row-0", row: { path: "a.md", cells: {}, group: null } }]}
-        virtualizer={virtualizer as never}
+      <BaseTableGrid
+        rows={[row]}
+        groups={[]}
         columns={columns}
         gridTemplateColumns="180px 140px"
         onRowClick={() => {}}
+        onRefresh={async () => {}}
       />,
     );
 
-    // Header cells (2) + body cells (2) carry the static sash end border;
-    // the header bar and the row carry the sash bottom border.
     expect(container.querySelectorAll(".sat-sash-border-end")).toHaveLength(4);
     expect(container.querySelectorAll(".sat-sash-border-bottom")).toHaveLength(2);
     expect(container.querySelectorAll('[class*="sat-layout-border"]')).toHaveLength(0);
@@ -117,24 +133,19 @@ describe("TableBody column alignment and interactions", () => {
       { id: "file.name", name: "File name", kind: "text", editable: false },
       { id: "status", name: "Status", kind: "text", editable: true },
     ];
-    const virtualizer = {
-      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
-      getTotalSize: () => 28,
-    };
     const { container } = render(
-      <TableBody
-        items={[{ kind: "row", key: "row-0", row: { path: "a.md", cells: {}, group: null } }]}
-        virtualizer={virtualizer as never}
+      <BaseTableGrid
+        rows={[]}
+        groups={[]}
         columns={columns}
         gridTemplateColumns="200px 140px"
         onRowClick={() => {}}
         onResizeColumn={onResizeColumn}
+        onRefresh={async () => {}}
       />,
     );
+    mockHeaderRects(container, { "file.name": 200, status: 140 });
 
-    const headerCell = container.querySelector('[data-reflow-key="file.name"]') as HTMLElement;
-    headerCell.getBoundingClientRect = () =>
-      ({ width: 200, height: 28, left: 0, top: 0, right: 200, bottom: 28, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
     const sash = screen.getByRole("separator", { name: "Resize File name" });
     sash.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     expect(onResizeColumn).toHaveBeenCalledWith("file.name", 210);
@@ -159,19 +170,16 @@ describe("TableBody column alignment and interactions", () => {
       },
       group: null,
     };
-    const virtualizer = {
-      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
-      getTotalSize: () => 28,
-    };
     render(
-      <TableBody
-        items={[{ kind: "row", key: "row-0", row }]}
-        virtualizer={virtualizer as never}
+      <BaseTableGrid
+        rows={[row]}
+        groups={[]}
         columns={columns}
         gridTemplateColumns="180px 140px"
         onRowClick={() => {}}
         onOpenPath={onOpenPath}
         onSortColumn={onSortColumn}
+        onRefresh={async () => {}}
       />,
     );
 
@@ -199,22 +207,18 @@ describe("TableBody column alignment and interactions", () => {
       },
       group: null,
     };
-    const virtualizer = {
-      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
-      getTotalSize: () => 28,
-    };
     const editor = mockEditor([row]);
     const apply = editor.apply;
 
     render(
-      <TableBody
-        items={[{ kind: "row", key: "row-0", row }]}
-        virtualizer={virtualizer as never}
+      <BaseTableGrid
+        rows={[row]}
+        groups={[]}
         columns={columns}
         gridTemplateColumns="180px 100px 140px"
         onRowClick={() => {}}
         editor={editor}
-        editingCell={{ rowIndex: 0, colIndex: 2 }}
+        onRefresh={async () => {}}
       />,
     );
 
@@ -224,8 +228,11 @@ describe("TableBody column alignment and interactions", () => {
       value: { type: "checkbox", value: true },
     } });
 
-    const input = screen.getByLabelText("Edit Status") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "in-progress" } });
+    const statusCell = screen.getByText("todo").closest("[data-cell='status']")!;
+    fireEvent.click(statusCell);
+    fireEvent.keyDown(statusCell, { key: "F2" });
+    const input = (await screen.findByLabelText("Edit Status")) as HTMLInputElement;
+    fireEvent.input(input, { target: { value: "in-progress" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => {
       expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/task.md"], edit: {
@@ -384,43 +391,36 @@ describe("TableBody column alignment and interactions", () => {
       },
       group: "string:todo",
     };
-    const items = [
-      {
-        kind: "header" as const,
-        key: "group-string:done",
-        group: {
-          id: "string:done",
-          label: "done",
-          count: 1,
-          key: { type: "text" as const, value: "done" },
-        },
+    const emptyRow: BaseRow = {
+      path: "notes/b.md",
+      cells: {
+        "file.name": { type: "text", value: "b" },
+        status: { type: "text", value: "" },
       },
-      { kind: "row" as const, key: "row-0", row },
-      {
-        kind: "header" as const,
-        key: "group-null:",
-        group: {
-          id: "null:",
-          label: "",
-          count: 0,
-          key: { type: "null" as const },
-        },
-      },
-    ];
-    const virtualizer = {
-      getVirtualItems: () =>
-        items.map((_, index) => ({ index, size: 28, start: index * 28, key: index })),
-      getTotalSize: () => 84,
+      group: "null:",
     };
-
     const { container } = render(
-      <TableBody
-        items={items}
-        virtualizer={virtualizer as never}
+      <BaseTableGrid
+        rows={[row, emptyRow]}
+        groups={[
+          {
+            id: "string:todo",
+            label: "todo",
+            count: 1,
+            key: { type: "text", value: "todo" },
+          },
+          {
+            id: "null:",
+            label: "",
+            count: 1,
+            key: { type: "null" },
+          },
+        ]}
         columns={columns}
         gridTemplateColumns="180px 140px"
         onRowClick={() => {}}
         onDropToGroup={onDropToGroup}
+        onRefresh={async () => {}}
       />,
     );
 
@@ -432,12 +432,13 @@ describe("TableBody column alignment and interactions", () => {
       getData: (kind: string) => store.get(kind) ?? "",
       effectAllowed: "",
     };
-    fireEvent.dragStart(screen.getByRole("row"), { dataTransfer });
+    fireEvent.dragStart(container.querySelector('[data-table-row="notes/a.md"]')!, {
+      dataTransfer,
+    });
 
-    const doneHeader = container.querySelector('[data-base-group="string:done"]')!;
+    const doneHeader = container.querySelector('[data-base-group="string:todo"]')!;
     fireEvent.drop(doneHeader, { dataTransfer });
-    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", { type: "text", value: "done" });
-    expect(onDropToGroup).not.toHaveBeenCalledWith("notes/a.md", "string:done");
+    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", { type: "text", value: "todo" });
 
     const emptyHeader = container.querySelector('[data-base-group="null:"]')!;
     fireEvent.drop(emptyHeader, { dataTransfer });
@@ -459,32 +460,31 @@ describe("TableBody column alignment and interactions", () => {
       },
       group: null,
     };
-    const virtualizer = {
-      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
-      getTotalSize: () => 28,
-    };
     const editor = mockEditor([row]);
     const apply = editor.apply;
 
     render(
-      <TableBody
-        items={[{ kind: "row", key: "row-0", row }]}
-        virtualizer={virtualizer as never}
+      <BaseTableGrid
+        rows={[row]}
+        groups={[]}
         columns={columns}
         gridTemplateColumns="180px 140px"
         onRowClick={() => {}}
         editor={editor}
-        editingCell={{ rowIndex: 0, colIndex: 1 }}
+        onRefresh={async () => {}}
       />,
     );
 
+    const statusCell = screen.getByText("todo").closest("[data-cell='status']")!;
+    fireEvent.click(statusCell);
+    fireEvent.keyDown(statusCell, { key: "F2" });
+
     expect(screen.queryByRole("textbox", { name: "Edit Status" })).toBeNull();
-    const trigger = screen.getByRole("combobox", { name: "Edit Status" });
+    const trigger = await screen.findByRole("combobox", { name: "Edit Status" });
     expect(trigger).toHaveAttribute("aria-haspopup", "listbox");
     expect(trigger).toHaveAttribute("aria-expanded", "true");
 
     const done = await screen.findByRole("option", { name: "done" });
-    fireEvent.mouseMove(done);
     fireEvent.pointerDown(done);
     fireEvent.pointerUp(done);
     fireEvent.click(done);
@@ -520,33 +520,28 @@ describe("TableBody column alignment and interactions", () => {
         group: null,
       },
     ];
-    const virtualizer = {
-      getVirtualItems: () =>
-        rows.map((_, index) => ({ index, size: 28, start: index * 28, key: index })),
-      getTotalSize: () => 56,
-    };
-
     const editor = mockEditor(rows);
 
     render(
-      <TableBody
-        items={rows.map((row, index) => ({
-          kind: "row" as const,
-          key: `row-${index}`,
-          row,
-        }))}
-        virtualizer={virtualizer as never}
+      <BaseTableGrid
+        rows={rows}
+        groups={[]}
         columns={columns}
         gridTemplateColumns="180px 140px"
         onRowClick={() => {}}
         editor={editor}
-        editingCell={{ rowIndex: 0, colIndex: 1 }}
+        onRefresh={async () => {}}
       />,
     );
 
-    const input = screen.getByRole("combobox", { name: "Edit Status" }) as HTMLInputElement;
+    const statusCell = screen.getByText("blocked").closest("[data-cell='status']")!;
+    fireEvent.click(statusCell);
+    fireEvent.keyDown(statusCell, { key: "F2" });
+    const input = (await screen.findByRole("combobox", {
+      name: "Edit Status",
+    })) as HTMLInputElement;
     expect(input.value).toBe("blocked");
-    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.input(input, { target: { value: "" } });
     fireEvent.keyDown(input, { key: "ArrowDown" });
     await waitFor(() => {
       const options = screen
@@ -573,400 +568,300 @@ describe("TableBody column alignment and interactions", () => {
       },
       group: null,
     };
-    const virtualizer = {
-      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
-      getTotalSize: () => 28,
-    };
     const editor = mockEditor([row]);
 
     render(
-      <TableBody
-        items={[{ kind: "row", key: "row-0", row }]}
-        virtualizer={virtualizer as never}
+      <BaseTableGrid
+        rows={[row]}
+        groups={[]}
         columns={columns}
         gridTemplateColumns="180px 140px"
         onRowClick={() => {}}
         editor={editor}
-        editingCell={{ rowIndex: 0, colIndex: 1 }}
+        onRefresh={async () => {}}
       />,
     );
 
+    const sectionCell = screen.getByText("Inbox").closest("[data-cell='section']")!;
+    fireEvent.click(sectionCell);
+    fireEvent.keyDown(sectionCell, { key: "F2" });
     expect(screen.queryByLabelText("Edit Section")).toBeNull();
     expect(screen.getByText("Inbox")).toBeInTheDocument();
   });
 
   it("commits and moves down/up on Tab/Shift-Tab inside the table editor", async () => {
     installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
-    const origOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
-    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
-    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, value: 400 });
-    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 800 });
-
-    try {
-        const columns: BaseResult["columns"] = [
-        { id: "file.name", name: "File name", kind: "text", editable: false },
-        { id: "status", name: "Status", kind: "text", editable: true },
-      ];
-      const rows: BaseRow[] = [
-        {
-          path: "notes/a.md",
-          cells: {
-            "file.name": { type: "text", value: "a" },
-            status: { type: "text", value: "draft" },
-          },
-          group: null,
-        },
-        {
-          path: "notes/b.md",
-          cells: {
-            "file.name": { type: "text", value: "b" },
-            status: { type: "text", value: "review" },
-          },
-          group: null,
-        },
-      ];
-
-      const editor = mockEditor(rows);
-      const apply = editor.apply;
-
-      render(
-        <BaseTableGrid
-          rows={rows}
-          groups={[]}
-          columns={columns}
-          gridTemplateColumns="180px 140px"
-          onRowClick={() => {}}
-          editor={editor}
-          onRefresh={async () => {}}
-        />,
-      );
-
-      const firstStatus = screen.getByText("draft").closest("[data-cell='status']")!;
-      fireEvent.click(firstStatus);
-      fireEvent.keyDown(firstStatus, { key: "F2" });
-
-      const firstInput = screen.getByRole("combobox", { name: "Edit Status" }) as HTMLInputElement;
-      fireEvent.change(firstInput, { target: { value: "shipped" } });
-      fireEvent.keyDown(firstInput, { key: "Tab" });
-
-      await waitFor(() => {
-        expect(apply).toHaveBeenCalledTimes(1);
-        expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/a.md"], edit: {
-          kind: "set",
-          value: { type: "text", value: "shipped" },
-        } });
-      });
-
-      const secondInput = screen.getByRole("combobox", { name: "Edit Status" }) as HTMLInputElement;
-      expect(secondInput).not.toBe(firstInput);
-      expect(secondInput.value).toBe("review");
-
-      fireEvent.blur(firstInput);
-      expect(apply).toHaveBeenCalledTimes(1);
-
-      fireEvent.keyDown(secondInput, { key: "Tab", shiftKey: true });
-      await waitFor(() => {
-        const backInput = screen.getByRole("combobox", { name: "Edit Status" }) as HTMLInputElement;
-        expect(backInput.value).toBe("draft");
-      });
-    } finally {
-      if (origOffsetHeight) {
-        Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
-      }
-      if (origOffsetWidth) {
-        Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetWidth);
-      }
-    }
-  });
-
-  it("cycles a focused task-status cell on Space without opening the picker", async () => {
-    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
-    const origOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
-    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
-    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, value: 400 });
-    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 800 });
-
-    try {
-        const columns: BaseResult["columns"] = [
-        { id: "file.name", name: "File name", kind: "text", editable: false },
-        { id: "status", name: "Status", kind: "text", editable: true },
-      ];
-      const rows: BaseRow[] = [
-        {
-          path: "notes/a.md",
-          row_id: "notes/a.md#1",
-          cells: {
-            "file.name": { type: "text", value: "a" },
-            status: { type: "text", value: "todo" },
-          },
-          group: null,
-        },
-        {
-          path: "notes/b.md",
-          cells: {
-            "file.name": { type: "text", value: "b" },
-            status: { type: "text", value: "blocked" },
-          },
-          group: null,
-        },
-      ];
-
-      const editor = mockEditor(rows);
-      const apply = editor.apply;
-
-      render(
-        <BaseTableGrid
-          rows={rows}
-          groups={[]}
-          columns={columns}
-          gridTemplateColumns="180px 140px"
-          onRowClick={() => {}}
-          editor={editor}
-          onRefresh={async () => {}}
-        />,
-      );
-
-      const grid = screen.getByRole("grid", { name: "Base results" });
-      const taskStatus = screen.getByText("todo").closest("[data-cell='status']")!;
-      fireEvent.click(taskStatus);
-      fireEvent.keyDown(grid, { key: " " });
-
-      await waitFor(() => {
-        expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/a.md#1"], edit: {
-          kind: "set",
-          value: { type: "text", value: "in_progress" },
-        } });
-      });
-      expect(screen.queryByRole("option", { name: "done" })).toBeNull();
-
-      const fileStatus = screen.getByText("blocked").closest("[data-cell='status']")!;
-      fireEvent.click(fileStatus);
-      fireEvent.keyDown(grid, { key: " " });
-      expect(apply).toHaveBeenCalledTimes(1);
-    } finally {
-      if (origOffsetHeight) {
-        Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
-      }
-      if (origOffsetWidth) {
-        Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetWidth);
-      }
-    }
-  });
-
-  it("prefetches the full selection so clear covers a previously unloaded row", async () => {
-    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
-    const origOffsetHeight = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      "offsetHeight",
-    );
-    const origOffsetWidth = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      "offsetWidth",
-    );
-    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
-      configurable: true,
-      value: 400,
-    });
-    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
-      configurable: true,
-      value: 800,
-    });
-
-    try {
-      const columns: BaseResult["columns"] = [
-        { id: "file.name", name: "File name", kind: "text", editable: false },
-        { id: "status", name: "Status", kind: "text", editable: true },
-      ];
-      const makeStatusRow = (path: string, value: string): BaseRow => ({
-        path,
-        cells: {
-          "file.name": { type: "text", value: path },
-          status: { type: "text", value },
-        },
-        group: null,
-      });
-      const rowA = makeStatusRow("notes/a.md", "draft-a");
-      const rowM = makeStatusRow("notes/m.md", "draft-m");
-      const rowC = makeStatusRow("notes/c.md", "draft-c");
-      const editor = mockEditor([rowA, rowC]);
-      const ensureRange = vi.fn(async () => ({
-        complete: true,
-        missingRanges: [] as Array<[number, number]>,
-        sparseRows: [rowA, rowM, rowC] as Array<BaseRow | undefined>,
-        totalCount: 3,
-      }));
-
-      render(
-        <BaseTableGrid
-          rows={[rowA, rowC]}
-          sparseRows={[rowA, undefined, rowC]}
-          totalCount={3}
-          groups={[]}
-          columns={columns}
-          gridTemplateColumns="180px 140px"
-          onRowClick={() => {}}
-          editor={editor}
-          onRefresh={async () => {}}
-          ensureRange={ensureRange}
-        />,
-      );
-
-      const grid = screen.getByRole("grid", { name: "Base results" });
-      const firstStatus = screen
-        .getByText("draft-a")
-        .closest("[data-cell='status']")!;
-      const lastStatus = screen
-        .getByText("draft-c")
-        .closest("[data-cell='status']")!;
-      // The middle row renders as a placeholder until its page loads.
-      expect(
-        document.querySelector("[data-table-row-placeholder='1']"),
-      ).not.toBeNull();
-      fireEvent.click(firstStatus);
-      fireEvent.click(lastStatus, { shiftKey: true });
-      fireEvent.keyDown(grid, { key: "Backspace" });
-
-      await waitFor(() => {
-        expect(editor.mutate).toHaveBeenCalledWith([
-          {
-            path: "notes/a.md",
-            rowId: "notes/a.md",
-            property: "status",
-            op: { op: "clear" },
-          },
-          {
-            path: "notes/m.md",
-            rowId: "notes/m.md",
-            property: "status",
-            op: { op: "clear" },
-          },
-          {
-            path: "notes/c.md",
-            rowId: "notes/c.md",
-            property: "status",
-            op: { op: "clear" },
-          },
-        ]);
-      });
-      expect(ensureRange).toHaveBeenCalledWith(0, 2);
-    } finally {
-      if (origOffsetHeight) {
-        Object.defineProperty(
-          HTMLElement.prototype,
-          "offsetHeight",
-          origOffsetHeight,
-        );
-      }
-      if (origOffsetWidth) {
-        Object.defineProperty(
-          HTMLElement.prototype,
-          "offsetWidth",
-          origOffsetWidth,
-        );
-      }
-    }
-  });
-
-  it("keeps the draft and its row identity when a refresh reorders rows mid-edit", async () => {
-    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
-    const origOffsetHeight = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      "offsetHeight",
-    );
-    const origOffsetWidth = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      "offsetWidth",
-    );
-    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
-      configurable: true,
-      value: 400,
-    });
-    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
-      configurable: true,
-      value: 800,
-    });
-
-    try {
-      const columns: BaseResult["columns"] = [
-        { id: "file.name", name: "File name", kind: "text", editable: false },
-        { id: "status", name: "Status", kind: "text", editable: true },
-      ];
-      const rowA: BaseRow = {
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
+    ];
+    const rows: BaseRow[] = [
+      {
         path: "notes/a.md",
         cells: {
           "file.name": { type: "text", value: "a" },
           status: { type: "text", value: "draft" },
         },
         group: null,
-      };
-      const rowB: BaseRow = {
+      },
+      {
         path: "notes/b.md",
         cells: {
           "file.name": { type: "text", value: "b" },
           status: { type: "text", value: "review" },
         },
         group: null,
-      };
-      const editor = mockEditor([rowA, rowB]);
-      const gridProps = {
-        columns,
-        groups: [] as BaseResult["groups"],
-        gridTemplateColumns: "180px 140px",
-        onRowClick: () => {},
-        editor,
-        onRefresh: async () => {},
-      };
+      },
+    ];
 
-      const { rerender } = render(
-        <BaseTableGrid {...gridProps} rows={[rowA, rowB]} />,
-      );
+    const editor = mockEditor(rows);
+    const apply = editor.apply;
 
-      const firstStatus = screen
-        .getByText("draft")
-        .closest("[data-cell='status']")!;
-      fireEvent.click(firstStatus);
-      fireEvent.keyDown(firstStatus, { key: "F2" });
-      const input = screen.getByRole("combobox", {
+    render(
+      <BaseTableGrid
+        rows={rows}
+        groups={[]}
+        columns={columns}
+        gridTemplateColumns="180px 140px"
+        onRowClick={() => {}}
+        editor={editor}
+        onRefresh={async () => {}}
+      />,
+    );
+
+    const firstStatus = screen.getByText("draft").closest("[data-cell='status']")!;
+    fireEvent.click(firstStatus);
+    fireEvent.keyDown(firstStatus, { key: "F2" });
+
+    const firstInput = (await screen.findByRole("combobox", {
+      name: "Edit Status",
+    })) as HTMLInputElement;
+    fireEvent.input(firstInput, { target: { value: "shipped" } });
+    fireEvent.keyDown(firstInput, { key: "Tab" });
+
+    await waitFor(() => {
+      expect(apply).toHaveBeenCalledTimes(1);
+      expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/a.md"], edit: {
+        kind: "set",
+        value: { type: "text", value: "shipped" },
+      } });
+    });
+
+    const secondInput = (await screen.findByRole("combobox", {
+      name: "Edit Status",
+    })) as HTMLInputElement;
+    expect(secondInput).not.toBe(firstInput);
+    expect(secondInput.value).toBe("review");
+
+    fireEvent.blur(firstInput);
+    expect(apply).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(secondInput, { key: "Tab", shiftKey: true });
+    await waitFor(() => {
+      const backInput = screen.getByRole("combobox", {
         name: "Edit Status",
       }) as HTMLInputElement;
-      fireEvent.change(input, { target: { value: "draftX" } });
+      expect(backInput.value).toBe("draft");
+    });
+  });
 
-      // Refresh swap: B first, A second, with A's stored value changed
-      // externally. The editor belongs to A's rowKey, so the draft stays.
-      const rowARefreshed: BaseRow = {
-        ...rowA,
-        cells: { ...rowA.cells, status: { type: "text", value: "external-A" } },
-      };
-      rerender(<BaseTableGrid {...gridProps} rows={[rowB, rowARefreshed]} />);
+  it("cycles a focused task-status cell on Space without opening the picker", async () => {
+    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
+    ];
+    const rows: BaseRow[] = [
+      {
+        path: "notes/a.md",
+        row_id: "notes/a.md#1",
+        cells: {
+          "file.name": { type: "text", value: "a" },
+          status: { type: "text", value: "todo" },
+        },
+        group: null,
+      },
+      {
+        path: "notes/b.md",
+        cells: {
+          "file.name": { type: "text", value: "b" },
+          status: { type: "text", value: "blocked" },
+        },
+        group: null,
+      },
+    ];
 
-      const inputAfter = screen.getByRole("combobox", {
-        name: "Edit Status",
-      }) as HTMLInputElement;
-      expect(inputAfter.value).toBe("draftX");
+    const editor = mockEditor(rows);
+    const apply = editor.apply;
 
-      fireEvent.keyDown(inputAfter, { key: "Enter" });
-      await waitFor(() => {
-        expect(editor.apply).toHaveBeenCalledWith({
-          propertyId: "status",
-          rowKeys: ["notes/a.md"],
-          edit: { kind: "set", value: { type: "text", value: "draftX" } },
-        });
+    render(
+      <BaseTableGrid
+        rows={rows}
+        groups={[]}
+        columns={columns}
+        gridTemplateColumns="180px 140px"
+        onRowClick={() => {}}
+        editor={editor}
+        onRefresh={async () => {}}
+      />,
+    );
+
+    const grid = screen.getByRole("grid", { name: "Base results" });
+    const taskStatus = screen.getByText("todo").closest("[data-cell='status']")!;
+    fireEvent.click(taskStatus);
+    fireEvent.keyDown(grid, { key: " " });
+
+    await waitFor(() => {
+      expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/a.md#1"], edit: {
+        kind: "set",
+        value: { type: "text", value: "in_progress" },
+      } });
+    });
+    expect(screen.queryByRole("option", { name: "done" })).toBeNull();
+
+    const fileStatus = screen.getByText("blocked").closest("[data-cell='status']")!;
+    fireEvent.click(fileStatus);
+    fireEvent.keyDown(grid, { key: " " });
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it("prefetches the full selection so clear covers a previously unloaded row", async () => {
+    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
+    ];
+    const makeStatusRow = (path: string, value: string): BaseRow => ({
+      path,
+      cells: {
+        "file.name": { type: "text", value: path },
+        status: { type: "text", value },
+      },
+      group: null,
+    });
+    const rowA = makeStatusRow("notes/a.md", "draft-a");
+    const rowM = makeStatusRow("notes/m.md", "draft-m");
+    const rowC = makeStatusRow("notes/c.md", "draft-c");
+    const editor = mockEditor([rowA, rowC]);
+    const ensureRange = vi.fn(async () => ({
+      complete: true,
+      missingRanges: [] as Array<[number, number]>,
+      sparseRows: [rowA, rowM, rowC] as Array<BaseRow | undefined>,
+      totalCount: 3,
+    }));
+
+    render(
+      <BaseTableGrid
+        rows={[rowA, rowC]}
+        sparseRows={[rowA, undefined, rowC]}
+        totalCount={3}
+        groups={[]}
+        columns={columns}
+        gridTemplateColumns="180px 140px"
+        onRowClick={() => {}}
+        editor={editor}
+        onRefresh={async () => {}}
+        ensureRange={ensureRange}
+      />,
+    );
+
+    const grid = screen.getByRole("grid", { name: "Base results" });
+    const firstStatus = screen.getByText("draft-a").closest("[data-cell='status']")!;
+    const lastStatus = screen.getByText("draft-c").closest("[data-cell='status']")!;
+    expect(
+      document.querySelector("[data-table-row-placeholder='1']"),
+    ).not.toBeNull();
+    fireEvent.click(firstStatus);
+    fireEvent.click(lastStatus, { shiftKey: true });
+    fireEvent.keyDown(grid, { key: "Backspace" });
+
+    await waitFor(() => {
+      expect(editor.mutate).toHaveBeenCalledWith([
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md",
+          property: "status",
+          op: { op: "clear" },
+        },
+        {
+          path: "notes/m.md",
+          rowId: "notes/m.md",
+          property: "status",
+          op: { op: "clear" },
+        },
+        {
+          path: "notes/c.md",
+          rowId: "notes/c.md",
+          property: "status",
+          op: { op: "clear" },
+        },
+      ]);
+    });
+    expect(ensureRange).toHaveBeenCalledWith(0, 2);
+  });
+
+  it("keeps the draft and its row identity when a refresh reorders rows mid-edit", async () => {
+    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
+    ];
+    const rowA: BaseRow = {
+      path: "notes/a.md",
+      cells: {
+        "file.name": { type: "text", value: "a" },
+        status: { type: "text", value: "draft" },
+      },
+      group: null,
+    };
+    const rowB: BaseRow = {
+      path: "notes/b.md",
+      cells: {
+        "file.name": { type: "text", value: "b" },
+        status: { type: "text", value: "review" },
+      },
+      group: null,
+    };
+    const editor = mockEditor([rowA, rowB]);
+    const gridProps = {
+      columns,
+      groups: [] as BaseResult["groups"],
+      gridTemplateColumns: "180px 140px",
+      onRowClick: () => {},
+      editor,
+      onRefresh: async () => {},
+    };
+
+    const { rerender } = render(
+      <BaseTableGrid {...gridProps} rows={[rowA, rowB]} />,
+    );
+
+    const firstStatus = screen.getByText("draft").closest("[data-cell='status']")!;
+    fireEvent.click(firstStatus);
+    fireEvent.keyDown(firstStatus, { key: "F2" });
+    const input = (await screen.findByRole("combobox", {
+      name: "Edit Status",
+    })) as HTMLInputElement;
+    fireEvent.input(input, { target: { value: "draftX" } });
+
+    const rowARefreshed: BaseRow = {
+      ...rowA,
+      cells: { ...rowA.cells, status: { type: "text", value: "external-A" } },
+    };
+    rerender(<BaseTableGrid {...gridProps} rows={[rowB, rowARefreshed]} />);
+
+    const inputAfter = (await screen.findByRole("combobox", {
+      name: "Edit Status",
+    })) as HTMLInputElement;
+    expect(inputAfter.value).toBe("draftX");
+
+    fireEvent.keyDown(inputAfter, { key: "Enter" });
+    await waitFor(() => {
+      expect(editor.apply).toHaveBeenCalledWith({
+        propertyId: "status",
+        rowKeys: ["notes/a.md"],
+        edit: { kind: "set", value: { type: "text", value: "draftX" } },
       });
-    } finally {
-      if (origOffsetHeight) {
-        Object.defineProperty(
-          HTMLElement.prototype,
-          "offsetHeight",
-          origOffsetHeight,
-        );
-      }
-      if (origOffsetWidth) {
-        Object.defineProperty(
-          HTMLElement.prototype,
-          "offsetWidth",
-          origOffsetWidth,
-        );
-      }
-    }
+    });
   });
 });

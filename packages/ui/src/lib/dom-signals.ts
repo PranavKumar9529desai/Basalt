@@ -143,6 +143,57 @@ export function bindShow(
   );
 }
 
+/** Binds the native `disabled` property of a form control element. */
+export function bindDisabled(
+  element: HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
+  source: SignalSource<boolean>,
+  disposables?: DisposableStore,
+): Cleanup {
+  return bindValue(
+    source,
+    (value) => {
+      const next = Boolean(value);
+      if (element.disabled !== next) element.disabled = next;
+    },
+    disposables,
+  );
+}
+
+/** Binds an input/textarea/select element's `value` without disrupting identical values. */
+export function bindInputValue(
+  element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
+  source: SignalSource<string>,
+  disposables?: DisposableStore,
+): Cleanup {
+  return bindValue(
+    source,
+    (value) => {
+      if (element.value !== value) element.value = value;
+    },
+    disposables,
+  );
+}
+
+/** Binds one inline CSS style property (supports custom properties). */
+export function bindStyle(
+  element: HTMLElement,
+  property: string,
+  source: SignalSource<string | null | undefined>,
+  disposables?: DisposableStore,
+): Cleanup {
+  return bindValue(
+    source,
+    (value) => {
+      if (value === null || value === undefined || value === "") {
+        element.style.removeProperty(property);
+      } else if (element.style.getPropertyValue(property) !== value) {
+        element.style.setProperty(property, value);
+      }
+    },
+    disposables,
+  );
+}
+
 export interface KeyedListOptions<T> {
   key: (item: T, index: number) => string | number;
   create: (item: T, index: number) => Node;

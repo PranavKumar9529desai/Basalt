@@ -4,10 +4,14 @@ import { signal } from "@workspace/utils/pure";
 import {
   bindAttr,
   bindClass,
+  bindDisabled,
+  bindInputValue,
   bindKeyedList,
   bindShow,
+  bindStyle,
   bindText,
 } from "./dom-signals";
+import { bindVirtualList } from "./dom-signals-virtual";
 
 describe("DOM signal bindings", () => {
   it("binds text and cleans up through DisposableStore", () => {
@@ -129,5 +133,81 @@ describe("DOM signal bindings", () => {
     expect(destroyed).toHaveBeenCalledTimes(3);
     rows.set([{ id: "z", text: "Z" }]);
     expect(container.children).toHaveLength(0);
+  });
+
+  it("binds disabled, input value, and inline style properties", () => {
+    const store = new DisposableStore();
+    const button = document.createElement("button");
+    const disabled = signal(false);
+    bindDisabled(button, disabled, store);
+    expect(button.disabled).toBe(false);
+    disabled.set(true);
+    expect(button.disabled).toBe(true);
+
+    const input = document.createElement("input");
+    const value = signal("alpha");
+    bindInputValue(input, value, store);
+    expect(input.value).toBe("alpha");
+    value.set("beta");
+    expect(input.value).toBe("beta");
+
+    const box = document.createElement("div");
+    const width = signal<string | null>("120px");
+    bindStyle(box, "width", width, store);
+    expect(box.style.getPropertyValue("width")).toBe("120px");
+    width.set(null);
+    expect(box.style.getPropertyValue("width")).toBe("");
+
+    store.dispose();
+    value.set("ignored");
+    expect(input.value).toBe("beta");
+  });
+
+  it("virtualizes large lists over @tanstack/virtual-core and cleans up", () => {
+    const store = new DisposableStore();
+    const scrollEl = document.createElement("div");
+    const innerEl = document.createElement("div");
+    scrollEl.appendChild(innerEl);
+    document.body.appendChild(scrollEl);
+
+    const count = signal(500);
+    const created: number[] = [];
+    const destroyed: Array<string | number> = [];
+
+    const handle = bindVirtualList({
+      scrollEl,
+      innerEl,
+      count,
+      estimateSize: () => 32,
+      overscan: 2,
+      initialRect: { width: 400, height: 160 },
+      createRow: (item) => {
+        created.push(item.index);
+        const row = document.createElement("div");
+        row.dataset.index = String(item.index);
+        row.textContent = `Row ${item.index}`;
+        return row;
+      },
+      updateRow: (el, item) => {
+        el.textContent = `Row ${item.index}`;
+      },
+      destroyRow: (_el, key) => {
+        destroyed.push(key);
+      },
+      disposables: store,
+    });
+
+    expect(innerEl.style.height).toBe(`${500 * 32}px`);
+    expect(innerEl.children.length).toBeGreaterThan(0);
+    expect(innerEl.children.length).toBeLessThan(20);
+
+    count.set(2);
+    expect(innerEl.style.height).toBe(`${2 * 32}px`);
+    expect(innerEl.children.length).toBe(2);
+
+    handle.dispose();
+    expect(innerEl.children.length).toBe(0);
+    expect(destroyed.length).toBeGreaterThan(0);
+    scrollEl.remove();
   });
 });

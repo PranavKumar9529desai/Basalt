@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   mountVanillaButton,
+  mountVanillaCheckbox,
   mountVanillaDialog,
   mountVanillaInput,
   mountVanillaMenu,
+  mountVanillaPopover,
   mountVanillaProgress,
   mountVanillaSegmentedControl,
+  mountVanillaSelect,
+  mountVanillaSlider,
+  mountVanillaSwitch,
   mountVanillaToggle,
   mountVanillaTooltip,
 } from "./vanilla-primitive";
@@ -595,6 +600,250 @@ describe("vanilla menu, tooltip, and progress agent parity", () => {
     expect(progress.indicatorEl.style.width).toBe("85%");
 
     progress.destroy();
+    root.remove();
+  });
+});
+
+describe("vanilla switch, checkbox, slider, select, and popover agent parity", () => {
+  it("exposes switch state, ARIA role, toggle action, and cleanup", async () => {
+    const agent = createAgent({ allow: () => true });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    let checked = false;
+    const sw = mountVanillaSwitch({
+      ariaLabel: "Enable snippet",
+      checked: false,
+      onCheckedChange: (next) => {
+        checked = next;
+        sw.update({ checked: next });
+      },
+    });
+    root.appendChild(sw.element);
+    await Promise.resolve();
+
+    expect(sw.element.getAttribute("role")).toBe("switch");
+    expect(sw.element.getAttribute("aria-checked")).toBe("false");
+
+    const entry = agent.snapshot().find((item) => item.label === "Enable snippet");
+    expect(entry?.component).toBe("switch");
+    expect(entry?.checked).toBe(false);
+
+    const res = await agent.act({
+      steps: [{ ref: entry!.ref, action: "setChecked", args: [true] }],
+    });
+    expect(res.ok).toBe(true);
+    expect(checked).toBe(true);
+    expect(sw.element.getAttribute("aria-checked")).toBe("true");
+    expect(sw.element.hasAttribute("data-checked")).toBe(true);
+
+    sw.update({ disabled: true });
+    expect(sw.element.hasAttribute("disabled")).toBe(true);
+
+    sw.destroy();
+    root.remove();
+  });
+
+  it("exposes checkbox checked and indeterminate states with agent parity", async () => {
+    const agent = createAgent({ allow: () => true });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    let checked: boolean | "indeterminate" = "indeterminate";
+    const cb = mountVanillaCheckbox({
+      ariaLabel: "Select row",
+      checked: "indeterminate",
+      onCheckedChange: (next) => {
+        checked = next;
+        cb.update({ checked: next });
+      },
+    });
+    root.appendChild(cb.element);
+    await Promise.resolve();
+
+    expect(cb.element.getAttribute("role")).toBe("checkbox");
+    expect(cb.element.getAttribute("aria-checked")).toBe("mixed");
+
+    const entry = agent.snapshot().find((item) => item.label === "Select row");
+    expect(entry?.component).toBe("checkbox");
+
+    const res = await agent.act({
+      steps: [{ ref: entry!.ref, action: "setChecked", args: [true] }],
+    });
+    expect(res.ok).toBe(true);
+    expect(checked).toBe(true);
+    expect(cb.element.getAttribute("aria-checked")).toBe("true");
+
+    cb.destroy();
+    root.remove();
+  });
+
+  it("exposes slider live updates, keyboard stepping, and agent setValue", async () => {
+    const agent = createAgent({ allow: () => true });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    let value = 16;
+    const slider = mountVanillaSlider({
+      ariaLabel: "Editor font size",
+      value: 16,
+      min: 12,
+      max: 24,
+      step: 1,
+      onValueChange: (next) => {
+        value = next;
+        slider.update({ value: next });
+      },
+    });
+    root.appendChild(slider.element);
+    await Promise.resolve();
+
+    expect(slider.thumbInputEl.getAttribute("role")).toBe("slider");
+    expect(slider.thumbInputEl.getAttribute("aria-label")).toBe("Editor font size");
+    expect(slider.thumbInputEl.value).toBe("16");
+
+    const entry = agent
+      .snapshot()
+      .find((item) => item.label === "Editor font size");
+    expect(entry?.component).toBe("slider");
+
+    const res = await agent.act({
+      steps: [{ ref: entry!.ref, action: "setValue", args: [20] }],
+    });
+    expect(res.ok).toBe(true);
+    expect(value).toBe(20);
+    expect(slider.thumbInputEl.value).toBe("20");
+
+    slider.thumbInputEl.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+    await Promise.resolve();
+    expect(value).toBe(21);
+
+    slider.destroy();
+    root.remove();
+  });
+
+  it("exposes select trigger, dynamic items, Escape, and agent selection", async () => {
+    const agent = createAgent({ allow: () => true });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    let value: string | null = "dark";
+    let open = false;
+    const select = mountVanillaSelect({
+      ariaLabel: "Base color scheme",
+      value: "dark",
+      open: false,
+      container: root,
+      items: [
+        { value: "dark", label: "Dark" },
+        { value: "light", label: "Light" },
+        { value: "nord", label: "Nord" },
+      ],
+      onValueChange: (next) => {
+        value = next;
+        select.update({ value: next });
+      },
+      onOpenChange: (next) => {
+        open = next;
+        select.setOpen(next);
+      },
+    });
+    root.appendChild(select.trigger);
+    await Promise.resolve();
+
+    expect(select.trigger.getAttribute("role")).toBe("combobox");
+    expect(select.valueEl.textContent).toBe("Dark");
+    expect(select.content).toBeNull();
+
+    const entry = agent
+      .snapshot()
+      .find((item) => item.label === "Base color scheme");
+    expect(entry?.component).toBe("select");
+
+    const openRes = await agent.act({
+      steps: [{ ref: entry!.ref, action: "setOpen", args: [true] }],
+    });
+    expect(openRes.ok).toBe(true);
+    expect(open).toBe(true);
+    expect(select.content).not.toBeNull();
+    expect(select.content!.querySelectorAll('[role="option"]')).toHaveLength(3);
+
+    const pickRes = await agent.act({
+      steps: [{ ref: entry!.ref, action: "setValue", args: ["nord"] }],
+    });
+    expect(pickRes.ok).toBe(true);
+    expect(value).toBe("nord");
+    expect(select.valueEl.textContent).toBe("Nord");
+
+    select.update({
+      items: [
+        { value: "nord", label: "Nord Theme" },
+        { value: "solar", label: "Solarized" },
+      ],
+    });
+    expect(select.valueEl.textContent).toBe("Nord Theme");
+
+    select.setOpen(true);
+    await Promise.resolve();
+    select.content!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await Promise.resolve();
+    expect(open).toBe(false);
+    expect(select.content).toBeNull();
+
+    select.destroy();
+    root.remove();
+  });
+
+  it("exposes popover lazy portal content, Escape dismissal, and cleanup", async () => {
+    const agent = createAgent({ allow: () => true });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    let open = false;
+    const popover = mountVanillaPopover({
+      ariaLabel: "Font picker",
+      open: false,
+      container: root,
+      onContentChange: (content) => {
+        if (content && !content.querySelector("input")) {
+          const input = document.createElement("input");
+          input.setAttribute("aria-label", "Search fonts");
+          content.appendChild(input);
+        }
+      },
+      onOpenChange: (next) => {
+        open = next;
+        popover.setOpen(next);
+      },
+    });
+    popover.trigger.textContent = "Default";
+    root.appendChild(popover.trigger);
+    await Promise.resolve();
+
+    expect(popover.content).toBeNull();
+    const entry = agent.snapshot().find((item) => item.component === "popover");
+    expect(entry?.open).toBe(false);
+
+    const openRes = await agent.act({
+      steps: [{ ref: entry!.ref, action: "setOpen", args: [true] }],
+    });
+    expect(openRes.ok).toBe(true);
+    expect(open).toBe(true);
+    expect(popover.content).not.toBeNull();
+    expect(popover.content!.querySelector("input")).not.toBeNull();
+
+    popover.content!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await Promise.resolve();
+    expect(open).toBe(false);
+    expect(popover.content).toBeNull();
+
+    popover.destroy();
     root.remove();
   });
 });

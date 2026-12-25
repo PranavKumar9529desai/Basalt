@@ -35,6 +35,33 @@ export {
   type VanillaProgress,
   type VanillaProgressOptions,
 } from "./progress";
+export {
+  mountVanillaSwitch,
+  type VanillaSwitch,
+  type VanillaSwitchOptions,
+} from "./switch";
+export {
+  mountVanillaCheckbox,
+  type VanillaCheckbox,
+  type VanillaCheckboxCheckedState,
+  type VanillaCheckboxOptions,
+} from "./checkbox";
+export {
+  mountVanillaSlider,
+  type VanillaSlider,
+  type VanillaSliderOptions,
+} from "./slider";
+export {
+  mountVanillaSelect,
+  type VanillaSelect,
+  type VanillaSelectItem,
+  type VanillaSelectOptions,
+} from "./select";
+export {
+  mountVanillaPopover,
+  type VanillaPopover,
+  type VanillaPopoverOptions,
+} from "./popover";
 export type {
   VanillaAttributes,
   VanillaAttrValue,
