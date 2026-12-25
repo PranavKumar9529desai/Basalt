@@ -1,4 +1,3 @@
-import type { ReactElement } from "react";
 import { cn } from "@workspace/ui/lib/utils";
 
 // Owns popup placement defaults (per-surface resolvers below) and shared surface classes.
@@ -133,14 +132,6 @@ export interface OpenChangeDetails<Reason extends string = string>
   extends ChangeDetails<Reason> {
   returnValue?: string;
 }
-
-/**
- * The one render prop type for adapter parts: an element that receives
- * the part's props, or a function of the props and the part's state.
- */
-export type PartRender<State> =
-  | ReactElement
-  | ((props: Record<string, unknown>, state: State) => ReactElement);
 
 export const POPUP_ANIMATION_CLASS =
   "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2";

@@ -1,5 +1,3 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   COMMAND_ICON_GLYPHS,
@@ -10,7 +8,7 @@ import {
   STATIC_CUSTOM_ICONS,
   createIconSvg,
 } from "@workspace/icons";
-import { Icon, resolveIcon, resolveIconName } from "./Icon";
+import { resolveIcon, resolveIconName } from "./Icon";
 
 const allNames = (() => {
   const names = new Set<string>([
@@ -24,29 +22,6 @@ const allNames = (() => {
   for (let number = 1; number <= 9; number += 1) names.add(`tab-${number}`);
   return [...names];
 })();
-
-function normalizedSvg(svg: Element): unknown {
-  const attrs = [...svg.attributes]
-    .filter((attr) => attr.name !== "xmlns")
-    .map((attr) => [attr.name, attr.value])
-    .sort(([a], [b]) => a.localeCompare(b));
-  return {
-    tag: svg.tagName.toLowerCase(),
-    attrs,
-    children: [...svg.childNodes].map((node) =>
-      node.nodeType === Node.TEXT_NODE
-        ? { text: node.textContent }
-        : normalizedSvg(node as Element),
-    ),
-  };
-}
-
-function reactSvg(name: string): Element | null {
-  const html = renderToStaticMarkup(createElement(Icon, { name: name as never }));
-  const host = document.createElement("div");
-  host.innerHTML = html;
-  return host.querySelector("svg");
-}
 
 describe("framework-free icon adapter", () => {
   it("renders canonical, aliased, custom and Obsidian glyph names", () => {
@@ -80,15 +55,14 @@ describe("framework-free icon adapter", () => {
     expect(clear?.hasAttribute("stroke")).toBe(false);
   });
 
-  it("render-parity: every registered name produces the same geometry in React and DOM", () => {
+  it("renders every registered icon name with valid SVG geometry", () => {
     for (const name of allNames) {
       const dom = createIconSvg(name, { size: 16, stroke: 1.75 });
-      const react = reactSvg(name);
       expect(dom, `${name} did not render in DOM`).not.toBeNull();
-      expect(react, `${name} did not render in React`).not.toBeNull();
+      expect(dom?.tagName.toLowerCase(), name).toBe("svg");
+      expect(dom?.children.length, `${name} rendered empty svg`).toBeGreaterThan(0);
       expect(resolveIcon(name), `${name} did not resolve`).toBeDefined();
       expect(resolveIconName(name), `${name} had no canonical name`).toBeDefined();
-      expect(normalizedSvg(dom!), name).toEqual(normalizedSvg(react!));
     }
   });
 

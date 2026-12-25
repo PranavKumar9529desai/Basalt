@@ -8,12 +8,11 @@
  *
  * Measurement philosophy (from the search modal benchmark, which this
  * generalizes): every interaction is timed two ways —
- *   - `commit` — React render + commit only (flushSync), pre-effects;
- *   - `paint` — until the next painted frame after passive effects drain.
+ *   - `commit` — synchronous interaction dispatch / DOM update duration;
+ *   - `paint` — until the next painted frame after queued tasks drain.
  * p95 of `paint` is the number to watch against the 16.67ms frame budget.
- * `commit` attributes cost to React itself vs the effects it schedules.
+ * `commit` separates synchronous work from deferred post-dispatch paint cost.
  */
-import { flushSync } from "react-dom";
 import type { LoafSummary } from "./loaf";
 
 /** One committed measurement row. */
@@ -24,7 +23,7 @@ export interface StatRow {
   phase: string;
   /** Samples behind this row. Point telemetry carries exactly one. */
   n: number;
-  /** React render+commit only (flushSync, pre-effects) — optional. */
+  /** Synchronous dispatch/update duration before paint — optional. */
   commitP50Ms?: number;
   meanMs: number;
   p50Ms: number;
@@ -64,8 +63,8 @@ export function frame(): Promise<void> {
 }
 
 /**
- * Allow React's post-commit passive-effects drain plus a paint to complete
- * before the next measured step, without counting that time.
+ * Allow queued micro/macrotasks plus a paint to complete before the next
+ * measured step, without counting that time.
  */
 export function settle(): Promise<void> {
   return new Promise<void>((resolve) => {
@@ -77,14 +76,14 @@ export function settle(): Promise<void> {
 
 /**
  * Run `fn` (a store mutation / interaction dispatch) and time it two ways:
- * commit = synchronous React render+commit; paint = until a frame paints
- * after passive effects.
+ * commit = synchronous dispatch/update duration; paint = until a frame paints
+ * after queued tasks drain.
  */
 export async function step(fn: () => void): Promise<StepResult> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   await frame();
   const t0 = performance.now();
-  flushSync(fn);
+  fn();
   const commit = performance.now() - t0;
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   await frame();

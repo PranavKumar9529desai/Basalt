@@ -76,46 +76,16 @@ export default defineConfig(async ({ command, mode }) => {
         : undefined,
     },
 
-    // Pre-bundle every runtime dep of `packages/ui` at cold start. The dev
-    // scanner only walks what the entry graph can reach eagerly, and this
-    // package's Chrome (settings content, recovery/switcher modals, the export
-    // dialog) sits behind `React.lazy` boundaries — so a lazily-discovered
-    // primitive subpath used to trigger a mid-session re-optimize, the reloaded
-    // page mixed two optimizer generations (`deps/chunk-*.js?v=A` next to
-    // `deps/*.js?v=B`), and the vendor copy's React dispatcher was null inside
-    // the primitive. Listing the `@ui-sdk/react` subpaths actually imported by
-    // the adapters (grep of apps/packages src, #393 audit) is the same work the
-    // scanner would do, just deterministic — and an explicit entry can never
-    // trigger a re-optimize. `@ui-sdk/core` is reached through these entries;
-    // no src module imports it directly.
+    // Pre-bundle React for the quarantined vendor islands (Excalidraw/XYFlow)
+    // and the single host escape root, plus the pure styling utility deps
+    // shared by `packages/ui`, so lazy vendor discovery never triggers a
+    // mid-session re-optimize mixing optimizer generations. First-party UI
+    // primitives go through `@ui-sdk/core` (vanilla, no `@ui-sdk/react`).
     optimizeDeps: {
       include: [
         "react",
         "react-dom",
         "react-dom/client",
-        "@ui-sdk/react/accordion",
-        "@ui-sdk/react/alert-dialog",
-        "@ui-sdk/react/autocomplete",
-        "@ui-sdk/react/button",
-        "@ui-sdk/react/calendar",
-        "@ui-sdk/react/checkbox",
-        "@ui-sdk/react/combobox",
-        "@ui-sdk/react/dialog",
-        "@ui-sdk/react/input",
-        "@ui-sdk/react/label",
-        "@ui-sdk/react/menu",
-        "@ui-sdk/react/popover",
-        "@ui-sdk/react/progress",
-        "@ui-sdk/react/scroll-area",
-        "@ui-sdk/react/segmented-control",
-        "@ui-sdk/react/select",
-        "@ui-sdk/react/separator",
-        "@ui-sdk/react/slider",
-        "@ui-sdk/react/switch",
-        "@ui-sdk/react/tabs",
-        "@ui-sdk/react/textarea",
-        "@ui-sdk/react/toggle",
-        "@ui-sdk/react/tooltip",
         "clsx",
         "tailwind-merge",
         "class-variance-authority",

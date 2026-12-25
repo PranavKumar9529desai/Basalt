@@ -70,7 +70,6 @@ export default defineConfig({
       "packages/ui",
       "packages/keybindings",
       "packages/platform",
-      "packages/views",
       "packages/utils",
 
       // Committed WASM artifact seam tests (frontmatter fixture + artifact

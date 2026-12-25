@@ -12,8 +12,6 @@ export type {
   ThemeCarouselHandle,
   ThemeCarouselOptions,
 } from "./ThemeCarousel.native";
-export { useThemePickerNavigation } from "./useThemePickerNavigation";
-export type { UseThemePickerNavigationOptions } from "./useThemePickerNavigation";
 export { createThemePickerNavigation } from "./useThemePickerNavigation.native";
 export type {
   ThemePickerNavigationHandle,

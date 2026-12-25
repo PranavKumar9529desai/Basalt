@@ -1,10 +1,9 @@
-/** Sash token invariants: line thickness, state contrast and geometry attributes. */
+/** Sash token invariants: line thickness, state contrast and border class helpers. */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Sash, sashBorder } from "../components/sash";
+import { sashBorder } from "../components/sash";
 import { SASH_HIT_TARGET_PX } from "../lib/sashInteraction";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -81,18 +80,6 @@ describe("sash state contrast", () => {
 });
 
 describe("sash geometry and chrome ownership", () => {
-  it("exposes orientation, edge and active state as data attributes", () => {
-    const { container, rerender } = render(
-      <Sash orientation="vertical" edge="end" />,
-    );
-    const sash = container.querySelector<HTMLElement>(".sat-sash");
-    expect(sash?.getAttribute("data-sash-orientation")).toBe("vertical");
-    expect(sash?.getAttribute("data-sash-edge")).toBe("end");
-    rerender(<Sash orientation="vertical" edge="start" active />);
-    expect(sash?.getAttribute("data-sash-edge")).toBe("start");
-    expect(sash?.getAttribute("data-sash-active")).toBe("true");
-  });
-
   it("provides static sash border classes", () => {
     expect(sashBorder("bottom")).toBe("sat-sash-border-bottom");
     expect(sashBorder("top", "start")).toBe("sat-sash-border-top sat-sash-border-start");

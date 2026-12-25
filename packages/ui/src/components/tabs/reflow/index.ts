@@ -5,5 +5,3 @@ export {
   reflowDuration,
   reflowEasing,
 } from "../../../lib/reflowPlayer";
-export { useTabReflow } from "./useTabReflow";
-export type { ClosingTabData, TabReflowResult } from "./useTabReflow";

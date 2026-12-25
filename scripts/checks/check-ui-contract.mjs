@@ -34,6 +34,7 @@ export const DELETED_MODULES = [
   "packages/ui/src/components/prompt/nodeDom.ts",
   "packages/ui/src/components/prompt/glyphDom.ts",
   "packages/ui/src/lib/promptVirtualizer.ts",
+  "packages/views",
   "packages/views/package.json",
   "packages/views/README.md",
   "packages/views/tsconfig.json",
@@ -65,26 +66,6 @@ export const LEGACY_SYMBOLS = [
   "useViewServices",
   "usePickerServices",
 ];
-
-/** Package sources whose pre-existing React imports are outside ticket #647. */
-export const LEGACY_PACKAGE_SOURCE_ALLOWLIST = new Set([
-  "packages/benchmarks/src/harness.ts",
-  "packages/commands/src/react.ts",
-  "packages/keybindings/src/react.tsx",
-  "packages/keybindings/src/useKeybindingScope.ts",
-  "packages/ui/src/components/searchable-picker/types.ts",
-  "packages/ui/src/components/tabs/reflow/useTabReflow.ts",
-  "packages/ui/src/components/tabs/types.ts",
-  "packages/ui/src/components/tabs/useTabDragDrop.ts",
-  "packages/ui/src/components/tabs/useTabOverflow.ts",
-  "packages/ui/src/components/theme-preview/useThemePickerNavigation.ts",
-  "packages/ui/src/components/ui/popup-placement.ts",
-  "packages/ui/src/lib/reducedMotion.ts",
-  "packages/ui/src/lib/useListReflow.ts",
-  "packages/utils/src/eventListener.ts",
-  "packages/utils/src/useDebouncedValue.ts",
-  "packages/utils/src/useDisposables.ts",
-]);
 
 /** Modules allowed to import InputClearButton (basename, no extension). */
 export const INPUT_CLEAR_ALLOWLIST = new Set(["search-input", "PromptHeader", "input"]);
@@ -286,7 +267,6 @@ export function checkFirstPartyReact(root) {
     if (!/\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
     const rel = path.relative(root, file).split(path.sep).join("/");
     if (isTestPath(rel) || isVendorOrEscapeRoot(rel)) continue;
-    if (rel.startsWith("packages/") && LEGACY_PACKAGE_SOURCE_ALLOWLIST.has(rel)) continue;
     const sourceFile = parseSource(file);
     const specifiers = [];
     collectModuleSpecifiers(sourceFile, specifiers);

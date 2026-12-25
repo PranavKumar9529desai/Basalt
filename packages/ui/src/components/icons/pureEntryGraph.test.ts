@@ -24,8 +24,6 @@ const PURE_ENTRIES = {
   "@workspace/keybindings": "packages/keybindings/src/index.ts",
   "@workspace/keybindings/pure": "packages/keybindings/src/pure.ts",
   "@workspace/icons": "packages/icons/src/index.ts",
-  "@workspace/views": "packages/views/src/index.ts",
-  "@workspace/views/contracts": "packages/views/src/contracts.ts",
   "@workspace/ui": "packages/ui/src/index.ts",
 } as const;
 
@@ -185,29 +183,20 @@ describe("pure leaf package entries", () => {
     });
   }
 
-  it("keeps React exports on explicit react subpaths and main barrels pure", async () => {
+  it("keeps main barrels pure and React-free", async () => {
     const utils = await import("@workspace/utils");
     expect(utils.DisposableStore).toBeTypeOf("function");
     expect("useDisposables" in utils).toBe(false);
     expect("useEventListener" in utils).toBe(false);
-    const utilsReact = await import("@workspace/utils/react");
-    expect(utilsReact.useDisposables).toBeTypeOf("function");
-    expect(utilsReact.useEventListener).toBeTypeOf("function");
 
     const commands = await import("@workspace/commands");
     expect(commands.CommandService).toBeTypeOf("function");
     expect("useRecentCommands" in commands).toBe(false);
     expect("resolveIcon" in commands).toBe(false);
-    const commandsReact = await import("@workspace/commands/react");
-    expect(commandsReact.useRecentCommands).toBeTypeOf("function");
-    expect(commandsReact.resolveIcon).toBeTypeOf("function");
 
     const keybindings = await import("@workspace/keybindings");
     expect(keybindings.KeybindingService).toBeTypeOf("function");
     expect("useKeybindingService" in keybindings).toBe(false);
-    const keybindingsReact = await import("@workspace/keybindings/react");
-    expect(keybindingsReact.useKeybindingService).toBeTypeOf("function");
-    expect(keybindingsReact.useKeybindingScope).toBeTypeOf("function");
 
     const icons = await import("@workspace/icons");
     expect(icons.createIconSvg).toBeTypeOf("function");
@@ -219,13 +208,5 @@ describe("pure leaf package entries", () => {
     expect(uiIcons.Icon).toBeTypeOf("function");
     expect(uiIcons.resolveIcon).toBeTypeOf("function");
     expect(uiIcons.createIconSvg).toBe(icons.createIconSvg);
-
-    const contracts = await import("@workspace/views/contracts");
-    expect(contracts.DocumentAuthority).toBeTypeOf("function");
-    const views = await import("@workspace/views");
-    expect(views.DocumentAuthority).toBe(contracts.DocumentAuthority);
-    expect("useViewServices" in views).toBe(false);
-    const viewsReact = await import("@workspace/views/react");
-    expect(viewsReact.useViewServices).toBeTypeOf("function");
   });
 });

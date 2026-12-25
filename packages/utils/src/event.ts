@@ -4,7 +4,7 @@ import type { IDisposable } from "./disposable";
  * An Event is a subscription function that accepts a listener callback
  * and returns an IDisposable to cleanly unsubscribe.
  *
- * Plugs directly into DisposableStore and useDisposables():
+ * Plugs directly into DisposableStore:
  * @example
  * disposables.add(myService.onDidChange(data => console.log(data)));
  */

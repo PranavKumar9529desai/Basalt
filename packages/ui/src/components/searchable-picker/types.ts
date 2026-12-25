@@ -1,11 +1,10 @@
-import type { ReactNode } from "react";
 import type { IconName } from "../icons";
 
 export interface SearchablePickerSubView {
   id: string;
   title: string;
   /** Custom sub-view content; receives a `back` callback to pop the stack. */
-  render?: (back: () => void) => ReactNode;
+  render?: (back: () => void) => unknown;
   /** Declarative nested picker configuration. */
   picker?: Omit<SearchablePickerProps, "onEscape" | "onArrowLeft">;
 }
@@ -16,7 +15,7 @@ export interface SearchablePickerOption {
   icon?: IconName;
   keywords?: string;
   description?: string;
-  trailing?: ReactNode;
+  trailing?: unknown;
   disabled?: boolean;
   /** Shows a `>` drill-down button; triggers `subView` or `onDrillDown`. */
   hasSubView?: boolean;
@@ -53,7 +52,7 @@ export interface SearchablePickerProps {
   inactiveLabel?: string;
   onReorderActive?: (nextOrder: readonly string[]) => void;
   /** Content rendered between the search field and the list. */
-  beforeList?: ReactNode;
+  beforeList?: unknown;
   /** Imperative drill-down callback when an option has `hasSubView` without an inline `subView`. */
   onDrillDown?: (option: SearchablePickerOption) => void;
   footerActions?: readonly SearchablePickerFooterAction[];

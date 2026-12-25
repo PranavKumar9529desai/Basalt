@@ -147,6 +147,16 @@ describe("check-ui-contract", () => {
     const jsxResult = run(jsxRoot);
     expect(jsxResult.status).toBe(1);
     expect(jsxResult.stderr).toContain("FIRST_PARTY_JSX");
+
+    const pkgRoot = freshRoot();
+    writeFixture(
+      pkgRoot,
+      "packages/ui/src/lib/reducedMotion.ts",
+      'import { useSyncExternalStore } from "react";\nexport const hook = useSyncExternalStore;\n',
+    );
+    const pkgResult = run(pkgRoot);
+    expect(pkgResult.status).toBe(1);
+    expect(pkgResult.stderr).toContain("FIRST_PARTY_REACT");
   });
 
   it("allows React/JSX only in the vendor islands and host escape root", () => {

@@ -1,11 +1,9 @@
-import type { ReactNode } from "react";
-
 export interface TabData {
   id: string;
   title: string;
-  icon?: ReactNode;
+  icon?: unknown;
   /** Dropdown-only icon for tabs whose strip renders none (`view://` panes). */
-  menuIcon?: ReactNode;
+  menuIcon?: unknown;
   isFile?: boolean;
   isActive?: boolean;
   isDirty?: boolean;

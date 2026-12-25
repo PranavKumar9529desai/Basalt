@@ -8,7 +8,6 @@ import {
   setRecentStorageAdapter,
   subscribeRecentCommands,
 } from "../src/recents";
-import { useRecentCommands } from "../src/react";
 
 afterEach(() => {
   setRecentStorageAdapter(null);
@@ -75,9 +74,8 @@ describe("recent commands", () => {
     unsubscribe();
   });
 
-  it("offers a stable hook snapshot over the store", () => {
+  it("offers a stable snapshot over the store", () => {
     setRecentCommands(["a", "b"]);
-    expect(useRecentCommands).toBeTypeOf("function");
     expect(getRecentCommands()).toBe(getRecentCommands());
   });
 });
