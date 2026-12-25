@@ -14,8 +14,6 @@
 export { settingsCommandDeclarations } from "./lib/commands";
 export { AppearanceEffects } from "./lib/appearance-effects";
 export { ZoomIndicatorPill } from "./components/ZoomIndicatorPill";
-export { applyThemeBundle } from "./lib/theme-bundle";
-export { applyContrastLevel } from "./lib/contrast-level";
 export { CommunityPluginContext } from "./lib/communityPluginContext";
 export { useSettingsModalStore, showZoomIndicator } from "./store";
 export { useLiveThemePreviewStore } from "./lib/useLiveThemePreview";

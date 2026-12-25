@@ -14,7 +14,7 @@ import {
   type VanillaMenuEntry,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { basename } from "@workspace/utils/pure";
-import type { VaultRegistryEntry } from "../features/vault";
+import type { VaultRegistryEntry } from "../features/vault/types";
 
 export interface MountVaultProfileOptions {
   readonly vaultPath: string;

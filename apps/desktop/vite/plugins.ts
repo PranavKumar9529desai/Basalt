@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type { Plugin } from "vite";
+import { findEagerClosureViolations, type BundleChunkLike } from "./chunkGraph.ts";
 
 // Rolldown dropped Rollup's `implicitlyLoaded*` hints from its plugin types.
 // The debug-only edge logger reads them when an engine provides them and
@@ -172,34 +173,50 @@ export function severEntryPreloadEdges(): Plugin {
   };
 }
 
+export const FORBIDDEN_ENTRY_PATTERNS: readonly RegExp[] = [
+  /react-vendor/,
+  /ui-core/,
+  /ui-popup/,
+  /ui-list/,
+  /zustand-vendor/,
+  /excalidraw-vendor/,
+  /codemirror-vendor/,
+  /editor-controller/,
+  /mermaid-vendor/,
+  /xyflow-vendor/,
+  /katex/,
+];
+
+/**
+ * Pure check invoked by `assertCleanEntryPreload` and unit tests: returns
+ * formatted error text when React, `react-dom`, `scheduler`, `@ui-sdk/react`,
+ * or heavy lazy vendor chunks reach any entry or transitive eager chunk.
+ */
+export function formatEagerEntryViolations(
+  bundle: Readonly<Record<string, BundleChunkLike>>,
+): string | null {
+  const violations = findEagerClosureViolations(bundle, FORBIDDEN_ENTRY_PATTERNS);
+  if (violations.length === 0) return null;
+  const lines = violations.map((v) =>
+    v.reason === "react-module"
+      ? `  [react-module] ${v.detail} in ${v.chunk} (chain: ${v.chain})`
+      : `  [forbidden-chunk] ${v.chunk} matched ${v.detail} (chain: ${v.chain})`,
+  );
+  return (
+    `\n🚨 [EAGER ENTRY / ZERO-REACT LEAK] Forbidden React or heavy lazy vendor reached eager entry closure:\n` +
+    `${lines.join("\n")}\n` +
+    `  Entry and eager chunks must remain pure Vanilla TS (no react, react-dom, scheduler, @ui-sdk/react, or heavy vendors).\n` +
+    `  Move legacy React views/modals behind dynamic import() and keep feature runtime imports on runtime.ts.\n`
+  );
+}
+
 export function assertCleanEntryPreload(): Plugin {
   return {
     name: "assert-clean-entry-preload",
     generateBundle(_opts, bundle) {
-      const FORBIDDEN_ENTRY_PATTERNS = [
-        /excalidraw-vendor/,
-        /codemirror-vendor/,
-        /editor-controller/,
-        /mermaid-vendor/,
-        /xyflow-vendor/,
-        // Lazy popup vendor band (#393); ui-menu/ui-core are shell bands and
-        // are intentionally not forbidden here.
-        /ui-popup/,
-        /katex/,
-      ];
-      for (const chunk of Object.values(bundle)) {
-        if (chunk.type !== "chunk" || !chunk.isEntry) continue;
-        const leaked = (chunk.imports || []).filter((f) =>
-          FORBIDDEN_ENTRY_PATTERNS.some((pat) => pat.test(f)),
-        );
-        if (leaked.length > 0) {
-          this.error(
-            `\n🚨 [ENTRY PRELOAD LEAK] Heavy lazy vendor leaked into entry chunk '${chunk.fileName}':\n` +
-              `  Leaked: ${leaked.join(", ")}\n` +
-              `  Heavy leaf dependencies must stay off the boot critical path.\n` +
-              `  Check for static imports of components or barrels in shared/ or app-shell/.\n`,
-          );
-        }
+      const errorText = formatEagerEntryViolations(bundle);
+      if (errorText !== null) {
+        this.error(errorText);
       }
     },
   };

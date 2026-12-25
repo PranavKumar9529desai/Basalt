@@ -1,6 +1,8 @@
 import { createCommandService, getPinnedCommands, getRecentCommands, type CommandService } from "@workspace/commands/pure";
 import { createCommandDeclarationServices, createKeybindingService, createScopeManager, type KeybindingService, type ScopeManager } from "@workspace/keybindings/pure";
-import { createHostDevBridge, type HostDevBridge } from "../shared/dev";
+import { createHostDevBridge } from "../shared/dev/hostDevBridge";
+import type { HostDevBridge } from "../shared/dev";
+import { createNoopHostDevBridge } from "../shared/dev/noopDevBridge";
 import { createFileDragService, type FileDragService } from "../shared/file-dnd/fileDragService";
 import { createClipboardService, type ClipboardService } from "../shared/services/clipboardService";
 import type { ContributionHost } from "../shared/services/ContributionHost";
@@ -261,7 +263,9 @@ export function createAppRuntime(
   const ownsWasm = options.hostWasm === undefined;
   const activeWasm = options.hostWasm ?? createWasmRuntimeService();
   const ownsDevBridge = options.hostDevBridge === undefined;
-  const activeDevBridge = options.hostDevBridge ?? createHostDevBridge();
+  const activeDevBridge =
+    options.hostDevBridge ??
+    (import.meta.env.DEV || (typeof __VITE_BENCH__ !== "undefined" && __VITE_BENCH__) ? createHostDevBridge() : createNoopHostDevBridge());
   const activeContributions = createContributionHost({
     commands: createCommandDeclarationServices(activeCommands, activeKeymap),
   });
@@ -431,16 +435,11 @@ export function createAppRuntime(
     devBridge: activeDevBridge,
     disposables,
     vaultPath: options.vaultPath ?? null,
-    get events() { return app.events; },
-    get recents() { return app.recents; },
-    get directTransport() { return app.directTransport; },
-    get endpoints() { return app.endpoints; },
-    get vault() { return app.vault; },
-    get views() { return app.views; },
-    get documentAuthority() { return app.documentAuthority; },
-    get viewStates() { return app.viewStates; },
-    get settings() { return app.settings; },
-    get plugins() { return app.plugins; },
+    get events() { return app.events; }, get recents() { return app.recents; },
+    get directTransport() { return app.directTransport; }, get endpoints() { return app.endpoints; },
+    get vault() { return app.vault; }, get views() { return app.views; },
+    get documentAuthority() { return app.documentAuthority; }, get viewStates() { return app.viewStates; },
+    get settings() { return app.settings; }, get plugins() { return app.plugins; },
     get editorControllers() { return app.editorControllers; },
     requestFocusCheck: () => app.requestFocusCheck(),
     resetIngressEpoch: (reason) => app.resetIngressEpoch(reason),

@@ -92,11 +92,16 @@ imperative `Workspace` + `DragController` + persistence controller, `ViewRegistr
 + `ViewHost`, plugin host + contribution registry, search service (`SearchClient`),
 graph session service (`GraphClient`), recents, bookmarks service (`WorkspaceDb`
 canonical), tag records (`TagRecordsClient` / `TagRecordsController`), notices
-routed from host, and bounded vault-scoped presentation caches. Stage 1 landed
-these vault-scoped clients on `App` (`shared/app/App.ts`) and removed
-`WorkingCopyRegistry`, `markTabDirty`, `EditorController.dirtyDocs`, and generic
-preview/transclusion/embed caches; Stage 2 replaces `appRuntime.ts` with
-`BasaltHost`/`VaultRuntime`. No module-level mutable state lives outside a host
+routed from host, and bounded vault-scoped presentation caches. Stage 1 landed these vault-scoped
+clients on `App` (`shared/app/App.ts`) and removed `WorkingCopyRegistry`,
+`markTabDirty`, `EditorController.dirtyDocs`, and generic preview/transclusion/
+embed caches; Stage 2 landed `BasaltHost` (`app-shell/basaltHost.ts`), native
+shell chrome (`hostChrome.ts`, `statusBarController.ts`,
+`vaultProfileController.ts`, `windowControlsController.ts`, `hudChrome.ts`),
+imperative `OverlayHost` with reset handlers, native plugin overlay hosts
+(`pluginOverlays.ts`), `ViewHost` + temporary `LegacyViewBridge`, and lazy
+`hostVaultLoader.ts` so `main.ts` -> `BasaltHost` (boot, splash, boot-error)
+stays 100% React-free. No module-level mutable state lives outside a host
 or vault owner. The active vault path exists only on the vault runtime/vault
 client session info; Main's mirror is read-only protocol state.
 
@@ -324,13 +329,14 @@ Active Stage 1 gates in `bun run lint` / `package.json`:
 - `scripts/checks/check-rust-write-lane.mjs` (raw `std::fs` note mutation ban outside lane/choke)
 - `scripts/checks/check-settings-contract.mjs` (static schema/defaults/keys integrity + conditional Rust clean-diff), `check:settings-schema`, `check:settings-migration` (TS + Rust schema & no-loss migration tests in `check:types`/`check:release`)
 
+- `apps/desktop/vite/plugins.ts` (`assertCleanEntryPreload`) + `apps/desktop/vite/chunkGraph.ts` (`findEagerClosureViolations`) + `apps/desktop/vite/chunks.test.ts` (Stage 2 active zero-React eager-chunk gate: rejects `react`/`react-dom`/`scheduler`/`@ui-sdk/react` module IDs and React/Zustand/heavy vendor chunk prefixes across the full entry static closure; splits pure `ui-sdk-core` from `@ui-sdk/react` bands and `zustand-vendor` from pure `app-shared`; `HostDevBridge` swaps to `shared/dev/noopDevBridge.ts` in stock prod builds so zero `__basalt*` literals ship)
+
 Planned/continuing gates (ADR-0150/0152/0153, roadmap doc 05): no React/JSX in
 runtime layers/host/app-api/pure feature entries and final first-party ban after
 Stage 4; no module mutable singletons; no `window.__basalt*` outside
-`HostDevBridge` and one early-IPC handoff; eager-chunk zero-React build
-assertion; generated tables clean-diff; unfiltered command-manifest validation;
-agent-adapter tests; absent-module checks for deleted legacy owners; rule
-completeness.
+`HostDevBridge` and one early-IPC handoff; generated tables clean-diff;
+unfiltered command-manifest validation; agent-adapter tests; absent-module
+checks for deleted legacy owners; rule completeness.
 
 Deleted in stages: TanStack Router/route tree/`main.tsx`/`AppShell`/
 `WorkspaceHost`/`bootstrapSession`/`AppRuntime`/`ViewServices`/`PickerServices`

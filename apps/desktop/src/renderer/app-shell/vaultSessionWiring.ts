@@ -4,7 +4,7 @@ import type { DisposableStore, IDisposable } from "@workspace/utils/pure";
 import { useBookmarksStore } from "../features/bookmarks";
 import { useOnboardingStore } from "../features/onboarding";
 import { usePluginsStore } from "../features/plugins";
-import { applyThemeBundle } from "../features/settings";
+import { applyThemeBundle } from "../features/settings/runtime";
 import { setTaskContext } from "../features/tasks";
 import {
   useTemplatePickerStore,

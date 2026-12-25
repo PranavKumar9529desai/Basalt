@@ -97,12 +97,20 @@ Active from Stage 1 completion (`#620`):
   shrink-only per-file/total ledger (`suppressions.ledger.json`), and bans
   file-level/block disables in runtime layers.
 
-Continuing gates for Stages 2–4:
+Active from Stage 2 integration gate (`#626`):
+
+- `apps/desktop/vite/plugins.ts` (`assertCleanEntryPreload`) + `chunkGraph.ts`
+  (`findEagerClosureViolations`) + `chunks.test.ts` reject `react`,
+  `react-dom`, `scheduler`, `@ui-sdk/react` module IDs and React/Zustand/heavy
+  vendor chunk prefixes anywhere in the entry static closure; `manualChunks.ts`
+  isolates pure `ui-sdk-core` from `@ui-sdk/react` bands, `zustand-vendor` from
+  pure `app-shared`, and `packages/utils/src/{react,useDebouncedValue,useDisposables,eventListener}.ts`
+  out of `app-shared`.
+
+Continuing gates for Stages 3–4:
 
 - `basalt/no-react-in-runtime-layers` covers `main.ts`, host, `packages/app-api`,
   `shared`, `app-shell` runtime/chrome, and `features/*/runtime.ts`.
-- A production-build assertion rejects React/React DOM/scheduler/`@ui-sdk/react`
-  in eager/entry chunks; only allowlisted lazy vendor chunks may contain React.
 - `check-context-docs`/plugin-completeness keeps exported architecture rules
   configured.
 - Preview chunks are never prefetched on boot.

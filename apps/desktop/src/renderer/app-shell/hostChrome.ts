@@ -6,7 +6,7 @@
 import type { CommandService } from "@workspace/commands/pure";
 import { createIconSvg } from "@workspace/icons";
 import type { EndpointTables } from "@workspace/platform";
-import { createBasaltMarkIcon } from "@workspace/ui/components/brand/BasaltMark";
+import basaltMarkUrl from "../assets/branding/basalt-mark.svg";
 import {
   mountVanillaButton,
   type VanillaButtonOptions,
@@ -15,7 +15,12 @@ import {
 import type { AppRuntime } from "./appRuntime";
 import { createSplashFrameElements, type SplashFrameElements } from "./hostDom";
 import type { OverlayHost } from "./overlayHost";
-import { mountStatusBar, type StatusBarHandle } from "./statusBarController";
+import type { ZoomIndicatorSource } from "./hudChrome";
+import {
+  mountStatusBar,
+  type StatusBarHandle,
+  type StatusBarSources,
+} from "./statusBarController";
 import { mountVaultProfile, type VaultProfileHandle } from "./vaultProfileController";
 import {
   mountAppWindowControls,
@@ -111,10 +116,14 @@ export function mountNativeVaultSplash(options: {
   markWrap.className = "transition-all duration-500 ease-out";
   markWrap.style.opacity = "0";
   markWrap.style.transform = "translateY(8px)";
-  const markSvg = createBasaltMarkIcon(208);
-  markSvg.setAttribute("aria-label", "Basalt Emblem");
-  markSvg.setAttribute("class", "w-52 h-52 inline-block select-none shrink-0");
-  markWrap.appendChild(markSvg);
+  const markImg = document.createElement("img");
+  markImg.src = basaltMarkUrl;
+  markImg.width = 208;
+  markImg.height = 208;
+  markImg.alt = "Basalt Emblem";
+  markImg.draggable = false;
+  markImg.className = "w-52 h-52 inline-block select-none shrink-0";
+  markWrap.appendChild(markImg);
 
   const wordmarkEl = document.createElement("div");
   wordmarkEl.setAttribute("aria-label", "Basalt");
@@ -274,6 +283,8 @@ export interface HostChromeController {
     overlayHost: OverlayHost;
     onSwitchVault: (path: string) => Promise<boolean>;
     onOpenRecovered: (path: string) => void;
+    statusBarSources?: StatusBarSources;
+    zoomSource?: ZoomIndicatorSource;
   }): void;
   disposeActive(overlayHost: OverlayHost): void;
   mountSplash(params: {
@@ -331,6 +342,7 @@ export function createHostChromeController(): HostChromeController {
       const bar = mountStatusBar({
         app: params.runtime.app,
         commands: params.commands,
+        ...params.statusBarSources,
       });
       statusBar = bar;
       params.frameEl.appendChild(bar.element);
@@ -367,6 +379,7 @@ export function createHostChromeController(): HostChromeController {
       params.overlayHost.connectVaultHuds({
         vault: params.runtime.app.vault,
         onOpenRecovered: params.onOpenRecovered,
+        zoomSource: params.zoomSource,
       });
     },
     disposeActive,

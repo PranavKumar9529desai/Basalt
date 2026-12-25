@@ -12,6 +12,13 @@ import {
   type SettingsValues,
 } from "./lib/settingsCore";
 
+export {
+  applyContrastLevel,
+} from "./lib/contrast-level";
+export {
+  applyThemeBundle,
+  VAULT_THEME_BUNDLE_STYLE_ID,
+} from "./lib/theme-bundle";
 export type {
   SettingsController,
   SettingsControllerOptions,

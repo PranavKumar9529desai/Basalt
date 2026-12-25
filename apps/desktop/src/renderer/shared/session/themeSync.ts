@@ -8,8 +8,8 @@ import { shallow } from "zustand/shallow";
 import {
   applyContrastLevel,
   applyThemeBundle,
-  useSettingsStore,
-} from "../../features/settings";
+} from "../../features/settings/runtime";
+import { useSettingsStore } from "../../features/settings";
 import type { SettingsClient } from "../app/SettingsClient";
 import type { ThemeBundlePayload } from "../app/types";
 

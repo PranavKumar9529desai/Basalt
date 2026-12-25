@@ -4,10 +4,7 @@ import {
   type VanillaButtonOptions,
   type VanillaControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import {
-  useVaultModalStore,
-  type IndexingSnapshotSource,
-} from "../features/vault";
+import type { IndexingSnapshotSource } from "../features/vault";
 import { NoticeService } from "../shared/app/NoticeService";
 import {
   mountIndexingProgressHud,
@@ -73,6 +70,7 @@ export class OverlayHost {
 
   private readonly disposables = new DisposableStore();
   private readonly listeners = new Set<() => void>();
+  private readonly resetHandlers = new Set<() => void>();
   private readonly stack: OverlayStackEntry[] = [];
   private transitionEl: HTMLDivElement | null = null;
   private transitionLabelEl: HTMLSpanElement | null = null;
@@ -288,6 +286,13 @@ export class OverlayHost {
     this.notify();
   }
 
+  registerResetHandler(handler: () => void): () => void {
+    this.resetHandlers.add(handler);
+    return () => {
+      this.resetHandlers.delete(handler);
+    };
+  }
+
   /**
    * Reset all ephemeral vault-scoped overlay, notice, HUD, and recovery modal
    * state across a vault switch or close without stealing focus back to a
@@ -296,7 +301,9 @@ export class OverlayHost {
   resetForVaultSwitch(): void {
     this.clearOverlays({ restoreFocus: false });
     this.notices.clearForVaultSwitch();
-    useVaultModalStore.getState().reset();
+    for (const handler of Array.from(this.resetHandlers)) {
+      handler();
+    }
     for (const handle of this.hudHandles) {
       handle.reset();
     }
@@ -371,6 +378,7 @@ export class OverlayHost {
     this.transitionEl = null;
     this.transitionLabelEl = null;
     this.listeners.clear();
+    this.resetHandlers.clear();
     this.disposables.dispose();
   }
 }

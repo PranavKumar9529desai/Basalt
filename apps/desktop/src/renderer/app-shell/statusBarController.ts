@@ -15,22 +15,27 @@ import {
   type VanillaTooltip,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { afterPaint } from "@workspace/ui/lib/afterPaint";
-import {
-  getPluginRegistrySnapshot,
-  subscribePluginHostClient,
-  type PluginStatusBarRegistration,
-} from "../features/plugins";
-import { useEditorStatusStore } from "../features/editor";
-import {
-  EDITOR_FONT_SIZE_BOUNDS,
-  useSettingsStore,
-  ZOOM_BOUNDS,
-} from "../features/settings";
+import type { PluginStatusBarRegistration } from "../features/plugins/types";
 import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import type { App } from "../shared/app";
-import { getActiveNote } from "../shared/hooks/useActiveNote";
 
-export interface MountStatusBarOptions {
+export interface StatusBarStatsSnapshot {
+  readonly words: number;
+  readonly characters: number;
+}
+
+export interface StatusBarSources {
+  readonly readStats?: () => StatusBarStatsSnapshot | null;
+  readonly subscribeStats?: (listener: () => void) => () => void;
+  readonly readActiveNote?: () => { readonly path: string } | null;
+  readonly readZoomLevel?: () => number;
+  readonly readEditorFontSize?: () => number;
+  readonly subscribeSettings?: (listener: () => void) => () => void;
+  readonly defaultZoomLevel?: number;
+  readonly defaultEditorFontSize?: number;
+}
+
+export interface MountStatusBarOptions extends StatusBarSources {
   readonly app?: App;
   readonly commands: CommandService;
 }
@@ -40,23 +45,11 @@ export interface StatusBarHandle {
   destroy(): void;
 }
 
+const DEFAULT_ZOOM_LEVEL = 100;
+const DEFAULT_EDITOR_FONT_SIZE = 16;
+
 const PILL_CLASS =
   "h-5 px-1.5 py-0 rounded sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]";
-
-function currentStats(): { words: number; characters: number } | null {
-  const state = useEditorStatusStore.getState();
-  return state.selectionStats ?? state.docStats;
-}
-
-function readZoomLevel(): number {
-  const val = useSettingsStore.getState().values.zoomLevel;
-  return typeof val === "number" ? val : ZOOM_BOUNDS.default;
-}
-
-function readEditorFontSize(): number {
-  const val = useSettingsStore.getState().values.editorFontSize;
-  return typeof val === "number" ? val : EDITOR_FONT_SIZE_BOUNDS.default;
-}
 
 interface PluginItemRecord {
   btn: VanillaControl<VanillaButtonOptions>;
@@ -67,6 +60,22 @@ interface PluginItemRecord {
 
 export function mountStatusBar(options: MountStatusBarOptions): StatusBarHandle {
   const { app, commands } = options;
+  const defaultZoom = options.defaultZoomLevel ?? DEFAULT_ZOOM_LEVEL;
+  const defaultFontSize = options.defaultEditorFontSize ?? DEFAULT_EDITOR_FONT_SIZE;
+  const readStats = options.readStats ?? (() => null);
+  const readActiveNote = options.readActiveNote ?? (() => null);
+  const readZoomLevel =
+    options.readZoomLevel ??
+    (() => {
+      const val = app?.settings.get("zoomLevel");
+      return typeof val === "number" ? val : defaultZoom;
+    });
+  const readEditorFontSize =
+    options.readEditorFontSize ??
+    (() => {
+      const val = app?.settings.get("editorFontSize");
+      return typeof val === "number" ? val : defaultFontSize;
+    });
   let destroyed = false;
 
   const footer = document.createElement("footer");
@@ -139,7 +148,7 @@ export function mountStatusBar(options: MountStatusBarOptions): StatusBarHandle 
     const zoomLevel = readZoomLevel();
     const editorFontSize = readEditorFontSize();
 
-    if (zoomLevel !== ZOOM_BOUNDS.default) {
+    if (zoomLevel !== defaultZoom) {
       zoomBtn.element.textContent = `${zoomLevel}%`;
       if (!zoomBtn.element.parentElement) {
         mainRow.insertBefore(zoomBtn.element, fontBtn.element.parentElement ? fontBtn.element : statsEl.parentElement ? statsEl : null);
@@ -148,7 +157,7 @@ export function mountStatusBar(options: MountStatusBarOptions): StatusBarHandle 
       zoomBtn.element.remove();
     }
 
-    if (editorFontSize !== EDITOR_FONT_SIZE_BOUNDS.default) {
+    if (editorFontSize !== defaultFontSize) {
       fontBtn.element.textContent = `${editorFontSize}px`;
       if (!fontBtn.element.parentElement) {
         mainRow.insertBefore(fontBtn.element, statsEl.parentElement ? statsEl : null);
@@ -159,8 +168,8 @@ export function mountStatusBar(options: MountStatusBarOptions): StatusBarHandle 
   };
 
   const renderStats = (reveal = false) => {
-    const activeNote = getActiveNote();
-    const stats = currentStats();
+    const activeNote = readActiveNote();
+    const stats = readStats();
     if (activeNote && stats) {
       wordCountEl.textContent = `${stats.words.toLocaleString()} ${stats.words === 1 ? "word" : "words"}`;
       charCountEl.textContent = `${stats.characters.toLocaleString()} ${stats.characters === 1 ? "character" : "characters"}`;
@@ -178,8 +187,8 @@ export function mountStatusBar(options: MountStatusBarOptions): StatusBarHandle 
   };
 
   const renderPluginItems = () => {
-    const registry = app?.plugins?.registry ?? getPluginRegistrySnapshot();
-    const items: PluginStatusBarRegistration[] = Object.values(registry.statusBarItems);
+    const statusBarItems = app?.plugins?.registry.statusBarItems ?? {};
+    const items: PluginStatusBarRegistration[] = Object.values(statusBarItems);
     const seen = new Set<string>();
     for (const item of items) {
       seen.add(item.pluginId);
@@ -259,21 +268,28 @@ export function mountStatusBar(options: MountStatusBarOptions): StatusBarHandle 
     }));
   }
 
-  cleanups.push(
-    app?.plugins
-      ? app.plugins.subscribe(() => {
-          if (!destroyed) renderPluginItems();
-        })
-      : subscribePluginHostClient(() => {
-          if (!destroyed) renderPluginItems();
-        }),
-  );
+  if (app?.plugins) {
+    cleanups.push(
+      app.plugins.subscribe(() => {
+        if (!destroyed) renderPluginItems();
+      }),
+    );
+  }
 
-  cleanups.push(
-    useSettingsStore.subscribe(() => {
-      if (!destroyed) renderSettingsPills();
-    }),
-  );
+  if (options.subscribeSettings) {
+    cleanups.push(
+      options.subscribeSettings(() => {
+        if (!destroyed) renderSettingsPills();
+      }),
+    );
+  } else if (app?.settings) {
+    cleanups.push(
+      app.settings.onChanged(({ key }) => {
+        if (key !== "zoomLevel" && key !== "editorFontSize") return;
+        if (!destroyed) renderSettingsPills();
+      }),
+    );
+  }
 
   const events = app?.events ?? getAppRuntime()?.app?.events;
   if (events) {
@@ -287,13 +303,15 @@ export function mountStatusBar(options: MountStatusBarOptions): StatusBarHandle 
     );
   }
 
-  cleanups.push(
-    useEditorStatusStore.subscribe(() => {
-      afterPaint(() => {
-        if (!destroyed) renderStats(false);
-      });
-    }),
-  );
+  if (options.subscribeStats) {
+    cleanups.push(
+      options.subscribeStats(() => {
+        afterPaint(() => {
+          if (!destroyed) renderStats(false);
+        });
+      }),
+    );
+  }
 
   return {
     element: footer,

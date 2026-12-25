@@ -159,7 +159,19 @@ describe("OverlayHost", () => {
     const vault = makeVaultSource();
     const onOpenRecovered = vi.fn();
     const host = new OverlayHost(root);
-    host.connectVaultHuds({ vault, onOpenRecovered });
+    host.registerResetHandler(() => useVaultModalStore.getState().reset());
+    host.connectVaultHuds({
+      vault,
+      onOpenRecovered,
+      zoomSource: {
+        getZoomIndicator: () => useSettingsModalStore.getState().zoomIndicator,
+        subscribe: (listener) => useSettingsModalStore.subscribe(listener),
+        reset: () =>
+          useSettingsModalStore.setState({
+            zoomIndicator: { label: null, visible: false },
+          }),
+      },
+    });
 
     // Open overlay, recovery modal, notices, recovery toast, zoom indicator, indexing toast
     host.openOverlay({ id: "file-recovery", kind: "file-recovery" });

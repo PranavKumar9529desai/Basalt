@@ -71,6 +71,80 @@ export interface ChunkGraphDiagnostic {
 const ENTRY_SCRIPT = /src="\.\/(assets\/index-[A-Za-z0-9_-]+\.js)"/;
 const HASH_SUFFIX = /-[A-Za-z0-9_-]{8}$/;
 
+/** Module-id matcher for React runtime packages forbidden in eager chunks. */
+export const EAGER_FORBIDDEN_REACT_MODULE_RE =
+  /[\\/]node_modules[\\/](?:react|react-dom|scheduler|@ui-sdk[\\/]react)(?:[\\/]|$)/;
+
+/** Bundle chunk shape inspected by the eager-chunk zero-React gate. */
+export interface BundleChunkLike {
+  readonly type: string;
+  readonly fileName: string;
+  readonly isEntry?: boolean;
+  readonly imports?: readonly string[];
+  readonly moduleIds?: readonly string[];
+}
+
+export interface EagerReactViolation {
+  readonly entry: string;
+  readonly chunk: string;
+  readonly reason: "forbidden-prefix" | "react-module";
+  readonly detail: string;
+  readonly chain: string;
+}
+
+/**
+ * Walk every static import closure starting at `chunk.isEntry` and report any
+ * forbidden vendor/React chunk prefix or React-bearing `moduleId`.
+ */
+export function findEagerClosureViolations(
+  bundle: Readonly<Record<string, BundleChunkLike>>,
+  forbiddenPrefixes: readonly RegExp[],
+): EagerReactViolation[] {
+  const violations: EagerReactViolation[] = [];
+  for (const entryChunk of Object.values(bundle)) {
+    if (entryChunk.type !== "chunk" || !entryChunk.isEntry) continue;
+    const parent = new Map<string, string | null>([[entryChunk.fileName, null]]);
+    const queue = [entryChunk.fileName];
+    while (queue.length > 0) {
+      const currentName = queue.shift() ?? "";
+      const current = bundle[currentName];
+      if (!current || current.type !== "chunk") continue;
+      const chain = chainOf(parent, currentName);
+      if (currentName !== entryChunk.fileName) {
+        const matched = forbiddenPrefixes.find((pat) => pat.test(currentName));
+        if (matched) {
+          violations.push({
+            entry: entryChunk.fileName,
+            chunk: currentName,
+            reason: "forbidden-prefix",
+            detail: String(matched),
+            chain,
+          });
+        }
+      }
+      for (const moduleId of current.moduleIds ?? []) {
+        if (EAGER_FORBIDDEN_REACT_MODULE_RE.test(moduleId)) {
+          violations.push({
+            entry: entryChunk.fileName,
+            chunk: currentName,
+            reason: "react-module",
+            detail: moduleId,
+            chain,
+          });
+          break;
+        }
+      }
+      for (const target of current.imports ?? []) {
+        if (!parent.has(target)) {
+          parent.set(target, currentName);
+          queue.push(target);
+        }
+      }
+    }
+  }
+  return violations;
+}
+
 /** Strip directory, `.js`, and one trailing content-hash segment. */
 export function normalizeChunkName(file: string): string {
   const base = (file.split(/[\\/]/).pop() ?? file).replace(/\.js$/, "");

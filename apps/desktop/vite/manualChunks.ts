@@ -45,13 +45,20 @@ const rules: readonly ChunkRule[] = [
   // editor-controller cycle that TDZ-crashes packaged boot.
   {
     name: "app-shared",
-    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]packages[\\/]editor[\\/]src[\\/](lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts|[\\/]packages[\\/]utils[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
+    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]packages[\\/]editor[\\/]src[\\/](lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts|[\\/]packages[\\/]utils[\\/](?!src[\\/](?:react|useDebouncedValue|useDisposables|eventListener)\.ts$)|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]node_modules[\\/](clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
+  },
+  // Zustand's React entry pulls `react` and `use-sync-external-store`; keep it
+  // out of pure `app-shared` so eager Vanilla TS chunks never gain a static
+  // edge to `react-vendor` or `tanstack-vendor`.
+  {
+    name: "zustand-vendor",
+    test: /[\\/]node_modules[\\/]zustand[\\/]/,
   },
   // Explicit editor package/vendor group: the editor engine packages and
   // eagerly-used language tables stay in their own bucket.
   {
     name: "editor-controller",
-    test: /[\\/]packages[\\/]editor[\\/]src[\\/]|[\\/]packages[\\/]views[\\/]src[\\/]|[\\/]packages[\\/]benchmarks[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]icons[\\/]|[\\/]node_modules[\\/]@lezer[\\/](markdown|html|css|javascript)[\\/]|[\\/]node_modules[\\/]@codemirror[\\/](lang-(css|html|javascript|markdown)|language-data)[\\/]/,
+    test: /[\\/]packages[\\/]editor[\\/]src[\\/]|[\\/]packages[\\/]benchmarks[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]icons[\\/]|[\\/]node_modules[\\/]@lezer[\\/](markdown|html|css|javascript)[\\/]|[\\/]node_modules[\\/]@codemirror[\\/](lang-(css|html|javascript|markdown)|language-data)[\\/]/,
   },
   // Precise vendor matches — a broad `react` rule would sweep @tanstack/react-*
   // into the React chunk.
@@ -110,47 +117,26 @@ const rules: readonly ChunkRule[] = [
   // made ESM evaluate ui-menu before ui-core, and menu-parts' top-level
   // selects() hit the kernel's isReader var before its assignment ran
   // (packaged-app crash: "en is not a function").
+  // Framework-agnostic `@ui-sdk/core` lives in its own chunk separate from
+  // `@ui-sdk/react` so pure Vanilla TS primitives (`vanilla-primitive/*`) never
+  // statically depend on React-bearing `ui-core` / `ui-popup` / `ui-list` bands.
+  {
+    name: "ui-sdk-core",
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]/,
+  },
   {
     name: "ui-core",
-    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](button|input|checkbox|switch|separator|tooltip|popup|use-primitive|render-element|controller-target|field-context|text-control|toggle|progress|label|menu|menubar-context|children)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](button|input|checkbox|switch|separator|tooltip|toggle|progress|label|menu)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/](kernel|forms|shortcuts)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]platform[\\/](platform|scrollbar|layers|anchoring|moves|position|button)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]text[\\/]accessible-name\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]focus[\\/](tabbable|roving-focus)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]popups[\\/](?!sheet|theme-color|safe-area|modal-attribute)|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]popups[\\/](safe-area|modal-attribute)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]direct-manipulation[\\/]hold\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]text[\\/]name-check-stub\.js$/,
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](button|input|checkbox|switch|separator|tooltip|popup|use-primitive|render-element|controller-target|field-context|text-control|toggle|progress|label|menu|menubar-context|children)\.js$/,
   },
-  // ui-menu band merged into ui-core above: a separate chunk formed a cycle
-  // (ui-core -> shared -> dropdown-menu -> ui-menu) that evaluated ui-menu
-  // before ui-core, crashing packaged boot (kernel var isReader uninitialized).
-  // ui-list = combobox/autocomplete vendor only (#404, spec §6.5), placed
-  // immediately above ui-popup so its own files win over the popup band.
-  // Shared engines these entries import (popup, list-text/list-items,
-  // foundation lists) keep their existing ui-core/ui-popup homes.
-  // The spec candidate foundation/text/text-match.js alternative is omitted:
-  // the baseline sourcemap build emitted zero text-match modules (combobox
-  // vendor sat in the automatic filterable-picker chunk) and neither vendor
-  // entry imports it — a dead alternative, not carried over. Combobox has a
-  // live adapter today, so this band emits from combobox alone; autocomplete
-  // joins it when its adapter lands. Ceiling + never-preload guard live in
-  // chunks.test.ts.
+  // ui-list = combobox/autocomplete React vendor only (#404, spec §6.5).
   {
     name: "ui-list",
-    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](combobox|autocomplete)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](combobox|autocomplete)[\\/]/,
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](combobox|autocomplete)\.js$/,
   },
-  // ui-popup = popup-heavy vendor only lazy views mount (settings selects,
-  // editor calendar/dialog, font-picker popover): react select/popover/dialog/
-  // calendar/segmented-control/alert-dialog + their exclusive helpers, core
-  // select/popover/dialog/calendar/segmented-control components, and the
-  // foundation modules emitted only inside those chunks
-  // (lists/listbox engine, date for calendar, focus recovery helpers).
-  // core/renderer.js and core/index.js emit ZERO modules in the baseline
-  // build (tree-shaken) — no regex alternative for them. The sheet/motion
-  // engine (foundation/popups/sheet-*, foundation/motion/*) stays automatic:
-  // it already loads as its own lazy chunk with its feature, and grouping it
-  // here would drag it into every popup consumer.
-  // Alert-dialog contingency (spec §6.4, #404): alert-dialog ships here
-  // (its core side already under components/dialog/). If a post-build entry
-  // graph ever shows it statically reachable from the entry, move the
-  // react+core match to ui-core instead and re-measure both ceilings; the
-  // map cases in chunks.test.ts flip to ui-core in the same change.
+  // ui-popup = popup-heavy React vendor only lazy views mount.
   {
     name: "ui-popup",
-    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](select|popover|dialog|calendar|calendar-context|dialog-parts|form-inputs|list-items|list-text|segmented-control|alert-dialog)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](select|popover|dialog|calendar|segmented-control)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]lists[\\/](listbox|composition)|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]date[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]focus[\\/](press-keeps-focus|focus-recovery)\.js$/,
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](select|popover|dialog|calendar|calendar-context|dialog-parts|form-inputs|list-items|list-text|segmented-control|alert-dialog)\.js$/,
   },
   {
     name: "tanstack-vendor",

@@ -126,7 +126,8 @@ describe("BasaltHost", () => {
     expect(states).toContain("splash");
     expect(host.runtime).toBeNull();
     expect(getAppRuntime()).toBeNull();
-    expect(escape.rendered.at(-1)?.mode).toBe("splash");
+    expect(escape.load).not.toHaveBeenCalled();
+    expect(rootEl.querySelector("[data-basalt-vault-splash]")).not.toBeNull();
     expect(document.getElementById("startup-splash")).toBeNull();
   });
 

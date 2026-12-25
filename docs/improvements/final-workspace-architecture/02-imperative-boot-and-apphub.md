@@ -147,6 +147,15 @@ generation advance) call registered reset hooks.
   `frame1_task0`, `frame1_task1`, `raf_frame1`, `frame1_start`,
   `workspace_painted`), `forceLayoutFlush()`, deferred preload scheduling, and
   single-shot report shape.
+- **Stage 2 lazy activation seam (`#626`):** `main.ts` -> `BasaltHost` boots
+  splash and boot-error states strictly without React, `@ui-sdk/react`, Zustand,
+  or editor chunks. `app-shell/hostVaultLoader.ts` dynamically loads
+  `AppRuntime`, contributions, legacy status/zoom sources, and
+  `LegacyViewBridge` only when activating/switching/creating a vault;
+  `reactEscapeRoot.tsx` loads lazily only for `CreateVaultDialog` on splash or
+  allowlisted legacy views/vendor islands while active. `HostDevBridge` swaps to
+  `shared/dev/noopDevBridge.ts` in stock production builds so zero `__basalt*`
+  literals ship.
 
 ## 6. Signals & DOM Bindings
 

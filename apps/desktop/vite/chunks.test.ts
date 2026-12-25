@@ -123,12 +123,17 @@ describe("manual chunk boundaries", () => {
     ["C:\\vault\\Basalt\\apps\\desktop\\src\\renderer\\earlyIpc.ts", "early-ipc"],
     ["/x/packages/platform/src/index.ts", "early-ipc"],
     ["/x/vite/preload-helper", "vite-preload"],
-    ["/x/features/editor/lib/controller/controller.ts", "editor-controller"],
+    ["/x/features/editor/lib/controller/controller.ts", undefined],
     ["/x/packages/editor/src/preview/live-preview.ts", "editor-controller"],
-    ["/x/packages/views/src/index.ts", "editor-controller"],
+    ["/x/packages/views/src/index.ts", undefined],
     ["/x/packages/ui/src/index.ts", "app-shared"],
     ["/x/packages/utils/src/index.ts", "app-shared"],
-    ["/x/node_modules/zustand/esm/index.mjs", "app-shared"],
+    ["/x/packages/utils/src/pure.ts", "app-shared"],
+    ["/x/packages/utils/src/react.ts", undefined],
+    ["/x/packages/utils/src/useDebouncedValue.ts", undefined],
+    ["/x/packages/utils/src/useDisposables.ts", undefined],
+    ["/x/packages/utils/src/eventListener.ts", undefined],
+    ["/x/node_modules/zustand/esm/index.mjs", "zustand-vendor"],
     // pure/index re-exports the task modules; grouping them with pure keeps
     // app-shared->editor-controller from closing a cycle (packaged TDZ).
     ["/x/packages/editor/src/lib/task-line.ts", "app-shared"],
@@ -196,34 +201,34 @@ describe("manual chunk boundaries", () => {
     ["/x/node_modules/@ui-sdk/react/dist/alert-dialog.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/react/dist/autocomplete.js", "ui-list"],
     ["/x/node_modules/@ui-sdk/react/dist/combobox.js", "ui-list"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/button/button.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/tooltip/tooltip.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/menu/menu.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/select/select.js", "ui-popup"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/calendar/calendar.js", "ui-popup"],
-    ["/x/node_modules/@ui-sdk/core/dist/foundation/kernel/primitive.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/popup.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/create-popup.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/safe-area.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", undefined],
-    ["/x/node_modules/@ui-sdk/core/dist/components/toggle/toggle.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/progress/progress.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/label/label.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/segmented-control/segmented-control.js", "ui-popup"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/dialog/alert-dialog.js", "ui-popup"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/autocomplete/autocomplete.js", "ui-list"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/combobox/combobox.js", "ui-list"],
-    ["/x/node_modules/@ui-sdk/core/dist/foundation/lists/listbox.js", "ui-popup"],
-    ["/x/node_modules/@ui-sdk/core/dist/foundation/date/plain-date.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/button/button.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/tooltip/tooltip.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/menu/menu.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/select/select.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/calendar/calendar.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/kernel/primitive.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/popup.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/create-popup.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/safe-area.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/toggle/toggle.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/progress/progress.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/label/label.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/segmented-control/segmented-control.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/dialog/alert-dialog.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/autocomplete/autocomplete.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/combobox/combobox.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/lists/listbox.js", "ui-sdk-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/date/plain-date.js", "ui-sdk-core"],
     ["/x/node_modules/@tanstack/react-router/dist/index.js", "tanstack-vendor"],
     ["/x/node_modules/tiny-invariant/dist/tiny-invariant.js", "tanstack-vendor"],
-    ["/x/packages/graph/src/renderer/sim.ts", "index"],
-    ["/x/features/tags/components/TagsView.tsx", "Tags"],
-    ["/x/features/bases/components/BasesView.tsx", "index"],
-    ["/x/features/vault/components/OutgoingLinks.tsx", "OutgoingLinks"],
-    ["/x/features/vault/components/Backlinks.tsx", "Backlinks"],
-    ["/x/shared/hooks/useOutgoingLinks.ts", "OutgoingLinks"],
-    ["/x/shared/hooks/useBacklinks.ts", "Backlinks"],
+    ["/x/packages/graph/src/renderer/sim.ts", undefined],
+    ["/x/features/tags/components/TagsView.tsx", undefined],
+    ["/x/features/bases/components/BasesView.tsx", undefined],
+    ["/x/features/vault/components/OutgoingLinks.tsx", undefined],
+    ["/x/features/vault/components/Backlinks.tsx", undefined],
+    ["/x/shared/hooks/useOutgoingLinks.ts", undefined],
+    ["/x/shared/hooks/useBacklinks.ts", undefined],
     ["/vault/Basalt/apps/desktop/src/renderer/main.ts", undefined],
   ];
 
@@ -264,11 +269,13 @@ describe("renderer production config", () => {
       "vite-preload",
       "early-ipc",
       "react-vendor",
+      "zustand-vendor",
       "editor-controller",
       "app-shared",
       "codemirror-vendor",
       "xyflow-vendor",
       "excalidraw-vendor",
+      "ui-sdk-core",
       "ui-core",
       "ui-popup",
       "ui-list",
@@ -343,42 +350,35 @@ describe("renderer production config", () => {
 
 // The suite is invoked from the repo root (root vitest config / bounded check).
 const rendererDist = path.resolve(process.cwd(), "apps/desktop/dist/renderer");
-// Rollup baseline: 702,956 bytes. Allow ~7% for engine-driven codegen drift.
-const entryByteCeiling = 750_000;
+// Stage 2 entry baseline (pure imperative `main.ts` -> `BasaltHost`):
+// measured 41,628 bytes on #626 production renderer build (down from 702,956).
+const entryByteCeiling = 100_000;
 const namedBuckets = [
   "vite-preload",
   "early-ipc",
   "react-vendor",
+  "zustand-vendor",
   "editor-controller",
   "app-shared",
   "codemirror-vendor",
   "xyflow-vendor",
   "excalidraw-vendor",
+  "ui-sdk-core",
   "ui-core",
   "ui-popup",
   "ui-list",
   "tanstack-vendor",
 ];
 
-// Per-band ceilings (#393; ADR-0130): measured post-re-cut sizes from production
-// renderer builds (#393 report), plus modest
-// headroom for engine codegen drift. ui-core superseded automatic popup-
-// (71,448) + use-primitive- (39,944) + button/tooltip/checkbox/input/switch/
-// separator vendor chunks; ui-popup superseded select-/dialog-/calendar-
-// vendor; excalidraw-vendor absorbed the radix/floating modules (+72,811
-// over its pre-cut 3,996,825) from the old 98,990-byte ui-vendor bucket,
-// whose dompurify remainder moved to app-shared. A ceiling breach means a
-// band absorbed a new primitive — re-measure and justify here, do not
-// just raise. [measured: T26 production renderer build]
+// Per-band ceilings after splitting `@ui-sdk/core` (`ui-sdk-core`) from
+// `@ui-sdk/react` (`ui-core`/`ui-popup`/`ui-list`) in Stage 2 (#626).
 const bandByteCeilings: ReadonlyArray<readonly [string, number]> = [
-  ["ui-core", 205_000], // measured 192,205 post-merge (was 156,503 + 36,434 ex-ui-menu);
-  // menu merged in because a separate chunk cycled before ui-core at boot.
-  ["ui-popup", 95_000], // measured 86,759 [measured: T26 production renderer build]
-  // #404 sized this band for combobox alone (28,538); the autocomplete
-  // adapter landed in T20 (#420) as the band's second intended member
-  // (spec §6.5), so re-measured at 41,252 on the post-T18 production build. [measured: T26 production renderer build]
-  ["ui-list", 48_000], // measured 41,252 (combobox + autocomplete) [measured: T26 production renderer build]
-  ["excalidraw-vendor", 4_300_000], // measured 4,069,636 (pre-cut 3,996,825 + radix/floating) [measured: T26 production renderer build]
+  ["ui-core", 32_000], // measured 24,767 (@ui-sdk/react core band only)
+  ["ui-popup", 16_000], // measured 10,995 (@ui-sdk/react popup band only)
+  ["ui-list", 8_000], // measured 5,487 (@ui-sdk/react combobox+autocomplete only)
+  ["ui-sdk-core", 420_000], // measured 392,491 (pure @ui-sdk/core engine)
+  ["zustand-vendor", 10_000], // measured 6,087 (isolated from pure app-shared)
+  ["excalidraw-vendor", 4_300_000], // measured 4,058,299
 ];
 
 const rendererDistPresent = existsSync(`${rendererDist}/index.html`);
@@ -402,8 +402,22 @@ const sccBaseline: string[][] = (
 ).sccs;
 
 const chunkPolicy: ChunkGraphPolicy = {
-  entryForbiddenPrefixes: ["xyflow-vendor-", "ui-popup-", "ui-list-"],
-  forbiddenPairs: [["app-shared-", "editor-controller-"]],
+  entryForbiddenPrefixes: [
+    "react-vendor-",
+    "ui-core-",
+    "ui-popup-",
+    "ui-list-",
+    "zustand-vendor-",
+    "editor-controller-",
+    "codemirror-vendor-",
+    "xyflow-vendor-",
+    "mermaid-vendor-",
+    "excalidraw-vendor-",
+  ],
+  forbiddenPairs: [
+    ["app-shared-", "editor-controller-"],
+    ["app-shared-", "react-vendor-"],
+  ],
   bandCeilings: bandByteCeilings,
   entryByteCeiling,
   sccBaseline,

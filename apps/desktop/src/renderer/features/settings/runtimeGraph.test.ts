@@ -33,8 +33,6 @@ const INDEX_ALLOWLIST = [
   "SETTINGS_DEFAULTS",
   "ZOOM_BOUNDS",
   "ZoomIndicatorPill",
-  "applyContrastLevel",
-  "applyThemeBundle",
   "bindSettingsClient",
   "getSetting",
   "mergeSettings",

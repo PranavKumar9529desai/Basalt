@@ -13,7 +13,6 @@ import {
   type VanillaButtonOptions,
   type VanillaControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import { useSettingsModalStore } from "../features/settings";
 import type { IndexingSnapshotSource } from "../features/vault";
 import type { NoticeEntry, NoticeService } from "../shared/app/NoticeService";
 
@@ -181,22 +180,17 @@ export interface ZoomIndicatorSource {
   reset(): void;
 }
 
-function defaultZoomIndicatorSource(): ZoomIndicatorSource {
-  return {
-    getZoomIndicator: () => useSettingsModalStore.getState().zoomIndicator,
-    subscribe: (listener) => useSettingsModalStore.subscribe(listener),
-    reset: () =>
-      useSettingsModalStore.setState({
-        zoomIndicator: { label: null, visible: false },
-      }),
-  };
-}
+const NOOP_ZOOM_SOURCE: ZoomIndicatorSource = {
+  getZoomIndicator: () => ({ label: null, visible: false }),
+  subscribe: () => () => {},
+  reset: () => {},
+};
 
 export function mountZoomIndicatorHud(options: {
   readonly container: HTMLElement;
   readonly source?: ZoomIndicatorSource;
 }): HudHandle {
-  const source = options.source ?? defaultZoomIndicatorSource();
+  const source = options.source ?? NOOP_ZOOM_SOURCE;
   const root = document.createElement("output");
   root.setAttribute("aria-live", "polite");
   root.setAttribute("data-testid", "zoom-indicator-pill");

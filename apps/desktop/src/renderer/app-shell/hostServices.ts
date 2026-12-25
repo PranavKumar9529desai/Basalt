@@ -12,7 +12,9 @@ import {
   type ScopeManager,
 } from "@workspace/keybindings/pure";
 import type { EndpointTables } from "@workspace/platform";
-import { createHostDevBridge, type HostDevBridge } from "../shared/dev";
+import { createHostDevBridge } from "../shared/dev/hostDevBridge";
+import type { HostDevBridge } from "../shared/dev";
+import { createNoopHostDevBridge } from "../shared/dev/noopDevBridge";
 import { createFileDragService, type FileDragService } from "../shared/file-dnd/fileDragService";
 import { createClipboardService, type ClipboardService } from "../shared/services/clipboardService";
 import type { ContributionHost } from "../shared/services/ContributionHost";
@@ -62,11 +64,15 @@ export function createHostServices(
   const contributionHost = createContributionHost({
     commands: declarationServices,
   });
-  const devBridge = createHostDevBridge(
-    options.devBridgeEnabled !== undefined
-      ? { enabled: options.devBridgeEnabled }
-      : undefined,
-  );
+  const devBridge =
+    import.meta.env.DEV ||
+    (typeof __VITE_BENCH__ !== "undefined" && __VITE_BENCH__)
+      ? createHostDevBridge(
+          options.devBridgeEnabled !== undefined
+            ? { enabled: options.devBridgeEnabled }
+            : undefined,
+        )
+      : createNoopHostDevBridge();
   const wasm = createWasmRuntimeService({
     loader:
       options.wasmLoader ??

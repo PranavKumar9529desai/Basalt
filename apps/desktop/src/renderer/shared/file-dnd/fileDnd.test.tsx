@@ -19,6 +19,10 @@ vi.mock("../../features/editor/lib/registry", () => ({
   getEditorControllerRegistry: () => editorRegistryMock,
 }));
 
+vi.mock("../../features/editor", () => ({
+  getEditorControllerRegistry: () => editorRegistryMock,
+}));
+
 vi.mock("../../features/canvas", () => ({
   canvasFileDropAt: vi.fn(),
 }));
@@ -136,13 +140,15 @@ describe("fileDnd editor drop", () => {
     editorRegistryMock.unregister("pane-1");
   });
 
-  it("dropping on an editor inserts [[wikilink]] at the caret", () => {
+  it("dropping on an editor inserts [[wikilink]] at the caret", async () => {
     const { result } = renderHook(() => useFileDrag(service));
     hookHandlePointerDown(result)(NOTE, 100, 100);
     pointerMove(108, 108);
     pointerUp(108, 108);
-    expect(view.dispatch).toHaveBeenCalledWith({
-      changes: { from: 4, insert: "[[intro]]" },
+    await vi.waitFor(() => {
+      expect(view.dispatch).toHaveBeenCalledWith({
+        changes: { from: 4, insert: "[[intro]]" },
+      });
     });
     expect(view.focus).toHaveBeenCalled();
     expect(result.current.isDraggingFile).toBe(false);

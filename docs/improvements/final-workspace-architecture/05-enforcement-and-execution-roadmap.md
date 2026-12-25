@@ -99,6 +99,12 @@ bookmarks import, and workspace/reset lifecycle. Stage 1 integration gate:
 - Port shell chrome and plugin hosts to native vanilla primitives; switch agent
   bridge to `@ui-sdk/core/agent`; record `@ui-sdk/web` spike go/no-go.
 - Keep TTI marks, report shape, benchmark hooks, and agent probes stable.
+- **Stage 2 integration gate (#626, T27):** `hostVaultLoader.ts` defers
+  `AppRuntime`/legacy views/`LegacyViewBridge` off the eager `main.ts` graph;
+  `shared/dev/noopDevBridge.ts` removes `__basalt*` literals from stock release
+  bundles; `manualChunks.ts` isolates `ui-sdk-core` and `zustand-vendor`;
+  `assertCleanEntryPreload` (`apps/desktop/vite/plugins.ts` + `chunkGraph.ts` +
+  `chunks.test.ts`) enforces full transitive zero-React eager chunks (G5).
 
 **Verification:** boot, cold/warm vault switch, dirty-flush abort/timeout,
 splash↔workspace, boot error recovery, Core respawn, dev HMR,

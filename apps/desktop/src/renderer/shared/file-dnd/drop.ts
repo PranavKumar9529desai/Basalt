@@ -10,12 +10,12 @@
  */
 import type { EditorView } from "@codemirror/view";
 import { elementAtPoint } from "@workspace/ui/lib/dom-hit";
-import { getEditorControllerRegistry } from "../../features/editor";
 import type { DraggedFile } from "../../features/vault";
 
 /** CM6's root view element carries the `.cm-editor` class; matching it back
  *  to the registry entry whose view owns that element resolves the pane. */
-function findEditorView(cm: Element): EditorView | null {
+async function findEditorView(cm: Element): Promise<EditorView | null> {
+  const { getEditorControllerRegistry } = await import("../../features/editor");
   let found: EditorView | null = null;
   getEditorControllerRegistry()?.forEach((controller) => {
     if (found) return;
@@ -48,7 +48,7 @@ export async function dispatchFileDrop(
 
   const cm = el.closest(".cm-editor");
   if (cm) {
-    const view = findEditorView(cm);
+    const view = await findEditorView(cm);
     if (view) {
       insertWikiLink(view, file);
       return true;

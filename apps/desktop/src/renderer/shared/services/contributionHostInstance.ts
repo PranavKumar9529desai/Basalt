@@ -1,7 +1,8 @@
 import type { CommandDeclarationServices } from "@workspace/commands/pure";
+import { expectSuccess } from "@workspace/platform";
 import type { ViewDescriptorInput } from "../app";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import { runPluginCommand } from "../../features/plugins";
+import { getSharedEndpoints } from "../session/bootTransport";
 import { ContributionHost } from "./ContributionHost";
 
 export { featureOwner, pluginOwner } from "./ContributionHost";
@@ -30,9 +31,12 @@ export function createContributionHost(
     runPluginCommand:
       options.runPluginCommand ??
       ((ownerId, commandId) => {
-        void runPluginCommand(commandId).catch((error) => {
-          console.error(`[plugin command error] ${ownerId}:${commandId}`, error);
-        });
+        void getSharedEndpoints()
+          .queries.run_plugin_command({ command_id: commandId })
+          .then(expectSuccess)
+          .catch((error) => {
+            console.error(`[plugin command error] ${ownerId}:${commandId}`, error);
+          });
       }),
   });
 }

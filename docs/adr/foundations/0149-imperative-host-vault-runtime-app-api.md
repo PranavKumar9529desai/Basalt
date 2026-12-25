@@ -124,6 +124,12 @@ ADR-0151; Stage 4 deletes them.
 
 ## Verification
 
+- Stage 2 integration gate (#626): `BasaltHost` (`app-shell/basaltHost.ts`)
+  boots pure TS (`main.ts` -> splash -> `boot-error`) with zero React;
+  `hostVaultLoader.ts` lazily loads `AppRuntime`/legacy views/`LegacyViewBridge`
+  only when activating a vault; `OverlayHost` resets vault HUDs/modals through
+  registered reset handlers; `HostDevBridge` swaps to `shared/dev/noopDevBridge.ts`
+  in stock production builds so zero `__basalt*` literals ship.
 - Host/vault lifecycle tests cover splash, cold/warm boot, vault switch,
   dirty-flush abort/timeout, quit barrier, Core respawn reset hooks, and HMR
   disposal.

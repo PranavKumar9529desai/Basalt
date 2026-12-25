@@ -48,8 +48,7 @@ export interface BasaltHostOptions {
     timings: Record<string, number>;
   }) => Promise<unknown> | void;
 }
-import { getEditorControllerRegistry } from "../features/editor";
-import type { BootResult } from "../features/vault";
+import type { BootResult } from "../features/vault/types";
 import { flushVaultWithBarrier } from "../shared/session/flushBarrier";
 import type { AppRuntime } from "./appRuntime";
 import type { OverlayHost } from "./overlayHost";
@@ -74,6 +73,7 @@ export interface SwitchVaultContext {
   startTreeSeed(boot: BootResult): void;
   showSplash(): Promise<void>;
   showActive(runtime: AppRuntime): Promise<void>;
+  notifyStatus?(message: string | null): void;
 }
 
 /**
@@ -151,7 +151,7 @@ export async function executeHostVaultSwitch(
       statusMessage: "",
       errorMessage: null,
     });
-    getEditorControllerRegistry()?.notifyStatus?.(null);
+    ctx.notifyStatus?.(null);
     throw new Error("Target vault did not activate.");
   }
 
@@ -165,6 +165,6 @@ export async function executeHostVaultSwitch(
     statusMessage: "",
     errorMessage: null,
   });
-  getEditorControllerRegistry()?.notifyStatus?.(null);
+  ctx.notifyStatus?.(null);
   return nextRuntime;
 }

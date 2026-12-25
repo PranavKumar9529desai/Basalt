@@ -4,7 +4,7 @@ import {
   expectSuccess,
   type EndpointTables,
 } from "@workspace/platform";
-import { applyThemeBundle } from "../features/settings";
+import { applyThemeBundle } from "../features/settings/runtime";
 import {
   decodeBinaryTree,
   useVaultTreeStore,
