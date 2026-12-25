@@ -21,6 +21,7 @@ import {
 } from "@workspace/editor/fixtures";
 import { getMeasureCount } from "@workspace/editor/layout-probe";
 import { rebuildStats, resetRebuildStats } from "@workspace/editor/rebuild-stats";
+import { getEditorControllerRegistry } from "../../features/editor";
 import { resolveActiveController } from "../actions/activeEditor";
 
 export interface NoteOpenFixture {
@@ -31,36 +32,78 @@ export interface NoteOpenFixture {
   path?: string;
 }
 
+type ReadyController = NonNullable<ReturnType<typeof resolveActiveController>>;
+type OnDocumentReady = ReadyController["onDocumentReady"];
+
 let repCounter = 0;
 let activeTierId: string | null = null;
 const sampledTiers = new Set<string>();
 
-async function openAndAwaitReady(
+function resolveControllerForTab(tabId: string): ReadyController | null {
+  return getEditorControllerRegistry()?.get(tabId) ?? resolveActiveController();
+}
+
+export async function openAndAwaitReady(
   minLength: number,
   openFn: () => Promise<string>,
 ): Promise<string> {
   const tabId = await openFn();
-  let controller = resolveActiveController();
-  if (!controller) {
-    await frame();
-    controller = resolveActiveController();
-  }
-  const prevOnReady = controller?.onDocumentReady;
+  const patched = new Map<
+    ReadyController,
+    { previous: OnDocumentReady; wrapper: NonNullable<OnDocumentReady> }
+  >();
 
   return new Promise<string>((resolve, reject) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    let unsubRegistry: (() => void) | null = null;
+
+    const cleanup = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      if (unsubRegistry) {
+        unsubRegistry();
+        unsubRegistry = null;
+      }
+      for (const [controller, entry] of patched) {
+        if (controller.onDocumentReady === entry.wrapper) {
+          controller.onDocumentReady = entry.previous;
+        }
+      }
+      patched.clear();
+    };
 
     const finish = () => {
       if (settled) return;
       settled = true;
-      if (timer) clearTimeout(timer);
-      if (controller) controller.onDocumentReady = prevOnReady;
+      cleanup();
       resolve(tabId);
     };
 
-    const check = () => {
-      const cached = resolveActiveController()?.getCachedDocText(tabId) ?? "";
+    const attach = (controller: ReadyController) => {
+      if (patched.has(controller)) return;
+      const previous = controller.onDocumentReady;
+      const wrapper: NonNullable<OnDocumentReady> = (readyPath) => {
+        previous?.(readyPath);
+        check();
+      };
+      patched.set(controller, { previous, wrapper });
+      controller.onDocumentReady = wrapper;
+    };
+
+    const check = (): boolean => {
+      if (settled) return true;
+      const controller = resolveControllerForTab(tabId);
+      if (!controller) return false;
+      attach(controller);
+      const cached = controller.getCachedDocText(tabId) ?? "";
       if (cached.length >= minLength) {
         finish();
         return true;
@@ -70,20 +113,22 @@ async function openAndAwaitReady(
 
     if (check()) return;
 
+    unsubRegistry =
+      getEditorControllerRegistry()?.subscribe(() => {
+        check();
+      }) ?? null;
+
     const timeoutMs = Math.max(10_000, minLength / 256);
     timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      if (controller) controller.onDocumentReady = prevOnReady;
+      cleanup();
       reject(new Error(`editor did not load ${minLength}B note in time`));
     }, timeoutMs);
 
-    if (controller) {
-      controller.onDocumentReady = (readyPath) => {
-        prevOnReady?.(readyPath);
-        check();
-      };
-    }
+    pollTimer = setInterval(() => {
+      check();
+    }, 25);
   });
 }
 
