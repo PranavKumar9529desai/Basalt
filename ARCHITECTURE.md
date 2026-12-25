@@ -86,15 +86,19 @@ recovery state, clipboard + file-DnD services, lazy WASM runtime, boot failure
 screen, persistent transition overlay, `HostDevBridge`, and the single lazy
 React escape root.
 
-**Vault-lifetime `VaultRuntime` / `AppHub`** owns: vault client/session/tree,
+- **Vault-lifetime `VaultRuntime` / `AppHub`** owns: vault client/session/tree,
 versioned columnar `VaultTreeIndex`, `DocumentAuthority`, `ViewStateRegistry`,
 imperative `Workspace` + `DragController` + persistence controller, `ViewRegistry`
-+ `ViewHost`, plugin host + contribution registry, search service, graph
-session service, recents, bookmarks, tag records, notices routed from host,
-and bounded vault-scoped presentation caches. No module-level mutable state
-lives outside a host or vault owner. The active vault path exists only on the
-vault runtime/vault client session info; Main's mirror is read-only protocol
-state.
++ `ViewHost`, plugin host + contribution registry, search service (`SearchClient`),
+graph session service (`GraphClient`), recents, bookmarks service (`WorkspaceDb`
+canonical), tag records (`TagRecordsClient` / `TagRecordsController`), notices
+routed from host, and bounded vault-scoped presentation caches. Stage 1 landed
+these vault-scoped clients on `App` (`shared/app/App.ts`) and removed
+`WorkingCopyRegistry`, `markTabDirty`, `EditorController.dirtyDocs`, and generic
+preview/transclusion/embed caches; Stage 2 replaces `appRuntime.ts` with
+`BasaltHost`/`VaultRuntime`. No module-level mutable state lives outside a host
+or vault owner. The active vault path exists only on the vault runtime/vault
+client session info; Main's mirror is read-only protocol state.
 
 **Contracts (`packages/app-api`, ADR-0149/0150):** pure TypeScript interfaces
 (`BasaltHost`, `AppHub`, `VaultRuntime`, service interfaces, `BasaltView`,
@@ -132,7 +136,7 @@ migration package, no new consumers, deleted Stage 4.
 Dependencies point downward only and are mechanically checked:
 
 ```
-packages/utils · packages/theme · packages/platform · packages/commands · packages/keybindings
+packages/utils · packages/theme · packages/platform · packages/commands · packages/keybindings · packages/icons
         │
         ▼
 packages/app-api                 pure contracts + pure domain classes
@@ -312,15 +316,21 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
 
 ## 9. Enforcement & deletion ledger
 
-Mechanical gates (ADR-0150/0152/0153, roadmap doc 05): no React/JSX in runtime
-layers/host/app-api/pure feature entries and final first-party ban after
-Stage 4; no module mutable singletons; file-level disables banned in runtime
-layers; shrink-only suppression ratchet; two-entrypoint feature import rule;
-lazy-only UI barrels; package-graph forbidden edges; no `window.__basalt*`
-outside `HostDevBridge` and one early-IPC handoff; eager-chunk zero-React build
-assertion; generated tables/settings clean-diff; exhaustive settings-scope test;
-unfiltered command-manifest validation; write-lane raw-fs ban; agent-adapter
-tests; absent-module checks for deleted legacy owners; rule completeness.
+Active Stage 1 gates in `bun run lint` / `package.json`:
+- `scripts/checks/check-pure-leaf-graph.mjs` (15 pure entries zero-React graph check)
+- `packages/app-api/scripts/check-dependency-direction.mjs` (`check:app-api-deps`)
+- `scripts/checks/check-feature-entrypoints.mjs` (pure runtime graphs, isolated lazy barrels, zero deep-feature-import suppressions, vendor-only chunk groups)
+- `scripts/checks/check-suppressions.mjs` + `scripts/checks/suppressions.ledger.json` (reasoned suppressions, shrink-only ratchet, file-level disables banned in runtime layers)
+- `scripts/checks/check-rust-write-lane.mjs` (raw `std::fs` note mutation ban outside lane/choke)
+- `scripts/checks/check-settings-contract.mjs` (static schema/defaults/keys integrity + conditional Rust clean-diff), `check:settings-schema`, `check:settings-migration` (TS + Rust schema & no-loss migration tests in `check:types`/`check:release`)
+
+Planned/continuing gates (ADR-0150/0152/0153, roadmap doc 05): no React/JSX in
+runtime layers/host/app-api/pure feature entries and final first-party ban after
+Stage 4; no module mutable singletons; no `window.__basalt*` outside
+`HostDevBridge` and one early-IPC handoff; eager-chunk zero-React build
+assertion; generated tables clean-diff; unfiltered command-manifest validation;
+agent-adapter tests; absent-module checks for deleted legacy owners; rule
+completeness.
 
 Deleted in stages: TanStack Router/route tree/`main.tsx`/`AppShell`/
 `WorkspaceHost`/`bootstrapSession`/`AppRuntime`/`ViewServices`/`PickerServices`

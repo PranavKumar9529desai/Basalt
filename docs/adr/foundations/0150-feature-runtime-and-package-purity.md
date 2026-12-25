@@ -83,17 +83,28 @@ negative-lookahead feature chunk regexes; only explicit vendor groups remain.
 
 ### Mechanical gates
 
+Active from Stage 1 completion (`#620`):
+
+- `scripts/checks/check-pure-leaf-graph.mjs` checks all 15 pure leaf entries
+  (`app-api`, `platform`, `theme`, `utils`, `commands`, `keybindings`, `icons`,
+  `views`, `ui` main barrel) reach zero React/TSX modules.
+- `scripts/checks/check-feature-entrypoints.mjs` enforces the two-entrypoint
+  feature contract, pure runtime graphs, isolated lazy barrels, zero
+  `no-deep-feature-imports` suppressions, and vendor-only chunk groups.
+- `packages/app-api/scripts/check-dependency-direction.mjs` (`check:app-api-deps`)
+  enforces `app-api` forbidden edges.
+- `scripts/checks/check-suppressions.mjs` enforces reasoned suppressions, a
+  shrink-only per-file/total ledger (`suppressions.ledger.json`), and bans
+  file-level/block disables in runtime layers.
+
+Continuing gates for Stages 2–4:
+
 - `basalt/no-react-in-runtime-layers` covers `main.ts`, host, `packages/app-api`,
   `shared`, `app-shell` runtime/chrome, and `features/*/runtime.ts`.
-- Two-entrypoint feature import enforcement; pure runtime entries are checked
-  for transitive React and heavy-vendor imports.
 - A production-build assertion rejects React/React DOM/scheduler/`@ui-sdk/react`
   in eager/entry chunks; only allowlisted lazy vendor chunks may contain React.
-  It becomes active from Stage 1 completion.
-- Package-graph checks enforce `app-api` and package forbidden edges.
-- Suppression accounting ratchets downward; file-level disables are banned in
-  runtime layers; `check-context-docs`/plugin-completeness keeps exported
-  architecture rules configured.
+- `check-context-docs`/plugin-completeness keeps exported architecture rules
+  configured.
 - Preview chunks are never prefetched on boot.
 
 ## Verification

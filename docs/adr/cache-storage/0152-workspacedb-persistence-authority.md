@@ -88,10 +88,17 @@ bypass. Plugin WIT/API and plugin-scoped storage remain unchanged.
 
 ## Verification
 
-- Rust tests cover settings-schema exhaustiveness, generated TS clean-diff,
-  scope migration and reopen, bookmark legacy import/error propagation,
+- Rust tests cover settings-schema exhaustiveness, generated TS clean-diff
+  (`check:settings-schema` / `check:types`), scope migration and reopen
+  (`check:settings-migration`), bookmark legacy import/error propagation,
   snapshot v5 migration/corruption recovery, and write-lane delete/rename
   invariants (body cache, revisions, recovery, Base notifications).
+- `scripts/checks/check-settings-contract.mjs` validates the generated schema
+  structure on every `bun run lint` run and executes the Rust clean-diff check
+  when settings paths change or `SETTINGS_GATE_FORCE=1`.
+- `scripts/checks/check-rust-write-lane.mjs` runs in `bun run lint` to ban raw
+  `std::fs` note mutations outside the write lane/choke and documented legacy
+  exceptions.
 - Renderer tests prove vault-scoped services reset and no legacy JSON writeback
   occurs.
 - `WorkspaceDb` remains authoritative across reopen and switch scenarios.

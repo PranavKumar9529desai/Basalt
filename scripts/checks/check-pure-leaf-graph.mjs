@@ -23,6 +23,11 @@ const DEFAULT_ROOT = path.resolve(
 
 /** Pure leaf entrypoints checked on every run. */
 export const PURE_LEAF_ENTRIES = [
+  "@workspace/app-api",
+  "@workspace/platform",
+  "@workspace/platform/direct-wire",
+  "@workspace/theme/manifest",
+  "@workspace/theme/palette",
   "@workspace/utils",
   "@workspace/utils/pure",
   "@workspace/commands",

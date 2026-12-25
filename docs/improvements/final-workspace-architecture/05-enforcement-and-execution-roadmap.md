@@ -5,12 +5,14 @@
 > production build, with no silent escape hatches. Gates land incrementally
 > with each stage under a suppression ratchet.
 
-## 1. Today's Enforcement Blind Spots (Fixed in Stage 1–4)
+## 1. Enforcement Blind Spots (Stage 1 Fixed; Stage 2–4 Remaining)
 
-1. 53 `no-deep-feature-imports` suppressions from single-barrel vs boot-
-   severance conflict, including file-level disables.
-2. `check-suppressions.mjs` checks only a reason string; no ratchet, no ban on
-   file-level disables in runtime layers.
+1. ~~53 `no-deep-feature-imports` suppressions~~ — **Fixed in Stage 1**
+   (`check-feature-entrypoints.mjs` in `bun run lint`, 0 suppressions).
+2. ~~`check-suppressions.mjs` checks only a reason string; no ratchet, no ban on
+   file-level disables in runtime layers.~~ — **Fixed in Stage 1**
+   (`suppressions.ledger.json` shrink-only ratchet + runtime-layer file-level
+   disable ban).
 3. No `useEffect` ban in `shared/`/`app-shell/`; `react/set-state-in-effect`
    turned off.
 4. No ban on module-level mutable singletons.
@@ -19,9 +21,11 @@
 7. `no-direct-vault-reads` checks only six literal `invoke()` strings.
 8. Exported rule completeness is unverified (`no-adhoc-font-size` missing from
    `.oxlintrc.json`).
-9. No eager-chunk React ban, no `app-api` package-graph check, no generated
-   settings/endpoint clean-diff, no raw-filesystem write-lane Rust check, and no
-   `window.__basalt*` confinement.
+9. Eager-chunk React ban and `window.__basalt*` confinement remain;
+   `check:app-api-deps`, `check-pure-leaf-graph.mjs`,
+   `check-settings-contract.mjs`, `check:settings-schema`,
+   `check:settings-migration`, and `check-rust-write-lane.mjs` landed in
+   Stage 1.
 
 ## 2. Final Mechanical Gates
 
@@ -72,9 +76,14 @@ Lands as separately mergeable units in order:
   caches/preview caches; host-lifetime WASM runtime; `HostDevBridge`
   consolidation; reset/cleanup tests.
 
-**Verification:** `bun run lint`, `bun run lint:rust`, desktop typecheck,
-bounded tests for settings scope/migration, DocumentAuthority, plugin
-mutations, bookmarks import, workspace/reset lifecycle, plus the build gate.
+**Verification:** `bun run lint` (now includes `check-pure-leaf-graph.mjs`,
+`check-feature-entrypoints.mjs`, `check-rust-write-lane.mjs`,
+`check-settings-contract.mjs`, `check:app-api-deps`, and the ratcheted
+`check-suppressions.mjs`), `bun run check:settings-schema`,
+`bun run check:settings-migration`, `bun run check:types`, `bun run lint:rust`,
+desktop typecheck, bounded tests for DocumentAuthority, plugin mutations,
+bookmarks import, and workspace/reset lifecycle. Stage 1 integration gate:
+#620 (T21).
 
 ### Stage 2 — Imperative Host, Shell Chrome & Legacy Bridge
 
