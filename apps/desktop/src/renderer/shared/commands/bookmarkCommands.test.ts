@@ -14,7 +14,6 @@ import {
 } from "../../features/bookmarks";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot-safe runtime entry (ADR-0150)
 import { createSearchController, type SearchController } from "../../features/search/runtime";
 import {
   getTestWorkspace,

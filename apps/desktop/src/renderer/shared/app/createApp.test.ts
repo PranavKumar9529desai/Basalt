@@ -91,6 +91,7 @@ describe("createApp", () => {
     expect(app.settings).toBeDefined();
     expect(app.plugins).toBeDefined();
     expect(app.search).toBeDefined();
+    expect(app.tagRecords).toBeDefined();
     expect(transport.listenerCount()).toBe(5);
     expect(focusTarget.count()).toBe(1);
     expect(visibilityTarget.count()).toBe(1);

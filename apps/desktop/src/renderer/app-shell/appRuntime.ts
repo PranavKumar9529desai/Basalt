@@ -119,7 +119,6 @@ function readWorkspaceSaveState(app: App): WorkspaceSaveState {
 function resetVaultScopedStores(resetPlugins: () => void): void {
   resetPlugins();
   useVaultExplorerStore.getState().reset();
-  getAppRuntime()?.app.search.reset();
   useTemplateRecentsStore.getState().reset();
   useTemplatePickerStore.getState().reset();
   clearRecentCommands();

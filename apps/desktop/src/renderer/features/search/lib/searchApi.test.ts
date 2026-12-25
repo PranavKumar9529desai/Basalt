@@ -172,6 +172,16 @@ describe("searchContent", () => {
       searchContent("needle", 100, undefined, fakeTransport, "dock"),
     ).rejects.toBeInstanceOf(SupersededQueryError);
 
+    await expect(
+      searchContent("needle", 100, undefined, fakeTransport, "agent"),
+    ).rejects.toBeInstanceOf(SupersededQueryError);
+    expect(mockSend).toHaveBeenLastCalledWith("search_content", {
+      query: "needle",
+      limit: 100,
+      options: undefined,
+      channel: "agent",
+    });
+
     mockSend.mockResolvedValue({
       ok: false,
       error: {

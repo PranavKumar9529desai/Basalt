@@ -1,5 +1,4 @@
 import type { DirectTransport } from "@workspace/platform";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot-safe runtime entry (ADR-0150)
 import {
   createSearchController,
   type SearchController,

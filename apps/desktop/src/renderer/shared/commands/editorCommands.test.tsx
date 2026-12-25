@@ -34,6 +34,9 @@ import {
 import { editorCommandDeclarationsAll } from "./editorCommands";
 import { editorContextSubmenus } from "./editorMenuLayout";
 import { searchCommandDeclarations } from "../../features/search";
+import { createSearchController } from "../../features/search/runtime";
+
+const searchForTests = createSearchController();
 
 // jsdom lacks Range layout; CodeMirror's coordinate scans call getClientRects.
 if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
@@ -49,7 +52,10 @@ describe("editor:find / editor:replace", () => {
       commandService.registerContextSubmenu(submenu);
     }
     declareForTest(
-      [...editorCommandDeclarationsAll(), ...searchCommandDeclarations()],
+      [
+        ...editorCommandDeclarationsAll(),
+        ...searchCommandDeclarations(() => searchForTests),
+      ],
       commandDeclarationServices,
     );
   });

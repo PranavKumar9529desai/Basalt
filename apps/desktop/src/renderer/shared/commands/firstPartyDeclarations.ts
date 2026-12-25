@@ -29,6 +29,7 @@ import { exportCommandDeclarations } from "../../features/export";
 import { devBenchmarkCommandDeclarations } from "./devBenchmarks";
 import { devLensCommandDeclarations } from "./devLens";
 import { viewZoomCommandDeclarations } from "./viewZoomCommands";
+import { getAppRuntime } from "../actions/appRuntimeRef";
 
 export function firstPartyCommandDeclarations(): CommandDeclaration[] {
   const declarations: CommandDeclaration[] = [
@@ -50,7 +51,7 @@ export function firstPartyCommandDeclarations(): CommandDeclaration[] {
     ...bookmarkGroupCommandDeclarations(),
     ...basesCommandDeclarations(),
     ...canvasCommandDeclarations(),
-    ...searchCommandDeclarations(),
+    ...searchCommandDeclarations(() => getAppRuntime()?.app.search),
     ...settingsCommandDeclarations(),
     ...onboardingCommandDeclarations(),
     ...exportCommandDeclarations(),
