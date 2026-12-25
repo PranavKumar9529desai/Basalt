@@ -1,5 +1,5 @@
+import { getLiveEndpoints } from "../session/liveEndpoints";
 import { expectSuccess } from "@workspace/platform";
-import { getBootEndpoints } from "../session/bootTransport";
 import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "./appRuntimeRef";
 
@@ -113,7 +113,7 @@ export async function flushBeforeQuit(): Promise<void> {
   }
 
   try {
-    const endpoints = runtime?.app.endpoints ?? getBootEndpoints();
+    const endpoints = runtime?.app.endpoints ?? getLiveEndpoints();
     expectSuccess(await endpoints.hostCommands.flush_and_close());
   } catch (error) {
     console.error("[quit] failed to close the window:", error);

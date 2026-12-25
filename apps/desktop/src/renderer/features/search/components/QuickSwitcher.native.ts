@@ -6,6 +6,7 @@ import {
 import { QuickSwitcherController } from "../lib/switcherController";
 import type { SearchController } from "../lib/searchController";
 import type { QuickSwitcherOpenOptions } from "../types";
+import type { ViewRegistryLike } from "../lib/leafIcon";
 
 export interface MountQuickSwitcherOptions {
   /** Vault-scoped search controller (e.g. `app.search`). */
@@ -23,6 +24,8 @@ export interface MountQuickSwitcherOptions {
   getRecentPaths?: () => string[];
   /** Optional host keymap for modal scope isolation. */
   keymap?: KeybindingService;
+  /** Injected view registry for row icon resolution. */
+  views?: ViewRegistryLike;
 }
 
 export interface QuickSwitcherHandle {
@@ -82,6 +85,7 @@ export function mountQuickSwitcher(
       : undefined,
     recentPaths: options.recentPaths,
     getRecentPaths: options.getRecentPaths,
+    views: options.views,
   };
 
   const createController = (): void => {
@@ -94,6 +98,7 @@ export function mountQuickSwitcher(
         : undefined,
       recentPaths: callbacks.recentPaths,
       getRecentPaths: callbacks.getRecentPaths,
+      views: callbacks.views,
     });
     registerScope();
   };

@@ -9,7 +9,7 @@ import type {
   ViewStateRegistry,
 } from "@workspace/app-api";
 import type { EndpointTables } from "@workspace/platform";
-import { Button } from "@workspace/ui/components/ui/button";
+import { VendorButton as Button } from "./vendorUi";
 
 /**
  * Injected capability context for the Drawing vendor island.

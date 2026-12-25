@@ -5,6 +5,6 @@ export function scheduleDeferredPreloads(): void {
   preloaded = true;
 
   setTimeout(() => {
-    void import("../features/settings/lib/registrations");
+    void import("../features/settings");
   }, 500);
 }

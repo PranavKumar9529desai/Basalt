@@ -20,7 +20,7 @@ import {
   type VanillaMenuEntry,
   type VanillaTooltip,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import type { RenameResult } from "@workspace/views/contracts";
+import type { RenameResult } from "@workspace/app-api";
 import { useRenameSignalStore } from "../../features/editor";
 import {
   type Workspace,

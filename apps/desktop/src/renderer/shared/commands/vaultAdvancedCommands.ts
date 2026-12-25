@@ -1,9 +1,9 @@
+import { getLiveEndpoints } from "../session/liveEndpoints";
 import {
   commandDeclaration,
   type CommandDeclaration,
 } from "@workspace/commands/pure";
 import { expectSuccess } from "@workspace/platform";
-import { getBootEndpoints } from "../session/bootTransport";
 import {
   basename,
   basaltNoteUri,
@@ -28,7 +28,7 @@ import {
 import { nextFreeName } from "./naming";
 
 function endpoints() {
-  return getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  return getAppRuntime()?.app.endpoints ?? getLiveEndpoints();
 }
 
 function notePaths(): string[] {

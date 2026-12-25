@@ -1,10 +1,6 @@
 //! Canvas event surface: build the interaction handlers (pan, drag, hover,
 //! context menu, excerpt hover fetches) and own their event listeners.
 
-import { expectSuccess } from "@workspace/platform";
-import {
-  getViewEndpoints,
-} from "@workspace/views";
 import { DisposableStore } from "@workspace/utils";
 import type { EngineContext } from "./context";
 import { createInteractions } from "../../lib/interactions";
@@ -68,7 +64,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     openFile: (path) => {
       const override = ctx.openFileRef?.current;
       if (override) return override(path);
-      return getViewEndpoints().queries.open_note({ path }).then(expectSuccess);
+      return Promise.reject(new Error("Graph requires an injected openFile port."));
     },
     toScreen: (wx, wy) => toScreen(wx, wy, ctx.viewRef.current),
     toWorld: (sx, sy) => toWorld(sx, sy, ctx.viewRef.current),

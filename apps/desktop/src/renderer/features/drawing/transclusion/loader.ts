@@ -3,10 +3,6 @@ import {
   resolveSubpathText,
 } from "@workspace/editor/live-preview";
 import { frontmatterBounds } from "@workspace/editor/pure";
-import { expectSuccess } from "@workspace/platform";
-import {
-  getViewEndpoints,
-} from "@workspace/views";
 import { stemOf } from "@workspace/ui";
 import type { ExcalidrawElementStub } from "../types";
 import type { TransclusionRef } from "./types";
@@ -151,8 +147,7 @@ export async function loadTransclusionContent(
 
   const readNote =
     deps.readNote ??
-    ((path: string) =>
-      getViewEndpoints().queries.open_note({ path }).then(expectSuccess));
+    ((_path: string) => Promise.reject(new Error("No note reader injected")));
   const candidates = resolveCandidatePaths(
     notePath,
     deps.findLinkTarget,

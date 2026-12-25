@@ -13,6 +13,7 @@ import type { LeafMode } from "@workspace/utils";
 import * as bookmarkService from "../lib/bookmarkService";
 import { useBookmarksStore } from "../store";
 import type { BookmarkGroupItem, BookmarkItem } from "../types";
+import type { BookmarkViewsLike } from "./BookmarkIcon.native";
 import {
   bookmarkTitleKey,
   createBookmarkItemRowElement,
@@ -25,6 +26,7 @@ export interface BookmarkTreeOptions {
   onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
   collisionKeys: ReadonlySet<string>;
   activePath?: string | null;
+  views?: BookmarkViewsLike | null;
 }
 
 export interface BookmarkTreeHandle {

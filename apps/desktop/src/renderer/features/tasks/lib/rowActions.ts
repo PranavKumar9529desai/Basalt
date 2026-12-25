@@ -1,11 +1,17 @@
 /**
- * Legacy row actions facade (lazy UI entry). Pure cross-note task-row I/O
- * lives in `taskRowService.ts`; the modal store stays UI-side.
+ * Row-action facade (lazy UI entry). Pure cross-note task-row I/O lives in
+ * `taskRowService.ts`; the active runtime injects its query port through the
+ * shell-owned task context.
  */
-import { TaskRowService } from "./taskRowService";
+import { TaskRowService, type TaskRowQueriesPort } from "./taskRowService";
+import { getTaskContext } from "./taskContext";
 import { useTaskModalStore } from "../store";
 
-const service = new TaskRowService();
+const service = new TaskRowService((): TaskRowQueriesPort => {
+  const queries = getTaskContext().getQueries?.();
+  if (!queries) throw new Error("Task queries are not configured.");
+  return queries;
+});
 
 /** Read a single task line's parsed components (for the edit modal). */
 export function getTaskLine(path: string, line: number) {

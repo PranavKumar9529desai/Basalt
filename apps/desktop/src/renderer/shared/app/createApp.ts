@@ -2,7 +2,7 @@ import { DisposableStore } from "@workspace/utils/pure";
 import {
   DocumentAuthority,
   ViewStateRegistry,
-} from "@workspace/views/contracts";
+} from "@workspace/app-api";
 import type { App } from "./App";
 import { EventBus } from "./EventBus";
 import { GraphClient } from "./GraphClient";

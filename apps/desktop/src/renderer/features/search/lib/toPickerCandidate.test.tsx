@@ -1,5 +1,5 @@
 import { createIconSvg } from "@workspace/ui/components/icons";
-import { installViewServices, type ViewServices } from "@workspace/views";
+import type { ViewRegistryLike } from "../lib/leafIcon";
 import { describe, expect, it } from "vitest";
 
 import type { FileResult } from "../types";
@@ -136,15 +136,14 @@ describe("toPickerCandidate", () => {
   });
 
   it("carries leafKind so a renamed marker-note keeps its leaf icon", () => {
-    installViewServices({
-      views: {
-        viewTypeForPath: () => null,
-        get: (type: string) =>
-          type === "kanban" ? { type, glyph: "kanban" } : undefined,
-      },
-    } as unknown as ViewServices);
+    const views = {
+      viewTypeForPath: () => null,
+      get: (type: string) =>
+        type === "kanban" ? { type, glyph: "kanban" } : undefined,
+    } as unknown as ViewRegistryLike;
     const candidate = toPickerCandidate(
       result({ path: "board.md", leafKind: "kanban" }),
+      views,
     );
     expect(candidate.badge).toBeUndefined();
     expect(leadingGlyph(candidate)).toBe("kanban");

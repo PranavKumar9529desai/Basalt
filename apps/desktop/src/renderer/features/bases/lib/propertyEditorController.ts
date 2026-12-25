@@ -5,7 +5,7 @@
  */
 import { DisposableStore } from "@workspace/utils/pure";
 import { basename } from "@workspace/utils";
-import { getViewServices } from "@workspace/views";
+import { basesServices } from "./basesHost";
 import type {
   MutateBasePropertiesResult,
   NotePropertyMutation,
@@ -67,7 +67,7 @@ function editToOp(edit: PropertyEdit): PropertyMutationOp {
 }
 
 function services(): OpenTabSyncServices {
-  return (getViewServices() ?? {}) as unknown as OpenTabSyncServices;
+  return (basesServices() ?? {}) as unknown as OpenTabSyncServices;
 }
 
 export function createPropertyEditorController(

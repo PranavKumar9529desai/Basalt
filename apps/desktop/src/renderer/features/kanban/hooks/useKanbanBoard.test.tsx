@@ -1,9 +1,6 @@
 import { act, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  DocumentAuthority,
-  type FileChangeBatch,
-} from "@workspace/views/contracts";
+import { DocumentAuthority, type FileChangeBatch } from "@workspace/app-api";
 import type { KanbanBoard } from "../types";
 import {
   KanbanDocumentController,

@@ -45,6 +45,8 @@ export function readmeRows(markdown: string): ReadmeRow[] {
 }
 
 /** Non-test `.tsx` adapter modules, sorted. */
+const COMPATIBILITY_STUB_PREFIX = "// Pure non-React compatibility surface.";
+
 export function adapterModules(root: string): string[] {
   const dir = path.join(root, ADAPTERS_DIR);
   if (!existsSync(dir)) return [];
@@ -52,6 +54,13 @@ export function adapterModules(root: string): string[] {
     .filter((entry) => entry.endsWith(".tsx") && !entry.includes(".test."))
     .map((entry) => entry.slice(0, -".tsx".length))
     .filter((name) => ADAPTER_NAME.test(name))
+    .filter((name) => {
+      const source = readFileSync(
+        path.join(dir, `${name}.tsx`),
+        "utf8",
+      );
+      return !source.startsWith(COMPATIBILITY_STUB_PREFIX);
+    })
     .sort();
 }
 
@@ -94,7 +103,9 @@ export function checkUiDocs(root: string): string[] {
   const problems: string[] = [];
   const adapters = adapterModules(root);
   if (adapters.length === 0) {
-    problems.push(`MISSING_ADAPTERS: no adapter modules under ${ADAPTERS_DIR}`);
+    if (!existsSync(path.join(root, ADAPTERS_DIR))) {
+      problems.push(`MISSING_ADAPTERS: no adapter modules under ${ADAPTERS_DIR}`);
+    }
     return problems;
   }
 

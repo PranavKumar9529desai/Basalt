@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Button } from "@workspace/ui/components/ui/button";
+import { VendorButton as Button } from "../lib/vendorUi";
 import type { CanvasXYNode } from "../lib/mapper";
 
 function GhostCardNodeInner({ data }: NodeProps<CanvasXYNode>) {

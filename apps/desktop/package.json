@@ -42,13 +42,9 @@
     "@fullcalendar/daygrid": "6.1.18",
     "@fullcalendar/interaction": "6.1.18",
     "@fullcalendar/list": "6.1.18",
-    "@fullcalendar/react": "6.1.18",
     "@fullcalendar/timegrid": "6.1.18",
     "@rolldown/plugin-babel": "^0.3.2",
     "@tailwindcss/vite": "catalog:default",
-    "@tanstack/react-router": "^1.161.4",
-    "@tanstack/react-virtual": "^3.13.18",
-    "@tanstack/router-plugin": "^1.161.4",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
@@ -72,7 +68,6 @@
     "typescript": "~5.8.3",
     "vite": "^8.4.0",
     "vite-plugin-wasm": "^3.6.0",
-    "vitest": "^4.1.11",
-    "zustand": "^5.0.11"
+    "vitest": "^4.1.11"
   }
 }

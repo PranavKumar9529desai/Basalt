@@ -1,7 +1,9 @@
-import { Icon } from "@workspace/ui/components/icons";
-import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
-import type { PreviewAlign, PreviewVariant } from "@workspace/views";
+import type { PreviewAlign, PreviewVariant } from "@workspace/ui/components/preview";
+import {
+  VendorHighlightedText as HighlightedText,
+  VendorIcon as Icon,
+} from "../lib/vendorUi";
 import type {
   CanvasPreviewCard,
   CanvasPreviewFileCard,

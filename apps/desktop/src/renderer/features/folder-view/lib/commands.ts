@@ -1,7 +1,4 @@
-import { expectSuccess } from "@workspace/platform";
-import {
-  getViewEndpoints,
-} from "@workspace/views";
+import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import {
   FOLDER_WINDOW_SIZE,
   type PatchFolderViewInput,
@@ -18,9 +15,10 @@ export type {
 
 export async function runFolderViewWindow(
   input: RunFolderWindowInput,
+  queries: EndpointTables["queries"],
 ): Promise<FolderViewResult> {
-  return getViewEndpoints()
-    .queries.run_folder_view_window({
+  return queries
+    .run_folder_view_window({
       path: input.path,
       offset: input.offset,
       count: input.count ?? FOLDER_WINDOW_SIZE,
@@ -31,9 +29,10 @@ export async function runFolderViewWindow(
 
 export async function patchFolderView(
   input: PatchFolderViewInput,
+  queries: EndpointTables["queries"],
 ): Promise<FolderViewResult> {
-  return getViewEndpoints()
-    .queries.patch_folder_view(input)
+  return queries
+    .patch_folder_view(input)
     .then(expectSuccess) as Promise<FolderViewResult>;
 }
 
@@ -42,8 +41,8 @@ export async function resetFolderView(input: {
   offset?: number;
   count?: number;
   search?: string;
-}): Promise<FolderViewResult> {
-  return getViewEndpoints()
-    .queries.reset_folder_view(input as ResetFolderViewInput)
+}, queries: EndpointTables["queries"]): Promise<FolderViewResult> {
+  return queries
+    .reset_folder_view(input as ResetFolderViewInput)
     .then(expectSuccess) as Promise<FolderViewResult>;
 }

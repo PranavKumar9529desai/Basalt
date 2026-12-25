@@ -1,5 +1,5 @@
 import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints } from "@workspace/views";
+import { requireBasesEndpoints } from "./basesHost";
 import type { BaseResult, ExtendedBaseConfigPatch, SaveBaseResult } from "../types";
 import { patchBaseAndQuery } from "./commands";
 import { patchViewField } from "./patchCore";
@@ -19,7 +19,7 @@ export function patchBase(
   patch: ExtendedBaseConfigPatch,
   expectedRev?: string | null,
 ) {
-  return getViewEndpoints().queries
+  return requireBasesEndpoints().queries
     .patch_base({
       path,
       patch: { ...patch, view: patchViewField(patch, view) },
@@ -46,7 +46,7 @@ export function patchBaseWithResult(
 }
 
 export function createItem(path: string, view: string | undefined) {
-  return getViewEndpoints().queries
+  return requireBasesEndpoints().queries
     .create_base_item({ path, view: view ?? null })
     .then(expectSuccess);
 }

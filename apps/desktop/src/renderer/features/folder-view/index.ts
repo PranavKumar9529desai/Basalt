@@ -1,2 +1,8 @@
-// Lazy UI entry for the folder-view feature. Runtime API lives only in `./runtime`.
-export { FolderView } from "./components/FolderView";
+// Native UI entry for the folder-view feature (no React).
+export {
+  mountFolderView,
+  createFolderBasaltView,
+  type FolderViewHandle,
+  type FolderViewTabLike,
+  type MountFolderViewOptions,
+} from "./components/native/folderView";

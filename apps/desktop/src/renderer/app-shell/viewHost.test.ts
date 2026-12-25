@@ -11,11 +11,7 @@ import {
 import { Workspace } from "../features/workspace";
 import { createWorkspaceEventSink, ViewRegistry } from "../shared/app";
 import type { App } from "../shared/app/App";
-import { registerLegacyView, registerNativeView } from "./appViews";
-import {
-  createLegacyViewAdapter,
-  type LegacyViewRenderPort,
-} from "./legacyViewBridge";
+import { registerNativeView } from "./appViews";
 import { ViewHost } from "./viewHost";
 
 interface LifecycleRecord {
@@ -446,75 +442,6 @@ describe("ViewHost", () => {
 
     h.makeHost();
     expect(h.viewStates.harvest(leaf.id)).toEqual({ source: "explicit" });
-  });
-
-  it("adapts allowlisted legacy views through the single bridge and rejects unlisted ones", () => {
-    const h = createHarness();
-    cleanups.push(h.cleanup);
-    const portOps: string[] = [];
-    const renderPort: LegacyViewRenderPort = {
-      mount(_containerEl, descriptor) {
-        portOps.push(`mount:${descriptor.type}`);
-      },
-      update(_containerEl, descriptor, _ctx, _state, meta) {
-        portOps.push(
-          `update:${descriptor.type}:${meta?.isNavigation ? "nav" : "state"}`,
-        );
-      },
-      setVisible(_containerEl, visible) {
-        portOps.push(`visible:${visible}`);
-      },
-      unmount(_containerEl, leafId) {
-        portOps.push(`unmount:${leafId}`);
-      },
-    };
-
-    registerLegacyView(
-      h.app,
-      { type: "markdown", name: "Markdown", component: () => null },
-      renderPort,
-    );
-    registerLegacyView(h.app, {
-      type: "unlisted-legacy",
-      name: "Unlisted",
-      component: () => null,
-    });
-
-    const tabs = h.workspace.ensureRootTabs();
-    const mdLeaf = h.workspace.createLeaf("markdown", { path: "a.md" });
-    const badLeaf = h.workspace.createLeaf("unlisted-legacy", { path: "x" });
-    tabs.insertChild(mdLeaf);
-    tabs.insertChild(badLeaf);
-    tabs.setCurrentTab(0);
-    h.workspace.setActiveLeaf(mdLeaf);
-    h.workspace.handleLayoutChange("split");
-
-    const host = h.makeHost({
-      legacyAdapter: createLegacyViewAdapter(renderPort),
-    });
-
-    expect(host.isMounted(mdLeaf.id)).toBe(true);
-    mdLeaf.setViewState(
-      { state: { ...mdLeaf.state, viewMode: "reading" } },
-      { pushHistory: false },
-    );
-    expect(portOps).toEqual([
-      "mount:markdown",
-      "visible:true",
-      "update:markdown:state",
-    ]);
-
-    h.workspace.setActiveLeaf(badLeaf);
-    h.workspace.handleLayoutChange("split");
-    const unavailableEl = badLeaf.contentEl.querySelector(
-      "[data-view-unavailable-reason]",
-    );
-    expect(unavailableEl?.getAttribute("data-view-unavailable-reason")).toBe(
-      "not-allowlisted",
-    );
-
-    h.workspace.closeLeaf(mdLeaf);
-    expect(portOps.at(-1)).toBe(`unmount:${mdLeaf.id}`);
   });
 
   it("replaces an unavailable placeholder when the real native view registers later", () => {

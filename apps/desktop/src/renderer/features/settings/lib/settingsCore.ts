@@ -1,8 +1,5 @@
 import type { ReadonlySignal } from "@workspace/utils/pure";
-import {
-  normalizePasteMediaFetch,
-  type PasteMediaFetchMode,
-} from "@workspace/views";
+import { normalizePasteMediaFetch, type PasteMediaFetchMode } from "@workspace/app-api";
 import {
   SETTINGS_DEFAULTS as GENERATED_DEFAULTS,
   SETTINGS_SCHEMA,

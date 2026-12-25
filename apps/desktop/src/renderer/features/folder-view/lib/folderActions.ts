@@ -1,4 +1,4 @@
-import { expectSuccess } from "@workspace/platform";
+import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import {
   folderPathFromUri,
   folderUriFor,
@@ -6,20 +6,26 @@ import {
   leafModeForEvent,
   type LeafMode,
 } from "@workspace/utils";
-import {
-  getViewEndpoints,
-  getViewServices,
-  type ViewServices,
-} from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 import { moveEntriesToFolder } from "./folderMove";
 import type { FolderViewEntry } from "../types";
 
+function requireEndpoints(services: ViewServices): EndpointTables {
+  if (!services.endpoints) {
+    throw new Error("folder-view actions require view service endpoints");
+  }
+  return services.endpoints;
+}
+
 export async function createUntitledNoteInFolder(
   targetFolder: string,
-  services: Pick<ViewServices, "refreshVaultTree" | "openNote">,
+  services: Pick<ViewServices, "refreshVaultTree" | "openNote" | "endpoints">,
   refresh: () => Promise<void>,
 ) {
-  const created = await getViewEndpoints().queries
+  if (!services.endpoints) {
+    throw new Error("folder-view actions require view service endpoints");
+  }
+  const created = await services.endpoints.queries
     .create_untitled_note({ parent: targetFolder || null })
     .then(expectSuccess);
   await services.refreshVaultTree?.();
@@ -50,14 +56,11 @@ export function createFolderViewActions({
   refresh,
   services: initialServices,
 }: FolderViewActionsOptions) {
-  const services =
-    initialServices ??
-    (getViewServices() as ViewServices | null);
+  const services = initialServices;
   if (!services) {
-    throw new Error(
-      "folder-view actions require installed view services",
-    );
+    throw new Error("folder-view actions require view services");
   }
+  const endpoints = () => requireEndpoints(services);
   const parentFolder = isFolderUri(tabPath)
     ? folderPathFromUri(tabPath)
     : "";
@@ -103,7 +106,7 @@ export function createFolderViewActions({
   const createNoteInFolder = async (
     targetFolder = parentFolder,
   ) => {
-    const created = await getViewEndpoints().queries
+    const created = await endpoints().queries
       .create_untitled_note({ parent: targetFolder || null })
       .then(expectSuccess);
     await services.refreshVaultTree?.();
@@ -117,7 +120,7 @@ export function createFolderViewActions({
 
   const createSubfolder = async (name: string): Promise<void> => {
     const trimmed = name.trim() || "Untitled folder";
-    await (services.endpoints ?? getViewEndpoints()).queries
+    await endpoints().queries
       .create_folder({ name: trimmed, parent: parentFolder || null })
       .then(expectSuccess);
     await services.refreshVaultTree?.();
@@ -125,7 +128,7 @@ export function createFolderViewActions({
   };
 
   const deleteEntry = async (entryPath: string): Promise<void> => {
-    await (services.endpoints ?? getViewEndpoints()).hostCommands
+    await endpoints().hostCommands
       .host_trash_paths({ paths: [entryPath] })
       .then(expectSuccess);
     await services.refreshVaultTree?.();
@@ -133,7 +136,7 @@ export function createFolderViewActions({
   };
 
   const duplicateEntry = async (entryPath: string): Promise<void> => {
-    await (services.endpoints ?? getViewEndpoints()).queries
+    await endpoints().queries
       .duplicate_file({ path: entryPath })
       .then(expectSuccess);
     await services.refreshVaultTree?.();
@@ -148,6 +151,7 @@ export function createFolderViewActions({
       [sourcePath],
       targetFolderPath,
       services.runPathMove,
+      endpoints().queries,
     );
     if (!moved) return;
     await refresh();

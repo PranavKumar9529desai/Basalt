@@ -2,24 +2,16 @@ import {
   isNativeViewDescriptor,
   type AppHub,
   type BasaltView,
-  type ResolvedViewDescriptor,
   type ViewMountContext,
   type ViewStateUpdateMeta,
   type WorkspaceLeafHandle,
 } from "@workspace/app-api";
 import { DisposableStore, type IDisposable } from "@workspace/utils/pure";
-import { isAllowlistedLegacyView } from "./legacyViewBridge";
 
 export type ViewHostUnavailableReason =
   | "unregistered"
-  | "not-allowlisted"
   | "missing-factory"
   | "mount-error";
-
-export type LegacyViewAdapter = (
-  descriptor: ResolvedViewDescriptor,
-  ctx: ViewMountContext,
-) => BasaltView | null;
 
 export interface ViewHostWorkspaceLike {
   getAllLeaves(): readonly WorkspaceLeafHandle[];
@@ -29,7 +21,6 @@ export interface ViewHostWorkspaceLike {
 export interface ViewHostOptions {
   readonly app: AppHub;
   readonly workspace: ViewHostWorkspaceLike;
-  readonly legacyAdapter?: LegacyViewAdapter;
   /** Optional filter limiting which view types this host manages. */
   readonly shouldManage?: (viewType: string) => boolean;
   readonly createUnavailableView?: (
@@ -92,10 +83,7 @@ function defaultUnavailableView(
   reason: ViewHostUnavailableReason,
 ): BasaltView {
   let rootEl: HTMLElement | null = null;
-  const label =
-    reason === "not-allowlisted"
-      ? `Legacy view not allowlisted: ${viewType}`
-      : `View unavailable: ${viewType}`;
+  const label = `View unavailable: ${viewType}`;
   return {
     type: viewType,
     mount(containerEl: HTMLElement): void {
@@ -124,7 +112,6 @@ function defaultUnavailableView(
 export class ViewHost {
   private readonly app: AppHub;
   private readonly workspace: ViewHostWorkspaceLike;
-  private readonly legacyAdapter: LegacyViewAdapter | undefined;
   private readonly shouldManage: ((viewType: string) => boolean) | undefined;
   private readonly createUnavailableView: (
     viewType: string,
@@ -141,7 +128,6 @@ export class ViewHost {
   constructor(options: ViewHostOptions) {
     this.app = options.app;
     this.workspace = options.workspace;
-    this.legacyAdapter = options.legacyAdapter;
     this.shouldManage = options.shouldManage;
     this.createUnavailableView = options.createUnavailableView ?? defaultUnavailableView;
 
@@ -311,11 +297,7 @@ export class ViewHost {
     for (const record of Array.from(this.records.values())) {
       if (!record.isFallback) continue;
       const descriptor = this.app.views.get(record.viewType);
-      const canResolve =
-        isNativeViewDescriptor(descriptor) ||
-        (Boolean(descriptor?.component) &&
-          isAllowlistedLegacyView(record.viewType, descriptor) &&
-          this.legacyAdapter !== undefined);
+      const canResolve = isNativeViewDescriptor(descriptor);
       if (!canResolve) continue;
       const leaf = this.workspace.getLeafById(record.leafId) ?? record.leaf;
       const visible = isLeafVisible(leaf);
@@ -334,13 +316,6 @@ export class ViewHost {
     }
     if (isNativeViewDescriptor(descriptor)) {
       return { view: descriptor.createView(ctx), isFallback: false };
-    }
-    if (!isAllowlistedLegacyView(viewType, descriptor)) {
-      return { view: this.createUnavailableView(viewType, "not-allowlisted"), isFallback: true };
-    }
-    if (descriptor.component && this.legacyAdapter) {
-      const adapted = this.legacyAdapter(descriptor, ctx);
-      if (adapted) return { view: adapted, isFallback: false };
     }
     return { view: this.createUnavailableView(viewType, "missing-factory"), isFallback: true };
   }

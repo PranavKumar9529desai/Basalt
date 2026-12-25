@@ -2,8 +2,6 @@ import { declareForTest, testCommandService as commandService } from "./testUtil
 import { EditorView } from "@codemirror/view";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createEndpointTables } from "@workspace/platform";
-import { installViewServices, type ViewServices } from "@workspace/views/contracts";
 import { getEditorControllerRegistry } from "../../features/editor";
 import { bindSettingsClient, getSetting } from "../../features/settings";
 import { EventBus, SettingsClient } from "../app";
@@ -82,9 +80,6 @@ describe("editor navigation and insertion commands", () => {
     unbindSettings = bindSettingsClient(
       new SettingsClient(transport, new EventBus()),
     );
-    installViewServices({
-      endpoints: createEndpointTables(transport),
-    } as unknown as ViewServices);
     declareForTest(editorNavInsertCommandDeclarations());
     view = mountActiveEditor("# Alpha\n\ntext\n## Beta section\nmore", LEAF_ID);
   });

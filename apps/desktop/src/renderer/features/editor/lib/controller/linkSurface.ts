@@ -6,7 +6,7 @@
  * the first time.
  */
 import type { LinkTargetKind } from "@workspace/editor";
-import type { ViewServices } from "@workspace/views";
+import type { EditorViewServices } from "../../types";
 import type { LeafMode } from "@workspace/utils";
 import { getEditorControllerRegistry } from "../registry";
 import { resolveSubpathSync } from "../wikilink-wasm";
@@ -18,7 +18,7 @@ interface LinkOpenOptions {
 }
 
 export function linkSurfaceConfig(
-  services: ViewServices,
+  services: EditorViewServices,
   /** The note this surface is editing — a remote-image save must file the
    *  asset under THIS note, never whichever tab happens to be active. */
   notePath: () => string | null,

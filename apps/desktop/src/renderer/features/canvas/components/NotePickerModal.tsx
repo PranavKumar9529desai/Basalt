@@ -1,9 +1,6 @@
-import {
-  FilePicker,
-  type PickerCandidate,
-} from "@workspace/ui/components/file-picker";
-import { getPickerServices } from "@workspace/views";
+import type { PickerCandidate } from "@workspace/ui/components/file-picker";
 import { useCallback, useMemo } from "react";
+import { VendorFilePicker as FilePicker } from "../lib/vendorUi";
 
 export interface NotePickerModalProps {
   isOpen: boolean;
@@ -21,9 +18,7 @@ export function NotePickerModal({
 }: NotePickerModalProps) {
   const query = useCallback(
     (text: string) => {
-      if (searchNotes) return searchNotes(text);
-      const legacy = getPickerServices();
-      return legacy ? legacy.searchNotes(text) : Promise.resolve([]);
+      return searchNotes ? searchNotes(text) : Promise.resolve([]);
     },
     [searchNotes],
   );

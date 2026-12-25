@@ -1,14 +1,10 @@
-// Lazy UI entry for the bookmarks feature.
-import { lazy } from "react";
-
-export const DockBookmarks = lazy(() =>
-  import("./components/DockBookmarks").then((m) => ({
-    default: m.DockBookmarks,
-  })),
-);
-
-// TEMPORARY (until T14): pre-existing compatibility exports for the dock,
-// commands, and persistence facade. Runtime API lives only in `./runtime`.
+// Native UI entry for the bookmarks feature (no React).
+export {
+  createBookmarksBasaltView,
+  mountDockBookmarks,
+  type DockBookmarksProps,
+  type DockBookmarksHandle,
+} from "./components/DockBookmarks.native";
 export { bookmarkGroupCommandDeclarations } from "./lib/commands";
 export {
   BookmarkService,

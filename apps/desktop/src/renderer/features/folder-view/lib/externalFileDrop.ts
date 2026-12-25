@@ -1,5 +1,5 @@
 import { signal, DisposableStore, type ReadonlySignal } from "@workspace/utils/pure";
-import type { ViewServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 import { importDroppedFiles } from "./importDroppedFiles";
 
 /** True when the drag payload carries OS files rather than internal app data. */
@@ -15,7 +15,7 @@ export interface ExternalFileDropOptions {
   folderPath?: string;
   refresh: () => Promise<void>;
   onError?: (message: string) => void;
-  services?: Pick<ViewServices, "refreshVaultTree" | "runPathMove">;
+  services?: ViewServices;
   /** Stop bubbling so a nested card owns its own folder drop. */
   stopPropagation?: boolean;
 }

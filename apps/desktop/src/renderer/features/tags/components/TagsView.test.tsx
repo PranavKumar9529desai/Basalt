@@ -85,7 +85,7 @@ function emitTagEvent(topic: string, payload: unknown) {
 
 import { TagRecordsController } from "../lib/tagRecordsController";
 import type { TagCountsAppLike } from "../types";
-import { installViewServices, type ViewServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 
 const fakeTagRecords = new TagRecordsController(() => ({
   setTagRecord: async (args) => {
@@ -167,6 +167,11 @@ const fakeApp: TagCountsAppLike = {
   },
 } as unknown as TagCountsAppLike;
 
+const tagServices = {
+  endpoints: fakeApp.endpoints,
+  openNote: openNoteMock,
+} as unknown as ViewServices;
+
 // @tanstack/react-virtual measures the scroll element via offsetHeight /
 // offsetWidth, which are 0 in jsdom. Force a non-zero viewport so the rows
 // are actually rendered and assertable.
@@ -196,7 +201,11 @@ afterEach(() => {
 function renderTags(props: { app?: TagCountsAppLike | null } = {}): TagsViewHandle {
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const handle = mountTagsView(container, { app: fakeApp, ...props });
+  const handle = mountTagsView(container, {
+    app: fakeApp,
+    services: tagServices,
+    ...props,
+  });
   cleanups.push(() => {
     handle.destroy();
     container.remove();
@@ -206,10 +215,6 @@ function renderTags(props: { app?: TagCountsAppLike | null } = {}): TagsViewHand
 
 describe("TagsView", () => {
   beforeEach(() => {
-    installViewServices({
-      endpoints: fakeApp.endpoints,
-      openNote: openNoteMock,
-    } as unknown as ViewServices);
     vi.mocked(hostCall).mockReset();
     vi.mocked(hostCall).mockResolvedValue([]);
     tagsState.counts = null;

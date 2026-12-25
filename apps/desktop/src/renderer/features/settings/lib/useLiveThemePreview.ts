@@ -1,5 +1,4 @@
-import { create } from "zustand";
-import { devtools } from "zustand/middleware";
+import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
 import { themes, type ThemeId } from "@workspace/theme/manifest";
 import {
   getSetting,
@@ -60,9 +59,8 @@ function isValidThemeId(id: string): id is ThemeId {
  * - `commit(origin)` delegates the reveal animation and persists on completion.
  * - `revert()` (or Escape/backdrop/unmount) restores the initial theme.
  */
-export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
-  devtools(
-    (set, get) => ({
+export const useLiveThemePreviewStore = createVanillaStore<LiveThemePreviewStore>(
+  (set, get) => ({
       isOpen: false,
       initialThemeId: null,
       candidateThemeId: null,
@@ -113,9 +111,7 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
         refreshEditorThemeCaches();
         set({ isOpen: false, initialThemeId: null, candidateThemeId: null });
       },
-    }),
-    { name: "live-theme-preview" },
-  ),
+  }),
 );
 
 /** Alias hook for useLiveThemePreviewStore. */

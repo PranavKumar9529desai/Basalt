@@ -4,7 +4,6 @@ import type {
   ViewMountContext,
 } from "@workspace/app-api";
 import { LEAF_EXTENSIONS } from "@workspace/utils/pure";
-import type { ComponentType } from "react";
 import type {
   VendorViewProps,
   VendorViewType,
@@ -15,11 +14,11 @@ import {
   tabInfoFromLeafHandle,
   type VendorContextHostServices,
 } from "./vendorContext";
-import type { VendorEscapeRoot } from "./vendorEscapeRoot";
+import type { VendorEscapeRoot, VendorLeafMountOptions } from "./vendorEscapeRoot";
 
 export type VendorEscapeRootLoader = () => Promise<VendorEscapeRoot>;
 
-export type VendorIslandLoader = () => Promise<ComponentType<VendorViewProps>>;
+export type VendorIslandLoader = () => Promise<VendorLeafMountOptions["Component"]>;
 
 export interface CreateVendorBasaltViewOptions {
   readonly type: VendorViewType;
@@ -183,12 +182,12 @@ export interface SharedVendorHostOptions {
 
 const defaultLoadCanvas: VendorIslandLoader = () =>
   import("../features/canvas").then(
-    (m) => m.CanvasView as unknown as ComponentType<VendorViewProps>,
+    (m) => m.CanvasView as unknown as VendorLeafMountOptions["Component"],
   );
 
 const defaultLoadDrawing: VendorIslandLoader = () =>
   import("../features/drawing").then(
-    (m) => m.DrawingView as unknown as ComponentType<VendorViewProps>,
+    (m) => m.DrawingView as unknown as VendorLeafMountOptions["Component"],
   );
 
 export function createCanvasVendorView(

@@ -72,6 +72,8 @@ export interface SettingsSectionMountContext {
   readonly keymap?: KeybindingService;
   /** Portal/popover container when mounted inside a dialog. */
   readonly container?: HTMLElement;
+  /** Injected live endpoint table for settings IO (snippets/fonts/spellcheck). */
+  readonly getEndpoints?: () => import("@workspace/platform").EndpointTables | null;
 }
 
 export interface SettingsSectionHandle {

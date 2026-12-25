@@ -4,11 +4,8 @@ import type {
   WorkspaceLeafHandle,
 } from "@workspace/app-api";
 import type { KeybindingService } from "@workspace/keybindings/pure";
-import {
-  getViewServices,
-  type ViewServices,
-  type ViewTabInfo,
-} from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/app-api";
+import type { EditorViewServices } from "../types";
 import {
   createMarkdownLeafController,
   type MarkdownLeafController,
@@ -18,7 +15,7 @@ import {
 export const MARKDOWN_VIEW_TYPE = "markdown";
 
 export interface MarkdownEditorViewOptions {
-  readonly services?: ViewServices;
+  readonly services?: EditorViewServices;
   readonly keybindingService?: KeybindingService;
   readonly createLeafController?: (
     options: MarkdownLeafControllerOptions,
@@ -95,12 +92,12 @@ function resolveKeybindingService(
 
 function resolveServices(
   ctx: ViewMountContext,
-  override?: ViewServices,
-): ViewServices {
-  const base = override ?? getViewServices();
+  override?: EditorViewServices,
+): EditorViewServices {
+  const base = override;
   if (!base) {
     throw new Error(
-      "MarkdownEditorView requires ViewServices via options.services or installViewServices().",
+      "MarkdownEditorView requires injected EditorViewServices.",
     );
   }
   return {

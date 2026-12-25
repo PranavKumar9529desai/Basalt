@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
 import { pluginPromptResult } from "./lib/api";
 import type { PluginModalPayload, PluginPromptPayload } from "./types";
 
@@ -7,11 +7,6 @@ interface PluginNoticeItem {
   message: string;
 }
 
-/**
- * Ephemeral plugin UI state (notices, active modal, pending prompt).
- * Registry state (plugins, ribbon, status bar, editor extensions) lives on
- * `App.plugins` (`PluginHostClient`).
- */
 interface PluginsStore {
   notices: PluginNoticeItem[];
   activeModal: PluginModalPayload | null;
@@ -23,13 +18,12 @@ interface PluginsStore {
   closeModal: () => void;
   openPrompt: (prompt: PluginPromptPayload) => void;
   resolvePrompt: (promptId: number, value: string | null) => Promise<void>;
-  /** Clear ephemeral UI state on vault teardown. */
   reset: () => void;
 }
 
 let noticeCounter = 0;
 
-export const usePluginsStore = create<PluginsStore>()((set, get) => ({
+export const usePluginsStore = createVanillaStore<PluginsStore>((set, get) => ({
   notices: [],
   activeModal: null,
   pendingPrompt: null,

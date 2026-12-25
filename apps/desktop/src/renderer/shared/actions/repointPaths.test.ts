@@ -10,21 +10,6 @@ import {
 } from "../commands/testUtils";
 import { repointPaths, type PathMove } from "./repointPaths";
 
-vi.mock("@workspace/views", () => ({
-  viewRegistry: {
-    viewTypeForPath: () => "markdown",
-    getBySide: () => [],
-    get: () => undefined,
-    getAll: () => [],
-    register: vi.fn(),
-    unregister: vi.fn(),
-  },
-  viewStateRegistry: {
-    harvest: () => undefined,
-    register: () => ({ dispose: () => {} }),
-  },
-}));
-
 const PANE = "pane-repoint-test";
 
 interface FakeDoc {

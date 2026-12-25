@@ -218,11 +218,11 @@ describe("basalt/no-direct-vault-reads", () => {
     expect(reported).toHaveLength(1);
   });
 
-  it("reports a derived read from packages/views", () => {
+  it("reports a derived read from a renderer view helper", () => {
     const reported = run(
       "get_tag_counts",
       "",
-      "/home/user/Basalt/packages/views/src/Tags.tsx",
+      "/home/user/Basalt/apps/desktop/src/renderer/shared/Tags.ts",
     );
     expect(reported).toHaveLength(1);
   });
@@ -273,7 +273,7 @@ describe("basalt/no-app-context", () => {
     expect(reported).toHaveLength(1);
   });
 
-  it("ignores files outside renderer and packages/views", () => {
+  it("ignores files outside the renderer scope", () => {
     const reported = run("/home/user/Basalt/packages/editor/src/x.ts");
     expect(reported).toHaveLength(0);
   });
@@ -1890,9 +1890,9 @@ describe("basalt/no-adhoc-icon-dom", () => {
       "/home/user/Basalt/packages/ui/src/components/icons/dom.ts",
       "/home/user/Basalt/packages/ui/src/components/brand/BasaltMark.tsx",
       "/home/user/Basalt/apps/plugins/examples/pomodoro/ui/src/components/AnalogClock.tsx",
-      "/home/user/Basalt/apps/desktop/src/renderer/features/folder-view/components/FolderShape.tsx",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/folder-view/components/FolderShape.ts",
       "/home/user/Basalt/packages/editor/src/preview/inline-marks.ts",
-      "/home/user/Basalt/packages/views/src/lib/preview-svg.ts",
+      "/home/user/Basalt/packages/ui/src/components/preview.tsx",
       "/home/user/Basalt/packages/ui/src/components/icons/Icon.tsx",
     ]) {
       expect(
@@ -1915,6 +1915,85 @@ describe("basalt/no-adhoc-icon-dom", () => {
   it("does not flag non-SVG DOM/HTML strings", () => {
     expect(run("Literal", literal("<span>plain</span>"))).toHaveLength(0);
     expect(run("Literal", literal("svg"))).toHaveLength(0);
+  });
+});
+
+describe("basalt/no-react-in-runtime-layers", () => {
+  const rule = plugin.rules["no-react-in-runtime-layers"];
+  const RENDERER =
+    "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.ts";
+  const literal = (value) => ({ type: "Literal", value });
+  const run = (filename, listener, node) => {
+    const reported = [];
+    const context = {
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    if (typeof listener === "string") listeners[listener]?.(node);
+    else for (const [name, visitor] of Object.entries(listener)) listeners[name]?.(visitor);
+    return reported;
+  };
+
+  it("reports React, React DOM, and @ui-sdk/react imports in first-party app code", () => {
+    for (const source of ["react", "react-dom/client", "react/jsx-runtime", "@ui-sdk/react"]) {
+      const reported = run(RENDERER, "ImportDeclaration", {
+        source: literal(source),
+      });
+      expect(reported, source).toHaveLength(1);
+      expect(reported[0].message).toContain("First-party React import");
+    }
+  });
+
+  it("reports type-only React imports outside the allowlist", () => {
+    const reported = run(RENDERER, "ImportDeclaration", {
+      source: literal("react"),
+      importKind: "type",
+    });
+    expect(reported).toHaveLength(1);
+  });
+
+  it("reports removed views and React hook subpaths", () => {
+    for (const source of [
+      "@workspace/views",
+      "@workspace/views/react",
+      "@workspace/utils/react",
+      "@workspace/commands/react",
+      "@workspace/keybindings/react",
+    ]) {
+      const reported = run(RENDERER, "ImportDeclaration", {
+        source: literal(source),
+      });
+      expect(reported, source).toHaveLength(1);
+    }
+  });
+
+  it("allows React only in the vendor islands and the host escape root", () => {
+    for (const filename of [
+      "/home/user/Basalt/apps/desktop/src/renderer/features/canvas/components/CanvasView.tsx",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/drawing/components/DrawingView.tsx",
+      "/home/user/Basalt/apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx",
+    ]) {
+      const reported = run(filename, "ImportDeclaration", {
+        source: literal("react"),
+      });
+      expect(reported, filename).toHaveLength(0);
+    }
+  });
+
+  it("reports first-party JSX outside the vendor islands", () => {
+    const reported = run(RENDERER, { JSXElement: { type: "JSXElement" } }, { type: "JSXElement" });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("First-party JSX");
+  });
+
+  it("ignores test files", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.test.tsx",
+      "ImportDeclaration",
+      { source: literal("react") },
+    );
+    expect(reported).toHaveLength(0);
   });
 });
 

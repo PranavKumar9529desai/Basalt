@@ -6,8 +6,8 @@
 import { createIconSvg, resolveIconName } from "@workspace/icons";
 import { mountVanillaButton } from "@workspace/ui/components/ui/vanilla-primitive";
 import { basenameWithoutMd } from "@workspace/utils/pure";
-import { getViewServices } from "@workspace/views";
 import { formatCell } from "../../lib/formatCell";
+import { basesServices } from "../../lib/basesHost";
 import { identityTitle, rowKey } from "../../lib/rowIdentity";
 import { isEditableNotePath } from "../../lib/table";
 import { formatListCell } from "../ListBody.helpers";
@@ -45,7 +45,7 @@ function cardImageSrc(
   const cell = imageProperty ? row.cells[imageProperty] : undefined;
   if (!cell || cell.type !== "link" || !cell.path) return undefined;
   return (
-    getViewServices()?.resolveAsset?.(cell.path) ??
+    basesServices()?.resolveAsset?.(cell.path) ??
     `asset://localhost/${cell.path}`
   );
 }
@@ -158,7 +158,7 @@ export function mountNoteCard(
       current;
     const title = rowTitle(row, identityProperty);
     const coverImageSrc = cardImageSrc(row, imageProperty);
-    const views = getViewServices()?.views;
+    const views = basesServices()?.views;
     const viewType =
       row.leaf_kind ?? views?.viewTypeForPath(row.path) ?? "markdown";
     const glyph =

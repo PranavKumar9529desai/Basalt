@@ -15,6 +15,7 @@ import {
   type MatchRow as MatchRowData,
 } from "../lib/resultRows";
 import type { SearchController } from "../lib/searchController";
+import type { ViewServices } from "@workspace/app-api";
 import type {
   PreviewDeps,
   SearchAppLike,
@@ -36,6 +37,7 @@ export interface MountSearchModalOptions {
   previewDeps: PreviewDeps;
   app?: SearchAppLike | null;
   keymap?: KeybindingService;
+  services?: ViewServices;
 }
 
 export interface SearchModalHandle {
@@ -146,6 +148,8 @@ export function mountSearchModal(
 
   const preview = mountSearchPreview({
     onKeyDown: (event) => handleSearchKeys(event, 2),
+    views: options.services?.views,
+    resolveAsset: options.services?.resolveAsset,
   });
   body.append(list.element, preview.element);
 

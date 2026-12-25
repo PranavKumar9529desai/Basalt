@@ -10,7 +10,7 @@ import {
   type MaterializedPasteAsset,
 } from "@workspace/platform";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
-import { normalizePasteMediaFetch, type PastePolicy } from "@workspace/views";
+import { normalizePasteMediaFetch, type PastePolicy } from "@workspace/app-api";
 import { Transaction } from "@codemirror/state";
 import { isPasteCurrent } from "./pasteAsPicker";
 import type { LinkSuggestion, SaveStatus } from "../types";

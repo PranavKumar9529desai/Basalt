@@ -10,7 +10,6 @@ import {
 } from "@workspace/editor";
 import { expectSuccess, openUrl, suggestFiles, toLinkSuggestions } from "@workspace/platform";
 import { type OpenNoteOptions } from "@workspace/app-api";
-import { getViewEndpoints, getViewServices } from "@workspace/views";
 import { CanvasContext } from "../lib/CanvasContext";
 
 export interface CanvasCardEditorProps {
@@ -71,20 +70,18 @@ export function CanvasCardEditor({
   onCancelRef.current = onCancel;
   latestTextRef.current = text;
 
-  const injected = useContext(CanvasContext)?.viewContext ?? null;
-  const services = injected ?? getViewServices();
+  const services = useContext(CanvasContext)?.viewContext ?? null;
 
   const onFetchLinks = useCallback(async (query: string) => {
     try {
       // Same suggester as the note editor and the quick switcher.
-      const suggestions = await suggestFiles(
-        services?.endpoints ?? getViewEndpoints(),
-        {
-          query,
-          mode: "link",
-          limit: 20,
-        },
-      );
+      const endpoints = services?.endpoints;
+      if (!endpoints) return [];
+      const suggestions = await suggestFiles(endpoints, {
+        query,
+        mode: "link",
+        limit: 20,
+      });
       return toLinkSuggestions(suggestions);
     } catch {
       return [];
@@ -93,7 +90,9 @@ export function CanvasCardEditor({
 
   const onFetchTags = useCallback(async (query: string) => {
     try {
-      return await (services?.endpoints ?? getViewEndpoints()).queries
+      const endpoints = services?.endpoints;
+      if (!endpoints) return [];
+      return await endpoints.queries
         .autocomplete_tags({ prefix: query })
         .then(expectSuccess);
     } catch {
@@ -112,13 +111,17 @@ export function CanvasCardEditor({
   );
 
   const openExternalLink = useCallback((url: string) => {
-    openUrl(services?.endpoints ?? getViewEndpoints(), url).catch((err) => {
+    const endpoints = services?.endpoints;
+    if (!endpoints) return;
+    openUrl(endpoints, url).catch((err) => {
       console.error("[CanvasCardEditor] Failed to open external URL:", err);
     });
   }, [services?.endpoints]);
 
   const runQuery = useCallback(async (dql: string): Promise<QueryResult> => {
-    return await (services?.endpoints ?? getViewEndpoints()).queries
+    const endpoints = services?.endpoints;
+    if (!endpoints) return { columns: [], rows: [], total: 0 };
+    return await endpoints.queries
       .run_query({ dql })
       .then(expectSuccess);
   }, [services?.endpoints]);

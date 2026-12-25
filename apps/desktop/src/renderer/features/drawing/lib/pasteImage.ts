@@ -1,5 +1,5 @@
 import { imageExtensionForMime } from "@workspace/platform";
-import type { PastedImageData } from "@workspace/views";
+import type { PastedImageData } from "@workspace/app-api";
 
 /**
  * Drawing-canvas image-paste fallback (Ctrl+V / paste menu into Excalidraw).

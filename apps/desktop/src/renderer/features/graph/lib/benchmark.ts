@@ -18,11 +18,10 @@
  * (two worker boots). Run the VITE_BENCH=1 prod bin for representative
  * cold-open numbers.
  */
-import { expectSuccess } from "@workspace/platform";
-import {
-  getViewEndpoints,
-} from "@workspace/views";
-import { benchTrace, frame, type SurfaceSpec } from "@workspace/benchmarks";
+import { expectSuccess, type EndpointTables } from "@workspace/platform";
+import { benchTrace } from "@workspace/benchmarks/openTrace";
+import type { SurfaceSpec } from "@workspace/benchmarks/spec";
+import { frame } from "@workspace/ui/components/benchmarkTiming";
 import { toScreen } from "./geometry";
 import {
   getGraphFrameSeq,
@@ -33,6 +32,14 @@ import {
 } from "./benchState";
 
 const SETTLE_ALPHA = 0.03;
+
+let benchmarkEndpoints: (() => EndpointTables) | null = null;
+
+export function configureGraphBenchmarkEndpoints(
+  getEndpoints: (() => EndpointTables) | null,
+): void {
+  benchmarkEndpoints = getEndpoints;
+}
 
 let mountRepCounter = 0;
 
@@ -155,10 +162,12 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     // a benchmark teardown must leave a deterministic snapshot immediately,
     // not one queued 1000 ms behind a debounce that the next tier would race.
     // Bench-only code path.
-    const snapshot = await getViewEndpoints()
-      .queries.get_workspace_snapshot()
+    const endpoints = benchmarkEndpoints?.();
+    if (!endpoints) return;
+    const snapshot = await endpoints.queries
+      .get_workspace_snapshot()
       .then(expectSuccess);
-    await getViewEndpoints().queries
+    await endpoints.queries
       .save_workspace_state({
         snapshot,
       })

@@ -1,5 +1,5 @@
 import { signal, type ReadonlySignal } from "@workspace/utils/pure";
-import { prefersReducedMotion } from "@workspace/ui/lib/reducedMotion";
+import { prefersReducedMotion } from "./prefersReducedMotion";
 import {
   advanceDragSession,
   attachGridDragListeners,

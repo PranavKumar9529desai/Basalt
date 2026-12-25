@@ -159,7 +159,7 @@ describe("assertCleanEntryPreload zero-React eager-chunk gate", () => {
       "assets/mid-22222222.js": {
         type: "chunk",
         fileName: "assets/mid-22222222.js",
-        imports: ["assets/react-vendor-33333333.js", "assets/ui-core-44444444.js"],
+        imports: ["assets/react-vendor-33333333.js", "assets/excalidraw-vendor-44444444.js"],
         moduleIds: [],
       },
       "assets/react-vendor-33333333.js": {
@@ -168,15 +168,15 @@ describe("assertCleanEntryPreload zero-React eager-chunk gate", () => {
         imports: [],
         moduleIds: [],
       },
-      "assets/ui-core-44444444.js": {
+      "assets/excalidraw-vendor-44444444.js": {
         type: "chunk",
-        fileName: "assets/ui-core-44444444.js",
+        fileName: "assets/excalidraw-vendor-44444444.js",
         imports: [],
         moduleIds: [],
       },
     });
     expect(err).not.toBeNull();
     expect(err).toContain("assets/react-vendor-33333333.js");
-    expect(err).toContain("assets/ui-core-44444444.js");
+    expect(err).toContain("assets/excalidraw-vendor-44444444.js");
   });
 });

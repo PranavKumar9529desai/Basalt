@@ -6,6 +6,7 @@
 //! The only IPC here is the read-only `get_task_line` hydration for edit mode.
 
 import { findActiveMarkdownEditor } from "@workspace/editor";
+import type { TaskLineResult } from "@workspace/platform";
 import { parseTaskSignifiers } from "@workspace/editor/pure";
 import { createIconSvg } from "@workspace/icons";
 import {
@@ -50,6 +51,8 @@ import {
 export interface CreateTaskModalOptions {
   /** Current note path (or null when no note is open) for create mode. */
   getActivePath: () => string | null;
+  /** Injected task-line reader; defaults to shell-bound context queries. */
+  getTaskLine?: (path: string, line: number) => Promise<TaskLineResult>;
 }
 
 export interface CreateTaskModalHandle {
@@ -188,7 +191,7 @@ export function mountCreateTaskModal(
   const hydrateEdit = (target: { path: string; line: number }): void => {
     const generation = ++hydrateGeneration;
     setError(null);
-    getTaskLine(target.path, target.line)
+    (options.getTaskLine ?? getTaskLine)(target.path, target.line)
       .then((line) => {
         if (destroyed || generation !== hydrateGeneration) return;
         applyTaskHydration(state, line);

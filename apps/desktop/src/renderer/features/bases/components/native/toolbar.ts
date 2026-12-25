@@ -18,8 +18,8 @@ import {
   effect,
   signal,
 } from "@workspace/utils/pure";
-import { getViewServices } from "@workspace/views";
 import { openBasesNote } from "../../lib/noteActions";
+import { basesServices } from "../../lib/basesHost";
 import { exportCsv } from "../../lib/table";
 import type { BaseResult, ExtendedBaseConfigPatch } from "../../types";
 import type { BaseSort } from "../ListBody.helpers";
@@ -51,7 +51,7 @@ export interface NativeBasesToolbarHandle {
 }
 
 function listFolders(): string[] {
-  return getViewServices()?.listFolders?.() ?? [];
+  return basesServices()?.listFolders?.() ?? [];
 }
 
 export function mountBasesToolbar(

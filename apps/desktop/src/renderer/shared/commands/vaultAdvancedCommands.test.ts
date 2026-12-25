@@ -1,6 +1,5 @@
 import { declareForTest, testCommandService as commandService } from "./testUtils";
 import { TransportCallError, createEndpointTables } from "@workspace/platform";
-import { installViewServices, type ViewServices } from "@workspace/views/contracts";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,21 +79,6 @@ const activeNoteCommands = [
 describe("vault advanced commands", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    installViewServices({
-      endpoints: createEndpointTables({} as never),
-    } as unknown as ViewServices);
-    const runtime = getAppRuntime();
-    if (runtime) {
-      const views = new ViewRegistry();
-      views.register({
-        type: "markdown",
-        name: "Markdown",
-        component: () => null,
-        extensions: [".md"],
-        dataMode: "text",
-      });
-      (runtime.app as { views: ViewRegistry }).views = views;
-    }
     revealMock.mockResolvedValue({
       ok: true,
       value: undefined,
@@ -110,11 +94,15 @@ describe("vault advanced commands", () => {
       views.register({
         type: "markdown",
         name: "Markdown",
-        component: () => null,
         extensions: [".md"],
         dataMode: "text",
       });
-      (freshRuntime.app as { views: ViewRegistry }).views = views;
+      const app = freshRuntime.app as unknown as {
+        views: ViewRegistry;
+        endpoints: unknown;
+      };
+      app.views = views;
+      app.endpoints = createEndpointTables({} as never);
     }
     useVaultTreeStore.getState().reset();
     useVaultTreeStore.getState().setTreeNodes(NOTE_PATHS.map(note));

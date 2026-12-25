@@ -1,8 +1,8 @@
-import type { AppHub } from "@workspace/app-api";
 import type {
+  AppHub,
   DocumentAuthority,
   ViewStateRegistry,
-} from "@workspace/views/contracts";
+} from "@workspace/app-api";
 import type {
   DirectTransport,
   EndpointTables,

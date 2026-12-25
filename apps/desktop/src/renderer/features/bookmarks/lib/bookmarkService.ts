@@ -1,5 +1,4 @@
 import type { DirectTransport } from "@workspace/platform";
-import { getViewServices, getViewTransport } from "@workspace/views";
 import {
   loadBookmarksFromBackend,
   saveBookmarksToBackend,
@@ -19,13 +18,12 @@ export interface BookmarkServiceOptions {
 }
 
 function defaultVaultPath(): string | null {
-  return getViewServices()?.vaultPath ?? null;
+  return null;
 }
 
-/** Hub transport when the shell installed view services; the boot
- *  transport otherwise (same instance in production). */
+/** Transport factory; callers bind the runtime transport explicitly. */
 function defaultTransport(): DirectTransport {
-  return getViewServices()?.directTransport ?? getViewTransport();
+  throw new Error("BookmarkService requires a transport");
 }
 
 function defaultItemId(type: string): string {

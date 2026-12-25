@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ViewServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 import { linkSurfaceConfig } from "./linkSurface";
 
 vi.mock("../wikilink-wasm", () => ({

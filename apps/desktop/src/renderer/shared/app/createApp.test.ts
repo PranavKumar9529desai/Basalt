@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VaultChangeBatch } from "@workspace/platform";
+import type { EditorViewServices } from "../../features/editor/types";
 import { registerAppViews } from "../../app-shell/appViews";
 import { createApp, type App } from "./index";
 import { createFakeTransport, type FakeTransport } from "./testing";
@@ -444,7 +445,12 @@ describe("createApp", () => {
   });
 
   it("registers every built-in view with a title, glyph, and navigation flag", () => {
-    const dispose = registerAppViews(app);
+    const dispose = registerAppViews(app, {
+      services: {} as EditorViewServices,
+      getEscapeRoot: async () => {
+        throw new Error("vendor escape root not used");
+      },
+    });
 
     const builtins: Array<{
       type: string;

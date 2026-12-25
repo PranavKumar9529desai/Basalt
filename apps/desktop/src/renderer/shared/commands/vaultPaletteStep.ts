@@ -1,5 +1,5 @@
+import { getLiveEndpoints } from "../session/liveEndpoints";
 import { expectSuccess } from "@workspace/platform";
-import { getBootEndpoints } from "../session/bootTransport";
 import type {
   CommandPaletteOption,
   CommandPaletteStep,
@@ -13,7 +13,7 @@ export async function listVaultsSortedByRecents(): Promise<
   VaultRegistryEntry[]
 > {
   try {
-    const endpoints = getAppRuntime()?.app?.endpoints ?? getBootEndpoints();
+    const endpoints = getAppRuntime()?.app?.endpoints ?? getLiveEndpoints();
     const list = (await endpoints.queries.list_vaults().then(expectSuccess)).map(
       (vault) => ({
         ...vault,

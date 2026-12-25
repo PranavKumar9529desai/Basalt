@@ -266,7 +266,6 @@ const packagesNoHostImports = {
  * under this rule and keep using @workspace/ui adapters.
  */
 const SRC_APPS = "/apps/desktop/src/";
-const SRC_VIEWS = "/packages/views/src/";
 const SRC_PACKAGES = "/packages/";
 const SRC_UI = "/packages/ui/src/";
 const UI_ADAPTERS = "/packages/ui/src/components/ui/";
@@ -367,13 +366,17 @@ const noUiSdkImportsInApps = {
  * there is the same one: real button semantics, `aria-label`, `--sat-*`
  * styling, no clickable `div`. JSX anywhere in apps/ stays bound to this rule.
  */
+const isVendorIslandFile = (file) =>
+  file.includes("/apps/desktop/src/renderer/features/canvas/") ||
+  file.includes("/apps/desktop/src/renderer/features/drawing/");
+
 const noRawButtonInApps = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
     const inApps = file.includes(SRC_APPS);
     const inUiComponents = isUiComponentFile(file);
-    if ((!inApps && !inUiComponents) || isTestFile(file)) return {};
+    if ((!inApps && !inUiComponents) || isTestFile(file) || isVendorIslandFile(file)) return {};
 
     return {
       JSXElement(node) {
@@ -405,7 +408,7 @@ const noRawInputInApps = {
     const file = toPosix(context.filename);
     const inApps = file.includes(SRC_APPS);
     const inUiComponents = isUiComponentFile(file);
-    if ((!inApps && !inUiComponents) || isTestFile(file)) return {};
+    if ((!inApps && !inUiComponents) || isTestFile(file) || isVendorIslandFile(file)) return {};
 
     return {
       JSXElement(node) {
@@ -1375,7 +1378,7 @@ const DERIVED_READS = new Map([
 ]);
 
 const APP_HUB = "/apps/desktop/src/renderer/shared/app/";
-const DATAFLOW_SCOPE = [SRC_APPS, SRC_VIEWS];
+const DATAFLOW_SCOPE = [SRC_APPS];
 const isAppHubFile = (file) => file.includes(APP_HUB);
 const isDataflowFile = (file) =>
   DATAFLOW_SCOPE.some((scope) => file.includes(scope)) &&
@@ -1435,6 +1438,7 @@ const noAppContext = {
     if (LOCAL_CONTEXT_ALLOWLIST.some((allowed) => file.endsWith(allowed))) {
       return {};
     }
+    if (isVendorIslandFile(file)) return {};
 
     return {
       CallExpression(node) {
@@ -2313,11 +2317,10 @@ const NON_ICON_SVG_ALLOWLIST = [
   "/apps/desktop/src/renderer/features/canvas/components/CanvasPreviewStage.tsx",
   "/apps/desktop/src/renderer/features/canvas/components/GuidelineLines.tsx",
   "/apps/desktop/src/renderer/features/canvas/nodes/GhostCardNode.tsx",
-  "/apps/desktop/src/renderer/features/folder-view/components/FolderShape.tsx",
-  "/apps/desktop/src/renderer/features/vault/components/VaultSplash.tsx",
+  "/apps/desktop/src/renderer/features/folder-view/components/FolderShape.ts",
   "/packages/editor/src/perf/fixtures.ts",
   "/packages/editor/src/preview/inline-marks.ts",
-  "/packages/views/src/lib/preview-svg.ts",
+  "/packages/ui/src/components/preview.tsx",
 ];
 
 function isIconImplementationFile(file) {
@@ -2537,6 +2540,124 @@ const noAdhocPromptVirtualizer = {
   },
 };
 
+/**
+ * Rule: no-react-in-runtime-layers (G1, final Stage 4 contract)
+ *
+ * All first-party Basalt code is Vanilla TS/JSX-free after Stage 4. React,
+ * React DOM, @ui-sdk/react, removed @workspace/views and removed React hook
+ * subpaths may be imported only by the quarantined vendor islands
+ * (`features/canvas/**`, `features/drawing/**`) and the single host-owned
+ * escape root (`app-shell/vendorEscapeRoot.tsx`). First-party source may not
+ * author JSX outside those files either; type-only React imports are banned
+ * so interfaces do not smuggle React back in.
+ *
+ * Tests are skipped (test-only React renderers stay for vendor islands), and
+ * a bounded list of pre-existing package hook/benchmark modules outside this
+ * stage's ownership is tolerated until a follow-up cleanup deletes them.
+ */
+const FIRST_PARTY_REACT_SOURCE_ALLOWLIST = new Set([
+  "/packages/benchmarks/src/harness.ts",
+  "/packages/commands/src/react.ts",
+  "/packages/keybindings/src/react.tsx",
+  "/packages/keybindings/src/useKeybindingScope.ts",
+  "/packages/ui/src/components/searchable-picker/types.ts",
+  "/packages/ui/src/components/tabs/reflow/useTabReflow.ts",
+  "/packages/ui/src/components/tabs/types.ts",
+  "/packages/ui/src/components/tabs/useTabDragDrop.ts",
+  "/packages/ui/src/components/tabs/useTabOverflow.ts",
+  "/packages/ui/src/components/theme-preview/useThemePickerNavigation.ts",
+  "/packages/ui/src/components/ui/popup-placement.ts",
+  "/packages/ui/src/lib/reducedMotion.ts",
+  "/packages/ui/src/lib/useListReflow.ts",
+  "/packages/utils/src/eventListener.ts",
+  "/packages/utils/src/useDebouncedValue.ts",
+  "/packages/utils/src/useDisposables.ts",
+]);
+const FIRST_PARTY_REACT_IMPORT =
+  /^(?:react|react-dom)(?:\/|$)|^@ui-sdk\/react(?:\/|$)|^@workspace\/views(?:\/|$)|^@workspace\/(?:utils|commands|keybindings)\/react(?:-entry)?$/;
+
+function isFirstPartyReactExempt(file) {
+  if (isTestFile(file)) return true;
+  if (
+    file.endsWith("/apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx") ||
+    isVendorIslandFile(file)
+  ) {
+    return true;
+  }
+  return [...FIRST_PARTY_REACT_SOURCE_ALLOWLIST].some((allowed) =>
+    file.endsWith(allowed),
+  );
+}
+
+const noReactInRuntimeLayers = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(SRC_APPS) && !file.includes(SRC_PACKAGES)) return {};
+    if (isFirstPartyReactExempt(file)) return {};
+
+    const sourceString = (expr) => {
+      if (!expr || typeof expr !== "object") return undefined;
+      if (typeof expr.value === "string") return expr.value;
+      if (expr.type === "StringLiteral") return expr.text;
+      return undefined;
+    };
+    const check = (node, expr) => {
+      const source = sourceString(expr);
+      if (typeof source !== "string" || !FIRST_PARTY_REACT_IMPORT.test(source)) {
+        return;
+      }
+      context.report({
+        node,
+        message:
+          `First-party React import "${source}" outside the vendor islands/` +
+          `escape root. After Stage 4 only features/canvas/**, ` +
+          `features/drawing/**, and app-shell/vendorEscapeRoot.tsx may ` +
+          `import React or @ui-sdk/react (ADR-0151).`,
+      });
+    };
+    return {
+      ImportDeclaration(node) {
+        check(node, node.source);
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source) check(node, node.source);
+      },
+      ExportAllDeclaration(node) {
+        check(node, node.source);
+      },
+      ImportExpression(node) {
+        check(node, node.source);
+      },
+      TSImportType(node) {
+        check(node, node.parameter ?? node.source);
+      },
+      CallExpression(node) {
+        if (node.callee?.type !== "Identifier" || node.callee.name !== "require") {
+          return;
+        }
+        check(node, node.arguments?.[0]);
+      },
+      JSXElement(node) {
+        context.report({
+          node,
+          message:
+            `First-party JSX in ${file} outside the vendor islands / escape ` +
+            `root. First-party UI is vanilla DOM (ADR-0151).`,
+        });
+      },
+      JSXFragment(node) {
+        context.report({
+          node,
+          message:
+            `First-party JSX fragment in ${file} outside the vendor islands / ` +
+            `escape root. First-party UI is vanilla DOM (ADR-0151).`,
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -2575,5 +2696,6 @@ export default {
     "no-react-in-imperative-prompt": noReactInImperativePrompt,
     "no-adhoc-icon-dom": noAdhocIconDom,
     "no-adhoc-prompt-virtualizer": noAdhocPromptVirtualizer,
+    "no-react-in-runtime-layers": noReactInRuntimeLayers,
   },
 };

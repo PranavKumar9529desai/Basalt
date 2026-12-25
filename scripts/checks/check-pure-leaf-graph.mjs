@@ -35,8 +35,6 @@ export const PURE_LEAF_ENTRIES = [
   "@workspace/keybindings",
   "@workspace/keybindings/pure",
   "@workspace/icons",
-  "@workspace/views",
-  "@workspace/views/contracts",
   "@workspace/ui",
 ];
 

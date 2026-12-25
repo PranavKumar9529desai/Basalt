@@ -5,7 +5,7 @@ import {
   type Text,
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import type { DocumentRev, ViewTabInfo } from "@workspace/views";
+import type { DocumentRev, ViewTabInfo } from "@workspace/app-api";
 import { isConflict } from "@workspace/utils";
 import { invalidateNoteCache } from "../noteIO";
 import { getEditorControllerRegistry } from "../registry";

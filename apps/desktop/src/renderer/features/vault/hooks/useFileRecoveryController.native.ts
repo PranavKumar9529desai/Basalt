@@ -1,5 +1,8 @@
-import { expectSuccess, suggestFiles } from "@workspace/platform";
-import { getViewEndpoints } from "@workspace/views";
+import {
+  expectSuccess,
+  suggestFiles,
+  type EndpointTables,
+} from "@workspace/platform";
 import {
   errorMessage,
   mergeRecoveryFiles,
@@ -29,6 +32,10 @@ export interface FileRecoveryState {
   diff: RecoveryDiffState;
   isRestoring: boolean;
   restoreError: string | null;
+}
+
+export interface FileRecoveryControllerOptions {
+  getEndpoints: () => EndpointTables;
 }
 
 export interface FileRecoveryController {
@@ -64,8 +71,11 @@ function initialState(): FileRecoveryState {
   };
 }
 
-async function queryVault(query: string): Promise<string[]> {
-  const suggestions = await suggestFiles(getViewEndpoints(), {
+async function queryVault(
+  endpoints: EndpointTables,
+  query: string,
+): Promise<string[]> {
+  const suggestions = await suggestFiles(endpoints, {
     query,
     mode: "open",
     limit: FILE_LIMIT,
@@ -78,7 +88,10 @@ async function queryVault(query: string): Promise<string[]> {
  * preview/diff, and restore flow without React. Shared by the native recovery
  * modal and the thin React hook adapter.
  */
-export function createFileRecoveryController(): FileRecoveryController {
+export function createFileRecoveryController(
+  options: FileRecoveryControllerOptions,
+): FileRecoveryController {
+  const endpoints = () => options.getEndpoints();
   let state = initialState();
   const listeners = new Set<() => void>();
   let destroyed = false;
@@ -124,7 +137,7 @@ export function createFileRecoveryController(): FileRecoveryController {
     const newer = state.selectedTimestamp;
     const older = previousVersion()?.timestamp ?? null;
     patch({ diff: { status: "loading" } });
-    void getViewEndpoints().queries
+    void endpoints().queries
       .diff_recovery_versions({
         path,
         older_timestamp: older,
@@ -161,7 +174,7 @@ export function createFileRecoveryController(): FileRecoveryController {
     const path = state.selectedPath;
     const timestamp = state.selectedTimestamp;
     patch({ preview: { status: "loading" } });
-    void getViewEndpoints().queries
+    void endpoints().queries
       .get_recovery_version({ path, timestamp })
       .then(expectSuccess)
       .then((content) => {
@@ -190,7 +203,7 @@ export function createFileRecoveryController(): FileRecoveryController {
       diff: { status: "idle" },
     });
     if (!path) return;
-    void getViewEndpoints().queries
+    void endpoints().queries
       .list_recovery_versions({ path })
       .then(expectSuccess)
       .then((list) => {
@@ -223,7 +236,7 @@ export function createFileRecoveryController(): FileRecoveryController {
     timelineSeq += 1;
     previewSeq += 1;
     diffSeq += 1;
-    const queries = getViewEndpoints().queries;
+    const queries = endpoints().queries;
     patch({
       filesStatus: "loading",
       filesError: null,
@@ -247,7 +260,7 @@ export function createFileRecoveryController(): FileRecoveryController {
         .catch(() => [] as string[]),
     );
     recoveryListPromise = flushAndList;
-    void Promise.all([queryVault(""), flushAndList])
+    void Promise.all([queryVault(endpoints(), ""), flushAndList])
       .then(([suggested, listed]) => {
         if (current !== filesSeq || destroyed) return;
         patch({
@@ -311,7 +324,7 @@ export function createFileRecoveryController(): FileRecoveryController {
         preview: { status: "idle" },
         diff: { status: "idle" },
       });
-      void Promise.all([queryVault(value), recoveryListPromise])
+      void Promise.all([queryVault(endpoints(), value), recoveryListPromise])
         .then(([suggested, listed]) => {
           if (current !== filesSeq || destroyed) return;
           patch({
@@ -362,7 +375,7 @@ export function createFileRecoveryController(): FileRecoveryController {
       if (!path || !timestamp) return false;
       patch({ isRestoring: true, restoreError: null });
       try {
-        await getViewEndpoints().queries
+        await endpoints().queries
           .restore_recovery_version({ path, timestamp })
           .then(expectSuccess);
         controller.reloadTimeline();

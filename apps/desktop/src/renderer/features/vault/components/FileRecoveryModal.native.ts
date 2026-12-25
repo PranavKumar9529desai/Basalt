@@ -1,5 +1,5 @@
 import { createIconSvg } from "@workspace/icons";
-import { createClipboard } from "@workspace/platform";
+import { createClipboard, type EndpointTables } from "@workspace/platform";
 import { label } from "@workspace/ui";
 import {
   mountConfirmDialog,
@@ -16,7 +16,6 @@ import {
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DIALOG_CONTENT_CLASS, DIALOG_OVERLAY_CLASS } from "@workspace/ui/lib/dialogClasses";
 import { cn } from "@workspace/ui/lib/utils";
-import { getViewEndpoints } from "@workspace/views";
 
 import { createFileRecoveryController } from "../hooks/useFileRecoveryController.native";
 import {
@@ -31,6 +30,7 @@ export interface FileRecoveryModalOptions {
   onOpenChange: (open: boolean) => void;
   initialPath?: string | null;
   onRestored?: (path: string) => void;
+  getEndpoints: () => EndpointTables;
 }
 
 export interface FileRecoveryModalHandle {
@@ -65,7 +65,9 @@ export function mountFileRecoveryModal(
   let copied = false;
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const controller = createFileRecoveryController();
+  const controller = createFileRecoveryController({
+    getEndpoints: () => options.getEndpoints(),
+  });
 
   interface ContentRefs {
     nameEl: HTMLSpanElement;
@@ -199,7 +201,7 @@ export function mountFileRecoveryModal(
     const state = controller.getState();
     if (state.preview.status !== "ready") return;
     try {
-      await createClipboard(getViewEndpoints()).writeText(
+      await createClipboard(options.getEndpoints()).writeText(
         state.preview.content,
       );
       copied = true;

@@ -1,5 +1,10 @@
 import { mountIndexingToast, type IndexingToastHandle } from "@workspace/ui/components/indexing-toast";
-import type { IndexingSnapshotSource } from "../hooks/useIndexingSnapshot";
+import type { VaultIndexingSnapshot } from "@workspace/app-api";
+
+export interface IndexingSnapshotSource {
+  readonly indexingSnapshot: VaultIndexingSnapshot;
+  subscribeIndexing(listener: () => void): () => void;
+}
 
 const COMPLETE_LINGER_MS = 1500;
 

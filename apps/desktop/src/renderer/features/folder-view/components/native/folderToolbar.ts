@@ -11,7 +11,7 @@ import {
   type VanillaSegmentedControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore } from "@workspace/utils/pure";
-import type { ViewLeafHistory } from "@workspace/views";
+import type { ViewLeafHistory } from "@workspace/app-api";
 import type {
   FolderPathRow,
   FolderViewLayout,

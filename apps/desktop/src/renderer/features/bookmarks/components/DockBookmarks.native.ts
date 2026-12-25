@@ -10,7 +10,7 @@ import {
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { LeafMode } from "@workspace/utils";
-import { getViewServices, subscribeViewServices } from "@workspace/views";
+import type { BasaltView, ViewMountContext, ViewServices } from "@workspace/app-api";
 import * as bookmarkService from "../lib/bookmarkService";
 import { useBookmarksStore } from "../store";
 import type { BookmarkItem, BookmarksAppLike } from "../types";
@@ -30,6 +30,7 @@ export interface DockBookmarksProps {
   onRevealFolder?: (path: string) => void;
   activePath?: string | null;
   app?: BookmarksAppLike;
+  views?: import("./BookmarkIcon.native").BookmarkViewsLike | null;
 }
 
 export interface DockBookmarksHandle {
@@ -48,12 +49,10 @@ export function mountDockBookmarks(
   let props: DockBookmarksProps = { ...initialProps };
   let disposed = false;
   let allCollapsed = false;
-  let vaultPathRef: string | null = getViewServices()?.vaultPath ?? null;
   let tree: BookmarkTreeHandle | null = null;
   let controlsStore = new DisposableStore();
   let appUnsubscribers: Array<() => void> = [];
   let unsubscribeBookmarks: (() => void) | null = null;
-  let unsubscribeViewServices: (() => void) | null = null;
 
   const root = document.createElement("div");
   root.className =
@@ -212,6 +211,7 @@ export function mountDockBookmarks(
       onOpen: handleOpenItem,
       collisionKeys,
       activePath: props.activePath,
+      views: props.views,
     };
     if (!tree) {
       body.replaceChildren();
@@ -242,16 +242,6 @@ export function mountDockBookmarks(
 
   const start = (): void => {
     unsubscribeBookmarks = bookmarkService.subscribeBookmarks(() => render());
-    unsubscribeViewServices = subscribeViewServices(() => {
-      if (disposed) return;
-      const vaultPath = getViewServices()?.vaultPath ?? null;
-      if (vaultPath === vaultPathRef) return;
-      vaultPathRef = vaultPath;
-      useBookmarksStore.getState().reset();
-      allCollapsed = false;
-      if (vaultPath !== null) pull();
-      render();
-    });
     bindAppEvents();
     pull();
     render();
@@ -279,14 +269,57 @@ export function mountDockBookmarks(
       appUnsubscribers = [];
       unsubscribeBookmarks?.();
       unsubscribeBookmarks = null;
-      unsubscribeViewServices?.();
-      unsubscribeViewServices = null;
       controlsStore.dispose();
       if (tree) {
         tree.destroy();
         tree = null;
       }
       root.remove();
+    },
+  };
+}
+
+export interface CreateBookmarksBasaltViewOptions {
+  readonly services: ViewServices;
+  readonly onOpenSearch?: (query: string) => void;
+}
+
+/** Native `BasaltView` for the left-dock Bookmarks section. */
+export function createBookmarksBasaltView(
+  options: CreateBookmarksBasaltViewOptions,
+): BasaltView {
+  let handle: DockBookmarksHandle | null = null;
+  let unsubscribeActive: (() => void) | null = null;
+  return {
+    type: "bookmarks",
+    mount(containerEl: HTMLElement, ctx: ViewMountContext): void {
+      const services = options.services;
+      const makeProps = (): DockBookmarksProps => ({
+        app: ctx.app as unknown as BookmarksAppLike,
+        activePath: services.getActiveNote?.()?.path ?? null,
+        views: services.views,
+        onOpenNote: (path, opts) => {
+          void services.openNote(path, opts);
+        },
+        onRevealFolder: (path) => services.revealFolder(path),
+        onOpenSearch: options.onOpenSearch,
+      });
+      handle = mountDockBookmarks(containerEl, makeProps());
+      if (services.onActiveNoteChanged) {
+        unsubscribeActive = services.onActiveNoteChanged(() => {
+          handle?.update(makeProps());
+        });
+        ctx.disposables.add(() => {
+          unsubscribeActive?.();
+          unsubscribeActive = null;
+        });
+      }
+    },
+    dispose(): void {
+      unsubscribeActive?.();
+      unsubscribeActive = null;
+      handle?.destroy();
+      handle = null;
     },
   };
 }

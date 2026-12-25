@@ -7,13 +7,13 @@
  * `canvas-trace.md` after the run finishes.
  */
 import type { NodeChange } from "@xyflow/react";
-import {
-  benchTrace,
-  frame,
-  type MountPhase,
-  type SurfaceSpec,
-  type TierDef,
-} from "@workspace/benchmarks";
+import { benchTrace } from "@workspace/benchmarks/openTrace";
+import type {
+  MountPhase,
+  SurfaceSpec,
+  TierDef,
+} from "@workspace/benchmarks/spec";
+import { frame } from "@workspace/ui/components/benchmarkTiming";
 import {
   drainCanvasFrames,
   setCanvasSpanRecorder,

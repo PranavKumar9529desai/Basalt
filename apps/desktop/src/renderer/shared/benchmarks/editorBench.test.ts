@@ -24,8 +24,8 @@ vi.mock("../actions/activeEditor", () => ({
 vi.mock("../commands/editorCommandContext", () => ({
   getActiveView: getActiveViewMock,
 }));
-vi.mock("@workspace/benchmarks", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@workspace/benchmarks")>()),
+vi.mock("@workspace/ui/components/benchmarkTiming", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/ui/components/benchmarkTiming")>()),
   settle: settleMock,
 }));
 

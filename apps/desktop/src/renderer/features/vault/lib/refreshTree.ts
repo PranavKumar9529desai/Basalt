@@ -6,9 +6,7 @@
  * in-flight coalescing rule. Coalescing lives in module scope deliberately:
  * a watcher burst must produce one scan, not one per subscriber.
  */
-import {
-  getViewEndpoints,
-} from "@workspace/views";
+import type { EndpointTables } from "@workspace/platform";
 import { useVaultTreeStore } from "../store";
 import type { FileSortOrder } from "../types";
 
@@ -19,11 +17,21 @@ export interface RefreshVaultTreeOptions {
 
 let inFlight: Promise<void> | null = null;
 let pending: RefreshVaultTreeOptions | null = null;
+let endpointsProvider: (() => EndpointTables) | null = null;
+
+/** Bind the host-owned endpoint table used by tree refreshes. */
+export function configureVaultTreeEndpoints(
+  getEndpoints: (() => EndpointTables) | null,
+): void {
+  endpointsProvider = getEndpoints;
+}
 
 async function readOnce(options: RefreshVaultTreeOptions): Promise<void> {
   const args = options.sortOrder ? { sortOrder: options.sortOrder } : {};
   for (let attempt = 0; attempt < 2; attempt++) {
-    const outcome = await getViewEndpoints().bulk.get_vault_tree(args);
+    const endpoints = endpointsProvider?.();
+    if (!endpoints) throw new Error("Vault tree endpoints are not configured.");
+    const outcome = await endpoints.bulk.get_vault_tree(args);
     if (outcome.ok) {
       const decoded = useVaultTreeStore
         .getState()

@@ -1,5 +1,4 @@
-import { create } from "zustand";
-import { subscribeWithSelector } from "zustand/middleware";
+import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
 import {
   VaultTreeController,
   type VaultTreeSnapshot,
@@ -26,7 +25,7 @@ interface VaultModalState {
   reset: () => void;
 }
 
-export const useVaultModalStore = create<VaultModalState>()((set) => ({
+export const useVaultModalStore = createVanillaStore<VaultModalState>((set) => ({
   isRecoveryOpen: false,
   recoveryPath: null,
   openRecovery: (path = null) =>
@@ -74,23 +73,21 @@ export function setActiveVaultSortOrder(sortOrder: FileSortOrder): void {
 }
 
 /** Zustand adapter over the pure vault tree controller. */
-export const useVaultTreeStore = create<VaultTreeState>()(
-  subscribeWithSelector((set) => {
-    treeController.subscribe((snapshot) => set(snapshot));
-    return {
-      ...treeController.getSnapshot(),
-      setTreeNodes: (treeNodes) => treeController.setTreeNodes(treeNodes),
-      setSortedTreeNodes: (treeNodes) =>
-        treeController.setSortedTreeNodes(treeNodes),
-      setTreeColumns: (columns) => treeController.setTreeColumns(columns),
-      setTreeIndex: (index) => treeController.setTreeIndex(index),
-      applyTreeBytes: (data) => treeController.applyTreeBytes(data),
-      setOpenFolders: (folders) => treeController.setOpenFolders(folders),
-      toggleFolder: (path) => treeController.toggleFolder(path),
-      openFolder: (path) => treeController.openFolder(path),
-      applyVaultChanges: (batch) => treeController.applyVaultChanges(batch),
-      resetTree: () => treeController.resetTree(),
-      reset: () => treeController.reset(),
-    };
-  }),
-);
+export const useVaultTreeStore = createVanillaStore<VaultTreeState>((set) => {
+  treeController.subscribe((snapshot) => set(snapshot));
+  return {
+    ...treeController.getSnapshot(),
+    setTreeNodes: (treeNodes) => treeController.setTreeNodes(treeNodes),
+    setSortedTreeNodes: (treeNodes) =>
+      treeController.setSortedTreeNodes(treeNodes),
+    setTreeColumns: (columns) => treeController.setTreeColumns(columns),
+    setTreeIndex: (index) => treeController.setTreeIndex(index),
+    applyTreeBytes: (data) => treeController.applyTreeBytes(data),
+    setOpenFolders: (folders) => treeController.setOpenFolders(folders),
+    toggleFolder: (path) => treeController.toggleFolder(path),
+    openFolder: (path) => treeController.openFolder(path),
+    applyVaultChanges: (batch) => treeController.applyVaultChanges(batch),
+    resetTree: () => treeController.resetTree(),
+    reset: () => treeController.reset(),
+  };
+});

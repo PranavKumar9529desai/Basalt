@@ -11,7 +11,9 @@ import {
   benchServices,
   ensureBenchTraceConfigured,
 } from "./services";
-import { benchTrace, frame, type SurfaceSpec } from "@workspace/benchmarks";
+import { benchTrace } from "@workspace/benchmarks/openTrace";
+import type { SurfaceSpec } from "@workspace/benchmarks/spec";
+import { frame } from "@workspace/ui/components/benchmarkTiming";
 import { editorBenchmarkState } from "@workspace/editor/benchmark-state";
 import {
   generateProfileDoc,

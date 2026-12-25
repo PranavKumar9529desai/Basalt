@@ -1,5 +1,3 @@
-import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints } from "@workspace/views";
 import type { TaskLineResult } from "@workspace/platform";
 
 export interface TaskRowQueriesPort {
@@ -13,16 +11,7 @@ export interface TaskRowQueriesPort {
 }
 
 export function defaultTaskRowQueries(): TaskRowQueriesPort {
-  return {
-    getTaskLine: (args) =>
-      getViewEndpoints().queries
-        .get_task_line(args)
-        .then(expectSuccess) as Promise<TaskLineResult>,
-    toggleTask: (args) =>
-      getViewEndpoints().queries
-        .toggle_task(args)
-        .then(expectSuccess) as Promise<string>,
-  };
+  throw new Error("TaskRowService requires injected task queries.");
 }
 
 /**

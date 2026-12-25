@@ -2,18 +2,6 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { sendMock } = vi.hoisted(() => ({ sendMock: vi.fn() }));
 
-vi.mock("@workspace/views", () => ({
-  getViewEndpoints: () => ({
-    queries: {
-      create_untitled_note: (args: Record<string, unknown>) =>
-        sendMock("create_untitled_note", args).then((value: unknown) => ({
-          ok: true,
-          value,
-        })),
-    },
-  }),
-}));
-
 vi.mock("@workspace/platform", () => ({
   sendDirectCommand: (command: string, args?: Record<string, unknown>) =>
     sendMock(command, args),
@@ -44,6 +32,15 @@ describe("createUntitledNoteInFolder", () => {
   const events: string[] = [];
   const sent: Array<[string, unknown]> = [];
   const services = {
+    endpoints: {
+      queries: {
+        create_untitled_note: (args: Record<string, unknown>) =>
+          sendMock("create_untitled_note", args).then((value: unknown) => ({
+            ok: true,
+            value,
+          })),
+      },
+    },
     refreshVaultTree: async () => {
       events.push("tree");
     },

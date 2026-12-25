@@ -1,13 +1,13 @@
+import { getLiveEndpoints } from "../session/liveEndpoints";
 /**
  * Routing helpers for "open this vault path" (document-entry-routing plan,
  * Step 6). The dispatch itself lives in `shared/workspaceActions.openNote`: facts → route →
  * registered view in a tab, or the OS default handler. Nothing defaults to markdown.
  */
 import { expectSuccess } from "@workspace/platform";
-import { getBootEndpoints } from "../session/bootTransport";
 import { isNotePath } from "@workspace/utils/pure";
 import { isFolderUri } from "@workspace/utils/pure";
-import type { EntryFacts, Route } from "@workspace/views/contracts";
+import type { EntryFacts, Route } from "@workspace/app-api";
 import { getAppRuntime } from "./appRuntimeRef";
 import { findVaultNode, type FlatTreeNode } from "../../features/vault";
 import { getSetting } from "../../features/settings";
@@ -31,7 +31,7 @@ export async function entryFactsFor(
   if (node?.leafKind && isNotePath(path)) {
     return { document: node.leafKind, content: "text" };
   }
-  const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  const endpoints = getAppRuntime()?.app.endpoints ?? getLiveEndpoints();
   return endpoints.queries.classify_entry({ path }).then(expectSuccess);
 }
 
@@ -77,6 +77,6 @@ export async function routeEntry(
 }
 /** Hands a non-document file to the OS default handler (backend refuses executables). */
 export async function openInSystem(path: string): Promise<void> {
-  const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  const endpoints = getAppRuntime()?.app.endpoints ?? getLiveEndpoints();
   expectSuccess(await endpoints.hostCommands.open_in_system({ path }));
 }

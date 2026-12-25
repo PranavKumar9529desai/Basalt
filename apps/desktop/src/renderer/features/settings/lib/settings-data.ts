@@ -1,5 +1,4 @@
-import { create } from "zustand";
-import { subscribeWithSelector } from "zustand/middleware";
+import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
 import type { ReadonlySignal } from "@workspace/utils/pure";
 
 import {
@@ -62,18 +61,16 @@ type ChangedListener = (payload: { key: string; value: unknown }) => void;
 let boundClient: SettingsClientLike | null = null;
 let boundUnsubscribe: (() => void) | null = null;
 
-export const useSettingsStore = create<SettingsStore>()(
-  subscribeWithSelector((set) => ({
-    values: { ...SETTINGS_DEFAULTS },
-    set: (key, value) => {
-      if (boundClient) {
-        void boundClient.set(key, value).catch(() => undefined);
-      } else {
-        set((state) => ({ values: { ...state.values, [key]: value } }));
-      }
-    },
-  })),
-);
+export const useSettingsStore = createVanillaStore<SettingsStore>((set) => ({
+  values: { ...SETTINGS_DEFAULTS },
+  set: (key, value) => {
+    if (boundClient) {
+      void boundClient.set(key, value).catch(() => undefined);
+    } else {
+      set((state) => ({ values: { ...state.values, [key]: value } }));
+    }
+  },
+}));
 
 function applySettingsChanged(key: string, value: unknown): void {
   useSettingsStore.setState((state) => ({
@@ -114,7 +111,7 @@ export function bindSettingsClient(
 
 /** Select one setting value; the component re-renders when that key changes. */
 export function useSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
-  return useSettingsStore((state) => state.values[key] as SettingsValues[K]);
+  return useSettingsStore.getState().values[key] as SettingsValues[K];
 }
 
 /** Imperative read of a single setting — for module scope / command callbacks. */

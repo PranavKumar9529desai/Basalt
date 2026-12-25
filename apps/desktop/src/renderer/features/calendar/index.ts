@@ -1,14 +1,13 @@
-// Lazy UI entry for the calendar feature.
-
-// TEMPORARY (until T14): pre-existing compatibility exports. Runtime API lives
-// only in `./runtime`.
-import { lazy } from "react";
-
-export const CalendarView = lazy(() =>
-  import("./components/CalendarView").then((m) => ({
-    default: m.CalendarView,
-  })),
-);
+// Native UI entry for the calendar feature (no React).
 export { resolveWeekStart } from "./lib/resolveWeekStart";
-
 export type { DayActivity } from "./types";
+export type { WeekStartsOn } from "./lib/resolveWeekStart";
+export {
+  createEventCalendarView,
+  type CreateEventCalendarViewOptions,
+} from "./components/eventCalendarNative";
+export {
+  createDailyCalendarBasaltView,
+  type DailyCalendarViewOptions,
+} from "./components/dailyCalendarNative";
+export { parseCalendarPreview } from "./lib/parse-preview";

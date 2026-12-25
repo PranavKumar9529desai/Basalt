@@ -1,7 +1,7 @@
 /** Runs a resolved Bases group drop (property edit or folder move) (ADR-0151). */
 import { basename, joinPath, normalizePath } from "@workspace/utils/pure";
 import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints, getViewServices } from "@workspace/views";
+import { basesServices, requireBasesEndpoints } from "./basesHost";
 import { resolveGroupDrop } from "./rowDrag";
 import type { PropertyEditorActions } from "./propertyEditorTypes";
 import type { BaseCellValue, BaseResult } from "../types";
@@ -41,7 +41,7 @@ export function runGroupDrop(options: RunGroupDropOptions): void {
     );
     if (destination === normalizePath(action.path)) return;
     const applyMove = async () => {
-      await (getViewServices()?.endpoints ?? getViewEndpoints()).queries
+      await (basesServices()?.endpoints ?? requireBasesEndpoints()).queries
         .move_paths({
           source_paths: [action.path],
           destination_rel_path: action.folderValue || null,
@@ -49,7 +49,7 @@ export function runGroupDrop(options: RunGroupDropOptions): void {
         .then(expectSuccess);
       return [{ from: action.path, to: destination }];
     };
-    const runPathMove = getViewServices()?.runPathMove;
+    const runPathMove = basesServices()?.runPathMove;
     const moved = runPathMove ? runPathMove(applyMove) : applyMove();
     void moved
       .then(() => refresh())

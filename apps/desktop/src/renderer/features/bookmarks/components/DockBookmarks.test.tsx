@@ -1,5 +1,4 @@
 import { act, screen } from "@testing-library/react";
-import { installViewServices, type ViewServices } from "@workspace/views";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -8,6 +7,7 @@ import {
   type DockBookmarksProps,
 } from "./DockBookmarks.native";
 import * as bookmarkService from "../lib/bookmarkService";
+import { attachBookmarkService, createBookmarkService, detachBookmarkService } from "../lib/bookmarkService";
 import * as persistence from "../lib/persistence";
 import type { BookmarkGroupItem, BookmarkItem, BookmarksAppLike } from "../types";
 
@@ -42,12 +42,13 @@ function group(
 }
 
 function installVault(vaultPath: string) {
-  installViewServices({
-    vaultPath,
-    // Persistence is mocked here, but the service still resolves its
-    // transport before calling it.
-    directTransport: { send: vi.fn() } as never,
-  } as unknown as ViewServices);
+  detachBookmarkService();
+  attachBookmarkService(
+    createBookmarkService({
+      getVaultPath: () => vaultPath,
+      getTransport: () => ({ send: vi.fn() }) as never,
+    }),
+  );
 }
 
 const mounted: Array<{ container: HTMLDivElement; handle: DockBookmarksHandle }> =
@@ -110,7 +111,7 @@ describe("<DockBookmarks />", () => {
       handle.destroy();
       container.remove();
     }
-    installViewServices(null as unknown as ViewServices);
+    detachBookmarkService();
   });
 
   it("pulls bookmarks on mount and counts every descendant", async () => {
@@ -217,16 +218,15 @@ describe("<DockBookmarks />", () => {
     expect(headerCount()).toHaveTextContent("2");
   });
 
-  it("clears the previous vault items when vaultPath changes", async () => {
-    renderPanel([file("old", "old-vault.md", "Old vault note")]);
+  it("clears the previous vault items when the vault runtime switches", async () => {
+    const previous = renderPanel([file("old", "old-vault.md", "Old vault note")]);
     expect(
       await screen.findByRole("button", { name: /Old vault note/ }),
     ).toBeInTheDocument();
 
-    vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([
-      file("new", "new-vault.md", "New vault note"),
-    ]);
+    previous.destroy();
     act(() => installVault("/vault-b"));
+    renderPanel([file("new", "new-vault.md", "New vault note")]);
 
     expect(
       await screen.findByRole("button", { name: /New vault note/ }),

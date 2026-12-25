@@ -22,35 +22,35 @@ ttiMark("js_entry");
 
 const basaltStart = window.__basaltStart ?? performance.now();
 
-const DEV_CONSOLE_GUARD_KEY = "__BASALT_DEV_CONSOLE_INSTALLED__";
-if (import.meta.env.DEV) {
-  const win = window as unknown as Record<string, unknown>;
-  if (!win[DEV_CONSOLE_GUARD_KEY]) {
-    win[DEV_CONSOLE_GUARD_KEY] = true;
-    const devEndpoints = createEndpointTables(getOrCreateBootTransport());
-    for (const level of ["log", "info", "warn", "error"] as const) {
-      const orig = console[level];
-      console[level] = (...args: unknown[]) => {
-        orig(...args);
-        try {
-          void devEndpoints.queries
-            .dev_console({
-              msg: args
-                .map((a) => (typeof a === "string" ? a : JSON.stringify(a)))
-                .join(" "),
-            })
-            .then(expectSuccess);
-        } catch {}
-      };
-    }
+const host = createBasaltHost();
+
+const DEV_CONSOLE_GUARD_KEY = "__basaltDevConsoleInstalled";
+if (
+  import.meta.env.DEV &&
+  !host.devBridge.getGlobal<boolean>(DEV_CONSOLE_GUARD_KEY)
+) {
+  host.devBridge.setGlobal(DEV_CONSOLE_GUARD_KEY, true);
+  const devEndpoints = createEndpointTables(getOrCreateBootTransport());
+  for (const level of ["log", "info", "warn", "error"] as const) {
+    const orig = console[level];
+    console[level] = (...args: unknown[]) => {
+      orig(...args);
+      try {
+        void devEndpoints.queries
+          .dev_console({
+            msg: args
+              .map((a) => (typeof a === "string" ? a : JSON.stringify(a)))
+              .join(" "),
+          })
+          .then(expectSuccess);
+      } catch {}
+    };
   }
 }
 
 console.log(
   `[boot] bundle fetch+eval: ${(performance.now() - basaltStart).toFixed(1)} ms (splash visible since nav start)`,
 );
-
-const host = createBasaltHost();
 
 if (import.meta.env.DEV || __VITE_BENCH__) {
   void import("./shared/agent")

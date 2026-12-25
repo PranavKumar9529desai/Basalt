@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installViewServices } from "@workspace/views/contracts";
 import { clearAppRuntime } from "../actions/appRuntimeRef";
 import {
   createNewVault,
@@ -47,12 +46,10 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 describe("vaultSession", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    installViewServices(null);
     clearAppRuntime();
   });
 
   afterEach(() => {
-    installViewServices(null);
     clearAppRuntime();
   });
 

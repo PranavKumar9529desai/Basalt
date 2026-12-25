@@ -1,5 +1,5 @@
 import { basename } from "@workspace/ui";
-import type { DocumentKind } from "@workspace/views";
+import type { DocumentKind } from "@workspace/app-api";
 import type {
   FlatTreeNode,
   LinkKeyEntry,

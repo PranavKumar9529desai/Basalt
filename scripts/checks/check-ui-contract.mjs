@@ -13,12 +13,17 @@
  *    Every import of it (or its vanilla builder) must live in an allowlisted
  *    module (`search-input`, `PromptHeader`, `input`), so a new search field
  *    cannot clone the clear affordance instead of using `SearchInput`.
+ * 3. Stage 4 final contract: first-party source imports no React/React DOM/
+ *    @ui-sdk/react (only the vendor islands and single host escape root are
+ *    exempt), no first-party JSX outside those vertices, and legacy view
+ *    bridge/service-locator names stay absent.
  *
  *   node scripts/checks/check-ui-contract.mjs [--root <dir>]
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const DEFAULT_ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -29,7 +34,57 @@ export const DELETED_MODULES = [
   "packages/ui/src/components/prompt/nodeDom.ts",
   "packages/ui/src/components/prompt/glyphDom.ts",
   "packages/ui/src/lib/promptVirtualizer.ts",
+  "packages/views/package.json",
+  "packages/views/README.md",
+  "packages/views/tsconfig.json",
+  "packages/views/src",
+  "packages/views/src/index.ts",
+  "packages/views/src/contracts.ts",
+  "packages/views/src/react.ts",
+  "packages/views/src/services/viewServicesStore.ts",
+  "packages/views/src/services/pickerServicesStore.ts",
+  "packages/views/src/services/useViewServices.ts",
+  "packages/views/src/services/usePickerServices.ts",
+  "apps/desktop/src/renderer/app-shell/legacyViewBridge.ts",
+  "apps/desktop/src/renderer/app-shell/legacyViewBridge.test.ts",
+  "apps/desktop/src/renderer/app-shell/reactEscapeRoot.tsx",
 ];
+
+/** Legacy globals/service locators removed in Stage 4; identifiers stay gone. */
+export const LEGACY_SYMBOLS = [
+  "LegacyViewBridge",
+  "getViewServices",
+  "getViewEndpoints",
+  "getSharedEndpoints",
+  "getBootEndpoints",
+  "installViewServices",
+  "installPickerServices",
+  "getPickerServices",
+  "viewServicesStore",
+  "pickerServicesStore",
+  "useViewServices",
+  "usePickerServices",
+];
+
+/** Package sources whose pre-existing React imports are outside ticket #647. */
+export const LEGACY_PACKAGE_SOURCE_ALLOWLIST = new Set([
+  "packages/benchmarks/src/harness.ts",
+  "packages/commands/src/react.ts",
+  "packages/keybindings/src/react.tsx",
+  "packages/keybindings/src/useKeybindingScope.ts",
+  "packages/ui/src/components/searchable-picker/types.ts",
+  "packages/ui/src/components/tabs/reflow/useTabReflow.ts",
+  "packages/ui/src/components/tabs/types.ts",
+  "packages/ui/src/components/tabs/useTabDragDrop.ts",
+  "packages/ui/src/components/tabs/useTabOverflow.ts",
+  "packages/ui/src/components/theme-preview/useThemePickerNavigation.ts",
+  "packages/ui/src/components/ui/popup-placement.ts",
+  "packages/ui/src/lib/reducedMotion.ts",
+  "packages/ui/src/lib/useListReflow.ts",
+  "packages/utils/src/eventListener.ts",
+  "packages/utils/src/useDebouncedValue.ts",
+  "packages/utils/src/useDisposables.ts",
+]);
 
 /** Modules allowed to import InputClearButton (basename, no extension). */
 export const INPUT_CLEAR_ALLOWLIST = new Set(["search-input", "PromptHeader", "input"]);
@@ -145,12 +200,167 @@ export function checkFloatingSurfacePolarity(root) {
   return problems;
 }
 
+const REACT_IMPORT_RE =
+  /^(?:react|react-dom)(?:\/|$)|^@ui-sdk\/react(?:\/|$)|^@workspace\/views(?:\/|$)|^@workspace\/(?:utils|commands|keybindings)\/react(?:-entry)?$/;
+
+const LEGACY_VIEW_MODULE_RE = /^@workspace\/views(?:\/|$)/;
+
+function isTestPath(rel) {
+  return /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(rel);
+}
+
+function isVendorOrEscapeRoot(rel) {
+  return (
+    rel.startsWith("apps/desktop/src/renderer/features/canvas/") ||
+    rel.startsWith("apps/desktop/src/renderer/features/drawing/") ||
+    rel === "apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx"
+  );
+}
+
+function parseSource(file) {
+  const source = readFileSync(file, "utf8");
+  const ext = path.extname(file);
+  const kind =
+    ext === ".tsx" || ext === ".jsx"
+      ? ts.ScriptKind.TSX
+      : ext === ".js" || ext === ".mjs" || ext === ".cjs"
+        ? ts.ScriptKind.JS
+        : ts.ScriptKind.TS;
+  return ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
+}
+
+function collectModuleSpecifiers(sourceFile, out) {
+  const visit = (node) => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteralLike(node.moduleSpecifier)
+    ) {
+      out.push(node.moduleSpecifier.text);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      out.push(node.arguments[0].text);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length >= 1 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      out.push(node.arguments[0].text);
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "require" &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      out.push(node.arguments[0].text);
+    } else if (ts.isImportTypeNode(node)) {
+      const arg = node.argument;
+      if (ts.isLiteralTypeNode(arg) && ts.isStringLiteral(arg.literal)) {
+        out.push(arg.literal.text);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+}
+
+function walkRepoSource(root, relativeRoot, out) {
+  for (const file of walk(path.join(root, relativeRoot))) {
+    out.push(file);
+  }
+}
+
+/** Stage 4 final gate: no first-party React imports or JSX outside vendor islands + escape root. */
+export function checkFirstPartyReact(root) {
+  const problems = [];
+  const files = [];
+  walkRepoSource(root, "apps/desktop/src/renderer", files);
+  walkRepoSource(root, "packages", files);
+  for (const file of files) {
+    if (!/\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
+    const rel = path.relative(root, file).split(path.sep).join("/");
+    if (isTestPath(rel) || isVendorOrEscapeRoot(rel)) continue;
+    if (rel.startsWith("packages/") && LEGACY_PACKAGE_SOURCE_ALLOWLIST.has(rel)) continue;
+    const sourceFile = parseSource(file);
+    const specifiers = [];
+    collectModuleSpecifiers(sourceFile, specifiers);
+    for (const specifier of specifiers) {
+      if (!REACT_IMPORT_RE.test(specifier)) continue;
+      problems.push(
+        `FIRST_PARTY_REACT: ${rel} imports forbidden React/vendor module "${specifier}" (React is allowed only in features/canvas, features/drawing, and app-shell/vendorEscapeRoot.tsx)`,
+      );
+    }
+    let hasJsx = false;
+    const visit = (node) => {
+      if (
+        ts.isJsxElement(node) ||
+        ts.isJsxSelfClosingElement(node) ||
+        ts.isJsxFragment(node)
+      ) {
+        hasJsx = true;
+        return;
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    if (hasJsx) {
+      problems.push(
+        `FIRST_PARTY_JSX: ${rel} contains JSX outside the vendor islands / escape root`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** Stage 4 final gate: deleted legacy bridge/service-locator identifiers stay absent. */
+export function checkLegacySymbols(root) {
+  const problems = [];
+  const files = [];
+  walkRepoSource(root, "apps/desktop/src", files);
+  walkRepoSource(root, "packages", files);
+  const banned = new Set(LEGACY_SYMBOLS);
+  for (const file of files) {
+    if (!/\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
+    const rel = path.relative(root, file).split(path.sep).join("/");
+    if (isTestPath(rel)) continue;
+    const sourceFile = parseSource(file);
+    const visit = (node) => {
+      if (ts.isIdentifier(node) && banned.has(node.text)) {
+        problems.push(
+          `LEGACY_SYMBOL: ${rel} references removed service-locator/bridge symbol "${node.text}"`,
+        );
+      }
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteralLike(node.moduleSpecifier) &&
+        LEGACY_VIEW_MODULE_RE.test(node.moduleSpecifier.text)
+      ) {
+        problems.push(
+          `LEGACY_VIEW_IMPORT: ${rel} imports removed module "${node.moduleSpecifier.text}"`,
+        );
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+  return problems;
+}
+
 export function checkUiContract(root) {
   return [
     ...checkDeletedModules(root),
     ...checkInputClearImporters(root),
     ...checkReducedMotion(root),
     ...checkFloatingSurfacePolarity(root),
+    ...checkFirstPartyReact(root),
+    ...checkLegacySymbols(root),
   ];
 }
 

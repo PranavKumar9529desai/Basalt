@@ -10,12 +10,8 @@ import {
 } from "@workspace/editor";
 import { EditorView } from "@codemirror/view";
 import { subpathFlashField } from "@workspace/editor/live-preview";
-import {
-  DocumentAuthority,
-  ViewStateRegistry,
-  type ViewServices,
-  type ViewTabInfo,
-} from "@workspace/views";
+import { DocumentAuthority, ViewStateRegistry, type ViewTabInfo } from "@workspace/app-api";
+import type { EditorViewServices } from "../../types";
 import { createEndpointTables } from "@workspace/platform";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
@@ -115,7 +111,7 @@ function makeFakeView(doc = ""): {
   return { view: fake as unknown as EditorView, lastState, scrollTop };
 }
 
-function makeStubServices(overrides: Partial<ViewServices> = {}): ViewServices {
+function makeStubServices(overrides: Partial<EditorViewServices> = {}): EditorViewServices {
   return {
     endpoints: createEndpointTables({
       send: async () => ({ ok: true, value: undefined }),
@@ -139,13 +135,13 @@ function makeStubServices(overrides: Partial<ViewServices> = {}): ViewServices {
     renameNote: vi.fn(),
     emitLifecycleEvent: vi.fn(),
     ...overrides,
-  } as ViewServices;
+  } as EditorViewServices;
 }
 
 function makeController(
   currentTab: ViewTabInfo | null,
   ioOverrides: Partial<NoteIO> = {},
-  serviceOverrides: Partial<ViewServices> = {},
+  serviceOverrides: Partial<EditorViewServices> = {},
   leafId = "leaf-test",
 ) {
   const io: NoteIO = {

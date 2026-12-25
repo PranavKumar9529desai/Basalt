@@ -1,3 +1,4 @@
+import { getLiveEndpoints } from "../session/liveEndpoints";
 /**
  * DesktopBenchHost — the renderer half of a benchmark session. Implements the
  * kernel's `BenchEnvironment` so focus/throttling, backend trim, and V8 GC are
@@ -5,8 +6,10 @@
  * headless test (or a non-bench build without the host command) still runs.
  */
 import { expectSuccess } from "@workspace/platform";
-import { getSharedEndpoints } from "../session/bootTransport";
-import type { BenchEnvironment, BenchEntryRef } from "@workspace/benchmarks";
+import type {
+  BenchEnvironment,
+  BenchEntryRef,
+} from "@workspace/benchmarks/lifecycle";
 
 export interface DesktopBenchHostOptions {
   /** Resolve when a surface's lifecycle ends (trace/report flush). */
@@ -51,7 +54,7 @@ export async function settleBenchHost(): Promise<void> {
 
 async function hostAction(action: "start" | "end" | "trim"): Promise<void> {
   try {
-    expectSuccess(await getSharedEndpoints().hostCommands.host_bench_session({ action }));
+    expectSuccess(await getLiveEndpoints().hostCommands.host_bench_session({ action }));
   } catch {
     // A non-bench host (or a headless mock) has no such command. The suite
     // still runs; only the focus/throttle or trim optimization is skipped.

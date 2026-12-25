@@ -1,12 +1,9 @@
-import {
-  expectSuccess,
-  type DirectTransport,
-  type EndpointTables,
-} from "@workspace/platform";
+import { expectSuccess, type DirectTransport, type EndpointTables } from "@workspace/platform";
+import type { BootResult } from "../features/vault";
 import type { IngressListen } from "../shared/app/eventIngress";
 import type { WasmExportsLoader } from "../shared/session/wasmService";
 import type { HostContributionServices } from "./contributions";
-import type { ReactEscapeRoot } from "./reactEscapeRoot";
+import type { VendorEscapeRoot } from "./vendorEscapeRoot";
 
 export type BasaltHostState =
   | "booting"
@@ -34,9 +31,9 @@ export interface BasaltHostOptions {
   readonly wasmLoader?: WasmExportsLoader<unknown>;
   readonly reloadWindow?: () => void;
   readonly resetLayout?: () => Promise<void>;
-  readonly loadEscapeRoot?: (
+  readonly loadVendorEscapeRoot?: (
     containerEl: HTMLElement,
-  ) => Promise<ReactEscapeRoot>;
+  ) => Promise<VendorEscapeRoot>;
   readonly runContributions?: (
     endpoints: EndpointTables,
     services?: HostContributionServices,
@@ -48,7 +45,6 @@ export interface BasaltHostOptions {
     timings: Record<string, number>;
   }) => Promise<unknown> | void;
 }
-import type { BootResult } from "../features/vault/types";
 import { flushVaultWithBarrier } from "../shared/session/flushBarrier";
 import type { AppRuntime } from "./appRuntime";
 import type { OverlayHost } from "./overlayHost";

@@ -1,34 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createCommandService,
   defineCommands,
   type CommandDeclarationServices,
 } from "@workspace/commands";
-import { installViewServices, type ViewServices } from "@workspace/views";
+import { configureTemplatePorts } from "./templatePorts";
 import { useTemplateRecentsStore } from "../store";
 import { templateCommandDeclarations } from "./commands";
 
-const { hostCall, mockQueries } = vi.hoisted(() => {
+const { hostCall } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
   >(async () => []);
-  return {
-    hostCall,
-    mockQueries: () =>
-      new Proxy(
-        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-        {
-          get(_target, endpoint: string) {
-            return (...args: unknown[]) =>
-              hostCall(endpoint, ...args).then((value) => ({
-                ok: true,
-                value,
-              }));
-          },
-        },
-      ),
-  };
+  return { hostCall };
 });
 
 const commandService = createCommandService();
@@ -39,12 +24,19 @@ const testCommandServices: CommandDeclarationServices = {
 
 describe("templates command palette step", () => {
   beforeEach(() => {
-    installViewServices({
-      endpoints: { queries: mockQueries() },
-    } as unknown as ViewServices);
+    configureTemplatePorts({
+      listTemplateNames: () =>
+        hostCall("list_templates").then((value) => value as string[]),
+      readTemplate: (name) =>
+        hostCall("read_template", { name }).then((value) => value as string),
+    });
     useTemplateRecentsStore.getState().clearRecents();
     vi.clearAllMocks();
     defineCommands(templateCommandDeclarations(), testCommandServices);
+  });
+
+  afterEach(() => {
+    configureTemplatePorts(null);
   });
 
   it("registers templates:insert with getPaletteStep", () => {

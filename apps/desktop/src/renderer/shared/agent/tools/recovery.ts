@@ -1,9 +1,9 @@
+import { getLiveEndpoints } from "../../session/liveEndpoints";
 /**
  * Recovery probe: open File recovery and report what its panes render.
  * Status comes from the dialog's own attributes, which the panes set from the
  * same state they draw from.
  */
-import { getBootEndpoints } from "../../session/bootTransport";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { useVaultModalStore } from "../../../features/vault";
 
@@ -81,7 +81,7 @@ type DiagnosticEndpoint =
   | "list_recovery_files";
 
 function diagnosticCalls(): Record<DiagnosticEndpoint, () => Promise<unknown>> {
-  const { queries } = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  const { queries } = getAppRuntime()?.app.endpoints ?? getLiveEndpoints();
   return {
     flush_recovery_snapshots: () => queries.flush_recovery_snapshots(),
     purge_expired_versions: () => queries.purge_expired_versions(),

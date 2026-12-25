@@ -4,7 +4,7 @@
  * controls in place via signals so focus is preserved during edits and
  * live filtering.
  */
-import { createSpellcheck } from "@workspace/platform";
+import { createSpellcheck, type EndpointTables } from "@workspace/platform";
 import { mountVanillaButton } from "@workspace/ui/components/ui/vanilla-primitive";
 import { bindShow } from "@workspace/ui/lib/dom-signals";
 import { cn } from "@workspace/ui/lib/utils";
@@ -15,7 +15,6 @@ import {
   type ReadonlySignal,
   type Signal,
 } from "@workspace/utils/pure";
-import { getViewEndpoints } from "@workspace/views";
 import {
   getSettingSignal,
   settingScope,
@@ -88,6 +87,7 @@ export interface NativeSettingsFieldsOptions {
   values?: ReadonlySignal<Readonly<Record<string, unknown>>>;
   onWrite?: (key: string, value: unknown) => void;
   loadFonts?: () => Promise<string[]>;
+  getEndpoints?: () => EndpointTables | null;
   container?: HTMLElement;
 }
 
@@ -354,13 +354,17 @@ export function mountSettingsFields(
           break;
         }
         case "spellcheck-languages": {
+          const spellcheck = () => {
+            const endpoints = options.getEndpoints?.();
+            if (!endpoints) throw new Error("Settings endpoints are not configured.");
+            return createSpellcheck(endpoints);
+          };
           const ctrl = mountSettingSpellcheckLanguages({
             value: Array.isArray(initialVal) ? (initialVal as string[]) : [],
             disabled: isDisabled(),
             container: options.container,
-            loadLanguages: () => createSpellcheck(getViewEndpoints()).getLanguages(),
-            setLanguages: (next) =>
-              createSpellcheck(getViewEndpoints()).setLanguages(next),
+            loadLanguages: () => spellcheck().getLanguages(),
+            setLanguages: (next) => spellcheck().setLanguages(next),
             onValueChange: (next) => commit(next),
           });
           handle = ctrl as unknown as NativeControlHandle<never>;

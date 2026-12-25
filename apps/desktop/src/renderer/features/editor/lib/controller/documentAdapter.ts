@@ -1,15 +1,7 @@
 import { EditorSelection, Transaction, type EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import {
-  DocumentAuthority,
-  isDocumentConflictError,
-  type DocumentLease,
-  type DocumentLeaseState,
-  type DocumentRev,
-  type LeafAdapter,
-  type LeafPersistCas,
-} from "@workspace/views";
-import type { FileChangeBatch } from "@workspace/views";
+import { DocumentAuthority, isDocumentConflictError, type DocumentLease, type DocumentLeaseState, type DocumentRev, type LeafAdapter, type LeafPersistCas } from "@workspace/app-api";
+import type { FileChangeBatch } from "@workspace/app-api";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
 import {
   readNotePayload,

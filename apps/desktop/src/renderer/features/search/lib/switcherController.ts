@@ -21,6 +21,7 @@ import {
   toPickerCandidateForPath,
 } from "./toPickerCandidate";
 import type { SearchController } from "./searchController";
+import type { ViewRegistryLike } from "./leafIcon";
 import type { FileResult, QuickSwitcherOpenOptions } from "../types";
 
 const ID_PREFIX = "quick-switcher";
@@ -36,6 +37,7 @@ export interface QuickSwitcherControllerCallbacks {
   ) => boolean | Promise<boolean>;
   recentPaths?: string[];
   getRecentPaths?: () => string[];
+  views?: ViewRegistryLike;
 }
 
 function switcherFooterHints(): PromptFooterHint[] {
@@ -136,7 +138,10 @@ export class QuickSwitcherController {
       return;
     }
     this.cachedInputs = { query: this.query, results: this.results };
-    const mapped = this.results.slice(0, ROW_LIMIT).map(toPickerCandidate);
+    const views = this.callbacks.views;
+    const mapped = this.results
+      .slice(0, ROW_LIMIT)
+      .map((result) => toPickerCandidate(result, views));
     if (this.query.trim()) {
       this.candidates = mapped;
       return;
@@ -147,7 +152,9 @@ export class QuickSwitcherController {
     for (const path of this.recentPathsSnapshot) {
       if (seen.has(path)) continue;
       seen.add(path);
-      merged.push(byId.get(path) ?? toPickerCandidateForPath(path));
+      merged.push(
+        byId.get(path) ?? toPickerCandidateForPath(path, this.callbacks.views),
+      );
       if (merged.length >= ROW_LIMIT) {
         this.candidates = merged;
         return;

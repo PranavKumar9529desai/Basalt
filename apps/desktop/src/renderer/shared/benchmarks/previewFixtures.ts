@@ -1,5 +1,5 @@
+import { getLiveEndpoints } from "../session/liveEndpoints";
 import { expectSuccess } from "@workspace/platform";
-import { getSharedEndpoints } from "../session/bootTransport";
 
 export interface PreviewSearchResult {
   path: string;
@@ -154,20 +154,20 @@ const TINY_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
 
 async function seedNote(folder: string, name: string, content: string): Promise<string> {
-  const res = await getSharedEndpoints().queries.create_note({ parent: folder, name });
+  const res = await getLiveEndpoints().queries.create_note({ parent: folder, name });
   const path = res.ok ? res.value.path : `${folder}/${name}.md`;
   expectSuccess(
-    await getSharedEndpoints().queries.save_note({ path, content }),
+    await getLiveEndpoints().queries.save_note({ path, content }),
   );
   return path;
 }
 
 async function seedCanvas(folder: string, index: number): Promise<string> {
   const created = expectSuccess(
-    await getSharedEndpoints().queries.create_untitled_canvas({ parent: folder }),
+    await getLiveEndpoints().queries.create_untitled_canvas({ parent: folder }),
   );
   expectSuccess(
-    await getSharedEndpoints().queries.save_canvas({
+    await getLiveEndpoints().queries.save_canvas({
       path: created.path,
       content: makeCanvasJson(index),
     }),
@@ -177,10 +177,10 @@ async function seedCanvas(folder: string, index: number): Promise<string> {
 
 async function seedDrawing(folder: string, index: number): Promise<string> {
   const created = expectSuccess(
-    await getSharedEndpoints().queries.create_untitled_drawing({ parent: folder }),
+    await getLiveEndpoints().queries.create_untitled_drawing({ parent: folder }),
   );
   expectSuccess(
-    await getSharedEndpoints().queries.save_note({
+    await getLiveEndpoints().queries.save_note({
       path: created.path,
       content: makeDrawingContent(index),
     }),
@@ -190,7 +190,7 @@ async function seedDrawing(folder: string, index: number): Promise<string> {
 
 async function seedImage(folder: string, index: number): Promise<string> {
   const result = expectSuccess(
-    await getSharedEndpoints().queries.materialize_paste_assets({
+    await getLiveEndpoints().queries.materialize_paste_assets({
       note_path: `${folder}/anchor.md`,
       assets: [
         {
@@ -218,9 +218,9 @@ export async function buildPreviewFixture(
 ): Promise<PreviewFixture> {
   const folderPath = `${BENCH_ROOT}/${tierId}`;
   // Clean up any stale fixture folder left by an aborted run before seeding.
-  await getSharedEndpoints().hostCommands.host_trash_paths({ paths: [folderPath] }).then(expectSuccess).catch(() => undefined);
-  await getSharedEndpoints().queries.create_folder({ parent: "", name: BENCH_ROOT }).catch(() => undefined);
-  await getSharedEndpoints().queries.create_folder({ parent: BENCH_ROOT, name: tierId }).catch(() => undefined);
+  await getLiveEndpoints().hostCommands.host_trash_paths({ paths: [folderPath] }).then(expectSuccess).catch(() => undefined);
+  await getLiveEndpoints().queries.create_folder({ parent: "", name: BENCH_ROOT }).catch(() => undefined);
+  await getLiveEndpoints().queries.create_folder({ parent: BENCH_ROOT, name: tierId }).catch(() => undefined);
 
   const itemPaths: string[] = [];
   const counts: Record<PreviewTierId, number> = {
@@ -281,7 +281,7 @@ export async function buildPreviewFixture(
     itemPaths,
     searchResults: toSearchResults(itemPaths),
     dispose: async () => {
-      await getSharedEndpoints().hostCommands.host_trash_paths({ paths: [folderPath] }).then(expectSuccess).catch(() => undefined);
+      await getLiveEndpoints().hostCommands.host_trash_paths({ paths: [folderPath] }).then(expectSuccess).catch(() => undefined);
     },
   };
 }

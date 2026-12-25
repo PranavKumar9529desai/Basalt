@@ -1,7 +1,5 @@
 import { suggestFiles } from "@workspace/platform";
-import {
-  getViewEndpoints,
-} from "@workspace/views";
+import { requireBasesEndpoints } from "./basesHost";
 import type { IconName } from "@workspace/icons";
 import { dirname } from "@workspace/utils";
 import type { BaseCellValue, BaseResult } from "../types";
@@ -102,7 +100,7 @@ async function collectTags(
   const out: FilterValueSuggestion[] = [];
   const prefix = query.trim().replace(/^#/, "");
   try {
-    const tags = await getViewEndpoints().queries.autocomplete_tags({ prefix });
+    const tags = await requireBasesEndpoints().queries.autocomplete_tags({ prefix });
     if (Array.isArray(tags)) {
       for (const tag of tags) {
         const clean = String(tag).replace(/^#/, "");
@@ -128,7 +126,7 @@ async function collectFiles(
   const out: FilterValueSuggestion[] = [];
   const usePath = property === "file.path" || property === "file.fullname";
   try {
-    const suggestions = await suggestFiles(getViewEndpoints(), {
+    const suggestions = await suggestFiles(requireBasesEndpoints(), {
       query: query.trim(),
       mode: "link",
       limit: 20,

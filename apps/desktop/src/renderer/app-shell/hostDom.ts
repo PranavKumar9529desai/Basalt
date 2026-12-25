@@ -1,5 +1,4 @@
 import type { BootResult } from "../features/vault";
-import type { EscapeRootState, ReactEscapeRoot } from "./reactEscapeRoot";
 import { forceLayoutFlush, ttiMark } from "./tti";
 
 export interface WorkspaceFrameElements {
@@ -12,62 +11,6 @@ export interface SplashFrameElements {
   readonly frameEl: HTMLDivElement;
   readonly captionSlot: HTMLDivElement;
   readonly bodyEl: HTMLDivElement;
-}
-
-export interface EscapeRootSlot {
-  render(state: EscapeRootState): Promise<void>;
-  dispose(): void;
-}
-
-/**
- * Manages the single lazily loaded React escape root container owned by
- * `BasaltHost` (ADR-0149 / ADR-0151).
- */
-export function createEscapeRootSlot(
-  rootEl: HTMLElement | null,
-  loadEscapeRoot: (containerEl: HTMLElement) => Promise<ReactEscapeRoot>,
-  isDisposed: () => boolean,
-): EscapeRootSlot {
-  let containerEl: HTMLDivElement | null = null;
-  let root: ReactEscapeRoot | null = null;
-  let promise: Promise<ReactEscapeRoot> | null = null;
-
-  const ensure = async (): Promise<ReactEscapeRoot | null> => {
-    if (root) return root;
-    if (!rootEl) return null;
-    if (!containerEl) {
-      const el = document.createElement("div");
-      el.setAttribute("data-basalt-react-escape-root", "");
-      el.style.display = "contents";
-      containerEl = el;
-      rootEl.appendChild(el);
-    }
-    if (!promise) {
-      promise = loadEscapeRoot(containerEl);
-    }
-    const loaded = await promise;
-    if (isDisposed()) {
-      loaded.dispose();
-      return null;
-    }
-    root = loaded;
-    return loaded;
-  };
-
-  return {
-    async render(state: EscapeRootState): Promise<void> {
-      const loaded = await ensure();
-      if (!loaded || isDisposed()) return;
-      loaded.render(state);
-    },
-    dispose(): void {
-      root?.dispose();
-      root = null;
-      promise = null;
-      containerEl?.remove();
-      containerEl = null;
-    },
-  };
 }
 
 /**

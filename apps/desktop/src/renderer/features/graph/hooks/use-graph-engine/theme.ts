@@ -1,7 +1,6 @@
 //! Recolor: recomputes + uploads the active subset's palette when the color
 //! mode, color groups, or theme change. The color inputs live in
 //! `colorContext.ts`; the reveal-aware alpha upload lives in `reveal.ts`.
-import { useEffect } from "react";
 import type { EngineContext } from "./context";
 import { buildColorContext } from "./colorContext";
 import { applyTimelapseReveal } from "./reveal";
@@ -58,13 +57,4 @@ export function attachThemeObserver(ctx: EngineContext): {
     attributeFilter: ["data-theme", "data-theme-mode"],
   });
   return { destroy: () => ro.disconnect() };
-}
-
-export function useThemeObserver(ctx: EngineContext): void {
-  useEffect(() => {
-    const observer = attachThemeObserver(ctx);
-    return () => observer.destroy();
-    // ctx is composed solely of stable refs/setters — never identity-changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- ctx identity is stable; resubscribing would disconnect/reconnect the theme observer
-  }, []);
 }

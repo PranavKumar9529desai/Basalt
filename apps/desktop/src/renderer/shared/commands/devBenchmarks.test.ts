@@ -37,8 +37,8 @@ const {
   benchSessionMock: vi.fn(),
 }));
 
-vi.mock("@workspace/benchmarks", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@workspace/benchmarks")>()),
+vi.mock("@workspace/benchmarks/registry", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/benchmarks/registry")>()),
   getBenchmarks: getBenchmarksMock,
 }));
 vi.mock("@workspace/platform", async (importOriginal) => {

@@ -7,7 +7,7 @@ import { OverlayHost } from "./overlayHost";
 function makeVaultSource() {
   let snapshot = {
     isIndexing: false,
-    progress: null as { total: number; indexed: number; percentage: number } | null,
+    progress: null as { total: number; indexed: number; percentage: number; phase: string } | null,
     settleEpoch: 0,
   };
   const listeners = new Set<() => void>();
@@ -184,7 +184,7 @@ describe("OverlayHost", () => {
     });
     vault.emit({
       isIndexing: true,
-      progress: { total: 10, indexed: 4, percentage: 40 },
+      progress: { total: 10, indexed: 4, percentage: 40, phase: "body" },
       settleEpoch: 0,
     });
 

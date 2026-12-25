@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { getViewServices, type ViewProps } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/app-api";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useDrawingState } from "../hooks/useDrawingState";
 import { DrawingHeaderActions } from "./DrawingHeaderActions";
@@ -27,7 +27,7 @@ import {
   exportSceneToSvg,
 } from "../lib/export";
 import { stemOf } from "@workspace/ui";
-import { Textarea } from "@workspace/ui/components/ui/textarea";
+import { VendorTextarea as Textarea } from "../lib/vendorUi";
 
 const ExcalidrawWrapper = lazy(() =>
   import("./ExcalidrawWrapper").then((m) => ({ default: m.ExcalidrawWrapper })),
@@ -39,7 +39,10 @@ interface DrawingViewportState {
   zoom: { value: number };
 }
 
-export interface DrawingViewProps extends ViewProps {
+export interface DrawingViewProps {
+  readonly tab: ViewTabInfo;
+  readonly leafId: string;
+  readonly app?: unknown;
   readonly viewContext?: DrawingViewContextValue;
   readonly overlayHostEl?: HTMLElement | null;
   readonly isVisible?: boolean;
@@ -189,7 +192,7 @@ export const DrawingView = memo(function DrawingView({
   }
   const injectedViewStates = viewContext?.viewStates;
   useEffect(() => {
-    const viewStates = injectedViewStates ?? getViewServices()?.viewStates;
+    const viewStates = injectedViewStates;
     const providerEpoch = docRef.current.docEpoch;
     const reg = viewStates?.register(tab.id, {
       getViewState: () => {
@@ -212,8 +215,7 @@ export const DrawingView = memo(function DrawingView({
     };
   }, [injectedViewStates, tab.id, tab.docEpoch]);
 
-  const findLinkTarget =
-    viewContext?.findLinkTarget ?? getViewServices()?.findLinkTarget;
+  const findLinkTarget = viewContext?.findLinkTarget;
   const showNotice = viewContext?.showNotice;
 
   const handleExportSvg = useCallback(async () => {

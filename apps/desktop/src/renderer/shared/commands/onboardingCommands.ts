@@ -1,9 +1,9 @@
+import { getLiveEndpoints } from "../session/liveEndpoints";
 import {
   commandDeclaration,
   type CommandDeclaration,
 } from "@workspace/commands/pure";
 import { expectSuccess } from "@workspace/platform";
-import { getSharedEndpoints } from "../session/bootTransport";
 import { resetSettings } from "../../features/settings";
 import { requestObsidianImport } from "../../features/onboarding";
 
@@ -19,11 +19,11 @@ export function onboardingCommandDeclarations(): CommandDeclaration[] {
       available: () => true,
       action: async () => {
         try {
-          const status = await getSharedEndpoints().queries
+          const status = await getLiveEndpoints().queries
             .plan_obsidian_import({ force: false })
             .then(expectSuccess);
           if (status.state !== "applied") return;
-          const report = await getSharedEndpoints().queries
+          const report = await getLiveEndpoints().queries
             .revert_obsidian_import({ expected_generation: status.generation })
             .then(expectSuccess);
           resetSettings(report.removed);

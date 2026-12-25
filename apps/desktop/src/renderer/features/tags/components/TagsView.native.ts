@@ -5,7 +5,7 @@
  * context menu with zero React.
  */
 import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints, getViewServices } from "@workspace/views";
+import type { BasaltView, ViewMountContext, ViewServices } from "@workspace/app-api";
 import type {
   TagCountsAppLike,
   TagCountsLeafLike,
@@ -28,6 +28,7 @@ import { mountTagsFilter } from "./TagsViewFilter";
 export interface TagsViewProps {
   app?: TagCountsAppLike | null;
   leaf?: TagCountsLeafLike | null;
+  services?: ViewServices;
 }
 export interface TagsViewHandle {
   readonly element: HTMLElement;
@@ -52,6 +53,7 @@ export function mountTagsView(
 ): TagsViewHandle {
   let app = initialProps.app ?? null;
   let leaf = initialProps.leaf ?? null;
+  let services = initialProps.services;
   let disposed = false;
 
   const root = document.createElement("div");
@@ -91,6 +93,11 @@ export function mountTagsView(
 
   const mutations: TagMutationsController = createTagMutationsController({
     getTags: () => countsState.counts,
+    getQueries: () => {
+      const endpoints = app?.endpoints ?? services?.endpoints;
+      if (!endpoints) throw new Error("Tags view requires endpoints");
+      return endpoints.queries;
+    },
     onChanged: () => countsController?.refresh(),
     onError: (message) => {
       error = message;
@@ -206,7 +213,7 @@ export function mountTagsView(
         row?.kind === "tag" ? row.includeDescendants : false,
       );
     },
-    onSearch: (full) => getViewServices()?.openSearch?.(`tag:${full}`),
+    onSearch: (full) => services?.openSearch?.(`tag:${full}`),
     onColor: (full, color) => {
       const service = recordsBridge.getService();
       if (service) void service.setColor(full, color);
@@ -263,7 +270,7 @@ export function mountTagsView(
     },
   });
 
-  const queryEndpoints = () => app?.endpoints ?? getViewEndpoints();
+  const queryEndpoints = () => app?.endpoints ?? services?.endpoints;
 
   const recordsBridge = new TagRecordsBridge(
     () => app,
@@ -279,7 +286,11 @@ export function mountTagsView(
   const setupRecords = (): void => recordsBridge.attach();
 
   const hygienePuller = new TagHygienePuller(
-    () => queryEndpoints().queries.get_tag_hygiene(),
+    () => {
+      const endpoints = queryEndpoints();
+      if (!endpoints) throw new Error("Tags view requires endpoints");
+      return endpoints.queries.get_tag_hygiene();
+    },
     (result) => {
       if (disposed) return;
       hygiene = { tags: result.tags, singletons: result.singletons };
@@ -296,6 +307,7 @@ export function mountTagsView(
   ): Promise<void> => {
     try {
       const endpoints = queryEndpoints();
+      if (!endpoints) throw new Error("Tags view requires endpoints");
       const notes: string[] =
         tag === null
           ? await endpoints.queries.get_untagged_notes().then(expectSuccess)
@@ -364,7 +376,9 @@ export function mountTagsView(
         render();
       },
       onOpenScope: (tag) => void openScope(tag, true),
-      onOpen: (path) => getViewServices()?.openNote?.(path),
+      onOpen: (path) => {
+        void services?.openNote(path);
+      },
     });
   };
 
@@ -461,6 +475,7 @@ export function mountTagsView(
       if (disposed) return;
       const nextApp = next.app ?? null;
       const nextLeaf = next.leaf ?? null;
+      services = next.services ?? services;
       if (nextApp !== app || nextLeaf !== leaf) {
         app = nextApp;
         leaf = nextLeaf;
@@ -489,6 +504,27 @@ export function mountTagsView(
       mutations.dispose();
       teardownControllers();
       root.remove();
+    },
+  };
+}
+
+/** Native `BasaltView` for the right-dock Tags section. */
+export function createTagsBasaltView(options: {
+  readonly services: ViewServices;
+}): BasaltView {
+  let handle: TagsViewHandle | null = null;
+  return {
+    type: "tags",
+    mount(containerEl: HTMLElement, ctx: ViewMountContext): void {
+      handle = mountTagsView(containerEl, {
+        app: ctx.app as unknown as TagCountsAppLike,
+        leaf: ctx.leaf as unknown as TagCountsLeafLike,
+        services: options.services,
+      });
+    },
+    dispose(): void {
+      handle?.destroy();
+      handle = null;
     },
   };
 }

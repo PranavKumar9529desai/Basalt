@@ -1,4 +1,4 @@
-import { Icon } from "@workspace/ui/components/icons";
+import { VendorIcon as Icon } from "../lib/vendorUi";
 import { CanvasCardEditor } from "../components/CanvasCardEditor";
 import type { AssetKind } from "@workspace/ui";
 

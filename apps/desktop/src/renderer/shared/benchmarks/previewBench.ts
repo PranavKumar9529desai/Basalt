@@ -1,8 +1,6 @@
-import { benchTrace, type SurfaceSpec } from "@workspace/benchmarks";
-import {
-  setPreviewObserver,
-  type PreviewTraceEvent,
-} from "@workspace/views/contracts";
+import { benchTrace } from "@workspace/benchmarks/openTrace";
+import type { SurfaceSpec } from "@workspace/benchmarks/spec";
+import { setPreviewObserver, type PreviewTraceEvent } from "@workspace/ui/components/preview";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { leafPath } from "../actions/workspaceLeaves";
 import {

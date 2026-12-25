@@ -1,14 +1,35 @@
-// Lazy UI entry for the editor feature.
-
-// TEMPORARY (until T14): pre-existing compatibility exports for paste UI,
-// stores, controller registry, and editor helpers. Runtime API lives only in
-// `./runtime`.
+// Native UI entry for the editor feature (no React).
+export {
+  createMarkdownEditorBasaltView,
+  createMarkdownEditorView,
+  MARKDOWN_VIEW_TYPE,
+  type MarkdownEditorViewOptions,
+} from "./components/EditorLeafView";
+export {
+  mountCommandPalette,
+  type MountCommandPaletteOptions,
+  type CommandPaletteHandle,
+} from "./components/CommandPalette.native";
+export {
+  mountPasteAsPicker,
+  type PasteAsPickerOptions,
+  type PasteAsPickerHandle,
+} from "./components/PasteAsPicker.native";
+export {
+  mountComposerOverlay,
+  type ComposerOverlayHandle,
+} from "./components/ComposerOverlay.native";
 export {
   getPendingPasteAs,
+  dismissPasteAsPicker,
   subscribePasteAsPicker,
   visiblePasteWarnings,
 } from "./lib/pasteAsPicker";
-export { getComposerStep, subscribeComposerStep } from "./lib/composerOverlay";
+export {
+  getComposerStep,
+  dismissComposerStep,
+  subscribeComposerStep,
+} from "./lib/composerOverlay";
 export {
   useCommandPaletteStore,
   useEditorStatusStore,
@@ -23,6 +44,7 @@ export {
   setEditorControllerRegistryForTest,
 } from "./lib/registry";
 export type { EditorController } from "./lib/controller";
+export type { EditorViewServices } from "./types";
 export { linkSurfaceConfig } from "./lib/controller/linkSurface";
 export { installSubpathResolver } from "./lib/wikilink-wasm";
 export { HoverPopoverManager } from "./lib/popover/manager";

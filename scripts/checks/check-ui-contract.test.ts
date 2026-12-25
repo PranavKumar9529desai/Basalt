@@ -104,6 +104,93 @@ describe("check-ui-contract", () => {
     expect(result.stderr).toContain("promptVirtualizer.ts");
   });
 
+
+  it("fails when a deleted legacy bridge module reappears", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "apps/desktop/src/renderer/app-shell/legacyViewBridge.ts",
+      "export {};\n",
+    );
+    const result = run(root);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("DELETED_MODULE_STILL_EXISTS");
+    expect(result.stderr).toContain("legacyViewBridge.ts");
+  });
+
+  it("fails when the removed @workspace/views package reappears", () => {
+    const root = freshRoot();
+    writeFixture(root, "packages/views/src/index.ts", "export {};\n");
+    const result = run(root);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("DELETED_MODULE_STILL_EXISTS");
+    expect(result.stderr).toContain("packages/views");
+  });
+
+  it("fails when first-party source imports React or JSX outside the vendor allowlist", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "apps/desktop/src/renderer/features/notes/Note.ts",
+      'import { useState } from "react";\nexport const useNote = useState;\n',
+    );
+    const reactResult = run(root);
+    expect(reactResult.status).toBe(1);
+    expect(reactResult.stderr).toContain("FIRST_PARTY_REACT");
+
+    const jsxRoot = freshRoot();
+    writeFixture(
+      jsxRoot,
+      "apps/desktop/src/renderer/features/notes/Note.tsx",
+      "export const Note = () => <div />;\n",
+    );
+    const jsxResult = run(jsxRoot);
+    expect(jsxResult.status).toBe(1);
+    expect(jsxResult.stderr).toContain("FIRST_PARTY_JSX");
+  });
+
+  it("allows React/JSX only in the vendor islands and host escape root", () => {
+    const root = freshRoot();
+    for (const [rel, source] of [
+      [
+        "apps/desktop/src/renderer/features/canvas/components/CanvasView.tsx",
+        'import { useState } from "react";\nexport const View = () => <div />;\n',
+      ],
+      [
+        "apps/desktop/src/renderer/features/drawing/components/DrawingView.tsx",
+        'import { useState } from "react";\nexport const View = () => <div />;\n',
+      ],
+      [
+        "apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx",
+        'import { useState } from "react";\nexport const Root = () => <div />;\n',
+      ],
+    ]) {
+      writeFixture(root, rel, source);
+    }
+    expect(run(root).status).toBe(0);
+  });
+
+  it("fails when first-party source references removed legacy service-locator symbols", () => {
+    for (const symbol of [
+      "LegacyViewBridge",
+      "getViewServices",
+      "getViewEndpoints",
+      "getSharedEndpoints",
+      "getBootEndpoints",
+      "useViewServices",
+    ]) {
+      const fixture = freshRoot();
+      writeFixture(
+        fixture,
+        "apps/desktop/src/renderer/shared/legacy.ts",
+        `export const value = ${symbol};\n`,
+      );
+      const result = run(fixture);
+      expect(result.status, symbol).toBe(1);
+      expect(result.stderr).toContain("LEGACY_SYMBOL");
+    }
+  });
+
   it("fails when a non-allowlisted module imports InputClearButton", () => {
     const root = freshRoot();
     writeFixture(

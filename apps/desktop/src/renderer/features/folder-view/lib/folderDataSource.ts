@@ -1,3 +1,5 @@
+import type { EndpointTables } from "@workspace/platform";
+import type { ViewServices } from "@workspace/app-api";
 import {
   createDebouncer,
   folderPathFromUri,
@@ -6,7 +8,6 @@ import {
   type ReadonlySignal,
 } from "@workspace/utils";
 import { computed, signal } from "@workspace/utils/pure";
-import { getViewServices } from "@workspace/views";
 import {
   FOLDER_WINDOW_SIZE,
   patchFolderView,
@@ -59,6 +60,8 @@ export interface FolderDataSource {
 
 export interface FolderDataSourceOptions {
   folderUri: string;
+  endpoints: EndpointTables["queries"];
+  services?: ViewServices;
   /** Optional injected delay used by tests; defaults to 150 ms. */
   searchDebounceMs?: number;
 }
@@ -71,7 +74,7 @@ export interface FolderDataSourceOptions {
 export function createFolderDataSource(
   options: FolderDataSourceOptions,
 ): FolderDataSource {
-  const { folderUri, searchDebounceMs = 150 } = options;
+  const { folderUri, endpoints, searchDebounceMs = 150 } = options;
   const folderPath = isFolderUri(folderUri)
     ? folderPathFromUri(folderUri)
     : folderUri;
@@ -141,7 +144,7 @@ export function createFolderDataSource(
         offset: 0,
         count: FOLDER_WINDOW_SIZE,
         search: debouncedSearch.peek() || undefined,
-      });
+      }, endpoints);
       if (disposed || currentGen !== gen) return;
       itemsWindow.clear();
       loadedFolder = null;
@@ -200,7 +203,7 @@ export function createFolderDataSource(
           offset,
           count: FOLDER_WINDOW_SIZE,
           search: debouncedSearch.peek() || undefined,
-        })
+        }, endpoints)
           .then((page) => {
             if (disposed || currentGen !== gen) return;
             if (loadedFolder !== page.folder_path) {
@@ -307,7 +310,7 @@ export function createFolderDataSource(
         offset,
         count,
         search: debouncedSearch.peek() || undefined,
-      });
+      }, endpoints);
       if (disposed) break;
       total = page.total_count;
       if (page.items.length === 0) break;
@@ -381,7 +384,7 @@ export function createFolderDataSource(
         count: isLayoutOnly ? 0 : FOLDER_WINDOW_SIZE,
         search: debouncedSearch.peek() || undefined,
         ...effective,
-      });
+      }, endpoints);
       if (disposed) return undefined;
       if (isLayoutOnly) {
         error.set(null);
@@ -429,7 +432,7 @@ export function createFolderDataSource(
       offset: 0,
       count: FOLDER_WINDOW_SIZE,
       search: debouncedSearch.peek() || undefined,
-    });
+    }, endpoints);
     if (disposed) return next;
     itemsWindow.clear();
     loadedFolder = null;
@@ -440,7 +443,7 @@ export function createFolderDataSource(
 
   let offVaultChanged: (() => void) | null = null;
   let vaultRefreshDebouncer: Debouncer | null = null;
-  const onVaultChanged = getViewServices()?.onVaultChanged;
+  const onVaultChanged = options.services?.onVaultChanged;
   if (onVaultChanged) {
     vaultRefreshDebouncer = createDebouncer(() => {
       if (!disposed) void refresh();

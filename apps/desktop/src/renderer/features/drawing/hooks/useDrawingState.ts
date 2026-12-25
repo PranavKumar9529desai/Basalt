@@ -6,7 +6,6 @@ import {
   type ViewTabInfo,
 } from "@workspace/app-api";
 import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints, getViewServices } from "@workspace/views";
 import {
   currentDrawingMountScope,
   markDrawingReadyStage,
@@ -41,11 +40,11 @@ const SAVE_DEBOUNCE_MS = 400;
 
 /** Endpoint tables resolved lazily: callbacks run long after render. */
 function queriesOf(viewContext?: DrawingViewContextValue | null) {
-  return (
-    viewContext?.endpoints?.queries ??
-    getViewServices()?.endpoints?.queries ??
-    getViewEndpoints().queries
-  );
+  const queries = viewContext?.endpoints?.queries;
+  if (!queries) {
+    throw new Error("Drawing vendor view requires injected endpoint tables");
+  }
+  return queries;
 }
 
 /** The hybrid save payload: raw-markdown mode writes text, canvas mode writes JSON. */
@@ -93,10 +92,8 @@ export function useDrawingState({ tab, viewContext }: UseDrawingStateOptions) {
   const fallbackAuthorityRef = useRef<DocumentAuthority | null>(null);
   const authority =
     viewContext?.documentAuthority ??
-    getViewServices()?.documentAuthority ??
     (fallbackAuthorityRef.current ??= new DocumentAuthority());
-  const onFileChanged =
-    viewContext?.onFileChanged ?? getViewServices()?.onFileChanged;
+  const onFileChanged = viewContext?.onFileChanged;
 
   const viewModeRef = useRef(viewMode);
   viewModeRef.current = viewMode;

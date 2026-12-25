@@ -3,10 +3,16 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
-import { getViewServices } from "@workspace/views";
 import { useExportStore } from "../store";
 
-export function exportCommandDeclarations(): CommandDeclaration[] {
+export interface ExportCommandOptions {
+  getActivePath?: () => string | null;
+}
+
+export function exportCommandDeclarations(
+  options: ExportCommandOptions = {},
+): CommandDeclaration[] {
+  const getActivePath = options.getActivePath ?? (() => null);
   return [
     commandDeclaration("export:note", {
       available: () => findActiveMarkdownEditor() !== null,
@@ -18,7 +24,7 @@ export function exportCommandDeclarations(): CommandDeclaration[] {
           .open(
             view.state.doc.toString(),
             activeNoteTitle(view),
-            getViewServices()?.getActiveNote?.()?.path ?? null,
+            getActivePath(),
           );
       },
       defaultKeybinding: "CmdOrCtrl+Shift+P",

@@ -2,7 +2,8 @@ import type { EditorView } from "@codemirror/view";
 import type { ViewStateProvider } from "@workspace/app-api";
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import type { IDisposable } from "@workspace/utils/pure";
-import type { ViewServices, ViewTabInfo } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/app-api";
+import type { EditorViewServices } from "../../types";
 import type { EditorHostHandle } from "../../components/Host";
 import type { SaveStatus } from "../../types";
 import type { EditorController } from "./controller";
@@ -19,7 +20,7 @@ export interface EditorLeafVisibilityLike {
 export interface MarkdownLeafControllerOptions {
   readonly leafId: string;
   readonly initialTab: ViewTabInfo;
-  readonly services: ViewServices;
+  readonly services: EditorViewServices;
   readonly keybindingService: KeybindingService;
   readonly leaf?: EditorLeafVisibilityLike;
   /** Optional ViewHost provider registration seam; falls back to services.viewStates. */
@@ -34,7 +35,7 @@ export interface MarkdownLeafControllerOptions {
   readonly createController?: (options: {
     leafId: string;
     io: NoteIO;
-    services: ViewServices;
+    services: EditorViewServices;
     keybindingService: KeybindingService;
     currentTab: ViewTabInfo;
     setContextMenuState: (state: unknown) => void;

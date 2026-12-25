@@ -13,7 +13,7 @@ import {
   type VanillaInputOptions,
   type VanillaTooltip,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import type { RenameResult, ViewTabInfo } from "@workspace/views/contracts";
+import type { RenameResult, ViewTabInfo } from "@workspace/app-api";
 import { useRenameSignalStore } from "../../features/editor";
 import { resolveActiveController } from "../actions/activeEditor";
 

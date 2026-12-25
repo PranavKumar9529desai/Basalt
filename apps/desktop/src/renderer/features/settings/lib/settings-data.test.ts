@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { normalizePasteMediaFetch } from "@workspace/views";
+import { normalizePasteMediaFetch } from "@workspace/app-api";
 import {
   SETTINGS_DEFAULTS as GENERATED_DEFAULTS,
   SETTINGS_SCHEMA,
@@ -398,16 +398,8 @@ describe("authoritative SettingsClient projection", () => {
     expect("pasteMediaFetch" in useSettingsStore.getState().values).toBe(false);
   });
 
-  it("unbound setSetting updates only the local projection without calling IPC", async () => {
-    const viewServicesMod = await import("@workspace/views");
-    const spy = vi
-      .spyOn(viewServicesMod, "getViewEndpoints")
-      .mockImplementation(() => {
-        throw new Error("should not call IPC when unbound");
-      });
-
+  it("unbound setSetting updates only the local projection without calling IPC", () => {
     setSetting("theme", "nord");
     expect(useSettingsStore.getState().values.theme).toBe("nord");
-    expect(spy).not.toHaveBeenCalled();
   });
 });

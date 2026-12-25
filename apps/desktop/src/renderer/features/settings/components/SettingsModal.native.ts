@@ -21,11 +21,13 @@ import {
 import { cn } from "@workspace/ui/lib/utils";
 
 import { useSettingsModalStore } from "../store";
+import type { EndpointTables } from "@workspace/platform";
 import { mountSettingsContent } from "./SettingsContent.native";
 import { mountSettingsNav } from "./SettingsNav.native";
 
 export interface MountSettingsModalOptions {
   keymap?: KeybindingService;
+  getEndpoints?: () => EndpointTables | null;
 }
 
 export interface SettingsModalHandle {
@@ -81,7 +83,10 @@ export function mountSettingsModal(
   const mountContent = (content: HTMLDivElement): void => {
     teardownContent();
     navHandle = mountSettingsNav(content);
-    contentHandle = mountSettingsContent(content, { keymap });
+    contentHandle = mountSettingsContent(content, {
+      keymap,
+      getEndpoints: options.getEndpoints,
+    });
     const button = mountVanillaButton({
       type: "button",
       ariaLabel: "Close settings",

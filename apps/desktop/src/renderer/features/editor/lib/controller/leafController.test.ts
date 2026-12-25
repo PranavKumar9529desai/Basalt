@@ -18,13 +18,7 @@ import {
   TransportCallError,
   createEndpointTables,
 } from "@workspace/platform";
-import {
-  DocumentAuthority,
-  ViewStateRegistry,
-  type FileChangeBatch,
-  type ViewServices,
-  type ViewTabInfo,
-} from "@workspace/views";
+import { DocumentAuthority, ViewStateRegistry, type FileChangeBatch, type ViewServices, type ViewTabInfo } from "@workspace/app-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createMarkdownEditorBasaltView,

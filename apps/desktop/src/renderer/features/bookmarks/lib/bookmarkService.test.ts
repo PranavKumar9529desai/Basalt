@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addBookmark,
   attachBookmarkService,
@@ -25,11 +25,6 @@ const { vaultPathRef } = vi.hoisted(() => ({
   vaultPathRef: { current: "/vault-a" as string | null },
 }));
 
-vi.mock("@workspace/views", () => ({
-  getViewServices: () => ({ vaultPath: vaultPathRef.current }),
-  getViewTransport: () => ({}),
-}));
-
 const file = (id: string, path: string, title?: string): BookmarkItem => ({
   id,
   type: "file",
@@ -52,9 +47,20 @@ describe("bookmarkService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vaultPathRef.current = "/vault-a";
+    detachBookmarkService();
+    attachBookmarkService(
+      createBookmarkService({
+        getVaultPath: () => vaultPathRef.current,
+        getTransport: () => ({}) as never,
+      }),
+    );
     resetBookmarks();
     vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([]);
     vi.mocked(persistence.saveBookmarksToBackend).mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    detachBookmarkService();
   });
 
   it("publishes loaded items to subscribers and the snapshot", async () => {

@@ -5,7 +5,7 @@
  */
 import { DisposableStore } from "@workspace/utils/pure";
 import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints } from "@workspace/views";
+import { requireBasesEndpoints } from "./basesHost";
 import { computeGridTemplateColumns } from "./formatCell";
 import { notifyBasesBenchReady } from "./benchHook";
 import { orderColumnsByIds } from "./columnDrag";
@@ -91,7 +91,7 @@ export function createBasesController(
     if (!target || !target.endsWith(".base")) return null;
     baseRevFlight ??= (async () => {
       try {
-        const { rev } = await getViewEndpoints()
+        const { rev } = await requireBasesEndpoints()
           .queries.open_base_with_rev({ path: target })
           .then(expectSuccess);
         baseRev = rev;

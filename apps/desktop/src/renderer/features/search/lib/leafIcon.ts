@@ -1,12 +1,7 @@
+import type { ViewServices } from "@workspace/app-api";
 import { resolveIconName, type IconName } from "@workspace/icons";
 import { extensionOf } from "@workspace/utils";
-import { getViewServices } from "@workspace/views";
 
-/**
- * Document formats share the generic asset view, whose photo icon would
- * mislabel them as images in a picker row. Resolve them by extension to
- * their own document glyphs instead.
- */
 const DOCUMENT_ICON_BY_EXTENSION: Record<string, string> = {
   pdf: "file-pdf",
   doc: "file-word",
@@ -20,13 +15,17 @@ const DOCUMENT_ICON_BY_EXTENSION: Record<string, string> = {
 
 const FILE_TEXT_ICON: IconName = "file-text";
 
+export type ViewRegistryLike = NonNullable<ViewServices["views"]>;
+
 /**
  * Resolves the shared icon-registry name for a note or document surface,
- * honoring both indexed leafKind and file extension mappings.
+ * honoring indexed leafKind, the injected view registry, and file extension
+ * mappings in that order.
  */
 export function leafIconName(
   path: string,
   leafKind?: string | null,
+  views?: ViewRegistryLike,
 ): IconName {
   const explicitKind =
     leafKind && leafKind !== "markdown" ? leafKind : null;
@@ -34,7 +33,6 @@ export function leafIconName(
     explicitKind == null
       ? DOCUMENT_ICON_BY_EXTENSION[extensionOf(path)]
       : undefined;
-  const views = getViewServices()?.views;
   const viewType =
     explicitKind ?? views?.viewTypeForPath(path) ?? leafKind ?? "markdown";
   const descriptor = views?.get(viewType);

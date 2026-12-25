@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
 
 /**
  * SettingsModalStore — the modal shell's UI state (ADR-030).
@@ -26,7 +26,7 @@ interface SettingsModalStore {
   setSearchQuery: (query: string) => void;
 }
 
-export const useSettingsModalStore = create<SettingsModalStore>()(
+export const useSettingsModalStore = createVanillaStore<SettingsModalStore>(
   (set, get) => ({
     isOpen: false,
     activeSection: "general",

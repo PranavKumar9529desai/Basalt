@@ -9,7 +9,7 @@ import type {
 } from "@workspace/app-api";
 import type { EndpointTables } from "@workspace/platform";
 import type { PickerCandidate } from "@workspace/ui/components/file-picker";
-import { Button } from "@workspace/ui/components/ui/button";
+import { VendorButton as Button } from "./vendorUi";
 
 export type { PickerCandidate as CanvasPickerCandidate };
 

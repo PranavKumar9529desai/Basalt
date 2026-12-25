@@ -1,4 +1,5 @@
 import type { EditorSettings } from "@workspace/editor";
+import type { EditorViewServices } from "../features/editor/types";
 import type { CommandService } from "@workspace/commands/pure";
 import { ASSET_FORMATS, DisposableStore, extensionOf } from "@workspace/utils/pure";
 import {
@@ -6,12 +7,8 @@ import {
   expectSuccess,
   materializePasteAssets,
 } from "@workspace/platform";
-import {
-  normalizePasteMediaFetch,
-  type PastedImageData,
-  type PickerServices,
-  type ViewServices,
-} from "@workspace/views/contracts";
+import { normalizePasteMediaFetch, type PastedImageData } from "@workspace/app-api";
+import type { PickerServices } from "@workspace/ui/components/preview";
 import type { Workspace, WorkspaceLeaf } from "../features/workspace";
 import { leafPath, leafTitle } from "../shared/actions/workspaceLeaves";
 import type { App, AppEventTopic } from "../shared/app";
@@ -108,7 +105,7 @@ function editorSettingsEqual(a: EditorSettings, b: EditorSettings): boolean {
 }
 
 export interface ViewServicesBundle {
-  services: ViewServices;
+  services: EditorViewServices;
   pickerServices: PickerServices;
   /**
    * Drop every subscription this bundle handed out (file-change and
@@ -130,7 +127,7 @@ export interface CreateViewServicesOptions {
 
 /**
  * Build the `ViewServices` + `PickerServices` a vault's views read through
- * `@workspace/views`, scoped to one live runtime (ADR-0139): tab services
+ * the host runtime, scoped to one live runtime (ADR-0139): tab services
  * resolve against the imperative `Workspace`, file-change subscription rides
  * `app.events`, and workspace saves schedule through the workspace layout
  * pipeline. One bundle per runtime; `createAppRuntime` installs and replaces
@@ -174,7 +171,7 @@ export function createViewServices(
   const leafById = (tabId: string): WorkspaceLeaf | null =>
     workspace.getLeafById(tabId);
 
-  const services: ViewServices = {
+  const services: EditorViewServices = {
     endpoints: app.endpoints,
     directTransport: app.directTransport,
     documentAuthority: app.documentAuthority,
@@ -456,10 +453,10 @@ export function createViewServices(
         loadNoteToPickerCandidate(),
       ]);
       const results = await searchFiles(query, 20, app.directTransport);
-      return results.map(toPickerCandidate);
+      return results.map((result) => toPickerCandidate(result));
     },
     listAssets: async (query, kind) => {
-      const assets = await fetchAssets();
+      const assets = await fetchAssets(app.endpoints);
       const filtered = filterAssets(assets, (kind ?? "all") as AssetFilter, query);
       return filtered.map(assetToPickerCandidate);
     },

@@ -9,9 +9,9 @@ import { findVaultNode, useVaultTreeStore } from "../../features/vault";
 import { resolveActiveController } from "../../shared/actions/activeEditor";
 import { openNote } from "../../shared/actions/workspaceActions";
 import type {
-  PanelAppLike,
-  PanelLeafLike,
-} from "../../shared/hooks/useLinkPanel";
+  LinkPanelAppLike as PanelAppLike,
+  LinkPanelLeafLike as PanelLeafLike,
+} from "./BacklinksPanelCore";
 import type { LinkPanelLeafLike } from "./BacklinksPanelCore";
 import {
   DockLinkPanel,

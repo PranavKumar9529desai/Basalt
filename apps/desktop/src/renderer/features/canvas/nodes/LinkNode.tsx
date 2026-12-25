@@ -1,13 +1,13 @@
-import { Icon } from "@workspace/ui/components/icons";
 import { memo, useMemo, useState, useRef, useEffect, useCallback } from "react";
 import { NodeResizer, type NodeProps } from "@xyflow/react";
-import { Button } from "@workspace/ui/components/ui/button";
-import { Input } from "@workspace/ui/components/ui/input";
 import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@workspace/ui/components/ui/tooltip";
+  VendorButton as Button,
+  VendorIcon as Icon,
+  VendorInput as Input,
+  VendorTooltip as Tooltip,
+  VendorTooltipTrigger as TooltipTrigger,
+  VendorTooltipContent as TooltipContent,
+} from "../lib/vendorUi";
 import type { CanvasXYNode } from "../lib/mapper";
 import { resolveCanvasColor } from "../lib/colors";
 import { CardHandles } from "./CardHandles";

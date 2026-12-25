@@ -1,6 +1,6 @@
 import { createIconSvg } from "@workspace/icons";
 import { cn } from "@workspace/ui/lib/utils";
-import { prefersReducedMotion } from "@workspace/ui/lib/reducedMotion";
+import { prefersReducedMotion } from "../../lib/prefersReducedMotion";
 import { DisposableStore, type ReadonlySignal } from "@workspace/utils/pure";
 import type { ActiveGridDrag, SettlingGridDrag } from "../../lib/gridDrag";
 

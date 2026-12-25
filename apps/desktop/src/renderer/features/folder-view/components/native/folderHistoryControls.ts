@@ -9,7 +9,7 @@ import {
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { label } from "@workspace/utils";
 import { DisposableStore } from "@workspace/utils/pure";
-import type { ViewLeafHistory } from "@workspace/views";
+import type { ViewLeafHistory } from "@workspace/app-api";
 
 export interface FolderHistoryControlsHandle {
   readonly element: HTMLElement;

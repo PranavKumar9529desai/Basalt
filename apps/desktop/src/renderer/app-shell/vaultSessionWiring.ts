@@ -5,7 +5,6 @@ import { useBookmarksStore } from "../features/bookmarks";
 import { useOnboardingStore } from "../features/onboarding";
 import { usePluginsStore } from "../features/plugins";
 import { applyThemeBundle } from "../features/settings/runtime";
-import { setTaskContext } from "../features/tasks";
 import {
   useTemplatePickerStore,
   useTemplateRecentsStore,
@@ -101,7 +100,6 @@ export function createRegistryDefaultSnapshot(app: App): WorkspaceSnapshotV4 {
 import type { ContributionHost } from "../shared/services/ContributionHost";
 import { initWorkspaceCommandRecents } from "../shared/commands/workspaceCommandRecents";
 import { initWorkspacePins } from "../shared/commands/workspacePins";
-import { getActiveNote } from "../shared/hooks/useActiveNote";
 import { registerShellCommands } from "../shared/session/shellCommands";
 
 export function createVaultResetRegistry(): VaultResetRegistry {
@@ -203,9 +201,6 @@ export function wireVaultSessionFromBoot(
         (s) => s.openFolders,
         () => scheduleSave(),
       ),
-    });
-    setTaskContext({
-      getActivePath: () => getActiveNote()?.path ?? null,
     });
     if (contributions) {
       disposables.add(registerShellCommands(contributions));

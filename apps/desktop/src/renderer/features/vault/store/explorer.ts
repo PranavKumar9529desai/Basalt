@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 
 export type ExplorerGhostNode = FileNode & {
@@ -34,7 +34,7 @@ interface VaultExplorerState {
   reset: () => void;
 }
 
-export const useVaultExplorerStore = create<VaultExplorerState>()((set, get) => ({
+export const useVaultExplorerStore = createVanillaStore<VaultExplorerState>((set, get) => ({
   selectedIds: new Set(),
   anchorId: null,
   focusedId: null,

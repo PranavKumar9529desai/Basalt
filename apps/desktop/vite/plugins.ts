@@ -124,24 +124,22 @@ export function severEntryPreloadEdges(): Plugin {
         if (c.type !== "chunk") continue;
         for (const m of c.moduleIds) chunkOf.set(m, name);
       }
-      // ui-popup joins the heavy-lazy list (#393): select/popover/dialog/
       // calendar vendor loads with its lazy features, never the entry.
       // ui-menu is deliberately absent — the shell mounts menu adapters
       // (VaultProfile, FileExplorerToolbar), so that band is boot-transitive
       // through genuine binding imports this sever cannot (and must not) strip.
       const spuriousVendor = (f: string) =>
-        /^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor|ui-popup)-[^/]+\.js$/.test(f);
+        /^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor)-[^/]+\.js$/.test(f);
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== "chunk" || !chunk.isEntry) continue;
         chunk.imports = chunk.imports.filter(
-          (f) => !/^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor|ui-popup)-/.test(f),
+          (f) => !/^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor)-/.test(f),
         );
         const stripped = chunk.code
           .replace(/import"\.\/editor-controller-[^"]+\.js";?/g, "")
           .replace(/import"\.\/codemirror-vendor-[^"]+\.js";?/g, "")
           .replace(/import"\.\/mermaid-vendor-[^"]+\.js";?/g, "")
           .replace(/import"\.\/xyflow-vendor-[^"]+\.js";?/g, "")
-          .replace(/import"\.\/ui-popup-[^"]+\.js";?/g, "")
           .replace(/import"\.\/excalidraw-vendor-[^"]+\.js";?/g, "");
         if (stripped !== chunk.code) chunk.code = stripped;
       }
@@ -175,10 +173,6 @@ export function severEntryPreloadEdges(): Plugin {
 
 export const FORBIDDEN_ENTRY_PATTERNS: readonly RegExp[] = [
   /react-vendor/,
-  /ui-core/,
-  /ui-popup/,
-  /ui-list/,
-  /zustand-vendor/,
   /excalidraw-vendor/,
   /codemirror-vendor/,
   /editor-controller/,
@@ -206,7 +200,7 @@ export function formatEagerEntryViolations(
     `\n🚨 [EAGER ENTRY / ZERO-REACT LEAK] Forbidden React or heavy lazy vendor reached eager entry closure:\n` +
     `${lines.join("\n")}\n` +
     `  Entry and eager chunks must remain pure Vanilla TS (no react, react-dom, scheduler, @ui-sdk/react, or heavy vendors).\n` +
-    `  Move legacy React views/modals behind dynamic import() and keep feature runtime imports on runtime.ts.\n`
+    `  React stays only in the lazy vendor islands and host escape root; keep feature runtime imports on runtime.ts.\n`
   );
 }
 

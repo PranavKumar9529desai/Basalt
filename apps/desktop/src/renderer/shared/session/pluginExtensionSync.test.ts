@@ -1,4 +1,4 @@
-import type { ViewDescriptor } from "@workspace/views/contracts";
+import type { ViewDescriptor } from "../app/types";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,8 @@ function pluginView(type: string, extensions: string[]): ViewDescriptor {
     extensions,
     dataMode: "text",
     pluginId: "com.example.plugin",
+    title: type,
+    navigation: true,
     component: () => null,
   };
 }
@@ -34,6 +36,8 @@ describe("startPluginExtensionSync", () => {
       name: "Markdown",
       extensions: [".md"],
       dataMode: "text",
+      title: "Markdown",
+      navigation: true,
       component: () => null,
     });
     await flushMicrotasks();

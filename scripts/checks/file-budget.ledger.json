@@ -1,4 +1,9 @@
 {
   "/features/editor/lib/controller/controller.ts": 1764,
-  "/features/graph/lib/interactions.ts": 610
+  "/features/graph/lib/interactions.ts": 610,
+  "/app-shell/appRuntime.ts": 611,
+  "/app-shell/basaltHost.ts": 548,
+  "/features/folder-view/components/native/folderPreview.ts": 501,
+  "/features/search/components/SearchModal.native.ts": 503,
+  "/features/tags/components/TagsView.native.ts": 530
 }

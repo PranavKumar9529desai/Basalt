@@ -1,12 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  ViewStateRegistry,
-  installViewServices,
-  type ViewServices,
-  type ViewTabInfo,
-} from "@workspace/views";
+import { ViewStateRegistry, type ViewTabInfo } from "@workspace/app-api";
 import { CanvasView } from "./CanvasView";
 
 const flowState = vi.hoisted(() => ({
@@ -156,19 +151,19 @@ describe("<CanvasView /> view state lifecycle", () => {
       root.unmount();
     });
     container.remove();
-    installViewServices(null);
   });
 
   it("round-trips canvas viewport through ViewStateRegistry across navigate, rename, and dispose", () => {
     const viewStates = new ViewStateRegistry();
-    installViewServices({ viewStates } as unknown as ViewServices);
 
     const first = canvasTab();
     const renamed = canvasTab({ path: "boards/one-renamed.canvas", docEpoch: 1 });
     const second = canvasTab({ path: "boards/two.canvas", docEpoch: 2 });
 
     act(() => {
-      root.render(<CanvasView tab={first} leafId={first.id} />);
+      root.render(
+        <CanvasView tab={first} leafId={first.id} viewContext={{ viewStates }} />,
+      );
     });
     flowState.viewport = { x: 140, y: -60, zoom: 1.75 };
 
@@ -181,13 +176,17 @@ describe("<CanvasView /> view state lifecycle", () => {
 
     // Rename (same docEpoch) must not write a stale entry for the old path.
     act(() => {
-      root.render(<CanvasView tab={renamed} leafId={renamed.id} />);
+      root.render(
+        <CanvasView tab={renamed} leafId={renamed.id} viewContext={{ viewStates }} />,
+      );
     });
     expect(viewStates.pendingSize).toBe(0);
 
     // Navigate (new docEpoch) harvests outgoing viewport under the renamed path.
     act(() => {
-      root.render(<CanvasView tab={second} leafId={second.id} />);
+      root.render(
+        <CanvasView tab={second} leafId={second.id} viewContext={{ viewStates }} />,
+      );
     });
     expect(viewStates.getPendingFileState("boards/one.canvas")).toBeUndefined();
     expect(viewStates.getPendingFileState("boards/one-renamed.canvas")).toEqual({
@@ -216,6 +215,7 @@ describe("<CanvasView /> view state lifecycle", () => {
         <CanvasView
           tab={canvasTab({ id: "leaf-canvas-2", viewState: harvested })}
           leafId="leaf-canvas-2"
+          viewContext={{ viewStates }}
         />,
       );
     });

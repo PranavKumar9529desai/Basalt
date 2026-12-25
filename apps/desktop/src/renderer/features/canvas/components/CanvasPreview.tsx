@@ -1,8 +1,18 @@
-import { Icon } from "@workspace/ui/components/icons";
-import { useEffect, useMemo } from "react";
-import { HighlightedText } from "@workspace/ui/components/palette-shell";
-import { emitPreviewEvent, pickFocus, type PreviewAlign, type PreviewSize, type PreviewVariant, type ViewServices } from "@workspace/views";
-import { PreviewFrame, useViewServices } from "@workspace/views/react";
+import { useContext, useEffect, useMemo } from "react";
+import {
+  emitPreviewEvent,
+  pickFocus,
+  type PreviewAlign,
+  type PreviewSize,
+  type PreviewVariant,
+} from "@workspace/ui/components/preview";
+import {
+  VendorHighlightedText as HighlightedText,
+  VendorIcon as Icon,
+  VendorPreviewFrame as PreviewFrame,
+} from "../lib/vendorUi";
+import { CanvasContext } from "../lib/CanvasContext";
+import type { CanvasViewContextValue } from "../lib/canvasViewContext";
 import { useCanvasNoteLines } from "../hooks/useCanvasNoteLines";
 import { resolveCanvasColor } from "../lib/colors";
 import {
@@ -36,13 +46,10 @@ function resolveCanvasBox(
   };
 }
 
-function useOptionalViewServices(): ViewServices | null {
-  try {
-    return useViewServices();
-  } catch {
-    return null;
-  }
-}
+type CanvasPreviewServices = Pick<
+  CanvasViewContextValue,
+  "findLinkTarget" | "resolveAsset" | "readPreviewText"
+>;
 
 function nodeKindIcon(node: CanvasNode) {
   switch (node.type) {
@@ -58,7 +65,7 @@ function nodeKindIcon(node: CanvasNode) {
 }
 
 function resolveNoteTargetPath(
-  services: ViewServices | null,
+  services: CanvasPreviewServices | null,
   filePath: string,
 ): string | null {
   if (!filePath) return null;
@@ -83,7 +90,7 @@ function CanvasPreviewStageHost({
   align?: PreviewAlign;
   focusId: string | null;
   query: string;
-  services: ViewServices | null;
+  services: CanvasPreviewServices | null;
 }) {
   const box = resolveCanvasBox(size, variant);
   const scene: CanvasPreviewScene | null = useMemo(
@@ -129,6 +136,7 @@ export interface CanvasPreviewProps {
   matchText?: string;
   /** Raw `.canvas` JSON, loaded once by the shell (search store). */
   rawContent?: string | null;
+  viewContext?: CanvasPreviewServices | null;
 }
 
 /**
@@ -137,7 +145,7 @@ export interface CanvasPreviewProps {
  *
  * Renders the document's geometry and node content through
  * `buildCanvasPreviewScene` and `CanvasPreviewStage`, loading bounded excerpts
- * for legible linked `.md` nodes via `@workspace/views`'s preview cache.
+ * for legible linked `.md` nodes via the injected read service.
  */
 export function CanvasPreview({
   path,
@@ -146,8 +154,10 @@ export function CanvasPreview({
   query = "",
   matchText,
   rawContent,
+  viewContext,
 }: CanvasPreviewProps) {
-  const services = useOptionalViewServices();
+  const context = useContext(CanvasContext);
+  const services = viewContext ?? context?.viewContext ?? null;
   const { doc, error } = useMemo(() => {
     if (rawContent === undefined) {
       return {

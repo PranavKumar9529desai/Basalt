@@ -1,3 +1,4 @@
+import type { BasaltView, ViewMountContext, ViewServices } from "@workspace/app-api";
 import {
   mountVanillaMenu,
   type VanillaMenu,
@@ -36,6 +37,7 @@ import {
   type DockSearchChromeState,
 } from "./DockSearchChrome.native";
 import { renderDockRow, type DockRowRenderHandle } from "./DockSearchRows.native";
+import type { ViewRegistryLike } from "../lib/leafIcon";
 
 export interface DockSearchHandle {
   readonly element: HTMLDivElement;
@@ -46,6 +48,7 @@ export interface MountDockSearchOptions {
   onOpenNote: (path: string, line?: number) => void;
   onBookmarkSearch?: (query: string) => void;
   app?: SearchAppLike | null;
+  views?: ViewRegistryLike;
 }
 
 interface EventSourceLike {
@@ -76,6 +79,7 @@ export function mountDockSearch(
     ...INITIAL_DOCK_SEARCH_STATE,
   };
   let destroyed = false;
+  const viewsRef = options.views;
 
   const stateSig = signal<DockSearchViewState>(
     search ? readDockSearchState(search) : fallback,
@@ -342,6 +346,7 @@ export function mountDockSearch(
     const handle = renderDockRow(el as HTMLDivElement, row, {
       query: state.dockSearchQuery,
       showMoreContext: state.dockShowMoreContext,
+      views: viewsRef,
       onToggleFile: toggleFileCollapse,
       onOpen: openNote,
     });
@@ -449,6 +454,39 @@ export function mountDockSearch(
       disposables.dispose();
       rowRenders.clear();
       rowSignatures.clear();
+    },
+  };
+}
+
+export interface CreateSearchBasaltViewOptions {
+  readonly services?: ViewServices;
+  readonly onBookmarkSearch?: (query: string) => void;
+}
+
+/** Native `BasaltView` for the left-dock Search section. */
+export function createSearchBasaltView(
+  options: CreateSearchBasaltViewOptions = {},
+): BasaltView {
+  let handle: DockSearchHandle | null = null;
+  return {
+    type: "search",
+    mount(containerEl: HTMLElement, ctx: ViewMountContext): void {
+      const services = options.services;
+      handle = mountDockSearch(containerEl, {
+        app: ctx.app as unknown as SearchAppLike,
+        onOpenNote: (path, line) => {
+          void services?.openNote(
+            path,
+            line !== undefined ? { line } : undefined,
+          );
+        },
+        onBookmarkSearch: options.onBookmarkSearch,
+        views: services?.views,
+      });
+    },
+    dispose(): void {
+      handle?.destroy();
+      handle = null;
     },
   };
 }

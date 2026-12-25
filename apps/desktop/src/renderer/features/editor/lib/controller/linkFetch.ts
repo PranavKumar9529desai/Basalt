@@ -1,5 +1,5 @@
 import { openUrl, type EndpointTables } from "@workspace/platform";
-import type { ViewServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 import type { LeafMode } from "@workspace/utils";
 
 export function openLinkedNote(

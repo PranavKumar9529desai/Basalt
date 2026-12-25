@@ -6,12 +6,10 @@
  * execution covers editor keystroke/layout performance alongside UI surfaces
  * and rolls every result into `benchmarks-summary.md`.
  */
-import {
-  formatBenchmarkReport,
-  settle,
-  type DirectSpec,
-  type StatRow,
-} from "@workspace/benchmarks";
+import { formatBenchmarkReport } from "@workspace/benchmarks/format";
+import type { DirectSpec } from "@workspace/benchmarks/spec";
+import type { StatRow } from "@workspace/benchmarks/harness";
+import { settle } from "@workspace/ui/components/benchmarkTiming";
 import type { EditorView } from "@codemirror/view";
 import {
   formatDeepBenchmarkReport,

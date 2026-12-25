@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
-import { installViewServices, type ViewServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 import { createEndpointTables } from "@workspace/platform";
 import type {
   FolderViewEntry,
@@ -326,6 +326,7 @@ describe("native FolderView proof slice", () => {
   );
   let container: HTMLDivElement;
   let handle: FolderViewHandle | null = null;
+  let viewServices: ViewServices;
 
   beforeEach(() => {
     state = defaultState();
@@ -376,7 +377,7 @@ describe("native FolderView proof slice", () => {
     showNotice.mockReset();
     revealFolder.mockReset();
     readPreviewText.mockClear();
-    installViewServices({
+    viewServices = {
       endpoints: createEndpointTables({} as never),
       openNote,
       refreshVaultTree,
@@ -384,7 +385,7 @@ describe("native FolderView proof slice", () => {
       revealFolder,
       listFolders: () => ["projects", "projects/sub"],
       readPreviewText,
-    } as unknown as ViewServices);
+    } as unknown as ViewServices;
     container = document.createElement("div");
     document.body.appendChild(container);
   });
@@ -401,6 +402,7 @@ describe("native FolderView proof slice", () => {
       container,
       leafId: "leaf-1",
       tab: { id: "tab-1", path: "folder://projects" },
+      services: viewServices,
     });
     return handle;
   }

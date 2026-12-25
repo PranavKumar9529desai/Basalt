@@ -2,6 +2,7 @@
  * Boot-safe runtime entry (ADR-0150): bookmark controller + activation.
  * UI dock components and the zustand presentation store stay in `index.ts`.
  */
+import type { DirectTransport } from "@workspace/platform";
 import {
   attachBookmarkService,
   createBookmarkService,
@@ -17,14 +18,24 @@ export interface BookmarksRuntimeActivation {
   dispose(): void;
 }
 
+export interface BookmarksRuntimeOptions {
+  readonly getVaultPath?: () => string | null;
+  readonly getTransport?: () => DirectTransport;
+}
+
 export interface BookmarksRuntimeDescriptor {
   readonly id: "bookmarks";
   readonly name: "bookmarks";
-  activate(): BookmarksRuntimeActivation;
+  activate(options?: BookmarksRuntimeOptions): BookmarksRuntimeActivation;
 }
 
-export function activateBookmarksRuntime(): BookmarksRuntimeActivation {
-  const service = createBookmarkService();
+export function activateBookmarksRuntime(
+  options?: BookmarksRuntimeOptions,
+): BookmarksRuntimeActivation {
+  const service = createBookmarkService({
+    getVaultPath: options?.getVaultPath,
+    getTransport: options?.getTransport,
+  });
   const detach = attachBookmarkService(service);
   let disposed = false;
   return {

@@ -9,5 +9,5 @@ import type { FlatTreeNode } from "../types";
 export function useVaultNode(
   path: string | null | undefined,
 ): FlatTreeNode | undefined {
-  return useVaultTreeStore((s) => (path ? s.treeIndex.getByPath(path) : undefined));
+  return useVaultTreeStore.getState().treeIndex.getByPath(path ?? "");
 }

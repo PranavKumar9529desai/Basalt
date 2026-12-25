@@ -4,7 +4,7 @@
  * leaf view-state registration without a UI framework.
  */
 import { SparsePagedWindow } from "@workspace/utils/pure";
-import { getViewServices } from "@workspace/views";
+import { basesServices } from "./basesHost";
 import { markBasesStage } from "./benchHook";
 import { runBaseWindow } from "./commands";
 import type { BaseResult, BaseRow, BaseViewState } from "../types";
@@ -249,7 +249,7 @@ export function createBaseTableController(
     return snapshot();
   };
 
-  const offVaultChanged = getViewServices()?.onVaultChanged;
+  const offVaultChanged = basesServices()?.onVaultChanged;
   let vaultTimer: ReturnType<typeof setTimeout> | null = null;
   const unsubscribeVault = offVaultChanged?.(() => {
     if (vaultTimer) clearTimeout(vaultTimer);
@@ -260,7 +260,7 @@ export function createBaseTableController(
   });
 
   let providerTab: BaseTableTab = { ...tab };
-  const viewStates = getViewServices()?.viewStates;
+  const viewStates = basesServices()?.viewStates;
   const registerProvider = (target: BaseTableTab) => {
     providerTab = { ...target };
     return viewStates?.register(target.id, {

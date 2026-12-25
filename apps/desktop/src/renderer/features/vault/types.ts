@@ -2,7 +2,7 @@
  * Mirrors Rust structs from basalt_fs::tree and lib.rs. serde(rename_all =
  * "camelCase") is applied on the Rust side — keep both sides in sync.
  */
-import type { DocumentKind } from "@workspace/views";
+import type { DocumentKind } from "@workspace/app-api";
 
 /**
  * A consolidated, typed snapshot of the vault's workspace.

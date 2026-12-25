@@ -45,20 +45,13 @@ const rules: readonly ChunkRule[] = [
   // editor-controller cycle that TDZ-crashes packaged boot.
   {
     name: "app-shared",
-    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]packages[\\/]editor[\\/]src[\\/](lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts|[\\/]packages[\\/]utils[\\/](?!src[\\/](?:react|useDebouncedValue|useDisposables|eventListener)\.ts$)|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]node_modules[\\/](clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
-  },
-  // Zustand's React entry pulls `react` and `use-sync-external-store`; keep it
-  // out of pure `app-shared` so eager Vanilla TS chunks never gain a static
-  // edge to `react-vendor` or `tanstack-vendor`.
-  {
-    name: "zustand-vendor",
-    test: /[\\/]node_modules[\\/]zustand[\\/]/,
+    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]packages[\\/]editor[\\/]src[\\/](lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts|[\\/]packages[\\/]utils[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]node_modules[\\/](clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
   },
   // Explicit editor package/vendor group: the editor engine packages and
   // eagerly-used language tables stay in their own bucket.
   {
     name: "editor-controller",
-    test: /[\\/]packages[\\/]editor[\\/]src[\\/]|[\\/]packages[\\/]benchmarks[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]icons[\\/]|[\\/]node_modules[\\/]@lezer[\\/](markdown|html|css|javascript)[\\/]|[\\/]node_modules[\\/]@codemirror[\\/](lang-(css|html|javascript|markdown)|language-data)[\\/]/,
+    test: /[\\/]packages[\\/]editor[\\/]src[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]icons[\\/]|[\\/]node_modules[\\/]@lezer[\\/](markdown|html|css|javascript)[\\/]|[\\/]node_modules[\\/]@codemirror[\\/](lang-(css|html|javascript|markdown)|language-data)[\\/]/,
   },
   // Precise vendor matches — a broad `react` rule would sweep @tanstack/react-*
   // into the React chunk.
@@ -76,7 +69,7 @@ const rules: readonly ChunkRule[] = [
   // so the canvas's d3 wins over mermaid's.
   {
     name: "xyflow-vendor",
-    test: /[\\/]node_modules[\\/](@xyflow|classcat|internmap)[\\/]|d3-(array|axis|color|delaunay|dispatch|drag|ease|format|hierarchy|interpolate|path|sankey|scale|scale-chromatic|selection|shape|time|time-format|timer|transition|zoom)|delaunator|robust-predicates/,
+    test: /[\\/]node_modules[\\/](@xyflow|classcat|internmap|zustand|use-sync-external-store)[\\/]|d3-(array|axis|color|delaunay|dispatch|drag|ease|format|hierarchy|interpolate|path|sankey|scale|scale-chromatic|selection|shape|time|time-format|timer|transition|zoom)|delaunator|robust-predicates/,
   },
   // Precedes excalidraw-vendor: a broad @excalidraw match would drag mermaid
   // core + dagre + elk into the drawing chunk and onto every editor open.
@@ -93,54 +86,20 @@ const rules: readonly ChunkRule[] = [
     // @base-ui emitted ZERO modules (no live importer) — its old regex
     // alternative was dead and is removed, not carried over.
     name: "excalidraw-vendor",
-    test: /[\\/]node_modules[\\/]@excalidraw[\\/]excalidraw[\\/]|[\\/]node_modules[\\/](roughjs|perfect-freehand|points-on-curve|pica|image-blob-reduce)[\\/]|[\\/]node_modules[\\/](@radix-ui|@floating-ui)[\\/]/,
+    test: /[\\/]node_modules[\\/]@excalidraw[\\/]excalidraw[\\/]|[\\/]node_modules[\\/](roughjs|perfect-freehand|points-on-curve|pica|image-blob-reduce|jotai|jotai-scope|aria-hidden|react-remove-scroll|react-remove-scroll-bar|react-style-singleton|use-callback-ref|use-sidecar|tunnel-rat|fuzzy|lodash\.debounce)[\\/]|[\\/]node_modules[\\/](@radix-ui|@floating-ui)[\\/]/,
   },
-  // @ui-sdk bands, cut along the adapter seam from the emitted module lists
-  // (baseline sourcemap build, #393 audit). Adapters in packages/ui stay
-  // automatic chunks; these rules capture only vendor modules.
-  //
-  // ui-core = what the shell mounts at boot: button/input/checkbox/switch/
-  // separator/tooltip/toggle/progress/label/menu vendor plus the shared engines
-  // those primitives import
-  // (react popup/use-primitive/render-element/controller-target/field-context/
-  // text-control helpers; core kernel/forms/shortcuts/platform subset and the
-  // non-sheet foundation/popups engine tooltip drives). React textarea
-  // vendor deliberately stays automatic (lazy consumers only, spec §6.6);
-  // its core input primitive already groups here via components/input/.
-  // Slider/tabs/accordion/
-  // scroll-area vendor deliberately stays automatic: measured emitted chunks
-  // load them with their lazy settings/palette views, and coalescing them
-  // into this boot file would make boot download them.
-  // Menu vendor is in this band (not its own ui-menu chunk): the shell mounts
-  // menus statically, so a separate chunk saved no boot bytes — but the
-  // cross-chunk cycle ui-core -> shared -> dropdown-menu -> ui-menu -> ui-core
-  // made ESM evaluate ui-menu before ui-core, and menu-parts' top-level
-  // selects() hit the kernel's isReader var before its assignment ran
-  // (packaged-app crash: "en is not a function").
-  // Framework-agnostic `@ui-sdk/core` lives in its own chunk separate from
-  // `@ui-sdk/react` so pure Vanilla TS primitives (`vanilla-primitive/*`) never
-  // statically depend on React-bearing `ui-core` / `ui-popup` / `ui-list` bands.
+  // Framework-agnostic `@ui-sdk/core` lives in its own chunk; all first-party
+  // React adapters were deleted in Stage 4 (the remaining React exists only in
+  // the lazy vendor islands and the host escape root).
   {
     name: "ui-sdk-core",
     test: /[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]/,
   },
-  {
-    name: "ui-core",
-    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](button|input|checkbox|switch|separator|tooltip|popup|use-primitive|render-element|controller-target|field-context|text-control|toggle|progress|label|menu|menubar-context|children)\.js$/,
-  },
-  // ui-list = combobox/autocomplete React vendor only (#404, spec §6.5).
-  {
-    name: "ui-list",
-    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](combobox|autocomplete)\.js$/,
-  },
-  // ui-popup = popup-heavy React vendor only lazy views mount.
-  {
-    name: "ui-popup",
-    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](select|popover|dialog|calendar|calendar-context|dialog-parts|form-inputs|list-items|list-text|segmented-control|alert-dialog)\.js$/,
-  },
+  // `@tanstack/virtual-core` is the vanilla virtualizer used by DOM bindings;
+  // React Router/TanStack React vendors were removed in Stage 4.
   {
     name: "tanstack-vendor",
-    test: /[\\/]node_modules[\\/](@tanstack|tiny-invariant|tiny-warning|use-sync-external-store)[\\/]/,
+    test: /[\\/]node_modules[\\/]@tanstack[\\/]/,
   },
 ];
 

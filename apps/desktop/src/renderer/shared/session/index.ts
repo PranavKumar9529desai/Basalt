@@ -4,7 +4,6 @@ export {
   switchVaultOrchestrated,
   syncVaultSwitchStoreFromHost,
 } from "./vaultSwitch";
-export { useVaultSessionActions } from "./useVaultSessionActions";
 export {
   getActiveBasaltHost,
   setActiveBasaltHost,

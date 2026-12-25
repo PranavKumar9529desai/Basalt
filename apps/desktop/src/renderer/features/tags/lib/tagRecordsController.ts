@@ -1,6 +1,4 @@
-import { expectSuccess } from "@workspace/platform";
 import { signal, type ReadonlySignal } from "@workspace/utils";
-import { getViewEndpoints } from "@workspace/views";
 import type { TagRecord } from "../types";
 
 /**
@@ -26,10 +24,9 @@ export interface TagRecordQueriesPort {
 
 function defaultQueries(): TagRecordQueriesPort {
   return {
-    setTagRecord: (args) =>
-      getViewEndpoints().queries
-        .set_tag_record(args)
-        .then(expectSuccess) as Promise<TagRecord>,
+    setTagRecord: async () => {
+      throw new Error("TagRecordsController requires injected queries");
+    },
   };
 }
 

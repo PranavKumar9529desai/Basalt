@@ -7,12 +7,9 @@
  * `drawing-trace.md` after the run finishes.
  */
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import {
-  benchTrace,
-  frame,
-  type SurfaceSpec,
-  type TierDef,
-} from "@workspace/benchmarks";
+import { benchTrace } from "@workspace/benchmarks/openTrace";
+import type { SurfaceSpec, TierDef } from "@workspace/benchmarks/spec";
+import { frame } from "@workspace/ui/components/benchmarkTiming";
 import {
   beginDrawingMountScope,
   endDrawingMountScope,

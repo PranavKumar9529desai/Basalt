@@ -2,7 +2,6 @@ import { memo, useEffect, useState, useMemo } from "react";
 import { NodeResizer, type NodeProps } from "@xyflow/react";
 import { expectSuccess } from "@workspace/platform";
 
-import { getViewEndpoints, getViewServices } from "@workspace/views";
 
 import type { CanvasXYNode } from "../lib/mapper";
 import { resolveCanvasColor } from "../lib/colors";
@@ -20,7 +19,7 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
   const color = data.color as string | undefined;
   const borderColor = resolveCanvasColor(color, "var(--sat-layout-border)");
 
-  const services = canvas.viewContext ?? getViewServices();
+  const services = canvas.viewContext ?? null;
 
   const ext = extensionOf(filePath);
   const mediaType = classifyMediaExtension(ext);
@@ -49,7 +48,13 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
     let isMounted = true;
     const targetPath = resolvedNote?.path || filePath;
 
-    (services?.endpoints ?? getViewEndpoints()).queries
+    const queries = services?.endpoints?.queries;
+    if (!queries) {
+      setLoadError("Canvas endpoints unavailable");
+      setNoteContent(null);
+      return;
+    }
+    void queries
       .open_note({ path: targetPath })
       .then(expectSuccess)
       .then((content) => {

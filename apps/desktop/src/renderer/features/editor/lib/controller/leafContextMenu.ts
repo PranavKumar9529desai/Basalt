@@ -3,8 +3,7 @@ import { buildContextMenuTree } from "@workspace/commands/pure";
 import type { ContextMenuState } from "@workspace/editor";
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import { createClipboard, createSpellcheck } from "@workspace/platform";
-import type { ViewServices } from "@workspace/views";
-import { getViewEndpoints } from "@workspace/views";
+import type { EditorViewServices } from "../../types";
 import {
   mountContextMenu,
   type ContextMenuDomNode,
@@ -24,7 +23,7 @@ export interface LeafContextMenuHost {
  * editor context-menu lifecycle.
  */
 export function createLeafContextMenuHost(
-  services: ViewServices,
+  services: EditorViewServices,
   keybindingService: KeybindingService,
 ): LeafContextMenuHost {
   let view: EditorView | null = null;
@@ -38,7 +37,7 @@ export function createLeafContextMenuHost(
     dispose();
   };
 
-  const getEndpoints = () => services.endpoints ?? getViewEndpoints();
+  const getEndpoints = () => services.endpoints!;
 
   const buildNodes = (menuState: ContextMenuState): ContextMenuDomNode[] => {
     const commandService = keybindingService.getCommandService();

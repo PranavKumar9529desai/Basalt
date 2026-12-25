@@ -6,7 +6,7 @@ import {
   pathWithoutExt,
 } from "@workspace/utils";
 
-import { leafIconName } from "./leafIcon";
+import { leafIconName, type ViewRegistryLike } from "./leafIcon";
 import type { FileResult } from "../types";
 
 /**
@@ -33,7 +33,10 @@ function displayPath(path: string): string {
  * display text, while path-basis rows show the full vault-relative path so
  * folder-segment matches stay aligned.
  */
-export function toPickerCandidate(result: FileResult): PickerCandidate {
+export function toPickerCandidate(
+  result: FileResult,
+  views?: ViewRegistryLike,
+): PickerCandidate {
   const folder = result.folder ?? dirname(result.path);
   const onPathBasis = result.indicesBasis === "path";
   const displayName = onPathBasis
@@ -46,6 +49,7 @@ export function toPickerCandidate(result: FileResult): PickerCandidate {
     subtitle: onPathBasis ? undefined : folder,
     leafKind: result.leafKind,
     highlights: result.indices,
+    views,
   });
 }
 
@@ -56,13 +60,17 @@ export function toPickerCandidate(result: FileResult): PickerCandidate {
  * containing folder as the disambiguating subtitle. No content-classified
  * leafKind is known for a bare path, so the icon resolves from the path alone.
  */
-export function toPickerCandidateForPath(path: string): PickerCandidate {
+export function toPickerCandidateForPath(
+  path: string,
+  views?: ViewRegistryLike,
+): PickerCandidate {
   return candidate({
     path,
     title: basename(displayPath(path)),
     subtitle: dirname(path),
     leafKind: undefined,
     highlights: undefined,
+    views,
   });
 }
 
@@ -72,12 +80,13 @@ function candidate(parts: {
   subtitle?: string;
   leafKind?: FileResult["leafKind"];
   highlights?: readonly number[];
+  views?: ViewRegistryLike;
 }): PickerCandidate {
   return {
     id: parts.path,
     title: parts.title,
     subtitle: parts.subtitle,
-    leading: leafIconName(parts.path, parts.leafKind),
+    leading: leafIconName(parts.path, parts.leafKind, parts.views),
     highlights: parts.highlights,
   };
 }

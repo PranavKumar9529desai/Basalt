@@ -5,7 +5,7 @@ import {
   type CommandId,
 } from "@workspace/commands/pure";
 import { KeybindingService } from "@workspace/keybindings/pure";
-import type { ViewDescriptor } from "@workspace/views/contracts";
+import type { ViewDescriptor } from "../app/types";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -44,7 +44,7 @@ function declaration(id: string, action: () => void = () => {}): CommandDeclarat
 }
 
 function view(type: string): ViewDescriptor {
-  return { type, name: type, component: () => null };
+  return { type, name: type, title: type, navigation: true, component: () => null };
 }
 
 describe("ContributionHost", () => {
@@ -159,7 +159,7 @@ describe("ContributionHost", () => {
     const loserAction = vi.fn();
     host.apply(featureOwner("one"), {
       commands: [declaration("host:collide", winnerAction)],
-      views: [{ ...view("host-collide"), name: "first" }],
+      views: [{ ...view("host-collide"), title: "first", name: "first" }],
     });
 
     let caught: unknown;
@@ -169,7 +169,7 @@ describe("ContributionHost", () => {
           declaration("host:new"),
           declaration("host:collide", loserAction),
         ],
-        views: [{ ...view("host-collide"), name: "second" }],
+        views: [{ ...view("host-collide"), title: "second", name: "second" }],
       });
     } catch (error) {
       caught = error;

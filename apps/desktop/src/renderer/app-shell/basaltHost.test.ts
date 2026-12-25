@@ -7,7 +7,7 @@ import { getActiveBasaltHost } from "../shared/session/hostRef";
 import { useVaultSwitchStore } from "../shared/session/vaultSwitch";
 import type { BootResult } from "../features/vault";
 import { BasaltHost, type BasaltHostState } from "./basaltHost";
-import type { EscapeRootState, ReactEscapeRoot } from "./reactEscapeRoot";
+import type { VendorEscapeRoot } from "./vendorEscapeRoot";
 
 function makeBoot(overrides: Partial<BootResult> = {}): BootResult {
   return {
@@ -53,18 +53,21 @@ function makeBoot(overrides: Partial<BootResult> = {}): BootResult {
 }
 
 function createMockEscapeRoot() {
-  const rendered: EscapeRootState[] = [];
   let disposed = false;
-  const root: ReactEscapeRoot = {
-    render(state) {
-      rendered.push(state);
-    },
+  const root: VendorEscapeRoot = {
+    rootEl: document.createElement("div"),
+    overlayEl: document.createElement("div"),
+    mountLeaf: vi.fn(() => document.createElement("div")),
+    updateLeaf: vi.fn(),
+    setLeafVisible: vi.fn(),
+    unmountLeaf: vi.fn(),
+    getLeafHostEl: vi.fn(() => null),
+    getMountedLeafIds: vi.fn(() => []),
     dispose() {
       disposed = true;
     },
   };
   return {
-    rendered,
     isDisposed: () => disposed,
     load: vi.fn(async (_containerEl: HTMLElement) => root),
   };
@@ -113,7 +116,7 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadEscapeRoot: escape.load,
+      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -155,7 +158,7 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadEscapeRoot: escape.load,
+      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -169,8 +172,7 @@ describe("BasaltHost", () => {
     expect(host.runtime?.vaultPath).toBe("/vaults/early");
     expect(getAppRuntime()).toBe(host.runtime);
     expect(host.directTransport).toBe(transport);
-    expect(escape.rendered.at(-1)?.mode).toBe("active");
-    expect(rootEl.querySelector("[data-basalt-workspace-frame]")).not.toBeNull();
+        expect(rootEl.querySelector("[data-basalt-workspace-frame]")).not.toBeNull();
   });
 
   it("enters BootError and renders imperative recovery actions when boot throws", async () => {
@@ -185,7 +187,7 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadEscapeRoot: escape.load,
+      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       reloadWindow,
       resetLayout,
@@ -233,7 +235,7 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadEscapeRoot: escape.load,
+      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -297,7 +299,7 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadEscapeRoot: escape.load,
+      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -328,7 +330,7 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadEscapeRoot: escape.load,
+      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -355,7 +357,7 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadEscapeRoot: escape.load,
+      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -383,13 +385,16 @@ describe("BasaltHost", () => {
       rootEl,
       transport,
       listen: transport.listen,
-      loadEscapeRoot: escape.load,
+      loadVendorEscapeRoot: escape.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
     });
     await host.boot();
     expect(getActiveBasaltHost()).toBe(host);
+    await (
+      host as unknown as { ensureVendorEscapeRoot(): Promise<VendorEscapeRoot> }
+    ).ensureVendorEscapeRoot();
 
     host.dispose();
     expect(getActiveBasaltHost()).toBeNull();
@@ -412,7 +417,7 @@ describe("BasaltHost", () => {
       rootEl,
       transport: transportA,
       listen: transportA.listen,
-      loadEscapeRoot: escapeA.load,
+      loadVendorEscapeRoot: escapeA.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),
@@ -422,7 +427,7 @@ describe("BasaltHost", () => {
       rootEl: document.createElement("div"),
       transport: transportB,
       listen: transportB.listen,
-      loadEscapeRoot: escapeB.load,
+      loadVendorEscapeRoot: escapeB.load,
       runContributions: vi.fn(),
       schedulePreloads: vi.fn(),
       writeReport: vi.fn(),

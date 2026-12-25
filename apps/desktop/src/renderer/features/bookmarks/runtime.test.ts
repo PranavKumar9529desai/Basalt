@@ -13,11 +13,6 @@ vi.mock("./lib/persistence", () => ({
   saveBookmarksToBackend: vi.fn(),
 }));
 
-vi.mock("@workspace/views", () => ({
-  getViewServices: () => ({ vaultPath: "/vault-a" }),
-  getViewTransport: () => ({}),
-}));
-
 const file = (id: string, path: string, title?: string): BookmarkItem => ({
   id,
   type: "file",
@@ -43,7 +38,10 @@ describe("bookmarks runtime activation", () => {
     expect(bookmarksRuntimeDescriptor.name).toBe("bookmarks");
     expect(bookmarksRuntimeDescriptor.activate).toBe(activateBookmarksRuntime);
 
-    const runtime = activateBookmarksRuntime();
+    const runtime = activateBookmarksRuntime({
+      getVaultPath: () => "/vault-a",
+      getTransport: () => ({}) as never,
+    });
     expect(runtime.id).toBe("bookmarks");
     expect(runtime.name).toBe("bookmarks");
     expect(runtime.controller).toBe(runtime.service);
@@ -67,7 +65,10 @@ describe("bookmarks runtime activation", () => {
   });
 
   it("persists mutations through the attached active service", async () => {
-    const runtime = activateBookmarksRuntime();
+    const runtime = activateBookmarksRuntime({
+      getVaultPath: () => "/vault-a",
+      getTransport: () => ({}) as never,
+    });
     const saved = vi.mocked(persistence.saveBookmarksToBackend);
     await runtime.controller.createGroup("Work");
     expect(saved).toHaveBeenCalledTimes(1);

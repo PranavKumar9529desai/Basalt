@@ -13,10 +13,6 @@
     [
       "dist",
       "excalidraw-vendor"
-    ],
-    [
-      "toggle",
-      "ui-core"
     ]
   ]
 }

@@ -1,3 +1,4 @@
+import { getLiveEndpoints } from "../../shared/session/liveEndpoints";
 /**
  * Native imperative `BasaltView` host for `.html` widget assets (ADR-104,
  * ADR-0151). Mints opaque `widget://` URLs rather than `asset://`, renders
@@ -14,7 +15,6 @@ import { basename, DisposableStore } from "@workspace/utils/pure";
 import { prefetchNote } from "../../features/editor";
 import {
   getOrCreateBootTransport,
-  getSharedEndpoints,
 } from "../../shared/session/bootTransport";
 
 type MintState =
@@ -60,7 +60,7 @@ export function mountHtmlWidgetView(
   options: MountHtmlWidgetOptions,
 ): HtmlWidgetHandle {
   const disposables = new DisposableStore();
-  const getEndpoints = options.endpoints ?? getSharedEndpoints;
+  const getEndpoints = options.endpoints ?? getLiveEndpoints;
   const getTransport = options.transport ?? getOrCreateBootTransport;
 
   let path = options.path;

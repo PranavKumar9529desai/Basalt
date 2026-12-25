@@ -5,6 +5,7 @@
  * update signals and DOM directly with focus preservation and clean disposal.
  */
 import { createIconSvg } from "@workspace/icons";
+import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import {
   mountVanillaButton,
   mountVanillaSwitch,
@@ -22,7 +23,6 @@ import {
   signal,
   type ReadonlySignal,
 } from "@workspace/utils/pure";
-import { getViewEndpoints } from "@workspace/views";
 import {
   createSnippetsController,
   type SnippetQueriesPort,
@@ -39,6 +39,7 @@ export interface MountAppearanceSectionOptions {
   snippetQueries?: SnippetQueriesPort;
   applyCss?: (css: string) => void;
   loadFonts?: () => Promise<string[]>;
+  getEndpoints?: () => EndpointTables | null;
   container?: HTMLElement;
 }
 
@@ -56,7 +57,24 @@ export function mountAppearanceSection(
   const disposables = new DisposableStore();
   const querySig = options.query ?? signal("");
   const queries = (options.snippetQueries ??
-    getViewEndpoints().queries) as unknown as SnippetQueriesPort;
+    (options.getEndpoints?.()?.queries as unknown as SnippetQueriesPort | undefined) ?? {
+      list_snippets: () =>
+        Promise.reject(new Error("Settings endpoints are not configured.")),
+      set_snippet_enabled: () =>
+        Promise.reject(new Error("Settings endpoints are not configured.")),
+    }) as SnippetQueriesPort;
+  const getEndpoints = options.getEndpoints;
+  const loadFonts =
+    options.loadFonts ??
+    (getEndpoints
+      ? () => {
+          const endpoints = getEndpoints();
+          if (!endpoints) {
+            return Promise.reject(new Error("Settings endpoints are not configured."));
+          }
+          return endpoints.queries.get_system_fonts().then(expectSuccess);
+        }
+      : undefined);
   const snippetsCtrl = createSnippetsController({
     queries,
     applyCss: options.applyCss,
@@ -72,7 +90,8 @@ export function mountAppearanceSection(
     query: querySig,
     values: options.values,
     onWrite: options.onWrite,
-    loadFonts: options.loadFonts,
+    loadFonts,
+    getEndpoints,
     container: options.container,
   });
   disposables.add(() => fields.destroy());

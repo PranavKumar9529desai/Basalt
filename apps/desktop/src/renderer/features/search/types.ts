@@ -1,5 +1,5 @@
 import type { LeafMode } from "@workspace/utils";
-import type { DocumentKind } from "@workspace/views";
+import type { DocumentKind } from "@workspace/app-api";
 import type { FrontmatterModel, SubpathResolver } from "@workspace/editor/types";
 import type {
   LinkHoverTarget,

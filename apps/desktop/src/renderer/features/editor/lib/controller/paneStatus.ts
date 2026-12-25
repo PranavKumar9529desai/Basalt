@@ -1,5 +1,5 @@
 import type { EditorState } from "@codemirror/state";
-import type { ViewServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 import { useEditorStatusStore } from "../../store/editorStatus";
 import { computeSelectionStats } from "../selectionStats";
 

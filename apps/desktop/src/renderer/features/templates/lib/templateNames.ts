@@ -1,8 +1,5 @@
-import { expectSuccess } from "@workspace/platform";
-import {
-  getViewEndpoints,
-} from "@workspace/views";
+import { requireTemplatePorts } from "./templatePorts";
 
 export function listTemplateNames(): Promise<string[]> {
-  return getViewEndpoints().queries.list_templates().then(expectSuccess);
+  return requireTemplatePorts().listTemplateNames();
 }

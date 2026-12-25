@@ -11,10 +11,3 @@ export {
   type OverlayKind,
   type OverlayStackEntry,
 } from "./overlayHost";
-export {
-  LEGACY_VIEW_DELETION_LEDGER,
-  getLegacyViewAllowlist,
-  getLegacyViewDeletionLedger,
-  isAllowlistedLegacyView,
-  type LegacyViewLedgerEntry,
-} from "./legacyViewBridge";

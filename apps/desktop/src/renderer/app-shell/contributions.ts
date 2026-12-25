@@ -1,7 +1,7 @@
+import { getLiveEndpoints } from "../shared/session/liveEndpoints";
 import type { CommandService } from "@workspace/commands/pure";
 import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import type { KeybindingService } from "@workspace/keybindings/pure";
-import { getBootEndpoints } from "../shared/session/bootTransport";
 import { registerBenchmarkEntries } from "../shared";
 import { openNote } from "../shared/actions/workspaceActions";
 import type { ContributionHost } from "../shared/services/ContributionHost";
@@ -15,7 +15,7 @@ export interface HostContributionServices {
 }
 
 export function runBootContributions(
-  endpoints: EndpointTables = getBootEndpoints(),
+  endpoints: EndpointTables = getLiveEndpoints(),
   services?: HostContributionServices,
 ): void {
   if (!services) {

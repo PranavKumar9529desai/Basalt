@@ -1,10 +1,10 @@
-import { Icon } from "@workspace/ui/components/icons";
-import { Button } from "@workspace/ui/components/ui/button";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@workspace/ui/components/ui/tooltip";
+  VendorButton as Button,
+  VendorIcon as Icon,
+  VendorTooltip as Tooltip,
+  VendorTooltipContent as TooltipContent,
+  VendorTooltipTrigger as TooltipTrigger,
+} from "../lib/vendorUi";
 import { FileNodeBody, type FileNodeDisplay } from "./FileNodeBody";
 
 interface FileNodeContentProps {

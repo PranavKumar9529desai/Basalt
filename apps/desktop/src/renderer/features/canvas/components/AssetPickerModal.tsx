@@ -1,9 +1,6 @@
-import {
-  FilePicker,
-  type PickerCandidate,
-} from "@workspace/ui/components/file-picker";
-import { getPickerServices } from "@workspace/views";
+import type { PickerCandidate } from "@workspace/ui/components/file-picker";
 import { useCallback, useMemo, useState } from "react";
+import { VendorFilePicker as FilePicker } from "../lib/vendorUi";
 
 export interface AssetPickerModalProps {
   isOpen: boolean;
@@ -24,9 +21,7 @@ export function AssetPickerModal({
   const [kind, setKind] = useState("all");
   const query = useCallback(
     (text: string) => {
-      if (listAssets) return listAssets(text, kind);
-      const legacy = getPickerServices();
-      return legacy ? legacy.listAssets(text, kind) : Promise.resolve([]);
+      return listAssets ? listAssets(text, kind) : Promise.resolve([]);
     },
     [listAssets, kind],
   );

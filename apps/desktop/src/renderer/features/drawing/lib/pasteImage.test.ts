@@ -6,7 +6,7 @@ import {
   hasNativePasteImage,
   hasPasteContent,
 } from "./pasteImage";
-import type { PastedImageData } from "@workspace/views";
+import type { PastedImageData } from "@workspace/app-api";
 
 // jsdom (30.x) has no DataTransfer or ClipboardEvent — substitute minimal
 // no-op classes so the synthetic-paste path is exercised, and capture every

@@ -1,30 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { findActiveMarkdownEditor } from "@workspace/editor";
-import { installViewServices, type ViewServices } from "@workspace/views";
+import { configureTemplatePorts } from "./templatePorts";
 import { insertTemplate } from "./commands";
 
-const { hostCall, mockQueries } = vi.hoisted(() => {
+const { hostCall } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
   >(async () => "");
-  return {
-    hostCall,
-    mockQueries: () =>
-      new Proxy(
-        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-        {
-          get(_target, endpoint: string) {
-            return (...args: unknown[]) =>
-              hostCall(endpoint, ...args).then((value) => ({
-                ok: true,
-                value,
-              }));
-          },
-        },
-      ),
-  };
+  return { hostCall };
 });
 
 vi.mock("@workspace/editor", async (importOriginal) => ({
@@ -74,12 +59,19 @@ async function insertInto(raw: string) {
 
 describe("insertTemplate strict frontmatter detection", () => {
   beforeEach(() => {
-    installViewServices({
-      endpoints: { queries: mockQueries() },
-    } as unknown as ViewServices);
+    configureTemplatePorts({
+      listTemplateNames: () =>
+        hostCall("list_templates").then((value) => value as string[]),
+      readTemplate: (name) =>
+        hostCall("read_template", { name }).then((value) => value as string),
+    });
     hostCall.mockReset();
     (findActiveMarkdownEditor as unknown as Mock).mockReset();
     hostCall.mockResolvedValue(TEMPLATE);
+  });
+
+  afterEach(() => {
+    configureTemplatePorts(null);
   });
 
   it("keeps a canonical block and inserts only the template body", async () => {

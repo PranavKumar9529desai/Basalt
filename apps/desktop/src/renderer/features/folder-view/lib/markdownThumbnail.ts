@@ -4,7 +4,7 @@ import {
   readingExtensions,
   type LinkTargetKind,
 } from "@workspace/editor";
-import { emitPreviewEvent } from "@workspace/views";
+import { emitPreviewEvent } from "@workspace/ui/components/preview";
 
 const THUMBNAIL_EDITOR_THEME = EditorView.theme({
   "&.cm-editor": {

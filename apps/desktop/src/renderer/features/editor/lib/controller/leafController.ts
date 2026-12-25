@@ -7,12 +7,8 @@ import {
 } from "@workspace/editor";
 import { afterPaint } from "@workspace/ui/lib/afterPaint";
 import { DisposableStore, type IDisposable } from "@workspace/utils/pure";
-import {
-  getViewEndpoints,
-  getViewTransport,
-  type ViewServices,
-  type ViewTabInfo,
-} from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/app-api";
+import type { EditorViewServices } from "../../types";
 import {
   mountConflictBanner,
   type ConflictBannerHandle,
@@ -68,7 +64,7 @@ export class MarkdownLeafController {
   readonly io: NoteIO;
   readonly element: HTMLDivElement;
 
-  private readonly services: ViewServices;
+  private readonly services: EditorViewServices;
   private readonly leaf?: EditorLeafVisibilityLike;
   private readonly registerViewStateProvider?: (
     provider: ViewStateProvider,
@@ -130,8 +126,8 @@ export class MarkdownLeafController {
     this.io = options.createIO
       ? options.createIO({ setStatus, setSaveStatus })
       : createNoteIO({
-          transport: this.services.directTransport ?? getViewTransport(),
-          endpoints: this.services.endpoints ?? getViewEndpoints(),
+          transport: this.services.directTransport!,
+          endpoints: this.services.endpoints!,
           setStatus,
           setSaveStatus,
           getPastePolicy: () => this.services.getPastePolicy?.(),

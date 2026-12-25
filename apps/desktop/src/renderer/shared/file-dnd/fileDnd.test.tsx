@@ -1,4 +1,3 @@
-import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { editorRegistryMock } = vi.hoisted(() => {
@@ -27,11 +26,7 @@ vi.mock("../../features/canvas", () => ({
   canvasFileDropAt: vi.fn(),
 }));
 
-import {
-  createFileDragService,
-  useFileDrag,
-  type FileDragService,
-} from "./index";
+import { createFileDragService, type FileDragService } from "./index";
 import type { FlatTreeNode } from "../../features/vault";
 
 const NOTE: FlatTreeNode = {
@@ -45,24 +40,12 @@ const NOTE: FlatTreeNode = {
 const pointerEvent = (type: string, x: number, y: number, button = 0) =>
   new MouseEvent(type, { clientX: x, clientY: y, button, bubbles: true });
 
-function hookHandlePointerDown(result: {
-  current: ReturnType<typeof useFileDrag>;
-}) {
-  return (node: FlatTreeNode, x: number, y: number) =>
-    act(() =>
-      result.current.handleFilePointerDown(
-        node,
-        pointerEvent("pointerdown", x, y) as unknown as React.PointerEvent,
-      ),
-    );
-}
-
 function pointerMove(x: number, y: number) {
-  act(() => window.dispatchEvent(pointerEvent("pointermove", x, y)));
+  window.dispatchEvent(pointerEvent("pointermove", x, y));
 }
 
 function pointerUp(x: number, y: number) {
-  act(() => window.dispatchEvent(pointerEvent("pointerup", x, y)));
+  window.dispatchEvent(pointerEvent("pointerup", x, y));
 }
 
 describe("fileDnd drag state (pointer path)", () => {
@@ -78,37 +61,42 @@ describe("fileDnd drag state (pointer path)", () => {
   });
 
   it("a plain click (below the move threshold) never starts a drag", () => {
-    const { result } = renderHook(() => useFileDrag(service));
-    hookHandlePointerDown(result)(NOTE, 100, 100);
+    service.startPointerSession(NOTE, 100, 100);
     pointerMove(103, 103);
-    expect(result.current.isDraggingFile).toBe(false);
+    expect(service.isDragging()).toBe(false);
     pointerUp(103, 103);
-    expect(result.current.isDraggingFile).toBe(false);
+    expect(service.isDragging()).toBe(false);
   });
 
-  it("isDraggingFile is shared across hook instances on the same host service", () => {
-    const first = renderHook(() => useFileDrag(service));
-    const second = renderHook(() => useFileDrag(service));
-    hookHandlePointerDown(first.result)(NOTE, 100, 100);
+  it("shares drag state across subscribers on the same host service", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    service.subscribe(first);
+    service.subscribe(second);
+
+    service.startPointerSession(NOTE, 100, 100);
     pointerMove(108, 108);
-    expect(second.result.current.isDraggingFile).toBe(true);
+    expect(second).toHaveBeenCalled();
+    expect(service.isDragging()).toBe(true);
+    expect(service.getDraggedFile()).toEqual({ path: "intro.md", name: "intro.md" });
+
     pointerUp(108, 108);
-    expect(second.result.current.isDraggingFile).toBe(false);
+    expect(service.isDragging()).toBe(false);
   });
 
   it("Escape cancels an in-flight drag and leaves no drag state", () => {
-    const { result } = renderHook(() => useFileDrag(service));
-    hookHandlePointerDown(result)(NOTE, 100, 100);
+    const listener = vi.fn();
+    service.subscribe(listener);
+    service.startPointerSession(NOTE, 100, 100);
     pointerMove(108, 108);
-    expect(result.current.isDraggingFile).toBe(true);
+    expect(service.isDragging()).toBe(true);
 
-    act(() =>
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
-    );
-    expect(result.current.isDraggingFile).toBe(false);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(service.isDragging()).toBe(false);
+    expect(listener).toHaveBeenCalled();
 
     pointerUp(108, 108);
-    expect(result.current.isDraggingFile).toBe(false);
+    expect(service.isDragging()).toBe(false);
   });
 });
 
@@ -141,8 +129,7 @@ describe("fileDnd editor drop", () => {
   });
 
   it("dropping on an editor inserts [[wikilink]] at the caret", async () => {
-    const { result } = renderHook(() => useFileDrag(service));
-    hookHandlePointerDown(result)(NOTE, 100, 100);
+    service.startPointerSession(NOTE, 100, 100);
     pointerMove(108, 108);
     pointerUp(108, 108);
     await vi.waitFor(() => {
@@ -151,13 +138,12 @@ describe("fileDnd editor drop", () => {
       });
     });
     expect(view.focus).toHaveBeenCalled();
-    expect(result.current.isDraggingFile).toBe(false);
+    expect(service.isDragging()).toBe(false);
   });
 
   it("a drop outside any editor or canvas is a no-op", () => {
     document.elementFromPoint = () => null;
-    const { result } = renderHook(() => useFileDrag(service));
-    hookHandlePointerDown(result)(NOTE, 100, 100);
+    service.startPointerSession(NOTE, 100, 100);
     pointerMove(108, 108);
     pointerUp(108, 108);
     expect(view.dispatch).not.toHaveBeenCalled();

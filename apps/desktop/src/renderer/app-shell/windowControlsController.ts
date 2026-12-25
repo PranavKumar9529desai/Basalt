@@ -1,3 +1,4 @@
+import { getLiveEndpoints } from "../shared/session/liveEndpoints";
 /**
  * Native shell-layer window caption controls controller (ADR-0149 / ADR-0151).
  * Connects the pure `mountWindowControls` DOM primitive to `@workspace/platform`
@@ -8,7 +9,6 @@ import {
   mountWindowControls,
   type WindowControlsHandle,
 } from "@workspace/ui/components/window-controls";
-import { getSharedEndpoints } from "../shared/session/bootTransport";
 
 function platformAttr(): string | null {
   if (typeof document === "undefined") return null;
@@ -60,7 +60,7 @@ export function mountAppWindowControls(
   }
 
   let destroyed = false;
-  const win = getCurrentWindow(getSharedEndpoints());
+  const win = getCurrentWindow(getLiveEndpoints());
   const controls: WindowControlsHandle = mountWindowControls({
     isMaximized: false,
     className: options.className ?? "h-full",

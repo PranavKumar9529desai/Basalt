@@ -4,9 +4,9 @@ import {
   type CommandDeclarationServices,
 } from "@workspace/commands";
 import type { DirectTransport } from "@workspace/platform";
-import { installViewServices, type ViewServices } from "@workspace/views";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as bookmarkService from "./bookmarkService";
+import { attachBookmarkService, createBookmarkService, detachBookmarkService } from "./bookmarkService";
 import { useBookmarksStore } from "../store";
 import { getBookmarksSnapshot } from "./bookmarkService";
 import { bookmarkGroupCommandDeclarations } from "./commands";
@@ -32,17 +32,20 @@ describe("bookmark group commands", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(hostCall).mockResolvedValue([]);
-    installViewServices({
-      directTransport: transport,
-      vaultPath: null,
-    } as unknown as ViewServices);
+    detachBookmarkService();
+    attachBookmarkService(
+      createBookmarkService({
+        getVaultPath: () => null,
+        getTransport: () => transport,
+      }),
+    );
     bookmarkService.resetBookmarks();
     useBookmarksStore.getState().reset();
     defineCommands(bookmarkGroupCommandDeclarations(), testCommandServices);
   });
 
   afterEach(() => {
-    installViewServices(null);
+    detachBookmarkService();
   });
 
   it("bookmarks:create-group adds a group and persists it to the backend", async () => {

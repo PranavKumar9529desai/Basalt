@@ -1,7 +1,9 @@
 /** Fixture builders and DOM interaction helpers for `basesBenchSpec`. */
 import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints } from "@workspace/views";
-import { benchTrace, frame, type MountHook } from "@workspace/benchmarks";
+import { requireBasesEndpoints } from "./basesHost";
+import { benchTrace } from "@workspace/benchmarks/openTrace";
+import type { MountHook } from "@workspace/benchmarks/spec";
+import { frame } from "@workspace/ui/components/benchmarkTiming";
 import { getBasesRenderSeq, waitForBasesReady } from "./benchHook";
 
 export const BASES_DEFAULT_TIER_SIZES = [50, 200, 500];
@@ -96,10 +98,10 @@ async function seedNoteBatch(
     const chunk = entries.slice(start, start + SEED_BATCH_SIZE);
     await Promise.all(
       chunk.map(async (entry) => {
-        const created = await getViewEndpoints().queries
+        const created = await requireBasesEndpoints().queries
           .create_note({ name: entry.name, parent: entry.parent })
           .then(expectSuccess);
-        await getViewEndpoints().queries
+        await requireBasesEndpoints().queries
           .save_note({ path: created.path, content: entry.content })
           .then(expectSuccess);
       }),

@@ -15,7 +15,6 @@
 import type { ComponentType } from "react";
 import type { NodeProps, NodeTypes, XYPosition } from "@xyflow/react";
 import { expectSuccess, type EndpointTables } from "@workspace/platform";
-import { getViewEndpoints } from "@workspace/views";
 import type { CanvasNode } from "../types";
 import type { CanvasXYNode } from "./mapper";
 import type { ExternalContent, IntakeContext } from "./clipboard";
@@ -433,7 +432,8 @@ async function saveImage(
   endpoints?: EndpointTables,
 ): Promise<string | null> {
   try {
-    const res = await (endpoints ?? getViewEndpoints()).queries
+    if (!endpoints) throw new Error("Canvas endpoints unavailable");
+    const res = await endpoints.queries
       .save_attachment({
         name,
         data: Array.from(bytes),
@@ -453,7 +453,8 @@ async function copyUri(
   endpoints?: EndpointTables,
 ): Promise<SaveAttachmentResult | null> {
   try {
-    return await (endpoints ?? getViewEndpoints()).queries
+    if (!endpoints) throw new Error("Canvas endpoints unavailable");
+    return await endpoints.queries
       .copy_attachment_from_path({
         source_path: fileUriToPath(uri),
         note_path: notePath,

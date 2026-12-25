@@ -87,7 +87,7 @@ describe("folderDataSource sparse window", () => {
   });
 
   async function mount(): Promise<DataSource> {
-    const created = createFolderDataSource({ folderUri: "notes" });
+    const created = createFolderDataSource({ folderUri: "notes", endpoints: {} as never });
     data = created;
     await flushUntil(() => created.result.get() != null);
     return created;

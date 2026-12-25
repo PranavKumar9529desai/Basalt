@@ -1,4 +1,4 @@
-import { expectSuccess } from "@workspace/platform";
+import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import {
   basename,
   basenameWithoutMd,
@@ -8,11 +8,7 @@ import {
   joinPath,
 } from "@workspace/utils";
 import { signal, type ReadonlySignal } from "@workspace/utils/pure";
-import {
-  getViewEndpoints,
-  getViewServices,
-  type ViewServices,
-} from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 import { moveEntriesToFolder } from "./folderMove";
 import type { EnsureRangeResult } from "./folderDataSource";
 import type { FolderViewEntry } from "../types";
@@ -50,11 +46,16 @@ export interface FolderSelectionOptions {
 
 /** Selection over the full virtual index space; view-owned signal state. */
 export function createFolderSelection(options: FolderSelectionOptions) {
-  const services =
-    options.services ?? (getViewServices() as ViewServices | null);
+  const services = options.services;
   if (!services) {
-    throw new Error("folder-view selection requires installed view services");
+    throw new Error("folder-view selection requires view services");
   }
+  const endpoints = (): EndpointTables => {
+    if (!services.endpoints) {
+      throw new Error("folder-view selection requires view service endpoints");
+    }
+    return services.endpoints;
+  };
   const selectedPaths = signal<string[]>([]);
   const dialog = signal<FolderEntryDialogState>(null);
   const anchor: { current: SelectionAnchor | null } = { current: null };
@@ -175,6 +176,7 @@ export function createFolderSelection(options: FolderSelectionOptions) {
         sourcePaths,
         folderPath,
         services.runPathMove,
+        endpoints().queries,
       );
       clear();
       if (!moved) return;
@@ -186,7 +188,7 @@ export function createFolderSelection(options: FolderSelectionOptions) {
 
   const executeDeletePaths = async (paths: string[]) => {
     try {
-      await (services.endpoints ?? getViewEndpoints()).hostCommands
+      await endpoints().hostCommands
         .host_trash_paths({ paths })
         .then(expectSuccess);
       clear();
@@ -303,7 +305,7 @@ export function createFolderSelection(options: FolderSelectionOptions) {
             next,
           );
         } else {
-          await (services.endpoints ?? getViewEndpoints()).queries
+          await endpoints().queries
             .rename_note({ path: entry.path, new_name: next })
             .then(expectSuccess);
         }
@@ -312,7 +314,7 @@ export function createFolderSelection(options: FolderSelectionOptions) {
         const from = entry.path;
         const to = joinPath(dirname(from), next);
         const applyMove = async () => {
-          await (services.endpoints ?? getViewEndpoints()).queries
+          await endpoints().queries
             .rename_path({ path: from, new_name: next })
             .then(expectSuccess);
           return [{ from, to }];

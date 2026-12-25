@@ -1,3 +1,4 @@
+import { getLiveEndpoints } from "../session/liveEndpoints";
 import {
   commandDeclaration,
   type CommandDeclaration,
@@ -5,7 +6,6 @@ import {
   type CommandPaletteStep,
 } from "@workspace/commands/pure";
 import { expectSuccess } from "@workspace/platform";
-import { getSharedEndpoints } from "../session/bootTransport";
 import { basename, dirname, type LeafMode } from "@workspace/utils/pure";
 import { joinPath } from "@workspace/utils/pure";
 import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
@@ -36,7 +36,7 @@ async function createNote(mode: LeafMode): Promise<void> {
   await withActiveNote(
     "[vaultFileCommands] create_untitled_note failed:",
     async (note) => {
-      const result = await getSharedEndpoints().queries
+      const result = await getLiveEndpoints().queries
         .create_untitled_note({
           parent: dirname(note.path) || null,
         })
@@ -55,7 +55,7 @@ async function createFolder(): Promise<void> {
     useVaultTreeStore.getState().treeIndex.isKnownPath(at(candidate)),
   );
   try {
-    await getSharedEndpoints().queries
+    await getLiveEndpoints().queries
       .create_folder({ name, parent: parent || null })
       .then(expectSuccess);
     await refreshVaultTree();
@@ -73,7 +73,7 @@ async function moveActiveNote(destination: string): Promise<void> {
       const to = joinPath(destination, basename(source));
       if (to === source) return;
       await repointPaths(async () => {
-        await getSharedEndpoints().queries
+        await getLiveEndpoints().queries
           .move_paths({
             source_paths: [source],
             destination_rel_path: destination || null,

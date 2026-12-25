@@ -10,9 +10,30 @@
 // non-editable element, where the browser fires no copy/paste on its own.
 
 import { isEditableTarget } from "@workspace/utils";
-import { useEventListener } from "@workspace/utils/react";
-import type { RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { CanvasScene } from "../lib/scene";
+
+
+function useEventListener<T extends Event = Event>(
+  target: EventTarget | null,
+  type: string,
+  listener: (event: T) => void,
+  options?: AddEventListenerOptions,
+): void {
+  const listenerRef = useRef(listener);
+  listenerRef.current = listener;
+  const capture = options?.capture ?? false;
+  const passive = options?.passive;
+  const once = options?.once;
+  useEffect(() => {
+    if (!target) return;
+    const handler = (event: Event) => listenerRef.current(event as T);
+    target.addEventListener(type, handler, { capture, passive, once });
+    return () => {
+      target.removeEventListener(type, handler, { capture });
+    };
+  }, [target, type, capture, passive, once]);
+}
 
 export interface UseCanvasKeyboardOptions {
   scene: CanvasScene;

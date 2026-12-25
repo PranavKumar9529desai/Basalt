@@ -51,23 +51,17 @@
     "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
-    "@tanstack/react-virtual": "^3.13.19",
     "@tanstack/virtual-core": "^3.13.19",
     "@ui-sdk/core": "catalog:default",
-    "@ui-sdk/react": "catalog:default",
     "@workspace/icons": "workspace:*",
     "@workspace/theme": "workspace:*",
     "@workspace/utils": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "react": "catalog:default",
-    "react-dom": "catalog:default",
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
     "@types/bun": "catalog:default",
-    "@types/react": "catalog:default",
-    "@types/react-dom": "catalog:default",
     "tailwindcss": "catalog:default",
     "typescript": "^5.0.0"
   }

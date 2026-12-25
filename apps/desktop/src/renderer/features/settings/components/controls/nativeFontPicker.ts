@@ -4,7 +4,6 @@
  * (ADR-0151). Loads system fonts lazily and supports keyboard navigation.
  */
 import { createIconSvg } from "@workspace/icons";
-import { expectSuccess } from "@workspace/platform";
 import {
   mountVanillaButton,
   mountVanillaInput,
@@ -17,7 +16,6 @@ import {
 } from "@workspace/ui/lib/dom-signals-virtual";
 import { cn } from "@workspace/ui/lib/utils";
 import { DisposableStore, computed, signal } from "@workspace/utils/pure";
-import { getViewEndpoints } from "@workspace/views";
 import type { NativeControlHandle } from "./nativeControls";
 
 export interface NativeFontPickerOptions {
@@ -30,7 +28,7 @@ export interface NativeFontPickerOptions {
 }
 
 function defaultLoadSystemFonts(): Promise<string[]> {
-  return getViewEndpoints().queries.get_system_fonts().then(expectSuccess);
+  return Promise.reject(new Error("Font picker requires loadFonts."));
 }
 
 export function mountSettingFontPicker(

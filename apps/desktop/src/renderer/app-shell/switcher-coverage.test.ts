@@ -8,7 +8,15 @@ import {
   type VaultCapabilities,
 } from "@workspace/utils";
 import { ViewRegistry } from "../shared/app/ViewRegistry";
+import type { EditorViewServices } from "../features/editor/types";
 import { registerBuiltinViews } from "./registrations";
+
+const builtinOptions = {
+  services: {} as EditorViewServices,
+  getEscapeRoot: async () => {
+    throw new Error("vendor escape root not used");
+  },
+};
 
 function capabilitiesFor(extension: string): VaultCapabilities | undefined {
   const lower = extension.toLowerCase();
@@ -20,7 +28,7 @@ function capabilitiesFor(extension: string): VaultCapabilities | undefined {
 describe("quick switcher registry coverage", () => {
   it("every built-in leaf extension is registered and switcher-visible", () => {
     const views = new ViewRegistry();
-    registerBuiltinViews((view) => views.register(view));
+    registerBuiltinViews((view) => views.register(view), builtinOptions);
     const failures: string[] = [];
     const leafExtensions = Object.values(LEAF_EXTENSIONS).flat();
 

@@ -1,345 +1,330 @@
-import { createElement, lazy, useLayoutEffect } from "react";
-import { ttiMark } from "./tti";
+/**
+ * Boot-time native view registrations (ADR-0149 / ADR-0151).
+ * Every built-in view is a `BasaltViewDescriptor` backed by a native
+ * `createView` factory; heavy feature chunks load lazily on first mount.
+ */
 import { IN_APP_ASSET_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/utils/pure";
-import type { ViewProps } from "@workspace/views/contracts";
+import type { BasaltViewDescriptor } from "@workspace/app-api";
+import type { KeybindingService } from "@workspace/keybindings/pure";
+import type { PickerServices } from "@workspace/ui/components/preview";
+import type { EditorViewServices } from "../features/editor/types";
+import type { GraphSessionServiceLike } from "@workspace/app-api";
 import type { ViewDescriptorInput } from "../shared/app";
+import { openPeriodicNoteAt } from "../shared/hooks/usePeriodicNotes";
+import { openNote } from "../shared/actions/workspaceActions";
+import { createAssetViewBasaltView } from "./views/AssetView.native";
+import { createFileExplorerBasaltView } from "./views/FileExplorerBasaltView";
+import { createEmptyTabBasaltView } from "./views/EmptyTabView.native";
+import { createRecentFilesBasaltView } from "./views/RecentFilesView.native";
+import {
+  createBacklinksBasaltView,
+  createOutgoingLinksBasaltView,
+} from "./views/LinkPanelBasaltViews";
+import { createEditorLensBasaltView } from "./views/EditorLens.native";
+import { createLazyBasaltView } from "./lazyView";
+import { ttiMark } from "./tti";
+import {
+  createVendorViewDescriptors,
+  type VendorEscapeRootLoader,
+} from "./vendorViews";
+import type { VendorContextHostServices } from "./vendorContext";
+import type { OverlayHost } from "./overlayHost";
 
-import { FileExplorerView } from "./views/FileExplorer";
-import { EmptyTabView } from "./views/EmptyTabView";
-const SearchView = lazy(() =>
-  import("./views/SearchView").then((m) => ({ default: m.SearchView })),
-);
-const BookmarksView = lazy(() =>
-  import("./views/BookmarksView").then((m) => ({ default: m.BookmarksView })),
-);
-const RecentFilesView = lazy(() =>
-  import("./views/RecentFilesView").then((m) => ({
-    default: m.RecentFilesView,
-  })),
-);
-
-// Right-dock views are not needed to render the initial workspace. Keep their
-// registries synchronous, but defer each implementation until its tab is
-// activated; this removes their feature graphs from the critical entry chunk.
-const Backlinks = lazy(() =>
-  import("./views/Backlinks").then((m) => ({ default: m.BacklinksView })),
-);
-const OutgoingLinks = lazy(() =>
-  import("./views/OutgoingLinks").then((m) => ({
-    default: m.OutgoingLinksView,
-  })),
-);
-const Tags = lazy(() =>
-  import("./views/Tags").then((m) => ({ default: m.TagsView })),
-);
-const CalendarView = lazy(() =>
-  import("./views/CalendarView").then((m) => ({ default: m.CalendarView })),
-);
-const EditorLensView = lazy(() =>
-  import("./views/EditorLens").then((m) => ({ default: m.EditorLensView })),
-);
-
-let editorPrefetchPromise: Promise<{
-  default: React.ComponentType<ViewProps>;
-}> | null = null;
-
-/**
- * Speculative prefetch for the editor chunk on warm boots where an active
- * markdown tab is restored. Fires as soon as the boot query resolves so the
- * 200ms chunk eval overlaps React's workspace mount.
- */
-const Markdown = lazy(() => {
-  if (editorPrefetchPromise) return editorPrefetchPromise;
-  return import("../features/editor/components/EditorView").then((m) => {
-    ttiMark("editor_chunk_loaded");
-    return { default: m.EditorView };
-  });
-});
-/** Shell-level wrapper — captures editor DOM commit for the mount profiler. */
-function MarkdownLeaf(props: ViewProps) {
-  useLayoutEffect(() => {
-    ttiMark("editor_committed");
-  });
-  return createElement(Markdown, props);
+export interface BuiltinViewRegistryOptions {
+  readonly services: EditorViewServices;
+  readonly pickerServices?: PickerServices;
+  readonly keymap?: KeybindingService;
+  readonly getEscapeRoot: VendorEscapeRootLoader;
+  readonly overlayHost?: OverlayHost;
 }
 
-// Graph is the only leaf that pulls in WebGL + a wasm force-sim worker — keep
-// it out of the startup bundle (ADR-005: lazy-load non-critical panels).
-const Graph = lazy(() =>
-  import("../features/graph").then((m) => ({ default: m.Graph })),
-);
-// Canvas pulls in WebGL2 viewport renderer — lazy-load like graph.
-const Canvas = lazy(() =>
-  import("../features/canvas/components/CanvasView").then((m) => ({
-    default: m.CanvasView,
-  })),
-);
-// Drawing pulls in Excalidraw engine — lazy-load like graph and canvas.
-const Drawing = lazy(() =>
-  import("../features/drawing").then((m) => ({ default: m.DrawingView })),
-);
-// Kanban pulls in the board leaf UI — lazy-load like the other document
-// leaves; the marker route (`kanban-plugin:` frontmatter) is resolved by the
-// backend document classifier (`classify_entry`, see `shared/openEntry.ts`).
-const Kanban = lazy(() =>
-  import("../features/kanban").then((m) => ({ default: m.KanbanView })),
-);
-// Bases pulls in the virtualized table leaf — lazy like the other document leaves.
-const Base = lazy(() =>
-  import("../features/bases/components/BasesView").then((m) => ({
-    default: m.BasesView,
-  })),
-);
-// Folder view is the dedicated `folder://` leaf — lazy like the other leaves.
-const FolderView = lazy(() =>
-  import("../features/folder-view/components/FolderView").then((m) => ({
-    default: m.FolderView,
-  })),
-);
-// Calendar pulls in the FullCalendar leaf UI — lazy-load like the other
-// document leaves; the marker route (`calendar-plugin:` frontmatter) is
-// resolved by the backend document classifier (`classify_entry`).
-const EventCalendar = lazy(() =>
-  import("../features/calendar/components/EventCalendarView").then((m) => ({
-    default: m.EventCalendarView,
-  })),
-);
-const AssetView = lazy(() =>
-  import("./views/AssetView").then((m) => ({ default: m.AssetView })),
-);
+const openNoteVoid = (path: string, line?: number): void => {
+  void openNote(path, line);
+};
 
-// Import the COMPONENT module, not the feature barrel (same rule and reason
-// as Overlays.tsx): the barrels re-export the full leaf surface —
-// `features/canvas` pulls in `CanvasView` and its WebGL2 viewport — so a
-// barrel import would ship the whole canvas graph to render a preview card.
-const DrawingPreview = lazy(() =>
-  import("../features/drawing/components/DrawingPreview").then((m) => ({
-    default: m.DrawingPreview,
-  })),
-);
-const KanbanPreview = lazy(() =>
-  import("../features/kanban/components/KanbanPreview").then((m) => ({
-    default: m.KanbanPreview,
-  })),
-);
-const CanvasPreview = lazy(() =>
-  import("../features/canvas/components/CanvasPreview").then((m) => ({
-    default: m.CanvasPreview,
-  })),
-);
-const CalendarPreview = lazy(() =>
-  import("../features/calendar/components/CalendarPreview").then((m) => ({
-    default: m.CalendarPreview,
-  })),
-);
+export function createBuiltinViewDescriptors(
+  options: BuiltinViewRegistryOptions,
+): BasaltViewDescriptor[] {
+  const { services, pickerServices, keymap, getEscapeRoot, overlayHost } = options;
+  const descriptors: BasaltViewDescriptor[] = [];
 
-/**
- * Boot-time view registrations.
- *
- * Explicit list — imported once by Shell for its side effects.
- * The set of live views is deterministic and greppable from this file.
- * First-party views and future plugins use the identical registration
- * path.
- */
-export function registerBuiltinViews(
-  register: (view: ViewDescriptorInput) => unknown,
-): void {
-  // EditorLens is a dev-build surface over the editor recorder; the guard keeps
-  // both the registration and the lazily-imported panel out of production chunks.
   if (import.meta.env.DEV || __VITE_BENCH__) {
-    register({
-    type: "editor-lens",
-    glyph: "gauge",
-    name: "EditorLens",
-    placement: "both",
-    side: "right",
-    component: EditorLensView,
-    defaultOpen: false,
-  });
+    descriptors.push({
+      type: "editor-lens",
+      glyph: "gauge",
+      name: "EditorLens",
+      placement: "both",
+      side: "right",
+      defaultOpen: false,
+      createView: () => createEditorLensBasaltView(),
+    });
+  }
+
+  descriptors.push(
+    {
+      type: "file-explorer",
+      glyph: "files",
+      name: "Files",
+      placement: "both",
+      side: "left",
+      createView: () => createFileExplorerBasaltView(),
+    },
+    {
+      type: "search",
+      glyph: "search",
+      name: "Search",
+      placement: "both",
+      side: "left",
+      createView: () =>
+        createLazyBasaltView("search", async () => {
+          const mod = await import("../features/search");
+          return mod.createSearchBasaltView({
+            services,
+            onBookmarkSearch: (query) => services.openSearch?.(query),
+          });
+        }),
+    },
+    {
+      type: "bookmarks",
+      glyph: "bookmark",
+      name: "Bookmarks",
+      placement: "both",
+      side: "left",
+      createView: () =>
+        createLazyBasaltView("bookmarks", async () => {
+          const mod = await import("../features/bookmarks");
+          return mod.createBookmarksBasaltView({
+            services,
+            onOpenSearch: (query) => services.openSearch?.(query),
+          });
+        }),
+    },
+    {
+      type: "recent-files",
+      glyph: "clock",
+      name: "Recent files",
+      placement: "both",
+      side: "left",
+      createView: () =>
+        createRecentFilesBasaltView({
+          onOpenNote: (path) => openNoteVoid(path),
+          openNote: (path) => openNoteVoid(path),
+        }),
+    },
+    {
+      type: "backlinks",
+      glyph: "links-coming-in",
+      name: "Backlinks",
+      placement: "both",
+      side: "right",
+      createView: () => createBacklinksBasaltView(),
+    },
+    {
+      type: "outgoing-links",
+      glyph: "links-going-out",
+      name: "Outgoing links",
+      placement: "both",
+      side: "right",
+      createView: () => createOutgoingLinksBasaltView(),
+    },
+    {
+      type: "tags",
+      glyph: "tags",
+      name: "Tags",
+      placement: "both",
+      side: "right",
+      createView: () =>
+        createLazyBasaltView("tags", async () => {
+          const mod = await import("../features/tags");
+          return mod.createTagsBasaltView({ services });
+        }),
+    },
+    {
+      type: "empty",
+      glyph: "file-text",
+      name: "New tab",
+      placement: "pane",
+      canRename: false,
+      canToggleMode: false,
+      createView: () => createEmptyTabBasaltView(),
+    },
+    {
+      type: "markdown",
+      glyph: "file-text",
+      name: "Markdown",
+      placement: "both",
+      extensions: [...LEAF_EXTENSIONS.markdown],
+      dataMode: "text",
+      canRename: true,
+      canToggleMode: true,
+      createView: () =>
+        createLazyBasaltView("markdown", async () => {
+          const mod = await import("../features/editor");
+          ttiMark("editor_chunk_loaded");
+          return mod.createMarkdownEditorBasaltView({
+            services,
+            keybindingService: keymap,
+          });
+        }),
+    },
+    {
+      type: "graph",
+      glyph: "git-fork",
+      name: "Graph",
+      placement: "both",
+      createView: (ctx) =>
+        createLazyBasaltView("graph", async () => {
+          const mod = await import("../features/graph");
+          const graphSessions = (ctx.app as unknown as {
+            graphSessions?: GraphSessionServiceLike;
+          }).graphSessions;
+          return mod.createGraphView({
+            graphSessions,
+            openNote: (path, opts) => services.openNote(path, opts),
+            findLinkTarget: (path) => services.findLinkTarget(path),
+            revealFolder: services.revealFolder,
+            getActiveNote: services.getActiveNote,
+            onActiveNoteChanged: services.onActiveNoteChanged,
+            onVaultLinksChanged: services.onVaultLinksChanged,
+            onIndexingSettled: services.onIndexingSettled,
+            scheduleWorkspaceSave: services.scheduleWorkspaceSave,
+          });
+        }),
+    },
+    {
+      type: "asset",
+      glyph: "photo",
+      name: "Asset",
+      placement: "pane",
+      extensions: [...IN_APP_ASSET_EXTENSIONS],
+      dataMode: "binary",
+      priority: "builtin",
+      canRename: false,
+      canToggleMode: false,
+      createView: () =>
+        createAssetViewBasaltView({
+          resolveAssetUrl: (path) => services.resolveAsset?.(path) ?? null,
+          openInSystem: services.openInSystem,
+          openLightbox: (items, index) => {
+            void import("../features/editor").then((mod) => {
+              mod.useLightboxStore
+                .getState()
+                .openLightbox(
+                  items.map((item) => ({
+                    url: item.url,
+                    target: item.target,
+                    title: item.title,
+                  })),
+                  index,
+                );
+            });
+          },
+        }),
+    },
+    {
+      type: "folder",
+      glyph: "folder",
+      name: "Folder",
+      placement: "pane",
+      createView: () =>
+        createLazyBasaltView("folder", async () => {
+          const mod = await import("../features/folder-view");
+          return mod.createFolderBasaltView({ services });
+        }),
+    },
+    {
+      type: "base",
+      glyph: "table",
+      name: "Base",
+      placement: "both",
+      extensions: [...LEAF_EXTENSIONS.bases],
+      dataMode: "text",
+      canRename: true,
+      createView: () =>
+        createLazyBasaltView("base", async () => {
+          const mod = await import("../features/bases");
+          return mod.createBasesView();
+        }),
+    },
+    {
+      type: "kanban",
+      glyph: "kanban",
+      name: "Kanban",
+      placement: "both",
+      extensions: [...LEAF_EXTENSIONS.kanban],
+      dataMode: "text",
+      canRename: true,
+      createView: () =>
+        createLazyBasaltView("kanban", async () => {
+          const mod = await import("../features/kanban");
+          return mod.createKanbanView();
+        }),
+    },
+    {
+      type: "daily-calendar",
+      glyph: "calendar-days",
+      name: "Calendar",
+      placement: "dock",
+      side: "right",
+      createView: () =>
+        createLazyBasaltView("daily-calendar", async () => {
+          const mod = await import("../features/calendar");
+          return mod.createDailyCalendarBasaltView({
+            openDailyNote: (date) =>
+              openPeriodicNoteAt("daily", date, openNoteVoid),
+            openWeeklyNote: (weekStart) =>
+              openPeriodicNoteAt("weekly", weekStart, openNoteVoid),
+          });
+        }),
+    },
+    {
+      type: "calendar",
+      glyph: "calendar-days",
+      name: "Calendar",
+      placement: "pane",
+      extensions: [...LEAF_EXTENSIONS.calendar],
+      dataMode: "text",
+      canRename: true,
+      createView: () =>
+        createLazyBasaltView("calendar", async () => {
+          const mod = await import("../features/calendar");
+          return mod.createEventCalendarView({
+            openNote: (path) => services.openNote(path),
+          });
+        }),
+    },
+  );
+
+  const hostServices: VendorContextHostServices = {
+    openNote: services.openNote,
+    findLinkTarget: services.findLinkTarget,
+    revealFolder: services.revealFolder,
+    resolveAsset: services.resolveAsset,
+    getDrawingSvg: services.getDrawingSvg,
+    readPreviewText: services.readPreviewText,
+    isMermaidTrusted: services.isMermaidTrusted,
+    trustMermaidVault: services.trustMermaidVault,
+    showNotice: services.showNotice,
+    searchNotes: pickerServices?.searchNotes,
+    listAssets: pickerServices?.listAssets,
+    readPasteImage: services.readPasteImage,
+  };
+  descriptors.push(
+    ...createVendorViewDescriptors({
+      getEscapeRoot,
+      overlayHost,
+      hostServices,
+    }),
+  );
+
+  return descriptors;
 }
 
-  register({
-  type: "file-explorer",
-  glyph: "files",
-  name: "Files",
-  placement: "both",
-  side: "left",
-  component: FileExplorerView,
-});
-
-  register({
-  type: "search",
-  glyph: "search",
-  name: "Search",
-  placement: "both",
-  side: "left",
-  component: SearchView,
-});
-
-  register({
-  type: "bookmarks",
-  glyph: "bookmark",
-  name: "Bookmarks",
-  placement: "both",
-  side: "left",
-  component: BookmarksView,
-});
-
-  register({
-  type: "recent-files",
-  glyph: "clock",
-  name: "Recent files",
-  placement: "both",
-  side: "left",
-  component: RecentFilesView,
-});
-
-  register({
-  type: "backlinks",
-  glyph: "links-coming-in",
-  name: "Backlinks",
-  placement: "both",
-  side: "right",
-  component: Backlinks,
-});
-
-  register({
-  type: "outgoing-links",
-  glyph: "links-going-out",
-  name: "Outgoing links",
-  placement: "both",
-  side: "right",
-  component: OutgoingLinks,
-});
-
-  register({
-  type: "tags",
-  glyph: "tags",
-  name: "Tags",
-  placement: "both",
-  side: "right",
-  component: Tags,
-});
-
-  register({
-  type: "empty",
-  glyph: "file-text",
-  name: "New tab",
-  placement: "pane",
-  component: EmptyTabView,
-  canRename: false,
-  canToggleMode: false,
-});
-
-  register({
-  type: "markdown",
-  glyph: "file-text",
-  name: "Markdown",
-  placement: "both",
-  extensions: [...LEAF_EXTENSIONS.markdown],
-  dataMode: "text",
-  component: MarkdownLeaf,
-  canRename: true,
-  canToggleMode: true,
-});
-
-  register({
-  type: "graph",
-  glyph: "git-fork",
-  name: "Graph",
-  placement: "both",
-  component: Graph,
-});
-
-  register({
-  type: "canvas",
-  glyph: "layout-dashboard",
-  name: "Canvas",
-  placement: "both",
-  extensions: [...LEAF_EXTENSIONS.canvas],
-  dataMode: "text",
-  component: Canvas,
-  preview: CanvasPreview,
-  canRename: true,
-});
-
-  register({
-  type: "drawing",
-  glyph: "pencil",
-  name: "Drawing",
-  placement: "both",
-  extensions: [...LEAF_EXTENSIONS.drawing],
-  dataMode: "text",
-  component: Drawing,
-  preview: DrawingPreview,
-  canRename: true,
-});
-
-  register({
-  type: "asset",
-  glyph: "photo",
-  name: "Asset",
-  placement: "pane",
-  extensions: [...IN_APP_ASSET_EXTENSIONS],
-  dataMode: "binary",
-  priority: "builtin",
-  component: AssetView,
-  canRename: false,
-  canToggleMode: false,
-});
-
-  register({
-  type: "folder",
-  glyph: "folder",
-  name: "Folder",
-  placement: "pane",
-  component: FolderView,
-});
-
-  register({
-  type: "base",
-  glyph: "table",
-  name: "Base",
-  placement: "both",
-  extensions: [...LEAF_EXTENSIONS.bases],
-  dataMode: "text",
-  component: Base,
-  canRename: true,
-});
-
-  register({
-  type: "kanban",
-  glyph: "kanban",
-  name: "Kanban",
-  placement: "both",
-  extensions: [...LEAF_EXTENSIONS.kanban],
-  dataMode: "text",
-  component: Kanban,
-  preview: KanbanPreview,
-  canRename: true,
-});
-
-  register({
-  type: "daily-calendar",
-  glyph: "calendar-days",
-  name: "Calendar",
-  placement: "dock",
-  side: "right",
-  component: CalendarView,
-});
-
-  register({
-  type: "calendar",
-  glyph: "calendar-days",
-  name: "Calendar",
-  placement: "pane",
-  extensions: [...LEAF_EXTENSIONS.calendar],
-  dataMode: "text",
-    component: EventCalendar,
-    preview: CalendarPreview,
-    canRename: true,
-  });
+export function registerBuiltinViews(
+  register: (view: ViewDescriptorInput | BasaltViewDescriptor) => unknown,
+  options: BuiltinViewRegistryOptions,
+): void {
+  for (const descriptor of createBuiltinViewDescriptors(options)) {
+    register(descriptor as unknown as ViewDescriptorInput);
+  }
 }
-// Rich previews ride each document descriptor above (`preview:`): every
-// document kind declares one, because a missing entry silently degrades to
-// raw markdown, which is how calendar notes used to render.

@@ -5,12 +5,20 @@
  * native `BasaltView` lifecycle, and disposes cleanly — without React.
  */
 import { createAgent } from "@workspace/ui/components/ui/agent";
-import { installViewServices, type ViewServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ViewMountContext } from "@workspace/app-api";
 import type { RunBaseWindowArgs } from "../../lib/commands";
 import type { BaseResult, BaseRow } from "../../types";
+import { configureBasesHost } from "../../lib/basesHost";
 import { createBasesView, mountBasesView } from "./basesView";
+
+function installBasesHost(services: ViewServices) {
+  configureBasesHost({
+    endpoints: () => services.endpoints as never,
+    services,
+  });
+}
 
 const runBaseWindowMock =
   vi.fn<(args: RunBaseWindowArgs) => Promise<BaseResult>>();
@@ -116,7 +124,7 @@ describe("native Bases view composition", () => {
 
   afterEach(() => {
     document.body.innerHTML = "";
-    installViewServices(null);
+    configureBasesHost(null);
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -127,7 +135,7 @@ describe("native Bases view composition", () => {
     runBaseWindowMock.mockImplementation(async (args) =>
       makeResult("cards", args.view ?? "Cards"),
     );
-    installViewServices({
+    installBasesHost({
       openNote,
       resolveAsset: (target: string) => `asset://localhost/vault/${target}`,
       endpoints: {
@@ -188,7 +196,7 @@ describe("native Bases view composition", () => {
     openNote.mockReset();
     runBaseWindowMock.mockReset();
     runBaseWindowMock.mockResolvedValue(makeResult("table", "Table"));
-    installViewServices({
+    installBasesHost({
       openNote,
       endpoints: {
         queries: {
@@ -216,7 +224,7 @@ describe("native Bases view composition", () => {
     runBaseWindowMock.mockImplementation(async (args) =>
       makeResult("cards", args.view ?? "Cards"),
     );
-    installViewServices({
+    installBasesHost({
       openNote,
       resolveAsset: (target: string) => `asset://localhost/vault/${target}`,
       endpoints: {

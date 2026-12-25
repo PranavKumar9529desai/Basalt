@@ -4,6 +4,7 @@
  * once per active section and swapped with clean disposal.
  */
 import type { KeybindingService } from "@workspace/keybindings/pure";
+import type { EndpointTables } from "@workspace/platform";
 import {
   DisposableStore,
   effect,
@@ -18,6 +19,7 @@ import { mountSettingsFields } from "./layout/nativeLayout";
 export interface NativeSettingsContentOptions {
   keymap?: KeybindingService;
   container?: HTMLElement;
+  getEndpoints?: () => EndpointTables | null;
 }
 
 export interface NativeSettingsContentHandle {
@@ -84,6 +86,7 @@ export function mountSettingsContent(
         query: querySig,
         keymap: options.keymap,
         container: options.container,
+        getEndpoints: options.getEndpoints,
       });
       return;
     }
@@ -92,6 +95,7 @@ export function mountSettingsContent(
         specs: section.specs,
         query: querySig,
         container: options.container,
+        getEndpoints: options.getEndpoints,
       });
       bodyEl.appendChild(fields.element);
       bodyHandle = fields;

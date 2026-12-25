@@ -29,7 +29,6 @@ import type {
 import { CANVAS_BG } from "../lib/scene";
 import { detectTheme } from "../lib/export";
 import { scheduleDefaultLibrarySeed } from "../lib/defaultLibraries";
-import { getViewServices } from "@workspace/views";
 import { basaltNoteUri, notePathFromUri } from "@workspace/utils";
 import type { DrawingViewContextValue } from "../lib/drawingViewContext";
 import { handleDrawingPaste } from "../lib/pasteImage";
@@ -121,15 +120,10 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   onApiReady,
 }: ExcalidrawWrapperProps) {
   const [theme, setTheme] = useState<"light" | "dark">(detectTheme);
-  const legacyServices = viewContext ? null : getViewServices();
-  const readPasteImage =
-    viewContext?.readPasteImage ??
-    legacyServices?.readPasteImage ??
-    EMPTY_PASTE_IMAGE;
-  const openNote = viewContext?.openNote ?? legacyServices?.openNote;
-  const findLinkTarget =
-    viewContext?.findLinkTarget ?? legacyServices?.findLinkTarget;
-  const revealFolder = viewContext?.revealFolder ?? legacyServices?.revealFolder;
+  const readPasteImage = viewContext?.readPasteImage ?? EMPTY_PASTE_IMAGE;
+  const openNote = viewContext?.openNote;
+  const findLinkTarget = viewContext?.findLinkTarget;
+  const revealFolder = viewContext?.revealFolder;
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const decoratingRef = useRef(false);
   const [frames, setFrames] = useState<readonly TransclusionFrame[]>(() =>

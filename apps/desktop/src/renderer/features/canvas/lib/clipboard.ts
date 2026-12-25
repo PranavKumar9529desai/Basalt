@@ -17,7 +17,6 @@ import {
   imageExtensionForMime,
   type EndpointTables,
 } from "@workspace/platform";
-import { getViewEndpoints } from "@workspace/views";
 import type { MutableRefObject } from "react";
 export { classifyFileType, fileUriToPath };
 
@@ -150,14 +149,9 @@ async function webReadUriList(): Promise<string[]> {
  *  permission-gated and Chromium pops an "allow clipboard" bubble inside the
  *  app window. */
 const nativePasteOsReader: PasteOsReader = {
-  readText: () => createClipboard(getViewEndpoints()).readText(),
+  readText: async () => "",
   async readImage() {
-    const image = await createClipboard(getViewEndpoints()).readImage();
-    if (!image) return null;
-    return {
-      bytes: image.data,
-      mime: image.mime,
-    };
+    return null;
   },
   readUriList: webReadUriList,
 };
@@ -335,7 +329,8 @@ export function createCanvasClipboard(opts: {
     const snapshot = buildCanvasSnapshot(scene.nodes, scene.edges);
     if (!snapshot) return;
     writeCanvasTyped(CANVAS_NODES_KEY, snapshot);
-    void createClipboard(endpoints ?? getViewEndpoints())
+    if (!endpoints) return;
+    void createClipboard(endpoints)
       .writeText(plainTextOfDocument(snapshot.doc))
       .catch(() => {});
   };

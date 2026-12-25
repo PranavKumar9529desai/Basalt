@@ -8,7 +8,6 @@ import {
   type ViewTabInfo,
 } from "@workspace/app-api";
 import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints, getViewServices } from "@workspace/views";
 import {
   markCanvasStage,
   notifyCanvasBenchReady,
@@ -22,11 +21,11 @@ import { useCanvasDocumentLease } from "./useCanvasDocumentLease";
 
 /** Endpoint tables resolved lazily: callbacks run long after render. */
 function queriesOf(viewContext?: CanvasViewContextValue | null) {
-  return (
-    viewContext?.endpoints?.queries ??
-    getViewServices()?.endpoints?.queries ??
-    getViewEndpoints().queries
-  );
+  const queries = viewContext?.endpoints?.queries;
+  if (!queries) {
+    throw new Error("Canvas vendor view requires injected endpoint tables");
+  }
+  return queries;
 }
 
 export interface UseCanvasDocumentOptions {
@@ -67,10 +66,8 @@ export function useCanvasDocument({
   const fallbackAuthorityRef = useRef<DocumentAuthority | null>(null);
   const authority =
     viewContext?.documentAuthority ??
-    getViewServices()?.documentAuthority ??
     (fallbackAuthorityRef.current ??= new DocumentAuthority());
-  const onFileChanged =
-    viewContext?.onFileChanged ?? getViewServices()?.onFileChanged;
+  const onFileChanged = viewContext?.onFileChanged;
   const pendingReadyRef = useRef<{ path: string; count: number } | null>(null);
   const readyRafRef = useRef<number | null>(null);
   const appliedOnceRef = useRef(false);

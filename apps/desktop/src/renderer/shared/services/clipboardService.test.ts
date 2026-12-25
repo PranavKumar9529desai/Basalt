@@ -15,7 +15,7 @@ vi.mock("@workspace/platform", () => ({
 }));
 
 vi.mock("../session/bootTransport", () => ({
-  getSharedEndpoints: () => ({}),
+  getLiveEndpoints: () => ({}),
 }));
 
 describe("createClipboardService OS reads stay off the permission-gated web API", () => {

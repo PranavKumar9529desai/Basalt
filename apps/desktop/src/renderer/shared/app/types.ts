@@ -1,7 +1,5 @@
-import type { ComponentType } from "react";
 import type { EditorView } from "@codemirror/view";
 import type { VaultChangeBatch } from "@workspace/platform";
-import type { PreviewRenderProps } from "@workspace/views/contracts";
 import type { WorkspaceEventMap } from "../../features/workspace";
 
 /** A change batch plus the path set derived from its changes. */
@@ -148,9 +146,8 @@ export interface NoteOutline {
 
 /**
  * Unified view registration accepted by `app.views.register` — the canonical
- * `@workspace/views` descriptor shape (glyph string, optional preview
- * component, extension/data-mode contract, chrome/placement flags), with
- * app-side `title` alias resolved at registration.
+ * hub descriptor shape (glyph string, extension/data-mode contract,
+ * chrome/placement flags), with app-side `title` alias resolved at registration.
  * `navigation` decides whether focusing the leaf takes the active note
  * target; it defaults from the view type when omitted.
  */
@@ -165,7 +162,7 @@ export interface ViewDescriptorInput {
   glyph?: string;
   component?: unknown;
   /** Optional rich preview component, rendered by `DocumentPreview`. */
-  preview?: ComponentType<PreviewRenderProps>;
+  preview?: unknown;
   navigation?: boolean;
   placement?: "dock" | "pane" | "both";
   side?: "left" | "right";

@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
 import {
   createOnboardingController,
   type OnboardingSnapshot,
@@ -32,7 +32,7 @@ const controller = createOnboardingController({
 });
 
 /** Zustand adapter over the pure onboarding controller. */
-export const useOnboardingStore = create<OnboardingState>(() => ({
+export const useOnboardingStore = createVanillaStore<OnboardingState>(() => ({
   status: null,
   force: false,
   busy: false,

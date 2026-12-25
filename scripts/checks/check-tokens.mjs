@@ -29,8 +29,8 @@ const TOKEN_LAYERS = ["base", "semantic", "component"].map((name) =>
   path.join(root, "packages/theme/tokens", `${name}.json`),
 );
 const DERIVED_LAYERS = TOKEN_LAYERS.slice(1);
-const SOURCE_ROOTS = ["apps", "packages", "plugins"];
-const EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
+const SOURCE_ROOTS = ["apps", "packages", "plugins", "scripts/platform"];
+const EXTENSIONS = new Set([".ts", ".tsx", ".css", ".mjs", ".js"]);
 const SKIP_DIRS = new Set([
   "node_modules",
   "dist",
@@ -137,8 +137,12 @@ for (const sourceRoot of SOURCE_ROOTS) {
   }
 }
 
+const RETAINED_PUBLIC_TOKENS = new Set(["--sat-motion-swing"]);
 const dead = [...defined].filter(
-  (token) => !consumed.has(token) && !aliasTargets.has(token),
+  (token) =>
+    !consumed.has(token) &&
+    !aliasTargets.has(token) &&
+    !RETAINED_PUBLIC_TOKENS.has(token),
 );
 
 /** Pure black/white are mix anchors, not theme colours. */

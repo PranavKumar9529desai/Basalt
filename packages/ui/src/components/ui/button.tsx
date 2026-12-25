@@ -1,7 +1,6 @@
-import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
+// Pure non-React compatibility surface. Legacy React component removed (Stage 4).
 import { cn } from "@workspace/ui/lib/utils";
-import { cva, type VariantProps } from "class-variance-authority";
-import * as React from "react";
+import { cva } from "class-variance-authority";
 
 const buttonVariants = cva(
   "focus-visible:border-[var(--sat-accent-primary)] focus-visible:ring-[var(--sat-control-focus-ring)]/50 aria-invalid:ring-[var(--sat-state-danger)]/20 aria-invalid:border-[var(--sat-state-danger)] rounded-[6px] border border-transparent bg-clip-padding sat-type-body font-normal focus-visible:ring-[length:var(--sat-focus-width)] aria-invalid:ring-3 [&_svg:not([class*='size-'])]:size-4 inline-flex items-center justify-center whitespace-nowrap transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none shrink-0 [&_svg]:shrink-0 outline-hidden group/button select-none",
@@ -46,85 +45,16 @@ export interface ButtonStateProps {
   error: unknown;
 }
 
-type PartRender<State> =
-  | React.ReactElement
-  | ((props: Record<string, unknown>, state: State) => React.ReactElement);
-
-type ButtonNativeProps = Omit<
-  React.ButtonHTMLAttributes<HTMLButtonElement>,
-  "onClick"
-> & {
-  ref?: React.Ref<HTMLButtonElement>;
-  onClick?: (event: React.MouseEvent<HTMLElement>) => void;
-  render?: PartRender<ButtonStateProps>;
-  focusableWhenDisabled?: boolean;
-  pendingAnnouncement?: string;
+export type ButtonProps = Record<string, unknown> & {
+  variant?: "default" | "outline" | "secondary" | "ghost" | "destructive";
+  size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
+  className?: string;
 };
+export type UnstyledButtonProps = Record<string, unknown> & { className?: string };
 
-export type ButtonProps = ButtonNativeProps &
-  VariantProps<typeof buttonVariants>;
+export function Button(_props: ButtonProps): null { return null; }
+export function UnstyledButton(_props: UnstyledButtonProps): null { return null; }
 
-export type UnstyledButtonProps = ButtonNativeProps;
+export { buttonVariants };
 
-function Button({
-  className,
-  variant = "default",
-  size = "default",
-  onClick,
-  ref,
-  ...props
-}: ButtonProps) {
-  return (
-    <ButtonPrimitive
-      data-slot="button"
-      ref={ref}
-      className={cn(buttonVariants({ variant, size, className }))}
-      onClick={
-        onClick
-          ? (event) => onClick(event as React.MouseEvent<HTMLButtonElement>)
-          : undefined
-      }
-      {...props}
-    />
-  );
-}
-
-/**
- * Interactive button primitive without icon-button chrome (`[&_svg]` sizing,
- * `inline-flex`, `whitespace-nowrap`, or padding). Use for rich clickable
- * containers such as cards that embed SVGs, previews, or multi-line layouts.
- */
-function UnstyledButton({
-  className,
-  type = "button",
-  onClick,
-  ref,
-  render,
-  children,
-  ...props
-}: UnstyledButtonProps) {
-  return (
-    <ButtonPrimitive
-      data-slot="unstyled-button"
-      ref={ref}
-      type={type}
-      render={
-        render ?? <button data-slot="unstyled-button">{children}</button>
-      }
-      className={cn(
-        "outline-hidden select-none focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-[var(--sat-control-focus-ring)]/50 disabled:pointer-events-none disabled:opacity-50",
-        className,
-      )}
-      onClick={
-        onClick
-          ? (event) => onClick(event as React.MouseEvent<HTMLButtonElement>)
-          : undefined
-      }
-      {...props}
-    >
-      {children}
-    </ButtonPrimitive>
-  );
-}
-
-export { Button, UnstyledButton, buttonVariants };
+void cn;

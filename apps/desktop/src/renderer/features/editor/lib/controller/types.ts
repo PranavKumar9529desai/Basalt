@@ -8,7 +8,8 @@ import {
   type TaskQuery,
 } from "@workspace/editor";
 import type { KeybindingService } from "@workspace/keybindings/pure";
-import type { ViewServices, ViewTabInfo } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/app-api";
+import type { EditorViewServices } from "../../types";
 import type { LinkSuggestion, SaveStatus } from "../../../vault/types";
 
 export interface NoteReadResult {
@@ -74,7 +75,7 @@ export interface NoteIO {
 export interface EditorControllerOptions {
   leafId?: string;
   io: NoteIO;
-  services: ViewServices;
+  services: EditorViewServices;
   keybindingService: KeybindingService;
   currentTab: ViewTabInfo | null;
   setContextMenuState: (state: ContextMenuState | null) => void;

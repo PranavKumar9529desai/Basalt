@@ -1,15 +1,14 @@
-// Lazy UI entry for the tags feature.
-import { lazy } from "react";
-
-export const TagsView = lazy(() =>
-  import("./components/TagsView").then((m) => ({ default: m.TagsView })),
-);
-export type { TagsViewProps } from "./components/TagsView";
-export { TagColorStyles } from "./components/TagColorStyles";
-export type { TagColorStylesProps } from "./components/TagColorStyles";
-
-// TEMPORARY (until T14): pre-existing domain type surface. Runtime API lives
-// only in `./runtime`.
+// Native UI entry for the tags feature (no React).
+export {
+  createTagsBasaltView,
+  mountTagsView,
+  type TagsViewProps,
+  type TagsViewHandle,
+} from "./components/TagsView.native";
+export {
+  mountTagColorStyles,
+  type TagColorStylesHandle,
+} from "./components/TagColorStyles.native";
 export type {
   TagCountsAppLike,
   TagCountsLeafLike,

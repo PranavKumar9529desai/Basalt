@@ -2,14 +2,14 @@
 // Pure React UI; calls into controller callbacks. Anchored at click
 // coordinates via the ContextMenuContent `anchor` trick the editor uses.
 
-import { Icon } from "@workspace/ui/components/icons";
 import { useMemo } from "react";
 import {
-  ContextMenu as MenuRoot,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-} from "@workspace/ui/components/ui/context-menu";
+  VendorContextMenu as MenuRoot,
+  VendorContextMenuContent as ContextMenuContent,
+  VendorContextMenuItem as ContextMenuItem,
+  VendorContextMenuSeparator as ContextMenuSeparator,
+  VendorIcon as Icon,
+} from "../lib/vendorUi";
 
 export type ContextTarget =
   | { kind: "background"; wx: number; wy: number }

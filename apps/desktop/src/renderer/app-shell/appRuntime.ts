@@ -14,27 +14,39 @@ import {
   EditorControllerRegistry,
   installEditorControllerRegistry,
 } from "../features/editor";
-import { useTemplateRecentsStore } from "../features/templates";
-import { bindSettingsClient } from "../features/settings";
 import {
+  configureTemplatePorts,
+  useTemplateRecentsStore,
+} from "../features/templates";
+import {
+  bindSettingsClient,
+  installAppearanceEffects,
+  registerSettingsSections,
+  setCommunityPluginRoster,
+} from "../features/settings";
+import {
+  configureVaultTreeEndpoints,
   refreshVaultTree,
   useVaultTreeStore,
   type BootResult,
   type FileSortOrder,
 } from "../features/vault";
 import { bindPluginHostClient } from "../features/plugins";
+import { configureOnboardingQueries } from "../features/onboarding";
+import { configureBasesHost } from "../features/bases";
+import { setTaskContext } from "../features/tasks";
+import { activateBookmarksRuntime } from "../features/bookmarks/runtime";
+import { getActiveNote } from "../shared/hooks/useActiveNote";
+import { createPreviewDeps } from "../shared/hooks/usePreviewDeps";
+import { mountNativeOverlays } from "./nativeOverlays";
+import type { VendorEscapeRoot } from "./vendorEscapeRoot";
+import type { VendorEscapeRootLoader } from "./vendorViews";
 import {
   DragController,
   Workspace,
   type WorkspaceEventSink,
 } from "../features/workspace";
-import {
-  getPickerServices,
-  getViewServices,
-  installPickerServices,
-  installViewServices,
-  type ViewServices,
-} from "@workspace/views/contracts";
+import type { EditorViewServices } from "../features/editor/types";
 
 type WorkspacePersistenceController = InstanceType<
   typeof Workspace.PersistenceController
@@ -43,6 +55,7 @@ type WorkspaceSaveState = Parameters<
   typeof Workspace.saveWorkspaceSnapshot
 >[0]["state"];
 import {
+  expectSuccess,
   listen as platformListen,
   type EndpointTables,
 } from "@workspace/platform";
@@ -87,7 +100,7 @@ export interface AppRuntime extends AppRuntimeLike, VaultRuntime {
   readonly workspace: Workspace;
   readonly drag: DragController;
   readonly persistence: WorkspacePersistenceController;
-  readonly viewServices: ViewServices;
+  readonly viewServices: EditorViewServices;
   readonly resets: VaultResetRegistry;
   readonly contributions: ContributionHost;
   readonly commands: CommandService;
@@ -118,6 +131,7 @@ export interface CreateAppRuntimeOptions {
   hostDevBridge?: HostDevBridge;
   hostWasm?: WasmRuntimeService<unknown>;
   overlayHost?: OverlayHost;
+  getEscapeRoot?: VendorEscapeRootLoader;
   listen?: IngressListen;
   initialSettings?: Record<string, unknown>;
   /**
@@ -292,9 +306,9 @@ export function createAppRuntime(
     bootReady: Boolean(options.vaultPath),
   });
 
-  disposables.add(registerAppViews(app));
   disposables.add(bindWorkspaceRibbon(workspace, app.events, activeCommands));
   const drag = new DragController(workspace);
+  registerSettingsSections();
   disposables.add(bindSettingsClient(app.settings));
   const { overlayHost: activeOverlayHost, pluginUi } = attachVaultPluginHosts({
     app,
@@ -314,17 +328,116 @@ export function createAppRuntime(
     wasm: activeWasm,
     notices: activeOverlayHost.notices,
   });
-  installViewServices(viewServices.services);
-  installPickerServices(viewServices.pickerServices);
+  disposables.add(() => viewServices.dispose());
+
+  // Bind feature host ports for this vault runtime.
+  configureTemplatePorts({
+    listTemplateNames: () =>
+      app.endpoints.queries.list_templates().then(expectSuccess),
+    readTemplate: (name) =>
+      app.endpoints.queries.read_template({ name }).then(expectSuccess),
+  });
+  configureOnboardingQueries({
+    planObsidianImport: (args) =>
+      app.endpoints.queries.plan_obsidian_import(args).then(expectSuccess),
+    applyObsidianImport: (args) =>
+      app.endpoints.queries.apply_obsidian_import(args).then(expectSuccess),
+    dismissObsidianImport: (args) =>
+      app.endpoints.queries.dismiss_obsidian_import(args).then(expectSuccess),
+  });
+  configureVaultTreeEndpoints(() => app.endpoints);
+  configureBasesHost({
+    endpoints: () => app.endpoints,
+    services: viewServices.services,
+  });
+  setTaskContext({
+    getActivePath: () => getActiveNote()?.path ?? null,
+    getQueries: () => ({
+      getTaskLine: (args) =>
+        app.endpoints.queries.get_task_line(args).then(expectSuccess),
+      toggleTask: (args) =>
+        app.endpoints.queries.toggle_task(args).then(expectSuccess),
+    }),
+  });
   disposables.add(() => {
-    viewServices.dispose();
-    if (getViewServices() === viewServices.services) {
-      installViewServices(null);
+    configureTemplatePorts(null);
+    configureOnboardingQueries(null);
+    configureVaultTreeEndpoints(null);
+    configureBasesHost(null);
+    setTaskContext({ getActivePath: () => null });
+  });
+
+  const bookmarksRuntime = activateBookmarksRuntime({
+    getVaultPath: () => options.vaultPath ?? null,
+    getTransport: () => app.directTransport,
+  });
+  disposables.add(() => bookmarksRuntime.dispose());
+
+  const publishCommunityRoster = () => {
+    const plugins = app.plugins;
+    setCommunityPluginRoster({
+      plugins: [...plugins.plugins],
+      isLoading: plugins.isLoading,
+      error: plugins.error,
+      loadPlugins: async () => {
+        await plugins.loadPlugins();
+      },
+      togglePlugin: async (id, enabled) => {
+        await plugins.setEnabled(id, enabled);
+      },
+    });
+  };
+  publishCommunityRoster();
+  disposables.add(() => app.plugins.subscribe(publishCommunityRoster));
+  disposables.add(() => setCommunityPluginRoster(null));
+  disposables.add(installAppearanceEffects());
+
+  let fallbackEscapeRoot: VendorEscapeRoot | null = null;
+  let fallbackEscapeRootPromise: Promise<VendorEscapeRoot> | null = null;
+  const getEscapeRoot: VendorEscapeRootLoader = options.getEscapeRoot ?? (() => {
+    if (!fallbackEscapeRootPromise) {
+      fallbackEscapeRootPromise = import("./vendorEscapeRoot").then((mod) => {
+        const container = document.createElement("div");
+        container.setAttribute("data-basalt-vendor-escape-root", "");
+        container.style.display = "contents";
+        (document.getElementById("root") ?? document.body).appendChild(container);
+        fallbackEscapeRoot = mod.createVendorEscapeRoot({ rootEl: container });
+        return fallbackEscapeRoot;
+      });
     }
-    if (getPickerServices() === viewServices.pickerServices) {
-      installPickerServices(null);
+    return fallbackEscapeRootPromise;
+  });
+  disposables.add(() => {
+    if (options.getEscapeRoot === undefined && fallbackEscapeRoot) {
+      fallbackEscapeRoot.dispose();
+      fallbackEscapeRoot = null;
+      fallbackEscapeRootPromise = null;
     }
   });
+
+  disposables.add(
+    registerAppViews(app, {
+      services: viewServices.services,
+      pickerServices: viewServices.pickerServices,
+      keymap: activeKeymap,
+      getEscapeRoot,
+      overlayHost: activeOverlayHost,
+    }),
+  );
+
+  const previewDeps = createPreviewDeps(viewServices.services);
+  disposables.add(() => previewDeps.dispose());
+  disposables.add(
+    mountNativeOverlays({
+      app,
+      services: viewServices.services,
+      overlayHost: activeOverlayHost,
+      previewDeps: previewDeps.deps,
+      keymap: activeKeymap,
+      clipboard: activeClipboard,
+      vaultPath: options.vaultPath ?? null,
+    }),
+  );
 
   if (options.boot) {
     wireVaultSessionFromBoot(

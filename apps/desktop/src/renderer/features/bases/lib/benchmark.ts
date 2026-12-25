@@ -5,13 +5,13 @@
  * the imperative workspace mounts over tier-scaled vault fixtures, recording end-to-end
  * Rust/IPC/React/paint windows into `benchTrace`.
  */
-import {
-  benchTrace,
-  frame,
-  type MountPhase,
-  type SurfaceSpec,
-  type TierDef,
-} from "@workspace/benchmarks";
+import { benchTrace } from "@workspace/benchmarks/openTrace";
+import type {
+  MountPhase,
+  SurfaceSpec,
+  TierDef,
+} from "@workspace/benchmarks/spec";
+import { frame } from "@workspace/ui/components/benchmarkTiming";
 import {
   drainBasesFrames,
   getBasesRenderSeq,

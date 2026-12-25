@@ -29,12 +29,10 @@ const REACT_BEARING_LEAF_BARRELS = new Set([
   "@workspace/utils/react",
   "@workspace/commands/react",
   "@workspace/keybindings/react",
-  "@workspace/views/react",
-  "@workspace/ui/components/icons",
 ]);
 
 const REACT_HOOK_MODULE =
-  /^@workspace\/(?:utils\/(?:react|useDisposables|eventListener|useDebouncedValue)|commands\/react|keybindings\/(?:react|useKeybindingScope)|views\/react)$/;
+  /^@workspace\/(?:utils\/(?:useDisposables|eventListener|useDebouncedValue)|keybindings\/useKeybindingScope)$/;
 
 const PURE_WORKSPACE_ENTRIES: Record<string, string> = {
   "@workspace/utils": "packages/utils/src/index.ts",
@@ -44,8 +42,6 @@ const PURE_WORKSPACE_ENTRIES: Record<string, string> = {
   "@workspace/keybindings": "packages/keybindings/src/index.ts",
   "@workspace/keybindings/pure": "packages/keybindings/src/pure.ts",
   "@workspace/icons": "packages/icons/src/index.ts",
-  "@workspace/views": "packages/views/src/index.ts",
-  "@workspace/views/contracts": "packages/views/src/contracts.ts",
   "@workspace/ui": "packages/ui/src/index.ts",
   "@workspace/ui/components/ui/agent": "packages/ui/src/components/ui/agent.ts",
   "@workspace/ui/lib/afterPaint": "packages/ui/src/lib/afterPaint.ts",
@@ -237,25 +233,16 @@ describe("boot/leaf pure import graph", () => {
     const violations: string[] = [];
     for (const file of ownedSourceFiles()) {
       const specifiers = runtimeSpecifiers(file);
-      const isReactComponent = specifiers.some(
-        (specifier) =>
-          specifier === "react" ||
-          specifier === "react-dom" ||
-          specifier.startsWith("react/") ||
-          specifier.startsWith("react-dom/"),
-      );
       for (const specifier of specifiers) {
-        if (!isReactBearingLeafBarrel(specifier)) continue;
-        // React UI components keep React-rendering barrels (shared `Icon`,
-        // `LeafHistoryControls`). Boot wiring, pure helpers, and editor
-        // modules stay on pure entries.
-        if (
-          isReactComponent &&
-          (specifier === "@workspace/views/react" ||
-            specifier === "@workspace/ui/components/icons")
-        ) {
+        if (specifier === "react" || specifier === "react-dom") {
+          violations.push(`${path.relative(ROOT, file)} -> ${specifier}`);
           continue;
         }
+        if (specifier === "@ui-sdk/react" || specifier.startsWith("@ui-sdk/react/")) {
+          violations.push(`${path.relative(ROOT, file)} -> ${specifier}`);
+          continue;
+        }
+        if (!isReactBearingLeafBarrel(specifier)) continue;
         violations.push(`${path.relative(ROOT, file)} -> ${specifier}`);
       }
     }
@@ -271,7 +258,7 @@ describe("boot/leaf pure import graph", () => {
     expect(violations).toEqual([]);
   });
 
-  it("does not prefetch rich preview chunks after boot", () => {
+  it("keeps feature chunks lazy and does not prefetch rich preview chunks after boot", () => {
     const registrationsPath = path.resolve(
       ROOT,
       "apps/desktop/src/renderer/app-shell/registrations.ts",
@@ -280,13 +267,18 @@ describe("boot/leaf pure import graph", () => {
     expect(source).not.toMatch(/\bsetTimeout\s*\(/);
     expect(source).not.toMatch(/\brequestIdleCallback\b/);
     expect(source).not.toMatch(/\bprefetch\s*\(/);
-    for (const preview of [
-      "drawing/components/DrawingPreview",
-      "kanban/components/KanbanPreview",
-      "canvas/components/CanvasPreview",
-      "calendar/components/CalendarPreview",
+    for (const feature of [
+      "search",
+      "bookmarks",
+      "tags",
+      "editor",
+      "graph",
+      "folder-view",
+      "bases",
+      "kanban",
+      "calendar",
     ]) {
-      expect(source).toContain(`import("../features/${preview}")`);
+      expect(source).toContain(`import("../features/${feature}")`);
     }
   });
 });

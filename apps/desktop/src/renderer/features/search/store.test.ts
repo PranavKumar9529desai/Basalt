@@ -1,67 +1,26 @@
-import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { DirectTransport } from "@workspace/platform";
 import type { FileMatch, FileResult } from "./types";
 
 import { SupersededQueryError } from "./lib/searchApi";
 import { createSearchController } from "./lib/searchController";
-const useSearchStore = createSearchController();
-import { installViewServices, type ViewServices } from "@workspace/views";
-const { hostCall, mockQueries } = vi.hoisted(() => {
+const { hostCall } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
   >(async () => []);
-  return {
-    hostCall,
-    mockQueries: () =>
-      new Proxy(
-        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-        {
-          get(_target, endpoint: string) {
-            return (...args: unknown[]) =>
-              hostCall(endpoint, ...args).then((value) => ({
-                ok: true,
-                value,
-              }));
-          },
-        },
-      ),
-  };
+  return { hostCall };
 });
 
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    suggestFiles: (args: {
-      query: string;
-      mode: "open" | "link";
-      limit: number;
-    }) =>
-      hostCall("suggest", {
-        query: args.query,
-        mode: args.mode,
-        limit: args.limit,
-      }),
-    queries: mockQueries(),
-    getDirectTransport: () => ({
-      send: async (endpoint: string, args?: Record<string, unknown>) => ({
-        ok: true,
-        value: await hostCall(endpoint, args),
-      }),
-      sendBinary: async (endpoint: string, args?: Record<string, unknown>) => ({
-        ok: true,
-        value: await hostCall(endpoint, args),
-      }),
-      sendBytes: async (endpoint: string, args?: Record<string, unknown>) => ({
-        ok: true,
-        value: await hostCall(endpoint, args),
-      }),
-      attachPort: () => undefined,
-      shutdown: () => undefined,
-      pendingCount: 0,
-      droppedFrames: 0,
-    }),
-  };
+const fakeTransport = {
+  send: async (endpoint: string, args?: Record<string, unknown>) => ({
+    ok: true as const,
+    value: await hostCall(endpoint, args),
+  }),
+} as unknown as DirectTransport;
+
+const useSearchStore = createSearchController({
+  getTransport: () => fakeTransport,
 });
 
 const content = (path: string, title: string): FileMatch => ({
@@ -102,29 +61,6 @@ const initial = {
 
 describe("useSearchStore", () => {
   beforeEach(() => {
-    installViewServices({
-      directTransport: {
-        send: async (endpoint: string, args?: Record<string, unknown>) => ({
-          ok: true,
-          value: await hostCall(endpoint, args),
-        }),
-        sendBinary: async (endpoint: string, args?: Record<string, unknown>) => ({
-          ok: true,
-          value: await hostCall(endpoint, args),
-        }),
-        sendBytes: async (endpoint: string, args?: Record<string, unknown>) => ({
-          ok: true,
-          value: await hostCall(endpoint, args),
-        }),
-        attachPort: () => undefined,
-        shutdown: () => undefined,
-        advanceGeneration: () => 0,
-        adoptGeneration: () => {},
-        snapshotGeneration: () => 0,
-        pendingCount: 0,
-        droppedFrames: 0,
-      } as unknown as import("@workspace/platform").DirectTransport,
-    } as unknown as ViewServices);
     useSearchStore.setState(initial);
     vi.mocked(hostCall).mockReset();
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -368,17 +304,19 @@ describe("useSearchStore", () => {
   describe("quick switcher", () => {
     it("openSwitcher opens, resets, and preloads files via search_files", async () => {
       vi.mocked(hostCall).mockResolvedValue([file("f.md", "F")]);
-      await act(async () => useSearchStore.getState().openSwitcher());
+      useSearchStore.getState().openSwitcher();
       expect(useSearchStore.getState().isSwitcherOpen).toBe(true);
       expect(useSearchStore.getState().switcherQuery).toBe("");
+      await vi.waitFor(() =>
+        expect(useSearchStore.getState().switcherResults).toEqual([
+          file("f.md", "F"),
+        ]),
+      );
       expect(vi.mocked(hostCall)).toHaveBeenCalledWith("suggest", {
         query: "",
         mode: "open",
         limit: 20,
       });
-      expect(useSearchStore.getState().switcherResults).toEqual([
-        file("f.md", "F"),
-      ]);
     });
 
     it("closeSwitcher flips the open flag", () => {

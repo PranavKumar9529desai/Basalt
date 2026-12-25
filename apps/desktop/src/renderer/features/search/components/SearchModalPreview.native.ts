@@ -2,8 +2,8 @@ import { EditorView } from "@codemirror/view";
 import { createIconSvg } from "@workspace/icons";
 import { resolveIconName } from "@workspace/icons";
 import { basename, dirname } from "@workspace/utils";
-import { buildLoadedPreview, classifyPreviewEntry } from "@workspace/views";
-import { getViewServices } from "@workspace/views/contracts";
+import { buildLoadedPreview, classifyPreviewEntry } from "@workspace/ui/components/preview";
+import type { ViewRegistryLike } from "../lib/leafIcon";
 
 import { buildDecorations, setMatchDeco } from "../lib/preview/decorations";
 import { cachedPreviewState } from "../lib/preview/state";
@@ -31,6 +31,8 @@ export interface SearchPreviewHandle {
 
 export interface SearchPreviewOptions {
   onKeyDown: (event: KeyboardEvent) => void;
+  views?: ViewRegistryLike;
+  resolveAsset?: (path: string) => string | null | undefined;
 }
 
 const BADGE_ICON_NAMES: Record<string, string> = {
@@ -40,9 +42,9 @@ const BADGE_ICON_NAMES: Record<string, string> = {
   file: "file-text",
 };
 
-function badgeIconName(kind: string): string {
+function badgeIconName(kind: string, views?: ViewRegistryLike): string {
   if (kind === "canvas" || kind === "base") {
-    const glyph = getViewServices()?.views?.get(kind)?.glyph;
+    const glyph = views?.get(kind)?.glyph;
     return resolveIconName(glyph) ?? "file-text";
   }
   return BADGE_ICON_NAMES[kind] ?? "file-text";
@@ -228,7 +230,7 @@ export function mountSearchPreview(
     wrap.setAttribute("data-asset-badge", kind);
     wrap.className =
       "flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-[var(--sat-text-muted)]";
-    const icon = createIconSvg(badgeIconName(kind), {
+    const icon = createIconSvg(badgeIconName(kind, options.views), {
       size: 24,
       className: "size-6 opacity-60",
     });
@@ -349,7 +351,7 @@ export function mountSearchPreview(
     const classification = classifyPreviewEntry(path, selected.file.leafKind);
     if (classification.kind === "image") {
       destroyEditor();
-      const src = getViewServices()?.resolveAsset?.(path);
+      const src = options.resolveAsset?.(path);
       if (!src) {
         renderBadge("image", classification.label);
         return;
@@ -372,7 +374,10 @@ export function mountSearchPreview(
     }
     if (classification.kind === "badge") {
       destroyEditor();
-      renderBadge(classification.badge.kind, classification.badge.label);
+      renderBadge(
+        classification.badge.kind,
+        classification.badge.label,
+      );
       return;
     }
     const loaded = buildLoadedPreview(classification.viewType, text);

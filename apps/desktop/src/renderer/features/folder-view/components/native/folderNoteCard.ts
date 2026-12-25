@@ -22,7 +22,10 @@ export function createFolderNoteCard(
     cardWidth: number;
     tabIndex: number;
   },
-  callbacks: Pick<FolderCardCallbacks, "onOpen" | "onOpenMenu" | "thumbnailRuntime">,
+  callbacks: Pick<
+    FolderCardCallbacks,
+    "onOpen" | "onOpenMenu" | "thumbnailRuntime" | "services"
+  >,
 ): FolderNoteCardHandle {
   const disposables = new DisposableStore();
   let entry = initial.entry;
@@ -60,6 +63,7 @@ export function createFolderNoteCard(
     cardWidth,
     align: "top",
     thumbnailRuntime: callbacks.thumbnailRuntime,
+    services: callbacks.services,
   });
 
   surfaceEl.appendChild(previewWrap);

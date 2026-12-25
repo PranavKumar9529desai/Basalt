@@ -1,6 +1,5 @@
-import { Icon } from "@workspace/ui/components/icons";
 import { memo, useEffect, useState } from "react";
-import { Button } from "@workspace/ui/components/ui/button";
+import { VendorButton as Button, VendorIcon as Icon } from "../lib/vendorUi";
 import { stemOf } from "@workspace/ui";
 import type { TransclusionContent, TransclusionLoaderDeps } from "./loader";
 import { loadTransclusionContent } from "./loader";

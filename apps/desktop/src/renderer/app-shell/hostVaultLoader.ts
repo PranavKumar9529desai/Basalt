@@ -1,8 +1,7 @@
 /**
  * Lazily imported vault-activation bundle for `BasaltHost` (ADR-0149 / ADR-0150).
- * Keeps legacy React views, Zustand feature stores, editor controllers, and
- * command contributions strictly out of the eager `main.ts` -> `BasaltHost`
- * static closure.
+ * Keeps native views, feature stores, editor controllers, and command
+ * contributions out of the eager `main.ts` -> `BasaltHost` static closure.
  */
 import { getEditorControllerRegistry, useEditorStatusStore } from "../features/editor";
 import {
@@ -45,7 +44,7 @@ export function registerVaultOverlayReset(overlayHost: OverlayHost): () => void 
   });
 }
 
-export function createLegacyStatusBarSources(): StatusBarSources {
+export function createNativeStatusBarSources(): StatusBarSources {
   return {
     readStats: () => {
       const state = useEditorStatusStore.getState();
@@ -67,7 +66,7 @@ export function createLegacyStatusBarSources(): StatusBarSources {
   };
 }
 
-export function createLegacyZoomIndicatorSource(): ZoomIndicatorSource {
+export function createNativeZoomIndicatorSource(): ZoomIndicatorSource {
   return {
     getZoomIndicator: () => useSettingsModalStore.getState().zoomIndicator,
     subscribe: (listener) => useSettingsModalStore.subscribe(listener),

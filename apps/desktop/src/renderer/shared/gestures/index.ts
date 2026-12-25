@@ -1,3 +1,0 @@
-
-export { useGestures } from "./useGestures";
-

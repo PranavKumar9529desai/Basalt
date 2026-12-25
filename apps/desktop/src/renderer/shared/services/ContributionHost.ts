@@ -11,7 +11,6 @@ import {
   type CommandContributionHost,
 } from "@workspace/keybindings/pure";
 import { DisposableStore, type IDisposable } from "@workspace/utils/pure";
-import type { ViewDescriptor } from "@workspace/views/contracts";
 import type { ViewRegistry } from "../app/ViewRegistry";
 
 export type ContributionOwnerKind = "feature" | "plugin";
@@ -31,7 +30,7 @@ export function pluginOwner(id: string): ContributionOwner {
 
 export interface Contributions {
   readonly commands?: readonly CommandDeclaration[];
-  readonly views?: readonly (BasaltViewDescriptor | ViewDescriptor)[];
+  readonly views?: readonly BasaltViewDescriptor[];
   readonly keybindings?: readonly CommandKeybinding[];
   readonly contextSubmenus?: readonly ContextSubmenuDefinition[];
   readonly manifest?: readonly CommandMetadata[];
@@ -101,7 +100,7 @@ export class ContributionHost {
 
     const store = new DisposableStore();
     const declarations = new Map<string, CommandDeclaration>();
-    const descriptors = new Map<string, BasaltViewDescriptor | ViewDescriptor>();
+    const descriptors = new Map<string, BasaltViewDescriptor>();
     try {
       for (const declaration of contributions.commands ?? []) {
         if (!declarations.has(declaration.id)) {

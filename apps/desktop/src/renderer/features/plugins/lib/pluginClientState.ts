@@ -13,6 +13,10 @@ export interface PluginHostClientLike {
   subscribe(listener: () => void): () => void;
   loadPlugins(): Promise<PluginInfo[]>;
   setEnabled(id: string, enabled: boolean): Promise<PluginInfo[]>;
+  list?(): Promise<PluginInfo[]>;
+  runCommand?(commandId: string): Promise<void>;
+  dispatchEvent?(event: string, payload: string): Promise<void>;
+  promptResult?(promptId: number, value: string | null): Promise<void>;
 }
 
 /** Registry plus load state, cached so `useSyncExternalStore` sees transitions. */

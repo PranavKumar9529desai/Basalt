@@ -9,23 +9,10 @@ const { openSession, closeSession } = vi.hoisted(() => ({
 }));
 import type { EngineContext } from "./context";
 import { initLoader } from "./loader";
-import { installViewServices, type ViewServices } from "@workspace/views";
-import { createEndpointTables } from "@workspace/platform";
 import { SpatialGrid } from "../../lib/spatialGrid";
 import { FALLBACK_COLORS } from "../../lib/themeColors";
 import { GraphSessionService } from "../../lib/graphSessionService";
 
-vi.mock("@workspace/platform", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@workspace/platform")>();
-  return {
-    ...actual,
-    createEndpointTables: () => ({
-      bulk: { graph_session_open: openSession },
-      queries: { graph_session_close: closeSession },
-      hostCommands: {},
-    }),
-  };
-});
 
 function deferredOutcome() {
   return Promise.withResolvers<{
@@ -165,9 +152,6 @@ describe("initLoader", () => {
   let errorSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    installViewServices({
-      endpoints: createEndpointTables({} as never),
-    } as unknown as ViewServices);
     openSession.mockReset();
     closeSession.mockReset();
     closeSession.mockResolvedValue({ ok: true, value: true });

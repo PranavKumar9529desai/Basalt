@@ -32,6 +32,7 @@ const pluginEnabled = (id: string) => () =>
   getSetting("enabledPlugins")[id] !== false;
 
 // Options — built-in preference pages.
+export function registerSettingsSections(): void {
 settingsRegistry.register({
   id: "general",
   label: "General",
@@ -53,6 +54,7 @@ settingsRegistry.register({
     mountAppearanceSection(container, {
       query: ctx.query,
       container: ctx.container,
+      getEndpoints: ctx.getEndpoints,
     }),
 });
 
@@ -138,4 +140,5 @@ for (const plugin of CORE_PLUGINS) {
     description: plugin.description,
     specs,
   });
+}
 }

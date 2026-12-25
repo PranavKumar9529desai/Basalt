@@ -1,49 +1,4 @@
-import { lazy } from "react";
-
-export const BacklinksView = lazy(() =>
-  import("./components/BacklinksView").then((m) => ({
-    default: m.BacklinksView,
-  })),
-);
-export const OutgoingLinksView = lazy(() =>
-  import("./components/OutgoingLinksView").then((m) => ({
-    default: m.OutgoingLinksView,
-  })),
-);
-export const FileTree = lazy(() =>
-  import("./components/FileTree").then((m) => ({ default: m.FileTree })),
-);
-export { VaultSplash } from "./components/VaultSplash";
-
-export { IndexingProgressToast } from "./components/IndexingProgressToast";
-export {
-  useIndexingSnapshot,
-  type IndexingSnapshotSource,
-} from "./hooks/useIndexingSnapshot";
-
-// TEMPORARY (until T14): pre-existing tree/modal/explorer store compatibility
-// exports. Runtime API lives only in `./runtime`.
-export {
-  setActiveVaultSortOrder,
-  useVaultModalStore,
-  useVaultTreeStore,
-} from "./store";
-export { useVaultExplorerStore } from "./store/explorer";
-
-
-
-
-export type { VaultRegistryEntry } from "./types";
-export type { UseVaultControllerReturn } from "./hooks/useVaultController";
-export { useVaultController } from "./hooks/useVaultController";
-export type { UseVaultMutationsReturn } from "./hooks/useVaultMutations";
-export type { CreateNoteResult } from "./types";
-export { useVaultMutations } from "./hooks/useVaultMutations";
-export { useVaultTree } from "./hooks/useVaultTree";
-export { useVaultNode } from "./hooks/useVaultNode";
-export { useVaultSwitcher } from "./hooks/useVaultSwitcher";
-export { findVaultNode } from "./lib/findNode";
-export { decodeBinaryTree } from "./lib/binaryTree";
+// Native vault feature surface (no React).
 import {
   VaultTreeIndex as VaultTreeIndexClass,
   createLinkKeyRules,
@@ -57,16 +12,42 @@ export const VaultTreeIndex = Object.assign(VaultTreeIndexClass, {
   setLinkKeyRules,
 });
 export type VaultTreeIndex = VaultTreeIndexClass;
-export { refreshVaultTree } from "./lib/refreshTree";
-
-
-export { copyPathsAs } from "./lib/copyActions";
-
+export { findVaultNode } from "./lib/findNode";
+export { decodeBinaryTree } from "./lib/binaryTree";
+export {
+  refreshVaultTree,
+  configureVaultTreeEndpoints,
+} from "./lib/refreshTree";
+export {
+  setActiveVaultSortOrder,
+  useVaultModalStore,
+  useVaultTreeStore,
+} from "./store";
+export { useVaultExplorerStore } from "./store/explorer";
+export { useVaultNode } from "./hooks/useVaultNode";
+export { mountBacklinksView } from "./components/BacklinksView.native";
+export { mountOutgoingLinksView } from "./components/OutgoingLinksView.native";
+export {
+  mountIndexingProgressToast,
+  type IndexingSnapshotSource,
+  type IndexingProgressToastHandle,
+} from "./components/IndexingProgressToast.native";
+export { mountFileRecoveryModal } from "./components/FileRecoveryModal.native";
+export {
+  mountCreateVaultDialog,
+  type CreateVaultDialogProps,
+  type CreateVaultDialogHandle,
+} from "./components/CreateVaultDialog.native";
+export { mountFileRecoveryColumn } from "./components/FileRecoveryColumn.native";
+export { mountFileRecoveryPreview } from "./components/FileRecoveryPreview.native";
+export { createFileRecoveryController } from "./hooks/useFileRecoveryController.native";
 export { SORT_OPTIONS, type FileSortOrder } from "./types";
-export type { 
+export type {
   BacklinkMention,
   BacklinkEntry,
   BootResult,
+  CreateNoteResult,
+  VaultRegistryEntry,
   DraggedFile,
   FlatTreeNode,
   LinkTarget,

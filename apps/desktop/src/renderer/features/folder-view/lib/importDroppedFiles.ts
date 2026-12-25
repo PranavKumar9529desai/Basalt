@@ -1,5 +1,4 @@
-import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints } from "@workspace/views";
+import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import {
   basename,
   basenameWithoutMd,
@@ -7,7 +6,7 @@ import {
   joinPath,
   normalizePath,
 } from "@workspace/utils";
-import type { PathMove, ViewServices } from "@workspace/views";
+import type { PathMove, ViewServices } from "@workspace/app-api";
 
 const MAX_NAME_ATTEMPTS = 50;
 
@@ -20,6 +19,7 @@ async function moveAttachmentIntoFolder(
   sourcePath: string,
   targetFolder: string,
   runPathMove: ViewServices["runPathMove"],
+  queries: EndpointTables["queries"],
 ): Promise<void> {
   const run = async (applyMove: () => Promise<PathMove[]>) => {
     if (runPathMove) await runPathMove(applyMove);
@@ -34,7 +34,7 @@ async function moveAttachmentIntoFolder(
   for (let attempt = 0; attempt < MAX_NAME_ATTEMPTS; attempt += 1) {
     try {
       await run(async () => {
-        await getViewEndpoints().queries
+        await queries
           .move_paths({
             source_paths: [currentPath],
             destination_rel_path: targetFolder,
@@ -54,7 +54,7 @@ async function moveAttachmentIntoFolder(
       const from = currentPath;
       const to = currentPath.replace(/[^/]+$/, nextName);
       await run(async () => {
-        await getViewEndpoints().queries
+        await queries
           .rename_path({ path: from, new_name: nextName })
           .then(expectSuccess);
         return [{ from, to }];
@@ -77,27 +77,31 @@ export async function importDroppedFiles(
   files: readonly File[],
   targetFolder: string,
   refresh: () => Promise<void>,
-  services?: Pick<ViewServices, "refreshVaultTree" | "runPathMove">,
+  services?: Pick<ViewServices, "refreshVaultTree" | "runPathMove" | "endpoints">,
 ): Promise<void> {
+  if (!services?.endpoints) {
+    throw new Error("folder-view drop import requires view service endpoints");
+  }
+  const queries = services.endpoints.queries;
   const errors: string[] = [];
 
   for (const file of files) {
     try {
       if (isMarkdownPath(file.name)) {
-        const created = await getViewEndpoints().queries
+        const created = await queries
           .create_note({
             name: basenameWithoutMd(file.name),
             parent: targetFolder || null,
           })
           .then(expectSuccess);
-        await getViewEndpoints().queries
+        await queries
           .save_note({ path: created.path, content: await file.text() })
           .then(expectSuccess);
         continue;
       }
 
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const saved = await getViewEndpoints().queries
+      const saved = await queries
         .save_attachment({
           name: file.name,
           data: Array.from(bytes),
@@ -108,7 +112,8 @@ export async function importDroppedFiles(
         await moveAttachmentIntoFolder(
           saved.path,
           targetFolder,
-          services?.runPathMove,
+          services.runPathMove,
+          queries,
         );
       }
     } catch (error) {

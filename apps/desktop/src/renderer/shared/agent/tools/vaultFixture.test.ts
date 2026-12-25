@@ -10,8 +10,8 @@ const mocks = vi.hoisted(() => ({
   trashPaths: vi.fn(),
 }));
 
-vi.mock("../../session/bootTransport", () => ({
-  getSharedEndpoints: () => ({
+vi.mock("../../session/liveEndpoints", () => ({
+  getLiveEndpoints: () => ({
     queries: {
       create_folder: mocks.createFolder,
       search_files: mocks.searchFiles,

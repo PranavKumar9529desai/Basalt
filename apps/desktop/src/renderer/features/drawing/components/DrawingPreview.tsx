@@ -1,13 +1,84 @@
-import { Icon } from "@workspace/ui/components/icons";
-import { emitPreviewEvent, normalizePreviewSvg, PreviewLruCache, type NormalizedPreviewSvg, type PreviewAlign, getViewEndpoints } from "@workspace/views";
-import { PreviewFrame, useCachedPreview } from "@workspace/views/react";
-import { expectSuccess } from "@workspace/platform";
 import {
-  useViewServices,
-} from "@workspace/views/react";
+  emitPreviewEvent,
+  normalizePreviewSvg,
+  PreviewLruCache,
+  type NormalizedPreviewSvg,
+  type PreviewAlign,
+} from "@workspace/ui/components/preview";
+import { expectSuccess } from "@workspace/platform";
 import { useEffect, useRef, useState } from "react";
 import { detectTheme, getDrawingSvgPreview } from "../lib/export";
-import { HighlightedText } from "@workspace/ui/components/palette-shell";
+import {
+  VendorHighlightedText as HighlightedText,
+  VendorIcon as Icon,
+  VendorPreviewFrame as PreviewFrame,
+} from "../lib/vendorUi";
+import type { DrawingViewContextValue } from "../lib/drawingViewContext";
+
+function useCachedPreview<T>(
+  key: string,
+  options: {
+    cache: PreviewLruCache<T | null>;
+    load: () => Promise<T | null>;
+    debounceMs?: number;
+    label: string;
+    errorMessage: string;
+    emptyMessage?: string;
+  },
+): { value: T | null; loading: boolean; error: string | null } {
+  const { cache, load, debounceMs = 50, label, errorMessage, emptyMessage } = options;
+  const [value, setValue] = useState<T | null>(() =>
+    cache.has(key) ? (cache.get(key) ?? null) : null,
+  );
+  const [loading, setLoading] = useState<boolean>(() => !cache.has(key));
+  const [error, setError] = useState<string | null>(() =>
+    cache.has(key) && (cache.get(key) ?? null) === null
+      ? (emptyMessage ?? null)
+      : null,
+  );
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    if (cache.has(key)) {
+      const cached = cache.get(key) ?? null;
+      setValue(cached);
+      setLoading(false);
+      setError(cached === null ? (emptyMessage ?? null) : null);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const result = await loadRef.current();
+        if (cancelled) return;
+        cache.set(key, result);
+        setValue(result);
+        setError(result === null ? (emptyMessage ?? null) : null);
+      } catch (e) {
+        if (cancelled) return;
+        console.error(`Failed to load ${label} preview for ${key}:`, e);
+        setValue(null);
+        setError(errorMessage);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    if (debounceMs <= 0) {
+      void run();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = setTimeout(() => void run(), debounceMs);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [key, cache, debounceMs, label, errorMessage, emptyMessage]);
+  return { value, loading, error };
+}
 
 export interface DrawingPreviewProps {
   path: string;
@@ -18,6 +89,7 @@ export interface DrawingPreviewProps {
   matchText?: string;
   matchLine?: number;
   rawContent?: string;
+  viewContext?: DrawingViewContextValue | null;
 }
 
 /**
@@ -31,8 +103,8 @@ export function DrawingPreview({
   version = "",
   matchText,
   query = "",
+  viewContext,
 }: DrawingPreviewProps) {
-  const services = useViewServices();
   const previewCacheRef = useRef<PreviewLruCache<NormalizedPreviewSvg | null> | null>(null);
   if (!previewCacheRef.current) {
     previewCacheRef.current = new PreviewLruCache<NormalizedPreviewSvg | null>(32);
@@ -69,13 +141,15 @@ export function DrawingPreview({
     errorMessage: "Failed to load drawing preview.",
     emptyMessage: "Empty drawing or no visible elements.",
     load: async () => {
+      const endpoints = viewContext?.endpoints;
+      if (!endpoints) throw new Error("Drawing preview endpoints unavailable");
       const svg = await getDrawingSvgPreview(
         (p) =>
-          (services.endpoints ?? getViewEndpoints()).queries
+          endpoints.queries
             .read_drawing({ path: p })
             .then(expectSuccess),
         path,
-        { findLinkTarget: services.findLinkTarget },
+        { findLinkTarget: viewContext?.findLinkTarget },
       );
       return svg ? normalizePreviewSvg(svg, effectiveAlign) : null;
     },

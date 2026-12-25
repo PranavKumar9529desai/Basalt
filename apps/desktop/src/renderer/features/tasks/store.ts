@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
 import type { TaskEditTarget } from "./types";
 
 interface TaskModalState {
@@ -11,7 +11,7 @@ interface TaskModalState {
 }
 
 /** Modal open/close + mode state for the create/edit task dialog. */
-export const useTaskModalStore = create<TaskModalState>()((set) => ({
+export const useTaskModalStore = createVanillaStore<TaskModalState>((set) => ({
   isOpen: false,
   mode: "create",
   editTarget: null,

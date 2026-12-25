@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -125,15 +125,9 @@ describe("manual chunk boundaries", () => {
     ["/x/vite/preload-helper", "vite-preload"],
     ["/x/features/editor/lib/controller/controller.ts", undefined],
     ["/x/packages/editor/src/preview/live-preview.ts", "editor-controller"],
-    ["/x/packages/views/src/index.ts", undefined],
     ["/x/packages/ui/src/index.ts", "app-shared"],
     ["/x/packages/utils/src/index.ts", "app-shared"],
     ["/x/packages/utils/src/pure.ts", "app-shared"],
-    ["/x/packages/utils/src/react.ts", undefined],
-    ["/x/packages/utils/src/useDebouncedValue.ts", undefined],
-    ["/x/packages/utils/src/useDisposables.ts", undefined],
-    ["/x/packages/utils/src/eventListener.ts", undefined],
-    ["/x/node_modules/zustand/esm/index.mjs", "zustand-vendor"],
     // pure/index re-exports the task modules; grouping them with pure keeps
     // app-shared->editor-controller from closing a cycle (packaged TDZ).
     ["/x/packages/editor/src/lib/task-line.ts", "app-shared"],
@@ -152,12 +146,16 @@ describe("manual chunk boundaries", () => {
     [`/x/node_modules/@tabler/${"icons-react"}/dist/index.js`, "icons"],
     ["/x/node_modules/@xyflow/react/dist/index.js", "xyflow-vendor"],
     ["/x/node_modules/d3-scale/dist/d3-scale.js", "xyflow-vendor"],
+    ["/x/node_modules/zustand/esm/index.mjs", "xyflow-vendor"],
+    ["/x/node_modules/use-sync-external-store/shim/index.js", "xyflow-vendor"],
     [
       "/x/node_modules/@excalidraw/mermaid-to-excalidraw/dist/index.js",
       "mermaid-vendor",
     ],
     ["/x/node_modules/mermaid/dist/mermaid.js", "mermaid-vendor"],
     ["/x/node_modules/@excalidraw/excalidraw/index.js", "excalidraw-vendor"],
+    ["/x/node_modules/jotai/esm/react.mjs", "excalidraw-vendor"],
+    ["/x/node_modules/react-remove-scroll/dist/es2015/UI.js", "excalidraw-vendor"],
     // #393 band re-cut: radix/floating emit ONLY as excalidraw's transitive
     // popover/tabs deps (73 + 5 modules in the baseline sourcemap build), so
     // they group with excalidraw — never the entry bands. @base-ui and the
@@ -171,36 +169,6 @@ describe("manual chunk boundaries", () => {
     // dompurify is entry-graph vendor (editor-controller/mermaid import it):
     // it moved from the deleted ui-vendor bucket into app-shared.
     ["/x/node_modules/dompurify/dist/purify.js", "app-shared"],
-    // @ui-sdk bands from emitted module lists (#393 audit): shell basics +
-    // shared popup/use-primitive engines + menu vendor are ui-core (menu merged
-    // in: a separate ui-menu chunk evaluated before ui-core in a chunk cycle
-    // and crashed packaged boot — see manualChunks.ts); select/popover/dialog/calendar vendor is the
-    // lazy ui-popup band. Slider/tabs/accordion/scroll-area vendor and the
-    // sheet/motion engine stay automatic (load with their lazy features).
-    ["/x/node_modules/@ui-sdk/react/dist/button.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/react/dist/tooltip.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/react/dist/popup.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/react/dist/use-primitive.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/react/dist/menu.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/react/dist/select.js", "ui-popup"],
-    ["/x/node_modules/@ui-sdk/react/dist/popover.js", "ui-popup"],
-    ["/x/node_modules/@ui-sdk/react/dist/dialog.js", "ui-popup"],
-    ["/x/node_modules/@ui-sdk/react/dist/calendar.js", "ui-popup"],
-    ["/x/node_modules/@ui-sdk/react/dist/scroll-area.js", undefined],
-    // Future-adapter pre-registration (#404, spec §6.1–§6.6): toggle/progress/
-    // label are shell-band ui-core; segmented-control/alert-dialog are lazy
-    // ui-popup (alert-dialog core already lives under components/dialog/);
-    // autocomplete/combobox form the new lazy ui-list band. React textarea
-    // deliberately stays automatic (lazy consumers, §6.6); its core input
-    // primitive is already ui-core via components/input/.
-    ["/x/node_modules/@ui-sdk/react/dist/toggle.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/react/dist/progress.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/react/dist/label.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/react/dist/textarea.js", undefined],
-    ["/x/node_modules/@ui-sdk/react/dist/segmented-control.js", "ui-popup"],
-    ["/x/node_modules/@ui-sdk/react/dist/alert-dialog.js", "ui-popup"],
-    ["/x/node_modules/@ui-sdk/react/dist/autocomplete.js", "ui-list"],
-    ["/x/node_modules/@ui-sdk/react/dist/combobox.js", "ui-list"],
     ["/x/node_modules/@ui-sdk/core/dist/components/button/button.js", "ui-sdk-core"],
     ["/x/node_modules/@ui-sdk/core/dist/components/tooltip/tooltip.js", "ui-sdk-core"],
     ["/x/node_modules/@ui-sdk/core/dist/components/menu/menu.js", "ui-sdk-core"],
@@ -220,8 +188,7 @@ describe("manual chunk boundaries", () => {
     ["/x/node_modules/@ui-sdk/core/dist/components/combobox/combobox.js", "ui-sdk-core"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/lists/listbox.js", "ui-sdk-core"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/date/plain-date.js", "ui-sdk-core"],
-    ["/x/node_modules/@tanstack/react-router/dist/index.js", "tanstack-vendor"],
-    ["/x/node_modules/tiny-invariant/dist/tiny-invariant.js", "tanstack-vendor"],
+    ["/x/node_modules/@tanstack/virtual-core/dist/index.js", "tanstack-vendor"],
     ["/x/packages/graph/src/renderer/sim.ts", undefined],
     ["/x/features/tags/components/TagsView.tsx", undefined],
     ["/x/features/bases/components/BasesView.tsx", undefined],
@@ -269,16 +236,12 @@ describe("renderer production config", () => {
       "vite-preload",
       "early-ipc",
       "react-vendor",
-      "zustand-vendor",
       "editor-controller",
       "app-shared",
       "codemirror-vendor",
       "xyflow-vendor",
       "excalidraw-vendor",
       "ui-sdk-core",
-      "ui-core",
-      "ui-popup",
-      "ui-list",
       "tanstack-vendor",
     ]) {
       expect(splitting?.groups?.map((group) => group.name)).toContain(name);
@@ -330,20 +293,28 @@ describe("renderer production config", () => {
     }
   });
 
-  it("pre-bundles every future-adapter @ui-sdk/react subpath in dev", async () => {
-    const config = await productionConfig();
-    const include = (config.optimizeDeps?.include ?? []) as unknown[];
-    for (const subpath of [
-      "@ui-sdk/react/alert-dialog",
-      "@ui-sdk/react/autocomplete",
-      "@ui-sdk/react/combobox",
-      "@ui-sdk/react/label",
-      "@ui-sdk/react/progress",
-      "@ui-sdk/react/segmented-control",
-      "@ui-sdk/react/textarea",
-      "@ui-sdk/react/toggle",
+  it("keeps removed React adapter packages out of first-party manifests", () => {
+    for (const file of [
+      "package.json",
+      "apps/desktop/package.json",
+      ...readdirSync("packages").map((entry) => `packages/${entry}/package.json`),
     ]) {
-      expect(include).toContain(subpath);
+      if (!existsSync(file)) continue;
+      const manifest = JSON.parse(readFileSync(file, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      for (const section of [
+        "dependencies",
+        "devDependencies",
+        "peerDependencies",
+        "optionalDependencies",
+      ]) {
+        const deps = (manifest[section] ?? {}) as Record<string, unknown>;
+        expect(Object.keys(deps), `${file} ${section}`).not.toContain(
+          "@ui-sdk/react",
+        );
+      }
     }
   });
 });
@@ -357,27 +328,18 @@ const namedBuckets = [
   "vite-preload",
   "early-ipc",
   "react-vendor",
-  "zustand-vendor",
   "editor-controller",
   "app-shared",
   "codemirror-vendor",
   "xyflow-vendor",
   "excalidraw-vendor",
   "ui-sdk-core",
-  "ui-core",
-  "ui-popup",
-  "ui-list",
   "tanstack-vendor",
 ];
 
-// Per-band ceilings after splitting `@ui-sdk/core` (`ui-sdk-core`) from
-// `@ui-sdk/react` (`ui-core`/`ui-popup`/`ui-list`) in Stage 2 (#626).
+// Per-band ceilings for the remaining Stage 4 lazy vendor bands.
 const bandByteCeilings: ReadonlyArray<readonly [string, number]> = [
-  ["ui-core", 32_000], // measured 24,767 (@ui-sdk/react core band only)
-  ["ui-popup", 16_000], // measured 10,995 (@ui-sdk/react popup band only)
-  ["ui-list", 8_000], // measured 5,487 (@ui-sdk/react combobox+autocomplete only)
   ["ui-sdk-core", 420_000], // measured 392,491 (pure @ui-sdk/core engine)
-  ["zustand-vendor", 10_000], // measured 6,087 (isolated from pure app-shared)
   ["excalidraw-vendor", 4_300_000], // measured 4,058,299
 ];
 
@@ -404,10 +366,6 @@ const sccBaseline: string[][] = (
 const chunkPolicy: ChunkGraphPolicy = {
   entryForbiddenPrefixes: [
     "react-vendor-",
-    "ui-core-",
-    "ui-popup-",
-    "ui-list-",
-    "zustand-vendor-",
     "editor-controller-",
     "codemirror-vendor-",
     "xyflow-vendor-",
@@ -489,21 +447,6 @@ describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
       },
     );
 
-    it("never preloads the lazy ui-popup/ui-list bands from the entry", () => {
-      const html = readFileSync(`${rendererDist}/index.html`, "utf8");
-      expect(html).not.toContain("ui-popup-");
-      expect(html).not.toContain("ui-list-");
-      const entry = html.match(/src="\.\/(assets\/index-[A-Za-z0-9_-]+\.js)"/)?.[1];
-      const code = readFileSync(`${rendererDist}/${entry ?? ""}`, "utf8");
-      // No static (binding or bare) entry import of a lazy popup/list band;
-      // dynamic import() of lazy features may reference it only through
-      // their own adapter chunks, exactly as select/dialog/calendar
-      // vendor chunks behaved before the re-cut.
-      expect(code).not.toMatch(
-        /(?:import\{[^}]*\}from|import|;)["']\.\/(?:ui-popup|ui-list)-/,
-      );
-      expect(code).not.toMatch(/from"\.\/(?:ui-popup|ui-list)-/);
-    });
 
     // Transitive static closure (spec §4.6): lazy bands stay out of the
     // entry graph even through intermediate chunks. Dynamic import() and
@@ -523,7 +466,6 @@ describe.skipIf(!rendererDistPresent && !ciRequiresRendererDist)(
         ).toBe(true);
         const html = readFileSync(`${rendererDist}/index.html`, "utf8");
         expect(html).not.toContain("xyflow-vendor-");
-        expect(html).not.toContain("ui-popup-");
         expect(emittedGraph?.entry, "HTML entry script").toBeDefined();
         const offender = errorsOfKind("entry-forbidden").find(
           (diagnostic) =>

@@ -6,7 +6,7 @@ import {
 } from "@workspace/ui/components/ui/vanilla-primitive";
 
 import { getDocumentBadge } from "../lib/documentBadge";
-import { leafIconName } from "../lib/leafIcon";
+import { leafIconName, type ViewRegistryLike } from "../lib/leafIcon";
 import type { DockSearchRow } from "../lib/resultRows";
 import {
   cleanMarkdownSnippet,
@@ -21,6 +21,7 @@ const MATCH_MARK_CLASS =
 
 export interface DockRowRenderOptions {
   query: string;
+  views?: ViewRegistryLike;
   showMoreContext: boolean;
   onToggleFile(path: string): void;
   onOpen(path: string, line?: number): void;
@@ -151,11 +152,14 @@ function buildFileHeaderRow(
     attributes: { "data-dock-row-action": "true" },
     onClick: () => options.onOpen(row.file.path),
   });
-  const icon = createIconSvg(leafIconName(row.file.path, row.file.leafKind), {
-    size: 14,
-    stroke: 1.5,
-    className: "shrink-0 text-[var(--sat-text-muted)]",
-  });
+  const icon = createIconSvg(
+    leafIconName(row.file.path, row.file.leafKind, options.views),
+    {
+      size: 14,
+      stroke: 1.5,
+      className: "shrink-0 text-[var(--sat-text-muted)]",
+    },
+  );
   if (icon) open.element.appendChild(icon);
 
   const title = document.createElement("span");

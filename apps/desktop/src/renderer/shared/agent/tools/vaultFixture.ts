@@ -1,3 +1,4 @@
+import { getLiveEndpoints } from "../../session/liveEndpoints";
 /**
  * Deterministic test note fixtures under `_agent_fixtures/` for probes.
  */
@@ -8,7 +9,6 @@ import {
   joinPath,
 } from "@workspace/utils/pure";
 import { expectSuccess, trashPaths } from "@workspace/platform";
-import { getSharedEndpoints } from "../../session/bootTransport";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { leafPath } from "../../actions/workspaceLeaves";
 import { openNote, refreshTree } from "../../actions/workspaceActions";
@@ -194,7 +194,7 @@ export async function vaultFixture(args: {
       getAppRuntime()?.app.documentAuthority.discardPath(p);
     }
     try {
-      await trashPaths(getSharedEndpoints(), [FIXTURE_DIR]);
+      await trashPaths(getLiveEndpoints(), [FIXTURE_DIR]);
     } catch {
       // Folder may already be absent.
     }
@@ -225,14 +225,14 @@ export async function vaultFixture(args: {
   });
 
   try {
-    await getSharedEndpoints().queries
+    await getLiveEndpoints().queries
       .create_folder({ name: FIXTURE_DIR, parent: null })
       .then(expectSuccess);
   } catch {
     // Fixture folder already exists.
   }
 
-  const existing = await getSharedEndpoints().queries
+  const existing = await getLiveEndpoints().queries
     .search_files({ query: spec.name, limit: 20, channel: "agent" })
     .then(expectSuccess);
   const stale = Array.isArray(existing)
@@ -251,16 +251,16 @@ export async function vaultFixture(args: {
   }
   if (stale.length > 0) {
     try {
-      await trashPaths(getSharedEndpoints(), stale);
+      await trashPaths(getLiveEndpoints(), stale);
     } catch {
       // File may already be absent.
     }
   }
 
-  const created = await getSharedEndpoints().queries
+  const created = await getLiveEndpoints().queries
     .create_note({ name: spec.name, parent: FIXTURE_DIR })
     .then(expectSuccess);
-  await getSharedEndpoints().queries
+  await getLiveEndpoints().queries
     .save_note({ path: created.path, content: spec.content })
     .then(expectSuccess);
 

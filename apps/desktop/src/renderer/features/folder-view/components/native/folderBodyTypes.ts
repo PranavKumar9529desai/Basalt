@@ -1,4 +1,4 @@
-import type { ViewServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 import type { FolderDataSource } from "../../lib/folderDataSource";
 import type { FolderSelection } from "../../lib/folderSelection";
 import type { MarkdownThumbnailRuntime } from "../../lib/markdownThumbnail";

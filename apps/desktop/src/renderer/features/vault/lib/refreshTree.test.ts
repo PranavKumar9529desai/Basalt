@@ -1,7 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEndpointTables } from "@workspace/platform";
-import { installViewServices, type ViewServices } from "@workspace/views";
-import { refreshVaultTree } from "./refreshTree";
+import { configureVaultTreeEndpoints, refreshVaultTree } from "./refreshTree";
 import { useVaultTreeStore } from "../store";
 import type { FlatTreeNode } from "../types";
 
@@ -85,11 +84,13 @@ const previousNodes: FlatTreeNode[] = [
 
 describe("refreshVaultTree columnar decode", () => {
   beforeEach(() => {
-    installViewServices({
-      endpoints: createEndpointTables({} as never),
-    } as unknown as ViewServices);
+    configureVaultTreeEndpoints(() => createEndpointTables({} as never));
     useVaultTreeStore.getState().resetTree();
     treeMock.mockReset();
+  });
+
+  afterEach(() => {
+    configureVaultTreeEndpoints(null);
   });
 
   it("decodes BTRE bytes into the columnar index", async () => {

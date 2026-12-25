@@ -6,7 +6,6 @@ import {
   setRecentCommands,
   setRecentStorageAdapter,
 } from "@workspace/commands";
-import { getPickerServices, getViewServices } from "@workspace/views";
 import { createFakeTransport, type FakeTransport } from "../shared/app/testing";
 import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import { resolveActiveController } from "../shared/actions/activeEditor";
@@ -23,7 +22,6 @@ import { useVaultExplorerStore } from "../features/vault";
 import { getEditorControllerRegistry } from "../features/editor";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
 import { initWorkspaceCommandRecents } from "../shared/commands/workspaceCommandRecents";
-import { registerLegacyView } from "./appViews";
 
 function fakeTransport(): FakeTransport & { queries: FakeTransport["calls"] } {
   const transport = createFakeTransport();
@@ -160,50 +158,7 @@ describe("createAppRuntime", () => {
     ]) {
       expect(runtime.app.views.get(type)?.navigation, type).toBe(false);
     }
-    expect(runtime.app.views.get("markdown")?.component).toBeDefined();
-  });
-
-  it("adapts a leaf to legacy ViewProps through the registered wrapper", () => {
-    const seen: Array<Record<string, unknown>> = [];
-    const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
-    registerLegacyView(runtime.app, {
-      type: "test-view",
-      name: "Test view",
-      component: ((props: Record<string, unknown>) => {
-        seen.push(props);
-        return null;
-      }) as never,
-    });
-    runtime.hydrate(V3_FIXTURE);
-
-    const leaf = runtime.workspace.getLeaf({
-      viewType: "test-view",
-      state: { path: "x.md", title: "X" },
-      newTab: true,
-    });
-    const component = runtime.app.views.get("test-view")?.component as (
-      props: Record<string, unknown>,
-    ) => { props: Record<string, unknown> };
-    expect(typeof component).toBe("function");
-
-    const element = component({ leaf, app: runtime.app });
-    const inner = element.props;
-    const tab = inner.tab as {
-      id: string;
-      path: string;
-      title: string;
-      viewType: string;
-    };
-    expect(tab.id).toBe(leaf.id);
-    expect(tab.path).toBe("x.md");
-    expect(tab.title).toBe("X");
-    expect(tab.viewType).toBe("test-view");
-    // Controllers key by leaf id: non-stacked panes mount every tab at once,
-    // so the shared pane id would clobber sibling editors.
-    expect(inner.leafId).toBe(leaf.id);
-    expect(inner.paneId).toBe(leaf.parent?.id);
-    expect(inner.leaf).toBe(leaf);
+    expect(runtime.app.views.get("markdown")?.createView).toBeDefined();
   });
 
   it("keys editor controllers by leaf id so sibling tabs stay isolated", () => {
@@ -434,7 +389,20 @@ describe("createAppRuntime", () => {
       setRecentCommands(["workspace:quick-switcher", "unknown:command"]);
       useTemplatePickerStore.setState({ isOpen: true, templates: ["daily.md"] });
       useOnboardingStore.setState({
-        status: { state: "pending" } as never,
+        status: {
+          state: "pending",
+          generation: 1,
+          vault_path: "/vault",
+          plan: {
+            entries: [],
+            counts: {
+              app_settings: 0,
+              vault_settings: 0,
+              conflicts: 0,
+              skipped: 0,
+            },
+          },
+        },
         busy: true,
       });
       useVaultExplorerStore.getState().selectOne("a.md");
@@ -531,19 +499,6 @@ describe("createAppRuntime", () => {
     }
   });
 
-  it("dispose clears the view and picker service singletons", () => {
-    const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
-    expect(getViewServices()).toBe(runtime.viewServices);
-    expect(getPickerServices()).not.toBeNull();
-
-    runtime.dispose();
-    runtime = null;
-
-    expect(getViewServices()).toBeNull();
-    expect(getPickerServices()).toBeNull();
-  });
-
   it("dispose unregisters views and removes page-exit listeners", () => {
     const transport = fakeTransport();
     runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
@@ -609,10 +564,6 @@ describe("createAppRuntime", () => {
     const t2 = runtime.workspace.getLeafById("t2");
     if (!t1 || !t2) throw new Error("expected leaves t1 and t2");
 
-    let t1Scroll = 100;
-    runtime.app.viewStates.register(t1.id, {
-      getViewState: () => ({ type: "markdown", scroll: { top: t1Scroll } }),
-    });
     runtime.app.viewStates.register(t2.id, {
       getViewState: () => ({ type: "markdown", scroll: { top: 300 } }),
     });
@@ -624,7 +575,10 @@ describe("createAppRuntime", () => {
       scroll: { top: 300 },
     });
 
-    t1Scroll = 999;
+    const t1Scroll = 999;
+    runtime.app.viewStates.register(t1.id, {
+      getViewState: () => ({ type: "markdown", scroll: { top: t1Scroll } }),
+    });
     runtime.app.viewStates.recordFileState("a.md", {
       type: "markdown",
       scroll: { top: 50 },

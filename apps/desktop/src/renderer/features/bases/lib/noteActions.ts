@@ -1,6 +1,6 @@
 import { leafModeForEvent, type LeafMode } from "@workspace/utils";
 import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints, getViewServices } from "@workspace/views";
+import { basesServices, requireBasesEndpoints } from "./basesHost";
 import { lineFromRowId } from "./rowIdentity";
 import type { BaseRow } from "../types";
 
@@ -48,14 +48,14 @@ function resolveMode(eventOrMode?: NoteClickInput): LeafMode {
 
 /** Open a note through the installed view services (the app's single open path). */
 export function openBasesNote(path: string, eventOrMode?: NoteClickInput): void {
-  const services = getViewServices();
+  const services = basesServices();
   if (!services) return;
   void services.openNote(path, { mode: resolveMode(eventOrMode) });
 }
 
 /** Open a row, landing on its task line for task rows (`path#line`). */
 export function openBasesRow(row: BaseRow, eventOrMode?: NoteClickInput): void {
-  const services = getViewServices();
+  const services = basesServices();
   if (!services) return;
   const mode = resolveMode(eventOrMode);
   const line = lineFromRowId(row);
@@ -63,15 +63,13 @@ export function openBasesRow(row: BaseRow, eventOrMode?: NoteClickInput): void {
 }
 
 export function readBasesNote(path: string) {
-  const services = getViewServices();
-  return (services?.endpoints ?? getViewEndpoints()).queries
+  return requireBasesEndpoints().queries
     .open_note({ path })
     .then(expectSuccess);
 }
 
 export function saveBasesNote(path: string, content: string) {
-  const services = getViewServices();
-  return (services?.endpoints ?? getViewEndpoints()).queries
+  return requireBasesEndpoints().queries
     .save_note({ path, content })
     .then(expectSuccess);
 }

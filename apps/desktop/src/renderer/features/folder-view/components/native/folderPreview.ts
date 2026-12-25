@@ -1,14 +1,7 @@
 import { createIconSvg, resolveIconTarget } from "@workspace/icons";
 import { cn } from "@workspace/ui/lib/utils";
-import {
-  classifyPreviewEntry,
-  emitPreviewEvent,
-  getViewServices,
-  loadDocumentPreview,
-  type LoadedDocumentPreview,
-  type PreviewAlign,
-  type PreviewVariant,
-} from "@workspace/views";
+import type { PreviewAlign, PreviewVariant, ViewServices } from "@workspace/app-api";
+import { classifyPreviewEntry, emitPreviewEvent, loadDocumentPreview, type LoadedDocumentPreview } from "@workspace/ui/components/preview";
 import { isMarkdownPath } from "@workspace/utils";
 import type { MarkdownThumbnailRuntime } from "../../lib/markdownThumbnail";
 
@@ -23,6 +16,7 @@ export interface NotePreviewOptions {
   leafKind?: "markdown" | "drawing" | "canvas" | "kanban" | "calendar" | null;
   coverImageSrc?: string;
   thumbnailRuntime: MarkdownThumbnailRuntime;
+  services?: ViewServices;
 }
 
 export interface NotePreviewHandle {
@@ -98,12 +92,13 @@ function buildLoadingPlaceholder(): HTMLElement {
 function buildStaticKindPlaceholder(
   viewType: string,
   label: string,
+  services?: ViewServices,
 ): HTMLElement {
   const root = document.createElement("div");
   root.dataset.notePreview = viewType;
   root.className =
     "flex h-full w-full flex-col items-center justify-center gap-1.5 p-4 text-[var(--sat-text-muted)]";
-  const glyph = getViewServices()?.views?.get(viewType)?.glyph;
+  const glyph = services?.views?.get(viewType)?.glyph;
   const fallback =
     viewType === "canvas"
       ? "layout-dashboard"
@@ -256,7 +251,7 @@ export function mountNotePreview(
     cacheKey: string,
     optionsAtLoad: NotePreviewOptions,
   ) => {
-    const services = getViewServices();
+    const services = optionsAtLoad.services;
     const { frame, inner } = buildCoverFrame(
       "page",
       optionsAtLoad.align ?? "top",
@@ -316,8 +311,8 @@ export function mountNotePreview(
     variant: PreviewVariant,
     align: PreviewAlign | undefined,
   ) => {
-    const services = getViewServices();
-    const placeholder = buildStaticKindPlaceholder("drawing", "Drawing");
+    const services = options.services;
+    const placeholder = buildStaticKindPlaceholder("drawing", "Drawing", services);
     element.appendChild(placeholder);
     if (!services?.getDrawingSvg) return;
     let cancelled = false;
@@ -362,7 +357,7 @@ export function mountNotePreview(
     clearContent();
     if (destroyed) return;
     const current = options;
-    const services = getViewServices();
+    const services = options.services;
     const variant: PreviewVariant = "compact";
     const align = current.align;
     const classification = classifyPreviewEntry(current.path, current.leafKind);
@@ -412,6 +407,7 @@ export function mountNotePreview(
         buildStaticKindPlaceholder(
           viewType,
           viewType.charAt(0).toUpperCase() + viewType.slice(1),
+          services,
         ),
       );
       return;
@@ -428,7 +424,13 @@ export function mountNotePreview(
     void loadDocumentPreview({
       path: current.path,
       leafKind: current.leafKind,
-      services,
+      services: services
+        ? {
+            views: services.views,
+            readPreviewText: services.readPreviewText,
+            classifyEntry: services.classifyEntry,
+          }
+        : undefined,
     }).then((result) => {
       if (cancelled || destroyed) return;
       emitPreviewEvent({

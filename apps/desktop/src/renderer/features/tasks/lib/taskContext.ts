@@ -7,8 +7,11 @@
  * critical path. Nothing here touches CM.
  */
 
+import type { TaskRowQueriesPort } from "./taskRowService";
+
 export interface TaskContext {
   getActivePath: () => string | null;
+  getQueries?: () => TaskRowQueriesPort;
 }
 
 const DEFAULT_TASK_CONTEXT: TaskContext = { getActivePath: () => null };

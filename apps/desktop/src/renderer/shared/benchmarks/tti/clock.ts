@@ -1,5 +1,5 @@
+import { getLiveEndpoints } from "../../session/liveEndpoints";
 import { expectSuccess } from "@workspace/platform";
-import { getSharedEndpoints } from "../../session/bootTransport";
 
 /**
  * Clock bridge between the webview and the Rust process clock.
@@ -37,7 +37,7 @@ export async function readClockAnchor(): Promise<ClockReading> {
   const residuals: number[] = [];
   for (let i = 0; i < 2; i++) {
     try {
-      const a = await getSharedEndpoints().queries.get_clock_anchor().then(expectSuccess);
+      const a = await getLiveEndpoints().queries.get_clock_anchor().then(expectSuccess);
       if (!a.process_epoch_ms) break;
       anchor = {
         ...a,

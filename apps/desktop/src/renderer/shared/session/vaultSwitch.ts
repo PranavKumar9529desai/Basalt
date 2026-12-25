@@ -1,6 +1,7 @@
-import { create } from "zustand";
+import { getLiveEndpoints } from "./liveEndpoints";
+import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
 import { expectSuccess } from "@workspace/platform";
-import { getBootEndpoints, getOrCreateBootTransport } from "./bootTransport";
+import { getOrCreateBootTransport } from "./bootTransport";
 import { flushVaultWithBarrier } from "./flushBarrier";
 import { getActiveBasaltHost } from "./hostRef";
 import { getEditorControllerRegistry } from "../../features/editor";
@@ -20,7 +21,7 @@ export interface VaultSwitchState {
   finishSwitch: () => void;
 }
 
-export const useVaultSwitchStore = create<VaultSwitchState>()((set) => ({
+export const useVaultSwitchStore = createVanillaStore<VaultSwitchState>((set) => ({
   isSwitching: false,
   targetVaultPath: null,
   statusMessage: "",
@@ -108,7 +109,7 @@ export async function switchVaultOrchestrated(
       runtime?.app?.directTransport ?? getOrCreateBootTransport();
     transport.advanceGeneration();
     store.setStatus("Loading vault cache…");
-    const endpoints = runtime?.app?.endpoints ?? getBootEndpoints();
+    const endpoints = runtime?.app?.endpoints ?? getLiveEndpoints();
     await endpoints.queries.set_vault({ path: targetPath }).then(expectSuccess);
     getActiveBasaltHost()?.keymap.reloadPersistence();
 

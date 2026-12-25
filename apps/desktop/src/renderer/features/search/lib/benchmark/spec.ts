@@ -12,7 +12,7 @@
  * commit+paint timing physics, and the completion restore. Safety: bypasses
  * `runSearch` entirely (no invoke, no Rust side effects).
  */
-import type { SurfaceSpec } from "@workspace/benchmarks";
+import type { SurfaceSpec } from "@workspace/benchmarks/spec";
 import type { SearchController } from "../searchController";
 import type { FileMatch } from "../../types";
 import { buildResults, DEFAULT_TIERS } from "./fixtures";

@@ -4,7 +4,6 @@
  * endpoints; successful writes call `onChanged` so the counts pull refreshes.
  */
 import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints, getViewServices } from "@workspace/views";
 import type { TagEntry } from "../types";
 
 export interface TagRenamePlanState {
@@ -30,6 +29,7 @@ export interface TagMutationsState {
 
 export interface TagMutationsControllerOptions {
   readonly getTags: () => TagEntry[] | null;
+  readonly getQueries: () => import("@workspace/platform").EndpointTables["queries"];
   readonly onChanged: () => void;
   readonly onError: (message: string) => void;
   readonly onChange: () => void;
@@ -37,6 +37,7 @@ export interface TagMutationsControllerOptions {
 
 export class TagMutationsController {
   private readonly getTags: () => TagEntry[] | null;
+  private readonly getQueries: () => import("@workspace/platform").EndpointTables["queries"];
   private readonly onChanged: () => void;
   private readonly onError: (message: string) => void;
   private readonly onChange: () => void;
@@ -51,6 +52,7 @@ export class TagMutationsController {
 
   constructor(options: TagMutationsControllerOptions) {
     this.getTags = options.getTags;
+    this.getQueries = options.getQueries;
     this.onChanged = options.onChanged;
     this.onError = options.onError;
     this.onChange = options.onChange;
@@ -72,7 +74,7 @@ export class TagMutationsController {
   }
 
   private queries() {
-    return getViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
+    return this.getQueries();
   }
 
   setRenameValue(value: string): void {

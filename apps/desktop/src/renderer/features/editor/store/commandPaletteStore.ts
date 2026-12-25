@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
 
 interface CommandPaletteState {
   open: boolean;
@@ -8,10 +8,12 @@ interface CommandPaletteState {
 }
 
 /** Open intent for the command palette, owned by the editor feature. */
-export const useCommandPaletteStore = create<CommandPaletteState>((set) => ({
-  open: false,
-  initialStepId: null,
-  openPalette: (commandId) =>
-    set({ open: true, initialStepId: commandId ?? null }),
-  closePalette: () => set({ open: false, initialStepId: null }),
-}));
+export const useCommandPaletteStore = createVanillaStore<CommandPaletteState>(
+  (set) => ({
+    open: false,
+    initialStepId: null,
+    openPalette: (commandId) =>
+      set({ open: true, initialStepId: commandId ?? null }),
+    closePalette: () => set({ open: false, initialStepId: null }),
+  }),
+);

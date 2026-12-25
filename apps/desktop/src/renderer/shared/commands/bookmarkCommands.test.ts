@@ -1,9 +1,11 @@
 import { declareForTest, testCommandService as commandService } from "./testUtils";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { installViewServices, type ViewServices } from "@workspace/views/contracts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addBookmark,
+  attachBookmarkService,
+  createBookmarkService,
+  detachBookmarkService,
   getBookmarksSnapshot,
   isPathBookmarked,
   loadBookmarks,
@@ -120,13 +122,13 @@ describe("bookmark grouping commands", () => {
       return undefined as never;
     });
     resetEmptyTestWorkspace();
-    // Bookmark persistence resolves its transport from the installed view
-    // services; the backend itself is mocked below, so a stub transport is
-    // enough to keep the service's load/mutate path alive.
-    installViewServices({
-      directTransport: {} as never,
-      vaultPath: null,
-    } as unknown as ViewServices);
+    detachBookmarkService();
+    attachBookmarkService(
+      createBookmarkService({
+        getVaultPath: () => null,
+        getTransport: () => ({}) as never,
+      }),
+    );
     // `openNote` routes through `app.views`; give the test runtime a
     // registry with a markdown view so bookmark opens land in a tab.
     const views = new ViewRegistry();
@@ -155,6 +157,10 @@ describe("bookmark grouping commands", () => {
       isSearchOpen: false,
     });
     declareForTest(bookmarksCommandDeclarations());
+  });
+
+  afterEach(() => {
+    detachBookmarkService();
   });
 
   it("hides context-dependent commands until their context exists", () => {

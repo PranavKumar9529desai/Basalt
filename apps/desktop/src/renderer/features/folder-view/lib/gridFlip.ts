@@ -1,5 +1,5 @@
 import { DisposableStore } from "@workspace/utils/pure";
-import { prefersReducedMotion } from "@workspace/ui/lib/reducedMotion";
+import { prefersReducedMotion } from "./prefersReducedMotion";
 import { parseTransformTranslate } from "./gridDrag";
 
 const GRID_FLIP_TRANSITION =

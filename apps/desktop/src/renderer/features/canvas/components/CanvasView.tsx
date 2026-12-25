@@ -11,7 +11,7 @@ import {
   MarkerType,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { getViewServices, type ViewProps } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/app-api";
 
 import { CanvasToolbar } from "./CanvasToolbar";
 import { CanvasContextMenu, type ContextTarget } from "./CanvasContextMenu";
@@ -43,7 +43,10 @@ const edgeTypes = {
 
 const nodeTypes = assembleNodeTypes();
 
-export interface CanvasViewProps extends ViewProps {
+export interface CanvasViewProps {
+  readonly tab: ViewTabInfo;
+  readonly leafId: string;
+  readonly app?: unknown;
   readonly viewContext?: CanvasViewContextValue;
   readonly overlayHostEl?: HTMLElement | null;
   readonly isVisible?: boolean;
@@ -153,7 +156,7 @@ function CanvasFlow({
   }
   const injectedViewStates = viewContext?.viewStates;
   useEffect(() => {
-    const viewStates = injectedViewStates ?? getViewServices()?.viewStates;
+    const viewStates = injectedViewStates;
     const providerEpoch = docRef.current.docEpoch;
     const reg = viewStates?.register(tab.id, {
       getViewState: () => {

@@ -1,7 +1,7 @@
 import { createIconSvg } from "@workspace/icons";
 import { mountVanillaButton } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore } from "@workspace/utils/pure";
-import type { ViewServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 import { createUntitledNoteInFolder } from "../../lib/folderActions";
 import {
   PAPER_DROP_FAN,
@@ -177,6 +177,7 @@ export function createFolderCard(
           cardWidth: previewWidth,
           align: "top",
           thumbnailRuntime: callbacks.thumbnailRuntime,
+          services: callbacks.services,
         });
       }
       shape.stackEl.appendChild(layer);

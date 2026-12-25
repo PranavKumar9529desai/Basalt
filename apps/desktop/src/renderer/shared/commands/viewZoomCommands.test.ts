@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCommandService } from "@workspace/commands/pure";
 import { createKeybindingService } from "@workspace/keybindings/pure";
-import { installViewServices, type ViewServices } from "@workspace/views/contracts";
 import {
   EDITOR_FONT_SIZE_BOUNDS,
   useSettingsModalStore,
@@ -20,11 +19,6 @@ describe("viewZoomCommands", () => {
   const originalValues = useSettingsStore.getState().values;
 
   beforeEach(() => {
-    installViewServices({
-      endpoints: {
-        queries: { set_setting: vi.fn(async () => ({ ok: true, value: undefined })) },
-      },
-    } as unknown as ViewServices);
     useSettingsStore.setState({
       values: { ...originalValues, zoomLevel: 100, editorFontSize: 16 },
     });

@@ -1,11 +1,6 @@
 import { render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  ViewStateRegistry,
-  installViewServices,
-  type ViewServices,
-  type ViewTabInfo,
-} from "@workspace/views";
+import { ViewStateRegistry, type ViewTabInfo } from "@workspace/app-api";
 import { DrawingView } from "./DrawingView";
 
 const holder = vi.hoisted(() => ({
@@ -96,9 +91,7 @@ describe("<DrawingView /> viewport restoration", () => {
     exportSpies.downloadBlob.mockClear();
   });
 
-  afterEach(() => {
-    installViewServices(null);
-  });
+  afterEach(() => {});
 
   it("seeds ExcalidrawWrapper initialData.appState from tab.viewState", async () => {
     const tab = drawingTab({
@@ -175,7 +168,6 @@ describe("<DrawingView /> viewport restoration", () => {
 
   it("round-trips drawing viewport through ViewStateRegistry across navigate, rename, and dispose", async () => {
     const viewStates = new ViewStateRegistry();
-    installViewServices({ viewStates } as unknown as ViewServices);
     const first = drawingTab({
       path: "Excalidraw/one.excalidraw.md",
       docEpoch: 1,
@@ -189,7 +181,9 @@ describe("<DrawingView /> viewport restoration", () => {
       docEpoch: 2,
     });
 
-    const view = render(<DrawingView tab={first} leafId="leaf-1" />);
+    const view = render(
+      <DrawingView tab={first} leafId="leaf-1" viewContext={{ viewStates }} />,
+    );
     await waitFor(() => expect(holder.onApiReady).not.toBeNull());
     let viewport = { scrollX: -120, scrollY: 64, zoom: { value: 1.5 } };
     holder.onApiReady!({ getAppState: () => viewport });
@@ -203,11 +197,15 @@ describe("<DrawingView /> viewport restoration", () => {
     });
 
     // Rename (same docEpoch) keeps the provider active without writing a stale old path.
-    view.rerender(<DrawingView tab={renamed} leafId="leaf-1" />);
+    view.rerender(
+      <DrawingView tab={renamed} leafId="leaf-1" viewContext={{ viewStates }} />,
+    );
     expect(viewStates.pendingSize).toBe(0);
 
     // Navigate (new docEpoch) harvests outgoing viewport under the renamed path.
-    view.rerender(<DrawingView tab={second} leafId="leaf-1" />);
+    view.rerender(
+      <DrawingView tab={second} leafId="leaf-1" viewContext={{ viewStates }} />,
+    );
     expect(viewStates.getPendingFileState("Excalidraw/one.excalidraw.md")).toBeUndefined();
     expect(viewStates.getPendingFileState("Excalidraw/one-renamed.excalidraw.md")).toEqual({
       type: "drawing",
@@ -233,6 +231,7 @@ describe("<DrawingView /> viewport restoration", () => {
       <DrawingView
         tab={drawingTab({ viewState: harvested })}
         leafId="leaf-2"
+        viewContext={{ viewStates }}
       />,
     );
     await waitFor(() => expect(holder.initialData).not.toBeNull());

@@ -1,18 +1,13 @@
 import { expectSuccess, openUrl } from "@workspace/platform";
-import { getBootEndpoints } from "../session/bootTransport";
-import { useEffect, useMemo } from "react";
-import type { ViewServices } from "@workspace/views/contracts";
+import type { ViewServices } from "@workspace/app-api";
 import {
   HoverPopoverManager,
   linkSurfaceConfig,
   parseFrontmatter,
 } from "../../features/editor";
 import type { PreviewDeps } from "../../features/search";
-import {
-  findLinkTarget,
-  openNote,
-  revealFolder,
-} from "../actions/workspaceActions";
+import { getAppRuntime } from "../actions/appRuntimeRef";
+import { findLinkTarget, openNote, revealFolder } from "../actions/workspaceActions";
 
 export interface PreviewDepsBundle {
   deps: PreviewDeps;
@@ -25,21 +20,16 @@ export interface PreviewDepsBundle {
  * capabilities are the same canonical fragment the editor surfaces use
  * (`linkSurfaceConfig`): note-embed claim, live-buffer reads and subpath
  * slicing live in one wiring only.
- *
- * Every capability keeps its `sourcePath` parameter, and the reading surface
- * defaults it to the note it renders, so a preview resolves relative links,
- * media and embeds against its own path instead of the active tab.
  */
 export function createPreviewDeps(viewServices: ViewServices): PreviewDepsBundle {
-  const endpoints = viewServices.endpoints ?? getBootEndpoints();
+  const endpoints = viewServices.endpoints ?? getAppRuntime()?.app.endpoints;
+  if (!endpoints) {
+    throw new Error("Preview dependencies require active hub endpoints.");
+  }
   const linkSurface = linkSurfaceConfig(viewServices, () => null);
-  // Prefer the view services' tree index (the one every view reads); the
-  // workspace action is the boot fallback when no services bundle is set.
   const resolveTarget = (name: string, sourcePath?: string) =>
     linkSurface.findLinkTarget?.(name, sourcePath) ??
     findLinkTarget(name, sourcePath);
-  // Views open through their services bundle; the workspace action is the
-  // boot fallback when no bundle is installed.
   const openPath = (
     path: string,
     options?: Parameters<ViewServices["openNote"]>[1],
@@ -92,21 +82,9 @@ export function createPreviewDeps(viewServices: ViewServices): PreviewDepsBundle
     onOpenTag: (tag: string) => viewServices.openSearch?.(`tag:${tag}`),
     isMermaidTrusted: viewServices.isMermaidTrusted,
     trustMermaidVault: viewServices.trustMermaidVault,
-    // Hover previews inside a preview are still previews: the manager
-    // resolves the hovered link against the surface that wrote it and mounts
-    // the hovered note's own reading capabilities.
     onHoverLink: (hover) => hoverManager.show(hover),
     onHoverLeave: (anchorEl) => hoverManager.onLeave(anchorEl),
     onDismissHover: () => hoverManager.dismiss(),
   };
   return { deps, dispose: () => hoverManager.dismiss() };
-}
-
-export function usePreviewDeps(viewServices: ViewServices): PreviewDeps {
-  const bundle = useMemo(
-    () => createPreviewDeps(viewServices),
-    [viewServices],
-  );
-  useEffect(() => () => bundle.dispose(), [bundle]);
-  return bundle.deps;
 }

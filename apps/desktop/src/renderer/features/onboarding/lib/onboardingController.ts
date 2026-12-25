@@ -1,5 +1,3 @@
-import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints } from "@workspace/views";
 import type { AppliedSettingsReport, ObsidianImportStatus } from "../types";
 
 export interface OnboardingSnapshot {
@@ -28,21 +26,20 @@ export interface OnboardingQueriesPort {
   }): Promise<unknown>;
 }
 
+let currentQueries: OnboardingQueriesPort | null = null;
+
+/** Bind the host-owned onboarding queries for the active vault runtime. */
+export function configureOnboardingQueries(
+  queries: OnboardingQueriesPort | null,
+): void {
+  currentQueries = queries;
+}
+
 export function defaultOnboardingQueries(): OnboardingQueriesPort {
-  return {
-    planObsidianImport: (args) =>
-      getViewEndpoints().queries
-        .plan_obsidian_import(args)
-        .then(expectSuccess),
-    applyObsidianImport: (args) =>
-      getViewEndpoints().queries
-        .apply_obsidian_import(args)
-        .then(expectSuccess),
-    dismissObsidianImport: (args) =>
-      getViewEndpoints().queries
-        .dismiss_obsidian_import(args)
-        .then(expectSuccess),
-  };
+  if (!currentQueries) {
+    throw new Error("Onboarding queries are not configured.");
+  }
+  return currentQueries;
 }
 
 /**

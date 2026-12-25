@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
+import type { FileChangeBatch } from "@workspace/app-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installViewServices, type FileChangeBatch, type ViewServices } from "@workspace/views";
+import type { DrawingViewContextValue } from "../lib/drawingViewContext";
 import { fingerprintDrawingPayload, useDrawingState } from "./useDrawingState";
 
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -51,6 +52,7 @@ function sceneJson(element: Record<string, unknown>): string {
 const TAB = { id: "tab-drawing", path: "diagram.excalidraw.md", title: "diagram" };
 
 let handler: ((batch: FileChangeBatch) => void) | null = null;
+let viewContext: DrawingViewContextValue;
 let disk: DiskDrawing;
 let saveCalls: Array<{ data_json: string; raw_markdown: string | null }>;
 
@@ -85,7 +87,7 @@ beforeEach(() => {
     raw_markdown: "# hybrid",
   };
   saveCalls = [];
-  installViewServices({
+  viewContext = {
     endpoints: { queries: mockQueries() },
     showNotice: vi.fn(),
     onFileChanged: (h: (batch: FileChangeBatch) => void) => {
@@ -94,7 +96,7 @@ beforeEach(() => {
         handler = null;
       };
     },
-  } as unknown as ViewServices);
+  } as unknown as DrawingViewContextValue;
   hostCall.mockReset();
   hostCall.mockImplementation(async (endpoint, args) => {
     if (endpoint === "read_drawing" || endpoint === "read_drawing_with_rev") {
@@ -118,13 +120,12 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  installViewServices(null);
   vi.useRealTimers();
 });
 
 describe("useDrawingState external-change contract", () => {
   it("reloads a clean drawing on external edit and bumps the scene epoch", async () => {
-    const { result } = renderHook(() => useDrawingState({ tab: TAB }));
+    const { result } = renderHook(() => useDrawingState({ tab: TAB, viewContext }));
     await flushMicrotasks();
     expect(result.current.isLoaded).toBe(true);
     expect(result.current.initialData?.elements?.[0]?.id).toBe("e1");
@@ -142,7 +143,7 @@ describe("useDrawingState external-change contract", () => {
   });
 
   it("dirty drawing + external edit surfaces conflict and blocks the save", async () => {
-    const { result } = renderHook(() => useDrawingState({ tab: TAB }));
+    const { result } = renderHook(() => useDrawingState({ tab: TAB, viewContext }));
     await flushMicrotasks();
 
     act(() => {

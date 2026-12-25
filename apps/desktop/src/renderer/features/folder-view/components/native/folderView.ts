@@ -11,11 +11,7 @@ import {
   DisposableStore,
   signal,
 } from "@workspace/utils/pure";
-import {
-  getViewServices,
-  type ViewLeafHistory,
-  type ViewServices,
-} from "@workspace/views";
+import type { BasaltView, ViewLeafHistory, ViewMountContext, ViewServices } from "@workspace/app-api";
 import { createFolderViewActions } from "../../lib/folderActions";
 import { createFolderDataSource } from "../../lib/folderDataSource";
 import { createFolderSelection } from "../../lib/folderSelection";
@@ -70,13 +66,22 @@ export function mountFolderView(
 ): FolderViewHandle {
   const { container, tab } = options;
   const disposables = new DisposableStore();
-  const services = options.services ?? getViewServices() ?? undefined;
+  const services = options.services;
+  if (!services) {
+    throw new Error("FolderView requires view services");
+  }
   let destroyed = false;
 
   const notice = signal<string | null>(null);
   const dragNotice = signal<string | null>(null);
 
-  const data = createFolderDataSource({ folderUri: tab.path });
+  const endpoints = services.endpoints;
+  if (!endpoints) throw new Error("FolderView requires view service endpoints");
+  const data = createFolderDataSource({
+    folderUri: tab.path,
+    endpoints: endpoints.queries,
+    services,
+  });
   const actions = createFolderViewActions({
     tabId: tab.id,
     tabPath: tab.path,
@@ -397,4 +402,65 @@ export function mountFolderView(
     disposables.dispose();
     section.remove();
   }
+}
+
+/** Native `BasaltView` for the `folder://` leaf. */
+export function createFolderBasaltView(options: {
+  readonly services: ViewServices;
+}): BasaltView {
+  let handle: FolderViewHandle | null = null;
+  let mountedContainer: HTMLElement | null = null;
+  let mountedCtx: ViewMountContext | null = null;
+  let currentTab: FolderViewTabLike | null = null;
+
+  const mountFor = (ctx: ViewMountContext, tab: FolderViewTabLike): void => {
+    if (!mountedContainer) return;
+    handle?.destroy();
+    handle = mountFolderView({
+      container: mountedContainer,
+      leafId: ctx.leaf.id,
+      tab,
+      leaf: ctx.leaf,
+      services: options.services,
+    });
+    currentTab = tab;
+  };
+
+  return {
+    type: "folder",
+    mount(containerEl: HTMLElement, ctx: ViewMountContext): void {
+      mountedContainer = containerEl;
+      mountedCtx = ctx;
+      const state = ctx.leaf.state;
+      const path = typeof state.path === "string" ? state.path : "";
+      mountFor(ctx, {
+        id: ctx.leaf.id,
+        path: path || `folder://`,
+        title: typeof state.title === "string" ? state.title : path,
+        viewType: "folder",
+      });
+    },
+    updateState(state: unknown): void {
+      if (!mountedCtx) return;
+      const record =
+        state && typeof state === "object"
+          ? (state as Record<string, unknown>)
+          : {};
+      const path = typeof record.path === "string" ? record.path : "";
+      if (!path || path === currentTab?.path) return;
+      mountFor(mountedCtx, {
+        id: mountedCtx.leaf.id,
+        path,
+        title: typeof record.title === "string" ? record.title : path,
+        viewType: "folder",
+      });
+    },
+    dispose(): void {
+      handle?.destroy();
+      handle = null;
+      mountedCtx = null;
+      mountedContainer = null;
+      currentTab = null;
+    },
+  };
 }

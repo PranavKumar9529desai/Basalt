@@ -1,11 +1,8 @@
 import {
   createBrowserTransport,
-  createEndpointTables,
   type BootResult as WireBootResult,
   type DirectTransport,
-  type EndpointTables,
 } from "@workspace/platform";
-import { getAppRuntime } from "../actions/appRuntimeRef";
 
 /**
  * Window key for the single one-shot handoff written by `earlyIpc.ts` and
@@ -61,61 +58,12 @@ function bootWindow(): BootWindow | null {
     : null;
 }
 
-let activeHostTransport: DirectTransport | null = null;
-let activeHostEndpoints: EndpointTables | null = null;
-
-/** Bind the active `BasaltHost` transport/endpoints as the shared source. */
-export function setActiveHostTransport(
-  transport: DirectTransport,
-  endpoints: EndpointTables,
-): void {
-  activeHostTransport = transport;
-  activeHostEndpoints = endpoints;
-  const host = bootWindow();
-  if (host) host[BOOT_TRANSPORT_KEY] = transport;
-}
-
-/** Clear the active `BasaltHost` binding if it matches `transport`. */
-export function clearActiveHostTransport(transport?: DirectTransport): void {
-  if (transport === undefined || activeHostTransport === transport) {
-    activeHostTransport = null;
-    activeHostEndpoints = null;
-  }
-}
-
 /** The active host transport, stashed boot transport, or a fresh one. */
 export function getOrCreateBootTransport(): DirectTransport {
-  if (activeHostTransport) return activeHostTransport;
   const host = bootWindow();
   const existing = host?.[BOOT_TRANSPORT_KEY] as DirectTransport | undefined;
   if (existing) return existing;
   const transport = createBrowserTransport();
   if (host) host[BOOT_TRANSPORT_KEY] = transport;
   return transport;
-}
-
-const tablesByTransport = new WeakMap<DirectTransport, EndpointTables>();
-
-/**
- * The live host/hub endpoint tables when registered, else the boot
- * transport's tables — all over the same transport instance.
- */
-export function getSharedEndpoints(): EndpointTables {
-  return (
-    activeHostEndpoints ??
-    getAppRuntime()?.app.endpoints ??
-    getBootEndpoints()
-  );
-}
-
-/** Endpoint tables bound to the boot transport (one set per transport). */
-export function getBootEndpoints(): EndpointTables {
-  if (activeHostEndpoints) return activeHostEndpoints;
-  const transport = getOrCreateBootTransport();
-  let endpoints = tablesByTransport.get(transport);
-  if (!endpoints) {
-    endpoints = createEndpointTables(transport);
-    tablesByTransport.set(transport, endpoints);
-  }
-  return endpoints;
 }

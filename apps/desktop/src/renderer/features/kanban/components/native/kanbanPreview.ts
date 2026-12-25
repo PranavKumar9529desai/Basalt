@@ -3,11 +3,9 @@
  * with stale-result cancellation, then renders the compact page frame or the
  * full search-preview surface with focus rings and query highlighting.
  */
-import {
-  emitPreviewEvent,
-  pickFocus,
-  type PreviewAlign,
-} from "@workspace/views/contracts";
+import type { PreviewAlign } from "@workspace/app-api";
+import type { EndpointTables } from "@workspace/platform";
+import { emitPreviewEvent, pickFocus } from "@workspace/ui/components/preview";
 import type { Card as CardModel, KanbanBoard, Lane } from "../../types";
 import { displayTitle } from "../../lib/board";
 import { parseKanbanPreview } from "../../lib/parse-preview";
@@ -27,6 +25,8 @@ export interface KanbanPreviewProps {
   matchText?: string;
   /** Raw board markdown, loaded once by the shell (search store). */
   rawContent?: string | null;
+  /** Host-injected endpoint table for preview parsing. */
+  endpoints?: EndpointTables;
 }
 
 export interface KanbanPreviewHandle {
@@ -413,7 +413,13 @@ export function mountKanbanPreview(
       : null;
     const startedAt = performance.now();
     const bytes = rawContent.length;
-    parseKanbanPreview(rawContent)
+    const endpoints = current.endpoints;
+    if (!endpoints) {
+      error = ERROR_MESSAGE;
+      render();
+      return;
+    }
+    parseKanbanPreview(rawContent, endpoints)
       .then((value) => {
         if (destroyed || seq !== parseSeq) return;
         if (trace) {

@@ -1,8 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  loadDocumentPreview,
-  type ViewServices,
-} from "@workspace/views";
+import { loadDocumentPreview } from "@workspace/ui/components/preview";
 import {
   classifyCanvasTextLines,
   type CanvasNoteTarget,
@@ -15,9 +12,13 @@ const MAX_NOTE_LINES = 12;
  * Loads markdown note excerpts for legible `file` cards directly via
  * `loadDocumentPreview` (fresh Rust-backed reads, local component state).
  */
+export interface CanvasNotePreviewServices {
+  readPreviewText?: (path: string) => Promise<string>;
+}
+
 export function useCanvasNoteLines(
   targets: CanvasNoteTarget[],
-  services: ViewServices | null,
+  services: CanvasNotePreviewServices | null,
 ): Record<string, CanvasTextLine[]> {
   const [noteLines, setNoteLines] = useState<Record<string, CanvasTextLine[]>>({});
 

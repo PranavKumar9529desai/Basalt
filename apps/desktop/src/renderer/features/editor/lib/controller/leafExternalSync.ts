@@ -4,11 +4,7 @@ import {
   invalidateBlockWidgets,
   requestPreviewRebuild,
 } from "@workspace/editor";
-import type {
-  FileChangeBatch,
-  ViewServices,
-  ViewTabInfo,
-} from "@workspace/views";
+import type { FileChangeBatch, ViewServices, ViewTabInfo } from "@workspace/app-api";
 import { decideReconcileAction } from "../reconcile";
 import { scheduleBufferInvalidation } from "./bufferInvalidation";
 import type { EditorController } from "./controller";

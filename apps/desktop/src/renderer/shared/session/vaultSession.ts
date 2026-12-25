@@ -1,5 +1,5 @@
+import { getLiveEndpoints } from "./liveEndpoints";
 import { expectSuccess } from "@workspace/platform";
-import { getSharedEndpoints } from "./bootTransport";
 import { getActiveBasaltHost } from "./hostRef";
 import { switchVaultOrchestrated } from "./vaultSwitch";
 
@@ -12,7 +12,7 @@ import { switchVaultOrchestrated } from "./vaultSwitch";
 /** Open the host's vault-folder picker and return the chosen path, or null. */
 async function openVaultDialog(): Promise<string | null> {
   return expectSuccess(
-    await getSharedEndpoints().hostCommands.open_vault_dialog(),
+    await getLiveEndpoints().hostCommands.open_vault_dialog(),
   );
 }
 
@@ -37,7 +37,7 @@ export async function createNewVault(
     await host.createNewVault(parentPath, name);
     return;
   }
-  await getSharedEndpoints()
+  await getLiveEndpoints()
     .queries.create_new_vault({ parent_path: parentPath, name })
     .then(expectSuccess);
   if (onActivated) await onActivated();
@@ -45,7 +45,7 @@ export async function createNewVault(
 
 export async function getDefaultVaultParent(): Promise<string | null> {
   try {
-    return await getSharedEndpoints()
+    return await getLiveEndpoints()
       .queries.get_default_vault_parent()
       .then(expectSuccess);
   } catch {
@@ -55,7 +55,7 @@ export async function getDefaultVaultParent(): Promise<string | null> {
 
 export async function pickVaultParent(): Promise<string | null> {
   return expectSuccess(
-    await getSharedEndpoints().hostCommands.open_vault_dialog({
+    await getLiveEndpoints().hostCommands.open_vault_dialog({
       title: "Choose location for new vault",
     }),
   );

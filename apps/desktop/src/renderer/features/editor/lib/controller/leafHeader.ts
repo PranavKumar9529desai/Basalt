@@ -6,12 +6,13 @@ import {
   type VanillaInputOptions,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore, basenameWithoutMd } from "@workspace/utils/pure";
-import type { ViewServices, ViewTabInfo } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/app-api";
+import type { EditorViewServices } from "../../types";
 import { useRenameSignalStore } from "../../store";
 
 export interface LeafHeaderOptions {
   readonly slot: HTMLElement;
-  readonly services: ViewServices;
+  readonly services: EditorViewServices;
   readonly initialTab: ViewTabInfo;
   readonly onSubmit?: () => void;
 }
@@ -30,7 +31,7 @@ function focusFirstProperty(origin: HTMLElement): boolean {
   return true;
 }
 
-function readLiveStem(services: ViewServices, tab: ViewTabInfo): string {
+function readLiveStem(services: EditorViewServices, tab: ViewTabInfo): string {
   const liveTitle = services.getTabInfo(tab.id)?.title ?? tab.title;
   return basenameWithoutMd(liveTitle);
 }

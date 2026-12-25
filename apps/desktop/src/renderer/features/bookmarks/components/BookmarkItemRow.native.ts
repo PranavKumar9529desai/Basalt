@@ -13,13 +13,14 @@ import { basename, dirname, stemOf } from "@workspace/ui";
 import type { LeafMode } from "@workspace/utils";
 import * as bookmarkService from "../lib/bookmarkService";
 import type { BookmarkItem } from "../types";
-import { createBookmarkIcon } from "./BookmarkIcon.native";
+import { createBookmarkIcon, type BookmarkViewsLike } from "./BookmarkIcon.native";
 import { attachBookmarkContextMenu } from "./BookmarkRowContextMenu";
 
 export interface BookmarkRowOptions {
   onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
   collisionKeys?: ReadonlySet<string>;
   activePath?: string | null;
+  views?: BookmarkViewsLike | null;
 }
 
 export interface BookmarkRowHandle {
@@ -121,7 +122,7 @@ export function createBookmarkItemRowElement(
   const renderRename = (): void => {
     const form = document.createElement("form");
     form.className = "flex items-center gap-1.5 px-2 py-0.5";
-    const icon = createBookmarkIcon(item);
+    const icon = createBookmarkIcon(item, options.views);
     if (icon) form.appendChild(icon);
     const input = mountVanillaInput({
       type: "text",
@@ -184,7 +185,7 @@ export function createBookmarkItemRowElement(
       }`,
       onClick: () => options.onOpen(item),
     });
-    const icon = createBookmarkIcon(item);
+    const icon = createBookmarkIcon(item, options.views);
     if (icon) button.element.appendChild(icon);
     const label = document.createElement("span");
     label.className = "flex min-w-0 flex-1 items-baseline gap-1";

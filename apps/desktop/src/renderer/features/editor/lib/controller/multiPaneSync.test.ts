@@ -1,7 +1,7 @@
 import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { createEndpointTables } from "@workspace/platform";
-import { DocumentAuthority, type ViewServices, type ViewTabInfo } from "@workspace/views";
+import { DocumentAuthority, type ViewServices, type ViewTabInfo } from "@workspace/app-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   EditorControllerRegistry,

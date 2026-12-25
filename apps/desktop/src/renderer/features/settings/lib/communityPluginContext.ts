@@ -1,12 +1,10 @@
-import type { ReactNode } from "react";
 import { signal, type ReadonlySignal } from "@workspace/utils/pure";
 import type { PluginInfo } from "../../plugins/types";
 
 /**
  * CommunityPluginRoster — the plugin manager data the "Community plugins"
- * section renders. The plugins feature owns the store; the wiring in
- * shared/CommunityPluginProvider feeds it here so the settings feature
- * never imports another feature's logic (CONVENTIONS §2.2 — types only).
+ * section renders. The plugins feature owns the store; app-shell wires the
+ * roster into this pure signal bridge.
  */
 export interface CommunityPluginRoster {
   plugins: PluginInfo[];
@@ -22,17 +20,9 @@ const rosterSignal = signal<CommunityPluginRoster | null>(null);
 export const communityPluginsSignal: ReadonlySignal<CommunityPluginRoster | null> =
   rosterSignal;
 
-/**
- * Provider bridge kept compatible with the shared React CommunityPluginProvider
- * until #647 moves plugin-roster wiring onto the host. The wrapper captures
- * the roster into the signal without importing React at runtime.
- */
-export const CommunityPluginContext = {
-  Provider(props: {
-    value: CommunityPluginRoster | null;
-    children?: ReactNode;
-  }): ReactNode {
-    rosterSignal.set(props.value);
-    return props.children ?? null;
-  },
-};
+/** Publish the active host plugin roster (or clear it on vault teardown). */
+export function setCommunityPluginRoster(
+  roster: CommunityPluginRoster | null,
+): void {
+  rosterSignal.set(roster);
+}

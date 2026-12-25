@@ -1,7 +1,7 @@
 import { Annotation, Transaction, type ChangeSet, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { editorBenchmarkState } from "@workspace/editor/benchmark-state";
-import type { ViewTabInfo } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/app-api";
 
 /** Marks a transaction dispatched by the document authority (disk adoption,
  *  reload): remote for history, but not a sibling edit that dirties the doc. */

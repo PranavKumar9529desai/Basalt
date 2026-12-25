@@ -1,5 +1,4 @@
 import type { DirectTransport } from "@workspace/platform";
-import { getViewTransport } from "@workspace/views";
 import {
   openFileForPreview,
   searchContent,
@@ -126,7 +125,9 @@ export function createSearchStoreState(
   get: () => SearchStore,
   deps: SearchControllerDeps = {},
 ): SearchStore {
-  const transport = deps.getTransport ?? getViewTransport;
+  const transport = deps.getTransport ?? (() => {
+    throw new Error("SearchController requires an injected transport.");
+  });
   const searchContentFn = deps.searchContent ?? searchContent;
   const searchFilesFn = deps.searchFiles ?? searchFiles;
   const openPreviewFn = deps.openFileForPreview ?? openFileForPreview;

@@ -113,7 +113,20 @@ export function resetTestWorkspace(): Workspace {
       // Mirrors the production wiring: one barrier drains editor tabs
       // through their registry.
       documentAuthority: {
-        flushAll: async () => [],
+        flushAll: async () => {
+          const controllers: Array<
+            Parameters<Parameters<EditorControllerRegistry["forEach"]>[0]>[0]
+          > = [];
+          editors.forEach((controller) => controllers.push(controller));
+          const remaining: string[] = [];
+          for (const controller of controllers) {
+            for (const path of controller.getDirtyDocPaths?.() ?? []) {
+              await controller.executeSave?.(path);
+              if (controller.isPathDirty?.(path)) remaining.push(path);
+            }
+          }
+          return remaining;
+        },
         rekey: () => {},
       },
     } as never,

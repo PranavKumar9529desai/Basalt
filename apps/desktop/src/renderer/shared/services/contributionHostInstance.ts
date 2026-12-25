@@ -1,8 +1,8 @@
+import { getLiveEndpoints } from "../session/liveEndpoints";
 import type { CommandDeclarationServices } from "@workspace/commands/pure";
 import { expectSuccess } from "@workspace/platform";
 import type { ViewDescriptorInput } from "../app";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import { getSharedEndpoints } from "../session/bootTransport";
 import { ContributionHost } from "./ContributionHost";
 
 export { featureOwner, pluginOwner } from "./ContributionHost";
@@ -31,7 +31,7 @@ export function createContributionHost(
     runPluginCommand:
       options.runPluginCommand ??
       ((ownerId, commandId) => {
-        void getSharedEndpoints()
+        void getLiveEndpoints()
           .queries.run_plugin_command({ command_id: commandId })
           .then(expectSuccess)
           .catch((error) => {

@@ -1,3 +1,4 @@
+import { getLiveEndpoints } from "../../session/liveEndpoints";
 /**
  * Content tools: `read_note`, `search`, `palette_search`.
  *
@@ -7,7 +8,6 @@
  */
 import { expectSuccess } from "@workspace/platform";
 import {
-  getBootEndpoints,
   getOrCreateBootTransport,
 } from "../../session/bootTransport";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
@@ -40,7 +40,7 @@ export async function readNote(args: {
     );
   }
 
-  const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  const endpoints = getAppRuntime()?.app.endpoints ?? getLiveEndpoints();
   const full = await endpoints.queries.read_file({ path: args.path }).then(expectSuccess);
   const text = typeof full === "string" ? full : String(full ?? "");
   const range = sliceLines(text, args.startLine, args.endLine);
@@ -68,7 +68,7 @@ async function fetchFileRows(
   query: string,
   limit: number,
 ): Promise<Array<{ path: string; title: string; score: number }>> {
-  const endpoints = getAppRuntime()?.app.endpoints ?? getBootEndpoints();
+  const endpoints = getAppRuntime()?.app.endpoints ?? getLiveEndpoints();
   const rows = await endpoints.queries
     .search_files({
       query,

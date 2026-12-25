@@ -1,3 +1,4 @@
+import { getLiveEndpoints } from "../session/liveEndpoints";
 /**
  * ClipboardService — platform-level clipboard abstraction (ADR-041 / ADR-0149).
  *
@@ -10,7 +11,6 @@ import {
   type ClipboardPayload,
   type EndpointTables,
 } from "@workspace/platform";
-import { getSharedEndpoints } from "../session/bootTransport";
 
 /** Clipboard image contents — encoded bytes + MIME read from the OS clipboard. */
 export type ReadImageResult = {
@@ -41,7 +41,7 @@ class ClipboardServiceImpl implements ClipboardService {
   private disposed = false;
 
   constructor(options: ClipboardServiceOptions = {}) {
-    this.getEndpoints = options.getEndpoints ?? getSharedEndpoints;
+    this.getEndpoints = options.getEndpoints ?? getLiveEndpoints;
     this.onPayloadRead = options.onPayloadRead;
   }
 

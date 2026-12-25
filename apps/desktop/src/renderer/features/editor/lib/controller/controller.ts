@@ -41,13 +41,8 @@ import {
 } from "../wikilink-wasm";
 import { installPluginRuntime } from "../pluginRuntime";
 import type { KeybindingService } from "@workspace/keybindings/pure";
-import {
-  getViewEndpoints,
-  getViewServices,
-  isDocumentConflictError,
-  type ViewServices,
-  type ViewTabInfo,
-} from "@workspace/views";
+import { isDocumentConflictError, type ViewTabInfo } from "@workspace/app-api";
+import type { EditorViewServices } from "../../types";
 import type { LeafMode } from "@workspace/utils";
 import type { FoldInfo } from "@workspace/editor";
 import {
@@ -87,7 +82,7 @@ import { invalidateNoteCache } from "../noteIO";
 import { MarkdownDocumentLeases, createCasSaveContext } from "./documentAdapter";
 import { MentionLinkQueue } from "./mentionLinks";
 import { useEditorStatusStore, useLightboxStore } from "../../store/editorStatus";
-import { benchTrace } from "@workspace/benchmarks";
+import { benchTrace } from "@workspace/benchmarks/openTrace";
 import { getEditorControllerRegistry } from "../registry";
 import { scheduleBufferInvalidation } from "./bufferInvalidation";
 import { HoverPopoverManager } from "../popover/manager";
@@ -138,7 +133,7 @@ let anonymousControllerSeq = 0;
 export class EditorController {
   /** Empty-doc state for Host's one-time mount. */
   readonly initialState: EditorState;
-  readonly services: ViewServices;
+  readonly services: EditorViewServices;
   readonly io: NoteIO;
   readonly keybindingService: KeybindingService;
   readonly onTabChanged?: () => void;
@@ -283,8 +278,7 @@ export class EditorController {
     this.documentLeases = new MarkdownDocumentLeases(
       {
         io: this.io,
-        sharedAuthority: () =>
-          this.services.documentAuthority ?? getViewServices()?.documentAuthority,
+        sharedAuthority: () => this.services.documentAuthority,
         currentPath: () => this.currentTab?.path ?? null,
         appliedPath: () => this.appliedDoc?.docKey ?? null,
         liveView: () => this.view,
@@ -476,9 +470,7 @@ export class EditorController {
       onOpenLink: this.handleOpenLink,
       onOpenTag: this.handleOpenTag,
       openExternalLink: this.openExternalLink,
-      spellcheckLookup: createSpellcheck(
-        this.services.endpoints ?? getViewEndpoints(),
-      ),
+      spellcheckLookup: createSpellcheck(this.services.endpoints!),
       onPasteImage: this.io.onPasteImage,
       pickImage: this.io.pickImage,
       // Rich-paste policy (Files & links settings) applied at paste time via
@@ -554,7 +546,7 @@ export class EditorController {
    * injected into the reading-mode link handler — never `window.open` in the
    * WebView. */
   openExternalLink = (url: string) => {
-    openExternalUrl(url, this.services.endpoints ?? getViewEndpoints());
+    openExternalUrl(url, this.services.endpoints!);
   };
 
   /** Set the live view (called once Host reports its EditorView). */
@@ -1089,7 +1081,7 @@ export class EditorController {
 
     const liveText = getEditorControllerRegistry()?.getLatestDocText(t.path, this.leafId);
     const isLiveDirty =
-      (this.services.documentAuthority ?? getViewServices()?.documentAuthority)?.isDirty(t.path) ??
+      this.services.documentAuthority?.isDirty(t.path) ??
       this.documentLeases.isDirty(t.path);
     if (liveText === undefined) this.onConflictChange?.(this.hasConflict(docKey));
     this.io.setSaveStatus(isLiveDirty ? "unsaved" : "saved");

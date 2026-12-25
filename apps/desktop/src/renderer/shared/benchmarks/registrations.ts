@@ -10,7 +10,8 @@
  * wire. Entries are lazy (`load()` dynamically imports the feature's spec),
  * keeping plain prod bundles free of benchmark code.
  */
-import { registerBenchmark } from "@workspace/benchmarks";
+import { registerBenchmark } from "@workspace/benchmarks/registry";
+import { getLiveEndpoints } from "../session/liveEndpoints";
 
 /**
  * Registers the benchmark entries. The registry absorbs repeated calls.
@@ -45,8 +46,9 @@ export function registerBenchmarkEntries(): void {
     // no vault open, open-cold times out and the kernel surfaces an ERROR row
     // instead of crashing `dev:bench:all`.
     load: async () => {
-      const { graphBenchSpec } =
+      const { graphBenchSpec, configureGraphBenchmarkEndpoints } =
         await import("../../features/graph/lib/benchmark");
+      configureGraphBenchmarkEndpoints(getLiveEndpoints);
       return graphBenchSpec;
     },
   });

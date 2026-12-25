@@ -1,29 +1,13 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  installViewServices,
-  type ViewServices,
-} from "@workspace/views";
-import { CanvasPreview } from "./CanvasPreview";
+import { CanvasPreview, type CanvasPreviewProps } from "./CanvasPreview";
 
-function makeTestViewServices(
-  overrides: Partial<ViewServices>,
-): ViewServices {
-  return {
-    openNote: async () => null,
-    findLinkTarget: () => undefined,
-    revealFolder: () => {},
-    getOpenTabIds: () => new Set(),
-    getOpenTabPaths: () => new Set(),
-    getTabInfo: () => null,
-    onTabStructureChanged: () => () => {},
-    vaultPath: "/vault",
-    renameNote: async () => ({
-      ok: false,
-      error: "unused",
-    }),
-    ...overrides,
-  };
+type PreviewViewContext = NonNullable<CanvasPreviewProps["viewContext"]>;
+
+function makeTestViewContext(
+  overrides: Partial<PreviewViewContext>,
+): PreviewViewContext {
+  return { ...overrides };
 }
 
 const DOC = {
@@ -109,12 +93,10 @@ describe("CanvasPreview", () => {
   });
 
   it("loads and renders linked markdown file node text", async () => {
-    installViewServices(
-      makeTestViewServices({
-        readPreviewText: async () =>
-          "---\ntags: [arch]\n---\n## Linked Heading\nLinked note body",
-      }),
-    );
+    const viewContext = makeTestViewContext({
+      readPreviewText: async () =>
+        "---\ntags: [arch]\n---\n## Linked Heading\nLinked note body",
+    });
     const docWithNote = {
       nodes: [
         {
@@ -128,7 +110,12 @@ describe("CanvasPreview", () => {
         },
       ],
     };
-    render(<CanvasPreview rawContent={JSON.stringify(docWithNote)} />);
+    render(
+      <CanvasPreview
+        rawContent={JSON.stringify(docWithNote)}
+        viewContext={viewContext}
+      />,
+    );
     expect(await screen.findByText("Linked Heading")).toBeTruthy();
     expect(screen.getByText("Linked note body")).toBeTruthy();
   });

@@ -13,7 +13,8 @@
  * the user's theme on the DOM. Target: `step` paint p95 < 16.67 ms; tap-storm
  * ≈ its frame count.
  */
-import { frame, type SurfaceSpec } from "@workspace/benchmarks";
+import type { SurfaceSpec } from "@workspace/benchmarks/spec";
+import { frame } from "@workspace/ui/components/benchmarkTiming";
 import { themes, type ThemeId } from "@workspace/theme/manifest";
 import { THEME_PICKER_MODAL_ID } from "./theme-transition";
 import { useLiveThemePreviewStore } from "./useLiveThemePreview";

@@ -8,20 +8,23 @@
  */
 import {
   BENCHMARK_SNAPSHOT_FILE,
-  BenchmarkSession,
   buildSummarySnapshot,
   formatBenchmarkReport as formatBenchDriverReport,
   formatBenchmarkSummary,
-  formatRenderWindow,
   formatSummarySnapshot,
-  getBenchmarks,
-  renderMeasure,
-  type BenchmarkEntry,
   type BenchmarkSection,
-  type ProgressUpdate,
+} from "@workspace/benchmarks/format";
+import { getBenchmarks } from "@workspace/benchmarks/registry";
+import {
+  formatRenderWindow,
+  renderMeasure,
   type RenderWindow,
-  type StatRow,
-} from "@workspace/benchmarks";
+} from "@workspace/benchmarks/renderMeasure";
+import type {
+  BenchmarkEntry,
+  ProgressUpdate,
+} from "@workspace/benchmarks/spec";
+import type { StatRow } from "@workspace/benchmarks/harness";
 import {
   benchServices,
   disposeBenchPane,
@@ -172,6 +175,7 @@ export async function runBenchSuite(
   };
 
   emitProgressFile("session-start", entries[0]?.id ?? null, null, null);
+  const { BenchmarkSession } = await import("@workspace/benchmarks/session");
   const session = new BenchmarkSession(benchServices, {
     environment: host,
     onProgress,

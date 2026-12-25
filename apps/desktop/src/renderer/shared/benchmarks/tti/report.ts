@@ -1,7 +1,8 @@
+import { getLiveEndpoints } from "../../session/liveEndpoints";
 import { expectSuccess } from "@workspace/platform";
-import { getSharedEndpoints } from "../../session/bootTransport";
 import { basename } from "@workspace/utils/pure";
-import type { DirectSpec, StatRow } from "@workspace/benchmarks";
+import type { DirectSpec } from "@workspace/benchmarks/spec";
+import type { StatRow } from "@workspace/benchmarks/harness";
 
 import {
   bootLongTasks,
@@ -306,7 +307,7 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
 
   try {
     const { md } = await buildTtiReportData(meta);
-    const path = await getSharedEndpoints().queries
+    const path = await getLiveEndpoints().queries
       .write_dev_report({
         file_name: "tti-report.md",
         contents: md,
@@ -328,7 +329,7 @@ export const ttiBenchSpec: DirectSpec = {
     const notes: string[] = [];
     const { rows: ttiRows, md } = await buildTtiReportData(meta);
     try {
-      const path = await getSharedEndpoints().queries
+      const path = await getLiveEndpoints().queries
         .write_dev_report({
           file_name: "tti-report.md",
           contents: md,

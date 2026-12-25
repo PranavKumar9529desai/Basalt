@@ -1,3 +1,4 @@
+import { getLiveEndpoints } from "../session/liveEndpoints";
 /**
  * benchServices — the real `BenchServices` implementation for the desktop
  * app: fixture creation/teardown via vault IPC, tab open/close via the
@@ -8,14 +9,13 @@
  * this interface.
  */
 import { expectSuccess, setIpcTimingListener } from "@workspace/platform";
-import { getSharedEndpoints } from "../session/bootTransport";
 import { extensionOf, isCanvasPath, isMarkdownPath } from "@workspace/utils/pure";
 import {
   benchTrace,
-  type BenchServices,
   type ProcessMetricSample,
   type RustIpcSpan,
-} from "@workspace/benchmarks";
+} from "@workspace/benchmarks/openTrace";
+import type { BenchServices } from "@workspace/benchmarks/spec";
 import type { Workspace, WorkspaceTabs } from "../../features/workspace";
 import { routeEntry } from "../actions/openEntry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
@@ -134,7 +134,7 @@ async function removeStaleFixture(name: string): Promise<void> {
   }
   for (const onDisk of candidates) {
     try {
-      await getSharedEndpoints().hostCommands.host_trash_paths({ paths: [onDisk] }).then(expectSuccess);
+      await getLiveEndpoints().hostCommands.host_trash_paths({ paths: [onDisk] }).then(expectSuccess);
     } catch {
       // not present (or not a note) — nothing to clean
     }
@@ -147,13 +147,13 @@ async function createFixtureOnDisk(
   await removeStaleFixture(name);
   if (name.endsWith("/")) {
     const folderName = name.replace(/\/+$/, "");
-    await getSharedEndpoints().queries
+    await getLiveEndpoints().queries
       .create_folder({ name: folderName, parent: null })
       .then(expectSuccess);
     return folderName;
   }
   if (extensionOf(name) === "base") {
-    const saved = await getSharedEndpoints().queries
+    const saved = await getLiveEndpoints().queries
       .save_base({ path: name, content })
       .then(expectSuccess);
     return saved.path;
@@ -163,18 +163,18 @@ async function createFixtureOnDisk(
   // an untitled `.canvas` (returns the absolute path) and save_canvas writes
   // the fixture payload (validated as JSON Canvas).
   if (isCanvasPath(name)) {
-    const created = await getSharedEndpoints().queries
+    const created = await getLiveEndpoints().queries
       .create_untitled_canvas({ parent: null })
       .then(expectSuccess);
-    await getSharedEndpoints().queries
+    await getLiveEndpoints().queries
       .save_canvas({ path: created.path, content })
       .then(expectSuccess);
     return created.path;
   }
-  const created = await getSharedEndpoints().queries
+  const created = await getLiveEndpoints().queries
     .create_note({ name, parent: null })
     .then(expectSuccess);
-  await getSharedEndpoints().queries.save_note({ path: created.path, content }).then(expectSuccess);
+  await getLiveEndpoints().queries.save_note({ path: created.path, content }).then(expectSuccess);
   return created.path;
 }
 
@@ -202,7 +202,7 @@ export const benchServices: BenchServices = {
       ?.getAllLeaves()
       .find((candidate) => leafPath(candidate) === path);
     if (leaf && workspace) workspace.closeLeaf(leaf);
-    await getSharedEndpoints().hostCommands.host_trash_paths({ paths: [path] }).then(expectSuccess);
+    await getLiveEndpoints().hostCommands.host_trash_paths({ paths: [path] }).then(expectSuccess);
   },
 
   async openViewTab(viewType, title) {
@@ -244,7 +244,7 @@ export async function writeReport(
   fileName: string,
   contents: string,
 ): Promise<string> {
-  return getSharedEndpoints().queries
+  return getLiveEndpoints().queries
     .write_dev_report({ file_name: fileName, contents })
     .then(expectSuccess);
 }
@@ -257,15 +257,15 @@ export function ensureBenchTraceConfigured(): void {
   traceConfigured = true;
   benchTrace.configureAdapters({
     enableRustTrace: async (enabled) => {
-      await getSharedEndpoints().queries.bench_trace_enable({ enabled }).then(expectSuccess);
+      await getLiveEndpoints().queries.bench_trace_enable({ enabled }).then(expectSuccess);
     },
     drainRustSpans: () =>
-      getSharedEndpoints().queries.bench_trace_drain().then(expectSuccess) as unknown as Promise<
+      getLiveEndpoints().queries.bench_trace_drain().then(expectSuccess) as unknown as Promise<
         RustIpcSpan[]
       >,
     sampleProcessMetrics: async () =>
       expectSuccess(
-        await getSharedEndpoints().hostCommands.get_process_metrics(),
+        await getLiveEndpoints().hostCommands.get_process_metrics(),
       ) as ProcessMetricSample[],
     setIpcTimingListener,
   });

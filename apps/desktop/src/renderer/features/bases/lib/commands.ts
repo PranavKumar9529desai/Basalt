@@ -3,9 +3,7 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import { expectSuccess, type EndpointTables } from "@workspace/platform";
-import {
-  getViewEndpoints,
-} from "@workspace/views";
+import { requireBasesEndpoints } from "./basesHost";
 import type {
   BaseCellValue,
   BaseResult,
@@ -109,13 +107,13 @@ export interface MutateBasePropertiesResult {
 }
 
 export function runBaseWindow(args: RunBaseWindowArgs): Promise<BaseResult> {
-  return getViewEndpoints().queries.run_base_window(args).then(expectSuccess);
+  return requireBasesEndpoints().queries.run_base_window(args).then(expectSuccess);
 }
 
 export async function patchBaseAndQuery(
   args: PatchBaseAndQueryArgs,
 ): Promise<[SaveBaseResult, BaseResult | null]> {
-  const { saved, result } = await getViewEndpoints()
+  const { saved, result } = await requireBasesEndpoints()
     .queries.patch_base_and_query(args)
     .then(expectSuccess);
   return [saved, result ?? null];
@@ -124,7 +122,7 @@ export async function patchBaseAndQuery(
 export function mutateBaseProperties(
   args: MutateBasePropertiesArgs,
 ): Promise<MutateBasePropertiesResult> {
-  return getViewEndpoints()
+  return requireBasesEndpoints()
     .queries.mutate_base_properties(args)
     .then(expectSuccess);
 }
@@ -135,7 +133,7 @@ export function basesCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("bases:create", {
       available: () => true,
       action: async () => {
-        const created = await getViewEndpoints().queries
+        const created = await requireBasesEndpoints().queries
           .create_base({ parent: null })
           .then(expectSuccess);
         await openCreated?.(created.path);

@@ -1,6 +1,6 @@
 import { cn } from "@workspace/ui/lib/utils";
 import { DisposableStore } from "@workspace/utils/pure";
-import type { ViewServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/app-api";
 import type { ActiveGridDrag } from "../../lib/gridDrag";
 import type { CardGridLayout } from "../../lib/gridLayout";
 import type { MarkdownThumbnailRuntime } from "../../lib/markdownThumbnail";
