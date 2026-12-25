@@ -361,7 +361,7 @@ export class EditorController {
         }
         const wasDirty = docKey ? this.documentLeases.isDirty(docKey) : false;
         const backToSaved = docKey && wasDirty ? this.reconcileDirtyWithSaved(docKey, state.doc) : false;
-        if (!wasDirty && !backToSaved) {
+        if (!wasDirty && !backToSaved && (!docKey || !this.documentLeases.has(docKey))) {
           this.io.setSaveStatus("unsaved");
         }
 
@@ -881,7 +881,6 @@ export class EditorController {
       // cancels via DocumentPath.rebase().
       const lease = this.documentLeases.lease(docKey);
       if (lease) lease.rebase(doc.toString(), lease.revision());
-      this.projectDirty(docKey);
     }
     return true;
   }

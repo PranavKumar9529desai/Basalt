@@ -1162,26 +1162,33 @@ describe("EditorController", () => {
   });
 
   it("a pending autosave cannot outlive the repoint and re-save the incoming doc", async () => {
-    vi.useFakeTimers();
     const { controller, io } = makeController(tabA);
-    const { view } = makeFakeView();
-    controller.setView(view);
-    await vi.advanceTimersByTimeAsync(1);
-    io.saveFile = vi.fn().mockResolvedValue(undefined);
-    view.dispatch({ changes: { from: 0, insert: "x" } });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    try {
+      controller.setView(view);
+      await tick();
+      vi.useFakeTimers();
+      io.saveFile = vi.fn().mockResolvedValue(undefined);
+      view.dispatch({ changes: { from: 0, insert: "x" } });
 
-    const atB = { ...tabA, path: "/v/b.md", title: "b", docEpoch: 1 };
-    io.readFile = vi.fn().mockResolvedValue("b content");
-    controller.setCurrentTab(atB);
-    await controller.showTab(atB); // repoint completes; A was flushed on the way
+      const atB = { ...tabA, path: "/v/b.md", title: "b", docEpoch: 1 };
+      io.readFile = vi.fn().mockResolvedValue("b content");
+      controller.setCurrentTab(atB);
+      await controller.showTab(atB); // repoint completes; A was flushed on the way
 
-    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
 
-    // A was written once, on the swap; the dead timer must not write again —
-    // and above all never at B's path.
-    expect(io.saveFile).toHaveBeenCalledTimes(1);
-    expect(io.saveFile).toHaveBeenCalledWith(tabA.path, "xdisk content");
-    vi.useRealTimers();
+      // A was written once, on the swap; the dead timer must not write again —
+      // and above all never at B's path.
+      expect(io.saveFile).toHaveBeenCalledTimes(1);
+      expect(io.saveFile).toHaveBeenCalledWith(tabA.path, "xdisk content");
+    } finally {
+      vi.useRealTimers();
+      controller.destroy();
+      parent.remove();
+    }
   });
 
   it("two tabs on one document share the cached document, so neither goes stale", async () => {
@@ -1252,41 +1259,49 @@ describe("EditorController", () => {
 
   it("an external write invalidates the cached copy, but never a dirty one", async () => {
     const { controller, io } = makeController(tabA);
-    const { view, lastState } = makeFakeView();
-    controller.setView(view);
-    await tick();
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    try {
+      controller.setView(view);
+      await tick();
 
-    const atB = {
-      ...tabA,
-      id: "tab-b",
-      path: "/v/b.md",
-      title: "b",
-    };
-    io.readFile = vi.fn().mockResolvedValue("b content");
-    controller.setCurrentTab(atB);
-    await controller.showTab(atB);
-    controller.setCurrentTab(tabA);
-    await controller.showTab(tabA);
+      const atB = {
+        ...tabA,
+        id: "tab-b",
+        path: "/v/b.md",
+        title: "b",
+      };
+      io.readFile = vi.fn().mockResolvedValue("b content");
+      controller.setCurrentTab(atB);
+      await controller.showTab(atB);
+      controller.setCurrentTab(tabA);
+      await controller.showTab(tabA);
 
-    // Clean cached copy: dropped, so activation re-reads the file.
-    controller.invalidateDocumentPath("/v/b.md");
-    io.readFile = vi.fn().mockResolvedValue("b v2");
-    controller.setCurrentTab(atB);
-    await controller.showTab(atB);
-    expect(io.readFile).toHaveBeenCalledWith("/v/b.md");
-    expect(lastState.current.doc.toString()).toBe("b v2");
+      // Clean cached copy: dropped, so activation re-reads the file.
+      controller.invalidateDocumentPath("/v/b.md");
+      io.readFile = vi.fn().mockResolvedValue("b v2");
+      controller.setCurrentTab(atB);
+      await controller.showTab(atB);
+      expect(io.readFile).toHaveBeenCalledWith("/v/b.md");
+      expect(view.state.doc.toString()).toBe("b v2");
 
-    // Dirty copy: kept — the conflict banner owns that decision, and silently
-    // dropping it would lose the user's edits.
-    view.dispatch({ changes: { from: 0, insert: "!" } });
-    controller.setCurrentTab(tabA);
-    await controller.showTab(tabA);
-    controller.invalidateDocumentPath("/v/b.md");
-    io.readFile = vi.fn().mockResolvedValue("b v3");
-    controller.setCurrentTab(atB);
-    await controller.showTab(atB);
-    expect(io.readFile).not.toHaveBeenCalled();
-    expect(lastState.current.doc.toString()).toBe("!b v2");
+      // Dirty copy: kept — the conflict banner owns that decision, and silently
+      // dropping it would lose the user's edits.
+      view.dispatch({ changes: { from: 0, insert: "!" } });
+      io.saveFile = vi.fn(() => new Promise<never>(() => {}));
+      controller.setCurrentTab(tabA);
+      await controller.showTab(tabA);
+      controller.invalidateDocumentPath("/v/b.md");
+      io.readFile = vi.fn().mockResolvedValue("b v3");
+      controller.setCurrentTab(atB);
+      await controller.showTab(atB);
+      expect(io.readFile).not.toHaveBeenCalled();
+      expect(view.state.doc.toString()).toBe("!b v2");
+    } finally {
+      controller.destroy();
+      parent.remove();
+    }
   });
 
   it("rename repoint (path change, same docEpoch) keeps the cached doc hot", async () => {

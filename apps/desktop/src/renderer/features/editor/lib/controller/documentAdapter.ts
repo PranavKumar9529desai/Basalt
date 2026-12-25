@@ -135,6 +135,8 @@ export class MarkdownDocumentLeases {
   private ownedAuthority: DocumentAuthority | null = null;
   private readonly leases = new Map<string, DocumentLease>();
   private readonly adapters = new Map<string, MarkdownLeafAdapter>();
+  /** Last dirty verdict pushed to the pane projection, for edit/states dedupe. */
+  private readonly projectedDirty = new Map<string, boolean>();
   private externalSource?: { dispose(): void };
 
   constructor(surface: MarkdownDocumentSurface, ownerId: string) {
@@ -216,6 +218,7 @@ export class MarkdownDocumentLeases {
     if (!lease) return Promise.resolve();
     this.leases.delete(path);
     this.adapters.delete(path);
+    this.projectedDirty.delete(path);
     return lease.release().catch((error) => {
       if (!isDocumentConflictError(error)) console.error(error);
     });
@@ -228,6 +231,7 @@ export class MarkdownDocumentLeases {
     this.authority().discardPath(path);
     this.leases.delete(path);
     this.adapters.delete(path);
+    this.projectedDirty.delete(path);
     void lease.release().catch(() => {});
   }
 
@@ -243,6 +247,11 @@ export class MarkdownDocumentLeases {
       this.adapters.delete(from);
       adapter.rename(to);
       this.adapters.set(to, adapter);
+    }
+    const projected = this.projectedDirty.get(from);
+    if (projected !== undefined) {
+      this.projectedDirty.delete(from);
+      this.projectedDirty.set(to, projected);
     }
     (
       this.surface.sharedAuthority() ?? this.ownedAuthority
@@ -304,16 +313,8 @@ export class MarkdownDocumentLeases {
 
   handleConflict(path: string, state: "modified" | "deleted" | null): void {
     const io = this.surface.io;
-    this.surface.projectDirty(path);
     if (this.surface.currentPath() !== path) return;
     this.surface.onConflictChange?.(state !== null);
-    io.setSaveStatus(
-      state !== null
-        ? "conflict"
-        : this.surface.isDirty(path)
-          ? "unsaved"
-          : "saved",
-    );
     io.setStatus(
       state === null
         ? null
@@ -325,11 +326,13 @@ export class MarkdownDocumentLeases {
 
   handleState(path: string, state: DocumentLeaseState): void {
     if (state === "clean") {
+      const was = this.projectedDirty.get(path) ?? false;
       // Finalize the write here as well as in the explicit save flow: an
       // authority-debounced autosave has no runCasSave around it. The adapter
       // that persisted holds the exact written bytes (save-time linting).
       const written = this.adapters.get(path)?.takeWritten();
       if (written) {
+        this.projectedDirty.set(path, false);
         const current = this.documentText(path);
         this.surface.setSavedText(path, written.text);
         if (current !== written.sent && current !== written.text) {
@@ -342,7 +345,13 @@ export class MarkdownDocumentLeases {
         this.surface.noteSaved(path);
         return;
       }
+      if (!was) return;
+      this.projectedDirty.set(path, false);
+      this.surface.projectDirty(path);
+      return;
     }
+    if (this.projectedDirty.get(path) === true) return;
+    this.projectedDirty.set(path, true);
     // Keep the pane's status bar projection in step with the authority.
     this.surface.projectDirty(path);
   }
@@ -353,6 +362,7 @@ export class MarkdownDocumentLeases {
     const leases = [...this.leases.values()];
     this.leases.clear();
     this.adapters.clear();
+    this.projectedDirty.clear();
     this.externalSource?.dispose();
     this.externalSource = undefined;
     const owned = this.ownedAuthority;
