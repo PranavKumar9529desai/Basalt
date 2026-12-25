@@ -401,6 +401,13 @@ export interface DirectCoreSurface {
   ): ArrayBuffer | ArrayBufferView | null | undefined;
 }
 
+const HANDSHAKE_COMMANDS: ReadonlySet<string> = new Set([
+  "boot",
+  "set_vault",
+  "open_vault",
+  "create_new_vault",
+]);
+
 export interface AnswerDirectOptions {
   /** Bulk commands answered as raw bytes with zero JSON bytes. */
   readonly binaryCommands?: ReadonlySet<string>;
@@ -507,6 +514,21 @@ export async function answerDirectRequest(
   }
   const command = line.command;
   const args = (line.args ?? {}) as Record<string, unknown>;
+  const requestZero =
+    frame.coreInstanceId === 0 && frame.vaultEpoch === 0;
+  const currentMatches =
+    frame.coreInstanceId === coreInstanceId &&
+    frame.vaultEpoch === vaultEpoch;
+  if (
+    !HANDSHAKE_COMMANDS.has(command) &&
+    !requestZero &&
+    !currentMatches
+  ) {
+    return errorReply(
+      "stale_generation",
+      `stale generation: expected (${coreInstanceId}, ${vaultEpoch}), received (${frame.coreInstanceId}, ${frame.vaultEpoch})`,
+    );
+  }
   try {
     if (frame.flags & DIRECT_FRAME_HAS_BINARY) {
       if (options.byteCommands && !options.byteCommands.has(command)) {

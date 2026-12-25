@@ -281,3 +281,90 @@ describe("createApp dropped terminal indexing-complete", () => {
     expect(app.vault.indexingProgress).toBeNull();
   });
 });
+
+
+describe("createEventIngress direct transport reset lifecycle", () => {
+  let transport: FakeTransport;
+  let events: EventBus;
+  let store: DisposableStore;
+  let ingress: EventIngress;
+
+  beforeEach(() => {
+    transport = createFakeTransport();
+    events = new EventBus();
+    store = new DisposableStore();
+    ingress = createEventIngress({
+      transport,
+      getRevision: async () => {
+        const outcome = await transport.send("get_vault_revision");
+        if (!outcome.ok) throw new Error(outcome.error.message);
+        return outcome.value as VaultRevisionPayload;
+      },
+      listen: transport.listen,
+      events,
+      store,
+      focusTarget: null,
+      visibilityTarget: null,
+    });
+  });
+
+  afterEach(() => {
+    store.dispose();
+  });
+
+  it("subscribes through the direct transport event surface and releases it", () => {
+    expect(transport.listenerCount()).toBe(5);
+    store.dispose();
+    expect(transport.listenerCount()).toBe(0);
+  });
+
+  it("auto-resets on core respawn and drops late indexing from the old run", () => {
+    const resets: unknown[] = [];
+    const complete: unknown[] = [];
+    events.on("vault:reset", (payload) => resets.push(payload));
+    events.on("vault:indexing-complete", (payload) => complete.push(payload));
+
+    transport.emit("vault::stage", { generation: 3, stage: "ready" });
+    transport.emit("vault://indexing-complete", {
+      total: 2,
+      duration_ms: 1,
+    });
+    expect(complete).toEqual([{ total: 2, duration_ms: 1 }]);
+
+    transport.triggerReset("core-respawn");
+    expect(resets).toEqual([
+      { ingressEpoch: 1, generation: null, reason: "core-respawn" },
+    ]);
+
+    // Late completion from the superseded run is fenced until the new boot
+    // stage establishes its generation.
+    transport.emit("vault://indexing-complete", {
+      total: 9,
+      duration_ms: 80,
+    });
+    expect(complete).toHaveLength(1);
+    expect(ingress.snapshot().droppedEvents).toBe(1);
+
+    transport.emit("vault::stage", { generation: 1, stage: "ready" });
+    transport.emit("vault://indexing-complete", {
+      total: 4,
+      duration_ms: 5,
+    });
+    expect(complete).toEqual([
+      { total: 2, duration_ms: 1 },
+      { total: 4, duration_ms: 5 },
+    ]);
+  });
+
+  it("resets on an overflow reset frame so replay starts from a clean fence", () => {
+    const resets: unknown[] = [];
+    events.on("vault:reset", (payload) => resets.push(payload));
+
+    transport.triggerReset("event-overflow");
+    expect(resets).toEqual([
+      { ingressEpoch: 1, generation: null, reason: "event-overflow" },
+    ]);
+    transport.emit("vault::stage", { generation: 2, stage: "ready" });
+    expect(ingress.snapshot().generation).toBe(2);
+  });
+});

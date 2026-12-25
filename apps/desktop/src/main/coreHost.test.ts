@@ -110,7 +110,7 @@ function emitActiveVault(child: FakeCore, path: string | null): void {
 function fakeWindow(): BrowserWindow {
   return {
     isDestroyed: () => false,
-    webContents: { postMessage: vi.fn() },
+    webContents: { postMessage: vi.fn(), send: vi.fn() },
   } as unknown as BrowserWindow;
 }
 
@@ -281,6 +281,50 @@ describe("core supervisor recovery", () => {
       null,
       [expect.anything()],
     );
+  });
+
+  it("routes explicit indexing-complete lifecycle to trim/bench callbacks", async () => {
+    const host = new CoreHost();
+    host.start();
+    await host.whenReady();
+    const seen: string[] = [];
+    host.onIndexingComplete(() => {
+      seen.push("complete");
+      host.trim();
+    });
+
+    children[0].emit("message", { type: "indexing-complete" });
+
+    expect(seen).toEqual(["complete"]);
+    expect(
+      children[0].posted.some((message) => message.type === "trim"),
+    ).toBe(true);
+  });
+
+  it("forwards legacy plugin-event relay messages without touching lifecycle state", async () => {
+    const host = new CoreHost();
+    const window = fakeWindow();
+    host.setWindow(window);
+    host.start();
+    await host.whenReady();
+    let indexed = 0;
+    host.onIndexingComplete(() => {
+      indexed += 1;
+    });
+
+    children[0].emit("message", {
+      type: "plugin-event",
+      event: "plugin://event",
+      payload: { pluginId: "p1", event: "ready", jsonPayload: "{}" },
+    });
+
+    expect(window.webContents.send).toHaveBeenCalledWith("plugin://event", {
+      pluginId: "p1",
+      event: "ready",
+      jsonPayload: "{}",
+    });
+    expect(indexed).toBe(0);
+    expect(host.activeVaultRoot()).toBeNull();
   });
 
   it("stays down once shutdown is requested", async () => {

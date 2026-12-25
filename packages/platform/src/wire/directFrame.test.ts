@@ -368,14 +368,50 @@ describe("JS reference oracle parity", () => {
 
     const overridden = decodeDirectFrame(
       await answerDirectRequest(
-        encodeDirectRequest(86, "get_clock_anchor", {}, 11, 3),
+        encodeDirectRequest(86, "get_clock_anchor", {}, 99, 7),
         surface,
         { ...opts, identity: { coreInstanceId: 99, vaultEpoch: 7 } },
       ),
     );
+    expect(overridden.kind).toBe(DirectFrameKind.Response);
     expect(overridden.requestId).toBe(86);
     expect(overridden.coreInstanceId).toBe(99);
     expect(overridden.vaultEpoch).toBe(7);
+
+    const stale = decodeDirectFrame(
+      await answerDirectRequest(
+        encodeDirectRequest(87, "get_clock_anchor", {}, 11, 3),
+        surface,
+        { ...opts, identity: { coreInstanceId: 99, vaultEpoch: 7 } },
+      ),
+    );
+    expect(stale.kind).toBe(DirectFrameKind.Error);
+    expect(stale.requestId).toBe(87);
+    expect(stale.coreInstanceId).toBe(99);
+    expect(stale.vaultEpoch).toBe(7);
+    expect(stale.json).toMatchObject({ code: "stale_generation" });
+
+    const bootstrap = decodeDirectFrame(
+      await answerDirectRequest(
+        encodeDirectRequest(88, "get_clock_anchor", {}, 0, 0),
+        surface,
+        { ...opts, identity: { coreInstanceId: 99, vaultEpoch: 7 } },
+      ),
+    );
+    expect(bootstrap.kind).toBe(DirectFrameKind.Response);
+    expect(bootstrap.coreInstanceId).toBe(99);
+    expect(bootstrap.vaultEpoch).toBe(7);
+
+    const handshake = decodeDirectFrame(
+      await answerDirectRequest(
+        encodeDirectRequest(89, "set_vault", { path: "/v" }, 11, 3),
+        surface,
+        { ...opts, identity: { coreInstanceId: 99, vaultEpoch: 8 } },
+      ),
+    );
+    expect(handshake.kind).toBe(DirectFrameKind.Response);
+    expect(handshake.coreInstanceId).toBe(99);
+    expect(handshake.vaultEpoch).toBe(8);
 
     const validation = decodeDirectFrame(
       await answerDirectRequest(

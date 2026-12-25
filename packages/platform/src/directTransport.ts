@@ -164,6 +164,19 @@ export interface DirectTransport {
   adoptGeneration(generation: number): void;
   /** Current generation/vault epoch of this instance (0 before any adoption). */
   snapshotGeneration(): number;
+  /**
+   * Subscribe to framed Rust events by topic. Returns a synchronous
+   * unsubscribe; event frames stay out of dropped request-frame accounting.
+   */
+  onEvent<T = unknown>(
+    topic: string,
+    handler: (payload: T) => void,
+  ): () => void;
+  /**
+   * Notified when the core port is replaced or closes (core respawn / HMR) or
+   * when the event stream overflows its pre-attach buffer (`event-overflow`).
+   */
+  onReset(handler: (reason: string) => void): () => void;
   readonly pendingCount: number;
   readonly droppedFrames: number;
 }
@@ -184,6 +197,13 @@ const bulkNames: ReadonlySet<string> = new Set<string>(bulkEndpoints);
 const binaryBodyNames: ReadonlySet<string> = new Set<string>(
   binaryBodyEndpoints,
 );
+
+const HANDSHAKE_COMMANDS: ReadonlySet<string> = new Set([
+  "boot",
+  "set_vault",
+  "open_vault",
+  "create_new_vault",
+]);
 
 /** Byte-input commands generated from the Rust manifest. */
 export const BYTE_COMMANDS: ReadonlySet<string> = new Set<string>(
@@ -247,6 +267,8 @@ export function createDirectTransport(
     readonly endpoint: string;
     finish(outcome: TransportOutcome<never> | null): void;
   }>();
+  const eventListeners = new Map<string, Set<(payload: unknown) => void>>();
+  const resetListeners = new Set<(reason: string) => void>();
 
   function timed<T>(
     command: string,
@@ -291,6 +313,24 @@ export function createDirectTransport(
       vaultEpoch = next;
     },
     snapshotGeneration: () => vaultEpoch,
+    onEvent: (topic, handler) => {
+      let set = eventListeners.get(topic);
+      if (!set) {
+        set = new Set();
+        eventListeners.set(topic, set);
+      }
+      const listener = handler as (payload: unknown) => void;
+      set.add(listener);
+      return () => {
+        set.delete(listener);
+      };
+    },
+    onReset: (handler) => {
+      resetListeners.add(handler);
+      return () => {
+        resetListeners.delete(handler);
+      };
+    },
     get pendingCount() {
       return pending.size + hostPending.size + portWaiters.size;
     },
@@ -374,17 +414,105 @@ export function createDirectTransport(
     });
   }
 
-  function isIdentityMismatch(
+  function notifyReset(reason: string): void {
+    for (const listener of Array.from(resetListeners)) {
+      try {
+        listener(reason);
+      } catch (error) {
+        console.error("[directTransport] reset listener failed:", error);
+      }
+    }
+  }
+
+  function emitTransportEvent(topic: string, payload: unknown): void {
+    const set = eventListeners.get(topic);
+    if (!set || set.size === 0) return;
+    for (const listener of Array.from(set)) {
+      try {
+        listener(payload);
+      } catch (error) {
+        console.error(`[directTransport] event listener for '${topic}' failed:`, error);
+      }
+    }
+  }
+
+  /**
+   * Judge a reply against the request's expected identity and the transport's
+   * current identity. Handshake/bootstrap requests may establish a new pair;
+   * ordinary requests are fenced as stale when any mismatch remains.
+   */
+  function replyIsStale(
     entry: PendingRequest,
     frameCoreInstanceId: number,
     frameVaultEpoch: number,
+    mayAdopt: boolean,
   ): boolean {
-    return (
-      frameVaultEpoch !== entry.vaultEpoch ||
-      frameVaultEpoch !== vaultEpoch ||
-      frameCoreInstanceId !== entry.coreInstanceId ||
-      frameCoreInstanceId !== coreInstanceId
-    );
+    if (
+      entry.coreInstanceId !== coreInstanceId ||
+      entry.vaultEpoch !== vaultEpoch
+    ) {
+      return true;
+    }
+    if (
+      frameCoreInstanceId === coreInstanceId &&
+      frameVaultEpoch === vaultEpoch
+    ) {
+      return false;
+    }
+    if (mayAdopt && frameCoreInstanceId !== 0) {
+      const bootstrap = entry.coreInstanceId === 0 && entry.vaultEpoch === 0;
+      if (bootstrap || HANDSHAKE_COMMANDS.has(entry.endpoint)) {
+        coreInstanceId = frameCoreInstanceId;
+        vaultEpoch = frameVaultEpoch;
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function handleEventFrame(frame: {
+    json: unknown;
+    coreInstanceId: number;
+    vaultEpoch: number;
+  }): void {
+    const envelope = frame.json as { event?: unknown; payload?: unknown } | null;
+    if (
+      typeof envelope !== "object" ||
+      envelope === null ||
+      typeof envelope.event !== "string"
+    ) {
+      return;
+    }
+    const frameCore = frame.coreInstanceId;
+    const frameEpoch = frame.vaultEpoch;
+    if (coreInstanceId === 0 && vaultEpoch === 0) {
+      // First contact after attach/respawn: the event establishes the pair.
+      coreInstanceId = frameCore;
+      vaultEpoch = frameEpoch;
+    } else if (frameCore !== coreInstanceId) {
+      // Late frame from a superseded core instance.
+      return;
+    } else if (frameEpoch < vaultEpoch) {
+      // Stale epoch event (old vault before a switch).
+      return;
+    } else if (frameEpoch > vaultEpoch) {
+      // Early new-epoch event may precede the set_vault response on the wire.
+      vaultEpoch = frameEpoch;
+    }
+    const topic = envelope.event;
+    const payload = envelope.payload;
+    if (topic === "vault:reset") {
+      const reason =
+        typeof payload === "object" &&
+        payload !== null &&
+        typeof (payload as { reason?: unknown }).reason === "string"
+          ? (payload as { reason: string }).reason
+          : "reset";
+      notifyReset(reason);
+      emitTransportEvent(topic, payload);
+      return;
+    }
+    emitTransportEvent(topic, payload);
   }
 
   function onPortMessage(event: { data: unknown }): void {
@@ -404,10 +532,11 @@ export function createDirectTransport(
         ? pending.get(salvaged.requestId)
         : undefined;
       if (entry) {
-        const stale = isIdentityMismatch(
+        const stale = replyIsStale(
           entry,
           salvaged.coreInstanceId,
           salvaged.vaultEpoch,
+          false,
         );
         settle(
           salvaged.requestId,
@@ -427,7 +556,7 @@ export function createDirectTransport(
       return;
     }
     if (frame.kind === DirectFrameKind.Event) {
-      // Event frames belong to the event subscriber (wired in T29), not pending RPCs.
+      handleEventFrame(frame);
       return;
     }
     const entry = pending.get(frame.requestId);
@@ -435,7 +564,14 @@ export function createDirectTransport(
       dropped++;
       return;
     }
-    if (isIdentityMismatch(entry, frame.coreInstanceId, frame.vaultEpoch)) {
+    if (
+      replyIsStale(
+        entry,
+        frame.coreInstanceId,
+        frame.vaultEpoch,
+        true,
+      )
+    ) {
       settle(
         frame.requestId,
         failure(
@@ -491,7 +627,11 @@ export function createDirectTransport(
       for (const [id, entry] of pending) {
         settle(id, failure("core_restarted", entry.endpoint, "core restarted"));
       }
-      vaultEpoch += 1;
+      // A replacement port belongs to a new core incarnation (or an HMR
+      // reload); establish the pair from the first frame on the new port.
+      coreInstanceId = 0;
+      vaultEpoch = 0;
+      notifyReset("core-respawn");
     }
     port = next;
     port.onmessage = onPortMessage;
@@ -499,8 +639,14 @@ export function createDirectTransport(
       if (port !== next) return;
       port = null;
       for (const [id, entry] of pending) {
-        settle(id, failure("shutdown", entry.endpoint, "core port closed"));
+        settle(
+          id,
+          failure("core_restarted", entry.endpoint, "core restarted"),
+        );
       }
+      coreInstanceId = 0;
+      vaultEpoch = 0;
+      notifyReset("core-respawn");
     };
     port.start?.();
     for (const waiter of portWaiters) waiter.finish(null);

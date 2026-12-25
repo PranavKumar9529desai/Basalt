@@ -128,26 +128,6 @@ fn unknown_command(cmd: &str) -> CodedError {
     }
 }
 
-fn maybe_announce_active_vault(cmd: &str, value: &Value) {
-    if !matches!(
-        cmd,
-        "boot" | "set_vault" | "open_vault" | "create_new_vault"
-    ) {
-        return;
-    }
-    let Some(obj) = value.as_object() else {
-        return;
-    };
-    if !obj.contains_key("vault_path") {
-        return;
-    }
-    let path = obj.get("vault_path").and_then(Value::as_str);
-    crate::events::emit(
-        "lifecycle::active-vault",
-        serde_json::json!({ "path": path }),
-    );
-}
-
 pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
     crate::ipc_stats::record_call(&payload, false);
     let spec = crate::ipc::manifest::find(cmd)
@@ -155,7 +135,6 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
     let value = run_handler(spec, payload)
         .await
         .map_err(|error| napi::Error::from_reason(error.message))?;
-    maybe_announce_active_vault(cmd, &value);
     Ok(value)
 }
 
@@ -215,6 +194,22 @@ pub async fn route_framed(input: &[u8]) -> Vec<u8> {
     route_framed_with_options(input, FrameLimits::DEFAULT, None).await
 }
 
+const STALE_GENERATION: &str = "stale_generation";
+
+fn is_handshake_command(cmd: &str) -> bool {
+    matches!(
+        cmd,
+        "boot" | "set_vault" | "open_vault" | "create_new_vault"
+    )
+}
+
+fn current_wire_identity(identity_override: Option<(u32, u32)>) -> (u32, u32) {
+    identity_override.unwrap_or_else(|| {
+        let epoch = crate::get_state().session_epoch();
+        (epoch.core_instance_id, epoch.vault_epoch)
+    })
+}
+
 /// Same as [`route_framed`] with injectable payload limits and optional
 /// response identity override (used by epoch fencing and parity tests).
 pub async fn route_framed_with_options(
@@ -241,7 +236,7 @@ where
             return encode_error_frame(error.identity, FRAME_ERROR_INVALID_FRAME, &error.message);
         }
     };
-    let reply_identity = match identity_override {
+    let malformed_identity = match identity_override {
         Some((core_instance_id, vault_epoch)) => FrameIdentity {
             request_id: frame.identity.request_id,
             core_instance_id,
@@ -252,15 +247,49 @@ where
     let request = match parse_request_payload(&frame) {
         Ok(req) => req,
         Err(error) => {
-            return encode_error_frame(reply_identity, FRAME_ERROR_INVALID_FRAME, &error.message);
+            return encode_error_frame(
+                malformed_identity,
+                FRAME_ERROR_INVALID_FRAME,
+                &error.message,
+            );
         }
     };
+    let (current_core, current_epoch) = current_wire_identity(identity_override);
+    let request_zero =
+        frame.identity.core_instance_id == 0 && frame.identity.vault_epoch == 0;
+    let current_matches = frame.identity.core_instance_id == current_core
+        && frame.identity.vault_epoch == current_epoch;
+    // Bootstrap (`0,0`) and activation handshakes establish/cross epochs; an
+    // ordinary request carrying any other stale pair is fenced before dispatch.
+    if !is_handshake_command(&request.command) && !request_zero && !current_matches {
+        let reply_identity = FrameIdentity {
+            request_id: frame.identity.request_id,
+            core_instance_id: current_core,
+            vault_epoch: current_epoch,
+        };
+        return encode_error_frame(
+            reply_identity,
+            STALE_GENERATION,
+            &format!(
+                "stale generation: expected ({current_core}, {current_epoch}), received ({}, {})",
+                frame.identity.core_instance_id, frame.identity.vault_epoch
+            ),
+        );
+    }
     let has_binary = (frame.flags & DIRECT_FRAME_HAS_BINARY) != 0;
     let binary_input = has_binary.then(|| frame.binary.to_vec());
     let outcome =
         std::panic::AssertUnwindSafe(dispatch(request.command, request.args, binary_input))
             .catch_unwind()
             .await;
+    // Responses always carry the current Rust identity; `set_vault` crosses
+    // vault epochs inside the handler, so read it after dispatch.
+    let (reply_core, reply_epoch) = current_wire_identity(identity_override);
+    let reply_identity = FrameIdentity {
+        request_id: frame.identity.request_id,
+        core_instance_id: reply_core,
+        vault_epoch: reply_epoch,
+    };
     match outcome {
         Ok(Ok(FramedDispatchResult::Json(value))) => encode_json_response(reply_identity, &value),
         Ok(Ok(FramedDispatchResult::Binary(bytes))) => {
@@ -311,7 +340,6 @@ async fn dispatch_manifest(
     if let Some(spec) = crate::ipc::manifest::find(&command) {
         crate::ipc_stats::record_call(&args, false);
         let value = run_handler(spec, args).await?;
-        maybe_announce_active_vault(&command, &value);
         if crate::ipc_stats::enabled() {
             if let Ok(encoded) = serde_json::to_vec(&value) {
                 crate::ipc_stats::record_result(encoded.len());
@@ -389,6 +417,15 @@ mod seam_tests {
 
     fn decode_json(bytes: &[u8]) -> Value {
         serde_json::from_slice(bytes).unwrap()
+    }
+
+    fn current_id(request_id: u32) -> FrameIdentity {
+        let epoch = crate::get_state().session_epoch();
+        FrameIdentity {
+            request_id,
+            core_instance_id: epoch.core_instance_id,
+            vault_epoch: epoch.vault_epoch,
+        }
     }
 
     #[test]
@@ -528,12 +565,11 @@ mod seam_tests {
 
     #[test]
     fn route_framed_echoes_identity_and_handles_success_error_validation_unknown() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let rt = runtime();
-        let id = FrameIdentity {
-            request_id: 77,
-            core_instance_id: 11,
-            vault_epoch: 3,
-        };
+        let id = current_id(77);
 
         // Success
         let reply = rt.block_on(route_framed(&req_frame(
@@ -592,12 +628,11 @@ mod seam_tests {
 
     #[test]
     fn route_framed_rejects_v4_malformed_and_over_limit_frames() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let rt = runtime();
-        let id = FrameIdentity {
-            request_id: 19,
-            core_instance_id: 4,
-            vault_epoch: 8,
-        };
+        let id = current_id(19);
 
         // Junk with unsalvageable header
         let reply = rt.block_on(route_framed(&[1, 2, 3]));
@@ -673,11 +708,7 @@ mod seam_tests {
         let (_root, state) = crate::commands::common::tests::temp_vault();
         *crate::get_state().session.write() = state.session.read().clone();
         let rt = runtime();
-        let id = FrameIdentity {
-            request_id: 61,
-            core_instance_id: 8,
-            vault_epoch: 5,
-        };
+        let id = current_id(61);
 
         let reply = rt.block_on(route_framed(&req_frame(
             id,
@@ -715,13 +746,99 @@ mod seam_tests {
     }
 
     #[test]
-    fn route_framed_catches_panics_and_encodes_binary_body_and_identity_override() {
+    fn route_framed_fences_stale_requests_and_stamps_current_identity() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let state = crate::get_state();
+        let before = state.session_epoch();
+        struct EpochReset {
+            before: crate::core::app_state::SessionEpoch,
+        }
+        impl Drop for EpochReset {
+            fn drop(&mut self) {
+                crate::get_state().restore_session_epoch(self.before);
+            }
+        }
+        let _reset = EpochReset { before };
+        // Force a known identity, then advance the epoch inside a handshake.
+        let mut seeded = before;
+        seeded.core_instance_id = 41;
+        seeded.vault_epoch = 2;
+        state.restore_session_epoch(seeded);
         let rt = runtime();
-        let id = FrameIdentity {
-            request_id: 55,
-            core_instance_id: 1,
-            vault_epoch: 2,
+
+        // Ordinary request with stale epoch is rejected before dispatch.
+        let stale = FrameIdentity {
+            request_id: 91,
+            core_instance_id: 41,
+            vault_epoch: 1,
         };
+        let reply = rt.block_on(route_framed_inner(
+            &req_frame(stale, "get_clock_anchor", serde_json::json!({}), None),
+            FrameLimits::DEFAULT,
+            None,
+            |_cmd, _args, _bin| async move { Ok(FramedDispatchResult::Json(serde_json::json!({}))) },
+        ));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Error);
+        assert_eq!(decoded.identity.core_instance_id, 41);
+        assert_eq!(decoded.identity.vault_epoch, 2);
+        assert_eq!(decode_json(decoded.json.unwrap())["code"], "stale_generation");
+
+        // Bootstrap (0,0) ordinary request is accepted and answered with current identity.
+        let bootstrap = FrameIdentity {
+            request_id: 92,
+            core_instance_id: 0,
+            vault_epoch: 0,
+        };
+        let reply = rt.block_on(route_framed_inner(
+            &req_frame(bootstrap, "get_clock_anchor", serde_json::json!({}), None),
+            FrameLimits::DEFAULT,
+            None,
+            |_cmd, _args, _bin| async move { Ok(FramedDispatchResult::Json(serde_json::json!({ "ok": 1 }))) },
+        ));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Response);
+        assert_eq!(decoded.identity.core_instance_id, 41);
+        assert_eq!(decoded.identity.vault_epoch, 2);
+
+        // `set_vault` crosses the epoch during dispatch; one response carries
+        // the new current pair and old-epoch ordinary requests are rejected.
+        let reply = rt.block_on(route_framed_inner(
+            &req_frame(stale, "set_vault", serde_json::json!({}), None),
+            FrameLimits::DEFAULT,
+            None,
+            |_cmd, _args, _bin| async move {
+                let next = crate::get_state().bump_vault_epoch();
+                assert_eq!(next.vault_epoch, 3);
+                Ok(FramedDispatchResult::Json(serde_json::json!({ "vault_path": "/v" })))
+            },
+        ));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Response);
+        assert_eq!(decoded.identity.core_instance_id, 41);
+        assert_eq!(decoded.identity.vault_epoch, 3);
+
+        let reply = rt.block_on(route_framed_inner(
+            &req_frame(stale, "get_clock_anchor", serde_json::json!({}), None),
+            FrameLimits::DEFAULT,
+            None,
+            |_cmd, _args, _bin| async move { Ok(FramedDispatchResult::Json(serde_json::json!({}))) },
+        ));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Error);
+        assert_eq!(decoded.identity.vault_epoch, 3);
+        assert_eq!(decode_json(decoded.json.unwrap())["code"], "stale_generation");
+    }
+
+    #[test]
+    fn route_framed_catches_panics_and_encodes_binary_body_and_identity_override() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let rt = runtime();
+        let id = current_id(55);
 
         // Panic isolation
         let req = req_frame(id, "boom", serde_json::json!({}), None);
@@ -740,8 +857,14 @@ mod seam_tests {
         );
 
         // Binary-body response kind with identity override
+        let override_id = FrameIdentity {
+            request_id: 55,
+            core_instance_id: 99,
+            vault_epoch: 7,
+        };
+        let override_req = req_frame(override_id, "boom", serde_json::json!({}), None);
         let reply = rt.block_on(route_framed_inner(
-            &req,
+            &override_req,
             FrameLimits::DEFAULT,
             Some((99, 7)),
             |_cmd, _args, _bin| async move {
@@ -781,11 +904,7 @@ mod seam_tests {
         let (_root, state) = crate::commands::common::tests::temp_vault();
         *crate::get_state().session.write() = state.session.read().clone();
         let rt = runtime();
-        let id = FrameIdentity {
-            request_id: 12,
-            core_instance_id: 6,
-            vault_epoch: 4,
-        };
+        let id = current_id(12);
 
         // Bulk binary response carries zero JSON bytes (no `"null"` prefix).
         let tree_reply = rt.block_on(route_framed(&req_frame(

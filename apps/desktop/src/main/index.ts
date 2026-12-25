@@ -236,20 +236,17 @@ async function bootApplication() {
     if (mainWindow) void coreHost.brokerPort(mainWindow);
   });
 
-  // Forward core events (`vault://*`) to the renderer. The core process owns
-  // the producer; main only relays, and the preload owns the subscription.
-  coreHost.onEvent((event, payload) => {
+  // Main receives only the lightweight lifecycle channel; hot renderer events
+  // travel framed direct-port events outside Main.
+  coreHost.onIndexingComplete(() => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.webContents.send(event, payload);
     // Indexing just finished: the peak allocation is dead weight now. Trimming
     // off the interactive path keeps post-index RSS near the pre-index baseline
     // (ADR-091 allocator invariant).
-    if (event === 'vault://indexing-complete') {
-      // Harness marker: `scripts/bench/memory-attribution.ts --wait-log` blocks
-      // on this line so "idle" is measured after the index, not during it.
-      console.log('[index] complete');
-      setTimeout(() => coreHost.trim(), 2000);
-    }
+    // Harness marker: `scripts/bench/memory-attribution.ts --wait-log` blocks
+    // on this line so "idle" is measured after the index, not during it.
+    console.log('[index] complete');
+    setTimeout(() => coreHost.trim(), 2000);
   });
 
   // Blur is the only reliably idle moment: trim here instead of on a timer.

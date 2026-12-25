@@ -230,6 +230,12 @@ pub(super) fn clear_session_if_current(
     }
     *slot = None;
     state.clear_vault_settings_cache();
+    state.bump_vault_epoch();
+    drop(slot);
+    crate::events::emit(
+        "lifecycle::active-vault",
+        serde_json::json!({ "path": null }),
+    );
     true
 }
 
@@ -256,11 +262,18 @@ pub(super) fn install_session_for_token(
     if token.is_stale() || new_session.token != *token {
         return false;
     }
+    let vault_path = new_session.path.to_string_lossy().to_string();
     *slot = Some(new_session);
     state.load_vault_settings_cache(vault_settings);
+    state.bump_vault_epoch();
     if let Some(previous) = previous {
         previous.cancel();
     }
+    drop(slot);
+    crate::events::emit(
+        "lifecycle::active-vault",
+        serde_json::json!({ "path": vault_path }),
+    );
     true
 }
 

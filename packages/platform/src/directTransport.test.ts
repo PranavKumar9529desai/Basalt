@@ -114,13 +114,16 @@ class ManualPort implements DirectPortLike {
     this.onclose?.(undefined);
   }
 
-  replyLast(value: unknown): void {
+  replyLast(
+    value: unknown,
+    identity?: { coreInstanceId?: number; vaultEpoch?: number },
+  ): void {
     const frame = decodeDirectFrame(this.sent[this.sent.length - 1]);
     this.onmessage?.({
       data: encodeDirectResponse(
         frame.requestId,
-        frame.coreInstanceId,
-        frame.vaultEpoch,
+        identity?.coreInstanceId ?? frame.coreInstanceId,
+        identity?.vaultEpoch ?? frame.vaultEpoch,
         value,
       ),
     });
@@ -391,8 +394,10 @@ describe("direct transport deadlines and shutdown", () => {
       ok: false,
       error: { code: "core_restarted", endpoint: "boot" },
     });
-    expect(transport.snapshotGeneration()).toBe(generationAtDispatch + 1);
+    expect(generationAtDispatch).toBe(0);
+    expect(transport.snapshotGeneration()).toBe(0);
     expect(first.onmessage).toBeNull();
+    expect(first.onclose).toBeNull();
     expect(transport.pendingCount).toBe(0);
 
     const next = transport.send("boot", {}, { timeoutMs: 0 });
@@ -446,17 +451,21 @@ describe("direct transport deadlines and shutdown", () => {
     });
   });
 
-  it("settles pending requests when the port closes", async () => {
+  it("settles pending requests as core_restarted and resets identity when the port closes", async () => {
     const port = new ManualPort();
     const transport = createDirectTransport({ port });
+    const resets: string[] = [];
+    transport.onReset((reason) => resets.push(reason));
 
     const pending = transport.send("boot", {}, { timeoutMs: 0 });
     port.close();
 
     await expect(pending).resolves.toMatchObject({
       ok: false,
-      error: { code: "shutdown", endpoint: "boot" },
+      error: { code: "core_restarted", endpoint: "boot" },
     });
+    expect(transport.snapshotGeneration()).toBe(0);
+    expect(resets).toEqual(["core-respawn"]);
   });
 
   it("queues a send until the first port attaches when queueUntilPort is set", async () => {
@@ -716,6 +725,203 @@ describe("direct transport deadlines and shutdown", () => {
       ok: true,
       value: { booted: true },
     });
+  });
+});
+
+describe("direct transport event frames and identity", () => {
+  it("delivers subscribed event payloads without dropped request accounting", () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+    const seen: unknown[] = [];
+    const off = transport.onEvent("vault::stage", (payload) => seen.push(payload));
+
+    port.onmessage?.({
+      data: encodeDirectEvent(7, 2, "vault::stage", {
+        generation: 1,
+        stage: "ready",
+      }),
+    });
+
+    expect(seen).toEqual([{ generation: 1, stage: "ready" }]);
+    expect(transport.droppedFrames).toBe(0);
+    expect(transport.snapshotGeneration()).toBe(2);
+
+    off();
+    port.onmessage?.({
+      data: encodeDirectEvent(7, 2, "vault::stage", {
+        generation: 1,
+        stage: "ready",
+      }),
+    });
+    expect(seen).toHaveLength(1);
+    expect(transport.droppedFrames).toBe(0);
+  });
+
+  it("adopts the first event's identity before the first response", () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+    const seen: unknown[] = [];
+    transport.onEvent("vault://indexing-complete", (payload) =>
+      seen.push(payload),
+    );
+
+    port.onmessage?.({
+      data: encodeDirectEvent(9, 4, "vault://indexing-complete", {
+        total: 2,
+        duration_ms: 1,
+      }),
+    });
+    void transport.send("get_clock_anchor", {}, { timeoutMs: 0 });
+    const request = decodeDirectFrame(port.sent[0]);
+
+    expect(seen).toEqual([{ total: 2, duration_ms: 1 }]);
+    expect(request.coreInstanceId).toBe(9);
+    expect(request.vaultEpoch).toBe(4);
+    expect(transport.snapshotGeneration()).toBe(4);
+  });
+
+  it("rejects stale events and accepts a higher epoch before set_vault's reply", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+    const seen: string[] = [];
+    transport.onEvent<{ stage: string }>("vault::stage", (payload) =>
+      seen.push(payload.stage),
+    );
+
+    const first = transport.send("get_clock_anchor", {}, { timeoutMs: 0 });
+    port.replyLast({ ok: true }, { coreInstanceId: 7, vaultEpoch: 2 });
+    await expect(first).resolves.toMatchObject({ ok: true });
+
+    // Old epoch and foreign core instance are fenced.
+    port.onmessage?.({
+      data: encodeDirectEvent(7, 1, "vault::stage", { stage: "old" }),
+    });
+    port.onmessage?.({
+      data: encodeDirectEvent(8, 2, "vault::stage", { stage: "foreign" }),
+    });
+    expect(seen).toEqual([]);
+    expect(transport.droppedFrames).toBe(0);
+
+    // New epoch event arriving before the set_vault response is accepted and
+    // advances the transport pair.
+    port.onmessage?.({
+      data: encodeDirectEvent(7, 3, "vault::stage", { stage: "new" }),
+    });
+    expect(seen).toEqual(["new"]);
+    expect(transport.snapshotGeneration()).toBe(3);
+
+    void transport.send("get_clock_anchor", {}, { timeoutMs: 0 });
+    const next = decodeDirectFrame(port.sent[port.sent.length - 1]);
+    expect(next.coreInstanceId).toBe(7);
+    expect(next.vaultEpoch).toBe(3);
+  });
+
+  it("crosses the vault epoch in one set_vault response and adopts the current pair", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+
+    const boot = transport.send("boot", {}, { timeoutMs: 0 });
+    port.replyLast({ vault_path: "/v" }, { coreInstanceId: 7, vaultEpoch: 2 });
+    await expect(boot).resolves.toMatchObject({ ok: true });
+    expect(transport.snapshotGeneration()).toBe(2);
+
+    const switchPromise = transport.send(
+      "set_vault",
+      { path: "/other" },
+      { timeoutMs: 0 },
+    );
+    const switchFrame = decodeDirectFrame(
+      port.sent[port.sent.length - 1],
+    );
+    expect(switchFrame.coreInstanceId).toBe(7);
+    expect(switchFrame.vaultEpoch).toBe(2);
+    port.replyLast({ vault_path: "/other" }, { coreInstanceId: 7, vaultEpoch: 3 });
+    await expect(switchPromise).resolves.toMatchObject({ ok: true });
+    expect(transport.snapshotGeneration()).toBe(3);
+
+    void transport.send("get_clock_anchor", {}, { timeoutMs: 0 });
+    const next = decodeDirectFrame(port.sent[port.sent.length - 1]);
+    expect(next.coreInstanceId).toBe(7);
+    expect(next.vaultEpoch).toBe(3);
+  });
+
+  it("rejects a stale ordinary reply after identity establishment", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+
+    const boot = transport.send("boot", {}, { timeoutMs: 0 });
+    port.replyLast({}, { coreInstanceId: 7, vaultEpoch: 2 });
+    await expect(boot).resolves.toMatchObject({ ok: true });
+
+    const pending = transport.send("get_clock_anchor", {}, { timeoutMs: 0 });
+    const frame = decodeDirectFrame(port.sent[port.sent.length - 1]);
+    port.onmessage?.({
+      data: encodeDirectResponse(
+        frame.requestId,
+        6,
+        2,
+        {},
+      ),
+    });
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "stale_generation", endpoint: "get_clock_anchor" },
+    });
+  });
+
+  it("notifies reset on vault:reset overflow frames", () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+    const reasons: string[] = [];
+    const topics: unknown[] = [];
+    transport.onReset((reason) => reasons.push(reason));
+    transport.onEvent("vault:reset", (payload) => topics.push(payload));
+
+    port.onmessage?.({
+      data: encodeDirectEvent(7, 2, "vault:reset", {
+        reason: "event-overflow",
+      }),
+    });
+
+    expect(reasons).toEqual(["event-overflow"]);
+    expect(topics).toEqual([{ reason: "event-overflow" }]);
+    expect(transport.droppedFrames).toBe(0);
+  });
+
+  it("resets identity on HMR port replacement and adopts the new core id", async () => {
+    const first = new ManualPort();
+    const transport = createDirectTransport({ port: first });
+    const resets: string[] = [];
+    transport.onReset((reason) => resets.push(reason));
+    const seen: unknown[] = [];
+    transport.onEvent("vault::stage", (payload) => seen.push(payload));
+
+    const boot = transport.send("boot", {}, { timeoutMs: 0 });
+    first.replyLast({}, { coreInstanceId: 7, vaultEpoch: 2 });
+    await expect(boot).resolves.toMatchObject({ ok: true });
+
+    const replacement = new ManualPort();
+    transport.attachPort(replacement);
+    expect(resets).toEqual(["core-respawn"]);
+    expect(first.onmessage).toBeNull();
+    expect(first.onclose).toBeNull();
+    expect(transport.snapshotGeneration()).toBe(0);
+
+    replacement.onmessage?.({
+      data: encodeDirectEvent(8, 1, "vault::stage", {
+        generation: 1,
+        stage: "ready",
+      }),
+    });
+    expect(seen).toEqual([{ generation: 1, stage: "ready" }]);
+    expect(transport.snapshotGeneration()).toBe(1);
+
+    const next = transport.send("get_clock_anchor", {}, { timeoutMs: 0 });
+    const frame = decodeDirectFrame(replacement.sent[replacement.sent.length - 1]);
+    expect(frame.coreInstanceId).toBe(8);
+    expect(frame.vaultEpoch).toBe(1);
+    replacement.replyLast({ ok: true });
+    await expect(next).resolves.toMatchObject({ ok: true });
   });
 });
 

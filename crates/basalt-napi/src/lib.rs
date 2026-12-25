@@ -151,10 +151,15 @@ pub fn trim_memory() -> napi::Result<()> {
 /// `dropped`). Exists so a behavioral probe can assert the queue is bounded.
 #[napi]
 pub fn event_queue_stats() -> napi::Result<String> {
+    let (buffered, overflowed, buffered_dropped) = events::buffer_stats();
     Ok(serde_json::json!({
         "installed": events::is_installed(),
         "capacity": events::MAX_QUEUE,
         "dropped": events::dropped_count(),
+        "frame_sink": events::frame_sink_installed(),
+        "buffered": buffered,
+        "overflowed": overflowed,
+        "buffered_dropped": buffered_dropped,
     })
     .to_string())
 }
@@ -168,6 +173,43 @@ pub fn set_event_emitter(
 ) -> napi::Result<()> {
     crate::events::install(callback);
     Ok(())
+}
+
+/// Register the framed direct-port event sink. Core forwards each v5 event
+/// frame buffer to the active renderer port without parsing it.
+#[napi]
+pub fn set_frame_emitter(
+    callback: napi::threadsafe_function::ThreadsafeFunction<napi::bindgen_prelude::Buffer>,
+) -> napi::Result<()> {
+    crate::events::install_frame_sink(callback);
+    Ok(())
+}
+
+/// Register the lightweight Main lifecycle sink (`active-vault` /
+/// `indexing-complete` notices). Separate from the hot event path.
+#[napi]
+pub fn set_lifecycle_emitter(
+    callback: napi::threadsafe_function::ThreadsafeFunction<serde_json::Value>,
+) -> napi::Result<()> {
+    crate::events::install_lifecycle_sink(callback);
+    Ok(())
+}
+
+/// Register the legacy plugin-topic relay sink (the unowned plugin bridge
+/// still subscribes through preload IPC).
+#[napi]
+pub fn set_plugin_event_emitter(
+    callback: napi::threadsafe_function::ThreadsafeFunction<serde_json::Value>,
+) -> napi::Result<()> {
+    crate::events::install_plugin_sink(callback);
+    Ok(())
+}
+
+/// Tell Rust whether a direct renderer port is attached. Attaching flushes the
+/// bounded pre-attach replay buffer in order; detaching buffers again.
+#[napi]
+pub fn set_core_port_attached(attached: bool) {
+    crate::events::set_core_port_attached(attached);
 }
 
 #[napi]

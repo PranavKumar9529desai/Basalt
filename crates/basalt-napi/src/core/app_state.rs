@@ -92,6 +92,30 @@ pub struct BootStageEvent {
 /// published, so `get_vault_tree` serves them.
 pub const STAGE_READY: &str = "ready";
 
+/// Rust-owned session identity: one core instance id per Core process and a
+/// vault epoch that increments on every session install/clear (ADR-0153).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionEpoch {
+    pub core_instance_id: u32,
+    pub vault_epoch: u32,
+}
+
+/// Process-wide nonzero core instance id, minted once per Core process.
+fn process_core_instance_id() -> u32 {
+    static CORE_INSTANCE_ID: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *CORE_INSTANCE_ID.get_or_init(|| {
+        let pid = u64::from(std::process::id());
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0);
+        let mixed = (pid.wrapping_mul(0x9E37_79B9_7F4A_7C15)) ^ nanos;
+        let id = (mixed ^ (mixed >> 32)) as u32;
+        if id == 0 { 1 } else { id }
+    })
+}
+
 /// Runtime plugin leaf extensions synced from the renderer (ADR-0129)
 /// via the `set_plugin_leaf_extensions` endpoint. Empty until a plugin
 /// leaf view registers.
@@ -147,6 +171,9 @@ pub struct AppState {
     pub session: RwLock<Option<Arc<VaultSession>>>,
     /// Authority owning the atomic generation counter (ADR-038).
     pub generation_source: basalt_types::GenerationSource,
+    /// Rust-owned `(coreInstanceId, vaultEpoch)` pair stamped on framed
+    /// responses/events and enforced at request ingress (ADR-0153).
+    session_epoch: RwLock<SessionEpoch>,
     /// Booted plugin host + the vault path it was booted for (ADR-046).
     pub plugins: Arc<Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
     /// In-flight `ui::prompt` requests.
@@ -283,6 +310,25 @@ impl AppState {
 
     pub fn generation_token(&self) -> basalt_types::GenerationToken {
         self.generation_source.token()
+    }
+
+    /// Current session identity pair (ADR-0153).
+    #[must_use]
+    pub fn session_epoch(&self) -> SessionEpoch {
+        *self.session_epoch.read()
+    }
+
+    /// Increment the vault epoch once per session install/clear and return the
+    /// new pair. The core instance id never changes within a Core process.
+    pub fn bump_vault_epoch(&self) -> SessionEpoch {
+        let mut epoch = self.session_epoch.write();
+        epoch.vault_epoch = epoch.vault_epoch.wrapping_add(1);
+        *epoch
+    }
+
+    #[cfg(test)]
+    pub(crate) fn restore_session_epoch(&self, epoch: SessionEpoch) {
+        *self.session_epoch.write() = epoch;
     }
 
     pub fn install_workspace_db(&self, _vault_path: &str) -> Result<(), AppError> {
@@ -484,6 +530,10 @@ impl Default for AppState {
         Self {
             session: RwLock::new(None),
             generation_source,
+            session_epoch: RwLock::new(SessionEpoch {
+                core_instance_id: process_core_instance_id(),
+                vault_epoch: 0,
+            }),
             plugins: Arc::new(Mutex::new(None)),
             plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
             link_suggest: RwLock::new(None),

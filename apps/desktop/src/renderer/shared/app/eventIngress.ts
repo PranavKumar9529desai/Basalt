@@ -1,5 +1,5 @@
 import { listen as platformListen } from "@workspace/platform";
-import type { DirectTransport, VaultChangeBatch } from "@workspace/platform";
+import type { VaultChangeBatch } from "@workspace/platform";
 import type { DisposableStore } from "@workspace/utils/pure";
 import type { EventBus } from "./EventBus";
 import type {
@@ -18,10 +18,20 @@ export type IngressListen = <T>(
   handler: (payload: T) => void,
 ) => Promise<() => void>;
 
+export interface EventIngressTransport {
+  onEvent?<T>(
+    topic: string,
+    handler: (payload: T) => void,
+  ): () => void;
+  onReset?(handler: (reason: string) => void): () => void;
+  adoptGeneration?(generation: number): void;
+}
+
 export interface EventIngressDeps {
-  /** Transport whose generation this ingress advances (adoption locality). */
-  transport: Pick<DirectTransport, "adoptGeneration">;
+  /** Direct transport whose framed event subscription feeds this ingress. */
+  transport: EventIngressTransport;
   getRevision: () => Promise<VaultRevisionPayload>;
+  /** Legacy raw listener, used only when the transport lacks event framing. */
   listen?: IngressListen;
   events: EventBus;
   store: DisposableStore;
@@ -55,6 +65,15 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   const { events, store } = deps;
   const listen: IngressListen = deps.listen ?? platformListen;
   const schedule = deps.schedule ?? queueMicrotask;
+  const subscribe = <T>(
+    topic: string,
+    handler: (payload: T) => void,
+  ): (() => void) | Promise<() => void> => {
+    if (typeof deps.transport.onEvent === "function") {
+      return deps.transport.onEvent<T>(topic, handler);
+    }
+    return listen<T>(topic, handler);
+  };
 
   let ingressEpoch = 0;
   let generation: number | null = null;
@@ -107,7 +126,6 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
 
   function acceptBatch(raw: VaultChangeBatch): void {
-    deps.transport.adoptGeneration(raw.generation);
     if (generation === null) {
       generation = raw.generation;
     } else if (raw.generation > generation) {
@@ -150,7 +168,6 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
 
   function acceptStage(payload: BootStagePayload): void {
-    deps.transport.adoptGeneration(payload.generation);
     if (payload.generation === stagedGeneration) return;
     stagedGeneration = payload.generation;
     if (generation === null) {
@@ -217,12 +234,12 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
 
   store.add(
-    listen<VaultChangeBatch>(
+    subscribe<VaultChangeBatch>(
       "vault://batch-file-changed",
       acceptBatch,
     ),
   );
-  store.add(listen<BootStagePayload>("vault::stage", acceptStage));
+  store.add(subscribe<BootStagePayload>("vault::stage", acceptStage));
   // Indexing reports carry no generation on the current wire shape, so
   // the fence is ingress-epoch-based: after a reset with no generation adopted
   // yet, a late report belongs to the superseded vault. A numeric
@@ -239,7 +256,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
 
   store.add(
-    listen<IndexingCompletePayload>(
+    subscribe<IndexingCompletePayload>(
       "vault://indexing-complete",
       (payload) => {
         const reason = indexingDropReason(payload);
@@ -252,7 +269,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     ),
   );
   store.add(
-    listen<IndexingProgressPayload>(
+    subscribe<IndexingProgressPayload>(
       "vault://indexing-progress",
       (payload) => {
         const reason = indexingDropReason(payload);
@@ -265,10 +282,23 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     ),
   );
   store.add(
-    listen<ThemeBundlePayload>("theme:bundle-updated", (payload) =>
+    subscribe<ThemeBundlePayload>("theme:bundle-updated", (payload) =>
       events.emit("theme:bundle-updated", payload),
     ),
   );
+
+  if (typeof deps.transport.onReset === "function") {
+    store.add(
+      deps.transport.onReset((reason) => {
+        if (disposed) return;
+        const nextReason =
+          reason === "event-overflow" || reason === "core-respawn"
+            ? reason
+            : reason || "core-respawn";
+        resetIngressEpoch(nextReason);
+      }),
+    );
+  }
 
   store.add(events.on("app:focus", () => requestFocusCheck()));
 

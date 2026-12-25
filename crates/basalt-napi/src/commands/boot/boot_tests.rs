@@ -358,6 +358,69 @@ fn graph_tree_cache_is_rejected_after_vault_graph_changes() {
 }
 
 #[test]
+fn session_epoch_advances_on_install_and_clear() {
+    let state = AppState::default();
+    let initial = state.session_epoch();
+    assert_ne!(initial.core_instance_id, 0, "core instance id is nonzero");
+    assert_eq!(initial.vault_epoch, 0);
+
+    let token = state.generation_token();
+    let session = Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault"),
+        token.clone(),
+    ));
+    assert!(super::install_session_for_token(
+        &state,
+        &token,
+        session,
+        None,
+        Default::default(),
+    ));
+    let installed = state.session_epoch();
+    assert_eq!(installed.core_instance_id, initial.core_instance_id);
+    assert_eq!(installed.vault_epoch, 1);
+
+    // A superseded clear must not bump the epoch.
+    state.generation_source.bump();
+    assert!(!super::clear_session_if_current(&state, &token));
+    assert_eq!(state.session_epoch().vault_epoch, 1);
+
+    let current = state.generation_token();
+    assert!(super::clear_session_if_current(&state, &current));
+    let cleared = state.session_epoch();
+    assert_eq!(cleared.core_instance_id, initial.core_instance_id);
+    assert_eq!(cleared.vault_epoch, 2);
+}
+
+#[test]
+fn failed_set_vault_keeps_the_session_and_epoch() {
+    let state = AppState::default();
+    let token = state.generation_token();
+    let session = Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault"),
+        token,
+    ));
+    *state.session.write() = Some(Arc::clone(&session));
+    let before = state.session_epoch();
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let result = rt.block_on(super::set_vault::set_vault(
+        "/definitely/not/a/real/basalt-vault-dir".into(),
+        &state,
+    ));
+    assert!(result.is_err(), "a missing directory must fail the switch");
+    assert!(Arc::ptr_eq(&state.session().unwrap(), &session));
+    assert_eq!(
+        state.session_epoch(),
+        before,
+        "a failed set_vault must not clear or advance the session epoch"
+    );
+}
+
+#[test]
 fn stale_generation_session_swap_is_rejected() {
     let state = AppState::default();
     let old_token = state.generation_token();

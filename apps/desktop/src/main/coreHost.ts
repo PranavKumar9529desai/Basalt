@@ -8,8 +8,7 @@ import {
 import path from "node:path";
 import fs from "node:fs";
 
-type CoreEvent = { event: string; payload: unknown };
-type EventSink = (event: string, payload: unknown) => void;
+type LifecycleSink = () => void;
 type Pending = {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
@@ -28,7 +27,7 @@ export class CoreHost {
   private nextRequestId = 1;
   private readyPromise: Promise<void> | null = null;
   private readyResolve: (() => void) | null = null;
-  private eventSink: EventSink | null = null;
+  private indexingCompleteSink: LifecycleSink | null = null;
   private window: BrowserWindow | null = null;
   private shuttingDown = false;
   /** Bumped per spawn so a recovery attempt can tell it was superseded. */
@@ -47,8 +46,10 @@ export class CoreHost {
     this.window = window;
   }
 
-  onEvent(sink: EventSink): void {
-    this.eventSink = sink;
+  /** Notified when the core reports `indexing-complete` on the lightweight
+   *  lifecycle channel (memory trim / benchmark marker). */
+  onIndexingComplete(sink: LifecycleSink): void {
+    this.indexingCompleteSink = sink;
   }
 
   start(): void {
@@ -156,9 +157,21 @@ export class CoreHost {
         this.activeVaultPath = typeof data.path === "string" ? data.path : null;
         return;
       }
-      case "event": {
-        const event = data.event as CoreEvent["event"] | undefined;
-        if (event) this.eventSink?.(event, data.payload);
+      case "indexing-complete": {
+        this.indexingCompleteSink?.();
+        return;
+      }
+      case "plugin-event": {
+        // Legacy plugin-topic relay for the preload IPC subscription; Main
+        // does not parse or interpret the payload.
+        const event = data.event;
+        if (
+          typeof event === "string" &&
+          this.window &&
+          !this.window.isDestroyed()
+        ) {
+          this.window.webContents.send(event, data.payload);
+        }
         return;
       }
       case "stats-result":

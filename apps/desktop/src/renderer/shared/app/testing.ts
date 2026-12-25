@@ -54,6 +54,8 @@ export interface FakeTransport extends DirectTransport {
   /** Stub `endpoint` so sends hang until timeoutMs/abort/shutdown. */
   setNeverSettle(endpoint: string): void;
   emit(topic: string, payload: unknown): void;
+  /** Simulate a transport reset notification (core respawn / overflow). */
+  triggerReset(reason?: string): void;
   listenerCount(topic?: string): number;
   callsTo(endpoint: string): FakeTransportCall[];
   clearCalls(): void;
@@ -67,6 +69,7 @@ interface PendingEntry {
 
 export function createFakeTransport(): FakeTransport {
   const listeners = new Map<string, Set<Listener>>();
+  const resetListeners = new Set<(reason: string) => void>();
   const results = new Map<string, unknown>();
   const errors = new Map<
     string,
@@ -233,17 +236,23 @@ export function createFakeTransport(): FakeTransport {
     });
   };
 
-  const listen: ListenFn = (topic, handler) => {
+  const track = (topic: string, handler: Listener): (() => void) => {
     let set = listeners.get(topic);
     if (!set) {
       set = new Set();
       listeners.set(topic, set);
     }
-    const listener = handler as Listener;
-    set.add(listener);
-    return Promise.resolve(() => {
-      set.delete(listener);
-    });
+    set.add(handler);
+    return () => {
+      set.delete(handler);
+    };
+  };
+
+  const listen: ListenFn = (topic, handler) =>
+    Promise.resolve(track(topic, handler as Listener));
+
+  const notifyReset = (reason: string): void => {
+    for (const listener of Array.from(resetListeners)) listener(reason);
   };
 
   const fake: FakeTransport = {
@@ -263,6 +272,13 @@ export function createFakeTransport(): FakeTransport {
       options?: SendOptions,
     ) => dispatch(endpoint, args, options, "bytes")) as FakeTransport["sendBytes"],
     attachPort: (port) => {
+      if (attachedPort && attachedPort !== port) {
+        for (const entry of Array.from(pending)) {
+          entry.finish(failure(entry.endpoint, "core_restarted", "core restarted"));
+        }
+        generation = 0;
+        notifyReset("core-respawn");
+      }
       attachedPort = port;
     },
     shutdown: () => {
@@ -281,6 +297,13 @@ export function createFakeTransport(): FakeTransport {
       if (Number.isFinite(next) && next > generation) generation = next;
     },
     snapshotGeneration: () => generation,
+    onEvent: (topic, handler) => track(topic, handler as Listener),
+    onReset: (handler) => {
+      resetListeners.add(handler);
+      return () => {
+        resetListeners.delete(handler);
+      };
+    },
     get pendingCount() {
       return inFlight;
     },
@@ -298,14 +321,26 @@ export function createFakeTransport(): FakeTransport {
       neverSettle.add(endpoint);
     },
     emit(topic, payload) {
+      if (topic === "vault:reset") {
+        const reason =
+          typeof payload === "object" &&
+          payload !== null &&
+          typeof (payload as { reason?: unknown }).reason === "string"
+            ? (payload as { reason: string }).reason
+            : "event-overflow";
+        notifyReset(reason);
+      }
       const set = listeners.get(topic);
       if (!set || set.size === 0) {
-        dropped++;
+        if (topic !== "vault:reset" || resetListeners.size === 0) dropped++;
         return;
       }
       for (const listener of set) {
         listener(payload);
       }
+    },
+    triggerReset(reason = "core-respawn") {
+      notifyReset(reason);
     },
     listenerCount(topic) {
       if (topic !== undefined) return listeners.get(topic)?.size ?? 0;
@@ -321,6 +356,7 @@ export function createFakeTransport(): FakeTransport {
     },
     reset() {
       listeners.clear();
+      resetListeners.clear();
       results.clear();
       errors.clear();
       neverSettle.clear();
