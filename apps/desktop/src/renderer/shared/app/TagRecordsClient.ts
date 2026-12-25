@@ -1,5 +1,5 @@
 import { expectSuccess, type EndpointTables } from "@workspace/platform";
-import { TagRecordsController } from "../../features/tags";
+import { TagRecordsController } from "../../features/tags/runtime";
 
 /**
  * Vault-scoped tag-records client bound to the active `App` endpoints.

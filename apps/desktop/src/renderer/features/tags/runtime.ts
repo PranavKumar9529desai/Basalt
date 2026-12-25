@@ -4,12 +4,13 @@
  */
 import {
   createTagRecordsController,
+  TagRecordsController,
   type TagRecordQueriesPort,
-  type TagRecordsController,
   type TagRecordsFetcher,
 } from "./lib/tagRecordsController";
 import type { TagRecord } from "./types";
 
+export { TagRecordsController };
 export type { TagRecordQueriesPort, TagRecordsFetcher };
 
 export interface TagsRuntimeActivation {

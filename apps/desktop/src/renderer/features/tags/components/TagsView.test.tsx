@@ -92,6 +92,7 @@ function emitTagEvent(topic: string, payload: unknown) {
 }
 
 import { TagRecordsController } from "../lib/tagRecordsController";
+import { TagColorStyles } from "./TagColorStyles";
 import type { TagCountsAppLike } from "../types";
 import { installViewServices, type ViewServices } from "@workspace/views";
 
@@ -651,5 +652,50 @@ describe("TagsView", () => {
     fireEvent.click(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("a"));
     expect(openNoteMock).toHaveBeenCalledWith("notes/a.md");
+  });
+});
+
+describe("TagColorStyles", () => {
+  it("renders tag colors from app.tagRecords and reloads on vault:reset", async () => {
+    let rows = [{ key: "ideas", color: "#ff0000" }];
+    const resetListeners = new Set<(payload: unknown) => void>();
+    const service = new TagRecordsController(() => ({
+      setTagRecord: async (args) => ({ ...args }),
+    }));
+    const app: TagCountsAppLike = {
+      tagRecords: service,
+      endpoints: {
+        queries: {
+          get_tag_records: vi.fn(async () => ({ ok: true, value: rows })),
+          set_tag_record: vi.fn(async (args) => ({ ok: true, value: args })),
+        },
+      } as unknown as TagCountsAppLike["endpoints"],
+      events: {
+        on: (topic: string, listener: (payload: unknown) => void) => {
+          if (topic === "vault:reset") {
+            resetListeners.add(listener);
+            return () => resetListeners.delete(listener);
+          }
+          return () => {};
+        },
+      } as unknown as TagCountsAppLike["events"],
+    };
+
+    const { container } = render(<TagColorStyles app={app} />);
+    await waitFor(() => {
+      const css = container.querySelector("style")?.textContent ?? "";
+      expect(css).toContain('[data-tag-key="ideas"]');
+      expect(css).toContain("#ff0000");
+    });
+
+    rows = [{ key: "notes", color: "#00ff00" }];
+    for (const listener of resetListeners) listener({});
+
+    await waitFor(() => {
+      const css = container.querySelector("style")?.textContent ?? "";
+      expect(css).not.toContain('[data-tag-key="ideas"]');
+      expect(css).toContain('[data-tag-key="notes"]');
+      expect(css).toContain("#00ff00");
+    });
   });
 });
