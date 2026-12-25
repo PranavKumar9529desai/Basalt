@@ -1,16 +1,16 @@
-import { useCallback, useSyncExternalStore } from "react";
-import { DockRecentFiles } from "./DockRecentFiles";
+import { useEffect, useRef } from "react";
 import { openNote } from "../../shared/actions/workspaceActions";
-import { useActiveNote } from "../../shared/hooks/useActiveNote";
-import { useLeafVisible } from "../../shared/hooks/useLeafVisible";
 import type { WorkspaceLeaf } from "../../features/workspace";
 import type { App } from "../../shared/app";
-
-const EMPTY_PATHS: readonly string[] = [];
+import {
+  mountRecentFilesView,
+  type RecentFilesViewHandle,
+} from "./RecentFilesView.native";
 
 /**
- * Left-dock Recent files section (ADR-011 view registry). Shell glue only:
- * the list pulls recents from the hub model while its leaf is visible.
+ * Thin React host bridge around the native imperative Recent files view.
+ * Keeps legacy `app-shell/registrations.ts` compatible until shared wiring
+ * switches `"recent-files"` to `createRecentFilesBasaltView`.
  */
 export function RecentFilesView({
   leaf,
@@ -19,29 +19,27 @@ export function RecentFilesView({
   leaf?: WorkspaceLeaf | null;
   app?: App;
 } = {}) {
-  const visible = useLeafVisible(leaf ?? null);
-  const recents = app?.recents;
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      if (!visible || !recents) return () => {};
-      return recents.subscribe(onStoreChange);
-    },
-    [visible, recents],
-  );
-  const paths = useSyncExternalStore(
-    subscribe,
-    () => recents?.paths ?? EMPTY_PATHS,
-    () => EMPTY_PATHS,
-  );
-  const activeNote = useActiveNote(visible);
-  if (!visible || !recents) return null;
-  return (
-    <DockRecentFiles
-      paths={paths}
-      onOpenNote={openNote}
-      onClear={() => recents.clearRecents()}
-      onRemove={(path) => recents.removeRecent(path)}
-      activePath={activeNote?.path}
-    />
-  );
+  const hostRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<RecentFilesViewHandle | null>(null);
+  const leafRef = useRef(leaf);
+  const appRef = useRef(app);
+  leafRef.current = leaf;
+  appRef.current = app;
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountRecentFilesView(host, {
+      leaf: leafRef.current as never,
+      app: appRef.current as never,
+      onOpenNote: (path) => openNote(path),
+    });
+    handleRef.current = handle;
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, [leaf, app]);
+
+  return <div ref={hostRef} className="h-full min-h-0" />;
 }

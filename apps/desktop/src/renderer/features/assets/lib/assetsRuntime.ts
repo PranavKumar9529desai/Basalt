@@ -34,6 +34,7 @@ export class AssetsRuntimeController {
   private loading = false;
   private readonly fetchAssetsPort: AssetsFetchPort | undefined;
   private disposed = false;
+  private fetchEpoch = 0;
 
   constructor(options: AssetsRuntimeOptions = {}) {
     this.assets = options.assets ?? [];
@@ -97,19 +98,24 @@ export class AssetsRuntimeController {
 
   async fetchAssets(): Promise<AssetInfo[] | undefined> {
     if (!this.active || !this.fetchAssetsPort) return undefined;
+    const epoch = ++this.fetchEpoch;
     this.loading = true;
     try {
       const assets = await this.fetchAssetsPort.fetchAssets();
-      if (!this.active) return undefined;
+      if (!this.active || epoch !== this.fetchEpoch) return undefined;
       this.assets = assets;
       return assets;
+    } catch (err) {
+      if (!this.active || epoch !== this.fetchEpoch) return undefined;
+      throw err;
     } finally {
-      if (this.active) this.loading = false;
+      if (this.active && epoch === this.fetchEpoch) this.loading = false;
     }
   }
 
   reset(): void {
     if (!this.active) return;
+    this.fetchEpoch += 1;
     this.assets = [];
     this.filter = "all";
     this.search = "";
@@ -119,6 +125,7 @@ export class AssetsRuntimeController {
   dispose(): void {
     if (!this.active) return;
     this.disposed = true;
+    this.fetchEpoch += 1;
     this.assets = [];
     this.filter = "all";
     this.search = "";

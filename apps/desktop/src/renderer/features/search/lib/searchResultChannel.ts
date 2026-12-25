@@ -82,6 +82,7 @@ export function createResultChannel<
     try {
       const payload = await config.fetch(q);
       if (epochAtStart !== resetEpoch) return;
+      if (runId !== latestRun) return;
       if (guard && seq !== undefined && !guard.isCurrent(seq)) return;
       const selReset = config.selection ? { [config.selection.field]: 0 } : {};
       set({ ...config.onSuccess(payload, q), ...selReset });
