@@ -31,7 +31,6 @@ import type {
   ViewSide,
   WorkspaceLeafHandle,
 } from "./views";
-import type { WorkingCopyRegistry } from "./workingCopyRegistry";
 
 export interface SettingsService {
   get<T = unknown>(key: string): T | undefined;
@@ -187,7 +186,6 @@ export interface AppHub {
   readonly vault: VaultService;
   readonly views: ViewRegistryService;
   readonly documentAuthority: DocumentAuthority;
-  readonly workingCopies: WorkingCopyRegistry;
   readonly viewStates: ViewStateRegistry;
   readonly settings: SettingsService;
   readonly plugins: PluginHostService;

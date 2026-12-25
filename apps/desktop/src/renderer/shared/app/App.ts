@@ -2,7 +2,6 @@ import type { AppHub } from "@workspace/app-api";
 import type {
   DocumentAuthority,
   ViewStateRegistry,
-  WorkingCopyRegistry,
 } from "@workspace/views/contracts";
 import type {
   DirectTransport,
@@ -26,7 +25,6 @@ export interface App extends AppHub {
   readonly vault: VaultClient;
   readonly views: ViewRegistry;
   readonly documentAuthority: DocumentAuthority;
-  readonly workingCopies: WorkingCopyRegistry;
   readonly viewStates: ViewStateRegistry;
   readonly settings: SettingsClient;
   readonly plugins: PluginHostClient;

@@ -2,7 +2,6 @@ import { DisposableStore } from "@workspace/utils/pure";
 import {
   DocumentAuthority,
   ViewStateRegistry,
-  WorkingCopyRegistry,
 } from "@workspace/views/contracts";
 import type { App } from "./App";
 import { EventBus } from "./EventBus";
@@ -69,12 +68,10 @@ export function createApp(options: CreateAppOptions): App {
   const recents = new RecentsModel();
   const views = new ViewRegistry();
   const documentAuthority = new DocumentAuthority();
-  const workingCopies = new WorkingCopyRegistry();
   const viewStates = new ViewStateRegistry();
 
   store.add(() => views.dispose());
   store.add(() => documentAuthority.dispose());
-  store.add(() => workingCopies.clear());
   store.add(() => viewStates.clear());
 
   const directTransport = options.directTransport;
@@ -121,7 +118,6 @@ export function createApp(options: CreateAppOptions): App {
     editorControllers: options.editorControllers,
     views,
     documentAuthority,
-    workingCopies,
     viewStates,
     settings: new SettingsClient(
       directTransport,

@@ -97,9 +97,7 @@ import {
   publishSelectionStats,
   publishStatusStats,
   queueDocStats,
-  registerWorkingCopy,
 } from "./paneStatus";
-let anonymousControllerSeq = 0;
 // Install the plugin-extension runtime as soon as the (lazy) editor chunk
 // evaluates — shared/useLeafServices reads it synchronously and is the only
 // consumer (constructor + compartment reconfigure).
@@ -135,6 +133,8 @@ interface EditHistoryMemento {
   folds: unknown;
   scroll?: number;
 }
+
+let anonymousControllerSeq = 0;
 
 export class EditorController {
   /** Empty-doc state for Host's one-time mount. */
@@ -283,21 +283,8 @@ export class EditorController {
   /** Dirty/flush surface this pane exposes to the app-wide working-copy
    *  registry (ADR-090). The registry — not the tabs store — is the authority
    *  for unsaved changes; `markTabDirty` only mirrors them onto tab chrome. */
-  private readonly workingCopyRegistration: import("@workspace/ui").IDisposable;
   constructor(options: EditorControllerOptions) {
     this.leafId = options.leafId;
-    const anonymousId = ++anonymousControllerSeq;
-    // The working-copy registry is the app-wide authority for unsaved changes
-    // (ADR-090); this pane contributes its dirty + flush surface.
-    this.workingCopyRegistration = registerWorkingCopy(
-      getViewServices()?.workingCopies,
-      {
-      leafId: this.leafId,
-      anonymousId,
-      path: () => this.appliedDoc?.docKey ?? this.currentTab?.path ?? "",
-      isDirty: () => this.dirtyDocs.size > 0,
-      dirtyPaths: () => this.getDirtyDocPaths(),
-    });
     this.io = options.io;
     this.services = options.services;
     this.documentLeases = new MarkdownDocumentLeases(
@@ -324,7 +311,7 @@ export class EditorController {
         isDirty: (path) => this.dirtyDocs.has(path),
         onConflictChange: (conflict) => this.onConflictChange?.(conflict),
       },
-      options.leafId ?? `editor:${anonymousId}`,
+      options.leafId ?? `editor:${++anonymousControllerSeq}`,
     );
     // One external-change subscription for every leased document in this
     // pane (the authority ref-counts across panes and leaves).
@@ -1746,7 +1733,6 @@ export class EditorController {
 
   /** Release the view and timers (unmount). */
   destroy() {
-    this.workingCopyRegistration.dispose();
     this.foldPersistScheduler?.cancel();
     this.hoverPopoverManager.dismiss();
     this.mentionLinks.cancelAll();

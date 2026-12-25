@@ -5,7 +5,6 @@ import {
   DocumentPath as ApiDocumentPath,
   EventBus as ApiEventBus,
   ViewStateRegistry as ApiViewStateRegistry,
-  WorkingCopyRegistry as ApiWorkingCopyRegistry,
   isDocumentConflictError as apiIsDocumentConflictError,
   normalizePasteMediaFetch as apiNormalizePasteMediaFetch,
   stableDocumentFingerprint as apiStableFingerprint,
@@ -15,7 +14,6 @@ import { stableDocumentFingerprint } from "./fingerprint";
 import { DocumentPath } from "./documentPath";
 import { DocumentConflictError, isDocumentConflictError } from "./types";
 import { ViewStateRegistry } from "../registry/viewStateRegistry";
-import { WorkingCopyRegistry } from "../registry/workingCopyRegistry";
 import { normalizePasteMediaFetch } from "../types/services";
 import { EventBus } from "../../../../apps/desktop/src/renderer/shared/app/EventBus";
 
@@ -27,7 +25,6 @@ describe("app-api compatibility re-exports", () => {
     expect(isDocumentConflictError).toBe(apiIsDocumentConflictError);
     expect(normalizePasteMediaFetch).toBe(apiNormalizePasteMediaFetch);
     expect(ViewStateRegistry).toBe(ApiViewStateRegistry);
-    expect(WorkingCopyRegistry).toBe(ApiWorkingCopyRegistry);
     expect(stableDocumentFingerprint).toBe(apiStableFingerprint);
     expect(EventBus).toBe(ApiEventBus);
   });
@@ -56,20 +53,5 @@ describe("app-api compatibility re-exports", () => {
     expect(states.harvest("tab-1")).toEqual({ scroll: 12 });
     off.dispose();
     expect(states.size).toBe(0);
-
-    const copies = new WorkingCopyRegistry();
-    let dirty = true;
-    copies.register({
-      id: "tab-1",
-      path: "note.md",
-      isDirty: () => dirty,
-      flush: async () => undefined,
-      discard: () => {
-        dirty = false;
-      },
-    });
-    expect(copies.isDirty("note.md")).toBe(true);
-    expect(copies.discardPath("note.md")).toBe(1);
-    expect(copies.isDirty()).toBe(false);
   });
 });

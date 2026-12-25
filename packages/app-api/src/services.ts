@@ -13,7 +13,6 @@ import type {
 import type { DocumentAuthority } from "./document/authority";
 import type { ViewStateRegistry } from "./viewStateRegistry";
 import type { ViewRegistryService } from "./host";
-import type { WorkingCopyRegistry } from "./workingCopyRegistry";
 import type { ResolvedViewDescriptor } from "./views";
 
 export interface ViewServices {
@@ -77,7 +76,6 @@ export interface ViewServices {
   emitLifecycleEvent?: (eventName: string, payload: unknown) => void;
   showNotice?: (message: string, timeoutMs?: number) => void;
   documentAuthority?: DocumentAuthority;
-  workingCopies?: WorkingCopyRegistry;
   viewStates?: ViewStateRegistry;
   views?: Pick<ViewRegistryService, "get" | "viewTypeForPath">;
 }

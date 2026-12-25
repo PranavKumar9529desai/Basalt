@@ -186,9 +186,7 @@ export function createViewServices(
     createNoteFromQuery: (name, options) =>
       createNoteFromQuery(name, options),
     markTabDirty: () => {
-      // The imperative tab chrome has no dirty-dot surface and no reader of
-      // per-tab dirty flags remains: dirty truth lives in
-      // `editorControllerRegistry.isPathDirty` and the working-copy registry.
+      // No-op: dirty truth lives on DocumentAuthority.
     },
     clearRenameOnOpen: (tabId) => {
       const leaf = leafById(tabId);
@@ -446,7 +444,6 @@ export function createViewServices(
       if (!read) return null;
       return { kind: "encoded", mime: read.mime, data: read.data };
     },
-    workingCopies: app.workingCopies,
     viewStates: app.viewStates,
     views: app.views,
   };

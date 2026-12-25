@@ -1,9 +1,7 @@
 import type { EditorState } from "@codemirror/state";
-import type { ViewServices, WorkingCopyRegistry } from "@workspace/views";
-import type { IDisposable } from "@workspace/ui";
+import type { ViewServices } from "@workspace/views";
 import { useEditorStatusStore } from "../../store/editorStatus";
 import { computeSelectionStats } from "../selectionStats";
-import { getEditorControllerRegistry } from "../registry";
 
 let statsWorker: Worker | undefined;
 let statsRequestId = 0;
@@ -33,38 +31,6 @@ export function leafIsActive(
   leafId: string | undefined,
 ): boolean {
   return services.isActiveEditorLeaf?.(leafId) ?? true;
-}
-
-/** Register this pane's dirty/flush surface with the app-wide working-copy registry. */
-export function registerWorkingCopy(
-  registry: WorkingCopyRegistry | undefined,
-  options: {
-    leafId?: string;
-    anonymousId: number;
-    path: () => string;
-    isDirty: () => boolean;
-    dirtyPaths: () => string[];
-  },
-): IDisposable {
-  if (!registry) return { dispose: () => {} };
-  return registry.register({
-    id: options.leafId
-      ? `editor:${options.leafId}`
-      : `editor:anonymous:${options.anonymousId}`,
-    get path() {
-      return options.path();
-    },
-    isDirty: options.isDirty,
-    flush: async () => {
-      const editors = getEditorControllerRegistry();
-      if (!editors) return;
-      await Promise.all(
-        options
-          .dirtyPaths()
-          .map((path) => editors.savePath(path, options.leafId)),
-      );
-    },
-  });
 }
 
 /** Publish the selection counts for the focused pane only. */

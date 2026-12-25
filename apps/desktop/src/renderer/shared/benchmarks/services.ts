@@ -196,7 +196,7 @@ export const benchServices: BenchServices = {
   async deleteFixtureTab(path) {
     // Drop dirty debounce timers BEFORE closing the tab or unlinking the file:
     // a pending save firing after deletion would resurrect the fixture.
-    getAppRuntime()?.app.workingCopies.discardPath(path);
+    getAppRuntime()?.app.documentAuthority.discardPath(path);
     const workspace = getAppRuntime()?.workspace;
     const leaf = workspace
       ?.getAllLeaves()
@@ -229,7 +229,7 @@ export const benchServices: BenchServices = {
     const path = leaf ? leafPath(leaf) : "";
     if (path) {
       // Drop pending unmount flushes before closing so stored fixtures stay untouched.
-      getAppRuntime()?.app.workingCopies.discardPath(path);
+      getAppRuntime()?.app.documentAuthority.discardPath(path);
     }
     if (leaf) workspace!.closeLeaf(leaf);
   },

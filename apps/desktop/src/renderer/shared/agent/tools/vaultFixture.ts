@@ -166,7 +166,7 @@ function closeTabsUnderFixture(matchPath: (path: string) => boolean): void {
   for (const leaf of workspace.getAllLeaves()) {
     const path = leafPath(leaf);
     if (matchPath(path)) {
-      getAppRuntime()?.app.workingCopies.discardPath(path);
+      getAppRuntime()?.app.documentAuthority.discardPath(path);
       workspace.closeLeaf(leaf);
     }
   }
@@ -191,7 +191,7 @@ export async function vaultFixture(args: {
   if (args.action === "cleanup") {
     closeTabsUnderFixture((path) => path.startsWith(`${FIXTURE_DIR}/`));
     for (const p of seededPaths) {
-      getAppRuntime()?.app.workingCopies.discardPath(p);
+      getAppRuntime()?.app.documentAuthority.discardPath(p);
     }
     try {
       await trashPaths(getSharedEndpoints(), [FIXTURE_DIR]);
@@ -247,7 +247,7 @@ export async function vaultFixture(args: {
   const stalePrefix = joinPath(FIXTURE_DIR, spec.name);
   closeTabsUnderFixture((path) => stale.includes(path) || path === stalePrefix);
   for (const path of stale) {
-    getAppRuntime()?.app.workingCopies.discardPath(path);
+    getAppRuntime()?.app.documentAuthority.discardPath(path);
   }
   if (stale.length > 0) {
     try {

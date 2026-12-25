@@ -47,8 +47,6 @@ export type {
 } from "./types/index";
 
 export {
-  WorkingCopyRegistry,
-  type WorkingCopy,
   ViewStateRegistry,
   type ViewStateProvider,
 } from "./registry/index";

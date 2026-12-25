@@ -60,12 +60,12 @@ vi.mock("../actions/openEntry", () => ({
 
 const order: string[] = [];
 
-/** Fresh workspace plus the hub's working-copy registry the bench uses. */
+/** Fresh workspace plus the hub's document authority the bench uses. */
 function resetBenchWorkspace(): void {
   resetTestWorkspace();
   (
-    getAppRuntime()!.app as { workingCopies: { discardPath: unknown } }
-  ).workingCopies = { discardPath: discardPathMock };
+    getAppRuntime()!.app as { documentAuthority: { discardPath: unknown } }
+  ).documentAuthority = { discardPath: discardPathMock };
 }
 
 beforeEach(() => {

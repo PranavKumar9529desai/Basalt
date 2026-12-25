@@ -92,11 +92,6 @@ export {
 } from "./viewStateRegistry";
 
 export {
-  WorkingCopyRegistry,
-  type WorkingCopy,
-} from "./workingCopyRegistry";
-
-export {
   type AppApiResolvedViewDescriptor,
   type ViewServices,
 } from "./services";
