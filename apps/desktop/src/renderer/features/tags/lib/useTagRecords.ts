@@ -1,16 +1,15 @@
 import { useSyncExternalStore } from "react";
-import type { TagRecord } from "../types";
-import type { TagRecordsController } from "./tagRecordsController";
+import type { TagRecord, TagRecordsServiceLike } from "../types";
 
 const EMPTY_RECORDS: Record<string, TagRecord> = {};
 
-/** Reactive React subscription to a vault-scoped `TagRecordsController`. */
+/** Reactive React subscription to a vault-scoped tag-records service. */
 export function useTagRecords(
-  controller: TagRecordsController | null,
+  service: TagRecordsServiceLike | null | undefined,
 ): Record<string, TagRecord> {
   return useSyncExternalStore(
-    (listener) => (controller ? controller.subscribe(listener) : () => {}),
-    () => (controller ? controller.getSnapshot() : EMPTY_RECORDS),
-    () => (controller ? controller.getSnapshot() : EMPTY_RECORDS),
+    (listener) => (service ? service.subscribe(listener) : () => {}),
+    () => (service ? service.getSnapshot() : EMPTY_RECORDS),
+    () => (service ? service.getSnapshot() : EMPTY_RECORDS),
   );
 }

@@ -12,6 +12,7 @@ import type { EventBus } from "./EventBus";
 import type { RecentsModel as RecentsClient } from "./recents";
 import type { PluginHostClient } from "./PluginHostClient";
 import type { SettingsClient } from "./SettingsClient";
+import type { TagRecordsClient } from "./TagRecordsClient";
 import type { EditorControllersLike } from "./types";
 import type { VaultClient } from "./VaultClient";
 import type { ViewRegistry } from "./ViewRegistry";
@@ -28,6 +29,7 @@ export interface App extends AppHub {
   readonly viewStates: ViewStateRegistry;
   readonly settings: SettingsClient;
   readonly plugins: PluginHostClient;
+  readonly tagRecords: TagRecordsClient;
   readonly workspace?: unknown;
   readonly keymap?: unknown;
   readonly editorControllers?: EditorControllersLike;

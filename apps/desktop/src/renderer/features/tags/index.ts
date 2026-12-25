@@ -7,6 +7,7 @@ export const TagsView = lazy(() =>
 export type { TagsViewProps } from "./components/TagsView";
 export { TagColorStyles } from "./components/TagColorStyles";
 export type { TagColorStylesProps } from "./components/TagColorStyles";
+export { TagRecordsController } from "./lib/tagRecordsController";
 
 // TEMPORARY (until T14): pre-existing domain type surface. Runtime API lives
 // only in `./runtime`.

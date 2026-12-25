@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { getTagRecordsController } from "../lib/tagRecords";
 import { useTagRecords } from "../lib/useTagRecords";
 import { expectSuccess } from "@workspace/platform";
 import type { TagCountsAppLike } from "../types";
@@ -24,25 +23,25 @@ export interface TagColorStylesProps {
  * which first clears the snapshot (mounted once at the shell root).
  */
 export function TagColorStyles({ app }: TagColorStylesProps = {}) {
-  const controller = getTagRecordsController(app);
-  const records = useTagRecords(controller);
+  const service = app?.tagRecords;
+  const records = useTagRecords(service);
 
   useEffect(() => {
-    if (!app || !controller) return;
+    if (!app || !service) return;
     const reload = () =>
-      void controller.load(() =>
+      void service.load(() =>
         app.endpoints.queries.get_tag_records().then(expectSuccess),
       );
     reload();
     const reset = () => {
-      controller.reset();
+      service.reset();
       reload();
     };
     const offs = [app.events.on("vault:reset", reset)];
     return () => {
       for (const off of offs) off();
     };
-  }, [app, controller]);
+  }, [app, service]);
 
   const rules = Object.values(records)
     .filter((record) => record.color && SAFE_COLOR.test(record.color))

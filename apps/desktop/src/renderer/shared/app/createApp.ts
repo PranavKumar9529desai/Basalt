@@ -10,6 +10,7 @@ import { RecentsModel } from "./recents";
 import { createEventIngress } from "./eventIngress";
 import { PluginHostClient } from "./PluginHostClient";
 import { SettingsClient } from "./SettingsClient";
+import { TagRecordsClient } from "./TagRecordsClient";
 import {
   createEndpointTables,
   type DirectTransport,
@@ -100,6 +101,9 @@ export function createApp(options: CreateAppOptions): App {
   const plugins = new PluginHostClient(directTransport, events);
   store.add(() => plugins.dispose());
 
+  const tagRecords = new TagRecordsClient(endpoints);
+  store.add(() => tagRecords.dispose());
+
   let disposed = false;
 
   return {
@@ -121,6 +125,7 @@ export function createApp(options: CreateAppOptions): App {
       options.initialSettings,
     ),
     plugins,
+    tagRecords,
     requestFocusCheck: () => ingress.requestFocusCheck(),
     resetIngressEpoch: (reason) => ingress.resetIngressEpoch(reason),
     dispose: () => {

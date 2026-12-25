@@ -37,12 +37,23 @@ export interface TagCountsChangeBatch {
   needsTreeRefresh?: boolean;
 }
 
+/** Structural slice of the vault-scoped tag-records service. */
+export interface TagRecordsServiceLike {
+  getSnapshot(): Record<string, TagRecord>;
+  subscribe(listener: () => void): () => void;
+  load(fetch: () => Promise<readonly TagRecord[]>): Promise<void>;
+  setColor(key: string, color: string | null): Promise<void>;
+  togglePinned(key: string): Promise<void>;
+  reset(): void;
+}
+
 /** Structural slice of the `App` hub the Tags view pulls through. */
 export interface TagCountsAppLike {
   directTransport?: DirectTransport;
   // Tag counts pull through `directTransport` (`useTagCounts`); the
   // records/hygiene reads ride the generated endpoint tables.
   endpoints: EndpointTables;
+  tagRecords?: TagRecordsServiceLike;
   events: {
     on(
       topic: "vault:changed",

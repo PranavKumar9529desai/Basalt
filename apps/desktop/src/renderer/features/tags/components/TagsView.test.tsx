@@ -91,9 +91,18 @@ function emitTagEvent(topic: string, payload: unknown) {
   }
 }
 
-import { resetTagRecordsForApp } from "../lib/tagRecords";
+import { TagRecordsController } from "../lib/tagRecordsController";
 import type { TagCountsAppLike } from "../types";
 import { installViewServices, type ViewServices } from "@workspace/views";
+
+const fakeTagRecords = new TagRecordsController(() => ({
+  setTagRecord: async (args) => {
+    const existing = tagsState.records[args.key] ?? {};
+    const next = { ...(existing as Record<string, unknown>), ...args };
+    tagsState.records[args.key] = next;
+    return next;
+  },
+}));
 
 /** Structural App hub fake: counts ride the direct transport; records/hygiene ride the endpoint tables. */
 const fakeApp: TagCountsAppLike = {
@@ -150,6 +159,7 @@ const fakeApp: TagCountsAppLike = {
     hostCommands: {},
     bulk: {},
   } as unknown as TagCountsAppLike["endpoints"],
+  tagRecords: fakeTagRecords,
   events: {
     on: (topic: string, listener: (payload: never) => void) => {
       let set = tagEventHandlers.get(topic);
@@ -194,7 +204,7 @@ describe("TagsView", () => {
     vi.mocked(hostCall).mockResolvedValue([]);
     tagsState.counts = null;
     tagsState.records = {};
-    resetTagRecordsForApp(fakeApp);
+    fakeTagRecords.reset();
     getTagCountsMock.mockReset();
     getTagCountsMock.mockImplementation(async () => tagsState.counts ?? []);
   });

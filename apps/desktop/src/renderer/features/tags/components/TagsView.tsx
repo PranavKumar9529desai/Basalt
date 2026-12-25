@@ -10,7 +10,6 @@ import {
   sortTagEntries,
   type TagTreeSortOrder,
 } from "../lib/tagTree";
-import { getTagRecordsController } from "../lib/tagRecords";
 import { useTagRecords } from "../lib/useTagRecords";
 import { useTagCounts } from "../lib/useTagCounts";
 import { useTagMutations } from "../lib/useTagMutations";
@@ -56,21 +55,21 @@ export const TagsView: FC<TagsViewProps> = ({ app, leaf }) => {
   } = useTagCounts(app, leaf, app?.directTransport);
   const load = refresh;
 
-  const recordsController = getTagRecordsController(app);
-  const records = useTagRecords(recordsController);
+  const recordsService = app?.tagRecords;
+  const records = useTagRecords(recordsService);
   const setTagColor = (key: string, color: string | null) =>
-    recordsController ? recordsController.setColor(key, color) : Promise.resolve();
+    recordsService ? recordsService.setColor(key, color) : Promise.resolve();
   const toggleTagPinned = (key: string) =>
-    recordsController ? recordsController.togglePinned(key) : Promise.resolve();
+    recordsService ? recordsService.togglePinned(key) : Promise.resolve();
 
   // Presentation records (color/pin) load once per visible mount; the
-  // vault-scoped controller dedupes against TagColorStyles' own load.
+  // vault-scoped service dedupes against TagColorStyles' own load.
   useEffect(() => {
-    if (!visible || !app || !recordsController) return;
-    void recordsController.load(() =>
+    if (!visible || !app || !recordsService) return;
+    void recordsService.load(() =>
       app.endpoints.queries.get_tag_records().then(expectSuccess),
     );
-  }, [visible, app, recordsController]);
+  }, [visible, app, recordsService]);
 
   let viewServices: ViewServices | null = null;
   try {
