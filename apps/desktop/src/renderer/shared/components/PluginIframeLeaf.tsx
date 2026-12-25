@@ -3,8 +3,7 @@ import { DisposableStore } from "@workspace/utils/pure";
 import { convertFileSrc } from "@workspace/platform";
 import { useEffect, useRef, useState } from "react";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
-import { pluginEventBus } from "../../features/plugins/lib/pluginEventBus";
+import { pluginEventBus } from "../../features/plugins";
 
 export interface PluginIframeLeafProps extends ViewProps {
   leafType: string;

@@ -5,26 +5,11 @@ import {
   type ViewDescriptor,
   type ViewProps,
 } from "@workspace/views/contracts";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
-import { PluginViewHost } from "../../features/plugins/components/PluginViewHost";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
-import { pluginEventBus } from "../../features/plugins/lib/pluginEventBus";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
-import { usePluginsStore } from "../../features/plugins/store";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import {
-  planPluginReconcile,
-  sameCommandRegistration,
-  sameEditorExtensionRegistration,
-  sameLeafRegistration,
-  sameRibbonRegistration,
-  sameStatusBarRegistration,
-  sameViewRegistration,
-  type ContributionDock,
-  type ContributionLeaf,
-  type DynamicContributions,
-  type PluginContributions,
-} from "../../features/plugins/lib/reconcile";
+  PluginViewHost,
+  pluginEventBus,
+  usePluginsStore,
+} from "../../features/plugins";
 import type {
   PluginCommandRegistration,
   PluginEditorExtensionRegistration,
@@ -40,6 +25,21 @@ import type {
   PluginViewRegistration,
 } from "../../features/plugins/types";
 import type { PluginHostClient } from "../app/PluginHostClient";
+
+const {
+  planPluginReconcile,
+  sameCommandRegistration,
+  sameEditorExtensionRegistration,
+  sameLeafRegistration,
+  sameRibbonRegistration,
+  sameStatusBarRegistration,
+  sameViewRegistration,
+} = pluginEventBus.reconcile;
+type PluginContributions =
+  ReturnType<typeof planPluginReconcile>["apply"][number]["contributions"];
+type DynamicContributions = Parameters<typeof planPluginReconcile>[2];
+type ContributionDock = PluginContributions["docks"][number];
+type ContributionLeaf = PluginContributions["leaves"][number];
 import { getAppRuntime } from "../actions/appRuntimeRef";
 
 function openPluginDockView(viewId: string, title: string): void {

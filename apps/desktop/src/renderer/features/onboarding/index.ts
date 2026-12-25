@@ -1,5 +1,11 @@
 // Lazy UI entry for the onboarding feature.
-export { ObsidianImportPrompt } from "./components/ObsidianImportPrompt";
+import { lazy } from "react";
+
+export const ObsidianImportPrompt = lazy(() =>
+  import("./components/ObsidianImportPrompt").then((m) => ({
+    default: m.ObsidianImportPrompt,
+  })),
+);
 
 export type { ObsidianImportStatus } from "./types";
 

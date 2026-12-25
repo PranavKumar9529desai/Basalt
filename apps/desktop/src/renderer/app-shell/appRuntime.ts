@@ -5,12 +5,10 @@ import {
 } from "@workspace/commands/pure";
 import { keybindingService } from "@workspace/keybindings/pure";
 import { DisposableStore } from "@workspace/utils/pure";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining frontmatter module only; the editor barrel would pull the full leaf graph into the boot runtime
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): instantiate the editor controller registry without pulling the full editor barrel into boot
 import {
   EditorControllerRegistry,
   installEditorControllerRegistry,
-} from "../features/editor/lib/registry";
+} from "../features/editor";
 import {
   useTemplatePickerStore,
   useTemplateRecentsStore,
@@ -23,18 +21,14 @@ import {
   useVaultTreeStore,
   type FileSortOrder,
 } from "../features/vault";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining search store only; the barrel re-exports dock components outside the boot graph
-import { useSearchStore } from "../features/search/store";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining bookmarks store only; the barrel re-exports dock components outside the boot graph
-import { useBookmarksStore } from "../features/bookmarks/store";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts outside the boot graph
-import { bindPluginHostClient } from "../features/plugins/lib/pluginClientRef";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins store only; the barrel re-exports dialogs and hosts outside the boot graph
-import { usePluginsStore } from "../features/plugins/store";
+import { useSearchStore } from "../features/search";
+import { useBookmarksStore } from "../features/bookmarks";
+import { bindPluginHostClient, usePluginsStore } from "../features/plugins";
 import {
   DragController,
   Workspace,
   type WorkspaceEventSink,
+  type WorkspaceSnapshotV4,
 } from "../features/workspace";
 import {
   getPickerServices,
@@ -43,20 +37,18 @@ import {
   installViewServices,
   type ViewServices,
 } from "@workspace/views/contracts";
-// oxlint-disable basalt/no-deep-feature-imports -- persistence internals stay out of the narrow workspace barrel; the persistence barrel is the permanent public seam here
-import {
-  WorkspacePersistenceController,
-  createDefaultWorkspaceSnapshot,
-  hydrateWorkspaceSnapshot,
-  saveWorkspaceSnapshot,
-  type SerializedSidedock,
-  type SerializedWorkspaceTabs,
-  type WorkspaceSaveState,
-  type WorkspaceSnapshotV4,
-} from "../features/workspace/persistence";
-import "../features/workspace/styles/workspace.css";
-import "../features/workspace/dnd/dnd.css";
-// oxlint-enable basalt/no-deep-feature-imports
+
+type WorkspacePersistenceController = InstanceType<
+  typeof Workspace.PersistenceController
+>;
+type SerializedSidedock = WorkspaceSnapshotV4["left"];
+type SerializedWorkspaceTabs = Extract<
+  WorkspaceSnapshotV4["left"]["children"][number],
+  { type: "tabs" }
+>;
+type WorkspaceSaveState = Parameters<
+  typeof Workspace.saveWorkspaceSnapshot
+>[0]["state"];
 import { listen as platformListen } from "@workspace/platform";
 import { createApp, createWorkspaceEventSink, type App } from "../shared/app";
 import { getOrCreateBootTransport } from "../shared/session/bootTransport";
@@ -193,7 +185,7 @@ function defaultDockTabs(
  * snapshot boots with filled docks rather than empty auto-collapsed ones.
  */
 function createRegistryDefaultSnapshot(app: App): WorkspaceSnapshotV4 {
-  const base = createDefaultWorkspaceSnapshot();
+  const base = Workspace.createDefaultWorkspaceSnapshot();
   const leftTabs = defaultDockTabs("left", DEFAULT_LEFT_DOCK_VIEWS, (type) =>
     app.views.has(type),
   );
@@ -246,7 +238,7 @@ export function createAppRuntime(
 
   let workspaceRef: Workspace | null = null;
   let viewServicesRef: ViewServicesBundle | null = null;
-  const persistence = new WorkspacePersistenceController({
+  const persistence = new Workspace.PersistenceController({
     capture: () => {
       if (!workspaceRef)
         throw new Error("[appRuntime] capture before workspace");
@@ -254,7 +246,7 @@ export function createAppRuntime(
     },
     write: async (snapshot, { immediate }) => {
       if (!workspaceRef) return;
-      await saveWorkspaceSnapshot({
+      await Workspace.saveWorkspaceSnapshot({
         transport: app.directTransport,
         workspace: workspaceRef,
         snapshot,
@@ -421,7 +413,7 @@ export function createAppRuntime(
     hydrate(raw: unknown): string {
       hydrating = true;
       try {
-        const result = hydrateWorkspaceSnapshot(raw, {
+        const result = Workspace.hydrateWorkspaceSnapshot(raw, {
           vaultPath: options.vaultPath ?? undefined,
           createDefault: () => createRegistryDefaultSnapshot(app),
         });

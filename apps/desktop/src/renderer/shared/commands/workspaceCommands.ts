@@ -3,12 +3,9 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands/pure";
 import { isNotePath } from "@workspace/utils/pure";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the bookmark service module only; the feature barrel pulls heavy leaf components into the entry graph
-import { toggleBookmarkPath } from "../../features/bookmarks/lib/bookmarkService";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining graph module only; the barrel re-exports the graph view that must stay out of the boot graph
-import { graphLeafRegistry } from "../../features/graph/lib/graphLeafRegistry";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the feature store module only; the feature barrel pulls heavy leaf components into the entry graph
-import { useSearchStore } from "../../features/search/store";
+import { toggleBookmarkPath } from "../../features/bookmarks";
+import { graphLeafRegistry } from "../../features/graph";
+import { useSearchStore } from "../../features/search";
 import { useVaultModalStore } from "../../features/vault";
 import { createVaultPaletteStep } from "./vaultPaletteStep";
 import { pickAndSetVault } from "../session/vaultSession";

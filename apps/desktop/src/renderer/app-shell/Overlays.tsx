@@ -8,8 +8,7 @@ import type {
   QuickSwitcherOpenOptions,
   SearchEventsLike,
 } from "../features/search/types";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining search store only; the barrel re-exports DockSearch/SearchModal into the boot graph
-import { useSearchStore } from "../features/search/store";
+import { useSearchStore } from "../features/search";
 import {
   useSettingsModalStore,
   useLiveThemePreviewStore,
@@ -27,8 +26,7 @@ import {
   useLightboxStore,
   visiblePasteWarnings,
 } from "../features/editor";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2b): import the defining plugins store only; the barrel re-exports the lazy dialogs below
-import { usePluginsStore } from "../features/plugins/store";
+import { usePluginsStore } from "../features/plugins";
 import {
   IndexingProgressToast,
   useIndexingSnapshot,
@@ -356,12 +354,14 @@ export function Overlays({
           onDismiss={() => setRecoveredPath(null)}
         />
       )}
-      <ObsidianImportPrompt
-        vaultPath={vaultPath}
-        ready={vaultPath !== undefined}
-        indexingSettled={indexingSettled}
-        onApplied={(report) => mergeSettings(report.applied)}
-      />
+      <Suspense fallback={null}>
+        <ObsidianImportPrompt
+          vaultPath={vaultPath}
+          ready={vaultPath !== undefined}
+          indexingSettled={indexingSettled}
+          onApplied={(report) => mergeSettings(report.applied)}
+        />
+      </Suspense>
     </>
   );
 }

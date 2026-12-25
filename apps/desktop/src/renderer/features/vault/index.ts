@@ -1,6 +1,18 @@
-export { BacklinksView } from "./components/BacklinksView";
-export { OutgoingLinksView } from "./components/OutgoingLinksView";
-export { FileTree } from "./components/FileTree";
+import { lazy } from "react";
+
+export const BacklinksView = lazy(() =>
+  import("./components/BacklinksView").then((m) => ({
+    default: m.BacklinksView,
+  })),
+);
+export const OutgoingLinksView = lazy(() =>
+  import("./components/OutgoingLinksView").then((m) => ({
+    default: m.OutgoingLinksView,
+  })),
+);
+export const FileTree = lazy(() =>
+  import("./components/FileTree").then((m) => ({ default: m.FileTree })),
+);
 export { VaultSplash } from "./components/VaultSplash";
 
 export { IndexingProgressToast } from "./components/IndexingProgressToast";
@@ -32,7 +44,19 @@ export { useVaultNode } from "./hooks/useVaultNode";
 export { useVaultSwitcher } from "./hooks/useVaultSwitcher";
 export { findVaultNode } from "./lib/findNode";
 export { decodeBinaryTree } from "./lib/binaryTree";
-export { VaultTreeIndex } from "./lib/treeIndex";
+import {
+  VaultTreeIndex as VaultTreeIndexClass,
+  createLinkKeyRules,
+  resolveCreationTarget,
+  setLinkKeyRules,
+} from "./lib/treeIndex";
+
+export const VaultTreeIndex = Object.assign(VaultTreeIndexClass, {
+  createLinkKeyRules,
+  resolveCreationTarget,
+  setLinkKeyRules,
+});
+export type VaultTreeIndex = VaultTreeIndexClass;
 export { refreshVaultTree } from "./lib/refreshTree";
 
 

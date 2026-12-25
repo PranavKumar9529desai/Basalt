@@ -25,15 +25,13 @@ import {
 } from "@workspace/utils/pure";
 import type { OpenNoteOptions, RenameResult } from "@workspace/views/contracts";
 import { getSetting } from "../../features/settings";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault modules only; the barrel re-exports dialogs that pull ui-popup into the boot graph
-import { refreshVaultTree } from "../../features/vault/lib/refreshTree";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault store only; the barrel re-exports dialogs that pull ui-popup into the boot graph
-import { useVaultExplorerStore } from "../../features/vault/store/explorer";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault store only; the barrel re-exports dialogs that pull ui-popup into the boot graph
-import { useVaultTreeStore } from "../../features/vault/store";
-import type { CreateNoteResult } from "../../features/vault/types";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining tree index module only; the barrel re-exports dialogs that pull ui-popup into the boot graph
-import { resolveCreationTarget } from "../../features/vault/lib/treeIndex";
+import {
+  VaultTreeIndex,
+  refreshVaultTree,
+  useVaultExplorerStore,
+  useVaultTreeStore,
+  type CreateNoteResult,
+} from "../../features/vault";
 import { openInSystem, routeEntry, routeEntrySync } from "./openEntry";
 import {
   getEditorControllerRegistry,
@@ -458,7 +456,7 @@ export async function createNoteFromQuery(
     notice?: (message: string) => void;
   } = {},
 ): Promise<boolean> {
-  const resolved = resolveCreationTarget(
+  const resolved = VaultTreeIndex.resolveCreationTarget(
     name,
     options.sourcePath,
     getSetting("defaultNoteLocation") === "same-folder",

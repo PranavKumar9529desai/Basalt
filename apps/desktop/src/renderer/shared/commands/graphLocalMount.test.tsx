@@ -4,6 +4,7 @@ import {
   openActiveNote,
   resetTestWorkspace,
 } from "./testUtils";
+import { Suspense } from "react";
 import { render, waitFor } from "@testing-library/react";
 import { commandService } from "@workspace/commands/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,6 +81,7 @@ vi.mock("@workspace/views", () => ({
     register: () => ({ dispose: () => {} }),
   },
   viewRegistry: { viewTypeForPath: () => "markdown" },
+  getViewTransport: () => ({}),
 }));
 vi.mock("../../features/graph/hooks/use-graph-engine", () => ({
   useGraphEngine: () => engine,
@@ -118,13 +120,16 @@ describe("Graph local-root intent", () => {
       localRoot: "notes/Alpha.md",
     });
 
-    const { unmount } = render(
-      <Graph tab={activeTab ?? GRAPH_TAB} leafId="leaf-graph" />,
+    const view = render(
+      <Suspense fallback={null}>
+        <Graph tab={activeTab ?? GRAPH_TAB} leafId="leaf-graph" />
+      </Suspense>,
     );
+    await view.findByLabelText("Graph settings");
     await waitFor(() =>
       expect(services.setTabViewState).not.toHaveBeenCalled(),
     );
-    unmount();
+    view.unmount();
     expect(services.setTabViewState).toHaveBeenCalledWith(
       activeTab?.id,
       expect.objectContaining({

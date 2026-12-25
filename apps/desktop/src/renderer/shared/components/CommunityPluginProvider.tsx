@@ -1,8 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 
 import { CommunityPluginContext } from "../../features/settings";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
-import { usePlugins } from "../../features/plugins/hooks/usePlugins";
+import { usePlugins } from "../../features/plugins";
 
 /**
  * CommunityPluginProvider — feeds the plugins feature's store into the

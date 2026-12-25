@@ -17,8 +17,7 @@ import {
   type Periodicity,
   type PeriodicConfig,
 } from "../../features/templates";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): pure helper import avoids calendar barrel pulling CalendarView/ui-popup into boot graph
-import { resolveWeekStart } from "../../features/calendar/lib/resolveWeekStart";
+import { resolveWeekStart } from "../../features/calendar";
 import { resolveActiveTab } from "../actions/activeEditor";
 import { decodeBinaryTree } from "../../features/vault";
 import type { FlatTreeNode } from "../../features/vault/types";

@@ -2,4 +2,8 @@
 
 // TEMPORARY (until T14): pre-existing compatibility exports. Runtime API lives
 // only in `./runtime`.
-export { KanbanView } from "./components/KanbanView";
+import { lazy } from "react";
+
+export const KanbanView = lazy(() =>
+  import("./components/KanbanView").then((m) => ({ default: m.KanbanView })),
+);

@@ -1,5 +1,11 @@
 // Lazy UI entry for the bookmarks feature.
-export { DockBookmarks } from "./components/DockBookmarks";
+import { lazy } from "react";
+
+export const DockBookmarks = lazy(() =>
+  import("./components/DockBookmarks").then((m) => ({
+    default: m.DockBookmarks,
+  })),
+);
 
 // TEMPORARY (until T14): pre-existing compatibility exports for the dock,
 // commands, and persistence facade. Runtime API lives only in `./runtime`.

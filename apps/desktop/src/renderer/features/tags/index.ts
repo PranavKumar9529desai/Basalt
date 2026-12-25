@@ -1,5 +1,9 @@
 // Lazy UI entry for the tags feature.
-export { TagsView } from "./components/TagsView";
+import { lazy } from "react";
+
+export const TagsView = lazy(() =>
+  import("./components/TagsView").then((m) => ({ default: m.TagsView })),
+);
 export type { TagsViewProps } from "./components/TagsView";
 export { TagColorStyles } from "./components/TagColorStyles";
 export type { TagColorStylesProps } from "./components/TagColorStyles";

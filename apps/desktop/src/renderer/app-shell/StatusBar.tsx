@@ -14,11 +14,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import {
   getPluginRegistrySnapshot,
   subscribePluginHostClient,
-} from "../features/plugins/lib/pluginClientRef";
+} from "../features/plugins";
 import { useEditorStatusStore } from "../features/editor";
 import {
   EDITOR_FONT_SIZE_BOUNDS,

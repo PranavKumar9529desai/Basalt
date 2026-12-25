@@ -9,8 +9,9 @@ import {
   type WorkspaceTabs,
   type WorkspaceSnapshotV4,
 } from "../features/workspace";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- test exercises the real debounced workspace persistence controller
-import { WorkspacePersistenceController } from "../features/workspace/persistence/PersistenceController";
+type WorkspacePersistenceController = InstanceType<
+  typeof Workspace.PersistenceController
+>;
 import { createWorkspaceEventSink, EventBus } from "../shared/app";
 import { LeafPortalHost } from "./LeafPortalHost";
 
@@ -121,7 +122,7 @@ async function makeHarness(): Promise<Harness> {
     return content;
   }
   let workspace!: Workspace;
-  const persistence = new WorkspacePersistenceController({
+  const persistence = new Workspace.PersistenceController({
     capture: () => workspace.serialize(),
     write: vi.fn(() => undefined),
   });

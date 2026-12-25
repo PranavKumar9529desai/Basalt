@@ -6,8 +6,6 @@ import {
   useVaultExplorerStore,
   useVaultTreeStore,
 } from "../../features/vault";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- test-only helper installing the real Rust link rules from the committed artifact
-import { installRealLinkKeyRules } from "../../features/vault/lib/linkRulesTestUtils";
 import { reconcileRestoredTabs } from "../session/reconcileRestoredTabs";
 import {
   getTestWorkspace,
@@ -37,7 +35,12 @@ const { classifyEntryMock, getFileViewStateMock, trashPathsMock } = vi.hoisted(
   }),
 );
 
-beforeAll(() => installRealLinkKeyRules());
+beforeAll(async () => {
+  const { installRealLinkKeyRules } = await import(
+    "../../features/vault/lib/linkRulesTestUtils"
+  );
+  installRealLinkKeyRules();
+});
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   const original = await importOriginal<typeof import("@workspace/platform")>();

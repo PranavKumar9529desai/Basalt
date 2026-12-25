@@ -32,12 +32,6 @@ const rules: readonly ChunkRule[] = [
     name: "early-ipc",
     test: /[\\/]renderer[\\/]earlyIpc\.ts$|[\\/]shared[\\/]session[\\/]bootTransport\.ts$|[\\/]packages[\\/]platform[\\/]src[\\/]/,
   },
-  // EditorController was hoisted into the entry by Rollup; keep the engine and
-  // its eagerly-used language tables in their own bucket.
-  {
-    name: "editor-controller",
-    test: /[\\/]features[\\/]editor[\\/]lib[\\/](controller|pruneCache|adapter)/,
-  },
   // Shared deps of BOTH the entry graph and editor-controller. Rollup otherwise
   // absorbs them into editor-controller and puts heavy vendor chunks on the
   // modulepreload critical path. This rule precedes the broader editor rules.
@@ -51,41 +45,14 @@ const rules: readonly ChunkRule[] = [
   // editor-controller cycle that TDZ-crashes packaged boot.
   {
     name: "app-shared",
-    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]packages[\\/]editor[\\/]src[\\/](lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts|[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm|registry|saveManager|pasteAsPicker))|[\\/]packages[\\/]utils[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]features[\\/]editor[\\/]components[\\/]frontmatter\.wasm|[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
+    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]packages[\\/]editor[\\/]src[\\/](lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts|[\\/]packages[\\/]utils[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
   },
-  // [hypothesis] Rolldown's automatic chunking hoists feature modules Rollup
-  // kept lazy into the entry (unarchived observation: 164 modules, +305 kB on
-  // the boot path; no committed scorecard backs it). Re-assert those boundaries
-  // under the names the baseline bundle already emitted.
+  // Explicit editor package/vendor group: the editor engine packages and
+  // eagerly-used language tables stay in their own bucket.
   {
     name: "editor-controller",
-    test: /[\\/]packages[\\/]editor[\\/]src[\\/]|[\\/]packages[\\/]views[\\/]src[\\/]|[\\/]packages[\\/]benchmarks[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]icons[\\/]|[\\/]features[\\/]editor[\\/]lib[\\/](composerOverlay|noteIO)|[\\/]node_modules[\\/]@lezer[\\/](markdown|html|css|javascript)[\\/]|[\\/]node_modules[\\/]@codemirror[\\/](lang-(css|html|javascript|markdown)|language-data)[\\/]/,
+    test: /[\\/]packages[\\/]editor[\\/]src[\\/]|[\\/]packages[\\/]views[\\/]src[\\/]|[\\/]packages[\\/]benchmarks[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]icons[\\/]|[\\/]node_modules[\\/]@lezer[\\/](markdown|html|css|javascript)[\\/]|[\\/]node_modules[\\/]@codemirror[\\/](lang-(css|html|javascript|markdown)|language-data)[\\/]/,
   },
-  // Boot-needed graph leaf registry stays out: one shared command imports it,
-  // and co-hosting it with the graph UI would drag the whole chunk into the
-  // entry graph (same shape as the bases commands exclusion below).
-  {
-    name: "index",
-    test: /[\\/]features[\\/]graph[\\/](?!lib[\\/]graphLeafRegistry\.ts$)|[\\/]packages[\\/]graph[\\/]/,
-  },
-  // Boot-needed bases commands stay out so they do not co-host with select-using BasesView UI.
-  { name: "index", test: /[\\/]features[\\/]bases[\\/](?!lib[\\/]commands\.ts$)/ },
-  // Boot-needed tags store stays out; only UI/components belong in the lazy Tags chunk.
-  // Boot-needed tags store/color-styles stay out; only lazy tag UI belongs in Tags chunk.
-  { name: "Tags", test: /[\\/]features[\\/]tags[\\/](?!vaultTagsStore\.ts$|store\.ts$|types\.ts$|components[\\/]TagColorStyles\.tsx$|lib[\\/])/ },
-  // Outgoing wins when a path mentions both directions, as in the old rule.
-  {
-    name: "OutgoingLinks",
-    test: /[\\/]features[\\/]vault[\\/].*outgoing|[\\/]shared[\\/]hooks[\\/]useOutgoing/i,
-  },
-  {
-    name: "Backlinks",
-    test: /[\\/]features[\\/]vault[\\/].*(backlink|outgoing)|[\\/]shared[\\/]hooks[\\/]use(Backlink|Outgoing)/i,
-  },
-  // Boot-needed search store/commands/api stay out; only UI/components belong in the lazy SearchView chunk.
-  { name: "SearchView", test: /[\\/]features[\\/]search[\\/](?!store\.ts$|types\.ts$|lib[\\/])/ },
-  { name: "BookmarksView", test: /[\\/]features[\\/]bookmarks[\\/]/ },
-  { name: "editorBench", test: /[\\/]benchmarks[\\/]editorBench/ },
   // Precise vendor matches — a broad `react` rule would sweep @tanstack/react-*
   // into the React chunk.
   { name: "react-vendor", test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
@@ -135,7 +102,7 @@ const rules: readonly ChunkRule[] = [
   // its core input primitive already groups here via components/input/.
   // Slider/tabs/accordion/
   // scroll-area vendor deliberately stays automatic: measured emitted chunks
-  // load them with their lazy settings/palette features, and coalescing them
+  // load them with their lazy settings/palette views, and coalescing them
   // into this boot file would make boot download them.
   // Menu vendor is in this band (not its own ui-menu chunk): the shell mounts
   // menus statically, so a separate chunk saved no boot bytes — but the
@@ -165,7 +132,7 @@ const rules: readonly ChunkRule[] = [
     name: "ui-list",
     test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](combobox|autocomplete)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](combobox|autocomplete)[\\/]/,
   },
-  // ui-popup = popup-heavy vendor only lazy features mount (settings selects,
+  // ui-popup = popup-heavy vendor only lazy views mount (settings selects,
   // editor calendar/dialog, font-picker popover): react select/popover/dialog/
   // calendar/segmented-control/alert-dialog + their exclusive helpers, core
   // select/popover/dialog/calendar/segmented-control components, and the

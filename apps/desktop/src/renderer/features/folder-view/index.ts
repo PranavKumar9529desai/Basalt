@@ -2,4 +2,8 @@
 
 // TEMPORARY (until T14): pre-existing compatibility exports. Runtime API lives
 // only in `./runtime`.
-export { FolderView } from "./components/FolderView";
+import { lazy } from "react";
+
+export const FolderView = lazy(() =>
+  import("./components/FolderView").then((m) => ({ default: m.FolderView })),
+);

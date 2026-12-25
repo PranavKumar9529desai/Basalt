@@ -1,3 +1,13 @@
+import "./styles/workspace.css";
+import "./dnd/dnd.css";
+import { Workspace as WorkspaceClass } from "./core/Workspace";
+import {
+  WorkspacePersistenceController,
+  createDefaultWorkspaceSnapshot,
+  hydrateWorkspaceSnapshot,
+  saveWorkspaceSnapshot,
+} from "./persistence";
+
 export { WorkspaceItem, WorkspaceParent } from "./core/WorkspaceItem";
 export { WorkspaceSplit, WorkspaceRoot, type SplitDirection, type WorkspaceSplitOptions } from "./core/WorkspaceSplit";
 export {
@@ -14,14 +24,20 @@ export {
   type RibbonItemRegistration,
   type WorkspaceRibbonItem,
 } from "./core/WorkspaceRibbon";
-export {
-  Workspace,
-  type GetLeafOptions,
-  type WorkspaceOptions,
-  type WorkspacePaneDirection,
-  type WorkspacePersistenceLike,
-  type WorkspaceSide,
-  type WorkspaceViewsLike,
+export const Workspace = Object.assign(WorkspaceClass, {
+  PersistenceController: WorkspacePersistenceController,
+  createDefaultWorkspaceSnapshot,
+  hydrateWorkspaceSnapshot,
+  saveWorkspaceSnapshot,
+});
+export type Workspace = WorkspaceClass;
+export type {
+  GetLeafOptions,
+  WorkspaceOptions,
+  WorkspacePaneDirection,
+  WorkspacePersistenceLike,
+  WorkspaceSide,
+  WorkspaceViewsLike,
 } from "./core/Workspace";
 export type {
   WorkspaceActiveLeafPayload,

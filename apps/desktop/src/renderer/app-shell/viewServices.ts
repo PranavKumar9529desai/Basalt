@@ -26,28 +26,24 @@ import {
   pluginRuntime,
   type ExtensionSpec,
 } from "../features/editor";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
-import { pluginEventBus } from "../features/plugins/lib/pluginEventBus";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
-import { usePluginsStore } from "../features/plugins/store";
+import { pluginEventBus, usePluginsStore } from "../features/plugins";
 async function loadSearchStore() {
-  // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1/4.2d): keep the search store out of the static boot graph
   return (await import("../features/search/store")).useSearchStore;
 }
 async function loadSearchApi() {
-  // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1/4.2d): keep search UI chunks out of the static boot graph
   return await import("../features/search/lib/searchApi");
 }
 async function loadNoteToPickerCandidate() {
-  // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1/4.2d): keep search UI chunks out of the static boot graph
   return (await import("../features/search/lib/toPickerCandidate"))
     .toPickerCandidate;
 }
 import { getSetting, setSetting, useSettingsStore } from "../features/settings";
 import { editTaskRow, toggleTaskRow } from "../features/tasks";
-import { refreshVaultTree, useVaultTreeStore } from "../features/vault";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot wiring: the canonical link rules live with the tree index they serve
-import { createLinkKeyRules, setLinkKeyRules } from "../features/vault/lib/treeIndex";
+import {
+  VaultTreeIndex,
+  refreshVaultTree,
+  useVaultTreeStore,
+} from "../features/vault";
 import { openInSystem } from "../shared/actions/openEntry";
 import { repointPaths } from "../shared/actions/repointPaths";
 import {
@@ -148,7 +144,9 @@ export function createViewServices(
   clearAssetUrlCache();
   // Subpath resolution is a boot capability, not a lazy editor-chunk side effect.
   // The same WASM instance backs the tree index's canonical link rules.
-  installSubpathResolver((exports) => setLinkKeyRules(createLinkKeyRules(exports)));
+  installSubpathResolver((exports) =>
+    VaultTreeIndex.setLinkKeyRules(VaultTreeIndex.createLinkKeyRules(exports)),
+  );
   const { app, workspace, vaultPath } = options;
   const pendingFileViewStates = new Map<string, unknown>();
 

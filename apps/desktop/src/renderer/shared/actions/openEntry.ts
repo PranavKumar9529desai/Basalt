@@ -9,9 +9,7 @@ import { isNotePath } from "@workspace/utils/pure";
 import { isFolderUri } from "@workspace/utils/pure";
 import type { EntryFacts, Route } from "@workspace/views/contracts";
 import { getAppRuntime } from "./appRuntimeRef";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining vault module only; the barrel re-exports dialogs that pull ui-popup into the boot graph
-import { findVaultNode } from "../../features/vault/lib/findNode";
-import type { FlatTreeNode } from "../../features/vault/types";
+import { findVaultNode, type FlatTreeNode } from "../../features/vault";
 import { getSetting } from "../../features/settings";
 
 function lookupTreeNode(

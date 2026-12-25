@@ -5,8 +5,19 @@ import {
   type TransportOutcome,
 } from "@workspace/platform";
 import type { VaultResetPayload } from "./types";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts outside the boot graph
 import {
+  getPluginRegistrySnapshot,
+  pluginEventBus,
+} from "../../features/plugins";
+import type {
+  PluginEditorExtensionRegistration,
+  PluginInfo,
+  PluginRibbonRegistration,
+  PluginStatusBarRegistration,
+} from "../../features/plugins/types";
+
+type PluginRegistrySnapshot = ReturnType<typeof getPluginRegistrySnapshot>;
+const {
   emptyPluginRegistry,
   withEditorExtension,
   withInactivePluginsRemoved,
@@ -16,14 +27,7 @@ import {
   withoutEditorExtensions,
   withoutRibbonItem,
   withoutStatusBarItem,
-  type PluginRegistrySnapshot,
-} from "../../features/plugins/lib/registry";
-import type {
-  PluginEditorExtensionRegistration,
-  PluginInfo,
-  PluginRibbonRegistration,
-  PluginStatusBarRegistration,
-} from "../../features/plugins/types";
+} = pluginEventBus.registry;
 
 /** Payload of the `plugins:changed` hub event. `revision` bumps per mutation. */
 export interface PluginsChangedPayload {

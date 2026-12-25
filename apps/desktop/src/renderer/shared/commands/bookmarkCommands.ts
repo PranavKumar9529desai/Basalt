@@ -6,21 +6,17 @@ import {
   type CommandPaletteStep,
 } from "@workspace/commands/pure";
 import { basename, dirname } from "@workspace/utils/pure";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the bookmark service module only; the feature barrel pulls heavy leaf components into the entry graph
 import {
   addBookmark,
   createGroup,
   getBookmarksSnapshot,
   isPathBookmarked,
   toggleBookmarkPath,
-} from "../../features/bookmarks/lib/bookmarkService";
-import type {
-  BookmarkGroupItem,
-  BookmarkInput,
-  BookmarkItem,
-} from "../../features/bookmarks/types";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the feature store module only; the feature barrel pulls heavy leaf components into the entry graph
-import { useSearchStore } from "../../features/search/store";
+  type BookmarkGroupItem,
+  type BookmarkInput,
+  type BookmarkItem,
+} from "../../features/bookmarks";
+import { useSearchStore } from "../../features/search";
 import { resolveActiveTab } from "../actions/activeEditor";
 import { openNote, revealFolder } from "../actions/workspaceActions";
 import { getActiveNote } from "../hooks/useActiveNote";

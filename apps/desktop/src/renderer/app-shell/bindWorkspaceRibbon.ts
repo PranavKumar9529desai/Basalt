@@ -1,10 +1,9 @@
 import { commandService } from "@workspace/commands";
 import { DisposableStore } from "@workspace/utils";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts outside the boot graph
 import {
   getPluginRegistrySnapshot,
   subscribePluginHostClient,
-} from "../features/plugins/lib/pluginClientRef";
+} from "../features/plugins";
 import {
   type Workspace,
   type WorkspaceRibbonItem,
