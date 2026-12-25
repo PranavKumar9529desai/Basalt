@@ -2,13 +2,12 @@
  * Agent snapshot seam for the lifted card menu: the trigger is labelled per
  * card and Delete is refused without approval and runs with it.
  */
-import { render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
 import type { Card as CardModel } from "../types";
-import { Card } from "./Card";
-import { CardMenu, type CardMenuTarget } from "./CardMenu";
+import { mountNativeCard } from "./native/card";
+import { mountNativeCardMenu } from "./native/cardMenu";
 
 const card: CardModel = {
   prefix: "- [ ] ",
@@ -22,43 +21,39 @@ const card: CardModel = {
 let approved = true;
 const agent = createAgent({ allow: () => approved });
 
-afterEach(() => {
-  approved = true;
-});
+const cleanups: Array<() => void> = [];
 
-function Harness({ onDelete }: { onDelete: () => void }) {
-  const [target, setTarget] = useState<CardMenuTarget | null>(null);
-  return (
-    <>
-      <Card
-        id="card-0"
-        card={card}
-        onToggle={vi.fn()}
-        onRename={vi.fn()}
-        onOpenMenu={(anchor) =>
-          setTarget({
-            cardId: "card-0",
-            laneIndex: 0,
-            entryIndex: 0,
-            anchor,
-            cardTitle: "Plan trip",
-          })
-        }
-      />
-      <CardMenu
-        target={target}
-        onClose={() => setTarget(null)}
-        onArchive={vi.fn()}
-        onDelete={onDelete}
-      />
-    </>
-  );
-}
+afterEach(() => {
+  while (cleanups.length > 0) cleanups.pop()?.();
+  approved = true;
+  cleanup();
+  document.body.replaceChildren();
+});
 
 describe("CardMenu agent snapshot", () => {
   it("labels the trigger per card and gates Delete behind approval", async () => {
     const onDelete = vi.fn();
-    render(<Harness onDelete={onDelete} />);
+    const menu = mountNativeCardMenu({
+      onArchive: vi.fn(),
+      onDelete,
+    });
+    cleanups.push(() => menu.destroy());
+    const cardHandle = mountNativeCard({
+      id: "card-0",
+      card,
+      onToggle: vi.fn(),
+      onRename: vi.fn(),
+      onOpenMenu: (anchor) =>
+        menu.open({
+          cardId: "card-0",
+          laneIndex: 0,
+          entryIndex: 0,
+          anchor,
+          cardTitle: "Plan trip",
+        }),
+    });
+    document.body.appendChild(cardHandle.element);
+    cleanups.push(() => cardHandle.destroy());
 
     const trigger = agent
       .snapshot()
@@ -74,11 +69,11 @@ describe("CardMenu agent snapshot", () => {
       steps: [{ ref: trigger!.ref, action: "press" }],
     });
     expect(opened.ok).toBe(true);
-    const menu = agent
+    const menuSnapshot = agent
       .snapshot()
       .find((item) => item.component === "menu" && !item.offPage);
-    expect(menu).toBeTruthy();
-    expect(menu!.buttons).toContain("Delete");
+    expect(menuSnapshot).toBeTruthy();
+    expect(menuSnapshot!.buttons).toContain("Delete");
     expect(
       screen
         .getByRole("menuitem", { name: "Delete", hidden: true })
@@ -87,7 +82,9 @@ describe("CardMenu agent snapshot", () => {
 
     approved = false;
     const refused = await agent.act({
-      steps: [{ ref: menu!.ref, action: "press", args: ["Delete"] }],
+      steps: [
+        { ref: menuSnapshot!.ref, action: "press", args: ["Delete"] },
+      ],
     });
     expect(refused.ok).toBe(false);
     expect(refused.error?.message).toContain(
@@ -97,7 +94,9 @@ describe("CardMenu agent snapshot", () => {
 
     approved = true;
     const confirmed = await agent.act({
-      steps: [{ ref: menu!.ref, action: "press", args: ["Delete"] }],
+      steps: [
+        { ref: menuSnapshot!.ref, action: "press", args: ["Delete"] },
+      ],
     });
     expect(confirmed.ok).toBe(true);
     expect(onDelete).toHaveBeenCalledTimes(1);

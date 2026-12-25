@@ -1,15 +1,16 @@
 /**
- * Agent snapshot seam for KanbanSettings naming: both display switches are
- * labelled, and setting one flips the board pref.
+ * Agent snapshot seam for native KanbanSettings: the trigger, both display
+ * switches and both segmented controls are labelled and wired to BoardPrefs.
  */
-import { cleanup, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
-import { useBoardPrefsStore } from "../store";
-import { AddCardInput } from "./AddCardInput";
-import { KanbanSettings } from "./KanbanSettings";
+import { createBoardPrefs, type BoardPrefs } from "../lib/boardPrefs";
+import { mountNativeAddCardInput } from "./native/addCardInput";
+import { mountKanbanSettings } from "./native/settings";
 
 const agent = createAgent();
+const cleanups: Array<() => void> = [];
 
 function live(label: string) {
   return agent
@@ -17,34 +18,44 @@ function live(label: string) {
     .find((item) => item.label === label && !item.offPage);
 }
 
+function mountSettings(prefs: BoardPrefs, floating = false) {
+  const handle = mountKanbanSettings(prefs, { floating });
+  document.body.appendChild(handle.element);
+  cleanups.push(() => handle.destroy());
+  return handle;
+}
+
+afterEach(() => {
+  while (cleanups.length > 0) cleanups.pop()?.();
+  cleanup();
+  document.body.replaceChildren();
+});
+
 describe("KanbanSettings agent snapshot", () => {
-  it("renders canonical ghost/default variant classes at Button call sites", () => {
-    useBoardPrefsStore.setState({ hideDates: false, hideTags: false });
-    const { unmount } = render(<KanbanSettings />);
+  it("uses distinct docked and floating trigger styling and a quiet add-card action", () => {
+    const prefs = createBoardPrefs();
+    const dockedHandle = mountSettings(prefs);
     const docked = screen.getByRole("button", { name: "Board settings" });
-    // canonical ghost (post-flip contract)
-    expect(docked.className).toContain("hover:bg-transparent");
-    expect(docked.className).not.toContain("hover:bg-[var(--sat-surface-3)]");
-    unmount();
+    expect(docked.className).toContain("hover:bg-[var(--sat-wash-hover)]");
+    expect(dockedHandle.element).toBe(docked);
+    dockedHandle.destroy();
 
-    render(<KanbanSettings floating />);
+    mountSettings(prefs, true);
     const floating = screen.getByRole("button", { name: "Board settings" });
-    // canonical default, not the legacy sat-primary opacity hover
-    expect(floating.className).toContain(
-      "[a]:hover:bg-[var(--sat-accent-primary)]/80",
-    );
-    expect(floating.className).not.toContain("hover:opacity-90");
-    cleanup();
+    expect(floating.className).toContain("rounded-full");
+    expect(floating.className).toContain("shadow-lg");
 
-    render(<AddCardInput onAdd={() => undefined} />);
+    const addInput = mountNativeAddCardInput({ onAdd: vi.fn(), laneTitle: "To Do" });
+    document.body.appendChild(addInput.element);
+    cleanups.push(() => addInput.destroy());
     const addCard = screen.getByRole("button", { name: /Add a card/ });
     expect(addCard.className).toContain("hover:bg-transparent");
     expect(addCard.className).not.toContain("hover:bg-[var(--sat-surface-3)]");
   });
 
   it("labels Hide dates / Hide tags switches and toggles them", async () => {
-    useBoardPrefsStore.setState({ hideDates: false, hideTags: false });
-    render(<KanbanSettings />);
+    const prefs = createBoardPrefs();
+    mountSettings(prefs);
 
     const trigger = live("Board settings");
     expect(trigger).toBeTruthy();
@@ -62,6 +73,33 @@ describe("KanbanSettings agent snapshot", () => {
       steps: [{ ref: hideDates!.ref, action: "setChecked", args: [true] }],
     });
     expect(toggled.ok).toBe(true);
-    expect(useBoardPrefsStore.getState().hideDates).toBe(true);
+    expect(prefs.hideDates.get()).toBe(true);
+
+    const tagsToggled = await agent.act({
+      steps: [{ ref: hideTags!.ref, action: "setChecked", args: [true] }],
+    });
+    expect(tagsToggled.ok).toBe(true);
+    expect(prefs.hideTags.get()).toBe(true);
+  });
+
+  it("changes card position and lane width from the segmented controls", () => {
+    const prefs = createBoardPrefs();
+    const handle = mountSettings(prefs);
+    fireEvent.click(handle.element);
+
+    expect(
+      screen.getByRole("radiogroup", { name: "New cards position" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("radiogroup", { name: "Lane width" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Top" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Wide" }));
+    expect(prefs.newCardPosition.get()).toBe("prepend");
+    expect(prefs.laneWidth.get()).toBe(320);
+
+    fireEvent.click(screen.getByRole("radio", { name: "Bottom" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Narrow" }));
+    expect(prefs.newCardPosition.get()).toBe("append");
+    expect(prefs.laneWidth.get()).toBe(240);
   });
 });

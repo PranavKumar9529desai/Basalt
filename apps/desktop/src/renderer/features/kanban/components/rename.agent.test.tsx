@@ -1,24 +1,30 @@
 /**
- * Agent snapshot seam for kanban rename editors: agent setValue + press
- * of the sr-only submit commits Card, ColumnHeader, and AddCardInput
- * exactly once with trimmed values; Escape cancels; blur and form
- * submit (human Enter) still commit. The drag activator guard, midpoint
- * insertion, unmount cleanup, and cross-lane lane rendering sit at the end.
+ * Agent snapshot and DnD seam for native kanban rename editors: agent
+ * setValue + press of the sr-only submit commits Card, ColumnHeader and
+ * AddCardInput exactly once with trimmed values; Escape cancels; blur and
+ * form submit commit. The drag activator guard, midpoint insertion, unmount
+ * cleanup and cross-lane lane rendering sit at the end.
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
-import { Button } from "@workspace/ui/components/ui/button";
-import { Input } from "@workspace/ui/components/ui/input";
 import { expectChromeLess } from "../../../test/test-utils";
-import { useKanbanDnd } from "../hooks/useKanbanDnd";
+import { createKanbanDnd } from "../hooks/kanbanDnd";
 import type { Card as CardModel, KanbanBoard, Lane } from "../types";
-import { AddCardInput } from "./AddCardInput";
-import { Card } from "./Card";
-import { ColumnHeader } from "./ColumnHeader";
-import { Lane as LaneView } from "./Lane";
+import { mountNativeAddCardInput } from "./native/addCardInput";
+import { mountNativeArchive } from "./native/archive";
+import { mountNativeCard } from "./native/card";
+import { mountNativeColumnHeader } from "./native/columnHeader";
+import { mountNativeLane } from "./native/lane";
 
 const agent = createAgent();
+const cleanups: Array<() => void> = [];
+
+afterEach(() => {
+  while (cleanups.length > 0) cleanups.pop()?.();
+  cleanup();
+  document.body.replaceChildren();
+});
 
 const cardModel: CardModel = {
   prefix: "- [ ] ",
@@ -38,6 +44,14 @@ const laneModel: Lane = {
   prelude: [],
   entries: [],
 };
+
+function mountInBody<T extends { element: HTMLElement; destroy(): void }>(
+  handle: T,
+): T {
+  document.body.appendChild(handle.element);
+  cleanups.push(() => handle.destroy());
+  return handle;
+}
 
 async function agentRename(
   inputLabel: string,
@@ -66,19 +80,15 @@ async function agentRename(
 }
 
 describe("kanban rename agent snapshot", () => {
-  afterEach(() => {
-    cleanup();
-  });
-
   it("commits a card rename via agent setValue + press", async () => {
     const onRename = vi.fn();
-    render(
-      <Card
-        id="card-1"
-        card={cardModel}
-        onToggle={vi.fn()}
-        onRename={onRename}
-      />,
+    mountInBody(
+      mountNativeCard({
+        id: "card-1",
+        card: cardModel,
+        onToggle: vi.fn(),
+        onRename,
+      }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Old card" }));
     expectChromeLess(screen.getByLabelText('Rename card "Old card"'));
@@ -96,13 +106,13 @@ describe("kanban rename agent snapshot", () => {
 
   it("commits a lane rename via agent setValue + press", async () => {
     const onRenameLane = vi.fn();
-    render(
-      <ColumnHeader
-        lane={laneModel}
-        laneIndex={0}
-        onRenameLane={onRenameLane}
-        onRemoveLane={vi.fn()}
-      />,
+    mountInBody(
+      mountNativeColumnHeader({
+        lane: laneModel,
+        laneIndex: 0,
+        onRenameLane,
+        onRemoveLane: vi.fn(),
+      }),
     );
     fireEvent.click(screen.getByRole("button", { name: "To Do" }));
     expectChromeLess(screen.getByLabelText('Rename lane "To Do"'));
@@ -120,7 +130,7 @@ describe("kanban rename agent snapshot", () => {
 
   it("adds a card via agent setValue + press", async () => {
     const onAdd = vi.fn();
-    render(<AddCardInput onAdd={onAdd} laneTitle="To Do" />);
+    mountInBody(mountNativeAddCardInput({ onAdd, laneTitle: "To Do" }));
     fireEvent.click(screen.getByRole("button", { name: /Add a card/ }));
 
     const input = screen.getByLabelText('New card title in "To Do"');
@@ -142,13 +152,13 @@ describe("kanban rename agent snapshot", () => {
 
   it("Escape cancels a card rename and following blur does not commit", () => {
     const onRename = vi.fn();
-    render(
-      <Card
-        id="card-1"
-        card={cardModel}
-        onToggle={vi.fn()}
-        onRename={onRename}
-      />,
+    mountInBody(
+      mountNativeCard({
+        id: "card-1",
+        card: cardModel,
+        onToggle: vi.fn(),
+        onRename,
+      }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Old card" }));
     const input = screen.getByLabelText<HTMLInputElement>(
@@ -162,15 +172,75 @@ describe("kanban rename agent snapshot", () => {
     expect(screen.queryByLabelText('Rename card "Old card"')).toBe(null);
   });
 
+  it("gates Delete lane with the archive count and runs it for non-default lanes", () => {
+    const onRemoveLane = vi.fn();
+    const lane: Lane = {
+      ...laneModel,
+      title: "Review",
+      heading: "## Review\n",
+      entries: [cardModel],
+    };
+    mountInBody(
+      mountNativeColumnHeader({
+        lane,
+        laneIndex: 1,
+        onRenameLane: vi.fn(),
+        onRemoveLane,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: 'Lane actions for "Review"' }),
+    );
+    const del = screen.getByRole("menuitem", {
+      name: "Delete lane",
+      hidden: true,
+    });
+    expect(del.getAttribute("data-agent-confirm")).toBe(
+      'Deletes the "Review" lane; its 1 card(s) move to the archive',
+    );
+    expect(del.getAttribute("data-variant")).toBe("destructive");
+    fireEvent.click(del);
+    expect(onRemoveLane).toHaveBeenCalledTimes(1);
+  });
+
+  it("expands the archive and restores or deletes cards with confirm gating", () => {
+    const onRestore = vi.fn();
+    const onDelete = vi.fn();
+    const handle = mountInBody(
+      mountNativeArchive({ onRestore, onDelete }),
+    );
+    handle.update({
+      marker: "***\n",
+      prelude: [],
+      heading: "## Archive\n",
+      entries: [cardModel],
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Archive/ }));
+
+    const restore = screen.getByRole("button", {
+      name: 'Restore card "Old card"',
+    });
+    const del = screen.getByRole("button", {
+      name: 'Delete card "Old card" permanently',
+    });
+    expect(del.getAttribute("data-agent-confirm")).toBe(
+      'Deletes the archived card "Old card" permanently',
+    );
+    fireEvent.click(restore);
+    expect(onRestore).toHaveBeenCalledWith(0);
+    fireEvent.click(del);
+    expect(onDelete).toHaveBeenCalledWith(0);
+  });
+
   it("form submit commits a lane rename (human Enter path)", () => {
     const onRenameLane = vi.fn();
-    render(
-      <ColumnHeader
-        lane={laneModel}
-        laneIndex={2}
-        onRenameLane={onRenameLane}
-        onRemoveLane={vi.fn()}
-      />,
+    mountInBody(
+      mountNativeColumnHeader({
+        lane: laneModel,
+        laneIndex: 2,
+        onRenameLane,
+        onRemoveLane: vi.fn(),
+      }),
     );
     fireEvent.click(screen.getByRole("button", { name: "To Do" }));
     const input = screen.getByLabelText<HTMLInputElement>(
@@ -187,13 +257,13 @@ describe("kanban rename agent snapshot", () => {
 
   it("blur commits a card rename for humans", () => {
     const onRename = vi.fn();
-    render(
-      <Card
-        id="card-1"
-        card={cardModel}
-        onToggle={vi.fn()}
-        onRename={onRename}
-      />,
+    mountInBody(
+      mountNativeCard({
+        id: "card-1",
+        card: cardModel,
+        onToggle: vi.fn(),
+        onRename,
+      }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Old card" }));
     const input = screen.getByLabelText<HTMLInputElement>(
@@ -207,7 +277,6 @@ describe("kanban rename agent snapshot", () => {
   });
 
   function makeDragBoard(): KanbanBoard {
-    // Null block ids keep the positional card ids (`card-<lane>-<entry>`).
     const dragCard = (title: string): CardModel => ({
       prefix: "- [ ] ",
       check_char: " ",
@@ -242,54 +311,26 @@ describe("kanban rename agent snapshot", () => {
     };
   }
 
-  function DragHarness({ board }: { board: KanbanBoard }) {
-    const dnd = useKanbanDnd({ board, applyMutation: vi.fn() });
-    return (
-      <div>
-        <div
-          data-testid="activator"
-          onPointerDown={dnd.onItemPointerDown("card-0-0")}
-        >
-          <Input aria-label="Rename activator" />
-          <Button type="button" data-no-drag>
-            Rename trigger
-          </Button>
-          <span>Card surface</span>
-        </div>
-        <div data-testid="active-id">{dnd.activeId ?? "none"}</div>
-        <div data-testid="items">{JSON.stringify(dnd.items.cards)}</div>
-        <div data-kanban-card-id="card-1-0" data-testid="over-card">
-          Ship v0.1
-        </div>
-        {dnd.activeDrag && (
-          <div ref={dnd.previewRef} data-testid="preview">
-            dragging
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  it("renders a cross-lane dragged card in the target lane", () => {
+  it("renders a cross-lane dragged card in the target lane with origin indices", () => {
     const board = makeDragBoard();
     const onToggle = vi.fn();
-    render(
-      <LaneView
-        id="lane-1"
-        lane={board.lanes[1]}
-        board={board}
-        cardIds={["card-0-0", "card-1-0"]}
-        overLaneId={null}
-        onToggle={onToggle}
-        onRename={vi.fn()}
-        onRenameLane={vi.fn()}
-        onRemoveLane={vi.fn()}
-        onAddCard={vi.fn()}
-        onOpenCardMenu={vi.fn()}
-        hideDates={false}
-        hideTags={false}
-        laneWidth={280}
-      />,
+    mountInBody(
+      mountNativeLane({
+        id: "lane-1",
+        lane: board.lanes[1]!,
+        board,
+        cardIds: ["card-0-0", "card-1-0"],
+        overLaneId: null,
+        onToggle,
+        onRename: vi.fn(),
+        onRenameLane: vi.fn(),
+        onRemoveLane: vi.fn(),
+        onAddCard: vi.fn(),
+        onOpenCardMenu: vi.fn(),
+        hideDates: false,
+        hideTags: false,
+        laneWidth: 280,
+      }),
     );
 
     expect(screen.getByRole("button", { name: "Buy milk" })).toBeTruthy();
@@ -301,8 +342,32 @@ describe("kanban rename agent snapshot", () => {
   });
 
   it("guards rename controls, inserts past the midpoint, and cleans up on unmount", () => {
-    const { unmount } = render(<DragHarness board={makeDragBoard()} />);
-    const overCard = screen.getByTestId("over-card");
+    const board = makeDragBoard();
+    const applyMutation = vi.fn();
+    const dnd = createKanbanDnd({ board, applyMutation });
+    const preview = document.createElement("div");
+    document.body.appendChild(preview);
+    dnd.setPreviewElement(preview);
+
+    const activator = document.createElement("div");
+    const input = document.createElement("input");
+    input.setAttribute("aria-label", "Rename activator");
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.setAttribute("data-no-drag", "");
+    trigger.textContent = "Rename trigger";
+    const surface = document.createElement("span");
+    surface.textContent = "Card surface";
+    activator.append(input, trigger, surface);
+    activator.addEventListener(
+      "pointerdown",
+      dnd.onItemPointerDown("card-0-0"),
+    );
+    document.body.appendChild(activator);
+
+    const overCard = document.createElement("div");
+    overCard.setAttribute("data-kanban-card-id", "card-1-0");
+    overCard.textContent = "Ship v0.1";
     overCard.getBoundingClientRect = () =>
       ({
         x: 0,
@@ -315,42 +380,43 @@ describe("kanban rename agent snapshot", () => {
         left: 0,
         toJSON: () => ({}),
       }) as DOMRect;
+    document.body.appendChild(overCard);
+
+    const originalElementsFromPoint = document.elementsFromPoint;
     document.elementsFromPoint = () => [overCard];
 
     const down = { button: 0, clientX: 0, clientY: 0 };
-    fireEvent.pointerDown(
-      screen.getByRole("button", { name: "Rename trigger" }),
-      down,
-    );
+    fireEvent.pointerDown(trigger, down);
     fireEvent.pointerMove(window, { clientX: 30, clientY: 30 });
-    expect(screen.getByTestId("active-id").textContent).toBe("none");
+    expect(dnd.activeId.get()).toBeNull();
 
-    fireEvent.pointerDown(screen.getByLabelText("Rename activator"), down);
+    fireEvent.pointerDown(input, down);
     fireEvent.pointerMove(window, { clientX: 30, clientY: 30 });
-    expect(screen.getByTestId("active-id").textContent).toBe("none");
+    expect(dnd.activeId.get()).toBeNull();
 
-    fireEvent.pointerDown(screen.getByText("Card surface"), down);
+    fireEvent.pointerDown(surface, down);
     // Past the over card's midpoint (120), short of its bottom edge (140).
     fireEvent.pointerMove(window, { clientX: 10, clientY: 130 });
-    expect(screen.getByTestId("active-id").textContent).toBe("card-0-0");
-    const preview = screen.getByTestId("preview") as HTMLDivElement;
+    expect(dnd.activeId.get()).toBe("card-0-0");
     expect(preview.style.width).toBe("0px");
     expect(preview.style.transform).toBe("translate3d(10px, 130px, 0)");
-    expect(screen.getByTestId("items").textContent).toContain(
-      '"lane-1":["card-1-0","card-0-0"]',
-    );
+    expect(dnd.items.get().cards["lane-1"]).toEqual([
+      "card-1-0",
+      "card-0-0",
+    ]);
     expect(document.body.style.userSelect).toBe("none");
 
     // Back above the midpoint: the card lands before the over card.
     fireEvent.pointerMove(window, { clientX: 10, clientY: 110 });
-    expect(screen.getByTestId("items").textContent).toContain(
-      '"lane-1":["card-0-0","card-1-0"]',
-    );
+    expect(dnd.items.get().cards["lane-1"]).toEqual([
+      "card-0-0",
+      "card-1-0",
+    ]);
 
-    unmount();
+    dnd.destroy();
+    document.elementsFromPoint = originalElementsFromPoint;
     expect(document.body.style.userSelect).toBe("");
     fireEvent.pointerMove(window, { clientX: 10, clientY: 10 });
     expect(document.body.style.userSelect).toBe("");
-    document.elementsFromPoint = () => [];
   });
 });

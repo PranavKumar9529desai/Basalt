@@ -1,37 +1,15 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installViewServices, type FileChangeBatch, type ViewServices } from "@workspace/views";
+import {
+  DocumentAuthority,
+  type FileChangeBatch,
+} from "@workspace/views/contracts";
 import type { KanbanBoard } from "../types";
-import { useKanbanBoard } from "./useKanbanBoard";
-
-const { hostCall, mockQueries } = vi.hoisted(() => {
-  const hostCall = vi.fn<
-    (endpoint: string, args?: unknown) => Promise<unknown>
-  >(async () => undefined);
-  return {
-    hostCall,
-    mockQueries: () =>
-      new Proxy(
-        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-        {
-          get(_target, endpoint: string) {
-            return (...args: unknown[]) =>
-              hostCall(endpoint, ...args).then((value) => ({
-                ok: true,
-                value,
-              }));
-          },
-        },
-      ),
-  };
-});
-
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
-  };
-});
+import {
+  KanbanDocumentController,
+  vaultExternalChangeToFileBatch,
+  type KanbanEndpointQueries,
+} from "./kanbanDocumentLease";
 
 function makeBoard(title: string): KanbanBoard {
   return {
@@ -61,15 +39,15 @@ function makeBoard(title: string): KanbanBoard {
     settings: null,
     trailing_raw: [],
     trailing_newline: true,
-  } as KanbanBoard;
+  };
 }
 
-const TAB = { id: "tab-kanban", path: "board.kanban", title: "board" };
+const TAB = { path: "board.kanban" };
 
-let handler: ((batch: FileChangeBatch) => void) | null = null;
 let diskBoard: KanbanBoard;
 let diskRev: string;
 let saveCalls: unknown[];
+let readCalls: unknown[];
 
 function batchFor(path: string): FileChangeBatch {
   return {
@@ -81,7 +59,7 @@ function batchFor(path: string): FileChangeBatch {
 
 async function flushMicrotasks() {
   await act(async () => {
-    for (let i = 0; i < 16; i++) await Promise.resolve();
+    for (let i = 0; i < 16; i += 1) await Promise.resolve();
   });
 }
 
@@ -90,86 +68,82 @@ function firstCardTitle(board: KanbanBoard | null): string | undefined {
   return typeof entry === "object" ? entry.title_raw : undefined;
 }
 
-async function fireExternal(path: string) {
-  const h = handler;
-  if (!h) throw new Error("onFileChanged handler was not registered");
-  await act(async () => {
-    h(batchFor(path));
-  });
-  await flushMicrotasks();
+function mockQueries(): KanbanEndpointQueries {
+  return {
+    read_kanban_with_rev: vi.fn(async (args: { path: string }) => {
+      readCalls.push(args);
+      return { ok: true, value: { board: diskBoard, rev: diskRev } };
+    }),
+    save_kanban: vi.fn(async (args: unknown) => {
+      saveCalls.push(args);
+      diskRev = "r2";
+      return { ok: true, value: diskRev };
+    }),
+  } as unknown as KanbanEndpointQueries;
 }
+
+let authority: DocumentAuthority;
+let controller: KanbanDocumentController | null = null;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  handler = null;
+  authority = new DocumentAuthority();
   diskBoard = makeBoard("External card");
   diskRev = "r1";
   saveCalls = [];
-  installViewServices({
-    endpoints: { queries: mockQueries() },
-    showNotice: vi.fn(),
-    onFileChanged: (h: (batch: FileChangeBatch) => void) => {
-      handler = h;
-      return () => {
-        handler = null;
-      };
-    },
-  } as unknown as ViewServices);
-  hostCall.mockReset();
-  hostCall.mockImplementation(async (endpoint, args) => {
-    if (endpoint === "read_kanban") return diskBoard;
-    if (endpoint === "read_kanban_with_rev") return { board: diskBoard, rev: diskRev };
-    if (endpoint === "save_kanban") {
-      saveCalls.push(args);
-      diskRev = "r2";
-      return diskRev;
-    }
-    return undefined;
+  readCalls = [];
+  controller = new KanbanDocumentController({
+    path: TAB.path,
+    leafId: "leaf-kanban-test",
+    queries: mockQueries(),
+    authority,
   });
 });
 
 afterEach(() => {
-  installViewServices(null);
+  controller?.destroy();
+  controller = null;
+  authority.dispose();
+  cleanup();
   vi.useRealTimers();
 });
 
-describe("useKanbanBoard external-change contract", () => {
+describe("KanbanDocumentController external-change contract", () => {
   it("reloads a clean board on external edit", async () => {
     diskBoard = makeBoard("Loaded card");
-    const { result } = renderHook(() => useKanbanBoard({ tab: TAB }));
+    await controller!.load();
     await flushMicrotasks();
-    expect(result.current.isLoaded).toBe(true);
-    expect(firstCardTitle(result.current.board)).toBe("Loaded card");
+    expect(controller!.isLoaded.get()).toBe(true);
+    expect(firstCardTitle(controller!.board.get())).toBe("Loaded card");
 
-    diskBoard = makeBoard("External card");
-    await fireExternal(TAB.path);
-    expect(firstCardTitle(result.current.board)).toBe("External card");
-    expect(result.current.hasConflict).toBe(false);
+    diskBoard = makeBoard("Reloaded card");
+    authority.notifyExternal(batchFor(TAB.path));
+    await flushMicrotasks();
+    expect(firstCardTitle(controller!.board.get())).toBe("Reloaded card");
+    expect(controller!.hasConflict.get()).toBe(false);
     expect(saveCalls).toHaveLength(0);
   });
 
   it("dirty board + external edit surfaces conflict and blocks the save", async () => {
     diskBoard = makeBoard("Loaded card");
-    const { result } = renderHook(() => useKanbanBoard({ tab: TAB }));
+    await controller!.load();
     await flushMicrotasks();
 
     diskBoard = makeBoard("External card");
-    act(() => {
-      result.current.applyMutation((b) => ({
-        ...b,
-        lanes: b.lanes.map((lane) => ({
-          ...lane,
-          entries: lane.entries.map((entry) =>
-            typeof entry === "object" && entry.title_raw === "Loaded card"
-              ? { ...entry, title_raw: "My edit" }
-              : entry,
-          ),
-        })),
-      }));
-    });
+    controller!.mutate((board) => ({
+      ...board,
+      lanes: board.lanes.map((lane) => ({
+        ...lane,
+        entries: lane.entries.map((entry) =>
+          typeof entry === "object" && entry.title_raw === "Loaded card"
+            ? { ...entry, title_raw: "My edit" }
+            : entry,
+        ),
+      })),
+    }));
 
-    await fireExternal(TAB.path);
-    expect(result.current.hasConflict).toBe(true);
+    authority.notifyExternal(batchFor(TAB.path));
+    expect(controller!.hasConflict.get()).toBe(true);
 
     await act(async () => {
       vi.advanceTimersByTime(1000);
@@ -177,12 +151,77 @@ describe("useKanbanBoard external-change contract", () => {
     await flushMicrotasks();
     expect(saveCalls).toHaveLength(0);
     // Local edits survive the conflict.
-    expect(firstCardTitle(result.current.board)).toBe("My edit");
+    expect(firstCardTitle(controller!.board.get())).toBe("My edit");
 
     await act(async () => {
-      await result.current.resolveConflictKeepMine();
+      await controller!.resolveConflictKeepMine();
     });
     expect(saveCalls).toHaveLength(1);
-    expect(result.current.hasConflict).toBe(false);
+    expect(saveCalls[0]).toMatchObject({
+      path: TAB.path,
+      expected_rev: "r1",
+      force: true,
+    });
+    expect(controller!.hasConflict.get()).toBe(false);
+  });
+
+  it("reloads disk bytes when resolving a conflict with reload", async () => {
+    diskBoard = makeBoard("Loaded card");
+    await controller!.load();
+    await flushMicrotasks();
+    controller!.mutate((board) => ({
+      ...board,
+      lanes: board.lanes.map((lane) => ({ ...lane, title: "Mine" })),
+    }));
+    diskBoard = makeBoard("Disk card");
+    authority.notifyExternal(batchFor(TAB.path));
+    expect(controller!.hasConflict.get()).toBe(true);
+
+    await act(async () => {
+      await controller!.resolveConflictReload();
+    });
+    await flushMicrotasks();
+    expect(controller!.hasConflict.get()).toBe(false);
+    expect(firstCardTitle(controller!.board.get())).toBe("Disk card");
+    expect(saveCalls).toHaveLength(0);
+  });
+
+  it("converts vault external batches into FileChangeBatch entries", () => {
+    const batch = vaultExternalChangeToFileBatch({
+      paths: ["a.kanban", "b.kanban", "c.kanban"],
+      changes: [
+        {
+          path: "a.kanban",
+          kind: "removed",
+          structural: true,
+          oldPath: "old.kanban",
+        },
+        { path: "b.kanban", kind: "metadata", structural: false },
+        { path: "c.kanban", kind: "created", structural: false },
+      ],
+      needsTreeRefresh: false,
+      truncated: false,
+    } as unknown as Parameters<typeof vaultExternalChangeToFileBatch>[0]);
+    expect(batch.paths.has("a.kanban")).toBe(true);
+    expect(batch.changes).toEqual([
+      {
+        path: "a.kanban",
+        oldPath: "old.kanban",
+        kind: "deleted",
+        needsTreeRefresh: true,
+      },
+      {
+        path: "b.kanban",
+        oldPath: undefined,
+        kind: "modified",
+        needsTreeRefresh: false,
+      },
+      {
+        path: "c.kanban",
+        oldPath: undefined,
+        kind: "created",
+        needsTreeRefresh: false,
+      },
+    ]);
   });
 });

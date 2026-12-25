@@ -1,9 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mountNativeCard } from "./native/card";
+import { mountNativeCardMenu } from "./native/cardMenu";
 import type { Card as CardModel } from "../types";
-import { Card } from "./Card";
-import { CardMenu, type CardMenuTarget } from "./CardMenu";
 
 const cards: CardModel[] = ["One", "Two", "Three"].map((title) => ({
   prefix: "- [ ] ",
@@ -14,56 +13,60 @@ const cards: CardModel[] = ["One", "Two", "Three"].map((title) => ({
   lines: [],
 }));
 
-function Harness({
-  onArchive,
-  onDelete,
-  onClose,
-}: {
-  onArchive: (laneIndex: number, entryIndex: number) => void;
-  onDelete: (laneIndex: number, entryIndex: number) => void;
-  onClose: () => void;
-}) {
-  const [target, setTarget] = useState<CardMenuTarget | null>(null);
-  return (
-    <>
-      {cards.map((card, index) => (
-        <Card
-          key={index}
-          id={`card-${index}`}
-          card={card}
-          onToggle={vi.fn()}
-          onRename={vi.fn()}
-          onOpenMenu={(anchor) =>
-            setTarget({
-              cardId: `card-${index}`,
-              laneIndex: 0,
-              entryIndex: index,
-              anchor,
-              cardTitle: card.title_raw,
-            })
-          }
-        />
-      ))}
-      <CardMenu
-        target={target}
-        onClose={() => {
-          onClose();
-          setTarget(null);
-        }}
-        onArchive={onArchive}
-        onDelete={onDelete}
-      />
-    </>
-  );
+const cleanups: Array<() => void> = [];
+
+afterEach(() => {
+  while (cleanups.length > 0) cleanups.pop()?.();
+  cleanup();
+  document.body.replaceChildren();
+});
+
+function mountCard(id: string, card: CardModel, onOpenMenu?: (anchor: HTMLElement) => void) {
+  const handle = mountNativeCard({
+    id,
+    card,
+    onToggle: vi.fn(),
+    onRename: vi.fn(),
+    onOpenMenu,
+  });
+  document.body.appendChild(handle.element);
+  cleanups.push(() => handle.destroy());
+  return handle;
 }
 
-afterEach(cleanup);
+function mountLiftedMenu(options: Parameters<typeof mountNativeCardMenu>[0]) {
+  const handle = mountNativeCardMenu(options);
+  cleanups.push(() => handle.destroy());
+  return handle;
+}
 
 describe("lifted card menu", () => {
   it("mounts no dropdown for N cards and exactly one when opened", () => {
-    render(
-      <Harness onArchive={vi.fn()} onDelete={vi.fn()} onClose={vi.fn()} />,
-    );
+    cards.forEach((card, index) => mountCard(`card-${index}`, card));
+    let menuHandle: ReturnType<typeof mountNativeCardMenu> | null = null;
+    cards.forEach((card, index) => {
+      const handle = mountNativeCard({
+        id: `card-click-${index}`,
+        card,
+        onToggle: vi.fn(),
+        onRename: vi.fn(),
+        onOpenMenu: (anchor) => {
+          menuHandle ??= mountLiftedMenu({
+            onArchive: vi.fn(),
+            onDelete: vi.fn(),
+          });
+          menuHandle.open({
+            cardId: `card-click-${index}`,
+            laneIndex: 0,
+            entryIndex: index,
+            anchor,
+            cardTitle: card.title_raw,
+          });
+        },
+      });
+      document.body.appendChild(handle.element);
+      cleanups.push(() => handle.destroy());
+    });
 
     expect(screen.queryAllByRole("menuitem", { hidden: true })).toHaveLength(0);
 
@@ -82,15 +85,7 @@ describe("lifted card menu", () => {
 
   it("hands the trigger element to the board", () => {
     const onOpenMenu = vi.fn();
-    render(
-      <Card
-        id="card-0"
-        card={cards[0]}
-        onToggle={vi.fn()}
-        onRename={vi.fn()}
-        onOpenMenu={onOpenMenu}
-      />,
-    );
+    mountCard("card-0", cards[0]!, onOpenMenu);
 
     const trigger = screen.getByRole("button", {
       name: 'Card actions for "One"',
@@ -103,7 +98,7 @@ describe("lifted card menu", () => {
   it("closes before mutating", () => {
     const anchor = document.createElement("button");
     document.body.appendChild(anchor);
-    const target: CardMenuTarget = {
+    const target = {
       cardId: "card-1",
       laneIndex: 0,
       entryIndex: 1,
@@ -111,33 +106,25 @@ describe("lifted card menu", () => {
       cardTitle: "Two",
     };
 
-    function OrderHarness({ order }: { order: string[] }) {
-      const [openTarget, setOpenTarget] = useState<CardMenuTarget | null>(
-        target,
-      );
-      return (
-        <CardMenu
-          target={openTarget}
-          onClose={() => {
-            order.push("close");
-            setOpenTarget(null);
-          }}
-          onArchive={() => order.push("archive")}
-          onDelete={() => order.push("delete")}
-        />
-      );
-    }
-
     const archiveOrder: string[] = [];
-    const { unmount } = render(<OrderHarness order={archiveOrder} />);
+    const archiveMenu = mountLiftedMenu({
+      onClose: () => archiveOrder.push("close"),
+      onArchive: () => archiveOrder.push("archive"),
+      onDelete: () => archiveOrder.push("delete"),
+    });
+    archiveMenu.open(target);
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Archive", hidden: true }),
     );
     expect(archiveOrder.slice(0, 2)).toEqual(["close", "archive"]);
-    unmount();
 
     const deleteOrder: string[] = [];
-    render(<OrderHarness order={deleteOrder} />);
+    const deleteMenu = mountLiftedMenu({
+      onClose: () => deleteOrder.push("close"),
+      onArchive: () => deleteOrder.push("archive"),
+      onDelete: () => deleteOrder.push("delete"),
+    });
+    deleteMenu.open(target);
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Delete", hidden: true }),
     );
@@ -148,20 +135,18 @@ describe("lifted card menu", () => {
   it("gates Delete with the card title and leaves Archive ungated", () => {
     const anchor = document.createElement("button");
     document.body.appendChild(anchor);
-    render(
-      <CardMenu
-        target={{
-          cardId: "card-1",
-          laneIndex: 0,
-          entryIndex: 1,
-          anchor,
-          cardTitle: "Plan trip",
-        }}
-        onClose={vi.fn()}
-        onArchive={vi.fn()}
-        onDelete={vi.fn()}
-      />,
-    );
+    const menu = mountLiftedMenu({
+      onClose: vi.fn(),
+      onArchive: vi.fn(),
+      onDelete: vi.fn(),
+    });
+    menu.open({
+      cardId: "card-1",
+      laneIndex: 0,
+      entryIndex: 1,
+      anchor,
+      cardTitle: "Plan trip",
+    });
 
     const del = screen.getByRole("menuitem", { name: "Delete", hidden: true });
     expect(del.getAttribute("data-agent-confirm")).toBe(
@@ -179,14 +164,12 @@ describe("lifted card menu", () => {
   it("falls back to a generic sentence without a card title", () => {
     const anchor = document.createElement("button");
     document.body.appendChild(anchor);
-    render(
-      <CardMenu
-        target={{ cardId: "card-1", laneIndex: 0, entryIndex: 1, anchor }}
-        onClose={vi.fn()}
-        onArchive={vi.fn()}
-        onDelete={vi.fn()}
-      />,
-    );
+    const menu = mountLiftedMenu({
+      onClose: vi.fn(),
+      onArchive: vi.fn(),
+      onDelete: vi.fn(),
+    });
+    menu.open({ cardId: "card-1", laneIndex: 0, entryIndex: 1, anchor });
 
     expect(
       screen
