@@ -73,7 +73,6 @@ export function useDocumentLease<T>({
       },
       onStateChange: (state) => {
         if (!activeRef.current) return;
-        servicesRef.current?.markTabDirty(tab.id, state !== "clean");
         setHasConflict(state === "conflict" || state === "deleted");
         adapterRef.current.onStateChange?.(state);
       },
@@ -140,24 +139,7 @@ export function useDocumentLease<T>({
     leaseRef.current = null;
     setIsLoaded(false);
     setHasConflict(false);
-    servicesRef.current?.markTabDirty(tab.id, false);
-  }, [authority, tab.id, tab.path]);
-
-  useEffect(() => {
-    const registry = servicesRef.current?.workingCopies;
-    if (!registry) return;
-    const registration = registry.register({
-      id: tab.id,
-      path: tab.path,
-      isDirty: () => {
-        const state = leaseRef.current?.state();
-        return state === "dirty" || state === "conflict" || state === "deleted";
-      },
-      flush,
-      discard,
-    });
-    return () => registration.dispose();
-  }, [tab.id, tab.path, flush, discard]);
+  }, [authority, tab.path]);
 
   return {
     isLoaded,
