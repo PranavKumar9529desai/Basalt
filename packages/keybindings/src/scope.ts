@@ -96,6 +96,10 @@ export class ScopeManager {
     return true;
   }
 
+  reset(): void {
+    this.stack = [this.rootScope];
+  }
+
   handleKey(event: KeyboardEvent): boolean {
     for (let i = this.stack.length - 1; i >= 0; i--) {
       const scope = this.stack[i]!;
@@ -131,4 +135,12 @@ export class ScopeManager {
   }
 }
 
+export function createScopeManager(rootScope?: Scope): ScopeManager {
+  return new ScopeManager(rootScope);
+}
+
+/**
+ * Legacy process-wide singleton retained solely for unowned callers outside
+ * ticket #623. Prefer `createScopeManager()` / host-owned instances.
+ */
 export const scopeManager = new ScopeManager();

@@ -7,6 +7,7 @@ const platformClipboard = {
   readText: vi.fn(),
   writeText: vi.fn(),
   writeHtml: vi.fn(),
+  readPayload: vi.fn(),
   readImage: vi.fn(),
   writeImage: vi.fn(),
 };
@@ -89,5 +90,24 @@ describe("clipboardService OS reads stay off the permission-gated web API", () =
     await clipboardService.writeImage(new Uint8Array([9, 8, 7]));
 
     expect(platformClipboard.writeImage).toHaveBeenCalledWith(new Uint8Array([9, 8, 7]));
+  });
+
+  it("factory instance invokes onPayloadRead while active and stops after dispose", async () => {
+    const payload = { text: "hi", html: null, rtf: null, files: [], hasImage: false };
+    platformClipboard.readPayload.mockResolvedValue(payload);
+    const onPayloadRead = vi.fn();
+    const { createClipboardService } = await import("./clipboardService");
+    const service = createClipboardService({
+      getEndpoints: () => ({} as never),
+      onPayloadRead,
+    });
+
+    await expect(service.readPayload()).resolves.toEqual(payload);
+    expect(onPayloadRead).toHaveBeenCalledWith(payload);
+
+    onPayloadRead.mockClear();
+    service.dispose();
+    await service.readPayload();
+    expect(onPayloadRead).not.toHaveBeenCalled();
   });
 });

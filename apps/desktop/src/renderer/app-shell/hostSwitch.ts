@@ -1,10 +1,11 @@
-import { keybindingService } from "@workspace/keybindings/pure";
 import {
   expectSuccess,
   type DirectTransport,
   type EndpointTables,
 } from "@workspace/platform";
 import type { IngressListen } from "../shared/app/eventIngress";
+import type { WasmExportsLoader } from "../shared/session/wasmService";
+import type { HostContributionServices } from "./contributions";
 import type { ReactEscapeRoot } from "./reactEscapeRoot";
 
 export type BasaltHostState =
@@ -29,12 +30,17 @@ export interface BasaltHostOptions {
   readonly listen?: IngressListen;
   readonly switchTimeoutMs?: number;
   readonly quitTimeoutMs?: number;
+  readonly devBridgeEnabled?: boolean;
+  readonly wasmLoader?: WasmExportsLoader<unknown>;
   readonly reloadWindow?: () => void;
   readonly resetLayout?: () => Promise<void>;
   readonly loadEscapeRoot?: (
     containerEl: HTMLElement,
   ) => Promise<ReactEscapeRoot>;
-  readonly runContributions?: (endpoints: EndpointTables) => void;
+  readonly runContributions?: (
+    endpoints: EndpointTables,
+    services?: HostContributionServices,
+  ) => void;
   readonly schedulePreloads?: () => void;
   readonly writeReport?: (payload: {
     status: string;
@@ -61,7 +67,9 @@ export interface SwitchVaultContext {
     errorMessage: string | null;
   }): void;
   detachAndDisposeRuntime(): void;
+  resetHostForSwitch(): void;
   applyBootState(boot: BootResult): void;
+  reloadVaultKeybindings(): void;
   activateVault(boot: BootResult): AppRuntime;
   startTreeSeed(boot: BootResult): void;
   showSplash(): Promise<void>;
@@ -71,9 +79,9 @@ export interface SwitchVaultContext {
 /**
  * Execute the ordered vault switch sequence (ADR-0149):
  * overlay + blur → flush barrier (abort cleanly on dirty/error/timeout) →
- * fence & dispose old runtime → `set_vault` → replace vault settings overlay
- * & reload keybindings → construct/hydrate/attach new runtime before paint →
- * tree seed → hide overlay.
+ * fence & dispose old runtime → reset host drag/context/scopes → `set_vault` →
+ * replace vault settings overlay & reload keybindings → construct/hydrate/
+ * attach new runtime before paint → tree seed → hide overlay.
  */
 export async function executeHostVaultSwitch(
   ctx: SwitchVaultContext,
@@ -107,6 +115,7 @@ export async function executeHostVaultSwitch(
   ctx.transport.advanceGeneration();
   ctx.detachAndDisposeRuntime();
   ctx.overlayHost.clearOverlays();
+  ctx.resetHostForSwitch();
 
   ctx.setStatus({
     isSwitching: true,
@@ -132,7 +141,7 @@ export async function executeHostVaultSwitch(
   ctx.overlayHost.updateTransition("Hydrating workspace…");
 
   ctx.applyBootState(boot);
-  keybindingService.reloadPersistence();
+  ctx.reloadVaultKeybindings();
 
   if (!boot.vault_path) {
     await ctx.showSplash();

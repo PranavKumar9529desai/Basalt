@@ -1,8 +1,18 @@
 import {
   getPinnedCommands,
   getRecentCommands,
+  type CommandService,
 } from "@workspace/commands/pure";
-import { keybindingService } from "@workspace/keybindings/pure";
+import {
+  createCommandContributionHost,
+  createCommandDeclarationServices,
+  keybindingService,
+  type CommandContributionHost,
+  type KeybindingService,
+} from "@workspace/keybindings/pure";
+import type { HostDevBridge } from "../shared/dev";
+import type { ClipboardService } from "../shared/services/clipboardService";
+import type { WasmRuntimeService } from "../shared/session/wasmService";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { VaultResetRegistry, VaultRuntime } from "@workspace/app-api";
 import {
@@ -84,6 +94,7 @@ export interface AppRuntime extends AppRuntimeLike, VaultRuntime {
   readonly persistence: WorkspacePersistenceController;
   readonly viewServices: ViewServices;
   readonly resets: VaultResetRegistry;
+  readonly contributions: CommandContributionHost;
   readonly disposables: DisposableStore;
   hydrate(raw: unknown): string;
   flush(options?: {
@@ -97,6 +108,11 @@ export interface CreateAppRuntimeOptions {
   hostEndpoints?: EndpointTables;
   hostEvents?: EventBus;
   hostSettings?: SettingsClient;
+  hostCommands?: CommandService;
+  hostKeymap?: KeybindingService;
+  hostClipboard?: ClipboardService;
+  hostDevBridge?: HostDevBridge;
+  hostWasm?: WasmRuntimeService<unknown>;
   listen?: IngressListen;
   initialSettings?: Record<string, unknown>;
   /**
@@ -224,8 +240,19 @@ export function createAppRuntime(
     }),
   );
 
+  const activeKeymap = options.hostKeymap ?? keybindingService;
+  const activeContributions = options.hostCommands
+    ? createCommandContributionHost({
+        services: createCommandDeclarationServices(
+          options.hostCommands,
+          activeKeymap,
+        ),
+      })
+    : createCommandContributionHost();
+  disposables.add(() => activeContributions.dispose());
+
   (app as { workspace?: unknown }).workspace = workspace;
-  (app as { keymap?: unknown }).keymap = keybindingService;
+  (app as { keymap?: unknown }).keymap = activeKeymap;
   app.vault.setSessionInfo({
     vaultPath: options.vaultPath ?? null,
     bootReady: Boolean(options.vaultPath),
@@ -251,6 +278,9 @@ export function createAppRuntime(
     app,
     workspace,
     vaultPath: options.vaultPath ?? null,
+    commands: options.hostCommands,
+    clipboard: options.hostClipboard,
+    wasm: options.hostWasm,
   });
   installViewServices(viewServices.services);
   installPickerServices(viewServices.pickerServices);
@@ -352,6 +382,7 @@ export function createAppRuntime(
     persistence,
     viewServices: viewServices.services,
     resets,
+    contributions: activeContributions,
     disposables,
     vaultPath: options.vaultPath ?? null,
     get events() {
@@ -427,7 +458,9 @@ export function createAppRuntime(
       persistence.dispose();
       app.dispose();
       clearAppRuntime(runtime);
-      if (typeof window !== "undefined") {
+      if (options.hostDevBridge) {
+        options.hostDevBridge.clearAppRuntime(runtime);
+      } else if (typeof window !== "undefined") {
         const host = window as unknown as Record<string, unknown>;
         if (host.__basaltAppRuntime === runtime) delete host.__basaltAppRuntime;
       }
@@ -437,7 +470,11 @@ export function createAppRuntime(
   if (typeof window !== "undefined") {
     disposables.addEventListener(window, "beforeunload", flushOnPageExit);
     disposables.addEventListener(window, "pagehide", flushOnPageExit);
-    (window as unknown as Record<string, unknown>).__basaltAppRuntime = runtime;
+    if (options.hostDevBridge) {
+      options.hostDevBridge.setAppRuntime(runtime);
+    } else {
+      (window as unknown as Record<string, unknown>).__basaltAppRuntime = runtime;
+    }
   }
 
   setAppRuntime(runtime);

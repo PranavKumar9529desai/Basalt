@@ -2,7 +2,12 @@
  * @workspace/commands/pure — React-free command services, declarations,
  * validation, menu tree, and recents/pins state.
  */
-export { CommandService, commandService } from "./service";
+export {
+  CommandService,
+  commandService,
+  createCommandService,
+  type CommandServiceOptions,
+} from "./service";
 export { default as COMMANDS } from "./commands.json";
 export {
   COMMAND_IDS,

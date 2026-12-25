@@ -2,13 +2,23 @@
  * @workspace/keybindings/pure — React-free keybinding services, parsing,
  * matching, scopes, contribution registration, and formatting.
  */
-export { KeybindingService, keybindingService } from "./keybinding-service";
+export {
+  KeybindingService,
+  keybindingService,
+  createKeybindingService,
+  type KeybindingServiceOptions,
+} from "./keybinding-service";
 export { ContextKey } from "./context-keys";
-export { commandDeclarationServices } from "./command-declaration-services";
+export {
+  commandDeclarationServices,
+  createCommandDeclarationServices,
+} from "./command-declaration-services";
 export {
   commandContributionHost,
+  createCommandContributionHost,
   CommandContributionCollisionError,
   CommandContributionHost,
+  type CommandContributionHostOptions,
   featureOwnerId,
 } from "./command-contribution";
 export type {
@@ -28,6 +38,12 @@ export {
   matchesHotkey,
   shouldIgnoreKeyboardEvent,
 } from "./matcher";
-export { Scope, ScopeManager, scopeManager, type ScopeKeyHandler } from "./scope";
+export {
+  Scope,
+  ScopeManager,
+  scopeManager,
+  createScopeManager,
+  type ScopeKeyHandler,
+} from "./scope";
 export { formatHotkey } from "./formatter";
 export { parseWhen, type WhenEvaluator } from "./when-parser";

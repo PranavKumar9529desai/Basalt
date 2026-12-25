@@ -1,5 +1,3 @@
-import { getViewEndpoints } from "@workspace/views";
-import { expectSuccess } from "@workspace/platform";
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 
@@ -47,10 +45,10 @@ export type {
 };
 
 /**
- * Pure React projection of the settings owned by `SettingsClient`
- * (ADR-0140 decision 46): once bound, the client is the only writer and
- * the store follows `settings:changed`; pre-bind values stay out of the
- * owner.
+ * Allowlisted read-hook bridge projecting the host-owned `SettingsClient`
+ * (ADR-0149 / ADR-0151) for temporary legacy React consumers until Stage 4.
+ * Once bound, the host client is the only writer; no pre-bind IPC fallback
+ * exists.
  */
 
 interface SettingsStore {
@@ -124,9 +122,9 @@ export function getSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
 }
 
 /**
- * Write a setting value. Bound: through the client (optimistic emit,
- * rollback on rejection). Unbound: store write plus direct persist
- * (pre-bind boot/tests).
+ * Write a setting value through the bound host `SettingsClient` (optimistic
+ * emit + signal update, rollback on rejection). When unbound (isolated unit
+ * tests), updates only the local projection with zero IPC fallback.
  */
 export function setSetting<K extends SettingsKey>(
   key: K,
@@ -137,12 +135,6 @@ export function setSetting<K extends SettingsKey>(
     return;
   }
   useSettingsStore.getState().set(key, value);
-  getViewEndpoints()
-    .queries.set_setting({ key, value })
-    .then(expectSuccess)
-    .catch((err) => {
-      console.error(`Failed to persist setting "${key}":`, err);
-    });
 }
 
 /** String-keyed write — delegates to the typed setter with unsafe casts. */

@@ -1,5 +1,8 @@
 import type { EditorSettings } from "@workspace/editor";
-import { commandService } from "@workspace/commands/pure";
+import {
+  commandService,
+  type CommandService,
+} from "@workspace/commands/pure";
 import { ASSET_FORMATS, DisposableStore, extensionOf } from "@workspace/utils/pure";
 import {
   convertFileSrc,
@@ -34,7 +37,7 @@ async function loadNoteToPickerCandidate() {
   return (await import("../features/search/lib/toPickerCandidate"))
     .toPickerCandidate;
 }
-import { getSetting, setSetting, useSettingsStore } from "../features/settings";
+import { getSetting, setSetting } from "../features/settings";
 import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import {
   VaultTreeIndex,
@@ -51,7 +54,11 @@ import {
   revealFolder,
 } from "../shared/actions/workspaceActions";
 import { isActiveEditorLeaf } from "../shared/hooks/useActiveNote";
-import { clipboardService } from "../shared/services/clipboardService";
+import {
+  clipboardService,
+  type ClipboardService,
+} from "../shared/services/clipboardService";
+import type { WasmRuntimeService } from "../shared/session/wasmService";
 import { subscribeTabStructure } from "./workspaceStructureSubscription";
 
 const MAX_ASSET_URL_CACHE = 2048;
@@ -120,6 +127,9 @@ export interface CreateViewServicesOptions {
   app: App;
   workspace: Workspace;
   vaultPath: string | null;
+  commands?: CommandService;
+  clipboard?: ClipboardService;
+  wasm?: WasmRuntimeService<unknown>;
 }
 
 /**
@@ -140,6 +150,8 @@ export function createViewServices(
     VaultTreeIndex.setLinkKeyRules(VaultTreeIndex.createLinkKeyRules(exports)),
   );
   const { app, workspace, vaultPath } = options;
+  const commands = options.commands ?? commandService;
+  const clipboard = options.clipboard ?? clipboardService;
 
   // Every hub subscription handed out through this bundle rides one
   // DisposableStore, so replacing the bundle (vault switch) drops them all
@@ -148,6 +160,17 @@ export function createViewServices(
   // `app.vault`'s snapshot — this bundle keeps no copy.
   const subscriptions = new DisposableStore();
   let bundleDisposed = false;
+  if (options.wasm) {
+    subscriptions.add(
+      options.wasm.registerLinkRulesInstaller((exports) => {
+        VaultTreeIndex.setLinkKeyRules(
+          VaultTreeIndex.createLinkKeyRules(
+            exports as Parameters<typeof VaultTreeIndex.createLinkKeyRules>[0],
+          ),
+        );
+      }),
+    );
+  }
   const trackSubscription = (off: () => void): (() => void) => {
     if (bundleDisposed) {
       off();
@@ -305,16 +328,17 @@ export function createViewServices(
       pasteMediaFetch: normalizePasteMediaFetch(getSetting("pasteMediaFetch")),
       pasteShowProvenance: getSetting("pasteShowProvenance"),
     }),
-    getEditorSettings: () =>
-      readEditorSettings(useSettingsStore.getState().values),
+    getEditorSettings: () => readEditorSettings(app.settings.getAll()),
     onEditorSettingsChanged: (cb) => {
-      let prev = readEditorSettings(useSettingsStore.getState().values);
-      return useSettingsStore.subscribe((state) => {
-        const next = readEditorSettings(state.values);
-        if (editorSettingsEqual(prev, next)) return;
-        prev = next;
-        cb(next);
-      });
+      let prev = readEditorSettings(app.settings.getAll());
+      return trackSubscription(
+        app.settings.onChanged(() => {
+          const next = readEditorSettings(app.settings.getAll());
+          if (editorSettingsEqual(prev, next)) return;
+          prev = next;
+          cb(next);
+        }),
+      );
     },
     renameNote: renameTabNote,
     resolveAsset: (target, sourcePath) => {
@@ -399,7 +423,7 @@ export function createViewServices(
       }
       return rt.buildPluginExtensions(specs, {
         onCommand: (commandId) => {
-          commandService.execute(commandId);
+          commands.execute(commandId);
         },
       });
     },
@@ -425,7 +449,7 @@ export function createViewServices(
         .treeNodes.filter((node) => node.kind === "folder")
         .map((node) => node.path),
     readPasteImage: async (): Promise<PastedImageData | null> => {
-      const read = await clipboardService.readImage();
+      const read = await clipboard.readImage();
       if (!read) return null;
       return { kind: "encoded", mime: read.mime, data: read.data };
     },

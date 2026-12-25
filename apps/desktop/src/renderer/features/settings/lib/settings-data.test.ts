@@ -397,4 +397,17 @@ describe("authoritative SettingsClient projection", () => {
     });
     expect("pasteMediaFetch" in useSettingsStore.getState().values).toBe(false);
   });
+
+  it("unbound setSetting updates only the local projection without calling IPC", async () => {
+    const viewServicesMod = await import("@workspace/views");
+    const spy = vi
+      .spyOn(viewServicesMod, "getViewEndpoints")
+      .mockImplementation(() => {
+        throw new Error("should not call IPC when unbound");
+      });
+
+    setSetting("theme", "nord");
+    expect(useSettingsStore.getState().values.theme).toBe("nord");
+    expect(spy).not.toHaveBeenCalled();
+  });
 });

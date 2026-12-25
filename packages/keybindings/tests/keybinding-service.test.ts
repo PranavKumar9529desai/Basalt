@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { commandService } from "@workspace/commands";
-import { KeybindingService } from "../src/keybinding-service";
+import { commandService, createCommandService } from "@workspace/commands";
+import { createCommandContributionHost } from "../src/command-contribution";
+import { createCommandDeclarationServices } from "../src/command-declaration-services";
+import {
+  createKeybindingService,
+  KeybindingService,
+} from "../src/keybinding-service";
+import { createScopeManager } from "../src/scope";
 import type { HotkeyFileEntry, Keybinding } from "../src/types";
 
 function ctrlKey(key: string): KeyboardEvent {
@@ -416,5 +422,65 @@ describe("KeybindingService — typed context keys and evaluated input protectio
     expect(unknown).toContain("it will never match");
     expect(service.resolve(shifted("9"))).toBeNull();
     expect(service.resolve(shifted("0"))).toBeNull();
+  });
+});
+
+describe("KeybindingService — host factory isolation and vault reset", () => {
+  it("isolates commands, keybindings, scope managers, and contributions per host", () => {
+    const commandsA = createCommandService();
+    const scopesA = createScopeManager();
+    const keymapA = createKeybindingService({ commands: commandsA, scopeManager: scopesA });
+    const contribA = createCommandContributionHost({
+      services: createCommandDeclarationServices(commandsA, keymapA),
+    });
+
+    const commandsB = createCommandService();
+    const scopesB = createScopeManager();
+    const keymapB = createKeybindingService({ commands: commandsB, scopeManager: scopesB });
+
+    const ranA = vi.fn();
+    contribA.apply("core", [
+      {
+        id: "app:open-settings",
+        name: "Settings",
+        icon: "settings",
+        defaultKeybinding: "Ctrl+K",
+        available: () => true,
+        action: ranA,
+      },
+    ]);
+
+    expect(commandsA.hasCommand("app:open-settings")).toBe(true);
+    expect(commandsB.hasCommand("app:open-settings")).toBe(false);
+    expect(keymapA.handleKeydown(ctrlKey("k"))).toBe(true);
+    expect(keymapB.handleKeydown(ctrlKey("k"))).toBe(false);
+    expect(ranA).toHaveBeenCalledTimes(1);
+
+    const modalA = keymapA.pushScope(undefined, "modal-a", true);
+    expect(keymapA.getScopeManager().currentScope()).toBe(modalA);
+    expect(keymapB.getScopeManager().currentScope().name).toBe("root");
+
+    keymapA.dispose();
+    contribA.dispose();
+    commandsA.dispose();
+  });
+
+  it("clears context keys and resets scope stack on vault switch", () => {
+    const commands = createCommandService();
+    const scopes = createScopeManager();
+    const keymap = createKeybindingService({ commands, scopeManager: scopes });
+    keymap.setContext("editorFocused", true);
+    keymap.setContext("modalOpen", true);
+    keymap.pushScope(undefined, "overlay", true);
+
+    expect(keymap.getContext()).toEqual({
+      editorFocused: true,
+      modalOpen: true,
+    });
+    expect(scopes.currentScope().name).toBe("overlay");
+
+    keymap.resetForVaultSwitch();
+    expect(keymap.getContext()).toEqual({});
+    expect(scopes.currentScope().name).toBe("root");
   });
 });

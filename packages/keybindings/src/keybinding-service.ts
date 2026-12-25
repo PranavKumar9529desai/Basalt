@@ -12,7 +12,10 @@ import type { IDisposable } from "@workspace/utils/pure";
  * global keydown handler). Features set context values (editorFocused,
  * modalOpen) via setContext(); the service never imports from features.
  */
-import { commandService } from "@workspace/commands/pure";
+import {
+  commandService,
+  type CommandService,
+} from "@workspace/commands/pure";
 import { ContextKey, type ContextUpdate, isContextKey } from "./context-keys";
 import { parseHotkey, type ParsedHotkey } from "./hotkey-parser";
 import {
@@ -20,7 +23,7 @@ import {
   matchesHotkey,
   shouldIgnoreKeyboardEvent,
 } from "./matcher";
-import { Scope, scopeManager } from "./scope";
+import { Scope, ScopeManager, scopeManager } from "./scope";
 import type {
   ContextValue,
   HotkeyFileEntry,
@@ -37,6 +40,11 @@ interface PreparedBinding {
   /** True when a when clause failed to compile — never matches. */
   broken: boolean;
 }
+export interface KeybindingServiceOptions {
+  readonly commands?: CommandService;
+  readonly scopeManager?: ScopeManager;
+}
+
 export class KeybindingService {
   private bindings: Keybinding[];
   private context: WhenContext = {};
@@ -49,8 +57,12 @@ export class KeybindingService {
   private unbound = new Set<string>();
   private persistence: HotkeyPersistence | undefined;
   private persistenceGeneration = 0;
+  private readonly commands: CommandService;
+  private readonly scopes: ScopeManager;
 
-  constructor() {
+  constructor(options: KeybindingServiceOptions = {}) {
+    this.commands = options.commands ?? commandService;
+    this.scopes = options.scopeManager ?? new ScopeManager();
     this.bindings = [];
     this.prepared = [];
     this.rebuild();
@@ -166,7 +178,7 @@ export class KeybindingService {
     if (!parseHotkey(key).valid) {
       return { ok: false, error: `Invalid hotkey "${key}".` };
     }
-    if (!commandService.hasCommand(commandId)) {
+    if (!this.commands.hasCommand(commandId)) {
       return { ok: false, error: `Unknown command "${commandId}".` };
     }
     this.customBindings.set(commandId, [key]);
@@ -261,15 +273,37 @@ export class KeybindingService {
     });
   }
   pushScope(scope?: Scope, name?: string, isolate = false): Scope {
-    return scopeManager.pushScope(scope, name, isolate);
+    return this.scopes.pushScope(scope, name, isolate);
   }
 
   popScope(scope?: Scope): boolean {
-    return scopeManager.popScope(scope);
+    return this.scopes.popScope(scope);
   }
 
-  getScopeManager() {
-    return scopeManager;
+  getScopeManager(): ScopeManager {
+    return this.scopes;
+  }
+
+  clearContext(): void {
+    this.context = {};
+  }
+
+  resetForVaultSwitch(): void {
+    this.clearContext();
+    this.scopes.reset();
+    this.reloadPersistence();
+  }
+
+  dispose(): void {
+    this.persistenceGeneration += 1;
+    this.persistence = undefined;
+    this.bindings = [];
+    this.prepared = [];
+    this.customBindings.clear();
+    this.unbound.clear();
+    this.actions.clear();
+    this.context = {};
+    this.scopes.reset();
   }
 
   registerAction(name: string, handler: () => void): IDisposable {
@@ -324,7 +358,7 @@ export class KeybindingService {
       if (binding.broken) continue;
       if (
         binding.original.command &&
-        !commandService.hasCommand(binding.original.command)
+        !this.commands.hasCommand(binding.original.command)
       ) {
         continue;
       }
@@ -351,7 +385,7 @@ export class KeybindingService {
   execute(binding: Keybinding): boolean {
     try {
       if (binding.command) {
-        return commandService.execute(binding.command);
+        return this.commands.execute(binding.command);
       } else if (binding.action) {
         const handler = this.actions.get(binding.action);
         if (handler) {
@@ -372,13 +406,13 @@ export class KeybindingService {
     }
 
     // 1. Hierarchical scope stack takes precedence (e.g. active modal trapping Escape)
-    if (scopeManager.handleKey(event)) {
+    if (this.scopes.handleKey(event)) {
       return true;
     }
 
     // 2. If the active scope is marked isolated, do not leak background keybindings
     // unless the matched binding explicitly opts into bypassing isolation.
-    const isolated = scopeManager.currentScope().isolate;
+    const isolated = this.scopes.currentScope().isolate;
 
     const inputFocused = isInputFocused();
     // While an input holds focus, the editor has no text focus. Compiled clauses
@@ -395,7 +429,7 @@ export class KeybindingService {
     // 3. Repeat gating: only commands marked repeatable may repeat when held down
     if (event.repeat) {
       const isRepeatable = binding.command
-        ? commandService.isRepeatable(binding.command)
+        ? this.commands.isRepeatable(binding.command)
         : false;
       if (!isRepeatable) return false;
     }
@@ -420,4 +454,17 @@ export class KeybindingService {
 
 }
 
-export const keybindingService = new KeybindingService();
+export function createKeybindingService(
+  options?: KeybindingServiceOptions,
+): KeybindingService {
+  return new KeybindingService(options);
+}
+
+/**
+ * Legacy process-wide singleton retained solely for unowned callers outside
+ * ticket #623. Prefer `createKeybindingService()` / host-owned instances.
+ */
+export const keybindingService = new KeybindingService({
+  commands: commandService,
+  scopeManager,
+});

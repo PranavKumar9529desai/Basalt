@@ -396,4 +396,78 @@ describe("BasaltHost", () => {
     expect(escape.isDisposed()).toBe(true);
     host = null;
   });
+
+  it("owns isolated per-host services, resets drag/context/scopes on switch, and gates dev globals", async () => {
+    const escapeA = createMockEscapeRoot();
+    const escapeB = createMockEscapeRoot();
+    const transportA = createFakeTransport();
+    const transportB = createFakeTransport();
+    transportA.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
+    transportA.setResult("set_vault", makeBoot({ vault_path: "/vaults/b" }));
+    transportA.setResult("get_vault_tree", new Uint8Array());
+    transportB.setResult("boot", makeBoot({ vault_path: "/vaults/c" }));
+
+    const hostA = new BasaltHost({
+      rootEl,
+      transport: transportA,
+      listen: transportA.listen,
+      loadEscapeRoot: escapeA.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+      devBridgeEnabled: false,
+    });
+    const hostB = new BasaltHost({
+      rootEl: document.createElement("div"),
+      transport: transportB,
+      listen: transportB.listen,
+      loadEscapeRoot: escapeB.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+      devBridgeEnabled: false,
+    });
+
+    try {
+      expect(hostA.commands).not.toBe(hostB.commands);
+      expect(hostA.keymap).not.toBe(hostB.keymap);
+      expect(hostA.scopeManager).not.toBe(hostB.scopeManager);
+      expect(hostA.coreContributions).not.toBe(hostB.coreContributions);
+      expect(hostA.wasm).not.toBe(hostB.wasm);
+      expect(hostA.devBridge).not.toBe(hostB.devBridge);
+      expect(hostA.clipboard).not.toBe(hostB.clipboard);
+      expect(hostA.fileDrag).not.toBe(hostB.fileDrag);
+      expect(hostA.settings).not.toBe(hostB.settings);
+      expect(hostA.wasm.status).toBe("idle");
+
+      await hostA.boot();
+      expect(
+        "__basaltAppRuntime" in (window as unknown as Record<string, unknown>),
+      ).toBe(false);
+
+      hostA.keymap.setContext("editorFocused", true);
+      hostA.keymap.pushScope(undefined, "modal-open", true);
+      const cancelDragSpy = vi.spyOn(hostA.fileDrag, "reset");
+      const oldRuntime = hostA.runtime!;
+      oldRuntime.contributions.apply("plugin:vault-a", [
+        {
+          id: "app:open-settings",
+          name: "Vault A Action",
+          icon: "settings",
+          available: () => true,
+          action: () => {},
+        },
+      ]);
+      expect(hostA.commands.hasCommand("app:open-settings")).toBe(true);
+
+      await hostA.switchVault("/vaults/b");
+      expect(cancelDragSpy).toHaveBeenCalledTimes(1);
+      expect(hostA.keymap.getContext()).toEqual({});
+      expect(hostA.scopeManager.currentScope().name).toBe("root");
+      expect(hostA.commands.hasCommand("app:open-settings")).toBe(false);
+    } finally {
+      hostB.dispose();
+      hostA.dispose();
+    }
+  });
 });

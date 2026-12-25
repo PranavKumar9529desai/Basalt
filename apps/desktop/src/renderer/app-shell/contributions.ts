@@ -1,15 +1,26 @@
 import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import { getBootEndpoints } from "../shared/session/bootTransport";
-import { keybindingService } from "@workspace/keybindings/pure";
+import {
+  keybindingService,
+  type CommandContributionHost,
+  type KeybindingService,
+} from "@workspace/keybindings/pure";
 import { registerBenchmarkEntries } from "../shared";
 import { openNote } from "../shared/actions/workspaceActions";
 import { setBaseOpener } from "../features/bases";
 import { contributeCommands } from "../shared/commands/firstPartyDeclarations";
 
+export interface HostContributionServices {
+  readonly keymap?: KeybindingService;
+  readonly contributions?: CommandContributionHost;
+}
+
 export function runBootContributions(
   endpoints: EndpointTables = getBootEndpoints(),
+  services: HostContributionServices = {},
 ): void {
-  keybindingService.installPersistence({
+  const targetKeymap = services.keymap ?? keybindingService;
+  targetKeymap.installPersistence({
     async load() {
       const raw = await endpoints.queries.load_hotkeys().then(expectSuccess);
       if (!Array.isArray(raw)) return [];

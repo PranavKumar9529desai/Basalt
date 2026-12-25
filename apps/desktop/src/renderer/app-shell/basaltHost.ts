@@ -1,50 +1,29 @@
-import { keybindingService } from "@workspace/keybindings/pure";
-import {
-  createEndpointTables,
-  expectSuccess,
-  listen as platformListen,
-  type DirectTransport,
-  type EndpointTables,
-} from "@workspace/platform";
-import {
-  DisposableStore,
-  signal,
-  type ReadonlySignal,
-} from "@workspace/utils/pure";
+import type { CommandService } from "@workspace/commands/pure";
+import type { CommandContributionHost, KeybindingService, ScopeManager } from "@workspace/keybindings/pure";
+import { createEndpointTables, expectSuccess, listen as platformListen, type DirectTransport, type EndpointTables } from "@workspace/platform";
+import { DisposableStore, signal, type ReadonlySignal } from "@workspace/utils/pure";
 import { getEditorControllerRegistry } from "../features/editor";
 import { SETTINGS_DEFAULTS } from "../features/settings";
 import { useVaultTreeStore, type BootResult } from "../features/vault";
 import { EventBus, SettingsClient } from "../shared/app";
 import type { IngressListen } from "../shared/app/eventIngress";
-import {
-  clearActiveHostTransport, consumeEarlyIpcHandoff,
-  getOrCreateBootTransport, setActiveHostTransport,
-} from "../shared/session/bootTransport";
+import type { HostDevBridge } from "../shared/dev";
+import type { FileDragService } from "../shared/file-dnd";
+import type { ClipboardService } from "../shared/services/clipboardService";
+import { clearActiveHostTransport, consumeEarlyIpcHandoff, getOrCreateBootTransport, setActiveHostTransport } from "../shared/session/bootTransport";
 import { DEFAULT_VAULT_SWITCH_TIMEOUT_MS, flushVaultWithBarrier } from "../shared/session/flushBarrier";
 import { clearActiveBasaltHost, setActiveBasaltHost, type ActiveBasaltHost } from "../shared/session/hostRef";
 import { resetWorkspaceLayout } from "../shared/session/resetWorkspaceLayout";
 import { startThemeSync } from "../shared/session/themeSync";
 import { syncVaultSwitchStoreFromHost } from "../shared/session/vaultSwitch";
+import type { WasmRuntimeService } from "../shared/session/wasmService";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
-import { runBootContributions } from "./contributions";
+import { createHostServices, type HostServices } from "./hostServices";
+import { runBootContributions, type HostContributionServices } from "./contributions";
 import { scheduleDeferredPreloads } from "./deferred";
-import {
-  createEscapeRootSlot,
-  createWorkspaceFrameElements,
-  recordBootTtiPaint,
-  type EscapeRootSlot,
-} from "./hostDom";
-import {
-  applyBootHostState,
-  buildHostSplashState,
-  startHostTreeSeed,
-} from "./hostHelpers";
-import {
-  executeHostVaultSwitch,
-  type BasaltHostOptions,
-  type BasaltHostState,
-  type VaultSwitchSnapshot,
-} from "./hostSwitch";
+import { createEscapeRootSlot, createWorkspaceFrameElements, recordBootTtiPaint, type EscapeRootSlot } from "./hostDom";
+import { applyBootHostState, buildHostSplashState, startHostTreeSeed } from "./hostHelpers";
+import { executeHostVaultSwitch, type BasaltHostOptions, type BasaltHostState, type VaultSwitchSnapshot } from "./hostSwitch";
 import { OverlayHost } from "./overlayHost";
 import type { EscapeRootState } from "./reactEscapeRoot";
 import { ttiMark, writeTtiReport } from "./tti";
@@ -55,9 +34,11 @@ const DEFAULT_QUIT_TIMEOUT_MS = 1500;
 
 /**
  * Single app-lifetime imperative host (ADR-0149 / ADR-0151 / ADR-0153).
- * Owns transport + endpoints, event bus, settings overlay, global keydown
- * listener, theme sync, `OverlayHost`, switch/quit flush barrier, and the
- * single lazily loaded React escape root.
+ * Owns transport + endpoints, event bus, settings overlay with per-key
+ * signals, factory command/keybinding/scope instances, lazy WASM runtime,
+ * `HostDevBridge`, clipboard, file-drag, global keydown listener, theme sync,
+ * `OverlayHost`, switch/quit flush barrier, and the single lazily loaded
+ * React escape root.
  */
 export class BasaltHost implements ActiveBasaltHost {
   readonly store = new DisposableStore();
@@ -65,7 +46,16 @@ export class BasaltHost implements ActiveBasaltHost {
   readonly directTransport: DirectTransport;
   readonly endpoints: EndpointTables;
   readonly settings: SettingsClient;
+  readonly services: HostServices;
   readonly overlayHost: OverlayHost;
+  get commands(): CommandService { return this.services.commands; }
+  get scopeManager(): ScopeManager { return this.services.scopeManager; }
+  get keymap(): KeybindingService { return this.services.keymap; }
+  get coreContributions(): CommandContributionHost { return this.services.coreContributions; }
+  get wasm(): WasmRuntimeService<unknown> { return this.services.wasm; }
+  get devBridge(): HostDevBridge { return this.services.devBridge; }
+  get clipboard(): ClipboardService & { dispose(): void } { return this.services.clipboard; }
+  get fileDrag(): FileDragService { return this.services.fileDrag; }
 
   private readonly stateSignal = signal<BasaltHostState>("booting");
   private readonly switchSignal = signal<VaultSwitchSnapshot>({
@@ -84,7 +74,10 @@ export class BasaltHost implements ActiveBasaltHost {
   private readonly quitTimeoutMs: number;
   private readonly reloadWindow: () => void;
   private readonly resetLayout: () => Promise<void>;
-  private readonly runContributions: (endpoints: EndpointTables) => void;
+  private readonly runContributions: (
+    endpoints: EndpointTables,
+    services?: HostContributionServices,
+  ) => void;
   private readonly schedulePreloads: () => void;
   private readonly writeReport: NonNullable<BasaltHostOptions["writeReport"]>;
   private readonly escapeSlot: EscapeRootSlot;
@@ -108,6 +101,11 @@ export class BasaltHost implements ActiveBasaltHost {
     this.directTransport = options.transport ?? getOrCreateBootTransport();
     this.endpoints = options.endpoints ?? createEndpointTables(this.directTransport);
     this.settings = new SettingsClient(this.directTransport, this.events, {}, SETTINGS_DEFAULTS as Record<string, unknown>);
+    this.services = createHostServices({
+      getEndpoints: () => this.endpoints,
+      devBridgeEnabled: options.devBridgeEnabled,
+      wasmLoader: options.wasmLoader,
+    });
     this.overlayHost = new OverlayHost(this.rootEl);
     this.listen = options.listen ?? platformListen;
     this.switchTimeoutMs = options.switchTimeoutMs ?? DEFAULT_VAULT_SWITCH_TIMEOUT_MS;
@@ -128,7 +126,7 @@ export class BasaltHost implements ActiveBasaltHost {
     this.store.add(startThemeSync(this.settings));
     this.store.add(syncVaultSwitchStoreFromHost((l) => this.subscribeSwitchState(l)));
     if (typeof window !== "undefined") {
-      this.store.addEventListener(window, "keydown", (e) => keybindingService.handleKeydown(e as KeyboardEvent), { capture: true });
+      this.store.addEventListener(window, "keydown", (e) => this.keymap.handleKeydown(e as KeyboardEvent), { capture: true });
     }
     this.store.add(this.listen<void>("app://request-close", () => void this.requestClose()));
   }
@@ -184,7 +182,10 @@ export class BasaltHost implements ActiveBasaltHost {
     try {
       if (!this.contributionsRan) {
         this.contributionsRan = true;
-        this.runContributions(this.endpoints);
+        this.runContributions(this.endpoints, {
+          keymap: this.keymap,
+          contributions: this.coreContributions,
+        });
       }
       applyBootHostState(bootResult, this.settings, this.endpoints);
       if (typeof document !== "undefined") {
@@ -230,8 +231,10 @@ export class BasaltHost implements ActiveBasaltHost {
           getRuntime: () => this.activeRuntime,
           setStatus: (status) => this.switchSignal.set(status),
           detachAndDisposeRuntime: () => this.detachAndDisposeRuntime(),
+          resetHostForSwitch: () => this.services.resetForVaultSwitch(),
           applyBootState: (boot) =>
             applyBootHostState(boot, this.settings, this.endpoints),
+          reloadVaultKeybindings: () => this.keymap.reloadPersistence(),
           activateVault: (boot) => this.activateVaultFromBoot(boot),
           startTreeSeed: (boot) => this.startTreeSeed(boot),
           showSplash: async () => {
@@ -281,8 +284,9 @@ export class BasaltHost implements ActiveBasaltHost {
       .then(expectSuccess)) as unknown as BootResult | null | undefined;
     if (raw && typeof raw === "object" && raw.vault_path) {
       this.detachAndDisposeRuntime();
+      this.fileDrag.reset();
+      this.keymap.resetForVaultSwitch();
       applyBootHostState(raw, this.settings, this.endpoints);
-      keybindingService.reloadPersistence();
       const runtime = this.activateVaultFromBoot(raw);
       this.startTreeSeed(raw);
       this.stateSignal.set("active");
@@ -316,6 +320,7 @@ export class BasaltHost implements ActiveBasaltHost {
       this.activeRuntime.app.resetIngressEpoch("vault-close");
       this.detachAndDisposeRuntime();
       this.overlayHost.clearOverlays();
+      this.services.resetForVaultSwitch();
       this.settings.clearVaultOverlay();
       this.stateSignal.set("splash");
       await this.escapeSlot.render(this.buildSplashState());
@@ -369,6 +374,8 @@ export class BasaltHost implements ActiveBasaltHost {
     this.workspaceFrameEl = null;
     this.workspaceHostEl = null;
     this.overlayHost.dispose();
+    this.services.dispose();
+    this.settings.dispose();
     this.store.dispose();
     this.events.clear();
   }
@@ -381,6 +388,11 @@ export class BasaltHost implements ActiveBasaltHost {
       hostEndpoints: this.endpoints,
       hostEvents: this.events,
       hostSettings: this.settings,
+      hostCommands: this.commands,
+      hostKeymap: this.keymap,
+      hostClipboard: this.clipboard,
+      hostDevBridge: this.devBridge,
+      hostWasm: this.wasm,
       listen: this.listen,
       vaultPath,
       initialSettings: this.settings.getAll(),

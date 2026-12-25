@@ -31,9 +31,18 @@ export class CommandContributionCollisionError extends Error {
  * their declarations here, so a command's metadata, action and keybinding are
  * registered and disposed as one contribution.
  */
+export interface CommandContributionHostOptions {
+  readonly services?: CommandDeclarationServices;
+}
+
 export class CommandContributionHost {
   private readonly entries = new Map<string, DisposableStore>();
   private readonly owners = new Map<string, string>();
+  private readonly defaultServices: CommandDeclarationServices;
+
+  constructor(options: CommandContributionHostOptions = {}) {
+    this.defaultServices = options.services ?? commandDeclarationServices;
+  }
 
   apply(
     ownerId: string,
@@ -55,7 +64,7 @@ export class CommandContributionHost {
     }
 
     this.release(ownerId);
-    const services = options.services ?? commandDeclarationServices;
+    const services = options.services ?? this.defaultServices;
     const store = new DisposableStore();
     store.add(
       options.manifest
@@ -77,6 +86,12 @@ export class CommandContributionHost {
     return this.owners.get(commandId);
   }
 
+  dispose(): void {
+    for (const ownerId of Array.from(this.entries.keys())) {
+      this.release(ownerId);
+    }
+  }
+
   private release(ownerId: string): void {
     const entry = this.entries.get(ownerId);
     if (!entry) return;
@@ -88,4 +103,14 @@ export class CommandContributionHost {
   }
 }
 
+export function createCommandContributionHost(
+  options?: CommandContributionHostOptions,
+): CommandContributionHost {
+  return new CommandContributionHost(options);
+}
+
+/**
+ * Legacy process-wide singleton retained solely for unowned callers outside
+ * ticket #623. Prefer `createCommandContributionHost()`.
+ */
 export const commandContributionHost = new CommandContributionHost();

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { CommandService } from "../src/service";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CommandService, createCommandService } from "../src/service";
 import {
   clearPinnedCommands,
   setPinnedCommands,
@@ -219,5 +219,41 @@ describe("CommandService step providers", () => {
       loadItems: () => [],
     }));
     expect(service.getPaletteStep("test:disabled-step")).toBeUndefined();
+  });
+});
+
+describe("createCommandService isolation", () => {
+  it("isolates commands, step providers, submenus, and ranking ports per instance", () => {
+    const recentsA: string[] = [];
+    const recentsB: string[] = [];
+    const recordA = vi.fn((id: string) => recentsA.unshift(id));
+    const recordB = vi.fn((id: string) => recentsB.unshift(id));
+    const hostA = createCommandService({
+      getPinned: () => ["cmd:a"],
+      getRecents: () => recentsA,
+      recordRecent: recordA,
+    });
+    const hostB = createCommandService({
+      getPinned: () => [],
+      getRecents: () => recentsB,
+      recordRecent: recordB,
+    });
+
+    hostA.register({ id: "cmd:a", name: "Alpha", available: () => true, action: () => {} });
+    hostA.registerStepProvider("cmd:a", () => ({ id: "step:a", title: "A", loadItems: () => [] }));
+    hostA.registerContextSubmenu({ id: "sub:a", label: "Sub A" });
+
+    expect(hostA.hasCommand("cmd:a")).toBe(true);
+    expect(hostB.hasCommand("cmd:a")).toBe(false);
+    expect(hostB.getPaletteStep("cmd:a")).toBeUndefined();
+    expect(hostB.getContextSubmenus()).toEqual([]);
+
+    expect(hostA.execute("cmd:a")).toBe(true);
+    expect(recordA).toHaveBeenCalledWith("cmd:a");
+    expect(recordB).not.toHaveBeenCalled();
+
+    hostA.dispose();
+    expect(hostA.hasCommand("cmd:a")).toBe(false);
+    expect(hostA.getContextSubmenus()).toEqual([]);
   });
 });

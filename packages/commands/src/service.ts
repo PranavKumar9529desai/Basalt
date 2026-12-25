@@ -32,6 +32,12 @@ function orderedKnownIds(
   return ordered;
 }
 
+export interface CommandServiceOptions {
+  readonly getPinned?: () => readonly string[];
+  readonly getRecents?: () => readonly string[];
+  readonly recordRecent?: (id: string) => void;
+}
+
 export class CommandService {
   private commands = new Map<string, Command>();
   private contextSubmenus = new Map<string, ContextSubmenuDefinition>();
@@ -39,6 +45,21 @@ export class CommandService {
   private metadataById: Map<string, CommandMetadata> = new Map(
     COMMANDS.map((entry) => [entry.id, entry]),
   );
+  private readonly getPinned: () => readonly string[];
+  private readonly getRecents: () => readonly string[];
+  private readonly recordRecent: (id: string) => void;
+
+  constructor(options: CommandServiceOptions = {}) {
+    this.getPinned = options.getPinned ?? getPinnedCommands;
+    this.getRecents = options.getRecents ?? getRecentCommands;
+    this.recordRecent = options.recordRecent ?? recordRecentCommand;
+  }
+
+  dispose(): void {
+    this.commands.clear();
+    this.contextSubmenus.clear();
+    this.stepProviders.clear();
+  }
 
   register(cmd: Command): IDisposable {
     if (this.commands.has(cmd.id)) {
@@ -104,13 +125,13 @@ export class CommandService {
       const result = cmd.action(...args);
       if (result instanceof Promise) {
         void result
-          .then(() => recordRecentCommand(id))
+          .then(() => this.recordRecent(id))
           .catch((err) => {
             console.error(`[CommandService] async command "${id}" failed:`, err);
           });
         return true;
       }
-      recordRecentCommand(id);
+      this.recordRecent(id);
       return true;
     } catch (err) {
       console.error(`[CommandService] command "${id}" execution threw:`, err);
@@ -166,9 +187,9 @@ export class CommandService {
   getRankedCommands(query: string): RankedCommand[] {
     const available = this.getAvailableCommands();
     const byId = new Map(available.map((command, index) => [command.id, { command, index }]));
-    const pinnedIds = orderedKnownIds(getPinnedCommands(), byId);
+    const pinnedIds = orderedKnownIds(this.getPinned(), byId);
     const pinnedSet = new Set(pinnedIds);
-    const knownRecentIds = orderedKnownIds(getRecentCommands(), byId);
+    const knownRecentIds = orderedKnownIds(this.getRecents(), byId);
     const recentSet = new Set(knownRecentIds);
     const recentIds = knownRecentIds.filter((id) => !pinnedSet.has(id));
 
@@ -228,4 +249,14 @@ export class CommandService {
   }
 }
 
+export function createCommandService(
+  options?: CommandServiceOptions,
+): CommandService {
+  return new CommandService(options);
+}
+
+/**
+ * Legacy process-wide singleton retained solely for unowned callers outside
+ * ticket #623. Prefer `createCommandService()` / host-owned instances.
+ */
 export const commandService = new CommandService();
