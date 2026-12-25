@@ -1,5 +1,6 @@
-import { useRef } from "react";
-import { SearchInput } from "@workspace/ui/components/ui/search-input";
+import { useEffect, useRef } from "react";
+import type { NativeSettingsSearchHandle } from "./nativeSearch";
+import { mountSettingsSearch } from "./nativeSearch";
 
 export interface SettingsSearchProps {
   value: string;
@@ -8,34 +9,43 @@ export interface SettingsSearchProps {
 }
 
 /**
- * SettingsSearch — the sidebar's header search input (ADR-030 §4 (Navigation & Sidebar Architecture) / spec §2.1).
- * The shared search field supplies the glyph, the clear affordance (which
- * returns focus) and the filled-Escape clear; Escape in an empty field is
- * left to the parent.
+ * Thin React host bridge over the native Settings search field (ADR-0151).
+ * Kept for the legacy React SettingsSearch seam until #647 removes the
+ * remaining compatibility components.
  */
 export function SettingsSearch({
   value,
   onChange,
   autoFocus,
 }: SettingsSearchProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<NativeSettingsSearchHandle | null>(null);
+  const onChangeRef = useRef(onChange);
+  const initialValueRef = useRef(value);
+  const autoFocusRef = useRef(autoFocus);
+  onChangeRef.current = onChange;
 
-  return (
-    <SearchInput
-      ref={inputRef}
-      aria-label="Search settings"
-      placeholder="Search settings..."
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      clearLabel="Clear settings search"
-      onClear={() => {
-        onChange("");
-        inputRef.current?.focus();
-      }}
-      // eslint-disable-next-line jsx-a11y/no-autofocus -- Intentional: focus search when settings opens (spec §2.1)
-      autoFocus={autoFocus}
-      size="default"
-      groupClassName="h-8"
-    />
-  );
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountSettingsSearch(host, {
+      value: initialValueRef.current,
+      ariaLabel: "Search settings",
+      placeholder: "Search settings...",
+      clearLabel: "Clear settings search",
+      autoFocus: autoFocusRef.current,
+      onValueChange: (query) => onChangeRef.current(query),
+    });
+    handleRef.current = handle;
+    return () => {
+      handleRef.current = null;
+      handle.destroy();
+    };
+  }, []);
+
+  useEffect(() => {
+    handleRef.current?.setValue(value);
+  }, [value]);
+
+  return <div ref={hostRef} style={{ display: "contents" }} />;
 }

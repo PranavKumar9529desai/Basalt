@@ -1,5 +1,5 @@
-import { createContext, useContext } from "react";
-
+import type { ReactNode } from "react";
+import { signal, type ReadonlySignal } from "@workspace/utils/pure";
 import type { PluginInfo } from "../../plugins/types";
 
 /**
@@ -16,15 +16,23 @@ export interface CommunityPluginRoster {
   togglePlugin: (id: string, enabled: boolean) => Promise<void>;
 }
 
-export const CommunityPluginContext =
-  createContext<CommunityPluginRoster | null>(null);
+const rosterSignal = signal<CommunityPluginRoster | null>(null);
 
-export function useCommunityPlugins(): CommunityPluginRoster {
-  const roster = useContext(CommunityPluginContext);
-  if (!roster) {
-    throw new Error(
-      "useCommunityPlugins must be used within a CommunityPluginProvider",
-    );
-  }
-  return roster;
-}
+/** Reactive roster read by the native Community plugins section. */
+export const communityPluginsSignal: ReadonlySignal<CommunityPluginRoster | null> =
+  rosterSignal;
+
+/**
+ * Provider bridge kept compatible with the shared React CommunityPluginProvider
+ * until #647 moves plugin-roster wiring onto the host. The wrapper captures
+ * the roster into the signal without importing React at runtime.
+ */
+export const CommunityPluginContext = {
+  Provider(props: {
+    value: CommunityPluginRoster | null;
+    children?: ReactNode;
+  }): ReactNode {
+    rosterSignal.set(props.value);
+    return props.children ?? null;
+  },
+};

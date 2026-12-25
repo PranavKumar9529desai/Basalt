@@ -1,11 +1,10 @@
-import { resolveIcon } from "@workspace/ui/components/icons";
-import { CommunityPluginsSection } from "../components/sections/CommunityPluginsSection";
-import { AppearanceSection } from "../components/sections/AppearanceSection";
+import { mountAppearanceSection } from "../components/sections/AppearanceSection.native";
 import {
   CORE_PLUGINS,
-  CorePluginsSection,
-} from "../components/sections/CorePluginsSection";
-import { HotkeysSection } from "../components/sections/HotkeysSection";
+  mountCorePluginsSection,
+} from "../components/sections/CorePluginsSection.native";
+import { mountCommunityPluginsSection } from "../components/sections/CommunityPluginsSection.native";
+import { mountHotkeysSection } from "../components/sections/HotkeysSection.native";
 import { settingsRegistry } from "./registry";
 import { getSetting } from "./settings-data";
 import {
@@ -21,11 +20,11 @@ import {
 /**
  * Boot-time settings section registrations (ADR-030 §1 / spec §7.2).
  *
- * Imported once by `index.ts` for its side effects — the same
- * `settingsRegistry.register(...)` path third-party plugins use.
- * Options are the built-in preference pages; core-plugin sections are
- * gated by the Core plugins manager's enabled state (a plugin disabled
- * there disappears from the sidebar instantly).
+ * Imported once by `deferred.ts` for its side effects — the same
+ * `settingsRegistry.register(...)` path third-party plugins use. Options are
+ * the built-in preference pages; core-plugin sections are gated by the Core
+ * plugins manager's enabled state (a plugin disabled there disappears from
+ * the sidebar instantly).
  */
 
 /** Plugin-gated visibility: absent from `enabledPlugins` = enabled. */
@@ -37,7 +36,7 @@ settingsRegistry.register({
   id: "general",
   label: "General",
   group: "options",
-  icon: resolveIcon("settings")!,
+  icon: "settings",
   order: 0,
   description: "App version, updates, language, and help.",
   specs: GENERAL_SPECS,
@@ -47,17 +46,21 @@ settingsRegistry.register({
   id: "appearance",
   label: "Appearance",
   group: "options",
-  icon: resolveIcon("palette")!,
+  icon: "palette",
   order: 1,
   description: "Colors, typography, interface scaling, and CSS snippets.",
-  component: AppearanceSection,
+  mount: (container, ctx) =>
+    mountAppearanceSection(container, {
+      query: ctx.query,
+      container: ctx.container,
+    }),
 });
 
 settingsRegistry.register({
   id: "editor",
   label: "Editor",
   group: "options",
-  icon: resolveIcon("file-text")!,
+  icon: "file-text",
   order: 2,
   description: "Editing behavior and default view mode.",
   specs: EDITOR_SPECS,
@@ -67,7 +70,7 @@ settingsRegistry.register({
   id: "files-links",
   label: "Files and links",
   group: "options",
-  icon: resolveIcon("folder")!,
+  icon: "folder",
   order: 3,
   description:
     "Where new notes and attachments live, and how links are written.",
@@ -78,30 +81,35 @@ settingsRegistry.register({
   id: "hotkeys",
   label: "Hotkeys",
   group: "options",
-  icon: resolveIcon("keyboard")!,
+  icon: "keyboard",
   order: 4,
   description: "Customize the keyboard shortcut for any command.",
-  component: HotkeysSection,
+  mount: (container, ctx) =>
+    mountHotkeysSection(container, {
+      keymap: ctx.keymap,
+      container: ctx.container,
+    }),
 });
 
 settingsRegistry.register({
   id: "core-plugins",
   label: "Core plugins",
   group: "options",
-  icon: resolveIcon("puzzle")!,
+  icon: "puzzle",
   order: 5,
   description: "Enable and configure built-in plugins.",
-  component: CorePluginsSection,
+  mount: (container, ctx) =>
+    mountCorePluginsSection(container, { container: ctx.container }),
 });
 
 settingsRegistry.register({
   id: "community-plugins",
   label: "Community plugins",
   group: "options",
-  icon: resolveIcon("users")!,
+  icon: "users",
   order: 6,
   description: "Manage third-party plugins.",
-  component: CommunityPluginsSection,
+  mount: (container) => mountCommunityPluginsSection(container),
 });
 
 // ─── Core plugins — settings tabs for plugins with configurable options ──

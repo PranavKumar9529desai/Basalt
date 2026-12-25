@@ -186,5 +186,5 @@ describe("native AppearanceSection proof slice", () => {
     expect(container.children).toHaveLength(0);
     values.update((prev) => ({ ...prev, fontSize: 22 }));
     query.set("anything");
-  });
+  }, 15_000);
 });

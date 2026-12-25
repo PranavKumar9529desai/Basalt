@@ -1,3 +1,4 @@
+import type { ReadonlySignal } from "@workspace/utils/pure";
 import {
   normalizePasteMediaFetch,
   type PasteMediaFetchMode,
@@ -99,6 +100,8 @@ export interface SettingsClientLike {
   getAll(): Record<string, unknown>;
   set(key: string, value: unknown): Promise<void>;
   onChanged?: (listener: ChangedListener) => () => void;
+  /** Host-owned per-key signal (ADR-0149 / ADR-0151). */
+  signal?<T = unknown>(key: string): ReadonlySignal<T>;
   applyAll(values: Record<string, unknown>): void;
 }
 

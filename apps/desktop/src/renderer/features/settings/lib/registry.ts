@@ -1,60 +1,28 @@
-import { useMemo } from "react";
-import { create } from "zustand";
+import { signal, type ReadonlySignal } from "@workspace/utils/pure";
 import type { SettingSectionDef, SettingsGroup } from "../types";
 
 /**
- * SettingsRegistry — dynamic settings-tab registry (ADR-030 §1).
+ * SettingsRegistry — dynamic settings-tab registry (ADR-030 / ADR-0151).
  *
- * Same pattern as ViewRegistry (ADR-011): sections register by string
- * id; the sidebar and panel render whatever is registered. Unlike
- * ViewRegistry this is backed by a Zustand store so the nav re-renders
- * the moment a plugin registers/unregisters its tab (enabling the
- * Obsidian behavior: enabling a core plugin adds its tab instantly,
- * disabling it removes the tab).
+ * Same pattern as ViewRegistry (ADR-011): sections register by string id; the
+ * native sidebar and panel render whatever is registered. Signals notify the
+ * nav the moment a plugin registers/unregisters its tab (enabling the
+ * Obsidian behavior: enabling a core plugin adds its tab instantly, disabling
+ * it removes the tab).
  *
  * Lifecycle contract:
  * - A plugin calls `settingsRegistry.register(...)` on load/enable.
- * - Disabling a plugin calls `settingsRegistry.unregister(id)` — the
- *   modal store falls back to "general" if that section was active.
+ * - Disabling a plugin calls `settingsRegistry.unregister(id)` — the modal
+ *   store falls back to "general" if that section was active.
  */
-interface SettingsRegistryState {
-  sections: SettingSectionDef[];
-  register: (section: SettingSectionDef) => void;
-  unregister: (id: string) => void;
-}
+const sectionsSignal = signal<readonly SettingSectionDef[]>([]);
 
-const useSettingsRegistry = create<SettingsRegistryState>()(
-  (set, get) => ({
-    sections: [],
-    register: (section) => {
-      if (get().sections.some((s) => s.id === section.id)) {
-        console.warn(
-          `Settings section "${section.id}" already registered. Overwriting.`,
-        );
-      }
-      set((state) => ({
-        sections: [
-          ...state.sections.filter((s) => s.id !== section.id),
-          section,
-        ],
-      }));
-    },
-    unregister: (id) =>
-      set((state) => ({ sections: state.sections.filter((s) => s.id !== id) })),
-  }),
-);
+export const settingsSectionsSignal: ReadonlySignal<
+  readonly SettingSectionDef[]
+> = sectionsSignal;
 
-/** Imperative API — for plugin lifecycle code (module scope, effects). */
-export const settingsRegistry = {
-  register: (section: SettingSectionDef) =>
-    useSettingsRegistry.getState().register(section),
-  unregister: (id: string) => useSettingsRegistry.getState().unregister(id),
-  getAll: (): SettingSectionDef[] => useSettingsRegistry.getState().sections,
-};
-
-/** Sections in nav order: group first, then `order`, then registration order. */
 function sortSections(
-  sections: SettingSectionDef[],
+  sections: readonly SettingSectionDef[],
 ): SettingSectionDef[] {
   const groupRank: Record<SettingsGroup, number> = {
     options: 0,
@@ -71,17 +39,42 @@ function sortSections(
   });
 }
 
-/** React hook: all registered sections in nav order. */
-function useSections(): SettingSectionDef[] {
-  const sections = useSettingsRegistry((s) => s.sections);
-  return useMemo(() => sortSections(sections), [sections]);
-}
+/** Imperative API — for plugin lifecycle code (module scope, effects). */
+export const settingsRegistry = {
+  register(section: SettingSectionDef): void {
+    const current = sectionsSignal.peek();
+    const exists = current.some((s) => s.id === section.id);
+    if (exists) {
+      console.warn(
+        `Settings section "${section.id}" already registered. Overwriting.`,
+      );
+    }
+    sectionsSignal.set([
+      ...current.filter((s) => s.id !== section.id),
+      section,
+    ]);
+  },
+  unregister(id: string): void {
+    sectionsSignal.update((current) =>
+      current.filter((s) => s.id !== id),
+    );
+  },
+  getAll(): SettingSectionDef[] {
+    return sortSections(sectionsSignal.peek());
+  },
+  /** Subscribe to register/unregister changes; returns the disposer. */
+  subscribe(listener: () => void): () => void {
+    return sectionsSignal.subscribe(() => listener());
+  },
+  /** Reset the registry (isolated tests). */
+  resetForTest(): void {
+    sectionsSignal.set([]);
+  },
+};
 
-/** Sections visible now — `isEnabled` predicates evaluated. */
-export function useEnabledSections(): SettingSectionDef[] {
-  const sorted = useSections();
-  return useMemo(
-    () => sorted.filter((s) => (s.isEnabled ? s.isEnabled() : true)),
-    [sorted],
+/** Sections in nav order: group first, then `order`, then registration order. */
+export function getEnabledSections(): SettingSectionDef[] {
+  return sortSections(sectionsSignal.get()).filter((s) =>
+    s.isEnabled ? s.isEnabled() : true,
   );
 }

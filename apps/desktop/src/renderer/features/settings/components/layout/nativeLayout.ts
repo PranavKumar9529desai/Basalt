@@ -17,6 +17,7 @@ import {
 } from "@workspace/utils/pure";
 import { getViewEndpoints } from "@workspace/views";
 import {
+  getSettingSignal,
   settingScope,
   useSettingsStore,
   writeSetting,
@@ -32,13 +33,10 @@ import {
   mountSettingToggle,
   type NativeControlHandle,
 } from "../controls/nativeControls";
-
-function nextSettingNameId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return `setting-name-${crypto.randomUUID()}`;
-  }
-  return `setting-name-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
+import {
+  createScopeBadge,
+  nextSettingNameId,
+} from "./nativeSettingRow";
 
 function appendHighlightedText(
   target: HTMLElement,
@@ -125,14 +123,6 @@ function groupSpecs(specs: readonly SettingItemSpec[]): SettingGroupDef[] {
     }
   }
   return groups;
-}
-
-function createScopeBadge(scope: "app" | "vault"): HTMLSpanElement {
-  const badge = document.createElement("span");
-  badge.className =
-    "shrink-0 select-none rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-1.5 py-0.5 sat-type-label text-[var(--sat-text-secondary)]";
-  badge.textContent = scope === "vault" ? "This vault" : "App-wide";
-  return badge;
 }
 
 function createStoreValuesSignal(
@@ -230,7 +220,13 @@ export function mountSettingsFields(
         else if (spec.key) write(spec.key, next);
       };
 
-      const initialVal = spec.key ? valuesSig.get()[spec.key] : undefined;
+      const hostSignal =
+        spec.key && !options.values ? getSettingSignal(spec.key) : undefined;
+      const initialVal = spec.key
+        ? hostSignal
+          ? hostSignal.get()
+          : valuesSig.get()[spec.key]
+        : undefined;
       let handle: NativeControlHandle<never> | null = null;
       let syncValue: ((val: unknown) => void) | null = null;
       let syncDisabled: ((disabled: boolean) => void) | null = null;
@@ -381,14 +377,16 @@ export function mountSettingsFields(
       if (spec.key && syncValue) {
         const key = spec.key;
         const valEffect = effect(() => {
-          syncValue(valuesSig.get()[key]);
+          if (hostSignal) syncValue(hostSignal.get());
+          else syncValue(valuesSig.get()[key]);
         });
         disposables.add(() => valEffect.dispose());
       }
 
       if (syncDisabled) {
         const disabledEffect = effect(() => {
-          void valuesSig.get();
+          if (hostSignal) void hostSignal.get();
+          else void valuesSig.get();
           syncDisabled(isDisabled());
         });
         disposables.add(() => disabledEffect.dispose());

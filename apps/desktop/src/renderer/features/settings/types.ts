@@ -1,13 +1,14 @@
-import type React from "react";
+import type { KeybindingService } from "@workspace/keybindings/pure";
+import type { ReadonlySignal } from "@workspace/utils/pure";
 
 /**
- * Settings domain types (ADR-030).
+ * Settings domain types (ADR-030 / ADR-0151).
  *
  * The declarative schema (`SettingItemSpec`) + section registry
  * (`SettingSectionDef`) power every settings tab: plugins describe
  * fields as data and receive fully-styled, searchable rows with zero
- * hand-built React UI. Complex tabs (Hotkeys, Appearance, plugin
- * managers) opt into a custom `component` instead.
+ * hand-built UI. Complex tabs (Hotkeys, Appearance, plugin managers) opt
+ * into a native `mount` instead.
  */
 
 /** Sidebar navigation category for a settings section. */
@@ -35,8 +36,8 @@ export interface SettingItemSpec {
   key?: string;
   /** Setting title. */
   name: string;
-  /** Setting description; supports ReactNode for rich text and documentation links. */
-  description?: React.ReactNode;
+  /** Setting description. */
+  description?: string;
   /** If present, starts a new SettingGroup card above this item. */
   heading?: string;
   /** Heading subtext if `heading` is specified. */
@@ -64,6 +65,28 @@ export interface SettingItemSpec {
   onChange?: (value: unknown) => void;
 }
 
+export interface SettingsSectionMountContext {
+  /** Live deep-search query for sections that filter their own rows. */
+  readonly query: ReadonlySignal<string>;
+  /** Host-owned keybinding service (native Hotkeys section). */
+  readonly keymap?: KeybindingService;
+  /** Portal/popover container when mounted inside a dialog. */
+  readonly container?: HTMLElement;
+}
+
+export interface SettingsSectionHandle {
+  destroy(): void;
+}
+
+/**
+ * Native section mount (ADR-0151). Implementations append their root into
+ * `containerEl` and clean up every listener/control when destroyed.
+ */
+export type SettingsSectionMount = (
+  containerEl: HTMLElement,
+  context: SettingsSectionMountContext,
+) => SettingsSectionHandle;
+
 export interface SettingSectionDef {
   /** Unique section id, e.g. "general", "editor", "templates", "dailies". */
   id: string;
@@ -73,23 +96,19 @@ export interface SettingSectionDef {
   description?: string;
   /** Navigation category. */
   group: SettingsGroup;
-  /** Tabler icon component rendered in the navigation row. */
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  /** Icon name resolved through `@workspace/icons`. */
+  icon: string;
   /** Ordering weight within the group (lower numbers sort first). */
   order?: number;
   /** Owning plugin ID if this section belongs to a core or community plugin. */
   pluginId?: string;
   /** Dynamic predicate: if provided and returns false, section is hidden. */
   isEnabled?: () => boolean;
+  /** Native mount for complex settings tabs (Hotkeys, Appearance, plugins). */
+  mount?: SettingsSectionMount;
   /**
-   * Custom React component for complex settings tabs (e.g. Hotkeys,
-   * Appearance, CorePlugins). May be lazy-loaded via React.lazy().
-   */
-  component?: React.ComponentType;
-  /**
-   * Declarative item specifications. If `component` is omitted,
-   * SettingsContent renders these items automatically using standard
-   * SettingItem rows.
+   * Declarative item specifications. If `mount` is omitted, SettingsContent
+   * renders these items automatically using standard SettingItem rows.
    */
   specs?: SettingItemSpec[];
 }

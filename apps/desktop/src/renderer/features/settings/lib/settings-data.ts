@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
+import type { ReadonlySignal } from "@workspace/utils/pure";
 
 import {
   applySettingsChange,
@@ -119,6 +120,16 @@ export function useSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
 /** Imperative read of a single setting — for module scope / command callbacks. */
 export function getSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
   return useSettingsStore.getState().values[key] as SettingsValues[K];
+}
+
+/**
+ * Host-owned reactive signal for one setting key. Returns undefined for
+ * isolated unbound tests or minimal settings-client doubles without `signal`.
+ */
+export function getSettingSignal<T = unknown>(
+  key: string,
+): ReadonlySignal<T> | undefined {
+  return boundClient?.signal?.<T>(key);
 }
 
 /**
