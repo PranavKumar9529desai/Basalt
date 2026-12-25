@@ -1,4 +1,5 @@
 import { expectSuccess } from "@workspace/platform";
+import { signal, type ReadonlySignal } from "@workspace/utils";
 import { getViewEndpoints } from "@workspace/views";
 import type { TagRecord } from "../types";
 
@@ -42,41 +43,39 @@ function normalizeRows(rows: readonly TagRecord[]): Record<string, TagRecord> {
 
 /**
  * Pure tag-record controller (ADR-0140 §57): persisted presentation rows,
- * dirty/single-flight load bookkeeping, optimistic write merge, and epoch-free
- * snapshot resets. The React hook in `tagRecords.ts` and the runtime activation
- * both bind this controller; tests can inject the write endpoint.
+ * dirty/single-flight load bookkeeping, optimistic write merge, and
+ * generation-fenced snapshot resets. Bound per vault runtime; tests can inject
+ * the write endpoint.
  */
 export class TagRecordsController {
-  private snapshot: Record<string, TagRecord> = {};
-  private readonly listeners = new Set<() => void>();
+  private readonly recordsSignal = signal<Record<string, TagRecord>>({});
+  readonly records: ReadonlySignal<Record<string, TagRecord>> =
+    this.recordsSignal;
   private inFlight: Promise<void> | null = null;
   private dirty = true;
   private disposed = false;
+  private generation = 0;
 
   constructor(
     private readonly queries: () => TagRecordQueriesPort = defaultQueries,
   ) {}
 
   getSnapshot(): Record<string, TagRecord> {
-    return this.snapshot;
+    return this.recordsSignal.get();
   }
 
   subscribe(listener: () => void): () => void {
     if (this.disposed) return () => {};
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return this.recordsSignal.subscribe(listener);
   }
 
   private publish(next: Record<string, TagRecord>): void {
     if (this.disposed) return;
-    this.snapshot = next;
-    for (const listener of this.listeners) listener();
+    this.recordsSignal.set(next);
   }
 
   private mergeRecord(record: TagRecord): void {
-    this.publish({ ...this.snapshot, [record.key]: record });
+    this.publish({ ...this.recordsSignal.get(), [record.key]: record });
   }
 
   /**
@@ -88,13 +87,15 @@ export class TagRecordsController {
     if (this.disposed) return Promise.resolve();
     if (this.inFlight) return this.inFlight;
     if (!this.dirty) return Promise.resolve();
+    const generation = this.generation;
     const run = fetch()
       .then((rows) => {
-        if (this.disposed) return;
+        if (this.disposed || this.generation !== generation) return;
         this.dirty = false;
         this.publish(normalizeRows(rows));
       })
       .catch((error: unknown) => {
+        if (this.disposed || this.generation !== generation) return;
         // Stay dirty so the next mount/reveal retries the read.
         console.error("[tags] get_tag_records failed:", error);
       });
@@ -108,6 +109,7 @@ export class TagRecordsController {
   /** Clear the snapshot and mark it dirty (vault reset); next load refetches. */
   reset(): void {
     if (this.disposed) return;
+    this.generation += 1;
     this.inFlight = null;
     this.dirty = true;
     this.publish({});
@@ -116,7 +118,8 @@ export class TagRecordsController {
   async setColor(key: string, color: string | null): Promise<void> {
     if (this.disposed) return;
     if (color !== null && !SAFE_COLOR.test(color)) return;
-    this.mergeRecord({ ...this.snapshot[key], key, color });
+    const generation = this.generation;
+    this.mergeRecord({ ...this.recordsSignal.get()[key], key, color });
     const stored = await this.queries().setTagRecord({
       key,
       color,
@@ -124,14 +127,15 @@ export class TagRecordsController {
       description: null,
       pinned: undefined,
     });
-    if (this.disposed) return;
+    if (this.disposed || this.generation !== generation) return;
     this.mergeRecord(stored);
   }
 
   async togglePinned(key: string): Promise<void> {
     if (this.disposed) return;
-    const pinned = !this.snapshot[key]?.pinned;
-    this.mergeRecord({ ...this.snapshot[key], key, pinned });
+    const generation = this.generation;
+    const pinned = !this.recordsSignal.get()[key]?.pinned;
+    this.mergeRecord({ ...this.recordsSignal.get()[key], key, pinned });
     const stored = await this.queries().setTagRecord({
       key,
       pinned,
@@ -139,17 +143,17 @@ export class TagRecordsController {
       display: null,
       description: null,
     });
-    if (this.disposed) return;
+    if (this.disposed || this.generation !== generation) return;
     this.mergeRecord(stored);
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.generation += 1;
     this.inFlight = null;
     this.dirty = true;
-    this.listeners.clear();
-    this.snapshot = {};
+    this.recordsSignal.set({});
   }
 }
 

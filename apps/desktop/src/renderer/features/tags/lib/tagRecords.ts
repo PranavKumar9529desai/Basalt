@@ -1,46 +1,54 @@
-import { useSyncExternalStore } from "react";
-import {
-  TagRecordsController,
-  type TagRecordsFetcher,
-} from "./tagRecordsController";
+import { expectSuccess } from "@workspace/platform";
+import type { TagCountsAppLike } from "../types";
+import { TagRecordsController } from "./tagRecordsController";
 
 export type { TagRecordsFetcher } from "./tagRecordsController";
 
+const controllersByApp = new WeakMap<object, TagRecordsController>();
+
 /**
- * One module snapshot shared by the Tags pane (which writes) and
- * `TagColorStyles` (which renders): components load it through
- * `app.endpoints.queries.get_tag_records` on mount; writes publish the stored
- * row so every surface updates together.
+ * Bind an explicit vault-scoped controller to an app hub instance.
  */
-const controller = new TagRecordsController();
-
-export function loadTagRecords(fetch: TagRecordsFetcher): Promise<void> {
-  return controller.load(fetch);
+export function bindTagRecordsController(
+  app: object,
+  controller: TagRecordsController,
+): void {
+  controllersByApp.set(app, controller);
 }
 
-/** Clear the snapshot and mark it dirty (vault reset); next load refetches. */
-export function resetTagRecords(): void {
-  controller.reset();
+/**
+ * Return the vault-scoped `TagRecordsController` for `app`, creating one
+ * bound to `app.endpoints.queries.set_tag_record` on first access.
+ *
+ * When `app` is absent (e.g. isolated component tests), returns `null`.
+ */
+export function getTagRecordsController(
+  app?: TagCountsAppLike | null,
+): TagRecordsController | null {
+  if (!app) return null;
+  let controller = controllersByApp.get(app);
+  if (!controller) {
+    controller = new TagRecordsController(() => ({
+      setTagRecord: (args) =>
+        app.endpoints.queries.set_tag_record(args).then(expectSuccess),
+    }));
+    controllersByApp.set(app, controller);
+  }
+  return controller;
 }
 
-export async function setTagRecordColor(
-  key: string,
-  color: string | null,
-): Promise<void> {
-  return controller.setColor(key, color);
+/**
+ * Clear and dispose the controller bound to `app` (vault switch/teardown).
+ */
+export function resetTagRecordsForApp(app?: TagCountsAppLike | null): void {
+  if (!app) return;
+  controllersByApp.get(app)?.reset();
 }
 
-export async function toggleTagRecordPinned(key: string): Promise<void> {
-  return controller.togglePinned(key);
-}
-
-/** Reactive read of the shared records snapshot. */
-export function useTagRecords(): ReturnType<
-  TagRecordsController["getSnapshot"]
-> {
-  return useSyncExternalStore(
-    (listener) => controller.subscribe(listener),
-    () => controller.getSnapshot(),
-    () => controller.getSnapshot(),
-  );
+export function disposeTagRecordsForApp(app?: TagCountsAppLike | null): void {
+  if (!app) return;
+  const controller = controllersByApp.get(app);
+  if (!controller) return;
+  controller.dispose();
+  controllersByApp.delete(app);
 }

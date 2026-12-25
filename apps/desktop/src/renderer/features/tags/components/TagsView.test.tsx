@@ -91,7 +91,7 @@ function emitTagEvent(topic: string, payload: unknown) {
   }
 }
 
-import { resetTagRecords } from "../lib/tagRecords";
+import { resetTagRecordsForApp } from "../lib/tagRecords";
 import type { TagCountsAppLike } from "../types";
 import { installViewServices, type ViewServices } from "@workspace/views";
 
@@ -194,7 +194,7 @@ describe("TagsView", () => {
     vi.mocked(hostCall).mockResolvedValue([]);
     tagsState.counts = null;
     tagsState.records = {};
-    resetTagRecords();
+    resetTagRecordsForApp(fakeApp);
     getTagCountsMock.mockReset();
     getTagCountsMock.mockImplementation(async () => tagsState.counts ?? []);
   });
