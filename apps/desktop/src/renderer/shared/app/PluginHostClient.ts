@@ -158,10 +158,11 @@ export class PluginHostClient {
 
   /** Clear every registry collection (vault teardown). */
   reset(): void {
+    const hasPlugins = Array.isArray(this.snapshot.plugins) && this.snapshot.plugins.length > 0;
     const hadState =
       this.loading ||
       this.loadError !== null ||
-      this.snapshot.plugins.length > 0 ||
+      hasPlugins ||
       this.snapshot.ribbonItems.length > 0 ||
       this.snapshot.editorExtensions.length > 0 ||
       Object.keys(this.snapshot.statusBarItems).length > 0;
@@ -244,7 +245,8 @@ export class PluginHostClient {
       this.notify();
       return this.snapshot.plugins;
     }
-    this.snapshot = withPlugins(this.snapshot, outcome.value);
+    const nextPlugins = Array.isArray(outcome.value) ? outcome.value : [];
+    this.snapshot = withPlugins(this.snapshot, nextPlugins);
     this.loading = false;
     this.notify();
     return this.snapshot.plugins;
@@ -282,7 +284,8 @@ export class PluginHostClient {
     this.loadError = null;
     this.loadErrorCode = null;
     const before = this.snapshot;
-    this.commit(withPlugins(this.snapshot, outcome.value));
+    const nextPlugins = Array.isArray(outcome.value) ? outcome.value : [];
+    this.commit(withPlugins(this.snapshot, nextPlugins));
     if (hadError && this.snapshot === before) this.notify();
     return outcome.value;
   }

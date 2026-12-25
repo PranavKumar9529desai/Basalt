@@ -23,11 +23,13 @@ export interface LeafPortalAppLike {
   views: {
     get(type: string): {
       component?: unknown;
+      createView?: unknown;
       title?: string;
       name?: string;
       canRename?: boolean;
       canToggleMode?: boolean;
     } | undefined;
+    subscribe?: (listener: () => void) => () => void;
   };
   events?: App["events"];
 }
@@ -237,18 +239,30 @@ const LeafPortalEntry = memo(function LeafPortalEntry({
 }: LeafPortalEntryProps) {
   "use no memo";
   const stateVersion = useLeafStateVersion(leaf);
-  const contentKey = `${leaf.viewType}|${stateVersion}`;
-  const contentPortal = createPortal(
-    <LeafPortalContent
-      key={leaf.id}
-      leaf={leaf}
-      app={app}
-      renderLeaf={renderLeaf}
-      contentKey={contentKey}
-    />,
-    leaf.contentEl,
-    leaf.id,
+  const subscribeViews = useCallback(
+    (onStoreChange: () => void) => app.views.subscribe?.(onStoreChange) ?? (() => {}),
+    [app.views],
   );
+  const isNative = useSyncExternalStore(
+    subscribeViews,
+    () => typeof app.views.get(leaf.viewType)?.createView === "function",
+    () => false,
+  );
+  const contentKey = `${leaf.viewType}|${stateVersion}`;
+  // Native `BasaltView` descriptors are mounted exclusively by `ViewHost`.
+  const contentPortal = isNative
+    ? null
+    : createPortal(
+        <LeafPortalContent
+          key={leaf.id}
+          leaf={leaf}
+          app={app}
+          renderLeaf={renderLeaf}
+          contentKey={contentKey}
+        />,
+        leaf.contentEl,
+        leaf.id,
+      );
   const headerPortal = renderLeafHeader ? (
     <LeafHeaderPortal
       leaf={leaf}

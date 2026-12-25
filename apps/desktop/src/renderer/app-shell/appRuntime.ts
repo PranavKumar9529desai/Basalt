@@ -65,10 +65,10 @@ import { startEditorContextSync } from "../shared/actions/activeEditor";
 import { pruneLeafHistories } from "../shared/actions/workspaceLeaves";
 import { bindWorkspaceRibbon } from "./bindWorkspaceRibbon";
 import { trackClosedLeaves } from "../shared/actions/closedLeaves";
-import { startPluginBridge } from "../shared/session/pluginBridge";
-import { startPluginExtensionSync } from "../shared/session/pluginExtensionSync";
 import { applyThemeBundlePayload } from "../shared/session/themeSync";
 import { registerAppViews } from "./appViews";
+import type { OverlayHost } from "./overlayHost";
+import { attachVaultPluginHosts } from "./pluginOverlays";
 import {
   createRegistryDefaultSnapshot,
   createVaultResetRegistry,
@@ -115,6 +115,7 @@ export interface CreateAppRuntimeOptions {
   hostFileDrag?: FileDragService;
   hostDevBridge?: HostDevBridge;
   hostWasm?: WasmRuntimeService<unknown>;
+  overlayHost?: OverlayHost;
   listen?: IngressListen;
   initialSettings?: Record<string, unknown>;
   /**
@@ -292,16 +293,13 @@ export function createAppRuntime(
   disposables.add(bindWorkspaceRibbon(workspace, app.events, activeCommands));
   const drag = new DragController(workspace);
   disposables.add(bindSettingsClient(app.settings));
-  disposables.add(
-    startPluginExtensionSync(app.views, async (extensions) => {
-      const outcome = await app.directTransport.send(
-        "set_plugin_leaf_extensions",
-        { extensions },
-      );
-      if (!outcome.ok) throw new Error(outcome.error.message);
-    }),
-  );
-  disposables.add(startPluginBridge(app, activeContributions));
+  const { overlayHost: activeOverlayHost, pluginUi } = attachVaultPluginHosts({
+    app,
+    workspace,
+    contributions: activeContributions,
+    overlayHost: options.overlayHost,
+    disposables,
+  });
   disposables.add(trackClosedLeaves(workspace, app.events));
 
   const viewServices = createViewServices({
@@ -311,6 +309,7 @@ export function createAppRuntime(
     commands: activeCommands,
     clipboard: activeClipboard,
     wasm: activeWasm,
+    notices: activeOverlayHost.notices,
   });
   installViewServices(viewServices.services);
   installPickerServices(viewServices.pickerServices);
@@ -335,7 +334,12 @@ export function createAppRuntime(
   }
 
   disposables.add(
-    resets.register(() => resetVaultScopedStores(() => app.plugins.reset())),
+    resets.register(() =>
+      resetVaultScopedStores(() => {
+        app.plugins.reset();
+        pluginUi.reset();
+      }),
+    ),
   );
 
   const refreshTree = () => {

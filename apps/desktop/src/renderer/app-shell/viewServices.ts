@@ -51,6 +51,7 @@ import {
   revealFolder,
 } from "../shared/actions/workspaceActions";
 import { isActiveEditorLeaf } from "../shared/hooks/useActiveNote";
+import type { NoticeService } from "../shared/app/NoticeService";
 import type { ClipboardService } from "../shared/services/clipboardService";
 import type { WasmRuntimeService } from "../shared/session/wasmService";
 import { subscribeTabStructure } from "./workspaceStructureSubscription";
@@ -124,6 +125,7 @@ export interface CreateViewServicesOptions {
   commands: CommandService;
   clipboard: ClipboardService;
   wasm: WasmRuntimeService<unknown>;
+  notices?: NoticeService;
 }
 
 /**
@@ -138,7 +140,7 @@ export function createViewServices(
   options: CreateViewServicesOptions,
 ): ViewServicesBundle {
   clearAssetUrlCache();
-  const { app, workspace, vaultPath, commands, clipboard, wasm } = options;
+  const { app, workspace, vaultPath, commands, clipboard, wasm, notices } = options;
 
   const subscriptions = new DisposableStore();
   let bundleDisposed = false;
@@ -336,6 +338,15 @@ export function createViewServices(
       void openInSystem(path);
     },
     showNotice: (message, timeoutMs) => {
+      if (notices) {
+        notices.show({
+          message,
+          timeoutMs: timeoutMs ?? 3000,
+          scope: "vault",
+          source: "plugin",
+        });
+        return;
+      }
       usePluginsStore.getState().addNotice(message, timeoutMs);
     },
     materializeRemoteImage: async (url, alt, notePath) => {

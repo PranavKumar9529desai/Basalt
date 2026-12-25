@@ -23,7 +23,6 @@ import {
   useLightboxStore,
   visiblePasteWarnings,
 } from "../features/editor";
-import { usePluginsStore } from "../features/plugins";
 import {
   useIndexingSnapshot,
   useVaultExplorerStore,
@@ -113,21 +112,6 @@ const DeleteConfirmDialog = lazy(() =>
     default: m.ConfirmDialog,
   })),
 );
-const PluginModalDialog = lazy(() =>
-  import("../features/plugins/components/PluginModalDialog").then((m) => ({
-    default: m.PluginModalDialog,
-  })),
-);
-const PluginPromptDialog = lazy(() =>
-  import("../features/plugins/components/PluginPromptDialog").then((m) => ({
-    default: m.PluginPromptDialog,
-  })),
-);
-const PluginNoticeContainer = lazy(() =>
-  import("../features/plugins/components/PluginNoticeContainer").then((m) => ({
-    default: m.PluginNoticeContainer,
-  })),
-);
 
 function useOverlayRegistration(
   overlayHost: OverlayHost | undefined,
@@ -202,9 +186,6 @@ export function Overlays({
   const lightboxIndex = useLightboxStore((s) => s.activeIndex);
   const setLightboxIndex = useLightboxStore((s) => s.setActiveIndex);
   const closeLightbox = useLightboxStore((s) => s.closeLightbox);
-  const hasPluginModal = usePluginsStore((s) => s.activeModal !== null);
-  const hasPluginPrompt = usePluginsStore((s) => s.pendingPrompt !== null);
-  const hasPluginNotices = usePluginsStore((s) => s.notices.length > 0);
 
   const isDeleteConfirmOpen = useVaultExplorerStore(
     (s) => s.isDeleteConfirmOpen,
@@ -264,8 +245,6 @@ export function Overlays({
     useCallback(() => useVaultModalStore.getState().closeRecovery(), []),
   );
   useOverlayRegistration(overlayHost, "lightbox", isLightboxOpen, closeLightbox);
-  useOverlayRegistration(overlayHost, "plugin-modal", hasPluginModal);
-  useOverlayRegistration(overlayHost, "plugin-prompt", hasPluginPrompt);
 
   const getRecentPaths = useCallback(
     () => [...(app?.recents?.paths ?? [])],
@@ -373,9 +352,6 @@ export function Overlays({
             }}
           />
         )}
-        {hasPluginNotices && <PluginNoticeContainer />}
-        {hasPluginModal && <PluginModalDialog />}
-        {hasPluginPrompt && <PluginPromptDialog />}
       </Suspense>
 
       <Suspense fallback={null}>

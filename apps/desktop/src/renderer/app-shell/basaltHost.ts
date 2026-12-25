@@ -385,7 +385,8 @@ export class BasaltHost implements ActiveBasaltHost {
       hostCommands: this.commands, hostKeymap: this.keymap,
       hostScopeManager: this.scopeManager, hostClipboard: this.clipboard,
       hostFileDrag: this.fileDrag, hostDevBridge: this.devBridge,
-      hostWasm: this.wasm, listen: this.listen, vaultPath,
+      hostWasm: this.wasm, overlayHost: this.overlayHost,
+      listen: this.listen, vaultPath,
       initialSettings: this.settings.getAll(), boot, manageQuitListener: false,
     });
     runtime.hydrate(boot.workspace ?? null);

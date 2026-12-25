@@ -1,3 +1,4 @@
+import type { BasaltViewDescriptor } from "@workspace/app-api";
 import {
   type CommandDeclaration,
   type CommandDeclarationServices,
@@ -30,7 +31,7 @@ export function pluginOwner(id: string): ContributionOwner {
 
 export interface Contributions {
   readonly commands?: readonly CommandDeclaration[];
-  readonly views?: readonly ViewDescriptor[];
+  readonly views?: readonly (BasaltViewDescriptor | ViewDescriptor)[];
   readonly keybindings?: readonly CommandKeybinding[];
   readonly contextSubmenus?: readonly ContextSubmenuDefinition[];
   readonly manifest?: readonly CommandMetadata[];
@@ -100,45 +101,50 @@ export class ContributionHost {
 
     const store = new DisposableStore();
     const declarations = new Map<string, CommandDeclaration>();
-    for (const declaration of contributions.commands ?? []) {
-      if (!declarations.has(declaration.id)) {
-        declarations.set(
-          declaration.id,
-          owner.kind === "plugin"
-            ? {
-                ...declaration,
-                action: () =>
-                  this.services.runPluginCommand(owner.id, declaration.id),
-              }
-            : declaration,
+    const descriptors = new Map<string, BasaltViewDescriptor | ViewDescriptor>();
+    try {
+      for (const declaration of contributions.commands ?? []) {
+        if (!declarations.has(declaration.id)) {
+          declarations.set(
+            declaration.id,
+            owner.kind === "plugin"
+              ? {
+                  ...declaration,
+                  action: () =>
+                    this.services.runPluginCommand(owner.id, declaration.id),
+                }
+              : declaration,
+          );
+        }
+      }
+      const commands = [...declarations.values()];
+      if (commands.length > 0) {
+        store.add(
+          this.commandContributions.apply(owner.id, commands, {
+            manifest: contributions.manifest,
+            services: this.services.commands,
+          }),
         );
       }
-    }
-    const commands = [...declarations.values()];
-    if (commands.length > 0) {
-      store.add(
-        this.commandContributions.apply(owner.id, commands, {
-          manifest: contributions.manifest,
-          services: this.services.commands,
-        }),
-      );
-    }
 
-    const descriptors = new Map<string, ViewDescriptor>();
-    for (const descriptor of contributions.views ?? []) {
-      if (!descriptors.has(descriptor.type)) {
-        descriptors.set(descriptor.type, descriptor);
+      for (const descriptor of contributions.views ?? []) {
+        if (!descriptors.has(descriptor.type)) {
+          descriptors.set(descriptor.type, descriptor);
+        }
       }
-    }
-    const views = [...descriptors.values()];
-    for (const descriptor of views) {
-      store.add(this.services.views.register(descriptor));
-    }
-    for (const binding of contributions.keybindings ?? []) {
-      store.add(this.services.commands.keybindings.register(binding));
-    }
-    for (const submenu of contributions.contextSubmenus ?? []) {
-      store.add(this.services.commands.service.registerContextSubmenu(submenu));
+      const views = [...descriptors.values()];
+      for (const descriptor of views) {
+        store.add(this.services.views.register(descriptor));
+      }
+      for (const binding of contributions.keybindings ?? []) {
+        store.add(this.services.commands.keybindings.register(binding));
+      }
+      for (const submenu of contributions.contextSubmenus ?? []) {
+        store.add(this.services.commands.service.registerContextSubmenu(submenu));
+      }
+    } catch (error) {
+      store.dispose();
+      throw error;
     }
 
     for (const id of declarations.keys()) this.commandOwners.set(id, owner);

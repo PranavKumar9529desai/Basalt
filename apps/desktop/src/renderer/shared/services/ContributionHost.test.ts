@@ -249,4 +249,72 @@ describe("ContributionHost", () => {
     expect(localAction).toHaveBeenCalledOnce();
     expect(runPluginCommand).not.toHaveBeenCalled();
   });
+
+  it("registers native BasaltView descriptors and keybindings and unregisters them on dispose", () => {
+    const { host, service, keybindings, views } = harness();
+    const reg = host.apply(pluginOwner("native-p"), {
+      commands: [declaration("native-p:run")],
+      views: [
+        {
+          type: "native-plugin-view",
+          name: "Native",
+          createView: () => ({
+            type: "native-plugin-view",
+            mount() {},
+            dispose() {},
+          }),
+        },
+      ],
+      keybindings: [
+        {
+          key: "CmdOrCtrl+Alt+P",
+          command: "native-p:run" as CommandId,
+        },
+      ],
+    });
+
+    expect(service.hasCommand("native-p:run")).toBe(true);
+    expect(views.isNative("native-plugin-view")).toBe(true);
+    expect(keybindings.bindingForCommand("native-p:run")?.key).toBe("CmdOrCtrl+Alt+P");
+
+    reg.dispose();
+    expect(service.hasCommand("native-p:run")).toBe(false);
+    expect(views.has("native-plugin-view")).toBe(false);
+    expect(keybindings.bindingForCommand("native-p:run")).toBeUndefined();
+  });
+
+  it("rolls back already-registered entries when apply throws partway through", () => {
+    const service = new CommandService();
+    const views = new ViewRegistry();
+    const host = new ContributionHost({
+      commands: {
+        service,
+        keybindings: {
+          register() {
+            throw new Error("keybinding boom");
+          },
+        },
+      },
+      views,
+      runPluginCommand: () => {},
+    });
+
+    expect(() =>
+      host.apply(pluginOwner("broken"), {
+        commands: [declaration("broken:cmd")],
+        views: [view("broken-view")],
+        keybindings: [
+          {
+            key: "CmdOrCtrl+Alt+B",
+            command: "broken:cmd" as CommandId,
+          },
+        ],
+      }),
+    ).toThrow("keybinding boom");
+
+    expect(service.hasCommand("broken:cmd")).toBe(false);
+    expect(views.has("broken-view")).toBe(false);
+    expect(host.ownerOf("command", "broken:cmd")).toBeUndefined();
+    expect(host.ownerOf("view", "broken-view")).toBeUndefined();
+  });
 });

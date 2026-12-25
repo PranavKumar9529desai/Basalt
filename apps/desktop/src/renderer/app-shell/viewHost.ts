@@ -30,6 +30,8 @@ export interface ViewHostOptions {
   readonly app: AppHub;
   readonly workspace: ViewHostWorkspaceLike;
   readonly legacyAdapter?: LegacyViewAdapter;
+  /** Optional filter limiting which view types this host manages. */
+  readonly shouldManage?: (viewType: string) => boolean;
   readonly createUnavailableView?: (
     viewType: string,
     reason: ViewHostUnavailableReason,
@@ -123,6 +125,7 @@ export class ViewHost {
   private readonly app: AppHub;
   private readonly workspace: ViewHostWorkspaceLike;
   private readonly legacyAdapter: LegacyViewAdapter | undefined;
+  private readonly shouldManage: ((viewType: string) => boolean) | undefined;
   private readonly createUnavailableView: (
     viewType: string,
     reason: ViewHostUnavailableReason,
@@ -139,12 +142,21 @@ export class ViewHost {
     this.app = options.app;
     this.workspace = options.workspace;
     this.legacyAdapter = options.legacyAdapter;
+    this.shouldManage = options.shouldManage;
     this.createUnavailableView = options.createUnavailableView ?? defaultUnavailableView;
 
     this.hostDisposables.add(this.app.events.on("workspace:leaves-changed", () => this.sync()));
     this.hostDisposables.add(this.app.events.on("workspace:layout-changed", () => this.sync()));
     this.hostDisposables.add(this.app.events.on("workspace:active-leaf-changed", () => this.sync()));
-    this.hostDisposables.add(this.app.views.onDidChange(() => this.syncFallbackViews()));
+    this.hostDisposables.add(
+      this.app.views.onDidChange(() => {
+        if (this.shouldManage) {
+          this.sync();
+        } else {
+          this.syncFallbackViews();
+        }
+      }),
+    );
     this.sync();
   }
 
@@ -223,8 +235,12 @@ export class ViewHost {
   }
 
   private syncLeaf(leaf: WorkspaceLeafHandle, checkVisibility: boolean): void {
-    const visible = isLeafVisible(leaf);
     const record = this.records.get(leaf.id);
+    if (this.shouldManage && !this.shouldManage(leaf.viewType)) {
+      if (record) this.disposeRecord(record, "type-change");
+      return;
+    }
+    const visible = isLeafVisible(leaf);
     if (!record) {
       if (visible) this.mountLeaf(leaf);
       return;
