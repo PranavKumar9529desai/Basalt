@@ -1,0 +1,65 @@
+{
+  "label": "t32-before-probe-r2",
+  "timestamp": "2026-12-25T17:19:05.004Z",
+  "vault": "/tmp/basalt-bench-vault-25k",
+  "binary": "/home/pranav/.t3/worktrees/Basalt/t3-f793f90c-cda1da895366060c/apps/desktop/dist-packages/linux-unpacked/desktop",
+  "result": {
+    "treeBytes": 1950145,
+    "transport": "v4-json-query",
+    "treeIpc": {
+      "n": 30,
+      "meanMs": 5.977,
+      "p50Ms": 5.8,
+      "p95Ms": 7.1,
+      "maxMs": 7.6
+    },
+    "binaryBodySmall": {
+      "n": 25,
+      "meanMs": 0.356,
+      "p50Ms": 0.2,
+      "p95Ms": 1.1,
+      "maxMs": 1.2
+    },
+    "binaryBodyLarge": {
+      "n": 25,
+      "meanMs": 26.732,
+      "p50Ms": 24.7,
+      "p95Ms": 34.3,
+      "maxMs": 45.9
+    },
+    "largeBodyBytes": 1590013,
+    "largeTextOk": true,
+    "rustSpans": {
+      "get_vault_tree:cached-binary": {
+        "n": 30,
+        "payloadBytes": 1950145,
+        "rustTotalMs": 0.004,
+        "parseMs": 0,
+        "serializeMs": 0,
+        "diskIoMs": 0,
+        "lockWaitMs": 0
+      }
+    },
+    "treeRefresh": {
+      "n": 20,
+      "meanMs": 44.3,
+      "p50Ms": 41,
+      "p95Ms": 52.8,
+      "maxMs": 84.8
+    },
+    "heap": {
+      "before": {
+        "usedBytes": 44106137,
+        "totalBytes": 71502393
+      },
+      "after": {
+        "usedBytes": 57103369,
+        "totalBytes": 122104825
+      },
+      "afterOneMoreRefresh": {
+        "usedBytes": 57104685,
+        "totalBytes": 118959097
+      }
+    }
+  }
+}

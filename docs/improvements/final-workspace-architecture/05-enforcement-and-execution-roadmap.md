@@ -129,6 +129,17 @@ event-fencing tests, large-note/UTF-8 tests, tree decoder/visibility/unicode/
 duplicate tests, packaged 25k benchmark (TTI, typing, tab switch, tree decode/
 memory, IPC timing, heap attribution).
 
+- **Stage 3 integration gate (#631, T32):** v5 framed RPC/generated contract
+  tables (`76fd7eabd`), unified `(coreInstanceId, vaultEpoch)` fencing and
+  direct-port events (`1b8bcc687`, `6d45952b1`), binary-body `open_note_bundle`
+  (`ef5e0e6e6`), and direct BTRE v4 columnar `VaultTreeIndex` (`6a74156cb`)
+  landed and passed bounded behavioral/contract gates. Paired packaged 25k
+  evidence archived in
+  [`docs/benchmarks/2026-12-25-stage3-25k/`](../../benchmarks/2026-12-25-stage3-25k/README.md)
+  records a **trade** (`open_note_bundle` 1.59 MB binary-body and painted TTI
+  improved; columnar `refreshVaultTree()` decode time/retained heap delta and
+  `invoke(boot)` round-trip regressed — tracked for Stage 4 follow-up).
+
 ### Stage 4 — All First-Party Views Off React, Vendor Quarantine & Final Lock-In
 
 1. Port Tier 2 hot views (`empty`, `file-explorer`, `markdown` host, `graph`

@@ -9,6 +9,7 @@ summary, so an archived snapshot is the durable record of a perf gate.
 
 | Date | Label | Vault | Result | Folder |
 | --- | --- | --- | --- | --- |
+| 2026-12-25 | `stage3-25k` | 25k generated notes | Stage 3 gate (#631): trade — `open_note_bundle` 1.59 MB binary-body p50 24.7–26.0→9.3–9.6 ms, TTI webview 987.7–1046.1→919.8–938.9 ms; columnar `refreshVaultTree()` p50 40.6–41.0→46.1–47.5 ms (+4.4 MiB heap delta); `invoke(boot)` 19.6–20.3→31.1–50.3 ms | [`2026-12-25-stage3-25k/`](./2026-12-25-stage3-25k/) |
 | 2026-12-06 | `adr-0126-25k` | 25k generated notes | ADR-0126 verification: `note-open` 1MB open-cold p95 61.50ms (vs 379.40ms), 1KB p95 44.70ms (vs 253.20ms), TTI 539.7ms, graph pan p50 16.50ms | [`2026-12-06-adr-0126-25k/`](./2026-12-06-adr-0126-25k/) |
 | 2026-11-28 | `editor-isolation-runner` | 25k generated notes | Canonical one-command run completed; report and vault manifest archived | [`2026-11-28-editor-isolation-runner/`](./2026-11-28-editor-isolation-runner/) |
 | 2026-11-28 | `stage1-isolation` | 25k generated notes | Stage 1 dispatch floor moved; 2 ms dispatch and 16.67 ms frame gates still unmet (r2 contaminated, r4 failed, both reported) | [`2026-11-28-stage1-isolation/`](./2026-11-28-stage1-isolation/) |

@@ -6,7 +6,7 @@
 > napi-rs process/packaging decisions stand.
 
 - **Status:** Accepted (2026-10-31)
-- **Current implementation:** Electron main + isolated `utilityProcess` core over N-API, with direct renderer↔core v4 `MessagePort` + host bridge, `extraResources` addon packaging, and `panic = "unwind"`. The body below is historical migration context; follow [`ARCHITECTURE.md`](../../../ARCHITECTURE.md) §1/§8 for current process/transport/contract facts.
+- **Current implementation:** Electron main + isolated `utilityProcess` core over N-API, with direct renderer↔core v5 `MessagePort` + host bridge (amended by ADR-0153), `extraResources` addon packaging, and `panic = "unwind"`. The body below is historical migration context; follow [`ARCHITECTURE.md`](../../../ARCHITECTURE.md) §1/§8 for current process/transport/contract facts.
 - **Deciders:** Basalt Core
 - **Supersedes:** ADR-053 (WebKitGTK → Tauri 3-alpha + CEF migration; historical, file absent)
 - **Consulted:** VS Code Architecture (`ipc.ts` / `ipc.mp.ts`), 1Password 8 Architecture (Rust Core + Electron via `typeshare`/`napi-rs`), Figma Desktop (Native engine + ANGLE), Obsidian 1.14 Desktop Architecture (`entry.js` recovered bundle)

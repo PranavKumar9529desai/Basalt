@@ -123,3 +123,10 @@ No generic frontend cache layer duplicates Rust caches (ADR-0152).
   Main `indexing-complete`, stale fencing, and exactly one resident vault.
 - Packaged 25k-vault benchmarks archive tree decode time/memory, IPC timings,
   TTI, typing, tab switch, and heap attribution before performance claims.
+- Stage 3 integration gate (#631, T32) archive:
+  [`docs/benchmarks/2026-12-25-stage3-25k/`](../../benchmarks/2026-12-25-stage3-25k/README.md)
+  (paired `5445a8dde` vs `6a74156cb` packaged 25k runs; records a trade with
+  improved 1.59 MB binary-body reads and painted TTI alongside worsened
+  columnar `refreshVaultTree()` decode time/heap delta and `invoke(boot)`
+  round-trip, plus the off-workspace XWayland frame-wait caveat on `note-open`/
+  `editor-typing`).
