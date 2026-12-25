@@ -26,6 +26,10 @@ export interface TagRecord {
 export interface LeafVisibilityLike {
   isVisible(): boolean;
   onVisibilityChange?: (listener: () => void) => () => void;
+  /** WorkspaceLeaf emitter shape (`Event<void>` returns IDisposable). */
+  onDidChangeVisibility?: (
+    listener: () => void,
+  ) => { dispose(): void } | (() => void);
 }
 
 /** Change-batch fields the tags pull reads. Structurally compatible with

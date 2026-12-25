@@ -1,34 +1,14 @@
-import { createElement } from "react";
-import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TagRecordsController } from "./tagRecordsController";
-import { useTagRecords } from "./useTagRecords";
 import type { TagRecord } from "../types";
 
 const ROWS: TagRecord[] = [{ key: "ideas", color: "#ff0000", pinned: true }];
 
-/** Render the snapshot through the hook as text (server snapshot path). */
-function readSnapshotText(controller: TagRecordsController | null): string {
-  function Probe() {
-    const records = useTagRecords(controller);
-    const text = Object.entries(records)
-      .map(
-        ([key, record]) =>
-          `${key}=${record.color ?? ""}:${record.pinned ? 1 : 0}`,
-      )
-      .join(",");
-    return createElement("span", null, text);
-  }
-  return renderToString(createElement(Probe));
-}
-
 function readSnapshot(
   controller: TagRecordsController | null,
 ): Record<string, TagRecord> {
-  const text = readSnapshotText(controller);
-  if (!text.includes("ideas=")) return {};
-  return { ideas: ROWS[0] };
+  return controller ? controller.getSnapshot() : {};
 }
 
 describe("tagRecords snapshot freshness", () => {

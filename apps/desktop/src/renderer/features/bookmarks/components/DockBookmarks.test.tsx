@@ -1,8 +1,12 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DockBookmarks } from "./DockBookmarks";
+import {
+  mountDockBookmarks,
+  type DockBookmarksHandle,
+  type DockBookmarksProps,
+} from "./DockBookmarks.native";
 import * as bookmarkService from "../lib/bookmarkService";
 import * as persistence from "../lib/persistence";
 import type { BookmarkGroupItem, BookmarkItem, BookmarksAppLike } from "../types";
@@ -46,17 +50,23 @@ function installVault(vaultPath: string) {
   } as unknown as ViewServices);
 }
 
+const mounted: Array<{ container: HTMLDivElement; handle: DockBookmarksHandle }> =
+  [];
+
 function renderPanel(items: BookmarkItem[], app?: BookmarksAppLike) {
   vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue(items);
   bookmarkService.resetBookmarks();
-  return render(
-    <DockBookmarks
-      onOpenNote={vi.fn()}
-      onOpenSearch={vi.fn()}
-      onRevealFolder={vi.fn()}
-      app={app}
-    />,
-  );
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const props: DockBookmarksProps = {
+    onOpenNote: vi.fn(),
+    onOpenSearch: vi.fn(),
+    onRevealFolder: vi.fn(),
+    app,
+  };
+  const handle = mountDockBookmarks(container, props);
+  mounted.push({ container, handle });
+  return handle;
 }
 
 function fakeApp() {
@@ -96,6 +106,10 @@ describe("<DockBookmarks />", () => {
   });
 
   afterEach(() => {
+    for (const { container, handle } of mounted.splice(0)) {
+      handle.destroy();
+      container.remove();
+    }
     installViewServices(null as unknown as ViewServices);
   });
 

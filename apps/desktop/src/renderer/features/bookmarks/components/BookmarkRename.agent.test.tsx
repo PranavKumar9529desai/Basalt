@@ -3,7 +3,7 @@
  * of the sr-only submit commits the trimmed title for both a bookmark item
  * and a group, Escape cancels, and blur still commits for humans.
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
 import { installViewServices, type ViewServices } from "@workspace/views";
@@ -11,8 +11,14 @@ import { expectChromeLess } from "../../../test/test-utils";
 import * as bookmarkService from "../lib/bookmarkService";
 import * as persistence from "../lib/persistence";
 import type { BookmarkItem } from "../types";
-import { BookmarkItemRow } from "./BookmarkItemRow";
-import { BookmarkTree } from "./BookmarkTree";
+import {
+  mountBookmarkItemRow,
+  type BookmarkRowHandle,
+} from "./BookmarkItemRow.native";
+import {
+  mountBookmarkTree,
+  type BookmarkTreeHandle,
+} from "./BookmarkTree.native";
 
 vi.mock("../lib/persistence", () => ({
   loadBookmarksFromBackend: vi.fn().mockResolvedValue([]),
@@ -20,6 +26,34 @@ vi.mock("../lib/persistence", () => ({
 }));
 
 const agent = createAgent();
+
+const cleanups: Array<() => void> = [];
+
+function renderItem(item: BookmarkItem = fileItem): BookmarkRowHandle {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const handle = mountBookmarkItemRow(container, { item, onOpen: vi.fn() });
+  cleanups.push(() => {
+    handle.destroy();
+    container.remove();
+  });
+  return handle;
+}
+
+function renderTree(items: BookmarkItem[] = [groupItem]): BookmarkTreeHandle {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const handle = mountBookmarkTree(container, {
+    items,
+    onOpen: vi.fn(),
+    collisionKeys: new Set(),
+  });
+  cleanups.push(() => {
+    handle.destroy();
+    container.remove();
+  });
+  return handle;
+}
 
 const fileItem: BookmarkItem = {
   id: "b1",
@@ -98,31 +132,24 @@ describe("BookmarkRename agent snapshot", () => {
   });
 
   afterEach(() => {
+    for (const run of cleanups.splice(0)) run();
     cleanup();
     installViewServices(null);
   });
 
   it("renders chrome-less bookmark rename inputs (no border, ring or fill)", async () => {
-    const { unmount } = render(
-      <BookmarkItemRow item={fileItem} onOpen={vi.fn()} />,
-    );
+    const row = renderItem();
     await openRename("Old bookmark");
     expectRenameChromeLess(screen.getByLabelText('Rename bookmark "Old bookmark"'));
-    unmount();
+    row.destroy();
 
-    render(
-      <BookmarkTree
-        items={[groupItem]}
-        onOpen={vi.fn()}
-        collisionKeys={new Set()}
-      />,
-    );
+    renderTree();
     await openRename("Work group");
     expectRenameChromeLess(screen.getByLabelText('Rename group "Work group"'));
   });
 
   it("commits a bookmark rename via agent setValue + press", async () => {
-    render(<BookmarkItemRow item={fileItem} onOpen={vi.fn()} />);
+    renderItem();
     await openRename("Old bookmark");
 
     const input = agent
@@ -156,13 +183,7 @@ describe("BookmarkRename agent snapshot", () => {
   });
 
   it("commits a group rename via agent setValue + press", async () => {
-    render(
-      <BookmarkTree
-        items={[groupItem]}
-        onOpen={vi.fn()}
-        collisionKeys={new Set()}
-      />,
-    );
+    renderTree();
     await openRename("Work group");
 
     const input = agent
@@ -192,7 +213,7 @@ describe("BookmarkRename agent snapshot", () => {
   });
 
   it("Escape cancels a bookmark rename without committing", async () => {
-    render(<BookmarkItemRow item={fileItem} onOpen={vi.fn()} />);
+    renderItem();
     await openRename("Old bookmark");
 
     const input = screen.getByLabelText<HTMLInputElement>(
@@ -209,7 +230,7 @@ describe("BookmarkRename agent snapshot", () => {
   });
 
   it("blur commits a bookmark rename for humans", async () => {
-    render(<BookmarkItemRow item={fileItem} onOpen={vi.fn()} />);
+    renderItem();
     await openRename("Old bookmark");
 
     const input = screen.getByLabelText<HTMLInputElement>(

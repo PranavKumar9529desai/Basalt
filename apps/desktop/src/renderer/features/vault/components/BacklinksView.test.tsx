@@ -1,10 +1,14 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { BacklinkEntry } from "../types";
-import { BacklinksView } from "./BacklinksView";
+import {
+  mountBacklinksView,
+  type BacklinksViewHandle,
+  type BacklinksViewProps,
+} from "./BacklinksView.native";
 
-// @tanstack/react-virtual measures the scroll element via offsetHeight /
+// @tanstack/virtual-core measures the scroll element via offsetHeight /
 // offsetWidth, which are 0 in jsdom. Force a non-zero viewport so the rows
 // are actually rendered and assertable.
 beforeAll(() => {
@@ -17,6 +21,26 @@ beforeAll(() => {
     get: () => 300,
   });
 });
+
+const mounted: Array<{
+  container: HTMLDivElement;
+  handle: BacklinksViewHandle;
+}> = [];
+
+afterEach(() => {
+  for (const { container, handle } of mounted.splice(0)) {
+    handle.destroy();
+    container.remove();
+  }
+});
+
+function renderView(props: BacklinksViewProps): BacklinksViewHandle {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const handle = mountBacklinksView(container, props);
+  mounted.push({ container, handle });
+  return handle;
+}
 
 const entry = (
   name: string,
@@ -35,28 +59,24 @@ function expandNote(name: string) {
 
 describe("BacklinksView", () => {
   it("shows the empty state when there are no backlinks at all", () => {
-    render(
-      <BacklinksView
-        backlinks={[]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     expect(screen.getByText("No backlinks")).toBeInTheDocument();
     expect(screen.getByText(/will appear here/i)).toBeInTheDocument();
     expect(screen.queryByText("Unlinked mentions")).not.toBeInTheDocument();
   });
 
   it("shows the shared header with title and total count", async () => {
-    render(
-      <BacklinksView
-        backlinks={[entry("a"), entry("b")]}
-        unlinkedMentions={[entry("c", [{ line: 2, excerpt: "loose" }])]}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [entry("a"), entry("b")],
+      unlinkedMentions: [entry("c", [{ line: 2, excerpt: "loose" }])],
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     expect(await screen.findByText("Backlinks")).toBeInTheDocument();
     const headerCount = screen.getByTestId("backlinks-total-count");
     expect(headerCount.textContent).toBe("2");
@@ -66,16 +86,14 @@ describe("BacklinksView", () => {
   });
 
   it("keeps mentions collapsed by default and expands them from the chevron", async () => {
-    render(
-      <BacklinksView
-        backlinks={[
-          entry("a", [{ line: 3, excerpt: "See [[b]] for the plan" }]),
-        ]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [
+        entry("a", [{ line: 3, excerpt: "See [[b]] for the plan" }]),
+      ],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     expect(await screen.findByText("a")).toBeInTheDocument();
     expect(
       screen.queryByText("See [[b]] for the plan"),
@@ -91,14 +109,12 @@ describe("BacklinksView", () => {
   });
 
   it("renders frontmatter-only hints when a mention-less note is expanded", async () => {
-    render(
-      <BacklinksView
-        backlinks={[entry("c")]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [entry("c")],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     await screen.findByText("c");
     expandNote("c");
     expect(screen.getByText("Linked in frontmatter")).toBeInTheDocument();
@@ -107,14 +123,12 @@ describe("BacklinksView", () => {
   it("opens the note at the mention line when an excerpt is clicked", async () => {
     const onOpenNote = vi.fn();
     const backlinks = [entry("a", [{ line: 4, excerpt: "Mention here" }])];
-    render(
-      <BacklinksView
-        backlinks={backlinks}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={onOpenNote}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks,
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote,
+      onLinkMention: noLink,
+    });
     await screen.findByText("a");
     expandNote("a");
     fireEvent.click(screen.getByText("Mention here"));
@@ -124,14 +138,12 @@ describe("BacklinksView", () => {
   it("opens the note itself when its heading is clicked, without toggling mentions", async () => {
     const onOpenNote = vi.fn();
     const backlinks = [entry("a", [{ line: 1, excerpt: "Some excerpt" }])];
-    render(
-      <BacklinksView
-        backlinks={backlinks}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={onOpenNote}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks,
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote,
+      onLinkMention: noLink,
+    });
     fireEvent.click(await screen.findByText("a"));
     expect(onOpenNote).toHaveBeenCalledWith("notes/a.md");
     expect(screen.queryByText("Some excerpt")).not.toBeInTheDocument();
@@ -142,14 +154,12 @@ describe("BacklinksView", () => {
       line,
       excerpt: `Mention ${line}`,
     }));
-    render(
-      <BacklinksView
-        backlinks={[entry("a", mentions)]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [entry("a", mentions)],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     await screen.findByText("a");
     expandNote("a");
     expect(screen.getByText("Mention 1")).toBeInTheDocument();
@@ -165,43 +175,39 @@ describe("BacklinksView", () => {
   });
 
   it("highlights the matched text inside an excerpt", async () => {
-    const { container } = render(
-      <BacklinksView
-        backlinks={[
-          entry("a", [
-            {
-              line: 2,
-              excerpt: "Read about Basalt today",
-              matchText: "basalt",
-            },
-            { line: 3, excerpt: "Plain excerpt without a match" },
-          ]),
-        ]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    const view = renderView({
+      backlinks: [
+        entry("a", [
+          {
+            line: 2,
+            excerpt: "Read about Basalt today",
+            matchText: "basalt",
+          },
+          { line: 3, excerpt: "Plain excerpt without a match" },
+        ]),
+      ],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     await screen.findByText("a");
     expandNote("a");
-    const mark = container.querySelector("mark");
+    const mark = view.element.querySelector("mark");
     expect(mark?.textContent).toBe("Basalt");
     const plainButton = screen.getByRole("button", {
       name: /Plain excerpt without a match/,
     });
     expect(within(plainButton).queryByText("x")).not.toBeInTheDocument();
-    expect(container.querySelectorAll("mark")).toHaveLength(1);
+    expect(view.element.querySelectorAll("mark")).toHaveLength(1);
   });
 
   it("gives mention rows an accessible name with note, line, and excerpt", async () => {
-    render(
-      <BacklinksView
-        backlinks={[entry("alpha", [{ line: 42, excerpt: "Mention here" }])]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [entry("alpha", [{ line: 42, excerpt: "Mention here" }])],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     await screen.findByText("alpha");
     expandNote("alpha");
     expect(
@@ -211,14 +217,12 @@ describe("BacklinksView", () => {
   });
 
   it("filters entries by note name after opening the search bar", async () => {
-    render(
-      <BacklinksView
-        backlinks={[entry("alpha"), entry("beta")]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [entry("alpha"), entry("beta")],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     expect(
       screen.queryByRole("textbox", { name: "Filter backlinks" }),
     ).not.toBeInTheDocument();
@@ -241,19 +245,17 @@ describe("BacklinksView", () => {
   });
 
   it("filters linked mentions by excerpt text", async () => {
-    render(
-      <BacklinksView
-        backlinks={[
-          entry("alpha", [
-            { line: 1, excerpt: "keep this" },
-            { line: 2, excerpt: "drop this" },
-          ]),
-        ]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [
+        entry("alpha", [
+          { line: 1, excerpt: "keep this" },
+          { line: 2, excerpt: "drop this" },
+        ]),
+      ],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     fireEvent.click(
       screen.getByRole("button", { name: "Toggle backlinks filter" }),
     );
@@ -265,17 +267,15 @@ describe("BacklinksView", () => {
   });
 
   it("keeps the section counts equal to the filtered counts", async () => {
-    render(
-      <BacklinksView
-        backlinks={[
-          entry("alpha", [{ line: 1, excerpt: "keep this" }]),
-          entry("beta", [{ line: 2, excerpt: "drop this" }]),
-        ]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [
+        entry("alpha", [{ line: 1, excerpt: "keep this" }]),
+        entry("beta", [{ line: 2, excerpt: "drop this" }]),
+      ],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     fireEvent.click(
       screen.getByRole("button", { name: "Toggle backlinks filter" }),
     );
@@ -290,23 +290,21 @@ describe("BacklinksView", () => {
   });
 
   it("sorts by most mentions from the sort menu", async () => {
-    const { container } = render(
-      <BacklinksView
-        backlinks={[
-          entry("alpha", [{ line: 1, excerpt: "one" }]),
-          entry("beta", [
-            { line: 1, excerpt: "one" },
-            { line: 2, excerpt: "two" },
-            { line: 3, excerpt: "three" },
-          ]),
-        ]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    const view = renderView({
+      backlinks: [
+        entry("alpha", [{ line: 1, excerpt: "one" }]),
+        entry("beta", [
+          { line: 1, excerpt: "one" },
+          { line: 2, excerpt: "two" },
+          { line: 3, excerpt: "three" },
+        ]),
+      ],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     await screen.findByText("alpha");
-    const orderBefore = container.textContent ?? "";
+    const orderBefore = view.element.textContent ?? "";
     expect(orderBefore.indexOf("alpha")).toBeLessThan(
       orderBefore.indexOf("beta"),
     );
@@ -315,24 +313,22 @@ describe("BacklinksView", () => {
     fireEvent.click(
       await screen.findByRole("menuitem", { name: /Most mentions/ }),
     );
-    const orderAfter = container.textContent ?? "";
+    const orderAfter = view.element.textContent ?? "";
     expect(orderAfter.indexOf("beta")).toBeLessThan(
       orderAfter.indexOf("alpha"),
     );
   });
 
   it("collapses every folder and note group from collapse-all", async () => {
-    render(
-      <BacklinksView
-        backlinks={[
-          entry("a", [{ line: 1, excerpt: "Some excerpt" }], "projects/a.md"),
-          entry("b", [{ line: 1, excerpt: "Other excerpt" }], "notes/b.md"),
-        ]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [
+        entry("a", [{ line: 1, excerpt: "Some excerpt" }], "projects/a.md"),
+        entry("b", [{ line: 1, excerpt: "Other excerpt" }], "notes/b.md"),
+      ],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     await screen.findByText("a");
     expandNote("a");
     expect(screen.getByText("Some excerpt")).toBeInTheDocument();
@@ -347,18 +343,16 @@ describe("BacklinksView", () => {
 
   it("folds each section from its header", async () => {
     const onToggleUnlinked = vi.fn();
-    render(
-      <BacklinksView
-        backlinks={[entry("a", [{ line: 1, excerpt: "Some excerpt" }])]}
-        unlinkedMentions={[
-          entry("c", [{ line: 3, excerpt: "loose mention", matchText: "c" }]),
-        ]}
-        unlinkedExpanded
-        onToggleUnlinked={onToggleUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [entry("a", [{ line: 1, excerpt: "Some excerpt" }])],
+      unlinkedMentions: [
+        entry("c", [{ line: 3, excerpt: "loose mention", matchText: "c" }]),
+      ],
+      unlinkedExpanded: true,
+      onToggleUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     await screen.findByText("a");
     expandNote("a");
     expect(screen.getByText("Some excerpt")).toBeInTheDocument();
@@ -377,16 +371,14 @@ describe("BacklinksView", () => {
 
   it("keeps the unlinked header available while its data loads lazily", async () => {
     const onToggleUnlinked = vi.fn();
-    render(
-      <BacklinksView
-        backlinks={[entry("a", [{ line: 1, excerpt: "Some excerpt" }])]}
-        unlinkedMentions={emptyUnlinked}
-        unlinkedExpanded={false}
-        onToggleUnlinked={onToggleUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [entry("a", [{ line: 1, excerpt: "Some excerpt" }])],
+      unlinkedMentions: emptyUnlinked,
+      unlinkedExpanded: false,
+      onToggleUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     expect(
       await screen.findByRole("button", { name: "Expand unlinked mentions" }),
     ).toBeInTheDocument();
@@ -398,14 +390,12 @@ describe("BacklinksView", () => {
   });
 
   it("opens rows from spans without native title tooltips", async () => {
-    render(
-      <BacklinksView
-        backlinks={[entry("a", [{ line: 4, excerpt: "Mention here" }])]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [entry("a", [{ line: 4, excerpt: "Mention here" }])],
+      unlinkedMentions: emptyUnlinked,
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     expect(await screen.findByText("a")).not.toHaveAttribute("title");
     expandNote("a");
     expect(screen.getByText("Mention here")).not.toHaveAttribute("title");
@@ -419,15 +409,13 @@ describe("BacklinksView", () => {
       matchText: "Basalt",
     };
     const onLinkMention = vi.fn().mockResolvedValue(true);
-    render(
-      <BacklinksView
-        backlinks={[]}
-        unlinkedMentions={[entry("source", [mention])]}
-        unlinkedExpanded
-        onOpenNote={() => {}}
-        onLinkMention={onLinkMention}
-      />,
-    );
+    renderView({
+      backlinks: [],
+      unlinkedMentions: [entry("source", [mention])],
+      unlinkedExpanded: true,
+      onOpenNote: () => {},
+      onLinkMention,
+    });
     const chip = await screen.findByRole("button", {
       name: "Link mention in source",
     });
@@ -435,17 +423,16 @@ describe("BacklinksView", () => {
     fireEvent.click(chip);
     expect(onLinkMention).toHaveBeenCalledWith("notes/source.md", mention);
   });
+
   it("starts the unlinked section collapsed by default", async () => {
-    render(
-      <BacklinksView
-        backlinks={[entry("a", [{ line: 1, excerpt: "Some excerpt" }])]}
-        unlinkedMentions={[
-          entry("c", [{ line: 3, excerpt: "loose mention", matchText: "c" }]),
-        ]}
-        onOpenNote={() => {}}
-        onLinkMention={noLink}
-      />,
-    );
+    renderView({
+      backlinks: [entry("a", [{ line: 1, excerpt: "Some excerpt" }])],
+      unlinkedMentions: [
+        entry("c", [{ line: 3, excerpt: "loose mention", matchText: "c" }]),
+      ],
+      onOpenNote: () => {},
+      onLinkMention: noLink,
+    });
     expect(
       await screen.findByRole("button", { name: "Expand unlinked mentions" }),
     ).toBeInTheDocument();

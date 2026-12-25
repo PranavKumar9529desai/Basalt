@@ -1,0 +1,292 @@
+/**
+ * Native imperative Bookmarks dock view (ADR-0149 / ADR-0151).
+ * Pulls the vault-scoped bookmark snapshot through the bookmark service,
+ * listens to app/view-service invalidations, and renders the native tree.
+ */
+import { createIconSvg } from "@workspace/icons";
+import {
+  mountVanillaButton,
+  mountVanillaTooltip,
+} from "@workspace/ui/components/ui/vanilla-primitive";
+import { DisposableStore } from "@workspace/utils/pure";
+import type { LeafMode } from "@workspace/utils";
+import { getViewServices, subscribeViewServices } from "@workspace/views";
+import * as bookmarkService from "../lib/bookmarkService";
+import { useBookmarksStore } from "../store";
+import type { BookmarkItem, BookmarksAppLike } from "../types";
+import {
+  collectCollisionTitles,
+  countBookmarkLeaves,
+  mountBookmarkTree,
+  type BookmarkTreeHandle,
+} from "./BookmarkTree.native";
+
+export interface DockBookmarksProps {
+  onOpenNote: (
+    path: string,
+    options?: { line?: number; mode?: LeafMode },
+  ) => void;
+  onOpenSearch?: (query: string) => void;
+  onRevealFolder?: (path: string) => void;
+  activePath?: string | null;
+  app?: BookmarksAppLike;
+}
+
+export interface DockBookmarksHandle {
+  readonly element: HTMLElement;
+  update(next: DockBookmarksProps): void;
+  destroy(): void;
+}
+
+const TOOLBAR_BUTTON_CLASS =
+  "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[var(--sat-radius-md)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]";
+
+export function mountDockBookmarks(
+  containerEl: HTMLElement,
+  initialProps: DockBookmarksProps,
+): DockBookmarksHandle {
+  let props: DockBookmarksProps = { ...initialProps };
+  let disposed = false;
+  let allCollapsed = false;
+  let vaultPathRef: string | null = getViewServices()?.vaultPath ?? null;
+  let tree: BookmarkTreeHandle | null = null;
+  let controlsStore = new DisposableStore();
+  let appUnsubscribers: Array<() => void> = [];
+  let unsubscribeBookmarks: (() => void) | null = null;
+  let unsubscribeViewServices: (() => void) | null = null;
+
+  const root = document.createElement("div");
+  root.className =
+    "flex h-full min-h-0 flex-col text-[var(--sat-text-primary)]";
+  const header = document.createElement("div");
+  header.className =
+    "flex h-8 shrink-0 items-center justify-between gap-2 px-2.5 pt-1 text-[var(--sat-text-muted)]";
+  const countHost = document.createElement("span");
+  countHost.className = "sat-type-micro tabular-nums";
+  const controlsHost = document.createElement("div");
+  controlsHost.className = "flex shrink-0 items-center gap-0.5";
+  header.append(countHost, controlsHost);
+  const body = document.createElement("div");
+  body.className =
+    "flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2 basalt-slim-scroll";
+  root.append(header, body);
+
+  const emptyEl = document.createElement("div");
+  emptyEl.className =
+    "flex h-full min-h-0 flex-col items-center justify-center p-4 text-center sat-type-compact text-[var(--sat-text-muted)]";
+  const emptyIcon = createIconSvg("bookmark", {
+    size: 24,
+    className: "mb-2 opacity-40 text-[var(--sat-text-muted)]",
+  });
+  if (emptyIcon) emptyEl.appendChild(emptyIcon);
+  const emptyTitle = document.createElement("p");
+  emptyTitle.className =
+    "font-medium text-[var(--sat-text-primary)] mb-1";
+  emptyTitle.textContent = "No bookmarks";
+  const emptyDetail = document.createElement("p");
+  emptyDetail.className = "max-w-44 sat-type-label leading-relaxed";
+  emptyDetail.textContent =
+    "Bookmark notes, searches, and headings for quick access.";
+  emptyEl.append(emptyTitle, emptyDetail);
+
+  const pull = (): void => {
+    void bookmarkService.loadBookmarks();
+  };
+
+  const handleOpenItem = (
+    item: BookmarkItem,
+    options?: { mode?: LeafMode },
+  ): void => {
+    if (item.type === "file" || item.type === "heading") {
+      props.onOpenNote(item.path, { mode: options?.mode });
+    } else if (item.type === "search") {
+      if (props.onOpenSearch) props.onOpenSearch(item.query);
+    } else if (item.type === "folder") {
+      if (props.onRevealFolder) props.onRevealFolder(item.path);
+    }
+  };
+
+  const toggleCollapseAll = (): void => {
+    if (disposed) return;
+    const items = bookmarkService.getBookmarksSnapshot();
+    if (allCollapsed) {
+      useBookmarksStore.getState().expandAllGroups();
+      allCollapsed = false;
+    } else {
+      useBookmarksStore
+        .getState()
+        .collapseAllGroups(bookmarkService.getAllGroupIds(items));
+      allCollapsed = true;
+    }
+    render();
+  };
+
+  const renderControls = (hasGroups: boolean): void => {
+    controlsStore.dispose();
+    controlsStore = new DisposableStore();
+    controlsHost.replaceChildren();
+
+    const newGroup = mountVanillaButton({
+      type: "button",
+      ariaLabel: "New bookmark group",
+      className: TOOLBAR_BUTTON_CLASS,
+      onClick: () => {
+        if (!disposed) void bookmarkService.createGroup("New Group");
+      },
+    });
+    const folderPlus = createIconSvg("folder-plus", { size: 14 });
+    if (folderPlus) newGroup.element.appendChild(folderPlus);
+    controlsStore.add(() => newGroup.destroy());
+    const newGroupTip = mountVanillaTooltip({
+      triggerEl: newGroup.element,
+      text: "New bookmark group",
+      side: "bottom",
+      sideOffset: 4,
+    });
+    controlsStore.add(() => newGroupTip.destroy());
+    controlsHost.appendChild(newGroup.element);
+
+    if (hasGroups) {
+      const collapseLabel = allCollapsed
+        ? "Expand all groups"
+        : "Collapse all groups";
+      const collapse = mountVanillaButton({
+        type: "button",
+        ariaLabel: collapseLabel,
+        className: TOOLBAR_BUTTON_CLASS,
+        onClick: toggleCollapseAll,
+      });
+      const foldIcon = createIconSvg(allCollapsed ? "fold-down" : "fold", {
+        size: 14,
+      });
+      if (foldIcon) collapse.element.appendChild(foldIcon);
+      controlsStore.add(() => collapse.destroy());
+      const collapseTip = mountVanillaTooltip({
+        triggerEl: collapse.element,
+        text: collapseLabel,
+        side: "bottom",
+        sideOffset: 4,
+      });
+      controlsStore.add(() => collapseTip.destroy());
+      controlsHost.appendChild(collapse.element);
+    }
+  };
+
+  const render = (): void => {
+    if (disposed) return;
+    const items = bookmarkService.getBookmarksSnapshot();
+    const leafCount = countBookmarkLeaves(items);
+    const hasGroups = bookmarkService.getAllGroupIds(items).length > 0;
+    const collisionKeys = collectCollisionTitles(items);
+
+    if (leafCount > 0) {
+      const count = document.createElement("span");
+      count.setAttribute("data-testid", "bookmarks-total-count");
+      count.textContent = String(leafCount);
+      countHost.replaceChildren(
+        count,
+        document.createTextNode(
+          leafCount === 1 ? " bookmark" : " bookmarks",
+        ),
+      );
+    } else {
+      const count = document.createElement("span");
+      count.setAttribute("data-testid", "bookmarks-total-count");
+      count.className = "sr-only";
+      count.textContent = "0";
+      countHost.replaceChildren(count);
+    }
+
+    renderControls(hasGroups);
+
+    if (items.length === 0) {
+      if (tree) {
+        tree.destroy();
+        tree = null;
+      }
+      if (body.firstChild !== emptyEl) body.replaceChildren(emptyEl);
+      return;
+    }
+    const treeOptions = {
+      items,
+      onOpen: handleOpenItem,
+      collisionKeys,
+      activePath: props.activePath,
+    };
+    if (!tree) {
+      body.replaceChildren();
+      tree = mountBookmarkTree(body, treeOptions);
+    } else {
+      tree.update(treeOptions);
+    }
+  };
+
+  const bindAppEvents = (): void => {
+    for (const off of appUnsubscribers) off();
+    appUnsubscribers = [];
+    const app = props.app;
+    if (!app) return;
+    appUnsubscribers.push(
+      app.events.on("vault:reset", () => {
+        if (disposed) return;
+        useBookmarksStore.getState().reset();
+        allCollapsed = false;
+        render();
+        pull();
+      }),
+      app.events.on("bookmarks:changed", () => {
+        if (!disposed) pull();
+      }),
+    );
+  };
+
+  const start = (): void => {
+    unsubscribeBookmarks = bookmarkService.subscribeBookmarks(() => render());
+    unsubscribeViewServices = subscribeViewServices(() => {
+      if (disposed) return;
+      const vaultPath = getViewServices()?.vaultPath ?? null;
+      if (vaultPath === vaultPathRef) return;
+      vaultPathRef = vaultPath;
+      useBookmarksStore.getState().reset();
+      allCollapsed = false;
+      if (vaultPath !== null) pull();
+      render();
+    });
+    bindAppEvents();
+    pull();
+    render();
+  };
+
+  containerEl.appendChild(root);
+  start();
+
+  return {
+    element: root,
+    update(next) {
+      if (disposed) return;
+      const appChanged = next.app !== props.app;
+      props = { ...next };
+      if (appChanged) {
+        bindAppEvents();
+        pull();
+      }
+      render();
+    },
+    destroy() {
+      if (disposed) return;
+      disposed = true;
+      for (const off of appUnsubscribers) off();
+      appUnsubscribers = [];
+      unsubscribeBookmarks?.();
+      unsubscribeBookmarks = null;
+      unsubscribeViewServices?.();
+      unsubscribeViewServices = null;
+      controlsStore.dispose();
+      if (tree) {
+        tree.destroy();
+        tree = null;
+      }
+      root.remove();
+    },
+  };
+}

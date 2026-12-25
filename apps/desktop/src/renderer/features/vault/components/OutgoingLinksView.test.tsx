@@ -1,7 +1,31 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { OutgoingLinkEntry, OutgoingUnlinkedMatch } from "../types";
-import { OutgoingLinksView } from "./OutgoingLinksView";
+import {
+  mountOutgoingLinksView,
+  type OutgoingLinksViewHandle,
+  type OutgoingLinksViewProps,
+} from "./OutgoingLinksView.native";
+
+const mounted: Array<{
+  container: HTMLDivElement;
+  handle: OutgoingLinksViewHandle;
+}> = [];
+
+afterEach(() => {
+  for (const { container, handle } of mounted.splice(0)) {
+    handle.destroy();
+    container.remove();
+  }
+});
+
+function mountView(props: OutgoingLinksViewProps): OutgoingLinksViewHandle {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const handle = mountOutgoingLinksView(container, props);
+  mounted.push({ container, handle });
+  return handle;
+}
 
 beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
@@ -53,16 +77,14 @@ function renderView(
     ) => Promise<boolean>;
   } = {},
 ) {
-  return render(
-    <OutgoingLinksView
-      links={links}
-      unlinkedMentions={unlinkedMentions}
-      unlinkedExpanded
-      onOpenLink={handlers.onOpenLink ?? vi.fn()}
-      onOpenMatch={handlers.onOpenMatch ?? vi.fn()}
-      onLinkMatch={handlers.onLinkMatch ?? (async () => false)}
-    />,
-  );
+  return mountView({
+    links,
+    unlinkedMentions,
+    unlinkedExpanded: true,
+    onOpenLink: handlers.onOpenLink ?? vi.fn(),
+    onOpenMatch: handlers.onOpenMatch ?? vi.fn(),
+    onLinkMatch: handlers.onLinkMatch ?? (async () => false),
+  });
 }
 
 describe("OutgoingLinksView", () => {

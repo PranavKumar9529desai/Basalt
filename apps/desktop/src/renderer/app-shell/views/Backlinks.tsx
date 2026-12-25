@@ -1,41 +1,47 @@
-import { useCallback } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { BacklinksView as BacklinksList } from "../../features/vault";
-import { useBacklinkPanel } from "../../shared/hooks/useBacklinkPanel";
 import type {
   PanelAppLike,
   PanelLeafLike,
 } from "../../shared/hooks/useLinkPanel";
-import { openNote } from "../../shared/actions/workspaceActions";
+import { BacklinksPanelController } from "./BacklinksView.native";
 
 /**
  * Backlinks view — the right dock's registered view (ADR-011).
  *
- * Shell glue only: all orchestration (visibility-gated pull from the App
- * hub, pin freeze, linked/unlinked queries) lives in
- * `shared/useBacklinkPanel`, so this file never touches the tabs or vault
- * features directly.
+ * Thin React compatibility wrapper until shared registration wiring (#647)
+ * mounts the native `BasaltView` directly. All orchestration (visibility-
+ * gated pulls from the App hub, pin freeze, linked/unlinked queries) lives
+ * in the native controller.
  */
 export function BacklinksView({
   leaf,
   app,
 }: { leaf?: PanelLeafLike | null; app?: PanelAppLike | null } = {}) {
-  const panel = useBacklinkPanel(leaf, app);
-  const handleOpenNote = useCallback(
-    (path: string, line?: number) =>
-      line === undefined ? openNote(path) : openNote(path, line),
-    [],
+  const [controller] = useState(() => new BacklinksPanelController());
+  const snapshot = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot,
+    controller.getSnapshot,
   );
+  useEffect(() => {
+    controller.start();
+    return () => controller.dispose();
+  }, [controller]);
+  useEffect(() => {
+    controller.update(app, leaf);
+  });
 
   return (
     <BacklinksList
-      backlinks={panel.backlinks}
-      loading={panel.loading}
-      loadError={panel.loadError}
-      unlinkedMentions={panel.unlinkedMentions}
-      unlinkedExpanded={panel.unlinkedExpanded}
-      onToggleUnlinked={panel.toggleUnlinked}
-      onOpenNote={handleOpenNote}
-      onLinkMention={panel.onLinkMention}
+      backlinks={snapshot.backlinks}
+      loading={snapshot.loading}
+      loadError={snapshot.loadError}
+      unlinkedMentions={snapshot.unlinkedMentions}
+      unlinkedExpanded={snapshot.unlinkedExpanded}
+      onToggleUnlinked={controller.toggleUnlinked}
+      onOpenNote={controller.handleOpenNote}
+      onLinkMention={controller.handleLinkMention}
     />
   );
 }
