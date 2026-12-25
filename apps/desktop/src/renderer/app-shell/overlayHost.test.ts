@@ -25,14 +25,13 @@ describe("OverlayHost", () => {
     host.dispose();
   });
 
-  it("renders boot failure recovery buttons in pure DOM and surfaces reset errors", async () => {
+  it("renders boot failure recovery buttons using vanilla primitives and surfaces reset errors", async () => {
     const root = document.createElement("div");
     document.body.appendChild(root);
     const host = new OverlayHost(root);
     const onReload = vi.fn();
-    const onResetLayout = vi.fn(async () => {
-      throw new Error("permission denied");
-    });
+    const resetGate = Promise.withResolvers<void>();
+    const onResetLayout = vi.fn(() => resetGate.promise);
 
     host.showBootError(new Error("boom"), { onReload, onResetLayout });
     expect(host.isBootErrorVisible).toBe(true);
@@ -52,10 +51,15 @@ describe("OverlayHost", () => {
     expect(onReload).toHaveBeenCalledTimes(1);
 
     resetBtn!.click();
+    expect(resetBtn!.disabled).toBe(true);
+    expect(resetBtn!.textContent).toBe("Resetting layout…");
+
+    resetGate.reject(new Error("permission denied"));
     await vi.waitFor(() => {
       expect(root.textContent).toContain("Reset failed: permission denied");
     });
     expect(resetBtn!.disabled).toBe(false);
+    expect(resetBtn!.textContent).toBe("Reset workspace layout");
 
     host.dispose();
     expect(host.isBootErrorVisible).toBe(false);

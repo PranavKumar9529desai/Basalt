@@ -1,4 +1,9 @@
 import { DisposableStore } from "@workspace/utils/pure";
+import {
+  mountVanillaButton,
+  type VanillaButtonOptions,
+  type VanillaControl,
+} from "@workspace/ui/components/ui/vanilla-primitive";
 
 export interface BootErrorActions {
   onReload: () => void;
@@ -44,6 +49,7 @@ export class OverlayHost {
   private transitionEl: HTMLDivElement | null = null;
   private transitionLabelEl: HTMLSpanElement | null = null;
   private bootErrorEl: HTMLDivElement | null = null;
+  private bootErrorControls: VanillaControl<VanillaButtonOptions>[] = [];
   private disposed = false;
 
   constructor(private readonly rootEl: HTMLElement | null = null) {}
@@ -119,44 +125,42 @@ export class OverlayHost {
     const buttonRow = document.createElement("div");
     buttonRow.className = "flex items-center gap-2";
 
-    // Plain DOM buttons keep last-resort boot recovery functional even when
-    // the lazy React escape root fails to load; switch to `mountVanillaButton`
-    // once `@workspace/ui` exports `./components/ui/vanilla-primitive`.
-    const reloadBtn = document.createElement("button");
-    reloadBtn.type = "button";
-    reloadBtn.setAttribute("aria-label", "Reload Basalt");
-    reloadBtn.className =
-      "sat-type-compact rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1.5 text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]";
-    reloadBtn.textContent = "Reload Basalt";
-    this.disposables.addEventListener(reloadBtn, "click", () => {
-      actions.onReload();
+    const reloadBtn = mountVanillaButton({
+      type: "button",
+      ariaLabel: "Reload Basalt",
+      className:
+        "sat-type-compact rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1.5 text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]",
+      onClick: () => actions.onReload(),
     });
+    reloadBtn.element.textContent = "Reload Basalt";
 
-    const resetBtn = document.createElement("button");
-    resetBtn.type = "button";
-    resetBtn.setAttribute("aria-label", "Reset workspace layout");
-    resetBtn.className =
-      "sat-type-compact rounded-[var(--sat-radius-md)] bg-[var(--sat-accent-fill)] px-3 py-1.5 text-[var(--sat-text-on-accent)] hover:bg-[var(--sat-accent-strong)] disabled:opacity-50";
-    resetBtn.textContent = "Reset workspace layout";
-    this.disposables.addEventListener(resetBtn, "click", () => {
-      resetBtn.disabled = true;
-      resetBtn.textContent = "Resetting layout…";
-      resetErrorEl.classList.add("hidden");
-      resetErrorEl.textContent = "";
-      void actions
-        .onResetLayout()
-        .then(() => actions.onReload())
-        .catch((cause: unknown) => {
-          resetBtn.disabled = false;
-          resetBtn.textContent = "Reset workspace layout";
-          resetErrorEl.textContent = `Reset failed: ${
-            cause instanceof Error ? cause.message : String(cause)
-          }`;
-          resetErrorEl.classList.remove("hidden");
-        });
+    const resetBtn = mountVanillaButton({
+      type: "button",
+      ariaLabel: "Reset workspace layout",
+      className:
+        "sat-type-compact rounded-[var(--sat-radius-md)] bg-[var(--sat-accent-fill)] px-3 py-1.5 text-[var(--sat-text-on-accent)] hover:bg-[var(--sat-accent-strong)] disabled:opacity-50",
+      onClick: () => {
+        resetBtn.update({ disabled: true });
+        resetBtn.element.textContent = "Resetting layout…";
+        resetErrorEl.classList.add("hidden");
+        resetErrorEl.textContent = "";
+        void actions
+          .onResetLayout()
+          .then(() => actions.onReload())
+          .catch((cause: unknown) => {
+            resetBtn.update({ disabled: false });
+            resetBtn.element.textContent = "Reset workspace layout";
+            resetErrorEl.textContent = `Reset failed: ${
+              cause instanceof Error ? cause.message : String(cause)
+            }`;
+            resetErrorEl.classList.remove("hidden");
+          });
+      },
     });
+    resetBtn.element.textContent = "Reset workspace layout";
 
-    buttonRow.append(reloadBtn, resetBtn);
+    this.bootErrorControls = [reloadBtn, resetBtn];
+    buttonRow.append(reloadBtn.element, resetBtn.element);
     container.append(textBlock, buttonRow);
 
     this.bootErrorEl = container;
@@ -164,6 +168,10 @@ export class OverlayHost {
   }
 
   hideBootError(): void {
+    for (const control of this.bootErrorControls) {
+      control.destroy();
+    }
+    this.bootErrorControls = [];
     this.bootErrorEl?.remove();
     this.bootErrorEl = null;
   }

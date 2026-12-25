@@ -7,7 +7,6 @@ import {
 import { setAppRuntime } from "../actions/appRuntimeRef";
 import { getTestWorkspace, resetTestWorkspace } from "./testUtils";
 
-const invalidateRouteMock = vi.fn(async () => {});
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -46,14 +45,12 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 describe("vaultPaletteStep", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    invalidateRouteMock.mockClear();
     resetTestWorkspace();
     setAppRuntime({
       // The switch drains through the authority before swapping the session.
       app: { documentAuthority: { flushAll: async () => [] } } as never,
       workspace: getTestWorkspace(),
       vaultPath: "/vault",
-      invalidateRoute: invalidateRouteMock,
       flush: async () => "clean",
       dispose: () => {},
     });
@@ -82,14 +79,13 @@ describe("vaultPaletteStep", () => {
   });
 
   describe("switchVault", () => {
-    it("invokes set_vault and invalidates router", async () => {
+    it("invokes set_vault", async () => {
       vi.mocked(hostCall).mockResolvedValueOnce({} as unknown);
       const ok = await switchVault("/path/to/vault");
       expect(ok).toBe(true);
       expect(hostCall).toHaveBeenCalledWith("set_vault", {
         path: "/path/to/vault",
       });
-      expect(invalidateRouteMock).toHaveBeenCalledTimes(1);
     });
   });
 

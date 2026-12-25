@@ -35,6 +35,7 @@
     "./components/obsidian-import-toast": "./src/components/obsidian-import-toast/index.ts",
     "./components/recovery-toast": "./src/components/recovery-toast/index.ts",
     "./components/ui/agent": "./src/components/ui/agent.ts",
+    "./components/ui/vanilla-primitive": "./src/components/ui/vanilla-primitive/index.ts",
     "./components/*": "./src/components/*.tsx",
     "./lib/*": "./src/lib/*.ts",
     "./test/*": "./src/test/*",
