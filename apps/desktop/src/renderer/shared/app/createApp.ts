@@ -28,6 +28,12 @@ export interface CreateAppOptions {
    * transport; tests inject a fake.
    */
   directTransport: DirectTransport;
+  /** Optional host-owned endpoint tables sharing `directTransport`. */
+  endpoints?: ReturnType<typeof createEndpointTables>;
+  /** Optional host-owned event bus shared across vault switches. */
+  events?: EventBus;
+  /** Optional host-owned settings client shared across vault switches. */
+  settings?: SettingsClient;
   /** Transport-event listener for ingress; defaults to the platform bridge. */
   listen?: IngressListen;
   /** Defaults to the global `window` when present; pass `null` to disable. */
@@ -36,7 +42,7 @@ export interface CreateAppOptions {
   visibilityTarget?: FocusTargetLike | null;
   /** Focus-check scheduler; defaults to `queueMicrotask`. */
   schedule?: (callback: () => void) => void;
-  /** Settings seeded from the boot result. */
+  /** Settings seeded from the boot result (when `settings` is not injected). */
   initialSettings?: Record<string, unknown>;
   /** Imperative Workspace tree slot, filled by the wiring layer. */
   workspace?: unknown;
@@ -62,10 +68,12 @@ function defaultVisibilityTarget(): FocusTargetLike | null {
  * Build the headless `App` hub around an injected transport. Every listener
  * the hub installs lives on one DisposableStore, so `dispose()` leaves zero
  * subscriptions behind on the transport, the bus, or the DOM targets.
+ * When `events` is injected by `BasaltHost`, host listeners survive disposal.
  */
 export function createApp(options: CreateAppOptions): App {
   const store = new DisposableStore();
-  const events = new EventBus();
+  const ownsEvents = options.events === undefined;
+  const events = options.events ?? new EventBus();
   const recents = new RecentsModel();
   const views = new ViewRegistry();
   const documentAuthority = new DocumentAuthority();
@@ -76,7 +84,7 @@ export function createApp(options: CreateAppOptions): App {
   store.add(() => viewStates.clear());
 
   const directTransport = options.directTransport;
-  const endpoints = createEndpointTables(directTransport);
+  const endpoints = options.endpoints ?? createEndpointTables(directTransport);
   const vault = new VaultClient(endpoints, events);
   store.add(() => vault.dispose());
 
@@ -109,6 +117,10 @@ export function createApp(options: CreateAppOptions): App {
   const graphSessions = new GraphClient(endpoints, events);
   store.add(() => graphSessions.dispose());
 
+  const settings =
+    options.settings ??
+    new SettingsClient(directTransport, events, options.initialSettings);
+
   let disposed = false;
 
   return {
@@ -123,11 +135,7 @@ export function createApp(options: CreateAppOptions): App {
     views,
     documentAuthority,
     viewStates,
-    settings: new SettingsClient(
-      directTransport,
-      events,
-      options.initialSettings,
-    ),
+    settings,
     plugins,
     graphSessions,
     search,
@@ -138,7 +146,7 @@ export function createApp(options: CreateAppOptions): App {
       if (disposed) return;
       disposed = true;
       store.dispose();
-      events.clear();
+      if (ownsEvents) events.clear();
     },
   };
 }

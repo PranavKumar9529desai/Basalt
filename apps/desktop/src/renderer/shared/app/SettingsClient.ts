@@ -13,6 +13,9 @@ import type { SettingsChangedPayload } from "./types";
  */
 export class SettingsClient {
   private values: Record<string, unknown>;
+  private appLayer: Record<string, unknown>;
+  private vaultKeys = new Set<string>();
+  private readonly defaultValues: Record<string, unknown>;
 
   constructor(
     private readonly transport: DirectTransport,
@@ -20,6 +23,8 @@ export class SettingsClient {
     initialValues: Record<string, unknown> = {},
     defaults: Record<string, unknown> = {},
   ) {
+    this.defaultValues = { ...defaults };
+    this.appLayer = { ...initialValues };
     this.values = { ...defaults, ...initialValues };
   }
 
@@ -52,6 +57,50 @@ export class SettingsClient {
       this.values[key] = value;
       this.events.emit("settings:changed", { key, value });
     }
+  }
+
+  /**
+   * Replace the active vault overlay while preserving the app-tier layer
+   * (ADR-0149/0152). Stale keys from the previous vault revert to the app
+   * layer (or default, or `undefined`) and emit `settings:changed`.
+   */
+  replaceVaultOverlay(
+    appValues: Record<string, unknown> | undefined,
+    vaultValues: Record<string, unknown> | undefined,
+  ): void {
+    if (appValues !== undefined) {
+      this.appLayer = { ...appValues };
+    }
+    const nextVault = vaultValues ?? {};
+    const nextValues: Record<string, unknown> = {
+      ...this.defaultValues,
+      ...this.appLayer,
+      ...nextVault,
+    };
+    const affected = new Set<string>([
+      ...Object.keys(this.values),
+      ...Object.keys(nextValues),
+      ...this.vaultKeys,
+    ]);
+    this.vaultKeys = new Set(Object.keys(nextVault));
+    for (const key of affected) {
+      const hasNext = key in nextValues;
+      const nextValue = hasNext ? nextValues[key] : undefined;
+      const prevValue = this.values[key];
+      const hadPrev = key in this.values;
+      if (hasNext === hadPrev && Object.is(prevValue, nextValue)) continue;
+      if (hasNext) {
+        this.values[key] = nextValue;
+      } else {
+        delete this.values[key];
+      }
+      this.events.emit("settings:changed", { key, value: nextValue });
+    }
+  }
+
+  /** Clear the active vault overlay, reverting to the app layer. */
+  clearVaultOverlay(): void {
+    this.replaceVaultOverlay(undefined, {});
   }
 
   async set(key: string, value: unknown): Promise<void> {

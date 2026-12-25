@@ -4,12 +4,15 @@ import {
   type DirectTransport,
 } from "@workspace/platform";
 import type { BootResult } from "./features/vault";
-import { getOrCreateBootTransport } from "./shared/session/bootTransport";
+import {
+  EARLY_IPC_HANDOFF_KEY,
+  getOrCreateBootTransport,
+  type EarlyIpcHandoff,
+} from "./shared/session/bootTransport";
 
-// The one browser transport is created here, before any module graph
-// that could race the core-port transfer, and threaded into the hub at
-// runtime creation. Early boot/tree calls ride it through the generated
-// endpoint tables while the hub does not exist yet.
+// The one browser transport is created here before the main entry evaluates,
+// and handed to BasaltHost through a single one-shot window property that the
+// host consumes and deletes before first paint (ADR-0149, ADR-0153).
 const transport: DirectTransport = getOrCreateBootTransport();
 const endpoints = createEndpointTables(transport);
 
@@ -27,12 +30,10 @@ const treePromise = bootPromise
   )
   .catch(() => null);
 
-(
-  window as unknown as {
-    __BASALT_EARLY_IPC__: {
-      bootPromise: Promise<BootResult | null>;
-      treePromise: Promise<ArrayBuffer | ArrayBufferView | null>;
-      transport: DirectTransport;
-    };
-  }
-).__BASALT_EARLY_IPC__ = { bootPromise, treePromise, transport };
+const handoff: EarlyIpcHandoff<BootResult> = {
+  bootPromise,
+  treePromise,
+  transport,
+};
+
+(window as unknown as Record<string, unknown>)[EARLY_IPC_HANDOFF_KEY] = handoff;

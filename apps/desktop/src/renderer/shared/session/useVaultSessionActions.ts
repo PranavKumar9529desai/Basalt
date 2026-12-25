@@ -4,12 +4,11 @@ import {
   getDefaultVaultParent,
   pickAndSetVault as pickAndSwitchVault,
   pickVaultParent,
-  type InvalidateRoute,
 } from "./vaultSession";
 
 interface UseVaultSessionActionsOptions {
-  /** Route invalidator for pre-runtime callers (e.g. VaultSplash). */
-  invalidateRoute?: InvalidateRoute;
+  /** Optional callback after vault activation (pre-host callers). */
+  onActivated?: () => Promise<unknown> | void;
 }
 
 interface UseVaultSessionActionsReturn {
@@ -24,10 +23,10 @@ interface UseVaultSessionActionsReturn {
 /**
  * UI state and handlers for vault open/create actions. Kept in the session
  * layer so the pre-vault VaultSplash can use it without the per-vault
- * AppRuntime or ViewServices.
+ * VaultRuntime or ViewServices.
  */
 export function useVaultSessionActions({
-  invalidateRoute,
+  onActivated,
 }: UseVaultSessionActionsOptions = {}): UseVaultSessionActionsReturn {
   const [isIndexing, setIsIndexing] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -35,15 +34,13 @@ export function useVaultSessionActions({
   const pickAndSetVault = useCallback(async () => {
     try {
       let started = false;
-      const opened = await pickAndSwitchVault(invalidateRoute, () => {
+      const opened = await pickAndSwitchVault(onActivated, () => {
         started = true;
         setIsIndexing(true);
         setStatus("Indexing vault…");
       });
       if (!started) return;
       if (!opened) {
-        // switchVaultOrchestrated reports failures via its boolean; surface it
-        // here or the splash/status bar silently returns to idle.
         setStatus("Failed to open vault");
         return;
       }
@@ -54,14 +51,14 @@ export function useVaultSessionActions({
     } finally {
       setIsIndexing(false);
     }
-  }, [invalidateRoute]);
+  }, [onActivated]);
 
   const createNew = useCallback(
     async (parentPath: string, name: string): Promise<boolean> => {
       try {
         setIsIndexing(true);
         setStatus("Creating and initializing vault…");
-        await createNewVault(parentPath, name, invalidateRoute);
+        await createNewVault(parentPath, name, onActivated);
         setStatus(null);
         return true;
       } catch (err) {
@@ -72,7 +69,7 @@ export function useVaultSessionActions({
         setIsIndexing(false);
       }
     },
-    [invalidateRoute],
+    [onActivated],
   );
 
   return useMemo(

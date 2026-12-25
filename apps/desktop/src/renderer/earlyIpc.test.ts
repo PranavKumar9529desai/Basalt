@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  consumeEarlyIpcHandoff,
+  EARLY_IPC_HANDOFF_KEY,
+} from "./shared/session/bootTransport";
 const { bootMock, treeMock } = vi.hoisted(() => ({
   bootMock: vi.fn(),
   treeMock: vi.fn(),
 }));
 
 vi.mock("@workspace/platform", () => ({
-  createBrowserTransport: () => ({}),
+  createBrowserTransport: () => ({ id: "boot-transport" }),
   createEndpointTables: () => ({
     queries: { boot: bootMock },
     bulk: { get_vault_tree: treeMock },
@@ -17,29 +21,18 @@ vi.mock("@workspace/platform", () => ({
   },
 }));
 
-interface EarlyIpc {
-  bootPromise: Promise<{ vault_path: string | null } | null>;
-  treePromise: Promise<ArrayBuffer | ArrayBufferView | null>;
-}
-
-function earlyIpc(): EarlyIpc {
-  return (
-    window as unknown as {
-      __BASALT_EARLY_IPC__: EarlyIpc;
-    }
-  ).__BASALT_EARLY_IPC__;
-}
-
 describe("early IPC", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
     delete (window as unknown as Record<string, unknown>)
       .__BASALT_BOOT_TRANSPORT__;
-    delete (window as unknown as Record<string, unknown>).__BASALT_EARLY_IPC__;
+    delete (window as unknown as Record<string, unknown>)[
+      EARLY_IPC_HANDOFF_KEY
+    ];
   });
 
-  it("warms boot and the tree through the generated seam before React mounts", async () => {
+  it("warms boot and the tree over one transport and hands off once", async () => {
     bootMock.mockResolvedValue({
       ok: true,
       value: { vault_path: "/vaults/a" },
@@ -50,11 +43,16 @@ describe("early IPC", () => {
     } as never);
 
     await import("./earlyIpc");
+    const handoff = consumeEarlyIpcHandoff<{ vault_path: string | null }>();
+    expect(handoff).not.toBeNull();
+    expect(handoff?.transport).toBeDefined();
+    expect(consumeEarlyIpcHandoff()).toBeNull();
+    expect(EARLY_IPC_HANDOFF_KEY in window).toBe(false);
 
-    await expect(earlyIpc().bootPromise).resolves.toMatchObject({
+    await expect(handoff!.bootPromise).resolves.toMatchObject({
       vault_path: "/vaults/a",
     });
-    await expect(earlyIpc().treePromise).resolves.toBeInstanceOf(Uint8Array);
+    await expect(handoff!.treePromise).resolves.toBeInstanceOf(Uint8Array);
     expect(treeMock).toHaveBeenCalledTimes(1);
   });
 
@@ -65,11 +63,13 @@ describe("early IPC", () => {
     } as never);
 
     await import("./earlyIpc");
+    const handoff = consumeEarlyIpcHandoff<{ vault_path: string | null }>();
+    expect(handoff).not.toBeNull();
 
-    await expect(earlyIpc().bootPromise).resolves.toMatchObject({
+    await expect(handoff!.bootPromise).resolves.toMatchObject({
       vault_path: null,
     });
-    await expect(earlyIpc().treePromise).resolves.toBeNull();
+    await expect(handoff!.treePromise).resolves.toBeNull();
     expect(treeMock).not.toHaveBeenCalled();
   });
 });

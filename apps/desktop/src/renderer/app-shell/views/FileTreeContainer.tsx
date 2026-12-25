@@ -1,5 +1,4 @@
-import { use, useCallback } from "react";
-import { useLoaderData } from "@tanstack/react-router";
+import { useCallback } from "react";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../../features/editor";
 import { getOrCreateBootTransport } from "../../shared/session/bootTransport";
@@ -22,14 +21,6 @@ export function FileTreeContainer({
   controller,
   mutations,
 }: FileTreeContainerProps) {
-  const data = useLoaderData({ strict: false }) as
-    | { treePromise?: Promise<FlatTreeNode[]> }
-    | undefined;
-
-  if (data?.treePromise) {
-    use(data.treePromise);
-  }
-
   const { visibleNodes, openFolders } = useVaultTree();
   const selectedIds = useVaultExplorerStore((s) => s.selectedIds);
   const { isDraggingFile, handleFilePointerDown } = useFileDrag();

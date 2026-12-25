@@ -224,7 +224,7 @@ describe("manual chunk boundaries", () => {
     ["/x/features/vault/components/Backlinks.tsx", "Backlinks"],
     ["/x/shared/hooks/useOutgoingLinks.ts", "OutgoingLinks"],
     ["/x/shared/hooks/useBacklinks.ts", "Backlinks"],
-    ["/vault/Basalt/apps/desktop/src/renderer/main.tsx", undefined],
+    ["/vault/Basalt/apps/desktop/src/renderer/main.ts", undefined],
   ];
 
   it.each(cases)("maps %s to %s", (id, expected) => {

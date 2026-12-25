@@ -1,48 +1,46 @@
 import { expectSuccess } from "@workspace/platform";
-import { getAppRuntime } from "../actions/appRuntimeRef";
 import { getSharedEndpoints } from "./bootTransport";
+import { getActiveBasaltHost } from "./hostRef";
 import { switchVaultOrchestrated } from "./vaultSwitch";
 
 /**
  * Session-level vault lifecycle operations. These work before a vault runtime
- * exists (the VaultSplash chooser) as well as after one is loaded: endpoints
- * resolve through the shared boot/runtime seam, and route invalidation is
- * explicit for pre-runtime callers.
+ * exists (the VaultSplash chooser) as well as after one is loaded, delegating
+ * to `BasaltHost` when active so switches/creates run without a router.
  */
-export type InvalidateRoute = () => Promise<unknown> | void;
-
-async function invalidateAfterVaultMutation(
-  invalidateRoute?: InvalidateRoute,
-): Promise<void> {
-  if (invalidateRoute) await invalidateRoute();
-  else await getAppRuntime()?.invalidateRoute?.();
-}
 
 /** Open the host's vault-folder picker and return the chosen path, or null. */
 async function openVaultDialog(): Promise<string | null> {
-  return expectSuccess(await getSharedEndpoints().hostCommands.open_vault_dialog());
+  return expectSuccess(
+    await getSharedEndpoints().hostCommands.open_vault_dialog(),
+  );
 }
 
 /** Prompt for a vault folder and switch to it. Returns false on cancel/failure. */
 export async function pickAndSetVault(
-  invalidateRoute?: InvalidateRoute,
+  onActivated?: () => Promise<unknown> | void,
   onChosen?: (path: string) => void,
 ): Promise<boolean> {
   const chosen = await openVaultDialog();
   if (!chosen) return false;
   onChosen?.(chosen);
-  return switchVaultOrchestrated(chosen, invalidateRoute);
+  return switchVaultOrchestrated(chosen, onActivated);
 }
 
 export async function createNewVault(
   parentPath: string,
   name: string,
-  invalidateRoute?: InvalidateRoute,
+  onActivated?: () => Promise<unknown> | void,
 ): Promise<void> {
+  const host = getActiveBasaltHost();
+  if (host && !onActivated) {
+    await host.createNewVault(parentPath, name);
+    return;
+  }
   await getSharedEndpoints()
     .queries.create_new_vault({ parent_path: parentPath, name })
     .then(expectSuccess);
-  await invalidateAfterVaultMutation(invalidateRoute);
+  if (onActivated) await onActivated();
 }
 
 export async function getDefaultVaultParent(): Promise<string | null> {

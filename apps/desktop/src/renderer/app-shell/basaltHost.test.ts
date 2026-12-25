@@ -1,0 +1,399 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAppRuntime } from "../shared/actions/appRuntimeRef";
+import { createFakeTransport, type FakeTransport } from "../shared/app/testing";
+import { EARLY_IPC_HANDOFF_KEY } from "../shared/session/bootTransport";
+import { getActiveBasaltHost } from "../shared/session/hostRef";
+import { useVaultSwitchStore } from "../shared/session/vaultSwitch";
+import type { BootResult } from "../features/vault";
+import { BasaltHost, type BasaltHostState } from "./basaltHost";
+import type { EscapeRootState, ReactEscapeRoot } from "./reactEscapeRoot";
+
+function makeBoot(overrides: Partial<BootResult> = {}): BootResult {
+  return {
+    vault_path: "/vaults/alpha",
+    note_count: 1,
+    status: "loaded_cache",
+    tree: [],
+    settings: { theme: "dark", fontSize: 14 },
+    vault_settings: { fileSortOrder: "name-asc" },
+    workspace: {
+      version: 4,
+      main: {
+        id: "pane-main",
+        type: "tabs",
+        currentTab: 0,
+        children: [
+          { id: "empty-1", type: "leaf", state: { type: "empty", state: {} } },
+        ],
+      },
+      left: {
+        id: "sidedock-left",
+        type: "split",
+        direction: "vertical",
+        collapsed: false,
+        width: 280,
+        children: [],
+      },
+      right: {
+        id: "sidedock-right",
+        type: "split",
+        direction: "vertical",
+        collapsed: true,
+        width: 300,
+        children: [],
+      },
+      active: "empty-1",
+    } as unknown as BootResult["workspace"],
+    timings: {},
+    indexing: false,
+    theme_bundle: null,
+    ...overrides,
+  };
+}
+
+function createMockEscapeRoot() {
+  const rendered: EscapeRootState[] = [];
+  let disposed = false;
+  const root: ReactEscapeRoot = {
+    render(state) {
+      rendered.push(state);
+    },
+    dispose() {
+      disposed = true;
+    },
+  };
+  return {
+    rendered,
+    isDisposed: () => disposed,
+    load: vi.fn(async (_containerEl: HTMLElement) => root),
+  };
+}
+
+function createRootEl(): HTMLDivElement {
+  const el = document.createElement("div");
+  el.id = "root";
+  const splash = document.createElement("div");
+  splash.id = "startup-splash";
+  el.appendChild(splash);
+  document.body.appendChild(el);
+  return el;
+}
+
+describe("BasaltHost", () => {
+  let rootEl: HTMLDivElement;
+  let transport: FakeTransport;
+  let host: BasaltHost | null = null;
+
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    delete (window as unknown as Record<string, unknown>)[EARLY_IPC_HANDOFF_KEY];
+    rootEl = createRootEl();
+    transport = createFakeTransport();
+    useVaultSwitchStore.setState({
+      isSwitching: false,
+      targetVaultPath: null,
+      statusMessage: "",
+      errorMessage: null,
+    });
+  });
+
+  afterEach(() => {
+    host?.dispose();
+    host = null;
+    delete (window as unknown as Record<string, unknown>)[EARLY_IPC_HANDOFF_KEY];
+    document.body.innerHTML = "";
+  });
+
+  it("boots into Splash with no VaultRuntime when vault_path is null", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult("boot", makeBoot({ vault_path: null, status: "no_vault" }));
+    const states: BasaltHostState[] = [];
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+    });
+    host.state.subscribe(() => states.push(host!.state.get()));
+
+    await host.boot();
+
+    expect(host.state.get()).toBe("splash");
+    expect(states).toContain("splash");
+    expect(host.runtime).toBeNull();
+    expect(getAppRuntime()).toBeNull();
+    expect(escape.rendered.at(-1)?.mode).toBe("splash");
+    expect(document.getElementById("startup-splash")).toBeNull();
+  });
+
+  it("consumes and deletes the one-shot earlyIpc handoff and boots Active", async () => {
+    const escape = createMockEscapeRoot();
+    const bootPayload = makeBoot({ vault_path: "/vaults/early" });
+    const treeBytes = [
+      {
+        name: "note.md",
+        path: "note.md",
+        kind: "file" as const,
+        depth: 0,
+        childCount: 0,
+        mtime: 1,
+        ctime: 1,
+      },
+    ];
+    (window as unknown as Record<string, unknown>)[EARLY_IPC_HANDOFF_KEY] = {
+      bootPromise: Promise.resolve(bootPayload),
+      treePromise: Promise.resolve(treeBytes),
+      transport,
+    };
+
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+    });
+
+    await host.boot();
+
+    expect(EARLY_IPC_HANDOFF_KEY in window).toBe(false);
+    expect(transport.callsTo("boot")).toHaveLength(0);
+    expect(host.state.get()).toBe("active");
+    expect(host.runtime?.vaultPath).toBe("/vaults/early");
+    expect(getAppRuntime()).toBe(host.runtime);
+    expect(host.directTransport).toBe(transport);
+    expect(escape.rendered.at(-1)?.mode).toBe("active");
+    expect(rootEl.querySelector("[data-basalt-workspace-frame]")).not.toBeNull();
+  });
+
+  it("enters BootError and renders imperative recovery actions when boot throws", async () => {
+    const escape = createMockEscapeRoot();
+    const reloadWindow = vi.fn();
+    const resetLayout = vi.fn(async () => {});
+    transport.setResult("boot", () => {
+      throw new Error("corrupt workspace snapshot");
+    });
+
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      reloadWindow,
+      resetLayout,
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+    });
+
+    await expect(host.boot()).rejects.toThrow("corrupt workspace snapshot");
+    expect(host.state.get()).toBe("boot-error");
+    expect(host.overlayHost.isBootErrorVisible).toBe(true);
+    expect(escape.load).not.toHaveBeenCalled();
+
+    const resetBtn = rootEl.querySelector<HTMLButtonElement>(
+      'button[aria-label="Reset workspace layout"]',
+    );
+    expect(resetBtn).not.toBeNull();
+    resetBtn!.click();
+    await vi.waitFor(() => {
+      expect(resetLayout).toHaveBeenCalledTimes(1);
+      expect(reloadWindow).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("switches vaults in order, replaces vault settings overlay, and keeps host services alive", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult(
+      "boot",
+      makeBoot({
+        vault_path: "/vaults/a",
+        settings: { theme: "dark", fontSize: 15 },
+        vault_settings: { fileSortOrder: "name-desc", tabSize: "4" },
+      }),
+    );
+    transport.setResult(
+      "set_vault",
+      makeBoot({
+        vault_path: "/vaults/b",
+        settings: { theme: "dark", fontSize: 15 },
+        vault_settings: { fileSortOrder: "mtime-desc" },
+      }),
+    );
+    transport.setResult("get_vault_tree", new Uint8Array());
+
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+    });
+    await host.boot();
+
+    const oldRuntime = host.runtime!;
+    const hostEvents = host.events;
+    const hostSettings = host.settings;
+    const hostEndpoints = host.endpoints;
+    const hostTransport = host.directTransport;
+    expect(host.settings.get("tabSize")).toBe("4");
+    expect(host.settings.get("fileSortOrder")).toBe("name-desc");
+
+    const order: string[] = [];
+    const origFlushAll = oldRuntime.app.documentAuthority.flushAll.bind(
+      oldRuntime.app.documentAuthority,
+    );
+    vi.spyOn(oldRuntime.app.documentAuthority, "flushAll").mockImplementation(
+      async () => {
+        order.push("flushAll");
+        return origFlushAll();
+      },
+    );
+    const origFlush = oldRuntime.flush.bind(oldRuntime);
+    vi.spyOn(oldRuntime, "flush").mockImplementation(async (opts) => {
+      order.push("flushWorkspace");
+      return origFlush(opts);
+    });
+    const origDispose = oldRuntime.dispose.bind(oldRuntime);
+    vi.spyOn(oldRuntime, "dispose").mockImplementation(() => {
+      order.push("disposeOld");
+      origDispose();
+    });
+    const origSetVault = transport.callsTo.bind(transport);
+
+    const nextRuntime = await host.switchVault("/vaults/b");
+
+    expect(order).toEqual(["flushAll", "flushWorkspace", "disposeOld"]);
+    expect(origSetVault("set_vault")).toHaveLength(1);
+    expect(origSetVault("boot")).toHaveLength(1);
+    expect(nextRuntime).not.toBe(oldRuntime);
+    expect(nextRuntime.vaultPath).toBe("/vaults/b");
+    expect(host.state.get()).toBe("active");
+    expect(host.events).toBe(hostEvents);
+    expect(host.settings).toBe(hostSettings);
+    expect(host.endpoints).toBe(hostEndpoints);
+    expect(host.directTransport).toBe(hostTransport);
+    // Stale vault key `tabSize` from vault A is cleared; app tier stays intact.
+    expect(host.settings.get("fontSize")).toBe(15);
+    expect(host.settings.get("fileSortOrder")).toBe("mtime-desc");
+    expect(host.settings.get("tabSize")).not.toBe("4");
+    expect(host.overlayHost.isTransitionVisible).toBe(false);
+    expect(host.getSwitchSnapshot().errorMessage).toBeNull();
+  });
+
+  it("aborts switch with actionable error when documents stay dirty after retry", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+    });
+    await host.boot();
+    const runtime = host.runtime!;
+    vi.spyOn(runtime.app.documentAuthority, "flushAll").mockResolvedValue([
+      "notes/unsaved.md",
+    ]);
+
+    await expect(host.switchVault("/vaults/b")).rejects.toThrow(
+      /notes\/unsaved\.md/,
+    );
+    expect(host.runtime).toBe(runtime);
+    expect(host.state.get()).toBe("active");
+    expect(transport.callsTo("set_vault")).toHaveLength(0);
+    expect(host.overlayHost.isTransitionVisible).toBe(false);
+    expect(host.getSwitchSnapshot().errorMessage).toContain("notes/unsaved.md");
+    expect(useVaultSwitchStore.getState().errorMessage).toContain(
+      "notes/unsaved.md",
+    );
+  });
+
+  it("aborts switch on flush timeout while keeping the active runtime intact", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+      switchTimeoutMs: 20,
+    });
+    await host.boot();
+    const runtime = host.runtime!;
+    vi.spyOn(runtime.app.documentAuthority, "flushAll").mockImplementation(
+      () => new Promise(() => {}),
+    );
+
+    await expect(host.switchVault("/vaults/b")).rejects.toThrow(/timed out/i);
+    expect(host.runtime).toBe(runtime);
+    expect(host.state.get()).toBe("active");
+    expect(transport.callsTo("set_vault")).toHaveLength(0);
+    expect(host.overlayHost.isTransitionVisible).toBe(false);
+  });
+
+  it("blocks requestClose when flush fails and closes cleanly when flush succeeds", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
+    transport.setResult("flush_and_close", undefined);
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+    });
+    await host.boot();
+    const runtime = host.runtime!;
+    const flushSpy = vi
+      .spyOn(runtime.app.documentAuthority, "flushAll")
+      .mockResolvedValue(["dirty.md"]);
+
+    await expect(host.requestClose()).resolves.toBe(false);
+    expect(host.state.get()).toBe("active");
+    expect(transport.callsTo("flush_and_close")).toHaveLength(0);
+
+    flushSpy.mockResolvedValue([]);
+    await expect(host.requestClose()).resolves.toBe(true);
+    expect(host.state.get()).toBe("closing");
+    expect(transport.callsTo("flush_and_close")).toHaveLength(1);
+  });
+
+  it("disposes cleanly and clears the active host reference", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+    });
+    await host.boot();
+    expect(getActiveBasaltHost()).toBe(host);
+
+    host.dispose();
+    expect(getActiveBasaltHost()).toBeNull();
+    expect(getAppRuntime()).toBeNull();
+    expect(escape.isDisposed()).toBe(true);
+    host = null;
+  });
+});

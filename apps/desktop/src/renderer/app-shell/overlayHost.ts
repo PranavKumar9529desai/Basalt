@@ -1,0 +1,227 @@
+import { DisposableStore } from "@workspace/utils/pure";
+
+export interface BootErrorActions {
+  onReload: () => void;
+  onResetLayout: () => Promise<void>;
+}
+
+export type OverlayKind =
+  | "command-palette"
+  | "search"
+  | "quick-switcher"
+  | "settings"
+  | "export"
+  | "template-picker"
+  | "create-task"
+  | "paste-as"
+  | "composer"
+  | "theme-picker"
+  | "file-recovery"
+  | "lightbox"
+  | "delete-confirm"
+  | "plugin-modal"
+  | "plugin-prompt"
+  | "plugin-notice";
+
+export interface OverlayStackEntry {
+  readonly id: string;
+  readonly kind: OverlayKind;
+  readonly payload?: unknown;
+}
+
+/**
+ * Imperative host-owned overlay layer (ADR-0149 / ADR-0151).
+ *
+ * Owns the persistent vault-transition curtain and the last-resort boot-failure
+ * recovery screen using pure DOM (no React required for boot failure or
+ * switching), plus a lazy modal/picker/notice stack consumed by the single
+ * React escape root while legacy modals migrate.
+ */
+export class OverlayHost {
+  private readonly disposables = new DisposableStore();
+  private readonly listeners = new Set<() => void>();
+  private readonly stack: OverlayStackEntry[] = [];
+  private transitionEl: HTMLDivElement | null = null;
+  private transitionLabelEl: HTMLSpanElement | null = null;
+  private bootErrorEl: HTMLDivElement | null = null;
+  private disposed = false;
+
+  constructor(private readonly rootEl: HTMLElement | null = null) {}
+
+  showTransition(message = "Changing vault…"): void {
+    if (this.disposed || !this.rootEl) return;
+    if (!this.transitionEl) {
+      const overlay = document.createElement("div");
+      overlay.setAttribute("data-basalt-transition-overlay", "");
+      overlay.setAttribute("aria-live", "polite");
+      overlay.setAttribute("aria-busy", "true");
+      overlay.setAttribute("aria-label", "Changing vault");
+      overlay.className =
+        "fixed inset-0 z-[100] flex items-center justify-center bg-[var(--sat-surface-1)]/80 backdrop-blur-sm select-none pointer-events-auto transition-opacity duration-150";
+      const label = document.createElement("span");
+      label.className =
+        "sat-type-body text-[var(--sat-text-muted)] tracking-wide";
+      overlay.appendChild(label);
+      this.transitionEl = overlay;
+      this.transitionLabelEl = label;
+    }
+    if (this.transitionLabelEl) {
+      this.transitionLabelEl.textContent = message;
+    }
+    if (!this.transitionEl.parentElement) {
+      this.rootEl.appendChild(this.transitionEl);
+    }
+  }
+
+  updateTransition(message: string): void {
+    if (this.transitionLabelEl) {
+      this.transitionLabelEl.textContent = message;
+    }
+  }
+
+  hideTransition(): void {
+    this.transitionEl?.remove();
+  }
+
+  get isTransitionVisible(): boolean {
+    return this.transitionEl?.parentElement != null;
+  }
+
+  showBootError(error: unknown, actions: BootErrorActions): void {
+    if (this.disposed || !this.rootEl) return;
+    this.hideBootError();
+
+    const container = document.createElement("div");
+    container.setAttribute("data-basalt-boot-error", "");
+    container.setAttribute("role", "alert");
+    container.className =
+      "flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] select-none";
+
+    const textBlock = document.createElement("div");
+    textBlock.className = "max-w-md space-y-2 text-center";
+
+    const heading = document.createElement("h1");
+    heading.className = "sat-type-title font-semibold";
+    heading.textContent = "Workspace failed to load";
+    textBlock.appendChild(heading);
+
+    const detail = document.createElement("p");
+    detail.className = "sat-type-compact text-[var(--sat-text-muted)] font-mono";
+    detail.textContent =
+      error instanceof Error ? error.message : String(error);
+    textBlock.appendChild(detail);
+
+    const resetErrorEl = document.createElement("p");
+    resetErrorEl.className =
+      "sat-type-compact text-[var(--sat-state-danger)] font-mono hidden";
+    textBlock.appendChild(resetErrorEl);
+
+    const buttonRow = document.createElement("div");
+    buttonRow.className = "flex items-center gap-2";
+
+    // Plain DOM buttons keep last-resort boot recovery functional even when
+    // the lazy React escape root fails to load; switch to `mountVanillaButton`
+    // once `@workspace/ui` exports `./components/ui/vanilla-primitive`.
+    const reloadBtn = document.createElement("button");
+    reloadBtn.type = "button";
+    reloadBtn.setAttribute("aria-label", "Reload Basalt");
+    reloadBtn.className =
+      "sat-type-compact rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1.5 text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]";
+    reloadBtn.textContent = "Reload Basalt";
+    this.disposables.addEventListener(reloadBtn, "click", () => {
+      actions.onReload();
+    });
+
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.setAttribute("aria-label", "Reset workspace layout");
+    resetBtn.className =
+      "sat-type-compact rounded-[var(--sat-radius-md)] bg-[var(--sat-accent-fill)] px-3 py-1.5 text-[var(--sat-text-on-accent)] hover:bg-[var(--sat-accent-strong)] disabled:opacity-50";
+    resetBtn.textContent = "Reset workspace layout";
+    this.disposables.addEventListener(resetBtn, "click", () => {
+      resetBtn.disabled = true;
+      resetBtn.textContent = "Resetting layout…";
+      resetErrorEl.classList.add("hidden");
+      resetErrorEl.textContent = "";
+      void actions
+        .onResetLayout()
+        .then(() => actions.onReload())
+        .catch((cause: unknown) => {
+          resetBtn.disabled = false;
+          resetBtn.textContent = "Reset workspace layout";
+          resetErrorEl.textContent = `Reset failed: ${
+            cause instanceof Error ? cause.message : String(cause)
+          }`;
+          resetErrorEl.classList.remove("hidden");
+        });
+    });
+
+    buttonRow.append(reloadBtn, resetBtn);
+    container.append(textBlock, buttonRow);
+
+    this.bootErrorEl = container;
+    this.rootEl.appendChild(container);
+  }
+
+  hideBootError(): void {
+    this.bootErrorEl?.remove();
+    this.bootErrorEl = null;
+  }
+
+  get isBootErrorVisible(): boolean {
+    return this.bootErrorEl?.parentElement != null;
+  }
+
+  openOverlay(entry: OverlayStackEntry): void {
+    if (this.disposed) return;
+    const index = this.stack.findIndex((item) => item.id === entry.id);
+    if (index >= 0) {
+      this.stack[index] = entry;
+    } else {
+      this.stack.push(entry);
+    }
+    this.notify();
+  }
+
+  closeOverlay(id: string): void {
+    const index = this.stack.findIndex((item) => item.id === id);
+    if (index < 0) return;
+    this.stack.splice(index, 1);
+    this.notify();
+  }
+
+  clearOverlays(): void {
+    if (this.stack.length === 0) return;
+    this.stack.length = 0;
+    this.notify();
+  }
+
+  getOverlays(): readonly OverlayStackEntry[] {
+    return this.stack;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify(): void {
+    for (const listener of Array.from(this.listeners)) {
+      listener();
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.clearOverlays();
+    this.hideBootError();
+    this.hideTransition();
+    this.transitionEl = null;
+    this.transitionLabelEl = null;
+    this.listeners.clear();
+    this.disposables.dispose();
+  }
+}

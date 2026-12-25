@@ -1,13 +1,14 @@
-import { expectSuccess } from "@workspace/platform";
+import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import { getBootEndpoints } from "../shared/session/bootTransport";
-import { keybindingService } from "@workspace/keybindings";
+import { keybindingService } from "@workspace/keybindings/pure";
 import { registerBenchmarkEntries } from "../shared";
 import { openNote } from "../shared/actions/workspaceActions";
 import { setBaseOpener } from "../features/bases";
 import { contributeCommands } from "../shared/commands/firstPartyDeclarations";
 
-export function runBootContributions(): void {
-  const endpoints = getBootEndpoints();
+export function runBootContributions(
+  endpoints: EndpointTables = getBootEndpoints(),
+): void {
   keybindingService.installPersistence({
     async load() {
       const raw = await endpoints.queries.load_hotkeys().then(expectSuccess);

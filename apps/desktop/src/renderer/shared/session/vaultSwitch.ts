@@ -1,30 +1,11 @@
 import { create } from "zustand";
 import { keybindingService } from "@workspace/keybindings/pure";
-import {
-  expectSuccess,
-  type BootResult,
-} from "@workspace/platform";
+import { expectSuccess } from "@workspace/platform";
 import { getBootEndpoints, getOrCreateBootTransport } from "./bootTransport";
+import { flushVaultWithBarrier } from "./flushBarrier";
+import { getActiveBasaltHost } from "./hostRef";
 import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-
-/**
- * Boot payload returned by `set_vault`, held for the route loader's next
- * run. `set_vault` already loads the target vault, so the loader consumes
- * this payload instead of issuing a second `boot` query.
- */
-let pendingBoot: BootResult | null = null;
-
-export function stashPendingBoot(boot: BootResult): void {
-  pendingBoot = boot;
-}
-
-/** Take (and clear) the stashed `set_vault` payload, if one is held. */
-export function takePendingBoot(): BootResult | null {
-  const boot = pendingBoot;
-  pendingBoot = null;
-  return boot;
-}
 
 export interface VaultSwitchState {
   isSwitching: boolean;
@@ -54,118 +35,100 @@ export const useVaultSwitchStore = create<VaultSwitchState>()((set) => ({
     }),
   setStatus: (statusMessage: string) => set({ statusMessage }),
   setError: (errorMessage: string | null) => set({ errorMessage }),
-  dismissError: () => set({ errorMessage: null }),
+  dismissError: () => {
+    getActiveBasaltHost()?.dismissSwitchError();
+    set({ errorMessage: null });
+  },
   finishSwitch: () =>
     set({ isSwitching: false, targetVaultPath: null, statusMessage: "" }),
 }));
 
 /**
- * Orchestrates a complete, safe vault switch with pre-drain flushing:
- * 1. Locks UI with the transition overlay immediately.
- * 2. Drops keyboard focus so no keystroke can schedule a save mid-switch.
- * 3. Flushes dirty editor tabs to disk for the current vault.
- * 4. Flushes workspace snapshot (tabs, pinned, docks, live view states)
- *    for the current vault with a `forceHarvest` barrier.
- * 5. Calls Rust `set_vault` to swap the session pointer and stashes its
- *    boot payload for the route loader.
- * 6. Clears the active note so the old vault's file can't bleed into the new one
- *    (`bootstrapSession` clears it again on hydration).
- * 7. Triggers router invalidation to hydrate the new vault under the curtain.
- * 8. Fades out the transition overlay.
+ * Sync the legacy React view store from `BasaltHost`'s authoritative signal.
+ * Called by `BasaltHost` on construction; returns the unsubscribe callback.
+ */
+export function syncVaultSwitchStoreFromHost(
+  subscribe: (
+    listener: (snapshot: {
+      isSwitching: boolean;
+      targetVaultPath: string | null;
+      statusMessage: string;
+      errorMessage: string | null;
+    }) => void,
+  ) => () => void,
+): () => void {
+  return subscribe((snapshot) => {
+    useVaultSwitchStore.setState({
+      isSwitching: snapshot.isSwitching,
+      targetVaultPath: snapshot.targetVaultPath,
+      statusMessage: snapshot.statusMessage,
+      errorMessage: snapshot.errorMessage,
+    });
+  });
+}
+
+/**
+ * Switch vaults through the active `BasaltHost`.
+ *
+ * When no `BasaltHost` is registered (isolated session unit tests), runs the
+ * same canonical flush barrier and `set_vault` swap without stashing boot
+ * payloads or requiring a router.
  */
 export async function switchVaultOrchestrated(
   targetPath: string,
-  invalidateFn: () => Promise<unknown> | void = async () => {
-    await getAppRuntime()?.invalidateRoute?.();
-  },
+  onActivated?: () => Promise<unknown> | void,
 ): Promise<boolean> {
+  const host = getActiveBasaltHost();
+  if (host && !onActivated) {
+    return host.trySwitchVault(targetPath);
+  }
+
   const store = useVaultSwitchStore.getState();
-  // Re-entrancy guard: two concurrent switches race two generation bumps and
-  // the loser's `finishSwitch` would drop the curtain on the winner.
   if (store.isSwitching) return false;
-  // NOTE: the generation bump deliberately does NOT happen here. It moves to
-  // just before `set_vault` below, after the drain: bumping first made every
-  // in-flight save settle `stale_generation` (its reply echoes the old
-  // generation), so the drain reported still-dirty and aborted the switch
-  // even though the write had landed.
-  // Drop a payload stashed by an earlier switch whose loader run did not happen.
-  takePendingBoot();
   store.startSwitch(targetPath);
 
   try {
-    // The overlay blocks pointer events but not the keyboard: a focused
-    // CodeMirror would keep accepting keystrokes and re-arm autosave after the
-    // drain, landing an edit in whichever vault the session points at by then.
-    if (document.activeElement instanceof HTMLElement)
+    if (
+      typeof document !== "undefined" &&
+      document.activeElement instanceof HTMLElement
+    ) {
       document.activeElement.blur();
+    }
 
     store.setStatus("Saving workspace…");
     const runtime = getAppRuntime();
-    // One barrier: the authority drains every open document and the editor
-    // tabs still registered in their own controller registry. It returns
-    // what is STILL dirty after the writes (a failed save leaves its
-    // document dirty without throwing). Switching anyway would silently
-    // discard that writing in the old vault, so a non-empty verdict aborts
-    // before the session swaps.
-    let stillDirty = runtime
-      ? await runtime.app.documentAuthority.flushAll()
-      : [];
-    if (stillDirty.length > 0) {
-      // One re-check drain: a save that was in flight when the switch began
-      // (or its follow-up retry) can settle between the first verdict and
-      // here. Only paths a second drain still cannot land block the switch.
-      stillDirty = runtime
-        ? await runtime.app.documentAuthority.flushAll()
-        : [];
-    }
-    if (stillDirty.length > 0) {
-      throw new Error(
-        `documents still dirty after flush: ${stillDirty.join(", ")}`,
-      );
-    }
-    // The imperative runtime owns the snapshot write (immediate v4 commit);
-    // its flush cancels the debounce so nothing trails into the old vault.
-    // `forceHarvest` carries live view states (scroll, cursor, camera) into
-    // the write even when layout geometry stayed clean.
-    if (runtime) {
-      const outcome = await runtime.flush({ forceHarvest: true });
-      if (outcome === "failed") {
-        throw new Error("workspace snapshot was not persisted");
-      }
-      runtime.app?.resetIngressEpoch?.("vault-switch");
+    const barrier = await flushVaultWithBarrier(runtime, {
+      action: "switch vault",
+    });
+    if (!barrier.ok) {
+      throw new Error(barrier.message);
     }
 
-    // Drain complete and no old-vault writes outstanding: now advance the
-    // generation so late old-generation replies/replies to the swap itself
-    // are fenced, then swap the session.
+    runtime?.app?.resetIngressEpoch?.("vault-switch");
     const transport =
       runtime?.app?.directTransport ?? getOrCreateBootTransport();
     transport.advanceGeneration();
     store.setStatus("Loading vault cache…");
     const endpoints = runtime?.app?.endpoints ?? getBootEndpoints();
-    const boot = await endpoints.queries
-      .set_vault({ path: targetPath })
-      .then(expectSuccess);
-    if (boot && typeof boot === "object" && "vault_path" in boot) {
-      stashPendingBoot(boot);
-    }
+    await endpoints.queries.set_vault({ path: targetPath }).then(expectSuccess);
     keybindingService.reloadPersistence();
 
-    store.setStatus("Hydrating workspace…");
-    await invalidateFn();
+    if (onActivated) {
+      store.setStatus("Hydrating workspace…");
+      await onActivated();
+    } else if (host) {
+      await host.trySwitchVault(targetPath);
+    }
 
     useVaultSwitchStore.getState().setError(null);
     getEditorControllerRegistry()?.notifyStatus?.(null);
     return true;
   } catch (err) {
-    takePendingBoot();
     console.error("[vaultSwitch] Failed to switch vault:", err);
-    const failure = `Vault switch failed: ${
-      err instanceof Error ? err.message : String(err)
-    }`;
-    // Retain + show the failure (ADR-0140/19): the error survives
-    // `finishSwitch` below and reaches the editor status line, instead of
-    // vanishing with the overlay while the switch failed silently.
+    const message = err instanceof Error ? err.message : String(err);
+    const failure = message.startsWith("Vault switch failed:")
+      ? message
+      : `Vault switch failed: ${message}`;
     useVaultSwitchStore.getState().setError(failure);
     getEditorControllerRegistry()?.notifyStatus?.(failure);
     return false;

@@ -5,7 +5,6 @@ import {
 } from "../../features/editor";
 import {
   switchVaultOrchestrated,
-  takePendingBoot,
   useVaultSwitchStore,
 } from "./vaultSwitch";
 import { setAppRuntime } from "../actions/appRuntimeRef";
@@ -60,7 +59,6 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 describe("switchVaultOrchestrated", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    takePendingBoot();
     flushMock.mockReset().mockResolvedValue("clean");
     resetTestWorkspace();
     editorControllerRegistry.clear();
@@ -115,10 +113,6 @@ describe("switchVaultOrchestrated", () => {
 
     expect(ok).toBe(true);
     expect(flushMock).toHaveBeenCalledWith({ forceHarvest: true });
-    // The set_vault payload is stashed for the loader, so the switch costs
-    // no second boot query; taking it clears the stash.
-    expect(takePendingBoot()?.vault_path).toBe("/new/vault");
-    expect(takePendingBoot()).toBeNull();
     expect(callOrder).toContain("flushAll");
     expect(callOrder.indexOf("flushAll")).toBeLessThan(
       callOrder.indexOf("flushWorkspace"),
@@ -297,9 +291,7 @@ describe("switchVaultOrchestrated", () => {
     vi.mocked(hostCall).mockImplementation(() => gate.promise as never);
 
     const first = switchVaultOrchestrated("/a", async () => {});
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(1));
     const second = await switchVaultOrchestrated("/b", async () => {});
     expect(second).toBe(false);
     // Only the first switch ever reached the backend.

@@ -1,0 +1,484 @@
+import { keybindingService } from "@workspace/keybindings/pure";
+import {
+  createEndpointTables,
+  expectSuccess,
+  listen as platformListen,
+  type DirectTransport,
+  type EndpointTables,
+} from "@workspace/platform";
+import {
+  DisposableStore,
+  signal,
+  type ReadonlySignal,
+} from "@workspace/utils/pure";
+import { getEditorControllerRegistry } from "../features/editor";
+import { SETTINGS_DEFAULTS } from "../features/settings";
+import { useVaultTreeStore, type BootResult } from "../features/vault";
+import { EventBus, SettingsClient } from "../shared/app";
+import type { IngressListen } from "../shared/app/eventIngress";
+import {
+  clearActiveHostTransport, consumeEarlyIpcHandoff,
+  getOrCreateBootTransport, setActiveHostTransport,
+} from "../shared/session/bootTransport";
+import { DEFAULT_VAULT_SWITCH_TIMEOUT_MS, flushVaultWithBarrier } from "../shared/session/flushBarrier";
+import { clearActiveBasaltHost, setActiveBasaltHost, type ActiveBasaltHost } from "../shared/session/hostRef";
+import { resetWorkspaceLayout } from "../shared/session/resetWorkspaceLayout";
+import { startThemeSync } from "../shared/session/themeSync";
+import { syncVaultSwitchStoreFromHost } from "../shared/session/vaultSwitch";
+import { createAppRuntime, type AppRuntime } from "./appRuntime";
+import { runBootContributions } from "./contributions";
+import { scheduleDeferredPreloads } from "./deferred";
+import {
+  createEscapeRootSlot,
+  createWorkspaceFrameElements,
+  recordBootTtiPaint,
+  type EscapeRootSlot,
+} from "./hostDom";
+import {
+  applyBootHostState,
+  buildHostSplashState,
+  startHostTreeSeed,
+} from "./hostHelpers";
+import {
+  executeHostVaultSwitch,
+  type BasaltHostOptions,
+  type BasaltHostState,
+  type VaultSwitchSnapshot,
+} from "./hostSwitch";
+import { OverlayHost } from "./overlayHost";
+import type { EscapeRootState } from "./reactEscapeRoot";
+import { ttiMark, writeTtiReport } from "./tti";
+
+export type { BasaltHostOptions, BasaltHostState, VaultSwitchSnapshot };
+
+const DEFAULT_QUIT_TIMEOUT_MS = 1500;
+
+/**
+ * Single app-lifetime imperative host (ADR-0149 / ADR-0151 / ADR-0153).
+ * Owns transport + endpoints, event bus, settings overlay, global keydown
+ * listener, theme sync, `OverlayHost`, switch/quit flush barrier, and the
+ * single lazily loaded React escape root.
+ */
+export class BasaltHost implements ActiveBasaltHost {
+  readonly store = new DisposableStore();
+  readonly events = new EventBus();
+  readonly directTransport: DirectTransport;
+  readonly endpoints: EndpointTables;
+  readonly settings: SettingsClient;
+  readonly overlayHost: OverlayHost;
+
+  private readonly stateSignal = signal<BasaltHostState>("booting");
+  private readonly switchSignal = signal<VaultSwitchSnapshot>({
+    isSwitching: false,
+    targetVaultPath: null,
+    statusMessage: "",
+    errorMessage: null,
+  });
+
+  readonly state: ReadonlySignal<BasaltHostState> = this.stateSignal;
+  readonly switchState: ReadonlySignal<VaultSwitchSnapshot> = this.switchSignal;
+
+  private readonly rootEl: HTMLElement | null;
+  private readonly listen: IngressListen;
+  private readonly switchTimeoutMs: number;
+  private readonly quitTimeoutMs: number;
+  private readonly reloadWindow: () => void;
+  private readonly resetLayout: () => Promise<void>;
+  private readonly runContributions: (endpoints: EndpointTables) => void;
+  private readonly schedulePreloads: () => void;
+  private readonly writeReport: NonNullable<BasaltHostOptions["writeReport"]>;
+  private readonly escapeSlot: EscapeRootSlot;
+
+  private activeRuntime: AppRuntime | null = null;
+  private workspaceFrameEl: HTMLDivElement | null = null;
+  private workspaceHostEl: HTMLDivElement | null = null;
+  private readonly splashState = {
+    isIndexing: false,
+    status: null as string | null,
+  };
+  private contributionsRan = false;
+  private ttiCleanup: (() => void) | null = null;
+  private disposed = false;
+
+  constructor(options: BasaltHostOptions = {}) {
+    this.rootEl =
+      options.rootEl !== undefined
+        ? options.rootEl
+        : typeof document !== "undefined" ? document.getElementById("root") : null;
+    this.directTransport = options.transport ?? getOrCreateBootTransport();
+    this.endpoints = options.endpoints ?? createEndpointTables(this.directTransport);
+    this.settings = new SettingsClient(this.directTransport, this.events, {}, SETTINGS_DEFAULTS as Record<string, unknown>);
+    this.overlayHost = new OverlayHost(this.rootEl);
+    this.listen = options.listen ?? platformListen;
+    this.switchTimeoutMs = options.switchTimeoutMs ?? DEFAULT_VAULT_SWITCH_TIMEOUT_MS;
+    this.quitTimeoutMs = options.quitTimeoutMs ?? DEFAULT_QUIT_TIMEOUT_MS;
+    this.reloadWindow = options.reloadWindow ?? (() => window.location.reload());
+    this.resetLayout = options.resetLayout ?? resetWorkspaceLayout;
+    const loadEscapeRoot =
+      options.loadEscapeRoot ??
+      (async (containerEl) => (await import("./reactEscapeRoot")).createReactEscapeRoot(containerEl));
+    this.escapeSlot = createEscapeRootSlot(this.rootEl, loadEscapeRoot, () => this.disposed);
+    this.runContributions = options.runContributions ?? runBootContributions;
+    this.schedulePreloads = options.schedulePreloads ?? scheduleDeferredPreloads;
+    this.writeReport = options.writeReport ?? writeTtiReport;
+    setActiveHostTransport(this.directTransport, this.endpoints);
+    setActiveBasaltHost(this);
+    this.store.add(() => clearActiveHostTransport(this.directTransport));
+    this.store.add(() => clearActiveBasaltHost(this));
+    this.store.add(startThemeSync(this.settings));
+    this.store.add(syncVaultSwitchStoreFromHost((l) => this.subscribeSwitchState(l)));
+    if (typeof window !== "undefined") {
+      this.store.addEventListener(window, "keydown", (e) => keybindingService.handleKeydown(e as KeyboardEvent), { capture: true });
+    }
+    this.store.add(this.listen<void>("app://request-close", () => void this.requestClose()));
+  }
+
+  get runtime(): AppRuntime | null {
+    return this.activeRuntime;
+  }
+
+  get app(): AppRuntime | null {
+    return this.activeRuntime;
+  }
+
+  getSwitchSnapshot(): VaultSwitchSnapshot {
+    return this.switchSignal.get();
+  }
+
+  subscribeSwitchState(
+    listener: (snapshot: VaultSwitchSnapshot) => void,
+  ): () => void {
+    return this.switchSignal.subscribe(listener);
+  }
+
+  dismissSwitchError(): void {
+    const current = this.switchSignal.get();
+    if (current.errorMessage !== null) {
+      this.switchSignal.set({ ...current, errorMessage: null });
+    }
+  }
+
+  async boot(): Promise<BootResult | null> {
+    if (this.disposed) return null;
+    this.stateSignal.set("booting");
+    this.overlayHost.hideBootError();
+    ttiMark("loader_start");
+    useVaultTreeStore.getState().resetTree();
+    const early = consumeEarlyIpcHandoff<BootResult>();
+    const fetchBoot = (): Promise<BootResult> =>
+      this.endpoints.queries
+        .boot()
+        .then(expectSuccess)
+        .then((raw) => raw as unknown as BootResult);
+    let bootResult: BootResult;
+    try {
+      bootResult = await (early?.bootPromise
+        ? early.bootPromise.then((res) => res ?? fetchBoot())
+        : fetchBoot());
+    } catch (error) {
+      this.enterBootError(error);
+      throw error;
+    }
+    if (this.disposed) return null;
+    ttiMark("boot_resolved");
+    try {
+      if (!this.contributionsRan) {
+        this.contributionsRan = true;
+        this.runContributions(this.endpoints);
+      }
+      applyBootHostState(bootResult, this.settings, this.endpoints);
+      if (typeof document !== "undefined") {
+        document.getElementById("startup-splash")?.remove();
+      }
+      if (!bootResult.vault_path) {
+        this.detachAndDisposeRuntime();
+        this.stateSignal.set("splash");
+        await this.escapeSlot.render(this.buildSplashState());
+      } else {
+        const runtime = this.activateVaultFromBoot(bootResult);
+        this.startTreeSeed(bootResult, early?.treePromise);
+        this.stateSignal.set("active");
+        await this.escapeSlot.render(this.buildActiveState(runtime));
+      }
+      this.recordTtiPaint(bootResult);
+      return bootResult;
+    } catch (error) {
+      this.detachAndDisposeRuntime();
+      this.enterBootError(error);
+      throw error;
+    }
+  }
+
+  async switchVault(path: string): Promise<AppRuntime> {
+    if (this.disposed) {
+      throw new Error("Cannot switch vault: host is disposed.");
+    }
+    const currentState = this.stateSignal.get();
+    if (currentState === "switching" || currentState === "closing") {
+      throw new Error("Vault switch already in progress.");
+    }
+
+    const previousState = currentState;
+    this.stateSignal.set("switching");
+    try {
+      return await executeHostVaultSwitch(
+        {
+          transport: this.directTransport,
+          endpoints: this.endpoints,
+          overlayHost: this.overlayHost,
+          switchTimeoutMs: this.switchTimeoutMs,
+          getRuntime: () => this.activeRuntime,
+          setStatus: (status) => this.switchSignal.set(status),
+          detachAndDisposeRuntime: () => this.detachAndDisposeRuntime(),
+          applyBootState: (boot) =>
+            applyBootHostState(boot, this.settings, this.endpoints),
+          activateVault: (boot) => this.activateVaultFromBoot(boot),
+          startTreeSeed: (boot) => this.startTreeSeed(boot),
+          showSplash: async () => {
+            this.stateSignal.set("splash");
+            await this.escapeSlot.render(this.buildSplashState());
+          },
+          showActive: async (runtime) => {
+            this.stateSignal.set("active");
+            await this.escapeSlot.render(this.buildActiveState(runtime));
+          },
+        },
+        path,
+      );
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      const failure = detail.startsWith("Vault switch failed:")
+        ? detail
+        : `Vault switch failed: ${detail}`;
+      console.error("[BasaltHost] Failed to switch vault:", err);
+      this.switchSignal.set({
+        isSwitching: false,
+        targetVaultPath: null,
+        statusMessage: "",
+        errorMessage: failure,
+      });
+      getEditorControllerRegistry()?.notifyStatus?.(failure);
+      this.stateSignal.set(this.activeRuntime ? previousState : "splash");
+      throw new Error(failure, { cause: err });
+    } finally {
+      this.overlayHost.hideTransition();
+    }
+  }
+
+  async trySwitchVault(path: string): Promise<boolean> {
+    try {
+      await this.switchVault(path);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async createNewVault(parentPath: string, name: string): Promise<void> {
+    if (this.disposed) return;
+    const raw = (await this.endpoints.queries
+      .create_new_vault({ parent_path: parentPath, name })
+      .then(expectSuccess)) as unknown as BootResult | null | undefined;
+    if (raw && typeof raw === "object" && raw.vault_path) {
+      this.detachAndDisposeRuntime();
+      applyBootHostState(raw, this.settings, this.endpoints);
+      keybindingService.reloadPersistence();
+      const runtime = this.activateVaultFromBoot(raw);
+      this.startTreeSeed(raw);
+      this.stateSignal.set("active");
+      await this.escapeSlot.render(this.buildActiveState(runtime));
+      return;
+    }
+    await this.boot();
+  }
+
+  async closeVault(): Promise<void> {
+    if (this.disposed) return;
+    const currentState = this.stateSignal.get();
+    if (currentState === "closing" || currentState === "switching") return;
+    if (!this.activeRuntime) {
+      this.stateSignal.set("splash");
+      await this.escapeSlot.render(this.buildSplashState());
+      return;
+    }
+    this.stateSignal.set("switching");
+    this.overlayHost.showTransition("Saving workspace…");
+    try {
+      const barrier = await flushVaultWithBarrier(this.activeRuntime, {
+        timeoutMs: this.switchTimeoutMs,
+        action: "close vault",
+      });
+      if (!barrier.ok) {
+        this.stateSignal.set("active");
+        getEditorControllerRegistry()?.notifyStatus?.(barrier.message);
+        throw new Error(barrier.message);
+      }
+      this.activeRuntime.app.resetIngressEpoch("vault-close");
+      this.detachAndDisposeRuntime();
+      this.overlayHost.clearOverlays();
+      this.settings.clearVaultOverlay();
+      this.stateSignal.set("splash");
+      await this.escapeSlot.render(this.buildSplashState());
+    } finally {
+      this.overlayHost.hideTransition();
+    }
+  }
+
+  async flushVault(): Promise<string[]> {
+    return this.activeRuntime
+      ? this.activeRuntime.app.documentAuthority.flushAll()
+      : [];
+  }
+
+  async requestClose(): Promise<boolean> {
+    if (this.disposed || this.stateSignal.get() === "closing") return false;
+    const previousState = this.stateSignal.get();
+    const barrier = await flushVaultWithBarrier(this.activeRuntime, {
+      timeoutMs: this.quitTimeoutMs,
+      action: "quit",
+    });
+    if (!barrier.ok) {
+      console.error("[quit] keeping window open:", barrier.message);
+      getEditorControllerRegistry()?.notifyStatus?.(
+        `Could not quit: ${barrier.message} The window stays open.`,
+      );
+      return false;
+    }
+    this.stateSignal.set("closing");
+    try {
+      expectSuccess(await this.endpoints.hostCommands.flush_and_close());
+      return true;
+    } catch (error) {
+      console.error("[quit] failed to close the window:", error);
+      this.stateSignal.set(previousState);
+      getEditorControllerRegistry()?.notifyStatus?.(
+        "Could not close the window. Please try again.",
+      );
+      return false;
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.ttiCleanup?.();
+    this.ttiCleanup = null;
+    this.detachAndDisposeRuntime();
+    this.escapeSlot.dispose();
+    this.workspaceFrameEl?.remove();
+    this.workspaceFrameEl = null;
+    this.workspaceHostEl = null;
+    this.overlayHost.dispose();
+    this.store.dispose();
+    this.events.clear();
+  }
+
+  private activateVaultFromBoot(boot: BootResult): AppRuntime {
+    const vaultPath = boot.vault_path;
+    const { workspaceHostEl } = this.ensureWorkspaceFrame();
+    const runtime = createAppRuntime({
+      directTransport: this.directTransport,
+      hostEndpoints: this.endpoints,
+      hostEvents: this.events,
+      hostSettings: this.settings,
+      listen: this.listen,
+      vaultPath,
+      initialSettings: this.settings.getAll(),
+      boot,
+      manageQuitListener: false,
+    });
+    runtime.hydrate(boot.workspace ?? null);
+    runtime.app.vault.setSessionInfo({ vaultPath, bootReady: true });
+    runtime.workspace.attachTo(workspaceHostEl);
+    this.activeRuntime = runtime;
+    return runtime;
+  }
+
+  private detachAndDisposeRuntime(): void {
+    const runtime = this.activeRuntime;
+    this.activeRuntime = null;
+    if (!runtime) return;
+    runtime.workspace.containerEl.remove();
+    runtime.dispose();
+  }
+
+  private startTreeSeed(
+    boot: BootResult,
+    earlyRawPromise?: Promise<ArrayBuffer | ArrayBufferView | null>,
+  ): void {
+    const targetRuntime = this.activeRuntime;
+    startHostTreeSeed({
+      boot,
+      endpoints: this.endpoints,
+      earlyRawPromise,
+      isStale: () => this.disposed || this.activeRuntime !== targetRuntime,
+      runtime: targetRuntime,
+    });
+  }
+
+  private ensureWorkspaceFrame() {
+    if (this.workspaceFrameEl && this.workspaceHostEl) {
+      if (this.rootEl && !this.workspaceFrameEl.parentElement) {
+        this.rootEl.appendChild(this.workspaceFrameEl);
+      }
+      return {
+        frameEl: this.workspaceFrameEl,
+        workspaceHostEl: this.workspaceHostEl,
+      };
+    }
+    const { frameEl, workspaceHostEl } = createWorkspaceFrameElements();
+    this.workspaceFrameEl = frameEl;
+    this.workspaceHostEl = workspaceHostEl;
+    this.rootEl?.appendChild(frameEl);
+    return { frameEl, workspaceHostEl };
+  }
+
+  private enterBootError(error: unknown): void {
+    if (typeof document !== "undefined") {
+      document.getElementById("startup-splash")?.remove();
+    }
+    this.stateSignal.set("boot-error");
+    this.overlayHost.showBootError(error, {
+      onReload: () => this.reloadWindow(),
+      onResetLayout: () => this.resetLayout(),
+    });
+  }
+
+  private buildSplashState(): EscapeRootState {
+    const s = this.splashState;
+    return buildHostSplashState({
+      endpoints: this.endpoints,
+      get isIndexing() { return s.isIndexing; },
+      set isIndexing(value: boolean) { s.isIndexing = value; },
+      get status() { return s.status; },
+      set status(value: string | null) { s.status = value; },
+      isSplashActive: () => this.stateSignal.get() === "splash",
+      rerender: () => this.escapeSlot.render(this.buildSplashState()),
+      switchVault: (path) => this.switchVault(path),
+      createNewVault: (parentPath, name) => this.createNewVault(parentPath, name),
+    });
+  }
+
+  private buildActiveState(runtime: AppRuntime): EscapeRootState {
+    const { workspaceHostEl } = this.ensureWorkspaceFrame();
+    return {
+      mode: "active",
+      runtime,
+      vaultPath: runtime.vaultPath ?? "",
+      workspaceHostEl,
+    };
+  }
+
+  private recordTtiPaint(boot: BootResult): void {
+    this.ttiCleanup?.();
+    this.ttiCleanup = recordBootTtiPaint(
+      boot,
+      this.schedulePreloads,
+      this.writeReport,
+    );
+  }
+}
+
+export function createBasaltHost(options?: BasaltHostOptions): BasaltHost {
+  return new BasaltHost(options);
+}

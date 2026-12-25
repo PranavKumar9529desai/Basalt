@@ -2,7 +2,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
-import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import wasm from "vite-plugin-wasm";
@@ -50,13 +49,6 @@ export default defineConfig(async ({ command, mode }) => {
 
       resolveTailwindSources(),
       tailwindcss(),
-      // Paths are resolved against the vite root (`src/renderer`), not the
-      // package root: the generator's `./src/routes` default would otherwise
-      // point at `src/renderer/src/routes`.
-      TanStackRouterVite({
-        routesDirectory: "./routes",
-        generatedRouteTree: "./routeTree.gen.ts",
-      }),
       // @vitejs/plugin-react v6 handles Fast Refresh with Oxc and removed its
       // inline `babel` option. The compiler stays active through the exported
       // preset on the Babel bridge.
