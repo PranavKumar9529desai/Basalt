@@ -54,21 +54,13 @@ describe("preview-trace", () => {
     expect(received).toHaveLength(1);
   });
 
-  it("invokes registered cache resets and respects unregister", () => {
+  it("keeps cache-reset exports as no-ops without a global registry", () => {
     const first = vi.fn();
-    const second = vi.fn();
-    const unregisterFirst = registerPreviewCacheReset(first);
-    const unregisterSecond = registerPreviewCacheReset(second);
+    const unregister = registerPreviewCacheReset(first);
 
     resetAllPreviewCaches();
-    expect(first).toHaveBeenCalledTimes(1);
-    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
 
-    unregisterFirst();
-    resetAllPreviewCaches();
-    expect(first).toHaveBeenCalledTimes(1);
-    expect(second).toHaveBeenCalledTimes(2);
-
-    unregisterSecond();
+    expect(() => unregister()).not.toThrow();
   });
 });

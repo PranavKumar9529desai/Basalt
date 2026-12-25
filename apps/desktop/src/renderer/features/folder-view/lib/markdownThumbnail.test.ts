@@ -62,4 +62,29 @@ describe("mountMarkdownThumbnail source scoping", () => {
 
     unmount();
   });
+
+  it("creates fresh EditorState per mount without retaining a module-global cache and cleans up on unmount", () => {
+    const parentA = document.createElement("div");
+    const parentB = document.createElement("div");
+
+    const unmountA = mountMarkdownThumbnail(parentA, {
+      doc: "first body",
+      cacheKey: "same-key.md:1",
+    });
+    expect(parentA.querySelector(".cm-editor")).not.toBeNull();
+    expect(parentA.textContent).toContain("first body");
+
+    unmountA();
+    expect(parentA.querySelector(".cm-editor")).toBeNull();
+
+    const unmountB = mountMarkdownThumbnail(parentB, {
+      doc: "updated body",
+      cacheKey: "same-key.md:1",
+    });
+    expect(readingExtensions).toHaveBeenCalledTimes(2);
+    expect(parentB.textContent).toContain("updated body");
+
+    unmountB();
+    expect(parentB.querySelector(".cm-editor")).toBeNull();
+  });
 });

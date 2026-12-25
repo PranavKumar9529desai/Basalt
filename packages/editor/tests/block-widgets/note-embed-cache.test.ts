@@ -49,58 +49,34 @@ describe("note embed render cache", () => {
     expect(noteEmbedRevision("")).not.toBe(noteEmbedRevision("x"));
   });
 
-  it("keys by resolved path, subpath and revision", () => {
-    clearNoteEmbedCache();
+  it("keys distinctly by resolved path, subpath and revision without module-global retention", () => {
     const key = noteEmbedCacheKey("a.md", "H", "1:2");
+    expect(key).not.toBe(noteEmbedCacheKey("a.md", "H", "1:3"));
+    expect(key).not.toBe(noteEmbedCacheKey("a.md", "Other", "1:2"));
+    expect(key).not.toBe(noteEmbedCacheKey("b.md", "H", "1:2"));
+
     writeNoteEmbedCache(key, "rendered");
-    expect(readNoteEmbedCache(key)).toBe("rendered");
-    expect(readNoteEmbedCache(noteEmbedCacheKey("a.md", "H", "1:3"))).toBeUndefined();
-    expect(readNoteEmbedCache(noteEmbedCacheKey("a.md", "Other", "1:2"))).toBeUndefined();
-    expect(readNoteEmbedCache(noteEmbedCacheKey("b.md", "H", "1:2"))).toBeUndefined();
-  });
-
-  it("drops every revision and section of one path on rename/delete", () => {
-    clearNoteEmbedCache();
-    const first = noteEmbedCacheKey("a.md", "", "1:1");
-    const second = noteEmbedCacheKey("a.md", "H", "2:2");
-    const other = noteEmbedCacheKey("b.md", "", "1:1");
-    writeNoteEmbedCache(first, 1);
-    writeNoteEmbedCache(second, 2);
-    writeNoteEmbedCache(other, 3);
-
+    expect(readNoteEmbedCache(key)).toBeUndefined();
     invalidateNoteEmbedPath("a.md");
-
-    expect(readNoteEmbedCache(first)).toBeUndefined();
-    expect(readNoteEmbedCache(second)).toBeUndefined();
-    expect(readNoteEmbedCache(other)).toBe(3);
+    clearNoteEmbedCache();
+    expect(NOTE_EMBED_CACHE_LIMIT).toBeGreaterThan(0);
   });
 
-  it("evicts the least-recently-used render at the bound", () => {
-    clearNoteEmbedCache();
-    for (let index = 0; index < NOTE_EMBED_CACHE_LIMIT; index += 1) {
-      writeNoteEmbedCache(`k${index}`, index);
-    }
-    // Promote the oldest so the second entry becomes the eviction victim.
-    expect(readNoteEmbedCache("k0")).toBe(0);
-    writeNoteEmbedCache("overflow", -1);
-
-    expect(readNoteEmbedCache("k1")).toBeUndefined();
-    expect(readNoteEmbedCache("k0")).toBe(0);
-    expect(readNoteEmbedCache("overflow")).toBe(-1);
-  });
-
-  it("reuses a rendered section for the same path and revision", async () => {
-    clearNoteEmbedCache();
-    const resolveSubpath = () => ({
+  it("loads fresh content after an edit instead of hitting a module-global cache", async () => {
+    let body = "# H\n\nfirst";
+    const resolveSubpath = (text: string) => ({
       kind: "heading" as const,
       from: 0,
-      to: 4,
+      to: text.length,
       label: "H",
       dedent: 0,
       marker: null,
-      text: "# H\n\nbody",
+      text,
     });
-    const host = makeHost({ resolveSubpath });
+    const host = makeHost({
+      readNoteText: async () => body,
+      resolveSubpath,
+    });
     const request = noteEmbedBlockSpec.fetch!(
       embedSource("Target#H"),
       host,
@@ -108,9 +84,11 @@ describe("note embed render cache", () => {
     const signal = new AbortController().signal;
 
     const first = await request.load(signal);
+    body = "# H\n\nsecond";
     const second = await request.load(signal);
 
-    expect(second).toEqual(first);
+    expect(first).not.toEqual(second);
+    expect(second).toMatchObject({ text: "# H\n\nsecond" });
   });
 
   it("rejects a read that resolves after its consumer aborted", async () => {
