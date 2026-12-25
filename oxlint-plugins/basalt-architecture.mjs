@@ -181,7 +181,9 @@ const noDeepFeatureImports = {
      * feature (`features/<f>/<dir>/…`). Derived, not enumerated: the previous
      * hardcoded `hooks|lib|components|store|…` list silently left
      * `templates/periodic/` and `drawing/transclusion/` importable from outside.
-     * `<f>/types.ts` stays reachable for type-only imports.
+     * Public feature entries stay reachable: `<f>/types.ts` (type-only) and
+     * the boot-safe `<f>/runtime.ts` entry (ADR-0150; matches the feature
+     * entrypoints gate).
      */
     const isFeatureInternal = (target) => {
       const marker = `/features/`;
@@ -190,7 +192,9 @@ const noDeepFeatureImports = {
       const rest = target.slice(start + marker.length);
       const slash = rest.indexOf("/");
       if (slash === -1) return false; // `features/<f>` — the barrel itself
-      return rest.slice(slash + 1) !== "types";
+      const entry = rest.slice(slash + 1);
+      if (entry === "types" || entry === "runtime") return false;
+      return true;
     };
 
     const check = (node, sourceValue) => {
