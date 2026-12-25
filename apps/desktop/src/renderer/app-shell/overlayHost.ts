@@ -4,6 +4,19 @@ import {
   type VanillaButtonOptions,
   type VanillaControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
+import {
+  useVaultModalStore,
+  type IndexingSnapshotSource,
+} from "../features/vault";
+import { NoticeService } from "../shared/app/NoticeService";
+import {
+  mountIndexingProgressHud,
+  mountNoticeStackHud,
+  mountRecoveryToastHud,
+  mountZoomIndicatorHud,
+  type HudHandle,
+  type ZoomIndicatorSource,
+} from "./hudChrome";
 
 export interface BootErrorActions {
   onReload: () => void;
@@ -32,17 +45,32 @@ export interface OverlayStackEntry {
   readonly id: string;
   readonly kind: OverlayKind;
   readonly payload?: unknown;
+  /** Whether pressing Escape closes this overlay. Defaults to `true`. */
+  readonly dismissible?: boolean;
+  /** Optional custom close callback invoked on Escape. */
+  readonly onEscape?: () => void;
+}
+
+export interface ConnectVaultHudsOptions {
+  readonly vault: IndexingSnapshotSource;
+  readonly onOpenRecovered: (path: string) => void;
+  readonly zoomSource?: ZoomIndicatorSource;
 }
 
 /**
  * Imperative host-owned overlay layer (ADR-0149 / ADR-0151).
  *
- * Owns the persistent vault-transition curtain and the last-resort boot-failure
- * recovery screen using pure DOM (no React required for boot failure or
- * switching), plus a lazy modal/picker/notice stack consumed by the single
- * React escape root while legacy modals migrate.
+ * Owns:
+ * - the persistent vault-transition curtain (`showTransition`/`updateTransition`/`hideTransition`);
+ * - the last-resort boot-failure recovery screen (`showBootError`/`hideBootError`);
+ * - the `NoticeService` notice and recovery-toast state;
+ * - native DOM HUDs (indexing progress, zoom indicator, recovery toast, notices);
+ * - the lazy modal/picker overlay stack with focus capture/restore and LIFO Escape
+ *   handling, resetting ephemeral recovery/overlay state across vault switches.
  */
 export class OverlayHost {
+  readonly notices = new NoticeService();
+
   private readonly disposables = new DisposableStore();
   private readonly listeners = new Set<() => void>();
   private readonly stack: OverlayStackEntry[] = [];
@@ -50,9 +78,20 @@ export class OverlayHost {
   private transitionLabelEl: HTMLSpanElement | null = null;
   private bootErrorEl: HTMLDivElement | null = null;
   private bootErrorControls: VanillaControl<VanillaButtonOptions>[] = [];
+  private hudHandles: HudHandle[] = [];
+  private noticeHud: HudHandle | null = null;
+  private returnFocusEl: HTMLElement | null = null;
+  private stopEscapeListener: (() => void) | null = null;
   private disposed = false;
 
-  constructor(private readonly rootEl: HTMLElement | null = null) {}
+  constructor(private readonly rootEl: HTMLElement | null = null) {
+    if (this.rootEl) {
+      this.noticeHud = mountNoticeStackHud({
+        container: this.rootEl,
+        notices: this.notices,
+      });
+    }
+  }
 
   showTransition(message = "Changing vault…"): void {
     if (this.disposed || !this.rootEl) return;
@@ -180,28 +219,92 @@ export class OverlayHost {
     return this.bootErrorEl?.parentElement != null;
   }
 
+  connectVaultHuds(options: ConnectVaultHudsOptions): void {
+    if (this.disposed || !this.rootEl) return;
+    this.disconnectVaultHuds();
+    this.hudHandles = [
+      mountIndexingProgressHud({ container: this.rootEl, vault: options.vault }),
+      mountZoomIndicatorHud({
+        container: this.rootEl,
+        source: options.zoomSource,
+      }),
+      mountRecoveryToastHud({
+        container: this.rootEl,
+        notices: this.notices,
+        onOpen: options.onOpenRecovered,
+      }),
+    ];
+  }
+
+  disconnectVaultHuds(): void {
+    for (const handle of this.hudHandles) {
+      handle.destroy();
+    }
+    this.hudHandles = [];
+  }
+
   openOverlay(entry: OverlayStackEntry): void {
     if (this.disposed) return;
+    const wasEmpty = this.stack.length === 0;
     const index = this.stack.findIndex((item) => item.id === entry.id);
     if (index >= 0) {
       this.stack[index] = entry;
     } else {
+      if (wasEmpty && typeof document !== "undefined") {
+        const active = document.activeElement;
+        this.returnFocusEl =
+          active instanceof HTMLElement && active !== document.body
+            ? active
+            : null;
+      }
       this.stack.push(entry);
+    }
+    if (wasEmpty && this.stack.length > 0) {
+      this.attachEscapeListener();
     }
     this.notify();
   }
 
-  closeOverlay(id: string): void {
+  closeOverlay(id: string, options?: { restoreFocus?: boolean }): void {
     const index = this.stack.findIndex((item) => item.id === id);
     if (index < 0) return;
     this.stack.splice(index, 1);
+    if (this.stack.length === 0) {
+      this.detachEscapeListener();
+      this.maybeRestoreFocus(options?.restoreFocus !== false);
+    }
     this.notify();
   }
 
-  clearOverlays(): void {
-    if (this.stack.length === 0) return;
+  clearOverlays(options?: { restoreFocus?: boolean }): void {
+    if (this.stack.length === 0) {
+      this.returnFocusEl = null;
+      this.detachEscapeListener();
+      return;
+    }
     this.stack.length = 0;
+    this.detachEscapeListener();
+    this.maybeRestoreFocus(options?.restoreFocus !== false);
     this.notify();
+  }
+
+  /**
+   * Reset all ephemeral vault-scoped overlay, notice, HUD, and recovery modal
+   * state across a vault switch or close without stealing focus back to a
+   * disposed vault element.
+   */
+  resetForVaultSwitch(): void {
+    this.clearOverlays({ restoreFocus: false });
+    this.notices.clearForVaultSwitch();
+    useVaultModalStore.getState().reset();
+    for (const handle of this.hudHandles) {
+      handle.reset();
+    }
+    this.noticeHud?.reset();
+  }
+
+  getTopOverlay(): OverlayStackEntry | null {
+    return this.stack.length > 0 ? this.stack[this.stack.length - 1]! : null;
   }
 
   getOverlays(): readonly OverlayStackEntry[] {
@@ -215,6 +318,40 @@ export class OverlayHost {
     };
   }
 
+  private attachEscapeListener(): void {
+    if (this.stopEscapeListener || typeof window === "undefined") return;
+    const onKeyDown = (event: Event) => {
+      const ke = event as KeyboardEvent;
+      if (ke.key !== "Escape" || ke.defaultPrevented) return;
+      const top = this.getTopOverlay();
+      if (!top || top.dismissible === false) return;
+      ke.preventDefault();
+      ke.stopPropagation();
+      if (top.onEscape) {
+        top.onEscape();
+      } else {
+        this.closeOverlay(top.id);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    this.stopEscapeListener = () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }
+
+  private detachEscapeListener(): void {
+    if (!this.stopEscapeListener) return;
+    this.stopEscapeListener();
+    this.stopEscapeListener = null;
+  }
+
+  private maybeRestoreFocus(shouldRestore: boolean): void {
+    const target = this.returnFocusEl;
+    this.returnFocusEl = null;
+    if (!shouldRestore || this.disposed || !target || !target.isConnected) return;
+    target.focus();
+  }
+
   private notify(): void {
     for (const listener of Array.from(this.listeners)) {
       listener();
@@ -224,7 +361,11 @@ export class OverlayHost {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.clearOverlays();
+    this.clearOverlays({ restoreFocus: false });
+    this.disconnectVaultHuds();
+    this.noticeHud?.destroy();
+    this.noticeHud = null;
+    this.notices.dispose();
     this.hideBootError();
     this.hideTransition();
     this.transitionEl = null;

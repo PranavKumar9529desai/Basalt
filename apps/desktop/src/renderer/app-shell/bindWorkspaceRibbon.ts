@@ -10,7 +10,7 @@ import {
 } from "../features/workspace";
 import type { App } from "../shared/app";
 import { openDockView } from "../shared/actions/workspaceLeaves";
-import { isMacPlatform } from "./WindowControls";
+import { isMacPlatform } from "./windowControlsController";
 
 type RightDockRibbonView = "backlinks" | "tags" | "daily-calendar";
 

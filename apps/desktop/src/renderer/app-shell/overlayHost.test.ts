@@ -1,9 +1,40 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useSettingsModalStore } from "../features/settings";
+import { useVaultModalStore } from "../features/vault";
 import { OverlayHost } from "./overlayHost";
+
+function makeVaultSource() {
+  let snapshot = {
+    isIndexing: false,
+    progress: null as { total: number; indexed: number; percentage: number } | null,
+    settleEpoch: 0,
+  };
+  const listeners = new Set<() => void>();
+  return {
+    get indexingSnapshot() {
+      return snapshot;
+    },
+    subscribeIndexing(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    emit(next: typeof snapshot) {
+      snapshot = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
 
 describe("OverlayHost", () => {
   afterEach(() => {
+    vi.useRealTimers();
+    useVaultModalStore.getState().reset();
+    useSettingsModalStore.setState({
+      zoomIndicator: { label: null, visible: false },
+    });
     document.body.innerHTML = "";
   });
 
@@ -85,5 +116,95 @@ describe("OverlayHost", () => {
     host.openOverlay({ id: "palette", kind: "command-palette" });
     expect(listener).toHaveBeenCalledTimes(4);
     host.dispose();
+  });
+
+  it("captures/restores focus and closes stacked overlays LIFO on Escape", () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Launch";
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const host = new OverlayHost();
+    const onEscapeTop = vi.fn(() => host.closeOverlay("top"));
+    host.openOverlay({ id: "bottom", kind: "settings" });
+    host.openOverlay({ id: "top", kind: "theme-picker", onEscape: onEscapeTop });
+
+    const other = document.createElement("input");
+    document.body.appendChild(other);
+    other.focus();
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(onEscapeTop).toHaveBeenCalledTimes(1);
+    expect(host.getOverlays().map((e) => e.id)).toEqual(["bottom"]);
+    expect(document.activeElement).toBe(other);
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(host.getOverlays()).toEqual([]);
+    expect(document.activeElement).toBe(trigger);
+    host.dispose();
+  });
+
+  it("resets ephemeral overlay, notice, recovery modal, recovery toast, zoom, and indexing HUDs across vault switch", () => {
+    vi.useFakeTimers();
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const trigger = document.createElement("button");
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const vault = makeVaultSource();
+    const onOpenRecovered = vi.fn();
+    const host = new OverlayHost(root);
+    host.connectVaultHuds({ vault, onOpenRecovered });
+
+    // Open overlay, recovery modal, notices, recovery toast, zoom indicator, indexing toast
+    host.openOverlay({ id: "file-recovery", kind: "file-recovery" });
+    useVaultModalStore.getState().openRecovery("notes/old.md");
+    host.notices.show({ id: "host-keep", message: "Global alert", scope: "host" });
+    host.notices.show({ id: "vault-drop", message: "Saved note", scope: "vault" });
+    host.notices.showRecoveryRestored("notes/restored.md");
+    useSettingsModalStore.setState({
+      zoomIndicator: { label: "130%", visible: true },
+    });
+    vault.emit({
+      isIndexing: true,
+      progress: { total: 10, indexed: 4, percentage: 40 },
+      settleEpoch: 0,
+    });
+
+    expect(root.querySelector("[data-basalt-indexing-toast]")).not.toBeNull();
+    expect(root.querySelector('[data-testid="zoom-indicator-pill"]')?.textContent).toBe("130%");
+    expect(root.querySelector("[data-basalt-recovery-toast]")?.textContent).toContain("restored.md restored");
+    expect(root.querySelector('[data-notice-id="vault-drop"]')).not.toBeNull();
+    expect(root.querySelector('[data-notice-id="host-keep"]')).not.toBeNull();
+
+    // Open action works on recovery toast before switch
+    const openBtn = root.querySelector<HTMLButtonElement>(
+      'button[aria-label="Open restored note"]',
+    );
+    expect(openBtn).not.toBeNull();
+    openBtn!.click();
+    expect(onOpenRecovered).toHaveBeenCalledWith("notes/restored.md");
+
+    // Re-show recovery toast then switch vault
+    host.notices.showRecoveryRestored("notes/again.md");
+    host.resetForVaultSwitch();
+
+    expect(host.getOverlays()).toEqual([]);
+    expect(useVaultModalStore.getState().isRecoveryOpen).toBe(false);
+    expect(useVaultModalStore.getState().recoveryPath).toBeNull();
+    expect(host.notices.recoveredPath.get()).toBeNull();
+    expect(root.querySelector("[data-basalt-recovery-toast]")).toBeNull();
+    expect(root.querySelector('[data-testid="zoom-indicator-pill"]')).toBeNull();
+    expect(root.querySelector("[data-basalt-indexing-toast]")).toBeNull();
+    expect(root.querySelector('[data-notice-id="vault-drop"]')).toBeNull();
+    expect(root.querySelector('[data-notice-id="host-keep"]')).not.toBeNull();
+
+    host.dispose();
+    expect(root.querySelector("[data-basalt-notice-stack]")).toBeNull();
   });
 });

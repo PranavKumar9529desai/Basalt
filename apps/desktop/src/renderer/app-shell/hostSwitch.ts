@@ -114,7 +114,7 @@ export async function executeHostVaultSwitch(
   runtime?.app.resetIngressEpoch("vault-switch");
   ctx.transport.advanceGeneration();
   ctx.detachAndDisposeRuntime();
-  ctx.overlayHost.clearOverlays();
+  ctx.overlayHost.resetForVaultSwitch();
   ctx.resetHostForSwitch();
 
   ctx.setStatus({

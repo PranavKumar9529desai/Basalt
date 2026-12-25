@@ -95,13 +95,50 @@ export interface HostSplashController {
   readonly keymap: KeybindingService;
   isIndexing: boolean;
   status: string | null;
+  isCreateOpen: boolean;
   isSplashActive(): boolean;
   rerender(): Promise<void>;
   switchVault(path: string): Promise<unknown>;
   createNewVault(parentPath: string, name: string): Promise<void>;
 }
 
-/** Build the splash action descriptor passed to the lazy React escape root. */
+/** Build the splash action descriptor passed to native VaultSplash and lazy CreateVaultDialog. */
+export interface SplashMutableState {
+  isIndexing: boolean;
+  status: string | null;
+  isCreateOpen: boolean;
+}
+
+export function createHostSplashState(params: {
+  readonly state: SplashMutableState;
+  readonly endpoints: EndpointTables;
+  readonly keymap: KeybindingService;
+  readonly syncView: () => void;
+  readonly isSplashActive: () => boolean;
+  readonly rerender: () => Promise<void>;
+  readonly switchVault: (path: string) => Promise<unknown>;
+  readonly createNewVault: (parentPath: string, name: string) => Promise<void>;
+}): EscapeRootState {
+  const { state, syncView } = params;
+  return buildHostSplashState({
+    endpoints: params.endpoints,
+    keymap: params.keymap,
+    get isIndexing() { return state.isIndexing; },
+    set isIndexing(value: boolean) { state.isIndexing = value; syncView(); },
+    get status() { return state.status; },
+    set status(value: string | null) { state.status = value; syncView(); },
+    get isCreateOpen() { return state.isCreateOpen; },
+    set isCreateOpen(value: boolean) { state.isCreateOpen = value; },
+    isSplashActive: params.isSplashActive,
+    rerender: () => {
+      syncView();
+      return params.rerender();
+    },
+    switchVault: params.switchVault,
+    createNewVault: params.createNewVault,
+  });
+}
+
 export function buildHostSplashState(
   controller: HostSplashController,
 ): EscapeRootState {
@@ -111,6 +148,11 @@ export function buildHostSplashState(
     splash: {
       isIndexing: controller.isIndexing,
       status: controller.status,
+      isCreateOpen: controller.isCreateOpen,
+      onCreateOpenChange: (open: boolean) => {
+        controller.isCreateOpen = open;
+        void controller.rerender();
+      },
       onOpenVault: async () => {
         const chosen = expectSuccess(
           await controller.endpoints.hostCommands.open_vault_dialog(),
@@ -139,6 +181,7 @@ export function buildHostSplashState(
         try {
           await controller.createNewVault(parentPath, name);
           controller.status = null;
+          controller.isCreateOpen = false;
           return true;
         } catch (err) {
           controller.status = `Error: ${String(err)}`;

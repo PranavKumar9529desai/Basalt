@@ -1,7 +1,8 @@
-import { Icon } from "@workspace/ui/components/icons";
-import { Button } from "@workspace/ui/components/ui/button";
-import { cn } from "@workspace/ui/lib/utils";
-import type { CSSProperties, HTMLAttributes } from "react";
+import { useLayoutEffect, useRef, type HTMLAttributes } from "react";
+import {
+  mountWindowControls,
+  type WindowControlsHandle,
+} from "./mountWindowControls";
 
 export interface WindowControlsProps extends HTMLAttributes<HTMLDivElement> {
   isMaximized?: boolean;
@@ -10,17 +11,11 @@ export interface WindowControlsProps extends HTMLAttributes<HTMLDivElement> {
   onClose?: () => void;
 }
 
-const noDragStyle = {
-  WebkitAppRegion: "no-drag",
-} as unknown as CSSProperties;
-
 /**
  * Window caption buttons (Minimize, Maximize / Restore, Close).
  *
- * Conforms to ADR-001: dumb, presentational component in packages/ui.
- * Zero host imports; event callbacks are passed from the owning shell container.
- * Buttons explicitly set `-webkit-app-region: no-drag` so window dragging
- * never swallows click events.
+ * Thin React adapter over the native `mountWindowControls` primitive for
+ * remaining legacy/test React surfaces (ADR-0151).
  */
 export function WindowControls({
   isMaximized = false,
@@ -30,54 +25,41 @@ export function WindowControls({
   className,
   ...props
 }: WindowControlsProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<WindowControlsHandle | null>(null);
+  const callbacksRef = useRef({ onMinimize, onMaximize, onClose });
+  callbacksRef.current = { onMinimize, onMaximize, onClose };
+
+  const initialRef = useRef({ isMaximized, className });
+  initialRef.current = { isMaximized, className };
+
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountWindowControls({
+      isMaximized: initialRef.current.isMaximized,
+      className: initialRef.current.className,
+      onMinimize: () => callbacksRef.current.onMinimize?.(),
+      onMaximize: () => callbacksRef.current.onMaximize?.(),
+      onClose: () => callbacksRef.current.onClose?.(),
+    });
+    handleRef.current = handle;
+    host.appendChild(handle.element);
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    handleRef.current?.update({ isMaximized, className });
+  }, [isMaximized, className]);
+
   return (
     <div
-      aria-label="Window management"
-      className={cn("flex h-full items-center select-none", className)}
+      ref={hostRef}
+      style={{ display: "contents" }}
       {...props}
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        tabIndex={-1}
-        aria-label="Minimize"
-        data-app-region="no-drag"
-        style={noDragStyle}
-        onClick={onMinimize}
-        className="flex h-full w-[var(--sat-chrome-caption-button-width)] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
-      >
-        <Icon name="minus" size={12} aria-hidden />
-      </Button>
-
-      <Button
-        type="button"
-        variant="ghost"
-        tabIndex={-1}
-        aria-label={isMaximized ? "Restore" : "Maximize"}
-        data-app-region="no-drag"
-        style={noDragStyle}
-        onClick={onMaximize}
-        className="flex h-full w-[var(--sat-chrome-caption-button-width)] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_7%,transparent)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
-      >
-        {isMaximized ? (
-          <Icon name="copy" size={12} aria-hidden />
-        ) : (
-          <Icon name="square" size={12} aria-hidden />
-        )}
-      </Button>
-
-      <Button
-        type="button"
-        variant="ghost"
-        tabIndex={-1}
-        aria-label="Close"
-        data-app-region="no-drag"
-        style={noDragStyle}
-        onClick={onClose}
-        className="flex h-full w-[var(--sat-chrome-caption-button-width)] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-state-danger)] hover:text-[var(--sat-text-inverse)] active:bg-[var(--sat-state-danger)] active:text-[var(--sat-text-inverse)]"
-      >
-        <Icon name="x" size={12} aria-hidden />
-      </Button>
-    </div>
+    />
   );
 }

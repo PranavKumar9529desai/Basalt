@@ -1,88 +1,42 @@
-import { useEffect, useState } from "react";
-import { getCurrentWindow } from "@workspace/platform";
-import { getSharedEndpoints } from "../shared/session/bootTransport";
-import { WindowControls as UIWindowControls } from "@workspace/ui/components/window-controls";
+import { useLayoutEffect, useRef } from "react";
+import {
+  isLinuxPlatform,
+  isMacPlatform,
+  isWindowsPlatform,
+  mountAppWindowControls,
+  type AppWindowControlsHandle,
+} from "./windowControlsController";
 
-function platformAttr(): string | null {
-  if (typeof document === "undefined") return null;
-  return document.documentElement.getAttribute("data-platform");
-}
-
-export function isWindowsPlatform(): boolean {
-  if (typeof navigator === "undefined") return false;
-  if (platformAttr() === "windows") return true;
-  return (
-    navigator.userAgent.includes("Windows") ||
-    navigator.userAgent.includes("Win32") ||
-    navigator.userAgent.includes("Win64") ||
-    Boolean(import.meta.env.VITE_SHOW_WINDOW_CONTROLS)
-  );
-}
-
-export function isLinuxPlatform(): boolean {
-  if (typeof navigator === "undefined") return false;
-  return platformAttr() === "linux";
-}
-
-export function isMacPlatform(): boolean {
-  if (typeof navigator === "undefined") return false;
-  if (platformAttr() === "macos") return true;
-  const hasMacPlatform =
-    "platform" in navigator &&
-    typeof navigator.platform === "string" &&
-    navigator.platform.includes("Mac");
-  return navigator.userAgent.includes("Mac") || hasMacPlatform;
-}
+export { isLinuxPlatform, isMacPlatform, isWindowsPlatform };
 
 /**
- * Shell-layer window caption controls.
- *
- * Connects the dumb `UIWindowControls` to `@workspace/platform`'s window API.
- * Renders wherever the window is frameless (Windows, Linux) or forced via
- * `VITE_SHOW_WINDOW_CONTROLS=1`; macOS keeps its native traffic lights.
+ * Thin React adapter over the native `mountAppWindowControls` controller for
+ * remaining legacy/test React surfaces.
  */
 export function WindowControls({ className }: { className?: string } = {}) {
-  const isFrameless = isWindowsPlatform() || isLinuxPlatform();
-  const [isMaximized, setIsMaximized] = useState(false);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<AppWindowControlsHandle | null>(null);
 
-  useEffect(() => {
-    if (!isFrameless) return;
+  const classNameRef = useRef(className);
+  classNameRef.current = className;
 
-    let mounted = true;
-    const win = getCurrentWindow(getSharedEndpoints());
-
-    void win.isMaximized().then((max) => {
-      if (mounted) setIsMaximized(max);
-    });
-
-    const unlistenPromise = win.onResized(async () => {
-      const max = await win.isMaximized();
-      if (mounted) setIsMaximized(max);
-    });
-
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountAppWindowControls({ className: classNameRef.current });
+    handleRef.current = handle;
+    if (handle.element) host.appendChild(handle.element);
     return () => {
-      mounted = false;
-      void unlistenPromise.then((unlisten) => unlisten());
+      handle.destroy();
+      handleRef.current = null;
     };
-  }, [isFrameless]);
+  }, []);
 
-  if (!isFrameless) return null;
+  useLayoutEffect(() => {
+    handleRef.current?.update({ className });
+  }, [className]);
 
-  const win = getCurrentWindow(getSharedEndpoints());
+  if (!isWindowsPlatform() && !isLinuxPlatform()) return null;
 
-  return (
-    <UIWindowControls
-      isMaximized={isMaximized}
-      onMinimize={() => {
-        void win.minimize();
-      }}
-      onMaximize={() => {
-        void win.toggleMaximize();
-      }}
-      onClose={() => {
-        void win.close();
-      }}
-      className={className ?? "h-full"}
-    />
-  );
+  return <div ref={hostRef} style={{ display: "contents" }} />;
 }

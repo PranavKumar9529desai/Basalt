@@ -3,8 +3,11 @@ import {
   mountVanillaButton,
   mountVanillaDialog,
   mountVanillaInput,
+  mountVanillaMenu,
+  mountVanillaProgress,
   mountVanillaSegmentedControl,
   mountVanillaToggle,
+  mountVanillaTooltip,
 } from "./vanilla-primitive";
 import { createAgent } from "./agent";
 
@@ -444,5 +447,154 @@ describe("vanilla dialog portal, focus and cleanup", () => {
     expect(changes.at(-1)).toEqual([false, false]);
     trigger.remove();
     container.remove();
+  });
+});
+
+describe("vanilla menu, tooltip, and progress agent parity", () => {
+  it("exposes menu items, open/close, Escape, and action invocation", async () => {
+    const agent = createAgent({ allow: () => true });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    const actions: string[] = [];
+    let open = false;
+    const menu = mountVanillaMenu({
+      ariaLabel: "Vault actions",
+      open: false,
+      container: root,
+      items: [
+        { value: "vault-b", label: "Vault B" },
+        { kind: "separator" },
+        { value: "change", label: "Change vault…" },
+      ],
+      onAction: (value) => {
+        actions.push(value);
+      },
+      onOpenChange: (next) => {
+        open = next;
+        menu.setOpen(next);
+      },
+    });
+    menu.trigger!.textContent = "Vault A";
+    root.appendChild(menu.trigger!);
+    await Promise.resolve();
+
+    expect(menu.content).toBeNull();
+    const closedEntry = agent
+      .snapshot()
+      .find((entry) => entry.component === "menu");
+    expect(closedEntry).toBeDefined();
+    expect(closedEntry?.open).toBe(false);
+
+    const openResult = await agent.act({
+      steps: [{ ref: closedEntry!.ref, action: "setOpen", args: [true] }],
+    });
+    expect(openResult.ok).toBe(true);
+    expect(open).toBe(true);
+    expect(menu.content).not.toBeNull();
+    expect(menu.content!.querySelectorAll('[role="menuitem"]')).toHaveLength(2);
+
+    const openEntry = agent
+      .snapshot()
+      .find((entry) => entry.component === "menu");
+    expect(openEntry?.open).toBe(true);
+
+    const item = [...menu.content!.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (el) => el.textContent === "Vault B",
+    );
+    expect(item).toBeDefined();
+    item!.click();
+    await Promise.resolve();
+    expect(actions).toEqual(["vault-b"]);
+    expect(open).toBe(false);
+    expect(menu.content).toBeNull();
+
+    // Dynamic update + Escape dismissal
+    menu.update({
+      items: [
+        { value: "rename", label: "Rename note" },
+        { value: "close", label: "Close tab", destructive: true },
+      ],
+    });
+    menu.setOpen(true);
+    await Promise.resolve();
+    expect(menu.content!.textContent).toContain("Rename note");
+    expect(menu.content!.textContent).toContain("Close tab");
+    menu.content!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await Promise.resolve();
+    expect(open).toBe(false);
+    expect(menu.content).toBeNull();
+
+    menu.destroy();
+    root.remove();
+  });
+
+  it("mounts tooltip content lazily and cleans up on destroy", async () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    const btn = mountVanillaButton({
+      type: "button",
+      ariaLabel: "Reset zoom",
+    });
+    btn.element.textContent = "120%";
+    root.appendChild(btn.element);
+
+    const tooltip = mountVanillaTooltip({
+      triggerEl: btn.element,
+      text: "Reset app zoom (Ctrl+0)",
+      open: false,
+      container: root,
+    });
+    expect(tooltip.content?.getAttribute("role")).toBe("tooltip");
+    expect(tooltip.content?.hasAttribute("hidden")).toBe(true);
+    expect(btn.element.getAttribute("aria-label")).toBe("Reset zoom");
+    expect(btn.element.getAttribute("data-slot")).toBe("button");
+
+    tooltip.update({ open: true });
+    await Promise.resolve();
+    expect(tooltip.content?.hasAttribute("hidden")).toBe(false);
+    expect(tooltip.content?.textContent).toBe("Reset app zoom (Ctrl+0)");
+
+    tooltip.update({ text: "Reset zoom" });
+    expect(tooltip.content?.textContent).toBe("Reset zoom");
+
+    tooltip.destroy();
+    expect(tooltip.content).toBeNull();
+    btn.destroy();
+    root.remove();
+  });
+
+  it("mounts progress bar with live ARIA value updates and agent visibility", async () => {
+    const agent = createAgent({ allow: () => true });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    const progress = mountVanillaProgress({
+      ariaLabel: "Vault indexing",
+      value: 40,
+      min: 0,
+      max: 100,
+    });
+    root.appendChild(progress.element);
+    await Promise.resolve();
+
+    expect(progress.element.getAttribute("role")).toBe("progressbar");
+    expect(progress.element.getAttribute("aria-valuenow")).toBe("40");
+    expect(progress.indicatorEl.style.width).toBe("40%");
+
+    const entry = agent
+      .snapshot()
+      .find((item) => item.component === "progress");
+    expect(entry?.label).toBe("Vault indexing");
+
+    progress.update({ value: 85 });
+    expect(progress.element.getAttribute("aria-valuenow")).toBe("85");
+    expect(progress.indicatorEl.style.width).toBe("85%");
+
+    progress.destroy();
+    root.remove();
   });
 });

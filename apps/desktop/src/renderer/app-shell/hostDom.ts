@@ -4,7 +4,14 @@ import { forceLayoutFlush, ttiMark } from "./tti";
 
 export interface WorkspaceFrameElements {
   readonly frameEl: HTMLDivElement;
+  readonly captionSlot: HTMLDivElement;
   readonly workspaceHostEl: HTMLDivElement;
+}
+
+export interface SplashFrameElements {
+  readonly frameEl: HTMLDivElement;
+  readonly captionSlot: HTMLDivElement;
+  readonly bodyEl: HTMLDivElement;
 }
 
 export interface EscapeRootSlot {
@@ -65,7 +72,7 @@ export function createEscapeRootSlot(
 
 /**
  * Create the imperative workspace shell frame hosting the caption gutter,
- * window-controls portal slot, and the workspace tree mount container.
+ * native window-controls slot, and the workspace tree mount container.
  */
 export function createWorkspaceFrameElements(): WorkspaceFrameElements {
   const frameEl = document.createElement("div");
@@ -93,7 +100,33 @@ export function createWorkspaceFrameElements(): WorkspaceFrameElements {
     "horizontal-main-container flex min-h-0 min-w-0 flex-1";
 
   frameEl.append(captionWrap, workspaceHostEl);
-  return { frameEl, workspaceHostEl };
+  return { frameEl, captionSlot, workspaceHostEl };
+}
+
+/**
+ * Create the imperative splash shell frame hosting the window drag region,
+ * native window-controls slot, and native VaultSplash body container.
+ */
+export function createSplashFrameElements(): SplashFrameElements {
+  const frameEl = document.createElement("div");
+  frameEl.setAttribute("data-basalt-splash-frame", "");
+  frameEl.className = "relative flex h-screen w-full flex-col";
+
+  const dragRegion = document.createElement("div");
+  dragRegion.setAttribute("aria-hidden", "true");
+  dragRegion.className =
+    "basalt-drag-region absolute inset-x-0 top-0 z-30 h-[var(--sat-chrome-header-height)]";
+
+  const captionSlot = document.createElement("div");
+  captionSlot.setAttribute("data-basalt-splash-caption-slot", "");
+  captionSlot.className =
+    "absolute right-0 top-0 z-40 flex h-[var(--sat-chrome-header-height)] items-center";
+
+  const bodyEl = document.createElement("div");
+  bodyEl.style.display = "contents";
+
+  frameEl.append(dragRegion, captionSlot, bodyEl);
+  return { frameEl, captionSlot, bodyEl };
 }
 
 /**

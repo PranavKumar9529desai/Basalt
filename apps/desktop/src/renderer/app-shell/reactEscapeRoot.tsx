@@ -1,11 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { lazy, Suspense, useCallback, useLayoutEffect } from "react";
 import ReactDOM from "react-dom/client";
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import { KeybindingProvider } from "@workspace/keybindings/react";
 import { AppearanceEffects } from "../features/settings";
 import { TagColorStyles } from "../features/tags";
-import type { Workspace, WorkspaceLeaf } from "../features/workspace";
+import type { WorkspaceLeaf } from "../features/workspace";
 import { LeafHeader, useGestures } from "../shared";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
 import { usePreviewDeps } from "../shared/hooks/usePreviewDeps";
@@ -18,21 +17,21 @@ import {
 import type { AppRuntime } from "./appRuntime";
 import { LeafPortalHost } from "./LeafPortalHost";
 import { isAllowlistedLegacyView } from "./legacyViewBridge";
+import type { OverlayHost } from "./overlayHost";
 import { Overlays } from "./Overlays";
-import { StatusBar } from "./StatusBar";
 import { ttiMark } from "./tti";
-import { VaultProfile } from "./VaultProfile";
-import { WindowControls } from "./WindowControls";
 
-const VaultSplash = lazy(() =>
-  import("../features/vault/components/VaultSplash").then((m) => ({
-    default: m.VaultSplash,
+const CreateVaultDialog = lazy(() =>
+  import("../features/vault/components/CreateVaultDialog").then((m) => ({
+    default: m.CreateVaultDialog,
   })),
 );
 
 export interface EscapeRootSplashActions {
   readonly isIndexing: boolean;
   readonly status: string | null;
+  readonly isCreateOpen: boolean;
+  onCreateOpenChange(open: boolean): void;
   onOpenVault(): Promise<void>;
   onCreateVaultSubmit(parentPath: string, name: string): Promise<boolean>;
   onPickParentPath(): Promise<string | null>;
@@ -52,6 +51,7 @@ export type EscapeRootState =
       readonly runtime: AppRuntime;
       readonly vaultPath: string;
       readonly workspaceHostEl: HTMLElement;
+      readonly overlayHost?: OverlayHost;
     };
 
 export interface ReactEscapeRoot {
@@ -59,40 +59,21 @@ export interface ReactEscapeRoot {
   dispose(): void;
 }
 
-function LeftDockVaultProfile({
-  workspace,
-  events,
-}: {
-  workspace: Workspace;
-  events: AppRuntime["app"]["events"];
-}) {
-  const [vaultProfileEl, setVaultProfileEl] = useState<HTMLElement | null>(
-    () => workspace.leftSplit.vaultProfileEl,
-  );
-  useEffect(
-    () =>
-      events.on("workspace:layout-changed", () => {
-        setVaultProfileEl(workspace.leftSplit.vaultProfileEl);
-      }),
-    [workspace, events],
-  );
-  if (!vaultProfileEl) return null;
-  return createPortal(<VaultProfile />, vaultProfileEl);
-}
-
 /**
  * Legacy view bridge mounted inside the single host React escape root.
- * Enforces the explicit allowlist from `legacyViewBridge.ts` and delegates
- * stable per-leaf portalling to `LeafPortalHost` without owning state.
+ * Native shell chrome (WindowControls, StatusBar, VaultProfile, VaultSplash,
+ * and HUDs) is mounted directly by `BasaltHost` / `OverlayHost`. This bridge
+ * serves only allowlisted legacy views, lazy unconverted modals, and
+ * quarantined vendor islands until Stage 4 deletes first-party React.
  */
 function LegacyViewBridge({
   runtime,
   vaultPath,
-  workspaceHostEl,
+  overlayHost,
 }: {
   runtime: AppRuntime;
   vaultPath: string;
-  workspaceHostEl: HTMLElement;
+  overlayHost?: OverlayHost;
 }) {
   useGestures();
   const previewDeps = usePreviewDeps(runtime.viewServices);
@@ -159,17 +140,8 @@ function LegacyViewBridge({
     [runtime],
   );
 
-  const captionSlot = workspaceHostEl.querySelector(
-    "[data-basalt-caption-slot]",
-  );
-
   return (
     <>
-      {captionSlot ? createPortal(<WindowControls />, captionSlot) : null}
-      <LeftDockVaultProfile
-        workspace={runtime.workspace}
-        events={runtime.app.events}
-      />
       <TagColorStyles app={runtime.app} />
       <LeafPortalHost
         workspace={runtime.workspace}
@@ -187,8 +159,8 @@ function LegacyViewBridge({
         vaultPath={vaultPath}
         app={runtime.app}
         clipboard={runtime.clipboard}
+        overlayHost={overlayHost}
       />
-      <StatusBar app={runtime.app} />
     </>
   );
 }
@@ -197,34 +169,22 @@ function EscapeRootShell({ state }: { state: EscapeRootState }) {
   const content = (
     <>
       <AppearanceEffects />
-      {state.mode === "splash" ? (
-        <div className="relative flex h-screen w-full flex-col">
-          <div
-            aria-hidden="true"
-            className="basalt-drag-region absolute inset-x-0 top-0 z-30 h-[var(--sat-chrome-header-height)]"
+      {state.mode === "splash" && state.splash.isCreateOpen ? (
+        <Suspense fallback={null}>
+          <CreateVaultDialog
+            open={state.splash.isCreateOpen}
+            onOpenChange={state.splash.onCreateOpenChange}
+            onSubmit={state.splash.onCreateVaultSubmit}
+            onPickParent={state.splash.onPickParentPath}
+            getDefaultParent={state.splash.getDefaultParentPath}
           />
-          <div className="absolute right-0 top-0 z-40 flex h-[var(--sat-chrome-header-height)] items-center">
-            <WindowControls />
-          </div>
-          <Suspense fallback={null}>
-            <VaultSplash
-              isIndexing={state.splash.isIndexing}
-              status={state.splash.status}
-              onOpenVault={() => {
-                void state.splash.onOpenVault();
-              }}
-              onCreateVaultSubmit={state.splash.onCreateVaultSubmit}
-              onPickParentPath={state.splash.onPickParentPath}
-              getDefaultParentPath={state.splash.getDefaultParentPath}
-            />
-          </Suspense>
-        </div>
+        </Suspense>
       ) : null}
       {state.mode === "active" ? (
         <LegacyViewBridge
           runtime={state.runtime}
           vaultPath={state.vaultPath}
-          workspaceHostEl={state.workspaceHostEl}
+          overlayHost={state.overlayHost}
         />
       ) : null}
     </>
@@ -238,8 +198,8 @@ function EscapeRootShell({ state }: { state: EscapeRootState }) {
  *
  * Loaded lazily by `BasaltHost` so `main.ts` and the host state machine stay
  * free of static React imports. Serves only the temporary `LegacyViewBridge`,
- * legacy modals inside `Overlays`, `VaultSplash`, and quarantined vendor
- * islands until Stage 4 deletes first-party React.
+ * unconverted lazy modals inside `Overlays` / `CreateVaultDialog`, and
+ * quarantined vendor islands until Stage 4 deletes first-party React.
  */
 export function createReactEscapeRoot(containerEl: HTMLElement): ReactEscapeRoot {
   const root = ReactDOM.createRoot(containerEl, {

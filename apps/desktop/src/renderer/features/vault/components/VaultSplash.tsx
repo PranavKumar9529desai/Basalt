@@ -26,16 +26,10 @@ interface VaultSplashProps {
 }
 
 /**
- * VaultSplash — First-launch & empty-vault onboarding surface.
- *
- * Implements the hybrid of Concept #6 (Cinematic Minimal Horizon & Magma Corona)
- * and Concept #5 (Dual Action Cards for "Open" vs "Create").
- *
- * Performance Architecture:
- * - 0 bitmap assets (zero decode lag, zero texture memory overhead)
- * - Pure SVG vector geometry for horizon and corona arch (<2KB total)
- * - GPU compositor-only entrance transitions (opacity & translateY only)
- * - Instant mount (<1ms paint), sub-16ms interactive
+ * VaultSplash — React compatibility adapter for first-launch & empty-vault
+ * onboarding; the imperative boot path mounts `mountNativeVaultSplash` from
+ * `app-shell/hostChrome.ts` without React. Keeps `CreateVaultDialog` lazy
+ * until opened.
  */
 export const VaultSplash: FC<VaultSplashProps> = ({
   isIndexing,
@@ -65,18 +59,14 @@ export const VaultSplash: FC<VaultSplashProps> = ({
   };
 
   useEffect(() => {
-    // Trigger GPU entrance animation on next frame after mount
     const raf = requestAnimationFrame(() => setReady(true));
     return () => cancelAnimationFrame(raf);
   }, []);
 
   return (
     <div className="relative flex flex-col items-center justify-center flex-1 w-full h-full min-h-screen overflow-hidden select-none bg-[var(--sat-surface-1)]">
-      {/* ── Center Content Container ── */}
       <div className="relative z-10 flex flex-col items-center justify-center w-full max-w-2xl px-6 gap-8">
-        {/* Brand Hero */}
         <div className="relative flex flex-col items-center gap-6 text-center">
-          {/* ── Soft Atmospheric Magma Glow behind emblem & wordmark (clean, no harsh circular ring) ── */}
           <div
             aria-hidden="true"
             className="absolute -top-16 left-1/2 -translate-x-1/2 pointer-events-none select-none transition-opacity duration-700 ease-out -z-10"
@@ -101,8 +91,6 @@ export const VaultSplash: FC<VaultSplashProps> = ({
                   <stop offset="100%" stopColor="transparent" stopOpacity="0" />
                 </radialGradient>
               </defs>
-
-              {/* Ambient diffuse warm glow */}
               <ellipse
                 cx="340"
                 cy="230"
@@ -113,7 +101,6 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             </svg>
           </div>
 
-          {/* Basalt Emblem — Prominent Hero Display */}
           <div
             className="transition-all duration-500 ease-out"
             style={{
@@ -125,7 +112,6 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             <BasaltMark size="5xl" />
           </div>
 
-          {/* Geometric Wordmark with illuminated ember */}
           <div
             className="transition-all duration-500 ease-out"
             style={{
@@ -137,7 +123,6 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             <BasaltWordmark size="2xl" glow={true} />
           </div>
 
-          {/* Tagline */}
           <p
             className="font-mono sat-type-compact tracking-[0.28em] uppercase text-[var(--sat-text-muted)] transition-opacity duration-500 ease-out"
             style={{
@@ -149,14 +134,8 @@ export const VaultSplash: FC<VaultSplashProps> = ({
           </p>
         </div>
 
-        {/* ── Start actions: one surface, two rows ──
-             An app's first screen should look like the app, not a landing page:
-             a launcher list (VS Code's start list, Obsidian's vault picker) reads
-             as "this is a desktop tool"; two floating cards read as a web form.
-             Hover changes the row background and the chevron only — never the
-             label colour, which is what turned white text black before. */}
         <div
-          className="w-full max-w-[560px] overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] shadow-[0_1px_0_rgba(255,255,255,0.02)] transition-all duration-500 ease-out"
+          className="w-full max-w-[560px] overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] transition-all duration-500 ease-out"
           style={{
             opacity: ready ? 1 : 0,
             transform: ready ? "translateY(0)" : "translateY(10px)",
@@ -181,7 +160,8 @@ export const VaultSplash: FC<VaultSplashProps> = ({
                 Choose a folder containing your Markdown files.
               </span>
             </span>
-            <Icon name="chevron-right"
+            <Icon
+              name="chevron-right"
               size={16}
               className="shrink-0 text-[var(--sat-text-faint)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[var(--sat-text-secondary)]"
             />
@@ -207,14 +187,14 @@ export const VaultSplash: FC<VaultSplashProps> = ({
                 Create a new empty workspace in a new folder.
               </span>
             </span>
-            <Icon name="chevron-right"
+            <Icon
+              name="chevron-right"
               size={16}
               className="shrink-0 text-[var(--sat-text-faint)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[var(--sat-text-secondary)]"
             />
           </Button>
         </div>
 
-        {/* ── Create New Vault Modal Dialog ── */}
         {isCreateOpen && (
           <Suspense fallback={null}>
             <CreateVaultDialog
@@ -228,7 +208,6 @@ export const VaultSplash: FC<VaultSplashProps> = ({
           </Suspense>
         )}
 
-        {/* ── Status / Indexing Indicator ── */}
         <div className="min-h-[28px] flex items-center justify-center">
           {isIndexing ? (
             <div className="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[var(--sat-surface-2)] border border-[var(--sat-accent-primary)]/30 text-[var(--sat-accent-primary)] shadow-sm animate-pulse">
@@ -248,7 +227,6 @@ export const VaultSplash: FC<VaultSplashProps> = ({
         </div>
       </div>
 
-      {/* ── Basalt Volcanic Mountain Horizon Silhouette (Concept #6) ── */}
       <div
         aria-hidden="true"
         className="absolute bottom-0 left-0 right-0 w-full h-32 md:h-44 pointer-events-none select-none transition-opacity duration-700 ease-out"
@@ -292,8 +270,6 @@ export const VaultSplash: FC<VaultSplashProps> = ({
               <stop offset="100%" stopColor="var(--sat-surface-1)" stopOpacity="1" />
             </linearGradient>
           </defs>
-
-          {/* Ambient horizon warmth */}
           <rect
             x="0"
             y="80"
@@ -301,20 +277,14 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             height="120"
             fill={`url(#horizon-ambient-${uid})`}
           />
-
-          {/* Distant volcanic mountain ridge */}
           <path
             d="M0 200 L0 130 L160 105 L360 140 L540 85 L720 125 L900 75 L1100 135 L1280 100 L1440 120 L1440 200 Z"
             fill={`url(#mountain-back-${uid})`}
           />
-
-          {/* Foreground volcanic peaks */}
           <path
             d="M0 200 L0 160 L130 130 L270 170 L420 120 L590 165 L760 130 L950 175 L1130 125 L1300 160 L1440 145 L1440 200 Z"
             fill={`url(#mountain-front-${uid})`}
           />
-
-          {/* Base bottom strip */}
           <rect x="0" y="195" width="1440" height="5" style={{ fill: "var(--sat-surface-1)" }} />
         </svg>
       </div>

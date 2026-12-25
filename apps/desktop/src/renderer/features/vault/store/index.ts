@@ -18,6 +18,7 @@ interface VaultModalState {
   recoveryPath: string | null;
   openRecovery: (path?: string | null) => void;
   closeRecovery: () => void;
+  reset: () => void;
 }
 
 export const useVaultModalStore = create<VaultModalState>()((set) => ({
@@ -26,7 +27,12 @@ export const useVaultModalStore = create<VaultModalState>()((set) => ({
   openRecovery: (path = null) =>
     set({ isRecoveryOpen: true, recoveryPath: path }),
   closeRecovery: () => set({ isRecoveryOpen: false, recoveryPath: null }),
+  reset: () => set({ isRecoveryOpen: false, recoveryPath: null }),
 }));
+
+export function resetVaultModalState(): void {
+  useVaultModalStore.getState().reset();
+}
 
 export interface VaultTreeState extends VaultTreeSnapshot {
   setTreeNodes: (nodes: FlatTreeNode[]) => void;

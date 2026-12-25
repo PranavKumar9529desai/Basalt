@@ -1,6 +1,14 @@
 export type { App } from "./App";
 export { createApp, type CreateAppOptions } from "./createApp";
 export { EventBus } from "./EventBus";
+export {
+  NoticeService,
+  type NoticeAction,
+  type NoticeEntry,
+  type NoticeScope,
+  type NoticeSource,
+  type ShowNoticeInput,
+} from "./NoticeService";
 export { GraphClient, createGraphClient } from "./GraphClient";
 export {
   RecentsModel,

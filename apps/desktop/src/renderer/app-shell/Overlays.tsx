@@ -1,5 +1,3 @@
-import { basename } from "@workspace/ui";
-import { RecoveryToast } from "@workspace/ui/components/recovery-toast";
 import { expectSuccess } from "@workspace/platform";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { OpenNoteOptions } from "@workspace/views";
@@ -12,7 +10,6 @@ import { useSearch } from "../features/search";
 import {
   useSettingsModalStore,
   useLiveThemePreviewStore,
-  ZoomIndicatorPill,
 } from "../features/settings";
 import { useExportStore } from "../features/export";
 import { useTemplatePickerStore } from "../features/templates";
@@ -28,7 +25,6 @@ import {
 } from "../features/editor";
 import { usePluginsStore } from "../features/plugins";
 import {
-  IndexingProgressToast,
   useIndexingSnapshot,
   useVaultExplorerStore,
   useVaultModalStore,
@@ -46,16 +42,12 @@ import {
   refreshTree,
 } from "../shared/actions/workspaceActions";
 import { getSharedEndpoints } from "../shared/session/bootTransport";
+import type { OverlayHost, OverlayKind } from "./overlayHost";
+
 // Overlay modals are lazy (ADR-043 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
 // the startup bundle. Chunks load from disk in ~1ms on first open, with no
-// idle prefetch (that would re-download them into the boot graph).
-//
-// IMPORTANT: import the COMPONENT module directly, not the feature barrel.
-// Each barrel is also statically imported by boot code (store/mergeSettings/
-// setTaskContext), and a dynamic import of an entry-resident module forces
-// ALL of its re-exports into the entry chunk — which is how search UI,
-// SettingsModal sections and the preview CodeMirror graph used to ride in.
+// idle prefetch. Import COMPONENT modules directly, not feature barrels.
 const CommandPalette = lazy(() =>
   import("../features/editor/components/CommandPalette").then((m) => ({
     default: m.CommandPalette,
@@ -137,6 +129,21 @@ const PluginNoticeContainer = lazy(() =>
   })),
 );
 
+function useOverlayRegistration(
+  overlayHost: OverlayHost | undefined,
+  kind: OverlayKind,
+  open: boolean,
+  onEscape?: () => void,
+): void {
+  useEffect(() => {
+    if (!overlayHost || !open) return;
+    overlayHost.openOverlay({ id: kind, kind, onEscape });
+    return () => {
+      overlayHost.closeOverlay(kind);
+    };
+  }, [overlayHost, kind, open, onEscape]);
+}
+
 interface TaskModalProps {
   getActivePath: () => string | null;
 }
@@ -157,8 +164,15 @@ interface OverlaysProps {
     recents?: RecentsModel;
   } | null;
   clipboard?: ClipboardService;
+  overlayHost?: OverlayHost;
 }
 
+/**
+ * Lazy escape-root bridge for unconverted React modals only.
+ * Every modal mounts solely while open, registers with `OverlayHost` for
+ * unified stack/focus/Escape/vault-switch reset management, and native HUDs
+ * (indexing, zoom, recovery, notices) live directly on `OverlayHost`.
+ */
 export function Overlays({
   onSearchOpen,
   onCreateNote,
@@ -167,6 +181,7 @@ export function Overlays({
   vaultPath,
   app,
   clipboard,
+  overlayHost,
 }: OverlaysProps) {
   const isSearchOpen = useSearch(app?.search, (s) => s.isSearchOpen, false);
   const isSwitcherOpen = useSearch(app?.search, (s) => s.isSwitcherOpen, false);
@@ -175,8 +190,6 @@ export function Overlays({
   const isTemplatePickerOpen = useTemplatePickerStore((s) => s.isOpen);
   const isTaskModalOpen = useTaskModalStore((s) => s.isOpen);
   const isThemePickerOpen = useLiveThemePreviewStore((s) => s.isOpen);
-  // A paste owns one surface: the chooser when it is ambiguous, otherwise the
-  // warnings it produced (failed media, widget kept as Markdown).
   const [hasPasteAs, setHasPasteAs] = useState(
     () => Boolean(getPendingPasteAs()) || visiblePasteWarnings().length > 0,
   );
@@ -193,55 +206,6 @@ export function Overlays({
   const hasPluginPrompt = usePluginsStore((s) => s.pendingPrompt !== null);
   const hasPluginNotices = usePluginsStore((s) => s.notices.length > 0);
 
-  useEffect(() => {
-    return subscribePasteAsPicker(() => {
-      setHasPasteAs(
-        Boolean(getPendingPasteAs()) || visiblePasteWarnings().length > 0,
-      );
-    });
-  }, []);
-
-  useEffect(() => {
-    return subscribeComposerStep(() => {
-      setHasComposerStep(Boolean(getComposerStep()));
-    });
-  }, []);
-
-  // Recents LRU (T4) — newest-first, persisted; the switcher shows these
-  // while the query is empty. Read lazily so Overlays does not re-render
-  // on every recents change.
-  const getRecentPaths = useCallback(
-    () => [...(app?.recents?.paths ?? [])],
-    [app],
-  );
-
-  // Current-leaf creation goes through the canonical create-from-query path;
-  // modifier targets (new tab / split) need the created path to open in that
-  // target, so they reuse the same creation endpoint and open action.
-  const createSwitcherNote = useCallback(
-    async (name: string, options?: QuickSwitcherOpenOptions) => {
-      const mode = options?.mode ?? "current";
-      if (mode === "current") return onCreateNote(name);
-      const query = name.trim();
-      if (!query) return false;
-      try {
-        // `create_note` applies the canonical Markdown filename and collision
-        // rules; passing the raw query mirrors `createNoteFromQuery`.
-        const result = await getSharedEndpoints().queries
-          .create_note({ name: query, parent: null })
-          .then(expectSuccess);
-        if (!result) return false;
-        await refreshTree();
-        void openNote(result.path, { mode });
-        return true;
-      } catch (err) {
-        console.error("[Overlays] create_note failed:", err);
-        return false;
-      }
-    },
-    [onCreateNote],
-  );
-
   const isDeleteConfirmOpen = useVaultExplorerStore(
     (s) => s.isDeleteConfirmOpen,
   );
@@ -257,17 +221,88 @@ export function Overlays({
   const closeFileRecovery = useCallback((open: boolean) => {
     if (!open) useVaultModalStore.getState().closeRecovery();
   }, []);
-  const [recoveredPath, setRecoveredPath] = useState<string | null>(null);
-  const handleRecoveryRestored = useCallback((path: string) => {
-    getEditorControllerRegistry()?.reloadPath(path);
-    void refreshTree();
-    setRecoveredPath(path);
-  }, []);
+
   useEffect(() => {
-    if (!recoveredPath) return;
-    const timer = window.setTimeout(() => setRecoveredPath(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [recoveredPath]);
+    return subscribePasteAsPicker(() => {
+      setHasPasteAs(
+        Boolean(getPendingPasteAs()) || visiblePasteWarnings().length > 0,
+      );
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeComposerStep(() => {
+      setHasComposerStep(Boolean(getComposerStep()));
+    });
+  }, []);
+
+  // Register open React modal leaves with host-owned OverlayHost.
+  useOverlayRegistration(
+    overlayHost,
+    "delete-confirm",
+    isDeleteConfirmOpen,
+    useCallback(() => setDeleteConfirmOpen(false), [setDeleteConfirmOpen]),
+  );
+  useOverlayRegistration(overlayHost, "search", isSearchOpen);
+  useOverlayRegistration(overlayHost, "quick-switcher", isSwitcherOpen);
+  useOverlayRegistration(
+    overlayHost,
+    "settings",
+    isSettingsOpen,
+    useCallback(() => useSettingsModalStore.getState().close(), []),
+  );
+  useOverlayRegistration(overlayHost, "export", isExportOpen);
+  useOverlayRegistration(overlayHost, "template-picker", isTemplatePickerOpen);
+  useOverlayRegistration(overlayHost, "create-task", isTaskModalOpen);
+  useOverlayRegistration(overlayHost, "paste-as", hasPasteAs);
+  useOverlayRegistration(overlayHost, "composer", hasComposerStep);
+  useOverlayRegistration(overlayHost, "theme-picker", isThemePickerOpen);
+  useOverlayRegistration(
+    overlayHost,
+    "file-recovery",
+    isFileRecoveryOpen,
+    useCallback(() => useVaultModalStore.getState().closeRecovery(), []),
+  );
+  useOverlayRegistration(overlayHost, "lightbox", isLightboxOpen, closeLightbox);
+  useOverlayRegistration(overlayHost, "plugin-modal", hasPluginModal);
+  useOverlayRegistration(overlayHost, "plugin-prompt", hasPluginPrompt);
+
+  const getRecentPaths = useCallback(
+    () => [...(app?.recents?.paths ?? [])],
+    [app],
+  );
+
+  const createSwitcherNote = useCallback(
+    async (name: string, options?: QuickSwitcherOpenOptions) => {
+      const mode = options?.mode ?? "current";
+      if (mode === "current") return onCreateNote(name);
+      const query = name.trim();
+      if (!query) return false;
+      try {
+        const result = await getSharedEndpoints().queries
+          .create_note({ name: query, parent: null })
+          .then(expectSuccess);
+        if (!result) return false;
+        await refreshTree();
+        void openNote(result.path, { mode });
+        return true;
+      } catch (err) {
+        console.error("[Overlays] create_note failed:", err);
+        return false;
+      }
+    },
+    [onCreateNote],
+  );
+
+  const handleRecoveryRestored = useCallback(
+    (path: string) => {
+      getEditorControllerRegistry()?.reloadPath(path);
+      void refreshTree();
+      overlayHost?.notices.showRecoveryRestored(path);
+    },
+    [overlayHost],
+  );
+
   return (
     <>
       <Suspense fallback={null}>
@@ -331,8 +366,6 @@ export function Overlays({
             onIndexChange={setLightboxIndex}
             onClose={closeLightbox}
             onOpenSystem={(target: string) => {
-              // `LightboxImage.url` is already resolved by the caller
-              // (`resolveAsset` → file URL), so hand it straight to the opener.
               void openInSystem(target);
             }}
             onCopyImage={(item: { url: string }) => {
@@ -345,19 +378,6 @@ export function Overlays({
         {hasPluginPrompt && <PluginPromptDialog />}
       </Suspense>
 
-      <IndexingProgressToast vault={app?.vault} />
-      <ZoomIndicatorPill />
-      {recoveredPath && (
-        <RecoveryToast
-          fileName={basename(recoveredPath)}
-          onOpen={() => {
-            const path = recoveredPath;
-            setRecoveredPath(null);
-            onSearchOpen(path);
-          }}
-          onDismiss={() => setRecoveredPath(null)}
-        />
-      )}
       <Suspense fallback={null}>
         <ObsidianImportPrompt
           vaultPath={vaultPath}
