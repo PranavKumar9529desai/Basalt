@@ -1,17 +1,24 @@
 import { useKeybindingService } from "@workspace/keybindings/react";
 import { useLayoutEffect, useRef } from "react";
-import { CommandPaletteController } from "../lib/commandPaletteController";
 
-/** Thin host for the imperative command palette controller. */
+import {
+  mountCommandPalette,
+  type CommandPaletteHandle,
+} from "./CommandPalette.native";
+
+/**
+ * Compatibility host for the unowned Overlays lazy import; the native palette
+ * lifecycle lives in CommandPalette.native.ts (wrapper cleanup deferred to #647).
+ */
 export function CommandPalette() {
   const keybindingService = useKeybindingService();
-  const controllerRef = useRef<CommandPaletteController | null>(null);
+  const handleRef = useRef<CommandPaletteHandle | null>(null);
   useLayoutEffect(() => {
-    const controller = new CommandPaletteController({ keybindingService });
-    controllerRef.current = controller;
+    const handle = mountCommandPalette({ keybindingService });
+    handleRef.current = handle;
     return () => {
-      controller.destroy();
-      controllerRef.current = null;
+      handle.destroy();
+      handleRef.current = null;
     };
   }, [keybindingService]);
   return null;

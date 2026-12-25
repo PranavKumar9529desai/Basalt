@@ -1,19 +1,19 @@
 import { useLayoutEffect, useRef } from "react";
-import { TemplatePickerController } from "../lib/pickerController";
+
+import { mountTemplatePicker, type TemplatePickerHandle } from "./Picker.native";
 
 /**
- * Template picker modal (ADR-046). Lists templates from the configured
- * template folder; confirming inserts the expanded template at the cursor in
- * the active editor.
+ * Compatibility host for the unowned Overlays lazy import; the native picker
+ * lifecycle lives in Picker.native.ts (wrapper cleanup deferred to #647).
  */
 export function TemplatePicker() {
-  const controllerRef = useRef<TemplatePickerController | null>(null);
+  const handleRef = useRef<TemplatePickerHandle | null>(null);
   useLayoutEffect(() => {
-    const controller = new TemplatePickerController();
-    controllerRef.current = controller;
+    const handle = mountTemplatePicker();
+    handleRef.current = handle;
     return () => {
-      controller.destroy();
-      controllerRef.current = null;
+      handle.destroy();
+      handleRef.current = null;
     };
   }, []);
   return null;
