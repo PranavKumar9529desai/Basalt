@@ -9,10 +9,17 @@ import {
   type GraphRuntimeOptions,
   type GraphRuntimeSnapshot,
 } from "./lib/graphRuntime";
-import type { GraphLeafHandle } from "./lib/graphLeafRegistry";
+import type { GraphLeafHandle } from "./lib/graphSessionService";
 import type { GraphHandlers, InteractionsContext } from "./lib/interactions";
 import type { ColorContext, ThemeColors } from "./lib/themeColors";
 import type { ViewTransform } from "./types";
+
+export {
+  GraphSessionService,
+  type GraphLeafHandle,
+  type GraphSessionCallResult,
+  type GraphSessionTransport,
+} from "./lib/graphSessionService";
 
 export type {
   GraphRuntimeController,

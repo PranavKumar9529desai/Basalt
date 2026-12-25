@@ -81,8 +81,9 @@ describe("createApp", () => {
 
   it("constructs the full hub around the injected transport", () => {
     expect(app.directTransport).toBe(transport);
-    // One ingress focus listener, four vault client feeds, one plugin host reset feed, and one search reset feed.
-    expect(app.events.listenerCount()).toBe(7);
+    // One ingress focus listener, four vault client feeds, one plugin host
+    // reset feed, one search reset feed, and one graph reset feed.
+    expect(app.events.listenerCount()).toBe(8);
     expect(app.workspace).toBeUndefined();
     expect(app.keymap).toBeUndefined();
     expect(app.vault).toBeDefined();
@@ -92,6 +93,7 @@ describe("createApp", () => {
     expect(app.plugins).toBeDefined();
     expect(app.search).toBeDefined();
     expect(app.tagRecords).toBeDefined();
+    expect(app.graphSessions).toBeDefined();
     expect(transport.listenerCount()).toBe(5);
     expect(focusTarget.count()).toBe(1);
     expect(visibilityTarget.count()).toBe(1);

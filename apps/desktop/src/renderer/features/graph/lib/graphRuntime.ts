@@ -24,9 +24,9 @@ import {
   toWorld,
 } from "./geometry";
 import {
-  graphLeafRegistry,
+  GraphSessionService,
   type GraphLeafHandle,
-} from "./graphLeafRegistry";
+} from "./graphSessionService";
 import {
   decodeGraphSessionOpen,
   decodeGraphSessionStep,
@@ -74,7 +74,7 @@ export class GraphRuntimeController {
   private motion: CameraMotion;
   private grid: SpatialGrid;
   private readonly gridCellSize: number;
-  private readonly leafDisposers = new Map<string, { dispose: () => void }>();
+  readonly sessionService: GraphSessionService;
   private disposed = false;
 
   constructor(options: GraphRuntimeOptions = {}) {
@@ -86,6 +86,7 @@ export class GraphRuntimeController {
     this.motion = createCameraMotion(this.camera);
     this.gridCellSize = options.gridCellSize ?? 50;
     this.grid = new SpatialGrid(this.gridCellSize);
+    this.sessionService = new GraphSessionService();
   }
 
   private get active(): boolean {
@@ -97,7 +98,7 @@ export class GraphRuntimeController {
       camera: this.camera,
       keys: this.keys,
       motion: this.motion,
-      leafCount: this.leafDisposers.size,
+      leafCount: this.sessionService.leafCount,
     };
   }
 
@@ -327,29 +328,15 @@ export class GraphRuntimeController {
     handle: GraphLeafHandle,
   ): { dispose: () => void } {
     if (!this.active) return { dispose: () => {} };
-    this.leafDisposers.get(tabId)?.dispose();
-    const registration = graphLeafRegistry.register(tabId, handle);
-    const tracked = {
-      dispose: () => {
-        registration.dispose();
-        if (this.leafDisposers.get(tabId) === tracked) {
-          this.leafDisposers.delete(tabId);
-        }
-      },
-    };
-    this.leafDisposers.set(tabId, tracked);
-    return tracked;
+    return this.sessionService.registerLeaf(tabId, handle);
   }
 
   getLeaf(tabId: string | undefined): GraphLeafHandle | undefined {
-    return graphLeafRegistry.get(tabId);
+    return this.sessionService.getLeafHandle(tabId);
   }
 
   disposeLeaves(): void {
-    for (const disposer of this.leafDisposers.values()) {
-      disposer.dispose();
-    }
-    this.leafDisposers.clear();
+    this.sessionService.reset();
   }
 
   getGraphBenchHandle(): GraphBenchHandle | null {
@@ -391,7 +378,7 @@ export class GraphRuntimeController {
   dispose(): void {
     if (!this.active) return;
     this.disposed = true;
-    this.disposeLeaves();
+    this.sessionService.dispose();
     this.camera = { scale: 1, ox: 0, oy: 0 };
     this.keys = createCameraKeys();
     this.motion = createCameraMotion(this.camera);

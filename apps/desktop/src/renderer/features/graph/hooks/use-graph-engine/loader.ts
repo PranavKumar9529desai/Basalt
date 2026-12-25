@@ -1,5 +1,4 @@
 import { RunOnceScheduler } from "@workspace/utils";
-import { getViewEndpoints } from "@workspace/views";
 import {
   decodeGraphSessionOpen,
   type DecodedGraphSessionFull,
@@ -111,6 +110,11 @@ export function initLoader(ctx: EngineContext): Loader {
   let disposed = false;
   let seq = 0;
   const isVisible = (): boolean => ctx.visibleRef?.current !== false;
+  const leafId = ctx.leafIdRef?.current ?? "graph-leaf";
+  const graphSessions = ctx.graphSessionsRef?.current;
+  if (graphSessions && !graphSessions.getSessionId(leafId)) {
+    ctx.sessionIdRef.current = graphSessions.createSession(leafId);
+  }
 
   const openSession = async (opts: OpenSessionOptions = {}): Promise<void> => {
     if (disposed) return;
@@ -126,8 +130,17 @@ export function initLoader(ctx: EngineContext): Loader {
         : null;
 
     try {
-      const outcome = await getViewEndpoints().bulk.graph_session_open({
-        sessionId: ctx.sessionIdRef.current,
+      const sessionService = ctx.graphSessionsRef?.current;
+      if (!sessionService) {
+        throw new Error("Graph session service unavailable");
+      }
+      const mappedSession = sessionService.getSessionId(leafId);
+      if (mappedSession) {
+        ctx.sessionIdRef.current = mappedSession;
+      } else {
+        ctx.sessionIdRef.current = sessionService.createSession(leafId);
+      }
+      const outcome = await sessionService.open(ctx.sessionIdRef.current, {
         query: c.query,
         showOrphans: c.showOrphans,
         showTags: c.showTags,
@@ -154,9 +167,7 @@ export function initLoader(ctx: EngineContext): Loader {
       });
 
       if (disposed || mySeq !== seq) return;
-      if (!outcome.ok) {
-        throw new Error(`${outcome.error.code}: ${outcome.error.message}`);
-      }
+      if (!outcome.ok) return;
       const buf = outcome.value;
       if (!buf || buf.byteLength === 0) {
         throw new Error("No graph data returned from vault");
@@ -256,9 +267,10 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.visibilityListenersRef?.current.delete(onVisibility);
       unlisten?.();
       unlistenSettled?.();
-      void getViewEndpoints()
-        .queries.graph_session_close({ sessionId: ctx.sessionIdRef.current })
-        .catch(() => {});
+      const sessionService = ctx.graphSessionsRef?.current;
+      if (sessionService) {
+        void sessionService.closeLeaf(ctx.leafIdRef?.current ?? leafId).catch(() => {});
+      }
     },
   };
 }

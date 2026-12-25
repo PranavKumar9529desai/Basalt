@@ -11,6 +11,7 @@ import { createEndpointTables } from "@workspace/platform";
 import { OPEN_HEADER_BYTES } from "../../lib/graphSessionWire";
 import { SpatialGrid } from "../../lib/spatialGrid";
 import { FALLBACK_COLORS } from "../../lib/themeColors";
+import { GraphSessionService } from "../../lib/graphSessionService";
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/platform")>();
@@ -87,8 +88,30 @@ function makeContext() {
     indexingSettled: null as (() => void) | null,
   };
   const visibilityListeners = new Set<(v: boolean) => void>();
+  const graphSessions = new GraphSessionService({
+    open: async (args) => {
+      const outcome = (await openSession(args)) as {
+        ok: boolean;
+        value?: Uint8Array;
+        error?: { code: string; message: string };
+      };
+      if (!outcome.ok) {
+        throw new Error(
+          `${outcome.error?.code ?? "error"}: ${outcome.error?.message ?? "failed"}`,
+        );
+      }
+      return outcome.value!;
+    },
+    step: async () => new Uint8Array(0),
+    close: async () => {
+      await closeSession();
+      return true;
+    },
+  });
   const ctx = {
-    sessionIdRef: { current: "test-session" },
+    sessionIdRef: { current: "" },
+    leafIdRef: { current: "loader-freshness-leaf" },
+    graphSessionsRef: { current: graphSessions },
     openSessionRef: { current: async () => {} },
     settledRef: { current: false },
     landmarkScoresRef: { current: new Float32Array(0) },

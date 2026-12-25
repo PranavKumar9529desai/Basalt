@@ -118,3 +118,9 @@ export {
   type ViewMountContext,
   type ViewRegistryService,
 } from "./host";
+export type {
+  GraphLeafHandleLike,
+  GraphSessionCallResultLike,
+  GraphSessionServiceLike,
+  GraphSessionStaleResultLike,
+} from "./services";

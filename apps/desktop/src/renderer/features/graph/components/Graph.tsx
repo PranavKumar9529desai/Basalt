@@ -18,7 +18,6 @@ import {
   type GraphEngineControls,
 } from "../hooks/use-graph-engine";
 import { MIN_SCALE } from "../lib/geometry";
-import { graphLeafRegistry } from "../lib/graphLeafRegistry";
 import {
   createGraphLeafStore,
   GraphLeafContext,
@@ -122,6 +121,8 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
     setQuery,
     controls: controlsRef,
     vaultPath: services.vaultPath ?? "",
+    leafId: tab.id,
+    graphSessions: services.graphSessions,
     onFileChanged: services.onVaultLinksChanged,
     onIndexingSettled: services.onIndexingSettled,
   });
@@ -172,11 +173,14 @@ function GraphLeaf({ tab, leaf }: ViewProps) {
   }, [tab.id, store, viewRef, services]);
 
   useEffect(() => {
-    return graphLeafRegistry.register(tab.id, {
+    const reg = services.graphSessions?.registerLeaf(tab.id, {
       startProgression,
       startRadialProgression,
-    }).dispose;
-  }, [tab.id, startProgression, startRadialProgression]);
+    });
+    return () => {
+      reg?.dispose();
+    };
+  }, [services.graphSessions, tab.id, startProgression, startRadialProgression]);
 
   const rebuildSchedulerRef = useRef<RunOnceScheduler | null>(null);
   // StrictMode re-runs effects: the unmount cleanup disposes the scheduler,

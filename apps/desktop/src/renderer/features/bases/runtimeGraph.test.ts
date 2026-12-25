@@ -88,7 +88,6 @@ const FEATURES: FeatureScope[] = [
       "GraphLeafContext",
       "createGraphLeafStore",
       "graphBenchHandle",
-      "graphLeafRegistry",
       "useGraphLeafStore",
     ],
   },

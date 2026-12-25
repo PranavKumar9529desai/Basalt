@@ -8,6 +8,7 @@ import type {
   EndpointTables,
 } from "@workspace/platform";
 import type { EventBus } from "./EventBus";
+import type { GraphClient } from "./GraphClient";
 import type { RecentsModel as RecentsClient } from "./recents";
 import type { PluginHostClient } from "./PluginHostClient";
 import type { SearchClient } from "./SearchClient";
@@ -28,6 +29,7 @@ export interface App extends AppHub {
   readonly viewStates: ViewStateRegistry;
   readonly settings: SettingsClient;
   readonly plugins: PluginHostClient;
+  readonly graphSessions: GraphClient;
   readonly search: SearchClient;
   readonly tagRecords: TagRecordsClient;
   readonly workspace?: unknown;

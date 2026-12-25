@@ -331,11 +331,19 @@ impl VaultSession {
         self.base_sessions.lock().clear();
     }
 
+    /// Drop every graph cache owned by this session.
+    pub fn clear_graph_sessions(&self) {
+        self.graph_sessions.lock().clear();
+        *self.graph_snapshot_cache.lock() = None;
+        self.graph_community_cache.lock().clear();
+    }
+
     /// Disarm watcher and flag the session as cancelled so background batches exit immediately.
     pub fn cancel(&self) {
         *self.watcher.write() = None;
         self.is_cancelled.store(true, Ordering::Relaxed);
         self.clear_base_sessions();
+        self.clear_graph_sessions();
     }
 
     /// Open and retain the workspace database for the session's vault path.
@@ -425,5 +433,27 @@ mod tests {
         let alternate = session.note_write_lock(&dotted);
 
         assert!(Arc::ptr_eq(&plain, &alternate));
+    }
+
+    #[test]
+    fn cancel_clears_graph_sessions_and_derived_caches() {
+        let session = VaultSession::new(
+            PathBuf::from("/vault"),
+            basalt_types::GenerationSource::new(0).token(),
+        );
+        let rev = {
+            let vault = session.vault.read();
+            session.graph_snapshot_revision(&vault)
+        };
+        session
+            .graph_community_cache
+            .lock()
+            .push_back(((rev, 42), Arc::new(vec![0, 1, 0])));
+        assert_eq!(session.graph_community_cache.lock().len(), 1);
+        session.cancel();
+        assert!(session.is_cancelled.load(Ordering::Relaxed));
+        assert_eq!(session.graph_sessions.lock().len(), 0);
+        assert!(session.graph_snapshot_cache.lock().is_none());
+        assert_eq!(session.graph_community_cache.lock().len(), 0);
     }
 }

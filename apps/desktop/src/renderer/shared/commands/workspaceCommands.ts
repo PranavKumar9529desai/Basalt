@@ -4,7 +4,6 @@ import {
 } from "@workspace/commands/pure";
 import { isNotePath } from "@workspace/utils/pure";
 import { toggleBookmarkPath } from "../../features/bookmarks";
-import { graphLeafRegistry } from "../../features/graph";
 import { useVaultModalStore } from "../../features/vault";
 import { createVaultPaletteStep } from "./vaultPaletteStep";
 import { pickAndSetVault } from "../session/vaultSession";
@@ -202,16 +201,22 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
     }),
     commandDeclaration("graph:animate", {
       available: () =>
-        graphLeafRegistry.get(resolveActiveTab()?.id) !== undefined,
+        getAppRuntime()?.app.graphSessions.getLeafHandle(resolveActiveTab()?.id) !==
+        undefined,
       action: () => {
-        graphLeafRegistry.get(resolveActiveTab()?.id)?.startProgression();
+        getAppRuntime()
+          ?.app.graphSessions.getLeafHandle(resolveActiveTab()?.id)
+          ?.startProgression();
       },
     }),
     commandDeclaration("graph:animate:radial", {
       available: () =>
-        graphLeafRegistry.get(resolveActiveTab()?.id) !== undefined,
+        getAppRuntime()?.app.graphSessions.getLeafHandle(resolveActiveTab()?.id) !==
+        undefined,
       action: () => {
-        graphLeafRegistry.get(resolveActiveTab()?.id)?.startRadialProgression();
+        getAppRuntime()
+          ?.app.graphSessions.getLeafHandle(resolveActiveTab()?.id)
+          ?.startRadialProgression();
       },
     }),
     commandDeclaration("editor:toggle-view-mode", {

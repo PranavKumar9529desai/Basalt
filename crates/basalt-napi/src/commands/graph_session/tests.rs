@@ -1080,3 +1080,20 @@ async fn bench_synthetic_25k_graph_session_open() {
         topo_bytes.len()
     );
 }
+
+#[tokio::test]
+async fn vault_session_cancel_clears_open_graph_sessions() {
+    let (_dir, state, _src) = make_test_state();
+    add_note(&state, "a.md", "[[b]]", 10);
+    add_note(&state, "b.md", "", 20);
+
+    let _ = graph_session_open(&state, default_open("cancel-me"))
+        .await
+        .expect("open session");
+    let session = state.session().expect("session");
+    assert!(session.graph_sessions.lock().contains("cancel-me"));
+
+    session.cancel();
+    assert_eq!(session.graph_sessions.lock().len(), 0);
+    assert!(!session.graph_sessions.lock().contains("cancel-me"));
+}

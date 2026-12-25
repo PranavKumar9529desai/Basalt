@@ -10,6 +10,7 @@ import type { ViewTransform } from "../../types";
 import type { GraphFrame } from "../../types";
 import { SpatialGrid } from "../../lib/spatialGrid";
 import { createCameraKeys, type CameraKeys } from "../../lib/cameraKeys";
+import type { GraphSessionServiceLike } from "@workspace/app-api";
 
 /** Live mirror of the leaf controls, written during render so the mount-only
  * engine reads current values without re-mounting. */
@@ -47,6 +48,10 @@ export interface GraphEngineOptions {
   controls: Ref<GraphEngineControls>;
   /** Absolute vault root; scopes the persisted layout store. */
   vaultPath: string;
+  /** Stable tab/leaf identifier used to own the native graph session. */
+  leafId?: string;
+  /** Vault-scoped native graph session service from `ViewServices`. */
+  graphSessions?: GraphSessionServiceLike;
   onFileChanged?: (cb: () => void) => () => void;
   /** Fires when vault indexing settles (indexing-complete). */
   onIndexingSettled?: (cb: () => void) => () => void;
@@ -114,6 +119,8 @@ export interface EngineContext {
   wrapRef: Ref<HTMLDivElement | null>;
   rendererRef: Ref<GraphRenderer | null>;
   sessionIdRef: Ref<string>;
+  leafIdRef: Ref<string>;
+  graphSessionsRef: Ref<GraphSessionServiceLike | undefined>;
   settledRef: Ref<boolean>;
   landmarkScoresRef: Ref<Float32Array>;
   landmarkOrderRef: Ref<Uint32Array>;
@@ -241,11 +248,13 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const labelRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<GraphRenderer | null>(null);
-  const sessionIdRef = useRef<string>(
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : `graph-${Math.random().toString(36).slice(2)}`,
+  const leafIdRef = useRef(opts.leafId ?? "graph-leaf");
+  leafIdRef.current = opts.leafId ?? "graph-leaf";
+  const graphSessionsRef = useRef<GraphSessionServiceLike | undefined>(
+    opts.graphSessions,
   );
+  graphSessionsRef.current = opts.graphSessions;
+  const sessionIdRef = useRef<string>("");
   const settledRef = useRef(false);
   const landmarkScoresRef = useRef<Float32Array>(new Float32Array(0));
   const landmarkOrderRef = useRef<Uint32Array>(new Uint32Array(0));
@@ -346,6 +355,8 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     wrapRef,
     rendererRef,
     sessionIdRef,
+    leafIdRef,
+    graphSessionsRef,
     settledRef,
     landmarkScoresRef,
     landmarkOrderRef,

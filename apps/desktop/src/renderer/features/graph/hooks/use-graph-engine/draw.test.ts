@@ -2,15 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EngineContext } from "./context";
 import { FALLBACK_COLORS } from "../../lib/themeColors";
 import { shouldSyncLivePositions, startDrawLoop } from "./draw";
+import { GraphSessionService } from "../../lib/graphSessionService";
 
 const mockStep = vi.fn();
-vi.mock("@workspace/views", () => ({
-  getViewEndpoints: () => ({
-    bulk: {
-      graph_session_step: mockStep,
-    },
-  }),
-}));
 
 vi.mock("../../lib/graphSessionWire", () => ({
   decodeGraphSessionStep: (v: {
@@ -71,6 +65,20 @@ describe("startDrawLoop pipelined stepping and lazy spatial grid", () => {
         });
       });
 
+    const graphSessions = new GraphSessionService({
+      open: async () => new Uint8Array(0),
+      step: async (args) => {
+        const res = (await mockStep(args)) as {
+          ok: boolean;
+          value: Uint8Array;
+        };
+        if (!res.ok) throw new Error("step failed");
+        return res.value;
+      },
+      close: async () => true,
+    });
+    const sessionId = graphSessions.createSession("draw-test-leaf");
+
     const ctx = {
       glRef: { current: { clientWidth: 800, clientHeight: 600 } },
       labelRef: { current: { getContext: () => null } },
@@ -100,7 +108,9 @@ describe("startDrawLoop pipelined stepping and lazy spatial grid", () => {
       settledRef: { current: false },
       syntheticRef: { current: false },
       pendingStepRef: { current: null },
-      sessionIdRef: { current: 1 },
+      sessionIdRef: { current: sessionId },
+      leafIdRef: { current: "draw-test-leaf" },
+      graphSessionsRef: { current: graphSessions },
       dragRef: { current: null },
       panRef: { current: null },
       lastWheelRef: { current: Number.NEGATIVE_INFINITY },
@@ -163,6 +173,9 @@ describe("startDrawLoop pipelined stepping and lazy spatial grid", () => {
     });
     await Promise.resolve();
     await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
 
     expect(markDirtyCalls).toBe(1);
     expect(buildCalls).toBe(0);
@@ -179,6 +192,9 @@ describe("startDrawLoop pipelined stepping and lazy spatial grid", () => {
         settled: true,
       },
     });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
 

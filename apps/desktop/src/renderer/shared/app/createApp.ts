@@ -5,6 +5,7 @@ import {
 } from "@workspace/views/contracts";
 import type { App } from "./App";
 import { EventBus } from "./EventBus";
+import { GraphClient } from "./GraphClient";
 import { RecentsModel } from "./recents";
 import { createEventIngress } from "./eventIngress";
 import { PluginHostClient } from "./PluginHostClient";
@@ -105,6 +106,9 @@ export function createApp(options: CreateAppOptions): App {
   const tagRecords = new TagRecordsClient(endpoints);
   store.add(() => tagRecords.dispose());
 
+  const graphSessions = new GraphClient(endpoints, events);
+  store.add(() => graphSessions.dispose());
+
   let disposed = false;
 
   return {
@@ -125,6 +129,7 @@ export function createApp(options: CreateAppOptions): App {
       options.initialSettings,
     ),
     plugins,
+    graphSessions,
     search,
     tagRecords,
     requestFocusCheck: () => ingress.requestFocusCheck(),

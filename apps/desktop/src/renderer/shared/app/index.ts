@@ -1,6 +1,7 @@
 export type { App } from "./App";
 export { createApp, type CreateAppOptions } from "./createApp";
 export { EventBus } from "./EventBus";
+export { GraphClient, createGraphClient } from "./GraphClient";
 export {
   RecentsModel,
   DEFAULT_RECENT_QUOTAS,

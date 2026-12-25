@@ -15,6 +15,39 @@ import type { ViewStateRegistry } from "./viewStateRegistry";
 import type { ViewRegistryService } from "./host";
 import type { ResolvedViewDescriptor } from "./views";
 
+export interface GraphLeafHandleLike {
+  startProgression: () => void;
+  startRadialProgression: () => void;
+}
+
+export interface GraphSessionCallResultLike<T> {
+  readonly ok: true;
+  readonly stale: false;
+  readonly value: T;
+}
+
+export interface GraphSessionStaleResultLike {
+  readonly ok: false;
+  readonly stale: true;
+}
+
+export interface GraphSessionServiceLike {
+  createSession(leafId: string): string;
+  getSessionId(leafId: string): string | undefined;
+  open(
+    sessionId: string,
+    args: Record<string, unknown>,
+  ): Promise<GraphSessionCallResultLike<Uint8Array> | GraphSessionStaleResultLike>;
+  step(
+    sessionId: string,
+    args: Record<string, unknown>,
+  ): Promise<GraphSessionCallResultLike<Uint8Array> | GraphSessionStaleResultLike>;
+  close(sessionId: string): Promise<boolean>;
+  closeLeaf(leafId: string): Promise<boolean>;
+  registerLeaf(tabId: string, handle: GraphLeafHandleLike): { dispose: () => void };
+  getLeafHandle(tabId: string | undefined): GraphLeafHandleLike | undefined;
+}
+
 export interface ViewServices {
   endpoints?: EndpointTables;
   directTransport?: DirectTransport;
@@ -76,6 +109,7 @@ export interface ViewServices {
   showNotice?: (message: string, timeoutMs?: number) => void;
   documentAuthority?: DocumentAuthority;
   viewStates?: ViewStateRegistry;
+  graphSessions?: GraphSessionServiceLike;
   views?: Pick<ViewRegistryService, "get" | "viewTypeForPath">;
 }
 

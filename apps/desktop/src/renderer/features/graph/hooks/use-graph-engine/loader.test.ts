@@ -13,6 +13,7 @@ import { installViewServices, type ViewServices } from "@workspace/views";
 import { createEndpointTables } from "@workspace/platform";
 import { SpatialGrid } from "../../lib/spatialGrid";
 import { FALLBACK_COLORS } from "../../lib/themeColors";
+import { GraphSessionService } from "../../lib/graphSessionService";
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/platform")>();
@@ -50,8 +51,30 @@ function makeContext() {
   const unlistenFileChanged = vi.fn();
   const unlistenSettled = vi.fn();
   const pathsRef = { current: ["stale.md"] };
+  const graphSessions = new GraphSessionService({
+    open: async (args) => {
+      const outcome = (await openSession(args)) as {
+        ok: boolean;
+        value?: Uint8Array;
+        error?: { code: string; message: string };
+      };
+      if (!outcome.ok) {
+        throw new Error(
+          `${outcome.error?.code ?? "error"}: ${outcome.error?.message ?? "failed"}`,
+        );
+      }
+      return outcome.value!;
+    },
+    step: async () => new Uint8Array(0),
+    close: async (sessionId) => {
+      const outcome = await closeSession({ sessionId });
+      return outcome.ok && outcome.value;
+    },
+  });
   const ctx = {
-    sessionIdRef: { current: "loader-test-session" },
+    sessionIdRef: { current: "" },
+    leafIdRef: { current: "loader-test-leaf" },
+    graphSessionsRef: { current: graphSessions },
     openSessionRef: { current: async () => {} },
     settledRef: { current: false },
     landmarkScoresRef: { current: new Float32Array(0) },
@@ -204,7 +227,7 @@ describe("initLoader", () => {
     loader.destroy();
     expect(fixture.unlistenFileChanged.mock.calls.length).toBe(1);
     expect(fixture.unlistenSettled.mock.calls.length).toBe(1);
-    expect(closedSession).toBe("loader-test-session");
+    expect(closedSession).toBe(fixture.ctx.sessionIdRef.current);
 
     pending.resolve({ ok: true, value: new Uint8Array(0) });
     await flushMicrotasks();

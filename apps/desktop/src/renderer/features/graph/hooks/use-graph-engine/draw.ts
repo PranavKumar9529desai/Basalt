@@ -2,7 +2,6 @@
 //! smooth hover fade easing, stationary-cursor hover drift re-check,
 //! collision-free overlay labels, and dirty-gated WebGL2 rendering.
 
-import { getViewEndpoints } from "@workspace/views";
 import { emitGraphFrame } from "../../lib/benchState";
 import {
   ARROW_EDGE_CAP,
@@ -128,12 +127,13 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     if (!pending && !ctx.dragRef.current && gesturing) return;
 
     ctx.pendingStepRef.current = null;
-    stepInFlight = true;
+    const sessionService = ctx.graphSessionsRef?.current;
     const sessionId = ctx.sessionIdRef.current;
+    if (!sessionService || !sessionId) return;
+    stepInFlight = true;
 
-    void getViewEndpoints()
-      .bulk.graph_session_step({
-        sessionId,
+    void sessionService
+      .step(sessionId, {
         pin: pending?.pin ?? null,
         unpin: pending?.unpin ?? null,
         alphaTarget: pending?.alphaTarget ?? null,
@@ -143,19 +143,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       .then((outcome) => {
         stepInFlight = false;
         if (disposed) return;
-        if (!outcome.ok) {
-          if (
-            (outcome.error.code === "core_restarted" ||
-              /session.*not found|missing.*session/i.test(outcome.error.message)) &&
-            consecutiveRecoveries < MAX_RECOVERIES
-          ) {
-            consecutiveRecoveries++;
-            void ctx.openSessionRef.current({ respawnSeed: true });
-            return;
-          }
-          console.error("[graph] graph_session_step failed:", outcome);
-          return;
-        }
+        if (!outcome.ok) return;
         consecutiveRecoveries = 0;
         bufferedStep = decodeGraphSessionStep(outcome.value);
         applyBufferedStep();

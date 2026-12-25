@@ -441,6 +441,7 @@ export function createViewServices(
       return { kind: "encoded", mime: read.mime, data: read.data };
     },
     viewStates: app.viewStates,
+    graphSessions: app.graphSessions,
     views: app.views,
   };
 

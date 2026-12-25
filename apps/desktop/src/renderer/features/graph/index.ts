@@ -11,6 +11,5 @@ export {
   GraphLeafContext,
   useGraphLeafStore,
 } from "./store/graphLeafStore";
-export { graphLeafRegistry } from "./lib/graphLeafRegistry";
 export { graphBenchHandle } from "./lib/benchState";
 export type { GraphBenchHandle } from "./lib/benchState";
