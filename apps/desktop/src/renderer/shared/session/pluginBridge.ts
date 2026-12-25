@@ -238,9 +238,10 @@ export function startPluginBridge(
       leaves: dynamic.leaves.filter((l) => l.pluginId !== pluginId),
     };
     closePluginLeaves(getWorkspace(), previous);
-    uiHost?.dismissNotices(pluginId);
     // WIT notice/modal/prompt IPC omits sender pluginId, so rolling back a
-    // loaded plugin closes the active modal and cancels any pending prompt.
+    // loaded plugin clears its plugin-sourced UI: notices, active modal, and
+    // pending prompt.
+    uiHost?.dismissNotices();
     uiHost?.closeModal();
     uiHost?.closePrompt();
   };

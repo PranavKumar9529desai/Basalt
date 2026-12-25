@@ -40,6 +40,20 @@ describe("createPluginOverlayController", () => {
       "Other plugin",
     ]);
 
+    // WIT notices are untagged, so rollback clears every plugin-sourced
+    // notice while leaving host-owned notices visible.
+    host.notices.show({
+      message: "Host notice",
+      scope: "host",
+      source: "host",
+      timeoutMs: 0,
+    });
+    controller.showNotice({ message: "Untagged plugin notice", timeoutMs: 0 });
+    controller.dismissNotices();
+    expect(host.notices.notices.get().map((n) => n.message)).toEqual([
+      "Host notice",
+    ]);
+
     controller.dispose();
     host.dispose();
   });

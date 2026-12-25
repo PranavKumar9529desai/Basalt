@@ -164,7 +164,6 @@ export function createAppRuntime(
   const disposables = new DisposableStore();
   const resets = createVaultResetRegistry();
   disposables.add(() => resets.clear());
-
   const editorControllers = new EditorControllerRegistry();
   installEditorControllerRegistry(editorControllers);
   disposables.add(() => {

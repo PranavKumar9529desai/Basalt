@@ -316,7 +316,7 @@ describe("startPluginBridge per-plugin diffing, native views, and rollback", () 
     expect(h.detachedTypes).toContain("v1");
     expect(h.detachedTypes).toContain("dyn-view");
     expect(client.editorExtensions).toEqual([]);
-    expect(uiHost.calls).toContain("dismissNotices:p1");
+    expect(uiHost.calls).toContain("dismissNotices:*");
     expect(uiHost.calls).toContain("closeModal:*");
     expect(uiHost.calls).toContain("closePrompt:*");
 
