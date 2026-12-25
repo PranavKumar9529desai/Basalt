@@ -25,7 +25,7 @@ jobs:
   # release must exist before the matrix fans out.
   create-release:
     name: Create draft release
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     permissions:
       contents: write
     steps:
@@ -46,11 +46,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: "ubuntu-24.04"
+          - platform: "blacksmith-2vcpu-ubuntu-2404"
             target: "x86_64-unknown-linux-gnu"
-          - platform: "windows-latest"
+          - platform: "blacksmith-2vcpu-windows-2025"
             target: "x86_64-pc-windows-msvc"
-          - platform: "macos-latest"
+          - platform: "blacksmith-6vcpu-macos-26"
             target: "aarch64-apple-darwin"
     runs-on: ${{ matrix.platform }}
     steps:
@@ -130,7 +130,7 @@ jobs:
   publish-release:
     name: Publish Release Assets
     needs: build-and-release
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     permissions:
       contents: write
     steps:
