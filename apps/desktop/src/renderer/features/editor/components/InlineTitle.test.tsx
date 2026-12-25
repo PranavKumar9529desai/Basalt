@@ -8,7 +8,6 @@ import { expectChromeLess } from "../../../test/test-utils";
 function makeServices(overrides: Partial<ViewServices> = {}): ViewServices {
   return {
     openNote: vi.fn(),
-    markTabDirty: vi.fn(),
     findLinkTarget: () => undefined,
     revealFolder: () => {},
     getOpenTabIds: () => new Set(),

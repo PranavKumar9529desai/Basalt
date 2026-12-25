@@ -23,7 +23,6 @@ export interface ViewServices {
     name: string,
     options?: CreateNoteFromQueryOptions,
   ) => Promise<boolean>;
-  markTabDirty?: (tabId: string, dirty: boolean) => void;
   clearRenameOnOpen?: (tabId: string) => void;
   findLinkTarget: (
     name: string,

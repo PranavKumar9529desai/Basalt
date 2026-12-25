@@ -25,7 +25,7 @@ async function flushTicks() {
 }
 
 function makeStubServices(
-  dirtyTabs: Set<string>,
+  _dirtyTabs: Set<string>,
   overrides: Partial<ViewServices> = {},
 ): ViewServices {
   return {
@@ -42,10 +42,6 @@ function makeStubServices(
       droppedFrames: 0,
     } as never),
     openNote: vi.fn(),
-    markTabDirty: vi.fn((tabId, isDirty) => {
-      if (isDirty) dirtyTabs.add(tabId);
-      else dirtyTabs.delete(tabId);
-    }),
     findLinkTarget: vi.fn(),
     revealFolder: vi.fn(),
     getOpenTabIds: () => new Set(),
@@ -63,7 +59,7 @@ function createPaneController(
   leafId: string,
   tab: ViewTabInfo,
   io: NoteIO,
-  dirtyTabs: Set<string>,
+  _dirtyTabs: Set<string>,
   registerInRegistry = true,
   serviceOverrides: Partial<ViewServices> = {},
 ): {
@@ -71,7 +67,7 @@ function createPaneController(
   parent: HTMLElement;
   view: EditorView;
 } {
-  const services = makeStubServices(dirtyTabs, serviceOverrides);
+  const services = makeStubServices(_dirtyTabs, serviceOverrides);
   const keybindingService = {
     registerAction: vi.fn(),
     unregisterAction: vi.fn(),
@@ -159,9 +155,9 @@ describe("Multi-Pane Document Synchronization (ADR-016)", () => {
     expect(pane1.view.state.doc.toString()).toBe("Initial text - modified");
     expect(pane2.view.state.doc.toString()).toBe("Initial text - modified");
 
-    // Both tabs marked dirty
-    expect(dirtyTabs.has(tab1.id)).toBe(true);
-    expect(dirtyTabs.has(tab2.id)).toBe(true);
+    // Both controllers report the path dirty
+    expect(pane1.controller.isPathDirty(tab1.path)).toBe(true);
+    expect(pane2.controller.isPathDirty(tab2.path)).toBe(true);
 
     pane1.controller.destroy();
     pane2.controller.destroy();

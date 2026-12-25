@@ -125,7 +125,6 @@ function makeStubServices(overrides: Partial<ViewServices> = {}): ViewServices {
       droppedFrames: 0,
     } as never),
     openNote: vi.fn(),
-    markTabDirty: vi.fn(),
     findLinkTarget: vi.fn(),
     revealFolder: vi.fn(),
     getOpenTabIds: () => new Set(),
@@ -1313,8 +1312,8 @@ describe("EditorController", () => {
     expect(lastState.current.doc.toString()).toBe("disk content");
   });
 
-  it("guards markTabDirty and setSaveStatus so subsequent edits do not re-dispatch", async () => {
-    const { controller, io, services } = makeController(tabA);
+  it("guards setSaveStatus so subsequent edits do not re-dispatch", async () => {
+    const { controller, io } = makeController(tabA);
     const parent = document.createElement("div");
     document.body.appendChild(parent);
     const view = new EditorView({
@@ -1323,22 +1322,18 @@ describe("EditorController", () => {
     controller.setView(view);
     await tick();
 
-    expect(services.markTabDirty).not.toHaveBeenCalled();
     expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
 
     // First edit transitions to dirty
     view.dispatch({
       changes: { from: 0, insert: "x" },
     });
-    expect(services.markTabDirty).toHaveBeenCalledTimes(1);
-    expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, true);
     expect(io.setSaveStatus).toHaveBeenLastCalledWith("unsaved");
 
-    // Second edit while already dirty does NOT call markTabDirty or setSaveStatus again
+    // Second edit while already dirty does NOT call setSaveStatus again
     view.dispatch({
       changes: { from: 1, insert: "y" },
     });
-    expect(services.markTabDirty).toHaveBeenCalledTimes(1);
     expect(io.setSaveStatus).toHaveBeenCalledTimes(2); // once "saved" on open, once "unsaved" on first edit
 
     controller.destroy();
@@ -1348,7 +1343,7 @@ describe("EditorController", () => {
   it("undoing back to the exact saved bytes clears dirty and skips the write", async () => {
     vi.useFakeTimers();
     try {
-      const { controller, io, services } = makeController(tabA, {
+      const { controller, io } = makeController(tabA, {
         readFile: vi.fn().mockResolvedValue("hello world"),
         saveFile: vi.fn().mockResolvedValue("hello world"),
       });
@@ -1362,14 +1357,12 @@ describe("EditorController", () => {
 
       view.dispatch({ changes: { from: 0, insert: "x" } });
       expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
-      expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, true);
 
-      // Undo reproduces the loaded (saved) bytes exactly: dirty clears,
-      // the tab chrome follows, and the pending autosave is cancelled.
+      // Undo reproduces the loaded (saved) bytes exactly: dirty clears
+      // and the pending autosave is cancelled.
       expect(undo(view)).toBe(true);
       expect(view.state.doc.toString()).toBe("hello world");
       expect(controller.getDirtyDocPaths()).toEqual([]);
-      expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, false);
       expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
 
       await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
@@ -1417,7 +1410,7 @@ describe("EditorController", () => {
   it("editing back to the exact saved bytes clears dirty and skips the write", async () => {
     vi.useFakeTimers();
     try {
-      const { controller, io, services } = makeController(tabA, {
+      const { controller, io } = makeController(tabA, {
         readFile: vi.fn().mockResolvedValue("hello world"),
         saveFile: vi.fn().mockResolvedValue("hello world"),
       });
@@ -1434,7 +1427,6 @@ describe("EditorController", () => {
       view.dispatch({ changes: { from: 0, to: 1, insert: "" } });
       expect(view.state.doc.toString()).toBe("hello world");
       expect(controller.getDirtyDocPaths()).toEqual([]);
-      expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, false);
       expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
 
       await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);

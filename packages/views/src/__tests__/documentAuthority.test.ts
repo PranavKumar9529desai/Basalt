@@ -847,24 +847,6 @@ describe("DocumentAuthority", () => {
     expect(authority.has(PATH)).toBe(false);
   });
 
-  it("drains registered flush participants from the one barrier", async () => {
-    const authority = makeAuthority();
-    const drain = vi.fn(async () => ["editor.md"]);
-    authority.addFlushDrain(drain);
-    const a = new FakeAdapter({ text: "v1" }, "r1");
-    const lease = authority.acquire(PATH, "leaf-a", a, {
-      doc: a.doc,
-      rev: "r1",
-    });
-    a.doc = { text: "v2" };
-    lease.mutated();
-
-    const stillDirty = await authority.flushAll();
-    expect(drain).toHaveBeenCalledTimes(1);
-    expect(stillDirty).toEqual(["editor.md"]);
-    expect(a.persists).toHaveLength(1);
-  });
-
   it("subscribes once for many external-source attachments", () => {
     const authority = makeAuthority();
     let subscriptions = 0;

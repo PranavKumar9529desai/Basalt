@@ -11,7 +11,6 @@ function makeTestViewServices(
 ): ViewServices {
   return {
     openNote: async () => null,
-    markTabDirty: () => {},
     findLinkTarget: () => undefined,
     revealFolder: () => {},
     getOpenTabIds: () => new Set(),

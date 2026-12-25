@@ -66,8 +66,6 @@ describe("switchVaultOrchestrated", () => {
     editorControllerRegistry.clear();
     setEditorControllerRegistryForTest(editorControllerRegistry);
     documentAuthority = new DocumentAuthority();
-    // One barrier: the authority drains editor tabs through their registry.
-    documentAuthority.addFlushDrain(() => editorControllerRegistry.flushAllDirty());
     setAppRuntime({
       app: {
         editorControllers: editorControllerRegistry,
@@ -89,9 +87,9 @@ describe("switchVaultOrchestrated", () => {
   it("drains, swaps the session, then hydrates", async () => {
     const callOrder: string[] = [];
 
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockImplementation(
+    vi.spyOn(documentAuthority, "flushAll").mockImplementation(
       async () => {
-        callOrder.push("flushAllDirty");
+        callOrder.push("flushAll");
         return [];
       },
     );
@@ -121,8 +119,8 @@ describe("switchVaultOrchestrated", () => {
     // no second boot query; taking it clears the stash.
     expect(takePendingBoot()?.vault_path).toBe("/new/vault");
     expect(takePendingBoot()).toBeNull();
-    expect(callOrder).toContain("flushAllDirty");
-    expect(callOrder.indexOf("flushAllDirty")).toBeLessThan(
+    expect(callOrder).toContain("flushAll");
+    expect(callOrder.indexOf("flushAll")).toBeLessThan(
       callOrder.indexOf("flushWorkspace"),
     );
     expect(callOrder).toContain("set_vault");
@@ -183,7 +181,7 @@ describe("switchVaultOrchestrated", () => {
   });
 
   it("never swaps the session when the pre-drain flush fails", async () => {
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockRejectedValue(
+    vi.spyOn(documentAuthority, "flushAll").mockRejectedValue(
       new Error("disk full"),
     );
 
@@ -197,7 +195,7 @@ describe("switchVaultOrchestrated", () => {
   it("never swaps the session when editors still report dirty paths", async () => {
     // A failed save does not throw; the still-dirty verdict is the failure
     // signal and aborts the switch instead of being discarded.
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([
+    vi.spyOn(documentAuthority, "flushAll").mockResolvedValue([
       "notes/a.md",
     ]);
 

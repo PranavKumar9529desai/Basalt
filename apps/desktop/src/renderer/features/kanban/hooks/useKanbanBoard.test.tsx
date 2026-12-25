@@ -107,7 +107,6 @@ beforeEach(() => {
   saveCalls = [];
   installViewServices({
     endpoints: { queries: mockQueries() },
-    markTabDirty: vi.fn(),
     showNotice: vi.fn(),
     onFileChanged: (h: (batch: FileChangeBatch) => void) => {
       handler = h;

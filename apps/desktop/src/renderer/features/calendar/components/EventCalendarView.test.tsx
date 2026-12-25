@@ -114,7 +114,6 @@ describe("EventCalendarView", () => {
     vi.clearAllMocks();
     installViewServices({
       endpoints: fakeEndpoints(),
-      markTabDirty: vi.fn(),
       showNotice: vi.fn(),
     } as unknown as ViewServices);
     mocks.read_calendar.mockResolvedValue(sampleModel());

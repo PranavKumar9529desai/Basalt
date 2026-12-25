@@ -24,7 +24,6 @@ export class DocumentAuthority {
     | ((handler: (batch: FileChangeBatch) => void) => () => void)
     | null = null;
   private externalUnsubscribe: (() => void) | null = null;
-  private drains = new Map<symbol, () => Promise<string[]>>();
   private disposed = false;
 
   /** Number of open paths (test/inspection surface). */
@@ -93,33 +92,17 @@ export class DocumentAuthority {
   }
 
   /**
-   * Single quit/vault-switch barrier: drains every open document and every
-   * registered drain (editor tabs still owned by their registry). Resolves
+   * Single quit/vault-switch barrier: drains every open document. Resolves
    * with the paths still dirty after the attempt.
    */
   async flushAll(): Promise<string[]> {
     const entries = [...this.entries.values()];
     await Promise.all(entries.map((entry) => entry.flushDirty()));
     const dirtyPaths = new Set<string>();
-    for (const [id, drain] of this.drains) {
-      try {
-        for (const path of await drain()) dirtyPaths.add(path);
-      } catch (error) {
-        console.error("[DocumentAuthority] Flush drain failed:", id, error);
-        dirtyPaths.add("<editor>");
-      }
-    }
     for (const entry of entries) {
       if (entry.conflict || entry.isDirty()) dirtyPaths.add(entry.path);
     }
     return [...dirtyPaths];
-  }
-
-  /** Register an extra flush participant (editor tabs still registry-owned). */
-  addFlushDrain(drain: () => Promise<string[]>): { dispose(): void } {
-    const id = Symbol("drain");
-    this.drains.set(id, drain);
-    return { dispose: () => this.drains.delete(id) };
   }
 
   /** One subscription for external changes, ref-counted across callers. */
@@ -211,7 +194,6 @@ export class DocumentAuthority {
     this.disposed = true;
     for (const entry of this.entries.values()) entry.dispose();
     this.entries.clear();
-    this.drains.clear();
     this.externalUnsubscribe?.();
     this.externalUnsubscribe = null;
     this.externalSubscribe = null;
