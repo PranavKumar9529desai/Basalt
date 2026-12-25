@@ -10,14 +10,38 @@ import {
   type VaultTreeControllerOptions,
   type VaultTreeSnapshot,
 } from "./lib/vaultTreeController";
-import type { FlatTreeNode } from "./types";
+import { VaultTreeIndex, type TreeIndexDecodeResult } from "./lib/treeIndex";
+import { SORT_OPTIONS, type FlatTreeNode, type SortOption } from "./types";
 
+export { filterVisibleRows } from "./lib/visibleNodes";
+export { parseInlineName, resolveRenameName } from "./lib/names";
+export { parentContextFor } from "./lib/parentContext";
 export type {
   VaultTreeChangeBatch,
   VaultTreeController,
   VaultTreeControllerOptions,
   VaultTreeSnapshot,
 } from "./lib/vaultTreeController";
+
+export const VAULT_SORT_OPTIONS: readonly SortOption[] = SORT_OPTIONS;
+
+export function decodeTreeIndex(
+  data: unknown,
+  version = 0,
+): TreeIndexDecodeResult {
+  return VaultTreeIndex.decode(data, version);
+}
+
+export function createEmptyTreeIndex(version = 0): VaultTreeIndex {
+  return VaultTreeIndex.empty(version);
+}
+
+export function createTreeIndexFromNodes(
+  nodes: readonly FlatTreeNode[],
+  version = 0,
+): VaultTreeIndex {
+  return VaultTreeIndex.from(nodes, version);
+}
 
 export interface VaultRuntimeActivation {
   readonly id: "vault";
