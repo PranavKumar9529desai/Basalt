@@ -4,14 +4,7 @@ import {
   readingExtensions,
   type LinkTargetKind,
 } from "@workspace/editor";
-import {
-  emitPreviewEvent,
-  PreviewLruCache,
-  registerPreviewCacheReset,
-} from "@workspace/views";
-
-const EDITOR_STATE_CACHE_LIMIT = 64;
-const editorStateCache = new PreviewLruCache<EditorState>(EDITOR_STATE_CACHE_LIMIT);
+import { emitPreviewEvent } from "@workspace/views";
 
 const THUMBNAIL_EDITOR_THEME = EditorView.theme({
   "&.cm-editor": {
@@ -95,15 +88,9 @@ export interface MountMarkdownThumbnailOptions {
   trustMermaidVault?: () => void;
 }
 
-export function clearMarkdownThumbnailStateCache(): void {
-  editorStateCache.clear();
-}
+export function clearMarkdownThumbnailStateCache(): void {}
 
-registerPreviewCacheReset(clearMarkdownThumbnailStateCache);
-
-export function invalidateMarkdownThumbnailStatePath(path: string): void {
-  editorStateCache.invalidatePath(path);
-}
+export function invalidateMarkdownThumbnailStatePath(_path: string): void {}
 
 const COLD_MOUNT_FRAME_BUDGET_MS = 8;
 const pendingColdMounts: Array<() => void> = [];
@@ -170,52 +157,29 @@ export function mountMarkdownThumbnail(
     trustMermaidVault,
   }: MountMarkdownThumbnailOptions,
 ): () => void {
-  const cachedState = editorStateCache.get(cacheKey);
-  if (cachedState) {
-    const view = new EditorView({ state: cachedState, parent });
-    const rafId = requestAnimationFrame(() => {
-      emitPreviewEvent({
-        stage: "settled",
-        path: cacheKey,
-        viewType: "markdown",
-        variant: "compact",
-        cached: true,
-      });
-    });
-    return () => {
-      cancelAnimationFrame(rafId);
-      view.destroy();
-    };
-  }
-
   let view: EditorView | null = null;
   let settledRafId: number | null = null;
   let cancelQueued: (() => void) | null = null;
 
   const mountCold = () => {
     const t0 = performance.now();
-    let state = editorStateCache.get(cacheKey);
-    const cached = Boolean(state);
-    if (!state) {
-      state = EditorState.create({
-        doc,
-        extensions: [
-          ...readingExtensions({
-            thumbnail: true,
-            sourcePath: sourcePath ? () => sourcePath : undefined,
-            resolveAsset,
-            getDrawingSvg,
-            resolveLinkTargetKind,
-            findLinkTarget,
-            readNoteText,
-            isMermaidTrusted,
-            trustMermaidVault,
-          }),
-          THUMBNAIL_EDITOR_THEME,
-        ],
-      });
-      editorStateCache.set(cacheKey, state);
-    }
+    const state = EditorState.create({
+      doc,
+      extensions: [
+        ...readingExtensions({
+          thumbnail: true,
+          sourcePath: sourcePath ? () => sourcePath : undefined,
+          resolveAsset,
+          getDrawingSvg,
+          resolveLinkTargetKind,
+          findLinkTarget,
+          readNoteText,
+          isMermaidTrusted,
+          trustMermaidVault,
+        }),
+        THUMBNAIL_EDITOR_THEME,
+      ],
+    });
     view = new EditorView({ state, parent });
     currentFrameUsedMs += performance.now() - t0;
     settledRafId = requestAnimationFrame(() => {
@@ -224,7 +188,7 @@ export function mountMarkdownThumbnail(
         path: cacheKey,
         viewType: "markdown",
         variant: "compact",
-        cached,
+        cached: false,
       });
     });
   };

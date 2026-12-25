@@ -33,13 +33,7 @@ export interface TransclusionLoaderDeps {
   sourcePath?: string;
 }
 
-const transclusionCache: Record<string, TransclusionContent | undefined> = {};
-
-export function clearTransclusionCache(): void {
-  for (const key of Object.keys(transclusionCache)) {
-    delete transclusionCache[key];
-  }
-}
+export function clearTransclusionCache(): void {}
 
 /**
  * Strip the strict leading YAML block from markdown content, using the same
@@ -144,7 +138,6 @@ export async function loadTransclusionContent(
   const notePath = ref.notePath.trim();
   const subpath = ref.subpath?.trim() || undefined;
   const title = stemOf(notePath) || notePath || "Untitled";
-  const key = `${deps.sourcePath ?? ""}#${notePath}#${subpath ?? ""}`;
 
   if (!notePath) {
     return {
@@ -182,7 +175,7 @@ export async function loadTransclusionContent(
   }
 
   if (rawContent === null) {
-    const missing: TransclusionContent = {
+    return {
       status: "missing",
       notePath,
       subpath,
@@ -191,8 +184,6 @@ export async function loadTransclusionContent(
       lines: [],
       reason: `Note not found: ${notePath}`,
     };
-    transclusionCache[key] = missing;
-    return missing;
   }
 
   // The canonical recognizer may still be loading its WASM engine when a
@@ -201,7 +192,7 @@ export async function loadTransclusionContent(
   await ensureHostSubpathResolver();
   const extracted = extractSubpathContent(rawContent, subpath);
   if (subpath && !extracted) {
-    const missingSection: TransclusionContent = {
+    return {
       status: "missing",
       notePath: resolvedPath,
       subpath,
@@ -210,11 +201,9 @@ export async function loadTransclusionContent(
       lines: [],
       reason: `Section not found: #${subpath}`,
     };
-    transclusionCache[key] = missingSection;
-    return missingSection;
   }
 
-  const result: TransclusionContent = {
+  return {
     status: "ok",
     notePath: resolvedPath,
     subpath,
@@ -222,8 +211,6 @@ export async function loadTransclusionContent(
     markdown: extracted,
     lines: markdownToPlainLines(extracted),
   };
-  transclusionCache[key] = result;
-  return result;
 }
 
 /**
@@ -261,12 +248,6 @@ export async function materializeTransclusionElementsForExport(
 
   await Promise.all(
     frames.map(async (frame) => {
-      const key = `${deps.sourcePath ?? ""}#${frame.notePath.trim()}#${frame.subpath?.trim() ?? ""}`;
-      const cached = transclusionCache[key];
-      if (cached && !deps.readNote && !deps.findLinkTarget) {
-        contents[frame.id] = cached;
-        return;
-      }
       const loaded = await loadTransclusionContent(
         { notePath: frame.notePath, subpath: frame.subpath },
         deps,

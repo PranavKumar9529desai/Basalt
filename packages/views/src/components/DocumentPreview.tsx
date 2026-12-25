@@ -10,7 +10,6 @@ import { Icon, resolveIcon } from "@workspace/ui/components/icons";
 import {
   buildLoadedPreview,
   classifyPreviewEntry,
-  getCachedDocumentPreview,
   loadDocumentPreview,
   previewCacheKey,
   type AssetBadgeDescriptor,
@@ -187,26 +186,10 @@ export function DocumentPreview({
   const [asyncLoaded, setAsyncLoaded] = useState<{
     key: string;
     value: LoadedDocumentPreview;
-  } | null>(() => {
-    const cached = getCachedDocumentPreview(cacheKey);
-    return cached ? { key: cacheKey, value: cached } : null;
-  });
+  } | null>(null);
 
   useEffect(() => {
     if (coverImageSrc || classification.kind !== "document" || callerLoaded) {
-      return;
-    }
-    const cached = getCachedDocumentPreview(cacheKey);
-    if (cached) {
-      emitPreviewEvent({
-        stage: "load",
-        path,
-        viewType: cached.viewType,
-        variant,
-        cached: true,
-        bytes: cached.rawContent.length,
-      });
-      setAsyncLoaded({ key: cacheKey, value: cached });
       return;
     }
     if (classification.viewType === "drawing") {
@@ -304,9 +287,7 @@ export function DocumentPreview({
   }
 
   const resolvedAsync =
-    asyncLoaded?.key === cacheKey
-      ? asyncLoaded.value
-      : (getCachedDocumentPreview(cacheKey) ?? null);
+    asyncLoaded?.key === cacheKey ? asyncLoaded.value : null;
   const loaded = callerLoaded ?? resolvedAsync;
   if (!loaded) {
     return <LoadingPlaceholder variant={variant} />;

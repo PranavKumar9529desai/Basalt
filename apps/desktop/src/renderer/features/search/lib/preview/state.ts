@@ -1,6 +1,7 @@
-//! Preview EditorState construction + the module-level LRU of parsed states.
-//! A hit requires the identical content string, so a changed file is always
-//! re-parsed; revisiting a file (or navigating results within it) never is.
+//! Preview EditorState construction.
+//! Each preview builds a fresh EditorState from the supplied content without a
+//! module-global cache, so changed files are always re-parsed and no vault data
+//! survives across mounts or vault switches.
 
 import type { Extension } from "@codemirror/state";
 import { EditorState } from "@codemirror/state";
@@ -84,30 +85,14 @@ function makeState(text: string, path: string, deps: PreviewDeps): EditorState {
   });
 }
 
-const parseCacheLimit = 24;
-const parseCache = new Map<string, EditorState>();
-
 /**
- * Get a parsed preview state for `text`, reusing one from the LRU when the
- * content string matches (parse is the dominant preview cost — open-cold,
- * cross-file nav; the cache survives modal mounts).
+ * Build a parsed preview state for `text` without retaining a module-global
+ * cache across mounts or vaults.
  */
 export function cachedPreviewState(
   text: string,
   path: string,
   deps: PreviewDeps,
 ): EditorState {
-  const cacheKey = `${path}\0${text}`;
-  const hit = parseCache.get(cacheKey);
-  if (hit) {
-    parseCache.delete(cacheKey);
-    parseCache.set(cacheKey, hit);
-    return hit;
-  }
-  const state = makeState(text, path, deps);
-  if (parseCache.size >= parseCacheLimit) {
-    parseCache.delete(parseCache.keys().next().value as string);
-  }
-  parseCache.set(cacheKey, state);
-  return state;
+  return makeState(text, path, deps);
 }

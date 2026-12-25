@@ -21,7 +21,6 @@ export interface PreviewTraceEvent {
 export type PreviewObserver = (event: PreviewTraceEvent) => void;
 
 let activeObserver: PreviewObserver | null = null;
-const cacheResets = new Set<() => void>();
 
 /**
  * Installs a zero-overhead preview lifecycle observer (default `null` in prod).
@@ -46,21 +45,16 @@ export function emitPreviewEvent(event: PreviewTraceEvent): void {
 }
 
 /**
- * Registers a cache-reset callback invoked by `resetAllPreviewCaches()`
- * before cold benchmark iterations.
+ * No-op retained for callers that previously registered module-global preview
+ * caches. Previews now pull fresh data from Rust endpoints without a global
+ * reset registry.
  */
-export function registerPreviewCacheReset(reset: () => void): () => void {
-  cacheResets.add(reset);
-  return () => {
-    cacheResets.delete(reset);
-  };
+export function registerPreviewCacheReset(_reset: () => void): () => void {
+  return () => {};
 }
 
 /**
- * Clears all registered preview caches (content, parsed models, SVGs, editor states).
+ * No-op retained for callers that previously cleared module-global preview
+ * caches before cold benchmark iterations.
  */
-export function resetAllPreviewCaches(): void {
-  for (const reset of cacheResets) {
-    reset();
-  }
-}
+export function resetAllPreviewCaches(): void {}

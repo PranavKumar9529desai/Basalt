@@ -5,14 +5,12 @@ import {
   extensionOf,
   isMarkdownPath,
 } from "@workspace/ui";
-import { getViewServices, subscribeViewServices } from "../services/index";
-import { registerPreviewCacheReset } from "./preview-trace";
+import { getViewServices } from "../services/index";
 import type { DocumentKind } from "../types/entry";
 import type { ViewServices } from "../types/services";
 
 export const DEFAULT_PREVIEW_TRUNCATE_LINES = 36;
 export const DEFAULT_PREVIEW_TRUNCATE_CHARS = 4000;
-const CONTENT_CACHE_LIMIT = 200;
 
 export type AssetBadgeKind =
   | "pdf"
@@ -170,93 +168,27 @@ export function truncateMarkdownPreview(
   return slice.trim() === "" ? { isEmpty: true, slice: "" } : { isEmpty: false, slice };
 }
 
-const contentCache = new PreviewLruCache<LoadedDocumentPreview>(CONTENT_CACHE_LIMIT);
-const parsedPreviewCache = new PreviewLruCache<unknown>(CONTENT_CACHE_LIMIT);
-const inFlightLoads = new Map<string, Promise<LoadedDocumentPreview>>();
-const pathRevisions = new Map<string, number>();
-let globalCacheEpoch = 0;
-let lastVaultPath: string | null | undefined;
-let unsubFileChanged: (() => void) | null = null;
-let subscribedServices: ViewServices | null = null;
-let invalidationInstalled = false;
-const invalidationListeners = new Set<() => void>();
-
-function notifyInvalidation(): void {
-  for (const listener of invalidationListeners) listener();
+export function subscribeDocumentPreviewInvalidation(_listener: () => void): () => void {
+  return () => {};
 }
 
-function bindServicesInvalidation(): void {
-  const services = getViewServices();
-  if (services === subscribedServices) return;
-  unsubFileChanged?.();
-  unsubFileChanged = null;
-  subscribedServices = services;
-
-  const nextVaultPath = services?.vaultPath ?? null;
-  if (lastVaultPath !== undefined && lastVaultPath !== nextVaultPath) {
-    clearDocumentPreviewCache();
-  }
-  lastVaultPath = nextVaultPath;
-
-  if (services?.onFileChanged) {
-    unsubFileChanged = services.onFileChanged((batch) => {
-      if (batch.truncated) {
-        contentCache.clear();
-        parsedPreviewCache.clear();
-        pathRevisions.clear();
-        globalCacheEpoch += 1;
-        notifyInvalidation();
-        return;
-      }
-      if (batch.paths.size === 0) return;
-      for (const path of batch.paths) {
-        contentCache.invalidatePath(path);
-        parsedPreviewCache.invalidatePath(path);
-        pathRevisions.set(path, (pathRevisions.get(path) ?? 0) + 1);
-      }
-      notifyInvalidation();
-    });
-  }
-}
-
-export function subscribeDocumentPreviewInvalidation(listener: () => void): () => void {
-  if (!invalidationInstalled) {
-    invalidationInstalled = true;
-    subscribeViewServices(bindServicesInvalidation);
-  }
-  bindServicesInvalidation();
-  invalidationListeners.add(listener);
-  return () => {
-    invalidationListeners.delete(listener);
-  };
-}
-
-export function getDocumentPreviewRevision(path: string): string {
-  return `${pathRevisions.get(path) ?? 0}:${globalCacheEpoch}`;
+export function getDocumentPreviewRevision(_path: string): string {
+  return "0:0";
 }
 
 export function getCachedDocumentPreview(
-  key: string,
+  _key: string,
 ): LoadedDocumentPreview | undefined {
-  return contentCache.get(key);
+  return undefined;
 }
 
-export function getCachedParsedPreview<T>(key: string): T | undefined {
-  return parsedPreviewCache.get(key) as T | undefined;
+export function getCachedParsedPreview<T>(_key: string): T | undefined {
+  return undefined;
 }
 
-export function setCachedParsedPreview<T>(key: string, value: T): void {
-  parsedPreviewCache.set(key, value);
-}
+export function setCachedParsedPreview<T>(_key: string, _value: T): void {}
 
-export function clearDocumentPreviewCache(): void {
-  contentCache.clear();
-  parsedPreviewCache.clear();
-  pathRevisions.clear();
-  globalCacheEpoch += 1;
-}
-
-registerPreviewCacheReset(clearDocumentPreviewCache);
+export function clearDocumentPreviewCache(): void {}
 
 export function buildLoadedPreview(
   viewType: string,
@@ -283,73 +215,53 @@ export interface LoadDocumentPreviewOptions {
   services?: ViewServices | null;
 }
 
-export function loadDocumentPreview({
+export async function loadDocumentPreview({
   path,
-  version,
   leafKind,
   services = getViewServices(),
 }: LoadDocumentPreviewOptions): Promise<LoadedDocumentPreview> {
-  const key = previewCacheKey(path, version);
-  const cached = contentCache.get(key);
-  if (cached) return Promise.resolve(cached);
-
-  const inFlightKey = `${key}\0${leafKind ?? ""}`;
-  const existing = inFlightLoads.get(inFlightKey);
-  if (existing) return existing;
-
   const classified = classifyPreviewEntry(path, leafKind);
   const initialKind =
     classified.kind === "document" ? classified.viewType : classified.kind;
 
-  const promise = (async (): Promise<LoadedDocumentPreview> => {
-    if (classified.kind !== "document" || initialKind === "drawing") {
-      const entry: LoadedDocumentPreview = {
-        viewType: initialKind,
-        rawContent: "",
-        truncatedBody: "",
-        isEmpty: false,
-      };
-      contentCache.set(key, entry);
-      return entry;
-    }
+  if (classified.kind !== "document" || initialKind === "drawing") {
+    return {
+      viewType: initialKind,
+      rawContent: "",
+      truncatedBody: "",
+      isEmpty: false,
+    };
+  }
 
-    const readText = services?.readPreviewText;
-    if (!readText) {
-      return {
-        viewType: initialKind,
-        rawContent: "",
-        truncatedBody: "",
-        isEmpty: true,
-      };
-    }
+  const readText = services?.readPreviewText;
+  if (!readText) {
+    return {
+      viewType: initialKind,
+      rawContent: "",
+      truncatedBody: "",
+      isEmpty: true,
+    };
+  }
 
-    try {
-      const needsClassify =
-        !leafKind &&
-        initialKind === "markdown" &&
-        typeof services?.classifyEntry === "function";
-      const [rawContent, facts] = await Promise.all([
-        readText(path),
-        needsClassify
-          ? services.classifyEntry!(path).catch(() => null)
-          : Promise.resolve(null),
-      ]);
-      const resolvedKind = facts?.document ?? initialKind;
-      const entry = buildLoadedPreview(resolvedKind, rawContent);
-      contentCache.set(key, entry);
-      return entry;
-    } catch {
-      return {
-        viewType: initialKind,
-        rawContent: "",
-        truncatedBody: "",
-        isEmpty: true,
-      };
-    }
-  })().finally(() => {
-    inFlightLoads.delete(inFlightKey);
-  });
-
-  inFlightLoads.set(inFlightKey, promise);
-  return promise;
+  try {
+    const needsClassify =
+      !leafKind &&
+      initialKind === "markdown" &&
+      typeof services?.classifyEntry === "function";
+    const [rawContent, facts] = await Promise.all([
+      readText(path),
+      needsClassify
+        ? services.classifyEntry!(path).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const resolvedKind = facts?.document ?? initialKind;
+    return buildLoadedPreview(resolvedKind, rawContent);
+  } catch {
+    return {
+      viewType: initialKind,
+      rawContent: "",
+      truncatedBody: "",
+      isEmpty: true,
+    };
+  }
 }

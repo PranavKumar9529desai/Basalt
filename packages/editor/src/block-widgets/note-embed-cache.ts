@@ -1,18 +1,13 @@
 /**
- * Bounded render cache for note embeds, keyed by resolved path, subpath and a
- * content revision derived from the pulled text.
+ * Keying and revision helpers for note embeds.
  *
  * The revision is a fingerprint of the canonical text itself, so an edit
- * cannot hit an entry holding older bytes: new text is a new key. Path-scoped
- * invalidation (rename, delete, unresolved target) drops every entry of one
- * note explicitly; the LRU bound covers the entries a rename leaves
- * unreachable.
+ * produces a new key. Module-global caching has been removed; callers rely on
+ * Rust reads and view/editor-lifetime state instead.
  */
 
-/** Entries kept across every embed surface in the renderer. */
+/** Maximum entries for any view/editor-owned embed cache. */
 export const NOTE_EMBED_CACHE_LIMIT = 64;
-
-const entries = new Map<string, unknown>();
 
 /** FNV-1a over UTF-16 code units: cheap, stable, and only an identity. */
 export function noteEmbedRevision(text: string): string {
@@ -34,32 +29,14 @@ export function noteEmbedCacheKey(
   return `${path}\u0000${subpath}\u0000${revision}`;
 }
 
-export function readNoteEmbedCache<T>(key: string): T | undefined {
-  if (!entries.has(key)) return undefined;
-  const value = entries.get(key) as T;
-  // Promote on hit so eviction removes the least-recently-used render.
-  entries.delete(key);
-  entries.set(key, value);
-  return value;
+export function readNoteEmbedCache<T>(_key: string): T | undefined {
+  return undefined;
 }
 
-export function writeNoteEmbedCache<T>(key: string, value: T): void {
-  if (entries.has(key)) entries.delete(key);
-  else if (entries.size >= NOTE_EMBED_CACHE_LIMIT) {
-    const oldest = entries.keys().next().value;
-    if (oldest !== undefined) entries.delete(oldest);
-  }
-  entries.set(key, value);
-}
+export function writeNoteEmbedCache<T>(_key: string, _value: T): void {}
 
-/** Drop every revision and section of one note (rename, delete, unresolved). */
-export function invalidateNoteEmbedPath(path: string): void {
-  const prefix = `${path}\u0000`;
-  for (const key of entries.keys()) {
-    if (key.startsWith(prefix)) entries.delete(key);
-  }
-}
+/** No-op retained for callers that previously invalidated a module-global map. */
+export function invalidateNoteEmbedPath(_path: string): void {}
 
-export function clearNoteEmbedCache(): void {
-  entries.clear();
-}
+/** No-op retained for callers that previously cleared a module-global map. */
+export function clearNoteEmbedCache(): void {}
