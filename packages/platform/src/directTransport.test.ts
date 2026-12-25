@@ -780,6 +780,53 @@ describe("direct transport event frames and identity", () => {
     expect(transport.snapshotGeneration()).toBe(4);
   });
 
+  it("accepts a bootstrap reply after an event established the identity in flight", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+    const boot = transport.send("boot", {}, { timeoutMs: 0 });
+
+    port.onmessage?.({
+      data: encodeDirectEvent(9, 4, "vault::stage", {
+        generation: 1,
+        stage: "ready",
+      }),
+    });
+    port.replyLast({ vault_path: "/v" }, { coreInstanceId: 9, vaultEpoch: 4 });
+
+    await expect(boot).resolves.toEqual({
+      ok: true,
+      value: { vault_path: "/v" },
+    });
+    expect(transport.snapshotGeneration()).toBe(4);
+  });
+
+  it("accepts a set_vault reply when the new-epoch event arrives first", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+    const boot = transport.send("boot", {}, { timeoutMs: 0 });
+    port.replyLast({ vault_path: "/v" }, { coreInstanceId: 7, vaultEpoch: 2 });
+    await expect(boot).resolves.toMatchObject({ ok: true });
+
+    const switchPromise = transport.send(
+      "set_vault",
+      { path: "/other" },
+      { timeoutMs: 0 },
+    );
+    port.onmessage?.({
+      data: encodeDirectEvent(7, 3, "vault::stage", {
+        generation: 2,
+        stage: "ready",
+      }),
+    });
+    port.replyLast(
+      { vault_path: "/other" },
+      { coreInstanceId: 7, vaultEpoch: 3 },
+    );
+
+    await expect(switchPromise).resolves.toMatchObject({ ok: true });
+    expect(transport.snapshotGeneration()).toBe(3);
+  });
+
   it("rejects stale events and accepts a higher epoch before set_vault's reply", async () => {
     const port = new ManualPort();
     const transport = createDirectTransport({ port });

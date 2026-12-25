@@ -239,8 +239,8 @@ function normalizeWireError(
 
 interface PendingRequest {
   readonly endpoint: string;
-  readonly coreInstanceId: number;
-  readonly vaultEpoch: number;
+  coreInstanceId: number;
+  vaultEpoch: number;
   readonly binary: boolean;
   readonly binaryBody: boolean;
   readonly resolve: (outcome: TransportOutcome<never>) => void;
@@ -485,10 +485,18 @@ export function createDirectTransport(
     }
     const frameCore = frame.coreInstanceId;
     const frameEpoch = frame.vaultEpoch;
-    if (coreInstanceId === 0 && vaultEpoch === 0) {
+    if (coreInstanceId === 0) {
       // First contact after attach/respawn: the event establishes the pair.
+      // In-flight bootstrap/handshake calls sent before contact adopt it too,
+      // so their replies are judged against the established identity.
       coreInstanceId = frameCore;
       vaultEpoch = frameEpoch;
+      for (const pendingEntry of pending.values()) {
+        if (pendingEntry.coreInstanceId === 0) {
+          pendingEntry.coreInstanceId = frameCore;
+          pendingEntry.vaultEpoch = frameEpoch;
+        }
+      }
     } else if (frameCore !== coreInstanceId) {
       // Late frame from a superseded core instance.
       return;
@@ -498,6 +506,15 @@ export function createDirectTransport(
     } else if (frameEpoch > vaultEpoch) {
       // Early new-epoch event may precede the set_vault response on the wire.
       vaultEpoch = frameEpoch;
+      for (const pendingEntry of pending.values()) {
+        if (
+          HANDSHAKE_COMMANDS.has(pendingEntry.endpoint) &&
+          pendingEntry.coreInstanceId === coreInstanceId &&
+          pendingEntry.vaultEpoch < frameEpoch
+        ) {
+          pendingEntry.vaultEpoch = frameEpoch;
+        }
+      }
     }
     const topic = envelope.event;
     const payload = envelope.payload;
