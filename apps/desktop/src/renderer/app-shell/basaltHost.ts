@@ -8,7 +8,7 @@ import { useVaultTreeStore, type BootResult } from "../features/vault";
 import { EventBus, SettingsClient } from "../shared/app";
 import type { IngressListen } from "../shared/app/eventIngress";
 import type { HostDevBridge } from "../shared/dev";
-import type { FileDragService } from "../shared/file-dnd";
+import type { FileDragService } from "../shared/file-dnd/fileDragService";
 import type { ClipboardService } from "../shared/services/clipboardService";
 import { clearActiveHostTransport, consumeEarlyIpcHandoff, getOrCreateBootTransport, setActiveHostTransport } from "../shared/session/bootTransport";
 import { DEFAULT_VAULT_SWITCH_TIMEOUT_MS, flushVaultWithBarrier } from "../shared/session/flushBarrier";

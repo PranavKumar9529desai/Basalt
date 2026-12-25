@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createCommandService } from "@workspace/commands/pure";
 import { KeybindingService } from "../src/keybinding-service";
 import {
   KEY_ALIASES as GRAMMAR_KEY_ALIASES,
@@ -62,7 +63,9 @@ describe("hotkey grammar — one binding for display and dispatch", () => {
     ];
 
     for (const { spelling, label, eventKey } of cases) {
-      const service = new KeybindingService();
+      const service = new KeybindingService({
+        commands: createCommandService(),
+      });
       const handler = vi.fn();
       service.registerAction("alias-action", handler);
       service.register({ key: spelling, action: "alias-action" });
@@ -98,7 +101,9 @@ describe("hotkey grammar — one binding for display and dispatch", () => {
   });
 
   it("reports a hotkey that cannot be parsed instead of silently disabling it", () => {
-    const service = new KeybindingService();
+    const service = new KeybindingService({
+      commands: createCommandService(),
+    });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       service.register({ key: "Ctrl+", action: "broken" });

@@ -3,6 +3,9 @@
  * next step, and the popover's own dismissal requests must not cancel it.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { createCommandService } from "@workspace/commands/pure";
+import { createKeybindingService } from "@workspace/keybindings/pure";
+import { KeybindingProvider } from "@workspace/keybindings/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ComposerStepRequest } from "@workspace/editor";
 import {
@@ -11,6 +14,18 @@ import {
   showComposerStep,
 } from "../lib/composerOverlay";
 import { ComposerOverlay } from "./ComposerOverlay";
+
+const keybindingService = createKeybindingService({
+  commands: createCommandService(),
+});
+
+function renderComposerOverlay() {
+  return render(
+    <KeybindingProvider service={keybindingService}>
+      <ComposerOverlay />
+    </KeybindingProvider>,
+  );
+}
 
 const calendarStep = {
   id: "due",
@@ -104,7 +119,7 @@ describe("ComposerOverlay step handoff", () => {
 
     // The editor owns focus while the palette is open.
     editor.focus();
-    render(<ComposerOverlay />);
+    renderComposerOverlay();
 
     const day = document.querySelector('[data-value="2026-12-26"]');
     expect(day).toBeTruthy();
@@ -133,7 +148,7 @@ describe("ComposerOverlay step handoff", () => {
     showComposerStep(due.request, () => undefined);
     due.probe.listener?.(new DOMRect(10, 20, 0, 0));
 
-    render(<ComposerOverlay />);
+    renderComposerOverlay();
     fireEvent.pointerDown(document.body);
 
     expect(getComposerStep()).toBeNull();
@@ -144,7 +159,7 @@ describe("ComposerOverlay step handoff", () => {
     showComposerStep(due.request, () => undefined);
     due.probe.listener?.(new DOMRect(10, 20, 0, 0));
 
-    render(<ComposerOverlay />);
+    renderComposerOverlay();
     fireEvent.blur(window);
 
     expect(getComposerStep()).toBeNull();
@@ -155,7 +170,7 @@ describe("ComposerOverlay step handoff", () => {
     showComposerStep(due.request, () => undefined);
     due.probe.listener?.(new DOMRect(10, 20, 0, 0));
 
-    render(<ComposerOverlay />);
+    renderComposerOverlay();
     fireEvent.keyDown(document.activeElement ?? document.body, {
       key: "Escape",
     });

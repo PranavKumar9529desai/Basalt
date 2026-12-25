@@ -156,8 +156,8 @@ function resolvePluginClient(
  * leaf, only new/changed plugins re-apply, only new docks open.
  */
 export function startPluginBridge(
-  source?: PluginBridgeSource | null,
-  contributionHost?: ContributionHost,
+  source: PluginBridgeSource | null,
+  contributionHost: ContributionHost,
 ): IDisposable {
   const client = resolvePluginClient(source);
   const store = new DisposableStore();
@@ -212,7 +212,6 @@ export function startPluginBridge(
     for (const entry of plan.apply) {
       const { pluginId, contributions } = entry;
       try {
-        if (!contributionHost) continue;
         const registration = contributionHost.apply(pluginOwner(pluginId), {
           commands: contributions.commands.map((command) =>
             commandDeclarationFor(

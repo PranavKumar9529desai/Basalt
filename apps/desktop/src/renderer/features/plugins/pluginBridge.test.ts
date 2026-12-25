@@ -52,7 +52,14 @@ vi.mock("../../shared/components/PluginLeafHost", () => ({
 
 vi.mock("../../shared/services/contributionHostInstance", () => ({
   pluginOwner: (id: string) => ({ id, kind: "plugin" as const }),
-  contributionHost: {
+}));
+
+vi.mock("../../shared/actions/appRuntimeRef", () => ({
+  getAppRuntime: () => h.runtime,
+}));
+
+function fakeContributionHost() {
+  return {
     apply: (owner: { id: string }) => {
       h.applies.push(owner.id);
       return {
@@ -61,12 +68,8 @@ vi.mock("../../shared/services/contributionHostInstance", () => ({
         },
       };
     },
-  },
-}));
-
-vi.mock("../../shared/actions/appRuntimeRef", () => ({
-  getAppRuntime: () => h.runtime,
-}));
+  } as never;
+}
 
 async function loadModules(): Promise<{
   startPluginBridge: BridgeModule["startPluginBridge"];
@@ -157,7 +160,7 @@ describe("startPluginBridge per-plugin diffing", () => {
     bindRuntime(client);
     h.current = [plugin("p1", "v1"), plugin("p2", "v2")];
 
-    const bridge = startPluginBridge(client);
+    const bridge = startPluginBridge(client, fakeContributionHost());
     await flush();
 
     expect(h.applies).toEqual(["p1", "p2"]);
@@ -200,7 +203,7 @@ describe("startPluginBridge per-plugin diffing", () => {
     bindRuntime(client);
     h.current = [plugin("p1", "v1")];
 
-    const bridge = startPluginBridge(client);
+    const bridge = startPluginBridge(client, fakeContributionHost());
     await flush();
     expect(h.createdLeaves).toEqual(["v1"]);
 
@@ -222,7 +225,7 @@ describe("startPluginBridge per-plugin diffing", () => {
     bindRuntime(client);
     h.current = [plugin("p1", "v1")];
 
-    const bridge = startPluginBridge(client);
+    const bridge = startPluginBridge(client, fakeContributionHost());
     await flush();
     expect(h.applies).toEqual(["p1"]);
 

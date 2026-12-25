@@ -6,7 +6,7 @@ import type {
   ScopeManager,
 } from "@workspace/keybindings/pure";
 import type { HostDevBridge } from "../dev";
-import type { FileDragService } from "../file-dnd";
+import type { FileDragService } from "../file-dnd/fileDragService";
 import type { ClipboardService } from "../services/clipboardService";
 import type { WasmRuntimeService } from "./wasmService";
 

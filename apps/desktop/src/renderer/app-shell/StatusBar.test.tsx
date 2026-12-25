@@ -1,5 +1,9 @@
+import { type ReactElement } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createCommandService } from "@workspace/commands/pure";
+import { createKeybindingService } from "@workspace/keybindings/pure";
+import { KeybindingProvider } from "@workspace/keybindings/react";
 import { StatusBar } from "./StatusBar";
 import { useSettingsStore } from "../features/settings";
 import { useEditorStatusStore } from "../features/editor";
@@ -10,6 +14,18 @@ import {
   openTabForTest,
   resetTestWorkspace,
 } from "../shared/commands/testUtils";
+
+const keybindingService = createKeybindingService({
+  commands: createCommandService(),
+});
+
+function renderStatusBar(element: ReactElement) {
+  return render(
+    <KeybindingProvider service={keybindingService}>
+      {element}
+    </KeybindingProvider>,
+  );
+}
 
 function openNote(path: string) {
   resetTestWorkspace();
@@ -26,7 +42,7 @@ describe("<StatusBar />", () => {
   });
 
   it("renders without infinite loop and shows default ready state", () => {
-    render(<StatusBar />);
+    renderStatusBar(<StatusBar />);
     expect(screen.getByText("Ready")).toBeInTheDocument();
   });
 
@@ -36,7 +52,7 @@ describe("<StatusBar />", () => {
       .getState()
       .setDocStats({ words: 1250, characters: 8400 });
 
-    render(<StatusBar />);
+    renderStatusBar(<StatusBar />);
     expect(screen.getByText("1,250 words")).toBeInTheDocument();
     expect(screen.getByText("8,400 characters")).toBeInTheDocument();
   });
@@ -48,7 +64,7 @@ describe("<StatusBar />", () => {
       .setDocStats({ words: 1250, characters: 8400 });
     useEditorStatusStore.getState().setSelectionStats(null);
 
-    render(<StatusBar />);
+    renderStatusBar(<StatusBar />);
     expect(screen.getByText("1,250 words")).toBeInTheDocument();
     expect(screen.getByText("8,400 characters")).toBeInTheDocument();
   });
@@ -59,7 +75,7 @@ describe("<StatusBar />", () => {
       .getState()
       .setSelectionStats({ words: 3, characters: 17 });
 
-    render(<StatusBar />);
+    renderStatusBar(<StatusBar />);
     expect(screen.getByText("3 words")).toBeInTheDocument();
     expect(screen.getByText("17 characters")).toBeInTheDocument();
     expect(screen.queryByText("1,250 words")).not.toBeInTheDocument();
@@ -76,7 +92,7 @@ describe("<StatusBar />", () => {
     try {
       openNote("test.md");
       useEditorStatusStore.getState().setDocStats({ words: 10, characters: 20 });
-      const { unmount } = render(<StatusBar />);
+      const { unmount } = renderStatusBar(<StatusBar />);
       const block = screen.getByTestId("status-word-count").parentElement;
       if (!block) throw new Error("stats block missing");
       expect(screen.getByText("10 words")).toBeInTheDocument();
@@ -122,7 +138,7 @@ describe("<StatusBar />", () => {
       });
     });
 
-    render(<StatusBar app={app} />);
+    renderStatusBar(<StatusBar app={app} />);
     expect(screen.getByText("Indexing 3/10")).toBeInTheDocument();
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     app.dispose();
@@ -138,7 +154,7 @@ describe("<StatusBar />", () => {
       visibilityTarget: null,
     });
 
-    render(<StatusBar app={app} />);
+    renderStatusBar(<StatusBar app={app} />);
     expect(screen.getByText("Ready")).toBeInTheDocument();
 
     act(() => {
@@ -193,7 +209,7 @@ describe("<StatusBar />", () => {
       tooltip: "Pomodoro timer",
     });
 
-    render(<StatusBar app={app} />);
+    renderStatusBar(<StatusBar app={app} />);
     expect(screen.getByText("25:00")).toBeInTheDocument();
     app.dispose();
   });
@@ -204,7 +220,7 @@ describe("<StatusBar />", () => {
       values: { ...prev, zoomLevel: 120, editorFontSize: 18 },
     });
 
-    render(<StatusBar />);
+    renderStatusBar(<StatusBar />);
     expect(screen.getByTestId("status-zoom-pill")).toHaveTextContent("120%");
     expect(screen.getByTestId("status-editor-font-pill")).toHaveTextContent("18px");
 

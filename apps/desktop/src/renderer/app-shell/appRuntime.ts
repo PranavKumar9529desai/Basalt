@@ -1,7 +1,7 @@
 import { createCommandService, getPinnedCommands, getRecentCommands, type CommandService } from "@workspace/commands/pure";
 import { createCommandDeclarationServices, createKeybindingService, createScopeManager, type KeybindingService, type ScopeManager } from "@workspace/keybindings/pure";
 import { createHostDevBridge, type HostDevBridge } from "../shared/dev";
-import { createFileDragService, type FileDragService } from "../shared/file-dnd";
+import { createFileDragService, type FileDragService } from "../shared/file-dnd/fileDragService";
 import { createClipboardService, type ClipboardService } from "../shared/services/clipboardService";
 import type { ContributionHost } from "../shared/services/ContributionHost";
 import { createContributionHost } from "../shared/services/contributionHostInstance";
