@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DocumentAuthority } from "@workspace/app-api";
 import { Workspace } from "../../../features/workspace";
 import {
   clearAppRuntime,
@@ -95,7 +96,7 @@ describe("agent workspace tools over the imperative runtime", () => {
     const editorControllers = new EditorControllerRegistry();
     installEditorControllerRegistry(editorControllers);
     setAppRuntime({
-      app: { editorControllers } as never,
+      app: { editorControllers, documentAuthority: new DocumentAuthority() } as never,
       workspace,
       vaultPath: "/vault",
       flush: async () => "clean",
@@ -154,7 +155,7 @@ describe("agent workspace tools over the imperative runtime", () => {
     const editorControllers = new EditorControllerRegistry();
     installEditorControllerRegistry(editorControllers);
     setAppRuntime({
-      app: { editorControllers } as never,
+      app: { editorControllers, documentAuthority: new DocumentAuthority() } as never,
       workspace,
       vaultPath: "/vault",
       flush: async () => "clean",
