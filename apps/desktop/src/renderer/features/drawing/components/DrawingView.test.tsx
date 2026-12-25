@@ -14,6 +14,7 @@ const holder = vi.hoisted(() => ({
   onApiReady: null as null | ((api: unknown) => void),
   exportSvg: null as null | (() => Promise<void>),
   exportPng: null as null | (() => Promise<void>),
+  hasConflict: false,
 }));
 
 const exportSpies = vi.hoisted(() => ({
@@ -48,6 +49,7 @@ vi.mock("../lib/export", async (importOriginal) => ({
 vi.mock("../hooks/useDrawingState", () => ({
   useDrawingState: () => ({
     isLoaded: true,
+    hasConflict: holder.hasConflict,
     viewMode: "canvas" as const,
     initialData: {
       elements: [],
@@ -59,6 +61,8 @@ vi.mock("../hooks/useDrawingState", () => ({
     onSceneChange: vi.fn(),
     setRawMarkdown: vi.fn(),
     toggleViewMode: vi.fn(),
+    resolveConflictKeepMine: vi.fn(),
+    resolveConflictReload: vi.fn(),
   }),
 }));
 
@@ -86,6 +90,7 @@ describe("<DrawingView /> viewport restoration", () => {
     holder.initialData = null;
     holder.sourcePath = undefined;
     holder.onApiReady = null;
+    holder.hasConflict = false;
     exportSpies.exportSceneToSvg.mockClear();
     exportSpies.exportSceneToBlob.mockClear();
     exportSpies.downloadBlob.mockClear();
@@ -236,5 +241,47 @@ describe("<DrawingView /> viewport restoration", () => {
       scrollY: 64,
       zoom: { value: 1.5 },
     });
+  });
+
+  it("uses injected viewContext and renders conflict banner in host overlay layer only when visible", async () => {
+    const viewStates = new ViewStateRegistry();
+    const overlayHostEl = document.createElement("div");
+    document.body.appendChild(overlayHostEl);
+    holder.hasConflict = true;
+
+    const tab = drawingTab({ id: "tab-drawing-injected" });
+    const view = render(
+      <DrawingView
+        tab={tab}
+        leafId={tab.id}
+        viewContext={{ viewStates }}
+        overlayHostEl={overlayHostEl}
+        isVisible={true}
+      />,
+    );
+
+    await waitFor(() => expect(holder.onApiReady).not.toBeNull());
+    holder.onApiReady!({ getAppState: () => ({ scrollX: 5, scrollY: 9, zoom: { value: 2 } }) });
+    expect(viewStates.harvest(tab.id)).toEqual({
+      type: "drawing",
+      scrollX: 5,
+      scrollY: 9,
+      zoom: 2,
+    });
+    expect(view.container.querySelector("[data-drawing-conflict-banner]")).toBeNull();
+    expect(overlayHostEl.querySelector("[data-drawing-conflict-banner]")).toBeTruthy();
+
+    view.rerender(
+      <DrawingView
+        tab={tab}
+        leafId={tab.id}
+        viewContext={{ viewStates }}
+        overlayHostEl={overlayHostEl}
+        isVisible={false}
+      />,
+    );
+    expect(overlayHostEl.querySelector("[data-drawing-conflict-banner]")).toBeNull();
+
+    overlayHostEl.remove();
   });
 });

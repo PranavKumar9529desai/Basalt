@@ -53,17 +53,24 @@ vi.mock("../edges/CanvasEdge", () => ({
 vi.mock("./GuidelineLines", () => ({
   GuidelineLines: () => null,
 }));
+const sceneState = vi.hoisted(() => ({
+  hasConflict: false,
+}));
+
 vi.mock("./CanvasToolbar", () => ({
   CanvasToolbar: () => null,
 }));
 vi.mock("./CanvasContextMenu", () => ({
-  CanvasContextMenu: () => null,
+  CanvasContextMenu: ({ anchor }: { anchor: { x: number; y: number } | null }) =>
+    anchor ? <div data-test-ctx-menu="" /> : null,
 }));
 vi.mock("./NotePickerModal", () => ({
-  NotePickerModal: () => null,
+  NotePickerModal: ({ isOpen }: { isOpen: boolean }) =>
+    isOpen ? <div data-test-note-picker="" /> : null,
 }));
 vi.mock("./AssetPickerModal", () => ({
-  AssetPickerModal: () => null,
+  AssetPickerModal: ({ isOpen }: { isOpen: boolean }) =>
+    isOpen ? <div data-test-asset-picker="" /> : null,
 }));
 vi.mock("../hooks/useCanvasKeyboard", () => ({
   useCanvasKeyboard: () => {},
@@ -89,7 +96,7 @@ vi.mock("../hooks/useCanvasScene", () => ({
       horizontalLines: [],
     },
     containerRef: { current: null },
-    hasConflict: false,
+    hasConflict: sceneState.hasConflict,
     selectionCount: () => 0,
     groupSelection: vi.fn(),
     deleteSelection: vi.fn(),
@@ -135,6 +142,7 @@ describe("<CanvasView /> view state lifecycle", () => {
 
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    sceneState.hasConflict = false;
     flowState.viewport = { x: 0, y: 0, zoom: 1 };
     flowState.defaultViewport = undefined;
     flowState.setViewport.mockClear();
@@ -213,5 +221,50 @@ describe("<CanvasView /> view state lifecycle", () => {
     });
     expect(flowState.viewport).toEqual({ x: 140, y: -60, zoom: 1.75 });
     expect(flowState.defaultViewport).toEqual({ x: 140, y: -60, zoom: 1.75 });
+  });
+
+  it("uses injected viewContext and portals conflict banner outside leaf containment", () => {
+    const viewStates = new ViewStateRegistry();
+    const overlayHostEl = document.createElement("div");
+    document.body.appendChild(overlayHostEl);
+    sceneState.hasConflict = true;
+
+    const first = canvasTab({ id: "leaf-canvas-injected" });
+    act(() => {
+      root.render(
+        <CanvasView
+          tab={first}
+          leafId={first.id}
+          viewContext={{ viewStates }}
+          overlayHostEl={overlayHostEl}
+          isVisible={true}
+        />,
+      );
+    });
+
+    flowState.viewport = { x: 10, y: 20, zoom: 1.25 };
+    expect(viewStates.harvest(first.id)).toEqual({
+      type: "canvas",
+      pan: { x: 10, y: 20 },
+      zoom: 1.25,
+    });
+    expect(container.querySelector("[data-canvas-conflict-banner]")).toBeNull();
+    expect(overlayHostEl.querySelector("[data-canvas-conflict-banner]")).toBeTruthy();
+
+    // Hiding the leaf suppresses its host-overlay conflict banner.
+    act(() => {
+      root.render(
+        <CanvasView
+          tab={first}
+          leafId={first.id}
+          viewContext={{ viewStates }}
+          overlayHostEl={overlayHostEl}
+          isVisible={false}
+        />,
+      );
+    });
+    expect(overlayHostEl.querySelector("[data-canvas-conflict-banner]")).toBeNull();
+
+    overlayHostEl.remove();
   });
 });

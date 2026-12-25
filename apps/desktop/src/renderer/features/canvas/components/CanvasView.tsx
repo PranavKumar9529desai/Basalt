@@ -12,7 +12,6 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { getViewServices, type ViewProps } from "@workspace/views";
-import { DocumentConflictBanner } from "@workspace/views/react";
 
 import { CanvasToolbar } from "./CanvasToolbar";
 import { CanvasContextMenu, type ContextTarget } from "./CanvasContextMenu";
@@ -22,8 +21,17 @@ import { AssetPickerModal } from "./AssetPickerModal";
 import { CanvasEdge } from "../edges/CanvasEdge";
 import { GuidelineLines } from "./GuidelineLines";
 import { CanvasContext } from "../lib/CanvasContext";
+import {
+  CanvasConflictBanner,
+  CanvasOverlayPortal,
+  type CanvasViewContextValue,
+} from "../lib/canvasViewContext";
 import { assembleNodeTypes } from "../lib/nodeKinds";
-import { setActiveCanvas } from "../lib/commands";
+import {
+  clearActiveCanvas,
+  setActiveCanvas,
+  type CanvasCommandHandle,
+} from "../lib/commands";
 import { useCanvasScene } from "../hooks/useCanvasScene";
 import { useCanvasKeyboard } from "../hooks/useCanvasKeyboard";
 import { useCanvasModals } from "../hooks/useCanvasModals";
@@ -35,9 +43,32 @@ const edgeTypes = {
 
 const nodeTypes = assembleNodeTypes();
 
-function CanvasFlow({ tab, leafId }: ViewProps) {
+export interface CanvasViewProps extends ViewProps {
+  readonly viewContext?: CanvasViewContextValue;
+  readonly overlayHostEl?: HTMLElement | null;
+  readonly isVisible?: boolean;
+  readonly onOverlayStateChange?: (
+    overlayId: string,
+    open: boolean,
+    onEscape?: () => void,
+  ) => void;
+}
+
+function CanvasFlow({
+  tab,
+  leafId,
+  viewContext,
+  overlayHostEl,
+  isVisible = true,
+  onOverlayStateChange,
+}: CanvasViewProps) {
   const reactFlowInstance = useReactFlow();
-  const scene = useCanvasScene({ tab, leafId, reactFlowInstance });
+  const scene = useCanvasScene({
+    tab,
+    leafId,
+    reactFlowInstance,
+    viewContext,
+  });
   useCanvasKeyboard({ scene, containerRef: scene.containerRef });
   const routedEdges = useMemo(
     () => withCanvasRoutingObstacles(scene.nodes, scene.edges),
@@ -57,16 +88,53 @@ function CanvasFlow({ tab, leafId }: ViewProps) {
   } = useCanvasModals({ scene });
 
   useEffect(() => {
-    setActiveCanvas({
+    if (!isVisible) return;
+    const handle: CanvasCommandHandle = {
       groupSelection: scene.groupSelection,
       deleteSelection: scene.deleteSelection,
       selectionCount: scene.selectionCount,
       scene,
       openNotePicker: () => setIsNotePickerOpen(true),
       openAssetPicker: () => setIsAssetPickerOpen(true),
-    });
-    return () => setActiveCanvas(null);
-  }, [scene, setIsNotePickerOpen, setIsAssetPickerOpen]);
+    };
+    setActiveCanvas(handle);
+    return () => clearActiveCanvas(handle);
+  }, [isVisible, scene, setIsNotePickerOpen, setIsAssetPickerOpen]);
+
+  useEffect(() => {
+    onOverlayStateChange?.("note-picker", isNotePickerOpen && isVisible, () =>
+      setIsNotePickerOpen(false),
+    );
+  }, [isNotePickerOpen, isVisible, onOverlayStateChange, setIsNotePickerOpen]);
+
+  useEffect(() => {
+    onOverlayStateChange?.("asset-picker", isAssetPickerOpen && isVisible, () =>
+      setIsAssetPickerOpen(false),
+    );
+  }, [isAssetPickerOpen, isVisible, onOverlayStateChange, setIsAssetPickerOpen]);
+
+  useEffect(() => {
+    onOverlayStateChange?.("context-menu", Boolean(ctxMenu) && isVisible, () =>
+      setCtxMenu(null),
+    );
+  }, [ctxMenu, isVisible, onOverlayStateChange]);
+
+  useEffect(() => {
+    onOverlayStateChange?.(
+      "conflict-banner",
+      scene.hasConflict && isVisible,
+    );
+  }, [scene.hasConflict, isVisible, onOverlayStateChange]);
+
+  useEffect(() => {
+    return () => {
+      onOverlayStateChange?.("note-picker", false);
+      onOverlayStateChange?.("asset-picker", false);
+      onOverlayStateChange?.("context-menu", false);
+      onOverlayStateChange?.("conflict-banner", false);
+    };
+  }, [onOverlayStateChange]);
+
   const reactFlowRef = useRef(reactFlowInstance);
   reactFlowRef.current = reactFlowInstance;
   const docRef = useRef({
@@ -83,8 +151,9 @@ function CanvasFlow({ tab, leafId }: ViewProps) {
   } else if (docRef.current.path !== tab.path) {
     docRef.current = { ...docRef.current, path: tab.path };
   }
+  const injectedViewStates = viewContext?.viewStates;
   useEffect(() => {
-    const viewStates = getViewServices()?.viewStates;
+    const viewStates = injectedViewStates ?? getViewServices()?.viewStates;
     const providerEpoch = docRef.current.docEpoch;
     const reg = viewStates?.register(tab.id, {
       getViewState: () => {
@@ -103,7 +172,7 @@ function CanvasFlow({ tab, leafId }: ViewProps) {
       viewStates?.harvestToPath(tab.id, targetPath);
       reg?.dispose();
     };
-  }, [tab.id, tab.docEpoch]);
+  }, [injectedViewStates, tab.id, tab.docEpoch]);
 
   const defaultViewport = useMemo(() => {
     const vs = tab.viewState;
@@ -133,7 +202,6 @@ function CanvasFlow({ tab, leafId }: ViewProps) {
     }
   }, [reactFlowInstance, defaultViewport]);
 
-
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
@@ -149,25 +217,32 @@ function CanvasFlow({ tab, leafId }: ViewProps) {
     [reactFlowInstance],
   );
 
-  // Memoized or every card re-renders on any scene change (context updates
-  // bypass React.memo): `scene` is rebuilt each render by design.
+  // Memoized so card subtrees skip re-rendering on scene object rebuilds.
   const contextValue = useMemo(
     () => ({
       updateNodeData: scene.updateNodeData,
       saveNow: scene.saveNow,
       path: tab.path,
+      viewContext: viewContext ?? null,
     }),
-    [scene.updateNodeData, scene.saveNow, tab.path],
+    [scene.updateNodeData, scene.saveNow, tab.path, viewContext],
   );
 
   return (
     <CanvasContext.Provider value={contextValue}>
       <div className="flex h-full w-full flex-col bg-[var(--sat-surface-0)]">
         {scene.hasConflict && (
-          <DocumentConflictBanner
-            onKeepMine={scene.resolveConflictKeepMine}
-            onReload={scene.resolveConflictReload}
-          />
+          <CanvasOverlayPortal
+            overlayHostEl={overlayHostEl}
+            leafId={leafId}
+            layer="banner"
+            isVisible={isVisible}
+          >
+            <CanvasConflictBanner
+              onKeepMine={scene.resolveConflictKeepMine}
+              onReload={scene.resolveConflictReload}
+            />
+          </CanvasOverlayPortal>
         )}
         {/* Node shells stay mounted so their placeholders preserve geometry and handles. */}
         <div
@@ -177,74 +252,83 @@ function CanvasFlow({ tab, leafId }: ViewProps) {
           onContextMenu={handleContextMenu}
           onDoubleClick={scene.creators.handleDoubleClick}
         >
-        <ReactFlow
-          nodes={scene.nodes}
-          edges={routedEdges}
-          onNodesChange={scene.onNodesChange}
-          onEdgesChange={scene.onEdgesChange}
-          onConnect={scene.connect.onConnect}
-          onConnectStart={scene.connect.onConnectStart}
-          onConnectEnd={scene.connect.onConnectEnd}
-          onNodeDragStart={scene.creators.onNodeDragStart}
-          onNodeDragStop={scene.creators.onNodeDragStop}
-          onPaneClick={scene.clearGhost}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          onlyRenderVisibleElements={false}
-          connectionMode={ConnectionMode.Loose}
-          connectionLineType={ConnectionLineType.Bezier}
-          connectionLineStyle={{
-            stroke: "var(--sat-accent-fill)",
-            strokeWidth: 2,
-          }}
-          defaultEdgeOptions={{
-            type: "bezier",
-            markerEnd: {
-              type: MarkerType.ArrowClosed,
-              color: "var(--sat-accent-primary)",
-            },
-            style: {
+          <ReactFlow
+            nodes={scene.nodes}
+            edges={routedEdges}
+            onNodesChange={scene.onNodesChange}
+            onEdgesChange={scene.onEdgesChange}
+            onConnect={scene.connect.onConnect}
+            onConnectStart={scene.connect.onConnectStart}
+            onConnectEnd={scene.connect.onConnectEnd}
+            onNodeDragStart={scene.creators.onNodeDragStart}
+            onNodeDragStop={scene.creators.onNodeDragStop}
+            onPaneClick={scene.clearGhost}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onlyRenderVisibleElements={false}
+            connectionMode={ConnectionMode.Loose}
+            connectionLineType={ConnectionLineType.Bezier}
+            connectionLineStyle={{
               stroke: "var(--sat-accent-fill)",
               strokeWidth: 2,
-            },
-          }}
-          onDragOver={(e) => {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "copy";
-          }}
-          onDrop={scene.creators.onDrop}
-          selectionMode={SelectionMode.Partial}
-          selectionOnDrag={true}
-          panOnDrag={[1, 2]}
-          panActivationKeyCode="Space"
-          snapToGrid={true}
-          snapGrid={[12, 12]}
-          deleteKeyCode={["Backspace", "Delete"]}
-          defaultViewport={defaultViewport}
-          fitView={!defaultViewport && tab.line === undefined}
-          minZoom={0.1}
-          maxZoom={4}
-        >
-          <Background variant={BackgroundVariant.Dots} gap={24} size={1.2} />
-          <GuidelineLines
-            verticalLine={scene.guidelines.vertical}
-            horizontalLine={scene.guidelines.horizontal}
-            verticalLines={scene.guidelines.verticalLines}
-            horizontalLines={scene.guidelines.horizontalLines}
-          />
-        </ReactFlow>
+            }}
+            defaultEdgeOptions={{
+              type: "bezier",
+              markerEnd: {
+                type: MarkerType.ArrowClosed,
+                color: "var(--sat-accent-primary)",
+              },
+              style: {
+                stroke: "var(--sat-accent-fill)",
+                strokeWidth: 2,
+              },
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+            }}
+            onDrop={scene.creators.onDrop}
+            selectionMode={SelectionMode.Partial}
+            selectionOnDrag={true}
+            panOnDrag={[1, 2]}
+            panActivationKeyCode="Space"
+            snapToGrid={true}
+            snapGrid={[12, 12]}
+            deleteKeyCode={["Backspace", "Delete"]}
+            defaultViewport={defaultViewport}
+            fitView={!defaultViewport && tab.line === undefined}
+            minZoom={0.1}
+            maxZoom={4}
+          >
+            <Background variant={BackgroundVariant.Dots} gap={24} size={1.2} />
+            <GuidelineLines
+              verticalLine={scene.guidelines.vertical}
+              horizontalLine={scene.guidelines.horizontal}
+              verticalLines={scene.guidelines.verticalLines}
+              horizontalLines={scene.guidelines.horizontalLines}
+            />
+          </ReactFlow>
 
-        <div className="pointer-events-auto">
-          <CanvasToolbar
-            onAddTextCard={() => scene.creators.handleAddTextCard()}
-            onAddNote={() => setIsNotePickerOpen(true)}
-            onAddMedia={() => setIsAssetPickerOpen(true)}
-            onAddLink={() => scene.creators.handleAddLink()}
-            onAddGroup={() => scene.creators.handleAddGroup()}
-            onZoomToFit={() =>
-              reactFlowInstance.fitView({ padding: 0.2, duration: 200 })
-            }
-          />
+          <div className="pointer-events-auto">
+            <CanvasToolbar
+              onAddTextCard={() => scene.creators.handleAddTextCard()}
+              onAddNote={() => setIsNotePickerOpen(true)}
+              onAddMedia={() => setIsAssetPickerOpen(true)}
+              onAddLink={() => scene.creators.handleAddLink()}
+              onAddGroup={() => scene.creators.handleAddGroup()}
+              onZoomToFit={() =>
+                reactFlowInstance.fitView({ padding: 0.2, duration: 200 })
+              }
+            />
+          </div>
+        </div>
+
+        <CanvasOverlayPortal
+          overlayHostEl={overlayHostEl}
+          leafId={leafId}
+          layer="menu"
+          isVisible={isVisible && Boolean(ctxMenu)}
+        >
           <CanvasContextMenu
             target={ctxMenu?.target ?? null}
             anchor={ctxMenu?.anchor ?? null}
@@ -255,27 +339,50 @@ function CanvasFlow({ tab, leafId }: ViewProps) {
             onGroupSelection={scene.groupSelection}
             onPaste={() => void scene.clipboard.paste()}
           />
+        </CanvasOverlayPortal>
+
+        <CanvasOverlayPortal
+          overlayHostEl={overlayHostEl}
+          leafId={leafId}
+          layer="modal"
+          isVisible={isVisible && (isNotePickerOpen || isAssetPickerOpen)}
+        >
           <NotePickerModal
             isOpen={isNotePickerOpen}
             onClose={() => setIsNotePickerOpen(false)}
             onSelect={handleSelectNote}
+            searchNotes={viewContext?.searchNotes}
           />
           <AssetPickerModal
             isOpen={isAssetPickerOpen}
             onClose={() => setIsAssetPickerOpen(false)}
             onSelect={handleSelectAsset}
+            listAssets={viewContext?.listAssets}
           />
-        </div>
-        </div>
+        </CanvasOverlayPortal>
       </div>
     </CanvasContext.Provider>
   );
 }
 
-export function CanvasView({ tab, leafId }: ViewProps) {
+export function CanvasView({
+  tab,
+  leafId,
+  viewContext,
+  overlayHostEl,
+  isVisible = true,
+  onOverlayStateChange,
+}: CanvasViewProps) {
   return (
     <ReactFlowProvider>
-      <CanvasFlow tab={tab} leafId={leafId} />
+      <CanvasFlow
+        tab={tab}
+        leafId={leafId}
+        viewContext={viewContext}
+        overlayHostEl={overlayHostEl}
+        isVisible={isVisible}
+        onOverlayStateChange={onOverlayStateChange}
+      />
     </ReactFlowProvider>
   );
 }

@@ -18,7 +18,8 @@ import {
   type NodeChange,
   type ReactFlowInstance,
 } from "@xyflow/react";
-import type { ViewTabInfo } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/app-api";
+import type { CanvasViewContextValue } from "../lib/canvasViewContext";
 import { createGhostHandlers } from "../lib/connections";
 import { createNodeCreators } from "../lib/createNodes";
 import { createCanvasClipboard, routeExternalContent } from "../lib/clipboard";
@@ -41,6 +42,7 @@ export interface UseCanvasSceneOptions {
   leafId: string;
   reactFlowInstance: ReactFlowInstance;
   debounceMs?: number;
+  viewContext?: CanvasViewContextValue | null;
 }
 
 export function useCanvasScene({
@@ -48,6 +50,7 @@ export function useCanvasScene({
   leafId,
   reactFlowInstance,
   debounceMs = 500,
+  viewContext,
 }: UseCanvasSceneOptions): CanvasScene {
   // state + refs (refs are the source of truth for factories)
   const [nodes, setNodes] = useState<CanvasXYNode[]>([]);
@@ -75,6 +78,7 @@ export function useCanvasScene({
       setEdges,
       loadedRef,
       debounceMs,
+      viewContext,
     });
 
   // THE funnel: only writer of refs + state, save via SaveMode
@@ -413,14 +417,20 @@ export function useCanvasScene({
       void routeExternalContent([{ kind: "path", path: filePath }], {
         scene: core,
         tab,
+        endpoints: viewContext?.endpoints,
         at: reactFlowInstance.screenToFlowPosition({ x, y }),
       });
     });
-  }, [leafId, reactFlowInstance, tab, core]);
+  }, [leafId, reactFlowInstance, tab, core, viewContext?.endpoints]);
 
   const clipboard = useMemo(
-    () => createCanvasClipboard({ sceneRef, tab }),
-    [tab],
+    () =>
+      createCanvasClipboard({
+        sceneRef,
+        tab,
+        endpoints: viewContext?.endpoints,
+      }),
+    [tab, viewContext?.endpoints],
   );
 
   // assemble the scene (fresh every render: nodes/edges change)

@@ -1,22 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { Edge, ReactFlowInstance } from "@xyflow/react";
-import type { ViewTabInfo } from "@workspace/views";
+import {
+  DocumentAuthority,
+  stableDocumentFingerprint,
+  type LeafAdapter,
+  type ViewTabInfo,
+} from "@workspace/app-api";
 import { expectSuccess } from "@workspace/platform";
-import { getViewEndpoints, getViewServices, stableDocumentFingerprint, type LeafAdapter } from "@workspace/views";
-import { useDocumentLease } from "@workspace/views/react";
+import { getViewEndpoints, getViewServices } from "@workspace/views";
 import {
   markCanvasStage,
   notifyCanvasBenchReady,
   runCanvasSpan,
 } from "../lib/benchHook";
+import type { CanvasViewContextValue } from "../lib/canvasViewContext";
 import { mapToCanvasDocument, mapToXYFlow } from "../lib/mapper";
 import type { CanvasXYNode } from "../lib/mapper";
 import type { CanvasDocument } from "../types";
+import { useCanvasDocumentLease } from "./useCanvasDocumentLease";
 
 /** Endpoint tables resolved lazily: callbacks run long after render. */
-function queriesOf() {
-  return getViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
+function queriesOf(viewContext?: CanvasViewContextValue | null) {
+  return (
+    viewContext?.endpoints?.queries ??
+    getViewServices()?.endpoints?.queries ??
+    getViewEndpoints().queries
+  );
 }
 
 export interface UseCanvasDocumentOptions {
@@ -29,6 +39,7 @@ export interface UseCanvasDocumentOptions {
   setEdges: Dispatch<SetStateAction<Edge[]>>;
   loadedRef: MutableRefObject<boolean>;
   debounceMs: number;
+  viewContext?: CanvasViewContextValue | null;
 }
 
 /**
@@ -47,9 +58,19 @@ export function useCanvasDocument({
   setEdges,
   loadedRef,
   debounceMs,
+  viewContext,
 }: UseCanvasDocumentOptions) {
   const reactFlowRef = useRef(reactFlowInstance);
   reactFlowRef.current = reactFlowInstance;
+  const viewContextRef = useRef(viewContext);
+  viewContextRef.current = viewContext;
+  const fallbackAuthorityRef = useRef<DocumentAuthority | null>(null);
+  const authority =
+    viewContext?.documentAuthority ??
+    getViewServices()?.documentAuthority ??
+    (fallbackAuthorityRef.current ??= new DocumentAuthority());
+  const onFileChanged =
+    viewContext?.onFileChanged ?? getViewServices()?.onFileChanged;
   const pendingReadyRef = useRef<{ path: string; count: number } | null>(null);
   const readyRafRef = useRef<number | null>(null);
   const appliedOnceRef = useRef(false);
@@ -81,7 +102,7 @@ export function useCanvasDocument({
         };
         if (tab.line !== undefined) {
           // A search hit addresses a card by its flattened body line.
-          void queriesOf()
+          void queriesOf(viewContextRef.current)
             .canvas_anchor({ content: JSON.stringify(doc), line: tab.line })
             .then(expectSuccess)
             .then((anchorId) => {
@@ -105,7 +126,7 @@ export function useCanvasDocument({
     () => ({
       serialize: () => mapToCanvasDocument(nodesRef.current, edgesRef.current),
       load: async () => {
-        const { content, rev } = await queriesOf()
+        const { content, rev } = await queriesOf(viewContextRef.current)
           .open_canvas_with_rev({ path: tab.path })
           .then(expectSuccess);
         const doc = runCanvasSpan("JSON.parse", () => JSON.parse(content));
@@ -113,7 +134,7 @@ export function useCanvasDocument({
         return { doc: doc as CanvasDocument, rev };
       },
       persist: (doc, cas) =>
-        queriesOf()
+        queriesOf(viewContextRef.current)
           .save_canvas({
             path: tab.path,
             content: JSON.stringify(doc),
@@ -127,7 +148,13 @@ export function useCanvasDocument({
     [applyDocument, nodesRef, edgesRef, tab.path],
   );
 
-  const lease = useDocumentLease<CanvasDocument>({ tab, debounceMs, adapter });
+  const lease = useCanvasDocumentLease<CanvasDocument>({
+    tab,
+    authority,
+    onFileChanged,
+    debounceMs,
+    adapter,
+  });
 
   // Commit the initial scene before announcing bench readiness / fitting.
   useEffect(() => {

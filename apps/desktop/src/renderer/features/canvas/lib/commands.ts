@@ -19,6 +19,10 @@ export function setActiveCanvas(h: CanvasCommandHandle | null): void {
   active = h;
 }
 
+export function clearActiveCanvas(h: CanvasCommandHandle): void {
+  if (active === h) active = null;
+}
+
 export function getActiveCanvas(): CanvasCommandHandle | null {
   return active;
 }

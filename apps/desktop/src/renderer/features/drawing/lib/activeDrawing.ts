@@ -13,6 +13,10 @@ export function setActiveDrawing(a: ExcalidrawImperativeAPI | null): void {
   api = a;
 }
 
+export function clearActiveDrawing(a: ExcalidrawImperativeAPI): void {
+  if (api === a) api = null;
+}
+
 export function getActiveDrawing(): ExcalidrawImperativeAPI | null {
   return api;
 }

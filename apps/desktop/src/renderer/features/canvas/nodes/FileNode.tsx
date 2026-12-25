@@ -2,8 +2,7 @@ import { memo, useEffect, useState, useMemo } from "react";
 import { NodeResizer, type NodeProps } from "@xyflow/react";
 import { expectSuccess } from "@workspace/platform";
 
-import { type ViewServices, getViewEndpoints } from "@workspace/views";
-import { useViewServices } from "@workspace/views/react";
+import { getViewEndpoints, getViewServices } from "@workspace/views";
 
 import type { CanvasXYNode } from "../lib/mapper";
 import { resolveCanvasColor } from "../lib/colors";
@@ -21,12 +20,7 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
   const color = data.color as string | undefined;
   const borderColor = resolveCanvasColor(color, "var(--sat-layout-border)");
 
-  let services: ViewServices | null = null;
-  try {
-    services = useViewServices();
-  } catch {
-    // View services may be omitted in isolated render tests
-  }
+  const services = canvas.viewContext ?? getViewServices();
 
   const ext = extensionOf(filePath);
   const mediaType = classifyMediaExtension(ext);
@@ -40,7 +34,7 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
   );
 
   const resolvedTarget = useMemo(
-    () => services?.findLinkTarget(filePath) ?? null,
+    () => services?.findLinkTarget?.(filePath) ?? null,
     [services, filePath],
   );
   const resolvedNote = resolvedTarget?.type === "note" ? resolvedTarget : null;
@@ -55,7 +49,7 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
     let isMounted = true;
     const targetPath = resolvedNote?.path || filePath;
 
-    getViewEndpoints().queries
+    (services?.endpoints ?? getViewEndpoints()).queries
       .open_note({ path: targetPath })
       .then(expectSuccess)
       .then((content) => {
@@ -74,7 +68,7 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
     return () => {
       isMounted = false;
     };
-  }, [isVisible, isMarkdown, filePath, isFolder, resolvedNote]);
+  }, [isVisible, isMarkdown, filePath, isFolder, resolvedNote, services?.endpoints]);
 
   // Resolved media URL (images, video, audio)
   const mediaUrl = useMemo(() => {
@@ -86,10 +80,10 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
     e?.stopPropagation();
     if (!services || !filePath) return;
     if (resolvedTarget?.type === "folder") {
-      services.revealFolder(resolvedTarget.path);
+      services.revealFolder?.(resolvedTarget.path);
       return;
     }
-    services.openNote(resolvedTarget?.path ?? filePath, {
+    void services.openNote?.(resolvedTarget?.path ?? filePath, {
       mode: e ? leafModeOrDefault(e.nativeEvent) : "current",
     });
   };

@@ -186,3 +186,12 @@ When adding a new node type:
 3. Include `<CardHandles ... />` for connecting arrows.
 4. Register the kind in `lib/nodeKinds.ts` (its `nodeTypes` key, geometry, `accepts`, `createFromPayload`). `CanvasView.tsx` calls `assembleNodeTypes()`, which memoizes and invalidates on registration — do not add a `nodeTypes` literal there.
 5. Update `mapToXYFlow` and `mapToCanvasDocument` in `lib/mapper.ts` to map the node to/from the JSON Canvas v1.0 spec.
+
+---
+
+## 7. Vendor Quarantine & Agent Coverage Limits
+
+Canvas runs as a lazy React vendor island (`@xyflow/react`) mounted behind a native `BasaltView` adapter in the single host React escape root (`VENDOR_AGENT_COVERAGE_LIMITS` in `shared/components/VendorViewProps.ts`).
+
+- **Covered agent surfaces:** `CanvasToolbar` actions, `NotePickerModal` / `AssetPickerModal` (`FilePickerSurface`), `CanvasContextMenu` items, and host-overlay `CanvasConflictBanner` actions.
+- **Uncovered upstream internals:** XYFlow pointer drag/pan/box-select gestures, edge handle drag-to-connect, and `NodeResizer` corner drag handles do not emit `@ui-sdk/core` agent descriptors.

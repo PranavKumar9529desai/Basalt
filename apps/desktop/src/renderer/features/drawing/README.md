@@ -193,3 +193,16 @@ companion for Excalifont) is 209 of them.
 - Persisted scenes store `viewBackgroundColor: "transparent"` — a stable,
   theme-independent value. Legacy files carrying `#ffffff` are loaded
   transparent too.
+
+## Vendor quarantine & agent coverage limits
+
+Drawing runs as a lazy React vendor island (`@excalidraw/excalidraw`) mounted
+behind a native `BasaltView` adapter in the single host React escape root
+(`VENDOR_AGENT_COVERAGE_LIMITS` in `shared/components/VendorViewProps.ts`).
+
+- **Covered agent surfaces:** `DrawingHeaderActions` dropdown actions (mode
+  toggle, export SVG/PNG, zoom to fit, load library URL), host-overlay conflict
+  and action banners, and raw Markdown textarea mode.
+- **Uncovered upstream internals:** Excalidraw's internal toolbar, style
+  inspector, library drawer, and HTML canvas drawing surface/pointer gestures
+  are upstream React-only UI without `@ui-sdk/core` agent descriptors.

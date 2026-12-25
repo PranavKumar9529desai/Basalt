@@ -1,11 +1,18 @@
 import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  DocumentAuthority,
+  stableDocumentFingerprint,
+  type LeafAdapter,
+  type ViewTabInfo,
+} from "@workspace/app-api";
 import { expectSuccess } from "@workspace/platform";
+import { getViewEndpoints, getViewServices } from "@workspace/views";
 import {
   currentDrawingMountScope,
   markDrawingReadyStage,
 } from "../lib/benchHook";
-import { stableDocumentFingerprint, getViewServices, getViewEndpoints, type LeafAdapter, type ViewTabInfo } from "@workspace/views";
-import { useDocumentLease } from "@workspace/views/react";
+import type { DrawingViewContextValue } from "../lib/drawingViewContext";
+import { useDrawingDocumentLease } from "./useDrawingDocumentLease";
 import type {
   DrawingViewMode,
   ExcalidrawAppStateStub,
@@ -21,6 +28,7 @@ import {
 
 export interface UseDrawingStateOptions {
   tab: ViewTabInfo;
+  viewContext?: DrawingViewContextValue | null;
 }
 
 const EMPTY_SCENE: SceneSnapshot = {
@@ -32,8 +40,12 @@ const EMPTY_SCENE: SceneSnapshot = {
 const SAVE_DEBOUNCE_MS = 400;
 
 /** Endpoint tables resolved lazily: callbacks run long after render. */
-function queriesOf() {
-  return getViewServices()?.endpoints?.queries ?? getViewEndpoints().queries;
+function queriesOf(viewContext?: DrawingViewContextValue | null) {
+  return (
+    viewContext?.endpoints?.queries ??
+    getViewServices()?.endpoints?.queries ??
+    getViewEndpoints().queries
+  );
 }
 
 /** The hybrid save payload: raw-markdown mode writes text, canvas mode writes JSON. */
@@ -69,12 +81,22 @@ export function fingerprintDrawingPayload(payload: DrawingSavePayload): string {
  * revision-checked save; the authority owns baseline, conflict, debounce and
  * the single external subscription (ADR-0140/44).
  */
-export function useDrawingState({ tab }: UseDrawingStateOptions) {
+export function useDrawingState({ tab, viewContext }: UseDrawingStateOptions) {
   const [viewMode, setViewMode] = useState<DrawingViewMode>("canvas");
   const [initialData, setInitialData] =
     useState<Partial<ExcalidrawSceneData> | null>(null);
   const [rawMarkdown, setRawMarkdownState] = useState("");
   const [sceneEpoch, setSceneEpoch] = useState(0);
+
+  const viewContextRef = useRef(viewContext);
+  viewContextRef.current = viewContext;
+  const fallbackAuthorityRef = useRef<DocumentAuthority | null>(null);
+  const authority =
+    viewContext?.documentAuthority ??
+    getViewServices()?.documentAuthority ??
+    (fallbackAuthorityRef.current ??= new DocumentAuthority());
+  const onFileChanged =
+    viewContext?.onFileChanged ?? getViewServices()?.onFileChanged;
 
   const viewModeRef = useRef(viewMode);
   viewModeRef.current = viewMode;
@@ -137,7 +159,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
           viewModeRef.current === "raw" ? rawMarkdownRef.current : null,
       }),
       load: async () => {
-        const { payload, rev } = await queriesOf()
+        const { payload, rev } = await queriesOf(viewContextRef.current)
           .read_drawing_with_rev({ path: tab.path })
           .then(expectSuccess);
         return {
@@ -149,7 +171,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
         };
       },
       persist: (doc, cas) =>
-        queriesOf()
+        queriesOf(viewContextRef.current)
           .save_drawing({
             path: tab.path,
             data_json: doc.dataJson,
@@ -171,8 +193,10 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     flush,
     resolveKeepMine,
     resolveReload,
-  } = useDocumentLease<DrawingSavePayload>({
+  } = useDrawingDocumentLease<DrawingSavePayload>({
     tab,
+    authority,
+    onFileChanged,
     debounceMs: SAVE_DEBOUNCE_MS,
     adapter,
   });
@@ -214,7 +238,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
   const toggleViewMode = useCallback(async () => {
     if (viewMode === "canvas") {
       try {
-        const generated = await queriesOf()
+        const generated = await queriesOf(viewContextRef.current)
           .serialize_drawing({
             data_json: buildSceneJson(),
             existing_markdown: rawMarkdownRef.current,
@@ -228,7 +252,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       }
     } else {
       try {
-        const parsed = await queriesOf()
+        const parsed = await queriesOf(viewContextRef.current)
           .parse_drawing({ content: rawMarkdownRef.current })
           .then(expectSuccess);
         const scene = JSON.parse(

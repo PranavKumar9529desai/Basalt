@@ -12,10 +12,12 @@ import { mapToCanvasDocument, mapToXYFlow } from "./mapper";
 import { pathWithoutExt } from "@workspace/ui";
 import { kindForContent, classifyFileType, fileUriToPath } from "./nodeKinds";
 import type { CanvasScene } from "./scene";
-import { createClipboard, imageExtensionForMime } from "@workspace/platform";
 import {
-  getViewEndpoints,
-} from "@workspace/views";
+  createClipboard,
+  imageExtensionForMime,
+  type EndpointTables,
+} from "@workspace/platform";
+import { getViewEndpoints } from "@workspace/views";
 import type { MutableRefObject } from "react";
 export { classifyFileType, fileUriToPath };
 
@@ -224,11 +226,29 @@ export type ExternalContent =
     }
   | { kind: "path"; path: string };
 
+function createOsReader(endpoints?: EndpointTables): PasteOsReader {
+  if (!endpoints) return nativePasteOsReader;
+  return {
+    readText: () => createClipboard(endpoints).readText(),
+    async readImage() {
+      const image = await createClipboard(endpoints).readImage();
+      if (!image) return null;
+      return {
+        bytes: image.data,
+        mime: image.mime,
+      };
+    },
+    readUriList: webReadUriList,
+  };
+}
+
 /** Where pasted/dropped content lands: the scene (append target + flow
  *  position resolution) and the active tab (attachment organization). */
 export interface IntakeContext {
   scene: Pick<CanvasScene, "addNodes" | "reactFlowInstance">;
   tab: { path: string };
+  /** Injected endpoint tables when mounted inside a vendor escape root. */
+  endpoints?: EndpointTables;
   /** Flow-coordinate insertion point (defaults to pane center). */
   at?: XYPosition;
 }
@@ -305,8 +325,9 @@ export interface CanvasClipboard {
 export function createCanvasClipboard(opts: {
   sceneRef: MutableRefObject<CanvasScene | null>;
   tab: { path: string };
+  endpoints?: EndpointTables;
 }): CanvasClipboard {
-  const { sceneRef, tab } = opts;
+  const { sceneRef, tab, endpoints } = opts;
 
   const copy = (): void => {
     const scene = sceneRef.current;
@@ -314,7 +335,7 @@ export function createCanvasClipboard(opts: {
     const snapshot = buildCanvasSnapshot(scene.nodes, scene.edges);
     if (!snapshot) return;
     writeCanvasTyped(CANVAS_NODES_KEY, snapshot);
-    void createClipboard(getViewEndpoints())
+    void createClipboard(endpoints ?? getViewEndpoints())
       .writeText(plainTextOfDocument(snapshot.doc))
       .catch(() => {});
   };
@@ -332,10 +353,11 @@ export function createCanvasClipboard(opts: {
       );
       return;
     }
-    const payload = await readPastePayload(null);
+    const payload = await readPastePayload(null, createOsReader(endpoints));
     await routeExternalContent(externalFromPastePayload(payload), {
       scene,
       tab,
+      endpoints,
     });
   };
 

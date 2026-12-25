@@ -29,9 +29,12 @@ import type {
 import { CANVAS_BG } from "../lib/scene";
 import { detectTheme } from "../lib/export";
 import { scheduleDefaultLibrarySeed } from "../lib/defaultLibraries";
-import { useViewServices } from "@workspace/views/react";
+import { getViewServices } from "@workspace/views";
 import { basaltNoteUri, notePathFromUri } from "@workspace/utils";
+import type { DrawingViewContextValue } from "../lib/drawingViewContext";
 import { handleDrawingPaste } from "../lib/pasteImage";
+
+const EMPTY_PASTE_IMAGE = async () => null;
 import { DRAWING_WIKI_LINK_RE } from "../constants";
 
 import type { FrameCamera } from "../transclusion/FrameNode";
@@ -88,6 +91,7 @@ export interface ExcalidrawWrapperProps {
   /** The drawing file this scene belongs to: relative (`./`, `../`) and
    *  vault-root (`/`) transclusion targets resolve against it. */
   sourcePath?: string;
+  viewContext?: DrawingViewContextValue | null;
   onChange: (
     elements: readonly ExcalidrawElementStub[],
     appState: Partial<ExcalidrawAppStateStub>,
@@ -112,12 +116,20 @@ const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
 export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   initialData,
   sourcePath,
+  viewContext,
   onChange,
   onApiReady,
 }: ExcalidrawWrapperProps) {
   const [theme, setTheme] = useState<"light" | "dark">(detectTheme);
-  const { readPasteImage, openNote, findLinkTarget, revealFolder } =
-    useViewServices();
+  const legacyServices = viewContext ? null : getViewServices();
+  const readPasteImage =
+    viewContext?.readPasteImage ??
+    legacyServices?.readPasteImage ??
+    EMPTY_PASTE_IMAGE;
+  const openNote = viewContext?.openNote ?? legacyServices?.openNote;
+  const findLinkTarget =
+    viewContext?.findLinkTarget ?? legacyServices?.findLinkTarget;
+  const revealFolder = viewContext?.revealFolder ?? legacyServices?.revealFolder;
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const decoratingRef = useRef(false);
   const [frames, setFrames] = useState<readonly TransclusionFrame[]>(() =>
@@ -128,9 +140,20 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
     scrollY: initialData?.appState?.scrollY ?? 0,
     zoom: initialData?.appState?.zoom?.value ?? 1,
   }));
+  const injectedQueries = viewContext?.endpoints?.queries;
   const loaderDeps = useMemo(
-    () => ({ findLinkTarget, sourcePath }),
-    [findLinkTarget, sourcePath],
+    () => ({
+      findLinkTarget,
+      sourcePath,
+      readNote: injectedQueries
+        ? (path: string) =>
+            injectedQueries.open_note({ path }).then((r) => {
+              if (!r.ok) throw new Error(r.error.message);
+              return r.value;
+            })
+        : undefined,
+    }),
+    [findLinkTarget, sourcePath, injectedQueries],
   );
 
   // Captured on first render: a wrapper from a previous cold-open rep keeps
@@ -195,16 +218,16 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
       if (typeof link !== "string") return;
       const transclusion = parseTransclusionRef(link);
       if (transclusion) {
-        const found = findLinkTarget(transclusion.notePath, sourcePath);
-        if (found?.type === "folder") revealFolder(found.path);
-        else openNote(found?.path ?? transclusion.notePath);
+        const found = findLinkTarget?.(transclusion.notePath, sourcePath);
+        if (found?.type === "folder") revealFolder?.(found.path);
+        else void openNote?.(found?.path ?? transclusion.notePath);
         return;
       }
       const target = notePathFromUri(link);
       if (target === null) return;
-      const found = findLinkTarget(target, sourcePath);
-      if (found?.type === "folder") revealFolder(found.path);
-      else openNote(found?.path ?? target);
+      const found = findLinkTarget?.(target, sourcePath);
+      if (found?.type === "folder") revealFolder?.(found.path);
+      else void openNote?.(found?.path ?? target);
     },
     [findLinkTarget, openNote, revealFolder, sourcePath],
   );
@@ -320,7 +343,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
         frames={frames}
         camera={camera}
         loaderDeps={loaderDeps}
-        onOpenNote={openNote}
+        onOpenNote={(path) => void openNote?.(path)}
       />
     </div>
   );

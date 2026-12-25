@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from "react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import { EditorState, Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import {
@@ -9,8 +9,9 @@ import {
   type QueryResult,
 } from "@workspace/editor";
 import { expectSuccess, openUrl, suggestFiles, toLinkSuggestions } from "@workspace/platform";
-import { type ViewServices, type OpenNoteOptions, getViewEndpoints } from "@workspace/views";
-import { useViewServices } from "@workspace/views/react";
+import { type OpenNoteOptions } from "@workspace/app-api";
+import { getViewEndpoints, getViewServices } from "@workspace/views";
+import { CanvasContext } from "../lib/CanvasContext";
 
 export interface CanvasCardEditorProps {
   text: string;
@@ -70,12 +71,8 @@ export function CanvasCardEditor({
   onCancelRef.current = onCancel;
   latestTextRef.current = text;
 
-  let services: ViewServices | null = null;
-  try {
-    services = useViewServices();
-  } catch {
-    // Leaf services may be omitted in isolated unit tests
-  }
+  const injected = useContext(CanvasContext)?.viewContext ?? null;
+  const services = injected ?? getViewServices();
 
   const onFetchLinks = useCallback(async (query: string) => {
     try {
@@ -107,9 +104,9 @@ export function CanvasCardEditor({
   const onOpenLink = useCallback(
     (target: string, from: string | undefined, options?: OpenNoteOptions) => {
       if (!services) return;
-      const resolved = services.findLinkTarget(target, from);
-      if (resolved?.type === "folder") services.revealFolder(resolved.path);
-      else void services.openNote(resolved?.path ?? target, options);
+      const resolved = services.findLinkTarget?.(target, from);
+      if (resolved?.type === "folder") services.revealFolder?.(resolved.path);
+      else void services.openNote?.(resolved?.path ?? target, options);
     },
     [services],
   );

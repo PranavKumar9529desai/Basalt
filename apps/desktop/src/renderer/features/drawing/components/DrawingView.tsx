@@ -1,10 +1,24 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { getViewServices, type ViewProps } from "@workspace/views";
-import { DocumentConflictBanner } from "@workspace/views/react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useDrawingState } from "../hooks/useDrawingState";
 import { DrawingHeaderActions } from "./DrawingHeaderActions";
-import { setActiveDrawing } from "../lib/activeDrawing";
+import { clearActiveDrawing, setActiveDrawing } from "../lib/activeDrawing";
+import {
+  DrawingActionBanner,
+  DrawingConflictBanner,
+  DrawingOverlayPortal,
+  type DrawingViewContextValue,
+} from "../lib/drawingViewContext";
 
 import {
   detectTheme,
@@ -23,6 +37,17 @@ interface DrawingViewportState {
   scrollX: number;
   scrollY: number;
   zoom: { value: number };
+}
+
+export interface DrawingViewProps extends ViewProps {
+  readonly viewContext?: DrawingViewContextValue;
+  readonly overlayHostEl?: HTMLElement | null;
+  readonly isVisible?: boolean;
+  readonly onOverlayStateChange?: (
+    overlayId: string,
+    open: boolean,
+    onEscape?: () => void,
+  ) => void;
 }
 
 function viewportFromViewState(viewState: unknown): DrawingViewportState | null {
@@ -47,7 +72,14 @@ function viewportFromViewState(viewState: unknown): DrawingViewportState | null 
   return null;
 }
 
-export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
+export const DrawingView = memo(function DrawingView({
+  tab,
+  leafId,
+  viewContext,
+  overlayHostEl,
+  isVisible = true,
+  onOverlayStateChange,
+}: DrawingViewProps) {
   const {
     isLoaded,
     hasConflict,
@@ -61,13 +93,48 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
     toggleViewMode,
     resolveConflictKeepMine,
     resolveConflictReload,
-  } = useDrawingState({ tab });
+  } = useDrawingState({ tab, viewContext });
 
+  const [actionBanner, setActionBanner] = useState<{
+    message: string;
+    tone: "info" | "error";
+  } | null>(null);
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
 
-  // StrictMode double-mount: each mount replaces the latch; cleanup nulls
-  // it so a stale api from a torn-down leaf can't satisfy a bench poll.
-  useEffect(() => () => setActiveDrawing(null), []);
+  useEffect(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    if (isVisible) {
+      setActiveDrawing(api);
+    } else {
+      clearActiveDrawing(api);
+    }
+  }, [isVisible]);
+
+  useEffect(() => {
+    return () => {
+      if (apiRef.current) clearActiveDrawing(apiRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    onOverlayStateChange?.("conflict-banner", hasConflict && isVisible);
+  }, [hasConflict, isVisible, onOverlayStateChange]);
+
+  useEffect(() => {
+    onOverlayStateChange?.(
+      "action-banner",
+      Boolean(actionBanner) && isVisible,
+      () => setActionBanner(null),
+    );
+  }, [actionBanner, isVisible, onOverlayStateChange]);
+
+  useEffect(() => {
+    return () => {
+      onOverlayStateChange?.("conflict-banner", false);
+      onOverlayStateChange?.("action-banner", false);
+    };
+  }, [onOverlayStateChange]);
 
   const docKey = `${tab.id}:${tab.path}:${tab.docEpoch ?? 0}`;
   const viewportRef = useRef<{
@@ -98,10 +165,13 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
     };
   }, [initialData]);
 
-  const handleApiReady = useCallback((api: ExcalidrawImperativeAPI) => {
-    apiRef.current = api;
-    setActiveDrawing(api);
-  }, []);
+  const handleApiReady = useCallback(
+    (api: ExcalidrawImperativeAPI) => {
+      apiRef.current = api;
+      if (isVisible) setActiveDrawing(api);
+    },
+    [isVisible],
+  );
 
   const docRef = useRef({
     path: tab.path,
@@ -117,8 +187,9 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
   } else if (docRef.current.path !== tab.path) {
     docRef.current = { ...docRef.current, path: tab.path };
   }
+  const injectedViewStates = viewContext?.viewStates;
   useEffect(() => {
-    const viewStates = getViewServices()?.viewStates;
+    const viewStates = injectedViewStates ?? getViewServices()?.viewStates;
     const providerEpoch = docRef.current.docEpoch;
     const reg = viewStates?.register(tab.id, {
       getViewState: () => {
@@ -139,7 +210,11 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
       viewStates?.harvestToPath(tab.id, targetPath);
       reg?.dispose();
     };
-  }, [tab.id, tab.docEpoch]);
+  }, [injectedViewStates, tab.id, tab.docEpoch]);
+
+  const findLinkTarget =
+    viewContext?.findLinkTarget ?? getViewServices()?.findLinkTarget;
+  const showNotice = viewContext?.showNotice;
 
   const handleExportSvg = useCallback(async () => {
     try {
@@ -150,10 +225,8 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
         {
           background: "theme",
           theme: detectTheme(),
-          // Transclusions inside the drawing resolve relative to the drawing
-          // itself, exactly as they did on screen.
           transclusionDeps: {
-            findLinkTarget: getViewServices()?.findLinkTarget,
+            findLinkTarget,
             sourcePath: tab.path,
           },
         },
@@ -166,8 +239,11 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
       downloadBlob(blob, filename);
     } catch (err) {
       console.error("Failed to export SVG:", err);
+      const message = `Failed to export SVG: ${err instanceof Error ? err.message : String(err)}`;
+      setActionBanner({ message, tone: "error" });
+      showNotice?.(message);
     }
-  }, [tab.path, sceneDataRef]);
+  }, [tab.path, sceneDataRef, findLinkTarget, showNotice]);
 
   const handleExportPng = useCallback(async () => {
     try {
@@ -179,7 +255,7 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
           background: "theme",
           theme: detectTheme(),
           transclusionDeps: {
-            findLinkTarget: getViewServices()?.findLinkTarget,
+            findLinkTarget,
             sourcePath: tab.path,
           },
         },
@@ -188,8 +264,11 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
       downloadBlob(blob, filename);
     } catch (err) {
       console.error("Failed to export PNG:", err);
+      const message = `Failed to export PNG: ${err instanceof Error ? err.message : String(err)}`;
+      setActionBanner({ message, tone: "error" });
+      showNotice?.(message);
     }
-  }, [tab.path, sceneDataRef]);
+  }, [tab.path, sceneDataRef, findLinkTarget, showNotice]);
 
   const handleZoomToFit = useCallback(() => {
     apiRef.current?.scrollToContent?.(undefined, { fitToViewport: true });
@@ -211,11 +290,22 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
       });
     } catch (err) {
       console.error("Failed to load library:", err);
-      window.alert(
-        `Failed to load library: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      const message = `Failed to load library: ${err instanceof Error ? err.message : String(err)}`;
+      setActionBanner({ message, tone: "error" });
+      showNotice?.(message);
     }
-  }, []);
+  }, [showNotice]);
+
+  const headerActions = (
+    <DrawingHeaderActions
+      viewMode={viewMode}
+      onToggleViewMode={toggleViewMode}
+      onExportSvg={handleExportSvg}
+      onExportPng={handleExportPng}
+      onZoomToFit={handleZoomToFit}
+      onLoadLibraryFromUrl={handleLoadLibraryFromUrl}
+    />
+  );
 
   if (!isLoaded) {
     return (
@@ -227,20 +317,41 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
 
   return (
     <div className="relative flex flex-1 h-full w-full min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--sat-surface-1)]">
-      {hasConflict && (
-        <DocumentConflictBanner
-          onKeepMine={resolveConflictKeepMine}
-          onReload={resolveConflictReload}
-        />
+      {(hasConflict || actionBanner) && (
+        <DrawingOverlayPortal
+          overlayHostEl={overlayHostEl}
+          leafId={leafId}
+          layer="banner"
+          isVisible={isVisible}
+        >
+          {hasConflict && (
+            <DrawingConflictBanner
+              onKeepMine={resolveConflictKeepMine}
+              onReload={resolveConflictReload}
+            />
+          )}
+          {actionBanner && (
+            <DrawingActionBanner
+              message={actionBanner.message}
+              tone={actionBanner.tone}
+              onDismiss={() => setActionBanner(null)}
+            />
+          )}
+        </DrawingOverlayPortal>
       )}
-      <DrawingHeaderActions
-        viewMode={viewMode}
-        onToggleViewMode={toggleViewMode}
-        onExportSvg={handleExportSvg}
-        onExportPng={handleExportPng}
-        onZoomToFit={handleZoomToFit}
-        onLoadLibraryFromUrl={handleLoadLibraryFromUrl}
-      />
+
+      {overlayHostEl ? (
+        <DrawingOverlayPortal
+          overlayHostEl={overlayHostEl}
+          leafId={leafId}
+          layer="action"
+          isVisible={isVisible}
+        >
+          {headerActions}
+        </DrawingOverlayPortal>
+      ) : (
+        headerActions
+      )}
 
       {viewMode === "canvas" ? (
         <Suspense
@@ -254,6 +365,7 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
             key={`${tab.id}:${sceneEpoch ?? 0}`}
             initialData={initialDataWithViewport}
             sourcePath={tab.path}
+            viewContext={viewContext}
             onChange={onSceneChange}
             onApiReady={handleApiReady}
           />

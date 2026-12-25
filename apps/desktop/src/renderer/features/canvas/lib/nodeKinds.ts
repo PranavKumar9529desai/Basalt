@@ -14,7 +14,7 @@
 
 import type { ComponentType } from "react";
 import type { NodeProps, NodeTypes, XYPosition } from "@xyflow/react";
-import { expectSuccess } from "@workspace/platform";
+import { expectSuccess, type EndpointTables } from "@workspace/platform";
 import { getViewEndpoints } from "@workspace/views";
 import type { CanvasNode } from "../types";
 import type { CanvasXYNode } from "./mapper";
@@ -303,13 +303,14 @@ registerCanvasNodeKind<Extract<CanvasNode, { type: "file" }>, CanvasXYNode>({
         content.name,
         content.bytes,
         ctx.tab.path,
+        ctx.endpoints,
       );
       if (!path) return [];
       return [makeFileNode(centeredAt(ctx, FILE_SIZE.image), path, "image")];
     }
     if (content.kind === "uri") {
       const results = await Promise.allSettled(
-        content.uris.map((uri) => copyUri(uri, ctx.tab.path)),
+        content.uris.map((uri) => copyUri(uri, ctx.tab.path, ctx.endpoints)),
       );
       const nodes: CanvasXYNode[] = [];
       for (const result of results) {
@@ -429,9 +430,10 @@ async function saveImage(
   name: string,
   bytes: Uint8Array,
   notePath: string,
+  endpoints?: EndpointTables,
 ): Promise<string | null> {
   try {
-    const res = await getViewEndpoints().queries
+    const res = await (endpoints ?? getViewEndpoints()).queries
       .save_attachment({
         name,
         data: Array.from(bytes),
@@ -448,9 +450,10 @@ async function saveImage(
 async function copyUri(
   uri: string,
   notePath: string,
+  endpoints?: EndpointTables,
 ): Promise<SaveAttachmentResult | null> {
   try {
-    return await getViewEndpoints().queries
+    return await (endpoints ?? getViewEndpoints()).queries
       .copy_attachment_from_path({
         source_path: fileUriToPath(uri),
         note_path: notePath,

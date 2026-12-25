@@ -38,15 +38,16 @@ vi.mock("../lib/defaultLibraries", () => ({
 vi.mock("../lib/scene", () => ({
   CANVAS_BG: "transparent",
 }));
+import type { DrawingViewContextValue } from "../lib/drawingViewContext";
+
 vi.mock("../lib/pasteImage", () => ({
   handleDrawingPaste: vi.fn(),
 }));
-vi.mock("@workspace/views/react", () => ({
-  useViewServices: () => ({
-    readPasteImage: async () => null,
-    openNote: () => {},
-  }),
-}));
+
+const testViewContext: DrawingViewContextValue = {
+  readPasteImage: async () => null,
+  openNote: async () => null,
+};
 
 afterEach(() => {
   delete document.documentElement.dataset.themeMode;
@@ -58,13 +59,25 @@ describe("<ExcalidrawWrapper /> theme signal", () => {
     const matchMediaSpy = vi.fn();
     window.matchMedia = matchMediaSpy as unknown as typeof window.matchMedia;
     document.documentElement.dataset.themeMode = "light";
-    render(<ExcalidrawWrapper initialData={null} onChange={vi.fn()} />);
+    render(
+      <ExcalidrawWrapper
+        initialData={null}
+        viewContext={testViewContext}
+        onChange={vi.fn()}
+      />,
+    );
     expect(holder.theme).toBe("light");
     expect(matchMediaSpy).not.toHaveBeenCalled();
   });
 
   it("falls back to dark when the mode signal is absent", () => {
-    render(<ExcalidrawWrapper initialData={null} onChange={vi.fn()} />);
+    render(
+      <ExcalidrawWrapper
+        initialData={null}
+        viewContext={testViewContext}
+        onChange={vi.fn()}
+      />,
+    );
     expect(holder.theme).toBe("dark");
   });
 
@@ -77,6 +90,7 @@ describe("<ExcalidrawWrapper /> theme signal", () => {
     render(
       <ExcalidrawWrapper
         initialData={{ elements: initialElements as never[], appState: {}, files: {} }}
+        viewContext={testViewContext}
         onChange={vi.fn()}
       />,
     );
@@ -94,7 +108,13 @@ describe("<ExcalidrawWrapper /> theme signal", () => {
     const fakeApi = { getSceneElements: () => elements };
     const pending = waitForDrawingReady(50, 1000);
 
-    render(<ExcalidrawWrapper initialData={null} onChange={vi.fn()} />);
+    render(
+      <ExcalidrawWrapper
+        initialData={null}
+        viewContext={testViewContext}
+        onChange={vi.fn()}
+      />,
+    );
     // No onChange follows this call — readiness must come from the API check.
     holder.excalidrawAPI?.(fakeApi);
 

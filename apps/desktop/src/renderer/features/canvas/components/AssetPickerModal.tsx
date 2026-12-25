@@ -1,11 +1,15 @@
-import { FilePicker } from "@workspace/ui/components/file-picker";
-import { usePickerServices } from "@workspace/views/react";
-import { useMemo, useState } from "react";
+import {
+  FilePicker,
+  type PickerCandidate,
+} from "@workspace/ui/components/file-picker";
+import { getPickerServices } from "@workspace/views";
+import { useCallback, useMemo, useState } from "react";
 
 export interface AssetPickerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelect: (path: string, fileType?: string) => void;
+  listAssets?: (query: string, kind?: string) => Promise<PickerCandidate[]>;
 }
 
 const KINDS = ["all", "image", "video", "audio", "document"] as const;
@@ -15,12 +19,20 @@ export function AssetPickerModal({
   isOpen,
   onClose,
   onSelect,
+  listAssets,
 }: AssetPickerModalProps) {
-  const { listAssets } = usePickerServices();
   const [kind, setKind] = useState("all");
+  const query = useCallback(
+    (text: string) => {
+      if (listAssets) return listAssets(text, kind);
+      const legacy = getPickerServices();
+      return legacy ? legacy.listAssets(text, kind) : Promise.resolve([]);
+    },
+    [listAssets, kind],
+  );
   const source = useMemo(
     () => ({
-      query: (query: string) => listAssets(query, kind),
+      query,
       placeholder: "Search media or asset in vault...",
       emptyLabel: "No media found in vault",
       idPrefix: "canvas-asset-picker",
@@ -28,7 +40,7 @@ export function AssetPickerModal({
       kind,
       onKindChange: (value: string) => setKind(value),
     }),
-    [listAssets, kind],
+    [query, kind],
   );
 
   return (
