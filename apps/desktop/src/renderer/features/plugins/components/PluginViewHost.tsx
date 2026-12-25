@@ -1,7 +1,8 @@
-import { Badge } from "@workspace/ui/components/ui/badge";
-import { useEffect, useState } from "react";
-import { pluginEventBus } from "../lib/pluginEventBus";
-import { parsePluginPayload } from "../lib/parsePayload";
+import { useLayoutEffect, useRef } from "react";
+import {
+  mountPluginViewHost,
+  type PluginViewHostHandle,
+} from "./PluginViewHost.native";
 
 interface PluginViewHostProps {
   viewId: string;
@@ -10,82 +11,39 @@ interface PluginViewHostProps {
 }
 
 /**
- * PluginViewHost — dynamic, reactive host container for plugin-contributed dock views (ADR-049).
- *
- * Subscribes to events from the WASM guest on `plugin://event` for channel `${pluginId}:view:${viewId}`
- * or `${pluginId}:state` to display live guest-driven UI state.
+ * PluginViewHost — dynamic, reactive host container for plugin-contributed
+ * dock views (ADR-049). Thin React adapter over `mountPluginViewHost`
+ * (wrapper cleanup deferred to #647).
  */
 export function PluginViewHost({
   viewId,
   title,
   pluginId,
 }: PluginViewHostProps) {
-  const [data, setData] = useState<unknown | null>(null);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<PluginViewHostHandle | null>(null);
+  const propsRef = useRef({ viewId, title, pluginId });
+  propsRef.current = { viewId, title, pluginId };
 
-  useEffect(() => {
-    const channel1 = `${pluginId}:view:${viewId}`;
-    const channel2 = `${pluginId}:state`;
-
-    const handlePayload = (payload: unknown) => {
-      setData(parsePluginPayload(payload));
-    };
-
-    const unsub1 = pluginEventBus.on(channel1, handlePayload);
-    const unsub2 = pluginEventBus.on(channel2, handlePayload);
-
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountPluginViewHost(host, {
+      viewId: propsRef.current.viewId,
+      title: propsRef.current.title,
+      pluginId: propsRef.current.pluginId,
+    });
+    handleRef.current = handle;
     return () => {
-      unsub1();
-      unsub2();
+      handle.destroy();
+      handleRef.current = null;
+      host.replaceChildren();
     };
-  }, [pluginId, viewId]);
+  }, []);
 
-  return (
-    <div className="flex h-full flex-col gap-3 p-4 text-[var(--sat-text-primary)] overflow-y-auto select-none">
-      <div className="flex items-center justify-between pb-2 border-b border-[var(--sat-layout-border)]">
-        <div className="flex items-center gap-2">
-          <h2 className="sat-type-body font-semibold">{title}</h2>
-          <Badge
-            variant="outline"
-            className="border-[var(--sat-layout-border)] sat-type-micro text-[var(--sat-text-muted)] px-1.5 py-0"
-          >
-            {pluginId}
-          </Badge>
-        </div>
-      </div>
+  useLayoutEffect(() => {
+    handleRef.current?.update({ viewId, title, pluginId });
+  }, [viewId, title, pluginId]);
 
-      {data !== null ? (
-        <div className="flex flex-col gap-2 sat-type-compact">
-          {typeof data === "string" ? (
-            <p className="text-[var(--sat-text-secondary)] whitespace-pre-wrap">
-              {data}
-            </p>
-          ) : Array.isArray(data) ? (
-            <ul className="space-y-1">
-              {data.map((item, i) => (
-                <li
-                  key={i}
-                  className="p-2 rounded bg-[var(--sat-surface-2)] text-[var(--sat-text-primary)] border border-[var(--sat-layout-border)]"
-                >
-                  {typeof item === "object"
-                    ? JSON.stringify(item)
-                    : String(item)}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <pre className="p-2 rounded bg-[var(--sat-surface-2)] sat-type-label font-mono text-[var(--sat-text-primary)] border border-[var(--sat-layout-border)] overflow-x-auto">
-              {JSON.stringify(data, null, 2)}
-            </pre>
-          )}
-        </div>
-      ) : (
-        <div className="flex flex-col items-center justify-center h-32 text-center sat-type-compact text-[var(--sat-text-muted)] gap-1">
-          <p>Ready for plugin updates</p>
-          <span className="sat-type-micro opacity-70">
-            Channel: {pluginId}:view:{viewId}
-          </span>
-        </div>
-      )}
-    </div>
-  );
+  return <div ref={hostRef} />;
 }

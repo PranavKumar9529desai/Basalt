@@ -1,31 +1,25 @@
-import { Button } from "@workspace/ui/components/ui/button";
-import { Dialog, DialogFooter } from "@workspace/ui/components/ui/dialog";
-import { DialogFrame } from "@workspace/ui/components/ui/dialog-frame";
-import { usePluginsStore } from "../store";
+import { useLayoutEffect, useRef } from "react";
+import {
+  mountPluginModalDialog,
+  type PluginModalDialogHandle,
+} from "./PluginModalDialog.native";
 
 /**
- * PluginModalDialog — surfaces modal dialogs triggered by WASM plugins calling `ui::show_modal(title, body)`.
- *
- * Adheres strictly to ADR-001 (Radix/shadcn primitives) and ADR-001 (--sat-* theme variables).
+ * PluginModalDialog — surfaces modal dialogs triggered by WASM plugins calling
+ * `ui::show_modal(title, body)`. Thin React adapter over
+ * `mountPluginModalDialog` (wrapper cleanup deferred to #647).
  */
 export function PluginModalDialog() {
-  const activeModal = usePluginsStore((s) => s.activeModal);
-  const closeModal = usePluginsStore((s) => s.closeModal);
+  const handleRef = useRef<PluginModalDialogHandle | null>(null);
 
-  if (!activeModal) return null;
+  useLayoutEffect(() => {
+    const handle = mountPluginModalDialog();
+    handleRef.current = handle;
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
 
-  return (
-    <Dialog open={true} onOpenChange={(open) => !open && closeModal()}>
-      <DialogFrame title={activeModal.title}>
-        <div className="py-2 sat-type-compact text-[var(--sat-text-secondary)] whitespace-pre-wrap leading-relaxed max-h-[60vh] overflow-y-auto">
-          {activeModal.body}
-        </div>
-        <DialogFooter className="mt-4">
-          <Button variant="default" onClick={closeModal}>
-            OK
-          </Button>
-        </DialogFooter>
-      </DialogFrame>
-    </Dialog>
-  );
+  return null;
 }

@@ -1,54 +1,33 @@
-import { useEffect, useState } from "react";
-import { IndexingToast } from "@workspace/ui/components/indexing-toast";
+import { useLayoutEffect, useRef } from "react";
 import {
-  useIndexingSnapshot,
-  type IndexingSnapshotSource,
-} from "../hooks/useIndexingSnapshot";
-
-const COMPLETE_LINGER_MS = 1500;
+  mountIndexingProgressToast,
+  type IndexingProgressToastHandle,
+} from "./IndexingProgressToast.native";
+import type { IndexingSnapshotSource } from "../hooks/useIndexingSnapshot";
 
 /**
- * Connected toast over the hub indexing snapshot: progress paints live,
- * completion lingers briefly (keyed on `settleEpoch`), dismiss hides the
- * current run.
+ * Connected toast over the hub indexing snapshot: thin React adapter over
+ * `mountIndexingProgressToast` (wrapper cleanup deferred to #647).
  */
 export function IndexingProgressToast({
   vault,
 }: { vault?: IndexingSnapshotSource | null } = {}) {
-  const snapshot = useIndexingSnapshot(vault);
-  const [hidden, setHidden] = useState(false);
-  const [completeVisible, setCompleteVisible] = useState(false);
+  const handleRef = useRef<IndexingProgressToastHandle | null>(null);
+  const vaultRef = useRef(vault);
+  vaultRef.current = vault;
 
-  const progressMissing = snapshot.progress === null;
-  useEffect(() => {
-    setHidden(false);
-    if (snapshot.settleEpoch <= 0 || progressMissing) {
-      setCompleteVisible(false);
-      return;
-    }
-    setCompleteVisible(true);
-    const timer = setTimeout(() => setCompleteVisible(false), COMPLETE_LINGER_MS);
-    return () => clearTimeout(timer);
-  }, [snapshot.settleEpoch, progressMissing]);
+  useLayoutEffect(() => {
+    const handle = mountIndexingProgressToast({ vault: vaultRef.current });
+    handleRef.current = handle;
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
 
-  useEffect(() => {
-    if (snapshot.isIndexing) setHidden(false);
-  }, [snapshot.isIndexing]);
+  useLayoutEffect(() => {
+    handleRef.current?.update({ vault });
+  }, [vault]);
 
-  const isComplete =
-    !snapshot.isIndexing && completeVisible && snapshot.settleEpoch > 0;
-  if (hidden || (!snapshot.isIndexing && !isComplete)) {
-    return null;
-  }
-
-  const progress = snapshot.progress;
-  return (
-    <IndexingToast
-      total={progress?.total ?? 0}
-      indexed={progress?.indexed ?? 0}
-      percentage={progress?.percentage ?? 0}
-      isComplete={isComplete}
-      onDismiss={() => setHidden(true)}
-    />
-  );
+  return null;
 }

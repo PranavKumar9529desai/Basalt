@@ -1,5 +1,9 @@
-import { ObsidianImportToast } from "@workspace/ui/components/obsidian-import-toast";
-import { useObsidianImport } from "../hooks/useObsidianImport";
+import { useLayoutEffect, useRef } from "react";
+
+import {
+  mountObsidianImportPrompt,
+  type ObsidianImportPromptHandle,
+} from "./ObsidianImportPrompt.native";
 import type { AppliedSettingsReport } from "../types";
 
 export interface ObsidianImportPromptProps {
@@ -9,31 +13,37 @@ export interface ObsidianImportPromptProps {
   onApplied: (report: AppliedSettingsReport) => void;
 }
 
+/**
+ * Thin React adapter over `mountObsidianImportPrompt` (wrapper cleanup
+ * deferred to #647).
+ */
 export function ObsidianImportPrompt(props: ObsidianImportPromptProps) {
-  const importState = useObsidianImport(props);
-  const status = importState.status;
-  if (!status || status.state !== "pending") return null;
+  const handleRef = useRef<ObsidianImportPromptHandle | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
 
-  const readyKeys = status.plan.entries
-    .filter((entry) => entry.status === "ready")
-    .map((entry) => entry.key);
-  const conflictKeys = status.plan.entries
-    .filter((entry) => entry.status === "conflict")
-    .map((entry) => entry.key);
+  useLayoutEffect(() => {
+    const handle = mountObsidianImportPrompt({
+      vaultPath: propsRef.current.vaultPath,
+      ready: propsRef.current.ready,
+      indexingSettled: propsRef.current.indexingSettled,
+      onApplied: (report) => propsRef.current.onApplied(report),
+    });
+    handleRef.current = handle;
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
 
-  return (
-    <ObsidianImportToast
-      appSettings={status.plan.counts.app_settings}
-      vaultSettings={status.plan.counts.vault_settings}
-      conflicts={status.plan.counts.conflicts}
-      readyKeys={readyKeys}
-      conflictKeys={conflictKeys}
-      dontAskAgain={importState.dontAskAgain}
-      busy={importState.busy}
-      error={importState.error}
-      onDontAskAgainChange={importState.setDontAskAgain}
-      onApply={importState.apply}
-      onNotNow={importState.notNow}
-    />
-  );
+  useLayoutEffect(() => {
+    handleRef.current?.update({
+      vaultPath: props.vaultPath,
+      ready: props.ready,
+      indexingSettled: props.indexingSettled,
+      onApplied: (report) => propsRef.current.onApplied(report),
+    });
+  });
+
+  return null;
 }

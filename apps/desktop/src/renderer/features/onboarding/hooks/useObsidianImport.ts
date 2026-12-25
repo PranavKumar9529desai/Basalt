@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef } from "react";
-import {
-  applyObsidianImport,
-  dismissObsidianImport,
-  requestObsidianImport,
-  useOnboardingStore,
-} from "../store";
+import { useLayoutEffect, useRef } from "react";
+import { useOnboardingStore } from "../store";
 import type { AppliedSettingsReport } from "../types";
+import {
+  createObsidianImportTrigger,
+  type ObsidianImportTriggerHandle,
+} from "./useObsidianImport.native";
 
 export interface UseObsidianImportOptions {
   vaultPath: string | undefined;
@@ -13,50 +12,54 @@ export interface UseObsidianImportOptions {
   indexingSettled: boolean;
   onApplied: (report: AppliedSettingsReport) => void;
 }
-export function useObsidianImport({
-  vaultPath,
-  ready,
-  indexingSettled,
-  onApplied,
-}: UseObsidianImportOptions) {
-  const attemptedVault = useRef<string | null>(null);
-  const requestId = useRef(0);
+
+/**
+ * Thin React adapter over `createObsidianImportTrigger`: subscribes to the
+ * onboarding store for reactive snapshot fields and forwards prop changes to
+ * the native trigger controller (wrapper cleanup deferred to #647).
+ */
+export function useObsidianImport(options: UseObsidianImportOptions) {
+  const { vaultPath, ready, indexingSettled, onApplied } = options;
   const status = useOnboardingStore((state) => state.status);
   const busy = useOnboardingStore((state) => state.busy);
   const error = useOnboardingStore((state) => state.error);
   const dontAskAgain = useOnboardingStore((state) => state.dontAskAgain);
 
-  useEffect(() => {
-    attemptedVault.current = null;
-    requestId.current += 1;
-    useOnboardingStore.getState().setStatus(null);
-    useOnboardingStore.getState().setDontAskAgain(false);
-  }, [vaultPath]);
+  const handleRef = useRef<ObsidianImportTriggerHandle | null>(null);
+  const onAppliedRef = useRef(onApplied);
+  onAppliedRef.current = onApplied;
+  const optionsRef = useRef({ vaultPath, ready, indexingSettled });
+  optionsRef.current = { vaultPath, ready, indexingSettled };
 
-  useEffect(() => {
-    if (!vaultPath || !ready || attemptedVault.current === vaultPath) return;
-    if (!indexingSettled) return;
-    attemptedVault.current = vaultPath;
-    const current = ++requestId.current;
-    void requestObsidianImport(false, vaultPath).then((result) => {
-      if (requestId.current !== current) {
-        useOnboardingStore.getState().setStatus(null);
-      }
-      return result;
+  useLayoutEffect(() => {
+    const handle = createObsidianImportTrigger({
+      ...optionsRef.current,
+      onApplied: (report) => onAppliedRef.current(report),
+    });
+    handleRef.current = handle;
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    handleRef.current?.update({
+      vaultPath,
+      ready,
+      indexingSettled,
+      onApplied: (report) => onAppliedRef.current(report),
     });
   }, [vaultPath, ready, indexingSettled]);
 
-  const apply = useCallback(() => {
-    void applyObsidianImport(onApplied);
-  }, [onApplied]);
-
-  const notNow = useCallback(() => {
-    void dismissObsidianImport();
-  }, []);
-
-  const setDontAskAgain = useCallback((checked: boolean) => {
-    useOnboardingStore.getState().setDontAskAgain(checked);
-  }, []);
-
-  return { status, busy, error, dontAskAgain, apply, notNow, setDontAskAgain };
+  return {
+    status,
+    busy,
+    error,
+    dontAskAgain,
+    apply: () => handleRef.current?.apply(),
+    notNow: () => handleRef.current?.notNow(),
+    setDontAskAgain: (checked: boolean) =>
+      handleRef.current?.setDontAskAgain(checked),
+  };
 }

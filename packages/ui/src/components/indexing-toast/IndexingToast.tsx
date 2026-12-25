@@ -1,11 +1,8 @@
-import { cn } from "@workspace/ui/lib/utils";
-import { Icon } from "../icons";
-import { Button } from "@workspace/ui/components/ui/button";
+import { useLayoutEffect, useRef } from "react";
 import {
-  Progress,
-  ProgressIndicator,
-  ProgressTrack,
-} from "@workspace/ui/components/ui/progress";
+  mountIndexingToast,
+  type IndexingToastHandle,
+} from "./IndexingToast.native";
 
 export interface IndexingToastProps {
   total: number;
@@ -17,75 +14,44 @@ export interface IndexingToastProps {
 }
 
 /**
- * Obsidian-parity non-blocking toast indicating background vault indexing progress.
- *
- * Styled strictly with `--sat-*` theme tokens and dumb/presentational architecture.
+ * Thin React adapter over `mountIndexingToast` for remaining legacy callers
+ * (wrapper cleanup deferred to #647).
  */
-export function IndexingToast({
-  total,
-  indexed,
-  percentage,
-  isComplete,
-  onDismiss,
-  className,
-}: IndexingToastProps) {
-  const displayPercentage = isComplete
-    ? 100
-    : Math.min(100, Math.max(0, percentage));
+export function IndexingToast(props: IndexingToastProps) {
+  const hostRef = useRef<HTMLOutputElement | null>(null);
+  const handleRef = useRef<IndexingToastHandle | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
 
-  return (
-    <output
-      aria-live="polite"
-      className={cn(
-        "fixed top-4 right-4 z-50 pointer-events-auto block",
-        "w-80 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3.5 shadow-xl select-none",
-        "animate-in fade-in slide-in-from-top-2 duration-300",
-        className,
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-col">
-          <span className="sat-type-compact font-semibold text-[var(--sat-text-primary)]">
-            {isComplete ? "Indexing complete" : "Indexing vault…"}
-          </span>
-          <span className="mt-0.5 sat-type-label text-[var(--sat-text-muted)] leading-tight">
-            {isComplete
-              ? "All notes and tags are fully indexed."
-              : "Some functionality may not be available until this is complete."}
-          </span>
-        </div>
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountIndexingToast(host, {
+      total: propsRef.current.total,
+      indexed: propsRef.current.indexed,
+      percentage: propsRef.current.percentage,
+      isComplete: propsRef.current.isComplete,
+      className: propsRef.current.className,
+      onDismiss: () => propsRef.current.onDismiss?.(),
+    });
+    handleRef.current = handle;
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+      host.replaceChildren();
+    };
+  }, []);
 
-        {onDismiss && (
-          <Button
-            type="button"
-            onClick={onDismiss}
-            aria-label="Dismiss"
-            variant="ghost"
-            size="icon-xs"
-            className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-          >
-            <Icon name="x" size={14} stroke={2} />
-          </Button>
-        )}
-      </div>
+  useLayoutEffect(() => {
+    handleRef.current?.update({
+      total: props.total,
+      indexed: props.indexed,
+      percentage: props.percentage,
+      isComplete: props.isComplete,
+      className: props.className,
+      onDismiss: () => propsRef.current.onDismiss?.(),
+    });
+  });
 
-      <Progress
-        value={displayPercentage}
-        aria-label="Vault indexing"
-        className="mt-2.5"
-      >
-        <ProgressTrack>
-          <ProgressIndicator />
-        </ProgressTrack>
-      </Progress>
-
-      {/* Progress count & percentage */}
-      <div className="mt-1.5 flex items-center justify-between sat-type-micro text-[var(--sat-text-muted)] font-mono">
-        <span>
-          {indexed.toLocaleString()} / {total.toLocaleString()} notes
-        </span>
-        <span>{Math.round(displayPercentage)}%</span>
-      </div>
-    </output>
-  );
+  return <output ref={hostRef} />;
 }

@@ -1,196 +1,55 @@
+import { useLayoutEffect, useRef } from "react";
+
+import {
+  mountThemeCarousel,
+  type ThemeCarouselHandle,
+} from "./ThemeCarousel.native";
 import type { ThemeMeta } from "@workspace/theme/manifest";
-import { useEventListener } from "@workspace/utils/react";
-import React, { useMemo, useState } from "react";
-import { ThemePreviewCard } from "./ThemePreviewCard";
 
 export interface ThemeCarouselProps {
-  /** All available themes to browse. */
   themes: ThemeMeta[];
-  /** The currently spotlighted / active theme index. */
   activeIndex: number;
-  /** Callback when a card is selected / clicked. */
   onSelectIndex: (index: number) => void;
-  /** Optional callback when the spotlight card is confirmed / activated. */
   onConfirm?: (theme: ThemeMeta, origin?: { x: number; y: number }) => void;
-  /** Optional extra classes on the carousel stage container. */
   className?: string;
 }
 
-// Cards rendered either side of the centre: `VISIBLE_HALF` is the fan the user
-// sees, and the staged slot is mounted one step early but hidden, because the
-// window is keyed by `theme.id` — a card that mounts at the visible edge pops
-// into place and pays its mount cost inside the band.
-const VISIBLE_HALF = 2;
-const MOUNT_HALF = VISIBLE_HALF + 1;
-const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 /**
- * ThemeCarousel — Omarchy-inspired 3D perspective coverflow stage (T2).
- *
- * Positions large theme cards in 3D space (`perspective: 1200px`, `rotateY`, `translateZ`)
- * with silky cubic-bezier transforms, depth-of-field blur, and a minimalist spotlight theme name.
+ * Thin compatibility adapter over `mountThemeCarousel` for remaining legacy
+ * React surfaces (wrapper cleanup deferred to #647).
  */
-export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
-  themes,
-  activeIndex,
-  onSelectIndex,
-  onConfirm,
-  className = "",
-}) => {
-  const activeTheme = themes[activeIndex] ?? themes[0];
+export function ThemeCarousel(props: ThemeCarouselProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<ThemeCarouselHandle | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
 
-  // The miniature is authored at 1180px; the card is never wider than the stage
-  // can hold, so a narrow window scales the whole window rather than clipping it.
-  const [viewportWidth, setViewportWidth] = useState(() =>
-    typeof window === "undefined" ? 1440 : window.innerWidth,
-  );
-  useEventListener(window, "resize", () => setViewportWidth(window.innerWidth));
-  const cardWidth = Math.round(
-    Math.min(720, Math.max(360, Math.min(viewportWidth * 0.56, viewportWidth - 240))),
-  );
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountThemeCarousel(host, {
+      themes: propsRef.current.themes,
+      activeIndex: propsRef.current.activeIndex,
+      className: propsRef.current.className,
+      onSelectIndex: (index) => propsRef.current.onSelectIndex(index),
+      onConfirm: (theme, origin) => propsRef.current.onConfirm?.(theme, origin),
+    });
+    handleRef.current = handle;
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
 
-  // Stable refs for event callbacks
-  const onSelectRef = React.useRef(onSelectIndex);
-  onSelectRef.current = onSelectIndex;
-  const onConfirmRef = React.useRef(onConfirm);
-  onConfirmRef.current = onConfirm;
+  useLayoutEffect(() => {
+    handleRef.current?.update({
+      themes: props.themes,
+      activeIndex: props.activeIndex,
+      className: props.className,
+      onSelectIndex: (index) => propsRef.current.onSelectIndex(index),
+      onConfirm: (theme, origin) => propsRef.current.onConfirm?.(theme, origin),
+    });
+  });
 
-  const handleCardClick = React.useCallback(
-    (
-      theme: ThemeMeta,
-      index: number,
-      isSelected: boolean,
-      e?: React.MouseEvent<HTMLElement>,
-    ) => {
-      if (isSelected) {
-        const origin = e
-          ? { x: Math.round(e.clientX), y: Math.round(e.clientY) }
-          : undefined;
-        onConfirmRef.current?.(theme, origin);
-      } else {
-        onSelectRef.current(index);
-      }
-    },
-    [],
-  );
-
-  // Window: VISIBLE_HALF cards each side of the active index, plus one staged
-  // (hidden, pre-mounted) slot each side. Nothing is unmounted while it is
-  // visible, so a step only ever mounts/unmounts a hidden card.
-  const visibleCards = useMemo(() => {
-    const count = themes.length;
-    if (count <= VISIBLE_HALF * 2) {
-      return themes.map((theme, index) => {
-        const offset = index - activeIndex;
-        return { theme, index, offset, absOffset: Math.abs(offset) };
-      });
-    }
-
-    // 2*half+1 slots must stay distinct — wrap-around would render the same
-    // theme twice (duplicate React keys) on short lists.
-    const half = count >= MOUNT_HALF * 2 + 1 ? MOUNT_HALF : VISIBLE_HALF;
-    const list = [];
-    for (let offset = -half; offset <= half; offset++) {
-      const index = (activeIndex + offset + count) % count;
-      const theme = themes[index];
-      if (theme) {
-        list.push({ theme, index, offset, absOffset: Math.abs(offset) });
-      }
-    }
-    return list;
-  }, [themes, activeIndex]);
-
-  return (
-    <section
-      aria-label="Theme carousel"
-      className={`relative w-full flex flex-col items-center justify-center select-none overflow-visible py-4 ${className}`}
-    >
-      {/* 3D Perspective Stage */}
-      <div
-        className="relative w-full h-[430px] sm:h-[470px] md:h-[500px] flex items-center justify-center"
-        style={{
-          perspective: "900px",
-          transformStyle: "preserve-3d",
-        }}
-      >
-        {/* Dynamic Ambient Aura (GPU bloom behind active card) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center -z-10 overflow-visible"
-        >
-          <div
-            className="w-[640px] sm:w-[720px] h-[400px] rounded-full blur-3xl opacity-30 transition-all duration-300 ease-out"
-            style={{
-              background:
-                "radial-gradient(ellipse at center, var(--sat-accent-primary) 0%, color-mix(in oklch, var(--sat-accent-fill) 35%, transparent) 45%, transparent 70%)",
-              transform: "translateZ(-30px)",
-            }}
-          />
-        </div>
-        {visibleCards.map(({ theme, index, offset, absOffset }) => {
-          const isSelected = offset === 0;
-          const sign = Math.sign(offset);
-          const staged = absOffset > VISIBLE_HALF;
-
-          // 3D positioning calculation with premium Omarchy depth
-          // Center card: rotateY(0deg), translateZ(70px), scale(1)
-          // Flanking cards: sleek 46deg tilt, tight cascading depth, crisp step offsets
-          const rotateY = isSelected ? 0 : -sign * 42;
-          const translateX = isSelected
-            ? 0
-            : sign * (cardWidth * 0.44 * absOffset + (absOffset - 1) * 40);
-          const translateZ = isSelected ? 90 : -absOffset * 150;
-          const scale = isSelected ? 1 : Math.max(0.84, 1 - absOffset * 0.05);
-          const opacity = isSelected ? 1 : Math.max(0.5, 1 - absOffset * 0.22);
-          // Depth of field: only the cards one step away stay crisp enough to read.
-          const cardBlur = staged || isSelected ? 0 : Math.min(absOffset * 1.1, 2.2);
-          const zIndex = 50 - absOffset * 10;
-
-          return (
-            <div
-              key={theme.id}
-              style={{
-                transform: `translate3d(${translateX}px, 0, ${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`,
-                filter: cardBlur > 0 ? `blur(${cardBlur}px)` : "none",
-                opacity: staged ? 0 : opacity,
-                zIndex,
-                // Staged: hold `visibility` until the fade-out finishes, so a
-                // departing card fades instead of blinking away. Visible: no
-                // delay, so an arriving card is lit from its first frame.
-                transition: `transform 180ms ${EASE}, opacity 180ms ${EASE}, filter 180ms ${EASE}, visibility 0s${staged ? " 180ms" : ""}`,
-                backfaceVisibility: "hidden",
-                WebkitBackfaceVisibility: "hidden",
-                willChange: "transform, opacity",
-                transformStyle: "preserve-3d",
-                // `visibility: hidden` alone also takes the staged card out of
-                // painting, hit-testing and the tab order.
-                visibility: staged ? "hidden" : undefined,
-                contentVisibility: staged ? "hidden" : undefined,
-                contain: "layout paint",
-                pointerEvents: staged ? "none" : undefined,
-              }}
-              className={`absolute ${isSelected ? "cursor-default" : "cursor-pointer"}`}
-            >
-              <ThemePreviewCard
-                theme={theme}
-                width={cardWidth}
-                isSelected={isSelected}
-                onClick={(e) => handleCardClick(theme, index, isSelected, e)}
-              />
-            </div>
-          );
-        })}
-      </div>
-      {/* Active Theme Spotlight */}
-      {activeTheme && (
-        <div className="mt-8 flex flex-col items-center text-center">
-          <h2
-            style={{ fontSize: "calc(var(--sat-type-display) * 1.15)" }}
-            className="sat-type-display font-semibold tracking-tight text-[var(--sat-text-primary)] select-none drop-shadow-md"
-          >
-            {activeTheme.label}
-          </h2>
-        </div>
-      )}
-    </section>
-  );
-};
+  return <div ref={hostRef} style={{ display: "contents" }} />;
+}

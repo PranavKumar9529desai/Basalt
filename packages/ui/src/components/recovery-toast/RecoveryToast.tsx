@@ -1,6 +1,8 @@
-import { cn } from "../../lib/utils";
-import { Icon } from "../icons";
-import { Button } from "../ui/button";
+import { useLayoutEffect, useRef } from "react";
+import {
+  mountRecoveryToast,
+  type RecoveryToastHandle,
+} from "./RecoveryToast.native";
 
 export interface RecoveryToastProps {
   /** Name of the note that was restored. */
@@ -11,50 +13,40 @@ export interface RecoveryToastProps {
 }
 
 /**
- * Non-blocking confirmation after a restore: names the note and offers one
- * action, Open. Dismissal (timer) belongs to the caller.
+ * Thin React adapter over `mountRecoveryToast` for remaining legacy callers
+ * (wrapper cleanup deferred to #647).
  */
-export function RecoveryToast({
-  fileName,
-  onOpen,
-  onDismiss,
-  className,
-}: RecoveryToastProps) {
-  return (
-    <output
-      aria-live="polite"
-      className={cn(
-        "fixed top-4 right-4 z-50 pointer-events-auto block select-none",
-        "w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3 shadow-xl",
-        "animate-in fade-in slide-in-from-top-2 duration-300",
-        className,
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col">
-          <span className="truncate sat-type-compact font-semibold text-[var(--sat-text-primary)]">
-            {fileName} restored
-          </span>
-          <span className="mt-0.5 sat-type-label leading-tight text-[var(--sat-text-muted)]">
-            It is back in its original location.
-          </span>
-        </div>
-        <Button
-          type="button"
-          onClick={onDismiss}
-          aria-label="Dismiss"
-          variant="ghost"
-          size="icon-xs"
-          className="shrink-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-        >
-          <Icon name="x" size={14} stroke={2} aria-hidden="true" />
-        </Button>
-      </div>
-      <div className="mt-2 flex justify-end">
-        <Button variant="default" size="sm" onClick={onOpen}>
-          Open
-        </Button>
-      </div>
-    </output>
-  );
+export function RecoveryToast(props: RecoveryToastProps) {
+  const hostRef = useRef<HTMLOutputElement | null>(null);
+  const handleRef = useRef<RecoveryToastHandle | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountRecoveryToast(host, {
+      fileName: propsRef.current.fileName,
+      className: propsRef.current.className,
+      onOpen: () => propsRef.current.onOpen(),
+      onDismiss: () => propsRef.current.onDismiss(),
+    });
+    handleRef.current = handle;
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+      host.replaceChildren();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    handleRef.current?.update({
+      fileName: props.fileName,
+      className: props.className,
+      onOpen: () => propsRef.current.onOpen(),
+      onDismiss: () => propsRef.current.onDismiss(),
+    });
+  });
+
+  return <output ref={hostRef} />;
 }
