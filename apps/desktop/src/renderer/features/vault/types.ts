@@ -51,6 +51,62 @@ export interface LinkKeyEntry {
   rank: number;
 }
 
+/** One keyed link lookup: matching rows and their ranks kept as separate
+ *  arrays so ordering keeps row and rank out of a packed integer. */
+export interface VaultTreeLinkLookup {
+  readonly rows: Uint32Array;
+  readonly ranks: Uint8Array;
+}
+
+/**
+ * Direct BTRE decode result: typed columnar storage with no per-node wrapper
+ * objects. Path and link lookups are built once here and shared by every
+ * reader snapshot; `byPath` maps to the last row for duplicate paths.
+ */
+export interface VaultTreeColumns {
+  /** BTRE wire version (4 for Rust's current encoder; 0 for synthetic input). */
+  readonly formatVersion: number;
+  readonly count: number;
+  readonly flags: Uint8Array;
+  readonly depth: Uint16Array;
+  readonly childCount: Uint32Array;
+  readonly mtime: Uint32Array;
+  readonly ctime: Uint32Array;
+  readonly paths: readonly string[];
+  readonly names: readonly string[];
+  /** Flat per-row link ranges: row `i` owns `[linkOffsets[i], linkOffsets[i + 1])`. */
+  readonly linkOffsets: Uint32Array;
+  readonly linkKeyStrings: readonly string[];
+  readonly linkRanks: Uint8Array;
+  /** Vault path → last matching row (duplicate paths keep the last writer). */
+  readonly byPath: ReadonlyMap<string, number>;
+  /** Link key → ranked row/rank views. */
+  readonly linkLookups: ReadonlyMap<string, VaultTreeLinkLookup>;
+  /** Compact lookup storage: key → bucket index plus flat row/rank arrays. */
+  readonly linkLookupIndex: ReadonlyMap<string, number>;
+  readonly linkLookupStarts: Uint32Array;
+  readonly linkLookupRows: Uint32Array;
+  readonly linkLookupRanks: Uint8Array;
+}
+
+export type TreeDecodeErrorCode =
+  | "tree_invalid_input"
+  | "tree_invalid_magic"
+  | "tree_unsupported_version"
+  | "tree_truncated"
+  | "tree_count_mismatch"
+  | "tree_invalid_utf8"
+  | "tree_invalid_link_rank";
+
+export interface TreeDecodeError {
+  readonly code: TreeDecodeErrorCode;
+  readonly message: string;
+}
+
+export type TreeDecodeResult =
+  | { readonly ok: true; readonly value: VaultTreeColumns }
+  | { readonly ok: false; readonly error: TreeDecodeError };
+
 /**
  * A single row in the pre-order DFS flat tree built by Rust.
  * based on which folders the user has opened.

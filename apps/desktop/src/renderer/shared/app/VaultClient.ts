@@ -150,6 +150,10 @@ export class VaultClient {
       }),
       events.on("vault:reset", () => {
         this.settledForCurrentRun = false;
+        // Reset fences in-flight tree/revision pulls from the superseded
+        // vault/generation; later requests start fresh flights.
+        this.treeFlights.clear();
+        this.revisionFlight = null;
         // A reset bumps settleEpoch: surfaces that deferred work during
         // the superseded run retry against the new epoch.
         this.publish({
@@ -257,7 +261,12 @@ export class VaultClient {
    */
   setSessionInfo(info: VaultSessionInfo): void {
     if ("vaultPath" in info) {
-      this.sessionVaultPath = info.vaultPath ?? null;
+      const nextPath = info.vaultPath ?? null;
+      if (nextPath !== this.sessionVaultPath) {
+        this.treeFlights.clear();
+        this.revisionFlight = null;
+      }
+      this.sessionVaultPath = nextPath;
       if (!("vaultName" in info)) this.sessionVaultName = null;
     }
     if ("vaultName" in info) {

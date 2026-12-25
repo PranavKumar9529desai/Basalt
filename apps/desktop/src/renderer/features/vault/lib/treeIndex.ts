@@ -1,12 +1,16 @@
 import { dirname } from "@workspace/utils";
 import type { SubpathWasmExports } from "@workspace/editor/types";
-import type { FlatTreeNode, LinkTarget } from "../types";
-
-/** A node that claims a link key, with the rank Rust assigned to that key. */
-interface LinkCandidate {
-  node: FlatTreeNode;
-  rank: number;
-}
+import {
+  columnsFromFlatNodes,
+  decodeTreeColumns,
+  nodeFromColumns,
+} from "./binaryTree";
+import type {
+  FlatTreeNode,
+  LinkTarget,
+  TreeDecodeError,
+  VaultTreeColumns,
+} from "../types";
 
 /**
  * Highest rank that still spells the whole vault path
@@ -133,70 +137,199 @@ export function createLinkKeyRules(ex: SubpathWasmExports): LinkKeyRules {
   };
 }
 
-/**
- * High-performance, immutable O(1) index over vault tree nodes.
- *
- * Replaces O(N) array scans and repetitive 25k Map allocations across the app
- * (findLinkTarget, openNote routing, FileExplorer auto-reveal) with pre-indexed
- * O(1) Map lookups.
- *
- * Link resolution is a lookup, not a rule: every spelling a file answers to
- * (`Record Format.excalidraw` → `Record Format.excalidraw.md`, `notes/a`,
- * `a.md`, …) arrives with the tree from Rust (`linkKeys`, BTRE v4), and the
- * text normalization/scoping/ordering rules come from the same Rust source
- * through the WASM seam. This class never strips extensions, never appends `.md`, and never derives a stem.
- */
-export class VaultTreeIndex {
-  private constructor(
-    readonly nodes: readonly FlatTreeNode[],
-    readonly byPath: ReadonlyMap<string, FlatTreeNode>,
-    private readonly byLinkKey: ReadonlyMap<string, LinkCandidate[]>,
-  ) {}
+export type TreeIndexDecodeResult =
+  | { readonly ok: true; readonly index: VaultTreeIndex }
+  | { readonly ok: false; readonly error: TreeDecodeError };
 
-  static empty(): VaultTreeIndex {
-    return new VaultTreeIndex([], new Map(), new Map());
+const EMPTY_COLUMNS = columnsFromFlatNodes([]);
+
+/** Lazy ReadonlyMap view over the columnar path index. */
+class PathNodeMap implements ReadonlyMap<string, FlatTreeNode> {
+  constructor(private readonly owner: VaultTreeIndex) {}
+
+  get size(): number {
+    return this.owner.columns.byPath.size;
   }
 
-  static from(nodes: readonly FlatTreeNode[]): VaultTreeIndex {
-    const byPath = new Map<string, FlatTreeNode>();
-    const byLinkKey = new Map<string, LinkCandidate[]>();
+  get(path: string): FlatTreeNode | undefined {
+    const row = this.owner.columns.byPath.get(path);
+    return row === undefined ? undefined : this.owner.nodeAt(row);
+  }
 
-    for (let i = 0; i < nodes.length; i++) {
-      const node = nodes[i]!;
-      byPath.set(node.path, node);
+  has(path: string): boolean {
+    return this.owner.columns.byPath.has(path);
+  }
 
-      for (const entry of node.linkKeys ?? []) {
-        const candidates = byLinkKey.get(entry.key);
-        if (candidates) {
-          candidates.push({ node, rank: entry.rank });
-        } else {
-          byLinkKey.set(entry.key, [{ node, rank: entry.rank }]);
-        }
-      }
+  *entries(): MapIterator<[string, FlatTreeNode]> {
+    for (const [path, row] of this.owner.columns.byPath) {
+      yield [path, this.owner.nodeAt(row)];
     }
+  }
 
-    // Best rank first, then shallowest path, then path order — deterministic
-    // so a key shared by several files never depends on insertion order.
-    for (const candidates of byLinkKey.values()) {
-      if (candidates.length > 1) {
-        candidates.sort(
-          (a, b) =>
-            a.rank - b.rank ||
-            a.node.depth - b.node.depth ||
-            (a.node.path < b.node.path ? -1 : a.node.path > b.node.path ? 1 : 0),
-        );
-      }
+  keys(): MapIterator<string> {
+    return this.owner.columns.byPath.keys();
+  }
+
+  *values(): MapIterator<FlatTreeNode> {
+    for (const row of this.owner.columns.byPath.values()) {
+      yield this.owner.nodeAt(row);
     }
+  }
 
-    return new VaultTreeIndex(nodes, byPath, byLinkKey);
+  forEach(
+    callbackfn: (
+      value: FlatTreeNode,
+      key: string,
+      map: ReadonlyMap<string, FlatTreeNode>,
+    ) => void,
+    thisArg?: unknown,
+  ): void {
+    for (const [path, row] of this.owner.columns.byPath) {
+      callbackfn.call(thisArg, this.owner.nodeAt(row), path, this);
+    }
+  }
+
+  [Symbol.iterator](): MapIterator<[string, FlatTreeNode]> {
+    return this.entries();
+  }
+}
+
+/**
+ * Versioned, immutable columnar read model over one Rust-sorted vault tree.
+ *
+ * Columns, path map and separate row/rank link lookups arrive from the direct
+ * BTRE decoder without wrapper inflation. `FlatTreeNode` objects are
+ * materialized lazily on demand for consumers still on the legacy shape;
+ * metadata patches publish a new version that shares every unchanged column
+ * array and map, while the previous snapshot stays untouched.
+ */
+export class VaultTreeIndex {
+  readonly byPath: ReadonlyMap<string, FlatTreeNode>;
+  private readonly nodeCache: Map<number, FlatTreeNode>;
+  private flatNodes: FlatTreeNode[] | null = null;
+
+  private constructor(
+    readonly columns: VaultTreeColumns,
+    readonly version: number,
+    nodeCache?: Map<number, FlatTreeNode>,
+  ) {
+    this.nodeCache = nodeCache ?? new Map();
+    this.byPath = new PathNodeMap(this);
+  }
+
+  static empty(version = 0): VaultTreeIndex {
+    return new VaultTreeIndex(EMPTY_COLUMNS, version);
+  }
+
+  static from(
+    nodes: readonly FlatTreeNode[],
+    version = 0,
+  ): VaultTreeIndex {
+    return new VaultTreeIndex(columnsFromFlatNodes(nodes), version);
+  }
+
+  static fromColumns(
+    columns: VaultTreeColumns,
+    version = 0,
+  ): VaultTreeIndex {
+    return new VaultTreeIndex(columns, version);
+  }
+
+  /** Decode BTRE bytes into a fresh index; malformed payloads return the coded
+   *  error and produce no partial snapshot. */
+  static decode(data: unknown, version = 0): TreeIndexDecodeResult {
+    const decoded = decodeTreeColumns(data);
+    if (!decoded.ok) return { ok: false, error: decoded.error };
+    return {
+      ok: true,
+      index: VaultTreeIndex.fromColumns(decoded.value, version),
+    };
+  }
+
+  get count(): number {
+    return this.columns.count;
+  }
+
+  get treeVersion(): number {
+    return this.version;
+  }
+
+  /** Legacy adapter shape; wrappers are cached per snapshot row. */
+  get nodes(): readonly FlatTreeNode[] {
+    return this.toFlatNodes();
+  }
+
+  nodeAt(row: number): FlatTreeNode {
+    const cached = this.nodeCache.get(row);
+    if (cached) return cached;
+    const node = nodeFromColumns(this.columns, row);
+    this.nodeCache.set(row, node);
+    return node;
+  }
+
+  materializeRows(rows: Uint32Array | readonly number[]): FlatTreeNode[] {
+    const nodes: FlatTreeNode[] = [];
+    for (let index = 0; index < rows.length; index++) {
+      nodes.push(this.nodeAt(rows[index]!));
+    }
+    return nodes;
   }
 
   getByPath(path: string): FlatTreeNode | undefined {
-    return this.byPath.get(path);
+    const row = this.columns.byPath.get(path);
+    return row === undefined ? undefined : this.nodeAt(row);
   }
 
   isKnownPath(path: string): boolean {
-    return this.byPath.has(path);
+    return this.columns.byPath.has(path);
+  }
+
+  /** Compatibility adapter for consumers still passing FlatTreeNode[]. */
+  toFlatNodes(): FlatTreeNode[] {
+    if (this.flatNodes) return this.flatNodes;
+    const nodes: FlatTreeNode[] = [];
+    for (let row = 0; row < this.columns.count; row++) nodes.push(this.nodeAt(row));
+    this.flatNodes = nodes;
+    return nodes;
+  }
+
+  /**
+   * Copy-on-write metadata patch: copies only the mtime column (and the
+   * lazily materialized node wrappers for changed rows), shares all other
+   * column arrays/maps, and publishes a bumped version. Returns `this` when
+   * no patch changes a stored mtime.
+   */
+  patchMetadata(
+    patches: ReadonlyMap<string, number>,
+    version = this.version + 1,
+  ): VaultTreeIndex {
+    if (patches.size === 0) return this;
+    const paths = this.columns.paths;
+    let nextMtime: Uint32Array | null = null;
+    let changedRows: number[] | null = null;
+    for (let row = 0; row < paths.length; row++) {
+      const requested = patches.get(paths[row]!);
+      if (requested === undefined) continue;
+      const nextValue =
+        requested > 0 ? Math.min(Math.floor(requested), 0xffffffff) : 0;
+      if (nextValue === this.columns.mtime[row]) continue;
+      if (!nextMtime) nextMtime = this.columns.mtime.slice();
+      nextMtime[row] = nextValue;
+      (changedRows ??= []).push(row);
+    }
+    if (!nextMtime) return this;
+
+    const nextColumns: VaultTreeColumns = {
+      ...this.columns,
+      mtime: nextMtime,
+    };
+    let nextCache: Map<number, FlatTreeNode> | undefined;
+    if (this.nodeCache.size > 0) {
+      nextCache = new Map(this.nodeCache);
+      for (const row of changedRows!) nextCache.delete(row);
+    }
+    const nextVersion = version > this.version ? version : this.version + 1;
+    return new VaultTreeIndex(nextColumns, nextVersion, nextCache);
   }
 
   /**
@@ -212,22 +345,45 @@ export class VaultTreeIndex {
   findLinkTarget(name: string, sourcePath?: string): LinkTarget | undefined {
     const lookup = linkKeyRules?.lookup(name, sourcePath);
     if (!lookup) return undefined;
+    const columns = this.columns;
     if (lookup.scope === "source") {
-      const source = sourcePath ? this.byPath.get(sourcePath) : undefined;
-      return source ? toLinkTarget(source) : undefined;
+      const row = sourcePath ? columns.byPath.get(sourcePath) : undefined;
+      return row === undefined ? undefined : toLinkTarget(this.nodeAt(row));
     }
-    const candidates = this.byLinkKey.get(lookup.key);
-    if (!candidates || candidates.length === 0) return undefined;
-    const eligible =
-      lookup.scope === "exact"
-        ? candidates.filter((candidate) => candidate.rank <= EXACT_PATH_MAX_RANK)
-        : candidates;
-    if (eligible.length === 0) return undefined;
-    const node =
-      eligible.length === 1
-        ? eligible[0]!.node
-        : disambiguateByProximity(eligible, sourcePath);
-    return toLinkTarget(node);
+    const bucket = columns.linkLookupIndex.get(lookup.key);
+    if (bucket === undefined) return undefined;
+    const start = columns.linkLookupStarts[bucket]!;
+    const end = columns.linkLookupStarts[bucket + 1]!;
+    if (start === end) return undefined;
+
+    const rows = columns.linkLookupRows;
+    const ranks = columns.linkLookupRanks;
+    const maxRank = lookup.scope === "exact" ? EXACT_PATH_MAX_RANK : 255;
+    const rules = sourcePath ? linkKeyRules : null;
+    let bestRow = -1;
+    let bestRank = 0;
+    for (let index = start; index < end; index++) {
+      const rank = ranks[index]!;
+      if (rank > maxRank) break;
+      const row = rows[index]!;
+      if (bestRow === -1) {
+        bestRow = row;
+        bestRank = rank;
+        continue;
+      }
+      if (
+        rules &&
+        rules.compare(
+          sourcePath!,
+          { path: columns.paths[row]!, rank },
+          { path: columns.paths[bestRow]!, rank: bestRank },
+        ) < 0
+      ) {
+        bestRow = row;
+        bestRank = rank;
+      }
+    }
+    return bestRow === -1 ? undefined : toLinkTarget(this.nodeAt(bestRow));
   }
 }
 
@@ -275,25 +431,4 @@ export function resolveCreationTarget(
         ? dirname(sourcePath) || null
         : null,
   };
-}
-
-function disambiguateByProximity(
-  candidates: readonly LinkCandidate[],
-  sourcePath?: string,
-): FlatTreeNode {
-  if (!sourcePath || candidates.length === 1) return candidates[0]!.node;
-  const rules = linkKeyRules;
-  if (!rules) return candidates[0]!.node;
-  let best = candidates[0]!;
-  for (const candidate of candidates) {
-    if (
-      rules.compare(
-        sourcePath,
-        { path: candidate.node.path, rank: candidate.rank },
-        { path: best.node.path, rank: best.rank },
-      ) < 0
-    )
-      best = candidate;
-  }
-  return best.node;
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FlatTreeNode } from "../types";
+import { columnsFromFlatNodes } from "../lib/binaryTree";
 import {
   setActiveVaultSortOrder,
   useVaultTreeStore,
@@ -165,5 +166,66 @@ describe("useVaultTreeStore applyVaultChanges", () => {
 
     await vi.advanceTimersByTimeAsync(250);
     expect(vi.mocked(refreshVaultTree)).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("useVaultTreeStore columnar snapshots", () => {
+  beforeEach(() => {
+    setActiveVaultSortOrder("name-asc");
+    useVaultTreeStore.getState().resetTree();
+  });
+
+  it("publishes metadata patches as a new version and notifies subscribers", () => {
+    const columns = columnsFromFlatNodes([
+      { name: "docs", path: "docs", kind: "folder", depth: 0, childCount: 2, mtime: 1 },
+      { name: "a.md", path: "docs/a.md", kind: "file", depth: 1, childCount: 0, mtime: 10 },
+      { name: "b.md", path: "docs/b.md", kind: "file", depth: 1, childCount: 0, mtime: 20 },
+    ]);
+    useVaultTreeStore.getState().setTreeColumns(columns);
+    useVaultTreeStore.getState().setOpenFolders(["docs"]);
+    const before = useVaultTreeStore.getState();
+    const seen: number[] = [];
+    const off = useVaultTreeStore.subscribe(
+      (state) => state.treeIndex,
+      (index) => seen.push(index.version),
+    );
+
+    useVaultTreeStore.getState().applyVaultChanges({
+      changes: [{ path: "docs/a.md", kind: "metadata", mtime: 99 }],
+      truncated: false,
+      needsTreeRefresh: false,
+    });
+
+    const after = useVaultTreeStore.getState();
+    expect(seen).toEqual([before.treeVersion + 1]);
+    expect(after.treeIndex).not.toBe(before.treeIndex);
+    expect(after.treeVersion).toBe(before.treeVersion + 1);
+    expect(after.treeIndex.columns.flags).toBe(
+      before.treeIndex.columns.flags,
+    );
+    expect(after.treeIndex.columns.mtime).not.toBe(
+      before.treeIndex.columns.mtime,
+    );
+    expect(after.treeIndex.getByPath("docs/a.md")?.mtime).toBe(99);
+    expect(before.treeIndex.getByPath("docs/a.md")?.mtime).toBe(10);
+    expect(after.visibleNodes.find((n) => n.path === "docs/a.md")?.mtime).toBe(99);
+    off();
+  });
+
+  it("retains the previous index on malformed BTRE bytes with a coded error", () => {
+    useVaultTreeStore.getState().setTreeNodes(seedTree());
+    const before = useVaultTreeStore.getState();
+    const result = useVaultTreeStore
+      .getState()
+      .applyTreeBytes(new Uint8Array([1, 2, 3]));
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "tree_truncated" },
+    });
+    const after = useVaultTreeStore.getState();
+    expect(after.treeIndex).toBe(before.treeIndex);
+    expect(after.treeNodes).toBe(before.treeNodes);
+    expect(after.visibleNodes).toBe(before.visibleNodes);
   });
 });

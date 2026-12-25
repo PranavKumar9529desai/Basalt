@@ -8,6 +8,47 @@ import {
 import { installRealLinkKeyRules } from "./linkRulesTestUtils";
 import type { FlatTreeNode, LinkKeyEntry } from "../types";
 
+const textEncoder = new TextEncoder();
+function encodeTree(
+  nodes: {
+    path: string;
+    isFolder?: boolean;
+    leafTag?: number;
+    depth?: number;
+    mtime?: number;
+    keys?: LinkKeyEntry[];
+  }[],
+): Uint8Array {
+  const parts: number[] = [
+    0x42, 0x54, 0x52, 0x45, 4, 0, 0, 0,
+    nodes.length & 0xff,
+    (nodes.length >> 8) & 0xff,
+    (nodes.length >> 16) & 0xff,
+    (nodes.length >> 24) & 0xff,
+  ];
+  for (const node of nodes) {
+    const pathBytes = textEncoder.encode(node.path);
+    parts.push((node.isFolder ? 1 : 0) | ((node.leafTag ?? 0) << 1));
+    const depth = node.depth ?? 0;
+    parts.push(depth & 0xff, (depth >> 8) & 0xff);
+    parts.push(0, 0, 0, 0);
+    const mtime = node.mtime ?? 0;
+    parts.push(mtime & 0xff, (mtime >> 8) & 0xff, (mtime >> 16) & 0xff, (mtime >> 24) & 0xff);
+    parts.push(0, 0, 0, 0);
+    parts.push(pathBytes.length & 0xff, (pathBytes.length >> 8) & 0xff);
+    parts.push(...pathBytes);
+    const keys = node.keys ?? [];
+    parts.push(keys.length);
+    for (const entry of keys) {
+      const keyBytes = textEncoder.encode(entry.key);
+      parts.push(entry.rank & 0xff);
+      parts.push(keyBytes.length & 0xff, (keyBytes.length >> 8) & 0xff);
+      parts.push(...keyBytes);
+    }
+  }
+  return Uint8Array.from(parts);
+}
+
 beforeAll(() => installRealLinkKeyRules());
 
 /**
@@ -316,5 +357,142 @@ describe("VaultTreeIndex", () => {
       installRealLinkKeyRules();
       logged.mockRestore();
     }
+  });
+});
+
+
+describe("VaultTreeIndex columnar read model", () => {
+  it("decodes BTRE v4 directly and returns coded errors without an index", () => {
+    const bytes = encodeTree([
+      { path: "Projects", isFolder: true, depth: 0 },
+      {
+        path: "Projects/Active.md",
+        leafTag: 1,
+        depth: 1,
+        mtime: 50,
+        keys: [key("projects/active", 1), key("active", 3)],
+      },
+    ]);
+    const decoded = VaultTreeIndex.decode(bytes, 7);
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+    expect(decoded.index.version).toBe(7);
+    expect(decoded.index.treeVersion).toBe(7);
+    expect(decoded.index.count).toBe(2);
+    expect(decoded.index.columns.paths).toEqual([
+      "Projects",
+      "Projects/Active.md",
+    ]);
+    expect(decoded.index.getByPath("Projects/Active.md")?.path).toBe(
+      "Projects/Active.md",
+    );
+    expect(decoded.index.byPath.get("Projects/Active.md")?.mtime).toBe(50);
+    expect(decoded.index.findLinkTarget("Projects/Active")?.path).toBe(
+      "Projects/Active.md",
+    );
+    expect(decoded.index.toFlatNodes().map((node) => node.path)).toEqual([
+      "Projects",
+      "Projects/Active.md",
+    ]);
+
+    const malformed = VaultTreeIndex.decode(new Uint8Array([0, 1, 2]));
+    expect(malformed).toMatchObject({
+      ok: false,
+      error: { code: "tree_truncated" },
+    });
+  });
+
+  it("publishes metadata patches copy-on-write with a bumped version", () => {
+    const bytes = encodeTree([
+      { path: "a.md", leafTag: 1, mtime: 10, keys: [key("a", 1)] },
+      { path: "b.md", leafTag: 1, mtime: 20, keys: [key("b", 1)] },
+      { path: "a.md", leafTag: 1, mtime: 30, keys: [key("a", 2)] },
+    ]);
+    const decoded = VaultTreeIndex.decode(bytes, 1);
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+    const before = decoded.index;
+    const oldNode = before.getByPath("b.md");
+    expect(oldNode?.mtime).toBe(20);
+
+    const after = before.patchMetadata(new Map([["a.md", 99]]));
+    expect(after).not.toBe(before);
+    expect(after.version).toBe(2);
+    expect(after.treeVersion).toBe(2);
+    expect(after.columns.mtime).not.toBe(before.columns.mtime);
+    expect(after.columns.flags).toBe(before.columns.flags);
+    expect(after.columns.depth).toBe(before.columns.depth);
+    expect(after.columns.childCount).toBe(before.columns.childCount);
+    expect(after.columns.ctime).toBe(before.columns.ctime);
+    expect(after.columns.paths).toBe(before.columns.paths);
+    expect(after.columns.names).toBe(before.columns.names);
+    expect(after.columns.linkOffsets).toBe(before.columns.linkOffsets);
+    expect(after.columns.linkKeyStrings).toBe(before.columns.linkKeyStrings);
+    expect(after.columns.linkRanks).toBe(before.columns.linkRanks);
+    expect(after.columns.byPath).toBe(before.columns.byPath);
+    expect(after.columns.linkLookups).toBe(before.columns.linkLookups);
+    expect(after.columns.linkLookupIndex).toBe(before.columns.linkLookupIndex);
+    expect(after.columns.linkLookupRows).toBe(before.columns.linkLookupRows);
+    // Both rows claiming the duplicate path are patched; old snapshot stays old.
+    expect(Array.from(after.columns.mtime)).toEqual([99, 20, 99]);
+    expect(Array.from(before.columns.mtime)).toEqual([10, 20, 30]);
+    expect(before.getByPath("a.md")?.mtime).toBe(30);
+    expect(after.getByPath("a.md")?.mtime).toBe(99);
+    expect(after.getByPath("b.md")).toBe(oldNode);
+    expect(before.patchMetadata(new Map([["b.md", 20]]))).toBe(before);
+    expect(before.patchMetadata(new Map([["missing.md", 5]]))).toBe(before);
+  });
+
+  it("preserves duplicate paths and exact-scope rank filtering", () => {
+    const index = VaultTreeIndex.from([
+      {
+        name: "dup.md",
+        path: "dup.md",
+        kind: "file",
+        depth: 0,
+        childCount: 0,
+        mtime: 1,
+        linkKeys: [key("dup", 1)],
+      },
+      {
+        name: "dup.md",
+        path: "dup.md",
+        kind: "file",
+        depth: 0,
+        childCount: 0,
+        mtime: 2,
+        linkKeys: [key("dup", 0), key("dup", 5)],
+      },
+      {
+        name: "other.md",
+        path: "folder/other.md",
+        kind: "file",
+        depth: 1,
+        childCount: 0,
+        linkKeys: [key("folder/other.md", 0), key("folder/other", 1), key("other", 2)],
+      },
+    ]);
+    expect(index.toFlatNodes()).toHaveLength(3);
+    expect(index.getByPath("dup.md")?.mtime).toBe(2);
+    expect(index.findLinkTarget("dup")?.path).toBe("dup.md");
+    expect(index.findLinkTarget("dup", "folder/other.md")?.path).toBe("dup.md");
+    // Leading-root lookup only accepts exact-path ranks (0/1), not tail ranks.
+    expect(index.findLinkTarget("/other")?.path).toBeUndefined();
+    expect(index.findLinkTarget("/folder/other")?.path).toBe("folder/other.md");
+  });
+
+  it("keeps Rust-provided row order authoritative without client sorting", () => {
+    const index = VaultTreeIndex.from([
+      { name: "z.md", path: "z.md", kind: "file", depth: 0, childCount: 0 },
+      { name: "a.md", path: "a.md", kind: "file", depth: 0, childCount: 0 },
+      { name: "m.md", path: "m.md", kind: "file", depth: 0, childCount: 0 },
+    ]);
+    expect(index.toFlatNodes().map((node) => node.path)).toEqual([
+      "z.md",
+      "a.md",
+      "m.md",
+    ]);
+    expect("openFolders" in index).toBe(false);
+    expect("sortOrder" in index).toBe(false);
   });
 });

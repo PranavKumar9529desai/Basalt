@@ -1,7 +1,17 @@
 import { RunOnceScheduler, segmentsOf } from "@workspace/utils/pure";
+import { decodeTreeColumns } from "./binaryTree";
 import { VaultTreeIndex } from "./treeIndex";
-import { filterVisibleTreeNodes } from "./visibleNodes";
-import type { FileSortOrder, FlatTreeNode } from "../types";
+import {
+  filterVisibleRows,
+  VisibleTreeCache,
+  type VisibleTreeCacheKey,
+} from "./visibleNodes";
+import type {
+  FileSortOrder,
+  FlatTreeNode,
+  TreeDecodeResult,
+  VaultTreeColumns,
+} from "../types";
 
 /**
  * The batch fields the tree reads. Structurally compatible with the shared
@@ -24,6 +34,8 @@ export interface VaultTreeSnapshot {
   treeIndex: VaultTreeIndex;
   visibleNodes: FlatTreeNode[];
   openFolders: Set<string>;
+  treeVersion: number;
+  openFoldersVersion: number;
 }
 
 export interface VaultTreeControllerOptions {
@@ -32,21 +44,28 @@ export interface VaultTreeControllerOptions {
   refreshDelayMs?: number;
 }
 
-function emptySnapshot(openFolders: Set<string> = new Set()): VaultTreeSnapshot {
+function emptySnapshot(
+  openFolders: Set<string> = new Set(),
+  treeVersion = 0,
+  openFoldersVersion = 0,
+): VaultTreeSnapshot {
   return {
     treeNodes: [],
-    treeIndex: VaultTreeIndex.empty(),
+    treeIndex: VaultTreeIndex.empty(treeVersion),
     visibleNodes: [],
     openFolders,
+    treeVersion,
+    openFoldersVersion,
   };
 }
 
 /**
  * Pure vault-tree projection/controller logic reused by both the zustand
  * store adapter and boot-safe runtime activation:
- * - tree projection (`treeNodes` -> `treeIndex` -> `visibleNodes`)
- * - folder open/toggle semantics with no-op identity preservation
- * - batch metadata in-place mtime patching + trailing refresh scheduling
+ * - columnar tree read model from BTRE bytes or legacy FlatTreeNode[] input
+ * - ancestor-stack visibility cached by
+ *   `(treeVersion, openFoldersVersion, sortOrder)`
+ * - copy-on-write metadata patch publication + trailing refresh scheduling
  * - lifecycle reset/dispose
  */
 export class VaultTreeController {
@@ -54,6 +73,10 @@ export class VaultTreeController {
   private readonly listeners = new Set<(snapshot: VaultTreeSnapshot) => void>();
   private disposed = false;
   private sortOrder: FileSortOrder;
+  private versionCounter = 0;
+  private openFoldersRevision = 0;
+  private compatTreeNodes: FlatTreeNode[] | null = null;
+  private readonly visibleCache = new VisibleTreeCache();
   private readonly scheduler: RunOnceScheduler;
   private readonly onRefresh: () => void;
 
@@ -67,6 +90,14 @@ export class VaultTreeController {
 
   getSnapshot(): VaultTreeSnapshot {
     return this.state;
+  }
+
+  get treeVersion(): number {
+    return this.state.treeVersion;
+  }
+
+  get openFoldersVersion(): number {
+    return this.state.openFoldersVersion;
   }
 
   subscribe(listener: (snapshot: VaultTreeSnapshot) => void): () => void {
@@ -83,29 +114,127 @@ export class VaultTreeController {
     for (const listener of this.listeners) listener(this.state);
   }
 
+  private nextTreeVersion(): number {
+    this.versionCounter += 1;
+    return this.versionCounter;
+  }
+
+  private cacheKey(
+    treeVersion: number,
+    openFoldersVersion: number,
+  ): VisibleTreeCacheKey {
+    return {
+      treeVersion,
+      openFoldersVersion,
+      sortOrder: this.sortOrder,
+    };
+  }
+
+  private selectVisible(
+    index: VaultTreeIndex,
+    openFolders: ReadonlySet<string>,
+    openFoldersVersion: number,
+    compatNodes: FlatTreeNode[] | null,
+  ): FlatTreeNode[] {
+    const key = this.cacheKey(index.version, openFoldersVersion);
+    const cached = this.visibleCache.get(key);
+    if (cached) return cached.nodes;
+    const rows = filterVisibleRows(index.columns, openFolders);
+    const nodes = compatNodes
+      ? Array.from(rows, (row) => compatNodes[row]!)
+      : index.materializeRows(rows);
+    this.visibleCache.set({ key, rows, nodes });
+    return nodes;
+  }
+
   setSortOrder(sortOrder: FileSortOrder): void {
     this.sortOrder = sortOrder;
   }
 
+  private installLegacyNodes(treeNodes: FlatTreeNode[]): void {
+    const version = this.nextTreeVersion();
+    const index = VaultTreeIndex.from(treeNodes, version);
+    const openFolders = this.state.openFolders;
+    const rows = filterVisibleRows(index.columns, openFolders);
+    const visibleNodes = Array.from(rows, (row) => treeNodes[row]!);
+    this.compatTreeNodes = treeNodes;
+    this.visibleCache.set({
+      key: this.cacheKey(version, this.openFoldersVersion),
+      rows,
+      nodes: visibleNodes,
+    });
+    this.publish({
+      ...this.state,
+      treeNodes,
+      treeIndex: index,
+      visibleNodes,
+      treeVersion: version,
+    });
+  }
+
   setTreeNodes(treeNodes: FlatTreeNode[]): void {
     if (this.disposed) return;
-    const state = this.state;
-    this.publish({
-      ...state,
-      treeNodes,
-      treeIndex: VaultTreeIndex.from(treeNodes),
-      visibleNodes: filterVisibleTreeNodes(treeNodes, state.openFolders),
-    });
+    this.installLegacyNodes(treeNodes);
   }
 
   setSortedTreeNodes(treeNodes: FlatTreeNode[]): void {
     if (this.disposed) return;
-    const state = this.state;
+    this.installLegacyNodes(treeNodes);
+  }
+
+  /** Install directly decoded columnar BTRE bytes as the current tree. */
+  setTreeColumns(columns: VaultTreeColumns): void {
+    if (this.disposed) return;
+    const version = this.nextTreeVersion();
+    const index = VaultTreeIndex.fromColumns(columns, version);
+    const treeNodes = index.toFlatNodes();
+    const visibleNodes = this.selectVisible(
+      index,
+      this.state.openFolders,
+      this.openFoldersRevision,
+      null,
+    );
+    this.compatTreeNodes = null;
     this.publish({
-      ...state,
+      ...this.state,
       treeNodes,
-      visibleNodes: filterVisibleTreeNodes(treeNodes, state.openFolders),
+      treeIndex: index,
+      visibleNodes,
+      treeVersion: version,
     });
+  }
+
+  /** Install an already-built index snapshot without re-encoding columns. */
+  setTreeIndex(index: VaultTreeIndex): void {
+    if (this.disposed) return;
+    this.versionCounter = Math.max(this.versionCounter, index.version);
+    const treeNodes = index.toFlatNodes();
+    const visibleNodes = this.selectVisible(
+      index,
+      this.state.openFolders,
+      this.openFoldersRevision,
+      null,
+    );
+    this.compatTreeNodes = null;
+    this.publish({
+      ...this.state,
+      treeNodes,
+      treeIndex: index,
+      visibleNodes,
+      treeVersion: index.version,
+    });
+  }
+
+  /**
+   * Decode BTRE bytes directly into the columnar model. Malformed or
+   * truncated bytes return a coded error and leave the previous snapshot
+   * (including its tree index) untouched.
+   */
+  applyTreeBytes(data: unknown): TreeDecodeResult {
+    const decoded = decodeTreeColumns(data);
+    if (!decoded.ok) return decoded;
+    this.setTreeColumns(decoded.value);
+    return decoded;
   }
 
   setOpenFolders(folders: string[] | Set<string>): void {
@@ -119,10 +248,18 @@ export class VaultTreeController {
     ) {
       return;
     }
+    this.openFoldersRevision += 1;
+    const visibleNodes = this.selectVisible(
+      state.treeIndex,
+      next,
+      this.openFoldersRevision,
+      this.compatTreeNodes,
+    );
     this.publish({
       ...state,
       openFolders: next,
-      visibleNodes: filterVisibleTreeNodes(state.treeNodes, next),
+      openFoldersVersion: this.openFoldersRevision,
+      visibleNodes,
     });
   }
 
@@ -132,10 +269,18 @@ export class VaultTreeController {
     const next = new Set(state.openFolders);
     if (next.has(path)) next.delete(path);
     else next.add(path);
+    this.openFoldersRevision += 1;
+    const visibleNodes = this.selectVisible(
+      state.treeIndex,
+      next,
+      this.openFoldersRevision,
+      this.compatTreeNodes,
+    );
     this.publish({
       ...state,
       openFolders: next,
-      visibleNodes: filterVisibleTreeNodes(state.treeNodes, next),
+      openFoldersVersion: this.openFoldersRevision,
+      visibleNodes,
     });
   }
 
@@ -155,10 +300,18 @@ export class VaultTreeController {
       next.add(acc);
     }
     if (!next) return;
+    this.openFoldersRevision += 1;
+    const visibleNodes = this.selectVisible(
+      state.treeIndex,
+      next,
+      this.openFoldersRevision,
+      this.compatTreeNodes,
+    );
     this.publish({
       ...state,
       openFolders: next,
-      visibleNodes: filterVisibleTreeNodes(state.treeNodes, next),
+      openFoldersVersion: this.openFoldersRevision,
+      visibleNodes,
     });
   }
 
@@ -181,44 +334,77 @@ export class VaultTreeController {
     }
     if (!patches) return;
 
-    // Patch the held node objects in place. visibleNodes entries reference
-    // these same objects, so the batch lands on the projection with the
-    // visible array identity intact — no filterVisibleTreeNodes rebuild.
-    const nodes = this.state.treeNodes;
-    let touched = false;
-    for (let i = 0; i < nodes.length; i++) {
-      const node = nodes[i]!;
-      const mtime = patches.get(node.path);
-      if (mtime === undefined || node.mtime === mtime) continue;
-      node.mtime = mtime;
-      touched = true;
-    }
-    if (!touched) return;
-    if (
-      this.sortOrder.startsWith("mtime-") ||
-      this.sortOrder.startsWith("ctime-")
-    ) {
+    const state = this.state;
+    const nextIndex = state.treeIndex.patchMetadata(patches);
+    if (nextIndex === state.treeIndex) return;
+    this.versionCounter = Math.max(this.versionCounter, nextIndex.version);
+
+    if (this.sortOrder.startsWith("mtime-") ||
+        this.sortOrder.startsWith("ctime-")) {
       this.scheduler.schedule();
     }
+
+    if (this.compatTreeNodes) {
+      // Legacy FlatTreeNode[] input keeps its object/array identity: patch the
+      // held nodes in place while the columnar snapshot advances immutably.
+      const nodes = this.compatTreeNodes;
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i]!;
+        const mtime = patches.get(node.path);
+        if (mtime === undefined || node.mtime === mtime) continue;
+        node.mtime = mtime;
+      }
+      this.visibleCache.rekey(
+        this.cacheKey(nextIndex.version, this.openFoldersVersion),
+      );
+      this.publish({
+        ...state,
+        treeIndex: nextIndex,
+        treeVersion: nextIndex.version,
+      });
+      return;
+    }
+
+    const treeNodes = nextIndex.toFlatNodes();
+    const visibleNodes = this.selectVisible(
+      nextIndex,
+      state.openFolders,
+      this.openFoldersRevision,
+      null,
+    );
+    this.publish({
+      ...state,
+      treeNodes,
+      treeIndex: nextIndex,
+      visibleNodes,
+      treeVersion: nextIndex.version,
+    });
   }
 
   /** Clear the projection while preserving open folders. */
   reset(): void {
     if (this.disposed) return;
     this.scheduler.cancel();
-    const state = this.state;
+    this.visibleCache.clear();
+    this.compatTreeNodes = null;
+    const version = this.nextTreeVersion();
     this.publish({
-      ...state,
+      ...this.state,
       treeNodes: [],
-      treeIndex: VaultTreeIndex.empty(),
+      treeIndex: VaultTreeIndex.empty(version),
       visibleNodes: [],
+      treeVersion: version,
     });
   }
 
   resetTree(): void {
     if (this.disposed) return;
     this.scheduler.cancel();
-    this.publish(emptySnapshot());
+    this.visibleCache.clear();
+    this.compatTreeNodes = null;
+    const version = this.nextTreeVersion();
+    this.openFoldersRevision += 1;
+    this.publish(emptySnapshot(new Set(), version, this.openFoldersRevision));
   }
 
   dispose(): void {
@@ -226,6 +412,8 @@ export class VaultTreeController {
     this.disposed = true;
     this.scheduler.cancel();
     this.listeners.clear();
+    this.visibleCache.clear();
+    this.compatTreeNodes = null;
     this.state = emptySnapshot();
   }
 }

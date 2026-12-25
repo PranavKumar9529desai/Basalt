@@ -38,9 +38,17 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     }),
   };
 });
-vi.mock("../lib/binaryTree", () => ({
-  decodeBinaryTree: vi.fn(() => [] as FlatTreeNode[]),
-}));
+vi.mock("../lib/binaryTree", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/binaryTree")>();
+  return {
+    ...actual,
+    decodeBinaryTree: vi.fn(() => [] as FlatTreeNode[]),
+    decodeTreeColumns: vi.fn(() => ({
+      ok: true as const,
+      value: actual.columnsFromFlatNodes([]),
+    })),
+  };
+});
 
 const bulkMock = treeMock;
 describe("useVaultTree refreshTree", () => {

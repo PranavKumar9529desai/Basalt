@@ -4,7 +4,12 @@ import {
   VaultTreeController,
   type VaultTreeSnapshot,
 } from "../lib/vaultTreeController";
-import type { FileSortOrder, FlatTreeNode } from "../types";
+import type {
+  FileSortOrder,
+  FlatTreeNode,
+  TreeDecodeResult,
+  VaultTreeColumns,
+} from "../types";
 
 /**
  * The batch fields the tree reads. Re-exported from the pure controller for
@@ -37,6 +42,9 @@ export function resetVaultModalState(): void {
 export interface VaultTreeState extends VaultTreeSnapshot {
   setTreeNodes: (nodes: FlatTreeNode[]) => void;
   setSortedTreeNodes: (nodes: FlatTreeNode[]) => void;
+  setTreeColumns: (columns: VaultTreeColumns) => void;
+  setTreeIndex: (index: VaultTreeSnapshot["treeIndex"]) => void;
+  applyTreeBytes: (data: unknown) => TreeDecodeResult;
   setOpenFolders: (folders: string[] | Set<string>) => void;
   toggleFolder: (path: string) => void;
   openFolder: (path: string) => void;
@@ -74,6 +82,9 @@ export const useVaultTreeStore = create<VaultTreeState>()(
       setTreeNodes: (treeNodes) => treeController.setTreeNodes(treeNodes),
       setSortedTreeNodes: (treeNodes) =>
         treeController.setSortedTreeNodes(treeNodes),
+      setTreeColumns: (columns) => treeController.setTreeColumns(columns),
+      setTreeIndex: (index) => treeController.setTreeIndex(index),
+      applyTreeBytes: (data) => treeController.applyTreeBytes(data),
       setOpenFolders: (folders) => treeController.setOpenFolders(folders),
       toggleFolder: (path) => treeController.toggleFolder(path),
       openFolder: (path) => treeController.openFolder(path),
