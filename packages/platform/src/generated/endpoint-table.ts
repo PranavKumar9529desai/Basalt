@@ -94,7 +94,6 @@ export const queryEndpoints = [
   "open_canvas_with_rev",
   "open_daily_note",
   "open_note",
-  "open_note_bundle",
   "open_note_with_rev",
   "open_vault",
   "parse_calendar_content",
@@ -173,4 +172,6 @@ export const byteEndpoints = [
   "save_attachment_bytes"
 ] as const;
 
-export const binaryBodyEndpoints = [] as const;
+export const binaryBodyEndpoints = [
+  "open_note_bundle"
+] as const;

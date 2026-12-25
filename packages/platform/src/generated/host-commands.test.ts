@@ -138,5 +138,24 @@ describe("generated host-command surface", () => {
     expectTypeOf(bytes.save_attachment_bytes).returns.toMatchTypeOf<
       Promise<TransportOutcome<unknown>>
     >();
+    expectTypeOf(binaryBody.open_note_bundle)
+      .parameter(0)
+      .toMatchTypeOf<{ path: string }>();
+    expectTypeOf(binaryBody.open_note_bundle).returns.toMatchTypeOf<
+      Promise<
+        TransportOutcome<{
+          metadata: { rev: string; viewState: string | null };
+          body: Uint8Array;
+        }>
+      >
+    >();
+  });
+
+  it("binds open_note_bundle as the generated binary-body endpoint", () => {
+    expect([...binaryBodyEndpoints]).toEqual(["open_note_bundle"]);
+    expect(Object.keys(binaryBody)).toEqual(["open_note_bundle"]);
+    expect(Object.keys(queries)).not.toContain("open_note_bundle");
+    expect(Object.keys(queries)).toContain("open_note");
+    expect(Object.keys(queries)).toContain("open_note_with_rev");
   });
 });

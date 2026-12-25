@@ -24,8 +24,8 @@ use crate::commands::args::{
 };
 use crate::commands::args::ExpectedRev;
 use crate::{
-    async_ep, bulk_async_ep, bulk_sync_ep, bytes_ep, heavy_ep, heavy_text_ep, heavy_unit_ep,
-    sync_ep, sync_unit_ep,
+    async_ep, binary_body_ep, bulk_async_ep, bulk_sync_ep, bytes_ep, heavy_ep, heavy_text_ep,
+    heavy_unit_ep, sync_ep, sync_unit_ep,
 };
 
 /// Sorted by name; lookup is a binary search.
@@ -251,7 +251,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::open_daily_note(a.parent, a.name, a.content, st)
     }),
     heavy_text_ep!("open_note", "read_file", PathArgs, commands::open_note),
-    heavy_ep!("open_note_bundle", PathArgs, commands::OpenNoteBundleResult, commands::open_note_bundle),
     heavy_ep!("open_note_with_rev", PathArgs, commands::OpenNoteResult, commands::open_note_with_rev),
     async_ep!("open_vault", PathArgs, commands::boot::BootResult, |st, a| commands::set_vault(a.path, st)),
     heavy_ep!("parse_calendar_content", ContentArgs, basalt_calendar::CalendarModel, |_st, a| {
@@ -488,7 +487,6 @@ pub static HEAVY_ENDPOINTS: &[&str] = &[
     "open_canvas_with_rev",
     "open_daily_note",
     "open_note",
-    "open_note_bundle",
     "open_note_with_rev",
     "parse_calendar_content",
     "parse_drawing",
@@ -557,7 +555,11 @@ pub fn find_bytes(name: &str) -> Option<&'static ByteEndpointSpec> {
 
 /// Binary-body endpoints: JSON args in, metadata JSON + raw body bytes out.
 /// Populated as endpoints migrate off JSON-escaped bodies (ADR-0153).
-pub static BINARY_BODY_ENDPOINTS: &[BinaryBodyEndpointSpec] = &[];
+pub static BINARY_BODY_ENDPOINTS: &[BinaryBodyEndpointSpec] = &[
+    binary_body_ep!("open_note_bundle", PathArgs, commands::OpenNoteBundleResult, |st, a| {
+        commands::open_note_bundle(st, a)
+    }),
+];
 
 pub fn find_binary_body(name: &str) -> Option<&'static BinaryBodyEndpointSpec> {
     BINARY_BODY_ENDPOINTS.iter().find(|spec| spec.name == name)
@@ -623,6 +625,11 @@ mod tests {
         assert!(find("open_base_with_rev").is_some());
         assert!(find("search_content").is_some());
         assert!(find("search_files").is_some());
+        assert!(find("open_note").is_some());
+        assert!(find("open_note_with_rev").is_some());
+        assert!(find("open_note_bundle").is_none());
+        let bundle = find_binary_body("open_note_bundle").expect("binary-body open_note_bundle");
+        assert!(bundle.heavy, "binary-body note reads run on the blocking pool");
         assert!(!find("search_content").unwrap().heavy);
         assert!(!find("search_files").unwrap().heavy);
         assert!(find("save_canvas").unwrap().heavy);

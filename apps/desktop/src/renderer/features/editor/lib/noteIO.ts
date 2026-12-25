@@ -61,17 +61,24 @@ export function prefetchNote(path: string, transport: NoteIoTransport): Promise<
   );
 }
 
-export function readNoteWithRev(path: string, transport: NoteIoTransport): Promise<NoteReadResult> {
+export function readNoteWithRev(
+  path: string,
+  endpoints: Pick<EndpointTables, "binaryBody">,
+): Promise<NoteReadResult> {
   if (!path || path.startsWith("view://")) {
     return Promise.resolve({ content: "", rev: "" });
   }
   return (readRevFlight ??= new GenerationFlight<NoteReadResult>()).do(path, async () => {
-    const bundle = await sendCmd<{ content: string; rev: string; viewState: string | null }>(transport, "open_note_bundle", { path });
-    if (!bundle.viewState) return { content: bundle.content, rev: bundle.rev };
+    const bundle = await endpoints.binaryBody.open_note_bundle({ path }).then(expectSuccess);
+    // Markdown rides as raw UTF-8 bytes on the binary-body frame; only the
+    // small metadata JSON section is decoded as JSON (viewState there).
+    const content = new TextDecoder("utf-8", { fatal: true }).decode(bundle.body);
+    const { rev, viewState } = bundle.metadata;
+    if (!viewState) return { content, rev };
     try {
-      return { content: bundle.content, rev: bundle.rev, viewState: JSON.parse(bundle.viewState) };
+      return { content, rev, viewState: JSON.parse(viewState) };
     } catch {
-      return { content: bundle.content, rev: bundle.rev };
+      return { content, rev };
     }
   });
 }
@@ -265,7 +272,7 @@ export function createNoteIO({
     setSaveStatus,
 
     readFile: (path: string) => prefetchNote(path, tp),
-    readFileWithRev: (path: string) => readNoteWithRev(path, tp),
+    readFileWithRev: (path: string) => readNoteWithRev(path, endpoints),
     // Invalidation runs after the write resolves (see GenerationFlight).
     saveFile: async (path: string, content: string) => {
       const written = await sendCmd<string>(tp, "save_note", { path, content });

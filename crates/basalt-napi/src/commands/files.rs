@@ -5,6 +5,7 @@
 //! modules: `notes`, `folders`, `assets`.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use basalt_vault::asset_index::compute_md5;
 use serde::Serialize;
@@ -39,11 +40,11 @@ pub struct OpenNoteResult {
     pub rev: String,
 }
 
-/// Fused note open payload: content + MD5 `rev` + persisted per-file view state.
+/// Metadata side of the fused note open payload: MD5 `rev` + persisted
+/// per-file view state. The note body travels as raw UTF-8 bytes alongside.
 #[derive(Debug, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenNoteBundleResult {
-    pub content: String,
     pub rev: String,
     pub view_state: Option<String>,
 }
@@ -243,6 +244,20 @@ fn resolve_note_target_path(path: &str, state: &AppState) -> AppResult<PathBuf> 
     canonical_lock_key(&abs, &vault_root)
 }
 
+/// Resolve the cache key a note open reads and stores under: direct
+/// recovery-leaf spellings keep their own key; everything else canonicalizes
+/// through the resolved markdown path so stem lookups share one cache entry.
+fn open_note_rel_key(path: &str, state: &AppState) -> AppResult<String> {
+    let vault_root = canonical_vault_path(state)?;
+    match basalt_types::VaultPath::new(path) {
+        Ok(vp) if crate::core::workspace::is_recovery_text_leaf(vp.as_str()) => Ok(vp.into_inner()),
+        _ => {
+            let abs = resolve_md_path(path, state)?;
+            Ok(relative_vault_path(&abs, &vault_root).unwrap_or_else(|_| path.replace('\\', "/")))
+        }
+    }
+}
+
 /// Read a markdown file from disk synchronously. Fast-path: canonicalizing and
 /// reading a markdown file takes <40µs on disk, so avoiding Tokio's spawn_blocking
 /// eliminates threadpool queueing and context-switch latency under background load.
@@ -253,16 +268,9 @@ pub fn open_note(state: &AppState, args: crate::commands::args::PathArgs) -> App
     }
     let session = state.session()?;
     session.unlinked_search.next();
-    let vault_root = canonical_vault_path(state)?;
-    let rel_key = match basalt_types::VaultPath::new(&path) {
-        Ok(vp) if crate::core::workspace::is_recovery_text_leaf(vp.as_str()) => vp.into_inner(),
-        _ => {
-            let abs = resolve_md_path(&path, state)?;
-            relative_vault_path(&abs, &vault_root).unwrap_or_else(|_| path.replace('\\', "/"))
-        }
-    };
-    if let Some(cached) = session.get_cached_note(&rel_key) {
-        return Ok(cached);
+    let rel_key = open_note_rel_key(&path, state)?;
+    if let Some(cached) = session.get_cached_note_arc(&rel_key) {
+        return Ok(cached.to_string());
     }
 
     let abs = resolve_md_path(&path, state)?;
@@ -283,22 +291,40 @@ pub fn open_note_with_rev(
     Ok(OpenNoteResult { content, rev })
 }
 
-/// Read note content, MD5 `rev`, and Moka-cached per-file view state in one IPC call.
+/// Read note metadata (`rev` + Moka-cached per-file view state) and the raw
+/// UTF-8 body bytes in one binary-body IPC call. Cache hits borrow the shared
+/// `Arc<str>` and copy directly into the response body without an owned
+/// `String` clone or JSON escaping; invalid UTF-8/file failures stay coded
+/// errors instead of silent replacement.
 pub fn open_note_bundle(
     state: &AppState,
     args: crate::commands::args::PathArgs,
-) -> AppResult<OpenNoteBundleResult> {
-    let path = args.path.clone();
-    let content = open_note(state, args)?;
-    let rev = compute_md5(content.as_bytes());
+) -> AppResult<(OpenNoteBundleResult, Arc<[u8]>)> {
+    let path = args.path;
+    let (rev, body) = if path.starts_with("view://") {
+        (compute_md5(b""), Arc::from(&b""[..]))
+    } else {
+        let session = state.session()?;
+        session.unlinked_search.next();
+        let rel_key = open_note_rel_key(&path, state)?;
+        if let Some(cached) = session.get_cached_note_arc(&rel_key) {
+            let rev = compute_md5(cached.as_bytes());
+            (rev, Arc::from(cached.as_bytes()))
+        } else {
+            let abs = resolve_md_path(&path, state)?;
+            let bytes = std::fs::read(&abs)
+                .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
+            let content = std::str::from_utf8(&bytes)
+                .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
+            let rev = compute_md5(&bytes);
+            session.cache_note(rel_key, content);
+            (rev, Arc::from(bytes))
+        }
+    };
     let view_state = crate::commands::workspace::get_file_view_state(path, state)
         .ok()
         .flatten();
-    Ok(OpenNoteBundleResult {
-        content,
-        rev,
-        view_state,
-    })
+    Ok((OpenNoteBundleResult { rev, view_state }, body))
 }
 
 /// Write content to a markdown file and re-index it in the vault.
@@ -1027,5 +1053,226 @@ mod tests {
             assert!(paths.insert(res.path), "duplicate conflict copy path");
         }
         assert_eq!(paths.len(), threads);
+    }
+
+    #[test]
+    fn open_note_bundle_returns_metadata_and_raw_utf8_body_from_disk_and_cache() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        state
+            .install_workspace_db(&root.to_string_lossy())
+            .expect("install workspace db");
+        state
+            .current_workspace_db()
+            .unwrap()
+            .save_file_view_state("a.md", br#"{"line":7}"#)
+            .unwrap();
+
+        let (meta, body) = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "a.md".to_string(),
+            },
+        )
+        .expect("open_note_bundle");
+        let original = "See [[b]] and [[b#Heading]].\n";
+        assert_eq!(meta.rev, compute_md5(original.as_bytes()));
+        assert_eq!(meta.view_state.as_deref(), Some(r#"{"line":7}"#));
+        assert_eq!(body.as_ref(), original.as_bytes());
+        let session = state.session().unwrap();
+        assert_eq!(
+            session.get_cached_note_arc("a.md").as_deref(),
+            Some(original)
+        );
+
+        // Cache hit serves the original bytes even after disk changes; stem
+        // lookup shares the same cache key.
+        std::fs::write(root.join("a.md"), "changed on disk\n").unwrap();
+        let (cached_meta, cached_body) = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "a.md".to_string(),
+            },
+        )
+        .expect("cached open_note_bundle");
+        assert_eq!(cached_meta.rev, meta.rev);
+        assert_eq!(cached_meta.view_state, meta.view_state);
+        assert_eq!(cached_body.as_ref(), original.as_bytes());
+        let (stem_meta, stem_body) = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "a".to_string(),
+            },
+        )
+        .expect("stem open_note_bundle");
+        assert_eq!(stem_meta.rev, meta.rev);
+        assert_eq!(stem_body.as_ref(), original.as_bytes());
+
+        // Empty notes are valid raw UTF-8 bodies with the empty MD5 revision.
+        std::fs::write(root.join("empty.md"), "").unwrap();
+        let (empty_meta, empty_body) = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "empty.md".to_string(),
+            },
+        )
+        .expect("empty open_note_bundle");
+        assert_eq!(empty_meta.rev, compute_md5(b""));
+        assert!(empty_meta.view_state.is_none());
+        assert!(empty_body.is_empty());
+
+        // Non-ASCII Markdown travels as exact UTF-8 bytes, not escaped JSON.
+        let unicode = "\u{feff}# Café 日本語 🚀\n\n\"quoted\" \\ slash\r\n";
+        std::fs::write(root.join("unicode.md"), unicode).unwrap();
+        let (unicode_meta, unicode_body) = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "unicode.md".to_string(),
+            },
+        )
+        .expect("unicode open_note_bundle");
+        assert_eq!(unicode_meta.rev, compute_md5(unicode.as_bytes()));
+        assert_eq!(unicode_body.as_ref(), unicode.as_bytes());
+
+        // Virtual tabs carry an empty body and empty MD5, matching open_note.
+        let (virtual_meta, virtual_body) = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "view://graph".to_string(),
+            },
+        )
+        .expect("virtual open_note_bundle");
+        assert_eq!(virtual_meta.rev, compute_md5(b""));
+        assert!(virtual_body.is_empty());
+    }
+
+    #[test]
+    fn open_note_bundle_bypasses_cache_for_large_notes_and_reports_coded_errors() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        let large = "a".repeat(crate::core::session::BODY_CACHE_MAX_NOTE_BYTES + 1);
+        std::fs::write(root.join("large.md"), &large).unwrap();
+        let (large_meta, large_body) = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "large.md".to_string(),
+            },
+        )
+        .expect("large open_note_bundle");
+        assert_eq!(large_meta.rev, compute_md5(large.as_bytes()));
+        assert_eq!(large_body.len(), large.len());
+        assert_eq!(large_body.as_ref(), large.as_bytes());
+        let session = state.session().unwrap();
+        assert!(
+            session.get_cached_note_arc("large.md").is_none(),
+            "notes over the body cache limit must bypass the cache"
+        );
+
+        // Cache bypass means the next read observes the disk write.
+        std::fs::write(root.join("large.md"), "short replacement\n").unwrap();
+        let (replaced_meta, replaced_body) = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "large.md".to_string(),
+            },
+        )
+        .expect("replaced open_note_bundle");
+        assert_eq!(replaced_body.as_ref(), b"short replacement\n");
+        assert_eq!(replaced_meta.rev, compute_md5(b"short replacement\n"));
+        assert_ne!(replaced_meta.rev, large_meta.rev);
+
+        // Invalid UTF-8 is a coded error, never lossy replacement.
+        std::fs::write(root.join("invalid.md"), [0x66_u8, 0xff, 0xfe]).unwrap();
+        let invalid = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "invalid.md".to_string(),
+            },
+        )
+        .expect_err("invalid UTF-8 must fail");
+        assert!(matches!(invalid, AppError::Io(_)), "{invalid}");
+        assert_eq!(
+            crate::ipc::error_code::coded_error_of(&invalid).code,
+            basalt_types::ErrorCode::Io
+        );
+
+        // Missing files are coded I/O errors too.
+        let missing = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "missing.md".to_string(),
+            },
+        )
+        .expect_err("missing file must fail");
+        assert!(matches!(missing, AppError::Io(_)), "{missing}");
+        assert_eq!(
+            crate::ipc::error_code::coded_error_of(&missing).code,
+            basalt_types::ErrorCode::Io
+        );
+    }
+
+    #[test]
+    fn framed_route_serves_open_note_bundle_as_metadata_json_plus_raw_body() {
+        use crate::ipc::frame::{
+            decode_frame, encode_frame, DirectFrameKind, FrameIdentity, DIRECT_FRAME_HAS_BINARY,
+            DIRECT_FRAME_HAS_JSON,
+        };
+
+        struct SessionReset(Option<Arc<crate::core::session::VaultSession>>);
+        impl SessionReset {
+            fn new() -> Self {
+                Self(crate::get_state().session.read().clone())
+            }
+        }
+        impl Drop for SessionReset {
+            fn drop(&mut self) {
+                *crate::get_state().session.write() = self.0.clone();
+            }
+        }
+
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = SessionReset::new();
+        let (_root, state) = crate::commands::common::tests::temp_vault();
+        *crate::get_state().session.write() = state.session.read().clone();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let epoch = crate::get_state().session_epoch();
+        let id = FrameIdentity {
+            request_id: 73,
+            core_instance_id: epoch.core_instance_id,
+            vault_epoch: epoch.vault_epoch,
+        };
+        let request = |path: &str| {
+            let json = serde_json::to_vec(&serde_json::json!({
+                "command": "open_note_bundle",
+                "args": { "path": path },
+            }))
+            .unwrap();
+            encode_frame(DirectFrameKind::Request, id, Some(&json), None)
+        };
+
+        let reply = rt.block_on(crate::commands::route_framed(&request("a.md")));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Response);
+        assert_eq!(
+            decoded.flags,
+            DIRECT_FRAME_HAS_JSON | DIRECT_FRAME_HAS_BINARY
+        );
+        assert_eq!(decoded.identity, id);
+        let metadata: serde_json::Value = serde_json::from_slice(decoded.json.unwrap()).unwrap();
+        let expected = b"See [[b]] and [[b#Heading]].\n";
+        assert_eq!(metadata["rev"], serde_json::json!(compute_md5(expected)));
+        assert!(metadata.get("content").is_none());
+        assert!(metadata.get("viewState").is_some());
+        assert_eq!(decoded.binary, expected);
+
+        let reply = rt.block_on(crate::commands::route_framed(&request("missing.md")));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Error);
+        assert_eq!(decoded.identity, id);
+        let error: serde_json::Value = serde_json::from_slice(decoded.json.unwrap()).unwrap();
+        assert_eq!(error["code"], "io");
     }
 }

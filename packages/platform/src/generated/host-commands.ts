@@ -2,11 +2,13 @@
 
 import type { HostEndpoints } from "../hostEndpoints";
 import type {
+  BinaryBodyResponse,
   DirectTransport,
   RequestArgs,
   TransportOutcome,
 } from "../directTransport";
 import type {
+  BinaryBodyEndpoints,
   BulkEndpoints,
   ByteEndpoints,
   CoreEndpoints,
@@ -29,6 +31,9 @@ export function createEndpointTables(transport: DirectTransport) {
     args: Record<string, unknown>,
     bytes: Uint8Array,
   ) => transport.sendBytes<T>(command, args, bytes);
+
+  const sendBinaryBody = <M>(command: string, args?: Record<string, unknown>) =>
+    transport.send<BinaryBodyResponse<M>>(command, args);
 
   return {
     hostCommands: {
@@ -484,11 +489,6 @@ export function createEndpointTables(transport: DirectTransport) {
           "open_note",
           args[0] as Record<string, unknown> | undefined,
         ),
-      open_note_bundle: (...args: RequestArgs<CoreEndpoints["open_note_bundle"]["args"]>) =>
-        sendQuery<CoreEndpoints["open_note_bundle"]["result"]>(
-          "open_note_bundle",
-          args[0] as Record<string, unknown> | undefined,
-        ),
       open_note_with_rev: (...args: RequestArgs<CoreEndpoints["open_note_with_rev"]["args"]>) =>
         sendQuery<CoreEndpoints["open_note_with_rev"]["result"]>(
           "open_note_with_rev",
@@ -845,7 +845,13 @@ export function createEndpointTables(transport: DirectTransport) {
           bytes,
         ),
     } as const,
-    binaryBody: {} as const,
+    binaryBody: {
+      open_note_bundle: (...args: RequestArgs<BinaryBodyEndpoints["open_note_bundle"]["args"]>) =>
+        sendBinaryBody<BinaryBodyEndpoints["open_note_bundle"]["result"]>(
+          "open_note_bundle",
+          args[0] as Record<string, unknown> | undefined,
+        ),
+    } as const,
   } as const;
 }
 

@@ -212,7 +212,6 @@ export interface CoreEndpoints {
   open_canvas_with_rev: { args: PathArgs; result: OpenNoteResult };
   open_daily_note: { args: OpenDailyNoteArgs; result: CreateNoteResult };
   open_note: { args: PathArgs; result: string };
-  open_note_bundle: { args: PathArgs; result: OpenNoteBundleResult };
   open_note_with_rev: { args: PathArgs; result: OpenNoteResult };
   open_vault: { args: PathArgs; result: BootResult };
   parse_calendar_content: { args: ContentArgs; result: CalendarModel };
@@ -298,6 +297,7 @@ export interface ByteEndpoints {
 export type ByteEndpoint = keyof ByteEndpoints;
 
 export interface BinaryBodyEndpoints {
+  open_note_bundle: { args: PathArgs; result: OpenNoteBundleResult };
 }
 
 export type BinaryBodyEndpoint = keyof BinaryBodyEndpoints;

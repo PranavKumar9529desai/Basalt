@@ -210,7 +210,14 @@ impl VaultSession {
 
     #[inline]
     pub(crate) fn get_cached_note(&self, path: &str) -> Option<String> {
-        self.body_cache.get(path).map(|c| (*c).to_string())
+        self.get_cached_note_arc(path).map(|c| c.to_string())
+    }
+
+    /// Arc-backed cache read: callers that stream raw bytes can borrow the
+    /// shared body without cloning it into an owned `String`.
+    #[inline]
+    pub(crate) fn get_cached_note_arc(&self, path: &str) -> Option<Arc<str>> {
+        self.body_cache.get(path)
     }
 
     pub(crate) fn read_note_cached_or_disk(&self, path: &str) -> Option<String> {
@@ -433,6 +440,28 @@ mod tests {
         let alternate = session.note_write_lock(&dotted);
 
         assert!(Arc::ptr_eq(&plain, &alternate));
+    }
+
+    #[test]
+    fn cached_note_arc_reads_share_the_backing_body_without_owned_string_clone() {
+        let session = VaultSession::new(
+            PathBuf::from("/vault"),
+            basalt_types::GenerationSource::new(0).token(),
+        );
+        session.cache_note("note.md".to_string(), "shared body");
+        let first = session.get_cached_note_arc("note.md").expect("cached arc");
+        let second = session.get_cached_note_arc("note.md").expect("cached arc");
+        assert_eq!(first.as_ref(), "shared body");
+        assert!(Arc::ptr_eq(&first, &second));
+        assert_eq!(
+            session.get_cached_note("note.md").as_deref(),
+            Some("shared body")
+        );
+        assert!(session.get_cached_note_arc("missing.md").is_none());
+
+        let oversized = "x".repeat(BODY_CACHE_MAX_NOTE_BYTES + 1);
+        session.cache_note("large.md".to_string(), &oversized);
+        assert!(session.get_cached_note_arc("large.md").is_none());
     }
 
     #[test]
