@@ -190,6 +190,24 @@ export class MarkdownDocumentLeases {
     return this.leases.get(path)?.state();
   }
 
+  /** True when this pane's lease for `path` is dirty, conflicted, or deleted. */
+  isDirty(path: string): boolean {
+    const state = this.leases.get(path)?.state();
+    return state === "dirty" || state === "conflict" || state === "deleted";
+  }
+
+  /** All paths whose lease in this pane is dirty, conflicted, or deleted. */
+  dirtyPaths(): string[] {
+    const paths: string[] = [];
+    for (const [path, lease] of this.leases) {
+      const state = lease.state();
+      if (state === "dirty" || state === "conflict" || state === "deleted") {
+        paths.push(path);
+      }
+    }
+    return paths;
+  }
+
   /** Bytes the last save of `path` committed, once. */
   takeWritten(path: string): { text: string; rev: DocumentRev } | null {
     return this.adapters.get(path)?.takeWritten() ?? null;

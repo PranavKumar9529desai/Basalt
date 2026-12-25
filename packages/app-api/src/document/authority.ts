@@ -40,6 +40,21 @@ export class DocumentAuthority {
     return [...this.entries.keys()];
   }
 
+  /** True when the given path has unsaved edits or an unresolved conflict. */
+  isDirty(path: string): boolean {
+    const entry = this.entries.get(path);
+    return entry ? Boolean(entry.conflict || entry.isDirty()) : false;
+  }
+
+  /** All open paths with unsaved edits or unresolved conflicts. */
+  dirtyPaths(): string[] {
+    const dirty: string[] = [];
+    for (const [path, entry] of this.entries) {
+      if (entry.conflict || entry.isDirty()) dirty.push(path);
+    }
+    return dirty;
+  }
+
   /**
    * Register a lease. `doc`/`rev` are the already-read disk state: the
    * authority creates leases only from a successful disk read, so a failed

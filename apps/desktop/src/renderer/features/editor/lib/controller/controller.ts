@@ -167,9 +167,6 @@ export class EditorController {
    *  lives in the store; this only maps id → docKey. */
   private tabMetaRef = new Map<string, { docKey: string; docEpoch?: number }>();
   private scrollRef = new Map<string, number>();
-  /** Unsaved edits, keyed by DOCUMENT: a doc is dirty regardless of which tab
-   *  is showing it. */
-  private dirtyDocs = new Set<string>();
   private saveCas = new NoteCasTracker();
   /** This pane's leases on the canonical document authority. */
   private readonly documentLeases: MarkdownDocumentLeases;
@@ -178,7 +175,7 @@ export class EditorController {
   private caches(): DehydratedCaches<EditorState, EditHistoryMemento> {
     return {
       docs: this.docs,
-      dirty: this.dirtyDocs,
+      dirty: new Set(this.documentLeases.dirtyPaths()),
       ring: this.historyRing,
       bodies: this.bodyCache,
     };
@@ -299,16 +296,16 @@ export class EditorController {
         cachedText: (path) => this.bodyCache.get(path),
         cacheState: (path, state) => this.cacheDoc(path, state),
         setSavedText: (path, text) => this.saveCas.setSavedText(path, text),
-        markDirty: (path) => {
-          this.dirtyDocs.add(path);
+        markDirty: () => {
+          // Dirty state is owned by DocumentAuthority leases.
         },
-        clearDirty: (path) => {
-          this.dirtyDocs.delete(path);
+        clearDirty: () => {
+          // Dirty state is owned by DocumentAuthority leases.
         },
         noteSaved: (path) => this.services.emitLifecycleEvent?.("workspace:note-saved", { path }),
         cancelScheduledSave: (path) => this.cancelScheduledSave(path),
         projectDirty: (path) => this.projectDirty(path),
-        isDirty: (path) => this.dirtyDocs.has(path),
+        isDirty: (path) => this.documentLeases.isDirty(path),
         onConflictChange: (conflict) => this.onConflictChange?.(conflict),
       },
       options.leafId ?? `editor:${++anonymousControllerSeq}`,
@@ -373,10 +370,9 @@ export class EditorController {
           this.cacheDoc(docKey, state);
           this.docRev.set(docKey, (this.docRev.get(docKey) ?? 0) + 1);
         }
-        const wasDirty = docKey ? this.dirtyDocs.has(docKey) : false;
+        const wasDirty = docKey ? this.documentLeases.isDirty(docKey) : false;
         const backToSaved = docKey && wasDirty ? this.reconcileDirtyWithSaved(docKey, state.doc) : false;
         if (!wasDirty && !backToSaved) {
-          if (docKey) this.dirtyDocs.add(docKey);
           this.io.setSaveStatus("unsaved");
         }
 
@@ -903,9 +899,9 @@ export class EditorController {
   // bytes clears dirty + pending autosave; conflicted docs stay dirty.
   private reconcileDirtyWithSaved(docKey: string, doc: Text): boolean {
     if (this.hasConflict(docKey) || !this.saveCas.matchesSavedDoc(docKey, doc)) return false;
-    if (this.dirtyDocs.delete(docKey)) {
-      // The authority's own dirty flag clears too, or its debounced save
-      // would still write the document the user just undid back to.
+    if (this.documentLeases.isDirty(docKey)) {
+      // The authority's own dirty flag clears and its pending save timer
+      // cancels via DocumentPath.rebase().
       const lease = this.documentLeases.lease(docKey);
       if (lease) lease.rebase(doc.toString(), lease.revision());
       this.projectDirty(docKey);
@@ -919,7 +915,7 @@ export class EditorController {
 
   /** Reflect a document's dirty state onto the status bar. */
   private projectDirty(docKey: string): void {
-    const dirty = this.dirtyDocs.has(docKey);
+    const dirty = this.documentLeases.isDirty(docKey);
     // The status bar speaks for the document the STORE names: mid-swap the
     // view may still render a different one, and a background save must stay
     // silent.
@@ -941,7 +937,7 @@ export class EditorController {
 
   isDirty(tabId: string): boolean {
     const docKey = this.docKeyForTab(tabId);
-    return docKey ? this.dirtyDocs.has(docKey) : false;
+    return docKey ? this.documentLeases.isDirty(docKey) : false;
   }
 
   /** Cache text only — deliberately NOT the live view. The note-open bench
@@ -1063,7 +1059,7 @@ export class EditorController {
     if (leafIsActive(this.services, this.leafId)) {
       useEditorStatusStore.getState().clearStats();
     }
-    if (outgoing && outgoing !== docKey && this.dirtyDocs.has(outgoing)) {
+    if (outgoing && outgoing !== docKey && this.documentLeases.isDirty(outgoing)) {
       if (this.view) this.cacheDoc(outgoing, this.view.state);
       void this.executeSave(outgoing);
     }
@@ -1102,7 +1098,7 @@ export class EditorController {
       const conflicted = this.hasConflict(docKey);
       this.onConflictChange?.(conflicted);
       this.io.setSaveStatus(
-        conflicted ? "conflict" : this.dirtyDocs.has(docKey) ? "unsaved" : "saved",
+        conflicted ? "conflict" : this.documentLeases.isDirty(docKey) ? "unsaved" : "saved",
       );
       this.onDocumentReady?.(t.path);
       setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
@@ -1179,7 +1175,7 @@ export class EditorController {
       state = EditorViewStateAdapter.preapplyFolds(state, validated.folds);
       benchTrace.mark("EditorState.create done");
       this.cacheDoc(docKey, state);
-      if (isLiveDirty) this.dirtyDocs.add(docKey);
+      if (isLiveDirty) this.documentLeases.lease(docKey)?.mutated();
       view.setState(state);
       this.appliedDoc = { tabId: t.id, docKey };
       this.applyTabViewState(t, diskPayload.viewState);
@@ -1214,7 +1210,7 @@ export class EditorController {
       this.docs.delete(from);
       this.cacheDoc(to, state);
     }
-    if (this.dirtyDocs.delete(from)) this.dirtyDocs.add(to);
+    // Authority lease rekey transfers dirty state automatically.
     this.saveCas.rekey(from, to);
     const rev = this.docRev.get(from);
     if (rev !== undefined) {
@@ -1365,10 +1361,10 @@ export class EditorController {
       cacheDoc: (path, state) => this.cacheDoc(path, state),
       cachedState: (path) => this.docs.get(path),
       deleteCachedDoc: (path) => this.docs.delete(path),
-      isDirty: (path) => this.dirtyDocs.has(path),
+      isDirty: (path) => this.documentLeases.isDirty(path),
       cancelScheduledSave: (path) => this.cancelScheduledSave(path),
       markDirty: (path) => {
-        this.dirtyDocs.add(path);
+        this.documentLeases.lease(path)?.mutated();
         this.projectDirty(path);
       },
       clearDirtyAfterResolution: (path, isActive, emitNoteSaved) =>
@@ -1386,7 +1382,6 @@ export class EditorController {
     isActive: boolean,
     emitNoteSaved: boolean,
   ): void {
-    this.dirtyDocs.delete(path);
     this.projectDirty(path);
     this.docAliases.delete(path);
     if (this.pendingSave?.docKey === path) {
@@ -1435,11 +1430,10 @@ export class EditorController {
   };
 
   setConflictState(path: string, conflicted: boolean, statusMessage?: string): void {
-    if (conflicted) this.dirtyDocs.add(path);
     this.projectDirty(path);
     if (this.currentTab?.path === path) {
       this.onConflictChange?.(conflicted);
-      this.io.setSaveStatus(conflicted ? "conflict" : this.dirtyDocs.has(path) ? "unsaved" : "saved");
+      this.io.setSaveStatus(conflicted ? "conflict" : this.documentLeases.isDirty(path) ? "unsaved" : "saved");
       if (statusMessage !== undefined) this.io.setStatus(statusMessage);
     }
   }
@@ -1447,7 +1441,7 @@ export class EditorController {
   /** Save the document a tab names, only if it has unsaved edits. */
   flushIfDirty(tabId: string) {
     const docKey = this.docKeyForTab(tabId);
-    if (!docKey || !this.dirtyDocs.has(docKey)) return;
+    if (!docKey || !this.documentLeases.isDirty(docKey)) return;
     const lease = this.documentLeases.lease(docKey);
     if (lease) {
       void lease.flush().catch((error) => {
@@ -1512,23 +1506,22 @@ export class EditorController {
     }
     const doc = this.appliedDoc?.docKey === path ? this.view?.state.doc : this.docs.get(path)?.doc;
     if (doc && this.documentLeases.has(path) && !this.reconcileDirtyWithSaved(path, doc)) {
-      this.dirtyDocs.add(path);
+      this.documentLeases.lease(path)?.mutated();
       this.projectDirty(path);
     }
   }
 
   markPathSaved(path: string): void {
-    this.dirtyDocs.delete(path);
     this.projectDirty(path);
   }
 
   markPathDirty(path: string): void {
-    this.dirtyDocs.add(path);
+    this.documentLeases.lease(path)?.mutated();
     this.projectDirty(path);
   }
 
   isPathDirty(path: string): boolean {
-    return this.dirtyDocs.has(path);
+    return this.documentLeases.isDirty(path);
   }
 
   /** Document the view is rendering right now (may lag the store during a
@@ -1539,7 +1532,7 @@ export class EditorController {
 
   /** Documents this pane still has unsaved edits for (quit guard). */
   getDirtyDocPaths(): string[] {
-    return [...this.dirtyDocs];
+    return this.documentLeases.dirtyPaths();
   }
 
   /** Former path -> current path, for documents re-keyed by a rename. An
@@ -1575,7 +1568,7 @@ export class EditorController {
    * decision, and silently discarding them would lose edits.
    */
   invalidateDocumentPath(path: string): void {
-    if (this.appliedDoc?.docKey === path || this.dirtyDocs.has(path)) return;
+    if (this.appliedDoc?.docKey === path || this.documentLeases.isDirty(path)) return;
     this.docs.delete(path);
   }
 
@@ -1616,7 +1609,7 @@ export class EditorController {
     // entries in `docs` while we iterate.
     for (const docKey of Array.from(this.docs.keys())) {
       if (openPaths.has(docKey)) continue;
-      if (this.dirtyDocs.has(docKey)) {
+      if (this.documentLeases.isDirty(docKey)) {
         // Through the registry: two prunes (rapid tab closes) would otherwise
         // write the same document twice concurrently.
         if (this.leafId && getEditorControllerRegistry()?.has(this.leafId)) {
@@ -1626,7 +1619,7 @@ export class EditorController {
         }
         // The save failed: KEEP the document and its dirty flag. Deleting them
         // here would discard the only copy of the user's edits.
-        if (this.dirtyDocs.has(docKey)) continue;
+        if (this.documentLeases.isDirty(docKey)) continue;
       }
       await this.documentLeases.release(docKey);
       this.docs.delete(docKey);
@@ -1634,7 +1627,7 @@ export class EditorController {
       this.saveCas.delete(docKey);
     }
     evictLruDocs(
-      { docs: this.docs, dirty: this.dirtyDocs },
+      { docs: this.docs, dirty: new Set(this.documentLeases.dirtyPaths()) },
       this.appliedDoc?.docKey ?? null,
       HOT_STATE_LIMIT,
       (key, state) => this.dehydrate(key, state),

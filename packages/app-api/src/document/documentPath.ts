@@ -456,6 +456,10 @@ export class DocumentPath {
     this.fingerprint = record.adapter.fingerprint(doc);
     this.clearConflict();
     this.refreshDirty();
+    if (!this.isDirty()) {
+      this.saveTimer?.cancel();
+      this.saveTimer = null;
+    }
     this.notifyState();
   }
 

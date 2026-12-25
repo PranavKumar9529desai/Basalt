@@ -1785,7 +1785,9 @@ describe("EditorController per-note CAS and conflict actions", () => {
       expect(saveFileWithRev).toHaveBeenCalledTimes(1);
       expect(onConflictChange).toHaveBeenLastCalledWith(false);
       expect(controller.hasConflict(tabA.path)).toBe(false);
-      expect(controller.isDirty(tabA.id)).toBe(false);
+      // Saving a conflict copy leaves the open file unchanged on disk, so the
+      // authority lease accurately remains dirty until saved or reloaded.
+      expect(controller.isDirty(tabA.id)).toBe(true);
       expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
       expect(io.setStatus).toHaveBeenLastCalledWith("Saved conflict copy: a conflict.md");
       expect(controller.getBaselineRev(tabA.path)).toBe("rev-1");
