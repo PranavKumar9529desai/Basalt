@@ -65,8 +65,11 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     setHover: ctx.setHover,
     setPreview: ctx.setPreview,
     setQuery: ctx.setQuery,
-    openFile: (path) =>
-      getViewEndpoints().queries.open_note({ path }).then(expectSuccess),
+    openFile: (path) => {
+      const override = ctx.openFileRef?.current;
+      if (override) return override(path);
+      return getViewEndpoints().queries.open_note({ path }).then(expectSuccess);
+    },
     toScreen: (wx, wy) => toScreen(wx, wy, ctx.viewRef.current),
     toWorld: (sx, sy) => toWorld(sx, sy, ctx.viewRef.current),
   });

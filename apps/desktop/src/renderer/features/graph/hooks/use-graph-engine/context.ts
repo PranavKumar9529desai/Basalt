@@ -209,6 +209,8 @@ export interface EngineContext {
    *  or the document is hidden — sim pump, worker ticks, and repaint all gate
    *  on it, and vault refreshes defer to the next visible transition. */
   visibleRef: Ref<boolean>;
+  /** Explicit host/ViewHost visibility override (`onShow`/`onHide`). */
+  leafVisibleRef?: Ref<boolean>;
   /** Subscribers notified on every visibility transition (draw loop, loader). */
   visibilityListenersRef: Ref<Set<(visible: boolean) => void>>;
   excerptCacheRef: Ref<Map<string, string>>;
@@ -218,6 +220,8 @@ export interface EngineContext {
   // Render-phase values from the options (opts is re-created each render;
   // effects read the refs instead of closing over it).
   openNoteRef: Ref<(path: string, mode?: LeafMode) => void>;
+  /** Optional native endpoint override for hover excerpt fetches. */
+  openFileRef?: Ref<((path: string) => Promise<string>) | undefined>;
   setQuery: (query: string) => void;
   controls: Ref<GraphEngineControls>;
   vaultPathRef: Ref<string>;

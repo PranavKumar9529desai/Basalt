@@ -10,6 +10,7 @@
 import type { EngineContext } from "./context";
 
 export interface LeafVisibility {
+  sync: () => void;
   destroy: () => void;
 }
 
@@ -25,7 +26,8 @@ export function attachLeafVisibility(ctx: EngineContext): LeafVisibility {
   const apply = (): void => {
     const docHidden =
       typeof document !== "undefined" && document.hidden === true;
-    const visible = intersecting && !docHidden;
+    const hostVisible = ctx.leafVisibleRef?.current !== false;
+    const visible = intersecting && !docHidden && hostVisible;
     if (visible === ctx.visibleRef.current) return;
     ctx.visibleRef.current = visible;
     if (visible) {
@@ -60,6 +62,7 @@ export function attachLeafVisibility(ctx: EngineContext): LeafVisibility {
   }
 
   return {
+    sync: apply,
     destroy: () => {
       observer?.disconnect();
       if (typeof document !== "undefined") {
