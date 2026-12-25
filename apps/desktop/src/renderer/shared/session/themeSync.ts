@@ -4,12 +4,10 @@ import {
   themes,
 } from "@workspace/theme/manifest";
 import { applyThemeAttributes } from "@workspace/ui/lib/theme";
-import { shallow } from "zustand/shallow";
 import {
   applyContrastLevel,
   applyThemeBundle,
 } from "../../features/settings/runtime";
-import { useSettingsStore } from "../../features/settings";
 import type { SettingsClient } from "../app/SettingsClient";
 import type { ThemeBundlePayload } from "../app/types";
 
@@ -75,53 +73,27 @@ export function applyThemeBundlePayload(payload: ThemeBundlePayload): void {
   applyThemeBundle(payload.compiledCss);
 }
 
-let started = false;
-
 /**
  * App-lifetime theme DOM synchronization (`main.ts` / `BasaltHost`).
  * Runs before first paint and keeps `data-theme`, contrast tokens, and
  * `localStorage["basalt.theme"]` synced even on `no_vault` (`VaultSplash`).
+ * Pure: driven solely by `SettingsClient`, with zero React or Zustand imports.
  */
-export function startThemeSync(settings?: SettingsClient): () => void {
-  const readCurrent = () =>
-    readThemeAndContrast(
-      settings ? settings.getAll() : useSettingsStore.getState().values,
-    );
+export function startThemeSync(settings: SettingsClient): () => void {
+  const readCurrent = () => readThemeAndContrast(settings.getAll());
   const current = readCurrent();
   applyThemeToDocument(current.themeId, current.contrastLevel);
 
-  if (settings) {
-    let lastTheme = current.themeId;
-    let lastContrast = current.contrastLevel;
-    return settings.onChanged(({ key }) => {
-      if (key !== "theme" && key !== "themeContrast") return;
-      const next = readCurrent();
-      if (next.themeId === lastTheme && next.contrastLevel === lastContrast) {
-        return;
-      }
-      lastTheme = next.themeId;
-      lastContrast = next.contrastLevel;
-      applyThemeToDocument(next.themeId, next.contrastLevel);
-    });
-  }
-
-  if (started) {
-    return () => {};
-  }
-  started = true;
-
-  const unsubscribe = useSettingsStore.subscribe(
-    (s) => [s.values.theme, s.values.themeContrast] as const,
-    ([nextTheme, nextContrast], [prevTheme, prevContrast]) => {
-      if (nextTheme === prevTheme && nextContrast === prevContrast) return;
-      const next = readThemeAndContrast(useSettingsStore.getState().values);
-      applyThemeToDocument(next.themeId, next.contrastLevel);
-    },
-    { equalityFn: shallow },
-  );
-
-  return () => {
-    started = false;
-    unsubscribe();
-  };
+  let lastTheme = current.themeId;
+  let lastContrast = current.contrastLevel;
+  return settings.onChanged(({ key }) => {
+    if (key !== "theme" && key !== "themeContrast") return;
+    const next = readCurrent();
+    if (next.themeId === lastTheme && next.contrastLevel === lastContrast) {
+      return;
+    }
+    lastTheme = next.themeId;
+    lastContrast = next.contrastLevel;
+    applyThemeToDocument(next.themeId, next.contrastLevel);
+  });
 }

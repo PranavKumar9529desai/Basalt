@@ -351,7 +351,7 @@ describe("renderer production config", () => {
 // The suite is invoked from the repo root (root vitest config / bounded check).
 const rendererDist = path.resolve(process.cwd(), "apps/desktop/dist/renderer");
 // Stage 2 entry baseline (pure imperative `main.ts` -> `BasaltHost`):
-// measured 41,628 bytes on #626 production renderer build (down from 702,956).
+// measured 86,165 bytes on #626 production renderer build (down from 702,956).
 const entryByteCeiling = 100_000;
 const namedBuckets = [
   "vite-preload",

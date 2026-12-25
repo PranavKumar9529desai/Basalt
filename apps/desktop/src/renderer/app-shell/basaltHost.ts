@@ -22,8 +22,8 @@ import { scheduleDeferredPreloads } from "./deferred";
 import { createEscapeRootSlot, createWorkspaceFrameElements, recordBootTtiPaint, type EscapeRootSlot } from "./hostDom";
 import { createHostChromeController, type HostChromeController } from "./hostChrome";
 import { createHostSplashState } from "./hostSplash";
+import { startThemeSync } from "../shared/session/themeSync";
 import { executeHostVaultSwitch, type BasaltHostOptions, type BasaltHostState, type VaultSwitchSnapshot } from "./hostSwitch";
-import { startHostThemeSync } from "./hostThemeSync";
 import { OverlayHost } from "./overlayHost";
 import type { EscapeRootState } from "./reactEscapeRoot";
 import { ttiMark, writeTtiReport } from "./tti";
@@ -128,7 +128,7 @@ export class BasaltHost implements ActiveBasaltHost {
     setActiveBasaltHost(this);
     this.store.add(() => clearActiveHostTransport(this.directTransport));
     this.store.add(() => clearActiveBasaltHost(this));
-    this.store.add(startHostThemeSync(this.settings));
+    this.store.add(startThemeSync(this.settings));
     if (typeof window !== "undefined") {
       this.store.addEventListener(window, "keydown", (e) => this.keymap.handleKeydown(e as KeyboardEvent), { capture: true });
     }
