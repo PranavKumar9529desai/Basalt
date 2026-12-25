@@ -1,15 +1,26 @@
 // @vitest-environment jsdom
-import { commandService } from "@workspace/commands/pure";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { createCommandService } from "@workspace/commands/pure";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearAppRuntime, setAppRuntime } from "../../actions/appRuntimeRef";
 import { commandExecute, uiState } from "./appControl";
 
 describe("appControl agent tools", () => {
-  const registeredIds: string[] = [];
+  let commandService = createCommandService();
+
+  beforeEach(() => {
+    commandService = createCommandService();
+    setAppRuntime({
+      app: { commands: commandService } as never,
+      workspace: {} as never,
+      vaultPath: "/vault",
+      flush: async () => "clean",
+      dispose: () => {},
+    });
+  });
 
   afterEach(() => {
-    for (const id of registeredIds.splice(0)) {
-      commandService.unregister(id);
-    }
+    clearAppRuntime();
+    commandService.dispose();
   });
 
   it("commandExecute throws for unknown command ids", () => {
@@ -20,7 +31,6 @@ describe("appControl agent tools", () => {
 
   it("commandExecute reports unavailable commands without throwing", () => {
     const id = "test:unavailable-agent-cmd";
-    registeredIds.push(id);
     commandService.register({
       id,
       name: "Unavailable Test",
@@ -39,7 +49,6 @@ describe("appControl agent tools", () => {
 
   it("commandExecute invokes an available command with args", () => {
     const id = "test:available-agent-cmd";
-    registeredIds.push(id);
     const spy = vi.fn();
     commandService.register({
       id,
@@ -59,6 +68,7 @@ describe("appControl agent tools", () => {
   });
 
   it("uiState returns compact overlay and dock snapshot", () => {
+    clearAppRuntime();
     const snap = uiState() as Record<string, unknown>;
     expect(snap).toHaveProperty("quickSwitcher");
     expect(snap).toHaveProperty("commandPalette");

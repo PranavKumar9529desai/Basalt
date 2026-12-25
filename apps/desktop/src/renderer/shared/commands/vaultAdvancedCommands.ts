@@ -18,7 +18,7 @@ import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { openNote } from "../actions/workspaceActions";
 import { getActiveNote } from "../hooks/useActiveNote";
-import { clipboardService } from "../services/clipboardService";
+import { getActiveClipboard } from "../actions/activeServices";
 import {
   hasActiveNote,
   hasActiveNoteAndVault,
@@ -118,7 +118,7 @@ async function openRandomNote(): Promise<void> {
 async function copyBasaltUri(): Promise<void> {
   const note = getActiveNote();
   if (!note) return;
-  await clipboardService.writeText(basaltNoteUri(note.path));
+  await getActiveClipboard()?.writeText(basaltNoteUri(note.path));
 }
 
 export function vaultAdvancedCommandDeclarations(): CommandDeclaration[] {

@@ -12,10 +12,7 @@ import type { IDisposable } from "@workspace/utils/pure";
  * global keydown handler). Features set context values (editorFocused,
  * modalOpen) via setContext(); the service never imports from features.
  */
-import {
-  commandService,
-  type CommandService,
-} from "@workspace/commands/pure";
+import { type CommandService } from "@workspace/commands/pure";
 import { ContextKey, type ContextUpdate, isContextKey } from "./context-keys";
 import { parseHotkey, type ParsedHotkey } from "./hotkey-parser";
 import {
@@ -23,7 +20,7 @@ import {
   matchesHotkey,
   shouldIgnoreKeyboardEvent,
 } from "./matcher";
-import { Scope, ScopeManager, scopeManager } from "./scope";
+import { Scope, ScopeManager } from "./scope";
 import type {
   ContextValue,
   HotkeyFileEntry,
@@ -41,7 +38,7 @@ interface PreparedBinding {
   broken: boolean;
 }
 export interface KeybindingServiceOptions {
-  readonly commands?: CommandService;
+  readonly commands: CommandService;
   readonly scopeManager?: ScopeManager;
 }
 
@@ -60,12 +57,16 @@ export class KeybindingService {
   private readonly commands: CommandService;
   private readonly scopes: ScopeManager;
 
-  constructor(options: KeybindingServiceOptions = {}) {
-    this.commands = options.commands ?? commandService;
+  constructor(options: KeybindingServiceOptions) {
+    this.commands = options.commands;
     this.scopes = options.scopeManager ?? new ScopeManager();
     this.bindings = [];
     this.prepared = [];
     this.rebuild();
+  }
+
+  getCommandService(): CommandService {
+    return this.commands;
   }
 
   private reportClauseDiagnostic(binding: Keybinding, reason: string): void {
@@ -455,16 +456,7 @@ export class KeybindingService {
 }
 
 export function createKeybindingService(
-  options?: KeybindingServiceOptions,
+  options: KeybindingServiceOptions,
 ): KeybindingService {
   return new KeybindingService(options);
 }
-
-/**
- * Legacy process-wide singleton retained solely for unowned callers outside
- * ticket #623. Prefer `createKeybindingService()` / host-owned instances.
- */
-export const keybindingService = new KeybindingService({
-  commands: commandService,
-  scopeManager,
-});

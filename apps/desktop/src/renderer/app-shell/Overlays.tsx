@@ -38,7 +38,7 @@ import { ObsidianImportPrompt } from "../features/onboarding";
 import { mergeSettings, useSetting } from "../features/settings";
 import type { RecentsModel } from "../shared/app";
 import { CommunityPluginProvider } from "../shared";
-import { clipboardService } from "../shared/services/clipboardService";
+import type { ClipboardService } from "../shared/services/clipboardService";
 import { openInSystem } from "../shared/actions/openEntry";
 import {
   confirmDeleteEntries,
@@ -156,6 +156,7 @@ interface OverlaysProps {
     vault?: IndexingSnapshotSource | null;
     recents?: RecentsModel;
   } | null;
+  clipboard?: ClipboardService;
 }
 
 export function Overlays({
@@ -165,6 +166,7 @@ export function Overlays({
   taskModal,
   vaultPath,
   app,
+  clipboard,
 }: OverlaysProps) {
   const isSearchOpen = useSearch(app?.search, (s) => s.isSearchOpen, false);
   const isSwitcherOpen = useSearch(app?.search, (s) => s.isSwitcherOpen, false);
@@ -334,7 +336,7 @@ export function Overlays({
               void openInSystem(target);
             }}
             onCopyImage={(item: { url: string }) => {
-              void clipboardService.copyImageFromUrl(item.url);
+              void clipboard?.copyImageFromUrl(item.url);
             }}
           />
         )}

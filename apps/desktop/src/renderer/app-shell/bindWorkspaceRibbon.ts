@@ -1,4 +1,4 @@
-import { commandService } from "@workspace/commands";
+import type { CommandService } from "@workspace/commands";
 import { DisposableStore } from "@workspace/utils";
 import {
   getPluginRegistrySnapshot,
@@ -51,6 +51,7 @@ function toggleRightDockView(
 export function bindWorkspaceRibbon(
   workspace: Workspace,
   events: App["events"],
+  commands: CommandService,
 ): () => void {
   const store = new DisposableStore();
   const ribbon = workspace.leftRibbon;
@@ -61,7 +62,7 @@ export function bindWorkspaceRibbon(
       id: "new-note",
       icon: "file-plus",
       label: "New note",
-      onClick: () => void commandService.execute("app:new-file"),
+      onClick: () => void commands.execute("app:new-file"),
     },
     {
       id: "backlinks",
@@ -79,31 +80,31 @@ export function bindWorkspaceRibbon(
       id: "search",
       icon: "search",
       label: "Search",
-      onClick: () => void commandService.execute("search:open"),
+      onClick: () => void commands.execute("search:open"),
     },
     {
       id: "canvas",
       icon: "layout-dashboard",
       label: "New canvas",
-      onClick: () => void commandService.execute("app:new-canvas"),
+      onClick: () => void commands.execute("app:new-canvas"),
     },
     {
       id: "graph",
       icon: "git-fork",
       label: "Open graph view",
-      onClick: () => void commandService.execute("graph:open"),
+      onClick: () => void commands.execute("graph:open"),
     },
     {
       id: "templates",
       icon: "book-template",
       label: "Insert template",
-      onClick: () => void commandService.execute("templates:insert"),
+      onClick: () => void commands.execute("templates:insert"),
     },
     {
       id: "dailies",
       icon: "calendar-check",
       label: "Open today's daily note",
-      onClick: () => void commandService.execute("dailies:open-today"),
+      onClick: () => void commands.execute("dailies:open-today"),
     },
     {
       id: "daily-calendar",
@@ -115,19 +116,19 @@ export function bindWorkspaceRibbon(
       id: "drawing",
       icon: "pencil",
       label: "New drawing",
-      onClick: () => void commandService.execute("app:new-drawing"),
+      onClick: () => void commands.execute("app:new-drawing"),
     },
     {
       id: "board",
       icon: "layout-kanban",
       label: "New board",
-      onClick: () => void commandService.execute("kanban:create-board"),
+      onClick: () => void commands.execute("kanban:create-board"),
     },
     {
       id: "new-calendar",
       icon: "calendar-plus",
       label: "New calendar",
-      onClick: () => void commandService.execute("calendar:new"),
+      onClick: () => void commands.execute("calendar:new"),
     },
   ];
 
@@ -136,13 +137,13 @@ export function bindWorkspaceRibbon(
       id: "brand",
       icon: "brand",
       label: "Basalt",
-      onClick: () => void commandService.execute("app:open-settings"),
+      onClick: () => void commands.execute("app:open-settings"),
     },
     {
       id: "settings",
       icon: "settings",
       label: "Settings",
-      onClick: () => void commandService.execute("app:open-settings"),
+      onClick: () => void commands.execute("app:open-settings"),
     },
   ];
 
@@ -152,7 +153,7 @@ export function bindWorkspaceRibbon(
         id: `plugin-${item.pluginId}-${item.commandId}`,
         icon: "plug",
         label: item.tooltip || item.commandId,
-        onClick: () => void commandService.execute(item.commandId),
+        onClick: () => void commands.execute(item.commandId),
       }));
     ribbon.setPluginItems(items);
   };

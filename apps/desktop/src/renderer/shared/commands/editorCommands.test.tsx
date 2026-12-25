@@ -9,13 +9,13 @@ import { EditorView } from "@codemirror/view";
 import { extractContextMenuState } from "@workspace/editor";
 import {
   buildContextMenuTree,
-  commandService,
   type MenuItemNode,
 } from "@workspace/commands/pure";
 import {
-  commandDeclarationServices,
-  keybindingService,
-} from "@workspace/keybindings/pure";
+  testCommandDeclarationServices as commandDeclarationServices,
+  testCommandService as commandService,
+  testKeybindingService as keybindingService,
+} from "./testUtils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSetting } from "../../features/settings";
 import {

@@ -103,17 +103,3 @@ export function createClipboardService(
 ): ClipboardService & { dispose(): void } {
   return new ClipboardServiceImpl(options);
 }
-
-/**
- * Legacy module singleton retained solely for unowned callers outside ticket
- * #623. Prefer `host.clipboard` / `createClipboardService()`.
- */
-export const clipboardService: ClipboardService = createClipboardService({
-  onPayloadRead: (payload) => {
-    if (import.meta.env.DEV && typeof window !== "undefined") {
-      (
-        window as unknown as { __basaltLastPaste?: ClipboardPayload }
-      ).__basaltLastPaste = payload;
-    }
-  },
-});

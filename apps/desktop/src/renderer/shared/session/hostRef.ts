@@ -1,10 +1,29 @@
 import type { BasaltHost } from "@workspace/app-api";
+import type { CommandService } from "@workspace/commands/pure";
+import type {
+  CommandContributionHost,
+  KeybindingService,
+  ScopeManager,
+} from "@workspace/keybindings/pure";
+import type { HostDevBridge } from "../dev";
+import type { FileDragService } from "../file-dnd";
+import type { ClipboardService } from "../services/clipboardService";
+import type { WasmRuntimeService } from "./wasmService";
 
 /**
  * Extended host interface visible to session helpers (`vaultSwitch`,
- * `vaultSession`). Kept inside `shared/session/` to respect layer direction.
+ * `vaultSession`, shared commands/actions). Kept inside `shared/session/`
+ * to respect layer direction.
  */
 export interface ActiveBasaltHost extends BasaltHost {
+  readonly commands: CommandService;
+  readonly keymap: KeybindingService;
+  readonly scopeManager: ScopeManager;
+  readonly coreContributions: CommandContributionHost;
+  readonly clipboard: ClipboardService;
+  readonly fileDrag: FileDragService;
+  readonly wasm: WasmRuntimeService<unknown>;
+  readonly devBridge: HostDevBridge;
   trySwitchVault(path: string): Promise<boolean>;
   createNewVault(parentPath: string, name: string): Promise<void>;
   getSwitchSnapshot(): {

@@ -1,5 +1,4 @@
-import { commandService } from "@workspace/commands/pure";
-import { declareForTest } from "./testUtils";
+import { declareForTest, testCommandService as commandService } from "./testUtils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BenchmarkEntry } from "@workspace/benchmarks";
 const { hostCall, mockQueries } = vi.hoisted(() => {

@@ -40,9 +40,9 @@ import {
 } from "@workspace/editor";
 import {
   commandDeclaration,
-  commandService,
   type CommandDeclaration,
 } from "@workspace/commands/pure";
+import { getActiveClipboard, getActiveCommands } from "../actions/activeServices";
 import { imageExtensionForMime } from "@workspace/platform";
 import {
   FORMAT_PASTE_MARKER,
@@ -54,7 +54,6 @@ import {
   resolveActiveController,
   resolveActiveTab,
 } from "../actions/activeEditor";
-import { clipboardService } from "../services/clipboardService";
 import {
   editorCommandDeclarations,
   getActiveView,
@@ -80,6 +79,8 @@ async function routePaste(format: boolean): Promise<void> {
   // Read every flavour + the image independently: an image-only clipboard (OS
   // screenshot) has no text, and either read may fail — one failure must never
   // abort the other or surface as an unhandled rejection.
+  const clipboardService = getActiveClipboard();
+  if (!clipboardService) return;
   const [payloadRes, imageRes] = await Promise.allSettled([
     clipboardService.readPayload(),
     clipboardService.readImage(),
@@ -129,7 +130,7 @@ async function routePaste(format: boolean): Promise<void> {
 async function pasteAsPlainText(): Promise<void> {
   const view = getActiveView();
   if (!view) return;
-  const text = await clipboardService.readText();
+  const text = await getActiveClipboard()?.readText();
   if (!text) return;
   view.focus();
   view.dispatch(view.state.replaceSelection(text));
@@ -158,7 +159,7 @@ const editorCommands: EditorCommandDef[] = [
     category: "Editor",
     callback: () => {
       const view = getActiveView();
-      if (view) void commandService.execute("search:open", searchQueryAt(view));
+      if (view) void getActiveCommands()?.execute("search:open", searchQueryAt(view));
     },
     contextMenu: {
       group: "editor",

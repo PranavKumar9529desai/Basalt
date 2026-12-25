@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo } from "react";
 import {
-  commandService,
   buildContextMenuTree,
   type MenuItemNode,
 } from "@workspace/commands";
+import { useKeybindingService } from "@workspace/keybindings/react";
 import type { ContextMenuState } from "@workspace/editor";
 import { createClipboard, createSpellcheck } from "@workspace/platform";
 import { getViewEndpoints } from "@workspace/views";
@@ -28,6 +28,7 @@ export function ContextMenu({
   onMenuStateChange,
   view,
 }: ContextMenuProps) {
+  const commandService = useKeybindingService().getCommandService();
   const handleCommand = useCallback(
     (commandId: string, ...args: unknown[]) => {
       if (view && !view.hasFocus) {
@@ -36,7 +37,7 @@ export function ContextMenu({
       commandService.execute(commandId, ...args);
       onMenuStateChange(null);
     },
-    [onMenuStateChange, view],
+    [commandService, onMenuStateChange, view],
   );
 
   const spelling = menuState?.spelling ?? null;
@@ -93,7 +94,7 @@ export function ContextMenu({
             menuState,
           )
         : [],
-    [menuState],
+    [commandService, menuState],
   );
 
   const nodes = useMemo<ContextMenuDomNode[]>(() => {

@@ -1,17 +1,24 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { createCommandService } from "@workspace/commands";
 import { createElement, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { keybindingService, scopeManager } from "../src";
+import {
+  createKeybindingService,
+  createScopeManager,
+  type KeybindingService,
+  type ScopeManager,
+} from "../src";
 import { KeybindingListener, KeybindingProvider } from "../src/react";
 import { useKeybindingScope } from "../src/useKeybindingScope";
 
-// createElement rather than JSX: this package's vitest config carries no JSX
-// transform, and the wrapper is the only JSX-shaped thing here.
+let scopes: ScopeManager;
+let keymap: KeybindingService;
+
 function wrapper({ children }: { children: ReactNode }) {
   return createElement(
     KeybindingProvider,
-    null,
+    { service: keymap },
     createElement(KeybindingListener),
     children,
   );
@@ -23,8 +30,17 @@ function pressEscape() {
   });
 }
 
+beforeEach(() => {
+  scopes = createScopeManager();
+  keymap = createKeybindingService({
+    commands: createCommandService(),
+    scopeManager: scopes,
+  });
+});
+
 afterEach(() => {
   cleanup();
+  keymap.dispose();
   vi.restoreAllMocks();
 });
 
@@ -84,7 +100,7 @@ describe("useKeybindingScope", () => {
     const background = vi.fn();
     const top = vi.fn();
 
-    const backgroundScope = keybindingService.pushScope(undefined, "background");
+    const backgroundScope = keymap.pushScope(undefined, "background");
     backgroundScope.register("Escape", background);
 
     try {
@@ -100,8 +116,8 @@ describe("useKeybindingScope", () => {
       expect(background).not.toHaveBeenCalled();
     } finally {
       cleanup();
-      keybindingService.popScope(backgroundScope);
-      expect(scopeManager.currentScope().name).toBe("root");
+      keymap.popScope(backgroundScope);
+      expect(scopes.currentScope().name).toBe("root");
     }
   });
 });

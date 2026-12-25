@@ -138,9 +138,3 @@ export class ScopeManager {
 export function createScopeManager(rootScope?: Scope): ScopeManager {
   return new ScopeManager(rootScope);
 }
-
-/**
- * Legacy process-wide singleton retained solely for unowned callers outside
- * ticket #623. Prefer `createScopeManager()` / host-owned instances.
- */
-export const scopeManager = new ScopeManager();

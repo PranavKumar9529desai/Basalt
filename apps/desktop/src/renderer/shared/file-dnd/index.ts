@@ -1,10 +1,9 @@
-/** fileDnd — cross-feature file-tree drag-and-drop (editor + canvas). */
+/** fileDnd — host-owned cross-feature file-tree drag-and-drop. */
 export {
   createFileDragService,
   FileDragService,
   type FileDragServiceOptions,
 } from "./fileDragService";
 export { useFileDrag } from "./useFileDrag";
-export { FileDragGhost } from "./FileDragGhost";
-
-export { resetFileDnDStateForTests } from "./state";
+export { FileDragGhost, type FileDragGhostProps } from "./FileDragGhost";
+export { DRAG_THRESHOLD_PX, swallowClickAfterDrag } from "./state";

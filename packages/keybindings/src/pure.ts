@@ -4,17 +4,12 @@
  */
 export {
   KeybindingService,
-  keybindingService,
   createKeybindingService,
   type KeybindingServiceOptions,
 } from "./keybinding-service";
 export { ContextKey } from "./context-keys";
+export { createCommandDeclarationServices } from "./command-declaration-services";
 export {
-  commandDeclarationServices,
-  createCommandDeclarationServices,
-} from "./command-declaration-services";
-export {
-  commandContributionHost,
   createCommandContributionHost,
   CommandContributionCollisionError,
   CommandContributionHost,
@@ -41,7 +36,6 @@ export {
 export {
   Scope,
   ScopeManager,
-  scopeManager,
   createScopeManager,
   type ScopeKeyHandler,
 } from "./scope";

@@ -1,7 +1,7 @@
 /**
  * App-control tools: `search_modal`, `quick_switcher`, `command_palette`, `command_execute`, and `ui_state`.
  */
-import { commandService } from "@workspace/commands/pure";
+import { getActiveCommands } from "../../actions/activeServices";
 import {
   useCommandPaletteStore,
   useLightboxStore,
@@ -105,7 +105,8 @@ export function commandExecute(args: {
 }): unknown {
   const id = args.id.trim();
   if (!id) throw new Error("command_execute requires a non-empty `id`");
-  if (!commandService.hasCommand(id)) {
+  const commandService = getActiveCommands();
+  if (!commandService?.hasCommand(id)) {
     throw new Error(
       `command_execute: unknown command "${id}"; use palette_search to find registered ids`,
     );

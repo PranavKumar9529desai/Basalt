@@ -5,7 +5,10 @@ import {
   type CommandMetadata,
   type ContextSubmenuDefinition,
 } from "@workspace/commands/pure";
-import { commandContributionHost } from "@workspace/keybindings/pure";
+import {
+  createCommandContributionHost,
+  type CommandContributionHost,
+} from "@workspace/keybindings/pure";
 import { DisposableStore, type IDisposable } from "@workspace/utils/pure";
 import type { ViewDescriptor } from "@workspace/views/contracts";
 import type { ViewRegistry } from "../app/ViewRegistry";
@@ -68,8 +71,20 @@ export class ContributionHost {
   private readonly entries = new Map<string, OwnerEntry>();
   private readonly commandOwners = new Map<string, ContributionOwner>();
   private readonly viewOwners = new Map<string, ContributionOwner>();
+  private readonly commandContributions: CommandContributionHost;
 
-  constructor(private readonly services: ContributionHostServices) {}
+  constructor(private readonly services: ContributionHostServices) {
+    this.commandContributions = createCommandContributionHost({
+      services: services.commands,
+    });
+  }
+
+  dispose(): void {
+    for (const key of Array.from(this.entries.keys())) {
+      this.release(key);
+    }
+    this.commandContributions.dispose();
+  }
 
   ownerOf(
     kind: "command" | "view",
@@ -102,7 +117,7 @@ export class ContributionHost {
     const commands = [...declarations.values()];
     if (commands.length > 0) {
       store.add(
-        commandContributionHost.apply(owner.id, commands, {
+        this.commandContributions.apply(owner.id, commands, {
           manifest: contributions.manifest,
           services: this.services.commands,
         }),

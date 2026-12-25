@@ -1,10 +1,10 @@
 import {
   commandDeclaration,
-  commandService,
   type CommandDeclaration,
   type CommandPaletteOption,
   type CommandPaletteStep,
 } from "@workspace/commands/pure";
+import { getActiveCommands } from "../actions/activeServices";
 import { basename, dirname } from "@workspace/utils/pure";
 import {
   addBookmark,
@@ -63,7 +63,7 @@ function flattenGroups(items: BookmarkItem[]): BookmarkGroupItem[] {
 }
 
 function openBookmarkPalette(id: string): void {
-  commandService.execute("command-palette:open", id);
+  getActiveCommands()?.execute("command-palette:open", id);
 }
 
 function createTitleStep(input: BookmarkInput, groupId?: string): CommandPaletteStep {

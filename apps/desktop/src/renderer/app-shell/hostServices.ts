@@ -14,10 +14,9 @@ import {
 import type { EndpointTables } from "@workspace/platform";
 import { createHostDevBridge, type HostDevBridge } from "../shared/dev";
 import { createFileDragService, type FileDragService } from "../shared/file-dnd";
-import {
-  createClipboardService,
-  type ClipboardService,
-} from "../shared/services/clipboardService";
+import { createClipboardService, type ClipboardService } from "../shared/services/clipboardService";
+import type { ContributionHost } from "../shared/services/ContributionHost";
+import { createContributionHost } from "../shared/services/contributionHostInstance";
 import {
   createWasmRuntimeService,
   type WasmExportsLoader,
@@ -29,6 +28,7 @@ export interface HostServices {
   readonly scopeManager: ScopeManager;
   readonly keymap: KeybindingService;
   readonly coreContributions: CommandContributionHost;
+  readonly contributionHost: ContributionHost;
   readonly wasm: WasmRuntimeService<unknown>;
   readonly devBridge: HostDevBridge;
   readonly clipboard: ClipboardService & { dispose(): void };
@@ -55,15 +55,27 @@ export function createHostServices(
   const commands = createCommandService();
   const scopeManager = createScopeManager();
   const keymap = createKeybindingService({ commands, scopeManager });
+  const declarationServices = createCommandDeclarationServices(commands, keymap);
   const coreContributions = createCommandContributionHost({
-    services: createCommandDeclarationServices(commands, keymap),
+    services: declarationServices,
+  });
+  const contributionHost = createContributionHost({
+    commands: declarationServices,
   });
   const devBridge = createHostDevBridge(
     options.devBridgeEnabled !== undefined
       ? { enabled: options.devBridgeEnabled }
       : undefined,
   );
-  const wasm = createWasmRuntimeService({ loader: options.wasmLoader });
+  const wasm = createWasmRuntimeService({
+    loader:
+      options.wasmLoader ??
+      (async () => {
+        const editor = await import("../features/editor");
+        editor.bindEditorWasmRuntime(wasm);
+        return editor.loadEditorWasmExports();
+      }),
+  });
   const clipboard = createClipboardService({
     getEndpoints: options.getEndpoints,
     onPayloadRead: (payload) => {
@@ -77,6 +89,7 @@ export function createHostServices(
     scopeManager,
     keymap,
     coreContributions,
+    contributionHost,
     wasm,
     devBridge,
     clipboard,
@@ -90,6 +103,7 @@ export function createHostServices(
       fileDrag.dispose();
       clipboard.dispose();
       wasm.dispose();
+      contributionHost.dispose();
       coreContributions.dispose();
       keymap.dispose();
       commands.dispose();

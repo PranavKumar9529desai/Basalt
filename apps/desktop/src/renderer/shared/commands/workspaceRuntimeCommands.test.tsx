@@ -1,4 +1,4 @@
-import { commandService } from "@workspace/commands/pure";
+import { declareForTest, testCommandService as commandService } from "./testUtils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "../../features/workspace";
 import {
@@ -6,7 +6,6 @@ import {
   setAppRuntime,
   type AppRuntimeLike,
 } from "../actions/appRuntimeRef";
-import { declareForTest } from "./testUtils";
 import { dockCommandDeclarations } from "./dockCommands";
 import { workspaceCommandDeclarations } from "./workspaceCommands";
 

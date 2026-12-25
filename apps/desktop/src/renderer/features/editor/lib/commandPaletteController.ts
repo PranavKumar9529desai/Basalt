@@ -1,5 +1,4 @@
 import {
-  commandService,
   fuzzyMatch,
   getPinnedCommands,
   recordRecentCommand,
@@ -7,6 +6,7 @@ import {
   togglePinnedCommand,
   type CommandPaletteOption,
   type CommandPaletteStep,
+  type CommandService,
 } from "@workspace/commands";
 import { formatHotkey, type KeybindingService } from "@workspace/keybindings";
 import {
@@ -40,6 +40,7 @@ export interface CommandPaletteControllerDeps {
 
 export class CommandPaletteController {
   private readonly keybindingService: KeybindingService;
+  private readonly commandService: CommandService;
   private readonly nav: PromptNav;
   private readonly surface: CommandPaletteSurface;
   private readonly unsubscribeStore: () => void;
@@ -59,6 +60,7 @@ export class CommandPaletteController {
 
   constructor(deps: CommandPaletteControllerDeps) {
     this.keybindingService = deps.keybindingService;
+    this.commandService = deps.keybindingService.getCommandService();
     this.nav = new PromptNav({
       wrap: true,
       pageSize: 10,
@@ -182,7 +184,7 @@ export class CommandPaletteController {
     const initialChanged =
       !previousOpen || state.initialStepId !== previousInitial;
     if (initialChanged && state.initialStepId) {
-      const step = commandService.getPaletteStep(state.initialStepId);
+      const step = this.commandService.getPaletteStep(state.initialStepId);
       if (step) {
         this.stepStack = [{ step, commandId: state.initialStepId }];
         this.query = "";
@@ -217,7 +219,7 @@ export class CommandPaletteController {
     }
     this.registerScope();
     if (state.initialStepId) {
-      const step = commandService.getPaletteStep(state.initialStepId);
+      const step = this.commandService.getPaletteStep(state.initialStepId);
       if (step) {
         this.stepStack = [{ step, commandId: state.initialStepId }];
       }
@@ -254,7 +256,7 @@ export class CommandPaletteController {
   }
 
   private getRootItems(query: string): CommandItemProps[] {
-    const list = commandService.getRankedCommands(query);
+    const list = this.commandService.getRankedCommands(query);
     const shortcuts = new Map<string, string[]>();
     for (const binding of this.keybindingService.getBindings()) {
       if (!binding.command) continue;
@@ -410,9 +412,9 @@ export class CommandPaletteController {
   }
 
   private onRootSelect(item: CommandItemProps): CommandPaletteStep | undefined {
-    const step = commandService.getPaletteStep(item.id);
+    const step = this.commandService.getPaletteStep(item.id);
     if (step) return step;
-    commandService.execute(item.id);
+    this.commandService.execute(item.id);
     this.close();
     return undefined;
   }

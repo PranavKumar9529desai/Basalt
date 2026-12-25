@@ -449,15 +449,20 @@ describe("BasaltHost", () => {
       hostA.keymap.pushScope(undefined, "modal-open", true);
       const cancelDragSpy = vi.spyOn(hostA.fileDrag, "reset");
       const oldRuntime = hostA.runtime!;
-      oldRuntime.contributions.apply("plugin:vault-a", [
+      oldRuntime.contributions.apply(
+        { id: "vault-a", kind: "plugin" },
         {
-          id: "app:open-settings",
-          name: "Vault A Action",
-          icon: "settings",
-          available: () => true,
-          action: () => {},
+          commands: [
+            {
+              id: "app:open-settings",
+              name: "Vault A Action",
+              icon: "settings",
+              available: () => true,
+              action: () => {},
+            },
+          ],
         },
-      ]);
+      );
       expect(hostA.commands.hasCommand("app:open-settings")).toBe(true);
 
       await hostA.switchVault("/vaults/b");

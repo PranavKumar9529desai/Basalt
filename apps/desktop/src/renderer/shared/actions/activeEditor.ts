@@ -8,7 +8,8 @@
  * register under their leaf id). With no runtime registered (unit tests,
  * pre-boot surfaces) resolution is null.
  */
-import { ContextKey, keybindingService } from "@workspace/keybindings/pure";
+import { ContextKey } from "@workspace/keybindings/pure";
+import { getActiveKeymap } from "./activeServices";
 import {
   getEditorControllerRegistry,
   useEditorStatusStore,
@@ -54,7 +55,7 @@ function scheduleStatsRefresh(): void {
 }
 
 function updateEditorContext(): void {
-  keybindingService.updateContext({
+  getActiveKeymap()?.updateContext({
     [ContextKey.EditorFocused]: resolveActiveController() !== null,
   });
 }

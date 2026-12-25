@@ -340,7 +340,7 @@ function readNoteArgs(args: Record<string, unknown>) {
 export function install(options: InstallOptions = {}): void {
   const devBridge = options.devBridge ?? createHostDevBridge();
   // Vite re-evaluates modules on HMR; a second handle would shadow the live one.
-  if (devBridge.getGlobal(AGENT_REGISTRY_KEY) || window.__basaltAgent) return;
+  if (!devBridge.enabled || devBridge.getGlobal(AGENT_REGISTRY_KEY)) return;
 
   // A tool advertised in the catalog but missing here would be listed and then
   // rejected as unknown — fail loudly at install instead of one call later.
@@ -415,7 +415,7 @@ export function install(options: InstallOptions = {}): void {
   devBridge.setAgentRegistry(registry);
   // The probe tools run their page half through this handle. Installed in the
   // same gated module, so it disappears from a release graph with the registry.
-  installProbe();
+  installProbe(devBridge);
 
   // Without this an edited tool keeps its previous closure alive: the guard
   // above then refuses to replace it and `agent:list` describes dead code.

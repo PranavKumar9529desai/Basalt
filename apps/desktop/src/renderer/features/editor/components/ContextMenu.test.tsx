@@ -1,17 +1,28 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ContextMenuState } from "@workspace/editor";
 import {
-  commandService,
+  createCommandService,
   defineCommands,
   type CommandDeclarationServices,
 } from "@workspace/commands";
+import { createKeybindingService } from "@workspace/keybindings";
+import { KeybindingProvider } from "@workspace/keybindings/react";
+import type { ReactElement } from "react";
 import { ContextMenu } from "./ContextMenu";
 
+const commandService = createCommandService();
+const keybindingService = createKeybindingService({ commands: commandService });
 const testCommandServices: CommandDeclarationServices = {
   service: commandService,
   keybindings: { register: () => ({ dispose: () => {} }) },
 };
+
+function render(ui: ReactElement) {
+  return rtlRender(
+    <KeybindingProvider service={keybindingService}>{ui}</KeybindingProvider>,
+  );
+}
 
 beforeAll(async () => {
   const { editorCommandDeclarationsAll } = await import(

@@ -1,5 +1,4 @@
-import { declareForTest } from "./testUtils";
-import { commandService } from "@workspace/commands/pure";
+import { declareForTest, testCommandService as commandService } from "./testUtils";
 import { TransportCallError, createEndpointTables } from "@workspace/platform";
 import { installViewServices, type ViewServices } from "@workspace/views/contracts";
 import { ViewRegistry } from "../app/ViewRegistry";

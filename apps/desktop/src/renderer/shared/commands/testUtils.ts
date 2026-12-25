@@ -1,10 +1,12 @@
 import type { IDisposable } from "@workspace/utils/pure";
 import {
-  commandService,
+  createCommandService,
   defineCommands,
   type CommandDeclaration,
   type CommandDeclarationServices,
 } from "@workspace/commands/pure";
+import { createCommandDeclarationServices, createKeybindingService } from "@workspace/keybindings/pure";
+import { createClipboardService } from "../services/clipboardService";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions } from "@workspace/editor";
@@ -22,10 +24,19 @@ import { trackClosedLeaves } from "../actions/closedLeaves";
 
 export const DEFAULT_ACTIVE_NOTE = "projects/Alpha.md";
 
+export const testCommandService = createCommandService();
+export const testKeybindingService = createKeybindingService({
+  commands: testCommandService,
+});
+export const testCommandDeclarationServices = createCommandDeclarationServices(
+  testCommandService,
+  testKeybindingService,
+);
+
 export function declareForTest(
   declarations: CommandDeclaration[],
   services: CommandDeclarationServices = {
-    service: commandService,
+    service: testCommandService,
     keybindings: { register: () => ({ dispose: () => {} }) },
   },
 ): IDisposable {
@@ -94,6 +105,11 @@ export function resetTestWorkspace(): Workspace {
     app: {
       events,
       editorControllers: editors,
+      commands: testCommandService,
+      keymap: testKeybindingService,
+      clipboard: createClipboardService({
+        getEndpoints: () => ({} as never),
+      }),
       // Mirrors the production wiring: one barrier drains editor tabs
       // through their registry.
       documentAuthority: {

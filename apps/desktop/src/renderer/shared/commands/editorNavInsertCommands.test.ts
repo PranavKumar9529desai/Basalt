@@ -1,12 +1,12 @@
-import { declareForTest } from "./testUtils";
+import { declareForTest, testCommandService as commandService } from "./testUtils";
 import { EditorView } from "@codemirror/view";
-import { commandService } from "@workspace/commands/pure";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEndpointTables } from "@workspace/platform";
 import { installViewServices, type ViewServices } from "@workspace/views/contracts";
 import { getEditorControllerRegistry } from "../../features/editor";
-import { getSetting } from "../../features/settings";
+import { bindSettingsClient, getSetting } from "../../features/settings";
+import { EventBus, SettingsClient } from "../app";
 import { resetTestWorkspace, unregisterTestEditor } from "./testUtils";
 import { editorNavInsertCommandDeclarations } from "./editorNavInsertCommands";
 import { mountActiveEditor } from "./testUtils";
@@ -60,31 +60,38 @@ const LEAF_ID = "editor-nav-test-leaf";
 
 describe("editor navigation and insertion commands", () => {
   let view: EditorView;
+  let unbindSettings: (() => void) | undefined;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    const transport = {
+      send: async (command: string, args?: unknown) => ({
+        ok: true as const,
+        value: await hostCall(command, args),
+      }),
+      sendBinary: async () => ({ ok: true as const, value: new Uint8Array() }),
+      sendBytes: async () => ({ ok: true as const, value: undefined }),
+      attachPort: () => {},
+      shutdown: () => {},
+      advanceGeneration: () => 0,
+      adoptGeneration: () => {},
+      snapshotGeneration: () => 0,
+      pendingCount: 0,
+      droppedFrames: 0,
+    } as never;
+    unbindSettings = bindSettingsClient(
+      new SettingsClient(transport, new EventBus()),
+    );
     installViewServices({
-      endpoints: createEndpointTables({
-        send: async (command: string, args?: unknown) => ({
-          ok: true as const,
-          value: await hostCall(command, args),
-        }),
-        sendBinary: async () => ({ ok: true as const, value: new Uint8Array() }),
-        sendBytes: async () => ({ ok: true as const, value: undefined }),
-        attachPort: () => {},
-        shutdown: () => {},
-        advanceGeneration: () => 0,
-        adoptGeneration: () => {},
-        snapshotGeneration: () => 0,
-        pendingCount: 0,
-        droppedFrames: 0,
-      } as never),
+      endpoints: createEndpointTables(transport),
     } as unknown as ViewServices);
     declareForTest(editorNavInsertCommandDeclarations());
     view = mountActiveEditor("# Alpha\n\ntext\n## Beta section\nmore", LEAF_ID);
   });
 
   afterEach(() => {
+    unbindSettings?.();
+    unbindSettings = undefined;
     vi.useRealTimers();
     getEditorControllerRegistry()!.unregister(LEAF_ID);
     view.destroy();

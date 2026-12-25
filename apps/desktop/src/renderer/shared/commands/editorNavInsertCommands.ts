@@ -1,11 +1,11 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
 import {
-  commandService,
   type CommandDeclaration,
   type CommandPaletteOption,
   type CommandPaletteStep,
 } from "@workspace/commands/pure";
+import { getActiveCommands } from "../actions/activeServices";
 import { headingText } from "@workspace/editor";
 import { resolveActiveController } from "../actions/activeEditor";
 import { getSetting, setSetting } from "../../features/settings";
@@ -98,7 +98,7 @@ const commands: EditorCommandDef[] = [
       return !!view && noteHeadings(view).length > 0;
     },
     callback: () => {
-      commandService.execute("command-palette:open", "editor:jump-to-heading");
+      getActiveCommands()?.execute("command-palette:open", "editor:jump-to-heading");
     },
     paletteStep: createHeadingPaletteStep,
   },

@@ -1,18 +1,23 @@
-/**
- * FileDragGhost — floating note pill that follows the cursor while a file
- * drag is in flight. Rendered through a portal so it floats above every pane
- * and dock. Split out of useFileDrag.tsx so the hook file stays hook-only
- * (CONVENTIONS §1.1: a component file is named after its component).
- */
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { stemOf } from "@workspace/utils/pure";
 import { Icon } from "@workspace/ui/components/icons";
-import { getCursorSnapshot, getDragSnapshot, subscribe } from "./state";
+import type { FileDragService } from "./fileDragService";
 
-export function FileDragGhost() {
-  const file = useSyncExternalStore(subscribe, getDragSnapshot);
-  const pos = useSyncExternalStore(subscribe, getCursorSnapshot);
+export interface FileDragGhostProps {
+  readonly service: FileDragService;
+}
+
+/** Floating note pill following the cursor during a host `FileDragService` drag. */
+export function FileDragGhost({ service }: FileDragGhostProps) {
+  const subscribe = useCallback(
+    (listener: () => void) => service.subscribe(listener),
+    [service],
+  );
+  const getDrag = useCallback(() => service.getDraggedFile(), [service]);
+  const getCursor = useCallback(() => service.getCursor(), [service]);
+  const file = useSyncExternalStore(subscribe, getDrag);
+  const pos = useSyncExternalStore(subscribe, getCursor);
   if (!file || !pos) return null;
   return createPortal(
     <div

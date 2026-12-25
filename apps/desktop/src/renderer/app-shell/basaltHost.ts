@@ -183,8 +183,9 @@ export class BasaltHost implements ActiveBasaltHost {
       if (!this.contributionsRan) {
         this.contributionsRan = true;
         this.runContributions(this.endpoints, {
+          commands: this.commands,
           keymap: this.keymap,
-          contributions: this.coreContributions,
+          contributions: this.services.contributionHost,
         });
       }
       applyBootHostState(bootResult, this.settings, this.endpoints);
@@ -384,20 +385,13 @@ export class BasaltHost implements ActiveBasaltHost {
     const vaultPath = boot.vault_path;
     const { workspaceHostEl } = this.ensureWorkspaceFrame();
     const runtime = createAppRuntime({
-      directTransport: this.directTransport,
-      hostEndpoints: this.endpoints,
-      hostEvents: this.events,
-      hostSettings: this.settings,
-      hostCommands: this.commands,
-      hostKeymap: this.keymap,
-      hostClipboard: this.clipboard,
-      hostDevBridge: this.devBridge,
-      hostWasm: this.wasm,
-      listen: this.listen,
-      vaultPath,
-      initialSettings: this.settings.getAll(),
-      boot,
-      manageQuitListener: false,
+      directTransport: this.directTransport, hostEndpoints: this.endpoints,
+      hostEvents: this.events, hostSettings: this.settings,
+      hostCommands: this.commands, hostKeymap: this.keymap,
+      hostScopeManager: this.scopeManager, hostClipboard: this.clipboard,
+      hostFileDrag: this.fileDrag, hostDevBridge: this.devBridge,
+      hostWasm: this.wasm, listen: this.listen, vaultPath,
+      initialSettings: this.settings.getAll(), boot, manageQuitListener: false,
     });
     runtime.hydrate(boot.workspace ?? null);
     runtime.app.vault.setSessionInfo({ vaultPath, bootReady: true });
@@ -460,6 +454,7 @@ export class BasaltHost implements ActiveBasaltHost {
     const s = this.splashState;
     return buildHostSplashState({
       endpoints: this.endpoints,
+      keymap: this.keymap,
       get isIndexing() { return s.isIndexing; },
       set isIndexing(value: boolean) { s.isIndexing = value; },
       get status() { return s.status; },
@@ -475,6 +470,7 @@ export class BasaltHost implements ActiveBasaltHost {
     const { workspaceHostEl } = this.ensureWorkspaceFrame();
     return {
       mode: "active",
+      keymap: this.keymap,
       runtime,
       vaultPath: runtime.vaultPath ?? "",
       workspaceHostEl,

@@ -5,10 +5,13 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { createCommandService } from "@workspace/commands";
+import { createKeybindingService } from "@workspace/keybindings";
+import { KeybindingProvider } from "@workspace/keybindings/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commandService } from "@workspace/commands";
 import { switchVaultOrchestrated } from "../shared/session";
 import { VaultProfile } from "./VaultProfile";
+
 const { mockQueries } = vi.hoisted(() => ({
   mockQueries: () => {
     const hostCall = vi.fn<
@@ -33,12 +36,10 @@ const { mockQueries } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
-  };
-});
+vi.mock("@workspace/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/platform")>()),
+  queries: mockQueries(),
+}));
 
 vi.mock("@workspace/views", () => ({
   getViewEndpoints: () => ({ queries: mockQueries() }),
@@ -51,15 +52,23 @@ vi.mock("../shared/session", () => ({
   switchVaultOrchestrated: vi.fn(async () => true),
 }));
 
-vi.mock("@workspace/commands", () => ({
-  commandService: { execute: vi.fn() },
-}));
+function renderProfile() {
+  const commands = createCommandService();
+  const keymap = createKeybindingService({ commands });
+  const executeSpy = vi.spyOn(commands, "execute").mockReturnValue(true);
+  render(
+    <KeybindingProvider service={keymap}>
+      <VaultProfile />
+    </KeybindingProvider>,
+  );
+  return { commands, keymap, executeSpy };
+}
 
 describe("VaultProfile", () => {
   afterEach(cleanup);
 
   it("switches to the vault chosen from the menu", async () => {
-    render(<VaultProfile />);
+    renderProfile();
     fireEvent.click(screen.getByRole("button", { name: /switch vault/i }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "vault-b" }));
     await waitFor(() =>
@@ -68,12 +77,12 @@ describe("VaultProfile", () => {
   });
 
   it("routes vault management to the command palette", async () => {
-    render(<VaultProfile />);
+    const { executeSpy } = renderProfile();
     fireEvent.click(screen.getByRole("button", { name: /switch vault/i }));
     fireEvent.click(
       await screen.findByRole("menuitem", { name: /change vault/i }),
     );
-    expect(commandService.execute).toHaveBeenCalledWith(
+    expect(executeSpy).toHaveBeenCalledWith(
       "command-palette:open",
       "vault:pick-and-set",
     );

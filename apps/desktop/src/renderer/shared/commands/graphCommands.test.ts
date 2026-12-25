@@ -4,8 +4,8 @@ import {
   openActiveNote,
   openTabForTest,
   resetTestWorkspace,
+  testCommandService as commandService,
 } from "./testUtils";
-import { commandService } from "@workspace/commands/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { leafToTabModel, type LeafTabModel } from "../actions/workspaceLeaves";
 import { workspaceCommandDeclarations } from "./workspaceCommands";

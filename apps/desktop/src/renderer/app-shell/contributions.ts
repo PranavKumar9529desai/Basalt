@@ -1,26 +1,27 @@
+import type { CommandService } from "@workspace/commands/pure";
 import { expectSuccess, type EndpointTables } from "@workspace/platform";
+import type { KeybindingService } from "@workspace/keybindings/pure";
 import { getBootEndpoints } from "../shared/session/bootTransport";
-import {
-  keybindingService,
-  type CommandContributionHost,
-  type KeybindingService,
-} from "@workspace/keybindings/pure";
 import { registerBenchmarkEntries } from "../shared";
 import { openNote } from "../shared/actions/workspaceActions";
+import type { ContributionHost } from "../shared/services/ContributionHost";
 import { setBaseOpener } from "../features/bases";
 import { contributeCommands } from "../shared/commands/firstPartyDeclarations";
 
 export interface HostContributionServices {
-  readonly keymap?: KeybindingService;
-  readonly contributions?: CommandContributionHost;
+  readonly commands: CommandService;
+  readonly keymap: KeybindingService;
+  readonly contributions: ContributionHost;
 }
 
 export function runBootContributions(
   endpoints: EndpointTables = getBootEndpoints(),
-  services: HostContributionServices = {},
+  services?: HostContributionServices,
 ): void {
-  const targetKeymap = services.keymap ?? keybindingService;
-  targetKeymap.installPersistence({
+  if (!services) {
+    throw new Error("runBootContributions requires host-owned services.");
+  }
+  services.keymap.installPersistence({
     async load() {
       const raw = await endpoints.queries.load_hotkeys().then(expectSuccess);
       if (!Array.isArray(raw)) return [];
@@ -36,7 +37,7 @@ export function runBootContributions(
       await endpoints.queries.save_hotkeys({ data: entries }).then(expectSuccess);
     },
   });
-  contributeCommands();
+  contributeCommands(services.contributions);
   setBaseOpener((path) => openNote(path));
   registerBenchmarkEntries();
 }

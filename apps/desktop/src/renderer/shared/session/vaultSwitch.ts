@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import { keybindingService } from "@workspace/keybindings/pure";
 import { expectSuccess } from "@workspace/platform";
 import { getBootEndpoints, getOrCreateBootTransport } from "./bootTransport";
 import { flushVaultWithBarrier } from "./flushBarrier";
@@ -111,7 +110,7 @@ export async function switchVaultOrchestrated(
     store.setStatus("Loading vault cache…");
     const endpoints = runtime?.app?.endpoints ?? getBootEndpoints();
     await endpoints.queries.set_vault({ path: targetPath }).then(expectSuccess);
-    keybindingService.reloadPersistence();
+    getActiveBasaltHost()?.keymap.reloadPersistence();
 
     if (onActivated) {
       store.setStatus("Hydrating workspace…");

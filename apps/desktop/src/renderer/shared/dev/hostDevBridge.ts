@@ -12,6 +12,10 @@ export const DEV_GLOBAL_KEYS = {
   appRuntime: "__basaltAppRuntime",
   agent: "__basaltAgent",
   lastPaste: "__basaltLastPaste",
+  reactProbe: "__basaltReactProbe",
+  commitCount: "__basaltCommitCount",
+  hookTap: "__basaltHookTap",
+  probe: "__basaltProbe",
 } as const;
 
 function defaultEnabled(): boolean {
@@ -89,6 +93,38 @@ export class HostDevBridge {
 
   setLastPaste(payload: unknown): boolean {
     return this.setGlobal(DEV_GLOBAL_KEYS.lastPaste, payload);
+  }
+
+  getReactProbe<T = unknown>(): T | undefined {
+    return this.getGlobal<T>(DEV_GLOBAL_KEYS.reactProbe);
+  }
+
+  setReactProbe(probe: unknown): boolean {
+    return this.setGlobal(DEV_GLOBAL_KEYS.reactProbe, probe);
+  }
+
+  getCommitCount(): number {
+    const count = this.getGlobal<unknown>(DEV_GLOBAL_KEYS.commitCount);
+    return typeof count === "number" ? count : 0;
+  }
+
+  setHookTap(tap: unknown): boolean {
+    return this.setGlobal(DEV_GLOBAL_KEYS.hookTap, tap);
+  }
+
+  getProbe<T = unknown>(): T | undefined {
+    return this.getGlobal<T>(DEV_GLOBAL_KEYS.probe);
+  }
+
+  setProbe(probe: unknown): boolean {
+    return this.setGlobal(DEV_GLOBAL_KEYS.probe, probe);
+  }
+
+  clearProbe(probe?: unknown): void {
+    if (!this.target) return;
+    if (probe === undefined || this.target[DEV_GLOBAL_KEYS.probe] === probe) {
+      this.deleteGlobal(DEV_GLOBAL_KEYS.probe);
+    }
   }
 
   dispose(): void {

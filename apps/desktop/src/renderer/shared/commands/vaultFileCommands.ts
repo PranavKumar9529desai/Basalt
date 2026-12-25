@@ -13,7 +13,7 @@ import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { repointPaths } from "../actions/repointPaths";
 import { openNote, revealFolder } from "../actions/workspaceActions";
 import { getActiveNote } from "../hooks/useActiveNote";
-import { clipboardService } from "../services/clipboardService";
+import { getActiveClipboard } from "../actions/activeServices";
 import {
   hasActiveNote,
   hasActiveNoteAndVault,
@@ -125,7 +125,7 @@ async function copyPath(absolute: boolean): Promise<void> {
   const note = getActiveNote();
   if (!note) return;
   const value = absolute ? absoluteVaultPath(note.path) : note.path;
-  await clipboardService.writeText(value);
+  await getActiveClipboard()?.writeText(value);
 }
 
 export function vaultFileCommandDeclarations(): CommandDeclaration[] {

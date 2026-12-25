@@ -254,9 +254,3 @@ export function createCommandService(
 ): CommandService {
   return new CommandService(options);
 }
-
-/**
- * Legacy process-wide singleton retained solely for unowned callers outside
- * ticket #623. Prefer `createCommandService()` / host-owned instances.
- */
-export const commandService = new CommandService();

@@ -33,7 +33,13 @@ export interface App extends AppHub {
   readonly search: SearchClient;
   readonly tagRecords: TagRecordsClient;
   readonly workspace?: unknown;
+  readonly commands?: unknown;
   readonly keymap?: unknown;
+  readonly scopeManager?: unknown;
+  readonly clipboard?: unknown;
+  readonly fileDrag?: unknown;
+  readonly wasm?: unknown;
+  readonly devBridge?: unknown;
   readonly editorControllers?: EditorControllersLike;
   requestFocusCheck(): void;
   resetIngressEpoch(reason?: string): void;

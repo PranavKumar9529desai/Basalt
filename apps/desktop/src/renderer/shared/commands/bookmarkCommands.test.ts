@@ -1,5 +1,4 @@
-import { declareForTest } from "./testUtils";
-import { commandService } from "@workspace/commands/pure";
+import { declareForTest, testCommandService as commandService } from "./testUtils";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views/contracts";

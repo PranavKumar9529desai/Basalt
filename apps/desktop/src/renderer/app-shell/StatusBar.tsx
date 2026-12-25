@@ -6,7 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { commandService } from "@workspace/commands";
+import { useKeybindingService } from "@workspace/keybindings/react";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -57,6 +57,7 @@ function currentStats(): StatCounts | null {
  * rather than consuming a layout row.
  */
 export function StatusBar({ app }: StatusBarProps = {}) {
+  const commands = useKeybindingService().getCommandService();
   const subscribePlugins = useCallback(
     (listener: () => void) =>
       app?.plugins
@@ -148,7 +149,7 @@ export function StatusBar({ app }: StatusBarProps = {}) {
                   size="xs"
                   data-testid="status-zoom-pill"
                   onClick={() => {
-                    commandService.execute("view:zoom-reset");
+                    commands.execute("view:zoom-reset");
                   }}
                   className="h-5 px-1.5 py-0 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
                 >
@@ -169,7 +170,7 @@ export function StatusBar({ app }: StatusBarProps = {}) {
                   size="xs"
                   data-testid="status-editor-font-pill"
                   onClick={() => {
-                    commandService.execute("view:reset-editor-font");
+                    commands.execute("view:reset-editor-font");
                   }}
                   className="h-5 px-1.5 py-0 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
                 >
@@ -205,7 +206,7 @@ export function StatusBar({ app }: StatusBarProps = {}) {
                 size="xs"
                 onClick={() => {
                   // Execute plugin status command if associated
-                  commandService.execute(`plugin:${item.pluginId}:status`);
+                  commands.execute(`plugin:${item.pluginId}:status`);
                 }}
                 className="h-5 px-1.5 py-0 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
               >

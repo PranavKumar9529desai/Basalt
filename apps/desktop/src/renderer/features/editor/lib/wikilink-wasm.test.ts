@@ -1,20 +1,18 @@
-// The link rules are an instance-bound adapter over the editor WASM. A boot
-// failure or a trap-recovered instance reinstalls them, and an outline heading
-// that cleans to nothing is skipped instead of inserted raw.
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { EditorWasmRuntimeLike } from "./frontmatter-wasm";
 
 const mocks = vi.hoisted(() => ({
   editorWasmExports: vi.fn(),
+  getEditorWasmRuntime: vi.fn(),
   initFrontmatterWasm: vi.fn(async () => {}),
-  onEditorWasmInit: vi.fn(),
   createSubpathRecognizer: vi.fn(),
   setHostSubpathResolver: vi.fn(),
 }));
 
 vi.mock("./frontmatter-wasm", () => ({
   editorWasmExports: mocks.editorWasmExports,
+  getEditorWasmRuntime: mocks.getEditorWasmRuntime,
   initFrontmatterWasm: mocks.initFrontmatterWasm,
-  onEditorWasmInit: mocks.onEditorWasmInit,
 }));
 
 vi.mock("@workspace/editor/live-preview", () => ({
@@ -22,64 +20,88 @@ vi.mock("@workspace/editor/live-preview", () => ({
   setHostSubpathResolver: mocks.setHostSubpathResolver,
 }));
 
+function makeRuntime(loader: () => Promise<unknown>): EditorWasmRuntimeLike {
+  let loaded: unknown = null;
+  let inflight: Promise<unknown> | null = null;
+  const installers = new Set<(exports: unknown) => void>();
+  return {
+    get exports() {
+      return loaded;
+    },
+    async ensureLoaded() {
+      if (loaded !== null) return loaded;
+      if (inflight) return inflight;
+      inflight = loader().then((ex) => {
+        loaded = ex;
+        inflight = null;
+        for (const fn of installers) fn(loaded);
+        return loaded;
+      });
+      return inflight;
+    },
+    reset() {
+      loaded = null;
+      inflight = null;
+    },
+    registerLinkRulesInstaller(fn) {
+      installers.add(fn);
+      if (loaded !== null) fn(loaded);
+      return { dispose: () => installers.delete(fn) };
+    },
+  };
+}
+
 describe("wikilink-wasm", () => {
   beforeEach(() => {
     vi.resetModules();
     mocks.editorWasmExports.mockReset();
+    mocks.getEditorWasmRuntime.mockReset();
     mocks.initFrontmatterWasm.mockReset().mockResolvedValue(undefined);
-    mocks.onEditorWasmInit.mockReset();
     mocks.createSubpathRecognizer.mockReset();
     mocks.setHostSubpathResolver.mockReset();
   });
 
-  it("reinstalls the link rules after every successful WASM init", async () => {
-    let listener: ((exports: unknown) => void) | undefined;
-    mocks.onEditorWasmInit.mockImplementation((next: typeof listener) => {
-      listener = next;
-      return () => {};
-    });
-    mocks.editorWasmExports.mockReturnValue(null);
-
-    const { installSubpathResolver } = await import("./wikilink-wasm");
-    let installed: unknown;
-    installSubpathResolver((exports) => {
-      installed = exports;
-    });
-    // Boot has not produced an instance yet: nothing to install.
-    expect(installed).toBeUndefined();
-
+  it("registers and re-runs link rules on the host WasmRuntimeService across recovery", async () => {
     const first = { generation: 1 };
-    mocks.editorWasmExports.mockReturnValue(first);
-    listener?.(first);
-    expect(installed).toBe(first);
-
-    // A trap dropped the instance; the next init produced a fresh one.
     const second = { generation: 2 };
-    mocks.editorWasmExports.mockReturnValue(second);
-    listener?.(second);
-    expect(installed).toBe(second);
+    let attempt = 0;
+    const runtime = makeRuntime(async () => {
+      attempt += 1;
+      return attempt === 1 ? first : second;
+    });
+    const { installSubpathResolver } = await import("./wikilink-wasm");
+    const installed: unknown[] = [];
+    const sub = installSubpathResolver(
+      (exports) => {
+        installed.push(exports);
+      },
+      runtime,
+    );
+
+    await runtime.ensureLoaded();
+    expect(installed).toEqual([first]);
+
+    runtime.reset();
+    await runtime.ensureLoaded();
+    expect(installed).toEqual([first, second]);
+
+    sub.dispose();
+    runtime.reset();
+    await runtime.ensureLoaded();
+    expect(installed).toEqual([first, second]);
   });
 
-  it("installs immediately when the instance is already loaded, once", async () => {
+  it("installs immediately when the host runtime is already ready", async () => {
     const loaded = { generation: 1 };
-    mocks.editorWasmExports.mockReturnValue(loaded);
-    let subscriptions = 0;
-    mocks.onEditorWasmInit.mockImplementation(() => {
-      subscriptions += 1;
-      return () => {};
-    });
+    const runtime = makeRuntime(async () => loaded);
+    await runtime.ensureLoaded();
 
     const { installSubpathResolver } = await import("./wikilink-wasm");
-    let installed: unknown;
-    const install = (exports: unknown) => {
-      installed = exports;
-    };
-    installSubpathResolver(install);
-    installSubpathResolver(install);
+    const install = vi.fn();
+    installSubpathResolver(install, runtime);
 
-    expect(installed).toBe(loaded);
-    // One subscription for the module, not one per boot call.
-    expect(subscriptions).toBe(1);
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(install).toHaveBeenCalledWith(loaded);
   });
 
   it("skips a heading whose cleaned link text is empty", async () => {

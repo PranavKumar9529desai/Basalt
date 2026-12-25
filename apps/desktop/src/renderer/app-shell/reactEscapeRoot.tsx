@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import ReactDOM from "react-dom/client";
+import type { KeybindingService } from "@workspace/keybindings/pure";
+import { KeybindingProvider } from "@workspace/keybindings/react";
 import { AppearanceEffects } from "../features/settings";
 import { TagColorStyles } from "../features/tags";
 import type { Workspace, WorkspaceLeaf } from "../features/workspace";
@@ -39,9 +41,14 @@ export interface EscapeRootSplashActions {
 
 export type EscapeRootState =
   | { readonly mode: "hidden" }
-  | { readonly mode: "splash"; readonly splash: EscapeRootSplashActions }
+  | {
+      readonly mode: "splash";
+      readonly keymap: KeybindingService;
+      readonly splash: EscapeRootSplashActions;
+    }
   | {
       readonly mode: "active";
+      readonly keymap: KeybindingService;
       readonly runtime: AppRuntime;
       readonly vaultPath: string;
       readonly workspaceHostEl: HTMLElement;
@@ -179,6 +186,7 @@ function LegacyViewBridge({
         }}
         vaultPath={vaultPath}
         app={runtime.app}
+        clipboard={runtime.clipboard}
       />
       <StatusBar app={runtime.app} />
     </>
@@ -186,7 +194,7 @@ function LegacyViewBridge({
 }
 
 function EscapeRootShell({ state }: { state: EscapeRootState }) {
-  return (
+  const content = (
     <>
       <AppearanceEffects />
       {state.mode === "splash" ? (
@@ -221,6 +229,8 @@ function EscapeRootShell({ state }: { state: EscapeRootState }) {
       ) : null}
     </>
   );
+  if (state.mode === "hidden") return content;
+  return <KeybindingProvider service={state.keymap}>{content}</KeybindingProvider>;
 }
 
 /**

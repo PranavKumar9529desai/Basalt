@@ -8,7 +8,7 @@
  * Designed to scale: new gesture recognizers (e.g. edge touch gestures,
  * right-click mouse movement gestures) can be registered via `registerRecognizer`.
  */
-import { commandService } from "@workspace/commands/pure";
+import { getActiveCommands } from "../actions/activeServices";
 import type {
   GestureEvent,
   GestureHandler,
@@ -170,16 +170,16 @@ export class GestureService {
 
   private registerDefaultHandlers(): void {
     this.on("mouse-aux-back", () => {
-      commandService.execute("tabs:navigate-back");
+      getActiveCommands()?.execute("tabs:navigate-back");
     });
     this.on("mouse-aux-forward", () => {
-      commandService.execute("tabs:navigate-forward");
+      getActiveCommands()?.execute("tabs:navigate-forward");
     });
     this.on("swipe-back", () => {
-      commandService.execute("tabs:navigate-back");
+      getActiveCommands()?.execute("tabs:navigate-back");
     });
     this.on("swipe-forward", () => {
-      commandService.execute("tabs:navigate-forward");
+      getActiveCommands()?.execute("tabs:navigate-forward");
     });
   }
 

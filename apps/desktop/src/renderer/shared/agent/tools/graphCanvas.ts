@@ -2,7 +2,7 @@
  * Graph and canvas state tools extracted from `registry.ts` to keep the
  * registry concise.
  */
-import { commandService } from "@workspace/commands/pure";
+import { getActiveCommands } from "../../actions/activeServices";
 import { classifyFileType, getActiveCanvas } from "../../../features/canvas";
 import { graphBenchHandle } from "../../../features/graph";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
@@ -10,7 +10,7 @@ import { getAppRuntime } from "../../actions/appRuntimeRef";
 const CANVAS_FILE_SAMPLE = 10;
 
 export async function graphOpen(): Promise<unknown> {
-  if (!commandService.execute("graph:open")) {
+  if (!getActiveCommands()?.execute("graph:open")) {
     throw new Error("graph:open is unavailable");
   }
   const workspace = getAppRuntime()?.workspace;

@@ -34,6 +34,11 @@ export {
 } from "./lib/pluginRuntime";
 
 export {
+  bindEditorWasmRuntime,
+  loadEditorWasmExports,
+  type EditorWasmRuntimeLike,
+} from "./lib/frontmatter-wasm";
+export {
   parseFrontmatter,
   editFrontmatter,
   initFrontmatterWasm,

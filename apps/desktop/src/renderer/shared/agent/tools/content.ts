@@ -11,7 +11,7 @@ import {
   getOrCreateBootTransport,
 } from "../../session/bootTransport";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
-import { commandService } from "@workspace/commands/pure";
+import { getActiveCommands } from "../../actions/activeServices";
 import { searchContent as runContentSearch } from "../../../features/search";
 import { clampList, clampText, sliceLines } from "../output";
 
@@ -153,6 +153,8 @@ export function paletteSearch(args: {
     throw new Error("palette_search requires a non-empty query");
   // `getRankedCommands` only reads the registry; availability uses the
   // checking-phase guard, so listing never executes a command.
+  const commandService = getActiveCommands();
+  if (!commandService) return [];
   const rows = commandService.getRankedCommands(args.query).map((entry) => ({
     id: entry.command.id,
     name: entry.command.name,

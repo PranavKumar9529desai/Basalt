@@ -1,5 +1,5 @@
 import {
-  commandService,
+  createCommandService,
   defineCommands,
   type CommandDeclarationServices,
 } from "@workspace/commands";
@@ -22,6 +22,7 @@ const { hostCall, transport } = vi.hoisted(() => {
   return { hostCall, transport };
 });
 
+const commandService = createCommandService();
 const testCommandServices: CommandDeclarationServices = {
   service: commandService,
   keybindings: { register: () => ({ dispose: () => {} }) },

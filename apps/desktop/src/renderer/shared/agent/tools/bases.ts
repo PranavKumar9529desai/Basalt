@@ -1,4 +1,4 @@
-import { commandService } from "@workspace/commands/pure";
+import { getActiveCommands } from "../../actions/activeServices";
 import {
   expectSuccess,
   type BaseConfigPatch,
@@ -27,7 +27,7 @@ export function basesState(args: {
 
 /** Execute the registered `bases:create` command exactly as the palette does. */
 export function basesCreate(): { executed: boolean } {
-  return { executed: commandService.execute("bases:create") };
+  return { executed: getActiveCommands()?.execute("bases:create") ?? false };
 }
 
 export function basesPatch(args: {

@@ -1,6 +1,5 @@
 import { Icon } from "@workspace/ui/components/icons";
 import type { Command } from "@workspace/commands";
-import { commandService } from "@workspace/commands";
 import { formatHotkey } from "@workspace/keybindings";
 import { useKeybindingService } from "@workspace/keybindings/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -32,6 +31,7 @@ interface HotkeyRow {
  */
 export function HotkeysSection() {
   const service = useKeybindingService();
+  const commandService = service.getCommandService();
   const [query, setQuery] = useState("");
   const [recording, setRecording] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -40,7 +40,7 @@ export function HotkeysSection() {
 
   const commandNameById = useMemo(
     () => new Map(commandService.getAllCommands().map((c) => [c.id, c.name])),
-    [],
+    [commandService],
   );
 
   const rows = useMemo<HotkeyRow[]>(() => {
@@ -73,7 +73,7 @@ export function HotkeysSection() {
           conflict,
         };
       });
-  }, [query, service, version]);
+  }, [commandService, query, service, version]);
 
   /** One-shot key recorder — while armed, the next keydown is the binding. */
   useEventListener<KeyboardEvent>(

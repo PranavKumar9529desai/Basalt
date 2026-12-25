@@ -1,18 +1,11 @@
-import {
-  getPinnedCommands,
-  getRecentCommands,
-  type CommandService,
-} from "@workspace/commands/pure";
-import {
-  createCommandContributionHost,
-  createCommandDeclarationServices,
-  keybindingService,
-  type CommandContributionHost,
-  type KeybindingService,
-} from "@workspace/keybindings/pure";
-import type { HostDevBridge } from "../shared/dev";
-import type { ClipboardService } from "../shared/services/clipboardService";
-import type { WasmRuntimeService } from "../shared/session/wasmService";
+import { createCommandService, getPinnedCommands, getRecentCommands, type CommandService } from "@workspace/commands/pure";
+import { createCommandDeclarationServices, createKeybindingService, createScopeManager, type KeybindingService, type ScopeManager } from "@workspace/keybindings/pure";
+import { createHostDevBridge, type HostDevBridge } from "../shared/dev";
+import { createFileDragService, type FileDragService } from "../shared/file-dnd";
+import { createClipboardService, type ClipboardService } from "../shared/services/clipboardService";
+import type { ContributionHost } from "../shared/services/ContributionHost";
+import { createContributionHost } from "../shared/services/contributionHostInstance";
+import { createWasmRuntimeService, type WasmRuntimeService } from "../shared/session/wasmService";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { VaultResetRegistry, VaultRuntime } from "@workspace/app-api";
 import {
@@ -94,7 +87,14 @@ export interface AppRuntime extends AppRuntimeLike, VaultRuntime {
   readonly persistence: WorkspacePersistenceController;
   readonly viewServices: ViewServices;
   readonly resets: VaultResetRegistry;
-  readonly contributions: CommandContributionHost;
+  readonly contributions: ContributionHost;
+  readonly commands: CommandService;
+  readonly keymap: KeybindingService;
+  readonly scopeManager: ScopeManager;
+  readonly clipboard: ClipboardService;
+  readonly fileDrag: FileDragService;
+  readonly wasm: WasmRuntimeService<unknown>;
+  readonly devBridge: HostDevBridge;
   readonly disposables: DisposableStore;
   hydrate(raw: unknown): string;
   flush(options?: {
@@ -110,7 +110,9 @@ export interface CreateAppRuntimeOptions {
   hostSettings?: SettingsClient;
   hostCommands?: CommandService;
   hostKeymap?: KeybindingService;
+  hostScopeManager?: ScopeManager;
   hostClipboard?: ClipboardService;
+  hostFileDrag?: FileDragService;
   hostDevBridge?: HostDevBridge;
   hostWasm?: WasmRuntimeService<unknown>;
   listen?: IngressListen;
@@ -240,26 +242,54 @@ export function createAppRuntime(
     }),
   );
 
-  const activeKeymap = options.hostKeymap ?? keybindingService;
-  const activeContributions = options.hostCommands
-    ? createCommandContributionHost({
-        services: createCommandDeclarationServices(
-          options.hostCommands,
-          activeKeymap,
-        ),
-      })
-    : createCommandContributionHost();
-  disposables.add(() => activeContributions.dispose());
+  const ownsCommands = options.hostCommands === undefined;
+  const activeCommands = options.hostCommands ?? createCommandService();
+  const activeScopeManager = options.hostScopeManager ?? createScopeManager();
+  const ownsKeymap = options.hostKeymap === undefined;
+  const activeKeymap =
+    options.hostKeymap ??
+    createKeybindingService({
+      commands: activeCommands,
+      scopeManager: activeScopeManager,
+    });
+  const ownsClipboard = options.hostClipboard === undefined;
+  const activeClipboard =
+    options.hostClipboard ??
+    createClipboardService({ getEndpoints: () => app.endpoints });
+  const ownsFileDrag = options.hostFileDrag === undefined;
+  const activeFileDrag = options.hostFileDrag ?? createFileDragService();
+  const ownsWasm = options.hostWasm === undefined;
+  const activeWasm = options.hostWasm ?? createWasmRuntimeService();
+  const ownsDevBridge = options.hostDevBridge === undefined;
+  const activeDevBridge = options.hostDevBridge ?? createHostDevBridge();
+  const activeContributions = createContributionHost({
+    commands: createCommandDeclarationServices(activeCommands, activeKeymap),
+  });
+  disposables.add(() => {
+    activeContributions.dispose();
+    if (ownsFileDrag) activeFileDrag.dispose();
+    if (ownsClipboard) activeClipboard.dispose?.();
+    if (ownsWasm) activeWasm.dispose();
+    if (ownsKeymap) activeKeymap.dispose();
+    if (ownsCommands) activeCommands.dispose();
+    if (ownsDevBridge) activeDevBridge.dispose();
+  });
 
   (app as { workspace?: unknown }).workspace = workspace;
+  (app as { commands?: unknown }).commands = activeCommands;
   (app as { keymap?: unknown }).keymap = activeKeymap;
+  (app as { scopeManager?: unknown }).scopeManager = activeScopeManager;
+  (app as { clipboard?: unknown }).clipboard = activeClipboard;
+  (app as { fileDrag?: unknown }).fileDrag = activeFileDrag;
+  (app as { wasm?: unknown }).wasm = activeWasm;
+  (app as { devBridge?: unknown }).devBridge = activeDevBridge;
   app.vault.setSessionInfo({
     vaultPath: options.vaultPath ?? null,
     bootReady: Boolean(options.vaultPath),
   });
 
   disposables.add(registerAppViews(app));
-  disposables.add(bindWorkspaceRibbon(workspace, app.events));
+  disposables.add(bindWorkspaceRibbon(workspace, app.events, activeCommands));
   const drag = new DragController(workspace);
   disposables.add(bindSettingsClient(app.settings));
   disposables.add(
@@ -271,16 +301,16 @@ export function createAppRuntime(
       if (!outcome.ok) throw new Error(outcome.error.message);
     }),
   );
-  disposables.add(startPluginBridge(app));
+  disposables.add(startPluginBridge(app, activeContributions));
   disposables.add(trackClosedLeaves(workspace, app.events));
 
   const viewServices = createViewServices({
     app,
     workspace,
     vaultPath: options.vaultPath ?? null,
-    commands: options.hostCommands,
-    clipboard: options.hostClipboard,
-    wasm: options.hostWasm,
+    commands: activeCommands,
+    clipboard: activeClipboard,
+    wasm: activeWasm,
   });
   installViewServices(viewServices.services);
   installPickerServices(viewServices.pickerServices);
@@ -295,7 +325,13 @@ export function createAppRuntime(
   });
 
   if (options.boot) {
-    wireVaultSessionFromBoot(app, workspace, options.boot, disposables);
+    wireVaultSessionFromBoot(
+      app,
+      workspace,
+      options.boot,
+      disposables,
+      activeContributions,
+    );
   }
 
   disposables.add(
@@ -383,44 +419,26 @@ export function createAppRuntime(
     viewServices: viewServices.services,
     resets,
     contributions: activeContributions,
+    commands: activeCommands,
+    keymap: activeKeymap,
+    scopeManager: activeScopeManager,
+    clipboard: activeClipboard,
+    fileDrag: activeFileDrag,
+    wasm: activeWasm,
+    devBridge: activeDevBridge,
     disposables,
     vaultPath: options.vaultPath ?? null,
-    get events() {
-      return app.events;
-    },
-    get recents() {
-      return app.recents;
-    },
-    get directTransport() {
-      return app.directTransport;
-    },
-    get endpoints() {
-      return app.endpoints;
-    },
-    get vault() {
-      return app.vault;
-    },
-    get views() {
-      return app.views;
-    },
-    get documentAuthority() {
-      return app.documentAuthority;
-    },
-    get viewStates() {
-      return app.viewStates;
-    },
-    get settings() {
-      return app.settings;
-    },
-    get plugins() {
-      return app.plugins;
-    },
-    get keymap() {
-      return app.keymap;
-    },
-    get editorControllers() {
-      return app.editorControllers;
-    },
+    get events() { return app.events; },
+    get recents() { return app.recents; },
+    get directTransport() { return app.directTransport; },
+    get endpoints() { return app.endpoints; },
+    get vault() { return app.vault; },
+    get views() { return app.views; },
+    get documentAuthority() { return app.documentAuthority; },
+    get viewStates() { return app.viewStates; },
+    get settings() { return app.settings; },
+    get plugins() { return app.plugins; },
+    get editorControllers() { return app.editorControllers; },
     requestFocusCheck: () => app.requestFocusCheck(),
     resetIngressEpoch: (reason) => app.resetIngressEpoch(reason),
     hydrate(raw: unknown): string {
@@ -458,23 +476,14 @@ export function createAppRuntime(
       persistence.dispose();
       app.dispose();
       clearAppRuntime(runtime);
-      if (options.hostDevBridge) {
-        options.hostDevBridge.clearAppRuntime(runtime);
-      } else if (typeof window !== "undefined") {
-        const host = window as unknown as Record<string, unknown>;
-        if (host.__basaltAppRuntime === runtime) delete host.__basaltAppRuntime;
-      }
+      activeDevBridge.clearAppRuntime(runtime);
     },
   };
 
   if (typeof window !== "undefined") {
     disposables.addEventListener(window, "beforeunload", flushOnPageExit);
     disposables.addEventListener(window, "pagehide", flushOnPageExit);
-    if (options.hostDevBridge) {
-      options.hostDevBridge.setAppRuntime(runtime);
-    } else {
-      (window as unknown as Record<string, unknown>).__basaltAppRuntime = runtime;
-    }
+    activeDevBridge.setAppRuntime(runtime);
   }
 
   setAppRuntime(runtime);

@@ -1,7 +1,8 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../../features/editor";
 import { getOrCreateBootTransport } from "../../shared/session/bootTransport";
+import { getActiveBasaltHost } from "../../shared/session/hostRef";
 import {
   FileTree,
   useVaultExplorerStore,
@@ -10,20 +11,29 @@ import {
   type UseVaultControllerReturn,
   type UseVaultMutationsReturn,
 } from "../../features/vault";
-import { FileDragGhost, useFileDrag } from "../../shared/file-dnd";
+import {
+  createFileDragService,
+  FileDragGhost,
+  useFileDrag,
+  type FileDragService,
+} from "../../shared/file-dnd";
 
 interface FileTreeContainerProps {
   controller: UseVaultControllerReturn;
   mutations: UseVaultMutationsReturn;
+  fileDrag?: FileDragService;
 }
 
 export function FileTreeContainer({
   controller,
   mutations,
+  fileDrag: injectedFileDrag,
 }: FileTreeContainerProps) {
   const { visibleNodes, openFolders } = useVaultTree();
   const selectedIds = useVaultExplorerStore((s) => s.selectedIds);
-  const { isDraggingFile, handleFilePointerDown } = useFileDrag();
+  const fallbackService = useMemo(() => createFileDragService(), []);
+  const fileDrag = injectedFileDrag ?? getActiveBasaltHost()?.fileDrag ?? fallbackService;
+  const { isDraggingFile, handleFilePointerDown } = useFileDrag(fileDrag);
   const handleDragStart = useCallback(
     (node: FlatTreeNode, e: React.PointerEvent) => {
       if (node.kind !== "folder" && node.path && isMarkdownPath(node.path)) {
@@ -54,7 +64,7 @@ export function FileTreeContainer({
         onCancelRename={controller.handleCancelRename}
         onDragStart={handleDragStart}
       />
-      {isDraggingFile && <FileDragGhost />}
+      {isDraggingFile && <FileDragGhost service={fileDrag} />}
     </>
   );
 }

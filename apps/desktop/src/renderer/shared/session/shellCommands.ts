@@ -14,12 +14,12 @@ import {
   navigatePeriodicNote,
   openPeriodicNoteAt,
 } from "../hooks/usePeriodicNotes";
-import {
-  contributionHost,
-  featureOwner,
-} from "../services/contributionHostInstance";
+import type { ContributionHost } from "../services/ContributionHost";
+import { featureOwner } from "../services/contributionHostInstance";
 
-export function registerShellCommands(): IDisposable {
+export function registerShellCommands(
+  contributions: ContributionHost,
+): IDisposable {
   const openToday = () =>
     void openPeriodicNoteAt("daily", new Date(), openNote);
 
@@ -95,7 +95,7 @@ export function registerShellCommands(): IDisposable {
   ];
 
   const declaredIds = new Set<string>(declarations.map((d) => d.id));
-  return contributionHost.apply(featureOwner("shell"), {
+  return contributions.apply(featureOwner("shell"), {
     commands: declarations,
     manifest: COMMANDS.filter((entry) => declaredIds.has(entry.id)),
   });

@@ -50,17 +50,21 @@ console.log(
   `[boot] bundle fetch+eval: ${(performance.now() - basaltStart).toFixed(1)} ms (splash visible since nav start)`,
 );
 
+const host = createBasaltHost();
+
 if (import.meta.env.DEV || __VITE_BENCH__) {
   void import("./shared/agent")
     .then((agent) =>
-      agent.install({ allowMutate: import.meta.env.VITE_AGENT_MUTATE !== "0" }),
+      agent.install({
+        allowMutate: import.meta.env.VITE_AGENT_MUTATE !== "0",
+        devBridge: host.devBridge,
+      }),
     )
     .catch((error: unknown) => {
       console.error("[agent] tool layer failed to install:", error);
     });
 }
 
-const host = createBasaltHost();
 void host.boot().catch((error: unknown) => {
   console.error("[boot] BasaltHost failed to boot:", error);
 });

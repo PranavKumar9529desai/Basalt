@@ -46,8 +46,20 @@ export interface CreateAppOptions {
   initialSettings?: Record<string, unknown>;
   /** Imperative Workspace tree slot, filled by the wiring layer. */
   workspace?: unknown;
-  /** Keymap service slot, filled by the wiring layer. */
+  /** Host-owned command service slot, filled by the wiring layer. */
+  commands?: unknown;
+  /** Host-owned keymap service slot, filled by the wiring layer. */
   keymap?: unknown;
+  /** Host-owned scope manager slot, filled by the wiring layer. */
+  scopeManager?: unknown;
+  /** Host-owned clipboard service slot, filled by the wiring layer. */
+  clipboard?: unknown;
+  /** Host-owned file-drag service slot, filled by the wiring layer. */
+  fileDrag?: unknown;
+  /** Host-owned WASM runtime slot, filled by the wiring layer. */
+  wasm?: unknown;
+  /** Host-owned dev bridge slot, filled by the wiring layer. */
+  devBridge?: unknown;
   /** Editor controller registry slot, filled by the wiring layer. */
   editorControllers?: EditorControllersLike;
 }
@@ -130,7 +142,13 @@ export function createApp(options: CreateAppOptions): App {
     endpoints,
     vault,
     workspace: options.workspace,
+    commands: options.commands,
     keymap: options.keymap,
+    scopeManager: options.scopeManager,
+    clipboard: options.clipboard,
+    fileDrag: options.fileDrag,
+    wasm: options.wasm,
+    devBridge: options.devBridge,
     editorControllers: options.editorControllers,
     views,
     documentAuthority,

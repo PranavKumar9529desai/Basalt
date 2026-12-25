@@ -58,10 +58,8 @@ function openPluginDockView(viewId: string, title: string): void {
 }
 import { PluginIframeLeaf } from "../components/PluginIframeLeaf";
 import { PluginLeafHost } from "../components/PluginLeafHost";
-import {
-  contributionHost,
-  pluginOwner,
-} from "../services/contributionHostInstance";
+import type { ContributionHost } from "../services/ContributionHost";
+import { pluginOwner } from "../services/contributionHostInstance";
 
 function commandDeclarationFor(
   id: string,
@@ -157,7 +155,10 @@ function resolvePluginClient(
  * and diffs per plugin: unchanged plugins keep their registration and dock
  * leaf, only new/changed plugins re-apply, only new docks open.
  */
-export function startPluginBridge(source?: PluginBridgeSource | null): IDisposable {
+export function startPluginBridge(
+  source?: PluginBridgeSource | null,
+  contributionHost?: ContributionHost,
+): IDisposable {
   const client = resolvePluginClient(source);
   const store = new DisposableStore();
   let dynamic: DynamicContributions = {
@@ -211,6 +212,7 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
     for (const entry of plan.apply) {
       const { pluginId, contributions } = entry;
       try {
+        if (!contributionHost) continue;
         const registration = contributionHost.apply(pluginOwner(pluginId), {
           commands: contributions.commands.map((command) =>
             commandDeclarationFor(

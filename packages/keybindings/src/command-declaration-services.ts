@@ -1,13 +1,9 @@
 import {
-  commandService,
   type CommandDeclarationServices,
   type CommandService,
 } from "@workspace/commands/pure";
 import type { IDisposable } from "@workspace/utils/pure";
-import {
-  keybindingService,
-  type KeybindingService,
-} from "./keybinding-service";
+import type { KeybindingService } from "./keybinding-service";
 
 export function createCommandDeclarationServices(
   commands: CommandService,
@@ -25,10 +21,3 @@ export function createCommandDeclarationServices(
     },
   };
 }
-
-/**
- * Legacy singleton services retained solely for unowned callers outside
- * ticket #623. Prefer `createCommandDeclarationServices()`.
- */
-export const commandDeclarationServices: CommandDeclarationServices =
-  createCommandDeclarationServices(commandService, keybindingService);

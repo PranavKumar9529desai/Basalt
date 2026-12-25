@@ -1,4 +1,4 @@
-import { commandService } from "@workspace/commands";
+import { useKeybindingService } from "@workspace/keybindings/react";
 import {
   Icon,
   type IconName,
@@ -34,6 +34,7 @@ const QUICK_ACTIONS: QuickAction[] = [
  * durable until the user picks one, which is why a plain tree click can fill it.
  */
 export function EmptyTabView() {
+  const commands = useKeybindingService().getCommandService();
   return (
     <div className="flex h-full w-full items-center justify-center p-6">
       <div className="flex w-52 flex-col gap-2">
@@ -42,7 +43,7 @@ export function EmptyTabView() {
             key={command}
             type="button"
             variant="outline"
-            onClick={() => void commandService.execute(command)}
+            onClick={() => void commands.execute(command)}
             className="group h-9 w-full justify-start gap-2.5 rounded-full border-[color-mix(in_oklch,var(--sat-layout-border)_85%,transparent)] bg-transparent px-3.5 sat-type-body font-normal text-[var(--sat-text-primary)] transition-[background-color,border-color,color] duration-150 hover:border-[color-mix(in_oklch,var(--sat-text-muted)_40%,var(--sat-layout-border))] hover:bg-[color-mix(in_oklch,var(--sat-text-primary)_5%,transparent)]"
           >
             <Icon

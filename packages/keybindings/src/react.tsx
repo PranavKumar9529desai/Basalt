@@ -1,41 +1,37 @@
 /**
- * KeybindingProvider + KeybindingListener — React integration for KeybindingService.
- * Architecture: KeybindingProvider makes the service injectable via
- * Context (DI without a container); it defaults to the process-wide
- * singleton, and a test/host page may pass its own instance via the
- * `service` prop. KeybindingListener mounts a single window keydown
- * listener that routes through the service. Features use
- * useKeybindingService() to call setContext() — they never import
- * the service directly.
+ * KeybindingProvider + KeybindingListener — React integration for a
+ * host-owned `KeybindingService`.
  */
 import {
   createContext,
+  createElement,
   useCallback,
   useContext,
   useEffect,
   type ReactNode,
 } from "react";
-import { KeybindingService, keybindingService } from "./keybinding-service";
+import type { KeybindingService } from "./keybinding-service";
 
-const KeybindingContext = createContext<KeybindingService>(keybindingService);
+const KeybindingContext = createContext<KeybindingService | null>(null);
 
 export function KeybindingProvider({
   children,
-  service = keybindingService,
+  service,
 }: {
   children: ReactNode;
-  /** Injectable instance — defaults to the process-wide singleton. */
-  service?: KeybindingService;
+  service: KeybindingService;
 }) {
-  return (
-    <KeybindingContext.Provider value={service}>
-      {children}
-    </KeybindingContext.Provider>
-  );
+  return createElement(KeybindingContext.Provider, { value: service }, children);
 }
 
 export function useKeybindingService(): KeybindingService {
-  return useContext(KeybindingContext);
+  const service = useContext(KeybindingContext);
+  if (!service) {
+    throw new Error(
+      "useKeybindingService requires a mounted <KeybindingProvider service={...}>.",
+    );
+  }
+  return service;
 }
 
 /**

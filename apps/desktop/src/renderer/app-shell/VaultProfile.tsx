@@ -1,6 +1,6 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { sashBorder } from "@workspace/ui/components/sash";
-import { commandService } from "@workspace/commands";
+import { useKeybindingService } from "@workspace/keybindings/react";
 import { basename } from "@workspace/ui";
 import {
   DropdownMenu,
@@ -22,6 +22,7 @@ import { switchVaultOrchestrated } from "../shared/session";
  * runs through the command palette rather than a dedicated modal.
  */
 export function VaultProfile() {
+  const commands = useKeybindingService().getCommandService();
   const vaultPath = useViewServices().vaultPath;
   const [open, setOpen] = useState(false);
   const footerRef = useRef<HTMLDivElement>(null);
@@ -95,7 +96,7 @@ export function VaultProfile() {
           <DropdownMenuItem
             onClick={() => {
               setOpen(false);
-              commandService.execute("command-palette:open", "vault:pick-and-set");
+              commands.execute("command-palette:open", "vault:pick-and-set");
             }}
             className="gap-2 sat-type-compact"
           >
@@ -108,7 +109,7 @@ export function VaultProfile() {
         label="Settings"
         ariaLabel="Open settings"
         tooltipSide="top"
-        onClick={() => commandService.execute("app:open-settings")}
+        onClick={() => commands.execute("app:open-settings")}
         className="h-8 w-8 shrink-0 hover:bg-[var(--sat-surface-3)]"
         icon={<Icon name="settings" size={14} stroke={2} />}
       />

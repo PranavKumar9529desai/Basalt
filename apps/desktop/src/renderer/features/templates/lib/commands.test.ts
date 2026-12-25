@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  commandService,
+  createCommandService,
   defineCommands,
   type CommandDeclarationServices,
 } from "@workspace/commands";
@@ -31,6 +31,7 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
   };
 });
 
+const commandService = createCommandService();
 const testCommandServices: CommandDeclarationServices = {
   service: commandService,
   keybindings: { register: () => ({ dispose: () => {} }) },

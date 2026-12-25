@@ -1,3 +1,4 @@
+import type { KeybindingService } from "@workspace/keybindings/pure";
 import {
   createSpellcheck,
   expectSuccess,
@@ -91,6 +92,7 @@ export function startHostTreeSeed(options: {
 
 export interface HostSplashController {
   readonly endpoints: EndpointTables;
+  readonly keymap: KeybindingService;
   isIndexing: boolean;
   status: string | null;
   isSplashActive(): boolean;
@@ -105,6 +107,7 @@ export function buildHostSplashState(
 ): EscapeRootState {
   return {
     mode: "splash",
+    keymap: controller.keymap,
     splash: {
       isIndexing: controller.isIndexing,
       status: controller.status,

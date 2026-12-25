@@ -3,11 +3,11 @@ import {
   getTestWorkspace,
   openActiveNote,
   resetTestWorkspace,
+  testCommandService as commandService,
 } from "./testUtils";
 import { Suspense } from "react";
 import { render, waitFor } from "@testing-library/react";
 import { ViewStateRegistry } from "@workspace/app-api";
-import { commandService } from "@workspace/commands/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Graph } from "../../features/graph";
 import { leafToTabModel } from "../actions/workspaceLeaves";

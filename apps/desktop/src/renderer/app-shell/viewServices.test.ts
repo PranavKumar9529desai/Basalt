@@ -7,17 +7,29 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
+import { createCommandService } from "@workspace/commands/pure";
 import { useVaultTreeStore, type FlatTreeNode } from "../features/vault";
 import { EventBus, type App } from "../shared/app";
 import { VaultClient } from "../shared/app/VaultClient";
+import { createClipboardService } from "../shared/services/clipboardService";
+import { createWasmRuntimeService } from "../shared/session/wasmService";
 import type { Workspace } from "../features/workspace";
 import { clearAssetUrlCache, createViewServices } from "./viewServices";
+
+function testViewServiceDeps() {
+  return {
+    commands: createCommandService(),
+    clipboard: createClipboardService({ getEndpoints: () => ({} as never) }),
+    wasm: createWasmRuntimeService(),
+  };
+}
 
 function makeServices(vaultPath: string | null) {
   return createViewServices({
     app: {} as App,
     workspace: {} as Workspace,
     vaultPath,
+    ...testViewServiceDeps(),
   }).services;
 }
 
@@ -189,6 +201,7 @@ describe("viewServices - indexing gate", () => {
       app: { events, vault } as unknown as App,
       workspace: {} as Workspace,
       vaultPath: "/vault",
+      ...testViewServiceDeps(),
     });
     return { events, vault, bundle, services: bundle.services };
   }
@@ -301,6 +314,7 @@ describe("viewServices - onTabStructureChanged", () => {
       app: { events } as unknown as App,
       workspace,
       vaultPath: "/vault",
+      ...testViewServiceDeps(),
     });
     const cb = vi.fn();
     const off = bundle.services.onTabStructureChanged(cb);
@@ -333,6 +347,7 @@ describe("viewServices - external-only file changes and bundle disposal", () => 
       app: { events, vault } as unknown as App,
       workspace: {} as Workspace,
       vaultPath: "/vault",
+      ...testViewServiceDeps(),
     });
     return { events, vault, bundle, services: bundle.services };
   }
@@ -448,6 +463,7 @@ describe("viewServices - ViewStateRegistry single owner", () => {
       app: { viewStates } as unknown as App,
       workspace: {} as Workspace,
       vaultPath: "/vault",
+      ...testViewServiceDeps(),
     });
 
     expect(bundle.services.viewStates).toBe(viewStates);
@@ -469,6 +485,7 @@ describe("viewServices - ViewStateRegistry single owner", () => {
       app: { viewStates } as unknown as App,
       workspace: {} as Workspace,
       vaultPath: "/vault",
+      ...testViewServiceDeps(),
     });
 
     await bundle.services.runPathMove?.(async () => [

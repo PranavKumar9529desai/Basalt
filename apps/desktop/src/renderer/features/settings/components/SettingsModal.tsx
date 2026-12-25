@@ -1,6 +1,11 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { commandDeclaration, COMMANDS } from "@workspace/commands";
-import { commandContributionHost, ContextKey, featureOwnerId } from "@workspace/keybindings";
+import {
+  ContextKey,
+  createCommandContributionHost,
+  createCommandDeclarationServices,
+  featureOwnerId,
+} from "@workspace/keybindings";
 import { useKeybindingService } from "@workspace/keybindings/react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
@@ -26,7 +31,13 @@ export function SettingsModal() {
       close();
       return true;
     });
-    const registration = commandContributionHost.apply(
+    const contributions = createCommandContributionHost({
+      services: createCommandDeclarationServices(
+        keybindingService.getCommandService(),
+        keybindingService,
+      ),
+    });
+    const registration = contributions.apply(
       featureOwnerId("settings"),
       [
         commandDeclaration("modal:close", {
@@ -42,6 +53,7 @@ export function SettingsModal() {
       keybindingService.popScope(modalScope);
       keybindingService.setContext(ContextKey.ModalOpen, false);
       registration.dispose();
+      contributions.dispose();
     };
   }, [isOpen, close, keybindingService]);
   return (

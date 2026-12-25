@@ -42,20 +42,12 @@ export interface ReactProbeStats {
   durations: boolean;
 }
 
+import { createHostDevBridge, type HostDevBridge } from "../dev";
+
 interface ReactProbeHandle {
   reset: () => void;
   setEnabled: (on: boolean) => void;
   stats: () => ReactProbeStats;
-}
-
-declare global {
-  interface Window {
-    __basaltReactProbe?: ReactProbeHandle;
-    /** Installed by the inline tap; increments on every React commit. */
-    __basaltCommitCount?: number;
-    /** The recorder the tap forwards each committed root to. */
-    __basaltHookTap?: (root: { current: FiberNode | null }) => void;
-  }
 }
 
 /** Fibers visited per commit; a 25k-row list would otherwise be walked whole. */
@@ -79,14 +71,16 @@ function componentName(fiber: FiberNode): string | null {
   return inner?.displayName ?? inner?.name ?? null;
 }
 
-function attach(): void {
-  if (!window.__basaltReactProbe) {
+function attach(bridge: HostDevBridge): void {
+  if (!bridge.enabled) return;
+  let existing = bridge.getReactProbe<ReactProbeHandle>();
+  if (!existing) {
     let enabled = false;
     let mounts = 0;
     let fibersWalked = 0;
     let truncated = false;
     let durations = false;
-    let baseCount = window.__basaltCommitCount ?? 0;
+    let baseCount = bridge.getCommitCount();
     const byName = new Map<string, ReactNameStat>();
 
     const record = (root: { current: FiberNode | null }): void => {
@@ -129,22 +123,21 @@ function attach(): void {
       fibersWalked += walked;
     };
 
-    window.__basaltHookTap = record;
-    window.__basaltReactProbe = {
+    const handle: ReactProbeHandle = {
       reset() {
         mounts = 0;
         fibersWalked = 0;
         truncated = false;
         durations = false;
         byName.clear();
-        baseCount = window.__basaltCommitCount ?? 0;
+        baseCount = bridge.getCommitCount();
       },
       setEnabled(on: boolean) {
         enabled = on;
       },
       stats() {
         return {
-          commits: (window.__basaltCommitCount ?? 0) - baseCount,
+          commits: bridge.getCommitCount() - baseCount,
           mounts,
           names: [...byName.values()].sort((a, b) => b.commits - a.commits),
           fibersWalked,
@@ -154,11 +147,15 @@ function attach(): void {
         };
       },
     };
+    bridge.setHookTap(record);
+    bridge.setReactProbe(handle);
+    existing = handle;
   }
-  if (window.__basaltReactProbe) window.__basaltReactProbe.reset();
+  existing.reset();
 }
 
 /** Attach the fibre walk to the committed tap. Safe to call more than once. */
-export function installReactCommitProbe(): void {
-  if (import.meta.env.DEV || __VITE_BENCH__) attach();
+export function installReactCommitProbe(bridge?: HostDevBridge): void {
+  const target = bridge ?? createHostDevBridge();
+  if (target.enabled) attach(target);
 }

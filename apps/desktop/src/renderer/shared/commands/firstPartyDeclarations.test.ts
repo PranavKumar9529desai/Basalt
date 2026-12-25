@@ -1,7 +1,14 @@
-import { commandService } from "@workspace/commands/pure";
-import { keybindingService } from "@workspace/keybindings/pure";
+import { createCommandService } from "@workspace/commands/pure";
+import {
+  createCommandDeclarationServices,
+  createKeybindingService,
+} from "@workspace/keybindings/pure";
 import { describe, expect, it } from "vitest";
-import { contributeCommands, firstPartyCommandDeclarations } from "./firstPartyDeclarations";
+import { createContributionHost } from "../services/contributionHostInstance";
+import {
+  contributeCommands,
+  firstPartyCommandDeclarations,
+} from "./firstPartyDeclarations";
 
 describe("first-party command contribution", () => {
   it("assembles one declaration list with unique ids", () => {
@@ -12,8 +19,21 @@ describe("first-party command contribution", () => {
   });
 
   it("boots the whole list, resolves a declared hotkey and disposes everything", () => {
+    const commandService = createCommandService();
+    const keybindingService = createKeybindingService({
+      commands: commandService,
+    });
+    const contributions = createContributionHost({
+      commands: createCommandDeclarationServices(
+        commandService,
+        keybindingService,
+      ),
+      registerView: () => ({ dispose: () => {} }),
+      runPluginCommand: () => {},
+    });
+
     const before = commandService.getAllCommands().length;
-    const disposable = contributeCommands();
+    const disposable = contributeCommands(contributions);
 
     expect(commandService.getAllCommands().length).toBeGreaterThan(before);
     expect(commandService.hasCommand("editor:save")).toBe(true);
@@ -31,5 +51,8 @@ describe("first-party command contribution", () => {
     expect(
       keybindingService.bindingForCommand("command-palette:open"),
     ).toBeUndefined();
+    contributions.dispose();
+    keybindingService.dispose();
+    commandService.dispose();
   });
 });

@@ -6,7 +6,7 @@
  * contracts stay one readable table: a component that renames its anchor
  * breaks one line here, not the engine.
  */
-import { commandService } from "@workspace/commands/pure";
+import { getActiveCommands } from "../../actions/activeServices";
 import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
@@ -182,35 +182,35 @@ export const SURFACES: Record<string, SurfaceDescriptor> = {
     cleanup: restoreSlashProbe,
   },
   palette: {
-    open: () => void commandService.execute("command-palette:open"),
+    open: () => void getActiveCommands()?.execute("command-palette:open"),
     input: () =>
       document.querySelector<HTMLInputElement>(
         'input[aria-controls="command-palette-results"]',
       ),
   },
   switcher: {
-    open: () => void commandService.execute("switcher:open"),
+    open: () => void getActiveCommands()?.execute("switcher:open"),
     input: () =>
       document.querySelector<HTMLInputElement>(
         'input[aria-controls="quick-switcher-results"]',
       ),
   },
   "canvas-note-picker": {
-    open: () => void commandService.execute("canvas:open-note-picker"),
+    open: () => void getActiveCommands()?.execute("canvas:open-note-picker"),
     input: () =>
       document.querySelector<HTMLInputElement>(
         'input[aria-controls="canvas-note-picker-results"]',
       ),
   },
   "canvas-asset-picker": {
-    open: () => void commandService.execute("canvas:open-asset-picker"),
+    open: () => void getActiveCommands()?.execute("canvas:open-asset-picker"),
     input: () =>
       document.querySelector<HTMLInputElement>(
         'input[aria-controls="canvas-asset-picker-results"]',
       ),
   },
   search: {
-    open: () => void commandService.execute("search:open"),
+    open: () => void getActiveCommands()?.execute("search:open"),
     input: () =>
       document.querySelector<HTMLInputElement>(
         '[role="dialog"] input[aria-controls="search-result-list"]',
@@ -231,14 +231,14 @@ export const SURFACES: Record<string, SurfaceDescriptor> = {
     },
   },
   settings: {
-    open: () => void commandService.execute("app:open-settings"),
+    open: () => void getActiveCommands()?.execute("app:open-settings"),
     input: () =>
       document.querySelector<HTMLInputElement>(
         'input[placeholder="Search settings..."]',
       ),
   },
   "inline-title": {
-    open: () => void commandService.execute("note:rename"),
+    open: () => void getActiveCommands()?.execute("note:rename"),
     input: () =>
       document.querySelector<HTMLInputElement>(
         'input[aria-label="Note title"]',

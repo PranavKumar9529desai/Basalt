@@ -3,10 +3,23 @@
  * sampling, rAF gaps and IPC calls; `scripts/agent/probes.ts` owns protocol
  * numbers. Installed by the registry in dev/bench builds only.
  */
-import { commandService } from "@workspace/commands/pure";
+import { getActiveCommands } from "../../actions/activeServices";
 import type { ThemeId } from "@workspace/theme/manifest";
 import { setSetting } from "../../../features/settings";
-import { installReactCommitProbe } from "../../perf/reactCommitProbe";
+import { createHostDevBridge, type HostDevBridge } from "../../dev";
+import { installReactCommitProbe, type ReactProbeStats } from "../../perf/reactCommitProbe";
+
+interface ReactProbeHandleLike {
+  reset: () => void;
+  setEnabled: (on: boolean) => void;
+  stats: () => ReactProbeStats;
+}
+
+let activeBridge: HostDevBridge | null = null;
+
+function bridge(): HostDevBridge {
+  return activeBridge ?? createHostDevBridge();
+}
 import { beginInvokeCount, endInvokeCount, invokeTimeline } from "./probe-ipc";
 import { SURFACES, inputFor, listFor, readyFor } from "./probe-surfaces";
 import { nextFrame, waitForClosed, waitForReady, waitTick } from "./probe-timing";
@@ -139,10 +152,11 @@ export function begin(surface: string): void {
   reflowSampler.begin();
   lastFrame = 0;
   beginInvokeCount();
-  window.__basaltReactProbe?.reset();
-  window.__basaltReactProbe?.setEnabled(true);
-  lastCommits = nowReact()?.commits ?? 0;
-  lastMounts = nowReact()?.mounts ?? 0;
+  const reactProbe = bridge().getReactProbe<ReactProbeHandleLike>();
+  reactProbe?.reset();
+  reactProbe?.setEnabled(true);
+  lastCommits = nowReact(bridge())?.commits ?? 0;
+  lastMounts = nowReact(bridge())?.mounts ?? 0;
   const tick = (time: number) => {
     rafSamples += 1;
     if (lastFrame > 0) gaps.push(Math.round((time - lastFrame) * 10) / 10);
@@ -212,7 +226,7 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
   // `press:<commandId>` runs an app action that has no input of its own (leaf
   // mount, theme picker, file command). The frame window around it is the probe.
   if (name === "press") {
-    if (!commandService.execute(text)) {
+    if (!getActiveCommands()?.execute(text)) {
       throw new Error(`command "${text}" is not registered`);
     }
     await frameStep(`press:${text}`, () => undefined);
@@ -379,8 +393,9 @@ export function finish(): ProbeRun {
   rafId = 0;
   endInvokeCount();
   const ipc = invokeTimeline();
-  window.__basaltReactProbe?.setEnabled(false);
-  const stats = window.__basaltReactProbe?.stats() ?? null;
+  const reactProbe = bridge().getReactProbe<ReactProbeHandleLike>();
+  reactProbe?.setEnabled(false);
+  const stats = reactProbe?.stats() ?? null;
   const tabs = tabsProbe.finish();
   const observe = observation.finish();
   let cleanupFailure: unknown;
@@ -419,14 +434,16 @@ export function finish(): ProbeRun {
 
 /** Read the raw React rollup without a window (react_probe diagnostics). */
 export function reactStats(): unknown {
-  return window.__basaltReactProbe?.stats() ?? null;
+  return bridge().getReactProbe<ReactProbeHandleLike>()?.stats() ?? null;
 }
 
-export function install(): void {
-  if (window.__basaltProbe) return;
+export function install(devBridge?: HostDevBridge): void {
+  const target = devBridge ?? createHostDevBridge();
+  if (!target.enabled || target.getProbe()) return;
+  activeBridge = target;
   // Attach the fibre walk to the tap the page booted with.
-  installReactCommitProbe();
-  window.__basaltProbe = {
+  installReactCommitProbe(target);
+  const handle: ProbeHandle = {
     begin,
     ensureOpen,
     action,
@@ -434,8 +451,10 @@ export function install(): void {
     listSurfaces: () => Object.keys(SURFACES),
     reactStats,
   };
+  target.setProbe(handle);
   // HMR would otherwise keep a dead closure alive behind a live-looking handle.
   import.meta.hot?.dispose(() => {
-    delete window.__basaltProbe;
+    target.clearProbe(handle);
+    if (activeBridge === target) activeBridge = null;
   });
 }

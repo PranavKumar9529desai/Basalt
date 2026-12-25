@@ -3,6 +3,8 @@
  * positions and React counters. Probe-owned reads go through the observation's
  * self-read guard, keeping them out of the product read count.
  */
+import { createHostDevBridge, type HostDevBridge } from "../../dev";
+import type { ReactProbeStats } from "../../perf/reactCommitProbe";
 import type { ObservationProbe } from "./probe-observe";
 import { motionRow, runningAnimations } from "./probe-reflow";
 import { ROW_SELECTOR, listFor } from "./probe-surfaces";
@@ -35,8 +37,14 @@ function identity(element: HTMLInputElement): number {
   return id;
 }
 
-export function nowReact(): { commits: number; mounts: number } | null {
-  const probe = window.__basaltReactProbe;
+interface ReactProbeHandleLike {
+  stats: () => ReactProbeStats;
+}
+
+export function nowReact(
+  bridge: HostDevBridge = createHostDevBridge(),
+): { commits: number; mounts: number } | null {
+  const probe = bridge.getReactProbe<ReactProbeHandleLike>();
   if (!probe) return null;
   const stats = probe.stats();
   return { commits: stats.commits, mounts: stats.mounts };

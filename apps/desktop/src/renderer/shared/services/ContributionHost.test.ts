@@ -17,7 +17,7 @@ import {
 
 function harness() {
   const service = new CommandService();
-  const keybindings = new KeybindingService();
+  const keybindings = new KeybindingService({ commands: service });
   const views = new ViewRegistry();
   const runPluginCommand = vi.fn();
   const commands: CommandDeclarationServices = {

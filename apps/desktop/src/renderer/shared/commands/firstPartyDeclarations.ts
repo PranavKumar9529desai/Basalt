@@ -4,10 +4,8 @@ import {
   COMMANDS,
   type CommandDeclaration,
 } from "@workspace/commands/pure";
-import {
-  contributionHost,
-  featureOwner,
-} from "../services/contributionHostInstance";
+import type { ContributionHost } from "../services/ContributionHost";
+import { featureOwner } from "../services/contributionHostInstance";
 import { workspaceCommandDeclarations } from "./workspaceCommands";
 import { vaultFileCommandDeclarations } from "./vaultFileCommands";
 import { vaultAdvancedCommandDeclarations } from "./vaultAdvancedCommands";
@@ -68,12 +66,14 @@ export function firstPartyCommandDeclarations(): CommandDeclaration[] {
   return declarations;
 }
 
-export function contributeCommands(): IDisposable {
+export function contributeCommands(
+  contributions: ContributionHost,
+): IDisposable {
   const declarations = firstPartyCommandDeclarations();
   const declaredIds = new Set<string>(
     declarations.map((declaration) => declaration.id),
   );
-  return contributionHost.apply(featureOwner("app-shell"), {
+  return contributions.apply(featureOwner("app-shell"), {
     commands: declarations,
     contextSubmenus: editorContextSubmenus(),
     manifest: COMMANDS.filter((entry) => declaredIds.has(entry.id)),

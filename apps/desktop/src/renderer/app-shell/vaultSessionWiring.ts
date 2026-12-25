@@ -98,6 +98,7 @@ export function createRegistryDefaultSnapshot(app: App): WorkspaceSnapshotV4 {
   };
   return { ...base, left, right };
 }
+import type { ContributionHost } from "../shared/services/ContributionHost";
 import { initWorkspaceCommandRecents } from "../shared/commands/workspaceCommandRecents";
 import { initWorkspacePins } from "../shared/commands/workspacePins";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
@@ -161,6 +162,7 @@ export function wireVaultSessionFromBoot(
   workspace: Workspace,
   boot: BootResult,
   disposables: DisposableStore,
+  contributions?: ContributionHost,
 ): void {
   hydrateSessionSlice("recent templates", () => {
     useTemplateRecentsStore
@@ -205,7 +207,9 @@ export function wireVaultSessionFromBoot(
     setTaskContext({
       getActivePath: () => getActiveNote()?.path ?? null,
     });
-    disposables.add(registerShellCommands());
+    if (contributions) {
+      disposables.add(registerShellCommands(contributions));
+    }
     let lastSortOrder = (app.settings.get("fileSortOrder") ??
       "name-asc") as FileSortOrder;
     setActiveVaultSortOrder(lastSortOrder);

@@ -7,12 +7,13 @@ import {
   type EditorConfig,
 } from "@workspace/editor";
 import {
-  commandService,
+  createCommandService,
   defineCommands,
   type CommandDeclarationServices,
 } from "@workspace/commands";
 import { taskCommandDeclarations } from "./commands";
 
+const commandService = createCommandService();
 const testCommandServices: CommandDeclarationServices = {
   service: commandService,
   keybindings: { register: () => ({ dispose: () => {} }) },

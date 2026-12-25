@@ -1,43 +1,29 @@
 /**
  * Renderer binding for the canonical wikilink subpath/outline recognizer
- * (ADR-0145). The artifact and marshalling live elsewhere: this module only
- * hands the loaded WASM exports to the package adapter and installs the host
- * resolver.
+ * (ADR-0145). All loading, caching, retry, and link-rule subscription state
+ * lives on the host-owned `WasmRuntimeService`.
  */
 import {
   createSubpathRecognizer,
   setHostSubpathResolver,
 } from "@workspace/editor/live-preview";
-import type { DocumentItemScanner } from "@workspace/editor/types";
 import type {
   CanonicalSubpathRecognizer,
+  DocumentItemScanner,
   NoteOutlineScanner,
   SubpathResolver,
   SubpathWasmExports,
 } from "@workspace/editor/types";
-import { editorWasmExports, initFrontmatterWasm, onEditorWasmInit } from "./frontmatter-wasm";
+import {
+  editorWasmExports,
+  getEditorWasmRuntime,
+  initFrontmatterWasm,
+  type EditorWasmRuntimeLike,
+} from "./frontmatter-wasm";
 
 let cachedExports: unknown = null;
 let cachedRecognizer: CanonicalSubpathRecognizer | null = null;
 
-/** Latest rules installer handed to `installSubpathResolver`; re-run after
- *  every successful WASM (re)init so a recovered instance does not leave the
- *  tree index pinned to dead exports. */
-let rulesInstaller: ((exports: SubpathWasmExports) => void) | null = null;
-let subscribedToWasm = false;
-
-function installLinkRules(exports: SubpathWasmExports): void {
-  if (!rulesInstaller) return;
-  try {
-    rulesInstaller(exports);
-  } catch (err) {
-    // A broken rules adapter does not take boot down with it.
-    console.error("[wikilink-wasm] link rules install failed:", err);
-  }
-}
-
-/** The marshalling adapter is stateless: rebuild it only when the WASM
- *  instance itself changes (init, or a trap replaced it). */
 function recognizer(): CanonicalSubpathRecognizer | null {
   const exports = editorWasmExports();
   if (!exports) {
@@ -61,12 +47,7 @@ export function headingLinkTextSync(raw: string): string | null {
   return recognizer()?.headingLinkText(raw) ?? null;
 }
 
-/** Canonical note outline (headings with levels/lines, block ids). Heading
- *  text is cleaned for writing inside `[[#…]]` (per component: a heading
- *  containing `#`, `|`, `^`, `[[`…`]]` or a line break cannot split the link),
- *  so the outline's paths are insertable as-is. A heading whose cleaned text is
- *  empty (nothing but link-breaking characters) is skipped: inserting it would
- *  produce a `[[#]]` link that points nowhere. */
+/** Canonical note outline with heading link text cleaned for `[[#…]]`. */
 export const scanNoteOutlineSync: NoteOutlineScanner = (text) => {
   const outline = recognizer()?.scanOutline(text);
   if (!outline) return { headings: [], blocks: [] };
@@ -87,33 +68,30 @@ export const scanDocumentItemsSync: DocumentItemScanner = (text) => {
 };
 
 /**
- * Install the host subpath resolver at app boot, independent of which lazy
- * editor chunk happens to load first. The readiness promise lets drawing
- * transclusion wait for the WASM engine instead of silently resolving an
- * empty section when a drawing leaf is restored before any markdown editor.
- *
- * `onReady` receives the loaded exports once: the tree index installs the same
- * canonical link rules through it, so normalization/scoping cannot drift
- * between Rust, the backend and the renderer.
+ * Install the host subpath resolver backed by the single host-owned
+ * `WasmRuntimeService` and optionally register a link-rule installer on it.
  */
 export function installSubpathResolver(
   onReady?: (exports: SubpathWasmExports) => void,
-): void {
+  runtime?: EditorWasmRuntimeLike,
+): { dispose(): void } {
+  const host = runtime ?? getEditorWasmRuntime();
+  const ready = host
+    ? host.ensureLoaded().then(
+        () => undefined,
+        () => undefined,
+      )
+    : initFrontmatterWasm();
   setHostSubpathResolver(
     (text, subpath) => resolveSubpathSync(text, subpath),
-    initFrontmatterWasm(),
+    ready,
   );
-  if (!onReady) return;
-  // Keep the latest installer and re-run it after every successful init, so a
-  // failed boot or a trap-recovered instance reinstalls the canonical link
-  // rules instead of leaving a null/stale adapter behind.
-  rulesInstaller = onReady;
-  if (!subscribedToWasm) {
-    subscribedToWasm = true;
-    onEditorWasmInit((exports) =>
-      installLinkRules(exports as unknown as SubpathWasmExports),
-    );
-  }
-  const loaded = editorWasmExports();
-  if (loaded) installLinkRules(loaded as unknown as SubpathWasmExports);
+  if (!onReady || !host) return { dispose: () => {} };
+  return host.registerLinkRulesInstaller((exports) => {
+    try {
+      onReady(exports as SubpathWasmExports);
+    } catch (err) {
+      console.error("[wikilink-wasm] link rules install failed:", err);
+    }
+  });
 }

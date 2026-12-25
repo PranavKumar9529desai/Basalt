@@ -1,8 +1,5 @@
 import type { EditorSettings } from "@workspace/editor";
-import {
-  commandService,
-  type CommandService,
-} from "@workspace/commands/pure";
+import type { CommandService } from "@workspace/commands/pure";
 import { ASSET_FORMATS, DisposableStore, extensionOf } from "@workspace/utils/pure";
 import {
   convertFileSrc,
@@ -54,10 +51,7 @@ import {
   revealFolder,
 } from "../shared/actions/workspaceActions";
 import { isActiveEditorLeaf } from "../shared/hooks/useActiveNote";
-import {
-  clipboardService,
-  type ClipboardService,
-} from "../shared/services/clipboardService";
+import type { ClipboardService } from "../shared/services/clipboardService";
 import type { WasmRuntimeService } from "../shared/session/wasmService";
 import { subscribeTabStructure } from "./workspaceStructureSubscription";
 
@@ -127,9 +121,9 @@ export interface CreateViewServicesOptions {
   app: App;
   workspace: Workspace;
   vaultPath: string | null;
-  commands?: CommandService;
-  clipboard?: ClipboardService;
-  wasm?: WasmRuntimeService<unknown>;
+  commands: CommandService;
+  clipboard: ClipboardService;
+  wasm: WasmRuntimeService<unknown>;
 }
 
 /**
@@ -144,33 +138,19 @@ export function createViewServices(
   options: CreateViewServicesOptions,
 ): ViewServicesBundle {
   clearAssetUrlCache();
-  // Subpath resolution is a boot capability, not a lazy editor-chunk side effect.
-  // The same WASM instance backs the tree index's canonical link rules.
-  installSubpathResolver((exports) =>
-    VaultTreeIndex.setLinkKeyRules(VaultTreeIndex.createLinkKeyRules(exports)),
-  );
-  const { app, workspace, vaultPath } = options;
-  const commands = options.commands ?? commandService;
-  const clipboard = options.clipboard ?? clipboardService;
+  const { app, workspace, vaultPath, commands, clipboard, wasm } = options;
 
-  // Every hub subscription handed out through this bundle rides one
-  // DisposableStore, so replacing the bundle (vault switch) drops them all
-  // with it instead of leaking listeners onto the hub events (ADR-0140
-  // decision 43). The indexing state itself is single-sourced on
-  // `app.vault`'s snapshot — this bundle keeps no copy.
   const subscriptions = new DisposableStore();
   let bundleDisposed = false;
-  if (options.wasm) {
-    subscriptions.add(
-      options.wasm.registerLinkRulesInstaller((exports) => {
+  subscriptions.add(
+    installSubpathResolver(
+      (exports) =>
         VaultTreeIndex.setLinkKeyRules(
-          VaultTreeIndex.createLinkKeyRules(
-            exports as Parameters<typeof VaultTreeIndex.createLinkKeyRules>[0],
-          ),
-        );
-      }),
-    );
-  }
+          VaultTreeIndex.createLinkKeyRules(exports),
+        ),
+      wasm,
+    ),
+  );
   const trackSubscription = (off: () => void): (() => void) => {
     if (bundleDisposed) {
       off();

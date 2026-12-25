@@ -7,7 +7,6 @@ import {
   type CommandMetadata,
 } from "@workspace/commands/pure";
 import { DisposableStore, type IDisposable } from "@workspace/utils/pure";
-import { commandDeclarationServices } from "./command-declaration-services";
 
 /** Stable owner id format shared by the shell and feature contributions. */
 export function featureOwnerId(id: string): string {
@@ -32,7 +31,7 @@ export class CommandContributionCollisionError extends Error {
  * registered and disposed as one contribution.
  */
 export interface CommandContributionHostOptions {
-  readonly services?: CommandDeclarationServices;
+  readonly services: CommandDeclarationServices;
 }
 
 export class CommandContributionHost {
@@ -40,8 +39,8 @@ export class CommandContributionHost {
   private readonly owners = new Map<string, string>();
   private readonly defaultServices: CommandDeclarationServices;
 
-  constructor(options: CommandContributionHostOptions = {}) {
-    this.defaultServices = options.services ?? commandDeclarationServices;
+  constructor(options: CommandContributionHostOptions) {
+    this.defaultServices = options.services;
   }
 
   apply(
@@ -104,13 +103,7 @@ export class CommandContributionHost {
 }
 
 export function createCommandContributionHost(
-  options?: CommandContributionHostOptions,
+  options: CommandContributionHostOptions,
 ): CommandContributionHost {
   return new CommandContributionHost(options);
 }
-
-/**
- * Legacy process-wide singleton retained solely for unowned callers outside
- * ticket #623. Prefer `createCommandContributionHost()`.
- */
-export const commandContributionHost = new CommandContributionHost();

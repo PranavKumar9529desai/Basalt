@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { commandService, createCommandService } from "@workspace/commands";
+import { createCommandService, type CommandService } from "@workspace/commands";
 import { createCommandContributionHost } from "../src/command-contribution";
 import { createCommandDeclarationServices } from "../src/command-declaration-services";
 import {
@@ -14,17 +14,18 @@ function ctrlKey(key: string): KeyboardEvent {
 }
 
 describe("KeybindingService — when-clause resolution", () => {
+  let commands: CommandService;
   let service: KeybindingService;
   const onAction = vi.fn();
 
   beforeEach(() => {
-    service = new KeybindingService();
+    commands = createCommandService();
+    service = new KeybindingService({ commands });
     onAction.mockReset();
   });
 
   afterEach(() => {
-    // Remove test commands registered on the shared singleton.
-    commandService.unregister("test:cmd");
+    commands.dispose();
   });
 
   it("a binding whose when-clause is true beats an unconditional same-key binding", () => {
@@ -126,7 +127,7 @@ describe("KeybindingService — when-clause resolution", () => {
   });
   it("executes command bindings through the command service", () => {
     const callback = vi.fn();
-    commandService.register({
+    commands.register({
       id: "search:open",
       name: "Search",
       available: () => true,
@@ -147,7 +148,7 @@ describe("KeybindingService — when-clause resolution", () => {
 
   it("resolves the declared CmdOrCtrl+Shift+T theme-picker binding", () => {
     const callback = vi.fn();
-    commandService.register({
+    commands.register({
       id: "theme:open-picker",
       name: "Theme picker",
       available: () => true,
@@ -165,13 +166,13 @@ describe("KeybindingService — when-clause resolution", () => {
       expect(service.handleKeydown(event)).toBe(true);
       expect(callback).toHaveBeenCalledTimes(1);
     } finally {
-      commandService.unregister("theme:open-picker");
+      commands.unregister("theme:open-picker");
     }
   });
 
   it("differentiates CmdOrCtrl+B for bold when editor is focused vs dock toggle when not", () => {
-    commandService.register({ id: "editor:bold", name: "Bold", category: "Format", available: () => true, action: () => {} });
-    commandService.register({ id: "dock:toggle-left", name: "Toggle Left Dock", category: "Workspace", available: () => true, action: () => {} });
+    commands.register({ id: "editor:bold", name: "Bold", category: "Format", available: () => true, action: () => {} });
+    commands.register({ id: "dock:toggle-left", name: "Toggle Left Dock", category: "Workspace", available: () => true, action: () => {} });
     service.register({ key: "CmdOrCtrl+B", command: "editor:bold", when: "editorFocused" });
     service.register({ key: "CmdOrCtrl+B", command: "dock:toggle-left", when: "!editorFocused" });
     try {
@@ -186,13 +187,13 @@ describe("KeybindingService — when-clause resolution", () => {
       service.setContext("editorFocused", false);
       expect(service.resolve(event)?.command).toBe("dock:toggle-left");
     } finally {
-      commandService.unregister("editor:bold");
-      commandService.unregister("dock:toggle-left");
+      commands.unregister("editor:bold");
+      commands.unregister("dock:toggle-left");
     }
   });
 
   it("resolves CmdOrCtrl+Alt+B for dock:toggle-left unconditionally", () => {
-    commandService.register({ id: "dock:toggle-left", name: "Toggle Left Dock", category: "Workspace", available: () => true, action: () => {} });
+    commands.register({ id: "dock:toggle-left", name: "Toggle Left Dock", category: "Workspace", available: () => true, action: () => {} });
     service.register({ key: "CmdOrCtrl+Alt+B", command: "dock:toggle-left" });
     try {
       const event = new KeyboardEvent("keydown", {
@@ -207,12 +208,12 @@ describe("KeybindingService — when-clause resolution", () => {
       service.setContext("editorFocused", false);
       expect(service.resolve(event)?.command).toBe("dock:toggle-left");
     } finally {
-      commandService.unregister("dock:toggle-left");
+      commands.unregister("dock:toggle-left");
     }
   });
 
   it("resolves CmdOrCtrl+L for editor:link when editor is focused", () => {
-    commandService.register({ id: "editor:link", name: "WikiLink", category: "Editor", available: () => true, action: () => {} });
+    commands.register({ id: "editor:link", name: "WikiLink", category: "Editor", available: () => true, action: () => {} });
     service.register({ key: "CmdOrCtrl+L", command: "editor:link", when: "editorFocused" });
     try {
       const event = new KeyboardEvent("keydown", {
@@ -226,21 +227,22 @@ describe("KeybindingService — when-clause resolution", () => {
       service.setContext("editorFocused", false);
       expect(service.resolve(event)).toBeNull();
     } finally {
-      commandService.unregister("editor:link");
+      commands.unregister("editor:link");
     }
   });
 });
 
 describe("KeybindingService — custom bindings (Hotkeys section)", () => {
+  let commands: CommandService;
   let service: KeybindingService;
   let stored: HotkeyFileEntry[];
 
   function registerHotkeyCmd(id: string) {
-    commandService.register({ id, name: id, available: () => true, action: () => {} });
+    commands.register({ id, name: id, available: () => true, action: () => {} });
   }
 
   function makeService(): KeybindingService {
-    const instance = new KeybindingService();
+    const instance = new KeybindingService({ commands });
     instance.installPersistence({
       async load() {
         return stored;
@@ -254,16 +256,14 @@ describe("KeybindingService — custom bindings (Hotkeys section)", () => {
 
   beforeEach(() => {
     stored = [];
+    commands = createCommandService();
     service = makeService();
     registerHotkeyCmd("hotkey:one");
     registerHotkeyCmd("hotkey:two");
   });
 
   afterEach(() => {
-    commandService.unregister("hotkey:one");
-    commandService.unregister("hotkey:two");
-    commandService.unregister("hotkey:three");
-    commandService.unregister("search:open");
+    commands.dispose();
   });
 
   it("assigns a custom binding and the matcher resolves the new key", () => {
@@ -350,7 +350,7 @@ describe("KeybindingService — typed context keys and evaluated input protectio
   }
 
   beforeEach(() => {
-    service = new KeybindingService();
+    service = new KeybindingService({ commands: createCommandService() });
     editorAction.mockReset();
     dockAction.mockReset();
     warn = vi.spyOn(console, "warn").mockImplementation(() => {});

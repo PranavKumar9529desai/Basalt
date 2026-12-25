@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keybindingService } from "@workspace/keybindings/pure";
+import { createCommandService } from "@workspace/commands/pure";
+import { createKeybindingService } from "@workspace/keybindings/pure";
 import { installViewServices, type ViewServices } from "@workspace/views/contracts";
 import {
   EDITOR_FONT_SIZE_BOUNDS,
@@ -101,6 +102,8 @@ describe("viewZoomCommands", () => {
   });
 
   it("executes bypassIsolation bindings even inside an isolated modal scope", () => {
+    const commands = createCommandService();
+    const keybindingService = createKeybindingService({ commands });
     const action = vi.fn();
     keybindingService.register({
       key: "Ctrl+=",

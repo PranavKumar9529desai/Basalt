@@ -4,7 +4,6 @@
  */
 export {
   CommandService,
-  commandService,
   createCommandService,
   type CommandServiceOptions,
 } from "./service";
