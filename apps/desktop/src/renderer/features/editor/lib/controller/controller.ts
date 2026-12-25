@@ -377,7 +377,7 @@ export class EditorController {
         const backToSaved = docKey && wasDirty ? this.reconcileDirtyWithSaved(docKey, state.doc) : false;
         if (!wasDirty && !backToSaved) {
           if (docKey) this.dirtyDocs.add(docKey);
-          this.services.markTabDirty(tabId, true);
+          this.services.markTabDirty?.(tabId, true);
           this.io.setSaveStatus("unsaved");
         }
 
@@ -922,7 +922,7 @@ export class EditorController {
   private projectDirty(docKey: string): void {
     const dirty = this.dirtyDocs.has(docKey);
     for (const id of this.tabsForDoc(docKey)) {
-      this.services.markTabDirty(id, dirty);
+      this.services.markTabDirty?.(id, dirty);
     }
     // The status bar speaks for the document the STORE names: mid-swap the
     // view may still render a different one, and a background save must stay
@@ -1239,7 +1239,7 @@ export class EditorController {
       this.pendingSave = { ...this.pendingSave, docKey: to };
     }
     for (const id of this.tabsForDoc(to))
-      this.services.markTabDirty(id, this.dirtyDocs.has(to));
+      this.services.markTabDirty?.(id, this.dirtyDocs.has(to));
   }
 
   /** Apply tab-scoped view state to the live view. Never touches `docs`: the

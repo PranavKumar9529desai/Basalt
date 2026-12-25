@@ -185,9 +185,6 @@ export function createViewServices(
     openNote,
     createNoteFromQuery: (name, options) =>
       createNoteFromQuery(name, options),
-    markTabDirty: () => {
-      // No-op: dirty truth lives on DocumentAuthority.
-    },
     clearRenameOnOpen: (tabId) => {
       const leaf = leafById(tabId);
       if (!leaf || leaf.state.renameOnOpen !== true) return;
