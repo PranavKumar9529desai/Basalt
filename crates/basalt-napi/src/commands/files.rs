@@ -5,7 +5,6 @@
 //! modules: `notes`, `folders`, `assets`.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use basalt_vault::asset_index::compute_md5;
 use serde::Serialize;
@@ -20,6 +19,7 @@ use super::common::{
 };
 use crate::core::write_choke::WriteState;
 use crate::core::write_lane::{atomic_write_bytes, CommitRequest, IndexPolicy};
+use crate::ipc::contract::BinaryBodyBytes;
 use basalt_vault::linter::{lint_note, LintOptions};
 
 /// Result of duplicating a vault file (`<stem> copy[.<ext>]` or `copy N`).
@@ -299,17 +299,21 @@ pub fn open_note_with_rev(
 pub fn open_note_bundle(
     state: &AppState,
     args: crate::commands::args::PathArgs,
-) -> AppResult<(OpenNoteBundleResult, Arc<[u8]>)> {
+) -> AppResult<(OpenNoteBundleResult, BinaryBodyBytes)> {
     let path = args.path;
-    let (rev, body) = if path.starts_with("view://") {
-        (compute_md5(b""), Arc::from(&b""[..]))
+    let (lookup_key, rev, body) = if path.starts_with("view://") {
+        (
+            path.clone(),
+            compute_md5(b""),
+            BinaryBodyBytes::Owned(Vec::new()),
+        )
     } else {
         let session = state.session()?;
         session.unlinked_search.next();
         let rel_key = open_note_rel_key(&path, state)?;
-        if let Some(cached) = session.get_cached_note_arc(&rel_key) {
+        let (rev, body) = if let Some(cached) = session.get_cached_note_arc(&rel_key) {
             let rev = compute_md5(cached.as_bytes());
-            (rev, Arc::from(cached.as_bytes()))
+            (rev, BinaryBodyBytes::from(cached))
         } else {
             let abs = resolve_md_path(&path, state)?;
             let bytes = std::fs::read(&abs)
@@ -317,11 +321,14 @@ pub fn open_note_bundle(
             let content = std::str::from_utf8(&bytes)
                 .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
             let rev = compute_md5(&bytes);
-            session.cache_note(rel_key, content);
-            (rev, Arc::from(bytes))
-        }
+            session.cache_note(rel_key.clone(), content);
+            (rev, BinaryBodyBytes::from(bytes))
+        };
+        (rel_key, rev, body)
     };
-    let view_state = crate::commands::workspace::get_file_view_state(path, state)
+    // Look view state up under the same resolved key the note cache uses so
+    // stem/possibly non-normalized spellings hit the persisted entry.
+    let view_state = crate::commands::workspace::get_file_view_state(lookup_key, state)
         .ok()
         .flatten();
     Ok((OpenNoteBundleResult { rev, view_state }, body))
@@ -545,6 +552,8 @@ fn commit_note_bytes(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     #[test]
@@ -1105,7 +1114,24 @@ mod tests {
         )
         .expect("stem open_note_bundle");
         assert_eq!(stem_meta.rev, meta.rev);
+        assert_eq!(
+            stem_meta.view_state.as_deref(),
+            Some(r#"{"line":7}"#),
+            "stem lookup must resolve to the persisted view-state key"
+        );
         assert_eq!(stem_body.as_ref(), original.as_bytes());
+
+        // Absolute/non-vault-relative spellings resolve to the same key too.
+        let absolute_path = root.join("a.md").to_string_lossy().to_string();
+        let (absolute_meta, absolute_body) = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: absolute_path,
+            },
+        )
+        .expect("absolute open_note_bundle");
+        assert_eq!(absolute_meta.view_state, meta.view_state);
+        assert_eq!(absolute_body.as_ref(), original.as_bytes());
 
         // Empty notes are valid raw UTF-8 bodies with the empty MD5 revision.
         std::fs::write(root.join("empty.md"), "").unwrap();
@@ -1232,7 +1258,7 @@ mod tests {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let _reset = SessionReset::new();
-        let (_root, state) = crate::commands::common::tests::temp_vault();
+        let (root, state) = crate::commands::common::tests::temp_vault();
         *crate::get_state().session.write() = state.session.read().clone();
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -1274,5 +1300,25 @@ mod tests {
         assert_eq!(decoded.identity, id);
         let error: serde_json::Value = serde_json::from_slice(decoded.json.unwrap()).unwrap();
         assert_eq!(error["code"], "io");
+
+        // Large bodies survive the metadata+raw-body frame encode intact.
+        let large: String = (0..20_000)
+            .map(|i| format!("line {i}: lorem ipsum dolor sit amet\n"))
+            .collect();
+        assert!(large.len() > crate::core::session::BODY_CACHE_MAX_NOTE_BYTES);
+        std::fs::write(root.join("large.md"), &large).unwrap();
+        let reply = rt.block_on(crate::commands::route_framed(&request("large.md")));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Response);
+        assert_eq!(
+            decoded.flags,
+            DIRECT_FRAME_HAS_JSON | DIRECT_FRAME_HAS_BINARY
+        );
+        assert_eq!(decoded.binary, large.as_bytes());
+        let metadata: serde_json::Value = serde_json::from_slice(decoded.json.unwrap()).unwrap();
+        assert_eq!(
+            metadata["rev"],
+            serde_json::json!(compute_md5(large.as_bytes()))
+        );
     }
 }

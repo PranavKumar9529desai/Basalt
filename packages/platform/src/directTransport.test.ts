@@ -892,6 +892,45 @@ describe("direct transport event frames and identity", () => {
     expect(next.vaultEpoch).toBe(3);
   });
 
+  it("crosses the vault epoch in one clear_vault response and rejects old-epoch traffic", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+    const seen: string[] = [];
+    transport.onReset((reason) => seen.push(reason));
+
+    const boot = transport.send("boot", {}, { timeoutMs: 0 });
+    port.replyLast({ vault_path: "/v" }, { coreInstanceId: 7, vaultEpoch: 2 });
+    await expect(boot).resolves.toMatchObject({ ok: true });
+    expect(transport.snapshotGeneration()).toBe(2);
+
+    const clearPromise = transport.send("clear_vault", {}, { timeoutMs: 0 });
+    const clearFrame = decodeDirectFrame(port.sent[port.sent.length - 1]);
+    expect(clearFrame.coreInstanceId).toBe(7);
+    expect(clearFrame.vaultEpoch).toBe(2);
+    // The lifecycle/null-epoch transition can arrive before the reply and is
+    // accepted by the handshake fence.
+    port.onmessage?.({
+      data: encodeDirectEvent(7, 3, "vault:reset", { reason: "vault-close" }),
+    });
+    expect(seen).toEqual(["vault-close"]);
+    port.replyLast(
+      { success: true },
+      { coreInstanceId: 7, vaultEpoch: 3 },
+    );
+    await expect(clearPromise).resolves.toMatchObject({ ok: true });
+    expect(transport.snapshotGeneration()).toBe(3);
+
+    const next = transport.send("get_clock_anchor", {}, { timeoutMs: 0 });
+    const nextFrame = decodeDirectFrame(port.sent[port.sent.length - 1]);
+    expect(nextFrame.coreInstanceId).toBe(7);
+    expect(nextFrame.vaultEpoch).toBe(3);
+    port.replyLast({}, { coreInstanceId: 7, vaultEpoch: 2 });
+    await expect(next).resolves.toMatchObject({
+      ok: false,
+      error: { code: "stale_generation", endpoint: "get_clock_anchor" },
+    });
+  });
+
   it("rejects a stale ordinary reply after identity establishment", async () => {
     const port = new ManualPort();
     const transport = createDirectTransport({ port });

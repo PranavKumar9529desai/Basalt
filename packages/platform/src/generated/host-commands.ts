@@ -179,6 +179,11 @@ export function createEndpointTables(transport: DirectTransport) {
           "classify_entry",
           args[0] as Record<string, unknown> | undefined,
         ),
+      clear_vault: (...args: RequestArgs<CoreEndpoints["clear_vault"]["args"]>) =>
+        sendQuery<CoreEndpoints["clear_vault"]["result"]>(
+          "clear_vault",
+          args[0] as Record<string, unknown> | undefined,
+        ),
       copy_attachment_from_path: (...args: RequestArgs<CoreEndpoints["copy_attachment_from_path"]["args"]>) =>
         sendQuery<CoreEndpoints["copy_attachment_from_path"]["result"]>(
           "copy_attachment_from_path",

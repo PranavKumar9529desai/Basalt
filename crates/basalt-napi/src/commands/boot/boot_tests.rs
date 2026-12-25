@@ -393,6 +393,49 @@ fn session_epoch_advances_on_install_and_clear() {
 }
 
 #[test]
+fn clear_vault_drops_session_advances_epoch_cancels_and_announces_null() {
+    let state = AppState::default();
+    let token = state.generation_token();
+    let session = Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault"),
+        token.clone(),
+    ));
+    *state.session.write() = Some(Arc::clone(&session));
+    state.load_vault_settings_cache(std::collections::HashMap::from([(
+        "attachmentFolderPath".to_string(),
+        serde_json::json!("_attachments"),
+    )]));
+    let before = state.session_epoch();
+    let _ = crate::events::take_lifecycle_notices();
+
+    super::clear_vault(&state).expect("clear_vault");
+
+    assert!(state.session().is_err(), "no vault remains active");
+    assert!(
+        session
+            .is_cancelled
+            .load(std::sync::atomic::Ordering::Relaxed),
+        "the closed session must be cancelled"
+    );
+    assert!(state.vault_settings.read().is_empty());
+    let after = state.session_epoch();
+    assert_eq!(after.core_instance_id, before.core_instance_id);
+    assert_eq!(after.vault_epoch, before.vault_epoch + 1);
+    assert_eq!(
+        state.current_generation(),
+        token.id() + 1,
+        "clear_vault bumps the generation so in-flight lanes are superseded"
+    );
+    let notices = crate::events::take_lifecycle_notices();
+    assert!(
+        notices
+            .iter()
+            .any(|notice| notice["kind"] == "active-vault" && notice["path"].is_null()),
+        "clear_vault must announce active-vault(null): {notices:?}"
+    );
+}
+
+#[test]
 fn failed_set_vault_keeps_the_session_and_epoch() {
     let state = AppState::default();
     let token = state.generation_token();

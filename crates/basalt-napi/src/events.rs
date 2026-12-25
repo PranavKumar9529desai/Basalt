@@ -28,7 +28,9 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 
-use crate::ipc::frame::encode_event_frame;
+use crate::ipc::frame::{
+    encode_event_frame, encode_event_frame_with_limits, FrameLimits,
+};
 
 /// Maximum envelopes buffered between a producer and the renderer.
 ///
@@ -251,9 +253,23 @@ fn lifecycle_notice(event: &str, payload: &Value) -> Option<Value> {
 }
 
 fn send_lifecycle(notice: Value) {
+    #[cfg(test)]
+    LIFECYCLE_NOTICES.with(|log| log.borrow_mut().push(notice.clone()));
     if let Some(sink) = LIFECYCLE_SINK.get() {
         let _ = sink.call(Ok(notice), ThreadsafeFunctionCallMode::NonBlocking);
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static LIFECYCLE_NOTICES: std::cell::RefCell<Vec<Value>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Drain the lifecycle notices emitted on the current test thread.
+#[cfg(test)]
+pub(crate) fn take_lifecycle_notices() -> Vec<Value> {
+    LIFECYCLE_NOTICES.with(|log| log.borrow_mut().drain(..).collect())
 }
 
 fn send_plugin(envelope: Value) {
@@ -285,12 +301,24 @@ pub fn emit<S: serde::Serialize>(event: &str, payload: S) {
     }
 
     let epoch = crate::get_state().session_epoch();
-    let frame = encode_event_frame(
+    let frame = match encode_event_frame_with_limits(
         epoch.core_instance_id,
         epoch.vault_epoch,
         event,
         &payload,
-    );
+        FrameLimits::DEFAULT,
+    ) {
+        Ok(frame) => frame,
+        Err(error) => {
+            let n = DROPPED.fetch_add(1, Ordering::Relaxed) + 1;
+            if n % 100 == 1 {
+                eprintln!(
+                    "[events] dropped oversized event '{event}': {error} (dropped {n})"
+                );
+            }
+            return;
+        }
+    };
 
     let mut state = PENDING.lock();
     if let RecordOutcome::SendNow(frame) = state.record(event, frame) {

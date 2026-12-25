@@ -6,12 +6,19 @@
  * asset protocol; this process owns indexing, search, snapshots, and events.
  *
  * On the direct v5 `MessagePort`, Core is a byte forwarder: Rust parses,
- * validates, dispatches, catches panics, and serializes framed responses.
+ * validates, dispatches, catches panics, and serializes framed responses. The
+ * port bridge keeps event frames and RPC responses FIFO ordered on the shared
+ * port without serializing handler dispatch (reentrant prompt replies).
  */
 import {
   DIRECT_FRAME_HEADER_BYTES,
+  encodeDirectError,
   encodeDirectEvent,
 } from "@workspace/platform/direct-wire";
+import {
+  createCorePortBridge,
+  type CorePortLike,
+} from "@workspace/platform/core-port";
 import { loadAddon, type CoreAddon } from "./addon";
 
 interface LifecycleNotice {
@@ -44,18 +51,6 @@ interface ParentMessage {
   enabled?: boolean;
 }
 
-type PortMessageListener = (event: { data: unknown }) => void;
-
-interface CorePort {
-  on(event: "message", listener: PortMessageListener): void;
-  off?(event: "message", listener: PortMessageListener): void;
-  removeListener?(event: "message", listener: PortMessageListener): void;
-  removeAllListeners?(event?: string): void;
-  close?(): void;
-  start(): void;
-  postMessage(message: unknown): void;
-}
-
 // argv[2] is the addon path and argv[3] the host's userData dir. The addon
 // mirrors the GPU preference into that directory for the next boot; it reads it
 // from the environment, so publish it before `initApp()` runs.
@@ -86,112 +81,32 @@ function toFrameBuffer(data: unknown): Buffer {
   return Buffer.alloc(0);
 }
 
-const PRE_ATTACH_LIMIT = 64;
-
-let activePort: CorePort | null = null;
-let activePortListener: PortMessageListener | null = null;
-/** Fallback byte buffer for an event callback that beats the first port. */
-let preAttachFrames: Buffer[] = [];
-let preAttachOverflowed = false;
-let lastFrameCoreInstanceId = 0;
-let lastFrameVaultEpoch = 0;
-
-function rememberFrameIdentity(bytes: Buffer): void {
-  if (bytes.byteLength < DIRECT_FRAME_HEADER_BYTES) return;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  lastFrameCoreInstanceId = view.getUint32(12, true);
-  lastFrameVaultEpoch = view.getUint32(16, true);
-}
-
-function deliverEventFrame(bytes: Buffer): void {
-  rememberFrameIdentity(bytes);
-  if (activePort) {
-    activePort.postMessage(bytes);
-    return;
-  }
-  if (preAttachFrames.length >= PRE_ATTACH_LIMIT) {
-    preAttachFrames.shift();
-    preAttachOverflowed = true;
-  }
-  preAttachFrames.push(bytes);
-}
-
-function flushPreAttachFrames(port: CorePort): void {
-  if (preAttachOverflowed) {
-    preAttachOverflowed = false;
-    port.postMessage(
-      Buffer.from(
-        encodeDirectEvent(
-          lastFrameCoreInstanceId,
-          lastFrameVaultEpoch,
-          "vault:reset",
-          { reason: "event-overflow" },
-        ),
+const bridge = createCorePortBridge<Buffer>({
+  invokeFramed: (frame) => addon.invokeFramed(toFrameBuffer(frame)),
+  normalizeInbound: (data) => toFrameBuffer(data),
+  encodeReset: (coreInstanceId, vaultEpoch, reason) =>
+    Buffer.from(
+      encodeDirectEvent(coreInstanceId, vaultEpoch, "vault:reset", { reason }),
+    ),
+  encodeError: (requestId, coreInstanceId, vaultEpoch, code, message) =>
+    Buffer.from(
+      encodeDirectError(
+        requestId,
+        coreInstanceId,
+        vaultEpoch,
+        code,
+        message,
       ),
-    );
-  }
-  if (preAttachFrames.length === 0) return;
-  const frames = preAttachFrames;
-  preAttachFrames = [];
-  for (const frame of frames) port.postMessage(frame);
-}
-
-function detachPort(port: CorePort): void {
-  if (activePortListener) {
-    if (typeof port.off === "function") {
-      port.off("message", activePortListener);
-    } else if (typeof port.removeListener === "function") {
-      port.removeListener("message", activePortListener);
-    } else {
-      port.removeAllListeners?.("message");
+    ),
+  onPortAttached: (attached) => addon.setCorePortAttached(attached),
+  onFrameError: (error) => console.error("[Core] frame bridge error:", error),
+  onResponseFrame: (frame) => {
+    if (process.env.BASALT_DEBUG_IPC) {
+      const bytes = Math.max(0, frame.length - DIRECT_FRAME_HEADER_BYTES);
+      console.log(`[Core] port frame ${bytes}B`);
     }
-  }
-  activePortListener = null;
-  try {
-    port.close?.();
-  } catch {
-    // Already closed by the peer/HMR reload.
-  }
-}
-
-/** Replace the active renderer port (initial attach or HMR/reload). */
-function attachCorePort(port: CorePort): void {
-  if (activePort) {
-    // Detach the old port first; late frames/responses from it are rejected.
-    addon.setCorePortAttached(false);
-    const previous = activePort;
-    activePort = null;
-    detachPort(previous);
-  }
-  activePort = port;
-  const listener: PortMessageListener = (message) => {
-    if (activePort !== port) return;
-    void serveFrame(port, message.data);
-  };
-  activePortListener = listener;
-  port.on("message", listener);
-  port.start();
-  flushPreAttachFrames(port);
-  // Attaching replays Rust's bounded pre-attach buffer + latest stage in order.
-  addon.setCorePortAttached(true);
-}
-
-// Forward raw bytes to Rust and post the framed response back unchanged.
-// Frames post as structured clones because Electron's `MessagePortMain`
-// transfer list only accepts other ports.
-async function serveFrame(port: CorePort, data: unknown): Promise<void> {
-  const frame = await addon.invokeFramed(toFrameBuffer(data));
-  if (activePort !== port) {
-    // A response completing after HMR/port replacement belongs to the old
-    // listener; skip it so it cannot reach the new port.
-    return;
-  }
-  if (process.env.BASALT_DEBUG_IPC) {
-    const bytes = Math.max(0, frame.length - DIRECT_FRAME_HEADER_BYTES);
-    console.log(`[Core] port frame ${bytes}B`);
-  }
-  port.postMessage(frame);
-}
+  },
+});
 
 parentPort.on("message", (event) => {
   const data = event.data as ParentMessage | undefined;
@@ -199,9 +114,9 @@ parentPort.on("message", (event) => {
 
   switch (data.type) {
     case "core-port": {
-      const port = event.ports?.[0] as unknown as CorePort | undefined;
+      const port = event.ports?.[0] as unknown as CorePortLike<Buffer> | undefined;
       if (!port) return;
-      attachCorePort(port);
+      bridge.attachPort(port);
       return;
     }
     case "rpc": {
@@ -241,7 +156,7 @@ addon.setFrameEmitter((error, frame) => {
     console.error("[Core] frame emitter error:", error);
     return;
   }
-  deliverEventFrame(toFrameBuffer(frame));
+  bridge.deliverEventFrame(toFrameBuffer(frame));
 });
 
 addon.setLifecycleEmitter((error, notice) => {

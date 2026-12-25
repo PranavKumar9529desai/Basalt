@@ -203,6 +203,7 @@ const HANDSHAKE_COMMANDS: ReadonlySet<string> = new Set([
   "set_vault",
   "open_vault",
   "create_new_vault",
+  "clear_vault",
 ]);
 
 /** Byte-input commands generated from the Rust manifest. */

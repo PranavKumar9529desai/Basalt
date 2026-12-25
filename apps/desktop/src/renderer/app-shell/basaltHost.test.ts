@@ -556,6 +556,102 @@ describe("BasaltHost", () => {
     }
   });
 
+  it("closes the active vault through clear_vault after a clean flush and returns to Splash", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadVendorEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+    });
+    await host.boot();
+    const runtime = host.runtime!;
+    const order: string[] = [];
+    const origFlushAll = runtime.app.documentAuthority.flushAll.bind(
+      runtime.app.documentAuthority,
+    );
+    vi.spyOn(runtime.app.documentAuthority, "flushAll").mockImplementation(
+      async () => {
+        order.push("flushAll");
+        return origFlushAll();
+      },
+    );
+    transport.setResult("clear_vault", () => {
+      order.push("clear_vault");
+      return { success: true };
+    });
+
+    await host.closeVault();
+
+    expect(order).toEqual(["flushAll", "clear_vault"]);
+    expect(transport.callsTo("clear_vault")).toHaveLength(1);
+    expect(host.runtime).toBeNull();
+    expect(host.state.get()).toBe("splash");
+    expect(host.overlayHost.isTransitionVisible).toBe(false);
+    expect(rootEl.querySelector("[data-basalt-vault-splash]")).not.toBeNull();
+  });
+
+  it("keeps the active vault clean and usable when clear_vault fails", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadVendorEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+    });
+    await host.boot();
+    const runtime = host.runtime!;
+    transport.setError("clear_vault", "internal", "backend close failed");
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(host.closeVault()).rejects.toThrow(/backend close failed/);
+      expect(host.runtime).toBe(runtime);
+      expect(host.state.get()).toBe("active");
+      expect(host.overlayHost.isTransitionVisible).toBe(false);
+      expect(host.settings.get("fileSortOrder")).toBe("name-asc");
+      expect(transport.callsTo("clear_vault")).toHaveLength(1);
+
+      transport.setResult("get_vault_revision", { generation: 1, revision: 5 });
+      const rev = await host.endpoints.queries.get_vault_revision();
+      expect(rev.ok).toBe(true);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("does not call clear_vault when the close flush barrier fails", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
+    host = new BasaltHost({
+      rootEl,
+      transport,
+      listen: transport.listen,
+      loadVendorEscapeRoot: escape.load,
+      runContributions: vi.fn(),
+      schedulePreloads: vi.fn(),
+      writeReport: vi.fn(),
+    });
+    await host.boot();
+    const runtime = host.runtime!;
+    vi.spyOn(runtime.app.documentAuthority, "flushAll").mockResolvedValue([
+      "notes/unsaved.md",
+    ]);
+
+    await expect(host.closeVault()).rejects.toThrow(/notes\/unsaved\.md/);
+    expect(transport.callsTo("clear_vault")).toHaveLength(0);
+    expect(host.runtime).toBe(runtime);
+    expect(host.state.get()).toBe("active");
+    expect(host.overlayHost.isTransitionVisible).toBe(false);
+  });
+
   it("routes createNewVault through the guarded switch barrier and overlay/scope reset", async () => {
     const escape = createMockEscapeRoot();
     transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));

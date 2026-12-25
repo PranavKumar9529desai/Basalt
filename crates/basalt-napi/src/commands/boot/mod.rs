@@ -277,6 +277,31 @@ pub(super) fn install_session_for_token(
     true
 }
 
+/// Close the active vault session and return the backend to its no-vault
+/// state: supersede any in-flight boot/switch lane, drop and cancel the active
+/// `VaultSession`, clear vault-tier state, advance the Rust `vaultEpoch`, and
+/// announce `lifecycle::active-vault(null)` to Main. Idempotent when no
+/// session is installed.
+pub fn clear_vault(state: &AppState) -> AppResult<()> {
+    state.generation_source.bump();
+    let previous = {
+        let mut slot = state.session.write();
+        let previous = slot.take();
+        state.clear_vault_settings_cache();
+        state.bump_vault_epoch();
+        previous
+    };
+    if let Some(previous) = previous {
+        previous.cancel();
+    }
+    state.invalidate_tree_cache();
+    crate::events::emit(
+        "lifecycle::active-vault",
+        serde_json::json!({ "path": null }),
+    );
+    Ok(())
+}
+
 /// Create a new vault folder with an initial note and immediately set it as the active vault.
 pub async fn create_new_vault(
     state: &AppState,

@@ -32,6 +32,7 @@ export const queryEndpoints = [
   "calendar_activity",
   "canvas_anchor",
   "classify_entry",
+  "clear_vault",
   "copy_attachment_from_path",
   "create_base",
   "create_base_item",

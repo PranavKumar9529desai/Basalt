@@ -49,6 +49,10 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     heavy_ep!("classify_entry", PathArgs, basalt_types::EntryFacts, |st, a| {
         commands::classify_entry(a.path, st)
     }),
+    sync_ep!("clear_vault", EmptyArgs, SuccessResult, |st, _a| {
+        commands::clear_vault(st)?;
+        Ok(SuccessResult { success: true })
+    }),
     heavy_ep!("copy_attachment_from_path", CopyAttachmentFromPathArgs, commands::assets::SaveAttachmentResult, |st, a| {
         commands::copy_attachment_from_path(a.source_path, a.note_path, st)
     }),

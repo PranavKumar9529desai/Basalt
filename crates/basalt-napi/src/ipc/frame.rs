@@ -20,7 +20,7 @@ use basalt_types::CodedError;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::error_code::error_code_str;
+use super::error_code::{error_code_str, FRAME_ERROR_INVALID_FRAME};
 
 pub const DIRECT_FRAME_MAGIC: u32 = 0x5453_4142;
 pub const DIRECT_FRAME_VERSION: u8 = 5;
@@ -102,6 +102,81 @@ pub struct FrameDecodeError {
 pub struct ParsedRequest {
     pub command: String,
     pub args: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameEncodeError {
+    pub message: String,
+}
+
+impl std::fmt::Display for FrameEncodeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for FrameEncodeError {}
+
+fn check_payload_limits(
+    json_len: usize,
+    binary_len: usize,
+    limits: FrameLimits,
+) -> Result<(), FrameEncodeError> {
+    if json_len > limits.max_json_bytes {
+        return Err(FrameEncodeError {
+            message: format!(
+                "JSON payload exceeds limit: {json_len} > {}",
+                limits.max_json_bytes
+            ),
+        });
+    }
+    if binary_len > limits.max_binary_bytes {
+        return Err(FrameEncodeError {
+            message: format!(
+                "binary payload exceeds limit: {binary_len} > {}",
+                limits.max_binary_bytes
+            ),
+        });
+    }
+    let json_end = DIRECT_FRAME_HEADER_BYTES
+        .checked_add(json_len)
+        .ok_or_else(|| FrameEncodeError {
+            message: "direct frame length overflow".to_string(),
+        })?;
+    let total = json_end.checked_add(binary_len).ok_or_else(|| FrameEncodeError {
+        message: "direct frame length overflow".to_string(),
+    })?;
+    if u32::try_from(total).is_err() {
+        return Err(FrameEncodeError {
+            message: "direct frame length overflow".to_string(),
+        });
+    }
+    Ok(())
+}
+
+struct BoundedJsonWriter<'a> {
+    buf: &'a mut Vec<u8>,
+    base: usize,
+    max_len: usize,
+    exceeded: bool,
+}
+
+impl std::io::Write for BoundedJsonWriter<'_> {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        let current = self.buf.len().saturating_sub(self.base);
+        if current.saturating_add(data.len()) > self.max_len {
+            self.exceeded = true;
+            return Err(std::io::Error::other(
+                "JSON payload exceeds direct frame limit",
+            ));
+        }
+        self.buf.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 #[derive(Serialize)]
@@ -285,15 +360,17 @@ pub fn parse_request_payload(frame: &DecodedFrame<'_>) -> Result<ParsedRequest, 
     Ok(ParsedRequest { command, args })
 }
 
-#[must_use]
-pub fn encode_frame(
+/// Checked frame encoder: validates both payload limits before allocating.
+pub fn encode_frame_with_limits(
     kind: DirectFrameKind,
     identity: FrameIdentity,
     json: Option<&[u8]>,
     binary: Option<&[u8]>,
-) -> Vec<u8> {
+    limits: FrameLimits,
+) -> Result<Vec<u8>, FrameEncodeError> {
     let json_bytes = json.unwrap_or(&[]);
     let binary_bytes = binary.unwrap_or(&[]);
+    check_payload_limits(json_bytes.len(), binary_bytes.len(), limits)?;
     let mut flags = 0u8;
     if !json_bytes.is_empty() {
         flags |= DIRECT_FRAME_HAS_JSON;
@@ -318,26 +395,63 @@ pub fn encode_frame(
     if !binary_bytes.is_empty() {
         buf[json_end..].copy_from_slice(binary_bytes);
     }
-    buf
+    Ok(buf)
 }
 
-fn encode_json_frame<T: Serialize>(
+#[must_use]
+pub fn encode_frame(
+    kind: DirectFrameKind,
+    identity: FrameIdentity,
+    json: Option<&[u8]>,
+    binary: Option<&[u8]>,
+) -> Vec<u8> {
+    match encode_frame_with_limits(kind, identity, json, binary, FrameLimits::DEFAULT) {
+        Ok(frame) => frame,
+        Err(error) => {
+            encode_limit_error_frame(identity, FRAME_ERROR_INVALID_FRAME, &error.message)
+        }
+    }
+}
+
+fn encode_json_frame_with_limits<T: Serialize>(
     kind: DirectFrameKind,
     identity: FrameIdentity,
     value: &T,
     binary: Option<&[u8]>,
-) -> Vec<u8> {
+    limits: FrameLimits,
+) -> Result<Vec<u8>, FrameEncodeError> {
     let binary_bytes = binary.unwrap_or(&[]);
-    let mut buf = Vec::with_capacity(DIRECT_FRAME_HEADER_BYTES + 128 + binary_bytes.len());
+    // Pre-encode check: reject an oversized binary section before allocating
+    // the frame buffer or serializing the JSON envelope.
+    check_payload_limits(0, binary_bytes.len(), limits)?;
+    let reserve =
+        DIRECT_FRAME_HEADER_BYTES + 128.min(limits.max_json_bytes) + binary_bytes.len();
+    let mut buf = Vec::with_capacity(reserve);
     buf.resize(DIRECT_FRAME_HEADER_BYTES, 0);
-    if serde_json::to_writer(&mut buf, value).is_err() {
-        return encode_error_frame(
+    let mut writer = BoundedJsonWriter {
+        buf: &mut buf,
+        base: DIRECT_FRAME_HEADER_BYTES,
+        max_len: limits.max_json_bytes,
+        exceeded: false,
+    };
+    if serde_json::to_writer(&mut writer, value).is_err() {
+        if writer.exceeded {
+            return Err(FrameEncodeError {
+                message: format!(
+                    "JSON payload exceeds limit: > {}",
+                    limits.max_json_bytes
+                ),
+            });
+        }
+        return Ok(encode_error_frame(
             identity,
             error_code_str(basalt_types::ErrorCode::Internal),
             "failed to serialize direct frame payload",
-        );
+        ));
     }
     let json_len = buf.len() - DIRECT_FRAME_HEADER_BYTES;
+    // Post-encode check: defense in depth for the serialized envelope.
+    check_payload_limits(json_len, binary_bytes.len(), limits)?;
     let mut flags = DIRECT_FRAME_HAS_JSON;
     if binary.is_some() {
         flags |= DIRECT_FRAME_HAS_BINARY;
@@ -353,7 +467,51 @@ fn encode_json_frame<T: Serialize>(
         json_len,
         binary_bytes.len(),
     );
-    buf
+    Ok(buf)
+}
+
+fn encode_json_frame<T: Serialize>(
+    kind: DirectFrameKind,
+    identity: FrameIdentity,
+    value: &T,
+    binary: Option<&[u8]>,
+) -> Vec<u8> {
+    match encode_json_frame_with_limits(kind, identity, value, binary, FrameLimits::DEFAULT) {
+        Ok(frame) => frame,
+        Err(error) => {
+            encode_limit_error_frame(identity, FRAME_ERROR_INVALID_FRAME, &error.message)
+        }
+    }
+}
+
+fn encode_limit_error_frame(identity: FrameIdentity, code: &str, message: &str) -> Vec<u8> {
+    let short: String = message.chars().take(512).collect();
+    match encode_json_frame_with_limits(
+        DirectFrameKind::Error,
+        identity,
+        &WireErrorPayload {
+            code,
+            message: &short,
+        },
+        None,
+        FrameLimits::DEFAULT,
+    ) {
+        Ok(frame) => frame,
+        Err(_) => {
+            // The fixed fallback is far below every frame limit.
+            encode_json_frame_with_limits(
+                DirectFrameKind::Error,
+                identity,
+                &WireErrorPayload {
+                    code: FRAME_ERROR_INVALID_FRAME,
+                    message: "direct frame exceeds payload limit",
+                },
+                None,
+                FrameLimits::DEFAULT,
+            )
+            .expect("tiny fallback error frame fits default limits")
+        }
+    }
 }
 
 #[must_use]
@@ -361,9 +519,25 @@ pub fn encode_json_response(identity: FrameIdentity, value: &Value) -> Vec<u8> {
     encode_json_frame(DirectFrameKind::Response, identity, value, None)
 }
 
+pub fn encode_json_response_with_limits(
+    identity: FrameIdentity,
+    value: &Value,
+    limits: FrameLimits,
+) -> Result<Vec<u8>, FrameEncodeError> {
+    encode_json_frame_with_limits(DirectFrameKind::Response, identity, value, None, limits)
+}
+
 #[must_use]
 pub fn encode_binary_response(identity: FrameIdentity, binary: &[u8]) -> Vec<u8> {
     encode_frame(DirectFrameKind::Response, identity, None, Some(binary))
+}
+
+pub fn encode_binary_response_with_limits(
+    identity: FrameIdentity,
+    binary: &[u8],
+    limits: FrameLimits,
+) -> Result<Vec<u8>, FrameEncodeError> {
+    encode_frame_with_limits(DirectFrameKind::Response, identity, None, Some(binary), limits)
 }
 
 #[must_use]
@@ -375,19 +549,60 @@ pub fn encode_binary_body_response(
     encode_json_frame(DirectFrameKind::Response, identity, metadata, Some(binary))
 }
 
+pub fn encode_binary_body_response_with_limits(
+    identity: FrameIdentity,
+    metadata: &Value,
+    binary: &[u8],
+    limits: FrameLimits,
+) -> Result<Vec<u8>, FrameEncodeError> {
+    encode_json_frame_with_limits(
+        DirectFrameKind::Response,
+        identity,
+        metadata,
+        Some(binary),
+        limits,
+    )
+}
+
 #[must_use]
 pub fn encode_error_frame(identity: FrameIdentity, code: &str, message: &str) -> Vec<u8> {
-    encode_json_frame(
+    match encode_error_frame_with_limits(identity, code, message, FrameLimits::DEFAULT) {
+        Ok(frame) => frame,
+        Err(_) => encode_limit_error_frame(identity, FRAME_ERROR_INVALID_FRAME, message),
+    }
+}
+
+pub fn encode_error_frame_with_limits(
+    identity: FrameIdentity,
+    code: &str,
+    message: &str,
+    limits: FrameLimits,
+) -> Result<Vec<u8>, FrameEncodeError> {
+    encode_json_frame_with_limits(
         DirectFrameKind::Error,
         identity,
         &WireErrorPayload { code, message },
         None,
+        limits,
     )
 }
 
 #[must_use]
 pub fn encode_coded_error_frame(identity: FrameIdentity, error: &CodedError) -> Vec<u8> {
     encode_error_frame(identity, error_code_str(error.code), &error.message)
+}
+
+pub fn encode_coded_error_frame_with_limits(
+    identity: FrameIdentity,
+    error: &CodedError,
+    limits: FrameLimits,
+) -> Result<Vec<u8>, FrameEncodeError> {
+    encode_error_frame_with_limits(
+        identity,
+        error_code_str(error.code),
+        &error.message,
+        limits,
+    )
 }
 
 #[must_use]
@@ -397,16 +612,44 @@ pub fn encode_event_frame(
     event: &str,
     payload: &Value,
 ) -> Vec<u8> {
+    match encode_event_frame_with_limits(
+        core_instance_id,
+        vault_epoch,
+        event,
+        payload,
+        FrameLimits::DEFAULT,
+    ) {
+        Ok(frame) => frame,
+        Err(error) => encode_limit_error_frame(
+            FrameIdentity {
+                request_id: 0,
+                core_instance_id,
+                vault_epoch,
+            },
+            FRAME_ERROR_INVALID_FRAME,
+            &error.message,
+        ),
+    }
+}
+
+pub fn encode_event_frame_with_limits(
+    core_instance_id: u32,
+    vault_epoch: u32,
+    event: &str,
+    payload: &Value,
+    limits: FrameLimits,
+) -> Result<Vec<u8>, FrameEncodeError> {
     let identity = FrameIdentity {
         request_id: 0,
         core_instance_id,
         vault_epoch,
     };
-    encode_json_frame(
+    encode_json_frame_with_limits(
         DirectFrameKind::Event,
         identity,
         &WireEventPayload { event, payload },
         None,
+        limits,
     )
 }
 
@@ -563,6 +806,90 @@ mod tests {
             DIRECT_FRAME_HAS_JSON | DIRECT_FRAME_HAS_BINARY
         );
         assert!(decoded.binary.is_empty());
+    }
+
+    #[test]
+    fn encoders_reject_oversized_payloads_before_building_frames() {
+        let id = FrameIdentity {
+            request_id: 13,
+            core_instance_id: 4,
+            vault_epoch: 6,
+        };
+        let limits = FrameLimits {
+            max_json_bytes: 32,
+            max_binary_bytes: 8,
+        };
+
+        let json_err = encode_json_response_with_limits(
+            id,
+            &serde_json::json!({ "value": "x".repeat(64) }),
+            limits,
+        )
+        .unwrap_err();
+        assert!(
+            json_err.message.contains("JSON payload exceeds limit"),
+            "{}",
+            json_err.message
+        );
+
+        let metadata_err = encode_binary_body_response_with_limits(
+            id,
+            &serde_json::json!({ "value": "x".repeat(64) }),
+            b"short",
+            limits,
+        )
+        .unwrap_err();
+        assert!(
+            metadata_err.message.contains("JSON payload exceeds limit"),
+            "{}",
+            metadata_err.message
+        );
+
+        let binary_err = encode_binary_response_with_limits(id, &[0u8; 9], limits).unwrap_err();
+        assert!(
+            binary_err.message.contains("binary payload exceeds limit"),
+            "{}",
+            binary_err.message
+        );
+
+        let body_err = encode_binary_body_response_with_limits(
+            id,
+            &serde_json::json!({ "rev": "r1" }),
+            &[0u8; 9],
+            limits,
+        )
+        .unwrap_err();
+        assert!(
+            body_err.message.contains("binary payload exceeds limit"),
+            "{}",
+            body_err.message
+        );
+
+        let event_err = encode_event_frame_with_limits(
+            4,
+            6,
+            "vault::stage",
+            &serde_json::json!({ "value": "x".repeat(64) }),
+            limits,
+        )
+        .unwrap_err();
+        assert!(
+            event_err.message.contains("JSON payload exceeds limit"),
+            "{}",
+            event_err.message
+        );
+
+        // A request frame built via the checked encoder rejects both sections
+        // without producing an oversized allocation.
+        let frame_err = encode_frame_with_limits(
+            DirectFrameKind::Request,
+            id,
+            Some(&[b'x'; 33]),
+            Some(&[0u8; 9]),
+            limits,
+        )
+        .unwrap_err();
+        assert!(frame_err.message.contains("JSON payload exceeds limit"));
     }
 
     #[test]

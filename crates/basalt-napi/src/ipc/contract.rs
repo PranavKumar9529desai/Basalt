@@ -30,7 +30,69 @@ pub type BulkHandler = for<'a> fn(
 pub type ByteHandler =
     for<'a> fn(&'a crate::AppState, Value, Vec<u8>) -> BoxFuture<'a, Result<Value, CodedError>>;
 
-pub type BinaryBodyResponse = (Value, std::sync::Arc<[u8]>);
+/// Body bytes carried by a binary-body endpoint response. Keeping the cached
+/// `Arc<str>` / owned `Vec<u8>` variant lets the router borrow the bytes while
+/// encoding the frame instead of copying them into an intermediate
+/// `Arc<[u8]>`.
+#[derive(Debug, Clone)]
+pub enum BinaryBodyBytes {
+    SharedStr(std::sync::Arc<str>),
+    SharedBytes(std::sync::Arc<[u8]>),
+    Owned(Vec<u8>),
+}
+
+impl BinaryBodyBytes {
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        match self {
+            Self::SharedStr(body) => body.as_bytes(),
+            Self::SharedBytes(body) => body,
+            Self::Owned(body) => body,
+        }
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.as_bytes().len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.as_bytes().is_empty()
+    }
+}
+
+impl AsRef<[u8]> for BinaryBodyBytes {
+    fn as_ref(&self) -> &[u8] {
+        self.as_bytes()
+    }
+}
+
+impl From<std::sync::Arc<str>> for BinaryBodyBytes {
+    fn from(body: std::sync::Arc<str>) -> Self {
+        Self::SharedStr(body)
+    }
+}
+
+impl From<std::sync::Arc<[u8]>> for BinaryBodyBytes {
+    fn from(body: std::sync::Arc<[u8]>) -> Self {
+        Self::SharedBytes(body)
+    }
+}
+
+impl From<Vec<u8>> for BinaryBodyBytes {
+    fn from(body: Vec<u8>) -> Self {
+        Self::Owned(body)
+    }
+}
+
+impl From<&[u8]> for BinaryBodyBytes {
+    fn from(body: &[u8]) -> Self {
+        Self::Owned(body.to_vec())
+    }
+}
+
+pub type BinaryBodyResponse = (Value, BinaryBodyBytes);
 
 pub type BinaryBodyHandler =
     for<'a> fn(&'a crate::AppState, Value) -> BoxFuture<'a, Result<BinaryBodyResponse, CodedError>>;
@@ -503,11 +565,14 @@ macro_rules! binary_body_ep {
             handler: |$st, payload| {
                 Box::pin(async move {
                     let $a: $args = $crate::ipc::contract::parse_args(payload)?;
-                    let res: $crate::error::AppResult<($meta, std::sync::Arc<[u8]>)> = $body;
+                    let res: $crate::error::AppResult<($meta, _)> = $body;
                     let (meta, bytes) =
                         res.map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
                     let meta_value = $crate::ipc::contract::serialize_value(meta)?;
-                    Ok((meta_value, bytes))
+                    Ok((
+                        meta_value,
+                        $crate::ipc::contract::BinaryBodyBytes::from(bytes),
+                    ))
                 })
             },
             export_types: |dir, imports| {

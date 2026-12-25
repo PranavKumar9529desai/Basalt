@@ -150,6 +150,7 @@ export interface CoreEndpoints {
   calendar_activity: { args: CalendarActivityArgs; result: { [key in string]?: DayActivity } };
   canvas_anchor: { args: CanvasAnchorArgs; result: string | null };
   classify_entry: { args: PathArgs; result: EntryFacts };
+  clear_vault: { args: EmptyArgs; result: SuccessResult };
   copy_attachment_from_path: { args: CopyAttachmentFromPathArgs; result: SaveAttachmentResult };
   create_base: { args: ParentArgs; result: CreateBaseResult };
   create_base_item: { args: CreateBaseItemArgs; result: CreateBaseItemResult };

@@ -413,6 +413,18 @@ describe("JS reference oracle parity", () => {
     expect(handshake.coreInstanceId).toBe(99);
     expect(handshake.vaultEpoch).toBe(8);
 
+    const clearHandshake = decodeDirectFrame(
+      await answerDirectRequest(
+        encodeDirectRequest(90, "clear_vault", {}, 11, 3),
+        surface,
+        { ...opts, identity: { coreInstanceId: 99, vaultEpoch: 9 } },
+      ),
+    );
+    expect(clearHandshake.kind).toBe(DirectFrameKind.Response);
+    expect(clearHandshake.requestId).toBe(90);
+    expect(clearHandshake.coreInstanceId).toBe(99);
+    expect(clearHandshake.vaultEpoch).toBe(9);
+
     const validation = decodeDirectFrame(
       await answerDirectRequest(
         encodeDirectRequest(87, "fail_validation", {}, 11, 3),

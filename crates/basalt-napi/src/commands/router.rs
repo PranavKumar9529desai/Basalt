@@ -4,12 +4,13 @@ use basalt_types::{CodedError, ErrorCode};
 use futures::FutureExt;
 use serde_json::Value;
 
-use crate::ipc::contract::{err_envelope, ok_envelope, BinaryBodyResponse};
+use crate::ipc::contract::{err_envelope, ok_envelope, BinaryBodyBytes, BinaryBodyResponse};
 use crate::ipc::error_code::FRAME_ERROR_INVALID_FRAME;
 use crate::ipc::frame::{
-    decode_frame_with_limits, encode_binary_body_response, encode_binary_response,
-    encode_coded_error_frame, encode_error_frame, encode_json_response, parse_request_payload,
-    FrameIdentity, FrameLimits, DIRECT_FRAME_HAS_BINARY,
+    decode_frame_with_limits, encode_binary_body_response_with_limits,
+    encode_binary_response_with_limits, encode_coded_error_frame_with_limits,
+    encode_error_frame, encode_json_response_with_limits, parse_request_payload,
+    FrameEncodeError, FrameIdentity, FrameLimits, DIRECT_FRAME_HAS_BINARY,
 };
 
 /// Run one endpoint handler with panic isolation, returning a typed `CodedError`.
@@ -186,7 +187,10 @@ pub async fn route_invoke_binary(cmd: &str, payload: Value) -> napi::Result<Arc<
 pub enum FramedDispatchResult {
     Json(Value),
     Binary(Arc<[u8]>),
-    BinaryBody { metadata: Value, body: Arc<[u8]> },
+    BinaryBody {
+        metadata: Value,
+        body: BinaryBodyBytes,
+    },
 }
 
 /// Decode, validate, dispatch, panic-isolate, and encode one v5 direct frame.
@@ -199,7 +203,7 @@ const STALE_GENERATION: &str = "stale_generation";
 fn is_handshake_command(cmd: &str) -> bool {
     matches!(
         cmd,
-        "boot" | "set_vault" | "open_vault" | "create_new_vault"
+        "boot" | "set_vault" | "open_vault" | "create_new_vault" | "clear_vault"
     )
 }
 
@@ -290,17 +294,37 @@ where
         core_instance_id: reply_core,
         vault_epoch: reply_epoch,
     };
-    match outcome {
-        Ok(Ok(FramedDispatchResult::Json(value))) => encode_json_response(reply_identity, &value),
+    let encoded: Result<Vec<u8>, FrameEncodeError> = match outcome {
+        Ok(Ok(FramedDispatchResult::Json(value))) => {
+            encode_json_response_with_limits(reply_identity, &value, limits)
+        }
         Ok(Ok(FramedDispatchResult::Binary(bytes))) => {
-            encode_binary_response(reply_identity, &bytes)
+            encode_binary_response_with_limits(reply_identity, &bytes, limits)
         }
         Ok(Ok(FramedDispatchResult::BinaryBody { metadata, body })) => {
-            encode_binary_body_response(reply_identity, &metadata, &body)
+            encode_binary_body_response_with_limits(
+                reply_identity,
+                &metadata,
+                body.as_bytes(),
+                limits,
+            )
         }
-        Ok(Err(error)) => encode_coded_error_frame(reply_identity, &error),
-        Err(panic) => encode_coded_error_frame(reply_identity, &internal_panic(panic)),
+        Ok(Err(error)) => encode_coded_error_frame_with_limits(reply_identity, &error, limits),
+        Err(panic) => {
+            encode_coded_error_frame_with_limits(reply_identity, &internal_panic(panic), limits)
+        }
+    };
+    match encoded {
+        Ok(frame) => frame,
+        Err(error) => encode_limit_error_frame(reply_identity, &error),
     }
+}
+
+fn encode_limit_error_frame(identity: FrameIdentity, error: &FrameEncodeError) -> Vec<u8> {
+    // The error envelope is small; encode under default limits so the
+    // renderer can decode the invalid_frame reply even when the failing
+    // response tripped a tighter injected limit.
+    encode_error_frame(identity, FRAME_ERROR_INVALID_FRAME, &error.message)
 }
 
 async fn dispatch_manifest(
@@ -700,6 +724,73 @@ mod seam_tests {
     }
 
     #[test]
+    fn route_framed_replaces_oversized_response_frames_with_invalid_frame() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let rt = runtime();
+        let id = current_id(24);
+        let limits = FrameLimits {
+            max_json_bytes: 64,
+            max_binary_bytes: 8,
+        };
+
+        let reply = rt.block_on(route_framed_inner(
+            &req_frame(id, "boom", serde_json::json!({}), None),
+            limits,
+            None,
+            |_cmd, _args, _bin| async move {
+                Ok(FramedDispatchResult::Json(serde_json::json!({
+                    "payload": "x".repeat(256)
+                })))
+            },
+        ));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Error);
+        assert_eq!(decoded.identity, id);
+        let error = decode_json(decoded.json.unwrap());
+        assert_eq!(error["code"], "invalid_frame");
+        assert!(error["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("JSON payload exceeds limit")));
+
+        let reply = rt.block_on(route_framed_inner(
+            &req_frame(id, "boom", serde_json::json!({}), None),
+            limits,
+            None,
+            |_cmd, _args, _bin| async move {
+                Ok(FramedDispatchResult::Binary(Arc::from([0u8; 16].as_slice())))
+            },
+        ));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Error);
+        let error = decode_json(decoded.json.unwrap());
+        assert_eq!(error["code"], "invalid_frame");
+        assert!(error["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("binary payload exceeds limit")));
+
+        let reply = rt.block_on(route_framed_inner(
+            &req_frame(id, "boom", serde_json::json!({}), None),
+            limits,
+            None,
+            |_cmd, _args, _bin| async move {
+                Ok(FramedDispatchResult::BinaryBody {
+                    metadata: serde_json::json!({ "rev": "r1" }),
+                    body: BinaryBodyBytes::Owned(vec![0u8; 16]),
+                })
+            },
+        ));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Error);
+        let error = decode_json(decoded.json.unwrap());
+        assert_eq!(error["code"], "invalid_frame");
+        assert!(error["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("binary payload exceeds limit")));
+    }
+
+    #[test]
     fn route_framed_encodes_typed_conflict_and_no_vault_errors() {
         let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
             .lock()
@@ -743,6 +834,70 @@ mod seam_tests {
         assert_eq!(decoded.kind, DirectFrameKind::Error);
         assert_eq!(decoded.identity, id);
         assert_eq!(decode_json(decoded.json.unwrap())["code"], "no_vault");
+    }
+
+    #[test]
+    fn route_framed_clear_vault_advances_epoch_announces_null_and_fences_stale_requests() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = SessionReset::new();
+        let _epoch_reset = EpochReset::new();
+        let (_root, state) = crate::commands::common::tests::temp_vault();
+        *crate::get_state().session.write() = state.session.read().clone();
+        let _ = crate::events::take_lifecycle_notices();
+        let rt = runtime();
+        let before = crate::get_state().session_epoch();
+        let id = FrameIdentity {
+            request_id: 101,
+            core_instance_id: before.core_instance_id,
+            vault_epoch: before.vault_epoch,
+        };
+
+        let reply = rt.block_on(route_framed(&req_frame(
+            id,
+            "clear_vault",
+            serde_json::json!({}),
+            None,
+        )));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Response);
+        assert_eq!(decoded.identity.request_id, id.request_id);
+        assert_eq!(decoded.identity.core_instance_id, before.core_instance_id);
+        assert_eq!(decoded.identity.vault_epoch, before.vault_epoch + 1);
+        assert_eq!(
+            decode_json(decoded.json.unwrap()),
+            serde_json::json!({ "success": true })
+        );
+        assert!(crate::get_state().session().is_err(), "vault session dropped");
+
+        let notices = crate::events::take_lifecycle_notices();
+        assert!(
+            notices
+                .iter()
+                .any(|notice| notice["kind"] == "active-vault" && notice["path"].is_null()),
+            "clear_vault must emit lifecycle::active-vault(null): {notices:?}"
+        );
+
+        // Old-epoch ordinary requests are rejected with the post-clear identity.
+        let stale = FrameIdentity {
+            request_id: 102,
+            core_instance_id: before.core_instance_id,
+            vault_epoch: before.vault_epoch,
+        };
+        let reply = rt.block_on(route_framed(&req_frame(
+            stale,
+            "get_clock_anchor",
+            serde_json::json!({}),
+            None,
+        )));
+        let decoded = decode_frame(&reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Error);
+        assert_eq!(decoded.identity.vault_epoch, before.vault_epoch + 1);
+        assert_eq!(
+            decode_json(decoded.json.unwrap())["code"],
+            "stale_generation"
+        );
     }
 
     #[test]
@@ -870,7 +1025,7 @@ mod seam_tests {
             |_cmd, _args, _bin| async move {
                 Ok(FramedDispatchResult::BinaryBody {
                     metadata: serde_json::json!({ "rev": "r42" }),
-                    body: Arc::from(b"# Body\n".as_slice()),
+                    body: BinaryBodyBytes::from(Arc::<[u8]>::from(b"# Body\n".as_slice())),
                 })
             },
         ));
@@ -957,6 +1112,20 @@ mod seam_tests {
     impl Drop for SessionReset {
         fn drop(&mut self) {
             *crate::get_state().session.write() = self.0.clone();
+        }
+    }
+
+    struct EpochReset(crate::core::app_state::SessionEpoch);
+
+    impl EpochReset {
+        fn new() -> Self {
+            Self(crate::get_state().session_epoch())
+        }
+    }
+
+    impl Drop for EpochReset {
+        fn drop(&mut self) {
+            crate::get_state().restore_session_epoch(self.0);
         }
     }
 

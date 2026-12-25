@@ -42,7 +42,7 @@ pub(super) static GLOBAL_SESSION_TEST_LOCK: std::sync::Mutex<()> =
 
 pub use bookmarks::{load_bookmarks, save_bookmarks};
 pub use boot::set_vault::set_vault;
-pub use boot::{boot, create_new_vault, get_default_vault_parent};
+pub use boot::{boot, clear_vault, create_new_vault, get_default_vault_parent};
 pub use dev::{dev_console, get_clock_anchor, write_dev_report};
 pub use hotkeys::{load_hotkeys, save_hotkeys};
 pub use query::run_query;

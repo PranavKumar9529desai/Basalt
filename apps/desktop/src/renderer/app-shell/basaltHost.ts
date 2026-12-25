@@ -295,14 +295,20 @@ export class BasaltHost implements ActiveBasaltHost {
     this.stateSignal.set("switching");
     this.overlayHost.showTransition("Saving workspace…");
     try {
-      const barrier = await flushVaultWithBarrier(this.activeRuntime, {
-        timeoutMs: this.switchTimeoutMs,
-        action: "close vault",
-      });
+      const barrier = await flushVaultWithBarrier(this.activeRuntime, { timeoutMs: this.switchTimeoutMs, action: "close vault" });
       if (!barrier.ok) {
         this.stateSignal.set("active");
         this.vaultMod?.notifyEditorStatus(barrier.message);
         throw new Error(barrier.message);
+      }
+      // Clear Rust's session/epoch and Main's active-vault mirror before disposing.
+      try { expectSuccess(await this.endpoints.queries.clear_vault()); } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        const failure = detail.startsWith("Vault close failed:") ? detail : `Vault close failed: ${detail}`;
+        console.error("[BasaltHost] Failed to close vault:", err);
+        this.stateSignal.set("active");
+        this.vaultMod?.notifyEditorStatus(failure);
+        throw new Error(failure, { cause: err });
       }
       this.activeRuntime.app.resetIngressEpoch("vault-close");
       this.detachAndDisposeRuntime();
@@ -315,11 +321,7 @@ export class BasaltHost implements ActiveBasaltHost {
     }
   }
 
-  async flushVault(): Promise<string[]> {
-    return this.activeRuntime
-      ? this.activeRuntime.app.documentAuthority.flushAll()
-      : [];
-  }
+  async flushVault(): Promise<string[]> { return this.activeRuntime ? this.activeRuntime.app.documentAuthority.flushAll() : []; }
 
   async requestClose(): Promise<boolean> {
     if (this.disposed || this.stateSignal.get() === "closing") return false;
