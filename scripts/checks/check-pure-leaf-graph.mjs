@@ -3,8 +3,8 @@
  * Pure-leaf graph check (ADR-0150).
  *
  * Pure leaf package entrypoints must never reach React, react-dom,
- * `@ui-sdk/react`, or a React-bearing TSX module through runtime imports.
- * React hooks/components belong only behind explicit `/react` subpaths.
+ * `@ui-sdk/react`, or a React-bearing JSX module through runtime imports.
+ * First-party UI is vanilla TypeScript/DOM (ADR-0150/0151).
  *
  * Workspace package exports are resolved from each package.json `exports`
  * map so the check follows the same graph the bundler and typechecker see.

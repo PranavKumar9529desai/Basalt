@@ -244,17 +244,17 @@ be checked rather than trusted.
 ## For contributors
 
 **How it fits together.** The always-loaded system map is
-[`ARCHITECTURE.md`](ARCHITECTURE.md) (boot/vault lifecycle, `App` hub,
-`AppRuntime`, `ViewServices`, imperative workspace, data flow, persistence
+[`ARCHITECTURE.md`](ARCHITECTURE.md) (boot/vault lifecycle, `BasaltHost`,
+vault runtime / `App` hub, imperative workspace, data flow, persistence
 tiers, Rust invariants). Dependencies point down only; no cycles.
 
 ```
 apps/desktop/src/renderer/
-├── routes/      one route; navigation is state-driven
-├── app-shell/   shell composition, boot/WorkspaceHost, AppRuntime, registrations
+├── main.ts      pure-TS entry; boot and navigation are state-driven (no router)
+├── app-shell/   BasaltHost, vault-runtime wiring, imperative chrome, registrations
 ├── shared/      cross-feature orchestration + headless App hub (shared/app)
-├── features/    one folder per domain; index.ts is its public surface
-└── (packages/ sit at the repo root: ui, editor, views, platform, utils, …)
+├── features/    one folder per domain; runtime.ts + index.ts are its public surface
+└── (packages/ sit at the repo root: app-api, ui, editor, platform, icons, utils, …)
 
 crates/              Rust domain engines (parser, vault, search, tables, graph, task, ...)
 crates/basalt-napi   Node-API host binding; endpoint manifest + command router

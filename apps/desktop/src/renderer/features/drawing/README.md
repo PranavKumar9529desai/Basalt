@@ -200,9 +200,13 @@ Drawing runs as a lazy React vendor island (`@excalidraw/excalidraw`) mounted
 behind a native `BasaltView` adapter in the single host React escape root
 (`VENDOR_AGENT_COVERAGE_LIMITS` in `shared/components/VendorViewProps.ts`).
 
-- **Covered agent surfaces:** `DrawingHeaderActions` dropdown actions (mode
-  toggle, export SVG/PNG, zoom to fit, load library URL), host-overlay conflict
-  and action banners, and raw Markdown textarea mode.
+- **Covered agent surfaces:** none inside the Drawing vendor island. Host-owned
+  shell chrome outside the island (tabs, ribbon, status bar, host overlays)
+  remains agent-legible through vanilla primitives.
+- **Uncovered island controls:** `DrawingHeaderActions` dropdown actions (mode
+  toggle, export SVG/PNG, zoom to fit, load library URL), conflict/action
+  banners, and raw Markdown textarea mode render plain HTML through
+  `lib/vendorUi.tsx` with zero `@ui-sdk/core` descriptors.
 - **Uncovered upstream internals:** Excalidraw's internal toolbar, style
   inspector, library drawer, and HTML canvas drawing surface/pointer gestures
   are upstream React-only UI without `@ui-sdk/core` agent descriptors.

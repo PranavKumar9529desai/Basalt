@@ -104,7 +104,7 @@ function reportHead(title: string, notes: string[]): string[] {
     `- ua: ${navigator.userAgent}`,
     "- frame budget: 16.67ms — p95 (paint) is the number to watch",
     "- paint = interaction dispatch until the next painted frame",
-    "- commitP50 = React render+commit only (flushSync), pre-effects",
+    "- commitP50 = synchronous interaction commit only, before deferred effects",
     ...notes.map((n) => `- ${n}`),
     "",
   ];

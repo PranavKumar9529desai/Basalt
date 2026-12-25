@@ -8,7 +8,7 @@ import {
   STATIC_CUSTOM_ICONS,
   createIconSvg,
 } from "@workspace/icons";
-import { resolveIcon, resolveIconName } from "./Icon";
+import { resolveIconName, resolveIconTarget } from "@workspace/icons";
 
 const allNames = (() => {
   const names = new Set<string>([
@@ -61,7 +61,7 @@ describe("framework-free icon adapter", () => {
       expect(dom, `${name} did not render in DOM`).not.toBeNull();
       expect(dom?.tagName.toLowerCase(), name).toBe("svg");
       expect(dom?.children.length, `${name} rendered empty svg`).toBeGreaterThan(0);
-      expect(resolveIcon(name), `${name} did not resolve`).toBeDefined();
+      expect(resolveIconTarget(name), `${name} did not resolve`).toBeDefined();
       expect(resolveIconName(name), `${name} had no canonical name`).toBeDefined();
     }
   });
@@ -69,6 +69,6 @@ describe("framework-free icon adapter", () => {
   it("degrades unknown names to null without throwing", () => {
     expect(createIconSvg("not-a-real-glyph")).toBeNull();
     expect(createIconSvg(undefined)).toBeNull();
-    expect(resolveIcon("not-a-real-glyph")).toBeUndefined();
+    expect(resolveIconTarget("not-a-real-glyph")).toBeUndefined();
   });
 });

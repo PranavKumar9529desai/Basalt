@@ -54,8 +54,8 @@ Spec anatomy, bottom-up:
   input on parity.
 - **stat row** — per-phase statistics: `n`, `commitP50`, `mean`, `p50`, `p95`,
   `max`. p95 of `paint` is the number to watch against the 16.67 ms frame
-  budget; `commit` attributes cost to React itself vs the effects it
-  schedules[^3].
+  budget; `commitP50` isolates synchronous interaction commit work from
+  deferred effects[^3].
 - **kind** — the surface's restoration class (the only axis that genuinely
   varies across surfaces): `"modal"` (no platform cleanup), `"view"` (close
   tab), `"note"` (delete fixture file + close tab), `"direct"` (run a

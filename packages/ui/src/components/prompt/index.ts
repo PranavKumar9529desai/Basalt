@@ -33,7 +33,6 @@ export {
   type PromptSelectionSource,
 } from "./PromptNav";
 export { createHighlightedTextElement } from "./highlightDom";
-export { PromptHeaderHost } from "./PromptHeaderHost";
 export {
   TemplatePickerSurface,
   createTemplatePickerSurface,

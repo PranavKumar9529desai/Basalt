@@ -1,12 +1,5 @@
 export {
-  BasaltWordmark,
-  type BasaltWordmarkProps,
-  type WordmarkSize,
-  type WordmarkVariant,
-} from "./BasaltWordmark";
-export {
-  BasaltMark,
   createBasaltMarkIcon,
-  type BasaltMarkProps,
+  createBasaltMarkElement,
   type MarkSize,
 } from "./BasaltMark";

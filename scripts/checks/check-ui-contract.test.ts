@@ -159,6 +159,53 @@ describe("check-ui-contract", () => {
     expect(pkgResult.stderr).toContain("FIRST_PARTY_REACT");
   });
 
+  it("fails when .tsx or .jsx modules exist under packages/ui or non-island renderer source", () => {
+    const uiRoot = freshRoot();
+    writeFixture(uiRoot, "packages/ui/src/components/Legacy.tsx", "export const Legacy = () => null;\n");
+    const uiResult = run(uiRoot);
+    expect(uiResult.status).toBe(1);
+    expect(uiResult.stderr).toContain("FIRST_PARTY_TSX");
+    expect(uiResult.stderr).toContain("Legacy.tsx");
+
+    const rendererRoot = freshRoot();
+    writeFixture(rendererRoot, "apps/desktop/src/renderer/features/notes/Note.tsx", "export const Note = () => null;\n");
+    const rendererResult = run(rendererRoot);
+    expect(rendererResult.status).toBe(1);
+    expect(rendererResult.stderr).toContain("FIRST_PARTY_TSX");
+    expect(rendererResult.stderr).toContain("Note.tsx");
+
+    const jsxRoot = freshRoot();
+    writeFixture(jsxRoot, "apps/desktop/src/renderer/features/notes/Note.jsx", "export const Note = () => null;\n");
+    const jsxResult = run(jsxRoot);
+    expect(jsxResult.status).toBe(1);
+    expect(jsxResult.stderr).toContain("FIRST_PARTY_TSX");
+  });
+
+  it("fails when main, core, or preload imports React or scheduler", () => {
+    for (const relative of [
+      "apps/desktop/src/main/index.ts",
+      "apps/desktop/src/core/index.ts",
+      "apps/desktop/src/preload/index.ts",
+    ]) {
+      const root = freshRoot();
+      writeFixture(root, relative, 'import { useState } from "react";\nexport const x = useState;\n');
+      const result = run(root);
+      expect(result.status, relative).toBe(1);
+      expect(result.stderr).toContain("FIRST_PARTY_REACT");
+    }
+
+    const schedulerRoot = freshRoot();
+    writeFixture(
+      schedulerRoot,
+      "apps/desktop/src/renderer/features/notes/schedule.ts",
+      'import { unstable_scheduleCallback } from "scheduler";\nexport const x = unstable_scheduleCallback;\n',
+    );
+    const schedulerResult = run(schedulerRoot);
+    expect(schedulerResult.status).toBe(1);
+    expect(schedulerResult.stderr).toContain("FIRST_PARTY_REACT");
+    expect(schedulerResult.stderr).toContain("scheduler");
+  });
+
   it("allows React/JSX only in the vendor islands and host escape root", () => {
     const root = freshRoot();
     for (const [rel, source] of [
@@ -205,7 +252,7 @@ describe("check-ui-contract", () => {
     const root = freshRoot();
     writeFixture(
       root,
-      "packages/ui/src/components/ui/button.tsx",
+      "packages/ui/src/components/ui/button.ts",
       'import { InputClearButton } from "./input-clear-button";\nexport const Button = InputClearButton;\n',
     );
 
@@ -213,15 +260,13 @@ describe("check-ui-contract", () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("INPUT_CLEAR_NON_ALLOWLIST");
-    expect(result.stderr).toContain("button.tsx");
+    expect(result.stderr).toContain("button.ts");
   });
 
   it("allows the documented InputClearButton importers", () => {
     const root = freshRoot();
     for (const [relative, importer, symbol] of [
-      ["packages/ui/src/components/ui/search-input.tsx", "search-input", "InputClearButton"],
-      ["packages/ui/src/components/prompt/PromptHeader.tsx", "PromptHeader", "createInputClearButtonElement"],
-      ["packages/ui/src/components/ui/input.tsx", "input", "InputClearButton"],
+      ["packages/ui/src/components/prompt/PromptHeader.ts", "PromptHeader", "createInputClearButtonElement"],
     ] as const) {
       writeFixture(
         root,
@@ -238,7 +283,7 @@ describe("check-ui-contract", () => {
     const root = freshRoot();
     writeFixture(
       root,
-      "packages/ui/src/components/ui/button.tsx",
+      "packages/ui/src/components/ui/button.ts",
       'import { createInputClearButtonElement } from "./input-clear-button";\nexport const Button = createInputClearButtonElement;\n',
     );
 
@@ -246,14 +291,14 @@ describe("check-ui-contract", () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("INPUT_CLEAR_NON_ALLOWLIST");
-    expect(result.stderr).toContain("button.tsx");
+    expect(result.stderr).toContain("button.ts");
   });
 
   it("fails when a non-allowlisted module re-exports InputClearButton", () => {
     const root = freshRoot();
     writeFixture(
       root,
-      "packages/ui/src/components/ui/button.tsx",
+      "packages/ui/src/components/ui/button.ts",
       'export { InputClearButton } from "./input-clear-button";\n',
     );
 
@@ -261,14 +306,14 @@ describe("check-ui-contract", () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("INPUT_CLEAR_NON_ALLOWLIST");
-    expect(result.stderr).toContain("button.tsx");
+    expect(result.stderr).toContain("button.ts");
   });
 
   it("fails when a non-allowlisted module star-re-exports the clear button module", () => {
     const root = freshRoot();
     writeFixture(
       root,
-      "packages/ui/src/components/ui/button.tsx",
+      "packages/ui/src/components/ui/button.ts",
       'export * from "@workspace/ui/components/ui/input-clear-button";\n',
     );
 
@@ -276,14 +321,14 @@ describe("check-ui-contract", () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("INPUT_CLEAR_NON_ALLOWLIST");
-    expect(result.stderr).toContain("button.tsx");
+    expect(result.stderr).toContain("button.ts");
   });
 
   it("fails when a non-allowlisted module namespace-star-re-exports the clear button module", () => {
     const root = freshRoot();
     writeFixture(
       root,
-      "packages/ui/src/components/ui/button.tsx",
+      "packages/ui/src/components/ui/button.ts",
       'export * as clearButton from "@workspace/ui/components/ui/input-clear-button";\n',
     );
 
@@ -291,14 +336,14 @@ describe("check-ui-contract", () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("INPUT_CLEAR_NON_ALLOWLIST");
-    expect(result.stderr).toContain("button.tsx");
+    expect(result.stderr).toContain("button.ts");
   });
 
   it("allows an allowlisted module to re-export InputClearButton", () => {
     const root = freshRoot();
     writeFixture(
       root,
-      "packages/ui/src/components/ui/search-input.tsx",
+      "packages/ui/src/components/prompt/PromptHeader.ts",
       'export { InputClearButton } from "./input-clear-button";\n',
     );
 
@@ -309,7 +354,7 @@ describe("check-ui-contract", () => {
     const root = freshRoot();
     writeFixture(
       root,
-      "packages/ui/src/components/ui/input-clear-button.test.tsx",
+      "packages/ui/src/components/ui/input-clear-button.test.ts",
       'import { InputClearButton } from "./input-clear-button";\nexport const t = InputClearButton;\n',
     );
 

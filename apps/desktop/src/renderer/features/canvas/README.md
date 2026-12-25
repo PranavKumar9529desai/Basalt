@@ -152,20 +152,20 @@ features/canvas/
 ### 1. The Persistence Guard Rules (`isLoadedRef` & `isDirtyRef`)
 
 Canvas documents are loaded asynchronously over the host bridge (`invoke("open_canvas")`).
-The guards live in the **document authority** (`packages/views/src/document/`)
-behind **`useDocumentLease`** (`packages/views/src/hooks/useDocumentLease.ts`)
-and are reached through `useCanvasDocument` — canvas does not re-implement them.
+The guards live in the host **`DocumentAuthority`** (`@workspace/app-api`)
+behind the native document-lease adapter and are reached through
+`useCanvasDocument` — canvas does not re-implement them.
 
 - **Rule A (`isLoadedRef`)**: NEVER save or flush state before `open_canvas` has resolved and loaded the existing nodes. Otherwise, initial empty arrays (`[]`) will overwrite and wipe the user's `.canvas` file!
 - **Rule B (`isDirtyRef`)**: NEVER flush on unmount/tab close unless `isDirtyRef.current === true`. Unconditionally flushing on unmount causes race conditions during tab transitions and destroys content.
-- **Rule C (`markTabDirty`)**: The hook owns this — dirty on edit, clean after a successful save. It renders the dirty dot in the tab strip and prevents accidental tab closing. Don't hand-roll it in canvas.
+- **Rule C (`DocumentAuthority` dirty state)**: The canvas document lease owns dirty tracking — dirty on edit, clean after a successful save. It renders the dirty dot in the tab strip and prevents accidental tab closing. Don't hand-roll it in canvas.
 
 ### 2. The Four-Layer Architecture Rule
 
 Per repo-wide `AGENTS.md`:
 
 - `features/canvas` **MUST NEVER** import directly from other features (e.g., `features/tabs`, `features/vault`, `features/editor`).
-- Access cross-feature capabilities strictly through `useLeafServices()` from `@workspace/views`.
+- Access host capabilities strictly through the injected `VendorViewContext` / `ctx.app` ports from `@workspace/app-api`.
 
 ### 3. Theming & Token Rule
 
@@ -193,5 +193,6 @@ When adding a new node type:
 
 Canvas runs as a lazy React vendor island (`@xyflow/react`) mounted behind a native `BasaltView` adapter in the single host React escape root (`VENDOR_AGENT_COVERAGE_LIMITS` in `shared/components/VendorViewProps.ts`).
 
-- **Covered agent surfaces:** `CanvasToolbar` actions, `NotePickerModal` / `AssetPickerModal` (`FilePickerSurface`), `CanvasContextMenu` items, and host-overlay `CanvasConflictBanner` actions.
+- **Covered agent surfaces:** none inside the Canvas vendor island. Host-owned shell chrome outside the island (tabs, ribbon, status bar, host overlays) remains agent-legible through vanilla primitives.
+- **Uncovered island controls:** `CanvasToolbar` actions, `NotePickerModal` / `AssetPickerModal` vendor picker controls (plain HTML through `lib/vendorUi.tsx`, not the deleted `FilePickerSurface`), `CanvasContextMenu` items, `CanvasConflictBanner` actions, and node/`LinkNode` inline form controls render plain HTML with zero `@ui-sdk/core` descriptors.
 - **Uncovered upstream internals:** XYFlow pointer drag/pan/box-select gestures, edge handle drag-to-connect, and `NodeResizer` corner drag handles do not emit `@ui-sdk/core` agent descriptors.

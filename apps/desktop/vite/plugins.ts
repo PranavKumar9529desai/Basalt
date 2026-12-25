@@ -290,7 +290,7 @@ export function debugChunkEdges(): Plugin {
  *
  * React reads `__REACT_DEVTOOLS_GLOBAL_HOOK__` once, at `react-dom` module
  * init, and the vendor chunk holding `react-dom` evaluates before any module
- * in the app chunk — so neither `main.tsx` nor a second HTML entry can install
+ * in the app chunk — so neither `main.ts` nor a second HTML entry can install
  * the hook in time. A classic inline script in `<head>` can: it runs during
  * parse, before any module is fetched.
  *

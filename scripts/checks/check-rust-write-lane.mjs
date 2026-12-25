@@ -46,10 +46,6 @@ export const LEGACY_EXCEPTIONS = new Map([
     "binary attachment reservation/write into the vault; not a note mutation",
   ],
   [
-    "crates/basalt-napi/src/commands/bookmarks.rs",
-    "legacy bookmarks JSON compatibility write; not a note path",
-  ],
-  [
     "crates/basalt-napi/src/commands/dev.rs",
     "developer benchmark report under the temp dir; outside the vault",
   ],

@@ -1,7 +1,9 @@
 /**
- * Vendored React presentation primitives for the quarantined Canvas island.
- * React stays confined to the vendor folder (ADR-0151); these replace the
- * removed first-party React adapters in `@workspace/ui`.
+ * Vendored React presentation primitives for the quarantined Canvas/Drawing
+ * vendor islands. React stays confined to the vendor folders (ADR-0151);
+ * these replace the removed first-party React adapters in `@workspace/ui`.
+ * Mirrored under features/canvas and features/drawing because features may
+ * not import each other; keep both copies identical.
  */
 import {
   createContext,
@@ -25,9 +27,9 @@ import type { PickerCandidate } from "@workspace/ui/components/file-picker";
 import type { PreviewAlign, PreviewSize, PreviewVariant } from "@workspace/ui/components/preview";
 
 export type { PickerCandidate };
-export type CanvasPreviewAlign = PreviewAlign;
-export type CanvasPreviewVariant = PreviewVariant;
-export type CanvasPreviewSize = PreviewSize;
+export type VendorPreviewAlign = PreviewAlign;
+export type VendorPreviewVariant = PreviewVariant;
+export type VendorPreviewSize = PreviewSize;
 
 const SVG_ATTR_NAMES: Record<string, string> = {
   "text-anchor": "textAnchor",
@@ -158,7 +160,7 @@ export const VendorTextarea = forwardRef<
 });
 
 export function VendorTooltip({ children }: { children?: ReactNode }) {
-  return <span className="relative inline-flex">{children}</span>;
+  return <span className="group relative inline-flex">{children}</span>;
 }
 
 export function VendorTooltipTrigger({
@@ -174,13 +176,43 @@ export function VendorTooltipTrigger({
 export function VendorTooltipContent({
   children,
   className,
+  side = "bottom",
+  sideOffset = 4,
 }: {
   children?: ReactNode;
   side?: string;
   sideOffset?: number;
   className?: string;
 }) {
-  return <span className={cn("sr-only", className)}>{children}</span>;
+  const sideClass =
+    side === "top"
+      ? "bottom-full left-1/2 -translate-x-1/2"
+      : side === "left"
+        ? "right-full top-1/2 -translate-y-1/2"
+        : side === "right"
+          ? "left-full top-1/2 -translate-y-1/2"
+          : "top-full left-1/2 -translate-x-1/2";
+  const offsetStyle =
+    side === "top"
+      ? { marginBottom: sideOffset }
+      : side === "left"
+        ? { marginRight: sideOffset }
+        : side === "right"
+          ? { marginLeft: sideOffset }
+          : { marginTop: sideOffset };
+  return (
+    <span
+      role="tooltip"
+      style={offsetStyle}
+      className={cn(
+        "pointer-events-none absolute z-[1100] w-max max-w-[300px] whitespace-nowrap rounded-[6px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] px-2.5 py-1.5 sat-type-compact leading-normal text-[var(--sat-text-primary)] opacity-0 shadow-[var(--sat-shadow-md)] transition-opacity group-hover:opacity-100 group-focus-within:opacity-100",
+        sideClass,
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
 }
 
 export function VendorHighlightedText({
@@ -246,10 +278,39 @@ export function VendorContextMenuContent({
   className?: string;
 }) {
   const ctx = useContext(MenuContext);
-  if (!ctx.open) return null;
+  const { open, close } = ctx;
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    let closed = false;
+    const closeOnce = () => {
+      if (closed) return;
+      closed = true;
+      close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeOnce();
+    };
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
+      closeOnce();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("mousedown", onPointerDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("mousedown", onPointerDown, true);
+    };
+  }, [open, close]);
+  if (!open) return null;
   const rect = anchor?.getBoundingClientRect();
   return (
     <div
+      ref={menuRef}
       role="menu"
       tabIndex={-1}
       className={cn(
@@ -258,6 +319,12 @@ export function VendorContextMenuContent({
       )}
       style={{ left: rect?.left ?? 0, top: rect?.top ?? 0 }}
       onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        ctx.close();
+      }}
     >
       {children}
     </div>

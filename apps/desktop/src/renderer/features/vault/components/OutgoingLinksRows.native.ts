@@ -262,8 +262,8 @@ function renderMatch(
     const label = document.createElement("span");
     label.className = "min-w-0 truncate";
     label.textContent = file;
-    label.setAttribute("title", file);
     chip.appendChild(label);
+    mountTooltip(store, label, file);
     chips.appendChild(chip);
   }
   wrap.append(top, chips);

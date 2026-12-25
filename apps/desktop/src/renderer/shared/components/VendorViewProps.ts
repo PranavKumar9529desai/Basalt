@@ -86,41 +86,46 @@ export interface VendorAgentCoverageLimit {
 
 /**
  * Documented agent-surface coverage limits for quarantined React-only vendor
- * islands (ADR-0151). Host-owned banners, modals, pickers, context menus, and
- * toolbar actions stay agent-legible; upstream canvas drawing internals omit
- * `@ui-sdk/core` agent descriptors.
+ * islands (ADR-0151). Vendor-island banners, modals, pickers, context menus,
+ * toolbar actions, and inline form controls render plain HTML through each
+ * island's `vendorUi.tsx` with zero `@ui-sdk/core` registration, so they are
+ * uncovered; host-owned shell chrome outside the islands stays agent-legible.
+ * Upstream vendor internals also omit `@ui-sdk/core` descriptors.
  */
 export const VENDOR_AGENT_COVERAGE_LIMITS: readonly VendorAgentCoverageLimit[] = [
   {
     viewType: "canvas",
     vendorPackage: "@xyflow/react",
     coveredSurfaces: [
-      "CanvasToolbar actions",
-      "NotePickerModal / AssetPickerModal (FilePickerSurface)",
-      "CanvasContextMenu items",
-      "Host-overlay DocumentConflictBanner actions",
+      "None inside the Canvas vendor island — all island controls render plain HTML without @ui-sdk/core descriptors; host-owned shell chrome (tabs, ribbon, status bar, host overlays) remains agent-legible outside the island",
     ],
     uncoveredInternals: [
+      "CanvasToolbar actions (plain HTML buttons in vendorUi.tsx, no agent descriptor)",
+      "NotePickerModal / AssetPickerModal vendor picker controls (plain HTML in vendorUi.tsx, not FilePickerSurface)",
+      "CanvasContextMenu items (plain HTML in vendorUi.tsx)",
+      "Canvas conflict banner actions (plain HTML inside the island overlay)",
+      "Canvas node and LinkNode inline form controls (plain HTML vendor controls)",
       "XYFlow pointer drag/pan/box-select gestures",
       "XYFlow edge handle drag-to-connect",
       "NodeResizer corner drag handles",
     ],
     reason:
-      "@xyflow/react renders an imperative React canvas graph without @ui-sdk/core agent descriptors.",
+      "The Canvas vendor island renders its own plain HTML controls through features/canvas/lib/vendorUi.tsx with zero @ui-sdk/core registration, and @xyflow/react adds no agent descriptors.",
   },
   {
     viewType: "drawing",
     vendorPackage: "@excalidraw/excalidraw",
     coveredSurfaces: [
-      "DrawingHeaderActions dropdown (mode toggle, export SVG/PNG, zoom to fit, load library URL)",
-      "Host-overlay conflict and action banners",
-      "Raw Markdown textarea mode",
+      "None inside the Drawing vendor island — all island controls render plain HTML without @ui-sdk/core descriptors; host-owned shell chrome (tabs, ribbon, status bar, host overlays) remains agent-legible outside the island",
     ],
     uncoveredInternals: [
+      "DrawingHeaderActions dropdown controls (mode toggle, export SVG/PNG, zoom to fit, load library URL) — plain HTML in vendorUi.tsx",
+      "Drawing conflict and action banners — plain HTML inside the island overlay",
+      "Raw Markdown textarea mode — plain HTML textarea",
       "Excalidraw internal toolbar, style inspector, and library drawer",
       "Excalidraw HTML canvas drawing surface and pointer gestures",
     ],
     reason:
-      "@excalidraw/excalidraw is a React-only upstream package whose internal UI is not wrapped in Basalt UI SDK adapters.",
+      "@excalidraw/excalidraw and the island's own vendor HTML controls are not wrapped in @ui-sdk/core adapters.",
   },
 ] as const;

@@ -1,9 +1,10 @@
 name: CI
 
 # Non-release events only: `v*` tag pushes and release dispatch belong to
-# release.yml. CI runs lint, type-check, and the chunk-graph gate (renderer
-# build + bounded chunk tests); the full test suite is run locally via
-# `bun run verify:release` before tagging, and `pre-push` runs `test:affected`.
+# release.yml. CI runs lint, type-check, the chunk-graph gate (renderer build
+# + bounded chunk tests), Rust lint/check, generated contract checks, settings
+# migration, asset-format drift, and WASM verification; the full JS test suite
+# stays manual-dispatch/verify:release only, and `pre-push` runs `test:affected`.
 on:
   push:
     branches:
@@ -38,6 +39,9 @@ jobs:
         working-directory: apps/desktop
         run: bun run typecheck
 
+      - name: Verify frontmatter WASM artifact
+        run: bun run verify:wasm
+
       - name: Build renderer (chunk gate input)
         run: bun run build:renderer
 
@@ -55,3 +59,47 @@ jobs:
           name: test-command-${{ github.sha }}
           path: .basalt/test-command/
           if-no-files-found: ignore
+
+  rust:
+    name: Rust lint, contracts, migrations, formats
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config build-essential libssl-dev \
+            libfontconfig1-dev libfreetype-dev
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Rust lint and tests
+        run: bun run lint:rust
+
+      - name: Generated contract checks
+        run: bun run check:types
+
+      - name: Settings schema check
+        run: bun run check:settings-schema
+
+      - name: Settings migration
+        run: bun run check:settings-migration
+
+      - name: Asset format drift
+        run: bun run check:asset-formats

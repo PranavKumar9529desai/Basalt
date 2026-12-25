@@ -24,6 +24,14 @@ describe("formatBenchmarkReport", () => {
     expect(md).toContain("# Search modal — benchmark");
   });
 
+  it("describes commitP50 neutrally for the post-React renderer", () => {
+    const md = formatBenchmarkReport("Search modal", [row()]);
+    expect(md).toContain(
+      "- commitP50 = synchronous interaction commit only, before deferred effects",
+    );
+    expect(md).not.toContain("React render+commit");
+  });
+
   it("adds commitP50 column only when a row carries it", () => {
     const md = formatBenchmarkReport("Search modal", [
       row({ commitP50Ms: 0.9 }),

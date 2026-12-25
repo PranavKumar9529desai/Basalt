@@ -23,16 +23,16 @@ The app-lifetime imperative owner created once by pure-TS `main.ts`, surviving s
 _Avoid_: AppRuntime, route loader, React root, service locator, global singleton
 
 **vault runtime** / **app hub**:
-`VaultRuntime` (implementation) and `AppHub` (pure contract in `@workspace/app-api`) — the vault-lifetime owner constructed once per active vault before paint and disposed as one unit on switch/close. Owns `DisposableStore` + reset registry, vault/tree (`VaultTreeIndex`), `DocumentAuthority`, `ViewStateRegistry`, workspace/drag/persistence, `ViewRegistry`/`ViewHost`, plugin host + contribution registry, search, graph sessions, recents, bookmarks, tag records, and bounded presentation caches. It is a plain contract/object, never a React context.
-_Avoid_: app runtime, global singleton, second vault runtime
+`VaultRuntime` (implementation) and `AppHub` (pure contract in `@workspace/app-api`) — the vault-lifetime owner constructed once per active vault before paint and disposed as one unit on switch/close. Owns `DisposableStore` + reset registry, vault/tree (`VaultTreeIndex`), `DocumentAuthority`, `ViewStateRegistry`, workspace/drag/persistence, `ViewRegistry`/`ViewHost`, plugin host + contribution registry, search, graph sessions, recents, bookmarks, tag records, and bounded presentation caches. It is a plain contract/object, never a React context. Internal vault wiring lives in `app-shell/appRuntime.ts` (`AppRuntime`, `getRegisteredAppRuntime`, implementing `VaultRuntime`) and `app-shell/viewServices.ts` (`ViewServicesBundle`, `createViewServices`); these are host/vault-scoped wiring names, not globals.
+_Avoid_: global service locator, singleton vault runtime, second vault runtime
 
 **app-api**:
 `@workspace/app-api`, the pure TypeScript contract package below `features/`: canonical interfaces (`BasaltHost`, `VaultRuntime`/`AppHub`, service ports, `BasaltView`, `ViewMountContext`, `ViewDescriptor` metadata, event map, document/settings/workspace contracts, shared domain types) plus pure domain classes (`DocumentAuthority`, `ViewStateRegistry`, `EventBus`). Forbidden imports: React/JSX, UI/editor/views/commands/keybindings packages, features, app-shell. Client implementations stay in shared wiring behind its interfaces.
 _Avoid_: contract bucket with runtime implementations, service locator
 
 **view services** / **picker services**:
-Retired per-vault service locators (`ViewServices`, `PickerServices`, `useViewServices`, `getViewEndpoints`, etc.) deleted in Stage 2. Views/controllers receive typed `ctx.app` capabilities or host/vault ports from `@workspace/app-api`; there are no module service stores.
-_Avoid_: ViewServices, PickerServices, service locator, boot services
+Retired per-vault global service locators (`useViewServices`, `getViewServices`, `usePickerServices`, `getViewEndpoints`, `getViewTransport`, `getSharedEndpoints`, `getBootEndpoints`, and their module stores) deleted in Stage 2. Views/controllers receive typed `ctx.app` capabilities or host/vault ports from `@workspace/app-api`; there are no module service stores. `PickerServices` remains a plain service type/object and `ViewServicesBundle`/`createViewServices` remain internal vault wiring in `app-shell/viewServices.ts`, passed explicitly to native view descriptors — never a global accessor.
+_Avoid_: global service locator, module service store, boot services
 
 **legacy view bridge** (retired):
 Former typed, allowlisted compatibility surface (`LegacyViewBridge`) used during Stages 2–4 to adapt not-yet-migrated legacy React views. Deleted in Stage 4 along with `@workspace/views` and `reactEscapeRoot.tsx` (`check-ui-contract.mjs`).
@@ -81,7 +81,7 @@ A registered surface — one `view descriptor` on `app.views`; a leaf renders a 
 _Avoid_: panel, sidebar tab, dock-only view
 
 **view descriptor**:
-The single registration record on `app.views`: stable `type`, primary native `BasaltView` factory/lifecycle, extension contract, chrome flags (`canRename`, `canToggleMode`, `canPin`, `closable`, `defaultOpen`, `keepAlive`), all placement metadata (side, `defaultOpen`, dock/ribbon order, icon), and `navigation: boolean` — false for tool views (File Explorer, Backlinks, Outgoing Links, Calendar, Bookmarks, Tags, Search, Recent files, Assets), which never take the active note target or `Escape` focus. Legacy React components are adapted only through the temporary bridge. Replaces the former leaf-registry/dock-view split and duplicated dock/ribbon lists.
+The single registration record on `app.views`: stable `type`, primary native `BasaltView` factory/lifecycle, extension contract, chrome flags (`canRename`, `canToggleMode`, `canPin`, `closable`, `defaultOpen`, `keepAlive`), all placement metadata (side, `defaultOpen`, dock/ribbon order, icon), and `navigation: boolean` — false for tool views (File Explorer, Backlinks, Outgoing Links, Calendar, Bookmarks, Tags, Search, Recent files, Assets), which never take the active note target or `Escape` focus. All built-in views are native `BasaltView` descriptors; the legacy React component slot/bridge is retired. Replaces the former leaf-registry/dock-view split and duplicated dock/ribbon lists.
 _Avoid_: leafRegistry, dock view registration, duplicated dock/ribbon metadata, component switch
 
 **BasaltView**:
@@ -115,7 +115,7 @@ The clone of a destination pane that the `DragController` slides into the post-s
 _Avoid_: split preview, drag preview pane
 
 **React escape root** / **vendor island**:
-The single host-owned lazy React portal root (`app-shell/vendorEscapeRoot.tsx`) used exclusively by quarantined third-party React-only vendor libraries (`@excalidraw/excalidraw` in `features/drawing`, `@xyflow/react` in `features/canvas`). Keyed by stable per-leaf host elements so reparenting/hiding moves DOM without unmounting; modals/pickers/banners hoist to `OverlayHost`. A **vendor island** is one such lazy vendor leaf with documented agent coverage limits. Zero first-party React remains (`check-ui-contract.mjs`); Calendar runs natively on `@fullcalendar/core`.
+The single host-owned lazy React portal root (`app-shell/vendorEscapeRoot.tsx`) used exclusively by quarantined third-party React-only vendor libraries (`@excalidraw/excalidraw` in `features/drawing`, `@xyflow/react` in `features/canvas`). Keyed by stable per-leaf host elements so reparenting/hiding moves DOM without unmounting. A **vendor island** is one such lazy vendor leaf with documented agent coverage limits: island banners, pickers, context menus, and toolbar actions render plain HTML through each island's `vendorUi.tsx` with zero `@ui-sdk/core` registration, while host-owned shell chrome outside the islands remains agent-legible. Zero first-party React remains (`check-ui-contract.mjs`); Calendar runs natively on `@fullcalendar/core`.
 _Avoid_: LeafPortalHost, per-leaf React root, React in first-party code, multiple React roots
 
 **canonical document authority**:

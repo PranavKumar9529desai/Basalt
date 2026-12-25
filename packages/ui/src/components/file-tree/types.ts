@@ -15,26 +15,3 @@ export interface FileNode {
   mtime?: number;
   ctime?: number;
 }
-
-export interface FileTreeProps<T extends FileNode = FileNode> {
-  nodes: T[]; // Flat array of VISIBLE nodes
-  selectedIds?: Set<string>;
-  openFolders?: ReadonlySet<string>;
-  cutIds?: ReadonlySet<string>;
-  renamingId?: string | null;
-  renamingName?: string | null;
-  onSelect: (node: T, e: React.UIEvent) => void;
-  onToggleExpand: (node: T, e: React.UIEvent) => void;
-  /** Middle-click on a file row: open in a new tab. */
-  onAuxClick?: (node: T, e: React.MouseEvent) => void;
-  onContextMenu?: (node: T, e: React.MouseEvent) => void;
-  onBackgroundContextMenu?: (e: React.MouseEvent) => void;
-  /** Called when the user confirms an inline edit (Enter or blur with text). */
-  onCommitEdit?: (node: T, newName: string) => void;
-  /** Called when the user cancels an inline edit (Escape or blur with empty). */
-  onCancelEdit?: (node: T) => void;
-  /** Called on primary pointerdown over a file row (not folders). The caller
-   *  decides whether the press becomes a drag (threshold) or stays a click. */
-  onDragStart?: (node: T, e: React.PointerEvent) => void;
-  className?: string;
-}

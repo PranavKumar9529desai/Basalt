@@ -1887,13 +1887,13 @@ describe("basalt/no-adhoc-icon-dom", () => {
   it("ignores tests, icon/brand implementation modules, examples and allowlisted structural SVG", () => {
     for (const filename of [
       "/home/user/Basalt/packages/ui/src/components/prompt/PromptList.test.ts",
-      "/home/user/Basalt/packages/ui/src/components/icons/dom.ts",
-      "/home/user/Basalt/packages/ui/src/components/brand/BasaltMark.tsx",
+      "/home/user/Basalt/packages/ui/src/components/icons/index.ts",
+      "/home/user/Basalt/packages/ui/src/components/brand/BasaltMark.ts",
       "/home/user/Basalt/apps/plugins/examples/pomodoro/ui/src/components/AnalogClock.tsx",
       "/home/user/Basalt/apps/desktop/src/renderer/features/folder-view/components/FolderShape.ts",
       "/home/user/Basalt/packages/editor/src/preview/inline-marks.ts",
-      "/home/user/Basalt/packages/ui/src/components/preview.tsx",
-      "/home/user/Basalt/packages/ui/src/components/icons/Icon.tsx",
+      "/home/user/Basalt/packages/ui/src/components/preview.ts",
+      "/home/user/Basalt/packages/ui/src/components/icons/dom.ts",
     ]) {
       expect(
         run(
@@ -1936,7 +1936,7 @@ describe("basalt/no-react-in-runtime-layers", () => {
   };
 
   it("reports React, React DOM, and @ui-sdk/react imports in first-party app code", () => {
-    for (const source of ["react", "react-dom/client", "react/jsx-runtime", "@ui-sdk/react"]) {
+    for (const source of ["react", "react-dom/client", "react/jsx-runtime", "@ui-sdk/react", "scheduler"]) {
       const reported = run(RENDERER, "ImportDeclaration", {
         source: literal(source),
       });
@@ -1979,6 +1979,28 @@ describe("basalt/no-react-in-runtime-layers", () => {
       });
       expect(reported, filename).toHaveLength(0);
     }
+  });
+
+  it("does not exempt recreated deleted first-party React paths", () => {
+    for (const filename of [
+      "/home/user/Basalt/packages/commands/src/react.ts",
+      "/home/user/Basalt/packages/keybindings/src/react.tsx",
+      "/home/user/Basalt/packages/keybindings/src/useKeybindingScope.ts",
+      "/home/user/Basalt/packages/ui/src/components/tabs/useTabOverflow.ts",
+      "/home/user/Basalt/packages/utils/src/eventListener.ts",
+    ]) {
+      const reported = run(filename, "ImportDeclaration", {
+        source: literal("react"),
+      });
+      expect(reported, filename).toHaveLength(1);
+    }
+  });
+
+  it("reports scheduler imports outside the vendor islands", () => {
+    const reported = run(RENDERER, "ImportDeclaration", {
+      source: literal("scheduler"),
+    });
+    expect(reported).toHaveLength(1);
   });
 
   it("reports first-party JSX outside the vendor islands", () => {

@@ -55,9 +55,9 @@ if (isDrawingPath(path)) { ... }
 
 Leaves are owned by the imperative `Workspace` tree in `features/workspace/`
 (`core/Workspace.ts` coordinator; leaf lifecycle operations in
-`core/workspaceLayout.ts`); there is no tab store. React leaf views mount
-through `LeafPortalHost` keyed by `leaf.id`, so a move reparents DOM instead
-of remounting.
+`core/workspaceLayout.ts`); there is no tab store. Native `BasaltView`
+instances mount through `ViewHost` on each leaf's stable `contentEl` keyed by
+`leaf.id`, so a move reparents DOM without remounting or disposing the view.
 
 - Open, activate, move, split, and close go through the public `Workspace`
   API; other surfaces never construct tree nodes or mutate children directly
@@ -72,16 +72,16 @@ of remounting.
 
 ### 13.4 Registry-First Leaf Capabilities (ADR-011)
 
-Chrome capabilities (such as `canRename`, `canToggleMode`) MUST be declared on the `ViewDescriptor` (`packages/views/src/types/descriptor.ts`) in the `registerBuiltinViews` entry in `app-shell/registrations.ts` and read by UI chrome from the resolved descriptor on `app.views`.
+Chrome capabilities (such as `canRename`, `canToggleMode`) MUST be declared on the `ViewDescriptor` (`packages/app-api/src/views.ts`) in the `createBuiltinViewDescriptors` entries in `app-shell/registrations.ts` and read by UI chrome from the resolved descriptor on `app.views`.
 
-```tsx
+```ts
 // ❌ WRONG — hardcoding leaf types in workspace chrome
-canRename={leaf.type === "canvas" || leaf.type === "drawing" || leaf.type === "kanban"}
-canToggleMode={leaf.type === "markdown"}
+const canRename = leaf.type === "canvas" || leaf.type === "drawing" || leaf.type === "kanban";
+const canToggleMode = leaf.type === "markdown";
 
 // ✅ CORRECT — capability flag on the resolved ViewDescriptor
-canRename={Boolean(descriptor?.canRename)}
-canToggleMode={Boolean(descriptor?.canToggleMode)}
+const canRename = Boolean(descriptor?.canRename);
+const canToggleMode = Boolean(descriptor?.canToggleMode);
 ```
 
 ### 13.5 Command Registry Authority (packages/commands)

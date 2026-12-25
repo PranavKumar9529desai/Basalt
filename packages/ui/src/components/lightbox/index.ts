@@ -1,4 +1,3 @@
-export { ImageLightbox } from "./ImageLightbox";
 export {
   mountImageLightbox,
   type ImageLightboxHandle,

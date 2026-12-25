@@ -1,4 +1,3 @@
-// Pure non-React compatibility surface. Legacy React component removed (Stage 4).
 import { cn } from "@workspace/ui/lib/utils";
 
 export type SegmentedControlOrientation = "horizontal" | "vertical";
@@ -45,7 +44,3 @@ export function segmentedControlItemClassName(size: SegmentedControlSize = "sm",
 export function segmentedControlIndicatorClassName(className?: string): string {
   return cn(SEGMENTED_CONTROL_INDICATOR_CLASS, className);
 }
-export function SegmentedControl<T extends string = string>(_props: SegmentedControlProps<T>): null { return null; }
-export function SegmentedControlItem(_props: SegmentedControlItemProps): null { return null; }
-export function SegmentedControlIndicator(_props: SegmentedControlIndicatorProps): null { return null; }
-export function createSegmentedControlController(): Record<string, unknown> { return {}; }

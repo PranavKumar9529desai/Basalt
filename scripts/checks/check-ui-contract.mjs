@@ -14,9 +14,9 @@
  *    module (`search-input`, `PromptHeader`, `input`), so a new search field
  *    cannot clone the clear affordance instead of using `SearchInput`.
  * 3. Stage 4 final contract: first-party source imports no React/React DOM/
- *    @ui-sdk/react (only the vendor islands and single host escape root are
- *    exempt), no first-party JSX outside those vertices, and legacy view
- *    bridge/service-locator names stay absent.
+ *    scheduler/@ui-sdk/react (only the vendor islands and single host escape
+ *    root are exempt), no first-party .tsx/.jsx or JSX outside those vertices,
+ *    and legacy view bridge/service-locator names stay absent.
  *
  *   node scripts/checks/check-ui-contract.mjs [--root <dir>]
  */
@@ -68,7 +68,7 @@ export const LEGACY_SYMBOLS = [
 ];
 
 /** Modules allowed to import InputClearButton (basename, no extension). */
-export const INPUT_CLEAR_ALLOWLIST = new Set(["search-input", "PromptHeader", "input"]);
+export const INPUT_CLEAR_ALLOWLIST = new Set(["PromptHeader"]);
 
 const SOURCE_ROOTS = ["apps/desktop/src", "packages/ui/src"];
 const MOTION_ROOTS = ["apps/desktop/src", "packages/ui/src", "packages/editor/src"];
@@ -182,7 +182,7 @@ export function checkFloatingSurfacePolarity(root) {
 }
 
 const REACT_IMPORT_RE =
-  /^(?:react|react-dom)(?:\/|$)|^@ui-sdk\/react(?:\/|$)|^@workspace\/views(?:\/|$)|^@workspace\/(?:utils|commands|keybindings)\/react(?:-entry)?$/;
+  /^(?:react|react-dom|scheduler)(?:\/|$)|^@ui-sdk\/react(?:\/|$)|^@workspace\/views(?:\/|$)|^@workspace\/(?:utils|commands|keybindings)\/react(?:-entry)?$/;
 
 const LEGACY_VIEW_MODULE_RE = /^@workspace\/views(?:\/|$)/;
 
@@ -221,13 +221,6 @@ function collectModuleSpecifiers(sourceFile, out) {
     } else if (
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments.length === 1 &&
-      ts.isStringLiteralLike(node.arguments[0])
-    ) {
-      out.push(node.arguments[0].text);
-    } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       node.arguments.length >= 1 &&
       ts.isStringLiteralLike(node.arguments[0])
     ) {
@@ -257,11 +250,29 @@ function walkRepoSource(root, relativeRoot, out) {
   }
 }
 
+/** Stage 4 final gate: no .tsx/.jsx files under first-party packages/ui or renderer outside the exact vendor islands. */
+export function checkFirstPartyFileTypes(root) {
+  const problems = [];
+  const files = [];
+  walkRepoSource(root, "packages/ui/src", files);
+  walkRepoSource(root, "apps/desktop/src/renderer", files);
+  for (const file of files) {
+    const ext = path.extname(file);
+    if (ext !== ".tsx" && ext !== ".jsx") continue;
+    const rel = path.relative(root, file).split(path.sep).join("/");
+    if (isTestPath(rel) || isVendorOrEscapeRoot(rel)) continue;
+    problems.push(
+      `FIRST_PARTY_TSX: ${rel} is a .tsx/.jsx module outside the vendor islands / escape root; first-party UI is vanilla TypeScript/DOM`,
+    );
+  }
+  return problems;
+}
+
 /** Stage 4 final gate: no first-party React imports or JSX outside vendor islands + escape root. */
 export function checkFirstPartyReact(root) {
   const problems = [];
   const files = [];
-  walkRepoSource(root, "apps/desktop/src/renderer", files);
+  walkRepoSource(root, "apps/desktop/src", files);
   walkRepoSource(root, "packages", files);
   for (const file of files) {
     if (!/\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
@@ -339,6 +350,7 @@ export function checkUiContract(root) {
     ...checkInputClearImporters(root),
     ...checkReducedMotion(root),
     ...checkFloatingSurfacePolarity(root),
+    ...checkFirstPartyFileTypes(root),
     ...checkFirstPartyReact(root),
     ...checkLegacySymbols(root),
   ];

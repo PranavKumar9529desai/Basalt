@@ -1,6 +1,5 @@
 /**
- * Pure highlight-index computation shared by the React `HighlightedText`
- * consumer and the imperative prompt rows.
+ * Pure highlight-index computation shared by the imperative prompt rows.
  */
 
 /** Maps UTF-8 byte offsets (Rust match indices) to UTF-16 code-unit offsets. */

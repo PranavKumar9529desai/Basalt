@@ -113,13 +113,23 @@ shared wiring behind `app-api` interfaces.
 
 TanStack Router and its route tree, React renderer entry `main.tsx`,
 `routeTree.gen.ts`, `AppShell.tsx`, `WorkspaceHost.tsx`, `bootstrapSession`,
-`AppRuntime`, `ViewServices`, `PickerServices`, their module stores and
-accessors (`useViewServices`, `getViewServices`, `usePickerServices`,
-`getViewEndpoints`, `getViewTransport`, `getSharedEndpoints`,
-`getBootEndpoints`), `stashPendingBoot`/`takePendingBoot`, route invalidation
-threading, and the StrictMode deferred-disposal workaround. Stage 4 also
-deleted `LegacyViewBridge`, `reactEscapeRoot.tsx`, and the React `OverlayHost`
-bridge; `OverlayHost` is now purely imperative (`nativeOverlays.ts`).
+their module stores and global service-locator accessors (`useViewServices`,
+`getViewServices`, `usePickerServices`, `getViewEndpoints`, `getViewTransport`,
+`getSharedEndpoints`, `getBootEndpoints`), `stashPendingBoot`/`takePendingBoot`,
+route invalidation threading, and the StrictMode deferred-disposal workaround.
+Stage 4 also deleted `LegacyViewBridge`, `reactEscapeRoot.tsx`, and the React
+`OverlayHost` bridge; `OverlayHost` is now purely imperative
+(`nativeOverlays.ts`).
+
+**Retained internal wiring names (not deleted):** the files
+`apps/desktop/src/renderer/app-shell/appRuntime.ts` (exports `AppRuntime` and
+`getRegisteredAppRuntime`) and
+`apps/desktop/src/renderer/app-shell/viewServices.ts` (exports
+`ViewServicesBundle` and `createViewServices`) still exist as host/vault-scoped
+wiring behind `BasaltHost`/`VaultRuntime`; `PickerServices` remains a plain
+type/object passed explicitly alongside the editor view services to native view
+descriptors. They are not globals or module service stores, and views receive
+typed `ctx.app` capabilities or host/vault ports from `@workspace/app-api`.
 
 ## Verification
 

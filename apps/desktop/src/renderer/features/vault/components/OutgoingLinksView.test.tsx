@@ -205,8 +205,8 @@ describe("OutgoingLinksView", () => {
       "a-very-long-folder-name/the-first-candidate-note.md",
     );
     expect(label?.className).toContain("truncate");
-    expect(label).toHaveAttribute(
-      "title",
+    expect(label).not.toHaveAttribute("title");
+    expect(label?.textContent).toBe(
       "a-very-long-folder-name/the-first-candidate-note.md",
     );
   });

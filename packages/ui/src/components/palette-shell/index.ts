@@ -1,1 +1,1 @@
-export { HighlightedText, type HighlightedTextProps } from "./HighlightedText";
+export * from "./highlight";

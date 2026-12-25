@@ -1,4 +1,3 @@
-export { FilePicker } from "./FilePicker";
 export { FilePickerController } from "./FilePickerController";
 export {
   FilePickerSurface,

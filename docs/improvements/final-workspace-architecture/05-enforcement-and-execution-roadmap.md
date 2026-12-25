@@ -15,12 +15,13 @@
    disable ban).
 3. No `useEffect` ban in `shared/`/`app-shell/`; `react/set-state-in-effect`
    turned off.
-4. No ban on module-level mutable singletons.
+4. No ban on module-level mutable singletons (G2 `no-module-mutable-singleton` remains pending/not yet wired; tracked as a follow-up).
 5. No Zustand/store-placement/cardinality enforcement.
 6. `no-mirror-store-fields` checks only four hardcoded names.
 7. `no-direct-vault-reads` checks only six literal `invoke()` strings.
-8. Exported rule completeness is unverified (`no-adhoc-font-size` missing from
-   `.oxlintrc.json`).
+8. ~~Exported rule completeness is unverified (`no-adhoc-font-size` missing from
+   `.oxlintrc.json`).~~ — **Fixed**: `basalt/no-adhoc-font-size` is wired into
+   `.oxlintrc.json` (errors; generated-contract files exempted as non-CSS).
 9. Eager-chunk React ban and `window.__basalt*` confinement remain;
    `check:app-api-deps`, `check-pure-leaf-graph.mjs`,
    `check-settings-contract.mjs`, `check:settings-schema`,
@@ -32,7 +33,7 @@
 | # | Gate | Enforces |
 | --- | --- | --- |
 | G1 | `basalt/no-react-in-runtime-layers` | No React/JSX/`useEffect` in `main.ts`, host, `packages/app-api`, `shared`, `app-shell` runtime/chrome, `features/*/runtime.ts`; extended at Stage 4 to all first-party code outside the vendor-island/escape-root allowlist. |
-| G2 | `basalt/no-module-mutable-singleton` | No top-level mutable `let`/Map/Set/Emitter/`create()` in host/shared/app-shell/pure runtime entries (single `main.ts` bootstrap exempt); dev/bench globals only through `HostDevBridge`. |
+| G2 | `basalt/no-module-mutable-singleton` | **Pending — not yet implemented or wired.** Target: no top-level mutable `let`/Map/Set/Emitter/`create()` in host/shared/app-shell/pure runtime entries (single `main.ts` bootstrap exempt); dev/bench globals only through `HostDevBridge`. Follow-up after module-store cleanup. |
 | G3 | Two-entrypoint import rule + suppression ratchet | Only `features/<f>/{types.ts,runtime.ts,index.ts}` from outside; runtime React/heavy-vendor-free; lazy UI barrel has no runtime re-exports; file-level disables banned in runtime layers; shrink-only suppression ledger; target zero `no-deep-feature-imports`. |
 | G4 | Package graph check | `app-api` forbidden edges; allowed downward edges acyclic; pure leaf package entries (`utils`, `commands`, `keybindings`, `icons`, `ui` main barrel) have no transitive React/heavy imports. |
 | G5 | Eager-chunk zero-React build assertion | Production entry/eager chunks contain no React/React DOM/scheduler/`@ui-sdk/react`; only allowlisted lazy vendor chunks may contain React. Active from Stage 1 completion; final first-party React ban landed in Stage 4 (`check-ui-contract.mjs`, `check-package-dependencies.mjs`). |
@@ -42,7 +43,8 @@
 
 Enforcement lands incrementally with each stage: no new bypasses, file-level
 disables banned in runtime layers, eager zero-React gate from Stage 1
-completion, final first-party React ban in Stage 4.
+completion, final first-party React ban in Stage 4. G2 remains a pending
+follow-up; do not cite it as an active gate until implemented and wired.
 
 ## 3. Four-Stage Execution Roadmap
 

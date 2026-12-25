@@ -69,9 +69,10 @@ interface TabsParentLike {
 
 /**
  * One open view (note, dock tool, graph, …). The leaf owns its DOM shell —
- * `.view-header` plus `.view-content` (`contentEl`) — while the React view
- * itself is portalled into `contentEl` by `LeafPortalHost`, so reparenting
- * this element between panes keeps the React view mounted (ADR-0139 §2.2).
+ * `.view-header` plus `.view-content` (`contentEl`) — and native `BasaltView`
+ * instances mount directly on its stable `contentEl` via `ViewHost`, so
+ * reparenting this element between panes keeps the view mounted
+ * (ADR-0139 §2.2, ADR-0149/0151).
  *
  * It also owns `tabHeaderEl` for its whole lifetime: the header is built once
  * and every title/icon/pin/active change mutates its children in place, so a

@@ -1217,11 +1217,14 @@ const noAdhocFontSize = {
     if (!/\.[cm]?[jt]sx?$/.test(file)) return {};
     if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
     if (!file.includes(SRC_APPS) && !file.includes("/packages/")) return {};
-    // PDF export sizes are print points and Excalidraw text carries a numeric
-    // canvas size — neither is CSS type, so the UI scale does not apply.
+    // PDF export sizes are print points, Excalidraw text carries a numeric
+    // canvas size, and generated settings schema values are Rust-owned numeric
+    // settings — none is CSS type, so the UI scale does not apply.
     if (
       file.includes("/features/export/") ||
-      file.includes("/features/drawing/")
+      file.includes("/features/drawing/") ||
+      /\.(?:gen|generated)\.ts$/.test(file) ||
+      file.includes("/packages/platform/src/generated/")
     )
       return {};
 
@@ -2320,7 +2323,7 @@ const NON_ICON_SVG_ALLOWLIST = [
   "/apps/desktop/src/renderer/features/folder-view/components/FolderShape.ts",
   "/packages/editor/src/perf/fixtures.ts",
   "/packages/editor/src/preview/inline-marks.ts",
-  "/packages/ui/src/components/preview.tsx",
+  "/packages/ui/src/components/preview.ts",
 ];
 
 function isIconImplementationFile(file) {
@@ -2351,8 +2354,8 @@ const noAdhocIconDom = {
       context.report({
         node,
         message:
-          `Ad-hoc icon SVG (${label}). Use a semantic icon name with the React ` +
-          `Icon adapter or createIconSvg from @workspace/ui/components/icons; ` +
+          `Ad-hoc icon SVG (${label}). Use a semantic icon name with ` +
+          `createIconSvg from @workspace/ui/components/icons; ` +
           `raw SVG DOM, markup strings and legacy helpers bypass the shared ` +
           `resolver and geometry table.`,
       });
@@ -2551,41 +2554,18 @@ const noAdhocPromptVirtualizer = {
  * author JSX outside those files either; type-only React imports are banned
  * so interfaces do not smuggle React back in.
  *
- * Tests are skipped (test-only React renderers stay for vendor islands), and
- * a bounded list of pre-existing package hook/benchmark modules outside this
- * stage's ownership is tolerated until a follow-up cleanup deletes them.
+ * Tests are skipped (test-only React renderers stay for vendor islands);
+ * there is no first-party source allowlist, so recreated legacy paths cannot
+ * bypass the rule.
  */
-const FIRST_PARTY_REACT_SOURCE_ALLOWLIST = new Set([
-  "/packages/benchmarks/src/harness.ts",
-  "/packages/commands/src/react.ts",
-  "/packages/keybindings/src/react.tsx",
-  "/packages/keybindings/src/useKeybindingScope.ts",
-  "/packages/ui/src/components/searchable-picker/types.ts",
-  "/packages/ui/src/components/tabs/reflow/useTabReflow.ts",
-  "/packages/ui/src/components/tabs/types.ts",
-  "/packages/ui/src/components/tabs/useTabDragDrop.ts",
-  "/packages/ui/src/components/tabs/useTabOverflow.ts",
-  "/packages/ui/src/components/theme-preview/useThemePickerNavigation.ts",
-  "/packages/ui/src/components/ui/popup-placement.ts",
-  "/packages/ui/src/lib/reducedMotion.ts",
-  "/packages/ui/src/lib/useListReflow.ts",
-  "/packages/utils/src/eventListener.ts",
-  "/packages/utils/src/useDebouncedValue.ts",
-  "/packages/utils/src/useDisposables.ts",
-]);
 const FIRST_PARTY_REACT_IMPORT =
-  /^(?:react|react-dom)(?:\/|$)|^@ui-sdk\/react(?:\/|$)|^@workspace\/views(?:\/|$)|^@workspace\/(?:utils|commands|keybindings)\/react(?:-entry)?$/;
+  /^(?:react|react-dom|scheduler)(?:\/|$)|^@ui-sdk\/react(?:\/|$)|^@workspace\/views(?:\/|$)|^@workspace\/(?:utils|commands|keybindings)\/react(?:-entry)?$/;
 
 function isFirstPartyReactExempt(file) {
   if (isTestFile(file)) return true;
-  if (
+  return (
     file.endsWith("/apps/desktop/src/renderer/app-shell/vendorEscapeRoot.tsx") ||
     isVendorIslandFile(file)
-  ) {
-    return true;
-  }
-  return [...FIRST_PARTY_REACT_SOURCE_ALLOWLIST].some((allowed) =>
-    file.endsWith(allowed),
   );
 }
 

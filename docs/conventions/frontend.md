@@ -6,33 +6,55 @@
 
 ## Naming
 
-```tsx
-// ✅ components
-EditorComponent.tsx      exports EditorComponent
-useEditor.ts             exports useEditor
+First-party renderer code is `.ts` (no `.tsx`/`.jsx`); `.tsx` exists only in
+`features/canvas`, `features/drawing`, and `app-shell/vendorEscapeRoot.tsx`
+(`check-ui-contract.mjs` enforces this).
+
+```ts
+// ✅ modules
+EditorController.ts      exports EditorController
+useCanvasNodeVisibility.ts  exports useCanvasNodeVisibility (vendor island only)
 features/tabs/types.ts   never tabs.types.ts / tab-types.ts
 features/app-shell/      kebab-case for multi-word folders
 btn      ← ❌ abbreviations
 ```
 
-A file named for a hook must export that hook: `useWorkspaceToggleStore.ts`
-exporting `useWorkspaceToggle` breaks the importer's ability to predict the
+A file named for a hook must export that hook: `useCanvasNodeVisibility.ts`
+exporting `useCanvasVisibility` breaks the importer's ability to predict the
 symbol.
 
 ## Feature layout
 
 ```
 features/<name>/
-├── index.ts          ← barrel: the ONLY public import surface for other layers
-├── types.ts          ← domain types and interfaces
+├── runtime.ts        ← boot-safe pure descriptor/activation/controllers (host imports)
+├── index.ts          ← lazy UI barrel; public import surface for other layers at runtime
+├── types.ts          ← domain types and interfaces (only cross-feature type import)
 ├── lib/              ← pure functions, lib/commands.ts
-├── store/            ← Zustand slice(s), or store.ts when there is exactly one
-├── hooks/            ← feature React hooks
-└── components/       ← PascalCase.tsx, named exports only
+├── components/       ← native DOM views/controllers (PascalCase or *.native.ts)
+└── hooks/            ← view-local signal/native hooks (React hooks only in vendor islands)
 ```
 
-Contexts that are not components live in `lib/` (e.g. `lib/CanvasContext.ts`).
-Pure logic (parsers, geometry, filters) never lives in `components/` or `hooks/`.
+Contexts/controllers that are not components live in `lib/`. Pure logic
+(parsers, geometry, filters) never lives in `components/` or `hooks/`. There
+are no Zustand stores.
+
+## Layers
+
+```ts
+// ❌ vault importing editor internals
+import { createEditorController } from "../../editor/components/EditorController";
+
+// ✅ the owning feature re-exports what the shell needs
+export { refreshVaultTree } from "./lib/refreshVaultTree";
+
+// ✅ shared/ wires features together through public surfaces
+import { refreshVaultTree } from "../features/vault";
+import { configureBasesHost } from "../features/bases";
+```
+
+A feature may import **types only** from another feature's `types.ts`, never
+re-export them.
 
 ## Layers
 
@@ -51,10 +73,11 @@ import { TagsView } from "../features/tags";
 A feature may import **types only** from another feature's `types.ts`, never
 re-export them.
 
-## Imperative workspace shell (ADR-0139, ADR-0147)
+## Imperative workspace shell (ADR-0139, ADR-0147, amended ADR-0149/0151)
 
 `features/workspace` builds its own DOM and stays React-free and Zustand-free;
-`LeafPortalHost` (in the app shell) is the React adapter that mounts leaf views.
+native `BasaltView` instances mount directly on each leaf's stable `contentEl`
+through `ViewHost` (in the vault runtime / app-shell wiring).
 
 ```ts
 // ✅ a workspace class owns its element and its children's geometry
@@ -68,16 +91,21 @@ class WorkspaceLeaf extends WorkspaceItem {
 import { useState } from "react";
 ```
 
-One `LeafPortalHost` mounts every leaf view; reparenting `leaf.containerEl`
-never changes the React parent, so nothing unmounts:
+`ViewHost` mounts every native `BasaltView` once per stable leaf on its
+`contentEl` (lazy first-visible); reparenting `leaf.containerEl` keeps the same
+`contentEl` and view instance, so nothing remounts or loses editor state:
 
-```tsx
-// ✅ in app-shell/LeafPortalHost.tsx
-createPortal(<LeafView key={leaf.id} leaf={leaf} />, leaf.contentEl);
+```ts
+// ✅ native BasaltView mount owned by ViewHost (app-shell/views/)
+const view = descriptor.createView();
+view.mount(leaf.contentEl, ctx);
 
-// ❌ a React root per pane: moving the pane destroys CodeMirror scroll,
+// ❌ a new root per pane: moving the pane destroys editor scroll,
 //    selection and undo history
 ```
+
+Only quarantined React vendor islands (`features/canvas`, `features/drawing`)
+mount through the single lazy `app-shell/vendorEscapeRoot.tsx` root.
 
 The shell's gesture modules own frame-wide listeners per gesture through one
 `DisposableStore`; the `DragController` is the only drag pipeline (no
@@ -95,31 +123,32 @@ stays green without a ledger entry; the only compatibility module is
 
 ```ts
 // ✅ pull on mount, refresh on the event that names your data
-const app = getAppRuntime()?.app; // or passed as a prop from the shell
-useEffect(() => {
-  if (!app) return;
-  const reload = () =>
+function mountTagView(ctx: ViewMountContext, container: HTMLElement) {
+  const pull = () =>
     void loadTagRecords(() =>
-      app.endpoints.queries.get_tag_records().then(expectSuccess),
+      ctx.app.endpoints.queries.get_tag_records().then(expectSuccess),
     );
-  reload();
-  const off = app.events.on("vault:reset", reload);
-  return () => off();
-}, [app]);
+  pull();
+  ctx.disposables.add(ctx.app.events.on("vault:reset", pull));
+  // render into container from the pulled data
+}
 
 // ❌ mirror store fed by an event bridge — a second copy that drifts
-useEffect(() => {
-  setBacklinks(extractBacklinks(note));
-}, [path, revision]);
+ctx.app.events.on("vault:changed", () => {
+  mirroredBacklinks = extractBacklinks(note);
+});
 ```
 
 The hub is a plain object (`shared/app/`), never a React context; hidden and
 collapsed views issue no reads. Vault-derived reads go through the hub's
-endpoint tables/shared hooks (`app.vault`, `app.endpoints`, `ViewServices` in
-the runtime); `app.metadata` does not exist. A vault runtime owns one
-`DisposableStore`, rebuilt on vault switch; pre-vault surfaces use the
-boot/session endpoint seam, not hub/view services. See
-[`ARCHITECTURE.md`](../../ARCHITECTURE.md) §2–§4.
+endpoint tables/native view ports (`ctx.app` capabilities, `app.vault`,
+`app.endpoints`); `app.metadata` does not exist. Internal vault wiring in
+`app-shell/appRuntime.ts` (`AppRuntime`, `getRegisteredAppRuntime`) and
+`app-shell/viewServices.ts` (`ViewServicesBundle`, `createViewServices`,
+`PickerServices`) passes services explicitly to native view descriptors; they
+are not global service locators. A vault runtime owns one `DisposableStore`,
+rebuilt on vault switch; pre-vault surfaces use the boot/session endpoint seam.
+See [`ARCHITECTURE.md`](../../ARCHITECTURE.md) §2–§4.
 
 ## File budgets
 
@@ -130,75 +159,89 @@ jobs (split)?
 
 ## State anti-pattern
 
-```tsx
-// ❌ zustand echo chamber — store mirrors the hook
-useEffect(() => {
-  updateSession(group.id, {
-    selected: editor.selected,
-    content: editor.content,
-    backlinks: editor.backlinks,
-  });
-}, [editor.backlinks, editor.content, ...]);
+```ts
+// ❌ mirror store fed by events — a second copy that drifts
+const mirrored: Record<string, string> = {};
+ctx.app.events.on("vault:links-changed", () => {
+  mirrored[path] = renderBacklinks(note);
+});
 
-// ✅ pass data through props, or lift the hook to a shared parent
+// ✅ pull on read into the owning view; keep only local presentation state
 ```
 
 ## Styling
 
-```tsx
+```ts
 // ❌ raw palette / hex
-<div className="bg-blue-600 text-white">
-<div style={{ backgroundColor: "#0f172a" }}>
+row.className = "bg-blue-600 text-white";
+row.style.backgroundColor = "#0f172a";
 
 // ✅ tokens
-<div className="bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)]">
+row.className = "bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)]";
 
-// ✅ shadcn primitive
-import { Button } from "@workspace/ui/components/ui/button";
-<Button variant="default">Save</Button>
+// ✅ vanilla primitive mount (over @ui-sdk/core)
+import { mountVanillaButton } from "@workspace/ui/components/ui/vanilla-primitive";
+const save = mountVanillaButton({ ariaLabel: "Save", onClick: saveNote });
+toolbar.appendChild(save.element);
 
-// ❌ hand-rolled
-<button className="px-4 py-2 bg-[var(--sat-accent-primary)] rounded">Save</button>
+// ❌ hand-rolled interactive button without a primitive
+const raw = document.createElement("button");
+raw.className = "px-4 py-2 bg-[var(--sat-accent-primary)] rounded";
+raw.textContent = "Save";
 ```
 
 ## UI SDK primitives
 
-Adapters in `packages/ui/src/components/ui/` wrap `@ui-sdk/react` (pinned in
-the root catalog) and bake in `--sat-*` tokens; callers import the adapter,
-never `@ui-sdk/*` — lint enforces the seam. The version-matched docs ship in
-the package: `node_modules/@ui-sdk/react/docs/llms.txt` is the index, then
-`docs/components/<name>.md` per component. Read the page before using an unseen
-prop; never read `dist/`. Full seam map and cheat-sheet: the `basalt-ui` skill;
-upstream guidance is vendored at `.agents/skills/ui-sdk/`.
+Native controls mount through `packages/ui/src/components/ui/vanilla-primitive/`
+over pinned `@ui-sdk/core` (ADR-0136/0151). One private renderer adapter
+(`vanilla-primitive/renderer-adapter.ts`) owns all vendor renderer imports and
+bakes in `--sat-*` tokens; callers import the mounts from
+`@workspace/ui/components/ui/vanilla-primitive` and never `@ui-sdk/*`. The
+agent bridge imports `createAgent` only through
+`@workspace/ui/components/ui/agent`. There are no first-party React adapters;
+React lives only in the quarantined vendor islands.
 
-```tsx
-// ✅ adapter absorbs the vendor idiom (single value is T | null, placeholder
-//    on the root); the feature sees only its own empty state
-<Select placeholder="Unassigned" value={assignee ?? null} onValueChange={setAssignee}>
-  <SelectTrigger><SelectValue /></SelectTrigger>
-  <SelectContent>{people.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
-</Select>
+```ts
+import {
+  mountVanillaButton,
+  mountVanillaDialog,
+  mountVanillaInput,
+  mountVanillaPopover,
+  mountVanillaSegmentedControl,
+  mountVanillaSelect,
+  mountVanillaTooltip,
+  mountVanillaToggle,
+} from "@workspace/ui/components/ui/vanilla-primitive";
 
-// ✅ slider is array-native on the adapter surface, even for one thumb
-<Slider.Root value={[size]} onValueChange={([next]) => setSize(next ?? size)}>
+// Controls mount on real DOM, expose the vendor agent surface, and update in place.
+const filter = mountVanillaInput({
+  ariaLabel: "Filter notes",
+  attributes: { placeholder: "Filter…" },
+  onValueChange: (value) => applyFilter(value),
+});
+ctx.disposables.add(() => filter.destroy());
 
-// ✅ menu actions ride the item-level wrapper surface (onSelect / onClick);
-//    the vendor root onAction is not exposed
-<DropdownMenu>
-  <DropdownMenuTrigger>Actions</DropdownMenuTrigger>
-  <DropdownMenuContent>
-    <DropdownMenuItem value="rename" onSelect={rename}>Rename</DropdownMenuItem>
-  </DropdownMenuContent>
-</DropdownMenu>
+// Single-select rows use segmented control (reconciles `items` by value).
+const mode = mountVanillaSegmentedControl({
+  ariaLabel: "File kind",
+  items: [
+    { value: "notes", text: "Notes" },
+    { value: "assets", text: "Assets" },
+  ],
+  value: "notes",
+  onValueChange: (value) => setMode(value),
+});
+ctx.disposables.add(() => mode.destroy());
 
-// ✅ checkbox indeterminate is a string state, styled via data-indeterminate
-<Checkbox checked="indeterminate" onCheckedChange={toggleAll} aria-label="Select all" />
-
-// ✅ calendar values are ISO strings on the adapter surface; the adapter has
-//    no today helper — pass an ISO string via `today` or omit it (browser
-//    today) — never a Date, never a vendor import
-<Calendar value={due} onValueChange={setDue} min={today} />
+// Menus/popovers/selects/dialogs/tooltips use the vanilla mounts; never `title=`.
+const tip = mountVanillaTooltip({ triggerEl: filter.element, text: "Filter notes" });
+ctx.disposables.add(() => tip.destroy());
 ```
+
+Mounts own attribute merge, class/style composition, part binding, and
+mount/update/destroy lifecycle; destroy every handle in the view's
+`DisposableStore`. Dialog/popover content appends lazily to `container` or
+`document.body`.
 
 Silent failures (no error, wrong behavior):
 
@@ -206,18 +249,18 @@ Silent failures (no error, wrong behavior):
   global stylesheet (`App.css` opens with it — that bare form is the used
   mechanism, not a `layer.css` import): layer order is fixed at first
   declaration, so a late or missing declaration lets vendor defaults
-  override adapter styles.
-- Bare `data-selected:` instead of `data-[selected]:` — Tailwind generates
-  nothing. Boolean attrs (`data-open`, `data-checked`) are fine bare.
+  override our styles.
+- Bare `data-checked:` instead of `data-[checked]:` for valued attributes —
+  Tailwind generates nothing. Boolean attrs (`data-open`, `data-pressed`,
+  `data-disabled`) are fine bare.
 - `side="inline-start"` — accepted upstream, wrong here; use `start`/`end`.
-- Importing `Portal`/`Positioner` parts or mounting a provider (`TooltipProvider`
-  and kin) — ui-sdk has neither; popups render in place in the top layer.
-- `nativeButton` on `render` — ui-sdk has no such prop and ignores it
-  silently. Use `render` (element or `(props, state) => node`) alone.
-- A scalar (non-array) slider value, non-root select `placeholder`, boolean
-  checkbox "indeterminate", `Date` calendar values — each compiles or renders
-  and lies.
-- `z-50` / `overflow` fixes around a popup — popups are top-layer and in-place;
+- No `Portal`/`Positioner` parts or provider wrappers (`TooltipProvider` and
+  kin) — ui-sdk has neither.
+- No `render`/`nativeButton` props on vanilla mounts: they bind real DOM
+  elements directly.
+- Slider values are arrays even for one thumb; checkbox indeterminate is a
+  string state; select values are nullable. Follow the mount option types.
+- `z-50` / `overflow` fixes around a popup — popups are top-layer/in-place;
   a clipped popup means a wrapping clickable ancestor is the bug.
 
 ### Typography roles (measured, not aspirational)
@@ -339,25 +382,26 @@ Enforced by `packages/theme/gates.ts`, `scripts/checks/check-tokens.mjs`, and `s
 
 ## T27 Agent Decision Rules (pointer-style, context-doc caps)
 
-- **toggle vs segmented vs radio**: radio is a no-go (no shipped adapter); toggle owns pressed semantics via Toggle adapter; segmentedControl is the shipped adapter for single-select rows (basalt/no-bridge-token-classes guards token classes).
+- **toggle vs segmented vs radio**: radio is a no-go (no shipped radio primitive); toggle owns pressed semantics via `mountVanillaToggle`; `mountVanillaSegmentedControl` is the shipped control for single-select rows (`basalt/no-bridge-token-classes` guards token classes).
 
-- **combobox policy**: ship the autocomplete adapter (FilterValueInput) as the canonical surface; use combobox/autocomplete adapters for typed input; never hand-roll portal/positioning — the adapter absorbs it.
+- **combobox policy**: typed/filter inputs use `mountVanillaInput` or the shared prompt/picker surfaces (`PromptShell`, `FilePickerSurface`, `CommandPaletteSurface`); menus/popovers/selects use the vanilla mounts. Never hand-roll portal/positioning or a parallel descriptor table.
 
-- **alert-dialog semantics**: ConfirmDialog on the alert-dialog adapter uses explicit `data-agent-confirm` sentences; pending actions refuse Escape; destructive deletals surface inline errors rather than silent close.
+- **alert-dialog semantics**: `mountConfirmDialog` drives `@ui-sdk/core` dialog semantics with explicit `data-agent-confirm` sentences; pending actions refuse Cancel/Escape and surface inline errors rather than silent close.
 
 - **per-row mount budget**: at most one popup/menu/tooltip per data row outside virtualization; virtualized per-row tooltips are accepted per ADR-0136; closed menu/popover per row is a no-go.
 
-- **sat-token baking rules**: adapters bake `--sat-*` tokens (basalt/no-bridge-token-classes enforces this). No shadcn token classes (`bg-primary`, etc.) in adapter string/className literals or `cn()`/`cva()` templates.
+- **sat-token baking rules**: mounts/helpers bake `--sat-*` tokens (`basalt/no-bridge-token-classes` enforces this in `packages/ui`). No shadcn token classes (`bg-primary`, etc.) in package string/className literals or `cn()`/`cva()` templates.
 
-- **SearchInput is the only search field**: all search-like inputs should resolve to the canonical SearchInput adapter; no clone constructions (PaneFilterInput, inline copies) — guidance, with `check-ui-contract.mjs` guarding the listed removed modules/importers.
+- **Shared search/filter inputs**: search-like fields reuse the canonical prompt/picker input surfaces (`PromptHeader` + shared input classes, `FilePickerSurface`) instead of inline clones; `check-ui-contract.mjs` guards the listed removed modules/importers.
 ## Vault read model (ADR-107, read side superseded by ADR-0139/0140)
 
 The write side has one choke point (ADR-063); the read side has one ingress.
 
 - **data family** — the vault-derived read groups: tree, tags, links,
   notes/metadata. Reads go through the generated endpoint tables bound to the
-  hub transport (`app.endpoints`; runtime views reach them via installed
-  `ViewServices`/shared hooks). A new surface reuses the existing pull hook
+  hub transport (`app.endpoints`; runtime views reach them via explicit
+  `ctx.app` capabilities and the internal `ViewServicesBundle` wired in
+  `app-shell/viewServices.ts`). A new surface reuses the existing pull
   pattern instead of inventing a second cache or refresh rule.
 - **change batch** — `Vault` emits one `VaultChange` per mutation. The host
   `ChangePublisher` coalesces app and external changes into one

@@ -1,4 +1,3 @@
-export { ClosingTab } from "./ClosingTab";
 export { computeReflow, EMPTY_REFLOW } from "./geometry";
 export type { ReflowPlan, TabRect } from "./geometry";
 export {

@@ -1,4 +1,3 @@
-// Pure non-React compatibility surface. Legacy React component removed (Stage 4).
 import { cn } from "@workspace/ui/lib/utils";
 
 export type ToggleGroupValueChangeReason = string;
@@ -28,8 +27,3 @@ const TOGGLE_SIZE_CLASS: Record<ToggleSize, string> = {
 export function toggleClassName(size: ToggleSize = "default", className?: string): string {
   return cn(TOGGLE_BASE_CLASS, TOGGLE_SIZE_CLASS[size], className);
 }
-export function Toggle(_props: ToggleProps): null { return null; }
-export function ToggleIcon(_props: ToggleIconProps): null { return null; }
-export function ToggleGroup<T extends string = string>(_props: ToggleGroupProps<T>): null { return null; }
-export function createToggleController(): Record<string, unknown> { return {}; }
-export function createToggleGroupController(): Record<string, unknown> { return {}; }

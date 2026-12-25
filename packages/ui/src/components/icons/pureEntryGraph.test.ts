@@ -205,8 +205,10 @@ describe("pure leaf package entries", () => {
     expect(ui.cn).toBeTypeOf("function");
     expect("useEventListener" in ui).toBe(false);
     const uiIcons = await import("@workspace/ui/components/icons");
-    expect(uiIcons.Icon).toBeTypeOf("function");
-    expect(uiIcons.resolveIcon).toBeTypeOf("function");
+    expect("Icon" in uiIcons).toBe(false);
+    expect(uiIcons.resolveIconName).toBe(icons.resolveIconName);
+    expect(uiIcons.resolveIcon).toBe(icons.resolveIconTarget);
+    expect(uiIcons.resolveIconTarget).toBe(icons.resolveIconTarget);
     expect(uiIcons.createIconSvg).toBe(icons.createIconSvg);
   });
 });

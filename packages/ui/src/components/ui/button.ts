@@ -1,5 +1,3 @@
-// Pure non-React compatibility surface. Legacy React component removed (Stage 4).
-import { cn } from "@workspace/ui/lib/utils";
 import { cva } from "class-variance-authority";
 
 const buttonVariants = cva(
@@ -39,22 +37,4 @@ const buttonVariants = cva(
   },
 );
 
-export interface ButtonStateProps {
-  disabled: boolean;
-  pending: boolean;
-  error: unknown;
-}
-
-export type ButtonProps = Record<string, unknown> & {
-  variant?: "default" | "outline" | "secondary" | "ghost" | "destructive";
-  size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
-  className?: string;
-};
-export type UnstyledButtonProps = Record<string, unknown> & { className?: string };
-
-export function Button(_props: ButtonProps): null { return null; }
-export function UnstyledButton(_props: UnstyledButtonProps): null { return null; }
-
 export { buttonVariants };
-
-void cn;

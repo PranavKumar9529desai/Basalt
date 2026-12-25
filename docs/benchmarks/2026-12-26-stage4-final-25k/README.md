@@ -7,6 +7,7 @@
 - **Runs per surface:** 2 (`r1`, `r2`)
 - **Vault:** `/tmp/basalt-bench-vault-25k` (`25,000` notes, `5,405,903` bytes, `sha256=538fcfe751519d1695d5e8540729047e7e0ef705269232d80d4ae6a32161c5ba`, see [`vault-manifest.json`](./vault-manifest.json))
 - **Launch path:** Packaged `apps/desktop/dist-packages/linux-unpacked/desktop` (`VITE_BENCH=1`, XWayland `x11`) launched silently onto Hyprland workspace `2 silent` via `hyprctl eval 'hl.exec_cmd(..., { workspace = "2 silent" })'` with no focus/workspace switching. All TTI runs report `document unfocused at layout (1=yes) = 1.0`.
+- **Result:** **trade** (per [scorecard rules](../../conventions/performance-work.md#scorecard-rules) and [review-standards Rule 1](../../conventions/review-standards.md#rule-1--full-paired-scorecard): boot TTI and retained heap are **improved**; `open_note_bundle` 1.59 MB mean (`11.47–12.33` vs `9.39–10.60` ms) and `refreshVaultTree()` p50 (`51.9–53.1` vs `46.1–47.5` ms) are **worsened**; `get_vault_tree` IPC is **mixed**)
 - **Gate verdict:** unchanged (no threshold, phase, sampling rule, or assertion edited)
 
 ## Reproduction
@@ -38,28 +39,41 @@
 | `get_vault_tree` IPC mean / p50 / p95 (ms) | 6.10–6.96 / 5.9–6.2 / 7.6–12.1 | 7.19–13.31 / 6.8–7.7 / 10.9–12.6 | mixed (r1 max 163.7 ms spike) |
 | Rust `get_vault_tree:cached-binary` total (ms) | 0.003 | 0.003–0.004 | comparable |
 | `open_note_bundle` small mean / p50 / p95 (ms) | 0.30–0.66 / 0.2–0.7 / 0.9–1.2 | 0.48–1.42 / 0.4–0.9 / 1.0–7.0 | mixed |
-| `open_note_bundle` 1.59 MB mean / p50 / p95 (ms) | 9.39–10.60 / 9.3–9.6 / 10.1–14.7 | 11.47–12.33 / 11.4–11.6 / 13.2–14.4 | slightly slower |
+| `open_note_bundle` 1.59 MB mean / p50 / p95 (ms) | 9.39–10.60 / 9.3–9.6 / 10.1–14.7 | 11.47–12.33 / 11.4–11.6 / 13.2–14.4 | **worsened** (mean/p50/p95 slower) |
 | `open_note_bundle` 1.59 MB UTF-8 integrity | `largeTextOk: true` | `largeTextOk: true` | pass |
-| `refreshVaultTree()` mean / p50 / p95 (ms) | 49.00–50.87 / 46.1–47.5 / 59.1–79.8 | 53.63–55.61 / 51.9–53.1 / 57.5–78.8 | mixed / slightly slower p50 |
+| `refreshVaultTree()` mean / p50 / p95 (ms) | 49.00–50.87 / 46.1–47.5 / 59.1–79.8 | 53.63–55.61 / 51.9–53.1 / 57.5–78.8 | **worsened** p50; p95 mixed |
 | Post-GC JS heap before refresh (MiB) | 42.59–42.64 | 35.57–35.58 | **improved** (−7.0 MiB) |
 | Post-GC JS heap after refresh (MiB) | 59.40–59.44 | 38.02 | **improved** (−21.4 MiB) |
 | Post-GC heap used delta after `refreshVaultTree()` (MiB) | +16.80–16.81 | +2.44–2.45 | **improved** (6.9× smaller) |
 | Post-GC heap used delta after 1 extra refresh (KiB) | +6.3–10.0 | +7.7–10.8 | comparable (no leak) |
 
-Zero-React eager preload is enforced by the production build gate (`assertCleanEntryPreload` / `apps/desktop/vite/chunks.test.ts`); `react-vendor` stays lazy and unloaded on boot into native views.
+`loadedScriptCount: 0` in `t49-final-probe-r*.json` is a custom-protocol artifact: builds served over the custom protocol emit no resource-timing entries, so the probe did not measure loaded chunks or scripts. `reactChunksLoaded: []` is likewise not a loaded-chunk measurement. Zero-React eager preload is proven by the production build gate (`assertCleanEntryPreload` / `apps/desktop/vite/chunks.test.ts`); `react-vendor` stays lazy and unloaded on boot into native views.
 
-## `editor-typing` (`heavy-mixed`, 10/100/1024 KB, off-workspace `unfocused=1`)
+## `editor-typing` paired metrics (`heavy-mixed`, Stage 3 vs Stage 4, off-workspace `unfocused=1`)
 
-- On `prose-type@10KB` (0 timeouts in both `r1` and `r2`), `dispatch p50` was **4.80–5.40 ms** (`p95` 6.70–8.60 ms), `frame p50` **16.50–16.60 ms** (`p95` 17.30–20.70 ms).
-- The remaining 8 rows hit 10–12 `nextFrame()` timeouts per 15 samples due to off-workspace XWayland compositor pacing (`frame p50` 252.80–261.30 ms); `dispatch p50` stayed **2.70–11.00 ms**.
+Paired min–max ranges across the two archived runs per side (`t32-after-typing-r1/r2` for Stage 3 `6a74156cb`; `t49-final-typing-r1/r2` for Stage 4 `a59c2404c`), covering the five Rule 1 metrics for every available row.
+
+| Row (`scenario@sizeKB`) | dispatch p95 (ms) S3 → S4 | frame p95 (ms) S3 → S4 | builds/key S3 → S4 | ranges/key S3 → S4 | docBytes/key S3 → S4 |
+| --- | --- | --- | --- | --- | --- |
+| `prose-type@10KB` (0 timeouts) | 13.30–20.60 → 6.70–8.60 | 56.20–263.40 → 17.30–20.70 | 1.20–1.33 → 1.07–1.20 | 139.8–153.7 → 125.9–139.5 | 14,627–16,224 → 13,031–14,628 |
+| `widget-adjacent@10KB` * | 11.10–12.10 → 8.10–45.30 | 259.40–262.30 → 258.50–295.60 | 1.40–1.40 → 1.33–1.40 | 138.6–162.4 → 146.7–154.0 | 14,211–16,234 → 14,997–15,746 |
+| `delete-burst@10KB` * | 8.90–18.50 → 8.20–10.40 | 38.20–259.40 → 258.50–260.70 | 1.07–1.33 → 1.33–1.40 | 116.2–145.3 → 137.1–145.3 | 12,030–15,043 → 14,261–15,043 |
+| `prose-type@100KB` * | 5.90–7.50 → 5.30–6.40 | 19.10–256.10 → 255.50–256.60 | 1.13–1.60 → 1.40–1.40 | 141.7–194.1 → 175.0–175.0 | 15,861–21,643 → 19,592–19,631 |
+| `widget-adjacent@100KB` * | 6.50–9.60 → 7.20–8.60 | 17.80–255.20 → 257.60–258.30 | 1.13–1.47 → 1.40–1.53 | 98.6–183.3 → 121.8–133.4 | 11,516–20,686 → 14,226–15,580 |
+| `delete-burst@100KB` * | 17.70–17.80 → 8.10–17.10 | 43.50–268.00 → 258.40–267.50 | 1.40–2.07 → 2.07–2.40 | 161.3–323.3 → 227.6–316.7 | 25,210–43,750 → 40,067–43,810 |
+| `prose-type@1024KB` * | 10.20–11.00 → 6.80–10.20 | 50.00–261.00 → 257.00–260.40 | 1.13–1.33 → 1.33–2.13 | 116.0–132.0 → 118.7–183.7 | 14,638–15,896 → 13,829–19,065 |
+| `widget-adjacent@1024KB` * | 21.80–27.60 → 8.60–9.60 | 58.30–69.70 → 259.00–259.80 | 1.07–1.20 → 1.40–2.47 | 110.5–118.7 → 138.6–236.3 | 14,234–14,792 → 16,690–26,937 |
+| `delete-burst@1024KB` * | 23.80–25.90 → 21.70–23.00 | 47.60–64.20 → 270.00–270.60 | 1.13–1.20 → 1.40–1.53 | 102.6–116.9 → 138.6–149.1 | 13,601–14,646 → 16,056–16,423 |
+
+\* These 8 Stage 4 rows hit 10–12 `nextFrame()` timeouts per 15 samples in both runs from off-workspace XWayland compositor pacing. Their Stage 4 `frame p95` (and some Stage 3 ranges where timeouts occurred) measures the hidden-workspace frame cadence, not editor cost; structural telemetry is present in the archived JSON/Markdown reports for all rows, so no numbers are invented or interpolated. Only `prose-type@10KB` had zero timeouts in all Stage 3 and Stage 4 runs and is usable as a clean frame-pacing comparison.
 
 ## `note-open` Obstruction (Verbatim Failure Archived)
 
-Both `r1` and `r2` failed in `1KB/open-cold` with:
+Both `r1` and `r2` failed in `1KB/open-cold` with the archived error:
 
 `ERROR: editor did not load 1024B note in time`
 
-The verbatim `note-open-trace.md` recorded `ranges=75, widgets=5, eqMisses=0, toDom=1, measures=0` on rep 0 before hitting the 10 s timeout (`10011.00 ms`). That indicates the native Markdown editor did mount and render the note, while `openAndAwaitReady` in `apps/desktop/src/renderer/shared/benchmarks/noteOpen.ts` (outside T49 owned paths) wrapped `controller.onDocumentReady` after `await openFn()` / missed the readiness signal. Do not claim `note-open` / `warm-switch` numbers from this run; `noteOpen.ts` requires a follow-up fix.
+`t49-final-note-open-r1.md` and `t49-final-note-open-r2.md` are the archived verbatim reports. No `note-open-trace.md` is archived in this directory or listed in `sha256sum.txt`, so this README quotes no trace counters; the failure is tracked under #650 and `noteOpen.ts` requires a follow-up fix. Do not claim `note-open` / `warm-switch` numbers from this run.
 
 Isolated XDG profiles also log the expected `host_trash_paths: Failed to move item to trash` note during fixture cleanup. Small-vault numbers are not used anywhere in this archive.
 

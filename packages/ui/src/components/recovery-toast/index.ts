@@ -1,4 +1,3 @@
-export { RecoveryToast, type RecoveryToastProps } from "./RecoveryToast";
 export {
   mountRecoveryToast,
   type RecoveryToastHandle,

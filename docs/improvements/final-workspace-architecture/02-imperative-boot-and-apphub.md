@@ -9,8 +9,11 @@
 - `@tanstack/react-router`, `@tanstack/router-plugin`, `routeTree.gen.ts`,
   `routes/__root.tsx`, `routes/index.tsx`, `main.tsx` (replaced by pure `.ts`
   `main.ts`), `AppShell.tsx`, `WorkspaceHost.tsx`, `bootstrapSession.ts`,
-  `AppRuntime`, `ViewServices`/`PickerServices` and their module stores/
-  accessors, `invalidateRoute` threading, `stashPendingBoot`/`takePendingBoot`,
+  global `ViewServices`/`PickerServices` module stores/accessors
+  (`useViewServices`, `getViewServices`, etc.; internal vault-wiring names
+  `AppRuntime`, `ViewServicesBundle`, `createViewServices`, and the explicit
+  `PickerServices` object remain in `app-shell/`), `invalidateRoute` threading,
+  `stashPendingBoot`/`takePendingBoot`,
   `markInitialMountComplete`, and `pendingDisposeRuntime`/`disposeTokenRef`/
   `queueMicrotask` StrictMode workaround.
 - Route-loader React 19 scaffolding, router startup patch, and boot-time React
@@ -92,7 +95,7 @@ stateDiagram-v2
 6. host notices, overlay/recovery-modal state, clipboard/file-drag services;
 7. lazy WASM runtime with readiness/error and link-rule injection;
 8. boot failure/recovery screen, persistent transition overlay, `HostDevBridge`;
-9. single lazy React escape root (legacy migration + vendor islands only).
+9. single lazy React escape root (quarantined vendor islands only).
 
 ## 4. `VaultRuntime` / `AppHub` (Vault-Lifetime)
 
@@ -146,8 +149,7 @@ generation advance) call registered reset hooks.
   `workspace_painted`), `forceLayoutFlush()`, deferred preload scheduling, and
   single-shot report shape.
 - **Lazy activation seam:** `main.ts` -> `BasaltHost` boots splash and
-  boot-error states strictly without React, `@ui-sdk/react`, Zustand, or editor
-  chunks. `app-shell/hostVaultLoader.ts` dynamically loads the vault runtime,
+  boot-error states strictly without React/JSX, Zustand, or editor chunks. `app-shell/hostVaultLoader.ts` dynamically loads the vault runtime,
   contributions, and native views only when activating/switching/creating a
   vault; `app-shell/vendorEscapeRoot.tsx` loads lazily only for quarantined
   Excalidraw/XYFlow vendor islands. `HostDevBridge` swaps to
