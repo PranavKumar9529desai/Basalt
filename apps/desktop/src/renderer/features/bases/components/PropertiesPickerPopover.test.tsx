@@ -1,7 +1,47 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BaseResult } from "../types";
-import { PropertiesPickerPopover } from "./PropertiesPickerPopover";
+import { useEffect, useRef } from "react";
+import { signal, type Signal } from "@workspace/utils/pure";
+import {
+  mountPropertiesPicker,
+  type NativePropertiesPickerHandle,
+} from "./native/propertiesPicker";
+
+function PropertiesPickerPopover({
+  result,
+  patch,
+  onNotice,
+}: {
+  result: BaseResult | null;
+  patch: (change: any) => Promise<void>;
+  onNotice: (message: string) => void;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<NativePropertiesPickerHandle | null>(null);
+  const resultRef = useRef<Signal<BaseResult | null>>(signal<BaseResult | null>(result));
+  const callbacksRef = useRef({ patch, onNotice });
+  callbacksRef.current = { patch, onNotice };
+  useEffect(() => {
+    resultRef.current.set(result);
+  }, [result]);
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountPropertiesPicker({
+      result: resultRef.current,
+      patch: (change) => callbacksRef.current.patch(change as never),
+      onNotice: (msg) => callbacksRef.current.onNotice(msg),
+    });
+    handleRef.current = handle;
+    host.appendChild(handle.element);
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
+  return <div ref={hostRef} className="inline-flex" />;
+}
 
 const result = {
   properties: [{ id: "status", label: "Status", icon: "tag" }],

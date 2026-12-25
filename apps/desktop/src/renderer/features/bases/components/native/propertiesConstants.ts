@@ -1,0 +1,17 @@
+export const SUMMARY_AGGREGATES = [
+  "",
+  "Empty",
+  "Filled",
+  "Unique",
+  "Sum",
+  "Average",
+  "Min",
+  "Max",
+  "Median",
+  "Range",
+  "Stddev",
+  "Earliest",
+  "Latest",
+  "Checked",
+  "Unchecked",
+] as const;

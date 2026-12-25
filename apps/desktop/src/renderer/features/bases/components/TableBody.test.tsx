@@ -3,7 +3,93 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
-import { BaseTableGrid } from "./BaseTableGrid";
+import { useEffect, useRef } from "react";
+import {
+  mountBaseTableGrid,
+  type BaseTableGridInput,
+  type NativeBaseTableGridHandle,
+  type NativeTableRowHeight,
+} from "./native/tableGrid";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import type { BaseCellValue } from "../types";
+import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
+import type { BaseSort } from "./ListBody.helpers";
+
+interface BaseTableGridProps {
+  rows: BaseRow[];
+  sparseRows?: readonly (BaseRow | undefined)[];
+  totalCount?: number;
+  groups: BaseResult["groups"];
+  columns: BaseResult["columns"];
+  gridTemplateColumns: string;
+  rowHeight?: NativeTableRowHeight;
+  sort?: BaseSort[];
+  onSortColumn?: (columnId: string, nextSort: BaseSort[]) => void;
+  onResizeColumn?: (columnId: string, width: number) => void;
+  previewColumnIds?: string[] | null;
+  onPreviewColumnOrder?: (ids: string[] | null) => void;
+  onReorderColumns?: (ids: string[]) => void;
+  onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
+  onOpenPath?: (path: string, event?: ReactMouseEvent) => void;
+  editor?: Pick<PropertyEditorActions, "apply" | "mutate" | "options">;
+  onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
+  ensureRange?: BaseTableGridInput["ensureRange"];
+  onNotice?: (message: string) => void;
+  selectedPaths?: readonly string[];
+  onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
+  onDropToGroup?: (rowId: string, groupValue: BaseCellValue | null) => void;
+  onRefresh: () => Promise<void>;
+}
+
+function BaseTableGrid(props: BaseTableGridProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<NativeBaseTableGridHandle | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const toInput = (p: BaseTableGridProps): BaseTableGridInput => ({
+    rows: p.rows,
+    sparseRows: p.sparseRows,
+    totalCount: p.totalCount,
+    groups: p.groups,
+    columns: p.columns,
+    gridTemplateColumns: p.gridTemplateColumns,
+    rowHeight: p.rowHeight,
+    sort: p.sort,
+    previewColumnIds: p.previewColumnIds,
+    selectedPaths: p.selectedPaths,
+    onSortColumn: p.onSortColumn,
+    onResizeColumn: p.onResizeColumn,
+    onPreviewColumnOrder: p.onPreviewColumnOrder,
+    onReorderColumns: p.onReorderColumns,
+    onRowClick: (row, event) =>
+      p.onRowClick(row, event as unknown as ReactMouseEvent | undefined),
+    onOpenPath: p.onOpenPath
+      ? (path, event) =>
+          p.onOpenPath?.(path, event as unknown as ReactMouseEvent | undefined)
+      : undefined,
+    editor: p.editor,
+    onVisibleRangeChange: p.onVisibleRangeChange,
+    ensureRange: p.ensureRange,
+    onNotice: p.onNotice,
+    onToggleRowSelection: p.onToggleRowSelection,
+    onDropToGroup: p.onDropToGroup,
+    onRefresh: p.onRefresh,
+  });
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountBaseTableGrid(host, toInput(propsRef.current));
+    handleRef.current = handle;
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    handleRef.current?.update(toInput(props));
+  });
+  return <div ref={hostRef} className="flex min-h-0 flex-1 flex-col" />;
+}
 
 afterEach(() => {
   cleanup();

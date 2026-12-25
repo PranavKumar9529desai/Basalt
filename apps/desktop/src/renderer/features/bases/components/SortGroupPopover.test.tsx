@@ -1,7 +1,55 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BaseResult } from "../types";
-import { SortPopover } from "./SortGroupPopover";
+import { useEffect, useRef } from "react";
+import { signal } from "@workspace/utils/pure";
+import {
+  mountSortPopover,
+  type NativeSortPopoverHandle,
+} from "./native/sortGroupPopover";
+import type { BaseSort } from "./ListBody.helpers";
+
+function SortPopover({
+  result,
+  activeSort,
+  patch,
+  onNotice,
+}: {
+  result: BaseResult | null;
+  activeSort: BaseSort[];
+  patch: (change: any) => Promise<void>;
+  onNotice: (message: string) => void;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<NativeSortPopoverHandle | null>(null);
+  const resultRef = useRef(signal<BaseResult | null>(result));
+  const sortRef = useRef(signal<BaseSort[]>(activeSort));
+  const callbacksRef = useRef({ patch, onNotice });
+  callbacksRef.current = { patch, onNotice };
+  useEffect(() => {
+    resultRef.current.set(result);
+  }, [result]);
+  useEffect(() => {
+    sortRef.current.set(activeSort);
+  }, [activeSort]);
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountSortPopover({
+      result: resultRef.current,
+      activeSort: sortRef.current,
+      patch: (change) => callbacksRef.current.patch(change as never),
+      onNotice: (msg) => callbacksRef.current.onNotice(msg),
+    });
+    handleRef.current = handle;
+    host.appendChild(handle.element);
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
+  return <div ref={hostRef} className="inline-flex" />;
+}
 
 const result = {
   properties: [

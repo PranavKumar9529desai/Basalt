@@ -3,7 +3,34 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 
 import type { BaseResult } from "../types";
-import { BasesToolbar } from "./BasesToolbar";
+import { useEffect, useRef } from "react";
+import {
+  mountBasesToolbar,
+  type NativeBasesToolbarHandle,
+  type NativeBasesToolbarInput,
+} from "./native/toolbar";
+
+function BasesToolbar(props: NativeBasesToolbarInput) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<NativeBasesToolbarHandle | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountBasesToolbar(propsRef.current);
+    handleRef.current = handle;
+    host.appendChild(handle.element);
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    handleRef.current?.update(props);
+  });
+  return <div ref={hostRef} className="contents" />;
+}
 
 function fixture(overrides: Partial<BaseResult> = {}): BaseResult {
   return {

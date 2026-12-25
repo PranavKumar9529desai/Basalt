@@ -7,7 +7,6 @@ import {
   type NotePropertyMutation,
   type PropertyMutationOp,
   type PropertyMutationSkip,
-  type PropertyMutationSkipCode,
   type PropertyUndoPayload,
 } from "../lib/commands";
 import {
@@ -19,6 +18,10 @@ import {
   reloadAffectedOpenTabs,
 } from "../lib/propertyMutator";
 import { pathFromRowId, rowKey } from "../lib/rowIdentity";
+import {
+  propertyRefusalReason,
+  type PropertyApplyRefusalCode,
+} from "../lib/propertyRefusal";
 import {
   deriveValueOptions,
   expectedLineForRow,
@@ -60,15 +63,6 @@ export interface PropertyApplyPerRowArgs {
 
 export type PropertyApplyRequest = PropertyApplyArgs | PropertyApplyPerRowArgs;
 
-export type PropertyApplyRefusalCode =
-  | "read-only-property"
-  | "folder-row"
-  | "missing-guard"
-  | "unknown-row"
-  | "transport"
-  | "no-due-date"
-  | PropertyMutationSkipCode;
-
 export interface PropertyApplyRefusal {
   rowKey: string;
   code: PropertyApplyRefusalCode;
@@ -80,24 +74,8 @@ export interface PropertyApplyResult {
   rejected: readonly PropertyApplyRefusal[];
 }
 
-const REFUSAL_REASONS: Record<PropertyApplyRefusalCode, string> = {
-  "read-only-property": "read-only property",
-  readOnlyProperty: "read-only property",
-  "folder-row": "folder row",
-  "missing-guard": "missing task-line guard",
-  "unknown-row": "row no longer present",
-  transport: "transport failed",
-  "no-due-date": "no due date to shift",
-  staleRow: "stale row",
-  invalidValue: "invalid value",
-  invalidFrontmatter: "invalid frontmatter",
-  emptyProperty: "empty property",
-  notMarkdown: "not a markdown note",
-};
-
-export function propertyRefusalReason(code: PropertyApplyRefusalCode): string {
-  return REFUSAL_REASONS[code];
-}
+export { propertyRefusalReason } from "../lib/propertyRefusal";
+export type { PropertyApplyRefusalCode } from "../lib/propertyRefusal";
 
 export type ValueOptionsRequest = Omit<DeriveValueOptionsArgs, "rows">;
 

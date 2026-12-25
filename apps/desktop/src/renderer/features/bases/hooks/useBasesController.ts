@@ -15,7 +15,7 @@ import type {
   BaseLayoutId,
   BaseRow,
 } from "../types";
-import type { TableRowHeight } from "../components/BaseTableGrid";
+import type { TableRowHeight } from "../components/BasesLayoutBody";
 import { type BaseSort } from "../components/ListBody.helpers";
 import { useBaseTable } from "./useBaseTable";
 import { useBaseConfigActions } from "./useBaseConfigActions";

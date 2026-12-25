@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   cleanup,
   fireEvent,
@@ -21,7 +21,44 @@ import {
 } from "../hooks/usePropertyEditor";
 import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseColumn, BaseRow } from "../types";
-import { BulkEditBar } from "./BulkEditBar";
+import {
+  mountBulkEditBar,
+  type NativeBulkEditBarHandle,
+  type NativeBulkEditBarOptions,
+} from "./native/bulkEditBar";
+
+type BulkEditBarProps = Omit<NativeBulkEditBarOptions, "onNotice"> & {
+  onNotice?: (message: string | null) => void;
+};
+
+function BulkEditBar(props: BulkEditBarProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<NativeBulkEditBarHandle | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const input: NativeBulkEditBarOptions = {
+      ...propsRef.current,
+      onNotice: (message) => propsRef.current.onNotice?.(message),
+    };
+    const handle = mountBulkEditBar(input);
+    handleRef.current = handle;
+    host.appendChild(handle.element);
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    handleRef.current?.update({
+      ...props,
+      onNotice: (message) => props.onNotice?.(message),
+    });
+  });
+  return <div ref={hostRef} className="contents" />;
+}
 
 const mutateBasePropertiesMock = vi.fn();
 const autocompleteTagsMock = vi.fn().mockResolvedValue({ ok: true, value: [] });

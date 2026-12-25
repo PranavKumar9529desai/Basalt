@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
 import { captureBasesClick } from "../hooks/useNoteActions";
@@ -6,12 +6,89 @@ import { useBasesController } from "../hooks/useBasesController";
 import type { BaseLayoutId } from "../types";
 import { BasesLayoutBody } from "./BasesLayoutBody";
 import { BasesLoadingState } from "./BasesLoadingState";
-import { BasesToolbar } from "./BasesToolbar";
-import { BulkEditBar } from "./BulkEditBar";
+import {
+  mountBulkEditBar,
+  type NativeBulkEditBarHandle,
+  type NativeBulkEditBarOptions,
+} from "./native/bulkEditBar";
+import {
+  mountBasesToolbar,
+  type NativeBasesToolbarHandle,
+  type NativeBasesToolbarInput,
+} from "./native/toolbar";
 
 export function BasesView({ tab }: ViewProps) {
   const sectionRef = useRef<HTMLElement>(null);
+  const toolbarHostRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<NativeBasesToolbarHandle | null>(null);
+  const bulkHostRef = useRef<HTMLDivElement>(null);
+  const bulkRef = useRef<NativeBulkEditBarHandle | null>(null);
   const ctrl = useBasesController({ tab, sectionRef });
+
+  const toolbarInputRef = useRef<NativeBasesToolbarInput | null>(null);
+  const bulkInputRef = useRef<NativeBulkEditBarOptions | null>(null);
+  const toolbarInput: NativeBasesToolbarInput = {
+    path: tab.path,
+    result: ctrl.result,
+    search: ctrl.search,
+    onSearch: ctrl.setSearch,
+    onView: (nextView: string) => {
+      ctrl.setLayoutOverride(null);
+      ctrl.setView(nextView);
+    },
+    onNotice: ctrl.setNotice,
+    patch: ctrl.patch,
+    newItem: ctrl.newItem,
+    activeViewType: ctrl.viewType,
+    activeSort: ctrl.activeSort,
+    onRefresh: ctrl.refresh,
+  };
+  const bulkInput: NativeBulkEditBarOptions = {
+    selectedRowKeys: ctrl.activeSelectedPaths,
+    rows: ctrl.visibleRows,
+    columns: ctrl.columns,
+    disabled: ctrl.propertyEditor.isMutating,
+    apply: ctrl.propertyEditor.apply,
+    optionsFor: ctrl.propertyEditor.options,
+    onNotice: ctrl.setNotice,
+    onClearSelection: () => {
+      ctrl.setTableSelectedPaths([]);
+    },
+  };
+  toolbarInputRef.current = toolbarInput;
+  bulkInputRef.current = bulkInput;
+
+  useEffect(() => {
+    const host = toolbarHostRef.current;
+    if (!host) return;
+    const handle = mountBasesToolbar(toolbarInputRef.current!);
+    toolbarRef.current = handle;
+    host.appendChild(handle.element);
+    return () => {
+      handle.destroy();
+      toolbarRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    toolbarRef.current?.update(toolbarInput);
+  });
+
+  useEffect(() => {
+    const host = bulkHostRef.current;
+    if (!host) return;
+    const handle = mountBulkEditBar(bulkInputRef.current!);
+    bulkRef.current = handle;
+    host.appendChild(handle.element);
+    return () => {
+      handle.destroy();
+      bulkRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    bulkRef.current?.update(bulkInput);
+  });
 
   return (
     <section
@@ -22,35 +99,8 @@ export function BasesView({ tab }: ViewProps) {
         captureBasesClick(tab.id, event.nativeEvent);
       }}
     >
-      <BasesToolbar
-        path={tab.path}
-        result={ctrl.result}
-        search={ctrl.search}
-        onSearch={ctrl.setSearch}
-        onView={(nextView) => {
-          ctrl.setLayoutOverride(null);
-          ctrl.setView(nextView);
-        }}
-        onNotice={ctrl.setNotice}
-        patch={ctrl.patch}
-        newItem={ctrl.newItem}
-        activeViewType={ctrl.viewType}
-        activeSort={ctrl.activeSort}
-        onRefresh={ctrl.refresh}
-      />
-
-      <BulkEditBar
-        selectedRowKeys={ctrl.activeSelectedPaths}
-        rows={ctrl.visibleRows}
-        columns={ctrl.columns}
-        disabled={ctrl.propertyEditor.isMutating}
-        apply={ctrl.propertyEditor.apply}
-        optionsFor={ctrl.propertyEditor.options}
-        onNotice={ctrl.setNotice}
-        onClearSelection={() => {
-          ctrl.setTableSelectedPaths([]);
-        }}
-      />
+      <div ref={toolbarHostRef} className="contents" />
+      <div ref={bulkHostRef} className="contents" />
 
       {ctrl.notice && (
         <div className="shrink-0 border-b border-[var(--sat-state-warning)]/30 px-3 py-1 sat-type-compact text-[var(--sat-state-warning)]">

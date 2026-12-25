@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import type { EnsureRangeResult } from "../hooks/useBaseTable";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
@@ -10,11 +11,18 @@ import type {
   BaseResult,
   BaseRow,
 } from "../types";
-import { BaseTableGrid, type TableRowHeight } from "./BaseTableGrid";
+import {
+  mountBaseTableGrid,
+  type BaseTableGridInput,
+  type NativeBaseTableGridHandle,
+  type NativeTableRowHeight,
+} from "./native/tableGrid";
 import { CardsBody } from "./CardsBody";
 import { KanbanBody } from "./KanbanBody";
 import { ListBody } from "./ListBody";
 import type { BaseSort } from "./ListBody.helpers";
+
+export type TableRowHeight = NativeTableRowHeight;
 
 export interface BaseLayoutRenderContext {
   navKey: string;
@@ -46,6 +54,62 @@ export interface BaseLayoutRenderContext {
   onDropToGroup: (rowId: string, groupValue: BaseCellValue | null) => void;
   onSortChange: (nextSort: BaseSort[]) => void;
   onResizeColumn: (columnId: string, width: number) => void;
+}
+
+function toTableGridInput(value: BaseLayoutRenderContext): BaseTableGridInput {
+  return {
+    rows: value.visibleRows,
+    sparseRows: value.sparseRows,
+    totalCount: value.result?.available,
+    groups: value.result?.groups ?? [],
+    columns: value.columns,
+    gridTemplateColumns: value.gridTemplateColumns,
+    rowHeight: value.rowHeight,
+    sort: value.activeSort,
+    previewColumnIds: value.previewColumnIds,
+    selectedPaths: value.tableSelectedPaths,
+    onSortColumn: (_columnId, nextSort) => value.onSortChange(nextSort),
+    onResizeColumn: value.onResizeColumn,
+    onPreviewColumnOrder: value.onPreviewColumnOrder,
+    onReorderColumns: value.onReorderColumns,
+    onRowClick: (row, event) => value.onRowClick(row, event as ReactMouseEvent | undefined),
+    onOpenPath: (path, event) =>
+      value.openNote(path, event as unknown as ReactMouseEvent | undefined),
+    editor: value.editor,
+    onVisibleRangeChange: value.ensureRange,
+    ensureRange: value.ensureRange,
+    onNotice: value.onNotice,
+    onToggleRowSelection: value.onToggleTableRowSelection,
+    onDropToGroup: value.groupByProp ? value.onDropToGroup : undefined,
+    onRefresh: value.refresh,
+  };
+}
+
+function TableGridHost({ ctx }: { ctx: BaseLayoutRenderContext }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<NativeBaseTableGridHandle | null>(null);
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const handle = mountBaseTableGrid(
+      host,
+      toTableGridInput(ctxRef.current),
+    );
+    handleRef.current = handle;
+    return () => {
+      handle.destroy();
+      handleRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    handleRef.current?.update(toTableGridInput(ctx));
+  });
+
+  return <div ref={hostRef} className="flex min-h-0 flex-1 flex-col" />;
 }
 
 const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => ReactNode> = {
@@ -95,34 +159,7 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       onVisibleRangeChange={ctx.ensureRange}
     />
   ),
-  table: (ctx) => (
-    <BaseTableGrid
-      key={ctx.navKey}
-      rows={ctx.visibleRows}
-      sparseRows={ctx.sparseRows}
-      totalCount={ctx.result?.available}
-      groups={ctx.result?.groups ?? []}
-      columns={ctx.columns}
-      gridTemplateColumns={ctx.gridTemplateColumns}
-      rowHeight={ctx.rowHeight}
-      sort={ctx.activeSort}
-      onSortColumn={(_columnId, nextSort) => ctx.onSortChange(nextSort)}
-      onResizeColumn={ctx.onResizeColumn}
-      previewColumnIds={ctx.previewColumnIds}
-      onPreviewColumnOrder={ctx.onPreviewColumnOrder}
-      onReorderColumns={ctx.onReorderColumns}
-      onRowClick={ctx.onRowClick}
-      onOpenPath={ctx.openNote}
-      editor={ctx.editor}
-      onVisibleRangeChange={ctx.ensureRange}
-      ensureRange={ctx.ensureRange}
-      onNotice={ctx.onNotice}
-      selectedPaths={ctx.tableSelectedPaths}
-      onToggleRowSelection={ctx.onToggleTableRowSelection}
-      onDropToGroup={ctx.groupByProp ? ctx.onDropToGroup : undefined}
-      onRefresh={ctx.refresh}
-    />
-  ),
+  table: (ctx) => <TableGridHost key={ctx.navKey} ctx={ctx} />,
 };
 
 function getRenderableLayout(

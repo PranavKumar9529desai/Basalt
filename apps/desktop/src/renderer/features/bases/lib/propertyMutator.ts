@@ -1,4 +1,3 @@
-import type { RefObject } from "react";
 import {
   mutateBaseProperties,
   type BodyTagsReadOnlyNote,
@@ -72,9 +71,13 @@ export async function callMutateBaseProperties(
   return mutateBaseProperties({ mutations });
 }
 
+export interface MutableRef<T> {
+  current: T;
+}
+
 export function recordUndoEntries(
-  undoStackRef: RefObject<PropertyUndoPayload[][]>,
-  redoStackRef: RefObject<PropertyUndoPayload[][]>,
+  undoStackRef: MutableRef<PropertyUndoPayload[][]>,
+  redoStackRef: MutableRef<PropertyUndoPayload[][]>,
   entries: PropertyUndoPayload[],
   syncStackCounts: () => void,
 ): void {
