@@ -2,20 +2,19 @@ import { expectSuccess } from "@workspace/platform";
 import {
   getViewEndpoints,
 } from "@workspace/views";
-import type {
-  FolderViewLayout,
-  FolderViewResult,
-  FolderViewSort,
-} from "../types";
+import {
+  FOLDER_WINDOW_SIZE,
+  type PatchFolderViewInput,
+  type ResetFolderViewInput,
+  type RunFolderWindowInput,
+} from "./folderWindow";
+import type { FolderViewResult } from "../types";
 
-export const FOLDER_WINDOW_SIZE = 120;
-
-export interface RunFolderWindowInput {
-  path: string;
-  offset: number;
-  count?: number;
-  search?: string;
-}
+export { FOLDER_WINDOW_SIZE } from "./folderWindow";
+export type {
+  PatchFolderViewInput,
+  RunFolderWindowInput,
+} from "./folderWindow";
 
 export async function runFolderViewWindow(
   input: RunFolderWindowInput,
@@ -28,17 +27,6 @@ export async function runFolderViewWindow(
       search: input.search?.trim() ? input.search.trim() : undefined,
     })
     .then(expectSuccess) as Promise<FolderViewResult>;
-}
-
-export interface PatchFolderViewInput {
-  path: string;
-  layout?: FolderViewLayout;
-  sort?: FolderViewSort;
-  folders_first?: boolean;
-  manual_order?: string[];
-  offset?: number;
-  count?: number;
-  search?: string;
 }
 
 export async function patchFolderView(
@@ -56,6 +44,6 @@ export async function resetFolderView(input: {
   search?: string;
 }): Promise<FolderViewResult> {
   return getViewEndpoints()
-    .queries.reset_folder_view(input)
+    .queries.reset_folder_view(input as ResetFolderViewInput)
     .then(expectSuccess) as Promise<FolderViewResult>;
 }

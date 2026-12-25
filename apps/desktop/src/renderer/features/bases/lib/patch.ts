@@ -2,22 +2,15 @@ import { expectSuccess } from "@workspace/platform";
 import { getViewEndpoints } from "@workspace/views";
 import type { BaseResult, ExtendedBaseConfigPatch, SaveBaseResult } from "../types";
 import { patchBaseAndQuery } from "./commands";
+import { patchViewField } from "./patchCore";
+
+export { patchViewField };
 
 export interface CreatedBaseItem {
   path: string;
   name: string;
   matched: boolean;
   partial: boolean;
-}
-
-/** The view a patch targets: caller-supplied wins; deletes target none. */
-export function patchViewField(
-  patch: ExtendedBaseConfigPatch,
-  view: string | undefined,
-): string | undefined {
-  if (patch.view !== undefined) return patch.view;
-  if (patch.delete_view !== undefined) return undefined;
-  return view;
 }
 
 export function patchBase(

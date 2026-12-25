@@ -25,6 +25,9 @@ import { LinkNode } from "../nodes/LinkNode";
 import { GroupNode } from "../nodes/GroupNode";
 import { UnknownCardNode } from "../nodes/UnknownCardNode";
 import { GhostCardNode } from "../nodes/GhostCardNode";
+import { classifyFileType } from "./fileType";
+
+export { classifyFileType } from "./fileType";
 
 type BuiltinCanvasNodeType =
   | "canvasText"
@@ -189,17 +192,6 @@ function makeGroupNode(at: XYPosition, label: string): CanvasXYNode {
     style: { width: GROUP_SIZE.width, height: GROUP_SIZE.height, zIndex: -1 },
     data: { label },
   };
-}
-
-const IMAGE_EXT_RE = /\.(png|jpe?g|gif|svg|webp|bmp|tiff?)$/i;
-const AUDIO_EXT_RE = /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus)$/i;
-
-/** Broad media classification for node sizing — FileNode renders audio and
- *  images at content-appropriate dimensions. */
-export function classifyFileType(path: string): "image" | "audio" | "file" {
-  if (IMAGE_EXT_RE.test(path)) return "image";
-  if (AUDIO_EXT_RE.test(path)) return "audio";
-  return "file";
 }
 
 const FILE_SIZE = {
