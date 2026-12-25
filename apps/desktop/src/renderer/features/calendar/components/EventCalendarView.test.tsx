@@ -10,6 +10,7 @@ import { createEndpointTables } from "@workspace/platform";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
 import type { CalendarModel } from "../types";
+import { EventCalendarView } from "./EventCalendarView";
 
 const mocks = vi.hoisted(() => ({
   read_calendar: vi.fn(),
@@ -43,37 +44,15 @@ function fakeEndpoints() {
   } as never);
 }
 
-vi.mock("@fullcalendar/react", () => ({
-  default: function MockFullCalendar(props: {
-    events?: Array<{ id: string; title: string }>;
-    eventClick?: (arg: { event: { id: string } }) => void;
-    dateClick?: (arg: { dateStr: string; allDay: boolean }) => void;
-  }) {
-    return (
-      <div data-testid="mock-fullcalendar">
-        <Button
-          type="button"
-          onClick={() =>
-            props.dateClick?.({ dateStr: "2026-09-27", allDay: true })
-          }
-        >
-          Pick day
-        </Button>
-        {(props.events ?? []).map((e) => (
-          <Button
-            key={e.id}
-            type="button"
-            onClick={() => props.eventClick?.({ event: { id: e.id } })}
-          >
-            {e.title}
-          </Button>
-        ))}
-      </div>
-    );
-  },
-}));
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
 
-import { EventCalendarView } from "./EventCalendarView";
+function currentMonthIso(day: number, time?: string): string {
+  const now = new Date();
+  const base = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(day)}`;
+  return time ? `${base}T${time}` : base;
+}
 
 function sampleModel(): CalendarModel {
   return {
@@ -82,8 +61,8 @@ function sampleModel(): CalendarModel {
       {
         uid: "ev-1",
         title: "Design sync",
-        start: "2026-09-26T10:00:00",
-        end: "2026-09-26T11:00:00",
+        start: currentMonthIso(15, "10:00:00"),
+        end: currentMonthIso(15, "11:00:00"),
         allDay: false,
         priority: 2,
         description: "Review calendar",
@@ -91,7 +70,7 @@ function sampleModel(): CalendarModel {
       {
         uid: "ev-2",
         title: "Shipped item",
-        start: "2026-09-25",
+        start: currentMonthIso(14),
         allDay: true,
         status: "COMPLETED",
       },
@@ -109,7 +88,7 @@ const TAB = {
   viewType: "calendar",
 };
 
-describe("EventCalendarView", () => {
+describe("EventCalendarView (real @fullcalendar/core)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     installViewServices({
@@ -128,22 +107,36 @@ describe("EventCalendarView", () => {
     cleanup();
   });
 
-  it("transitions from loading to loaded without Rules-of-Hooks crashes", async () => {
-    render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
+  it("transitions from loading to loaded and renders FullCalendar grid", async () => {
+    const { container } = render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
     expect(screen.getByText("Loading calendar…")).toBeTruthy();
 
     await screen.findByText("Design sync");
-    expect(screen.getByTestId("mock-fullcalendar")).toBeTruthy();
+    expect(container.querySelector(".fc")).toBeTruthy();
+    expect(container.querySelector(".fc-daygrid")).toBeTruthy();
   });
 
-  it("creates, edits, toggles done, filters, and deletes events with persisted saves", async () => {
-    render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
+  it("creates, edits, toggles done, filters, switches views, and deletes events with persisted saves", async () => {
+    const { container } = render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
     await screen.findByText("Design sync");
 
-    // Create with color, priority, location
-    fireEvent.click(screen.getByText("Pick day"));
+    // Switch through Week, Day, Events, and back to Month views
+    fireEvent.click(screen.getByRole("radio", { name: "Week" }));
+    await waitFor(() => expect(container.querySelector(".fc-timegrid")).toBeTruthy());
+    fireEvent.click(screen.getByRole("radio", { name: "Day" }));
+    await waitFor(() => expect(container.querySelector(".fc-timeGridDay-view")).toBeTruthy());
+    fireEvent.click(screen.getByRole("radio", { name: "Events" }));
+    await waitFor(() => expect(container.querySelector(".fc-list")).toBeTruthy());
+    fireEvent.click(screen.getByRole("radio", { name: "Month" }));
+    await waitFor(() => expect(container.querySelector(".fc-daygrid")).toBeTruthy());
+
+    // Create via header New button with color, priority, location, and date in current month
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: "Release prep" },
+    });
+    fireEvent.change(screen.getByLabelText("Starts"), {
+      target: { value: currentMonthIso(16, "09:00") },
     });
     fireEvent.click(screen.getByRole("button", { name: "Teal" }));
     fireEvent.click(screen.getByRole("radio", { name: "High" }));
@@ -153,11 +146,9 @@ describe("EventCalendarView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
     await screen.findByText("Release prep");
-    await waitFor(
-      () => expect(mocks.save_calendar).toHaveBeenCalled(),
-      { timeout: 1500 },
-    );
-    // The save carries the revision captured at load (read-with-rev CAS).
+    await waitFor(() => expect(mocks.save_calendar).toHaveBeenCalled(), {
+      timeout: 1500,
+    });
     expect(mocks.save_calendar.mock.calls[0]?.[0]).toMatchObject({
       path: TAB.path,
       expected_rev: "rev-1",
@@ -170,24 +161,25 @@ describe("EventCalendarView", () => {
     expect(created.color).toBe("teal");
     expect(created.priority).toBe(1);
     expect(created.location).toBe("HQ");
-    expect(created.allDay).toBe(true);
+    expect(created.allDay).toBe(false);
 
     // Filter + hide done
     fireEvent.click(
       screen.getByRole("button", { name: "Hide completed events" }),
     );
-    expect(screen.queryByText("Shipped item")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Shipped item")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Filter events" }));
     fireEvent.change(screen.getByLabelText("Filter events"), {
       target: { value: "Design" },
     });
-    expect(screen.queryByText("Release prep")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Release prep")).toBeNull());
     fireEvent.change(screen.getByLabelText("Filter events"), {
       target: { value: "" },
     });
     fireEvent.click(
       screen.getByRole("button", { name: "Hide completed events" }),
     );
+    await screen.findByText("Shipped item");
 
     // Edit existing event (priority 2 maps to High), toggle done, then delete
     fireEvent.click(screen.getByText("Design sync"));
@@ -216,14 +208,12 @@ describe("EventCalendarView", () => {
     render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
     await screen.findByText("Design sync");
 
-    fireEvent.click(screen.getByText("Pick day"));
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: "Conflicted event" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
-    // The autosave hit the stale-revision conflict: the banner offers a way
-    // out instead of silently stopping.
     await screen.findByText(/File changed externally/);
     fireEvent.click(screen.getByRole("button", { name: "Keep mine" }));
 
@@ -241,7 +231,7 @@ describe("EventCalendarView", () => {
     const view = render(<EventCalendarView tab={TAB} leafId="leaf-1" />);
     await screen.findByText("Design sync");
 
-    fireEvent.click(screen.getByText("Pick day"));
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
     expect(await screen.findByLabelText("Title")).toBeTruthy();
 
     view.rerender(
@@ -280,15 +270,15 @@ describe("EventCalendarView", () => {
     fireEvent.keyDown(outside, { key: "h" });
     expect(hideBtn.getAttribute("aria-pressed")).toBe("false");
 
-    const inside = screen.getByRole("button", { name: "Pick day" });
-    inside.focus();
-    fireEvent.keyDown(inside, { key: "h" });
+    const newBtn = screen.getByRole("button", { name: "New" });
+    newBtn.focus();
+    fireEvent.keyDown(newBtn, { key: "h" });
     await waitFor(() => {
       expect(hideBtn.getAttribute("aria-pressed")).toBe("true");
     });
 
     // Opening dialog suppresses leaf shortcuts while typing
-    fireEvent.click(inside);
+    fireEvent.click(newBtn);
     const titleInput = await screen.findByLabelText("Title");
     fireEvent.keyDown(titleInput, { key: "h" });
     expect(hideBtn.getAttribute("aria-pressed")).toBe("true");
