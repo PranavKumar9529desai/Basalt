@@ -699,6 +699,54 @@ mod tests {
     }
 
     #[test]
+    fn v5_snapshot_save_drops_legacy_outer_duplicates_via_command_impl() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let vault_path = dir.path().to_str().expect("utf8");
+        let db = WorkspaceDb::open_or_create(&dir.path().join("workspace.redb")).expect("open");
+        let snapshot = WorkspaceSnapshot {
+            version: 1,
+            tabs: Some(
+                serde_json::from_value(serde_json::json!({
+                    "version": 5,
+                    "tabs": [],
+                    "root": {
+                        "version": 5,
+                        "main": { "id": "pane-root", "type": "tabs", "currentTab": 0, "children": [] },
+                        "left": { "id": "sidedock-left", "type": "split", "direction": "vertical", "collapsed": false, "width": 300, "children": [] },
+                        "right": { "id": "sidedock-right", "type": "split", "direction": "vertical", "collapsed": true, "width": 300, "children": [] },
+                        "active": null,
+                        "openFolders": ["notes", format!("{vault_path}/projects")]
+                    }
+                }))
+                .expect("v5 tabs"),
+            ),
+            tree_expanded_folders: vec!["legacy-dup".to_string()],
+            recent_files: vec!["legacy.md".to_string()],
+            pinned_commands: vec!["pin-1".to_string()],
+            ..Default::default()
+        };
+
+        crate::commands::workspace::save_workspace_state_impl(
+            vault_path,
+            &db,
+            snapshot,
+            Vec::new(),
+            true,
+        )
+        .expect("save v5");
+
+        let loaded = db.load_snapshot_or_recover().expect("load");
+        assert!(loaded.tree_expanded_folders.is_empty());
+        assert!(loaded.recent_files.is_empty());
+        assert_eq!(loaded.pinned_commands, vec!["pin-1".to_string()]);
+        let root = loaded.tabs.as_ref().unwrap().root.as_ref().unwrap();
+        assert_eq!(
+            root.get("openFolders"),
+            Some(&serde_json::json!(["notes", "projects"]))
+        );
+    }
+
+    #[test]
     fn file_view_state_roundtrip_rekey_and_delete() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("workspace.redb");

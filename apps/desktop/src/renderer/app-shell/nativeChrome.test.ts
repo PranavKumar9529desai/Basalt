@@ -70,7 +70,7 @@ describe("Native shell chrome controllers", () => {
   it("mounts native LeafHeader with breadcrumbs, inline rename, mode toggle, and actions menu", async () => {
     const workspace = new Workspace();
     workspace.hydrate({
-      version: 4,
+      version: 5,
       main: {
         id: "pane-main",
         type: "tabs",

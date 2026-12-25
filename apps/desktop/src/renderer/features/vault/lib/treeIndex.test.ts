@@ -426,9 +426,9 @@ describe("VaultTreeIndex columnar read model", () => {
     expect(after.columns.ctime).toBe(before.columns.ctime);
     expect(after.columns.paths).toBe(before.columns.paths);
     expect(after.columns.names).toBe(before.columns.names);
-    expect(after.columns.linkOffsets).toBe(before.columns.linkOffsets);
-    expect(after.columns.linkKeyStrings).toBe(before.columns.linkKeyStrings);
-    expect(after.columns.linkRanks).toBe(before.columns.linkRanks);
+    expect(after.columns.linkOffsets).toHaveLength(0);
+    expect(after.columns.linkKeyStrings).toHaveLength(0);
+    expect(after.columns.linkRanks).toHaveLength(0);
     expect(after.columns.byPath).toBe(before.columns.byPath);
     expect(after.columns.linkLookups).toBe(before.columns.linkLookups);
     expect(after.columns.linkLookupIndex).toBe(before.columns.linkLookupIndex);

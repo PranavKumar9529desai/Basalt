@@ -9,7 +9,7 @@ import type {
   WorkspacePersistenceController,
 } from "./persistence/PersistenceController";
 import type { WorkspaceHydrationResult } from "./persistence/hydrate";
-import type { WorkspaceSnapshotV4 } from "./persistence/schema";
+import type { WorkspaceSnapshotV5 } from "./persistence/schema";
 import {
   createWorkspaceRuntimeController,
   type WorkspaceRuntimeController,
@@ -28,7 +28,7 @@ export interface WorkspaceRuntimeActivation {
   readonly name: "workspace";
   readonly controller: WorkspaceRuntimeController;
   readonly persistence: WorkspacePersistenceController;
-  getSnapshot(): WorkspaceSnapshotV4;
+  getSnapshot(): WorkspaceSnapshotV5;
   hydrate(
     raw: unknown,
     options?: WorkspaceRuntimeHydrateOptions,
@@ -37,7 +37,7 @@ export interface WorkspaceRuntimeActivation {
   markLayoutReady(): void;
   schedule(): void;
   flush(options?: PersistenceFlushOptions): Promise<PersistenceFlushOutcome>;
-  subscribe(listener: (snapshot: WorkspaceSnapshotV4) => void): () => void;
+  subscribe(listener: (snapshot: WorkspaceSnapshotV5) => void): () => void;
   reset(): void;
   dispose(): void;
 }

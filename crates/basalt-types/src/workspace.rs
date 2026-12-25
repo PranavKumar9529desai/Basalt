@@ -156,6 +156,40 @@ mod tests {
     }
 
     #[test]
+    fn v5_snapshot_roundtrip_omits_legacy_outer_duplicates() {
+        let snapshot = WorkspaceSnapshot {
+            version: 1,
+            tabs: Some(
+                serde_json::from_value(serde_json::json!({
+                    "version": 5,
+                    "tabs": [],
+                    "root": {
+                        "version": 5,
+                        "main": { "id": "pane-root", "type": "tabs", "currentTab": 0, "children": [] },
+                        "left": { "id": "sidedock-left", "type": "split", "direction": "vertical", "collapsed": false, "width": 300, "children": [] },
+                        "right": { "id": "sidedock-right", "type": "split", "direction": "vertical", "collapsed": true, "width": 300, "children": [] },
+                        "active": null,
+                        "openFolders": ["notes", "projects"]
+                    }
+                }))
+                .expect("v5 tabs"),
+            ),
+            pinned_commands: vec!["cmd-1".to_string()],
+            recent_templates: vec!["meeting.md".to_string()],
+            command_recents: vec!["workspace:quick-switcher".to_string()],
+            ..Default::default()
+        };
+
+        let json = serde_json::to_string(&snapshot).expect("serialize");
+        assert!(!json.contains("\"treeExpandedFolders\""));
+        assert!(!json.contains("\"recentFiles\""));
+        assert!(json.contains("\"openFolders\""));
+
+        let deserialized: WorkspaceSnapshot = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(snapshot, deserialized);
+    }
+
+    #[test]
     fn legacy_snapshot_without_command_recents_defaults_empty() {
         let legacy = r#"{"version":1,"pinnedCommands":["editor:save"]}"#;
         let snapshot: WorkspaceSnapshot = serde_json::from_str(legacy).expect("deserialize");

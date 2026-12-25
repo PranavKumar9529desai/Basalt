@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { hydrateWorkspaceSnapshot } from "./hydrate";
 import { retireAssetsView } from "./retireAssetsView";
-import type { WorkspaceSnapshotV4 } from "./schema";
+import type { WorkspaceSnapshotV5 } from "./schema";
 
 function leaf(id: string, type: string) {
   return { id, type: "leaf" as const, state: { type, state: {} } };
 }
 
-function baseSnapshot(): WorkspaceSnapshotV4 {
+function baseSnapshot(): WorkspaceSnapshotV5 {
   return {
-    version: 4,
+    version: 5,
     main: {
       id: "pane-main",
       type: "tabs",
@@ -138,7 +138,7 @@ describe("retireAssetsView", () => {
       },
     ];
     const result = hydrateWorkspaceSnapshot(snapshot);
-    expect(result.source).toBe("v4");
+    expect(result.source).toBe("v5");
     expect(result.snapshot.right.children).toEqual([]);
     expect(result.snapshot.right.collapsed).toBe(true);
   });

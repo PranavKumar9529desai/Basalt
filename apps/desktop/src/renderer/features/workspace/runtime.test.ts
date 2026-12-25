@@ -8,12 +8,12 @@ import {
   createDefaultWorkspaceSnapshot,
   type WorkspaceHydrationResult,
 } from "./persistence/hydrate";
-import type { WorkspaceSnapshotV4 } from "./persistence/schema";
+import type { WorkspaceSnapshotV5 } from "./persistence/schema";
 
-function customSnapshot(): WorkspaceSnapshotV4 {
+function customSnapshot(): WorkspaceSnapshotV5 {
   return {
     ...createDefaultWorkspaceSnapshot(),
-    vaultTree: { expandedPaths: ["notes", "projects"] },
+    openFolders: ["notes", "projects"],
   };
 }
 
@@ -45,14 +45,14 @@ describe("workspace runtime activation", () => {
 
   it("hydrates valid, last-known-good, and default snapshots", () => {
     const runtime = activateWorkspaceRuntime();
-    const seen: WorkspaceSnapshotV4[] = [];
+    const seen: WorkspaceSnapshotV5[] = [];
     const unsubscribe = runtime.subscribe((snapshot) => {
       seen.push(snapshot);
     });
 
     const valid = customSnapshot();
     const hydrated = runtime.hydrate(valid);
-    expect(hydrated.source).toBe("v4");
+    expect(hydrated.source).toBe("v5");
     expect(hydrated.snapshot).toEqual(valid);
     expect(runtime.getSnapshot()).toEqual(valid);
 
@@ -76,10 +76,10 @@ describe("workspace runtime activation", () => {
 
   it("validates replacement snapshots and rejects invalid ones", () => {
     const runtime = activateWorkspaceRuntime();
-    const seen: WorkspaceSnapshotV4[] = [];
+    const seen: WorkspaceSnapshotV5[] = [];
     runtime.subscribe((snapshot) => seen.push(snapshot));
 
-    expect(runtime.setSnapshot({ version: 4, main: {} })).toBe(false);
+    expect(runtime.setSnapshot({ version: 5, main: {} })).toBe(false);
     expect(seen).toEqual([]);
 
     const next = customSnapshot();
@@ -94,7 +94,7 @@ describe("workspace runtime activation", () => {
 
   it("debounces writes until ready and flushes immediately on demand", async () => {
     vi.useFakeTimers();
-    const writes: Array<{ snapshot: WorkspaceSnapshotV4; immediate: boolean }> =
+    const writes: Array<{ snapshot: WorkspaceSnapshotV5; immediate: boolean }> =
       [];
     const runtime = activateWorkspaceRuntime({
       debounceMs: 25,
@@ -134,14 +134,14 @@ describe("workspace runtime activation", () => {
 
   it("reset cancels pending writes, recreates persistence, and restores defaults", async () => {
     vi.useFakeTimers();
-    const writes: WorkspaceSnapshotV4[] = [];
+    const writes: WorkspaceSnapshotV5[] = [];
     const runtime = activateWorkspaceRuntime({
       debounceMs: 50,
       write: (snapshot) => {
         writes.push(snapshot);
       },
     });
-    const seen: WorkspaceSnapshotV4[] = [];
+    const seen: WorkspaceSnapshotV5[] = [];
     runtime.subscribe((snapshot) => seen.push(snapshot));
     runtime.setSnapshot(customSnapshot());
     runtime.markLayoutReady();
@@ -164,7 +164,7 @@ describe("workspace runtime activation", () => {
 
   it("dispose cancels timers, restores defaults, and fences later operations", async () => {
     vi.useFakeTimers();
-    const writes: WorkspaceSnapshotV4[] = [];
+    const writes: WorkspaceSnapshotV5[] = [];
     const runtime = activateWorkspaceRuntime({
       debounceMs: 10,
       write: (snapshot) => {

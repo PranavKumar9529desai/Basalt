@@ -4,7 +4,7 @@ import { WorkspaceLeaf } from "./WorkspaceLeaf";
 import { WorkspaceRoot, WorkspaceSplit } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { firstTabsIn, tabsOfLeaf } from "./workspaceLayout";
-import type { WorkspaceSnapshotV4 } from "../persistence/schema";
+import type { WorkspaceSnapshotV5 } from "../persistence/schema";
 import type { WorkspaceEventSink } from "./workspaceEvents";
 
 let host: HTMLDivElement | null = null;
@@ -39,7 +39,7 @@ interface SnapshotOptions {
   mainCurrentTab?: number;
 }
 
-function makeSnapshot(options: SnapshotOptions): WorkspaceSnapshotV4 {
+function makeSnapshot(options: SnapshotOptions): WorkspaceSnapshotV5 {
   const mainLeaves = options.mainLeaves ?? [
     leafNode("leaf-main", "markdown", { path: "main.md" }),
   ];
@@ -47,7 +47,7 @@ function makeSnapshot(options: SnapshotOptions): WorkspaceSnapshotV4 {
     leafNode("leaf-explorer", "file-explorer"),
   ];
   return {
-    version: 4,
+    version: 5,
     main: {
       id: "pane-main",
       type: "tabs",
@@ -82,7 +82,7 @@ function makeSnapshot(options: SnapshotOptions): WorkspaceSnapshotV4 {
 }
 
 function makeWorkspace(
-  snapshot: WorkspaceSnapshotV4,
+  snapshot: WorkspaceSnapshotV5,
   events?: WorkspaceEventSink,
 ): Workspace {
   host = document.createElement("div");
@@ -829,7 +829,7 @@ describe("synchronous pruning", () => {
 describe("splitLeafAt", () => {
   function twoPaneWorkspace(): Workspace {
     return makeWorkspace({
-      version: 4,
+      version: 5,
       main: {
         id: "root-split",
         type: "split",
@@ -890,7 +890,7 @@ describe("splitLeafAt", () => {
 describe("sash drags", () => {
   function twoPaneWorkspace(): { ws: Workspace; sash: HTMLHRElement } {
     const ws = makeWorkspace({
-      version: 4,
+      version: 5,
       main: {
         id: "root-split",
         type: "split",

@@ -156,11 +156,22 @@ describe("createEventIngress typed classification", () => {
     expect(ingress.snapshot()).toMatchObject({ droppedEvents: 2 });
   });
 
-  it("accounts dropped indexing events, terminal complete included", () => {
+  it("accounts dropped indexing events on legacy unframed listen, terminal complete included", () => {
+    const legacyStore = new DisposableStore();
+    const legacyEvents = new EventBus();
+    const legacyIngress = createEventIngress({
+      transport: {},
+      getRevision: async () => ({ generation: 1, revision: 0 }),
+      listen: transport.listen,
+      events: legacyEvents,
+      store: legacyStore,
+      focusTarget: null,
+      visibilityTarget: null,
+    });
     const dropped: VaultEventDroppedPayload[] = [];
     const complete: unknown[] = [];
-    events.on("vault:event-dropped", (payload) => dropped.push(payload));
-    events.on("vault:indexing-complete", (payload) => complete.push(payload));
+    legacyEvents.on("vault:event-dropped", (payload) => dropped.push(payload));
+    legacyEvents.on("vault:indexing-complete", (payload) => complete.push(payload));
 
     transport.emit("vault::stage", { generation: 3, stage: "ready" });
     transport.emit("vault://indexing-progress", {
@@ -177,7 +188,7 @@ describe("createEventIngress typed classification", () => {
     });
     expect(complete).toEqual([{ total: 4, duration_ms: 9, generation: 3 }]);
 
-    ingress.resetIngressEpoch("vault-switch");
+    legacyIngress.resetIngressEpoch("vault-switch");
     transport.emit("vault://indexing-progress", {
       total: 4,
       indexed: 3,
@@ -213,7 +224,34 @@ describe("createEventIngress typed classification", () => {
         generation: null,
       },
     ]);
-    expect(ingress.snapshot().droppedEvents).toBe(3);
+    expect(legacyIngress.snapshot().droppedEvents).toBe(3);
+    legacyStore.dispose();
+  });
+
+  it("accepts post-reset indexing events on framed direct transport", () => {
+    const dropped: VaultEventDroppedPayload[] = [];
+    const progress: unknown[] = [];
+    const complete: unknown[] = [];
+    events.on("vault:event-dropped", (payload) => dropped.push(payload));
+    events.on("vault:indexing-progress", (payload) => progress.push(payload));
+    events.on("vault:indexing-complete", (payload) => complete.push(payload));
+
+    ingress.resetIngressEpoch("vault-switch");
+    expect(ingress.snapshot()).toMatchObject({ ingressEpoch: 1, generation: null });
+
+    transport.emit("vault://indexing-progress", {
+      total: 4,
+      indexed: 2,
+      percentage: 50,
+      phase: "indexing",
+    });
+    transport.emit("vault://indexing-complete", { total: 4, duration_ms: 9 });
+
+    expect(progress).toEqual([
+      { total: 4, indexed: 2, percentage: 50, phase: "indexing" },
+    ]);
+    expect(complete).toEqual([{ total: 4, duration_ms: 9 }]);
+    expect(dropped).toEqual([]);
   });
 });
 
@@ -230,7 +268,7 @@ describe("createApp dropped terminal indexing-complete", () => {
     app.dispose();
   });
 
-  it("surfaces the drop and leaves no transient indexing state stuck", async () => {
+  it("delivers post-reset indexing complete and reconciles generation on focus pull", async () => {
     const dropped: VaultEventDroppedPayload[] = [];
     const complete: unknown[] = [];
     app.events.on("vault:event-dropped", (payload) => dropped.push(payload));
@@ -250,18 +288,9 @@ describe("createApp dropped terminal indexing-complete", () => {
     expect(app.vault.isIndexing).toBe(false);
 
     transport.emit("vault://indexing-complete", { total: 4, duration_ms: 9 });
-    expect(complete).toEqual([]);
+    expect(complete).toEqual([{ total: 4, duration_ms: 9 }]);
     expect(app.vault.isIndexing).toBe(false);
-    expect(dropped).toEqual([
-      {
-        topic: "vault://indexing-complete",
-        reason: "stale-ingress-epoch",
-        terminal: true,
-        droppedEvents: 1,
-        ingressEpoch: 1,
-        generation: null,
-      },
-    ]);
+    expect(dropped).toEqual([]);
 
     // The focus pull is the recovery path: adopting the respawned core's
     // generation resets transient indexing state instead of stranding it.
@@ -318,10 +347,12 @@ describe("createEventIngress direct transport reset lifecycle", () => {
     expect(transport.listenerCount()).toBe(0);
   });
 
-  it("auto-resets on core respawn and drops late indexing from the old run", () => {
+  it("auto-resets on core respawn and accepts first-frame indexing from the new core", () => {
     const resets: unknown[] = [];
+    const progress: unknown[] = [];
     const complete: unknown[] = [];
     events.on("vault:reset", (payload) => resets.push(payload));
+    events.on("vault:indexing-progress", (payload) => progress.push(payload));
     events.on("vault:indexing-complete", (payload) => complete.push(payload));
 
     transport.emit("vault::stage", { generation: 3, stage: "ready" });
@@ -336,24 +367,26 @@ describe("createEventIngress direct transport reset lifecycle", () => {
       { ingressEpoch: 1, generation: null, reason: "core-respawn" },
     ]);
 
-    // Late completion from the superseded run is fenced until the new boot
-    // stage establishes its generation.
-    transport.emit("vault://indexing-complete", {
-      total: 9,
-      duration_ms: 80,
+    // On framed v5 transport, DirectTransport has already verified the new
+    // core's `(coreInstanceId, vaultEpoch)` header before invoking listeners.
+    transport.emit("vault://indexing-progress", {
+      total: 4,
+      indexed: 1,
+      percentage: 25,
+      phase: "indexing",
     });
-    expect(complete).toHaveLength(1);
-    expect(ingress.snapshot().droppedEvents).toBe(1);
-
-    transport.emit("vault::stage", { generation: 1, stage: "ready" });
     transport.emit("vault://indexing-complete", {
       total: 4,
       duration_ms: 5,
     });
+    expect(progress).toEqual([
+      { total: 4, indexed: 1, percentage: 25, phase: "indexing" },
+    ]);
     expect(complete).toEqual([
       { total: 2, duration_ms: 1 },
       { total: 4, duration_ms: 5 },
     ]);
+    expect(ingress.snapshot().droppedEvents).toBe(0);
   });
 
   it("resets on an overflow reset frame so replay starts from a clean fence", () => {
@@ -366,5 +399,84 @@ describe("createEventIngress direct transport reset lifecycle", () => {
     ]);
     transport.emit("vault::stage", { generation: 2, stage: "ready" });
     expect(ingress.snapshot().generation).toBe(2);
+  });
+
+  it("pairs with DirectTransport to accept respawn first-frame indexing and drop stale frames", async () => {
+    const { createDirectTransport } = await import("@workspace/platform");
+    const { encodeDirectEvent } = await import(
+      "../../../../../../packages/platform/src/wire/directFrame"
+    );
+    const makePort = () => ({
+      onmessage: null as ((event: { data: unknown }) => void) | null,
+      onclose: null as (() => void) | null,
+      postMessage: () => {},
+      start: () => {},
+      close: () => {},
+    });
+    const port1 = makePort();
+    const port2 = makePort();
+    const direct = createDirectTransport();
+    direct.attachPort(port1);
+
+    const directEvents = new EventBus();
+    const directStore = new DisposableStore();
+    createEventIngress({
+      transport: direct,
+      getRevision: async () => ({ generation: 1, revision: 0 }),
+      events: directEvents,
+      store: directStore,
+      focusTarget: null,
+      visibilityTarget: null,
+    });
+
+    const progress: unknown[] = [];
+    const complete: unknown[] = [];
+    directEvents.on("vault:indexing-progress", (p) => progress.push(p));
+    directEvents.on("vault:indexing-complete", (p) => complete.push(p));
+
+    port1.onmessage?.({
+      data: encodeDirectEvent(1, 2, "vault::stage", {
+        generation: 2,
+        stage: "ready",
+      }),
+    });
+
+    // Respawn onto a new port (coreInstanceId=2, vaultEpoch=1).
+    direct.attachPort(port2);
+    // Late frame from superseded port/core is dropped before reaching ingress.
+    port1.onmessage?.({
+      data: encodeDirectEvent(1, 2, "vault://indexing-complete", {
+        total: 99,
+        duration_ms: 99,
+      }),
+    });
+    // First frames from the respawned core arrive BEFORE vault::stage.
+    port2.onmessage?.({
+      data: encodeDirectEvent(2, 1, "vault://indexing-progress", {
+        total: 10,
+        indexed: 5,
+        percentage: 50,
+        phase: "indexing",
+      }),
+    });
+    // Stale lower-epoch frame on the new port is dropped by header fencing.
+    port2.onmessage?.({
+      data: encodeDirectEvent(2, 0, "vault://indexing-complete", {
+        total: 88,
+        duration_ms: 88,
+      }),
+    });
+    port2.onmessage?.({
+      data: encodeDirectEvent(2, 1, "vault://indexing-complete", {
+        total: 10,
+        duration_ms: 12,
+      }),
+    });
+
+    expect(progress).toEqual([
+      { total: 10, indexed: 5, percentage: 50, phase: "indexing" },
+    ]);
+    expect(complete).toEqual([{ total: 10, duration_ms: 12 }]);
+    directStore.dispose();
   });
 });

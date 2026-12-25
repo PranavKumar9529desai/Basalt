@@ -65,12 +65,13 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   const { events, store } = deps;
   const listen: IngressListen = deps.listen ?? platformListen;
   const schedule = deps.schedule ?? queueMicrotask;
+  const framedByTransport = typeof deps.transport.onEvent === "function";
   const subscribe = <T>(
     topic: string,
     handler: (payload: T) => void,
   ): (() => void) | Promise<() => void> => {
-    if (typeof deps.transport.onEvent === "function") {
-      return deps.transport.onEvent<T>(topic, handler);
+    if (framedByTransport) {
+      return deps.transport.onEvent!<T>(topic, handler);
     }
     return listen<T>(topic, handler);
   };
@@ -240,19 +241,24 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     ),
   );
   store.add(subscribe<BootStagePayload>("vault::stage", acceptStage));
-  // Indexing reports carry no generation on the current wire shape, so
-  // the fence is ingress-epoch-based: after a reset with no generation adopted
-  // yet, a late report belongs to the superseded vault. A numeric
-  // `generation` field, when present, has to match the adopted one.
+  // On the v5 direct transport every event frame is already fenced by its
+  // `(coreInstanceId, vaultEpoch)` header before reaching this handler, so
+  // indexing reports after a reset/respawn are valid first-contact frames.
+  // The ingress-epoch fallback only gates legacy unframed `listen`.
+  // A numeric `generation` field, when present, is checked against the adopted one.
   function indexingDropReason(payload: object): VaultEventDroppedReason | null {
     const tagged = (payload as { generation?: unknown }).generation;
     if (typeof tagged === "number") {
       if (generation !== null) {
         return tagged === generation ? null : "generation-mismatch";
       }
-      return ingressEpoch === 0 ? null : "stale-ingress-epoch";
+      return framedByTransport || ingressEpoch === 0
+        ? null
+        : "stale-ingress-epoch";
     }
-    return generation !== null || ingressEpoch === 0 ? null : "stale-ingress-epoch";
+    return framedByTransport || generation !== null || ingressEpoch === 0
+      ? null
+      : "stale-ingress-epoch";
   }
 
   store.add(

@@ -1,5 +1,5 @@
 import { RunOnceScheduler } from "@workspace/utils";
-import type { WorkspaceSnapshotV4 } from "./schema";
+import type { WorkspaceSnapshotV5 } from "./schema";
 
 export const WORKSPACE_SAVE_DEBOUNCE_MS = 1000;
 /** First failed-write retry delay; each later retry doubles it. */
@@ -21,9 +21,9 @@ export interface PersistenceFlushOptions {
 
 export interface PersistenceControllerOptions {
   /** Reads the current layout at write time. */
-  capture: () => WorkspaceSnapshotV4;
+  capture: () => WorkspaceSnapshotV5;
   write: (
-    snapshot: WorkspaceSnapshotV4,
+    snapshot: WorkspaceSnapshotV5,
     options: PersistenceWriteOptions,
   ) => Promise<void> | void;
   debounceMs?: number;
@@ -33,7 +33,7 @@ export interface PersistenceControllerOptions {
 export class WorkspacePersistenceController {
   private readonly scheduler: RunOnceScheduler;
   private readonly retryScheduler: RunOnceScheduler;
-  private readonly capture: () => WorkspaceSnapshotV4;
+  private readonly capture: () => WorkspaceSnapshotV5;
   private readonly write: PersistenceControllerOptions["write"];
   private ready = false;
   private disposed = false;

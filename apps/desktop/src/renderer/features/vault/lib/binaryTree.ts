@@ -2,12 +2,15 @@ import { basename } from "@workspace/ui";
 import type { DocumentKind } from "@workspace/app-api";
 import type {
   FlatTreeNode,
-  LinkKeyEntry,
   TreeDecodeErrorCode,
   TreeDecodeResult,
   VaultTreeColumns,
   VaultTreeLinkLookup,
 } from "../types";
+
+const EMPTY_U32 = new Uint32Array(0);
+const EMPTY_U8 = new Uint8Array(0);
+const EMPTY_STRINGS: readonly string[] = Object.freeze([]);
 
 const LEAF_KIND_BY_TAG: Record<number, DocumentKind | undefined> = {
   1: "markdown",
@@ -217,9 +220,22 @@ function assembleColumns(input: {
     input.paths,
   );
   return {
-    ...input,
+    formatVersion: input.formatVersion,
+    flags: input.flags,
+    depth: input.depth,
+    childCount: input.childCount,
+    mtime: input.mtime,
+    ctime: input.ctime,
+    paths: input.paths,
+    names: input.names,
     count: input.paths.length,
     byPath,
+    // Drop the decoded raw per-row link columns immediately after building
+    // the grouped CSR lookup; only shared empty sentinels stay attached so
+    // the read-only `VaultTreeColumns` contract remains satisfied.
+    linkOffsets: EMPTY_U32,
+    linkKeyStrings: EMPTY_STRINGS,
+    linkRanks: EMPTY_U8,
     linkLookups: new TreeLinkLookupMap(link.byKey, link.starts, link.rows, link.ranks),
     linkLookupIndex: link.byKey,
     linkLookupStarts: link.starts,
@@ -452,16 +468,6 @@ export function nodeFromColumns(columns: VaultTreeColumns, row: number): FlatTre
   if (mtime > 0) node.mtime = mtime;
   const ctime = columns.ctime[row]!;
   if (ctime > 0) node.ctime = ctime;
-
-  const start = columns.linkOffsets[row]!;
-  const end = columns.linkOffsets[row + 1]!;
-  if (end > start || columns.formatVersion >= 4) {
-    const linkKeys: LinkKeyEntry[] = [];
-    for (let index = start; index < end; index++) {
-      linkKeys.push({ key: columns.linkKeyStrings[index]!, rank: columns.linkRanks[index]! });
-    }
-    node.linkKeys = linkKeys;
-  }
   return node;
 }
 

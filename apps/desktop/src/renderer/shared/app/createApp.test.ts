@@ -163,7 +163,7 @@ describe("createApp", () => {
     ]);
   });
 
-  it("drops indexing events emitted after a vault reset until a new generation lands", () => {
+  it("accepts post-reset indexing events on framed transport while enforcing tagged generation mismatches", () => {
     const progress: unknown[] = [];
     const complete: unknown[] = [];
     app.events.on("vault:indexing-progress", (payload) =>
@@ -189,8 +189,8 @@ describe("createApp", () => {
       phase: "indexing",
     });
     transport.emit("vault://indexing-complete", { total: 4, duration_ms: 9 });
-    expect(progress).toHaveLength(1);
-    expect(complete).toHaveLength(0);
+    expect(progress).toHaveLength(2);
+    expect(complete).toHaveLength(1);
     expect(app.vault.isIndexing).toBe(false);
 
     transport.emit("vault::stage", { generation: 2, stage: "ready" });
@@ -199,8 +199,18 @@ describe("createApp", () => {
       indexed: 2,
       percentage: 33,
       phase: "indexing",
+      generation: 1,
     });
     expect(progress).toHaveLength(2);
+    expect(app.vault.isIndexing).toBe(false);
+    transport.emit("vault://indexing-progress", {
+      total: 6,
+      indexed: 2,
+      percentage: 33,
+      phase: "indexing",
+      generation: 2,
+    });
+    expect(progress).toHaveLength(3);
     expect(app.vault.isIndexing).toBe(true);
   });
 

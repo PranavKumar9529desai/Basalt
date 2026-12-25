@@ -14,7 +14,7 @@ import { VaultClient } from "../shared/app/VaultClient";
 import { createClipboardService } from "../shared/services/clipboardService";
 import { createWasmRuntimeService } from "../shared/session/wasmService";
 import type { Workspace } from "../features/workspace";
-import { clearAssetUrlCache, createViewServices } from "./viewServices";
+import { createViewServices } from "./viewServices";
 
 function testViewServiceDeps() {
   return {
@@ -116,7 +116,6 @@ describe("viewServices - resolveAsset", () => {
   ];
 
   beforeEach(() => {
-    clearAssetUrlCache();
     useVaultTreeStore.getState().setTreeNodes(treeNodes);
   });
 
@@ -499,5 +498,57 @@ describe("viewServices - ViewStateRegistry single owner", () => {
       zoom: 1.5,
     });
     bundle.dispose();
+  });
+
+  it("tracks onVaultTreeChanged and reads dynamic app.vault.vaultPath", () => {
+    const events = new EventBus();
+    const vault = new VaultClient({} as never, events);
+    vault.setSessionInfo({ vaultPath: "/vault/one", bootReady: true });
+    const bundle = createViewServices({
+      app: { vault, events } as unknown as App,
+      workspace: {} as Workspace,
+      vaultPath: "/vault/stale",
+      ...testViewServiceDeps(),
+    });
+
+    expect(bundle.services.vaultPath).toBe("/vault/one");
+    expect(bundle.services.resolveAsset?.("_attachments/photo.png")).toBe(
+      "asset://localhost//vault/one/_attachments/photo.png",
+    );
+
+    vault.setSessionInfo({ vaultPath: "/vault/two", bootReady: true });
+    expect(bundle.services.vaultPath).toBe("/vault/two");
+    expect(bundle.services.resolveAsset?.("_attachments/photo.png")).toBe(
+      "asset://localhost//vault/two/_attachments/photo.png",
+    );
+
+    vault.setSessionInfo({ vaultPath: null, bootReady: false });
+    expect(bundle.services.vaultPath).toBeNull();
+    expect(bundle.services.resolveAsset?.("_attachments/photo.png")).toBeNull();
+
+    const treeChanged = vi.fn();
+    bundle.services.onVaultTreeChanged?.(treeChanged);
+    useVaultTreeStore.getState().setTreeNodes([
+      {
+        path: "a.md",
+        name: "a.md",
+        kind: "file",
+        depth: 0,
+        childCount: 0,
+      },
+    ]);
+    expect(treeChanged).toHaveBeenCalledTimes(1);
+
+    bundle.dispose();
+    useVaultTreeStore.getState().setTreeNodes([
+      {
+        path: "b.md",
+        name: "b.md",
+        kind: "file",
+        depth: 0,
+        childCount: 0,
+      },
+    ]);
+    expect(treeChanged).toHaveBeenCalledTimes(1);
   });
 });

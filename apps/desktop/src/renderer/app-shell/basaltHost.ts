@@ -214,7 +214,10 @@ export class BasaltHost implements ActiveBasaltHost {
     }
   }
 
-  async switchVault(path: string): Promise<AppRuntime> {
+  private async runGuardedVaultSwitch(
+    targetPath: string,
+    activate?: () => Promise<BootResult>,
+  ): Promise<AppRuntime> {
     if (this.disposed) {
       throw new Error("Cannot switch vault: host is disposed.");
     }
@@ -244,7 +247,8 @@ export class BasaltHost implements ActiveBasaltHost {
           showActive: async () => { this.stateSignal.set("active"); },
           notifyStatus: (message) => mod.notifyEditorStatus(message),
         },
-        path,
+        targetPath,
+        activate ? { activate } : undefined,
       );
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
@@ -252,41 +256,25 @@ export class BasaltHost implements ActiveBasaltHost {
       console.error("[BasaltHost] Failed to switch vault:", err);
       this.switchSignal.set({ isSwitching: false, targetVaultPath: null, statusMessage: "", errorMessage: failure });
       this.vaultMod?.notifyEditorStatus(failure);
-      this.stateSignal.set(this.activeRuntime ? previousState : "splash");
+      if (this.activeRuntime) this.stateSignal.set(previousState);
+      else await this.enterSplash();
       throw new Error(failure, { cause: err });
     } finally {
       this.overlayHost.hideTransition();
     }
   }
 
+  async switchVault(path: string): Promise<AppRuntime> { return this.runGuardedVaultSwitch(path); }
   async trySwitchVault(path: string): Promise<boolean> {
-    try {
-      await this.switchVault(path);
-      return true;
-    } catch {
-      return false;
-    }
+    try { await this.switchVault(path); return true; } catch { return false; }
   }
-
   async createNewVault(parentPath: string, name: string): Promise<void> {
     if (this.disposed) return;
-    const raw = (await this.endpoints.queries
-      .create_new_vault({ parent_path: parentPath, name })
-      .then(expectSuccess)) as unknown as BootResult | null | undefined;
-    this.closeCreateVaultDialog();
-    if (raw && typeof raw === "object" && raw.vault_path) {
-      const mod = await this.loadVaultModule();
-      this.runContributionsOnce(mod);
-      this.detachAndDisposeRuntime();
-      this.fileDrag.reset();
-      this.keymap.resetForVaultSwitch();
-      mod.applyBootHostState(raw, this.settings, this.endpoints);
-      this.activateVaultFromBoot(mod, raw);
-      this.startTreeSeed(mod, raw);
-      this.stateSignal.set("active");
-      return;
-    }
-    await this.boot();
+    await this.runGuardedVaultSwitch(`${parentPath}/${name}`, async () => {
+      const raw = (await this.endpoints.queries.create_new_vault({ parent_path: parentPath, name }).then(expectSuccess)) as unknown as BootResult;
+      this.closeCreateVaultDialog();
+      return raw;
+    });
   }
 
   async closeVault(): Promise<void> {

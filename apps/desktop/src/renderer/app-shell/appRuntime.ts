@@ -151,16 +151,14 @@ export interface CreateAppRuntimeOptions {
 
 /**
  * Live state the persistence feature cannot read itself: pinned commands,
- * expanded folders, and recents. The runtime injects it into the save payload.
+ * recent commands, open folders, and recent templates. The runtime injects it
+ * into the clean v5 save payload (ADR-0152).
  */
-function readWorkspaceSaveState(app: App): WorkspaceSaveState {
+function readWorkspaceSaveState(): WorkspaceSaveState {
   return {
     pinnedCommands: getPinnedCommands(),
     commandRecents: getRecentCommands(),
-    // Live open folders are authoritative: the snapshot's vaultTree slice is
-    // the hydrated value and goes stale the moment the user folds a folder.
-    treeExpandedFolders: useVaultTreeStore.getState().openFolders,
-    recentFiles: app.recents.paths,
+    openFolders: useVaultTreeStore.getState().openFolders,
     recentTemplates: useTemplateRecentsStore.getState().recentTemplates,
   };
 }
@@ -212,7 +210,7 @@ export function createAppRuntime(
         workspace: workspaceRef,
         snapshot,
         immediate,
-        state: readWorkspaceSaveState(app),
+        state: readWorkspaceSaveState(),
         viewStates: app.viewStates,
       });
     },
@@ -388,7 +386,7 @@ export function createAppRuntime(
     });
   };
   publishCommunityRoster();
-  disposables.add(() => app.plugins.subscribe(publishCommunityRoster));
+  disposables.add(app.plugins.subscribe(publishCommunityRoster));
   disposables.add(() => setCommunityPluginRoster(null));
   disposables.add(installAppearanceEffects());
 
@@ -505,7 +503,7 @@ export function createAppRuntime(
       if (
         payload.stage === "ready" &&
         options.vaultPath &&
-        useVaultTreeStore.getState().treeNodes.length === 0
+        useVaultTreeStore.getState().treeIndex.count === 0
       ) {
         void refreshVaultTree();
       }

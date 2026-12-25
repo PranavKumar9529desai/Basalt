@@ -7,20 +7,22 @@ export {
   type SerializedWorkspaceSplit,
   type SerializedWorkspaceTabs,
   type WorkspaceSnapshotV4,
+  type WorkspaceSnapshotV5,
   type WorkspaceVaultTree,
 } from "./schema";
 
 export {
-  isWorkspaceSnapshotV4,
+  isWorkspaceSnapshotV5,
   validateWorkspaceSnapshot,
   type SnapshotValidation,
 } from "./validate";
 
 export {
-  migrateV3ToV4,
-  type V3MigrationOptions,
-  type V3MigrationResult,
-} from "./migrateV3ToV4";
+  migrateToV5,
+  type SnapshotMigrationOptions,
+  type SnapshotMigrationResult,
+  type SnapshotMigrationSource,
+} from "./migrateToV5";
 
 export { canonicalVaultPath } from "./canonicalPath";
 

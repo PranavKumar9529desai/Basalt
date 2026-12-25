@@ -3,7 +3,7 @@ import type {
   SerializedWorkspaceLeaf,
   SerializedWorkspaceNode,
   SerializedWorkspaceTabs,
-  WorkspaceSnapshotV4,
+  WorkspaceSnapshotV5,
 } from "./schema";
 
 /**
@@ -15,8 +15,8 @@ import type {
  * Idempotent: a snapshot without asset leaves is returned unchanged.
  */
 export function retireAssetsView(
-  snapshot: WorkspaceSnapshotV4,
-): WorkspaceSnapshotV4 {
+  snapshot: WorkspaceSnapshotV5,
+): WorkspaceSnapshotV5 {
   const main = pruneNode(snapshot.main, true) as SerializedWorkspaceNode;
   const left = pruneDock(snapshot.left);
   const right = pruneDock(snapshot.right);

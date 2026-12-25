@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   SerializedWorkspaceNode,
-  WorkspaceSnapshotV4,
+  WorkspaceSnapshotV5,
 } from "./schema";
 import {
   buildWorkspaceSavePayload,
@@ -14,9 +14,9 @@ import {
   type WorkspaceSaveTransport,
 } from "./snapshotPayload";
 
-function makeSnapshot(): WorkspaceSnapshotV4 {
+function makeSnapshot(): WorkspaceSnapshotV5 {
   return {
-    version: 4,
+    version: 5,
     main: {
       id: "pane-main",
       type: "tabs",
@@ -55,7 +55,7 @@ function makeSnapshot(): WorkspaceSnapshotV4 {
       children: [],
     },
     active: "leaf-a",
-    vaultTree: { expandedPaths: ["notes"] },
+    openFolders: ["notes"],
   };
 }
 
@@ -130,7 +130,7 @@ describe("normalizeSnapshotDimensions", () => {
     expect(normalized.main.dimension).toBe(50);
     expect(normalized.left.children[0]?.dimension).toBe(100);
     expect(normalized.right).toEqual(snapshot.right);
-    expect(normalized.vaultTree).toBe(snapshot.vaultTree);
+    expect(normalized.openFolders).toBe(snapshot.openFolders);
     // The input snapshot is untouched.
     expect(snapshot.main.dimension).toBe(0.5);
   });
@@ -189,27 +189,30 @@ describe("harvestFileViewStates", () => {
 });
 
 describe("buildWorkspaceSavePayload", () => {
-  it("wraps the v4 snapshot and merges the legacy outer fields", () => {
+  it("wraps the clean v5 snapshot without legacy outer duplicates", () => {
     const snapshot = makeSnapshot();
     const payload = buildWorkspaceSavePayload({
       snapshot,
       pinnedCommands: ["app:open-settings"],
       commandRecents: ["workspace:quick-switcher", "unknown:command"],
-      treeExpandedFolders: new Set(["notes", "archive"]),
-      recentFiles: ["a.md", "b.md"],
+      openFolders: new Set(["notes", "archive"]),
       recentTemplates: ["meeting.md"],
     });
 
     expect(payload.snapshot.version).toBe(1);
-    expect(payload.snapshot.tabs.version).toBe(4);
-    expect(payload.snapshot.tabs.root).toBe(snapshot);
+    expect(payload.snapshot.tabs.version).toBe(5);
+    expect(payload.snapshot.tabs.root).toEqual({
+      ...snapshot,
+      openFolders: ["notes", "archive"],
+    });
     expect(payload.snapshot.pinnedCommands).toEqual(["app:open-settings"]);
     expect(payload.snapshot.commandRecents).toEqual([
       "workspace:quick-switcher",
       "unknown:command",
     ]);
-    expect(payload.snapshot.treeExpandedFolders).toEqual(["notes", "archive"]);
-    expect(payload.snapshot.recentFiles).toEqual(["a.md", "b.md"]);
+    expect("treeExpandedFolders" in payload.snapshot).toBe(false);
+    expect("recentFiles" in payload.snapshot).toBe(false);
+    expect("vaultTree" in payload.snapshot.tabs.root).toBe(false);
     expect(payload.snapshot.recentTemplates).toEqual(["meeting.md"]);
     expect(payload.file_view_states).toEqual([]);
   });
@@ -219,8 +222,7 @@ describe("buildWorkspaceSavePayload", () => {
       snapshot: makeSnapshot(),
       pinnedCommands: [],
       commandRecents: [],
-      treeExpandedFolders: [],
-      recentFiles: [],
+      openFolders: [],
       recentTemplates: [],
       harvestedFileViewStates: [
         { path: "a.md", state: '{"scroll":1}' },
@@ -259,8 +261,7 @@ describe("saveWorkspaceSnapshot", () => {
       state: {
         pinnedCommands: ["app:open-settings"],
         commandRecents: ["editor:save", "disabled:command"],
-        treeExpandedFolders: ["notes"],
-        recentFiles: ["a.md"],
+        openFolders: ["notes"],
         recentTemplates: [],
       },
       viewStates: {
@@ -278,17 +279,17 @@ describe("saveWorkspaceSnapshot", () => {
     expect(call!.args?.immediate).toBe(true);
     const saved = call!.args?.snapshot as {
       version: number;
-      tabs: { version: number; root: WorkspaceSnapshotV4 };
+      tabs: { version: number; root: WorkspaceSnapshotV5 };
       pinnedCommands: string[];
       commandRecents: string[];
-      treeExpandedFolders: string[];
     };
     expect(saved.version).toBe(1);
-    expect(saved.tabs.version).toBe(4);
-    expect(saved.tabs.root).toBe(snapshot);
+    expect(saved.tabs.version).toBe(5);
+    expect(saved.tabs.root).toEqual({ ...snapshot, openFolders: ["notes"] });
     expect(saved.pinnedCommands).toEqual(["app:open-settings"]);
     expect(saved.commandRecents).toEqual(["editor:save", "disabled:command"]);
-    expect(saved.treeExpandedFolders).toEqual(["notes"]);
+    expect("treeExpandedFolders" in saved).toBe(false);
+    expect("recentFiles" in saved).toBe(false);
     expect(call!.args?.file_view_states).toEqual([
       { path: "a.md", state: '{"scroll":3}' },
       { path: "b.md", state: '{"scroll":4}' },
@@ -328,8 +329,7 @@ describe("saveWorkspaceSnapshot", () => {
       state: {
         pinnedCommands: [],
         commandRecents: [],
-        treeExpandedFolders: [],
-        recentFiles: [],
+        openFolders: [],
         recentTemplates: [],
       },
       viewStates: {
@@ -338,7 +338,7 @@ describe("saveWorkspaceSnapshot", () => {
     });
 
     const saved = calls[0]!.args?.snapshot as {
-      tabs: { root: WorkspaceSnapshotV4 };
+      tabs: { root: WorkspaceSnapshotV5 };
     };
     expect(saved.tabs.root).not.toBe(snapshot);
     expect(saved.tabs.root.main.type).toBe("tabs");
@@ -371,8 +371,7 @@ describe("saveWorkspaceSnapshot", () => {
         state: {
           pinnedCommands: [],
           commandRecents: [],
-          treeExpandedFolders: [],
-          recentFiles: [],
+          openFolders: [],
           recentTemplates: [],
         },
         viewStates: {

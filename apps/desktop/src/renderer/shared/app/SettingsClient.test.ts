@@ -151,4 +151,49 @@ describe("SettingsClient", () => {
     expect(settings.get("language")).toBe("fr");
     expect(settings.has("tabSize")).toBe(false);
   });
+
+  it("routes set() strictly by declared SETTINGS_SCHEMA scope so vault keys never leak into appLayer", async () => {
+    const transport = createFakeTransport();
+    const events = new EventBus();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const settings = new SettingsClient(
+        transport,
+        events,
+        { theme: "dark" },
+        { theme: "dark", tabSize: "2", spellcheck: true },
+      );
+
+      // Vault-scoped key absent from initial overlay (at default).
+      await settings.set("tabSize", "4");
+      expect(settings.get("tabSize")).toBe("4");
+
+      // Switching vaults / clearing overlay reverts tabSize to default
+      // instead of leaking it from appLayer into the next vault.
+      settings.clearVaultOverlay();
+      expect(settings.get("tabSize")).toBe("2");
+
+      settings.replaceVaultOverlay(undefined, {});
+      expect(settings.get("tabSize")).toBe("2");
+
+      // App-scoped key writes to appLayer and survives clear/replace,
+      // even if a stale vault overlay previously shadowed it.
+      settings.replaceVaultOverlay(undefined, { theme: "solarized" });
+      await settings.set("theme", "nord");
+      settings.clearVaultOverlay();
+      expect(settings.get("theme")).toBe("nord");
+
+      // Rejection on a previously absent vault-scoped key rolls back cleanly
+      // and leaves no trace in appLayer.
+      transport.setResult("set_setting", () => {
+        throw new Error("boom");
+      });
+      await expect(settings.set("spellcheck", false)).rejects.toThrow("boom");
+      expect(settings.get("spellcheck")).toBe(true);
+      settings.clearVaultOverlay();
+      expect(settings.get("spellcheck")).toBe(true);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });

@@ -16,6 +16,19 @@ pub fn set_setting(
     Ok(())
 }
 
+fn log_migration_conflicts(report: &SettingsMigrationReport) {
+    for conflict in &report.conflicts {
+        eprintln!(
+            "[vault_settings] scope migration conflict for {:?} (declared={:?}): app={} vault={} kept={}",
+            conflict.key,
+            conflict.declared_scope,
+            conflict.app_value,
+            conflict.vault_value,
+            conflict.kept_value,
+        );
+    }
+}
+
 /// Testable core: route by scope, write, flush the touched tier.
 pub(super) fn set_setting_impl(
     key: &str,
@@ -28,6 +41,7 @@ pub(super) fn set_setting_impl(
         let report = db.migrate_settings_scopes(state, |config| {
             crate::core::config::persist_config(state, config)
         })?;
+        log_migration_conflicts(&report);
         if report.changed() {
             state.load_vault_settings_cache(db.load_vault_settings_raw()?);
         }
@@ -73,7 +87,10 @@ pub fn migrate_settings_scopes(
     let report = db.migrate_settings_scopes(state, |config| {
         crate::core::config::persist_config(state, config)
     })?;
-    state.load_vault_settings_cache(db.load_vault_settings_raw()?);
+    log_migration_conflicts(&report);
+    if report.changed() {
+        state.load_vault_settings_cache(db.load_vault_settings_raw()?);
+    }
     Ok(report)
 }
 
@@ -428,6 +445,76 @@ mod tests {
             .expect("second migration is a no-op");
         assert!(!second.changed());
         assert!(second.conflicts.is_empty());
+    }
+
+    #[test]
+    fn load_vault_settings_does_not_mutate_global_config_and_subsequent_set_preserves_app_tier() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("workspace.redb");
+        let state = AppState::default();
+        {
+            let mut config = state.config.write();
+            config
+                .settings
+                .insert("editorFontSize".to_owned(), serde_json::json!(16));
+            config
+                .settings
+                .insert("spellcheck".to_owned(), serde_json::json!(false));
+        }
+        let db = crate::workspace::WorkspaceDb::open_or_create(&db_path).expect("open db");
+        db.set_vault_settings(&std::collections::HashMap::from([(
+            "editorFontSize".to_owned(),
+            serde_json::json!(24),
+        )]))
+        .expect("seed wrong-tier app key");
+
+        // Raw/plain load must never mutate global config before session CAS.
+        let loaded = db.load_vault_settings().expect("load vault settings");
+        assert_eq!(loaded.get("editorFontSize"), Some(&serde_json::json!(24)));
+        assert_eq!(
+            state.config.read().settings.get("editorFontSize"),
+            Some(&serde_json::json!(16))
+        );
+        assert_eq!(
+            state.config.read().settings.get("spellcheck"),
+            Some(&serde_json::json!(false))
+        );
+
+        // Running migration explicitly (post-CAS) moves both directions and
+        // reports the conflict with effective vault-over-app precedence.
+        let report = db
+            .migrate_settings_scopes(&state, |config| {
+                *state.config.write() = config.clone();
+                Ok(())
+            })
+            .expect("migrate");
+        assert_eq!(report.conflicts.len(), 1);
+        assert_eq!(report.conflicts[0].key, "editorFontSize");
+        assert_eq!(report.conflicts[0].kept_value, serde_json::json!(24));
+        assert_eq!(
+            state.config.read().settings.get("editorFontSize"),
+            Some(&serde_json::json!(24))
+        );
+        assert!(!db
+            .load_vault_settings_raw()
+            .expect("raw")
+            .contains_key("editorFontSize"));
+
+        // A later app-tier update cannot be overwritten by stale wrong-tier data.
+        state
+            .config
+            .write()
+            .settings
+            .insert("editorFontSize".to_owned(), serde_json::json!(18));
+        let follow_up = db
+            .migrate_settings_scopes(&state, |_| Ok(()))
+            .expect("follow-up migrate");
+        assert!(!follow_up.changed());
+        assert!(follow_up.conflicts.is_empty());
+        assert_eq!(
+            state.config.read().settings.get("editorFontSize"),
+            Some(&serde_json::json!(18))
+        );
     }
 
     #[test]

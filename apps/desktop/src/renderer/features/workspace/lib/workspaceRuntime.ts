@@ -10,12 +10,12 @@ import {
   type WorkspaceHydrationOptions,
   type WorkspaceHydrationResult,
 } from "../persistence/hydrate";
-import type { WorkspaceSnapshotV4 } from "../persistence/schema";
+import type { WorkspaceSnapshotV5 } from "../persistence/schema";
 import { validateWorkspaceSnapshot } from "../persistence/validate";
 
 export interface WorkspaceRuntimeControllerOptions {
   vaultPath?: string;
-  createDefault?: () => WorkspaceSnapshotV4;
+  createDefault?: () => WorkspaceSnapshotV5;
   write?: PersistenceControllerOptions["write"];
   debounceMs?: number;
 }
@@ -24,15 +24,15 @@ export interface WorkspaceRuntimeHydrateOptions {
   lastKnownGood?: unknown;
 }
 
-type SnapshotListener = (snapshot: WorkspaceSnapshotV4) => void;
+type SnapshotListener = (snapshot: WorkspaceSnapshotV5) => void;
 
 export class WorkspaceRuntimeController {
   private readonly vaultPath: string | undefined;
-  private readonly createDefault: () => WorkspaceSnapshotV4;
+  private readonly createDefault: () => WorkspaceSnapshotV5;
   private readonly write: PersistenceControllerOptions["write"];
   private readonly debounceMs: number | undefined;
   private readonly listeners = new Set<SnapshotListener>();
-  private snapshot: WorkspaceSnapshotV4;
+  private snapshot: WorkspaceSnapshotV5;
   private persistenceController: WorkspacePersistenceController;
   private disposed = false;
 
@@ -58,7 +58,7 @@ export class WorkspaceRuntimeController {
     return this.persistenceController;
   }
 
-  getSnapshot(): WorkspaceSnapshotV4 {
+  getSnapshot(): WorkspaceSnapshotV5 {
     return this.snapshot;
   }
 

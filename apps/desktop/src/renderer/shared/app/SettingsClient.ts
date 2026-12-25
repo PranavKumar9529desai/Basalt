@@ -1,4 +1,8 @@
 import {
+  SETTINGS_SCHEMA,
+  type SettingsKey,
+} from "../../../../../../packages/platform/src/generated/settings-schema.generated";
+import {
   signal,
   type ReadonlySignal,
   type Signal,
@@ -61,6 +65,13 @@ export class SettingsClient {
     return this.events.on("settings:changed", listener);
   }
 
+  private isVaultScoped(key: string): boolean {
+    if (Object.prototype.hasOwnProperty.call(SETTINGS_SCHEMA, key)) {
+      return SETTINGS_SCHEMA[key as SettingsKey].scope === "vault";
+    }
+    return this.vaultKeys.has(key);
+  }
+
   /**
    * Merge externally produced values into the owner map (boot/import;
    * already persisted by the caller, so no round trip). Emits
@@ -71,7 +82,9 @@ export class SettingsClient {
     for (const [key, value] of Object.entries(values)) {
       if (Object.is(this.values[key], value)) continue;
       this.values[key] = value;
-      if (!this.vaultKeys.has(key)) {
+      if (this.isVaultScoped(key)) {
+        this.vaultKeys.add(key);
+      } else {
         this.appLayer[key] = value;
       }
       this.notifyKey(key, value);
@@ -126,11 +139,14 @@ export class SettingsClient {
   async set(key: string, value: unknown): Promise<void> {
     const hadKey = key in this.values;
     const previous = this.values[key];
-    const isVaultKey = this.vaultKeys.has(key);
+    const isVaultKey = this.isVaultScoped(key);
+    const hadVaultKey = this.vaultKeys.has(key);
     const hadAppKey = key in this.appLayer;
     const previousApp = this.appLayer[key];
     this.values[key] = value;
-    if (!isVaultKey) {
+    if (isVaultKey) {
+      this.vaultKeys.add(key);
+    } else {
       this.appLayer[key] = value;
     }
     this.notifyKey(key, value);
@@ -152,12 +168,14 @@ export class SettingsClient {
         } else {
           delete this.values[key];
         }
-        if (!isVaultKey) {
-          if (hadAppKey) {
-            this.appLayer[key] = previousApp;
-          } else {
-            delete this.appLayer[key];
+        if (isVaultKey) {
+          if (!hadVaultKey) {
+            this.vaultKeys.delete(key);
           }
+        } else if (hadAppKey) {
+          this.appLayer[key] = previousApp;
+        } else {
+          delete this.appLayer[key];
         }
         this.notifyKey(key, hadKey ? previous : undefined);
       }

@@ -12,7 +12,7 @@ import {
   toWorkspaceDbPayload,
   type WorkspaceDbSnapshotPayload,
 } from "./hydrate";
-import type { SerializedWorkspaceNode, WorkspaceSnapshotV4 } from "./schema";
+import type { SerializedWorkspaceNode, WorkspaceSnapshotV5 } from "./schema";
 
 export {
   normalizeNodeDimensions,
@@ -56,8 +56,7 @@ export interface WorkspaceSaveTransport {
 export interface WorkspaceSaveState {
   pinnedCommands: readonly string[];
   commandRecents: readonly string[];
-  treeExpandedFolders: Iterable<string>;
-  recentFiles: readonly string[];
+  openFolders: Iterable<string>;
   recentTemplates: readonly string[];
 }
 
@@ -129,9 +128,9 @@ function applyHarvestedLeafStates(
 }
 
 function withHarvestedLeafStates(
-  snapshot: WorkspaceSnapshotV4,
+  snapshot: WorkspaceSnapshotV5,
   liveByLeafId: Record<string, unknown>,
-): WorkspaceSnapshotV4 {
+): WorkspaceSnapshotV5 {
   const main = applyHarvestedLeafStates(snapshot.main, liveByLeafId);
   const leftChildren = snapshot.left.children.map((child) =>
     applyHarvestedLeafStates(child, liveByLeafId),
@@ -152,18 +151,16 @@ function withHarvestedLeafStates(
   };
 }
 
-/** The `save_workspace_state` `snapshot` argument: the v4 row plus the
- *  legacy outer fields the boot sequence still reads. */
+/** The `save_workspace_state` `snapshot` argument: the clean v5 row with
+ *  no legacy outer duplicates (`treeExpandedFolders`, `recentFiles`). */
 export interface WorkspaceSaveEnvelope extends WorkspaceDbSnapshotPayload {
   pinnedCommands: string[];
   commandRecents: string[];
-  treeExpandedFolders: string[];
-  recentFiles: string[];
   recentTemplates: string[];
 }
 
 export interface WorkspaceSavePayloadInput extends WorkspaceSaveState {
-  snapshot: WorkspaceSnapshotV4;
+  snapshot: WorkspaceSnapshotV5;
   harvestedFileViewStates?: readonly FileViewStateRow[];
 }
 
@@ -173,11 +170,10 @@ export interface WorkspaceSavePayload {
 }
 
 /**
- * One `save_workspace_state` payload for the v4 layout. The v4 snapshot rides
- * in the opaque `tabs.root` slot (see `toWorkspaceDbPayload`); the outer
- * legacy fields the boot sequence still reads (pinned commands, recents,
- * expanded folders) are merged alongside so a v4 vault boots identically
- * through both readers until the legacy store is deleted.
+ * One clean v5 `save_workspace_state` payload (ADR-0152). `openFolders`
+ * lives solely inside `tabs.root.openFolders`; legacy outer duplicates
+ * (`treeExpandedFolders`, `recentFiles`) and stale inner `vaultTree` are
+ * omitted.
  */
 export function buildWorkspaceSavePayload(
   input: WorkspaceSavePayloadInput,
@@ -186,13 +182,19 @@ export function buildWorkspaceSavePayload(
   for (const row of input.harvestedFileViewStates ?? []) {
     byPath.set(row.path, row);
   }
+  const root: WorkspaceSnapshotV5 = {
+    version: input.snapshot.version,
+    main: input.snapshot.main,
+    left: input.snapshot.left,
+    right: input.snapshot.right,
+    active: input.snapshot.active,
+    openFolders: Array.from(input.openFolders),
+  };
   return {
     snapshot: {
-      ...toWorkspaceDbPayload(input.snapshot),
+      ...toWorkspaceDbPayload(root),
       pinnedCommands: [...input.pinnedCommands],
       commandRecents: [...input.commandRecents],
-      treeExpandedFolders: Array.from(input.treeExpandedFolders),
-      recentFiles: [...input.recentFiles],
       recentTemplates: [...input.recentTemplates],
     },
     file_view_states: [...byPath.values()],
@@ -202,7 +204,7 @@ export function buildWorkspaceSavePayload(
 export interface SaveWorkspaceSnapshotInput {
   transport: WorkspaceSaveTransport;
   workspace: WorkspaceLeaves;
-  snapshot: WorkspaceSnapshotV4;
+  snapshot: WorkspaceSnapshotV5;
   immediate: boolean;
   state: WorkspaceSaveState;
   viewStates?: ViewStateHarvester;

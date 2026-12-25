@@ -215,14 +215,26 @@ describe("decodeBinaryTree", () => {
       parts.push(...bytes);
     }
 
-    const decoded = decodeBinaryTree(new Uint8Array(parts).buffer);
+    const decodedCols = decodeTreeColumns(new Uint8Array(parts).buffer);
+    expect(decodedCols.ok).toBe(true);
+    if (!decodedCols.ok) return;
+    expect(decodedCols.value.linkOffsets).toHaveLength(0);
+    expect(decodedCols.value.linkKeyStrings).toHaveLength(0);
+    expect(decodedCols.value.linkRanks).toHaveLength(0);
+    expect(
+      Array.from(
+        decodedCols.value.linkLookups.get("record format.excalidraw.md")?.ranks ?? [],
+      ),
+    ).toEqual([0]);
+    expect(
+      Array.from(
+        decodedCols.value.linkLookups.get("record format.excalidraw")?.ranks ?? [],
+      ),
+    ).toEqual([1]);
 
+    const decoded = decodeBinaryTree(new Uint8Array(parts).buffer);
     expect(decoded).toHaveLength(1);
     expect(decoded[0]?.leafKind).toBe("drawing");
-    expect(decoded[0]?.linkKeys).toEqual([
-      { rank: 0, key: "record format.excalidraw.md" },
-      { rank: 1, key: "record format.excalidraw" },
-    ]);
   });
 });
 

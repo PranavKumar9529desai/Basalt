@@ -1,6 +1,6 @@
-/** Unified workspace layout snapshot, version 4 (ADR-0139 §2.5). */
+/** Unified workspace layout snapshot, version 5 (ADR-0152). */
 
-export const WORKSPACE_SNAPSHOT_VERSION = 4 as const;
+export const WORKSPACE_SNAPSHOT_VERSION = 5 as const;
 
 /** Width a sidedock falls back to when a persisted width is absent. */
 export const DEFAULT_SIDEDOCK_WIDTH = 300;
@@ -45,13 +45,31 @@ export type SerializedSidedock = {
   children: SerializedWorkspaceNode[];
 };
 
+/**
+ * Clean workspace snapshot v5 (ADR-0152):
+ * - No outer duplicates (`treeExpandedFolders`, `recentFiles`).
+ * - No inner `vaultTree.expandedPaths` or `vaultTree.sortOrder`.
+ * - `openFolders` is explorer/workspace presentation state; sort order comes
+ *   solely from settings.
+ */
+export type WorkspaceSnapshotV5 = {
+  version: typeof WORKSPACE_SNAPSHOT_VERSION;
+  main: SerializedWorkspaceNode;
+  left: SerializedSidedock;
+  right: SerializedSidedock;
+  active: string | null;
+  openFolders?: string[];
+};
+
+/** Legacy v4 vault-tree slice retained strictly as migration input (`migrateToV5`). */
 export type WorkspaceVaultTree = {
   expandedPaths: string[];
   sortOrder?: string;
 };
 
+/** Legacy v4 layout snapshot retained strictly as migration input (`migrateToV5`). */
 export type WorkspaceSnapshotV4 = {
-  version: typeof WORKSPACE_SNAPSHOT_VERSION;
+  version: 4;
   main: SerializedWorkspaceNode;
   left: SerializedSidedock;
   right: SerializedSidedock;

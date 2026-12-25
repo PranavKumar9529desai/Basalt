@@ -7,16 +7,18 @@ import {
   type SerializedWorkspaceLeaf,
   type SerializedWorkspaceNode,
   type SerializedWorkspaceTabs,
-  type WorkspaceSnapshotV4,
+  type WorkspaceSnapshotV5,
 } from "./schema";
 
 const MAX_DEPTH = 64;
 
-export type V3MigrationResult =
-  | { ok: true; snapshot: WorkspaceSnapshotV4 }
+export type SnapshotMigrationSource = "migrated-v3" | "migrated-v4";
+
+export type SnapshotMigrationResult =
+  | { ok: true; snapshot: WorkspaceSnapshotV5; source: SnapshotMigrationSource }
   | { ok: false; reason: string };
 
-export interface V3MigrationOptions {
+export interface SnapshotMigrationOptions {
   /** Active vault root, used to relativize absolute legacy paths. */
   vaultPath?: string;
 }
@@ -24,6 +26,11 @@ export interface V3MigrationOptions {
 interface ExtractedV3 {
   tabs: Record<string, unknown>;
   expandedPaths: string[] | null;
+}
+
+interface ExtractedV4 {
+  root: Record<string, unknown>;
+  outerExpandedPaths: string[] | null;
 }
 
 interface LegacyTabRow {
@@ -60,6 +67,18 @@ function failure(reason: string): { ok: false; reason: string } {
   return { ok: false, reason };
 }
 
+function normalizeOpenFolders(paths: readonly string[], vaultPath: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of paths) {
+    const normalized = canonicalVaultPath(raw, vaultPath);
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    out.push(normalized);
+  }
+  return out;
+}
+
 function extractV3(value: unknown): ExtractedV3 | null {
   if (!isObjectRecord(value)) return null;
   const expandedPaths = isStringArray(value.treeExpandedFolders)
@@ -70,6 +89,21 @@ function extractV3(value: unknown): ExtractedV3 | null {
     return { tabs: nested, expandedPaths };
   }
   if (value.version === 3) return { tabs: value, expandedPaths };
+  return null;
+}
+
+function extractV4(value: unknown): ExtractedV4 | null {
+  if (!isObjectRecord(value)) return null;
+  const outerExpandedPaths = isStringArray(value.treeExpandedFolders)
+    ? value.treeExpandedFolders
+    : null;
+  const nested = value.tabs;
+  if (isObjectRecord(nested) && nested.version === 4 && isObjectRecord(nested.root)) {
+    return { root: nested.root, outerExpandedPaths };
+  }
+  if (value.version === 4) {
+    return { root: value, outerExpandedPaths };
+  }
   return null;
 }
 
@@ -253,14 +287,13 @@ function convertDockGroup(
     });
   }
   if (children.length === 0) return null;
-  const node: SerializedWorkspaceTabs = {
+  return {
     id,
     type: "tabs",
     ...optionalDimension(value.size),
     currentTab: resolveCurrentTab(children, value.activeTabId),
     children,
   };
-  return node;
 }
 
 function convertSidedock(
@@ -313,38 +346,75 @@ function selectActive(
   return pane.children[pane.currentTab]?.id ?? null;
 }
 
-/** One-way v3 → v4 conversion of a legacy tabs snapshot. The payload may be
- *  the tabs snapshot itself or the outer workspace envelope that contains it. */
-export function migrateV3ToV4(
+function migrateV3(
+  source: ExtractedV3,
+  vaultPath: string,
+): SnapshotMigrationResult {
+  const tabs = indexLegacyTabs(source.tabs.tabs);
+  const main = convertNode(source.tabs.root, tabs, vaultPath, 0);
+  if (!main.ok) return main;
+  const docks = isObjectRecord(source.tabs.docks) ? source.tabs.docks : {};
+  const snapshot: WorkspaceSnapshotV5 = {
+    version: WORKSPACE_SNAPSHOT_VERSION,
+    main: main.node,
+    left: convertSidedock("left", docks.left),
+    right: convertSidedock("right", docks.right),
+    active: selectActive(main.node, source.tabs.activePaneId),
+  };
+  if (source.expandedPaths !== null) {
+    snapshot.openFolders = normalizeOpenFolders(source.expandedPaths, vaultPath);
+  }
+  return { ok: true, snapshot, source: "migrated-v3" };
+}
+
+function migrateV4(
+  source: ExtractedV4,
+  vaultPath: string,
+): SnapshotMigrationResult {
+  const { root, outerExpandedPaths } = source;
+  const vaultTree = root.vaultTree;
+  let expandedPaths: string[] | null = outerExpandedPaths;
+  if (vaultTree !== undefined) {
+    if (!isObjectRecord(vaultTree) || !isStringArray(vaultTree.expandedPaths)) {
+      return failure("v4 vaultTree.expandedPaths is not a string array");
+    }
+    if (expandedPaths === null) {
+      expandedPaths = vaultTree.expandedPaths;
+    }
+  }
+  const snapshot: WorkspaceSnapshotV5 = {
+    version: WORKSPACE_SNAPSHOT_VERSION,
+    main: root.main as SerializedWorkspaceNode,
+    left: root.left as SerializedSidedock,
+    right: root.right as SerializedSidedock,
+    active: root.active as string | null,
+  };
+  if (expandedPaths !== null) {
+    snapshot.openFolders = normalizeOpenFolders(expandedPaths, vaultPath);
+  }
+  return { ok: true, snapshot, source: "migrated-v4" };
+}
+
+/**
+ * Single explicit one-way v3/v4 → v5 migration module (ADR-0152).
+ * Strips legacy outer duplicates (`treeExpandedFolders`, `recentFiles`) and
+ * stale inner `vaultTree` (`expandedPaths`, `sortOrder`), hoisting folder
+ * expansion state into `openFolders`.
+ */
+export function migrateToV5(
   value: unknown,
-  options: V3MigrationOptions = {},
-): V3MigrationResult {
+  options: SnapshotMigrationOptions = {},
+): SnapshotMigrationResult {
   const vaultPath = options.vaultPath ?? "";
   try {
-    const source = extractV3(value);
-    if (!source) return failure("payload is not a version 3 snapshot");
-    const tabs = indexLegacyTabs(source.tabs.tabs);
-    const main = convertNode(source.tabs.root, tabs, vaultPath, 0);
-    if (!main.ok) return main;
-    const docks = isObjectRecord(source.tabs.docks) ? source.tabs.docks : {};
-    const snapshot: WorkspaceSnapshotV4 = {
-      version: WORKSPACE_SNAPSHOT_VERSION,
-      main: main.node,
-      left: convertSidedock("left", docks.left),
-      right: convertSidedock("right", docks.right),
-      active: selectActive(main.node, source.tabs.activePaneId),
-    };
-    if (source.expandedPaths !== null) {
-      snapshot.vaultTree = {
-        expandedPaths: source.expandedPaths.map((path) =>
-          canonicalVaultPath(path, vaultPath),
-        ),
-      };
-    }
-    return { ok: true, snapshot };
+    const v4 = extractV4(value);
+    if (v4) return migrateV4(v4, vaultPath);
+    const v3 = extractV3(value);
+    if (v3) return migrateV3(v3, vaultPath);
+    return failure("payload is not a version 3 or 4 snapshot");
   } catch (error) {
     return failure(
-      error instanceof Error ? error.message : "v3 migration threw",
+      error instanceof Error ? error.message : "snapshot migration threw",
     );
   }
 }

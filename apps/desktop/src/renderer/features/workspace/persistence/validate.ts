@@ -5,12 +5,11 @@ import {
   type SerializedWorkspaceLeaf,
   type SerializedWorkspaceNode,
   type SerializedWorkspaceTabs,
-  type WorkspaceSnapshotV4,
-  type WorkspaceVaultTree,
+  type WorkspaceSnapshotV5,
 } from "./schema";
 
 export type SnapshotValidation =
-  | { ok: true; snapshot: WorkspaceSnapshotV4 }
+  | { ok: true; snapshot: WorkspaceSnapshotV5 }
   | { ok: false; reason: string };
 
 const MAX_DEPTH = 64;
@@ -196,24 +195,6 @@ function validateSidedock(
   return { ok: true, dock: value as SerializedSidedock };
 }
 
-function validateVaultTree(
-  value: unknown,
-): { ok: true; tree: WorkspaceVaultTree } | { ok: false; reason: string } {
-  if (!isObjectRecord(value)) {
-    return { ok: false, reason: "vaultTree is not an object" };
-  }
-  if (!isStringArray(value.expandedPaths)) {
-    return {
-      ok: false,
-      reason: "vaultTree.expandedPaths is not a string array",
-    };
-  }
-  if (value.sortOrder !== undefined && typeof value.sortOrder !== "string") {
-    return { ok: false, reason: "vaultTree.sortOrder is not a string" };
-  }
-  return { ok: true, tree: value as WorkspaceVaultTree };
-}
-
 /** Collect every node id, returning the first duplicate found (also fills leaf ids). */
 function collectNodeIds(
   node: SerializedWorkspaceNode,
@@ -237,7 +218,7 @@ function collectNodeIds(
   return null;
 }
 
-/** Structural validation for a persisted v4 snapshot. Never throws: a bad
+/** Structural validation for a persisted v5 snapshot. Never throws: a bad
  *  shape returns a reason so the caller can fall back to recovery. */
 export function validateWorkspaceSnapshot(value: unknown): SnapshotValidation {
   try {
@@ -250,6 +231,24 @@ export function validateWorkspaceSnapshot(value: unknown): SnapshotValidation {
         reason: `unknown snapshot version ${String(value.version)}`,
       };
     }
+    if ("vaultTree" in value && value.vaultTree !== undefined) {
+      return {
+        ok: false,
+        reason: "v5 snapshot must not contain legacy vaultTree",
+      };
+    }
+    if ("treeExpandedFolders" in value && value.treeExpandedFolders !== undefined) {
+      return {
+        ok: false,
+        reason: "v5 snapshot must not contain legacy treeExpandedFolders",
+      };
+    }
+    if ("recentFiles" in value && value.recentFiles !== undefined) {
+      return {
+        ok: false,
+        reason: "v5 snapshot must not contain legacy recentFiles",
+      };
+    }
     const main = validateNode(value.main, 0);
     if (!main.ok) return main;
     const left = validateSidedock(value.left, "left");
@@ -259,11 +258,10 @@ export function validateWorkspaceSnapshot(value: unknown): SnapshotValidation {
     if (value.active !== null && typeof value.active !== "string") {
       return { ok: false, reason: "active is neither a string nor null" };
     }
-    if (value.vaultTree !== undefined) {
-      const tree = validateVaultTree(value.vaultTree);
-      if (!tree.ok) return tree;
+    if (value.openFolders !== undefined && !isStringArray(value.openFolders)) {
+      return { ok: false, reason: "openFolders is not a string array" };
     }
-    const snapshot = value as WorkspaceSnapshotV4;
+    const snapshot = value as WorkspaceSnapshotV5;
     const ids = new Set<string>();
     const leafIds = new Set<string>();
     let duplicate: string | null = null;
@@ -297,8 +295,8 @@ export function validateWorkspaceSnapshot(value: unknown): SnapshotValidation {
   }
 }
 
-export function isWorkspaceSnapshotV4(
+export function isWorkspaceSnapshotV5(
   value: unknown,
-): value is WorkspaceSnapshotV4 {
+): value is WorkspaceSnapshotV5 {
   return validateWorkspaceSnapshot(value).ok;
 }

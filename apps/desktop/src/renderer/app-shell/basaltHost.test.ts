@@ -18,7 +18,7 @@ function makeBoot(overrides: Partial<BootResult> = {}): BootResult {
     settings: { theme: "dark", fontSize: 14 },
     vault_settings: { fileSortOrder: "name-asc" },
     workspace: {
-      version: 4,
+      version: 5,
       main: {
         id: "pane-main",
         type: "tabs",
@@ -479,6 +479,134 @@ describe("BasaltHost", () => {
     } finally {
       hostB.dispose();
       hostA.dispose();
+    }
+  });
+
+  it("keeps the active runtime, transport generation, and events usable when set_vault fails", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
+    transport.setResult("set_vault", () => {
+      throw new Error("vault database busy");
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      host = new BasaltHost({
+        rootEl,
+        transport,
+        listen: transport.listen,
+        loadVendorEscapeRoot: escape.load,
+        runContributions: vi.fn(),
+        schedulePreloads: vi.fn(),
+        writeReport: vi.fn(),
+      });
+      await host.boot();
+      const oldRuntime = host.runtime!;
+      const genBefore = transport.snapshotGeneration();
+
+      const seen: unknown[] = [];
+      host.events.on("vault:indexing-complete", (p) => seen.push(p));
+
+      await expect(host.switchVault("/vaults/busy")).rejects.toThrow(
+        /vault database busy/,
+      );
+
+      expect(host.state.get()).toBe("active");
+      expect(host.runtime).toBe(oldRuntime);
+      expect(transport.snapshotGeneration()).toBe(genBefore);
+      expect(host.overlayHost.isTransitionVisible).toBe(false);
+      expect(host.getSwitchSnapshot().errorMessage).toContain("vault database busy");
+
+      // Subsequent RPC and event delivery continue working on the old vault.
+      transport.setResult("get_vault_revision", { generation: 1, revision: 5 });
+      const rev = await host.endpoints.queries.get_vault_revision();
+      expect(rev.ok).toBe(true);
+      transport.emit("vault://indexing-complete", { total: 1, duration_ms: 1 });
+      expect(seen).toEqual([{ total: 1, duration_ms: 1 }]);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("mounts Splash instead of leaving a blank screen when switchVault fails without an active runtime", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult("boot", makeBoot({ vault_path: null, status: "no_vault" }));
+    transport.setResult("set_vault", () => {
+      throw new Error("missing vault");
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      host = new BasaltHost({
+        rootEl,
+        transport,
+        listen: transport.listen,
+        loadVendorEscapeRoot: escape.load,
+        runContributions: vi.fn(),
+        schedulePreloads: vi.fn(),
+        writeReport: vi.fn(),
+      });
+      await host.boot();
+      expect(host.state.get()).toBe("splash");
+
+      await expect(host.switchVault("/vaults/missing")).rejects.toThrow(/missing vault/);
+      expect(host.state.get()).toBe("splash");
+      expect(host.runtime).toBeNull();
+      expect(rootEl.querySelector("[data-basalt-vault-splash]")).not.toBeNull();
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("routes createNewVault through the guarded switch barrier and overlay/scope reset", async () => {
+    const escape = createMockEscapeRoot();
+    transport.setResult("boot", makeBoot({ vault_path: "/vaults/a" }));
+    transport.setResult(
+      "create_new_vault",
+      makeBoot({ vault_path: "/vaults/new" }),
+    );
+    transport.setResult("get_vault_tree", new Uint8Array());
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      host = new BasaltHost({
+        rootEl,
+        transport,
+        listen: transport.listen,
+        loadVendorEscapeRoot: escape.load,
+        runContributions: vi.fn(),
+        schedulePreloads: vi.fn(),
+        writeReport: vi.fn(),
+      });
+      await host.boot();
+      const oldRuntime = host.runtime!;
+      const flushSpy = vi
+        .spyOn(oldRuntime.app.documentAuthority, "flushAll")
+        .mockResolvedValue(["unsaved.md"]);
+
+      await expect(host.createNewVault("/vaults", "new")).rejects.toThrow(
+        /unsaved\.md/,
+      );
+      expect(transport.callsTo("create_new_vault")).toHaveLength(0);
+      expect(host.runtime).toBe(oldRuntime);
+      expect(host.state.get()).toBe("active");
+
+      flushSpy.mockResolvedValue([]);
+      const resetOverlaySpy = vi.spyOn(host.overlayHost, "resetForVaultSwitch");
+      const resetServicesSpy = vi.spyOn(host.services, "resetForVaultSwitch");
+      const resetEpochSpy = vi.spyOn(oldRuntime.app, "resetIngressEpoch");
+      const reloadKeymapSpy = vi.spyOn(host.keymap, "reloadPersistence");
+      const genBefore = transport.snapshotGeneration();
+
+      await host.createNewVault("/vaults", "new");
+      expect(transport.callsTo("create_new_vault")).toHaveLength(1);
+      expect(resetEpochSpy).toHaveBeenCalledWith("vault-switch");
+      expect(resetOverlaySpy).toHaveBeenCalledTimes(1);
+      expect(resetServicesSpy).toHaveBeenCalledTimes(1);
+      expect(reloadKeymapSpy).toHaveBeenCalledTimes(1);
+      expect(transport.snapshotGeneration()).toBe(genBefore);
+      expect(host.runtime).not.toBe(oldRuntime);
+      expect(host.runtime?.vaultPath).toBe("/vaults/new");
+      expect(host.state.get()).toBe("active");
+    } finally {
+      errorSpy.mockRestore();
     }
   });
 });

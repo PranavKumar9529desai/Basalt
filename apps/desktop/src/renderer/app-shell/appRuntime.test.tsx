@@ -128,8 +128,8 @@ describe("createAppRuntime", () => {
     const snapshot = saves[0]!.args?.snapshot as {
       tabs: { version: number; root: { version: number } };
     };
-    expect(snapshot.tabs.version).toBe(4);
-    expect(snapshot.tabs.root.version).toBe(4);
+    expect(snapshot.tabs.version).toBe(5);
+    expect(snapshot.tabs.root.version).toBe(5);
   });
 
   it("registers built-in views on app.views with navigation flags", () => {
@@ -268,9 +268,13 @@ describe("createAppRuntime", () => {
       );
       expect(saves).toHaveLength(1);
       const snapshot = saves[0]!.args?.snapshot as {
-        treeExpandedFolders: string[];
+        tabs: { version: number; root: { version: number; openFolders: string[] } };
       };
-      expect(snapshot.treeExpandedFolders).toEqual(["live-folder"]);
+      expect(snapshot.tabs.version).toBe(5);
+      expect(snapshot.tabs.root.version).toBe(5);
+      expect(snapshot.tabs.root.openFolders).toEqual(["live-folder"]);
+      expect("treeExpandedFolders" in snapshot).toBe(false);
+      expect("recentFiles" in snapshot).toBe(false);
     } finally {
       useVaultTreeStore.getState().setOpenFolders([]);
     }
@@ -697,5 +701,34 @@ describe("createAppRuntime", () => {
     expect(runtime.app.viewStates.size).toBe(0);
     expect(runtime.app.viewStates.pendingSize).toBe(0);
     expect(runtime.app.viewStates.drainPendingFileStates()).toEqual([]);
+  });
+
+  it("publishes community plugin roster updates while active and unsubscribes on dispose", async () => {
+    const { communityPluginsSignal } = await import(
+      "../features/settings/lib/communityPluginContext"
+    );
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
+
+    expect(communityPluginsSignal.get()).not.toBeNull();
+    transport.setResult("list_plugins", [
+      { id: "sample", name: "Sample", version: "1.0.0", enabled: true },
+    ]);
+    await runtime.app.plugins.loadPlugins();
+
+    expect(communityPluginsSignal.get()?.plugins.map((p) => p.id)).toEqual([
+      "sample",
+    ]);
+
+    const disposedPlugins = runtime.app.plugins;
+    runtime.dispose();
+    runtime = null;
+    expect(communityPluginsSignal.get()).toBeNull();
+
+    transport.setResult("list_plugins", [
+      { id: "after-dispose", name: "After", version: "1.0.0", enabled: true },
+    ]);
+    await disposedPlugins.loadPlugins();
+    expect(communityPluginsSignal.get()).toBeNull();
   });
 });

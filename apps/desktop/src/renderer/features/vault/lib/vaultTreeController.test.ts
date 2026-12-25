@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { columnsFromFlatNodes } from "./binaryTree";
 import { installRealLinkKeyRules } from "./linkRulesTestUtils";
+import { VaultTreeIndex } from "./treeIndex";
 import {
   createVaultTreeController,
   type VaultTreeSnapshot,
@@ -290,5 +291,32 @@ describe("VaultTreeController columnar model", () => {
     expect("openFolders" in snapshot.treeIndex).toBe(false);
     expect("sortOrder" in snapshot.treeIndex).toBe(false);
     expect(snapshot.treeIndex.columns).toBe(columns);
+  });
+
+  it("never calls toFlatNodes eagerly during decode, visibility, or metadata apply", () => {
+    const controller = createVaultTreeController();
+    const toFlatSpy = vi.spyOn(VaultTreeIndex.prototype, "toFlatNodes");
+    try {
+      const decoded = controller.applyTreeBytes(TREE_BYTES);
+      expect(decoded.ok).toBe(true);
+      controller.setOpenFolders(["docs"]);
+      controller.toggleFolder("docs");
+      controller.openFolder("docs");
+      controller.applyVaultChanges({
+        changes: [{ path: "docs/a.md", kind: "metadata", mtime: 42 }],
+        truncated: false,
+        needsTreeRefresh: false,
+      });
+      const rebuilt = VaultTreeIndex.decode(TREE_BYTES, 99);
+      expect(rebuilt.ok).toBe(true);
+      if (rebuilt.ok) controller.setTreeIndex(rebuilt.index);
+      expect(toFlatSpy).not.toHaveBeenCalled();
+
+      // Reading the legacy `treeNodes` getter materializes lazily on demand.
+      expect(controller.getSnapshot().treeNodes).toHaveLength(5);
+      expect(toFlatSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      toFlatSpy.mockRestore();
+    }
   });
 });

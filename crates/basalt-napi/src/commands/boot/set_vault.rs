@@ -144,12 +144,12 @@ async fn perform_set_vault(
     if let Some(db) = new_session.current_workspace_db() {
         let _ = db.purge_expired_versions(crate::commands::recovery::RECOVERY_KEEP_SECS);
     }
-    // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): read them into a
-    // local map; failure degrades to app-tier values. Written to the
-    // process-wide cache only after the swap wins — a superseded switch must
-    // not leave the installed vault reading the other vault's settings.
+    // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): read raw values
+    // into a local map BEFORE the session CAS so a superseded/failed switch
+    // never mutates process-wide `state.config` or `config.json`. Scope
+    // migration runs strictly after `install_session_for_token` wins.
     let vault_settings = if let Some(db) = new_session.current_workspace_db() {
-        match db.load_vault_settings() {
+        match db.load_vault_settings_raw() {
             Ok(map) => map,
             Err(error) => {
                 eprintln!("[vault_settings] load failed: {error}");
@@ -175,6 +175,11 @@ async fn perform_set_vault(
         vault_settings,
     ) {
         return Err(AppError::Other("vault switch superseded".to_string()));
+    }
+    if let Some(db) = new_session.current_workspace_db() {
+        if let Err(error) = crate::commands::settings::migrate_settings_scopes(state, &db) {
+            eprintln!("[vault_settings] scope migration failed: {error}");
+        }
     }
     update_last_vault(&vault_path, state);
 

@@ -17,7 +17,7 @@ import type {
   WorkspaceEventSink,
   WorkspaceLayoutChangeKind,
 } from "./workspaceEvents";
-import { WORKSPACE_SNAPSHOT_VERSION, type WorkspaceSnapshotV4, type WorkspaceVaultTree } from "../persistence/schema";
+import { WORKSPACE_SNAPSHOT_VERSION, type WorkspaceSnapshotV5 } from "../persistence/schema";
 import { emptyLeafState, ensureMainPaneOccupied } from "./emptyTab";
 
 export interface GetLeafOptions { viewType?: string; state?: Record<string, unknown>; newTab?: boolean; split?: boolean; direction?: SplitDirection; leaf?: WorkspaceLeaf; }
@@ -29,7 +29,7 @@ export interface WorkspacePersistenceLike { schedule(): void; markLayoutReady():
 export interface WorkspaceOptions {
   views?: WorkspaceViewsLike;
   persistence?: WorkspacePersistenceLike;
-  saveLayout?: (snapshot: WorkspaceSnapshotV4) => void | Promise<void>;
+  saveLayout?: (snapshot: WorkspaceSnapshotV5) => void | Promise<void>;
   createId?: (prefix: string) => string;
   events?: WorkspaceEventSink;
   onLeafMenu?: (menuEl: HTMLElement, leaf: WorkspaceLeaf) => void;
@@ -46,7 +46,7 @@ export class Workspace {
   readonly rightDockToggleEl: HTMLButtonElement;
   activeLeaf: WorkspaceLeaf | null = null;
   mostRecentNavigationLeaf: WorkspaceLeaf | null = null;
-  vaultTree: WorkspaceVaultTree | undefined;
+  openFolders: string[] | undefined;
   get ribbon(): WorkspaceRibbon { return this.leftRibbon; }
 
   private readonly views: WorkspaceViewsLike | undefined;
@@ -262,16 +262,16 @@ export class Workspace {
   splitLeafAt(targetTabs: WorkspaceTabs, leaf: WorkspaceLeaf, direction: SplitDirection, before: boolean): WorkspaceTabs {
     return splitLeafAtImpl(this, targetTabs, leaf, direction, before);
   }
-  serialize(): WorkspaceSnapshotV4 {
-    const snapshot: WorkspaceSnapshotV4 = {
+  serialize(): WorkspaceSnapshotV5 {
+    const snapshot: WorkspaceSnapshotV5 = {
       version: WORKSPACE_SNAPSHOT_VERSION, main: this.rootSplit.serialize(),
       left: this.leftSplit.serialize(), right: this.rightSplit.serialize(), active: this.activeLeaf?.id ?? null,
     };
-    if (this.vaultTree) snapshot.vaultTree = this.vaultTree;
+    if (this.openFolders !== undefined) snapshot.openFolders = [...this.openFolders];
     return snapshot;
   }
-  deserializeLayout(snapshot: WorkspaceSnapshotV4): void { this.hydrate(snapshot); }
-  hydrate(snapshot: WorkspaceSnapshotV4): void {
+  deserializeLayout(snapshot: WorkspaceSnapshotV5): void { this.hydrate(snapshot); }
+  hydrate(snapshot: WorkspaceSnapshotV5): void {
     this.suppressSave = true;
     this.saveScheduler.cancel();
     try {
@@ -280,7 +280,7 @@ export class Workspace {
       this.rootSplit = buildRoot(snapshot.main, this.createId);
       this.leftSplit = buildSidedock(snapshot.left, "left", this.createId);
       this.rightSplit = buildSidedock(snapshot.right, "right", this.createId);
-      this.vaultTree = snapshot.vaultTree;
+      this.openFolders = snapshot.openFolders ? [...snapshot.openFolders] : undefined;
       this.layoutShellDom();
       for (const tree of oldTrees) disposeTree(tree);
       const leaves = this.trees().flatMap((tree) => this.bindTree(tree));

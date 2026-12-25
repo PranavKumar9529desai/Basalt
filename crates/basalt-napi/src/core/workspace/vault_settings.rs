@@ -74,36 +74,11 @@ impl WorkspaceDb {
     /// warning, matching the defensive parse the rest of the settings path
     /// applies — one bad key must not blank out the vault tier.
     ///
-    /// Opening a vault also heals the safe direction of the scope migration:
-    /// values persisted in app `config.json` for a vault-scoped key move into
-    /// this vault's table. The reverse direction (a vault value for an
-    /// app-scoped key) moves on `migrate_settings_scopes` / the next write so
-    /// a boot-time config snapshot cannot go stale mid-session.
+    /// Pure read: never mutates global `state.config` or `config.json`. Scope
+    /// migration runs explicitly through `migrate_settings_scopes` only after
+    /// the session swap CAS wins.
     pub fn load_vault_settings(&self) -> Result<HashMap<String, Value>, VaultSettingsError> {
-        let mut settings = self.load_vault_settings_raw()?;
-        let state = crate::get_state();
-        let needs_app_to_vault_migration = {
-            let config = state.config.read();
-            config.settings.keys().any(|key| {
-                SettingsSchema::scope_of(key) == Some(SettingScope::Vault)
-            })
-        };
-        if needs_app_to_vault_migration {
-            match self.migrate_settings_scopes_inner(
-                state,
-                |config| crate::core::config::persist_config(state, config),
-                false,
-            ) {
-                Ok(report) if report.changed() => {
-                    settings = self.load_vault_settings_raw()?;
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    eprintln!("[vault_settings] scope migration failed: {error}");
-                }
-            }
-        }
-        Ok(settings)
+        self.load_vault_settings_raw()
     }
 
     /// Write one vault-scoped setting.

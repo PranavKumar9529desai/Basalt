@@ -82,6 +82,7 @@ export interface SwitchVaultContext {
 export async function executeHostVaultSwitch(
   ctx: SwitchVaultContext,
   path: string,
+  options?: { activate?: () => Promise<BootResult> },
 ): Promise<AppRuntime> {
   ctx.setStatus({
     isSwitching: true,
@@ -107,12 +108,6 @@ export async function executeHostVaultSwitch(
     throw new Error(barrier.message);
   }
 
-  runtime?.app.resetIngressEpoch("vault-switch");
-  ctx.transport.advanceGeneration();
-  ctx.detachAndDisposeRuntime();
-  ctx.overlayHost.resetForVaultSwitch();
-  ctx.resetHostForSwitch();
-
   ctx.setStatus({
     isSwitching: true,
     targetVaultPath: path,
@@ -121,12 +116,25 @@ export async function executeHostVaultSwitch(
   });
   ctx.overlayHost.updateTransition("Loading vault cache…");
 
-  const boot = (await ctx.endpoints.queries
-    .set_vault({ path })
-    .then(expectSuccess)) as unknown as BootResult;
+  // Call Rust before disposing the active runtime or advancing transport epoch:
+  // on failure Rust keeps the old session/epoch, and the renderer stays synced.
+  // On success DirectTransport adopts Rust's new `(coreInstanceId, vaultEpoch)`
+  // from the response frame (ADR-0153).
+  const activate =
+    options?.activate ??
+    (async () =>
+      (await ctx.endpoints.queries
+        .set_vault({ path })
+        .then(expectSuccess)) as unknown as BootResult);
+  const boot = await activate();
   if (!boot || typeof boot !== "object" || !("vault_path" in boot)) {
     throw new Error("set_vault returned an invalid boot payload.");
   }
+
+  runtime?.app.resetIngressEpoch("vault-switch");
+  ctx.detachAndDisposeRuntime();
+  ctx.overlayHost.resetForVaultSwitch();
+  ctx.resetHostForSwitch();
 
   ctx.setStatus({
     isSwitching: true,

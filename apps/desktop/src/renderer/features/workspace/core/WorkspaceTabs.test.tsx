@@ -9,7 +9,7 @@ import type { DropTarget } from "../dnd/hitTest";
 import { DragController } from "../index";
 import * as workspaceBarrel from "../index";
 import { hitTest } from "../dnd/hitTest";
-import type { WorkspaceSnapshotV4 } from "../persistence/schema";
+import type { WorkspaceSnapshotV5 } from "../persistence/schema";
 import { firstTabsIn } from "./workspaceLayout";
 
 let host: HTMLDivElement | null = null;
@@ -31,9 +31,9 @@ function mdLeaf(id: string, path: string, pinned = false) {
   };
 }
 
-function snapshot(): WorkspaceSnapshotV4 {
+function snapshot(): WorkspaceSnapshotV5 {
   return {
-    version: 4,
+    version: 5,
     main: {
       id: "pane-main",
       type: "tabs",
@@ -275,7 +275,7 @@ describe("background pane tab close", () => {
     workspace = new Workspace({ views: { isNavigation: () => true } });
     workspace.attachTo(host);
     workspace.hydrate({
-      version: 4,
+      version: 5,
       main: {
         id: "main-split",
         type: "split",

@@ -60,6 +60,30 @@ function emptySnapshot(
 }
 
 /**
+ * Snapshot for columnar trees: exposes `treeNodes` as a lazy getter delegating
+ * to `index.toFlatNodes()` so decode, metadata patch, and visibility updates
+ * skip eager allocation of a full `FlatTreeNode[]` array.
+ */
+function columnarSnapshot(
+  treeIndex: VaultTreeIndex,
+  visibleNodes: FlatTreeNode[],
+  openFolders: Set<string>,
+  treeVersion: number,
+  openFoldersVersion: number,
+): VaultTreeSnapshot {
+  return {
+    get treeNodes(): FlatTreeNode[] {
+      return treeIndex.toFlatNodes();
+    },
+    treeIndex,
+    visibleNodes,
+    openFolders,
+    treeVersion,
+    openFoldersVersion,
+  };
+}
+
+/**
  * Pure vault-tree projection/controller logic reused by both the zustand
  * store adapter and boot-safe runtime activation:
  * - columnar tree read model from BTRE bytes or legacy FlatTreeNode[] input
@@ -182,12 +206,37 @@ export class VaultTreeController {
     this.installLegacyNodes(treeNodes);
   }
 
+  private makeSnapshot(
+    treeIndex: VaultTreeIndex,
+    visibleNodes: FlatTreeNode[],
+    openFolders: Set<string>,
+    treeVersion: number,
+    openFoldersVersion: number,
+  ): VaultTreeSnapshot {
+    if (this.compatTreeNodes !== null) {
+      return {
+        treeNodes: this.compatTreeNodes,
+        treeIndex,
+        visibleNodes,
+        openFolders,
+        treeVersion,
+        openFoldersVersion,
+      };
+    }
+    return columnarSnapshot(
+      treeIndex,
+      visibleNodes,
+      openFolders,
+      treeVersion,
+      openFoldersVersion,
+    );
+  }
+
   /** Install directly decoded columnar BTRE bytes as the current tree. */
   setTreeColumns(columns: VaultTreeColumns): void {
     if (this.disposed) return;
     const version = this.nextTreeVersion();
     const index = VaultTreeIndex.fromColumns(columns, version);
-    const treeNodes = index.toFlatNodes();
     const visibleNodes = this.selectVisible(
       index,
       this.state.openFolders,
@@ -195,20 +244,21 @@ export class VaultTreeController {
       null,
     );
     this.compatTreeNodes = null;
-    this.publish({
-      ...this.state,
-      treeNodes,
-      treeIndex: index,
-      visibleNodes,
-      treeVersion: version,
-    });
+    this.publish(
+      columnarSnapshot(
+        index,
+        visibleNodes,
+        this.state.openFolders,
+        version,
+        this.openFoldersRevision,
+      ),
+    );
   }
 
   /** Install an already-built index snapshot without re-encoding columns. */
   setTreeIndex(index: VaultTreeIndex): void {
     if (this.disposed) return;
     this.versionCounter = Math.max(this.versionCounter, index.version);
-    const treeNodes = index.toFlatNodes();
     const visibleNodes = this.selectVisible(
       index,
       this.state.openFolders,
@@ -216,13 +266,15 @@ export class VaultTreeController {
       null,
     );
     this.compatTreeNodes = null;
-    this.publish({
-      ...this.state,
-      treeNodes,
-      treeIndex: index,
-      visibleNodes,
-      treeVersion: index.version,
-    });
+    this.publish(
+      columnarSnapshot(
+        index,
+        visibleNodes,
+        this.state.openFolders,
+        index.version,
+        this.openFoldersRevision,
+      ),
+    );
   }
 
   /**
@@ -255,12 +307,15 @@ export class VaultTreeController {
       this.openFoldersRevision,
       this.compatTreeNodes,
     );
-    this.publish({
-      ...state,
-      openFolders: next,
-      openFoldersVersion: this.openFoldersRevision,
-      visibleNodes,
-    });
+    this.publish(
+      this.makeSnapshot(
+        state.treeIndex,
+        visibleNodes,
+        next,
+        state.treeVersion,
+        this.openFoldersRevision,
+      ),
+    );
   }
 
   toggleFolder(path: string): void {
@@ -276,12 +331,15 @@ export class VaultTreeController {
       this.openFoldersRevision,
       this.compatTreeNodes,
     );
-    this.publish({
-      ...state,
-      openFolders: next,
-      openFoldersVersion: this.openFoldersRevision,
-      visibleNodes,
-    });
+    this.publish(
+      this.makeSnapshot(
+        state.treeIndex,
+        visibleNodes,
+        next,
+        state.treeVersion,
+        this.openFoldersRevision,
+      ),
+    );
   }
 
   openFolder(path: string): void {
@@ -307,12 +365,15 @@ export class VaultTreeController {
       this.openFoldersRevision,
       this.compatTreeNodes,
     );
-    this.publish({
-      ...state,
-      openFolders: next,
-      openFoldersVersion: this.openFoldersRevision,
-      visibleNodes,
-    });
+    this.publish(
+      this.makeSnapshot(
+        state.treeIndex,
+        visibleNodes,
+        next,
+        state.treeVersion,
+        this.openFoldersRevision,
+      ),
+    );
   }
 
   applyVaultChanges(batch: VaultTreeChangeBatch): void {
@@ -365,20 +426,21 @@ export class VaultTreeController {
       return;
     }
 
-    const treeNodes = nextIndex.toFlatNodes();
     const visibleNodes = this.selectVisible(
       nextIndex,
       state.openFolders,
       this.openFoldersRevision,
       null,
     );
-    this.publish({
-      ...state,
-      treeNodes,
-      treeIndex: nextIndex,
-      visibleNodes,
-      treeVersion: nextIndex.version,
-    });
+    this.publish(
+      columnarSnapshot(
+        nextIndex,
+        visibleNodes,
+        state.openFolders,
+        nextIndex.version,
+        this.openFoldersRevision,
+      ),
+    );
   }
 
   /** Clear the projection while preserving open folders. */
@@ -389,11 +451,12 @@ export class VaultTreeController {
     this.compatTreeNodes = null;
     const version = this.nextTreeVersion();
     this.publish({
-      ...this.state,
       treeNodes: [],
       treeIndex: VaultTreeIndex.empty(version),
       visibleNodes: [],
+      openFolders: this.state.openFolders,
       treeVersion: version,
+      openFoldersVersion: this.openFoldersRevision,
     });
   }
 

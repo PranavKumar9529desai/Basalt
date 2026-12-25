@@ -108,19 +108,17 @@ export function mountNativeOverlays(
   // Command palette
   const commandPalette = mountCommandPalette({ keybindingService: keymap });
   store.add(() => commandPalette.destroy());
+  let commandPaletteOpen = useCommandPaletteStore.getState().open;
+  watchOverlay("command-palette", () => commandPaletteOpen);
+  const unsubCommandPalette = useCommandPaletteStore.subscribe((next) => {
+    if (next.open === commandPaletteOpen) return;
+    commandPaletteOpen = next.open;
+    watchOverlay("command-palette", () => commandPaletteOpen);
+    if (!commandPaletteOpen) useCommandPaletteStore.getState().closePalette();
+  });
   store.add(() => {
-    let open = useCommandPaletteStore.getState().open;
-    watchOverlay("command-palette", () => open);
-    const unsub = useCommandPaletteStore.subscribe((next) => {
-      if (next.open === open) return;
-      open = next.open;
-      watchOverlay("command-palette", () => open);
-      if (!open) useCommandPaletteStore.getState().closePalette();
-    });
-    return () => {
-      unsub();
-      syncOverlay("command-palette", false);
-    };
+    unsubCommandPalette();
+    syncOverlay("command-palette", false);
   });
 
   // Search modal

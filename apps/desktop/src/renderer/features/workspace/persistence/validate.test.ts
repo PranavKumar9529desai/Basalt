@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SIDEDOCK_WIDTH,
   WORKSPACE_SNAPSHOT_VERSION,
-  type WorkspaceSnapshotV4,
+  type WorkspaceSnapshotV5,
 } from "./schema";
-import { isWorkspaceSnapshotV4, validateWorkspaceSnapshot } from "./validate";
+import { isWorkspaceSnapshotV5, validateWorkspaceSnapshot } from "./validate";
 
 function leaf(id: string, type = "markdown", pinned = false) {
   return {
@@ -15,7 +15,7 @@ function leaf(id: string, type = "markdown", pinned = false) {
   };
 }
 
-function validSnapshot(): WorkspaceSnapshotV4 {
+function validSnapshot(): WorkspaceSnapshotV5 {
   return {
     version: WORKSPACE_SNAPSHOT_VERSION,
     main: {
@@ -64,12 +64,12 @@ function validSnapshot(): WorkspaceSnapshotV4 {
       children: [],
     },
     active: "a2",
-    vaultTree: { expandedPaths: ["notes", "archive"], sortOrder: "name-asc" },
+    openFolders: ["notes", "archive"],
   };
 }
 
-describe("validateWorkspaceSnapshot", () => {
-  it("accepts a snapshot that the v4 writer produced", () => {
+describe("validateWorkspaceSnapshot (v5)", () => {
+  it("accepts a clean v5 snapshot", () => {
     const result = validateWorkspaceSnapshot(validSnapshot());
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.snapshot).toEqual(validSnapshot());
@@ -83,8 +83,8 @@ describe("validateWorkspaceSnapshot", () => {
     if (result.ok) expect(result.snapshot).toEqual(snapshot);
   });
 
-  it("rejects unknown versions", () => {
-    for (const version of [1, 2, 3, 5, "4", undefined]) {
+  it("rejects non-v5 versions including v4", () => {
+    for (const version of [1, 2, 3, 4, 6, "5", undefined]) {
       const result = validateWorkspaceSnapshot({
         ...validSnapshot(),
         version,
@@ -94,9 +94,35 @@ describe("validateWorkspaceSnapshot", () => {
     }
   });
 
+  it("rejects banned legacy duplicate fields on v5 snapshots", () => {
+    const withVaultTree = {
+      ...validSnapshot(),
+      vaultTree: { expandedPaths: ["notes"], sortOrder: "name-asc" },
+    };
+    const r1 = validateWorkspaceSnapshot(withVaultTree);
+    expect(r1.ok).toBe(false);
+    if (!r1.ok) expect(r1.reason).toContain("vaultTree");
+
+    const withExpanded = {
+      ...validSnapshot(),
+      treeExpandedFolders: ["notes"],
+    };
+    const r2 = validateWorkspaceSnapshot(withExpanded);
+    expect(r2.ok).toBe(false);
+    if (!r2.ok) expect(r2.reason).toContain("treeExpandedFolders");
+
+    const withRecents = {
+      ...validSnapshot(),
+      recentFiles: ["a.md"],
+    };
+    const r3 = validateWorkspaceSnapshot(withRecents);
+    expect(r3.ok).toBe(false);
+    if (!r3.ok) expect(r3.reason).toContain("recentFiles");
+  });
+
   it("rejects a truncated snapshot", () => {
     const { left: _left, ...truncated } = validSnapshot();
-    expect(isWorkspaceSnapshotV4(truncated)).toBe(false);
+    expect(isWorkspaceSnapshotV5(truncated)).toBe(false);
   });
 
   it("rejects a currentTab outside the leaf list", () => {
@@ -208,14 +234,14 @@ describe("validateWorkspaceSnapshot", () => {
     expect(validateWorkspaceSnapshot(paneActive).ok).toBe(false);
   });
 
-  it("rejects an invalid active id and malformed vault tree", () => {
+  it("rejects an invalid active id and malformed openFolders", () => {
     const badActive = validSnapshot();
     (badActive as { active: unknown }).active = 42;
     expect(validateWorkspaceSnapshot(badActive).ok).toBe(false);
 
-    const badTree = validSnapshot();
-    (badTree as { vaultTree: unknown }).vaultTree = { expandedPaths: "notes" };
-    expect(validateWorkspaceSnapshot(badTree).ok).toBe(false);
+    const badFolders = validSnapshot();
+    (badFolders as { openFolders: unknown }).openFolders = "notes";
+    expect(validateWorkspaceSnapshot(badFolders).ok).toBe(false);
   });
 
   it("never throws for hostile payloads", () => {
@@ -225,8 +251,8 @@ describe("validateWorkspaceSnapshot", () => {
       "truncated",
       [],
       {},
-      { version: 4 },
-      { version: 4, main: {}, left: {}, right: {}, active: null },
+      { version: 5 },
+      { version: 5, main: {}, left: {}, right: {}, active: null },
     ];
     for (const payload of payloads) {
       expect(() => validateWorkspaceSnapshot(payload)).not.toThrow();
@@ -235,7 +261,7 @@ describe("validateWorkspaceSnapshot", () => {
   });
 });
 
-function createEmpty(): WorkspaceSnapshotV4 {
+function createEmpty(): WorkspaceSnapshotV5 {
   return {
     version: WORKSPACE_SNAPSHOT_VERSION,
     main: { id: "pane-root", type: "tabs", currentTab: 0, children: [] },

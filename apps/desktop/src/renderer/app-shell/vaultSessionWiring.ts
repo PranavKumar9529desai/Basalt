@@ -19,14 +19,14 @@ import {
 } from "../features/vault";
 import {
   Workspace,
-  type WorkspaceSnapshotV4,
 } from "../features/workspace";
 import { pruneLeavesMissingFromTree } from "../shared/actions/workspaceLeaves";
 import type { App } from "../shared/app";
 
-type SerializedSidedock = WorkspaceSnapshotV4["left"];
+type WorkspaceSnapshotV5 = ReturnType<typeof Workspace.createDefaultWorkspaceSnapshot>;
+type SerializedSidedock = WorkspaceSnapshotV5["left"];
 type SerializedWorkspaceTabs = Extract<
-  WorkspaceSnapshotV4["left"]["children"][number],
+  WorkspaceSnapshotV5["left"]["children"][number],
   { type: "tabs" }
 >;
 
@@ -43,13 +43,13 @@ export function recentsFromBoot(raw: unknown): string[] {
  * tree skips pruning entirely.
  */
 export function pruneRestoredLeavesFromTree(workspace: Workspace): void {
-  const nodes = useVaultTreeStore.getState().treeNodes;
-  if (nodes.length === 0) return;
-  const validPaths = new Set(
-    nodes.map((node) =>
-      node.kind === "folder" ? `folder://${node.path}` : node.path,
-    ),
-  );
+  const { columns } = useVaultTreeStore.getState().treeIndex;
+  if (columns.count === 0) return;
+  const validPaths = new Set<string>();
+  for (let row = 0; row < columns.count; row++) {
+    const path = columns.paths[row]!;
+    validPaths.add((columns.flags[row]! & 1) !== 0 ? `folder://${path}` : path);
+  }
   validPaths.add("folder://");
   pruneLeavesMissingFromTree(workspace, validPaths);
 }
@@ -79,7 +79,7 @@ function defaultDockTabs(
 }
 
 /** Registry-backed default layout for fresh/recovered vaults. */
-export function createRegistryDefaultSnapshot(app: App): WorkspaceSnapshotV4 {
+export function createRegistryDefaultSnapshot(app: App): WorkspaceSnapshotV5 {
   const base = Workspace.createDefaultWorkspaceSnapshot();
   const leftTabs = defaultDockTabs("left", DEFAULT_LEFT_DOCK_VIEWS, (type) =>
     app.views.has(type),
@@ -181,9 +181,12 @@ export function wireVaultSessionFromBoot(
     });
   });
   hydrateSessionSlice("vault tree folders", () => {
+    const hydrated = Workspace.hydrateWorkspaceSnapshot(boot.workspace, {
+      vaultPath: boot.vault_path ?? undefined,
+    });
     useVaultTreeStore
       .getState()
-      .setOpenFolders(boot.workspace?.treeExpandedFolders ?? []);
+      .setOpenFolders(hydrated.snapshot.openFolders ?? []);
   });
   hydrateSessionSlice("theme bundle", () => {
     applyThemeBundle(boot.theme_bundle);

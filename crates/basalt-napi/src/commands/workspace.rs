@@ -58,6 +58,12 @@ pub fn save_workspace_state_impl(
     let vault_p = Path::new(vault_path);
 
     if let Some(tabs) = &mut snapshot.tabs {
+        if tabs.version >= 5 {
+            // ADR-0152: v5 snapshots carry folder expansion inside `tabs.root.openFolders`
+            // and never persist legacy outer duplicate fields.
+            snapshot.tree_expanded_folders.clear();
+            snapshot.recent_files.clear();
+        }
         for tab in &mut tabs.tabs {
             crate::workspace::normalize_workspace_paths(vault_p, tab);
         }

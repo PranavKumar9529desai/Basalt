@@ -54,22 +54,25 @@ import type { WasmRuntimeService } from "../shared/session/wasmService";
 import { subscribeTabStructure } from "./workspaceStructureSubscription";
 
 const MAX_ASSET_URL_CACHE = 2048;
-const assetUrlCache = new Map<string, string>();
 
-export function clearAssetUrlCache(): void {
-  assetUrlCache.clear();
-}
-
-function getAssetUrl(absPath: string): string {
-  let cached = assetUrlCache.get(absPath);
-  if (!cached) {
-    if (assetUrlCache.size >= MAX_ASSET_URL_CACHE) {
-      assetUrlCache.clear();
-    }
-    cached = convertFileSrc(absPath);
-    assetUrlCache.set(absPath, cached);
-  }
-  return cached;
+function createAssetUrlCache(): { get(absPath: string): string; clear(): void } {
+  const cache = new Map<string, string>();
+  return {
+    get(absPath: string): string {
+      let cached = cache.get(absPath);
+      if (!cached) {
+        if (cache.size >= MAX_ASSET_URL_CACHE) {
+          cache.clear();
+        }
+        cached = convertFileSrc(absPath);
+        cache.set(absPath, cached);
+      }
+      return cached;
+    },
+    clear(): void {
+      cache.clear();
+    },
+  };
 }
 
 function vaultRelativeTarget(target: string): string | null {
@@ -136,10 +139,11 @@ export interface CreateViewServicesOptions {
 export function createViewServices(
   options: CreateViewServicesOptions,
 ): ViewServicesBundle {
-  clearAssetUrlCache();
+  const assetUrlCache = createAssetUrlCache();
   const { app, workspace, vaultPath, commands, clipboard, wasm, notices } = options;
 
   const subscriptions = new DisposableStore();
+  subscriptions.add(() => assetUrlCache.clear());
   let bundleDisposed = false;
   subscriptions.add(
     installSubpathResolver(
@@ -176,7 +180,7 @@ export function createViewServices(
     directTransport: app.directTransport,
     documentAuthority: app.documentAuthority,
     get vaultPath(): string | null {
-      return vaultPath;
+      return app.vault ? app.vault.vaultPath : vaultPath;
     },
     openNote,
     createNoteFromQuery: (name, options) =>
@@ -292,9 +296,11 @@ export function createViewServices(
         cb,
       ),
     onVaultTreeChanged: (cb) =>
-      useVaultTreeStore.subscribe((state, prev) => {
-        if (state.treeIndex !== prev.treeIndex) cb();
-      }),
+      trackSubscription(
+        useVaultTreeStore.subscribe((state, prev) => {
+          if (state.treeIndex !== prev.treeIndex) cb();
+        }),
+      ),
     scheduleWorkspaceSave: () => {
       workspace.requestSaveLayout();
     },
@@ -321,15 +327,16 @@ export function createViewServices(
     },
     renameNote: renameTabNote,
     resolveAsset: (target, sourcePath) => {
-      if (!vaultPath) return null;
+      const currentVaultPath = app.vault ? app.vault.vaultPath : vaultPath;
+      if (!currentVaultPath) return null;
       const path = findLinkTarget(target, sourcePath)?.path ?? vaultRelativeTarget(target);
       if (!path) return null;
       const ext = extensionOf(path);
       if (ext === "html" || ASSET_FORMATS[ext.toLowerCase()]?.surface !== "in-app") {
         return null;
       }
-      const normalizedVault = vaultPath.replace(/\\/g, "/").replace(/\/+$/, "");
-      return getAssetUrl(`${normalizedVault}/${path}`);
+      const normalizedVault = currentVaultPath.replace(/\\/g, "/").replace(/\/+$/, "");
+      return assetUrlCache.get(`${normalizedVault}/${path}`);
     },
     openInSystem: (path) => {
       void openInSystem(path);
@@ -418,24 +425,29 @@ export function createViewServices(
     subscribePluginExtensions: (cb) => {
       if (!app.plugins) return () => {};
       let prev = app.plugins.editorExtensions;
-      return app.plugins.subscribe(() => {
-        const next = app.plugins.editorExtensions;
-        if (next !== prev) {
-          prev = next;
-          cb();
-        }
-      });
+      return trackSubscription(
+        app.plugins.subscribe(() => {
+          const next = app.plugins.editorExtensions;
+          if (next !== prev) {
+            prev = next;
+            cb();
+          }
+        }),
+      );
     },
     emitLifecycleEvent: (eventName, payload) => {
       pluginEventBus.emit(eventName, payload);
     },
     findLinkTarget,
     revealFolder,
-    listFolders: () =>
-      useVaultTreeStore
-        .getState()
-        .treeNodes.filter((node) => node.kind === "folder")
-        .map((node) => node.path),
+    listFolders: () => {
+      const { columns } = useVaultTreeStore.getState().treeIndex;
+      const folders: string[] = [];
+      for (let row = 0; row < columns.count; row++) {
+        if ((columns.flags[row]! & 1) !== 0) folders.push(columns.paths[row]!);
+      }
+      return folders;
+    },
     readPasteImage: async (): Promise<PastedImageData | null> => {
       const read = await clipboard.readImage();
       if (!read) return null;

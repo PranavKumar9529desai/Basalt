@@ -1,29 +1,28 @@
 import { isObjectRecord } from "@workspace/utils";
-import { migrateV3ToV4 } from "./migrateV3ToV4";
+import { migrateToV5 } from "./migrateToV5";
 import { retireAssetsView } from "./retireAssetsView";
 import {
   DEFAULT_SIDEDOCK_WIDTH,
   WORKSPACE_SNAPSHOT_VERSION,
   type SerializedWorkspaceNode,
-  type WorkspaceSnapshotV4,
+  type WorkspaceSnapshotV5,
 } from "./schema";
 import { validateWorkspaceSnapshot } from "./validate";
 
-/** Outer envelope written to the Rust `WorkspaceDb` snapshot row. The v4
+/** Outer envelope written to the Rust `WorkspaceDb` snapshot row. The v5
  *  layout rides in the opaque `root` slot so every field (main, docks, active,
- *  vault tree) survives the round trip; v3 rows keep their own layout in the
- *  same slot and are distinguished by `version`. */
+ *  openFolders) survives the round trip. */
 export interface WorkspaceDbSnapshotPayload {
   version: 1;
   tabs: {
     version: typeof WORKSPACE_SNAPSHOT_VERSION;
     tabs: unknown[];
-    root: WorkspaceSnapshotV4;
+    root: WorkspaceSnapshotV5;
   };
 }
 
 export function toWorkspaceDbPayload(
-  snapshot: WorkspaceSnapshotV4,
+  snapshot: WorkspaceSnapshotV5,
 ): WorkspaceDbSnapshotPayload {
   return {
     version: 1,
@@ -35,8 +34,9 @@ export function toWorkspaceDbPayload(
   };
 }
 
-/** Extracts the layout snapshot from a raw Rust `WorkspaceDb` payload. v3 rows
- *  come back whole so the migration can read the outer `treeExpandedFolders`. */
+/** Extracts the layout snapshot from a raw Rust `WorkspaceDb` payload. Legacy
+ *  v3/v4 envelopes come back whole so `migrateToV5` can read outer
+ *  `treeExpandedFolders`. */
 export function readWorkspaceSnapshotPayload(raw: unknown): unknown {
   if (!isObjectRecord(raw)) return raw;
   const tabs = raw.tabs;
@@ -44,18 +44,19 @@ export function readWorkspaceSnapshotPayload(raw: unknown): unknown {
   if (tabs.version === WORKSPACE_SNAPSHOT_VERSION && tabs.root !== undefined) {
     return tabs.root;
   }
-  if (tabs.version === 3) return raw;
+  if (tabs.version === 3 || tabs.version === 4) return raw;
   return raw;
 }
 
 export type WorkspaceHydrationSource =
-  | "v4"
+  | "v5"
+  | "migrated-v4"
   | "migrated-v3"
   | "last-known-good"
   | "default";
 
 export interface WorkspaceHydrationResult {
-  snapshot: WorkspaceSnapshotV4;
+  snapshot: WorkspaceSnapshotV5;
   source: WorkspaceHydrationSource;
   /** Why the primary payload was not used, oldest first. */
   reasons: string[];
@@ -66,14 +67,13 @@ export interface WorkspaceHydrationOptions {
   /** Previous durable record, used when the live payload is unreadable. */
   lastKnownGood?: unknown;
   /** Registry-backed empty layout; replaces the built-in factory when given. */
-  createDefault?: () => WorkspaceSnapshotV4;
+  createDefault?: () => WorkspaceSnapshotV5;
 }
 
 /**
  * Boot-time dimension normalization: v3 pane sizes are fractions in (0, 1]
- * while v4 split dimensions are percents, and early migrated snapshots
- * already persisted fraction values into v4 rows. Rescale fractional
- * dimensions to percents so every boot (legacy or migrated) lays out right.
+ * while v5 split dimensions are percents. Rescale fractional dimensions to
+ * percents so every boot (legacy or migrated) lays out right.
  */
 export function normalizeNodeDimensions(
   node: SerializedWorkspaceNode,
@@ -93,8 +93,8 @@ export function normalizeNodeDimensions(
 }
 
 export function normalizeSnapshotDimensions(
-  snapshot: WorkspaceSnapshotV4,
-): WorkspaceSnapshotV4 {
+  snapshot: WorkspaceSnapshotV5,
+): WorkspaceSnapshotV5 {
   return {
     ...snapshot,
     main: normalizeNodeDimensions(snapshot.main),
@@ -116,8 +116,8 @@ export function normalizeSnapshotDimensions(
 type Attempt =
   | {
       ok: true;
-      snapshot: WorkspaceSnapshotV4;
-      source: "v4" | "migrated-v3";
+      snapshot: WorkspaceSnapshotV5;
+      source: "v5" | "migrated-v4" | "migrated-v3";
     }
   | { ok: false; reason: string };
 
@@ -134,10 +134,10 @@ function attempt(candidate: unknown, vaultPath?: string): Attempt {
       snapshot: retireAssetsView(
         normalizeSnapshotDimensions(validated.snapshot),
       ),
-      source: "v4",
+      source: "v5",
     };
   }
-  const migrated = migrateV3ToV4(payload, { vaultPath });
+  const migrated = migrateToV5(payload, { vaultPath });
   if (!migrated.ok) return migrated;
   const validated = validateWorkspaceSnapshot(migrated.snapshot);
   if (!validated.ok) return validated;
@@ -146,13 +146,13 @@ function attempt(candidate: unknown, vaultPath?: string): Attempt {
     snapshot: retireAssetsView(
       normalizeSnapshotDimensions(validated.snapshot),
     ),
-    source: "migrated-v3",
+    source: migrated.source,
   };
 }
 
 /** Empty layout used when no readable snapshot exists: one empty main pane,
  *  the left dock open and the right dock collapsed, matching dock defaults. */
-export function createDefaultWorkspaceSnapshot(): WorkspaceSnapshotV4 {
+export function createDefaultWorkspaceSnapshot(): WorkspaceSnapshotV5 {
   return {
     version: WORKSPACE_SNAPSHOT_VERSION,
     main: {
@@ -182,9 +182,9 @@ export function createDefaultWorkspaceSnapshot(): WorkspaceSnapshotV4 {
 }
 
 /** Validates a raw persisted payload, normalizes legacy fraction dimensions
- *  to percents, and returns the layout to hydrate. v4 is validated as-is, v3
- *  is migrated then validated, and anything unreadable falls back to the
- *  last-known-good record or the default factory. Read-only view of the row. */
+ *  to percents, and returns the layout to hydrate. v5 is validated as-is,
+ *  v3/v4 are migrated then validated, and anything unreadable falls back to
+ *  the last-known-good record or the default factory. Read-only view. */
 export function hydrateWorkspaceSnapshot(
   raw: unknown,
   options: WorkspaceHydrationOptions = {},
