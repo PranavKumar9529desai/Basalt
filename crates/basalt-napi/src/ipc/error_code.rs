@@ -1,8 +1,6 @@
-//! Coded wire errors (ADR-0140 decisions 10 and 40): the typed
-//! `AppError` → `CodedError` mapping and the `{ ok, value|error }`
-//! envelope helpers for the coded routes. The `ErrorCode`/`CodedError`
-//! taxonomy itself lives in `basalt-types` (the shared contract crate);
-//! this module only translates this host's error type into it.
+//! Coded wire errors (ADR-0140 decisions 10 and 40, ADR-0153): the typed
+//! `AppError` → `CodedError` mapping, exhaustive `ErrorCode` metadata for
+//! generated TS tables, and the `{ ok, value|error }` envelope helpers.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -10,6 +8,46 @@ use serde_json::Value;
 use basalt_types::{CodedError, ErrorCode};
 
 use crate::error::AppError;
+
+/// Wire code emitted by v5 framing for malformed/undecodable frames.
+/// Kept disjoint from `ErrorCode` (command failures) and matches the
+/// transport-local `invalid_frame` code.
+pub const FRAME_ERROR_INVALID_FRAME: &str = "invalid_frame";
+
+/// Canonical list of every `ErrorCode` variant, used to generate
+/// `packages/platform/src/generated/error-codes.ts`.
+pub const ALL_ERROR_CODES: &[ErrorCode] = &[
+    ErrorCode::Conflict,
+    ErrorCode::NoVault,
+    ErrorCode::LockPoisoned,
+    ErrorCode::Validation,
+    ErrorCode::Query,
+    ErrorCode::Search,
+    ErrorCode::Plugins,
+    ErrorCode::Io,
+    ErrorCode::Workspace,
+    ErrorCode::Internal,
+    ErrorCode::UnknownCommand,
+    ErrorCode::Superseded,
+];
+
+/// Exhaustive wire string for each `ErrorCode` variant (snake_case).
+pub const fn error_code_str(code: ErrorCode) -> &'static str {
+    match code {
+        ErrorCode::Conflict => "conflict",
+        ErrorCode::NoVault => "no_vault",
+        ErrorCode::LockPoisoned => "lock_poisoned",
+        ErrorCode::Validation => "validation",
+        ErrorCode::Query => "query",
+        ErrorCode::Search => "search",
+        ErrorCode::Plugins => "plugins",
+        ErrorCode::Io => "io",
+        ErrorCode::Workspace => "workspace",
+        ErrorCode::Internal => "internal",
+        ErrorCode::UnknownCommand => "unknown_command",
+        ErrorCode::Superseded => "superseded",
+    }
+}
 
 /// Map a typed `AppError` variant to its wire code. The conflict
 /// message is the human text; the code carries the classification.
@@ -36,31 +74,16 @@ pub fn coded_error_of(err: &AppError) -> CodedError {
     }
 }
 
+impl From<AppError> for CodedError {
+    fn from(error: AppError) -> Self {
+        coded_error_of(&error)
+    }
+}
+
 fn plain(code: ErrorCode, err: &AppError) -> CodedError {
     CodedError {
         code,
         message: err.to_string(),
-    }
-}
-
-/// Fallback for legacy handlers that only surface an error string.
-///
-/// Only structural routing failures are recoverable from text. A message
-/// prefix does not decide `superseded`/`aborted`: a real failure could be
-/// dropped as cancelled. Everything else falls back to `Internal`.
-pub fn coded_error_of_message(message: &str) -> CodedError {
-    // napi error strings arrive prefixed (`GenericFailure, …`).
-    let message = message.strip_prefix("GenericFailure, ").unwrap_or(message);
-    let code = if message.starts_with("Unknown command") {
-        ErrorCode::UnknownCommand
-    } else if message.starts_with("no vault configured") {
-        ErrorCode::NoVault
-    } else {
-        ErrorCode::Internal
-    };
-    CodedError {
-        code,
-        message: message.to_string(),
     }
 }
 
@@ -101,6 +124,16 @@ mod coded_error_tests {
     use super::*;
 
     #[test]
+    fn all_error_codes_match_serde_names_and_are_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for &code in ALL_ERROR_CODES {
+            let wire = error_code_str(code);
+            assert!(seen.insert(wire), "duplicate error code {wire}");
+            assert_eq!(serde_json::to_value(code).unwrap(), serde_json::json!(wire));
+        }
+    }
+
+    #[test]
     fn conflict_variant_maps_to_code_not_prefix() {
         let coded = coded_error_of(&AppError::Conflict("note changed on disk".into()));
         assert_eq!(coded.code, ErrorCode::Conflict);
@@ -129,42 +162,7 @@ mod coded_error_tests {
     }
 
     #[test]
-    fn message_fallback_never_recovers_superseded() {
-        // Text cannot prove cancellation: a real failure must not be dropped.
-        assert_eq!(
-            coded_error_of_message("superseded query").code,
-            ErrorCode::Internal
-        );
-        assert_eq!(
-            coded_error_of_message("GenericFailure, superseded query").code,
-            ErrorCode::Internal
-        );
-        assert_eq!(
-            coded_error_of_message("stale_generation: superseded query").code,
-            ErrorCode::Internal
-        );
-    }
-
-    #[test]
-    fn message_fallback_recovers_only_structural_failures() {
-        assert_eq!(
-            coded_error_of_message("Unknown command: boot").code,
-            ErrorCode::UnknownCommand
-        );
-        assert_eq!(
-            coded_error_of_message("no vault configured").code,
-            ErrorCode::NoVault
-        );
-        assert_eq!(
-            coded_error_of_message("index lock poisoned").code,
-            ErrorCode::Internal
-        );
-        assert_eq!(coded_error_of_message("boom").code, ErrorCode::Internal);
-    }
-
-    #[test]
     fn superseded_survives_the_coded_envelope() {
-        // The exact envelope path `coded_async_ep!` uses for search queries.
         let value = envelope_for::<()>(Err(AppError::Superseded(
             "superseded search_content query".into(),
         )));

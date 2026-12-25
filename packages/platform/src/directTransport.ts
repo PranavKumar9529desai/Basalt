@@ -1,38 +1,33 @@
 /**
- * Direct transport (ADR-0140 decisions 9–11): one `send` interface over
- * two adapters.
+ * Direct transport (ADR-0140 decisions 9–11, ADR-0153): one `send` interface
+ * over two adapters.
  *
- * - Rust commands (every query + bulk endpoint) travel the direct
- *   renderer ↔ core port as v4 binary frames (`./wire/directFrame`).
- * - Host/plugin commands stay with the in-process host adapter (the
- *   preload bridge into main), which runs them in the main process.
+ * - Rust commands (query, bulk, byte-input, binary-body endpoints) travel the
+ *   direct renderer ↔ core port as v5 binary frames (`./wire/directFrame`).
+ * - Host/plugin commands stay with the in-process host adapter (the preload
+ *   bridge into main), which runs them in the main process.
  *
  * Every call carries a deadline (default 30s, overridable) and an optional
  * `AbortSignal`; outcomes are coded results instead of thrown strings. Core
- * failures arrive as Rust `ErrorCode`s (generated from the contract);
- * transport-local failures (timeout, abort, shutdown, stale generation,
- * unknown command, unavailable port) use the local codes below. Pending
- * requests settle on `shutdown()` or when the port closes. The generation
- * counter is private per transport instance: `advanceGeneration`,
- * `adoptGeneration`, and `snapshotGeneration` are instance methods, so two
- * transports (the browser one and a test fake) fence independently.
- * `createBrowserTransport` (`./browserTransport`) additionally queues
- * port-bound sends until the first core port attaches, so boot-time
- * callers are not exposed to the transfer race.
+ * failures arrive as Rust `ErrorCode`s (generated in `./generated/error-codes`);
+ * transport-local failures use the disjoint local codes below.
  */
 import { emitIpcTiming, hasIpcTimingListener } from "./ipcTiming";
 import type { ErrorCode } from "./generated/types/ErrorCode";
+import { ERROR_CODES } from "./generated/error-codes";
 import {
+  binaryBodyEndpoints,
   bulkEndpoints,
+  byteEndpoints,
   hostCommandEndpoints,
   queryEndpoints,
 } from "./generated/endpoint-table";
 import {
   decodeDirectFrame,
   DirectFrameError,
+  DirectFrameKind,
   encodeDirectRequest,
   salvageFrameHeader,
-  DirectFrameKind,
 } from "./wire/directFrame";
 
 export type { ErrorCode };
@@ -52,6 +47,16 @@ export type TransportLocalCode =
   | "stale_generation"
   | "core_restarted";
 
+const TRANSPORT_LOCAL_CODES: readonly TransportLocalCode[] = [
+  "timeout",
+  "aborted",
+  "shutdown",
+  "transport_unavailable",
+  "invalid_frame",
+  "stale_generation",
+  "core_restarted",
+];
+
 export type TransportErrorCode = ErrorCode | TransportLocalCode;
 
 export interface CodedTransportError {
@@ -63,6 +68,12 @@ export interface CodedTransportError {
 export type TransportOutcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: CodedTransportError };
+
+/** Decoded response for a generated binary-body endpoint. */
+export interface BinaryBodyResponse<M = unknown> {
+  readonly metadata: M;
+  readonly body: Uint8Array;
+}
 
 /**
  * Args tuple for one generated endpoint: optional only when the endpoint's
@@ -144,15 +155,14 @@ export interface DirectTransport {
   ): Promise<TransportOutcome<T>>;
   attachPort(port: DirectPortLike): void;
   shutdown(): void;
-  /** Bump this instance's generation; returns the new value. */
+  /** Bump this instance's generation/vault epoch; returns the new value. */
   advanceGeneration(): number;
   /**
-   * Adopt a generation reported by the core. Monotonic within the
-   * instance: values at or below the current counter are ignored, so an
-   * out-of-order event cannot roll the fence back.
+   * Adopt a generation/vault epoch reported by the core. Monotonic within the
+   * instance: values at or below the current counter are ignored.
    */
   adoptGeneration(generation: number): void;
-  /** Current generation of this instance (0 before any adoption). */
+  /** Current generation/vault epoch of this instance (0 before any adoption). */
   snapshotGeneration(): number;
   readonly pendingCount: number;
   readonly droppedFrames: number;
@@ -164,8 +174,6 @@ export interface DirectTransportDeps {
   /**
    * Queue port-bound sends until the first port attaches (bounded by each
    * request's deadline/abort) instead of failing `transport_unavailable`.
-   * The browser transport enables this so boot callers are not exposed to
-   * the core-port transfer; ad-hoc transports keep fail-fast behaviour.
    */
   readonly queueUntilPort?: boolean;
 }
@@ -173,28 +181,19 @@ export interface DirectTransportDeps {
 const hostNames: ReadonlySet<string> = new Set<string>(hostCommandEndpoints);
 const queryNames: ReadonlySet<string> = new Set<string>(queryEndpoints);
 const bulkNames: ReadonlySet<string> = new Set<string>(bulkEndpoints);
+const binaryBodyNames: ReadonlySet<string> = new Set<string>(
+  binaryBodyEndpoints,
+);
 
-/** Every code a wire error frame may legitimately carry (contract + local). */
-const KNOWN_TRANSPORT_CODES: ReadonlySet<string> = new Set<TransportErrorCode>([
-  "conflict",
-  "no_vault",
-  "lock_poisoned",
-  "validation",
-  "query",
-  "search",
-  "plugins",
-  "io",
-  "workspace",
-  "internal",
-  "unknown_command",
-  "superseded",
-  "stale_generation",
-  "timeout",
-  "aborted",
-  "shutdown",
-  "transport_unavailable",
-  "invalid_frame",
-  "core_restarted",
+/** Byte-input commands generated from the Rust manifest. */
+export const BYTE_COMMANDS: ReadonlySet<string> = new Set<string>(
+  byteEndpoints,
+);
+
+/** Every code a wire error frame may legitimately carry (generated + local). */
+const KNOWN_TRANSPORT_CODES: ReadonlySet<string> = new Set<string>([
+  ...ERROR_CODES,
+  ...TRANSPORT_LOCAL_CODES,
 ]);
 
 /**
@@ -218,15 +217,12 @@ function normalizeWireError(
   return { code: "internal", message: `${message} (unknown code: ${rawCode})` };
 }
 
-/** Byte-input commands served by the coded byte route in Rust. */
-export const BYTE_COMMANDS: ReadonlySet<string> = new Set([
-  "save_attachment_bytes",
-]);
-
 interface PendingRequest {
   readonly endpoint: string;
-  readonly generation: number;
+  readonly coreInstanceId: number;
+  readonly vaultEpoch: number;
   readonly binary: boolean;
+  readonly binaryBody: boolean;
   readonly resolve: (outcome: TransportOutcome<never>) => void;
   timer: ReturnType<typeof setTimeout> | null;
   abortListener: (() => void) | null;
@@ -239,7 +235,8 @@ export function createDirectTransport(
   let port: DirectPortLike | null = deps.port ?? null;
   let closed = false;
   let dropped = 0;
-  let generation = 0;
+  let coreInstanceId = 0;
+  let vaultEpoch = 0;
   let nextRequestId = 1;
   const pending = new Map<number, PendingRequest>();
   const hostPending = new Set<{
@@ -267,26 +264,33 @@ export function createDirectTransport(
     send: (command, args, options) =>
       timed(
         command,
-        dispatch(command, args, undefined, options, bulkNames.has(command)),
+        dispatch(
+          command,
+          args,
+          undefined,
+          options,
+          bulkNames.has(command),
+          binaryBodyNames.has(command),
+        ),
       ),
     sendBinary: (command, args, options) =>
       timed(
         command,
-        dispatch<Uint8Array>(command, args, undefined, options, true),
+        dispatch<Uint8Array>(command, args, undefined, options, true, false),
       ),
     sendBytes: (command, args, bytes, options) =>
-      timed(command, dispatch(command, args, bytes, options, false)),
+      timed(command, dispatch(command, args, bytes, options, false, false)),
     attachPort: (next) => attach(next),
     shutdown: () => shutdownAll("transport shut down"),
     advanceGeneration: () => {
-      generation += 1;
-      return generation;
+      vaultEpoch += 1;
+      return vaultEpoch;
     },
     adoptGeneration: (next) => {
-      if (!Number.isFinite(next) || next <= generation) return;
-      generation = next;
+      if (!Number.isFinite(next) || next <= vaultEpoch) return;
+      vaultEpoch = next;
     },
-    snapshotGeneration: () => generation,
+    snapshotGeneration: () => vaultEpoch,
     get pendingCount() {
       return pending.size + hostPending.size + portWaiters.size;
     },
@@ -327,7 +331,6 @@ export function createDirectTransport(
     }
   }
 
-  /** Wait for the first port attach (`queueUntilPort`), or settle coded. */
   function waitForPort(
     endpoint: string,
     options?: SendOptions,
@@ -371,33 +374,48 @@ export function createDirectTransport(
     });
   }
 
+  function isIdentityMismatch(
+    entry: PendingRequest,
+    frameCoreInstanceId: number,
+    frameVaultEpoch: number,
+  ): boolean {
+    return (
+      frameVaultEpoch !== entry.vaultEpoch ||
+      frameVaultEpoch !== vaultEpoch ||
+      frameCoreInstanceId !== entry.coreInstanceId ||
+      frameCoreInstanceId !== coreInstanceId
+    );
+  }
+
   function onPortMessage(event: { data: unknown }): void {
     let frame;
     try {
       frame = decodeDirectFrame(event.data as ArrayBuffer | ArrayBufferView);
     } catch (error) {
-      // A corrupt frame whose header still names a pending request settles
-      // that caller with the coded decode error instead of hanging it until
-      // its deadline; headerless junk has no caller to settle and is dropped.
       const salvaged =
         error instanceof DirectFrameError
-          ? { requestId: error.requestId, generation: error.generation }
+          ? {
+              requestId: error.requestId,
+              coreInstanceId: error.coreInstanceId,
+              vaultEpoch: error.vaultEpoch,
+            }
           : salvageFrameHeader(event.data);
       const entry = salvaged.requestId
         ? pending.get(salvaged.requestId)
         : undefined;
       if (entry) {
-        const currentGeneration = generation;
-        const stale =
-          salvaged.generation !== entry.generation ||
-          salvaged.generation !== currentGeneration;
+        const stale = isIdentityMismatch(
+          entry,
+          salvaged.coreInstanceId,
+          salvaged.vaultEpoch,
+        );
         settle(
           salvaged.requestId,
           failure(
             stale ? "stale_generation" : "invalid_frame",
             entry.endpoint,
             stale
-              ? `stale generation: expected ${currentGeneration}, received ${salvaged.generation}`
+              ? `stale generation: expected (${coreInstanceId}, ${vaultEpoch}), received (${salvaged.coreInstanceId}, ${salvaged.vaultEpoch})`
               : error instanceof Error
                 ? error.message
                 : "direct frame undecodable",
@@ -408,22 +426,22 @@ export function createDirectTransport(
       }
       return;
     }
+    if (frame.kind === DirectFrameKind.Event) {
+      // Event frames belong to the event subscriber (wired in T29), not pending RPCs.
+      return;
+    }
     const entry = pending.get(frame.requestId);
     if (!entry) {
       dropped++;
       return;
     }
-    const currentGeneration = generation;
-    if (
-      frame.generation !== entry.generation ||
-      frame.generation !== currentGeneration
-    ) {
+    if (isIdentityMismatch(entry, frame.coreInstanceId, frame.vaultEpoch)) {
       settle(
         frame.requestId,
         failure(
           "stale_generation",
           entry.endpoint,
-          `stale generation: expected ${currentGeneration}, received ${frame.generation}`,
+          `stale generation: expected (${coreInstanceId}, ${vaultEpoch}), received (${frame.coreInstanceId}, ${frame.vaultEpoch})`,
         ),
       );
       return;
@@ -451,6 +469,14 @@ export function createDirectTransport(
       );
       return;
     }
+    if (entry.binaryBody) {
+      const body: BinaryBodyResponse = {
+        metadata: frame.json,
+        body: frame.binary,
+      };
+      settle(frame.requestId, { ok: true, value: body as never });
+      return;
+    }
     settle(frame.requestId, {
       ok: true,
       value: (entry.binary ? frame.binary : frame.json) as never,
@@ -465,7 +491,7 @@ export function createDirectTransport(
       for (const [id, entry] of pending) {
         settle(id, failure("core_restarted", entry.endpoint, "core restarted"));
       }
-      generation += 1;
+      vaultEpoch += 1;
     }
     port = next;
     port.onmessage = onPortMessage;
@@ -549,12 +575,12 @@ export function createDirectTransport(
     bytes: Uint8Array | undefined,
     options: SendOptions | undefined,
     binary: boolean,
+    binaryBody: boolean,
   ): Promise<TransportOutcome<T>> {
     if (closed) return failure("shutdown", command, "transport shut down");
     if (options?.signal?.aborted) {
       return failure("aborted", command, "request aborted");
     }
-    // One absolute deadline from entry: queue wait and pending wait share it.
     const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : null;
     const remainingMs = (): number =>
@@ -567,8 +593,6 @@ export function createDirectTransport(
           `no host adapter for '${command}'`,
         );
       }
-      // Async wrapper: a synchronously throwing adapter becomes a rejected
-      // work promise, settled as a coded outcome by settleAfterDeadline.
       const host = deps.host;
       return settleAfterDeadline<T>(
         command,
@@ -577,7 +601,12 @@ export function createDirectTransport(
       );
     }
     const byteCommand = bytes !== undefined;
-    if (!byteCommand && !queryNames.has(command) && !bulkNames.has(command)) {
+    if (
+      !byteCommand &&
+      !queryNames.has(command) &&
+      !bulkNames.has(command) &&
+      !binaryBodyNames.has(command)
+    ) {
       return failure("unknown_command", command, `unknown command: ${command}`);
     }
     if (byteCommand && !BYTE_COMMANDS.has(command)) {
@@ -601,7 +630,8 @@ export function createDirectTransport(
         `no core port for '${command}'`,
       );
     }
-    const generationAtDispatch = generation;
+    const coreIdAtDispatch = coreInstanceId;
+    const epochAtDispatch = vaultEpoch;
     const requestId = nextRequestId++;
     return new Promise<TransportOutcome<T>>((resolve) => {
       if (deadline !== null && remainingMs() <= 0) {
@@ -610,8 +640,10 @@ export function createDirectTransport(
       }
       const entry: PendingRequest = {
         endpoint: command,
-        generation: generationAtDispatch,
+        coreInstanceId: coreIdAtDispatch,
+        vaultEpoch: epochAtDispatch,
         binary,
+        binaryBody,
         resolve: resolve as (outcome: TransportOutcome<never>) => void,
         timer: null,
         abortListener: null,
@@ -641,7 +673,8 @@ export function createDirectTransport(
             requestId,
             command,
             args,
-            generationAtDispatch,
+            coreIdAtDispatch,
+            epochAtDispatch,
             bytes,
           ),
         );

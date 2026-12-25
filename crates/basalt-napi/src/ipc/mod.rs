@@ -1,10 +1,11 @@
 //! IPC endpoint layer.
 //!
-//! `manifest` is the single table of what the core exposes; `handlers` holds
-//! one function per endpoint. The dispatcher looks up by name and calls the
-//! handler — no giant `match`, and the manifest is what codegen reads.
+//! `manifest` is the single table of what the core exposes; `frame` implements
+//! the v5 binary wire codec; `error_code` maps typed `AppError` variants to
+//! generated `ErrorCode` values; `contract` emits TypeScript contracts.
 
 pub mod contract;
 pub mod error_code;
+pub mod frame;
 pub mod manifest;
 pub mod trace;

@@ -1,4 +1,6 @@
-use super::contract::{BulkEndpointSpec, ByteEndpointSpec, EndpointSpec};
+use super::contract::{
+    BinaryBodyEndpointSpec, BulkEndpointSpec, ByteEndpointSpec, EndpointSpec,
+};
 use crate::commands;
 use crate::commands::args::{
     ApplyObsidianImportArgs, BookmarksArgs, CalendarActivityArgs, CanvasAnchorArgs, ContentArgs,
@@ -22,8 +24,8 @@ use crate::commands::args::{
 };
 use crate::commands::args::ExpectedRev;
 use crate::{
-    async_ep, bulk_async_ep, bulk_sync_ep, bytes_ep, coded_async_ep, coded_ep, heavy_ep,
-    heavy_text_ep, heavy_unit_ep, sync_ep, sync_unit_ep,
+    async_ep, bulk_async_ep, bulk_sync_ep, bytes_ep, heavy_ep, heavy_text_ep, heavy_unit_ep,
+    sync_ep, sync_unit_ep,
 };
 
 /// Sorted by name; lookup is a binary search.
@@ -541,55 +543,6 @@ pub fn find_bulk(name: &str) -> Option<&'static BulkEndpointSpec> {
     BULK_ENDPOINTS.iter().find(|spec| spec.name == name)
 }
 
-/// Coded-envelope twins of query endpoints (ADR-0140 decision 10): the same
-/// implementation the legacy table serves, answering `{ ok, value|error }`
-/// so `AppError` variants cross as `ErrorCode`s. Expand-phase registry —
-/// endpoints join as consumers migrate to the direct transport.
-pub static CODED_ENDPOINTS: &[EndpointSpec] = &[
-    coded_ep!("get_metadata_bundle", commands::metadata_bundle::MetadataBundleArgs, commands::metadata_bundle::MetadataBundleResult, commands::get_metadata_bundle),
-    coded_ep!("save_note_with_rev", SaveNoteWithRevArgs, commands::SaveNoteResult, commands::save_note_with_rev),
-    // Document-leaf CAS saves (canvas/kanban/drawing/calendar): the coded twin is
-    // what carries `AppError::Conflict` to the direct transport as the
-    // `conflict` code the document hook branches on.
-    coded_ep!("save_canvas", SaveCanvasArgs, String, |st, a| {
-        commands::save_canvas(a.path, a.content, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
-    }),
-    coded_ep!("save_kanban", SaveKanbanArgs, String, |st, a| {
-        commands::save_kanban(a.path, a.board, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
-    }),
-    coded_ep!("save_calendar", SaveCalendarArgs, String, |st, a| {
-        commands::save_calendar(a.path, a.model, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
-    }),
-    // Base writes: the coded twin carries a revision mismatch as the
-    // `conflict` code, like the document-leaf saves above.
-    coded_ep!("save_base", SaveBaseArgs, commands::bases::SaveBaseResult, |st, a| {
-        commands::save_base(a.path, a.content, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
-    }),
-    coded_ep!("patch_base", PatchBaseArgs, commands::bases::SaveBaseResult, |st, a| {
-        commands::patch_base(a.path, a.patch, ExpectedRev::from_wire(&a.expected_rev), st)
-    }),
-    coded_ep!("patch_base_and_query", commands::bases::PatchBaseAndQueryArgs, commands::bases::PatchBaseAndQueryResult, |st, a| {
-        commands::bases::patch_base_and_query(a.path, a.patch, a.count, a.search, ExpectedRev::from_wire(&a.expected_rev), st)
-    }),
-    coded_async_ep!("save_drawing", SaveDrawingArgs, String, |st, a| {
-        commands::save_drawing(a.path, a.data_json, a.raw_markdown, ExpectedRev::from_wire(&a.expected_rev), a.force == Some(true), st)
-    }),
-    // Search queries answer `superseded` for a stale per-channel ticket
-    // (ADR-0140 decision 40). The coded twin keeps that typed code on the
-    // envelope instead of flattening it through the legacy string fallback.
-    coded_async_ep!("search_content", SearchContentArgs, basalt_types::SearchContentResult, |st, a| async move {
-        let options = a.options.and_then(|v| serde_json::from_value(v).ok());
-        commands::search_content(st, a.query, a.limit, options, a.channel).await
-    }),
-    coded_async_ep!("search_files", SearchFilesArgs, Vec<basalt_types::FileResult>, |st, a| {
-        commands::search_files(st, a.query, a.limit, a.channel)
-    }),
-];
-
-pub fn find_coded(name: &str) -> Option<&'static EndpointSpec> {
-    CODED_ENDPOINTS.iter().find(|spec| spec.name == name)
-}
-
 /// Byte-input endpoints: JSON args plus one raw blob (attachments move as
 /// raw bytes over the direct port, never base64-in-JSON).
 pub static BYTE_ENDPOINTS: &[ByteEndpointSpec] = &[
@@ -600,6 +553,14 @@ pub static BYTE_ENDPOINTS: &[ByteEndpointSpec] = &[
 
 pub fn find_bytes(name: &str) -> Option<&'static ByteEndpointSpec> {
     BYTE_ENDPOINTS.iter().find(|spec| spec.name == name)
+}
+
+/// Binary-body endpoints: JSON args in, metadata JSON + raw body bytes out.
+/// Populated as endpoints migrate off JSON-escaped bodies (ADR-0153).
+pub static BINARY_BODY_ENDPOINTS: &[BinaryBodyEndpointSpec] = &[];
+
+pub fn find_binary_body(name: &str) -> Option<&'static BinaryBodyEndpointSpec> {
+    BINARY_BODY_ENDPOINTS.iter().find(|spec| spec.name == name)
 }
 
 pub fn find(name: &str) -> Option<&'static EndpointSpec> {
@@ -641,38 +602,36 @@ mod tests {
             "heavy registrations must match the audit list exactly"
         );
         assert!(find_bulk("get_vault_tree").unwrap().heavy);
-        assert!(find_coded("get_metadata_bundle").unwrap().heavy);
+        assert!(find("get_metadata_bundle").unwrap().heavy);
         assert!(find_bytes("save_attachment_bytes").unwrap().heavy);
     }
 
     #[test]
-    fn coded_and_byte_registries_carry_the_new_endpoints() {
-        assert!(find_coded("get_metadata_bundle").is_some());
+    fn unified_manifest_covers_query_bulk_and_byte_endpoints() {
         assert!(find("get_metadata_bundle").is_some());
         assert!(find_bytes("save_attachment_bytes").is_some());
         assert!(find("save_attachment_bytes").is_none());
-        // Document-leaf CAS saves carry coded twins so a revision mismatch
-        // reaches the caller as the `conflict` code, never a string prefix.
-        assert!(find_coded("save_canvas").is_some());
-        assert!(find_coded("save_kanban").is_some());
-        assert!(find_coded("save_drawing").is_some());
-        assert!(find_coded("save_calendar").is_some());
-        assert!(find_coded("save_base").is_some());
-        assert!(find_coded("patch_base").is_some());
-        assert!(find_coded("patch_base_and_query").is_some());
+        assert!(find("save_note_with_rev").is_some());
+        assert!(find("save_canvas").is_some());
+        assert!(find("save_kanban").is_some());
+        assert!(find("save_drawing").is_some());
+        assert!(find("save_calendar").is_some());
+        assert!(find("save_base").is_some());
+        assert!(find("patch_base").is_some());
+        assert!(find("patch_base_and_query").is_some());
         assert!(find("read_calendar_with_rev").is_some());
         assert!(find("open_base_with_rev").is_some());
-        // Search keeps its typed `superseded` code on the envelope.
-        assert!(find_coded("search_content").is_some());
-        assert!(find_coded("search_files").is_some());
-        assert!(!find_coded("search_content").unwrap().heavy);
-        assert!(!find_coded("search_files").unwrap().heavy);
-        assert!(find_coded("save_canvas").unwrap().heavy);
-        assert!(find_coded("save_kanban").unwrap().heavy);
-        assert!(find_coded("save_calendar").unwrap().heavy);
-        assert!(find_coded("save_base").unwrap().heavy);
-        assert!(find_coded("patch_base").unwrap().heavy);
-        assert!(!find_coded("save_drawing").unwrap().heavy);
+        assert!(find("search_content").is_some());
+        assert!(find("search_files").is_some());
+        assert!(!find("search_content").unwrap().heavy);
+        assert!(!find("search_files").unwrap().heavy);
+        assert!(find("save_canvas").unwrap().heavy);
+        assert!(find("save_kanban").unwrap().heavy);
+        assert!(find("save_calendar").unwrap().heavy);
+        assert!(find("save_base").unwrap().heavy);
+        assert!(find("patch_base").unwrap().heavy);
+        assert!(!find("save_drawing").unwrap().heavy);
+        assert!(find_binary_body("no_such_binary_body").is_none());
     }
 
     #[test]

@@ -99,6 +99,7 @@ import type { RunFolderViewWindowArgs } from "./types/RunFolderViewWindowArgs";
 import type { RunPluginCommandArgs } from "./types/RunPluginCommandArgs";
 import type { RustIpcSpan } from "./types/RustIpcSpan";
 import type { SaveAttachmentArgs } from "./types/SaveAttachmentArgs";
+import type { SaveAttachmentBytesArgs } from "./types/SaveAttachmentBytesArgs";
 import type { SaveAttachmentResult } from "./types/SaveAttachmentResult";
 import type { SaveBaseArgs } from "./types/SaveBaseArgs";
 import type { SaveBaseResult } from "./types/SaveBaseResult";
@@ -289,5 +290,16 @@ export interface BulkEndpoints {
 }
 
 export type BulkEndpoint = keyof BulkEndpoints;
+
+export interface ByteEndpoints {
+  save_attachment_bytes: { args: SaveAttachmentBytesArgs; result: SaveAttachmentResult };
+}
+
+export type ByteEndpoint = keyof ByteEndpoints;
+
+export interface BinaryBodyEndpoints {
+}
+
+export type BinaryBodyEndpoint = keyof BinaryBodyEndpoints;
 
 export type { CodedError, ErrorCode };

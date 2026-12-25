@@ -5,17 +5,15 @@
  * Electron main loop (ADR-091 §1): main keeps lifecycle, dialogs, and the
  * asset protocol; this process owns indexing, search, snapshots, and events.
  *
- * Two channels:
- * - `process.parentPort` — control RPC from main (JSON + binary results) and
- *   the one-time transfer of the renderer port.
- * - the transferred `MessagePort` — renderer ↔ core bulk frames, no main hop.
+ * On the direct v5 `MessagePort`, Core is a byte forwarder: Rust parses,
+ * validates, dispatches, catches panics, and serializes framed responses.
  */
-import {
-  DIRECT_FRAME_HEADER_BYTES,
-  answerDirectRequest,
-  type DirectCoreSurface,
-} from "@workspace/platform/direct-wire";
-import { loadAddon } from "./addon";
+import { DIRECT_FRAME_HEADER_BYTES } from "@workspace/platform/direct-wire";
+import { loadAddon, type CoreAddon } from "./addon";
+
+interface FramedCoreAddon extends CoreAddon {
+  invokeFramed(frame: Buffer): Promise<Buffer>;
+}
 
 interface ParentMessage {
   type: "core-port" | "rpc" | "trim" | "stats" | "set-stats";
@@ -31,29 +29,21 @@ interface CorePort {
   postMessage(message: unknown): void;
 }
 
+const LIFECYCLE_ACTIVE_VAULT_EVENT = "lifecycle::active-vault";
+
 // argv[2] is the addon path and argv[3] the host's userData dir. The addon
 // mirrors the GPU preference into that directory for the next boot; it reads it
 // from the environment, so publish it before `initApp()` runs.
 const hostUserData = process.argv[3];
 if (hostUserData) process.env.BASALT_USER_DATA_DIR = hostUserData;
 
-const addon = loadAddon();
+const addon = loadAddon() as FramedCoreAddon;
+if (typeof addon.invokeFramed !== "function") {
+  throw new Error(
+    "[Core] native addon missing v5 invokeFramed export; rebuild basalt-napi",
+  );
+}
 console.log(addon.initApp());
-
-/** Direct-transport surface: coded JSON routes + raw-byte attachments. */
-const directSurface: DirectCoreSurface = {
-  invokeCoded: (command, args) => addon.invokeCoded(command, args),
-  invokeBinary: (command, args) => addon.invokeBinary(command, args),
-  invokeBytesCoded: (command, args, bytes) =>
-    addon.invokeBytesCoded(command, args, Buffer.from(bytes)),
-  cachedBinary: (command) => addon.cachedBinary(command),
-};
-
-const DIRECT_BINARY_COMMANDS: ReadonlySet<string> = new Set([
-  "get_vault_tree",
-  "graph_session_open",
-  "graph_session_step",
-]);
 
 const parentPort = process.parentPort;
 
@@ -61,42 +51,23 @@ function reply(message: Record<string, unknown>): void {
   parentPort.postMessage(message);
 }
 
-function announceActiveVaultFromResult(result: unknown): void {
-  if (typeof result !== "object" || result === null || !("vault_path" in result)) {
-    return;
+function toFrameBuffer(data: unknown): Buffer {
+  if (Buffer.isBuffer(data)) return data;
+  if (data instanceof ArrayBuffer) return Buffer.from(data);
+  if (ArrayBuffer.isView(data)) {
+    return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
   }
-  const path = (result as { vault_path?: unknown }).vault_path;
-  reply({
-    type: "active-vault",
-    path: typeof path === "string" ? path : null,
-  });
+  // Pass an empty buffer so Rust replies with a v5 `invalid_frame` error frame.
+  return Buffer.alloc(0);
 }
 
-// Frames post as structured clones. Electron's `MessagePortMain` transfer list
-// only accepts other ports (`ParentPort` has no transfer argument at all), and
-// its deserializer rejects transferred buffers, so listing one would throw and
-// drop the response. The platform's single copy is the floor here.
+// Forward raw bytes to Rust and post the framed response back unchanged.
+// Frames post as structured clones because Electron's `MessagePortMain`
+// transfer list only accepts other ports.
 async function serveFrame(port: CorePort, data: unknown): Promise<void> {
-  // Dispatch lives in answerDirectRequest: v4 direct frames, with a coded
-  // error reply for anything undecodable (a coded reply, no silent drop).
-  const frame = await answerDirectRequest(
-    data as ArrayBuffer | ArrayBufferView,
-    {
-      ...directSurface,
-      async invokeCoded(command, args) {
-        const result = await directSurface.invokeCoded(command, args);
-        announceActiveVaultFromResult(
-          typeof result === "object" && result !== null && (result as { ok?: unknown }).ok === true
-            ? (result as { value?: unknown }).value
-            : result,
-        );
-        return result;
-      },
-    },
-    { binaryCommands: DIRECT_BINARY_COMMANDS },
-  );
+  const frame = await addon.invokeFramed(toFrameBuffer(data));
   if (process.env.BASALT_DEBUG_IPC) {
-    const bytes = frame.length - DIRECT_FRAME_HEADER_BYTES;
+    const bytes = Math.max(0, frame.length - DIRECT_FRAME_HEADER_BYTES);
     console.log(`[Core] port frame ${bytes}B`);
   }
   port.postMessage(frame);
@@ -121,7 +92,6 @@ parentPort.on("message", (event) => {
       void addon
         .invoke(data.command ?? "", data.payload ?? {})
         .then((result) => {
-          announceActiveVaultFromResult(result);
           reply({ type: "rpc-result", id, ok: true, result });
         })
         .catch((error: unknown) =>
@@ -146,11 +116,19 @@ parentPort.on("message", (event) => {
   }
 });
 
-// Events are small and already coalesced upstream (100 ms debounce, 400 ms max
-// batch); main forwards them to `webContents.send` unchanged.
+// Events are coalesced upstream; main forwards them to `webContents.send`.
+// Active-vault lifecycle announcements stay on Main's control channel.
 addon.setEventEmitter((error, envelope) => {
   if (error) {
     console.error("[Core] event emitter error:", error);
+    return;
+  }
+  if (envelope.event === LIFECYCLE_ACTIVE_VAULT_EVENT) {
+    const payload = envelope.payload as { path?: unknown } | null | undefined;
+    reply({
+      type: "active-vault",
+      path: typeof payload?.path === "string" ? payload.path : null,
+    });
     return;
   }
   parentPort.postMessage({

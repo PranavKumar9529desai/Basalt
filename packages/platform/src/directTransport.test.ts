@@ -12,11 +12,13 @@ import {
 import {
   answerDirectRequest,
   decodeDirectFrame,
+  DIRECT_FRAME_HAS_BINARY,
+  DirectFrameKind,
   encodeDirectError,
+  encodeDirectEvent,
   encodeDirectFrame,
   encodeDirectRequest,
   encodeDirectResponse,
-  DirectFrameKind,
   type DirectCoreSurface,
 } from "./wire/directFrame";
 
@@ -115,7 +117,12 @@ class ManualPort implements DirectPortLike {
   replyLast(value: unknown): void {
     const frame = decodeDirectFrame(this.sent[this.sent.length - 1]);
     this.onmessage?.({
-      data: encodeDirectResponse(frame.requestId, frame.generation, value),
+      data: encodeDirectResponse(
+        frame.requestId,
+        frame.coreInstanceId,
+        frame.vaultEpoch,
+        value,
+      ),
     });
   }
 }
@@ -401,7 +408,12 @@ describe("direct transport deadlines and shutdown", () => {
     const frame = decodeDirectFrame(port.sent[0]);
     transport.advanceGeneration();
     port.onmessage?.({
-      data: encodeDirectResponse(frame.requestId, frame.generation, {}),
+      data: encodeDirectResponse(
+        frame.requestId,
+        frame.coreInstanceId,
+        frame.vaultEpoch,
+        {},
+      ),
     });
 
     await expect(pending).resolves.toMatchObject({
@@ -418,9 +430,14 @@ describe("direct transport deadlines and shutdown", () => {
     const frame = decodeDirectFrame(port.sent[0]);
     transport.advanceGeneration();
     const current = transport.snapshotGeneration();
-    expect(current).not.toBe(frame.generation);
+    expect(current).not.toBe(frame.vaultEpoch);
     port.onmessage?.({
-      data: encodeDirectResponse(frame.requestId, current, {}),
+      data: encodeDirectResponse(
+        frame.requestId,
+        frame.coreInstanceId,
+        current,
+        {},
+      ),
     });
 
     await expect(pending).resolves.toMatchObject({
@@ -497,7 +514,8 @@ describe("direct transport deadlines and shutdown", () => {
       data: encodeDirectFrame(
         DirectFrameKind.Response,
         frame.requestId,
-        frame.generation,
+        frame.coreInstanceId,
+        frame.vaultEpoch,
         new TextEncoder().encode("{not json"),
       ),
     });
@@ -517,7 +535,12 @@ describe("direct transport deadlines and shutdown", () => {
     const pending = transport.send("boot", {}, { timeoutMs: 0 });
     const frame = decodeDirectFrame(port.sent[0]);
     port.onmessage?.({
-      data: encodeDirectResponse(frame.requestId, frame.generation + 9, {}),
+      data: encodeDirectResponse(
+        frame.requestId,
+        frame.coreInstanceId,
+        frame.vaultEpoch + 9,
+        {},
+      ),
     });
 
     await expect(pending).resolves.toMatchObject({
@@ -532,7 +555,12 @@ describe("direct transport deadlines and shutdown", () => {
 
     const pending = transport.send("boot", {}, { timeoutMs: 0 });
     const frame = decodeDirectFrame(port.sent[0]);
-    const bogus = encodeDirectResponse(frame.requestId, frame.generation, {});
+    const bogus = encodeDirectResponse(
+      frame.requestId,
+      frame.coreInstanceId,
+      frame.vaultEpoch,
+      {},
+    );
     bogus[5] = 99;
     port.onmessage?.({ data: bogus });
 
@@ -554,7 +582,8 @@ describe("direct transport deadlines and shutdown", () => {
       data: encodeDirectFrame(
         DirectFrameKind.Response,
         frame.requestId,
-        frame.generation + 9,
+        frame.coreInstanceId,
+        frame.vaultEpoch + 9,
         new TextEncoder().encode("{not json"),
       ),
     });
@@ -622,7 +651,8 @@ describe("direct transport deadlines and shutdown", () => {
     port.onmessage?.({
       data: encodeDirectError(
         frame.requestId,
-        frame.generation,
+        frame.coreInstanceId,
+        frame.vaultEpoch,
         "bogus_code_xyz",
         "weird failure",
       ),
@@ -646,7 +676,8 @@ describe("direct transport deadlines and shutdown", () => {
     port.onmessage?.({
       data: encodeDirectError(
         frame.requestId,
-        frame.generation,
+        frame.coreInstanceId,
+        frame.vaultEpoch,
         "superseded",
         "superseded search_content query",
       ),
@@ -666,11 +697,19 @@ describe("direct transport deadlines and shutdown", () => {
 
     const pending = transport.send("boot", {}, { timeoutMs: 0 });
     port.onmessage?.({
-      data: encodeDirectResponse(9999, transport.snapshotGeneration(), {}),
+      data: encodeDirectResponse(9999, 0, transport.snapshotGeneration(), {}),
     });
 
     expect(transport.droppedFrames).toBe(1);
     expect(transport.pendingCount).toBe(1);
+
+    // Event frames are ignored by the RPC pending map, leaving droppedFrames unchanged.
+    port.onmessage?.({
+      data: encodeDirectEvent(0, transport.snapshotGeneration(), "vault::stage", {
+        stage: "ready",
+      }),
+    });
+    expect(transport.droppedFrames).toBe(1);
 
     port.replyLast({ booted: true });
     await expect(pending).resolves.toEqual({
@@ -692,24 +731,41 @@ describe("direct frame answering", () => {
     const bogusJson = encodeDirectFrame(
       DirectFrameKind.Request,
       41,
+      2,
       3,
       new TextEncoder().encode("{not json"),
     );
     const salvaged = await answerDirectRequest(bogusJson, surface);
     const salvagedDecoded = decodeDirectFrame(salvaged);
     expect(salvagedDecoded.requestId).toBe(41);
-    expect(salvagedDecoded.generation).toBe(3);
+    expect(salvagedDecoded.coreInstanceId).toBe(2);
+    expect(salvagedDecoded.vaultEpoch).toBe(3);
     expect(salvagedDecoded.json).toMatchObject({ code: "invalid_frame" });
   });
 
   it("round-trips a request frame through the answerer", async () => {
     const surface = new FakeSurface();
-    const request = encodeDirectRequest(7, "boot", { probe: 1 }, 2);
+    const request = encodeDirectRequest(7, "boot", { probe: 1 }, 5, 2);
     const reply = await answerDirectRequest(request, surface);
     const decoded = decodeDirectFrame(reply);
     expect(decoded.kind).toBe(DirectFrameKind.Response);
     expect(decoded.requestId).toBe(7);
+    expect(decoded.coreInstanceId).toBe(5);
+    expect(decoded.vaultEpoch).toBe(2);
     expect(decoded.json).toMatchObject({ command: "boot", args: { probe: 1 } });
+  });
+
+  it("encodes bulk binary replies with zero JSON bytes", async () => {
+    const surface = new FakeSurface();
+    const request = encodeDirectRequest(11, "get_vault_tree", {}, 5, 2);
+    const reply = await answerDirectRequest(request, surface, {
+      binaryCommands: new Set(["get_vault_tree"]),
+    });
+    const decoded = decodeDirectFrame(reply);
+    expect(decoded.kind).toBe(DirectFrameKind.Response);
+    expect(decoded.flags).toBe(DIRECT_FRAME_HAS_BINARY);
+    expect(decoded.json).toBeNull();
+    expect(new TextDecoder().decode(decoded.binary)).toBe("bytes:get_vault_tree");
   });
 
   it("carries a coded error from the surface into the error frame", async () => {
@@ -718,6 +774,7 @@ describe("direct frame answering", () => {
       8,
       "save_note_with_rev",
       { path: "a.md", expected_rev: "stale" },
+      5,
       2,
     );
     const reply = await answerDirectRequest(request, surface);
@@ -737,16 +794,18 @@ describe("direct frame answering", () => {
     expect(shortDecoded.kind).toBe(DirectFrameKind.Error);
     expect(shortDecoded.json).toMatchObject({ code: "invalid_frame" });
 
-    const wrongVersion = encodeDirectRequest(17, "boot", {}, 3);
+    const wrongVersion = encodeDirectRequest(17, "boot", {}, 5, 3);
     wrongVersion[4] = 99;
     const versionedDecoded = decodeDirectFrame(
       await answerDirectRequest(wrongVersion, surface),
     );
     expect(versionedDecoded.kind).toBe(DirectFrameKind.Error);
     expect(versionedDecoded.requestId).toBe(17);
+    expect(versionedDecoded.coreInstanceId).toBe(5);
+    expect(versionedDecoded.vaultEpoch).toBe(3);
     expect(versionedDecoded.json).toMatchObject({ code: "invalid_frame" });
 
-    const wrongMagic = encodeDirectRequest(18, "boot", {}, 3);
+    const wrongMagic = encodeDirectRequest(18, "boot", {}, 5, 3);
     wrongMagic[0] = 0;
     const magicDecoded = decodeDirectFrame(
       await answerDirectRequest(wrongMagic, surface),
@@ -764,7 +823,8 @@ describe("direct frame answering", () => {
     port.onmessage?.({
       data: encodeDirectError(
         frame.requestId,
-        frame.generation,
+        frame.coreInstanceId,
+        frame.vaultEpoch,
         "internal",
         "boom",
       ),

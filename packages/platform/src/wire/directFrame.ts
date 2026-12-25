@@ -1,39 +1,75 @@
 /**
- * Binary frames v4 for the direct renderer ↔ core transport (ADR-0140
- * decisions 9–11) — the only wire format on the core port.
+ * Binary frames v5 for the direct renderer ↔ core transport (ADR-0153) —
+ * the only wire format on the core port (no v4 runtime parsing path).
  *
- * 20-byte little-endian header: the JSON section carries the
- * command/args (or the coded result envelope), and an optional raw byte
- * section follows it — bulk responses and attachment uploads move as
- * bytes rather than base64-in-JSON. Error frames carry a coded JSON
- * payload `{ code, message }`, so a frame the core cannot decode gets an
- * error reply.
+ * 32-byte little-endian header:
+ * - `0..4`:   magic (`0x54534142`, `"BAST"`)
+ * - `4`:      version (`5`)
+ * - `5`:      kind (`1=Request`, `2=Response`, `3=Error`, `4=Event`)
+ * - `6`:      flags (`bit 0 = HAS_BINARY`, `bit 1 = HAS_JSON`)
+ * - `7`:      reserved (`0`)
+ * - `8..12`:  `requestId` (u32 LE; `0` for events)
+ * - `12..16`: `coreInstanceId` (u32 LE)
+ * - `16..20`: `vaultEpoch` (u32 LE)
+ * - `20..24`: `jsonLen` (u32 LE)
+ * - `24..28`: `binaryLen` (u32 LE)
+ * - `28..32`: reserved2 (`0`)
  *
- * No DOM or Electron imports: the core process bundles this module too.
+ * Payload follows immediately: `jsonLen` UTF-8 JSON bytes, then
+ * `binaryLen` raw binary bytes.
+ *
+ * No DOM or Electron imports. Rust owns production framing/dispatch;
+ * `answerDirectRequest` remains as the JS reference parity oracle and test
+ * helper.
  */
 
-export const DIRECT_FRAME_MAGIC = 0x54534142; // "BAST", same as v3
-export const DIRECT_FRAME_VERSION = 4;
-export const DIRECT_FRAME_HEADER_BYTES = 20;
+export const DIRECT_FRAME_MAGIC = 0x54534142; // "BAST"
+export const DIRECT_FRAME_VERSION = 5;
+export const DIRECT_FRAME_HEADER_BYTES = 32;
 
 export const DirectFrameKind = {
   Request: 1,
   Response: 2,
   Error: 3,
+  Event: 4,
 } as const;
 
 export type DirectFrameKindValue =
   (typeof DirectFrameKind)[keyof typeof DirectFrameKind];
 
-/** Flag bit: a raw byte section follows the JSON section. */
+/** Flag bit: a raw byte section follows the JSON section (may be 0 bytes). */
 export const DIRECT_FRAME_HAS_BINARY = 1;
+/** Flag bit: a non-empty JSON section follows the header. */
+export const DIRECT_FRAME_HAS_JSON = 2;
+export const DIRECT_FRAME_KNOWN_FLAGS =
+  DIRECT_FRAME_HAS_BINARY | DIRECT_FRAME_HAS_JSON;
+
+export const DIRECT_FRAME_MAX_JSON_BYTES = 16 * 1024 * 1024;
+export const DIRECT_FRAME_MAX_BINARY_BYTES = 64 * 1024 * 1024;
+
+export interface FrameLimits {
+  readonly maxJsonBytes: number;
+  readonly maxBinaryBytes: number;
+}
+
+export const DEFAULT_FRAME_LIMITS: FrameLimits = {
+  maxJsonBytes: DIRECT_FRAME_MAX_JSON_BYTES,
+  maxBinaryBytes: DIRECT_FRAME_MAX_BINARY_BYTES,
+};
+
+export interface FrameIdentity {
+  readonly requestId: number;
+  readonly coreInstanceId: number;
+  readonly vaultEpoch: number;
+}
 
 export interface DirectFrame {
   readonly kind: DirectFrameKindValue;
   readonly flags: number;
   readonly requestId: number;
-  readonly generation: number;
-  /** Decoded JSON section (request line, result value, or coded error). */
+  readonly coreInstanceId: number;
+  readonly vaultEpoch: number;
+  /** Decoded JSON section; `null` when `DIRECT_FRAME_HAS_JSON` is unset. */
   readonly json: unknown;
   /** Raw byte section; empty unless `DIRECT_FRAME_HAS_BINARY` is set. */
   readonly binary: Uint8Array;
@@ -43,12 +79,19 @@ export class DirectFrameError extends Error {
   constructor(
     message: string,
     readonly requestId: number,
-    readonly generation: number,
+    readonly coreInstanceId: number,
+    readonly vaultEpoch: number,
   ) {
     super(message);
     this.name = "DirectFrameError";
   }
 }
+
+const ZERO_IDENTITY: FrameIdentity = {
+  requestId: 0,
+  coreInstanceId: 0,
+  vaultEpoch: 0,
+};
 
 function toBytes(input: ArrayBuffer | ArrayBufferView): Uint8Array {
   return input instanceof ArrayBuffer
@@ -56,7 +99,7 @@ function toBytes(input: ArrayBuffer | ArrayBufferView): Uint8Array {
     : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
 }
 
-/** True when the input opens with the v4 magic+version (safe on any input). */
+/** True when the input opens with the v5 magic+version (safe on any input). */
 export function isDirectFrame(input: unknown): boolean {
   if (!(input instanceof ArrayBuffer) && !ArrayBuffer.isView(input)) return false;
   const bytes = toBytes(input as ArrayBuffer | ArrayBufferView);
@@ -68,59 +111,82 @@ export function isDirectFrame(input: unknown): boolean {
   );
 }
 
-/** Best-effort header salvage for error replies to undecodable frames. */
-export function salvageFrameHeader(input: unknown): {
-  requestId: number;
-  generation: number;
-} {
-  const fallback = { requestId: 0, generation: 0 };
-  if (!(input instanceof ArrayBuffer) && !ArrayBuffer.isView(input)) return fallback;
+/** Best-effort identity salvage for error replies to undecodable frames. */
+export function salvageFrameHeader(input: unknown): FrameIdentity {
+  if (!(input instanceof ArrayBuffer) && !ArrayBuffer.isView(input)) {
+    return ZERO_IDENTITY;
+  }
   const bytes = toBytes(input as ArrayBuffer | ArrayBufferView);
-  if (bytes.byteLength < DIRECT_FRAME_HEADER_BYTES) return fallback;
+  if (bytes.byteLength < DIRECT_FRAME_HEADER_BYTES) return ZERO_IDENTITY;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint32(0, true) !== DIRECT_FRAME_MAGIC) return fallback;
-  return { requestId: view.getUint32(8, true), generation: view.getUint32(16, true) };
+  if (view.getUint32(0, true) !== DIRECT_FRAME_MAGIC) return ZERO_IDENTITY;
+  return {
+    requestId: view.getUint32(8, true),
+    coreInstanceId: view.getUint32(12, true),
+    vaultEpoch: view.getUint32(16, true),
+  };
+}
+
+function isValidKind(kind: number): kind is DirectFrameKindValue {
+  return (
+    kind === DirectFrameKind.Request ||
+    kind === DirectFrameKind.Response ||
+    kind === DirectFrameKind.Error ||
+    kind === DirectFrameKind.Event
+  );
 }
 
 export function encodeDirectFrame(
   kind: DirectFrameKindValue,
   requestId: number,
-  generation: number,
-  json: Uint8Array,
+  coreInstanceId: number,
+  vaultEpoch: number,
+  json?: Uint8Array,
   binary?: Uint8Array,
 ): Uint8Array {
-  const flags = binary ? DIRECT_FRAME_HAS_BINARY : 0;
-  const frame = new Uint8Array(
-    DIRECT_FRAME_HEADER_BYTES + json.byteLength + (binary?.byteLength ?? 0),
-  );
+  const jsonBytes = json && json.byteLength > 0 ? json : undefined;
+  const binaryLen = binary?.byteLength ?? 0;
+  let flags = 0;
+  if (jsonBytes) flags |= DIRECT_FRAME_HAS_JSON;
+  if (binary !== undefined) flags |= DIRECT_FRAME_HAS_BINARY;
+  const jsonLen = jsonBytes?.byteLength ?? 0;
+  const frame = new Uint8Array(DIRECT_FRAME_HEADER_BYTES + jsonLen + binaryLen);
   const view = new DataView(frame.buffer);
   view.setUint32(0, DIRECT_FRAME_MAGIC, true);
   view.setUint8(4, DIRECT_FRAME_VERSION);
   view.setUint8(5, kind);
   view.setUint8(6, flags);
+  view.setUint8(7, 0);
   view.setUint32(8, requestId >>> 0, true);
-  view.setUint32(12, json.byteLength, true);
-  view.setUint32(16, generation >>> 0, true);
-  frame.set(json, DIRECT_FRAME_HEADER_BYTES);
-  if (binary) frame.set(binary, DIRECT_FRAME_HEADER_BYTES + json.byteLength);
+  view.setUint32(12, coreInstanceId >>> 0, true);
+  view.setUint32(16, vaultEpoch >>> 0, true);
+  view.setUint32(20, jsonLen >>> 0, true);
+  view.setUint32(24, binaryLen >>> 0, true);
+  view.setUint32(28, 0, true);
+  if (jsonBytes) frame.set(jsonBytes, DIRECT_FRAME_HEADER_BYTES);
+  if (binary && binaryLen > 0) {
+    frame.set(binary, DIRECT_FRAME_HEADER_BYTES + jsonLen);
+  }
   return frame;
 }
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const decoder = new TextDecoder("utf-8", { fatal: true });
 
 export function encodeDirectRequest(
   requestId: number,
   command: string,
   args: Record<string, unknown> | undefined,
-  generation: number,
+  coreInstanceId: number,
+  vaultEpoch: number,
   binary?: Uint8Array,
 ): Uint8Array {
   const line = args === undefined ? { command } : { command, args };
   return encodeDirectFrame(
     DirectFrameKind.Request,
     requestId,
-    generation,
+    coreInstanceId,
+    vaultEpoch,
     encoder.encode(JSON.stringify(line)),
     binary,
   );
@@ -128,69 +194,183 @@ export function encodeDirectRequest(
 
 export function encodeDirectResponse(
   requestId: number,
-  generation: number,
+  coreInstanceId: number,
+  vaultEpoch: number,
   value: unknown,
   binary?: Uint8Array,
 ): Uint8Array {
   return encodeDirectFrame(
     DirectFrameKind.Response,
     requestId,
-    generation,
+    coreInstanceId,
+    vaultEpoch,
     encoder.encode(JSON.stringify(value ?? null)),
+    binary,
+  );
+}
+
+/** Encode a bulk binary response with zero JSON bytes (no `"null"` prefix). */
+export function encodeDirectBinaryResponse(
+  requestId: number,
+  coreInstanceId: number,
+  vaultEpoch: number,
+  binary: Uint8Array,
+): Uint8Array {
+  return encodeDirectFrame(
+    DirectFrameKind.Response,
+    requestId,
+    coreInstanceId,
+    vaultEpoch,
+    undefined,
+    binary,
+  );
+}
+
+/** Encode a binary-body response: small metadata JSON plus raw body bytes. */
+export function encodeDirectBinaryBodyResponse(
+  requestId: number,
+  coreInstanceId: number,
+  vaultEpoch: number,
+  metadata: unknown,
+  binary: Uint8Array,
+): Uint8Array {
+  return encodeDirectFrame(
+    DirectFrameKind.Response,
+    requestId,
+    coreInstanceId,
+    vaultEpoch,
+    encoder.encode(JSON.stringify(metadata ?? null)),
     binary,
   );
 }
 
 export function encodeDirectError(
   requestId: number,
-  generation: number,
+  coreInstanceId: number,
+  vaultEpoch: number,
   code: string,
   message: string,
 ): Uint8Array {
   return encodeDirectFrame(
     DirectFrameKind.Error,
     requestId,
-    generation,
+    coreInstanceId,
+    vaultEpoch,
     encoder.encode(JSON.stringify({ code, message })),
+  );
+}
+
+export function encodeDirectEvent(
+  coreInstanceId: number,
+  vaultEpoch: number,
+  event: string,
+  payload: unknown,
+): Uint8Array {
+  return encodeDirectFrame(
+    DirectFrameKind.Event,
+    0,
+    coreInstanceId,
+    vaultEpoch,
+    encoder.encode(JSON.stringify({ event, payload })),
   );
 }
 
 export function decodeDirectFrame(
   input: ArrayBuffer | ArrayBufferView,
+  limits: FrameLimits = DEFAULT_FRAME_LIMITS,
 ): DirectFrame {
   const salvaged = salvageFrameHeader(input);
   const fail = (message: string): never => {
-    throw new DirectFrameError(message, salvaged.requestId, salvaged.generation);
+    throw new DirectFrameError(
+      message,
+      salvaged.requestId,
+      salvaged.coreInstanceId,
+      salvaged.vaultEpoch,
+    );
   };
   const bytes = toBytes(input);
   if (bytes.byteLength < DIRECT_FRAME_HEADER_BYTES) {
     fail(`direct frame too short: ${bytes.byteLength} bytes`);
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint32(0, true) !== DIRECT_FRAME_MAGIC) fail("bad direct frame magic");
-  if (view.getUint8(4) !== DIRECT_FRAME_VERSION) fail("unsupported direct frame version");
-  const jsonLen = view.getUint32(12, true);
-  const jsonEnd = DIRECT_FRAME_HEADER_BYTES + jsonLen;
-  if (jsonEnd > bytes.byteLength) fail("direct frame payload exceeds buffer");
-  let json: unknown;
-  try {
-    json = JSON.parse(
-      decoder.decode(bytes.subarray(DIRECT_FRAME_HEADER_BYTES, jsonEnd)),
+  if (view.getUint32(0, true) !== DIRECT_FRAME_MAGIC) {
+    fail("bad direct frame magic");
+  }
+  const version = view.getUint8(4);
+  if (version !== DIRECT_FRAME_VERSION) {
+    fail(`unsupported direct frame version: ${version}`);
+  }
+  const rawKind = view.getUint8(5);
+  if (!isValidKind(rawKind)) {
+    throw new DirectFrameError(
+      `invalid direct frame kind: ${rawKind}`,
+      salvaged.requestId,
+      salvaged.coreInstanceId,
+      salvaged.vaultEpoch,
     );
-  } catch {
-    fail("direct frame JSON undecodable");
+  }
+  const kind: DirectFrameKindValue = rawKind;
+  const flags = view.getUint8(6);
+  if ((flags & ~DIRECT_FRAME_KNOWN_FLAGS) !== 0) {
+    fail(`unknown direct frame flags: ${flags}`);
+  }
+  if (view.getUint8(7) !== 0 || view.getUint32(28, true) !== 0) {
+    fail("non-zero reserved header bytes");
+  }
+  const jsonLen = view.getUint32(20, true);
+  const binaryLen = view.getUint32(24, true);
+  if (jsonLen > limits.maxJsonBytes) {
+    fail(`JSON payload exceeds limit: ${jsonLen} > ${limits.maxJsonBytes}`);
+  }
+  if (binaryLen > limits.maxBinaryBytes) {
+    fail(
+      `binary payload exceeds limit: ${binaryLen} > ${limits.maxBinaryBytes}`,
+    );
+  }
+  const hasJson = (flags & DIRECT_FRAME_HAS_JSON) !== 0;
+  const hasBinary = (flags & DIRECT_FRAME_HAS_BINARY) !== 0;
+  if (jsonLen > 0 && !hasJson) {
+    fail("JSON length set without HAS_JSON flag");
+  }
+  if (jsonLen === 0 && hasJson) {
+    fail("HAS_JSON flag set with empty JSON length");
+  }
+  if (binaryLen > 0 && !hasBinary) {
+    fail("binary length set without HAS_BINARY flag");
+  }
+  const jsonEnd = DIRECT_FRAME_HEADER_BYTES + jsonLen;
+  const total = jsonEnd + binaryLen;
+  if (total !== bytes.byteLength) {
+    fail(
+      `direct frame length mismatch: expected ${total} bytes, got ${bytes.byteLength}`,
+    );
+  }
+  let json: unknown = null;
+  if (jsonLen > 0) {
+    let text: string;
+    try {
+      text = decoder.decode(bytes.subarray(DIRECT_FRAME_HEADER_BYTES, jsonEnd));
+    } catch {
+      fail("direct frame JSON invalid UTF-8");
+    }
+    try {
+      json = JSON.parse(text!);
+    } catch {
+      fail("direct frame JSON undecodable");
+    }
   }
   return {
-    kind: view.getUint8(5) as DirectFrameKindValue,
-    flags: view.getUint8(6),
+    kind,
+    flags,
     requestId: view.getUint32(8, true),
-    generation: view.getUint32(16, true),
+    coreInstanceId: view.getUint32(12, true),
+    vaultEpoch: view.getUint32(16, true),
     json,
-    binary: bytes.subarray(jsonEnd),
+    binary: bytes.subarray(jsonEnd, total),
   };
 }
 
-/** The addon surface one direct request is answered from (core process). */
+/** The addon surface the JS reference dispatcher answers from (tests only). */
 export interface DirectCoreSurface {
   /** Coded envelope `{ ok, value }` / `{ ok: false, error }` as a value. */
   invokeCoded(
@@ -208,15 +388,38 @@ export interface DirectCoreSurface {
     args: Record<string, unknown>,
     bytes: Uint8Array,
   ): Promise<unknown>;
-  cachedBinary?(command: string): ArrayBuffer | ArrayBufferView | null | undefined;
+  /** Binary-body command returning `{ metadata, body }`. */
+  invokeBinaryBody?(
+    command: string,
+    args: Record<string, unknown>,
+  ): Promise<
+    | { ok: true; value: { metadata: unknown; body: ArrayBuffer | ArrayBufferView } }
+    | { ok: false; error: { code: string; message: string } }
+  >;
+  cachedBinary?(
+    command: string,
+  ): ArrayBuffer | ArrayBufferView | null | undefined;
 }
 
 export interface AnswerDirectOptions {
-  /** Commands answered as raw bytes instead of a JSON envelope. */
+  /** Bulk commands answered as raw bytes with zero JSON bytes. */
   readonly binaryCommands?: ReadonlySet<string>;
+  /** Binary-body commands answered as metadata JSON plus raw body bytes. */
+  readonly binaryBodyCommands?: ReadonlySet<string>;
+  /** Known byte-input commands; when provided, rejects unlisted byte calls. */
+  readonly byteCommands?: ReadonlySet<string>;
+  /** Optional payload limits override (tests). */
+  readonly limits?: FrameLimits;
+  /** Optional identity override stamped on responses (tests). */
+  readonly identity?: {
+    readonly coreInstanceId: number;
+    readonly vaultEpoch: number;
+  };
 }
 
-function envelopeError(envelope: unknown): { code: string; message: string } | null {
+function envelopeError(
+  envelope: unknown,
+): { code: string; message: string } | null {
   if (typeof envelope !== "object" || envelope === null) return null;
   if ((envelope as { ok?: unknown }).ok !== false) return null;
   const error = (envelope as { error?: unknown }).error;
@@ -242,10 +445,8 @@ function envelopeValue(envelope: unknown): unknown {
 }
 
 /**
- * Turn one request frame into its response frame, the way the core does.
- *
- * An undecodable frame still gets a coded error reply (id/generation
- * salvaged from the header when possible, else 0), instead of a silent drop.
+ * JS reference parity oracle for Rust `route_framed`. Production Core
+ * forwards raw buffers straight to Rust; this dispatcher is test-only.
  */
 export async function answerDirectRequest(
   input: ArrayBuffer | ArrayBufferView,
@@ -254,47 +455,109 @@ export async function answerDirectRequest(
 ): Promise<Uint8Array> {
   let frame: DirectFrame;
   try {
-    frame = decodeDirectFrame(input);
+    frame = decodeDirectFrame(input, options.limits);
   } catch (error) {
     const salvaged =
       error instanceof DirectFrameError
-        ? { requestId: error.requestId, generation: error.generation }
+        ? {
+            requestId: error.requestId,
+            coreInstanceId: error.coreInstanceId,
+            vaultEpoch: error.vaultEpoch,
+          }
         : salvageFrameHeader(input);
     return encodeDirectError(
       salvaged.requestId,
-      salvaged.generation,
+      salvaged.coreInstanceId,
+      salvaged.vaultEpoch,
       "invalid_frame",
       error instanceof Error ? error.message : String(error),
     );
   }
+  const coreInstanceId =
+    options.identity?.coreInstanceId ?? frame.coreInstanceId;
+  const vaultEpoch = options.identity?.vaultEpoch ?? frame.vaultEpoch;
   const errorReply = (code: string, message: string): Uint8Array =>
-    encodeDirectError(frame.requestId, frame.generation, code, message);
+    encodeDirectError(frame.requestId, coreInstanceId, vaultEpoch, code, message);
   if (frame.kind !== DirectFrameKind.Request) {
-    return errorReply("invalid_frame", `not a request frame: kind ${frame.kind}`);
+    return errorReply(
+      "invalid_frame",
+      `not a request frame: kind ${frame.kind}`,
+    );
   }
   const line = frame.json as { command?: unknown; args?: unknown } | null;
-  if (typeof line !== "object" || line === null || typeof line.command !== "string") {
-    return errorReply("invalid_frame", "malformed direct request: missing command");
+  if (
+    typeof line !== "object" ||
+    line === null ||
+    typeof line.command !== "string"
+  ) {
+    return errorReply(
+      "invalid_frame",
+      "malformed direct request: missing command",
+    );
+  }
+  if (
+    line.args !== undefined &&
+    line.args !== null &&
+    (typeof line.args !== "object" || Array.isArray(line.args))
+  ) {
+    return errorReply(
+      "invalid_frame",
+      "malformed direct request: args must be an object",
+    );
   }
   const command = line.command;
   const args = (line.args ?? {}) as Record<string, unknown>;
   try {
     if (frame.flags & DIRECT_FRAME_HAS_BINARY) {
+      if (options.byteCommands && !options.byteCommands.has(command)) {
+        return errorReply("unknown_command", `Unknown command: ${command}`);
+      }
       const envelope = await core.invokeBytesCoded(command, args, frame.binary);
       const error = envelopeError(envelope);
       return error
         ? errorReply(error.code, error.message)
-        : encodeDirectResponse(frame.requestId, frame.generation, envelopeValue(envelope));
+        : encodeDirectResponse(
+            frame.requestId,
+            coreInstanceId,
+            vaultEpoch,
+            envelopeValue(envelope),
+          );
+    }
+    if (options.binaryBodyCommands?.has(command)) {
+      if (!core.invokeBinaryBody) {
+        return errorReply("unknown_command", `Unknown command: ${command}`);
+      }
+      const outcome = await core.invokeBinaryBody(command, args);
+      if (!outcome.ok) {
+        return errorReply(outcome.error.code, outcome.error.message);
+      }
+      return encodeDirectBinaryBodyResponse(
+        frame.requestId,
+        coreInstanceId,
+        vaultEpoch,
+        outcome.value.metadata,
+        toBytes(outcome.value.body),
+      );
     }
     if (options.binaryCommands?.has(command)) {
       const bytes = await resolveCoreBinary(core, command, args);
-      return encodeDirectResponse(frame.requestId, frame.generation, null, bytes);
+      return encodeDirectBinaryResponse(
+        frame.requestId,
+        coreInstanceId,
+        vaultEpoch,
+        bytes,
+      );
     }
     const envelope = await core.invokeCoded(command, args);
     const error = envelopeError(envelope);
     return error
       ? errorReply(error.code, error.message)
-      : encodeDirectResponse(frame.requestId, frame.generation, envelopeValue(envelope));
+      : encodeDirectResponse(
+          frame.requestId,
+          coreInstanceId,
+          vaultEpoch,
+          envelopeValue(envelope),
+        );
   } catch (error) {
     return errorReply(
       "internal",
@@ -303,14 +566,6 @@ export async function answerDirectRequest(
   }
 }
 
-/**
- * Resolve one binary command to bytes, applying the cache policy.
- *
- * The cached snapshot is keyed by the persisted settings, not by the
- * request's arguments, so only a parameterless request may be served
- * from it — a `get_vault_tree({ sortOrder })` has to invoke the handler
- * or the caller receives bytes in the wrong order.
- */
 async function resolveCoreBinary(
   core: DirectCoreSurface,
   command: string,
@@ -318,6 +573,7 @@ async function resolveCoreBinary(
 ): Promise<Uint8Array> {
   const parameterless = Object.keys(args).length === 0;
   const cached = parameterless ? core.cachedBinary?.(command) : null;
-  const result = cached == null ? await core.invokeBinary(command, args) : cached;
+  const result =
+    cached == null ? await core.invokeBinary(command, args) : cached;
   return toBytes(result);
 }

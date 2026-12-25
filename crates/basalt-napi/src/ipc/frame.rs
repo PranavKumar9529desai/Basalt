@@ -1,0 +1,621 @@
+//! Binary frames v5 for the direct renderer ↔ core transport (ADR-0153).
+//!
+//! 32-byte little-endian header:
+//! - `0..4`:   magic (`0x54534142`, `"BAST"`)
+//! - `4`:      version (`5`) — v4 and any other version are rejected
+//! - `5`:      kind (`1=Request`, `2=Response`, `3=Error`, `4=Event`)
+//! - `6`:      flags (`bit 0 = HAS_BINARY`, `bit 1 = HAS_JSON`)
+//! - `7`:      reserved (`0`)
+//! - `8..12`:  `request_id` (u32 LE; `0` for events)
+//! - `12..16`: `core_instance_id` (u32 LE)
+//! - `16..20`: `vault_epoch` (u32 LE)
+//! - `20..24`: `json_len` (u32 LE)
+//! - `24..28`: `binary_len` (u32 LE)
+//! - `28..32`: reserved2 (`0`)
+//!
+//! Payload follows immediately: `json_len` UTF-8 JSON bytes, then
+//! `binary_len` raw binary bytes.
+
+use basalt_types::CodedError;
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+use super::error_code::error_code_str;
+
+pub const DIRECT_FRAME_MAGIC: u32 = 0x5453_4142;
+pub const DIRECT_FRAME_VERSION: u8 = 5;
+pub const DIRECT_FRAME_HEADER_BYTES: usize = 32;
+
+/// Flag bit: a raw byte section follows the JSON section (may be 0 bytes for empty uploads).
+pub const DIRECT_FRAME_HAS_BINARY: u8 = 1;
+/// Flag bit: a non-empty JSON section follows the header.
+pub const DIRECT_FRAME_HAS_JSON: u8 = 2;
+pub const DIRECT_FRAME_KNOWN_FLAGS: u8 = DIRECT_FRAME_HAS_BINARY | DIRECT_FRAME_HAS_JSON;
+
+pub const DIRECT_FRAME_MAX_JSON_BYTES: usize = 16 * 1024 * 1024;
+pub const DIRECT_FRAME_MAX_BINARY_BYTES: usize = 64 * 1024 * 1024;
+
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectFrameKind {
+    Request = 1,
+    Response = 2,
+    Error = 3,
+    Event = 4,
+}
+
+impl DirectFrameKind {
+    #[must_use]
+    pub const fn try_from_u8(value: u8) -> Option<Self> {
+        match value {
+            1 => Some(Self::Request),
+            2 => Some(Self::Response),
+            3 => Some(Self::Error),
+            4 => Some(Self::Event),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct FrameIdentity {
+    pub request_id: u32,
+    pub core_instance_id: u32,
+    pub vault_epoch: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrameLimits {
+    pub max_json_bytes: usize,
+    pub max_binary_bytes: usize,
+}
+
+impl FrameLimits {
+    pub const DEFAULT: Self = Self {
+        max_json_bytes: DIRECT_FRAME_MAX_JSON_BYTES,
+        max_binary_bytes: DIRECT_FRAME_MAX_BINARY_BYTES,
+    };
+}
+
+impl Default for FrameLimits {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodedFrame<'a> {
+    pub kind: DirectFrameKind,
+    pub flags: u8,
+    pub identity: FrameIdentity,
+    pub json: Option<&'a [u8]>,
+    pub binary: &'a [u8],
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameDecodeError {
+    pub identity: FrameIdentity,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedRequest {
+    pub command: String,
+    pub args: Value,
+}
+
+#[derive(Serialize)]
+struct WireErrorPayload<'a> {
+    code: &'a str,
+    message: &'a str,
+}
+
+#[derive(Serialize)]
+struct WireEventPayload<'a> {
+    event: &'a str,
+    payload: &'a Value,
+}
+
+fn read_u32_le(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ])
+}
+
+fn write_header(
+    buf: &mut [u8],
+    kind: DirectFrameKind,
+    flags: u8,
+    identity: FrameIdentity,
+    json_len: usize,
+    binary_len: usize,
+) {
+    debug_assert!(buf.len() >= DIRECT_FRAME_HEADER_BYTES);
+    buf[0..4].copy_from_slice(&DIRECT_FRAME_MAGIC.to_le_bytes());
+    buf[4] = DIRECT_FRAME_VERSION;
+    buf[5] = kind as u8;
+    buf[6] = flags;
+    buf[7] = 0;
+    buf[8..12].copy_from_slice(&identity.request_id.to_le_bytes());
+    buf[12..16].copy_from_slice(&identity.core_instance_id.to_le_bytes());
+    buf[16..20].copy_from_slice(&identity.vault_epoch.to_le_bytes());
+    buf[20..24].copy_from_slice(&(json_len as u32).to_le_bytes());
+    buf[24..28].copy_from_slice(&(binary_len as u32).to_le_bytes());
+    buf[28..32].copy_from_slice(&0u32.to_le_bytes());
+}
+
+/// Best-effort identity salvage for replying to undecodable frames.
+#[must_use]
+pub fn salvage_frame_identity(input: &[u8]) -> FrameIdentity {
+    if input.len() < DIRECT_FRAME_HEADER_BYTES {
+        return FrameIdentity::default();
+    }
+    if read_u32_le(input, 0) != DIRECT_FRAME_MAGIC {
+        return FrameIdentity::default();
+    }
+    FrameIdentity {
+        request_id: read_u32_le(input, 8),
+        core_instance_id: read_u32_le(input, 12),
+        vault_epoch: read_u32_le(input, 16),
+    }
+}
+
+pub fn decode_frame<'a>(input: &'a [u8]) -> Result<DecodedFrame<'a>, FrameDecodeError> {
+    decode_frame_with_limits(input, FrameLimits::DEFAULT)
+}
+
+pub fn decode_frame_with_limits<'a>(
+    input: &'a [u8],
+    limits: FrameLimits,
+) -> Result<DecodedFrame<'a>, FrameDecodeError> {
+    let identity = salvage_frame_identity(input);
+    let fail = |message: String| FrameDecodeError { identity, message };
+
+    if input.len() < DIRECT_FRAME_HEADER_BYTES {
+        return Err(fail(format!(
+            "direct frame too short: {} bytes",
+            input.len()
+        )));
+    }
+    if read_u32_le(input, 0) != DIRECT_FRAME_MAGIC {
+        return Err(fail("bad direct frame magic".to_string()));
+    }
+    let version = input[4];
+    if version != DIRECT_FRAME_VERSION {
+        return Err(fail(format!("unsupported direct frame version: {version}")));
+    }
+    let Some(kind) = DirectFrameKind::try_from_u8(input[5]) else {
+        return Err(fail(format!("invalid direct frame kind: {}", input[5])));
+    };
+    let flags = input[6];
+    if (flags & !DIRECT_FRAME_KNOWN_FLAGS) != 0 {
+        return Err(fail(format!("unknown direct frame flags: {flags}")));
+    }
+    if input[7] != 0 || read_u32_le(input, 28) != 0 {
+        return Err(fail("non-zero reserved header bytes".to_string()));
+    }
+
+    let json_len = read_u32_le(input, 20) as usize;
+    let binary_len = read_u32_le(input, 24) as usize;
+
+    if json_len > limits.max_json_bytes {
+        return Err(fail(format!(
+            "JSON payload exceeds limit: {json_len} > {}",
+            limits.max_json_bytes
+        )));
+    }
+    if binary_len > limits.max_binary_bytes {
+        return Err(fail(format!(
+            "binary payload exceeds limit: {binary_len} > {}",
+            limits.max_binary_bytes
+        )));
+    }
+
+    let has_json = (flags & DIRECT_FRAME_HAS_JSON) != 0;
+    let has_binary = (flags & DIRECT_FRAME_HAS_BINARY) != 0;
+    if json_len > 0 && !has_json {
+        return Err(fail("JSON length set without HAS_JSON flag".to_string()));
+    }
+    if json_len == 0 && has_json {
+        return Err(fail("HAS_JSON flag set with empty JSON length".to_string()));
+    }
+    if binary_len > 0 && !has_binary {
+        return Err(fail(
+            "binary length set without HAS_BINARY flag".to_string(),
+        ));
+    }
+
+    let json_end = DIRECT_FRAME_HEADER_BYTES
+        .checked_add(json_len)
+        .ok_or_else(|| fail("direct frame length overflow".to_string()))?;
+    let total = json_end
+        .checked_add(binary_len)
+        .ok_or_else(|| fail("direct frame length overflow".to_string()))?;
+    if total != input.len() {
+        return Err(fail(format!(
+            "direct frame length mismatch: expected {total} bytes, got {}",
+            input.len()
+        )));
+    }
+
+    let json = (json_len > 0).then_some(&input[DIRECT_FRAME_HEADER_BYTES..json_end]);
+    let binary = &input[json_end..total];
+
+    Ok(DecodedFrame {
+        kind,
+        flags,
+        identity,
+        json,
+        binary,
+    })
+}
+
+pub fn parse_request_payload(frame: &DecodedFrame<'_>) -> Result<ParsedRequest, FrameDecodeError> {
+    let fail = |message: &str| FrameDecodeError {
+        identity: frame.identity,
+        message: message.to_string(),
+    };
+    if frame.kind != DirectFrameKind::Request {
+        return Err(FrameDecodeError {
+            identity: frame.identity,
+            message: format!("not a request frame: kind {}", frame.kind as u8),
+        });
+    }
+    let Some(json_bytes) = frame.json else {
+        return Err(fail("malformed direct request: missing JSON body"));
+    };
+    let text =
+        std::str::from_utf8(json_bytes).map_err(|_| fail("direct frame JSON invalid UTF-8"))?;
+    let parsed: Value =
+        serde_json::from_str(text).map_err(|_| fail("direct frame JSON undecodable"))?;
+    let Value::Object(mut obj) = parsed else {
+        return Err(fail("malformed direct request: expected JSON object"));
+    };
+    let Some(Value::String(command)) = obj.remove("command") else {
+        return Err(fail("malformed direct request: missing command"));
+    };
+    let args = match obj.remove("args") {
+        None | Some(Value::Null) => Value::Object(Map::new()),
+        Some(value @ Value::Object(_)) => value,
+        Some(_) => return Err(fail("malformed direct request: args must be an object")),
+    };
+    Ok(ParsedRequest { command, args })
+}
+
+#[must_use]
+pub fn encode_frame(
+    kind: DirectFrameKind,
+    identity: FrameIdentity,
+    json: Option<&[u8]>,
+    binary: Option<&[u8]>,
+) -> Vec<u8> {
+    let json_bytes = json.unwrap_or(&[]);
+    let binary_bytes = binary.unwrap_or(&[]);
+    let mut flags = 0u8;
+    if !json_bytes.is_empty() {
+        flags |= DIRECT_FRAME_HAS_JSON;
+    }
+    if binary.is_some() {
+        flags |= DIRECT_FRAME_HAS_BINARY;
+    }
+    let total = DIRECT_FRAME_HEADER_BYTES + json_bytes.len() + binary_bytes.len();
+    let mut buf = vec![0u8; total];
+    write_header(
+        &mut buf,
+        kind,
+        flags,
+        identity,
+        json_bytes.len(),
+        binary_bytes.len(),
+    );
+    let json_end = DIRECT_FRAME_HEADER_BYTES + json_bytes.len();
+    if !json_bytes.is_empty() {
+        buf[DIRECT_FRAME_HEADER_BYTES..json_end].copy_from_slice(json_bytes);
+    }
+    if !binary_bytes.is_empty() {
+        buf[json_end..].copy_from_slice(binary_bytes);
+    }
+    buf
+}
+
+fn encode_json_frame<T: Serialize>(
+    kind: DirectFrameKind,
+    identity: FrameIdentity,
+    value: &T,
+    binary: Option<&[u8]>,
+) -> Vec<u8> {
+    let binary_bytes = binary.unwrap_or(&[]);
+    let mut buf = Vec::with_capacity(DIRECT_FRAME_HEADER_BYTES + 128 + binary_bytes.len());
+    buf.resize(DIRECT_FRAME_HEADER_BYTES, 0);
+    if serde_json::to_writer(&mut buf, value).is_err() {
+        return encode_error_frame(
+            identity,
+            error_code_str(basalt_types::ErrorCode::Internal),
+            "failed to serialize direct frame payload",
+        );
+    }
+    let json_len = buf.len() - DIRECT_FRAME_HEADER_BYTES;
+    let mut flags = DIRECT_FRAME_HAS_JSON;
+    if binary.is_some() {
+        flags |= DIRECT_FRAME_HAS_BINARY;
+    }
+    if !binary_bytes.is_empty() {
+        buf.extend_from_slice(binary_bytes);
+    }
+    write_header(
+        &mut buf,
+        kind,
+        flags,
+        identity,
+        json_len,
+        binary_bytes.len(),
+    );
+    buf
+}
+
+#[must_use]
+pub fn encode_json_response(identity: FrameIdentity, value: &Value) -> Vec<u8> {
+    encode_json_frame(DirectFrameKind::Response, identity, value, None)
+}
+
+#[must_use]
+pub fn encode_binary_response(identity: FrameIdentity, binary: &[u8]) -> Vec<u8> {
+    encode_frame(DirectFrameKind::Response, identity, None, Some(binary))
+}
+
+#[must_use]
+pub fn encode_binary_body_response(
+    identity: FrameIdentity,
+    metadata: &Value,
+    binary: &[u8],
+) -> Vec<u8> {
+    encode_json_frame(DirectFrameKind::Response, identity, metadata, Some(binary))
+}
+
+#[must_use]
+pub fn encode_error_frame(identity: FrameIdentity, code: &str, message: &str) -> Vec<u8> {
+    encode_json_frame(
+        DirectFrameKind::Error,
+        identity,
+        &WireErrorPayload { code, message },
+        None,
+    )
+}
+
+#[must_use]
+pub fn encode_coded_error_frame(identity: FrameIdentity, error: &CodedError) -> Vec<u8> {
+    encode_error_frame(identity, error_code_str(error.code), &error.message)
+}
+
+#[must_use]
+pub fn encode_event_frame(
+    core_instance_id: u32,
+    vault_epoch: u32,
+    event: &str,
+    payload: &Value,
+) -> Vec<u8> {
+    let identity = FrameIdentity {
+        request_id: 0,
+        core_instance_id,
+        vault_epoch,
+    };
+    encode_json_frame(
+        DirectFrameKind::Event,
+        identity,
+        &WireEventPayload { event, payload },
+        None,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn req_bytes(identity: FrameIdentity, body: &Value, binary: Option<&[u8]>) -> Vec<u8> {
+        let json = serde_json::to_vec(body).unwrap();
+        encode_frame(DirectFrameKind::Request, identity, Some(&json), binary)
+    }
+
+    #[test]
+    fn header_layout_matches_v5_specification() {
+        let id = FrameIdentity {
+            request_id: 0x0102_0304,
+            core_instance_id: 0x1112_1314,
+            vault_epoch: 0x2122_2324,
+        };
+        let frame = encode_frame(
+            DirectFrameKind::Request,
+            id,
+            Some(br#"{"command":"boot"}"#),
+            Some(&[0xaa, 0xbb]),
+        );
+        assert_eq!(frame.len(), 32 + 18 + 2);
+        assert_eq!(&frame[0..4], b"BAST");
+        assert_eq!(frame[4], 5);
+        assert_eq!(frame[5], DirectFrameKind::Request as u8);
+        assert_eq!(frame[6], DIRECT_FRAME_HAS_BINARY | DIRECT_FRAME_HAS_JSON);
+        assert_eq!(frame[7], 0);
+        assert_eq!(read_u32_le(&frame, 8), 0x0102_0304);
+        assert_eq!(read_u32_le(&frame, 12), 0x1112_1314);
+        assert_eq!(read_u32_le(&frame, 16), 0x2122_2324);
+        assert_eq!(read_u32_le(&frame, 20), 18);
+        assert_eq!(read_u32_le(&frame, 24), 2);
+        assert_eq!(read_u32_le(&frame, 28), 0);
+    }
+
+    #[test]
+    fn round_trips_json_binary_binary_body_and_event_frames() {
+        let id = FrameIdentity {
+            request_id: 42,
+            core_instance_id: 7,
+            vault_epoch: 9,
+        };
+
+        let json_reply = encode_json_response(id, &serde_json::json!({ "ok": 1 }));
+        let decoded = decode_frame(&json_reply).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Response);
+        assert_eq!(decoded.flags, DIRECT_FRAME_HAS_JSON);
+        assert_eq!(decoded.identity, id);
+        assert_eq!(decoded.json, Some(br#"{"ok":1}"#.as_slice()));
+        assert!(decoded.binary.is_empty());
+
+        let bin_reply = encode_binary_response(id, &[1, 2, 3, 4]);
+        let decoded = decode_frame(&bin_reply).unwrap();
+        assert_eq!(decoded.flags, DIRECT_FRAME_HAS_BINARY);
+        assert_eq!(decoded.json, None);
+        assert_eq!(decoded.binary, &[1, 2, 3, 4]);
+
+        let body_reply =
+            encode_binary_body_response(id, &serde_json::json!({ "rev": "r1" }), b"# Hello\n");
+        let decoded = decode_frame(&body_reply).unwrap();
+        assert_eq!(
+            decoded.flags,
+            DIRECT_FRAME_HAS_JSON | DIRECT_FRAME_HAS_BINARY
+        );
+        assert_eq!(decoded.json, Some(br#"{"rev":"r1"}"#.as_slice()));
+        assert_eq!(decoded.binary, b"# Hello\n");
+
+        let ev = encode_event_frame(
+            7,
+            9,
+            "vault::stage",
+            &serde_json::json!({ "stage": "ready" }),
+        );
+        let decoded = decode_frame(&ev).unwrap();
+        assert_eq!(decoded.kind, DirectFrameKind::Event);
+        assert_eq!(decoded.identity.request_id, 0);
+        assert_eq!(decoded.identity.core_instance_id, 7);
+        assert_eq!(decoded.identity.vault_epoch, 9);
+    }
+
+    #[test]
+    fn rejects_v4_and_malformed_headers() {
+        let id = FrameIdentity {
+            request_id: 17,
+            core_instance_id: 3,
+            vault_epoch: 5,
+        };
+        assert!(decode_frame(&[1, 2, 3]).is_err());
+
+        let mut v4 = req_bytes(id, &serde_json::json!({ "command": "boot" }), None);
+        v4[4] = 4;
+        let err = decode_frame(&v4).unwrap_err();
+        assert_eq!(err.identity, id);
+        assert!(err.message.contains("version"), "{}", err.message);
+
+        let mut bad_magic = req_bytes(id, &serde_json::json!({ "command": "boot" }), None);
+        bad_magic[0] = 0;
+        let err = decode_frame(&bad_magic).unwrap_err();
+        assert_eq!(err.identity, FrameIdentity::default());
+
+        let mut bad_kind = req_bytes(id, &serde_json::json!({ "command": "boot" }), None);
+        bad_kind[5] = 99;
+        assert_eq!(decode_frame(&bad_kind).unwrap_err().identity, id);
+
+        let mut bad_flags = req_bytes(id, &serde_json::json!({ "command": "boot" }), None);
+        bad_flags[6] |= 0x80;
+        assert_eq!(decode_frame(&bad_flags).unwrap_err().identity, id);
+
+        let mut nonzero_reserved = req_bytes(id, &serde_json::json!({ "command": "boot" }), None);
+        nonzero_reserved[7] = 1;
+        assert!(decode_frame(&nonzero_reserved).is_err());
+
+        let mut nonzero_reserved2 = req_bytes(id, &serde_json::json!({ "command": "boot" }), None);
+        nonzero_reserved2[31] = 1;
+        assert!(decode_frame(&nonzero_reserved2).is_err());
+
+        let mut trailing = req_bytes(id, &serde_json::json!({ "command": "boot" }), None);
+        trailing.push(0);
+        assert!(decode_frame(&trailing).is_err());
+
+        let mut truncated = req_bytes(id, &serde_json::json!({ "command": "boot" }), None);
+        truncated.pop();
+        assert!(decode_frame(&truncated).is_err());
+
+        let mut missing_json_flag = req_bytes(id, &serde_json::json!({ "command": "boot" }), None);
+        missing_json_flag[6] &= !DIRECT_FRAME_HAS_JSON;
+        assert!(decode_frame(&missing_json_flag).is_err());
+
+        let mut missing_bin_flag =
+            req_bytes(id, &serde_json::json!({ "command": "boot" }), Some(&[1]));
+        missing_bin_flag[6] &= !DIRECT_FRAME_HAS_BINARY;
+        assert!(decode_frame(&missing_bin_flag).is_err());
+    }
+
+    #[test]
+    fn allows_empty_binary_section_with_has_binary_flag() {
+        let id = FrameIdentity {
+            request_id: 5,
+            core_instance_id: 2,
+            vault_epoch: 1,
+        };
+        let frame = req_bytes(
+            id,
+            &serde_json::json!({ "command": "save_attachment_bytes" }),
+            Some(&[]),
+        );
+        let decoded = decode_frame(&frame).unwrap();
+        assert_eq!(
+            decoded.flags,
+            DIRECT_FRAME_HAS_JSON | DIRECT_FRAME_HAS_BINARY
+        );
+        assert!(decoded.binary.is_empty());
+    }
+
+    #[test]
+    fn rejects_payloads_exceeding_limits() {
+        let id = FrameIdentity {
+            request_id: 9,
+            core_instance_id: 1,
+            vault_epoch: 2,
+        };
+        let limits = FrameLimits {
+            max_json_bytes: 16,
+            max_binary_bytes: 8,
+        };
+        let big_json = req_bytes(
+            id,
+            &serde_json::json!({ "command": "very_long_command_name" }),
+            None,
+        );
+        let err = decode_frame_with_limits(&big_json, limits).unwrap_err();
+        assert_eq!(err.identity, id);
+        assert!(err.message.contains("JSON payload exceeds limit"));
+
+        let big_bin = req_bytes(id, &serde_json::json!({ "command": "x" }), Some(&[0u8; 9]));
+        let err = decode_frame_with_limits(&big_bin, limits).unwrap_err();
+        assert_eq!(err.identity, id);
+        assert!(err.message.contains("binary payload exceeds limit"));
+    }
+
+    #[test]
+    fn parses_request_and_rejects_invalid_payloads() {
+        let id = FrameIdentity::default();
+        let invalid_utf8 = encode_frame(DirectFrameKind::Request, id, Some(&[0xff, 0xfe]), None);
+        let frame = decode_frame(&invalid_utf8).unwrap();
+        assert!(parse_request_payload(&frame).is_err());
+
+        let missing_cmd = req_bytes(id, &serde_json::json!({ "args": {} }), None);
+        let frame = decode_frame(&missing_cmd).unwrap();
+        assert!(parse_request_payload(&frame).is_err());
+
+        let non_object_args = req_bytes(
+            id,
+            &serde_json::json!({ "command": "boot", "args": [1, 2] }),
+            None,
+        );
+        let frame = decode_frame(&non_object_args).unwrap();
+        assert!(parse_request_payload(&frame).is_err());
+
+        let no_json = encode_frame(DirectFrameKind::Request, id, None, None);
+        let frame = decode_frame(&no_json).unwrap();
+        assert!(parse_request_payload(&frame).is_err());
+
+        let non_request = encode_json_response(id, &serde_json::json!({}));
+        let frame = decode_frame(&non_request).unwrap();
+        assert!(parse_request_payload(&frame).is_err());
+    }
+}

@@ -6,12 +6,16 @@ import type {
   RequestArgs,
   TransportOutcome,
 } from "../directTransport";
-import type { BulkEndpoints, CoreEndpoints } from "./core-contract";
+import type {
+  BulkEndpoints,
+  ByteEndpoints,
+  CoreEndpoints,
+} from "./core-contract";
 
 /**
  * Endpoint tables bound to one transport instance. The hub builds a
  * single set via `createEndpointTables(app.directTransport)`; callers
- * read `app.endpoints.queries.*` / `.bulk.*` / `.hostCommands.*`.
+ * read `app.endpoints.queries.*` / `.bulk.*` / `.bytes.*` / `.binaryBody.*` / `.hostCommands.*`.
  */
 export function createEndpointTables(transport: DirectTransport) {
   const sendQuery = <T>(command: string, args?: Record<string, unknown>) =>
@@ -19,6 +23,12 @@ export function createEndpointTables(transport: DirectTransport) {
 
   const sendBulk = <T>(command: string, args?: Record<string, unknown>) =>
     transport.sendBinary(command, args) as Promise<TransportOutcome<T>>;
+
+  const sendBytes = <T>(
+    command: string,
+    args: Record<string, unknown>,
+    bytes: Uint8Array,
+  ) => transport.sendBytes<T>(command, args, bytes);
 
   return {
     hostCommands: {
@@ -827,6 +837,15 @@ export function createEndpointTables(transport: DirectTransport) {
           args[0] as Record<string, unknown> | undefined,
         ),
     } as const,
+    bytes: {
+      save_attachment_bytes: (args: ByteEndpoints["save_attachment_bytes"]["args"], bytes: Uint8Array) =>
+        sendBytes<ByteEndpoints["save_attachment_bytes"]["result"]>(
+          "save_attachment_bytes",
+          args as unknown as Record<string, unknown>,
+          bytes,
+        ),
+    } as const,
+    binaryBody: {} as const,
   } as const;
 }
 

@@ -158,10 +158,13 @@ export {
   type EndpointTables,
 } from "./generated/host-commands";
 export {
+  binaryBodyEndpoints,
   bulkEndpoints,
+  byteEndpoints,
   hostCommandEndpoints,
   queryEndpoints,
 } from "./generated/endpoint-table";
+export { ERROR_CODE_SET, ERROR_CODES } from "./generated/error-codes";
 export type { RenameNoteResult } from "./generated/types/RenameNoteResult";
 export type { RenamePathResult } from "./generated/types/RenamePathResult";
 export {
@@ -173,6 +176,7 @@ export type { ClipboardPayload, HostEndpoints } from "./hostEndpoints";
 export {
   createDirectTransport,
   DEFAULT_TIMEOUT_MS,
+  type BinaryBodyResponse,
   type CodedTransportError,
   type DirectPortLike,
   type DirectTransport,

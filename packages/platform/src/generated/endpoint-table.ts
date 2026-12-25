@@ -168,3 +168,9 @@ export const bulkEndpoints = [
   "graph_session_open",
   "graph_session_step"
 ] as const;
+
+export const byteEndpoints = [
+  "save_attachment_bytes"
+] as const;
+
+export const binaryBodyEndpoints = [] as const;

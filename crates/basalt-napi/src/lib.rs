@@ -186,6 +186,16 @@ pub async fn invoke(
     result
 }
 
+/// v5 framed direct-port RPC (ADR-0153): parses the v5 request frame,
+/// dispatches with panic isolation, and returns a framed v5 response or coded
+/// error buffer. Core forwards bytes without JSON parsing.
+#[napi]
+pub async fn invoke_framed(frame: napi::bindgen_prelude::Buffer) -> napi::bindgen_prelude::Buffer {
+    let bytes = Vec::from(&*frame);
+    let reply = commands::route_framed(&bytes).await;
+    napi::bindgen_prelude::Buffer::from(reply)
+}
+
 /// Coded-envelope invoke for the direct transport (ADR-0140 decisions 9–10):
 /// always resolves to `{ ok: true, value }` or
 /// `{ ok: false, error: { code, message } }` — errors never throw.
