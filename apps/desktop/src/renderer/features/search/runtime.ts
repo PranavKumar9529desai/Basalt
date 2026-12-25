@@ -5,11 +5,22 @@
  */
 import {
   createSearchController,
+  SEARCH_FRESHNESS_DEBOUNCE_MS,
   type SearchController,
   type SearchControllerDeps,
+  type SearchStateSetter,
+  type SearchStateUpdate,
+  type SearchStore,
 } from "./lib/searchController";
 
-export type { SearchController, SearchControllerDeps };
+export { createSearchController, SEARCH_FRESHNESS_DEBOUNCE_MS };
+export type {
+  SearchController,
+  SearchControllerDeps,
+  SearchStateSetter,
+  SearchStateUpdate,
+  SearchStore,
+};
 
 export interface SearchRuntimeActivation {
   readonly id: "search";

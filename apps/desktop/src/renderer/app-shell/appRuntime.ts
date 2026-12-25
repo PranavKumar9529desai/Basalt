@@ -21,7 +21,6 @@ import {
   useVaultTreeStore,
   type FileSortOrder,
 } from "../features/vault";
-import { useSearchStore } from "../features/search";
 import { useBookmarksStore } from "../features/bookmarks";
 import { bindPluginHostClient, usePluginsStore } from "../features/plugins";
 import {
@@ -120,7 +119,7 @@ function readWorkspaceSaveState(app: App): WorkspaceSaveState {
 function resetVaultScopedStores(resetPlugins: () => void): void {
   resetPlugins();
   useVaultExplorerStore.getState().reset();
-  useSearchStore.getState().reset();
+  getAppRuntime()?.app.search.reset();
   useTemplateRecentsStore.getState().reset();
   useTemplatePickerStore.getState().reset();
   clearRecentCommands();

@@ -9,6 +9,7 @@ import { EventBus } from "./EventBus";
 import { RecentsModel } from "./recents";
 import { createEventIngress } from "./eventIngress";
 import { PluginHostClient } from "./PluginHostClient";
+import { SearchClient } from "./SearchClient";
 import { SettingsClient } from "./SettingsClient";
 import { TagRecordsClient } from "./TagRecordsClient";
 import {
@@ -101,6 +102,9 @@ export function createApp(options: CreateAppOptions): App {
   const plugins = new PluginHostClient(directTransport, events);
   store.add(() => plugins.dispose());
 
+  const search = new SearchClient(directTransport, events);
+  store.add(() => search.dispose());
+
   const tagRecords = new TagRecordsClient(endpoints);
   store.add(() => tagRecords.dispose());
 
@@ -125,6 +129,7 @@ export function createApp(options: CreateAppOptions): App {
       options.initialSettings,
     ),
     plugins,
+    search,
     tagRecords,
     requestFocusCheck: () => ingress.requestFocusCheck(),
     resetIngressEpoch: (reason) => ingress.resetIngressEpoch(reason),

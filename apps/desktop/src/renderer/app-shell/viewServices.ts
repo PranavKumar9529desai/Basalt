@@ -27,9 +27,6 @@ import {
   type ExtensionSpec,
 } from "../features/editor";
 import { pluginEventBus, usePluginsStore } from "../features/plugins";
-async function loadSearchStore() {
-  return (await import("../features/search/store")).useSearchStore;
-}
 async function loadSearchApi() {
   return await import("../features/search/lib/searchApi");
 }
@@ -316,9 +313,7 @@ export function createViewServices(
       workspace.requestSaveLayout();
     },
     openSearch: (query) => {
-      void loadSearchStore().then((useSearchStore) =>
-        useSearchStore.getState().openSearchWithQuery(query),
-      );
+      void app.search.getState().openSearchWithQuery(query);
     },
     getPastePolicy: () => ({
       defaultPasteMode: getSetting("defaultPasteMode"),

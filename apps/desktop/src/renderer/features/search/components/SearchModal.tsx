@@ -9,7 +9,7 @@ import {
   RunOnceScheduler,
   type LeafMode,
 } from "@workspace/utils";
-import { useSearchStore } from "../store";
+import { useSearch } from "../lib/useSearch";
 import { FileRow, MatchRow } from "./SearchResultRows";
 import { SearchOptionToggles } from "./SearchOptionToggles";
 import { SearchEmptyPane } from "./SearchEmptyPane";
@@ -19,6 +19,7 @@ import type {
   FileMatch,
   PreviewDeps,
   SearchAppLike,
+  SearchOptions,
 } from "../types";
 import { useSearchFreshness } from "../lib/useSearchFreshness";
 
@@ -34,23 +35,28 @@ interface SearchModalProps {
 
 export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
   useSearchFreshness(app);
-  const isSearchOpen = useSearchStore((s) => s.isSearchOpen);
-  const searchQuery = useSearchStore((s) => s.searchQuery);
-  const closeSearch = useSearchStore((s) => s.closeSearch);
-  const runSearch = useSearchStore((s) => s.runSearch);
-  const searchResults = useSearchStore((s) => s.searchResults);
-  const isSearchLoading = useSearchStore((s) => s.isSearchLoading);
-  const searchError = useSearchStore((s) => s.searchError);
-  const searchSelectedIndex = useSearchStore((s) => s.searchSelectedIndex);
-  const searchSelectNext = useSearchStore((s) => s.searchSelectNext);
-  const searchSelectPrev = useSearchStore((s) => s.searchSelectPrev);
-  const loadPreview = useSearchStore((s) => s.loadPreview);
-  const previewPath = useSearchStore((s) => s.previewPath);
-  const previewText = useSearchStore((s) => s.previewText);
-  const isPreviewLoading = useSearchStore((s) => s.isPreviewLoading);
-  const previewError = useSearchStore((s) => s.previewError);
-  const searchOptions = useSearchStore((s) => s.searchOptions);
-  const toggleSearchOption = useSearchStore((s) => s.toggleSearchOption);
+  const search = app?.search;
+  const noop = useCallback(() => {}, []);
+  const noopAsync = useCallback(async () => {}, []);
+  const emptyMatches = useMemo<FileMatch[]>(() => [], []);
+  const emptyOptions = useMemo<SearchOptions>(() => ({}), []);
+  const isSearchOpen = useSearch(search, (s) => s.isSearchOpen, false);
+  const searchQuery = useSearch(search, (s) => s.searchQuery, "");
+  const closeSearch = useSearch(search, (s) => s.closeSearch, noop);
+  const runSearch = useSearch(search, (s) => s.runSearch, noopAsync);
+  const searchResults = useSearch(search, (s) => s.searchResults, emptyMatches);
+  const isSearchLoading = useSearch(search, (s) => s.isSearchLoading, false);
+  const searchError = useSearch(search, (s) => s.searchError, null);
+  const searchSelectedIndex = useSearch(search, (s) => s.searchSelectedIndex, 0);
+  const searchSelectNext = useSearch(search, (s) => s.searchSelectNext, noop);
+  const searchSelectPrev = useSearch(search, (s) => s.searchSelectPrev, noop);
+  const loadPreview = useSearch(search, (s) => s.loadPreview, noopAsync);
+  const previewPath = useSearch(search, (s) => s.previewPath, null);
+  const previewText = useSearch(search, (s) => s.previewText, null);
+  const isPreviewLoading = useSearch(search, (s) => s.isPreviewLoading, false);
+  const previewError = useSearch(search, (s) => s.previewError, null);
+  const searchOptions = useSearch(search, (s) => s.searchOptions, emptyOptions);
+  const toggleSearchOption = useSearch(search, (s) => s.toggleSearchOption, noop);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const setInputElement = useCallback((element: HTMLInputElement | null) => {
@@ -141,7 +147,7 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
     if (previewPath === targetPath && previewText !== null) return;
 
     const isCached =
-      useSearchStore.getState().previewCache[targetPath] !== undefined;
+      search?.getState().previewCache[targetPath] !== undefined;
     if (isCached) {
       void loadPreview(targetPath);
       return;
@@ -154,7 +160,7 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
     return () => {
       scheduler.cancel();
     };
-  }, [selectedMatch?.file.path, previewPath, previewText, loadPreview]);
+  }, [selectedMatch?.file.path, previewPath, previewText, loadPreview, search]);
 
   useEffect(() => {
     if (!isSearchOpen) return;
@@ -179,10 +185,10 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
   const applyQuery = useCallback(
     (q: string) => {
       setActiveQuery(q);
-      useSearchStore.getState().setSearchQuery(q);
+      search?.getState().setSearchQuery(q);
       void runSearch(q);
     },
-    [runSearch],
+    [runSearch, search],
   );
 
   const handleInput = useCallback(
@@ -201,9 +207,9 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
       return;
     }
     setActiveQuery("");
-    useSearchStore.getState().setSearchQuery("");
+    search?.getState().setSearchQuery("");
     void runSearch("");
-  }, [runSearch]);
+  }, [runSearch, search]);
 
   const handleClear = useCallback(() => {
     clearInput();
@@ -294,7 +300,7 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
               placeholder="Search in vault…"
               isLoading={isSearchLoading}
               hasValue={activeQuery.length > 0}
-              defaultValue={useSearchStore.getState().searchQuery}
+              defaultValue={searchQuery}
               onInput={handleInput}
               onValueChange={applyQuery}
               inputProps={{

@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 
-import { useSearchStore } from "../store";
+import { createSearchController } from "../lib/searchController";
+const useSearchStore = createSearchController();
 import { QuickSwitcher } from "./QuickSwitcher";
 const { hostCall } = vi.hoisted(() => ({
   hostCall: vi.fn<(endpoint: string, args?: unknown) => Promise<unknown>>(
@@ -82,7 +83,7 @@ describe("QuickSwitcher create row", () => {
       useSearchStore.getState().openSwitcher();
       useSearchStore.getState().setSwitcherQuery("beta");
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.getByText(/Create new note:/)).toBeInTheDocument();
   });
 
@@ -94,7 +95,7 @@ describe("QuickSwitcher create row", () => {
       useSearchStore.getState().openSwitcher();
       useSearchStore.getState().setSwitcherQuery("beta");
     });
-    render(<QuickSwitcher onOpen={onOpen} onCreate={onCreate} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={onOpen} onCreate={onCreate} />);
     const input = screen.getByRole("combobox");
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter" });
@@ -111,7 +112,7 @@ describe("QuickSwitcher create row", () => {
       useSearchStore.getState().openSwitcher();
       useSearchStore.getState().setSwitcherQuery("beta");
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={onCreate} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={onCreate} />);
     const input = screen.getByRole("combobox");
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter" });
@@ -124,7 +125,7 @@ describe("QuickSwitcher create row", () => {
     act(() => {
       useSearchStore.getState().openSwitcher();
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     const close = screen.getByRole("button", { name: "Close" });
     act(() => {
       fireEvent.click(close);
@@ -138,7 +139,7 @@ describe("QuickSwitcher create row", () => {
       useSearchStore.getState().openSwitcher();
       useSearchStore.getState().setSwitcherQuery("beta");
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     const clear = screen.getByRole("button", { name: "Clear search" });
     act(() => {
       fireEvent.click(clear);
@@ -153,7 +154,7 @@ describe("QuickSwitcher create row", () => {
       useSearchStore.getState().openSwitcher();
       useSearchStore.getState().setSwitcherQuery("beta");
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     const affordances = screen.getAllByRole("button", {
       name: /clear search|close/i,
     });
@@ -175,7 +176,7 @@ describe("QuickSwitcher create row", () => {
       act(() => {
         useSearchStore.getState().openSwitcher();
       });
-      render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+      render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
       await act(async () => {
         fireEvent.input(screen.getByRole("combobox"), {
           target: { value: "borrow" },
@@ -205,7 +206,7 @@ describe("QuickSwitcher create row", () => {
         },
       ],
     });
-    render(<QuickSwitcher onOpen={onOpen} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={onOpen} onCreate={vi.fn()} />);
     const input = screen.getByRole("combobox");
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter", metaKey: true });
@@ -226,7 +227,7 @@ describe("QuickSwitcher create row", () => {
       ],
     });
     render(
-      <QuickSwitcher
+      <QuickSwitcher search={useSearchStore}
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         recentPaths={["/vault/beta.md"]}
@@ -253,7 +254,7 @@ describe("QuickSwitcher create row", () => {
         },
       ],
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     const row = screen.getByRole("option");
     expect(row).toHaveTextContent("Fleeting/Maths/chapter 6");
     expect(row).not.toHaveTextContent(".md");
@@ -280,7 +281,7 @@ describe("QuickSwitcher create row", () => {
         },
       ],
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.queryByText("Vault root")).not.toBeInTheDocument();
     expect(screen.getByText("projects/")).toBeInTheDocument();
   });
@@ -299,7 +300,7 @@ describe("QuickSwitcher create row", () => {
         { path: "Projects.md", title: "Projects", score: 0, indices: [] },
       ],
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     const rows = screen.getAllByRole("option");
     expect(rows[0]).toHaveTextContent("Projects.base");
     expect(rows[0]).not.toHaveTextContent("BASE");
@@ -321,7 +322,7 @@ describe("QuickSwitcher create row", () => {
         },
       ],
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.queryByText(/Create new note:/)).not.toBeInTheDocument();
   });
 
@@ -333,7 +334,7 @@ describe("QuickSwitcher create row", () => {
         { path: "Projects.md", title: "Projects", score: 0, indices: [] },
       ],
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.queryByText(/Create new note:/)).not.toBeInTheDocument();
   });
 
@@ -346,7 +347,7 @@ describe("QuickSwitcher create row", () => {
       ],
     });
     render(
-      <QuickSwitcher
+      <QuickSwitcher search={useSearchStore}
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         recentPaths={["notes/beta.md"]}
@@ -367,7 +368,7 @@ describe("QuickSwitcher create row", () => {
       switcherResults: [],
     });
     render(
-      <QuickSwitcher
+      <QuickSwitcher search={useSearchStore}
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         recentPaths={["Projects.base"]}
@@ -389,7 +390,7 @@ describe("QuickSwitcher create row", () => {
       ],
     });
     render(
-      <QuickSwitcher
+      <QuickSwitcher search={useSearchStore}
         onOpen={onOpen}
         onCreate={vi.fn()}
         recentPaths={["notes/gamma.md"]}
@@ -428,7 +429,7 @@ describe("QuickSwitcher create row", () => {
         ],
       });
       render(
-        <QuickSwitcher
+        <QuickSwitcher search={useSearchStore}
           onOpen={vi.fn()}
           onCreate={vi.fn()}
           recentPaths={["notes/gamma.md"]}
@@ -469,7 +470,7 @@ describe("QuickSwitcher create row", () => {
       ],
     });
     render(
-      <QuickSwitcher
+      <QuickSwitcher search={useSearchStore}
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         recentPaths={recentPaths}
@@ -501,7 +502,7 @@ describe("QuickSwitcher create row", () => {
       ],
     });
     render(
-      <QuickSwitcher
+      <QuickSwitcher search={useSearchStore}
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         recentPaths={["notes/alpha.md"]}
@@ -527,7 +528,7 @@ describe("QuickSwitcher create row", () => {
         indices: [],
       })),
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.getAllByRole("option")).toHaveLength(20);
   });
 
@@ -538,12 +539,12 @@ describe("QuickSwitcher create row", () => {
       switcherResults: [],
     });
     const { rerender } = render(
-      <QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />,
+      <QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />,
     );
     expect(screen.queryByText(/Create new note:/)).not.toBeInTheDocument();
 
     useSearchStore.setState({ switcherQuery: "beta" });
-    rerender(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    rerender(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     const input = screen.getByRole("combobox");
     expect(input).toHaveAttribute(
       "aria-activedescendant",
@@ -565,7 +566,7 @@ describe("QuickSwitcher create row", () => {
         { path: "notes/other.md", title: "other", score: 0, indices: [] },
       ],
     });
-    render(<QuickSwitcher onOpen={onOpen} onCreate={onCreate} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={onOpen} onCreate={onCreate} />);
     const input = screen.getByRole("combobox");
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
@@ -589,7 +590,7 @@ describe("QuickSwitcher create row", () => {
       switcherQuery: "beta",
       switcherResults: [],
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={onCreate} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={onCreate} />);
     const input = screen.getByRole("combobox");
     await act(async () => {
       fireEvent.keyDown(input, {
@@ -611,7 +612,7 @@ describe("QuickSwitcher create row", () => {
         { path: "Projects.md", title: "Projects", score: 0, indices: [] },
       ],
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={onCreate} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={onCreate} />);
     const input = screen.getByRole("combobox");
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
@@ -630,7 +631,7 @@ describe("QuickSwitcher create row", () => {
         { path: "notes/alpha.md", title: "alpha", score: 0, indices: [] },
       ],
     });
-    render(<QuickSwitcher onOpen={onOpen} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={onOpen} onCreate={vi.fn()} />);
     const row = screen.getByRole("option");
     await act(async () => {
       fireEvent(row, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
@@ -659,7 +660,7 @@ describe("QuickSwitcher create row", () => {
         { path: "notes/alpha.md", title: "alpha", score: 0, indices: [] },
       ],
     });
-    render(<QuickSwitcher onOpen={onOpen} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={onOpen} onCreate={vi.fn()} />);
     const row = screen.getByRole("option");
     await act(async () => {
       fireEvent.click(row, mods);
@@ -680,7 +681,7 @@ describe("QuickSwitcher create row", () => {
       switcherQuery: "alp",
       switcherResults: [alpha],
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     const input = screen.getByRole("combobox");
     await act(async () => {
       fireEvent.keyDown(input, { key: "Tab" });
@@ -709,7 +710,7 @@ describe("QuickSwitcher create row", () => {
       switcherQuery: "beta",
       switcherResults: [],
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={vi.fn()} />);
     const input = screen.getByRole("combobox");
     fireEvent.keyDown(input, { key: "Tab" });
     expect(useSearchStore.getState().switcherQuery).toBe("beta");
@@ -725,7 +726,7 @@ describe("QuickSwitcher create row", () => {
         { path: "notes/alpha.md", title: "alpha", score: 0, indices: [] },
       ],
     });
-    render(<QuickSwitcher onOpen={vi.fn()} onCreate={onCreate} />);
+    render(<QuickSwitcher search={useSearchStore} onOpen={vi.fn()} onCreate={onCreate} />);
     const input = screen.getByRole("combobox");
     fireEvent.keyDown(input, { key: "Tab", isComposing: true });
     fireEvent.keyDown(input, {

@@ -20,7 +20,7 @@ import {
   toPickerCandidate,
   toPickerCandidateForPath,
 } from "./toPickerCandidate";
-import { useSearchStore } from "../store";
+import type { SearchController } from "./searchController";
 import type { FileResult, QuickSwitcherOpenOptions } from "../types";
 
 const ID_PREFIX = "quick-switcher";
@@ -28,6 +28,7 @@ const CREATE_ID = `${ID_PREFIX}-create`;
 const ROW_LIMIT = 20;
 
 export interface QuickSwitcherControllerCallbacks {
+  search: SearchController;
   onOpen: (path: string, options?: QuickSwitcherOpenOptions) => void;
   onCreate?: (
     name: string,
@@ -59,6 +60,7 @@ function isComposing(event: {
 
 export class QuickSwitcherController {
   private readonly callbacks: QuickSwitcherControllerCallbacks;
+  private readonly search: SearchController;
   private readonly recentPathsSnapshot: readonly string[];
   private readonly source: PickerSource;
   private readonly state: PickerControllerState;
@@ -80,10 +82,11 @@ export class QuickSwitcherController {
 
   constructor(callbacks: QuickSwitcherControllerCallbacks) {
     this.callbacks = callbacks;
+    this.search = callbacks.search;
     this.recentPathsSnapshot = callbacks.getRecentPaths
       ? callbacks.getRecentPaths()
       : (callbacks.recentPaths ?? []);
-    const initial = useSearchStore.getState();
+    const initial = this.search.getState();
     this.query = initial.switcherQuery;
     this.results = initial.switcherResults;
     this.computeCandidates();
@@ -121,7 +124,7 @@ export class QuickSwitcherController {
     });
     this.open = initial.isSwitcherOpen;
     this.syncCaptureListeners();
-    this.unsubscribe = useSearchStore.subscribe(() => this.onStoreChange());
+    this.unsubscribe = this.search.subscribe(() => this.onStoreChange());
   }
 
   private computeCandidates(): void {
@@ -169,7 +172,7 @@ export class QuickSwitcherController {
   }
 
   private syncSurface(open: boolean): void {
-    const store = useSearchStore.getState();
+    const store = this.search.getState();
     this.source.canCreate = this.canCreate();
     this.state.query = this.query;
     this.state.results = this.candidates;
@@ -181,7 +184,7 @@ export class QuickSwitcherController {
   }
 
   private onStoreChange(): void {
-    const state = useSearchStore.getState();
+    const state = this.search.getState();
     this.query = state.switcherQuery;
     this.results = state.switcherResults;
     this.computeCandidates();
@@ -270,7 +273,7 @@ export class QuickSwitcherController {
   }
 
   private applyQuery(value: string): void {
-    const state = useSearchStore.getState();
+    const state = this.search.getState();
     state.setSwitcherQuery(value);
     void state.runSwitcher(value);
   }
@@ -308,7 +311,7 @@ export class QuickSwitcherController {
   }
 
   private close(): void {
-    useSearchStore.getState().closeSwitcher();
+    this.search.getState().closeSwitcher();
   }
 
   destroy(): void {

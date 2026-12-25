@@ -2,7 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 
-import { useSearchStore } from "../store";
+import { createSearchController } from "../lib/searchController";
+const useSearchStore = createSearchController();
+const testApp: SearchAppLike = {
+  events: { on: () => () => {} },
+  search: useSearchStore,
+};
 import type { FileMatch, SearchAppLike } from "../types";
 import { DockSearch } from "./DockSearch";
 
@@ -108,7 +113,7 @@ describe("DockSearch virtualized results", () => {
       });
     });
 
-    render(<DockSearch onOpenNote={vi.fn()} />);
+    render(<DockSearch onOpenNote={vi.fn()} app={testApp} />);
 
     const rowButtons = screen.getAllByRole("button").filter((button) =>
       (button.textContent ?? "").includes("match") ||
@@ -127,7 +132,7 @@ describe("DockSearch virtualized results", () => {
       });
     });
 
-    render(<DockSearch onOpenNote={vi.fn()} />);
+    render(<DockSearch onOpenNote={vi.fn()} app={testApp} />);
 
     expect(screen.getByText("file 0 match 1")).toBeTruthy();
     fireEvent.click(
@@ -152,7 +157,7 @@ describe("DockSearch virtualized results", () => {
       });
     });
 
-    render(<DockSearch onOpenNote={vi.fn()} />);
+    render(<DockSearch onOpenNote={vi.fn()} app={testApp} />);
 
     expect(screen.getByText(/1 note \(5 matches\)/)).toBeTruthy();
     expect(screen.getByText("file 0 match 1")).toBeTruthy();
@@ -181,7 +186,7 @@ describe("DockSearch virtualized results", () => {
       useSearchStore.setState({ dockSearchQuery: "needle" });
     });
 
-    render(<DockSearch onOpenNote={vi.fn()} app={app} />);
+    render(<DockSearch onOpenNote={vi.fn()} app={{ ...app, search: useSearchStore }} />);
     expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
 
     act(() => {
@@ -215,7 +220,7 @@ describe("DockSearch virtualized results", () => {
       });
     });
 
-    render(<DockSearch onOpenNote={onOpenNote} />);
+    render(<DockSearch onOpenNote={onOpenNote} app={testApp} />);
     fireEvent.click(screen.getByRole("button", { name: /file 0 match 3/ }));
 
     expect(onOpenNote).toHaveBeenCalledWith("notes/file-0.md", 3);
@@ -246,7 +251,7 @@ describe("DockSearch virtualized results", () => {
       });
     });
 
-    render(<DockSearch onOpenNote={vi.fn()} />);
+    render(<DockSearch onOpenNote={vi.fn()} app={testApp} />);
     const hit = screen.getByText("Mainframe");
     expect(hit.className).toContain("bg-[var(--sat-find-match)]");
     expect(screen.queryByText("Ln 13")).toBeNull();

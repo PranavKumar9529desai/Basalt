@@ -13,7 +13,7 @@
  * `runSearch` entirely (no invoke, no Rust side effects).
  */
 import type { SurfaceSpec } from "@workspace/benchmarks";
-import { useSearchStore } from "../../store";
+import type { SearchController } from "../searchController";
 import type { FileMatch } from "../../types";
 import { buildResults, DEFAULT_TIERS } from "./fixtures";
 import { QUERY, TYPE_PREFIXES } from "./scenarios";
@@ -55,7 +55,8 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
       }
       preparedTiers.add(tierKey);
     }
-    useSearchStore.setState({
+    const search = (h as { search?: SearchController }).search;
+    search?.setState({
       isSearchOpen: true,
       searchQuery: QUERY,
       searchResults: fixture.files,
@@ -63,10 +64,10 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
       searchSelectedIndex: 0,
       isSearchLoading: false,
     });
-    return {};
+    return { search };
   },
-  unmount: async () => {
-    useSearchStore.setState(CLOSED);
+  unmount: async (h) => {
+    (h as { search?: SearchController }).search?.setState(CLOSED);
   },
 
   tiers: DEFAULT_TIERS.map((t) => ({
@@ -86,7 +87,7 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
       settleMs: 50,
       run: (ctx) => {
         const { files } = ctx.fixture;
-        useSearchStore.setState({
+        (ctx as unknown as { search?: SearchController }).search?.setState({
           searchResults: ctx.i % 2 === 0 ? files : files.map((f) => ({ ...f })),
         });
       },
@@ -101,7 +102,7 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
       settleMs: 50,
       run: (ctx) => {
         const gi = ctx.i % 2 === 0 ? 3 : ctx.fixture.files.length - 5;
-        useSearchStore.setState({ searchSelectedIndex: gi });
+        (ctx as unknown as { search?: SearchController }).search?.setState({ searchSelectedIndex: gi });
       },
     },
 
@@ -119,7 +120,7 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
           ctx.i % 2 === 0
             ? ctx.fixture.files.length - 1
             : ctx.fixture.files.length;
-        useSearchStore.setState({ searchSelectedIndex: gi });
+        (ctx as unknown as { search?: SearchController }).search?.setState({ searchSelectedIndex: gi });
       },
     },
 
@@ -136,8 +137,8 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
       // so this measures input → list/preview response, not Rust search.)
       settleMs: 220,
       run: (ctx) => {
-        useSearchStore
-          .getState()
+        (ctx as unknown as { search?: SearchController }).search
+          ?.getState()
           .setSearchQuery(TYPE_PREFIXES[ctx.i % TYPE_PREFIXES.length]);
       },
     },

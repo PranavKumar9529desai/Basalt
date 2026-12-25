@@ -14,7 +14,8 @@ import {
 } from "../../features/bookmarks";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import { useSearchStore } from "../../features/search";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot-safe runtime entry (ADR-0150)
+import { createSearchController, type SearchController } from "../../features/search/runtime";
 import {
   getTestWorkspace,
   openTabForTest,
@@ -108,7 +109,9 @@ async function pickGroup(
 }
 
 describe("bookmark grouping commands", () => {
+  let search: SearchController;
   beforeEach(async () => {
+    search = createSearchController();
     vi.clearAllMocks();
     backend.items = [];
     backend.saves = [];
@@ -138,15 +141,17 @@ describe("bookmark grouping commands", () => {
     const runtimeApp = getAppRuntime()!.app as {
       views?: unknown;
       endpoints?: unknown;
+      search?: SearchController;
     };
     runtimeApp.views = views;
+    runtimeApp.search = search;
     // Path classification resolves through the app's endpoint tables when a
     // runtime is registered; bind them to the mocked host so opening a
     // bookmark routes to the registered view instead of the OS.
     runtimeApp.endpoints = { queries: mockQueries() };
     resetBookmarks();
     await seedBookmarks([]);
-    useSearchStore.setState({
+    search.setState({
       searchQuery: "",
       dockSearchQuery: "",
       isSearchOpen: false,
@@ -252,7 +257,8 @@ describe("bookmark grouping commands", () => {
     expect(getBookmarksSnapshot()[0]?.title).toBeUndefined();
 
     resetEmptyTestWorkspace();
-    useSearchStore.setState({ searchQuery: "tag:#todo" });
+    (getAppRuntime()!.app as unknown as { search?: SearchController }).search = search;
+    search.setState({ searchQuery: "tag:#todo" });
     await pickGroup("bookmarks:bookmark-search", "Bookmarks root", "");
     await vi.waitFor(() => {
       expect(getBookmarksSnapshot()[1]).toMatchObject({
@@ -282,8 +288,8 @@ describe("bookmark grouping commands", () => {
     });
 
     await options.find((option) => option.id === "s1")!.onSelect("");
-    expect(useSearchStore.getState().searchQuery).toBe("tag:#todo");
-    expect(useSearchStore.getState().isSearchOpen).toBe(true);
+    expect(search.getState().searchQuery).toBe("tag:#todo");
+    expect(search.getState().isSearchOpen).toBe(true);
 
     await options.find((option) => option.id === "d1")!.onSelect("");
     expect(getTestWorkspace().leftSplit.collapsed).toBe(false);

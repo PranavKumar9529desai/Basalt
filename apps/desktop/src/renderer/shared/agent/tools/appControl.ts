@@ -7,7 +7,6 @@ import {
   useLightboxStore,
 } from "../../../features/editor";
 import { useExportStore } from "../../../features/export";
-import { useSearchStore } from "../../../features/search";
 import {
   useLiveThemePreviewStore,
   useSettingsModalStore,
@@ -24,7 +23,11 @@ export async function searchModal(args: {
   selectedIndex?: number;
 }): Promise<unknown> {
   const open = args.open ?? true;
-  const store = useSearchStore.getState();
+  const searchClient = getAppRuntime()?.app.search;
+  if (!searchClient) {
+    return { open: false, query: "", selectedIndex: 0, totalHits: 0 };
+  }
+  const store = searchClient.getState();
   if (open) {
     if (args.query !== undefined) {
       if (args.query === "") {
@@ -39,18 +42,18 @@ export async function searchModal(args: {
       typeof args.selectedIndex === "number" &&
       Number.isFinite(args.selectedIndex)
     ) {
-      const results = useSearchStore.getState().searchResults;
+      const results = searchClient.getState().searchResults;
       const totalRows = results.reduce((acc, f) => acc + f.matches.length, 0);
       const target =
         totalRows > 0
           ? Math.max(0, Math.min(Math.floor(args.selectedIndex), totalRows - 1))
           : 0;
-      useSearchStore.setState({ searchSelectedIndex: 0 });
+      searchClient.setState({ searchSelectedIndex: 0 });
       for (let i = 0; i < target; i++) {
-        useSearchStore.getState().searchSelectNext();
+        searchClient.getState().searchSelectNext();
       }
     }
-    const s = useSearchStore.getState();
+    const s = searchClient.getState();
     return {
       open: true,
       query: s.searchQuery,
@@ -67,7 +70,11 @@ export async function quickSwitcher(args: {
   query?: string;
 }): Promise<unknown> {
   const open = args.open ?? true;
-  const store = useSearchStore.getState();
+  const searchClient = getAppRuntime()?.app.search;
+  if (!searchClient) {
+    return { open: false, query: "" };
+  }
+  const store = searchClient.getState();
   if (open) {
     store.openSwitcher();
     const query = args.query ?? "";
@@ -75,7 +82,7 @@ export async function quickSwitcher(args: {
       store.setSwitcherQuery(query);
       await store.runSwitcher(query);
     }
-    return { open: true, query: useSearchStore.getState().switcherQuery };
+    return { open: true, query: searchClient.getState().switcherQuery };
   }
   store.closeSwitcher();
   return { open: false, query: "" };
@@ -148,7 +155,7 @@ function dockSnapshot(side: "left" | "right") {
 }
 
 export function uiState(): unknown {
-  const search = useSearchStore.getState();
+  const search = getAppRuntime()?.app.search?.getState();
   const palette = useCommandPaletteStore.getState();
   const settings = useSettingsModalStore.getState();
   const exportDialog = useExportStore.getState();
@@ -165,16 +172,16 @@ export function uiState(): unknown {
 
   return {
     quickSwitcher: {
-      open: search.isSwitcherOpen,
-      query: search.switcherQuery,
-      results: search.switcherResults.length,
-      loading: search.isSwitcherLoading,
+      open: search?.isSwitcherOpen ?? false,
+      query: search?.switcherQuery ?? "",
+      results: search?.switcherResults.length ?? 0,
+      loading: search?.isSwitcherLoading ?? false,
     },
     searchModal: {
-      open: search.isSearchOpen,
-      query: search.searchQuery,
-      results: search.searchResults.length,
-      loading: search.isSearchLoading,
+      open: search?.isSearchOpen ?? false,
+      query: search?.searchQuery ?? "",
+      results: search?.searchResults.length ?? 0,
+      loading: search?.isSearchLoading ?? false,
     },
     commandPalette: {
       open: palette.open,

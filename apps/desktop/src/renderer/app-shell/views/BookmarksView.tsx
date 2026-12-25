@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 import { DockBookmarks } from "../../features/bookmarks";
-import { useSearchStore } from "../../features/search";
 import type { Workspace, WorkspaceLeaf } from "../../features/workspace";
 import type { App } from "../../shared/app";
 import { openDockView } from "../../shared/actions/workspaceLeaves";
@@ -20,18 +19,15 @@ export interface BookmarksViewProps {
 export function BookmarksView({ app, leaf }: BookmarksViewProps = {}) {
   const visible = useLeafVisible(leaf ?? null);
   const activeNote = useActiveNote(visible);
-  const setDockSearchQuery = useSearchStore((s) => s.setDockSearchQuery);
-  const runDockSearch = useSearchStore((s) => s.runDockSearch);
-
   const handleOpenSearch = useCallback(
     (query: string) => {
       const ws = app?.workspace as Workspace | undefined;
-      if (!ws) return;
+      if (!ws || !app?.search) return;
       openDockView(ws, "left", "search");
-      setDockSearchQuery(query);
-      void runDockSearch(query);
+      app.search.getState().setDockSearchQuery(query);
+      void app.search.getState().runDockSearch(query);
     },
-    [app, setDockSearchQuery, runDockSearch],
+    [app],
   );
 
   return (

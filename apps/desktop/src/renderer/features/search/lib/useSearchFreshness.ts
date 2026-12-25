@@ -1,23 +1,23 @@
 import { useEffect } from "react";
 
-import { useSearchStore } from "../store";
 import type { SearchAppLike, SearchChangeBatch } from "../types";
 
 /**
- * Subscribe the search store to typed vault batches (ADR-0140 §57):
+ * Subscribe the vault-scoped search service to typed vault batches (ADR-0140 §57):
  * the raw `vault:changed` batch plus its typed sub-events all feed the
- * store's debounced freshness flush (preview-cache eviction + active-query
+ * service's debounced freshness flush (preview-cache eviction + active-query
  * re-run), and gap/indexing signals flush as truncated batches because
  * their changed paths are unknown. One subscription per mounted surface;
- * the store coalesces duplicate views of a batch.
+ * the service coalesces duplicate views of a batch.
  */
 export function useSearchFreshness(
   app: SearchAppLike | null | undefined,
 ): void {
   useEffect(() => {
-    if (!app) return;
+    if (!app?.search) return;
+    const search = app.search;
     const apply = (batch: SearchChangeBatch) =>
-      useSearchStore.getState().applyVaultBatch(batch);
+      search.getState().applyVaultBatch(batch);
     const applyBlind = () =>
       apply({ truncated: true, paths: [] });
     const offs = [

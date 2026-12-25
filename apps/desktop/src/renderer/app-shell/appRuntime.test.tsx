@@ -11,7 +11,6 @@ import { createFakeTransport, type FakeTransport } from "../shared/app/testing";
 import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import { resolveActiveController } from "../shared/actions/activeEditor";
 import { useVaultTreeStore } from "../features/vault";
-import { useSearchStore } from "../features/search";
 import { useBookmarksStore } from "../features/bookmarks";
 import { usePluginsStore } from "../features/plugins";
 import {
@@ -426,7 +425,7 @@ describe("createAppRuntime", () => {
     const transport = fakeTransport();
     runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     try {
-      useSearchStore.setState({
+      runtime.app.search.setState({
         searchQuery: "needle",
         dockSearchQuery: "dock",
         isSearchOpen: true,
@@ -460,8 +459,8 @@ describe("createAppRuntime", () => {
         reason: "test",
       });
 
-      expect(useSearchStore.getState().searchQuery).toBe("");
-      expect(useSearchStore.getState().isSearchOpen).toBe(false);
+      expect(runtime.app.search.getState().searchQuery).toBe("");
+      expect(runtime.app.search.getState().isSearchOpen).toBe(false);
       expect(useTemplateRecentsStore.getState().recentTemplates).toEqual([]);
       expect(getRecentCommands()).toEqual([]);
       expect(useTemplatePickerStore.getState().isOpen).toBe(false);
@@ -473,7 +472,7 @@ describe("createAppRuntime", () => {
       expect(usePluginsStore.getState().notices).toEqual([]);
       expect(runtime.app.plugins.plugins).toEqual([]);
     } finally {
-      useSearchStore.getState().reset();
+      runtime.app.search.reset();
       useTemplateRecentsStore.getState().reset();
       useTemplatePickerStore.getState().reset();
       useOnboardingStore.getState().reset();

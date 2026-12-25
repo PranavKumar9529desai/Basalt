@@ -1,8 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
 import { QuickSwitcherController } from "../lib/switcherController";
+import type { SearchController } from "../lib/searchController";
 import type { QuickSwitcherOpenOptions } from "../types";
 
 export interface QuickSwitcherProps {
+  /** Vault-scoped search controller (e.g. `app.search`). */
+  search?: SearchController | null;
   /** Called when the user confirms a vault-relative path. */
   onOpen: (path: string, options?: QuickSwitcherOpenOptions) => void;
   /** Called when the user confirms the "Create new note: <query>" row or a
@@ -23,7 +26,10 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   const propsRef = useRef(props);
   propsRef.current = props;
   useLayoutEffect(() => {
+    const search = propsRef.current.search;
+    if (!search) return;
     const controller = new QuickSwitcherController({
+      search,
       onOpen: (path, options) => propsRef.current.onOpen(path, options),
       onCreate: propsRef.current.onCreate
         ? (name, options) => {
@@ -42,6 +48,6 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       controller.destroy();
       controllerRef.current = null;
     };
-  }, []);
+  }, [props.search]);
   return null;
 }

@@ -8,7 +8,7 @@ import type {
   QuickSwitcherOpenOptions,
   SearchEventsLike,
 } from "../features/search/types";
-import { useSearchStore } from "../features/search";
+import { useSearch } from "../features/search";
 import {
   useSettingsModalStore,
   useLiveThemePreviewStore,
@@ -152,6 +152,7 @@ interface OverlaysProps {
   vaultPath?: string;
   app?: {
     events: SearchEventsLike;
+    search?: import("../shared/app").SearchClient;
     vault?: IndexingSnapshotSource | null;
     recents?: RecentsModel;
   } | null;
@@ -165,8 +166,8 @@ export function Overlays({
   vaultPath,
   app,
 }: OverlaysProps) {
-  const isSearchOpen = useSearchStore((s) => s.isSearchOpen);
-  const isSwitcherOpen = useSearchStore((s) => s.isSwitcherOpen);
+  const isSearchOpen = useSearch(app?.search, (s) => s.isSearchOpen, false);
+  const isSwitcherOpen = useSearch(app?.search, (s) => s.isSwitcherOpen, false);
   const isSettingsOpen = useSettingsModalStore((s) => s.isOpen);
   const isExportOpen = useExportStore((s) => s.isOpen);
   const isTemplatePickerOpen = useTemplatePickerStore((s) => s.isOpen);
@@ -293,6 +294,7 @@ export function Overlays({
         )}
         {isSwitcherOpen && (
           <QuickSwitcher
+            search={app?.search}
             onOpen={onSearchOpen}
             onCreate={createSwitcherNote}
             getRecentPaths={getRecentPaths}

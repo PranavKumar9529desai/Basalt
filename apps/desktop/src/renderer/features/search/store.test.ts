@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileMatch, FileResult } from "./types";
 
 import { SupersededQueryError } from "./lib/searchApi";
-import { useSearchStore } from "./store";
+import { createSearchController } from "./lib/searchController";
+const useSearchStore = createSearchController();
 import { installViewServices, type ViewServices } from "@workspace/views";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<

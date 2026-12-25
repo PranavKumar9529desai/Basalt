@@ -16,7 +16,7 @@ import {
   type BookmarkInput,
   type BookmarkItem,
 } from "../../features/bookmarks";
-import { useSearchStore } from "../../features/search";
+import { getAppRuntime } from "../actions/appRuntimeRef";
 import { resolveActiveTab } from "../actions/activeEditor";
 import { openNote, revealFolder } from "../actions/workspaceActions";
 import { getActiveNote } from "../hooks/useActiveNote";
@@ -24,7 +24,9 @@ import { getActiveNote } from "../hooks/useActiveNote";
 type BookmarkKind = "note" | "folder" | "search";
 
 function activeSearchQuery(): string | null {
-  const { searchQuery, dockSearchQuery } = useSearchStore.getState();
+  const search = getAppRuntime()?.app.search;
+  if (!search) return null;
+  const { searchQuery, dockSearchQuery } = search.getState();
   return searchQuery.trim() || dockSearchQuery.trim() || null;
 }
 
@@ -161,7 +163,7 @@ function createOpenBookmarkStep(): CommandPaletteStep {
               else if (item.type === "heading")
                 void openNote(item.path, { subpath: item.subpath });
               else if (item.type === "search")
-                void useSearchStore.getState().openSearchWithQuery(item.query);
+                void getAppRuntime()?.app.search?.getState().openSearchWithQuery(item.query);
               else if (item.type === "folder") revealFolder(item.path);
             },
           });

@@ -5,7 +5,6 @@ import {
 import { isNotePath } from "@workspace/utils/pure";
 import { toggleBookmarkPath } from "../../features/bookmarks";
 import { graphLeafRegistry } from "../../features/graph";
-import { useSearchStore } from "../../features/search";
 import { useVaultModalStore } from "../../features/vault";
 import { createVaultPaletteStep } from "./vaultPaletteStep";
 import { pickAndSetVault } from "../session/vaultSession";
@@ -293,7 +292,7 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("app:open-recent", {
       available: () => true,
       action: () => {
-        useSearchStore.getState().openSwitcher();
+        getAppRuntime()?.app.search?.getState().openSwitcher();
       },
     }),
     commandDeclaration("tags:rename", {

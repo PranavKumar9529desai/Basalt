@@ -15,6 +15,7 @@ export {
   type EventIngressSnapshot,
 } from "./eventIngress";
 export { PluginHostClient } from "./PluginHostClient";
+export { SearchClient } from "./SearchClient";
 export { SettingsClient } from "./SettingsClient";
 export { TagRecordsClient } from "./TagRecordsClient";
 export type { DirectTransport } from "@workspace/platform";

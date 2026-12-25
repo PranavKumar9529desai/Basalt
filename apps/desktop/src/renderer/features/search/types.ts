@@ -138,6 +138,7 @@ export interface SearchEventsLike {
 /** Structural slice of the App hub the search surfaces subscribe to. */
 export interface SearchAppLike {
   events: SearchEventsLike;
+  search?: import("./lib/searchController").SearchController;
 }
 
 /** How a quick-switcher confirmation opens: current leaf, tab, or split. */

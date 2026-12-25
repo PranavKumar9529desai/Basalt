@@ -11,10 +11,10 @@ import { Separator } from "@workspace/ui/components/ui/separator";
 import { cn } from "@workspace/ui/lib/utils";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useSearchStore } from "../store";
+import { useSearch } from "../lib/useSearch";
 import { buildDockSearchRows, countMatchRows } from "../lib/resultRows";
 import { useSearchFreshness } from "../lib/useSearchFreshness";
-import type { SearchAppLike } from "../types";
+import type { FileMatch, SearchAppLike, SearchOptions, SearchSortOrder } from "../types";
 import { DockFileHeaderRow, DockMatchRow } from "./DockSearchRows";
 import { SearchOptionToggles } from "./SearchOptionToggles";
 
@@ -31,22 +31,27 @@ export function DockSearch({
   app,
 }: DockSearchProps) {
   useSearchFreshness(app);
-  const dockSearchQuery = useSearchStore((s) => s.dockSearchQuery);
-  const dockSearchResults = useSearchStore((s) => s.dockSearchResults);
-  const dockSearchTotalHits = useSearchStore((s) => s.dockSearchTotalHits);
-  const isDockSearchLoading = useSearchStore((s) => s.isDockSearchLoading);
-  const dockSearchError = useSearchStore((s) => s.dockSearchError);
-  const dockSortOrder = useSearchStore((s) => s.dockSortOrder);
-  const dockCollapseAll = useSearchStore((s) => s.dockCollapseAll);
-  const dockShowMoreContext = useSearchStore((s) => s.dockShowMoreContext);
-  const setDockSearchQuery = useSearchStore((s) => s.setDockSearchQuery);
-  const runDockSearch = useSearchStore((s) => s.runDockSearch);
-  const setDockSortOrder = useSearchStore((s) => s.setDockSortOrder);
-  const toggleDockCollapseAll = useSearchStore((s) => s.toggleDockCollapseAll);
-  const toggleDockShowMoreContext = useSearchStore((s) => s.toggleDockShowMoreContext);
-  const clearDockSearch = useSearchStore((s) => s.clearDockSearch);
-  const searchOptions = useSearchStore((s) => s.searchOptions);
-  const toggleSearchOption = useSearchStore((s) => s.toggleSearchOption);
+  const search = app?.search;
+  const noop = useCallback(() => {}, []);
+  const noopAsync = useCallback(async () => {}, []);
+  const emptyMatches = useMemo<FileMatch[]>(() => [], []);
+  const emptyOptions = useMemo<SearchOptions>(() => ({}), []);
+  const dockSearchQuery = useSearch(search, (s) => s.dockSearchQuery, "");
+  const dockSearchResults = useSearch(search, (s) => s.dockSearchResults, emptyMatches);
+  const dockSearchTotalHits = useSearch(search, (s) => s.dockSearchTotalHits, 0);
+  const isDockSearchLoading = useSearch(search, (s) => s.isDockSearchLoading, false);
+  const dockSearchError = useSearch(search, (s) => s.dockSearchError, null);
+  const dockSortOrder = useSearch<SearchSortOrder>(search, (s) => s.dockSortOrder, "relevance");
+  const dockCollapseAll = useSearch(search, (s) => s.dockCollapseAll, false);
+  const dockShowMoreContext = useSearch(search, (s) => s.dockShowMoreContext, false);
+  const setDockSearchQuery = useSearch(search, (s) => s.setDockSearchQuery, noop);
+  const runDockSearch = useSearch(search, (s) => s.runDockSearch, noopAsync);
+  const setDockSortOrder = useSearch(search, (s) => s.setDockSortOrder, noop);
+  const toggleDockCollapseAll = useSearch(search, (s) => s.toggleDockCollapseAll, noop);
+  const toggleDockShowMoreContext = useSearch(search, (s) => s.toggleDockShowMoreContext, noop);
+  const clearDockSearch = useSearch(search, (s) => s.clearDockSearch, noop);
+  const searchOptions = useSearch(search, (s) => s.searchOptions, emptyOptions);
+  const toggleSearchOption = useSearch(search, (s) => s.toggleSearchOption, noop);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);

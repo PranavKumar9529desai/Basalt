@@ -5,7 +5,6 @@ import {
 } from "@workspace/views/contracts";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { leafPath } from "../actions/workspaceLeaves";
-import { useSearchStore } from "../../features/search";
 import {
   buildPreviewFixture,
   type PreviewFixture,
@@ -111,7 +110,7 @@ export const documentPreviewBenchSpec: SurfaceSpec<
   },
   unmount: async (mounted) => {
     mounted.disposeObserver();
-    useSearchStore.setState({
+    getAppRuntime()?.app.search?.setState({
       isSearchOpen: false,
       searchQuery: "",
       searchResults: [],
@@ -203,7 +202,7 @@ export const documentPreviewBenchSpec: SurfaceSpec<
       budgetMs: 50,
       reset: async (ctx) => {
         ctx.leaf?.resetSettledCount();
-        useSearchStore.setState({
+        getAppRuntime()?.app.search?.setState({
           isSearchOpen: true,
           searchQuery: "bench",
           searchResults: ctx.fixture.searchResults,
@@ -215,7 +214,7 @@ export const documentPreviewBenchSpec: SurfaceSpec<
       run: async (ctx) => {
         const count = Math.min(5, ctx.fixture.searchResults.length);
         for (let i = 0; i < count; i += 1) {
-          useSearchStore.setState({ searchSelectedIndex: i });
+          getAppRuntime()?.app.search?.setState({ searchSelectedIndex: i });
           await nextRaf();
         }
         await waitForPreviewsSettled(ctx.leaf, 1);
@@ -227,7 +226,7 @@ export const documentPreviewBenchSpec: SurfaceSpec<
       budgetMs: 16.67,
       reset: async (ctx) => {
         ctx.leaf?.resetSettledCount();
-        useSearchStore.setState({
+        getAppRuntime()?.app.search?.setState({
           isSearchOpen: true,
           searchQuery: "bench",
           searchResults: ctx.fixture.searchResults,
@@ -239,7 +238,7 @@ export const documentPreviewBenchSpec: SurfaceSpec<
       run: async (ctx) => {
         const count = Math.min(5, ctx.fixture.searchResults.length);
         for (let i = 0; i < count; i += 1) {
-          useSearchStore.setState({ searchSelectedIndex: i });
+          getAppRuntime()?.app.search?.setState({ searchSelectedIndex: i });
           await nextRaf();
         }
         await waitForPreviewsSettled(ctx.leaf, 1);
