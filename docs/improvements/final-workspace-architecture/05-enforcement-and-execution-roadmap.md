@@ -35,7 +35,7 @@
 | G2 | `basalt/no-module-mutable-singleton` | No top-level mutable `let`/Map/Set/Emitter/`create()` in host/shared/app-shell/pure runtime entries (single `main.ts` bootstrap exempt); dev/bench globals only through `HostDevBridge`. |
 | G3 | Two-entrypoint import rule + suppression ratchet | Only `features/<f>/{types.ts,runtime.ts,index.ts}` from outside; runtime React/heavy-vendor-free; lazy UI barrel has no runtime re-exports; file-level disables banned in runtime layers; shrink-only suppression ledger; target zero `no-deep-feature-imports`. |
 | G4 | Package graph check | `app-api` forbidden edges; allowed downward edges acyclic; pure leaf package entries (`utils`, `commands`, `keybindings`, `icons`, `ui` main barrel) have no transitive React/heavy imports. |
-| G5 | Eager-chunk zero-React build assertion | Production entry/eager chunks contain no React/React DOM/scheduler/`@ui-sdk/react`; only allowlisted lazy vendor chunks may contain React. Active from Stage 1 completion; final first-party React ban in Stage 4. |
+| G5 | Eager-chunk zero-React build assertion | Production entry/eager chunks contain no React/React DOM/scheduler/`@ui-sdk/react`; only allowlisted lazy vendor chunks may contain React. Active from Stage 1 completion; final first-party React ban landed in Stage 4 (`check-ui-contract.mjs`, `check-package-dependencies.mjs`). |
 | G6 | Generated-contract clean-diff | Rust-sourced `endpoint-table.ts` (query/bulk/byte/host), `error-codes.ts`, `settings-schema.generated.ts`, binary-body response kind reproduce cleanly in lint; exhaustive Rust settings-scope test bans wildcard defaults. |
 | G7 | Manifest/registry/write-lane checks | Unfiltered `commands.json` 1:1 validation; view descriptors own all metadata (no dock/ribbon/NON_NAVIGATION duplicates); absent-module checks for every deleted legacy owner; Rust check banning raw `std::fs::{write,remove_file,rename}` on vault note paths outside lane/choke; `save_note`/`write_note` restricted to `DocumentAuthority`. |
 | G8 | Docs/agent/rule completeness | Every exported `basalt/*` rule configured or explicitly documented; `check-context-docs` budgets/links/ADRs; agent adapter tests for every vanilla primitive; `window.__basalt*` only through `HostDevBridge`/one early-IPC handoff. |
@@ -153,11 +153,14 @@ memory, IPC timing, heap attribution).
    features. Delete `@workspace/views`, `LegacyViewBridge`, `OverlayHost` React
    bridge, and remaining React escapes except quarantined Excalidraw/XYFlow
    vendor islands under the shared escape root.
-4. Land final gates: first-party React ban outside vendor allowlist, rule
-   completeness, absent-module checks, docs/ADRs updated with current truth.
-   Verify full lint with zero runtime-layer suppressions, clean entry preload,
-   packaged 25k TTI/typing/tab/tree/IPC/heap evidence archived, agent surfaces
-   working with documented vendor limits.
+4. Land final gates: first-party React ban outside vendor allowlist
+   (`check-ui-contract.mjs`), package-dependency ban
+   (`check-package-dependencies.mjs`), absent-module checks (20 deleted legacy
+   paths), docs/ADRs updated with current truth. Verify full lint with zero
+   runtime-layer suppressions, clean entry preload, packaged 25k TTI/typing/
+   tab/tree/IPC/heap evidence archived
+   ([`docs/benchmarks/2026-12-26-stage4-final-25k/`](../../benchmarks/2026-12-26-stage4-final-25k/README.md)),
+   agent surfaces working with documented vendor limits.
 
 ## 4. Acceptance Invariants
 

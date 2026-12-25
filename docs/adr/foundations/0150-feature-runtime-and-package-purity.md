@@ -29,7 +29,7 @@ packages/utils · packages/theme · packages/platform · packages/commands · pa
         v
 packages/app-api        pure contracts + pure domain classes (ADR-0149)
         |
-        +--> packages/ui  pure main entry + explicit React subpaths
+        +--> packages/ui  pure non-React UI primitives + DOM bindings
         |
         v
 features/<name>/
@@ -50,23 +50,12 @@ type-only `types.ts`.
 
 ### Pure leaf packages
 
-- `@workspace/utils` has a pure core entry (including the single signal
-  primitive and `DisposableStore` with no React import) and a separate React
-  hooks entry.
-- `@workspace/commands` and `@workspace/keybindings` expose pure services and
-  separate React entries. Command/keybinding services are instantiable
-  factories owned by `BasaltHost`.
-- `@workspace/icons` is a new pure package owning icon glyph data, icon-name
-  resolution, and DOM SVG creation. React `Icon` stays in `@workspace/ui` and
-  imports the pure package. Commands, editor, and workspace never pull React
-  through an icon barrel.
-- `@workspace/ui` stays one package with a pure main barrel and explicit React
-  component subpaths until Stage 4 removes first-party React. Pure subpath and
-  barrel checks protect the entry graph; at Stage 4 React and React adapters
-  leave first-party packages except the quarantined escape root and vendor
-  islands.
-- `@workspace/views` is a temporary migration package only; no new consumers,
-  deleted in Stage 4.
+- `@workspace/utils`, `@workspace/commands`, `@workspace/keybindings`,
+  `@workspace/icons`, and `@workspace/ui` are pure, React-free packages.
+  Stage 4 removed `/react` and `/react-entry` subpaths and deleted
+  `@workspace/views`. `@workspace/icons` owns glyph data, icon-name resolution,
+  and DOM SVG creation; `@workspace/ui` re-exports pure helpers and
+  `vanilla-primitive/` controls over `@ui-sdk/core`.
 
 ### Two entrypoints per feature
 
@@ -85,9 +74,9 @@ negative-lookahead feature chunk regexes; only explicit vendor groups remain.
 
 Active from Stage 1 completion (`#620`):
 
-- `scripts/checks/check-pure-leaf-graph.mjs` checks all 15 pure leaf entries
+- `scripts/checks/check-pure-leaf-graph.mjs` checks all 13 pure leaf entries
   (`app-api`, `platform`, `theme`, `utils`, `commands`, `keybindings`, `icons`,
-  `views`, `ui` main barrel) reach zero React/TSX modules.
+  `ui` main barrel) reach zero React/TSX modules.
 - `scripts/checks/check-feature-entrypoints.mjs` enforces the two-entrypoint
   feature contract, pure runtime graphs, isolated lazy barrels, zero
   `no-deep-feature-imports` suppressions, and vendor-only chunk groups.
@@ -107,13 +96,16 @@ Active from Stage 2 integration gate (`#626`):
   pure `app-shared`, and `packages/utils/src/{react,useDebouncedValue,useDisposables,eventListener}.ts`
   out of `app-shared`.
 
-Continuing gates for Stages 3–4:
+Active from Stage 4 final gate (`#647`–`#648`):
 
-- `basalt/no-react-in-runtime-layers` covers `main.ts`, host, `packages/app-api`,
-  `shared`, `app-shell` runtime/chrome, and `features/*/runtime.ts`.
-- `check-context-docs`/plugin-completeness keeps exported architecture rules
-  configured.
-- Preview chunks are never prefetched on boot.
+- `scripts/checks/check-ui-contract.mjs` enforces 20 deleted legacy modules
+  absent (`packages/views`, `legacyViewBridge.ts`, `reactEscapeRoot.tsx`, etc.),
+  zero first-party React/JSX outside `features/canvas`, `features/drawing`, and
+  `app-shell/vendorEscapeRoot.tsx`, and zero removed legacy service-locator or
+  bridge symbols.
+- `scripts/checks/check-package-dependencies.mjs` blocks React/Zustand/router/
+  `@workspace/views` dependencies in first-party packages and `apps/desktop`,
+  plus removed React entry exports.
 
 ## Verification
 

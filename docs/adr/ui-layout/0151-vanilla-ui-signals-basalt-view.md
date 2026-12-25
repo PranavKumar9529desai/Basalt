@@ -14,11 +14,11 @@
 
 All first-party Basalt code is **pure Vanilla TypeScript** with a tiny signal
 primitive and `@ui-sdk/core`-backed vanilla primitives. SolidJS is rejected.
-React is quarantined to one host-owned, lazy React escape root used only for
-temporary legacy views/modals during migration and third-party React-only
-vendor islands (`@excalidraw/excalidraw` and `@xyflow/react`). After Stage 4 no
-first-party React remains; only the quarantined vendor islands and escape root
-may import React.
+React is quarantined to one host-owned, lazy React escape root
+(`app-shell/vendorEscapeRoot.tsx`) used exclusively for third-party React-only
+vendor islands (`@excalidraw/excalidraw` and `@xyflow/react`). Stage 4 removed
+all first-party React, `@workspace/views`, `LegacyViewBridge`,
+`reactEscapeRoot.tsx`, and the React overlay bridge (`check-ui-contract.mjs`).
 
 Calendar moves to the native vanilla `@fullcalendar/core` engine and deletes
 `@fullcalendar/react`. Canvas keeps `@xyflow/react` as a lazy vendor island; a
@@ -62,8 +62,7 @@ pinned on the core renderer adapter.
 
 ### Native `BasaltView` and `ViewHost`
 
-`ViewDescriptor`'s primary contract is the native view factory and lifecycle;
-React components are adapted only inside the temporary legacy bridge.
+`ViewDescriptor`'s primary contract is the native view factory and lifecycle.
 
 ```ts
 interface BasaltView {
@@ -92,11 +91,9 @@ root; reparenting or hiding a leaf never changes React keys or unmounts the
 root. Canvas/Drawing modals, pickers, conflict banners, and context menus are
 hoisted out of leaf containment into imperative host overlay layers.
 
-`OverlayHost` is imperative and lazy: it owns the modal, picker, and notice
-stack and mounts a remaining React modal component only while open. The
-`LegacyViewBridge` is one typed, allowlisted compatibility surface owned by
-the host/runtime; it never owns state, never becomes a second service locator,
-has a deletion ledger, and is deleted in Stage 4 with absent-module tests.
+`OverlayHost` is purely imperative and lazy (`nativeOverlays.ts`): it owns the
+modal, picker, and notice stack with no React bridge. `LegacyViewBridge` and
+`reactEscapeRoot.tsx` are deleted (`check-ui-contract.mjs`).
 
 ### Agent surface and proof slice
 
@@ -111,10 +108,9 @@ Dense Tier 3 views migrate only after a proof slice: one Settings Appearance
 section and one Bases table/filter slice pass focus preservation, cleanup,
 keyboard/a11y, `ui_snapshot`/`ui_act` parity, bundle cost, and frame timing.
 
-TTI mark names, report shape, benchmark hooks, and agent probes remain stable
-through migration. Persisted-data migration and the temporary legacy bridge are
-the only compatibility code; no parallel framework or second signal system is
-allowed.
+TTI mark names, report shape, benchmark hooks, and agent probes remain stable.
+Persisted-data migration is the only compatibility code; no parallel framework
+or second signal system is allowed.
 
 ## Verification
 

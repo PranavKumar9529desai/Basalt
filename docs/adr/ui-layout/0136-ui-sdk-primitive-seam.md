@@ -3,8 +3,9 @@
 > **Amended by [ADR-0151](0151-vanilla-ui-signals-basalt-view.md):**
 > `vanilla-primitive/` is the primary control layer over pinned `@ui-sdk/core`;
 > one adapter module owns all private renderer imports (including dialogs);
-> the agent bridge imports `@ui-sdk/core/agent`; React adapters are temporary
-> until Stage 4; an `@ui-sdk/web` spike records go/no-go. Attribute merge,
+> the agent bridge imports `@ui-sdk/core/agent`; first-party React adapters are
+> deleted (Stage 4); `@ui-sdk/web` spike recorded in
+> `docs/improvements/final-workspace-architecture/decisions/ui-sdk-web-spike.md`. Attribute merge,
 > dialog cleanup, dynamic segmented items, and agent parity tests are required.
 
 - Status: accepted

@@ -34,12 +34,12 @@ _Avoid_: contract bucket with runtime implementations, service locator
 Retired per-vault service locators (`ViewServices`, `PickerServices`, `useViewServices`, `getViewEndpoints`, etc.) deleted in Stage 2. Views/controllers receive typed `ctx.app` capabilities or host/vault ports from `@workspace/app-api`; there are no module service stores.
 _Avoid_: ViewServices, PickerServices, service locator, boot services
 
-**legacy view bridge**:
-One typed, allowlisted temporary compatibility surface owned by `BasaltHost`/`VaultRuntime` that feeds not-yet-migrated legacy React views/modals/pickers and vendor islands during Stage 2–4. It never owns state, never becomes a second service locator, has a deletion ledger, and is deleted in Stage 4 with absent-module tests.
-_Avoid_: permanent compatibility layer, second service locator
+**legacy view bridge** (retired):
+Former typed, allowlisted compatibility surface (`LegacyViewBridge`) used during Stages 2–4 to adapt not-yet-migrated legacy React views. Deleted in Stage 4 along with `@workspace/views` and `reactEscapeRoot.tsx` (`check-ui-contract.mjs`).
+_Avoid_: permanent compatibility layer, LegacyViewBridge, second service locator
 
 **overlay host**:
-The imperative, lazy host-owned stack for modals, pickers, notices, and recovery UI. Owns modal/picker/notice state, mounts a remaining React modal only while open, resets recovery/overlay state on vault switch, and hoists modal pickers/conflict banners/context menus out of leaf containment. See ADR-0151.
+The imperative, lazy host-owned stack (`app-shell/overlayHost.ts`, `nativeOverlays.ts`) for modals, pickers, notices, and recovery UI. Resets recovery/overlay state on vault switch and hoists modal pickers/conflict banners/context menus out of leaf containment. See ADR-0151.
 _Avoid_: React `Overlays.tsx` gate, per-leaf modal root
 
 **pull-on-read**:
@@ -115,7 +115,7 @@ The clone of a destination pane that the `DragController` slides into the post-s
 _Avoid_: split preview, drag preview pane
 
 **React escape root** / **vendor island**:
-The single host-owned lazy React portal root (`BasaltHost`) used only by the temporary legacy bridge and third-party React-only vendor libraries (`@excalidraw/excalidraw` in `features/drawing`, `@xyflow/react` in `features/canvas`). Keyed by stable per-leaf host elements so reparenting/hiding moves DOM without unmounting; modals/pickers/banners hoist to `OverlayHost`. A **vendor island** is one such lazy vendor leaf with documented agent coverage limits. After Stage 4 no first-party React remains; Calendar runs natively on `@fullcalendar/core`.
+The single host-owned lazy React portal root (`app-shell/vendorEscapeRoot.tsx`) used exclusively by quarantined third-party React-only vendor libraries (`@excalidraw/excalidraw` in `features/drawing`, `@xyflow/react` in `features/canvas`). Keyed by stable per-leaf host elements so reparenting/hiding moves DOM without unmounting; modals/pickers/banners hoist to `OverlayHost`. A **vendor island** is one such lazy vendor leaf with documented agent coverage limits. Zero first-party React remains (`check-ui-contract.mjs`); Calendar runs natively on `@fullcalendar/core`.
 _Avoid_: LeafPortalHost, per-leaf React root, React in first-party code, multiple React roots
 
 **canonical document authority**:
@@ -537,7 +537,7 @@ _Avoid_: base document, Obsidian base, base token
 
 **base leaf**:
 The leaf that renders a `base file`, showing one `base view` at a time.
-(code: no `BaseLeaf` symbol — `BasesView` in `features/bases/components/BasesView.tsx`, registered as a view)
+(code: no `BaseLeaf` symbol — `createBasesView`/`mountBasesView` in `features/bases/components/native/basesView.ts`, registered as a view)
 _Avoid_: folder leaf, base panel
 
 **base view**:

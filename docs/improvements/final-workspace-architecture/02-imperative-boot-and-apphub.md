@@ -28,7 +28,7 @@ packages/app-api          pure contracts + pure domain classes (zero React/heavy
         │                 BasaltHost · VaultRuntime/AppHub interfaces · BasaltView
         │                 ViewDescriptor metadata · EventBus · DocumentAuthority
         │                 ViewStateRegistry · document/settings/view/workspace contracts
-        ├──► packages/ui  pure main entry + explicit React component subpaths
+        ├──► packages/ui  pure non-React primitives + DOM bindings
         │
         ▼
 features/<name>/
@@ -46,18 +46,16 @@ app-shell/                main.ts · BasaltHost/VaultRuntime wiring · imperativ
 
 - `@workspace/app-api` may import `@workspace/utils` (pure) and wire/type-only
   `@workspace/platform`. Forbidden: React/JSX, `@workspace/ui`,
-  `@workspace/editor`, `@workspace/views`, commands/keybindings packages,
-  features, app-shell. Concrete clients (settings/vault/plugin) stay in shared
-  wiring behind its interfaces.
-- `@workspace/views` is a temporary legacy migration package (legacy React
-  hooks/preview components), receives no new consumers, and is deleted in
-  Stage 4.
-- Pure leaf packages: `@workspace/utils` separates pure core (signal,
-  `DisposableStore`) from React hooks entry; `@workspace/commands` and
-  `@workspace/keybindings` separate pure services from React entries;
-  `@workspace/icons` owns pure glyph data/name resolution/DOM SVG; React `Icon`
-  remains in `@workspace/ui`; `@workspace/ui` keeps a pure main barrel until
-  Stage 4 removes first-party React.
+  `@workspace/editor`, commands/keybindings packages, features, app-shell.
+  Concrete clients (settings/vault/plugin) stay in shared wiring behind its
+  interfaces.
+- `@workspace/views` is deleted and banned (`check-ui-contract.mjs`,
+  `check-package-dependencies.mjs`).
+- Pure leaf packages (`@workspace/utils`, `@workspace/commands`,
+  `@workspace/keybindings`, `@workspace/icons`, `@workspace/ui`) are React-free;
+  `/react` and `/react-entry` subpaths are deleted. `@workspace/icons` owns
+  glyph data, icon-name resolution, and DOM SVG; `@workspace/ui` re-exports
+  pure helpers and `vanilla-primitive/` controls over `@ui-sdk/core`.
 - Features expose explicit runtime descriptors/activation functions with no
   import-time side effects; the host registers feature runtimes explicitly.
 
@@ -109,7 +107,7 @@ reset registry:
 3. `ViewStateRegistry` — sole passive view-state harvester;
 4. imperative `Workspace`, `DragController`, workspace persistence controller;
 5. `ViewRegistry` and `ViewHost` with lazy first-visible mount and native
-   `BasaltView` lifecycle; temporary `LegacyViewBridge`/`OverlayHost`;
+   `BasaltView` lifecycle; imperative `OverlayHost` (`nativeOverlays.ts`);
 6. plugin host + contribution registry, vault/plugin command/keybinding scopes;
 7. search service, graph session service, unified recents, bookmarks service,
    tag-record service, notices routed from host;
@@ -147,13 +145,12 @@ generation advance) call registered reset hooks.
   `frame1_task0`, `frame1_task1`, `raf_frame1`, `frame1_start`,
   `workspace_painted`), `forceLayoutFlush()`, deferred preload scheduling, and
   single-shot report shape.
-- **Stage 2 lazy activation seam (`#626`):** `main.ts` -> `BasaltHost` boots
-  splash and boot-error states strictly without React, `@ui-sdk/react`, Zustand,
-  or editor chunks. `app-shell/hostVaultLoader.ts` dynamically loads
-  `AppRuntime`, contributions, legacy status/zoom sources, and
-  `LegacyViewBridge` only when activating/switching/creating a vault;
-  `reactEscapeRoot.tsx` loads lazily only for `CreateVaultDialog` on splash or
-  allowlisted legacy views/vendor islands while active. `HostDevBridge` swaps to
+- **Lazy activation seam:** `main.ts` -> `BasaltHost` boots splash and
+  boot-error states strictly without React, `@ui-sdk/react`, Zustand, or editor
+  chunks. `app-shell/hostVaultLoader.ts` dynamically loads the vault runtime,
+  contributions, and native views only when activating/switching/creating a
+  vault; `app-shell/vendorEscapeRoot.tsx` loads lazily only for quarantined
+  Excalidraw/XYFlow vendor islands. `HostDevBridge` swaps to
   `shared/dev/noopDevBridge.ts` in stock production builds so zero `__basalt*`
   literals ship.
 
@@ -168,4 +165,5 @@ scope. DOM binding helpers live in `@workspace/ui` on top of that core.
 - Continuous state exposes `ReadonlySignal<T>` (`.get()`, `.subscribe()`);
   discrete notifications/invalidations stay on `app.events`.
 - No second signal implementation; local ephemeral view state stays local.
-- Bridges to React only inside the temporary legacy bridge/vendor escape root.
+- Vendor islands (`features/canvas`, `features/drawing`) receive injected plain
+  props through `app-shell/vendorEscapeRoot.tsx`.

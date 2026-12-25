@@ -58,11 +58,11 @@ All first-party Basalt code is **pure Vanilla TypeScript** using:
 3. `@ui-sdk/core`-backed `vanilla-primitive/` controls with agent descriptors.
 
 There is no second signal implementation; local ephemeral state stays local to
-views. React is quarantined to one lazy host-owned escape root for temporary
-legacy views/modals and the two vendor islands. SolidJS is rejected (avoid a
-third rendering model, dual JSX toolchain, and agents breaking reactivity).
-At Stage 4 every first-party React view/modal and every legacy React hook is
-deleted; `@workspace/views` is removed.
+views. React is quarantined to `app-shell/vendorEscapeRoot.tsx` for the two
+vendor islands (`features/canvas`, `features/drawing`). SolidJS is rejected
+(avoid a third rendering model, dual JSX toolchain, and agents breaking
+reactivity). Stage 4 deleted every first-party React view/modal, legacy React
+hook, `@workspace/views`, `LegacyViewBridge`, and `reactEscapeRoot.tsx`.
 
 ## 3. Vanilla Primitives & Agent Surface
 
@@ -83,8 +83,7 @@ deleted; `@workspace/views` is removed.
 
 ## 4. Native `BasaltView`, `ViewHost`, Overlay Host & Escape Root
 
-`ViewDescriptor`'s primary contract is the native view factory/lifecycle;
-legacy React components are adapted only inside the temporary bridge.
+`ViewDescriptor`'s primary contract is the native view factory/lifecycle.
 
 ```ts
 interface ViewMountContext {
@@ -110,18 +109,18 @@ interface BasaltView {
   engines. Dispose only on leaf close or view-type change.
 - Views register passive view-state providers through context;
   `ViewStateRegistry` is the sole harvester.
-- **Single React escape root:** host-owned, keyed by stable per-leaf host
-  elements, shared by remaining legacy views/modals and vendor islands; one
-  React runtime, one portal/context boundary. Reparenting/hiding moves host DOM,
-  never React keys/roots.
-- **Imperative lazy `OverlayHost`:** owns the modal/picker/notice stack and
-  mounts a remaining React modal only while open. Canvas/Drawing modals,
-  pickers, conflict banners, context menus, recovery, settings, search, export,
+- **Single React escape root (`app-shell/vendorEscapeRoot.tsx`):** host-owned,
+  keyed by stable per-leaf host elements, shared exclusively by the quarantined
+  vendor islands (`features/canvas`, `features/drawing`); one React runtime, one
+  portal/context boundary. Reparenting/hiding moves host DOM, never React
+  keys/roots.
+- **Imperative lazy `OverlayHost` (`nativeOverlays.ts`):** owns the modal/
+  picker/notice stack with zero React bridge. Canvas/Drawing modals, pickers,
+  conflict banners, context menus, recovery, settings, search, export,
   template/task pickers and plugin notices route through host overlay/notice
   services, never clipped by `.workspace-leaf { contain: strict; }`.
-- **`LegacyViewBridge`:** one typed, allowlisted compatibility surface owned by
-  host/runtime with a deletion ledger; never a second service locator and never
-  owns state. Deleted in Stage 4 with absent-module tests.
+- **Deleted in Stage 4:** `LegacyViewBridge`, `reactEscapeRoot.tsx`,
+  `@workspace/views`, and the React overlay bridge (`check-ui-contract.mjs`).
 
 ## 5. Tier 3 Proof Slice Before Bulk Migration
 

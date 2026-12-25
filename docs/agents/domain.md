@@ -6,7 +6,7 @@ This repo is **single-context**: one root `GLOSSARY.md` and `docs/adr/`.
 
 ## Before exploring, read on demand
 
-- **`ARCHITECTURE.md`** at the repo root: the always-required current ownership map (boot/vault lifecycle, `App` hub, `AppRuntime`, `ViewServices`, workspace, data flow, persistence tiers, Rust invariants, reuse triage). Read it before any design or code change; it is not a lazy doc.
+- **`ARCHITECTURE.md`** at the repo root: the always-required current ownership map (`BasaltHost`, `VaultRuntime`/`AppHub`, `DocumentAuthority`, `ViewStateRegistry`, workspace, data flow, persistence tiers, Rust invariants, reuse triage). Read it before any design or code change; it is not a lazy doc.
 - **`GLOSSARY.md`** at the repo root: do not load it whole (it is large); grep the term or section you need and read only that entry.
 - **`docs/adr/`**: read the index and ADRs that touch the area you're about to work in.
 

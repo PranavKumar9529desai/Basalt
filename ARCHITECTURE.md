@@ -1,10 +1,9 @@
 # Basalt Architecture — Locked Target System Map
 
 > Always-loaded with [`AGENTS.md`](./AGENTS.md). This is the single canonical
-> ownership map for the locked architecture (spec #599, ADRs 0149–0153).
-> Implementation lands in dependency order through tickets #600–#648; any
-> legacy path named as deleted below must not be extended, and each stage
-> removes its old path in the same change. Rules live in
+> ownership map for the locked architecture (spec #599, ADRs 0149–0153,
+> implemented through tickets #600–#648). Legacy paths named as deleted below
+> are absent and mechanically enforced. Rules live in
 > [`CONVENTIONS.md`](./CONVENTIONS.md), vocabulary in
 > [`GLOSSARY.md`](./GLOSSARY.md), detail in
 > [`docs/conventions/`](./docs/conventions/), rationale in
@@ -99,9 +98,12 @@ embed caches; Stage 2 landed `BasaltHost` (`app-shell/basaltHost.ts`), native
 shell chrome (`hostChrome.ts`, `statusBarController.ts`,
 `vaultProfileController.ts`, `windowControlsController.ts`, `hudChrome.ts`),
 imperative `OverlayHost` with reset handlers, native plugin overlay hosts
-(`pluginOverlays.ts`), `ViewHost` + temporary `LegacyViewBridge`, and lazy
-`hostVaultLoader.ts` so `main.ts` -> `BasaltHost` (boot, splash, boot-error)
-stays 100% React-free. No module-level mutable state lives outside a host
+(`pluginOverlays.ts`), `ViewHost`, native `BasaltView` surfaces, lazy
+`hostVaultLoader.ts`, and `vendorEscapeRoot.tsx` (quarantined Excalidraw/XYFlow
+vendor islands only). Stage 4 deleted `LegacyViewBridge`, `reactEscapeRoot.tsx`,
+`@workspace/views`, `@fullcalendar/react`, and all first-party React/Zustand so
+`main.ts` -> `BasaltHost` and all first-party views run 100% pure imperative
+TypeScript. No module-level mutable state lives outside a host
 or vault owner. The active vault path exists only on the vault runtime/vault
 client session info; Main's mirror is read-only protocol state.
 
@@ -110,10 +112,10 @@ client session info; Main's mirror is read-only protocol state.
 `ViewDescriptor` metadata, event map, document/settings/workspace contracts,
 shared domain types) plus pure domain classes (`DocumentAuthority`,
 `ViewStateRegistry`, `EventBus`). Forbidden imports: React/JSX, `@workspace/ui`,
-`@workspace/editor`, `@workspace/views`, commands/keybindings packages,
+`@workspace/editor`, commands/keybindings packages,
 features, app-shell. Concrete clients (settings/vault/plugins) stay in shared
-wiring behind these interfaces. `@workspace/views` is a temporary legacy
-migration package, no new consumers, deleted Stage 4.
+wiring behind these interfaces. `@workspace/views` is deleted and banned
+(`check-ui-contract.mjs`, `check-package-dependencies.mjs`).
 
 **Central data flow (ADR-0140/0147/0153):**
 
@@ -145,7 +147,7 @@ packages/utils · packages/theme · packages/platform · packages/commands · pa
         │
         ▼
 packages/app-api                 pure contracts + pure domain classes
-        ├──► packages/ui         pure main entry + explicit React component subpaths
+        ├──► packages/ui         pure non-React primitives + DOM bindings
         ▼
 features/<name>/                 types.ts · runtime.ts (boot-safe pure) · index.ts (lazy UI)
         │
@@ -156,11 +158,13 @@ shared/                          cross-feature imperative wiring (no React in ru
 app-shell/                       main.ts · BasaltHost/VaultRuntime · imperative chrome · registrations
 ```
 
-- `@workspace/utils` separates pure core (signal, `DisposableStore`) from React
-  hooks entry; `commands`/`keybindings` separate pure services from React
-  entries; `@workspace/icons` is pure glyph data/name resolution/DOM SVG while
-  React `Icon` stays in `@workspace/ui`; `@workspace/ui` keeps a pure main
-  barrel until Stage 4 removes first-party React.
+- `@workspace/utils`, `@workspace/commands`, `@workspace/keybindings`,
+  `@workspace/icons`, and `@workspace/ui` are pure, React-free packages
+  (`check-package-dependencies.mjs`, `check-pure-leaf-graph.mjs`). React
+  entrypoints (`/react`, `/react-entry`) and `packages/views` are deleted.
+  `@workspace/icons` owns glyph data/name resolution/DOM SVG; `@workspace/ui`
+  re-exports pure DOM/icon helpers and `vanilla-primitive/` controls over
+  `@ui-sdk/core`.
 - Each feature exposes `runtime.ts` (explicit descriptor/activation, pure
   controllers/registrations, zero import-time side effects, zero React/heavy
   vendors) and lazy `index.ts` (views/modals/factories only, no runtime
@@ -190,14 +194,14 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
   `onHide` suspend/resume; dispose on leaf close/type change. Passive view-state
   providers registered through `ViewMountContext` are harvested only by
   `ViewStateRegistry`.
-- **React escape root & overlay host:** one host-owned shared React portal root
-  serves remaining legacy views/modals and quarantined vendor islands
-  (`features/drawing`, `features/canvas`); stable per-leaf host elements survive
-  reparent/hide. `OverlayHost` is imperative and lazy, owns modal/picker/notice
-  stack, mounts remaining React modals only while open, and hoists modal/
-  picker/conflict-banner/context-menu UI out of leaf containment. Temporary
-  `LegacyViewBridge` is typed, allowlisted, never owns state, has a deletion
-  ledger, deleted Stage 4.
+- **React escape root & overlay host:** one host-owned lazy portal root
+  (`app-shell/vendorEscapeRoot.tsx`) serves only quarantined React vendor
+  islands (`features/drawing`, `features/canvas`); stable per-leaf host elements
+  survive reparent/hide. `OverlayHost` is purely imperative and lazy
+  (`nativeOverlays.ts`), owns the modal/picker/notice stack, and hoists
+  modal/picker/conflict-banner/context-menu UI out of leaf containment.
+  `LegacyViewBridge`, `reactEscapeRoot.tsx`, and the React overlay bridge are
+  deleted (`check-ui-contract.mjs`).
 - **Commands/keybindings:** `BasaltHost` exposes factory-created typed instances
   via `AppHub`; core contributions register once on host; vault/plugin
   contributions register through a vault-scoped registry and dispose/reload on
@@ -215,10 +219,11 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
   DOM binding helpers in `@workspace/ui` and `@ui-sdk/core` `vanilla-primitive/`
   controls. No SolidJS, no second signal implementation, no Zustand. Local
   state stays local to the view.
-- React is quarantined to the one host-owned lazy escape root for temporary
-  legacy migration and React-only vendor islands; after Stage 4 no first-party
-  React remains. Calendar runs natively on `@fullcalendar/core`; Canvas keeps
-  `@xyflow/react` as a lazy vendor island; Excalidraw stays lazy.
+- React is quarantined to `app-shell/vendorEscapeRoot.tsx` for React-only
+  vendor islands (`features/canvas`, `features/drawing`); zero first-party
+  React remains (`check-ui-contract.mjs`). Calendar runs natively on
+  `@fullcalendar/core`; Canvas keeps `@xyflow/react` as a lazy vendor island;
+  Excalidraw stays lazy.
 - `vanilla-primitive/` expands only with one isolated private-renderer adapter,
   fixed attribute merge/class/style composition, documented dialog cleanup and
   segmented item update contract, and `.agent.test.ts` parity for every adapter.
@@ -321,32 +326,28 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
 
 ## 9. Enforcement & deletion ledger
 
-Active Stage 1 gates in `bun run lint` / `package.json`:
-- `scripts/checks/check-pure-leaf-graph.mjs` (15 pure entries zero-React graph check)
+Active final gates in `bun run lint` / `package.json`:
+- `scripts/checks/check-pure-leaf-graph.mjs` (13 pure entries zero-React graph check)
 - `packages/app-api/scripts/check-dependency-direction.mjs` (`check:app-api-deps`)
 - `scripts/checks/check-feature-entrypoints.mjs` (pure runtime graphs, isolated lazy barrels, zero deep-feature-import suppressions, vendor-only chunk groups)
 - `scripts/checks/check-suppressions.mjs` + `scripts/checks/suppressions.ledger.json` (reasoned suppressions, shrink-only ratchet, file-level disables banned in runtime layers)
 - `scripts/checks/check-rust-write-lane.mjs` (raw `std::fs` note mutation ban outside lane/choke)
 - `scripts/checks/check-settings-contract.mjs` (static schema/defaults/keys integrity + conditional Rust clean-diff), `check:settings-schema`, `check:settings-migration` (TS + Rust schema & no-loss migration tests in `check:types`/`check:release`)
+- `scripts/checks/check-ui-contract.mjs` (20 deleted legacy modules absent, `InputClearButton` importer allowlist, reduced-motion & floating-surface checks, first-party React/JSX ban outside `features/canvas`, `features/drawing`, and `app-shell/vendorEscapeRoot.tsx`, removed legacy service-locator/bridge symbol ban)
+- `scripts/checks/check-package-dependencies.mjs` (first-party packages and desktop manifest free of banned React/Zustand/router/legacy-views deps and removed React exports)
+- `scripts/checks/check-runtime-globals.mjs` (`window.__basalt*` confinement to `HostDevBridge` and the one-shot early-IPC handoff)
+- `scripts/checks/check-workspace-css-contract.mjs` + `scripts/checks/check-workspace-barrel-surface.mjs` (workspace containment/CSS and 38-export curated barrel gates)
+- `apps/desktop/vite/plugins.ts` (`assertCleanEntryPreload`) + `apps/desktop/vite/chunkGraph.ts` (`findEagerClosureViolations`) + `apps/desktop/vite/chunks.test.ts` (zero-React eager-chunk gate: rejects `react`/`react-dom`/`scheduler`/`@ui-sdk/react` module IDs and React/Zustand/heavy vendor chunk prefixes across the full entry static closure; splits pure `ui-sdk-core` from vendor bands; `HostDevBridge` swaps to `shared/dev/noopDevBridge.ts` in stock prod builds so zero `__basalt*` literals ship)
+- `check:command-ids`, `check:command-icons`, `check:api-surface`, `check:agent-docs`, `check:asset-formats`, `check:types`, `verify:wasm`
 
-- `apps/desktop/vite/plugins.ts` (`assertCleanEntryPreload`) + `apps/desktop/vite/chunkGraph.ts` (`findEagerClosureViolations`) + `apps/desktop/vite/chunks.test.ts` (Stage 2 active zero-React eager-chunk gate: rejects `react`/`react-dom`/`scheduler`/`@ui-sdk/react` module IDs and React/Zustand/heavy vendor chunk prefixes across the full entry static closure; splits pure `ui-sdk-core` from `@ui-sdk/react` bands and `zustand-vendor` from pure `app-shared`; `HostDevBridge` swaps to `shared/dev/noopDevBridge.ts` in stock prod builds so zero `__basalt*` literals ship)
-
-Planned/continuing gates (ADR-0150/0152/0153, roadmap doc 05): no React/JSX in
-runtime layers/host/app-api/pure feature entries and final first-party ban after
-Stage 4; no module mutable singletons; no `window.__basalt*` outside
-`HostDevBridge` and one early-IPC handoff; generated tables clean-diff;
-unfiltered command-manifest validation; agent-adapter tests; absent-module
-checks for deleted legacy owners; rule completeness.
-
-Deleted in stages: TanStack Router/route tree/`main.tsx`/`AppShell`/
+Deleted across Stages 1–4: TanStack Router/route tree/`main.tsx`/`AppShell`/
 `WorkspaceHost`/`bootstrapSession`/`AppRuntime`/`ViewServices`/`PickerServices`
 and accessors, `WorkingCopyRegistry`, editor dirty sets/save timers,
 `markTabDirty`, `pendingFileViewStates`, noteIO flights, module-global caches,
-`LeafPortalHost`, legacy `@workspace/views`, `LegacyViewBridge`/`OverlayHost`
-React bridge, `@fullcalendar/react`, first-party Zustand/React (Stage 4), and
-all legacy dual-write/duplicate snapshot fields. The only compatibility code is
-persisted-data migration modules plus the bounded Stage 2 legacy bridge with a
-deletion test.
+`LeafPortalHost`, `@workspace/views`, `LegacyViewBridge`, `reactEscapeRoot.tsx`,
+React `OverlayHost` bridge, `@fullcalendar/react`, first-party Zustand/React,
+and all legacy dual-write/duplicate snapshot fields. The only compatibility code
+is persisted-data migration modules.
 
 ## 10. Reuse triage — before creating anything
 
@@ -361,9 +362,9 @@ persistence owners require an ADR.
 | Vault read / mutation / save | Rust command + write lane / generated endpoint / `DocumentAuthority` + shared hook pattern |
 | New IPC endpoint | Rust manifest/handler + codegen; never a separate transport or hand-maintained table |
 | Open/create/switch vault | `BasaltHost` switch barrier + `VaultRuntime` construction; no route/bootstrap session |
-| New view or pane surface | `ViewDescriptor` with native `BasaltView` + explicit registration; temporary React only through legacy bridge |
+| New view or pane surface | `ViewDescriptor` with native `BasaltView` + explicit registration; vendor islands only via `vendorEscapeRoot.tsx` |
 | New user action | `commands.json` + `commandDeclaration` + host/vault-scoped `ContributionHost` |
-| New UI control | `packages/ui/src/components/ui/vanilla-primitive/` adapter (+ agent test); React adapters only in legacy/vendor escape |
+| New UI control | `packages/ui/src/components/ui/vanilla-primitive/` adapter (+ `.agent.test.ts`); no React adapters |
 | New shared hook/action | `shared/` existing concern pattern; pure contracts in `@workspace/app-api` |
 | New state | host/vault service + `ReadonlySignal`/`app.events`; local view state stays local; no mirror store/global |
 | New event / invalidation | existing `AppEventMap`/ingress topic; no second bus |

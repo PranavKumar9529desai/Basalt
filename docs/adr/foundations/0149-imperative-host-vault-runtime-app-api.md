@@ -36,8 +36,8 @@ recovery:
 - lazy WASM runtime with readiness/error state and injected link rules;
 - boot failure screen, persistent transition overlay, and `HostDevBridge` for
   dev/bench/agent hooks;
-- the single lazy React escape root used only by the temporary legacy bridge
-  and quarantined vendor islands.
+- the single lazy React escape root (`app-shell/vendorEscapeRoot.tsx`) used
+  only by quarantined vendor islands (`features/canvas`, `features/drawing`).
 
 `earlyIpc` stays a tiny separate boot-kickstart entry. Its one-shot handoff is
 consumed and deleted by `BasaltHost`.
@@ -90,9 +90,8 @@ Forbidden imports from `app-api`: React/JSX, `@workspace/ui`, `@workspace/editor
 mechanically. Concrete clients such as settings/vault/plugin clients stay in
 shared wiring behind `app-api` interfaces.
 
-`@workspace/views` becomes a temporary migration package for legacy React hooks
-and preview components. It receives no new consumers and is deleted in Stage 4
-after absent-module checks.
+`@workspace/views` is deleted in Stage 4 with absent-module checks
+(`check-ui-contract.mjs`, `check-package-dependencies.mjs`).
 
 ### Ownership rules
 
@@ -118,18 +117,17 @@ TanStack Router and its route tree, React renderer entry `main.tsx`,
 accessors (`useViewServices`, `getViewServices`, `usePickerServices`,
 `getViewEndpoints`, `getViewTransport`, `getSharedEndpoints`,
 `getBootEndpoints`), `stashPendingBoot`/`takePendingBoot`, route invalidation
-threading, and the StrictMode deferred-disposal workaround. Stage 2 keeps only
-the bounded, allowlisted `LegacyViewBridge` and `OverlayHost` described in
-ADR-0151; Stage 4 deletes them.
+threading, and the StrictMode deferred-disposal workaround. Stage 4 also
+deleted `LegacyViewBridge`, `reactEscapeRoot.tsx`, and the React `OverlayHost`
+bridge; `OverlayHost` is now purely imperative (`nativeOverlays.ts`).
 
 ## Verification
 
-- Stage 2 integration gate (#626): `BasaltHost` (`app-shell/basaltHost.ts`)
-  boots pure TS (`main.ts` -> splash -> `boot-error`) with zero React;
-  `hostVaultLoader.ts` lazily loads `AppRuntime`/legacy views/`LegacyViewBridge`
-  only when activating a vault; `OverlayHost` resets vault HUDs/modals through
-  registered reset handlers; `HostDevBridge` swaps to `shared/dev/noopDevBridge.ts`
-  in stock production builds so zero `__basalt*` literals ship.
+- Stage 4 final gate (#647–#648): `LegacyViewBridge`, `reactEscapeRoot.tsx`,
+  `@workspace/views`, `@fullcalendar/react`, and first-party React/Zustand are
+  deleted and mechanically blocked by `check-ui-contract.mjs` and
+  `check-package-dependencies.mjs`. `vendorEscapeRoot.tsx` serves only
+  quarantined Excalidraw/XYFlow vendor islands.
 - Host/vault lifecycle tests cover splash, cold/warm boot, vault switch,
   dirty-flush abort/timeout, quit barrier, Core respawn reset hooks, and HMR
   disposal.

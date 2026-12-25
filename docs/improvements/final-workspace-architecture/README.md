@@ -1,8 +1,7 @@
 # Final Workspace & Data-Flow Architecture Plan
 
-> **Status:** Locked architecture baseline — ADR freeze complete by ticket #600
-> (T01), spec issue #599. Implementation is broken into 49 dependency-ordered
-> tickets #600–#648. No implementation ticket lands before its blockers close.
+> **Status:** Complete — ADR freeze landed in ticket #600 (T01), spec issue
+> #599; Stages 1–4 implemented and verified through tickets #600–#648.
 > **Purpose:** Ground-truth specification for Basalt's final end-to-end boot,
 > data-flow, single-source authority, wire-protocol, UI-layer, and enforcement
 > architecture, written so any human or agent has full context without
@@ -43,7 +42,7 @@ flowchart TB
     PORT["Single DirectTransport (MessagePort v5)<br/>RPC + event frames · pre-attach replay · replaceable activePort"]
     HUB["VaultRuntime / AppHub (vault-lifetime)<br/>vault · columnar tree · documents · viewStates<br/>workspace · views/ViewHost · settings overlay · commands overlay<br/>plugins · search · graph · recents · bookmarks · tags"]
     CHROME["Native Shell Chrome (@ui-sdk/core vanilla-primitive)<br/>Workspace DOM · StatusBar · VaultProfile · LeafHeader · Overlays · Plugin Hosts"]
-    VIEWS["ViewHost on leaf.contentEl<br/>All first-party views: pure Vanilla TS + Signal<T><br/>(CodeMirror · WebGL Graph · FileExplorer · Bases · Settings · Kanban · Calendar)<br/>Single host-owned lazy React escape root only for<br/>temporary legacy views/modals + Excalidraw/XYFlow vendor islands"]
+    VIEWS["ViewHost on leaf.contentEl<br/>All first-party views: pure Vanilla TS + Signal<T><br/>(CodeMirror · WebGL Graph · FileExplorer · Bases · Settings · Kanban · Calendar)<br/>Single host-owned vendorEscapeRoot.tsx only for<br/>quarantined Excalidraw/XYFlow vendor islands"]
     HOST --> PORT
     HOST --> HUB
     HUB --> CHROME
