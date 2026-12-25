@@ -40,7 +40,7 @@ import {
   scanNoteOutlineSync,
 } from "../wikilink-wasm";
 import { installPluginRuntime } from "../pluginRuntime";
-import { useKeybindingService } from "@workspace/keybindings/react";
+import type { KeybindingService } from "@workspace/keybindings/pure";
 import {
   getViewEndpoints,
   getViewServices,
@@ -140,7 +140,7 @@ export class EditorController {
   readonly initialState: EditorState;
   readonly services: ViewServices;
   readonly io: NoteIO;
-  readonly keybindingService: ReturnType<typeof useKeybindingService>;
+  readonly keybindingService: KeybindingService;
   readonly onTabChanged?: () => void;
   onDocumentReady?: (path: string) => void; onDocumentLoadError?: (path: string) => void;
   readonly leafId?: string;

@@ -7,7 +7,7 @@ import {
   type QueryResult,
   type TaskQuery,
 } from "@workspace/editor";
-import type { useKeybindingService } from "@workspace/keybindings/react";
+import type { KeybindingService } from "@workspace/keybindings/pure";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import type { LinkSuggestion, SaveStatus } from "../../../vault/types";
 
@@ -75,7 +75,7 @@ export interface EditorControllerOptions {
   leafId?: string;
   io: NoteIO;
   services: ViewServices;
-  keybindingService: ReturnType<typeof useKeybindingService>;
+  keybindingService: KeybindingService;
   currentTab: ViewTabInfo | null;
   setContextMenuState: (state: ContextMenuState | null) => void;
   onStatus: (status: string | null) => void;
