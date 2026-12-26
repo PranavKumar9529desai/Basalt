@@ -5,11 +5,15 @@
 //! modules: `notes`, `folders`, `assets`.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use basalt_vault::asset_index::compute_md5;
 use serde::Serialize;
 
 use crate::app_state::AppState;
+use crate::core::session::{
+    saved_text_fingerprint, CachedNote, VaultSession, BODY_CACHE_MAX_NOTE_BYTES,
+};
 use crate::error::{AppError, AppResult};
 
 use super::args::ExpectedRev;
@@ -40,13 +44,16 @@ pub struct OpenNoteResult {
     pub rev: String,
 }
 
-/// Metadata side of the fused note open payload: MD5 `rev` + persisted
-/// per-file view state. The note body travels as raw UTF-8 bytes alongside.
+/// Metadata side of the fused note open payload: MD5 `rev`, saved-text
+/// fingerprint matching the renderer reference, and persisted per-file view
+/// state. The note body travels as raw UTF-8 bytes alongside.
 #[derive(Debug, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenNoteBundleResult {
     pub rev: String,
     pub view_state: Option<String>,
+    /// Saved-text fingerprint (`length:fnv1aHex:sample` over UTF-16 units).
+    pub fingerprint: String,
 }
 
 /// Result of a CAS note write, carrying the post-lint content and updated `rev`.
@@ -295,47 +302,82 @@ pub fn open_note_with_rev(
     Ok(OpenNoteResult { content, rev })
 }
 
-/// Read note metadata (`rev` + Moka-cached per-file view state) and the raw
-/// UTF-8 body bytes in one binary-body IPC call. Cache hits borrow the shared
-/// `Arc<str>` and copy directly into the response body without an owned
-/// `String` clone or JSON escaping; invalid UTF-8/file failures stay coded
-/// errors instead of silent replacement.
+/// Cold bundle read: compute `rev` + saved-text fingerprint once while the
+/// bytes are in hand and cache them together with the shared body.
+fn read_bundle_from_disk(
+    session: &VaultSession,
+    rel_key: &str,
+    abs: &Path,
+) -> AppResult<(String, String, BinaryBodyBytes)> {
+    let bytes =
+        std::fs::read(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
+    let content = std::str::from_utf8(&bytes)
+        .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
+    let rev = compute_md5(&bytes);
+    let fingerprint = saved_text_fingerprint(content);
+    if content.len() > BODY_CACHE_MAX_NOTE_BYTES {
+        session.evict_cached_note(rel_key);
+        return Ok((rev, fingerprint, BinaryBodyBytes::from(bytes)));
+    }
+    let content_arc: Arc<str> = Arc::from(content);
+    session.cache_cached_note(
+        rel_key.to_string(),
+        CachedNote {
+            content: Arc::clone(&content_arc),
+            rev: rev.clone(),
+            fingerprint: fingerprint.clone(),
+        },
+    );
+    Ok((rev, fingerprint, BinaryBodyBytes::from(content_arc)))
+}
+
+/// Read note metadata (`rev` + saved-text fingerprint + Moka-cached per-file
+/// view state) and the raw UTF-8 body bytes in one binary-body IPC call.
+/// Cache hits borrow the cached metadata and `Arc<str>` body without
+/// rehashing; invalid UTF-8/file failures stay coded errors instead of silent
+/// replacement.
 pub fn open_note_bundle(
     state: &AppState,
     args: crate::commands::args::PathArgs,
 ) -> AppResult<(OpenNoteBundleResult, BinaryBodyBytes)> {
     let path = args.path;
-    let (lookup_key, rev, body) = if path.starts_with("view://") {
+    let (lookup_key, rev, fingerprint, body) = if path.starts_with("view://") {
         (
             path.clone(),
             compute_md5(b""),
+            saved_text_fingerprint(""),
             BinaryBodyBytes::Owned(Vec::new()),
         )
     } else {
         let session = state.session()?;
         session.unlinked_search.next();
         let rel_key = open_note_rel_key(&path, state)?;
-        let (rev, body) = if let Some(cached) = session.get_cached_note_arc(&rel_key) {
-            let rev = compute_md5(cached.as_bytes());
-            (rev, BinaryBodyBytes::from(cached))
+        let (rev, fingerprint, body) = if let Some(cached) = session.get_cached_note_entry(&rel_key)
+        {
+            (
+                cached.rev,
+                cached.fingerprint,
+                BinaryBodyBytes::from(cached.content),
+            )
         } else {
             let abs = resolve_md_path(&path, state)?;
-            let bytes = std::fs::read(&abs)
-                .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
-            let content = std::str::from_utf8(&bytes)
-                .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
-            let rev = compute_md5(&bytes);
-            session.cache_note(rel_key.clone(), content);
-            (rev, BinaryBodyBytes::from(bytes))
+            read_bundle_from_disk(&session, &rel_key, &abs)?
         };
-        (rel_key, rev, body)
+        (rel_key, rev, fingerprint, body)
     };
     // Look view state up under the same resolved key the note cache uses so
     // stem/possibly non-normalized spellings hit the persisted entry.
     let view_state = crate::commands::workspace::get_file_view_state(lookup_key, state)
         .ok()
         .flatten();
-    Ok((OpenNoteBundleResult { rev, view_state }, body))
+    Ok((
+        OpenNoteBundleResult {
+            rev,
+            view_state,
+            fingerprint,
+        },
+        body,
+    ))
 }
 
 /// Write content to a markdown file and re-index it in the vault.
@@ -1089,6 +1131,7 @@ mod tests {
         .expect("open_note_bundle");
         let original = "See [[b]] and [[b#Heading]].\n";
         assert_eq!(meta.rev, compute_md5(original.as_bytes()));
+        assert_eq!(meta.fingerprint, saved_text_fingerprint(original));
         assert_eq!(meta.view_state.as_deref(), Some(r#"{"line":7}"#));
         assert_eq!(body.as_ref(), original.as_bytes());
         let session = state.session().unwrap();
@@ -1108,6 +1151,7 @@ mod tests {
         )
         .expect("cached open_note_bundle");
         assert_eq!(cached_meta.rev, meta.rev);
+        assert_eq!(cached_meta.fingerprint, meta.fingerprint);
         assert_eq!(cached_meta.view_state, meta.view_state);
         assert_eq!(cached_body.as_ref(), original.as_bytes());
         let (stem_meta, stem_body) = open_note_bundle(
@@ -1118,6 +1162,7 @@ mod tests {
         )
         .expect("stem open_note_bundle");
         assert_eq!(stem_meta.rev, meta.rev);
+        assert_eq!(stem_meta.fingerprint, meta.fingerprint);
         assert_eq!(
             stem_meta.view_state.as_deref(),
             Some(r#"{"line":7}"#),
@@ -1147,6 +1192,7 @@ mod tests {
         )
         .expect("empty open_note_bundle");
         assert_eq!(empty_meta.rev, compute_md5(b""));
+        assert_eq!(empty_meta.fingerprint, saved_text_fingerprint(""));
         assert!(empty_meta.view_state.is_none());
         assert!(empty_body.is_empty());
 
@@ -1161,6 +1207,7 @@ mod tests {
         )
         .expect("unicode open_note_bundle");
         assert_eq!(unicode_meta.rev, compute_md5(unicode.as_bytes()));
+        assert_eq!(unicode_meta.fingerprint, saved_text_fingerprint(unicode));
         assert_eq!(unicode_body.as_ref(), unicode.as_bytes());
 
         // Virtual tabs carry an empty body and empty MD5, matching open_note.
@@ -1172,7 +1219,51 @@ mod tests {
         )
         .expect("virtual open_note_bundle");
         assert_eq!(virtual_meta.rev, compute_md5(b""));
+        assert_eq!(virtual_meta.fingerprint, saved_text_fingerprint(""));
         assert!(virtual_body.is_empty());
+    }
+
+    #[test]
+    fn open_note_bundle_cache_hit_returns_stored_rev_and_fingerprint_without_rehashing() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        std::fs::write(root.join("cached.md"), "disk body\n").unwrap();
+        let session = state.session().unwrap();
+        session.body_cache.insert(
+            "cached.md".to_string(),
+            crate::core::session::CachedNote {
+                content: Arc::from("cached body"),
+                rev: "cached-rev".to_string(),
+                fingerprint: "cached-fp".to_string(),
+            },
+        );
+
+        let (meta, body) = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "cached.md".to_string(),
+            },
+        )
+        .expect("cached open_note_bundle");
+        assert_eq!(meta.rev, "cached-rev");
+        assert_eq!(meta.fingerprint, "cached-fp");
+        assert_eq!(body.as_ref(), b"cached body");
+
+        // Invalidation drops the cached metadata; the next open recomputes
+        // rev + fingerprint from the current disk bytes.
+        session.invalidate_cached_note("cached.md");
+        let (fresh_meta, fresh_body) = open_note_bundle(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "cached.md".to_string(),
+            },
+        )
+        .expect("fresh open_note_bundle");
+        assert_eq!(fresh_meta.rev, compute_md5(b"disk body\n"));
+        assert_eq!(
+            fresh_meta.fingerprint,
+            saved_text_fingerprint("disk body\n")
+        );
+        assert_eq!(fresh_body.as_ref(), b"disk body\n");
     }
 
     #[test]
@@ -1188,6 +1279,7 @@ mod tests {
         )
         .expect("large open_note_bundle");
         assert_eq!(large_meta.rev, compute_md5(large.as_bytes()));
+        assert_eq!(large_meta.fingerprint, saved_text_fingerprint(&large));
         assert_eq!(large_body.len(), large.len());
         assert_eq!(large_body.as_ref(), large.as_bytes());
         let session = state.session().unwrap();
@@ -1207,7 +1299,12 @@ mod tests {
         .expect("replaced open_note_bundle");
         assert_eq!(replaced_body.as_ref(), b"short replacement\n");
         assert_eq!(replaced_meta.rev, compute_md5(b"short replacement\n"));
+        assert_eq!(
+            replaced_meta.fingerprint,
+            saved_text_fingerprint("short replacement\n")
+        );
         assert_ne!(replaced_meta.rev, large_meta.rev);
+        assert_ne!(replaced_meta.fingerprint, large_meta.fingerprint);
 
         // Invalid UTF-8 is a coded error, never lossy replacement.
         std::fs::write(root.join("invalid.md"), [0x66_u8, 0xff, 0xfe]).unwrap();
@@ -1294,6 +1391,12 @@ mod tests {
         let metadata: serde_json::Value = serde_json::from_slice(decoded.json.unwrap()).unwrap();
         let expected = b"See [[b]] and [[b#Heading]].\n";
         assert_eq!(metadata["rev"], serde_json::json!(compute_md5(expected)));
+        assert_eq!(
+            metadata["fingerprint"],
+            serde_json::json!(saved_text_fingerprint(
+                std::str::from_utf8(expected).unwrap()
+            ))
+        );
         assert!(metadata.get("content").is_none());
         assert!(metadata.get("viewState").is_some());
         assert_eq!(decoded.binary, expected);

@@ -58,7 +58,7 @@ pub(crate) struct WriteState {
     pub(crate) vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
     /// Recovery store, so off-main-thread writers capture versions too.
     pub(crate) workspace_db: Arc<RwLock<Option<crate::workspace::WorkspaceDb>>>,
-    pub(crate) body_cache: moka::sync::Cache<String, std::sync::Arc<str>>,
+    pub(crate) body_cache: moka::sync::Cache<String, crate::core::session::CachedNote>,
     pub(crate) body_revision: Arc<std::sync::atomic::AtomicU64>,
     pub(crate) vault_path: PathBuf,
     /// Session generation token at snapshot time. Off-thread writers

@@ -117,7 +117,7 @@ fn write_lane_for_paths(
         self_writes: Arc::clone(&ports.self_writes),
         vault_db: Arc::clone(&ports.vault_db),
         workspace_db: Arc::clone(&ports.workspace_db),
-        body_cache: moka::sync::Cache::new(16),
+        body_cache: moka::sync::Cache::new(16), // CachedNote inferred from WriteState
         body_revision: Arc::new(std::sync::atomic::AtomicU64::new(0)),
         vault_path: ports.vault_path.clone(),
         session_token: basalt_types::GenerationSource::default().token(),

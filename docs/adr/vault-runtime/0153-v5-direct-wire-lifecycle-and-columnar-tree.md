@@ -83,12 +83,19 @@ against declarations, separately from IPC endpoint tables.
 ### `open_note_bundle` binary-body endpoint
 
 `open_note_bundle` is a generated binary-body endpoint: a tiny metadata JSON
-section with revision and view state plus a raw UTF-8 markdown body from disk
-or Rust cache. The cache read path returns `Arc<str>`/bytes so the body is
-written without an owned `String` clone and without JSON escaping/parsing.
-Invalid UTF-8 or file errors are coded errors, not silent replacement.
-`open_note`/`open_note_with_rev` remain JSON queries for small non-editor
-callers.
+section with revision (`rev`), persisted per-file `viewState`, and the
+saved-text `fingerprint` alongside a raw UTF-8 markdown body from disk or Rust
+cache. The fingerprint is the exact editor saved-text reference
+(`length:fnv1aHex:sample` over UTF-16 code units with the bounded head/mid/tail
+sample and whole-text rule for `<=128` units) computed once while the Rust core
+owns the bytes; the JS implementation remains the reference for save-side
+revalidation and fallback when a payload lacks the field. The Rust note cache
+stores `rev` and `fingerprint` with the cached body so cache hits return them
+without rehashing MD5 or the fingerprint, and invalidates on file changes. The
+cache read path returns `Arc<str>`/bytes so the body is written without an owned
+`String` clone and without JSON escaping/parsing. Invalid UTF-8 or file errors
+are coded errors, not silent replacement. `open_note`/`open_note_with_rev`
+remain JSON queries for small non-editor callers with unchanged behavior.
 
 ### Columnar `VaultTreeIndex`
 

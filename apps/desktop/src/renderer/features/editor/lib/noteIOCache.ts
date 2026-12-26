@@ -66,13 +66,19 @@ export class NoteIOCache {
         const content = new TextDecoder("utf-8", { fatal: true }).decode(
           bundle.body,
         );
-        const { rev, viewState } = bundle.metadata;
-        if (!viewState) return { content, rev };
-        try {
-          return { content, rev, viewState: JSON.parse(viewState) };
-        } catch {
-          return { content, rev };
+        const { rev, viewState, fingerprint } = bundle.metadata;
+        const result: NoteReadResult = { content, rev };
+        if (typeof fingerprint === "string" && fingerprint.length > 0) {
+          result.fingerprint = fingerprint;
         }
+        if (viewState) {
+          try {
+            result.viewState = JSON.parse(viewState);
+          } catch {
+            // Malformed view state falls back to a clean open.
+          }
+        }
+        return result;
       },
     );
   }

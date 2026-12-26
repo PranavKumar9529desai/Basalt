@@ -15,7 +15,7 @@ import type { EditorViewServices } from "../../types";
 import { createEndpointTables } from "@workspace/platform";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
-import { NoteCasTracker } from "./saveCas";
+import { NoteCasTracker, savedTextFingerprint } from "./saveCas";
 import { TransportCallError } from "@workspace/platform";
 
 const conflictError = () =>
@@ -1458,6 +1458,48 @@ describe("EditorController", () => {
 
       controller.destroy();
       parent.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("consumes the bundle saved-text fingerprint and falls back to the JS fingerprint only when absent", async () => {
+    vi.useFakeTimers();
+    try {
+      const provided = makeController(tabA, {
+        readFileWithRev: vi.fn().mockResolvedValue({
+          content: "hello world",
+          rev: "r-fp",
+          fingerprint: "11:custom:custom",
+        }),
+      });
+      const parentA = document.createElement("div");
+      document.body.appendChild(parentA);
+      const viewA = new EditorView({ parent: parentA });
+      provided.controller.setView(viewA);
+      await vi.runAllTimersAsync();
+      expect(provided.controller.getSavedFingerprint(tabA.path)).toBe(
+        "11:custom:custom",
+      );
+      provided.controller.destroy();
+      parentA.remove();
+
+      const fallback = makeController(tabA, {
+        readFileWithRev: vi.fn().mockResolvedValue({
+          content: "hello world",
+          rev: "r-js",
+        }),
+      });
+      const parentB = document.createElement("div");
+      document.body.appendChild(parentB);
+      const viewB = new EditorView({ parent: parentB });
+      fallback.controller.setView(viewB);
+      await vi.runAllTimersAsync();
+      expect(fallback.controller.getSavedFingerprint(tabA.path)).toBe(
+        savedTextFingerprint("hello world"),
+      );
+      fallback.controller.destroy();
+      parentB.remove();
     } finally {
       vi.useRealTimers();
     }

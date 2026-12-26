@@ -5,6 +5,7 @@
 
 use basalt_search::SearchState;
 use basalt_types::GenerationToken;
+use basalt_vault::asset_index::compute_md5;
 use basalt_vault::{watcher::VaultWatcher, Vault};
 use parking_lot::{Mutex, RwLock};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -27,6 +28,59 @@ pub(crate) type GraphCommunityCacheEntry = ((GraphSnapshotRevision, u64), Arc<Ve
 pub const BODY_CACHE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// Maximum note size admitted into memory cache (512 KB). Larger files bypass cache to prevent eviction thrashing.
 pub const BODY_CACHE_MAX_NOTE_BYTES: usize = 512 * 1024;
+
+fn fnv1a_u16(units: &[u16]) -> u32 {
+    let mut hash: u32 = 0x811c_9dc5;
+    for &unit in units {
+        hash ^= u32::from(unit);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    hash
+}
+
+fn fnv1a_slices(slices: &[&[u16]]) -> u32 {
+    let mut hash: u32 = 0x811c_9dc5;
+    for &unit in slices.iter().flat_map(|slice| slice.iter()) {
+        hash ^= u32::from(unit);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    hash
+}
+
+/// Exact renderer `savedTextFingerprint` reference: length and full FNV-1a
+/// over UTF-16 code units plus the bounded head/mid/tail sample (whole text
+/// for <=128 code units). Unit offsets can split surrogate pairs exactly as
+/// JS `String.prototype.slice` does.
+pub(crate) fn saved_text_fingerprint(text: &str) -> String {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let length = units.len();
+    let sample = if length <= 128 {
+        fnv1a_u16(&units)
+    } else {
+        let mid = length / 2 - 32;
+        fnv1a_slices(&[&units[..64], &units[mid..mid + 64], &units[length - 64..]])
+    };
+    format!("{length}:{:x}:{sample:x}", fnv1a_u16(&units))
+}
+
+/// One cached note body with the metadata derived while the bytes were in
+/// hand, so cache hits return `rev` and `fingerprint` without rehashing.
+#[derive(Debug, Clone)]
+pub(crate) struct CachedNote {
+    pub(crate) content: Arc<str>,
+    pub(crate) rev: String,
+    pub(crate) fingerprint: String,
+}
+
+impl CachedNote {
+    pub(crate) fn new(content: &str) -> Self {
+        Self {
+            content: Arc::from(content),
+            rev: compute_md5(content.as_bytes()),
+            fingerprint: saved_text_fingerprint(content),
+        }
+    }
+}
 
 /// Monotonic cancellation ticket for superseded background work.
 ///
@@ -118,7 +172,7 @@ pub struct VaultSession {
     pub body_revision: Arc<AtomicU64>,
     pub change_publisher: Arc<crate::core::change::ChangePublisher>,
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
-    pub(crate) body_cache: moka::sync::Cache<String, Arc<str>>,
+    pub(crate) body_cache: moka::sync::Cache<String, CachedNote>,
     /// Revision-keyed backlink query cache (`(link_revision, body_revision, rel_path)`).
     pub(crate) backlinks_cache:
         moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::BacklinkContext>>,
@@ -175,7 +229,7 @@ impl VaultSession {
             change_publisher,
             body_cache: moka::sync::Cache::builder()
                 .max_capacity(BODY_CACHE_MAX_BYTES)
-                .weigher(|_key, val: &Arc<str>| val.len().min(u32::MAX as usize) as u32)
+                .weigher(|_key, val: &CachedNote| val.content.len().min(u32::MAX as usize) as u32)
                 .build(),
             backlinks_cache: moka::sync::Cache::builder().max_capacity(256).build(),
             outgoing_links_cache: moka::sync::Cache::builder().max_capacity(256).build(),
@@ -222,6 +276,12 @@ impl VaultSession {
     /// shared body without cloning it into an owned `String`.
     #[inline]
     pub(crate) fn get_cached_note_arc(&self, path: &str) -> Option<Arc<str>> {
+        self.body_cache.get(path).map(|note| note.content)
+    }
+
+    /// Full cache entry including the precomputed revision and fingerprint.
+    #[inline]
+    pub(crate) fn get_cached_note_entry(&self, path: &str) -> Option<CachedNote> {
         self.body_cache.get(path)
     }
 
@@ -243,12 +303,24 @@ impl VaultSession {
     }
 
     #[inline]
-    pub(crate) fn cache_note(&self, path: String, content: &str) {
-        if content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
-            self.body_cache.insert(path, Arc::from(content));
+    pub(crate) fn cache_note(&self, path: String, content: &str) -> CachedNote {
+        let note = CachedNote::new(content);
+        self.cache_cached_note(path, note.clone());
+        note
+    }
+
+    #[inline]
+    pub(crate) fn cache_cached_note(&self, path: String, note: CachedNote) {
+        if note.content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
+            self.body_cache.insert(path, note);
         } else {
             self.body_cache.invalidate(&path);
         }
+    }
+
+    #[inline]
+    pub(crate) fn evict_cached_note(&self, path: &str) {
+        self.body_cache.invalidate(path);
     }
 
     #[inline]
@@ -467,6 +539,40 @@ mod tests {
         let oversized = "x".repeat(BODY_CACHE_MAX_NOTE_BYTES + 1);
         session.cache_note("large.md".to_string(), &oversized);
         assert!(session.get_cached_note_arc("large.md").is_none());
+    }
+
+    /// Shared parity table with the renderer's `savedTextFingerprint`
+    /// reference (`saveCas.ts`): ASCII, CJK, emoji/surrogate pairs, CRLF, BOM,
+    /// empty, the <=128 whole-text rule, and >128 head/mid/tail samples
+    /// including a midpoint that splits a surrogate pair.
+    #[test]
+    fn saved_text_fingerprint_matches_shared_js_parity_vectors() {
+        let long_ascii = "a".repeat(200);
+        let long_surrogate = format!("a{}", "🚀".repeat(70));
+        let long_mixed = "日本語と🚀のノート\r\n".repeat(12);
+        let vectors: [(&str, &str, &str); 10] = [
+            ("ascii", "hello", "5:4f9f2cab:4f9f2cab"),
+            (
+                "ascii_multiline",
+                "# Heading\n\nBody text.\n",
+                "22:d3ac1d63:d3ac1d63",
+            ),
+            ("cjk", "日本語のノート\n中文内容\n", "13:9eeb1954:9eeb1954"),
+            ("emoji", "🚀👩‍👩‍👧‍👦✨", "14:9baab662:9baab662"),
+            ("crlf", "line one\r\nline two\r\n", "20:da0f7307:da0f7307"),
+            ("bom", "\u{feff}# Café\n", "8:25ebc512:25ebc512"),
+            ("empty", "", "0:811c9dc5:811c9dc5"),
+            ("long_ascii", &long_ascii, "200:4e48052d:29c33205"),
+            ("long_surrogate", &long_surrogate, "141:ac48d1d4:e44026a4"),
+            ("long_mixed", &long_mixed, "144:3fdea05:10084ec5"),
+        ];
+        for (name, text, expected) in vectors {
+            assert_eq!(
+                saved_text_fingerprint(text),
+                expected,
+                "fingerprint parity for {name}"
+            );
+        }
     }
 
     #[test]

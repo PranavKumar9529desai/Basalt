@@ -235,12 +235,14 @@ fn batch_commit_refreshes_cache_bumps_once_and_notifies_committed_paths() {
     st.notify_base_paths = Some(Arc::new(move |paths: &[String]| {
         sink.lock().extend(paths.iter().cloned());
     }));
-    session
-        .body_cache
-        .insert("a.md".to_string(), Arc::from("stale"));
-    session
-        .body_cache
-        .insert("big.md".to_string(), Arc::from("stale big"));
+    session.body_cache.insert(
+        "a.md".to_string(),
+        crate::core::session::CachedNote::new("stale"),
+    );
+    session.body_cache.insert(
+        "big.md".to_string(),
+        crate::core::session::CachedNote::new("stale big"),
+    );
     let oversized = "x".repeat(BODY_CACHE_MAX_NOTE_BYTES + 1);
     let rev_before = session.body_revision();
 
@@ -267,6 +269,14 @@ fn batch_commit_refreshes_cache_bumps_once_and_notifies_committed_paths() {
     assert_eq!(
         session.get_cached_note("a.md").as_deref(),
         Some("fresh a\n")
+    );
+    let cached = session
+        .get_cached_note_entry("a.md")
+        .expect("cached metadata");
+    assert_eq!(cached.rev, compute_md5(b"fresh a\n"));
+    assert_eq!(
+        cached.fingerprint,
+        crate::core::session::saved_text_fingerprint("fresh a\n")
     );
     assert_eq!(
         session.get_cached_note("big.md"),

@@ -1193,6 +1193,7 @@ export class EditorController {
               content: liveText,
               rev: this.documentLeases.lease(docKey)?.revision() ?? undefined,
               viewState: undefined,
+              fingerprint: undefined,
             })
           : readNotePayload(this.io, docKey);
       const [diskPayload] = await Promise.all([readPromise, initFrontmatterWasm()]);
@@ -1213,10 +1214,12 @@ export class EditorController {
         return null;
       }
       // One lease per open document; a sibling pane's existing lease wins.
-      // Hash the cold disk bytes once and share the fingerprint with both the
-      // pane's CAS tracker and the authority baseline.
+      // Prefer the fingerprint Rust computed while reading the bytes; only
+      // payloads without one compute the JS reference over the loaded text.
       const savedFingerprint =
-        liveText === undefined ? savedTextFingerprint(text) : undefined;
+        liveText === undefined
+          ? (diskPayload.fingerprint ?? savedTextFingerprint(text))
+          : undefined;
       this.documentLeases.acquire(docKey, {
         doc: text,
         rev: diskPayload.rev ?? null,

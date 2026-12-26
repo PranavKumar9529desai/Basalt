@@ -53,7 +53,7 @@ function readNoteWithRev(
 type BinaryBodyMockValue = {
   ok: true;
   value: {
-    metadata: { rev: string; viewState: string | null };
+    metadata: { rev: string; viewState: string | null; fingerprint?: string };
     body: Uint8Array;
   };
 };
@@ -62,11 +62,16 @@ function binaryBodyResult(
   content: string,
   rev: string,
   viewState: string | null = null,
+  fingerprint?: string,
 ): BinaryBodyMockValue {
   return {
     ok: true,
     value: {
-      metadata: { rev, viewState },
+      metadata: {
+        rev,
+        viewState,
+        ...(fingerprint === undefined ? {} : { fingerprint }),
+      },
       body: new TextEncoder().encode(content),
     },
   };
@@ -208,6 +213,23 @@ describe("noteIO CAS wrappers", () => {
     expect(queryMocks.open_note_bundle).toHaveBeenCalledWith({ path: "notes/a.md" });
   });
 
+  it("carries the Rust saved-text fingerprint through the bundle and omits it when absent", async () => {
+    queryMocks.open_note_bundle.mockResolvedValueOnce(
+      binaryBodyResult("hello", "rev-fp", '{"line":2}', "5:4f9f2cab:4f9f2cab"),
+    );
+    await expect(readNoteWithRev("notes/fp.md", fakeEndpoints)).resolves.toEqual({
+      content: "hello",
+      rev: "rev-fp",
+      viewState: { line: 2 },
+      fingerprint: "5:4f9f2cab:4f9f2cab",
+    });
+
+    queryMocks.open_note_bundle.mockResolvedValueOnce(binaryBodyResult("hello", "rev-legacy"));
+    const legacy = await readNoteWithRev("notes/legacy.md", fakeEndpoints);
+    expect(legacy).toEqual({ content: "hello", rev: "rev-legacy" });
+    expect("fingerprint" in legacy).toBe(false);
+  });
+
   it("decodes raw UTF-8 markdown and view-state metadata and surfaces read errors by code", async () => {
     queryMocks.open_note_bundle.mockResolvedValueOnce(
       binaryBodyResult("# Café\n\n\"quoted\" 🚀", "rev-utf8", '{"line":5}'),
@@ -237,7 +259,9 @@ describe("noteIO CAS wrappers", () => {
     const stale = Promise.withResolvers<BinaryBodyMockValue>();
     queryMocks.open_note_bundle
       .mockReturnValueOnce(stale.promise)
-      .mockResolvedValue(binaryBodyResult("v2", "rev-2"));
+      .mockResolvedValue(
+        binaryBodyResult("v2", "rev-2", null, "2:fp-v2:fp-v2"),
+      );
 
     const saveDone = Promise.withResolvers<{
       ok: true;
@@ -264,17 +288,25 @@ describe("noteIO CAS wrappers", () => {
     await expect(readNoteWithRev("notes/a.md", fakeEndpoints)).resolves.toEqual({
       content: "v2",
       rev: "rev-2",
+      fingerprint: "2:fp-v2:fp-v2",
     });
     expect(queryMocks.open_note_bundle).toHaveBeenCalledTimes(2);
 
     // When the stale flight finally settles with v1/rev-1, neither of its
     // original callers may ever see that pairing: both loop onto fresh
     // post-write content instead.
-    stale.resolve(binaryBodyResult("v1", "rev-1"));
-    await expect(earlyRead).resolves.toEqual({ content: "v2", rev: "rev-2" });
+    stale.resolve(
+      binaryBodyResult("v1", "rev-1", null, "2:fp-v1:fp-v1"),
+    );
+    await expect(earlyRead).resolves.toEqual({
+      content: "v2",
+      rev: "rev-2",
+      fingerprint: "2:fp-v2:fp-v2",
+    });
     await expect(midWriteRead).resolves.toEqual({
       content: "v2",
       rev: "rev-2",
+      fingerprint: "2:fp-v2:fp-v2",
     });
   });
 
@@ -424,7 +456,11 @@ class FakeNoteSurface implements DirectCoreSurface {
       return {
         ok: true,
         value: {
-          metadata: { rev: this.rev, viewState: this.viewState },
+          metadata: {
+            rev: this.rev,
+            viewState: this.viewState,
+            fingerprint: `fp-${this.rev}`,
+          },
           body: new TextEncoder().encode(this.content),
         },
       };
@@ -463,10 +499,18 @@ describe("noteIO over the direct port", () => {
     const transport = createDirectTransport({ port: new LoopbackPort(surface) });
     const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn(), transport, endpoints: createEndpointTables(transport) });
 
-    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({ content: "v1", rev: "rev-1" });
+    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({
+      content: "v1",
+      rev: "rev-1",
+      fingerprint: "fp-rev-1",
+    });
     const saved = await io.saveFileWithRev!("notes/a.md", "v2", { expectedRev: "rev-1" });
     expect(saved).toEqual({ content: "v2", rev: "rev-2" });
-    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({ content: "v2", rev: "rev-2" });
+    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({
+      content: "v2",
+      rev: "rev-2",
+      fingerprint: "fp-rev-2",
+    });
 
     const err: unknown = await io
       .saveFileWithRev!("notes/a.md", "v3-stale", { expectedRev: "rev-1" })
@@ -485,7 +529,7 @@ describe("noteIO over the direct port", () => {
     ]);
   });
 
-  it("decodes raw UTF-8 markdown bytes and view-state metadata over the binary-body frame", async () => {
+  it("decodes raw UTF-8 markdown bytes, view-state and fingerprint metadata over the binary-body frame", async () => {
     const markdown = "# Café\n\n\"quoted\" \\ path 🚀\n";
     const surface = new FakeNoteSurface(markdown, '{"line":3}');
     const transport = createDirectTransport({ port: new LoopbackPort(surface) });
@@ -495,6 +539,7 @@ describe("noteIO over the direct port", () => {
       content: markdown,
       rev: "rev-1",
       viewState: { line: 3 },
+      fingerprint: "fp-rev-1",
     });
     expect(surface.binaryBody).toEqual(["open_note_bundle"]);
     expect(surface.coded).toEqual([]);

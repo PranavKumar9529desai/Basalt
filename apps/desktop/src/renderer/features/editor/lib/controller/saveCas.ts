@@ -15,7 +15,7 @@ import type {
   SaveNoteOptions,
 } from "./types";
 
-export async function readNotePayload(io: NoteIO, path: string): Promise<{ content: string; rev?: string; viewState?: unknown }> {
+export async function readNotePayload(io: NoteIO, path: string): Promise<{ content: string; rev?: string; viewState?: unknown; fingerprint?: string }> {
   if (io.readFileWithRev) return io.readFileWithRev(path);
   return { content: await io.readFile(path), rev: undefined };
 }

@@ -185,7 +185,7 @@ fn refresh_body_cache(st: &WriteState, writes: &[PreparedWrite]) {
         if write.content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
             st.body_cache.insert(
                 write.relative_path.clone(),
-                std::sync::Arc::from(write.content.as_str()),
+                crate::core::session::CachedNote::new(&write.content),
             );
         } else {
             st.body_cache.invalidate(&write.relative_path);

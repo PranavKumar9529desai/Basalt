@@ -554,8 +554,10 @@ impl WriteState {
         self.body_cache.invalidate(&from_rel);
         if let Some(content) = note_content.as_deref() {
             if content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
-                self.body_cache
-                    .insert(to_rel.clone(), std::sync::Arc::from(content));
+                self.body_cache.insert(
+                    to_rel.clone(),
+                    crate::core::session::CachedNote::new(content),
+                );
             } else {
                 self.body_cache.invalidate(&to_rel);
             }

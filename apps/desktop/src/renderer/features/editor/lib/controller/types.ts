@@ -16,6 +16,8 @@ export interface NoteReadResult {
   content: string;
   rev: string;
   viewState?: unknown;
+  /** Rust-computed saved-text fingerprint; absent on legacy/fallback payloads. */
+  fingerprint?: string;
 }
 
 export interface SaveNoteOptions {

@@ -144,7 +144,11 @@ describe("generated host-command surface", () => {
     expectTypeOf(binaryBody.open_note_bundle).returns.toMatchTypeOf<
       Promise<
         TransportOutcome<{
-          metadata: { rev: string; viewState: string | null };
+          metadata: {
+            rev: string;
+            viewState: string | null;
+            fingerprint: string;
+          };
           body: Uint8Array;
         }>
       >

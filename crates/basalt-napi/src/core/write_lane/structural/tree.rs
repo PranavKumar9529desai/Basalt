@@ -500,8 +500,10 @@ impl WriteState {
             self.body_cache.invalidate(new);
             if let Some(content) = content {
                 if content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
-                    self.body_cache
-                        .insert(new.clone(), Arc::from(content.as_str()));
+                    self.body_cache.insert(
+                        new.clone(),
+                        crate::core::session::CachedNote::new(content.as_str()),
+                    );
                 }
             }
         }

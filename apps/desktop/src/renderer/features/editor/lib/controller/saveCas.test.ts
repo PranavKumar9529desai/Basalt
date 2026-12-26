@@ -175,6 +175,26 @@ describe("isConflict", () => {
   });
 });
 
+describe("savedTextFingerprint parity vectors", () => {
+  it("matches the Rust saved-text fingerprint vectors across encodings", () => {
+    const vectors: Array<[string, string]> = [
+      ["hello", "5:4f9f2cab:4f9f2cab"],
+      ["# Heading\n\nBody text.\n", "22:d3ac1d63:d3ac1d63"],
+      ["日本語のノート\n中文内容\n", "13:9eeb1954:9eeb1954"],
+      ["🚀👩‍👩‍👧‍👦✨", "14:9baab662:9baab662"],
+      ["line one\r\nline two\r\n", "20:da0f7307:da0f7307"],
+      ["\uFEFF# Café\n", "8:25ebc512:25ebc512"],
+      ["", "0:811c9dc5:811c9dc5"],
+      ["a".repeat(200), "200:4e48052d:29c33205"],
+      [`a${"🚀".repeat(70)}`, "141:ac48d1d4:e44026a4"],
+      ["日本語と🚀のノート\r\n".repeat(12), "144:3fdea05:10084ec5"],
+    ];
+    for (const [text, expected] of vectors) {
+      expect(savedTextFingerprint(text)).toBe(expected);
+    }
+  });
+});
+
 describe("NoteCasTracker", () => {
   it("tracks saved-text fingerprints across set, match, rekey, and deletion", () => {
     const tracker = new NoteCasTracker();
@@ -261,6 +281,21 @@ describe("saveCas helpers", () => {
     await expect(saveNotePayload(io, "a.md", "next")).resolves.toEqual({
       content: "next",
       rev: undefined,
+    });
+  });
+
+  it("preserves an optional bundle fingerprint through readNotePayload", async () => {
+    const io = makeStubIO({
+      readFileWithRev: vi.fn().mockResolvedValue({
+        content: "disk",
+        rev: "rev-1",
+        fingerprint: "4:deadbeef:deadbeef",
+      }),
+    });
+    await expect(readNotePayload(io, "a.md")).resolves.toEqual({
+      content: "disk",
+      rev: "rev-1",
+      fingerprint: "4:deadbeef:deadbeef",
     });
   });
 
