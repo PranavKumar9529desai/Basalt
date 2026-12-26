@@ -60,6 +60,26 @@ export const LADDER: Record<"light" | "dark", Ladder> = {
 };
 
 /**
+ * True-black OLED dark ladder (AMOLED, Vercel, Modus).
+ *
+ * Chrome sits at pure #000000 (L* 0) while the writing canvas steps to
+ * #0a0a0a (L* 2.74) so the ΔL* >= 2.5 depth gate and recessed-chrome polarity
+ * both hold without raising the outer frame off OLED black.
+ */
+export const OLED_DARK_LADDER: Ladder = {
+  canvas: 0.145,
+  chrome: 0,
+  raised: 0.215,
+  overlay: 0.19,
+  border: 0.255,
+  divider: 0.205,
+  tPrimary: 0.94,
+  tSecondary: 0.83,
+  tMuted: 0.75,
+  tFaint: 0.59,
+};
+
+/**
  * Chroma budget. Surfaces stay near-achromatic so chrome does not look dyed in
  * the accent colour; accents and states carry the chromatic signal.
  */
@@ -142,6 +162,9 @@ export const KEEP_PRIORITY: readonly string[] = [
   "paper",
   "stone",
   "ink",
+  "amoled",
+  "vercel",
+  "modus",
   "catppuccin-latte",
   "catppuccin-frappe",
   "catppuccin-macchiato",

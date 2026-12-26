@@ -8,7 +8,7 @@
  * graph nodes) are not emitted at all — they inherit through the var() chain.
  */
 import { contrast } from "../color";
-import { CHROMA, LADDER, ROLE_HUE, SERIES, type Ladder } from "./ladder";
+import { CHROMA, LADDER, OLED_DARK_LADDER, ROLE_HUE, SERIES, type Ladder } from "./ladder";
 import { chromaEnvelope, lchToHex } from "./oklch";
 
 export interface Seed {
@@ -30,6 +30,8 @@ export interface Seed {
   tint?: number;
   /** Uniform shift of all neutral surface steps; negative darkens the ladder. */
   surfaceShift?: number;
+  /** Neutral surface ladder preset. `"oled"` anchors dark chrome at pure #000000. */
+  surfaceProfile?: "default" | "oled";
   /** OKLCH lightness for `accent.fill`; defaults to 0.63 dark / 0.55 light. */
   fillLightness?: number;
   /** Gentle syntax temperature nudge (−1 cool … +1 warm, ±12° max). */
@@ -118,7 +120,10 @@ export function deriveOverrides(
    */
   contrastLevel = 0,
 ): Record<string, string> {
-  const base = LADDER[mode];
+  const base =
+    mode === "dark" && seed.surfaceProfile === "oled"
+      ? OLED_DARK_LADDER
+      : LADDER[mode];
   const pull = 1 + Math.max(-1, Math.min(1, contrastLevel)) * 0.35;
   const fromCanvas = (l: number) =>
     Math.min(0.995, Math.max(0.02, base.canvas + (l - base.canvas) * pull));

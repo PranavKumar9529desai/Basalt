@@ -1,0 +1,15 @@
+{
+  "id": "amoled",
+  "label": "AMOLED",
+  "mode": "dark",
+  "description": "True OLED black chrome with near-black canvas and vivid violet accents.",
+  "seed": {
+    "hue": 299,
+    "chroma": 0.171,
+    "surfaceHue": 299,
+    "surfaceChroma": 0,
+    "surfaceProfile": "oled",
+    "fillLightness": 0.68,
+    "syntaxWarmth": -0.2
+  }
+}
