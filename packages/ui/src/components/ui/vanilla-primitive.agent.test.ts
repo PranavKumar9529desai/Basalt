@@ -115,14 +115,21 @@ describe("vanilla primitive mounts expose the UI SDK agent surface", () => {
     expect(input.element.getAttribute("aria-autocomplete")).toBe("list");
     expect(input.element.hasAttribute("data-filled")).toBe(true);
 
-    const buttonEntry = snapshot.find((entry) => entry.component === "button" && entry.label === "Press me");
+    const buttonEntry = snapshot.find(
+      (entry) => entry.component === "button" && entry.label === "Press me",
+    );
     expect(buttonEntry?.actions).toEqual(["press"]);
 
-    const segmentedEntry = snapshot.find((entry) => entry.label === "File kind");
+    const segmentedEntry = snapshot.find(
+      (entry) => entry.label === "File kind",
+    );
     expect(segmentedEntry?.component).toBe("segmented-control");
     expect(segmentedEntry?.value).toBe("all");
     expect(segmentedEntry?.actions).toEqual(["setValue"]);
-    expect(segmentedEntry?.items?.map((item) => item.value)).toEqual(["all", "image"]);
+    expect(segmentedEntry?.items?.map((item) => item.value)).toEqual([
+      "all",
+      "image",
+    ]);
 
     const dialogEntry = snapshot.find((entry) => entry.component === "dialog");
     expect(dialogEntry?.open).toBe(true);
@@ -132,7 +139,9 @@ describe("vanilla primitive mounts expose the UI SDK agent surface", () => {
 
     const queryToggle = await agent.query({ kind: "toggle", text: "Pin Demo" });
     expect(Array.isArray(queryToggle)).toBe(true);
-    expect((queryToggle as Array<{ label?: string }>).map((entry) => entry.label)).toEqual(["Pin Demo"]);
+    expect(
+      (queryToggle as Array<{ label?: string }>).map((entry) => entry.label),
+    ).toEqual(["Pin Demo"]);
 
     const toggleResult = await agent.act({
       steps: [{ ref: toggleEntry!.ref, action: "setPressed", args: [true] }],
@@ -163,16 +172,21 @@ describe("vanilla primitive mounts expose the UI SDK agent surface", () => {
     expect(buttonPressed).toBe(1);
 
     const segmentedResult = await agent.act({
-      steps: [{ ref: segmentedEntry!.ref, action: "setValue", args: ["image"] }],
+      steps: [
+        { ref: segmentedEntry!.ref, action: "setValue", args: ["image"] },
+      ],
     });
     expect(segmentedResult.ok).toBe(true);
     expect(segmentValue).toBe("image");
     expect(
-      segmented.element.querySelector('[role="radio"][aria-checked="true"]')?.textContent,
+      segmented.element.querySelector('[role="radio"][aria-checked="true"]')
+        ?.textContent,
     ).toBe("image");
 
     const dialogPressResult = await agent.act({
-      steps: [{ ref: dialogEntry!.ref, action: "press", args: ["Dialog action"] }],
+      steps: [
+        { ref: dialogEntry!.ref, action: "press", args: ["Dialog action"] },
+      ],
     });
     expect(dialogPressResult.ok).toBe(true);
     expect(dialogButtonPressed).toBe(1);
@@ -194,7 +208,6 @@ describe("vanilla primitive mounts expose the UI SDK agent surface", () => {
     root.remove();
   });
 });
-
 
 describe("vanilla primitive attribute composition", () => {
   it("merges authored class/style/data attributes with primitive state attributes", async () => {
@@ -270,6 +283,57 @@ describe("vanilla primitive attribute composition", () => {
 });
 
 describe("vanilla segmented control dynamic items", () => {
+  it("paints icon content with canonical styling and updates content in place", () => {
+    const segmented = mountVanillaSegmentedControl({
+      ariaLabel: "View",
+      value: "cards",
+      className: "rounded-[var(--sat-radius-sm)]",
+      items: [
+        { value: "cards", text: "Cards", icon: "layout-grid" },
+        { value: "list", text: "List", icon: "list", iconOnly: true },
+      ],
+    });
+    document.body.appendChild(segmented.element);
+
+    expect(segmented.element.className).toContain("border");
+    expect(segmented.element.className).toContain("rounded-");
+    const indicator = segmented.element.firstElementChild as HTMLElement;
+    expect(indicator.className).toContain("pointer-events-none");
+
+    const cards = segmented.items.get("cards")!;
+    const list = segmented.items.get("list")!;
+    expect(cards.className).toContain("h-6");
+    expect(cards.querySelector("svg")).not.toBeNull();
+    expect(cards.textContent).toBe("Cards");
+    expect(cards.querySelector(".sr-only")).toBeNull();
+    expect(list.querySelector("svg")).not.toBeNull();
+    expect(list.getAttribute("aria-label")).toBe("List");
+    expect(list.querySelector(".sr-only")?.textContent).toBe("List");
+
+    segmented.update({
+      items: [
+        { value: "cards", text: "Card view", icon: "list" },
+        {
+          value: "list",
+          text: "Row view",
+          icon: "layout-grid",
+          iconOnly: false,
+        },
+      ],
+    });
+    expect(segmented.items.get("cards")).toBe(cards);
+    expect(cards.querySelector("svg")).not.toBeNull();
+    expect(cards.textContent).toBe("Card view");
+    expect(cards.querySelector(".sr-only")).toBeNull();
+    expect(list.querySelector("svg")).not.toBeNull();
+    expect(list.querySelector(".sr-only")).toBeNull();
+    expect(list.getAttribute("aria-label")).toBeNull();
+    expect(list.textContent).toBe("Row view");
+
+    segmented.destroy();
+    segmented.element.remove();
+  });
+
   it("updates item values, labels, disabled state and order without recreation", async () => {
     const agent = createAgent({ allow: () => true });
     const root = document.createElement("div");
@@ -300,11 +364,11 @@ describe("vanilla segmented control dynamic items", () => {
     expect([...segmented.items.keys()]).toEqual(["image", "all", "doc"]);
     expect(segmented.items.get("all")).toBe(allButton);
     expect(allButton.textContent).toBe("Everything");
-    expect([...segmented.element.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
-      "Pictures",
-      "Everything",
-      "Docs",
-    ]);
+    expect(
+      [...segmented.element.querySelectorAll("button")].map(
+        (b) => b.textContent,
+      ),
+    ).toEqual(["Pictures", "Everything", "Docs"]);
     expect(segmented.items.get("doc")!.hasAttribute("disabled")).toBe(true);
     expect(
       segmented.element.querySelector('[role="radio"][aria-checked="true"]')
@@ -338,9 +402,9 @@ describe("vanilla segmented control dynamic items", () => {
     });
     expect(segmented.items.get("doc")!.hasAttribute("disabled")).toBe(false);
     expect(
-      segmented.element.querySelectorAll('[data-option-input="doc"]')[0]?.hasAttribute(
-        "disabled",
-      ),
+      segmented.element
+        .querySelectorAll('[data-option-input="doc"]')[0]
+        ?.hasAttribute("disabled"),
     ).toBe(false);
 
     segmented.update({ items: [{ value: "image", text: "Pictures" }] });
@@ -413,14 +477,10 @@ describe("vanilla dialog portal, focus and cleanup", () => {
 
     await Promise.resolve();
     await Promise.resolve();
-    expect(document.activeElement).toBe(
-      content.querySelector(".focus-target"),
-    );
+    expect(document.activeElement).toBe(content.querySelector(".focus-target"));
 
     await Promise.resolve();
-    const entry = agent
-      .snapshot()
-      .find((item) => item.component === "dialog");
+    const entry = agent.snapshot().find((item) => item.component === "dialog");
     const closeResult = await agent.act({
       steps: [{ ref: entry!.ref, action: "setOpen", args: [false] }],
     });
@@ -504,9 +564,9 @@ describe("vanilla menu, tooltip, and progress agent parity", () => {
       .find((entry) => entry.component === "menu");
     expect(openEntry?.open).toBe(true);
 
-    const item = [...menu.content!.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (el) => el.textContent === "Vault B",
-    );
+    const item = [
+      ...menu.content!.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((el) => el.textContent === "Vault B");
     expect(item).toBeDefined();
     item!.click();
     await Promise.resolve();
@@ -596,9 +656,7 @@ describe("vanilla menu, tooltip, and progress agent parity", () => {
     });
     await Promise.resolve();
 
-    const entry = agent
-      .snapshot()
-      .find((item) => item.component === "tooltip");
+    const entry = agent.snapshot().find((item) => item.component === "tooltip");
     expect(entry).toBeDefined();
     expect(entry?.label).toBe("Reset zoom");
     expect(entry?.open).toBe(false);
@@ -668,7 +726,9 @@ describe("vanilla switch, checkbox, slider, select, and popover agent parity", (
     expect(sw.element.getAttribute("role")).toBe("switch");
     expect(sw.element.getAttribute("aria-checked")).toBe("false");
 
-    const entry = agent.snapshot().find((item) => item.label === "Enable snippet");
+    const entry = agent
+      .snapshot()
+      .find((item) => item.label === "Enable snippet");
     expect(entry?.component).toBe("switch");
     expect(entry?.checked).toBe(false);
 
@@ -742,7 +802,9 @@ describe("vanilla switch, checkbox, slider, select, and popover agent parity", (
     await Promise.resolve();
 
     expect(slider.thumbInputEl.getAttribute("role")).toBe("slider");
-    expect(slider.thumbInputEl.getAttribute("aria-label")).toBe("Editor font size");
+    expect(slider.thumbInputEl.getAttribute("aria-label")).toBe(
+      "Editor font size",
+    );
     expect(slider.thumbInputEl.value).toBe("16");
 
     const entry = agent

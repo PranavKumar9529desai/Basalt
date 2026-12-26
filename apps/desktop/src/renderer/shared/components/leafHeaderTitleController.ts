@@ -5,22 +5,21 @@
  */
 import { isMarkdownPath } from "@workspace/utils/pure";
 import {
-  mountVanillaButton,
   mountVanillaInput,
-  mountVanillaTooltip,
-  type VanillaButtonOptions,
   type VanillaControl,
   type VanillaInputOptions,
-  type VanillaTooltip,
 } from "@workspace/ui/components/ui/vanilla-primitive";
+import {
+  mountLeafPath,
+  type LeafPathCrumb,
+  type LeafPathHandle,
+  type LeafPathTitle,
+} from "@workspace/ui/components/leaf-header";
 import type { RenameResult, ViewTabInfo } from "@workspace/app-api";
 import { getVaultPresentation } from "../app/vaultPresentation";
 import { resolveActiveController } from "../actions/activeEditor";
 
-export interface LeafHeaderBreadcrumb {
-  name: string;
-  path: string;
-}
+export type LeafHeaderBreadcrumb = LeafPathCrumb;
 
 export interface MountLeafHeaderTitleOptions {
   readonly tab: ViewTabInfo;
@@ -32,7 +31,10 @@ export interface MountLeafHeaderTitleOptions {
     info: { id: string; path: string },
     next: string,
   ) => Promise<RenameResult>;
-  readonly onRevealFolder?: (relPath: string) => void;
+  readonly onBreadcrumbClick?: (
+    crumb: LeafHeaderBreadcrumb,
+    event: MouseEvent,
+  ) => void;
   readonly onConsumeRenameOnOpen?: (tabId: string) => void;
 }
 
@@ -60,15 +62,16 @@ export function mountLeafHeaderTitle(
   let lastConsumedTabId: string | null = null;
 
   const container = document.createElement("div");
-  container.className = "flex min-w-0 max-w-full items-center gap-1 overflow-hidden";
+  container.className =
+    "flex min-w-0 max-w-full items-center gap-1 overflow-hidden";
 
-  let displayControls: Array<VanillaControl<VanillaButtonOptions> | VanillaTooltip> = [];
+  let pathHandle: LeafPathHandle | null = null;
   let editInput: VanillaControl<VanillaInputOptions> | null = null;
   let editErrorEl: HTMLDivElement | null = null;
 
   const teardownDisplay = () => {
-    for (const control of displayControls) control.destroy();
-    displayControls = [];
+    pathHandle?.destroy();
+    pathHandle = null;
   };
 
   const teardownEdit = () => {
@@ -212,67 +215,25 @@ export function mountLeafHeaderTitle(
       return;
     }
 
-    container.className = "flex min-w-0 max-w-full items-center gap-1 overflow-hidden";
+    container.className =
+      "flex min-w-0 max-w-full items-center gap-1 overflow-hidden";
 
-    if (current.breadcrumbs && current.breadcrumbs.length > 0) {
-      const crumbsWrap = document.createElement("div");
-      crumbsWrap.className = "flex min-w-0 shrink items-center gap-0.5";
-      for (const crumb of current.breadcrumbs) {
-        const span = document.createElement("span");
-        span.className = "flex min-w-0 items-center gap-0.5";
+    const title: LeafPathTitle = current.canEdit
+      ? {
+          text: current.nameStem,
+          edit: {
+            ariaLabel: `Rename ${current.displayTitle}`,
+            onClick: () => startEdit(current.nameStem),
+          },
+        }
+      : { text: current.nameStem };
 
-        const btn = mountVanillaButton({
-          type: "button",
-          ariaLabel: `Folder ${crumb.name}`,
-          className:
-            "h-auto max-w-[140px] min-w-0 shrink cursor-pointer border-none bg-transparent px-1 py-0.5 sat-type-body font-normal text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
-          onClick: () => current.onRevealFolder?.(crumb.path),
-        });
-        const label = document.createElement("span");
-        label.className = "min-w-0 truncate";
-        label.textContent = crumb.name;
-        btn.element.appendChild(label);
-
-        const tip = mountVanillaTooltip({
-          triggerEl: btn.element,
-          text: `Reveal "${crumb.name}" in file explorer`,
-        });
-        displayControls.push(btn, tip);
-
-        const sep = document.createElement("span");
-        sep.className = "shrink-0 select-none sat-type-label text-[var(--sat-text-faint)]";
-        sep.setAttribute("aria-hidden", "true");
-        sep.textContent = "/";
-
-        span.append(btn.element, sep);
-        crumbsWrap.appendChild(span);
-      }
-      container.appendChild(crumbsWrap);
-    }
-
-    if (current.canEdit) {
-      const titleBtn = mountVanillaButton({
-        type: "button",
-        ariaLabel: `Rename ${current.displayTitle}`,
-        className:
-          "h-auto min-w-0 max-w-full shrink-0 cursor-text truncate border-none bg-transparent px-1 py-0.5 text-left sat-type-body font-normal text-[var(--sat-text-muted)] transition-colors hover:bg-transparent focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
-        onClick: () => startEdit(current.nameStem),
-      });
-      const titleText = document.createElement("span");
-      titleText.setAttribute("data-basalt-leaf-title", "");
-      titleText.className = "view-header-title min-w-0 truncate";
-      titleText.textContent = current.nameStem;
-      titleBtn.element.appendChild(titleText);
-      displayControls.push(titleBtn);
-      container.appendChild(titleBtn.element);
-    } else {
-      const titleText = document.createElement("span");
-      titleText.setAttribute("data-basalt-leaf-title", "");
-      titleText.className =
-        "view-header-title min-w-0 truncate px-1 py-0.5 sat-type-body font-normal";
-      titleText.textContent = current.nameStem;
-      container.appendChild(titleText);
-    }
+    pathHandle = mountLeafPath({
+      crumbs: current.breadcrumbs ?? [],
+      title,
+      onCrumbClick: current.onBreadcrumbClick,
+    });
+    container.appendChild(pathHandle.element);
   };
 
   const checkRenameOnOpen = () => {
@@ -289,7 +250,8 @@ export function mountLeafHeaderTitle(
   };
 
   const unsubscribeRename = renameSignal.subscribe((state) => {
-    if (destroyed || !current.canEdit || isMarkdownPath(current.tab.path)) return;
+    if (destroyed || !current.canEdit || isMarkdownPath(current.tab.path))
+      return;
     if (state.tabId === current.tab.id && state.seq > mountedEpoch) {
       mountedEpoch = state.seq;
       startEdit(current.nameStem);

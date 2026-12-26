@@ -7,10 +7,7 @@ import {
   type VanillaPopover,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore } from "@workspace/utils/pure";
-import {
-  buildVaultFolderRows,
-  resolveMoveTargets,
-} from "../../lib/folderMove";
+import { buildVaultFolderRows, resolveMoveTargets } from "../../lib/folderMove";
 import type { FolderPathRow } from "../../types";
 import { mountFolderMovePicker } from "./folderMovePicker";
 
@@ -46,7 +43,8 @@ export function mountFolderSelectionControls(
   const bar = document.createElement("div");
   bar.dataset.folderToolbar = "true";
   bar.dataset.folderToolbarSelection = "true";
-  bar.className = "flex h-9 items-center gap-2 px-3";
+  bar.className =
+    "flex h-[var(--sat-chrome-header-height)] items-center gap-2 px-3";
 
   const summary = document.createElement("div");
   summary.className = "flex min-w-0 flex-1 items-center gap-2";
@@ -110,9 +108,9 @@ export function mountFolderSelectionControls(
   const computeMoveTargets = (): FolderPathRow[] => {
     const selected = options.getSelectedPaths();
     const selectedSet = new Set(selected);
-    const selectedRows = options.getRows().filter((row) =>
-      selectedSet.has(row.path),
-    );
+    const selectedRows = options
+      .getRows()
+      .filter((row) => selectedSet.has(row.path));
     const candidateFolders = buildVaultFolderRows(
       options.listFolders?.(),
       options.getRows(),

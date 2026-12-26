@@ -3,10 +3,17 @@
  * prompt surfaces. Each mount wraps the real UI SDK primitive and exposes its
  * agent surface through the core renderer seam.
  */
+import { createIconSvg, type IconName } from "@workspace/icons";
 import { button as buttonPrimitive } from "@ui-sdk/core/button";
 import { input as inputPrimitive } from "@ui-sdk/core/input";
 import { segmentedControl as segmentedControlPrimitive } from "@ui-sdk/core/segmented-control";
 import { toggle as togglePrimitive } from "@ui-sdk/core/toggle";
+import {
+  segmentedControlIndicatorClassName,
+  segmentedControlItemClassName,
+  segmentedControlRootClassName,
+  type SegmentedControlSize,
+} from "../segmented-control";
 import {
   createAttributedControl,
   mountSlot,
@@ -169,6 +176,9 @@ export function mountVanillaInput(
 export interface VanillaSegmentedItem {
   value: string;
   text: string;
+  icon?: IconName;
+  iconOnly?: boolean;
+  ariaLabel?: string;
   className?: string;
   disabled?: boolean;
 }
@@ -176,6 +186,8 @@ export interface VanillaSegmentedItem {
 export interface VanillaSegmentedControlOptions extends AttributeFieldOptions {
   itemClassName?: string;
   indicatorClassName?: string;
+  size?: SegmentedControlSize;
+  unstyled?: boolean;
   value?: string | null;
   defaultValue?: string | null;
   disabled?: boolean;
@@ -189,8 +201,7 @@ export interface VanillaSegmentedControlOptions extends AttributeFieldOptions {
   onValueChange?: (value: string | null, details: unknown) => void;
 }
 
-export interface VanillaSegmentedControl
-  extends VanillaControl<VanillaSegmentedControlOptions> {
+export interface VanillaSegmentedControl extends VanillaControl<VanillaSegmentedControlOptions> {
   readonly element: HTMLDivElement;
   readonly items: ReadonlyMap<string, HTMLButtonElement>;
 }
@@ -203,15 +214,34 @@ interface SegmentedItemRecord {
   inputMount: MountedSlot;
 }
 
-function inputPartElement(
-  value: string,
-  disabled?: boolean,
-): HTMLInputElement {
+function inputPartElement(value: string, disabled?: boolean): HTMLInputElement {
   const input = document.createElement("input");
   input.type = "radio";
   input.setAttribute("data-option-input", value);
   if (disabled) input.disabled = true;
   return input;
+}
+
+function paintSegmentedItem(
+  button: HTMLButtonElement,
+  item: VanillaSegmentedItem,
+): void {
+  button.replaceChildren();
+  const ariaLabel =
+    item.ariaLabel ?? (item.iconOnly && item.icon ? item.text : undefined);
+  if (ariaLabel) button.setAttribute("aria-label", ariaLabel);
+  else button.removeAttribute("aria-label");
+  if (item.icon) {
+    const icon = createIconSvg(item.icon, { size: 14 });
+    if (icon) {
+      icon.setAttribute("aria-hidden", "true");
+      button.appendChild(icon);
+    }
+  }
+  const label = document.createElement("span");
+  if (item.iconOnly && item.icon) label.className = "sr-only";
+  label.textContent = item.text;
+  button.appendChild(label);
 }
 
 /**
@@ -223,8 +253,16 @@ function inputPartElement(
 export function mountVanillaSegmentedControl(
   options: VanillaSegmentedControlOptions,
 ): VanillaSegmentedControl {
+  let unstyled = Boolean(options.unstyled);
+  let rawClassName = options.className;
+  const rootClassName = () =>
+    unstyled ? rawClassName : segmentedControlRootClassName(rawClassName);
   const state: ControlState<VanillaSegmentedControlOptions> = {
-    current: { ...options, items: [...options.items] },
+    current: {
+      ...options,
+      className: rootClassName(),
+      items: [...options.items],
+    },
   };
   const element = document.createElement("div");
   const base = createAttributedControl(
@@ -266,9 +304,13 @@ export function mountVanillaSegmentedControl(
     },
   );
   const indicator = document.createElement("span");
-  if (state.current.indicatorClassName) {
-    indicator.className = state.current.indicatorClassName;
-  }
+  const syncIndicatorClass = () => {
+    const custom = state.current.indicatorClassName;
+    indicator.className = state.current.unstyled
+      ? (custom ?? "")
+      : segmentedControlIndicatorClassName(custom);
+  };
+  syncIndicatorClass();
   element.appendChild(indicator);
   const indicatorMounted = mountSlot(
     base.instance,
@@ -292,8 +334,16 @@ export function mountVanillaSegmentedControl(
       props,
       record.button,
       () => {
-        const className = record.item.className ?? state.current.itemClassName;
-        return className ? { className } : {};
+        const custom = record.item.className ?? state.current.itemClassName;
+        if (state.current.unstyled) {
+          return custom ? { className: custom } : {};
+        }
+        return {
+          className: segmentedControlItemClassName(
+            state.current.size ?? "sm",
+            custom,
+          ),
+        };
       },
     );
     record.inputMount = mountSlot(
@@ -307,7 +357,7 @@ export function mountVanillaSegmentedControl(
 
   const createItem = (item: VanillaSegmentedItem): SegmentedItemRecord => {
     const button = document.createElement("button");
-    button.textContent = item.text;
+    paintSegmentedItem(button, item);
     const input = inputPartElement(item.value, item.disabled);
     const record: SegmentedItemRecord = {
       item: { ...item },
@@ -340,7 +390,14 @@ export function mountVanillaSegmentedControl(
         const previous = record.item;
         const disabledChanged = previous.disabled !== item.disabled;
         record.item = { ...item };
-        if (previous.text !== item.text) record.button.textContent = item.text;
+        if (
+          previous.text !== item.text ||
+          previous.icon !== item.icon ||
+          previous.iconOnly !== item.iconOnly ||
+          previous.ariaLabel !== item.ariaLabel
+        ) {
+          paintSegmentedItem(record.button, item);
+        }
         if (disabledChanged) {
           record.buttonMount.destroy();
           record.inputMount.destroy();
@@ -379,21 +436,30 @@ export function mountVanillaSegmentedControl(
   };
 
   reconcileItems(state.current.items);
-  let lastIndicatorClassName = state.current.indicatorClassName;
 
   return {
     element,
     instance: base.instance,
     items: itemElements,
     update(next) {
-      const nextItems =
-        next.items === undefined ? undefined : [...next.items];
-      base.update(nextItems ? { ...next, items: nextItems } : next);
-      if (nextItems) reconcileItems(state.current.items);
-      if (state.current.indicatorClassName !== lastIndicatorClassName) {
-        lastIndicatorClassName = state.current.indicatorClassName;
-        indicator.className = lastIndicatorClassName ?? "";
+      const nextItems = next.items === undefined ? undefined : [...next.items];
+      const patch: Partial<VanillaSegmentedControlOptions> = { ...next };
+      if (nextItems) patch.items = nextItems;
+      if (next.className !== undefined || next.unstyled !== undefined) {
+        if (next.className !== undefined) rawClassName = next.className;
+        if (next.unstyled !== undefined) unstyled = next.unstyled;
+        patch.unstyled = unstyled;
+        patch.className = unstyled
+          ? rawClassName
+          : segmentedControlRootClassName(rawClassName);
       }
+      base.update(patch);
+      if (nextItems) {
+        reconcileItems(state.current.items);
+      } else {
+        for (const record of records.values()) record.buttonMount.sync();
+      }
+      syncIndicatorClass();
     },
     setAttributes(attributes: VanillaAttributes | undefined) {
       base.setAttributes(attributes);

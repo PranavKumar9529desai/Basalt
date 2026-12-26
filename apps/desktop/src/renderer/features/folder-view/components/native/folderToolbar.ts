@@ -10,16 +10,21 @@ import {
   type VanillaMenuEntry,
   type VanillaSegmentedControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
+import { folderUriFor } from "@workspace/utils";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { ViewLeafHistory } from "@workspace/app-api";
+import {
+  breadcrumbsForPath,
+  mountLeafHeaderHistory,
+  mountLeafPath,
+  type LeafPathCrumb,
+} from "@workspace/ui/components/leaf-header";
 import type {
   FolderPathRow,
   FolderViewLayout,
   FolderViewSort,
   FolderViewSortField,
 } from "../../types";
-import { mountFolderBreadcrumbs } from "./folderBreadcrumbs";
-import { mountFolderHistoryControls } from "./folderHistoryControls";
 import { mountFolderNewMenu } from "./folderNewMenu";
 import {
   mountFolderSelectionControls,
@@ -33,13 +38,14 @@ const TOGGLE_CLASS =
 const MENU_CLASS =
   "z-50 min-w-44 max-h-[min(var(--available-height),calc(100vh-1.5rem))] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-1 shadow-[var(--sat-shadow-lg)] outline-hidden select-none";
 
-const SORT_FIELDS: readonly { field: FolderViewSortField; label: string }[] = Object.freeze([
-  { field: "name", label: "Name" },
-  { field: "modified", label: "Modified" },
-  { field: "created", label: "Created" },
-  { field: "kind", label: "Kind" },
-  { field: "manual", label: "Manual" },
-]);
+const SORT_FIELDS: readonly { field: FolderViewSortField; label: string }[] =
+  Object.freeze([
+    { field: "name", label: "Name" },
+    { field: "modified", label: "Modified" },
+    { field: "created", label: "Created" },
+    { field: "kind", label: "Kind" },
+    { field: "manual", label: "Manual" },
+  ]);
 
 export interface FolderToolbarSelectionOptions {
   readonly getSelectedPaths: () => readonly string[];
@@ -53,7 +59,6 @@ export interface FolderToolbarSelectionOptions {
 
 export interface FolderToolbarState {
   readonly folderPath: string;
-  readonly totalCount: number;
   readonly search: string;
   readonly layout: FolderViewLayout;
   readonly sort: FolderViewSort;
@@ -94,7 +99,6 @@ export function mountFolderToolbar(
   const disposables = new DisposableStore();
   let state: FolderToolbarState = {
     folderPath: initial.folderPath,
-    totalCount: initial.totalCount,
     search: initial.search,
     layout: initial.layout,
     sort: { ...initial.sort },
@@ -116,28 +120,28 @@ export function mountFolderToolbar(
 
   const bar = document.createElement("div");
   bar.dataset.folderToolbar = "true";
-  bar.className = "flex h-9 items-center gap-1.5 px-3";
+  bar.className =
+    "flex h-[var(--sat-chrome-header-height)] items-center gap-2 px-3";
   normalWrap.appendChild(bar);
 
   const left = document.createElement("div");
-  left.className = "flex min-w-0 items-center gap-1";
-  const history = initial.leaf
-    ? mountFolderHistoryControls(initial.leaf)
-    : null;
+  left.className = "flex min-w-0 flex-1 items-center gap-1";
+  const history = initial.leaf ? mountLeafHeaderHistory(initial.leaf) : null;
   if (history) {
     disposables.add(() => history.destroy());
     left.appendChild(history.element);
   }
-  const breadcrumbs = mountFolderBreadcrumbs(
-    state.folderPath,
-    (folderUri, event) => getOptions().onNavigateFolder(folderUri, event),
-  );
-  disposables.add(() => breadcrumbs.destroy());
-  left.appendChild(breadcrumbs.element);
-  const countEl = document.createElement("span");
-  countEl.className =
-    "truncate sat-type-micro tabular-nums text-[var(--sat-text-faint)]";
-  left.appendChild(countEl);
+  const initialPath = breadcrumbsForPath(state.folderPath);
+  const pathHandle = mountLeafPath({
+    crumbs: initialPath.crumbs,
+    title: { text: initialPath.lastSegment || "Vault" },
+    onCrumbClick: (crumb: LeafPathCrumb, event: MouseEvent) => {
+      getOptions().onNavigateFolder(folderUriFor(crumb.path), event);
+    },
+  });
+  let renderedFolderPath = state.folderPath;
+  left.appendChild(pathHandle.element);
+  disposables.add(() => pathHandle.destroy());
 
   const right = document.createElement("div");
   right.className = "ml-auto flex shrink-0 items-center gap-1";
@@ -238,8 +242,8 @@ export function mountFolderToolbar(
     value: state.layout,
     className: "rounded-[var(--sat-radius-sm)]",
     items: [
-      { value: "cards", text: "Cards" },
-      { value: "list", text: "List" },
+      { value: "cards", text: "Cards", icon: "layout-grid" },
+      { value: "list", text: "List", icon: "list" },
     ],
     onValueChange: (value) => {
       if (destroyed) return;
@@ -354,14 +358,20 @@ export function mountFolderToolbar(
 
   const syncNormalDom = () => {
     if (destroyed) return;
-    breadcrumbs.update(state.folderPath);
     history?.refresh();
-    countEl.textContent = `${state.totalCount} ${
-      state.totalCount === 1 ? "item" : "items"
-    }`;
+    if (state.folderPath !== renderedFolderPath) {
+      renderedFolderPath = state.folderPath;
+      const { crumbs, lastSegment } = breadcrumbsForPath(state.folderPath);
+      pathHandle.update({
+        crumbs,
+        title: { text: lastSegment || "Vault" },
+      });
+    }
     layoutControl.update({ value: state.layout });
     syncSortMenu();
-    const moreItems: VanillaMenuEntry[] = [{ value: "refresh", label: "Refresh" }];
+    const moreItems: VanillaMenuEntry[] = [
+      { value: "refresh", label: "Refresh" },
+    ];
     if (initial.onRevealFolder) {
       moreItems.push({
         value: "reveal",
@@ -373,7 +383,8 @@ export function mountFolderToolbar(
     moreMenu.update({ items: moreItems });
     if (searchControl) {
       const el = searchControl.element as HTMLInputElement;
-      if (el.value !== state.search) searchControl.update({ value: state.search });
+      if (el.value !== state.search)
+        searchControl.update({ value: state.search });
     }
     syncSearchRow();
   };
@@ -415,12 +426,15 @@ export function mountFolderToolbar(
     update(next) {
       if (destroyed) return;
       const prev = state;
-      state = { ...state, ...next, sort: next.sort ? { ...next.sort } : state.sort };
+      state = {
+        ...state,
+        ...next,
+        sort: next.sort ? { ...next.sort } : state.sort,
+      };
       if (
         prev.sort.field !== state.sort.field ||
         prev.sort.direction !== state.sort.direction ||
         prev.foldersFirst !== state.foldersFirst ||
-        prev.totalCount !== state.totalCount ||
         prev.folderPath !== state.folderPath ||
         prev.layout !== state.layout ||
         prev.search !== state.search

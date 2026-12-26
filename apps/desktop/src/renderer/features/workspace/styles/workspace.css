@@ -461,7 +461,7 @@
   color: var(--sat-text-muted);
 }
 
-.workspace-leaf.mod-active [data-basalt-leaf-header] [data-basalt-leaf-title] {
+.workspace-leaf.mod-active [data-basalt-leaf-title] {
   color: var(--sat-text-primary);
 }
 

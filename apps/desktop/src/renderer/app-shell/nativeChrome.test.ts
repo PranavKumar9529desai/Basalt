@@ -5,7 +5,10 @@ import { createAgent } from "@workspace/ui/components/ui/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "../features/workspace";
 import { mountLeafHeader } from "../shared/components/leafHeaderController";
-import { clearAppRuntime, setAppRuntime } from "../shared/actions/appRuntimeRef";
+import {
+  clearAppRuntime,
+  setAppRuntime,
+} from "../shared/actions/appRuntimeRef";
 import { createWorkspaceEventSink, ViewRegistry } from "../shared/app";
 import { createVaultPresentation } from "../shared/app/vaultPresentation";
 import { mountNativeVaultSplash } from "./hostChrome";
@@ -70,7 +73,9 @@ describe("Native shell chrome controllers", () => {
     expect(splash.element.textContent).toContain("Error: Failed to open");
 
     splash.destroy();
-    expect(document.body.querySelector("[data-basalt-vault-splash]")).toBeNull();
+    expect(
+      document.body.querySelector("[data-basalt-vault-splash]"),
+    ).toBeNull();
   });
 
   it("mounts native LeafHeader with breadcrumbs, inline rename, mode toggle, and actions menu", async () => {
@@ -133,6 +138,12 @@ describe("Native shell chrome controllers", () => {
     });
     document.body.appendChild(header.element);
 
+    const path = header.element.querySelector<HTMLElement>(
+      "[data-basalt-leaf-path]",
+    );
+    expect(path?.textContent).toBe("folder/sub/note");
+    expect(header.element.textContent).not.toContain("Vault");
+
     // Breadcrumb reveal
     const folderBtn = header.element.querySelector<HTMLButtonElement>(
       'button[aria-label="Folder folder"]',
@@ -165,7 +176,11 @@ describe("Native shell chrome controllers", () => {
     input!.value = "updated";
     input!.dispatchEvent(new Event("input", { bubbles: true }));
     input!.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     await vi.waitFor(() => {
       expect(renameNote).toHaveBeenCalledWith(
@@ -316,8 +331,12 @@ describe("Native shell chrome controllers", () => {
       state: { path: "folder://sub" },
       newTab: true,
     });
-    expect(empty.viewHeaderEl.querySelector("[data-basalt-leaf-header]")).toBeNull();
-    expect(folder.viewHeaderEl.querySelector("[data-basalt-leaf-header]")).toBeNull();
+    expect(
+      empty.viewHeaderEl.querySelector("[data-basalt-leaf-header]"),
+    ).toBeNull();
+    expect(
+      folder.viewHeaderEl.querySelector("[data-basalt-leaf-header]"),
+    ).toBeNull();
 
     host.dispose();
     expect(host.mountedCount).toBe(0);

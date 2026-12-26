@@ -49,6 +49,9 @@ export const DELETED_MODULES = [
   "apps/desktop/src/renderer/app-shell/legacyViewBridge.ts",
   "apps/desktop/src/renderer/app-shell/legacyViewBridge.test.ts",
   "apps/desktop/src/renderer/app-shell/reactEscapeRoot.tsx",
+  "apps/desktop/src/renderer/features/folder-view/components/native/folderBreadcrumbs.ts",
+  "apps/desktop/src/renderer/features/folder-view/components/native/folderHistoryControls.ts",
+  "apps/desktop/src/renderer/features/bases/components/native/segmented.ts",
 ];
 
 /** Legacy globals/service locators removed in Stage 4; identifiers stay gone. */

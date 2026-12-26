@@ -12,10 +12,7 @@ import {
   type VanillaSwitch,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore } from "@workspace/utils/pure";
-import type {
-  BoardPrefs,
-  LaneWidth,
-} from "../../lib/boardPrefs";
+import type { BoardPrefs, LaneWidth } from "../../lib/boardPrefs";
 import { appendIcon } from "./dom";
 
 const TRIGGER_FLOATING_CLASS =
@@ -29,14 +26,11 @@ const POPOVER_CONTENT_CLASS =
 const ROW_CLASS = "flex items-center justify-between gap-2";
 const LABEL_CLASS =
   "sat-type-compact font-medium text-[var(--sat-text-secondary)]";
-const SEGMENTED_ROOT_CLASS =
-  "relative isolate inline-flex items-center gap-0.5 rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-0.5";
-const SEGMENTED_ITEM_CLASS =
-  "relative z-10 inline-flex h-6 select-none items-center justify-center gap-1 whitespace-nowrap rounded-[var(--sat-radius-sm)] bg-transparent px-2 sat-type-compact text-[var(--sat-text-secondary)] outline-hidden transition-colors hover:text-[var(--sat-text-primary)] focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-[var(--sat-control-focus-ring)] data-[checked]:text-[var(--sat-text-primary)] data-[disabled]:opacity-50";
-const SEGMENTED_INDICATOR_CLASS =
-  "pointer-events-none absolute rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-4)] opacity-0 shadow-sm transition-[top,left,width,height,opacity] duration-200 data-[visible]:opacity-100 motion-reduce:transition-none";
 
-const LANE_WIDTHS: ReadonlyArray<{ readonly label: string; readonly value: LaneWidth }> = [
+const LANE_WIDTHS: ReadonlyArray<{
+  readonly label: string;
+  readonly value: LaneWidth;
+}> = [
   { label: "Narrow", value: 240 },
   { label: "Default", value: 280 },
   { label: "Wide", value: 320 },
@@ -78,9 +72,6 @@ function buildContent(
     name: "new-card-position",
     ariaLabel: "New cards position",
     value: prefs.newCardPosition.get(),
-    className: SEGMENTED_ROOT_CLASS,
-    itemClassName: SEGMENTED_ITEM_CLASS,
-    indicatorClassName: SEGMENTED_INDICATOR_CLASS,
     items: [
       { value: "append", text: "Bottom" },
       { value: "prepend", text: "Top" },
@@ -102,9 +93,6 @@ function buildContent(
     name: "lane-width",
     ariaLabel: "Lane width",
     value: String(prefs.laneWidth.get()),
-    className: SEGMENTED_ROOT_CLASS,
-    itemClassName: SEGMENTED_ITEM_CLASS,
-    indicatorClassName: SEGMENTED_INDICATOR_CLASS,
     items: LANE_WIDTHS.map(({ label, value }) => ({
       value: String(value),
       text: label,
@@ -164,9 +152,7 @@ export function mountKanbanSettings(
   const popover: VanillaPopover = mountVanillaPopover({
     ariaLabel: "Board settings",
     triggerAttributes: { type: "button" },
-    triggerClassName: floating
-      ? TRIGGER_FLOATING_CLASS
-      : TRIGGER_DOCKED_CLASS,
+    triggerClassName: floating ? TRIGGER_FLOATING_CLASS : TRIGGER_DOCKED_CLASS,
     side: "bottom",
     align: "end",
     className: POPOVER_CONTENT_CLASS,

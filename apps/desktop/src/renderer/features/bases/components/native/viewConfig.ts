@@ -9,11 +9,9 @@ import {
   mountVanillaButton,
   mountVanillaInput,
   mountVanillaPopover,
+  mountVanillaSegmentedControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import {
-  DisposableStore,
-  type ReadonlySignal,
-} from "@workspace/utils/pure";
+import { DisposableStore, type ReadonlySignal } from "@workspace/utils/pure";
 import { BASE_LAYOUT_DEFINITIONS, getLayoutDefinition } from "../../lib/table";
 import type {
   BaseLayoutId,
@@ -24,7 +22,6 @@ import { bindInputChangeFallback } from "./inputBridge";
 import { mountNativePicker, type NativePickerHandle } from "./picker";
 import { renderViewConfigCreate } from "./viewConfigCreate";
 import { renderViewConfigField } from "./viewConfigFields";
-import { mountNativeSegmented } from "./segmented";
 import { mountViewActionsMenu } from "./viewActions";
 
 export interface NativeViewConfigOptions {
@@ -45,7 +42,10 @@ export interface NativeViewConfigHandle {
 
 type Mode = "list" | "configure" | "create";
 
-function createPopoverTrigger(ariaLabel: string, className: string): HTMLButtonElement {
+function createPopoverTrigger(
+  ariaLabel: string,
+  className: string,
+): HTMLButtonElement {
   const trigger = document.createElement("button");
   trigger.type = "button";
   trigger.setAttribute("aria-label", ariaLabel);
@@ -76,9 +76,9 @@ export function mountViewConfigPopover(
   };
   const activeViewId = () => targetView || currentView();
   const run = (change: ExtendedBaseConfigPatch) => {
-    void options.patch(change).catch((err: unknown) =>
-      options.onNotice(String(err)),
-    );
+    void options
+      .patch(change)
+      .catch((err: unknown) => options.onNotice(String(err)));
   };
 
   const trigger = createPopoverTrigger(
@@ -88,7 +88,9 @@ export function mountViewConfigPopover(
 
   const paintTrigger = () => {
     const layout = getLayoutDefinition(
-      options.activeViewType ?? currentResult()?.view_type ?? options.activeViewType,
+      options.activeViewType ??
+        currentResult()?.view_type ??
+        options.activeViewType,
     );
     trigger.replaceChildren();
     const icon = createIconSvg(layout.icon, { size: 14 });
@@ -179,7 +181,10 @@ export function mountViewConfigPopover(
       container: options.container,
       onDuplicate: () => {
         const copyName = `${targetView} copy`;
-        run({ duplicate_view: { from: targetView, to: copyName }, view: copyName });
+        run({
+          duplicate_view: { from: targetView, to: copyName },
+          view: copyName,
+        });
         options.onView(copyName);
         setOpen(false);
       },
@@ -236,20 +241,17 @@ export function mountViewConfigPopover(
     body.appendChild(nameRow);
 
     const sourceRow = createRow("Source");
-    const sourceSegmented = mountNativeSegmented(
-      {
-        ariaLabel: "Source",
-        name: "base-source",
-        value: result?.source ?? "files",
-        items: [
-          { value: "files", label: "Files" },
-          { value: "tasks", label: "Tasks" },
-        ],
-        onValueChange: (next) =>
-          run({ source: next === "files" ? null : next }),
-      },
-      store,
-    );
+    const sourceSegmented = mountVanillaSegmentedControl({
+      ariaLabel: "Source",
+      name: "base-source",
+      value: result?.source ?? "files",
+      items: [
+        { value: "files", text: "Files" },
+        { value: "tasks", text: "Tasks" },
+      ],
+      onValueChange: (next) => run({ source: next === "files" ? null : next }),
+    });
+    store.add(() => sourceSegmented.destroy());
     sourceRow.appendChild(sourceSegmented.element);
     body.appendChild(sourceRow);
 

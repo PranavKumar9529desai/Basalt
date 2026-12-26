@@ -88,9 +88,9 @@ function getByText(text: string): HTMLElement {
 function getByLabelText(label: string): HTMLElement {
   const el =
     document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ??
-    (Array.from(document.querySelectorAll("label"))
-      .find((item) => item.textContent?.trim() === label)
-      ?.control as HTMLElement | null);
+    (Array.from(document.querySelectorAll("label")).find(
+      (item) => item.textContent?.trim() === label,
+    )?.control as HTMLElement | null);
   if (!el) throw new Error(`Missing label=${label}`);
   return el;
 }
@@ -179,7 +179,10 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   const original = await importOriginal<typeof import("@workspace/platform")>();
   return {
     ...original,
-    sendDirectCommand: async (command: string, args?: Record<string, unknown>) => {
+    sendDirectCommand: async (
+      command: string,
+      args?: Record<string, unknown>,
+    ) => {
       if (command === "rename_note" || command === "rename_path") {
         return renameNoteMock(args);
       }
@@ -212,17 +215,29 @@ vi.mock("@workspace/platform", async (importOriginal) => {
           reset_folder_view: (args: unknown) =>
             resetMock(args).then((value: unknown) => ({ ok: true, value })),
           move_paths: (args: unknown) =>
-            movePathsMock(args).then(() => ({ ok: true, value: { success: true } })),
+            movePathsMock(args).then(() => ({
+              ok: true,
+              value: { success: true },
+            })),
           rename_note: (args: unknown) =>
             renameNoteMock(args).then(() => ({ ok: true, value: {} })),
           rename_path: (args: unknown) =>
             renameNoteMock(args).then(() => ({ ok: true, value: {} })),
           duplicate_file: (args: unknown) =>
-            duplicateFileMock(args).then((value: unknown) => ({ ok: true, value })),
+            duplicateFileMock(args).then((value: unknown) => ({
+              ok: true,
+              value,
+            })),
           create_untitled_note: (args: unknown) =>
-            createNoteMock(args).then((value: unknown) => ({ ok: true, value })),
+            createNoteMock(args).then((value: unknown) => ({
+              ok: true,
+              value,
+            })),
           create_folder: (args: unknown) =>
-            createFolderMock(args).then((value: unknown) => ({ ok: true, value })),
+            createFolderMock(args).then((value: unknown) => ({
+              ok: true,
+              value,
+            })),
         },
       };
     },
@@ -348,7 +363,8 @@ describe("native FolderView proof slice", () => {
         if (args.folders_first !== undefined) {
           state = { ...state, folders_first: args.folders_first };
         }
-        if (args.manual_order) state = { ...state, manual_order: args.manual_order };
+        if (args.manual_order)
+          state = { ...state, manual_order: args.manual_order };
         return resultFor(args);
       },
     );
@@ -415,15 +431,24 @@ describe("native FolderView proof slice", () => {
       expect(container.querySelector(".cm-editor")).not.toBeNull(),
     );
 
+    const toolbar = container.querySelector<HTMLElement>(
+      "[data-folder-toolbar]",
+    );
+    expect(toolbar).not.toBeNull();
+    expect(
+      toolbar!.querySelector("[data-basalt-leaf-title]")?.textContent,
+    ).toBe("projects");
+    expect(toolbar!.querySelector("[data-basalt-leaf-path]")).not.toBeNull();
+    expect(toolbar!.textContent).not.toMatch(/\b\d+\s+items?\b/);
+    expect(toolbar!.textContent).not.toContain("Vault");
+
     const snapshot = agent.snapshot();
     const searchToggle = snapshot.find(
       (entry) => entry.label === "Search this folder",
     );
     expect(searchToggle?.component).toBe("toggle");
     const searchResult = await agent.act({
-      steps: [
-        { ref: searchToggle!.ref, action: "setPressed", args: [true] },
-      ],
+      steps: [{ ref: searchToggle!.ref, action: "setPressed", args: [true] }],
     });
     expect(searchResult.ok).toBe(true);
 
@@ -432,9 +457,7 @@ describe("native FolderView proof slice", () => {
       .find((entry) => entry.label === "Search in folder");
     expect(searchInput?.component).toBe("input");
     const valueResult = await agent.act({
-      steps: [
-        { ref: searchInput!.ref, action: "setValue", args: ["alp"] },
-      ],
+      steps: [{ ref: searchInput!.ref, action: "setValue", args: ["alp"] }],
     });
     expect(valueResult.ok).toBe(true);
     await waitUntil(
@@ -448,10 +471,23 @@ describe("native FolderView proof slice", () => {
 
     const layout = agent.snapshot().find((entry) => entry.label === "Layout");
     expect(layout?.component).toBe("segmented-control");
+    const layoutButtons = [
+      ...container.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
+    ];
+    expect(layoutButtons.map((button) => button.textContent)).toEqual([
+      "Cards",
+      "List",
+    ]);
+    expect(layoutButtons.every((button) => button.querySelector("svg"))).toBe(
+      true,
+    );
+    const layoutRoot = layoutButtons[0]?.parentElement;
+    expect(layoutRoot?.className).toContain("rounded-");
+    expect(layoutRoot?.firstElementChild?.className).toContain(
+      "pointer-events-none",
+    );
     const layoutResult = await agent.act({
-      steps: [
-        { ref: layout!.ref, action: "setValue", args: ["list"] },
-      ],
+      steps: [{ ref: layout!.ref, action: "setValue", args: ["list"] }],
     });
     expect(layoutResult.ok).toBe(true);
     expect(patchMock).toHaveBeenCalledWith(
@@ -496,9 +532,7 @@ describe("native FolderView proof slice", () => {
       '[data-note-card="projects/alpha.md"] [data-card-surface]',
     ) as HTMLElement;
     click(alphaSurface, { ctrlKey: true });
-    await waitUntil(() =>
-      expect(getByText("1 selected")).not.toBeNull(),
-    );
+    await waitUntil(() => expect(getByText("1 selected")).not.toBeNull());
 
     click(getByRole("button", "Move to…"));
     const listbox = await findByRole("listbox", "Destination folders");
@@ -513,18 +547,14 @@ describe("native FolderView proof slice", () => {
         destination_rel_path: "projects/sub",
       }),
     );
-    await waitUntil(() =>
-      expect(queryByText("1 selected")).toBeNull(),
-    );
+    await waitUntil(() => expect(queryByText("1 selected")).toBeNull());
   });
 
   it("opens entry move menu and cleans up an open dialog on view disposal", async () => {
     mount();
     await waitUntil(() => expect(getByText("report.pdf")).not.toBeNull());
 
-    click(
-      getByRole("button", "Actions for report.pdf"),
-    );
+    click(getByRole("button", "Actions for report.pdf"));
     click(await findByRole("menuitem", "Move to…"));
     await waitUntil(() =>
       expect(

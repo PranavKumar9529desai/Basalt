@@ -3,15 +3,14 @@ import {
   type VanillaButtonOptions,
   type VanillaControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import {
-  bindShow,
-  bindText,
-} from "@workspace/ui/lib/dom-signals";
-import {
-  DisposableStore,
-  signal,
-} from "@workspace/utils/pure";
-import type { BasaltView, ViewLeafHistory, ViewMountContext, ViewServices } from "@workspace/app-api";
+import { bindShow, bindText } from "@workspace/ui/lib/dom-signals";
+import { DisposableStore, signal } from "@workspace/utils/pure";
+import type {
+  BasaltView,
+  ViewLeafHistory,
+  ViewMountContext,
+  ViewServices,
+} from "@workspace/app-api";
 import { createFolderViewActions } from "../../lib/folderActions";
 import { createFolderDataSource } from "../../lib/folderDataSource";
 import { createFolderSelection } from "../../lib/folderSelection";
@@ -29,7 +28,10 @@ import { mountFolderEntryMenu } from "./folderEntryMenu";
 import { mountFolderListBody } from "./folderListBody";
 import { mountFolderToolbar } from "./folderToolbar";
 
-const DEFAULT_SORT: FolderViewSort = Object.freeze({ field: "name", direction: "asc" });
+const DEFAULT_SORT: FolderViewSort = Object.freeze({
+  field: "name",
+  direction: "asc",
+});
 
 export interface FolderViewTabLike {
   readonly id: string;
@@ -162,7 +164,6 @@ export function mountFolderView(
 
   const toolbar = mountFolderToolbar({
     folderPath: data.folderPath,
-    totalCount: 0,
     search: "",
     layout: "cards",
     sort: { ...DEFAULT_SORT },
@@ -361,7 +362,6 @@ export function mountFolderView(
     const result = data.result.get();
     toolbar.update({
       folderPath: result?.folder_path ?? data.folderPath,
-      totalCount: result?.total_count ?? data.items.get().length,
       search: data.search.get(),
       layout: layoutOf(result),
       sort: sortOf(result),

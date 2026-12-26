@@ -55,7 +55,10 @@ export interface EventFormDialogCallbacks {
 }
 
 export interface EventFormDialogHandle {
-  update(next: EventFormDialogState, callbacks?: Partial<EventFormDialogCallbacks>): void;
+  update(
+    next: EventFormDialogState,
+    callbacks?: Partial<EventFormDialogCallbacks>,
+  ): void;
   destroy(): void;
 }
 
@@ -68,7 +71,10 @@ function deleteConfirmText(title: string): string {
   return `Deletes the event "${title.trim() || "Untitled event"}"`;
 }
 
-function createField(labelText: string, htmlFor?: string): {
+function createField(
+  labelText: string,
+  htmlFor?: string,
+): {
   field: HTMLDivElement;
   label: HTMLLabelElement;
 } {
@@ -97,7 +103,9 @@ function mountSyncedInput(
     type: options.type,
     value: options.value,
     className: "event-calendar-input",
-    attributes: options.placeholder ? { placeholder: options.placeholder } : undefined,
+    attributes: options.placeholder
+      ? { placeholder: options.placeholder }
+      : undefined,
     onValueChange: (next) => options.onValue(next),
   });
   const handleDomValue = () => {
@@ -124,7 +132,8 @@ export function mountEventFormDialog(
   let destroyed = false;
 
   const headingEl = document.createElement("h2");
-  headingEl.className = "sat-type-title font-semibold text-[var(--sat-text-primary)]";
+  headingEl.className =
+    "sat-type-title font-semibold text-[var(--sat-text-primary)]";
 
   const headerEl = document.createElement("div");
   headerEl.className = "event-calendar-dialog-header";
@@ -198,7 +207,10 @@ export function mountEventFormDialog(
   const colorField = createField("Color");
   const colorGrid = document.createElement("div");
   colorGrid.className = "event-calendar-colors";
-  const swatchControls = new Map<string, VanillaControl<VanillaToggleOptions>>();
+  const swatchControls = new Map<
+    string,
+    VanillaControl<VanillaToggleOptions>
+  >();
   for (const color of EVENT_COLORS) {
     const toggle = mountVanillaToggle({
       pressed: state.form.color === color.id,
@@ -222,25 +234,29 @@ export function mountEventFormDialog(
 
   const priorityField = document.createElement("div");
   priorityField.className = "event-calendar-field";
-  const priorityControl: VanillaSegmentedControl = mountVanillaSegmentedControl({
-    name: "event-priority",
-    ariaLabel: "Priority",
-    value: priorityKey(state.form.priority),
-    className: "event-calendar-row event-calendar-priority",
-    itemClassName: "event-calendar-priority-item",
-    items: PRIORITY_OPTIONS.map((opt) => ({
-      value: opt.value === undefined ? "none" : String(opt.value),
-      text: opt.label,
-    })),
-    onValueChange: (next) => {
-      const matched = PRIORITY_OPTIONS.find(
-        (opt) => (opt.value === undefined ? "none" : String(opt.value)) === next,
-      );
-      if (matched) {
-        callbacks.setForm((f) => ({ ...f, priority: matched.value }));
-      }
+  const priorityControl: VanillaSegmentedControl = mountVanillaSegmentedControl(
+    {
+      name: "event-priority",
+      ariaLabel: "Priority",
+      value: priorityKey(state.form.priority),
+      unstyled: true,
+      className: "event-calendar-row event-calendar-priority",
+      itemClassName: "event-calendar-priority-item",
+      items: PRIORITY_OPTIONS.map((opt) => ({
+        value: opt.value === undefined ? "none" : String(opt.value),
+        text: opt.label,
+      })),
+      onValueChange: (next) => {
+        const matched = PRIORITY_OPTIONS.find(
+          (opt) =>
+            (opt.value === undefined ? "none" : String(opt.value)) === next,
+        );
+        if (matched) {
+          callbacks.setForm((f) => ({ ...f, priority: matched.value }));
+        }
+      },
     },
-  });
+  );
   priorityField.appendChild(priorityControl.element);
   styleRow.append(colorField.field, priorityField);
 
@@ -273,14 +289,17 @@ export function mountEventFormDialog(
       }
     },
   });
-  const openLinkedBtn: VanillaControl<VanillaButtonOptions> = mountVanillaButton({
-    type: "button",
-    className: "event-calendar-btn event-calendar-btn-secondary event-calendar-btn-sm",
-    onClick: () => {
-      const path = state.form.linked_note.trim();
-      if (path && callbacks.onOpenLinkedNote) callbacks.onOpenLinkedNote(path);
-    },
-  });
+  const openLinkedBtn: VanillaControl<VanillaButtonOptions> =
+    mountVanillaButton({
+      type: "button",
+      className:
+        "event-calendar-btn event-calendar-btn-secondary event-calendar-btn-sm",
+      onClick: () => {
+        const path = state.form.linked_note.trim();
+        if (path && callbacks.onOpenLinkedNote)
+          callbacks.onOpenLinkedNote(path);
+      },
+    });
   openLinkedBtn.element.textContent = "Open";
   linkedRow.append(linkedInput.element, openLinkedBtn.element);
   linkedField.field.appendChild(linkedRow);
@@ -312,15 +331,18 @@ export function mountEventFormDialog(
   const footerEl = document.createElement("div");
   footerEl.className = "event-calendar-dialog-footer";
 
-  const toggleDoneBtn: VanillaControl<VanillaButtonOptions> = mountVanillaButton({
-    type: "button",
-    className: "event-calendar-btn event-calendar-btn-secondary event-calendar-btn-sm",
-    onClick: () => callbacks.onToggleDone(),
-  });
+  const toggleDoneBtn: VanillaControl<VanillaButtonOptions> =
+    mountVanillaButton({
+      type: "button",
+      className:
+        "event-calendar-btn event-calendar-btn-secondary event-calendar-btn-sm",
+      onClick: () => callbacks.onToggleDone(),
+    });
 
   const deleteBtn: VanillaControl<VanillaButtonOptions> = mountVanillaButton({
     type: "button",
-    className: "event-calendar-btn event-calendar-btn-destructive event-calendar-btn-sm",
+    className:
+      "event-calendar-btn event-calendar-btn-destructive event-calendar-btn-sm",
     attributes: { "data-agent-confirm": deleteConfirmText(state.form.title) },
     onClick: () => callbacks.onDelete(),
   });
@@ -328,7 +350,8 @@ export function mountEventFormDialog(
 
   const submitBtn: VanillaControl<VanillaButtonOptions> = mountVanillaButton({
     type: "button",
-    className: "event-calendar-btn event-calendar-btn-primary event-calendar-btn-sm",
+    className:
+      "event-calendar-btn event-calendar-btn-primary event-calendar-btn-sm",
     disabled: state.form.title.trim().length === 0,
     onClick: () => callbacks.onSubmit(),
   });
@@ -429,7 +452,8 @@ export function mountEventFormDialog(
     dialog.update({
       open: state.dialog !== null,
       contentAttributes: {
-        "aria-label": state.dialog?.mode === "edit" ? "Edit event" : "New event",
+        "aria-label":
+          state.dialog?.mode === "edit" ? "Edit event" : "New event",
         "data-event-calendar-dialog": "",
       },
     });

@@ -24,7 +24,10 @@ export type CalendarViewId =
   | "timeGridDay"
   | "listWeek";
 
-export const VIEW_TABS: readonly { readonly id: CalendarViewId; readonly label: string }[] = [
+export const VIEW_TABS: readonly {
+  readonly id: CalendarViewId;
+  readonly label: string;
+}[] = [
   { id: "dayGridMonth", label: "Month" },
   { id: "timeGridWeek", label: "Week" },
   { id: "timeGridDay", label: "Day" },
@@ -62,7 +65,12 @@ function isCalendarViewId(value: string | null): value is CalendarViewId {
   return VIEW_TABS.some((tab) => tab.id === value);
 }
 
-function appendIcon(el: HTMLElement, name: string, size: number, className?: string): SVGSVGElement | null {
+function appendIcon(
+  el: HTMLElement,
+  name: string,
+  size: number,
+  className?: string,
+): SVGSVGElement | null {
   const svg = createIconSvg(name, { size, className });
   if (svg) el.appendChild(svg);
   return svg;
@@ -102,14 +110,16 @@ export function mountEventCalendarHeader(
   const prevBtn: VanillaControl<VanillaButtonOptions> = mountVanillaButton({
     type: "button",
     ariaLabel: "Previous period",
-    className: "event-calendar-btn event-calendar-btn-ghost event-calendar-btn-icon event-calendar-nav-btn",
+    className:
+      "event-calendar-btn event-calendar-btn-ghost event-calendar-btn-icon event-calendar-nav-btn",
     onClick: () => callbacks.onPrev(),
   });
   appendIcon(prevBtn.element, "chevron-left", 14);
 
   const todayBtn: VanillaControl<VanillaButtonOptions> = mountVanillaButton({
     type: "button",
-    className: "event-calendar-btn event-calendar-btn-ghost event-calendar-btn-sm event-calendar-nav-btn event-calendar-nav-today",
+    className:
+      "event-calendar-btn event-calendar-btn-ghost event-calendar-btn-sm event-calendar-nav-btn event-calendar-nav-today",
     onClick: () => callbacks.onToday(),
   });
   todayBtn.element.textContent = "Today";
@@ -117,7 +127,8 @@ export function mountEventCalendarHeader(
   const nextBtn: VanillaControl<VanillaButtonOptions> = mountVanillaButton({
     type: "button",
     ariaLabel: "Next period",
-    className: "event-calendar-btn event-calendar-btn-ghost event-calendar-btn-icon event-calendar-nav-btn",
+    className:
+      "event-calendar-btn event-calendar-btn-ghost event-calendar-btn-icon event-calendar-nav-btn",
     onClick: () => callbacks.onNext(),
   });
   appendIcon(nextBtn.element, "chevron-right", 14);
@@ -132,6 +143,7 @@ export function mountEventCalendarHeader(
     name: "calendar-view",
     ariaLabel: "Calendar view",
     value: state.view,
+    unstyled: true,
     className: "event-calendar-view-tabs",
     itemClassName: "event-calendar-view-tab",
     items: VIEW_TABS.map((tab) => ({ value: tab.id, text: tab.label })),
@@ -179,25 +191,30 @@ export function mountEventCalendarHeader(
   });
   searchWrap.appendChild(searchInput.element);
 
-  const searchTrigger: VanillaControl<VanillaButtonOptions> = mountVanillaButton({
-    type: "button",
-    ariaLabel: "Filter events",
-    className: "event-calendar-btn event-calendar-btn-ghost event-calendar-btn-icon",
-    onClick: () => callbacks.onSearchOpenChange(true),
-  });
+  const searchTrigger: VanillaControl<VanillaButtonOptions> =
+    mountVanillaButton({
+      type: "button",
+      ariaLabel: "Filter events",
+      className:
+        "event-calendar-btn event-calendar-btn-ghost event-calendar-btn-icon",
+      onClick: () => callbacks.onSearchOpenChange(true),
+    });
   appendIcon(searchTrigger.element, "search", 14);
 
-  const hideDoneToggle: VanillaControl<VanillaToggleOptions> = mountVanillaToggle({
-    pressed: state.hideDone,
-    ariaLabel: "Hide completed events",
-    className: "event-calendar-btn event-calendar-btn-ghost event-calendar-btn-sm event-calendar-toggle",
-    onPressedChange: () => callbacks.onToggleHideDone(),
-  });
+  const hideDoneToggle: VanillaControl<VanillaToggleOptions> =
+    mountVanillaToggle({
+      pressed: state.hideDone,
+      ariaLabel: "Hide completed events",
+      className:
+        "event-calendar-btn event-calendar-btn-ghost event-calendar-btn-sm event-calendar-toggle",
+      onPressedChange: () => callbacks.onToggleHideDone(),
+    });
   setToggleContent(hideDoneToggle.element, state.hideDone);
 
   const newBtn: VanillaControl<VanillaButtonOptions> = mountVanillaButton({
     type: "button",
-    className: "event-calendar-btn event-calendar-btn-outline event-calendar-btn-sm",
+    className:
+      "event-calendar-btn event-calendar-btn-outline event-calendar-btn-sm",
     onClick: () => callbacks.onNewEvent(),
   });
   appendIcon(newBtn.element, "plus", 14);

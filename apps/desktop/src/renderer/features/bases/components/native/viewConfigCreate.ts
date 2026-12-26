@@ -5,11 +5,11 @@ import { createIconSvg } from "@workspace/icons";
 import {
   mountVanillaButton,
   mountVanillaInput,
+  mountVanillaSegmentedControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import type { DisposableStore } from "@workspace/utils/pure";
 import { BASE_LAYOUT_DEFINITIONS } from "../../lib/table";
 import type { BaseLayoutId } from "../../types";
-import { mountNativeSegmented } from "./segmented";
 
 export interface ViewConfigCreateContext {
   getName(): string;
@@ -21,7 +21,11 @@ export interface ViewConfigCreateContext {
   close(): void;
 }
 
-function appendIcon(el: HTMLElement, name: Parameters<typeof createIconSvg>[0], size: number): void {
+function appendIcon(
+  el: HTMLElement,
+  name: Parameters<typeof createIconSvg>[0],
+  size: number,
+): void {
   const icon = createIconSvg(name, { size });
   if (icon) el.appendChild(icon);
 }
@@ -75,20 +79,19 @@ export function renderViewConfigCreate(
   });
   root.appendChild(nameInput.element);
 
-  const segmented = mountNativeSegmented(
-    {
-      ariaLabel: "New view layout",
-      name: "new-view-layout",
-      value: ctx.getLayout(),
-      items: BASE_LAYOUT_DEFINITIONS.map((def) => ({
-        value: def.id,
-        label: def.label,
-        icon: def.icon,
-      })),
-      onValueChange: (next) => ctx.setLayout(next as BaseLayoutId),
-    },
-    store,
-  );
+  const segmented = mountVanillaSegmentedControl({
+    ariaLabel: "New view layout",
+    name: "new-view-layout",
+    value: ctx.getLayout(),
+    items: BASE_LAYOUT_DEFINITIONS.map((def) => ({
+      value: def.id,
+      text: def.label,
+      icon: def.icon,
+      iconOnly: true,
+    })),
+    onValueChange: (next) => ctx.setLayout(next as BaseLayoutId),
+  });
+  store.add(() => segmented.destroy());
   root.appendChild(segmented.element);
 
   const create = mountVanillaButton({

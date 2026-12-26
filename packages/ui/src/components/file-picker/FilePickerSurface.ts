@@ -7,10 +7,7 @@ import type {
   PickerControllerState,
 } from "./types";
 import { createPromptFooter } from "../prompt/PromptFooter";
-import {
-  createPromptHeader,
-  type PromptHeader,
-} from "../prompt/PromptHeader";
+import { createPromptHeader, type PromptHeader } from "../prompt/PromptHeader";
 import {
   createPromptList,
   type PromptExtraRowView,
@@ -24,11 +21,6 @@ import {
   type VanillaSegmentedControl,
 } from "../ui/vanilla-primitive";
 import { buttonVariants } from "../ui/button";
-import {
-  segmentedControlIndicatorClassName,
-  segmentedControlItemClassName,
-  segmentedControlRootClassName,
-} from "../ui/segmented-control";
 import { cn } from "../../lib/utils";
 
 export type FilePickerSurfaceOptions = Pick<
@@ -233,11 +225,8 @@ export class FilePickerSurface {
         name: "file-picker-kind",
         ariaLabel: "File kind",
         value,
-        className: segmentedControlRootClassName(
-          "rounded-[var(--sat-radius-sm)]",
-        ),
-        itemClassName: segmentedControlItemClassName("sm", "capitalize"),
-        indicatorClassName: segmentedControlIndicatorClassName(undefined),
+        className: "rounded-[var(--sat-radius-sm)]",
+        itemClassName: "capitalize",
         items: kinds.map((kind) => ({ value: kind, text: kind })),
         onValueChange: (next) => {
           if (next !== null) this.options.source.onKindChange?.(next);
@@ -245,10 +234,7 @@ export class FilePickerSurface {
       });
       wrap.appendChild(this.segmented.element);
       this.segmentedWrap = wrap;
-      this.shell.panel.insertBefore(
-        wrap,
-        this.errorEl ?? this.list.element,
-      );
+      this.shell.panel.insertBefore(wrap, this.errorEl ?? this.list.element);
     } else {
       this.segmented.update({ value });
     }
@@ -297,7 +283,9 @@ export class FilePickerSurface {
         tabindex: -1,
       },
       onClick: (event) => {
-        (event as { preventDefault?: () => void } | undefined)?.preventDefault?.();
+        (
+          event as { preventDefault?: () => void } | undefined
+        )?.preventDefault?.();
         void this.confirmCreate(event as Event | undefined);
       },
     });
@@ -339,8 +327,7 @@ export class FilePickerSurface {
         className: "size-4 shrink-0 text-[var(--sat-text-muted)]",
       }) ?? document.createDocumentFragment();
     const text = document.createElement("span");
-    text.className =
-      "min-w-0 flex-1 text-left sat-type-body font-medium";
+    text.className = "min-w-0 flex-1 text-left sat-type-body font-medium";
     // React split the literal prefix and the query into separate text nodes.
     text.replaceChildren(
       document.createTextNode("Create new note: "),

@@ -276,6 +276,7 @@ export function mountGraphControls(
     name: "graph-layout-mode",
     ariaLabel: "Layout mode",
     value: initial.layoutMode,
+    unstyled: true,
     className:
       "inline-flex w-full items-center rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-0.5",
     itemClassName:
@@ -347,7 +348,8 @@ export function mountGraphControls(
   const sync = (next: GraphControlsData, prev: GraphControlsData): void => {
     if (next.query !== prev.query) searchInput.update({ value: next.query });
     if (next.showTags !== prev.showTags) tagsRow.setChecked(next.showTags);
-    if (next.showAttach !== prev.showAttach) attachRow.setChecked(next.showAttach);
+    if (next.showAttach !== prev.showAttach)
+      attachRow.setChecked(next.showAttach);
     if (next.hideUnresolved !== prev.hideUnresolved) {
       existingOnlyRow.setChecked(!next.hideUnresolved);
     }
@@ -371,7 +373,8 @@ export function mountGraphControls(
     if (next.colorGroups !== prev.colorGroups) {
       syncColorGroups(next.colorGroups);
     }
-    if (next.showArrows !== prev.showArrows) arrowsRow.setChecked(next.showArrows);
+    if (next.showArrows !== prev.showArrows)
+      arrowsRow.setChecked(next.showArrows);
     if (next.overviewLandmarks !== prev.overviewLandmarks) {
       landmarksRow.setChecked(next.overviewLandmarks);
     }

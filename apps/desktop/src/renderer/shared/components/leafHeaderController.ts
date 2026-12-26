@@ -5,12 +5,7 @@
  * over vanilla primitives and `@workspace/icons` SVG glyphs.
  */
 import { createIconSvg } from "@workspace/icons";
-import {
-  folderPathFromUri,
-  isFolderUri,
-  segmentsOf,
-  stemOf,
-} from "@workspace/utils/pure";
+import { folderPathFromUri, isFolderUri, stemOf } from "@workspace/utils/pure";
 import {
   mountVanillaButton,
   mountVanillaMenu,
@@ -20,6 +15,11 @@ import {
   type VanillaMenuEntry,
   type VanillaTooltip,
 } from "@workspace/ui/components/ui/vanilla-primitive";
+import {
+  breadcrumbsForPath,
+  mountLeafHeaderHistory,
+  type LeafHeaderHistoryHandle,
+} from "@workspace/ui/components/leaf-header";
 import type { RenameResult } from "@workspace/app-api";
 import { getVaultPresentation } from "../app/vaultPresentation";
 import {
@@ -58,8 +58,6 @@ const ACTION_BTN_CLASS =
 
 function icon(
   name:
-    | "arrow-left"
-    | "arrow-right"
     | "pen-line"
     | "book-open"
     | "dots-vertical"
@@ -98,34 +96,34 @@ function computeHeaderTitle(
     return { tab, breadcrumbs: [], nameStem: name, displayTitle: name };
   }
   if (isFolderUri(tab.path)) {
-    const segments = segmentsOf(folderPathFromUri(tab.path));
-    const folderSegments = segments.slice(0, -1);
-    const crumbs = folderSegments.map((seg, idx) => ({
-      name: seg,
-      path: folderSegments.slice(0, idx + 1).join("/"),
-    }));
-    const folderName = segments[segments.length - 1] ?? "Vault";
+    const { crumbs, lastSegment } = breadcrumbsForPath(
+      folderPathFromUri(tab.path),
+    );
+    const folderName = lastSegment || "Vault";
+    const fullDisplay =
+      crumbs.length > 0
+        ? `${crumbs.map((crumb) => crumb.name).join(" / ")} / ${folderName}`
+        : folderName;
     return {
       tab,
       breadcrumbs: crumbs,
       nameStem: folderName,
-      displayTitle: segments.join(" / ") || "Vault",
+      displayTitle: fullDisplay,
     };
   }
-  const segments = segmentsOf(tab.path);
-  if (segments.length === 0) {
-    return { tab, breadcrumbs: [], nameStem: tab.title, displayTitle: tab.title };
+  const { crumbs, lastSegment } = breadcrumbsForPath(tab.path);
+  if (!lastSegment) {
+    return {
+      tab,
+      breadcrumbs: [],
+      nameStem: tab.title,
+      displayTitle: tab.title,
+    };
   }
-  const folderSegments = segments.slice(0, -1);
-  const crumbs = folderSegments.map((seg, idx) => ({
-    name: seg,
-    path: folderSegments.slice(0, idx + 1).join("/"),
-  }));
-  const lastPart = segments[segments.length - 1] ?? "";
-  const stem = stemOf(lastPart) || lastPart;
+  const stem = stemOf(lastSegment) || lastSegment;
   const fullDisplay =
     crumbs.length > 0
-      ? `${crumbs.map((c) => c.name).join(" / ")} / ${stem}`
+      ? `${crumbs.map((crumb) => crumb.name).join(" / ")} / ${stem}`
       : stem;
   return {
     tab,
@@ -150,52 +148,15 @@ export function mountLeafHeader(
   root.className =
     "flex h-full w-full items-center gap-2 px-3 text-[var(--sat-text-primary)]";
 
-  // History controls
-  const historyWrap = document.createElement("div");
-  historyWrap.className = "flex shrink-0 items-center gap-0.5";
-
-  const backBtn = mountVanillaButton({
-    type: "button",
-    ariaLabel: "Navigate back",
-    disabled: !current.leaf.canGoBack(),
-    focusableWhenDisabled: true,
-    className: ACTION_BTN_CLASS,
-    onClick: () => {
-      current.leaf.goBack();
-    },
-  });
-  const backIcon = icon("arrow-left", 14);
-  if (backIcon) backBtn.element.appendChild(backIcon);
-  const backTip = mountVanillaTooltip({
-    triggerEl: backBtn.element,
-    text: "Navigate back",
-    side: "bottom",
-  });
-
-  const forwardBtn = mountVanillaButton({
-    type: "button",
-    ariaLabel: "Navigate forward",
-    disabled: !current.leaf.canGoForward(),
-    focusableWhenDisabled: true,
-    className: ACTION_BTN_CLASS,
-    onClick: () => {
-      current.leaf.goForward();
-    },
-  });
-  const fwdIcon = icon("arrow-right", 14);
-  if (fwdIcon) forwardBtn.element.appendChild(fwdIcon);
-  const forwardTip = mountVanillaTooltip({
-    triggerEl: forwardBtn.element,
-    text: "Navigate forward",
-    side: "bottom",
-  });
-
-  historyWrap.append(backBtn.element, forwardBtn.element);
+  let historyHandle: LeafHeaderHistoryHandle = mountLeafHeaderHistory(
+    current.leaf,
+  );
 
   // Title / breadcrumbs
   const titleRow = document.createElement("div");
   titleRow.setAttribute("data-basalt-leaf-title-row", "");
-  titleRow.className = "relative flex min-w-0 flex-1 items-center overflow-hidden";
+  titleRow.className =
+    "relative flex min-w-0 flex-1 items-center overflow-hidden";
 
   const initialTitle = computeHeaderTitle(current.leaf, current.viewName);
   const titleHandle = mountLeafHeaderTitle({
@@ -205,7 +166,7 @@ export function mountLeafHeader(
     displayTitle: initialTitle.displayTitle,
     canEdit: current.canRename && Boolean(current.renameNote),
     renameNote: current.renameNote,
-    onRevealFolder: current.onRevealFolder,
+    onBreadcrumbClick: (crumb) => current.onRevealFolder?.(crumb.path),
     onConsumeRenameOnOpen: () => {
       if (current.leaf.state.renameOnOpen) {
         current.leaf.setViewState(
@@ -270,7 +231,10 @@ export function mountLeafHeader(
   };
 
   const buildMenuItems = (): VanillaMenuEntry[] => {
-    const { tab, displayTitle } = computeHeaderTitle(current.leaf, current.viewName);
+    const { tab, displayTitle } = computeHeaderTitle(
+      current.leaf,
+      current.viewName,
+    );
     const hasMultiplePanes =
       current.workspace.rootSplit.children.length > 1 ||
       current.workspace.rootSplit.children.some(
@@ -334,12 +298,17 @@ export function mountLeafHeader(
       });
     },
     onAction: (value) => {
-      const { tab, displayTitle } = computeHeaderTitle(current.leaf, current.viewName);
+      const { tab, displayTitle } = computeHeaderTitle(
+        current.leaf,
+        current.viewName,
+      );
       menuOpen = false;
       menu.setOpen(false);
       switch (value) {
         case "rename":
-          getVaultPresentation().renameSignal.getState().request(current.leaf.id);
+          getVaultPresentation()
+            .renameSignal.getState()
+            .request(current.leaf.id);
           break;
         case "toggle-pin":
           current.leaf.togglePinned();
@@ -369,7 +338,7 @@ export function mountLeafHeader(
   if (dotsIcon) menu.trigger!.appendChild(dotsIcon);
   trailing.appendChild(menu.trigger!);
 
-  root.append(historyWrap, titleRow, trailing);
+  root.append(historyHandle.element, titleRow, trailing);
   syncModeToggle();
 
   const syncFromLeaf = () => {
@@ -379,8 +348,7 @@ export function mountLeafHeader(
     } else {
       root.removeAttribute("data-header-key");
     }
-    backBtn.update({ disabled: !current.leaf.canGoBack() });
-    forwardBtn.update({ disabled: !current.leaf.canGoForward() });
+    historyHandle.refresh();
     const nextTitle = computeHeaderTitle(current.leaf, current.viewName);
     titleHandle.update({
       tab: nextTitle.tab,
@@ -389,7 +357,7 @@ export function mountLeafHeader(
       displayTitle: nextTitle.displayTitle,
       canEdit: current.canRename && Boolean(current.renameNote),
       renameNote: current.renameNote,
-      onRevealFolder: current.onRevealFolder,
+      onBreadcrumbClick: (crumb) => current.onRevealFolder?.(crumb.path),
     });
     syncModeToggle();
     if (menuOpen) {
@@ -406,6 +374,9 @@ export function mountLeafHeader(
       current = { ...current, ...next };
       if (leafChanged) {
         leafSub.dispose();
+        historyHandle.destroy();
+        historyHandle = mountLeafHeaderHistory(current.leaf);
+        root.insertBefore(historyHandle.element, titleRow);
         leafSub = current.leaf.onDidChangeState(syncFromLeaf);
       }
       syncFromLeaf();
@@ -418,10 +389,7 @@ export function mountLeafHeader(
       modeBtn?.destroy();
       menu.destroy();
       titleHandle.destroy();
-      backTip.destroy();
-      backBtn.destroy();
-      forwardTip.destroy();
-      forwardBtn.destroy();
+      historyHandle.destroy();
       root.remove();
     },
   };

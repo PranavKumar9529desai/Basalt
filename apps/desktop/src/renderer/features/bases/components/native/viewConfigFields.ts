@@ -7,19 +7,16 @@ import {
   mountVanillaButton,
   mountVanillaInput,
   mountVanillaPopover,
+  mountVanillaSegmentedControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import type { DisposableStore } from "@workspace/utils/pure";
-import {
-  catalogPickerOptions,
-  formatPropertyLabel,
-} from "../../lib/table";
+import { catalogPickerOptions, formatPropertyLabel } from "../../lib/table";
 import type {
   BaseLayoutOptionField,
   BaseResult,
   ExtendedBaseConfigPatch,
 } from "../../types";
 import { mountNativePicker, type NativePickerHandle } from "./picker";
-import { mountNativeSegmented } from "./segmented";
 
 export interface ViewConfigFieldContext {
   readonly container?: HTMLElement;
@@ -40,7 +37,11 @@ function createRow(label: string): HTMLDivElement {
   return row;
 }
 
-function appendIcon(el: HTMLElement, name: Parameters<typeof createIconSvg>[0], size = 12): void {
+function appendIcon(
+  el: HTMLElement,
+  name: Parameters<typeof createIconSvg>[0],
+  size = 12,
+): void {
   const icon = createIconSvg(name, { size, className: "shrink-0" });
   if (icon) el.appendChild(icon);
 }
@@ -65,7 +66,7 @@ function renderPropertyField(
   triggerLabel.className = "truncate";
   triggerLabel.textContent = currentProp
     ? formatPropertyLabel(currentProp, ctx.result)
-    : field.placeholder ?? "None";
+    : (field.placeholder ?? "None");
   triggerBtn.element.appendChild(triggerLabel);
   appendIcon(triggerBtn.element, "chevron-down");
   row.appendChild(triggerBtn.element);
@@ -120,24 +121,23 @@ function renderSelectField(
   const currentVal = String(
     ctx.viewData[field.key] ?? field.options?.[0]?.value ?? "",
   );
-  const segmented = mountNativeSegmented(
-    {
-      ariaLabel: field.label,
-      name: `view-field-${field.key}`,
-      value: currentVal,
-      items: (field.options ?? []).map((opt) => ({
-        value: opt.value,
-        label: opt.label,
-        icon: opt.icon,
-      })),
-      onValueChange: (next) =>
-        ctx.run({
-          view: ctx.activeViewId,
-          view_data: { [field.key]: next },
-        }),
-    },
-    store,
-  );
+  const segmented = mountVanillaSegmentedControl({
+    ariaLabel: field.label,
+    name: `view-field-${field.key}`,
+    value: currentVal,
+    items: (field.options ?? []).map((opt) => ({
+      value: opt.value,
+      text: opt.label,
+      icon: opt.icon,
+      iconOnly: Boolean(opt.icon),
+    })),
+    onValueChange: (next) =>
+      ctx.run({
+        view: ctx.activeViewId,
+        view_data: { [field.key]: next },
+      }),
+  });
+  store.add(() => segmented.destroy());
   row.appendChild(segmented.element);
   return row;
 }
@@ -151,7 +151,7 @@ function renderNumberField(
   const rawVal =
     field.key === "limit"
       ? ctx.result?.view_state.limit || ""
-      : ctx.viewData[field.key] ?? "";
+      : (ctx.viewData[field.key] ?? "");
   const input = mountVanillaInput({
     ariaLabel: field.label,
     type: "number",
