@@ -79,7 +79,7 @@ export function mountBulkEditBar(
   const propertySelect = mountVanillaSelect({
     ariaLabel: "Bulk edit property",
     triggerClassName:
-      "h-7 w-40 rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-2 sat-type-compact",
+      "h-6 w-36 cursor-pointer rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-wash-hover)]",
     items: [],
     onValueChange: (next) => {
       if (!next) return;
@@ -90,7 +90,7 @@ export function mountBulkEditBar(
   const opSelect = mountVanillaSelect({
     ariaLabel: "Bulk edit operation",
     triggerClassName:
-      "h-7 w-36 rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-2 sat-type-compact",
+      "h-6 w-28 cursor-pointer rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-wash-hover)]",
     items: [],
     onValueChange: (next) => {
       if (!next) return;
@@ -103,7 +103,7 @@ export function mountBulkEditBar(
     value: daysDraft,
     ariaLabel: "Bulk edit days",
     className:
-      "h-7 w-20 rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2 sat-type-compact tabular-nums",
+      "h-6 w-16 rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 sat-type-compact tabular-nums text-[var(--sat-text-primary)] outline-none",
     onValueChange: (next) => {
       if (daysDraft === next) return;
       daysDraft = next;
@@ -135,7 +135,7 @@ export function mountBulkEditBar(
   const applyButton = mountVanillaButton({
     type: "button",
     className:
-      "inline-flex h-6 cursor-pointer items-center justify-center rounded-[var(--sat-radius-sm)] bg-[var(--sat-accent-primary)] px-2 sat-type-compact font-medium text-[var(--sat-text-inverse)] disabled:opacity-50",
+      "inline-flex h-6 cursor-pointer items-center justify-center rounded-[var(--sat-radius-sm)] border border-[var(--sat-accent-fill)]/25 bg-[var(--sat-accent-fill)]/12 px-2.5 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-accent-fill)]/20 disabled:opacity-50",
     onClick: () => void handleApply(),
   });
   applyButton.element.textContent = "Apply";
@@ -143,7 +143,7 @@ export function mountBulkEditBar(
   const markDoneButton = mountVanillaButton({
     type: "button",
     className:
-      "inline-flex h-6 cursor-pointer items-center justify-center rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-2 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-4)] disabled:opacity-50",
+      "inline-flex h-6 cursor-pointer items-center justify-center rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2.5 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-wash-hover)] disabled:opacity-50",
     onClick: () => void handleMarkDone(),
   });
   markDoneButton.element.textContent = "Mark done";
@@ -381,18 +381,19 @@ export function mountBulkEditBar(
     const eligible = eligibleKeys();
     const refused = [...preRefused, ...outcome.refused];
     const appliedCount = outcome.appliedKeys.length;
-    report = {
-      appliedCount,
-      totalCount: eligible.length,
-      refused,
-    };
-    current.onNotice?.(summaryFor(appliedCount, eligible.length, refused));
-    if (
-      refused.length === 0 &&
-      appliedCount === eligible.length &&
-      eligible.length > 0
-    ) {
-      current.onClearSelection();
+    if (refused.length > 0) {
+      report = {
+        appliedCount,
+        totalCount: eligible.length,
+        refused,
+      };
+      current.onNotice?.(summaryFor(appliedCount, eligible.length, refused));
+    } else {
+      report = null;
+      current.onNotice?.(null);
+      if (appliedCount === eligible.length && eligible.length > 0) {
+        current.onClearSelection();
+      }
     }
     renderReport();
   };

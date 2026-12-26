@@ -29,6 +29,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
 const VIEW_KEYS: &[&str] = &[
     "type",
     "name",
+    "source",
     "filters",
     "groupBy",
     "groupOrder",
@@ -71,6 +72,9 @@ pub struct BaseConfig {
 pub struct BaseViewConfig {
     pub name: String,
     pub view_type: String,
+    /// Optional per-view row source override; `None` inherits the top-level
+    /// `BaseConfig.base_source`.
+    pub source: Option<BaseSource>,
     pub filters: Option<Value>,
     pub sort: Vec<BaseSort>,
     pub order: Option<Vec<String>>,
@@ -160,7 +164,8 @@ pub struct BaseConfigPatch {
     /// Set or clear top-level `filters` (`All views`).
     #[ts(as = "Option<PatchValue>", optional)]
     pub global_filters: PatchValue,
-    /// Set top-level `source` (`files` | `tasks`); null clears to `files`.
+    /// Set the target view's row source (`files` | `tasks`); `null` clears
+    /// the per-view override so the view inherits top-level `source`.
     #[ts(as = "Option<PatchValue>", optional)]
     pub source: PatchValue,
     /// Switch the target view's layout type (`cards` | `table` | `list` | `kanban`).
@@ -324,6 +329,12 @@ impl BaseConfig {
         self.base_source
     }
 
+    /// Effective row source for `view`: its per-view override when present,
+    /// otherwise the top-level `base_source`.
+    pub fn effective_source(&self, view: &BaseViewConfig) -> BaseSource {
+        view.source.unwrap_or(self.base_source)
+    }
+
     pub fn format_version(&self) -> u8 {
         BASE_FORMAT_VERSION
     }
@@ -348,7 +359,8 @@ impl BaseConfig {
                 .ok_or_else(|| missing_view(name))?,
             None => 0,
         };
-        apply_view_fields(&mut next.views[index], patch, index)?;
+        let base_source = next.base_source;
+        apply_view_fields(&mut next.views[index], patch, index, base_source)?;
         next.to_yaml()
     }
 }
@@ -383,10 +395,17 @@ fn apply_view_lifecycle(
         if config.views.iter().any(|view| view.name == name) {
             return Err(duplicate_view(name));
         }
+        let view_source = match get(mapping, "source") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(s)) => Some(BaseSource::from_name(s)?),
+            Some(_) => return Err(shape("add_view.source must be a string")),
+        };
+        let effective = view_source.unwrap_or(config.base_source);
         config.views.push(BaseViewConfig {
             name: name.to_string(),
             view_type: view_type.to_string(),
-            order: crate::catalog::seed_order(config.base_source, None),
+            source: view_source,
+            order: crate::catalog::seed_order(effective, None),
             ..BaseViewConfig::default()
         });
     }
@@ -515,7 +534,6 @@ fn apply_global_fields(
     config: &mut BaseConfig,
     patch: &BaseConfigPatch,
 ) -> Result<(), BaseConfigError> {
-    let previous_source = config.base_source;
     if let Some(filters) = patch.global_filters.value() {
         match filters {
             Value::Null => config.global_filters = None,
@@ -532,24 +550,6 @@ fn apply_global_fields(
     }
     if let Some(properties) = patch.properties.value() {
         apply_properties_patch(config, properties)?;
-    }
-    if let Some(source) = patch.source.value() {
-        match source {
-            Value::Null => config.base_source = BaseSource::Files,
-            Value::String(s) => config.base_source = BaseSource::from_name(s)?,
-            _ => return Err(shape("source must be a string")),
-        }
-        // An actual row-source change seeds each view whose order is still
-        // a default fingerprint; customised orders are never rewritten.
-        if config.base_source != previous_source {
-            for view in &mut config.views {
-                if let Some(seeded) =
-                    crate::catalog::seed_order(config.base_source, view.order.as_ref())
-                {
-                    view.order = Some(seeded);
-                }
-            }
-        }
     }
     Ok(())
 }
@@ -655,7 +655,28 @@ fn apply_view_fields(
     view: &mut BaseViewConfig,
     patch: &BaseConfigPatch,
     index: usize,
+    base_source: BaseSource,
 ) -> Result<(), BaseConfigError> {
+    if let Some(source) = patch.source.value() {
+        let prev_effective = view.source.unwrap_or(base_source);
+        let next_source = match source {
+            Value::Null => None,
+            Value::String(s) => {
+                let parsed = BaseSource::from_name(s)?;
+                if parsed == base_source {
+                    None
+                } else {
+                    Some(parsed)
+                }
+            }
+            _ => return Err(shape("source must be a string")),
+        };
+        view.source = next_source;
+        let next_effective = view.source.unwrap_or(base_source);
+        if next_effective != prev_effective {
+            crate::catalog::transition_view_for_source(view, prev_effective, next_effective);
+        }
+    }
     if let Some(view_type) = &patch.view_type {
         if !crate::is_supported_view_type(view_type) {
             return Err(shape(format!("unsupported view type: {view_type}")));
@@ -883,6 +904,10 @@ fn serialize(config: &BaseConfig) -> Result<Mapping, BaseConfigError> {
         let mut entry = Mapping::new();
         entry.insert(key("type"), text(&view.view_type));
         entry.insert(key("name"), text(&view.name));
+        let effective = config.effective_source(view);
+        if effective != config.base_source() {
+            entry.insert(key("source"), text(effective.as_str()));
+        }
         if let Some(filters) = &view.filters {
             entry.insert(key("filters"), filters.clone());
         }
@@ -973,6 +998,11 @@ fn parse_view(value: &Value, index: usize) -> Result<BaseViewConfig, BaseConfigE
         .ok_or_else(|| shape(format!("views[{index}] must be an object")))?;
     let name = required_string(mapping, "name", index)?;
     let view_type = required_string(mapping, "type", index)?;
+    let source = match get(mapping, "source") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(BaseSource::from_name(s)?),
+        Some(_) => return Err(shape(format!("views[{index}].source must be a string"))),
+    };
 
     let filters = match get(mapping, "filters") {
         None | Some(Value::Null) => None,
@@ -992,6 +1022,7 @@ fn parse_view(value: &Value, index: usize) -> Result<BaseViewConfig, BaseConfigE
     Ok(BaseViewConfig {
         name,
         view_type,
+        source,
         filters,
         sort,
         order,
@@ -1574,33 +1605,54 @@ properties:
     fn source_defaults_to_files_and_round_trips_tasks() {
         let plain = BaseConfig::parse(SOURCE).unwrap();
         assert_eq!(plain.base_source(), BaseSource::Files);
+        assert_eq!(plain.effective_source(&plain.views()[0]), BaseSource::Files);
         assert!(!plain.to_yaml().unwrap().contains("source:"));
 
         let tasks =
             BaseConfig::parse("source: tasks\nviews:\n  - name: T\n    type: table\n").unwrap();
         assert_eq!(tasks.base_source(), BaseSource::Tasks);
+        assert_eq!(tasks.effective_source(&tasks.views()[0]), BaseSource::Tasks);
         assert!(tasks.to_yaml().unwrap().contains("source: tasks"));
 
+        // Patching `source` targets the selected view, leaving top-level fallback intact.
         let patch: BaseConfigPatch = serde_json::from_str(r#"{"source":"tasks"}"#).unwrap();
         let written = plain.patch(&patch).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(reparsed.base_source(), BaseSource::Files);
         assert_eq!(
-            BaseConfig::parse(&written).unwrap().base_source(),
+            reparsed.effective_source(&reparsed.views()[0]),
             BaseSource::Tasks
         );
+        assert!(written.contains("source: tasks"));
+        assert!(!reparsed.views()[0].data.contains_key(key("source")));
 
+        // Clearing a view override falls back to top-level `source`.
         let clear: BaseConfigPatch = serde_json::from_str(r#"{"source":null}"#).unwrap();
-        let cleared = tasks.patch(&clear).unwrap();
+        let cleared = reparsed.patch(&clear).unwrap();
+        let cleared_cfg = BaseConfig::parse(&cleared).unwrap();
         assert_eq!(
-            BaseConfig::parse(&cleared).unwrap().base_source(),
+            cleared_cfg.effective_source(&cleared_cfg.views()[0]),
             BaseSource::Files
         );
         assert!(!cleared.contains("source:"));
 
+        // Explicit `files` override on a view under top-level `source: tasks` survives round-trip.
+        let to_files: BaseConfigPatch = serde_json::from_str(r#"{"source":"files"}"#).unwrap();
+        let overridden = tasks.patch(&to_files).unwrap();
+        let overridden_cfg = BaseConfig::parse(&overridden).unwrap();
+        assert_eq!(overridden_cfg.base_source(), BaseSource::Tasks);
+        assert_eq!(
+            overridden_cfg.effective_source(&overridden_cfg.views()[0]),
+            BaseSource::Files
+        );
+        assert!(overridden.contains("source: files"));
+
         assert!(BaseConfig::parse("source: bogus\n").is_err());
+        assert!(BaseConfig::parse("views:\n  - name: T\n    type: table\n    source: bogus\n").is_err());
     }
 
     #[test]
-    fn source_switch_seeds_default_orders_and_preserves_custom() {
+    fn source_switch_smart_seeds_and_prunes_incompatible_fields() {
         // No-order view seeds the tasks defaults on switch to tasks, and
         // the identity-only default on switch back to files.
         let plain = BaseConfig::parse("views:\n  - name: T\n    type: table\n").unwrap();
@@ -1611,7 +1663,7 @@ properties:
             reparsed.views()[0].order,
             Some(crate::catalog::default_order(BaseSource::Tasks))
         );
-        let to_files: BaseConfigPatch = serde_json::from_str(r#"{"source":null}"#).unwrap();
+        let to_files: BaseConfigPatch = serde_json::from_str(r#"{"source":"files"}"#).unwrap();
         let back = reparsed.patch(&to_files).unwrap();
         let reparsed = BaseConfig::parse(&back).unwrap();
         assert_eq!(
@@ -1619,7 +1671,25 @@ properties:
             Some(crate::catalog::default_order(BaseSource::Files))
         );
 
-        // A customised order is preserved in both directions.
+        // Customised Files order with no task columns smart-seeds Tasks defaults.
+        let custom_files = BaseConfig::parse(
+            "views:\n  - name: T\n    type: table\n    order: [file.link, file.name, aliases, date]\n    sort:\n      - property: file.name\n        direction: ASC\n    groupBy:\n      property: tasks.total\n      direction: ASC\n    groupOrder: ['1', '2']\n    summaries:\n      tasks.total: sum\n      file.size: sum\n",
+        )
+        .unwrap();
+        let written = custom_files.patch(&to_tasks).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(
+            reparsed.views()[0].order,
+            Some(crate::catalog::default_order(BaseSource::Tasks))
+        );
+        assert_eq!(reparsed.views()[0].sort.len(), 1);
+        assert_eq!(reparsed.views()[0].sort[0].property, "file.name");
+        assert!(reparsed.views()[0].group_by.is_none());
+        assert!(reparsed.views()[0].group_order.is_none());
+        assert!(!reparsed.views()[0].summaries.contains_key("tasks.total"));
+        assert!(reparsed.views()[0].summaries.contains_key("file.size"));
+
+        // A customised order that already has task columns is preserved.
         let custom =
             BaseConfig::parse("views:\n  - name: T\n    type: table\n    order: [due, status]\n")
                 .unwrap();
@@ -1629,6 +1699,24 @@ properties:
             reparsed.views()[0].order,
             Some(vec!["due".to_string(), "status".to_string()])
         );
+
+        // Switching Tasks -> Files drops strict task-only columns while keeping shared ones.
+        let tasks_mixed = BaseConfig::parse(
+            "views:\n  - name: T\n    type: table\n    source: tasks\n    order: [description, due, status, file.name]\n    sort:\n      - property: due\n        direction: ASC\n      - property: file.name\n        direction: ASC\n    groupBy:\n      property: completed\n      direction: ASC\n    groupOrder: [true, false]\n    summaries:\n      line: count\n      status: unique\n",
+        )
+        .unwrap();
+        let back_to_files = tasks_mixed.patch(&to_files).unwrap();
+        let reparsed = BaseConfig::parse(&back_to_files).unwrap();
+        assert_eq!(
+            reparsed.views()[0].order,
+            Some(vec!["status".to_string(), "file.name".to_string()])
+        );
+        assert_eq!(reparsed.views()[0].sort.len(), 1);
+        assert_eq!(reparsed.views()[0].sort[0].property, "file.name");
+        assert!(reparsed.views()[0].group_by.is_none());
+        assert!(reparsed.views()[0].group_order.is_none());
+        assert!(!reparsed.views()[0].summaries.contains_key("line"));
+        assert!(reparsed.views()[0].summaries.contains_key("status"));
 
         // Re-selecting the current source does not reseed anything.
         let written = custom.patch(&to_files).unwrap();

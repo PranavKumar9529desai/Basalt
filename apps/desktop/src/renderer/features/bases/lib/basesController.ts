@@ -245,6 +245,8 @@ export function createBasesController(
 
   const setView = (next: string | undefined) => {
     if (disposed) return;
+    columnSizeOverrides = {};
+    previewColumnIds = null;
     table.setView(next);
   };
 

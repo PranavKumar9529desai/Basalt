@@ -152,7 +152,11 @@ export function mountVanillaSelect(
       return mergeAttributes(
         labelAttrs,
         mergeAttributes(
-          { className: current.triggerClassName ?? DEFAULT_TRIGGER_CLASS },
+          {
+            className: current.triggerClassName
+              ? `inline-flex items-center justify-between gap-1.5 ${current.triggerClassName}`
+              : DEFAULT_TRIGGER_CLASS,
+          },
           current.triggerAttributes,
         ),
       );

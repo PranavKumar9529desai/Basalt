@@ -219,6 +219,90 @@ pub fn seed_order(source: BaseSource, current: Option<&Vec<String>>) -> Option<V
     }
 }
 
+/// Whether `id` belongs to a property that is valid on `source`.
+///
+/// Strict task-only built-ins (`description`, `text`, `due`, `completed`,
+/// `checked`, `fullyCompleted`, and mutator internal keys) are rejected on
+/// `Files`; common frontmatter names (`status`, `priority`, `tags`) stay
+/// compatible. File-only task aggregates (`tasks.total|done|open`) are
+/// rejected on `Tasks`.
+pub fn is_source_compatible(source: BaseSource, id: &str) -> bool {
+    let lower = basalt_types::canonicalize(id).to_ascii_lowercase();
+    match source {
+        BaseSource::Files => {
+            if lower == "text" {
+                return false;
+            }
+            const SHARED_TASK_FRONTMATTER: &[&str] = &["status", "priority", "tags"];
+            if SHARED_TASK_FRONTMATTER.contains(&lower.as_str()) {
+                return true;
+            }
+            !TASK_MAIN_DEFS
+                .iter()
+                .chain(TASK_ADVANCED_DEFS.iter())
+                .chain(TASK_INTERNAL_DEFS.iter())
+                .any(|def| def.id.eq_ignore_ascii_case(&lower))
+        }
+        BaseSource::Tasks => !TASK_AGGREGATE_DEFS
+            .iter()
+            .any(|def| def.id.eq_ignore_ascii_case(&lower)),
+    }
+}
+
+/// Whether `id` is a task-specific column (used to decide if a Files view
+/// already has task columns before smart-seeding Tasks defaults).
+fn is_task_column(id: &str) -> bool {
+    let lower = basalt_types::canonicalize(id).to_ascii_lowercase();
+    if lower == "text" {
+        return true;
+    }
+    TASK_MAIN_DEFS
+        .iter()
+        .chain(TASK_ADVANCED_DEFS.iter())
+        .chain(TASK_INTERNAL_DEFS.iter())
+        .any(|def| def.id.eq_ignore_ascii_case(&lower))
+}
+
+/// Transition a view's `order`, `sort`, `group_by`/`group_order`, and
+/// `summaries` when its effective row source changes from `from` to `to`.
+pub fn transition_view_for_source(
+    view: &mut crate::config::BaseViewConfig,
+    from: BaseSource,
+    to: BaseSource,
+) {
+    if from == to {
+        return;
+    }
+    if let Some(seeded) = seed_order(to, view.order.as_ref()) {
+        view.order = Some(seeded);
+    } else if let Some(current) = view.order.as_mut() {
+        match to {
+            BaseSource::Tasks => {
+                if !current.iter().any(|id| is_task_column(id)) {
+                    *current = default_order(BaseSource::Tasks);
+                }
+            }
+            BaseSource::Files => {
+                current.retain(|id| is_source_compatible(BaseSource::Files, id));
+                if current.is_empty() {
+                    *current = default_order(BaseSource::Files);
+                }
+            }
+        }
+    }
+    view.sort.retain(|s| is_source_compatible(to, &s.property));
+    if view
+        .group_by
+        .as_ref()
+        .is_some_and(|g| !is_source_compatible(to, &g.property))
+    {
+        view.group_by = None;
+        view.group_order = None;
+    }
+    view.summaries
+        .retain(|k, _| is_source_compatible(to, k));
+}
+
 /// Build the ordered descriptor list for a row source: static Task group,
 /// File group, dynamic frontmatter/inline properties in first-encounter
 /// order, formulas, then the Advanced group last. On an id collision the

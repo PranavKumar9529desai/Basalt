@@ -83,7 +83,9 @@ export function createBaseConfigActions(
         }
       }
       cas?.onSavedRev?.(saved.rev);
-      if (nextResult && context.onQueryResult) {
+      const matchesActiveView =
+        !nextResult?.view || !context.view || nextResult.view === context.view;
+      if (nextResult && context.onQueryResult && matchesActiveView) {
         context.onQueryResult(nextResult);
         return;
       }

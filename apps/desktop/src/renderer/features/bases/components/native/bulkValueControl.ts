@@ -94,7 +94,7 @@ export function createBulkValueControl(
             ariaLabel: "Bulk edit value",
             placeholder: state.activeCol.name,
             triggerClassName:
-              "h-7 w-44 rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-2 sat-type-compact",
+              "h-6 w-36 cursor-pointer rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-wash-hover)]",
             items: [],
             onValueChange: (next) => {
               if (next === null) return;

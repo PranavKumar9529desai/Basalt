@@ -358,7 +358,8 @@ pub fn run_base_with_search(
     } else {
         None
     };
-    let (collected, errors) = collect_vault_rows(vault, config.base_source(), backlinks.as_ref());
+    let (collected, errors) =
+        collect_vault_rows(vault, config.effective_source(selected_view), backlinks.as_ref());
     let inline_keys: HashSet<String> = collected
         .iter()
         .flat_map(|c| c.row.inline_field_keys.iter().cloned())
@@ -671,7 +672,7 @@ fn derive_columns(
     vault_props: &[(String, ColumnKind)],
     inline_keys: &HashSet<String>,
 ) -> (Vec<BaseColumn>, Vec<PropertyDescriptor>) {
-    let source = config.base_source();
+    let source = config.effective_source(view);
     let formula_names: Vec<String> = formulas.names().map(str::to_string).collect();
     let catalog = build_catalog(config, source, vault_props, inline_keys, &formula_names);
     let columns = resolve_order(source, view.order.as_ref())
@@ -833,7 +834,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         },
         view_type: view.view_type.clone(),
         view_data,
-        source: config.base_source(),
+        source: config.effective_source(view),
         views: config
             .views()
             .iter()
@@ -841,7 +842,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
             .collect(),
         columns,
         properties,
-        identity_property: identity_property(config.base_source()).to_string(),
+        identity_property: identity_property(config.effective_source(view)).to_string(),
         base_backlinks: this.backlinks.len() as u32,
         rows,
         summaries,
@@ -1075,6 +1076,7 @@ struct SessionCandidate {
 
 struct CompiledStage1 {
     config: BaseConfig,
+    effective_source: BaseSource,
     formulas: FormulaSet,
     formula_names: Vec<String>,
     needs_backlinks: bool,
@@ -1167,8 +1169,10 @@ impl BaseQuerySession {
             || self.base_path.as_deref() != base_path;
         let rev = vault.graph_revision();
 
+        let mut source_changed = false;
         if config_changed {
             let prev_backlinks = self.stage1.needs_backlinks;
+            let prev_source = self.stage1.effective_source;
             self.stage1 = compile_stage1(source, view_name)?;
             self.source_hash = new_hash;
             self.requested_view = view_name.map(str::to_string);
@@ -1177,7 +1181,8 @@ impl BaseQuerySession {
             if !self.this.path.is_empty() {
                 self.this.backlinks = vault.backlink_sources(&self.this.path);
             }
-            if !prev_backlinks && self.stage1.needs_backlinks {
+            source_changed = self.stage1.effective_source != prev_source;
+            if !source_changed && !prev_backlinks && self.stage1.needs_backlinks {
                 let backlinks = vault.all_backlinks();
                 for candidate in &mut self.candidates {
                     if let Some(sources) = backlinks.get(&candidate.row.path) {
@@ -1187,13 +1192,21 @@ impl BaseQuerySession {
             }
         }
 
-        // Always delta-sync by per-note revision (ADR-0140 §15): the global
-        // graph revision does not move for task-text or frontmatter-only
-        // edits, so gating on it missed those changes entirely. The scan
-        // is revision compares only — unchanged notes are never decoded —
-        // and a config change re-evaluates survivors in place inside the
-        // same pass.
-        self.sync_changed_candidates(vault, rev, config_changed);
+        if source_changed {
+            // Candidate shapes differ across Files and Tasks (one row per file
+            // vs one row per task line), so delta-matching by note revision
+            // would reuse stale rows from the previous source.
+            self.rebuild_all_candidates(vault);
+            self.vault_revision = rev;
+        } else {
+            // Always delta-sync by per-note revision (ADR-0140 §15): the global
+            // graph revision does not move for task-text or frontmatter-only
+            // edits, so gating on it missed those changes entirely. The scan
+            // is revision compares only — unchanged notes are never decoded —
+            // and a config change re-evaluates survivors in place inside the
+            // same pass.
+            self.sync_changed_candidates(vault, rev, config_changed);
+        }
 
         if self.search.as_deref() != search {
             self.search = search.map(str::to_string);
@@ -1205,7 +1218,7 @@ impl BaseQuerySession {
     /// Apply an incremental 1-file delta without scanning the rest of the vault.
     pub fn apply_file_delta(&mut self, vault: &Vault, path: &str) -> Result<(), BaseError> {
         self.last_rebuilt_count = 0;
-        if self.stage1.config.base_source() == BaseSource::Tasks {
+        if self.stage1.effective_source == BaseSource::Tasks {
             self.apply_task_file_delta(vault, path);
             self.vault_revision = vault.graph_revision();
             self.stage3_dirty = true;
@@ -1373,7 +1386,7 @@ impl BaseQuerySession {
             },
             view_type: view.view_type.clone(),
             view_data,
-            source: self.stage1.config.base_source(),
+            source: self.stage1.effective_source,
             views: self
                 .stage1
                 .config
@@ -1383,7 +1396,7 @@ impl BaseQuerySession {
                 .collect(),
             columns: self.columns.clone(),
             properties: self.properties.clone(),
-            identity_property: identity_property(self.stage1.config.base_source()).to_string(),
+            identity_property: identity_property(self.stage1.effective_source).to_string(),
             base_backlinks: self.this.backlinks.len() as u32,
             rows,
             summaries: self.summaries.clone(),
@@ -1416,7 +1429,7 @@ impl BaseQuerySession {
             None
         };
         let (collected, errors) =
-            collect_vault_rows(vault, self.stage1.config.base_source(), backlinks.as_ref());
+            collect_vault_rows(vault, self.stage1.effective_source, backlinks.as_ref());
         self.errors = errors;
         for c in collected {
             let cand = evaluate_candidate(
@@ -1445,7 +1458,7 @@ impl BaseQuerySession {
         new_rev: basalt_vault::VaultGraphRevision,
         reevaluate_existing: bool,
     ) {
-        if self.stage1.config.base_source() == BaseSource::Tasks {
+        if self.stage1.effective_source == BaseSource::Tasks {
             self.sync_task_candidates(vault, new_rev, reevaluate_existing);
             return;
         }
@@ -1934,9 +1947,11 @@ fn compile_stage1(source: &str, view_name: Option<&str>) -> Result<CompiledStage
             })
             .collect::<Result<Vec<_>, BaseError>>()?
     };
+    let effective_source = config.effective_source(view);
     let formula_names = formulas.names().map(str::to_string).collect();
     Ok(CompiledStage1 {
         config,
+        effective_source,
         formulas,
         formula_names,
         needs_backlinks,
@@ -2338,6 +2353,47 @@ mod tests {
         };
         assert_eq!(rows(&window), rows(&fresh));
         assert_eq!(window.total, fresh.total);
+    }
+
+    #[test]
+    fn sync_with_vault_rebuilds_candidates_when_source_switches_files_tasks_files() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] Task one\n- [x] Task two\n");
+        vault.add_note("b.md", "Just a file note with no tasks\n");
+
+        let files_src = "views:\n  - name: V\n    type: table\n";
+        let tasks_src = "views:\n  - name: V\n    type: table\n    source: tasks\n";
+
+        let mut session = BaseQuerySession::new(&vault, files_src, None, None, None).unwrap();
+        let initial = session.window(0, 50).unwrap();
+        assert_eq!(initial.source, BaseSource::Files);
+        assert_eq!(initial.total, 2);
+
+        // Switch Files -> Tasks in the SAME session without touching note revisions.
+        session
+            .sync_with_vault(&vault, tasks_src, None, None, None)
+            .unwrap();
+        let as_tasks = session.window(0, 50).unwrap();
+        let fresh_tasks = run_base(&vault, tasks_src, None, None, 0, 50).unwrap();
+        assert_eq!(as_tasks.source, BaseSource::Tasks);
+        assert_eq!(as_tasks.total, fresh_tasks.total);
+        assert_eq!(as_tasks.total, 2);
+        assert_eq!(
+            as_tasks.columns.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            vec!["description", "status", "due", "priority", "file.name"]
+        );
+        assert!(as_tasks.rows.iter().all(|r| r.row_id.as_deref().is_some_and(|id| id.contains('#'))));
+
+        // Switch Tasks -> Files back in the SAME session.
+        session
+            .sync_with_vault(&vault, files_src, None, None, None)
+            .unwrap();
+        let back_files = session.window(0, 50).unwrap();
+        let fresh_files = run_base(&vault, files_src, None, None, 0, 50).unwrap();
+        assert_eq!(back_files.source, BaseSource::Files);
+        assert_eq!(back_files.total, fresh_files.total);
+        assert_eq!(back_files.total, 2);
+        assert!(back_files.rows.iter().all(|r| !r.row_id.as_deref().is_some_and(|id| id.contains('#'))));
     }
 
     #[test]

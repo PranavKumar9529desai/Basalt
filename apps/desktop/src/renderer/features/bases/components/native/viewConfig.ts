@@ -253,7 +253,7 @@ export function mountViewConfigPopover(
         { value: "files", text: "Files" },
         { value: "tasks", text: "Tasks" },
       ],
-      onValueChange: (next) => run({ source: next === "files" ? null : next }),
+      onValueChange: (next) => run({ view: activeViewId(), source: next }),
     });
     store.add(() => sourceSegmented.destroy());
     sourceRow.appendChild(sourceSegmented.element);

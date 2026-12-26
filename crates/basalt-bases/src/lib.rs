@@ -27,8 +27,8 @@ mod query;
 mod summaries;
 
 pub use catalog::{
-    build_catalog, default_order, identity_property, resolve_order, seed_order, PropertyDescriptor,
-    PropertyGroup, PropertyOrigin,
+    build_catalog, default_order, identity_property, is_source_compatible, resolve_order,
+    seed_order, transition_view_for_source, PropertyDescriptor, PropertyGroup, PropertyOrigin,
 };
 pub use columns::{BaseColumn, ColumnKind};
 pub use config::{

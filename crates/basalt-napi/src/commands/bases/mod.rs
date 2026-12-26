@@ -227,6 +227,12 @@ fn query_cached_entry(
     // the span starts exactly there and nothing changed after it.
     let paths_cover_vault =
         span.is_some_and(|span| span.from == entry.vault_revision && span.through == Some(current));
+    if dirty_paths.is_empty() || !config_same || links_changed || !paths_cover_vault {
+        return entry
+            .session
+            .sync_with_vault(req.vault, req.source, req.view, Some(req.path), req.search)
+            .and_then(|()| entry.session.window(req.offset, req.count));
+    }
     let mut delta_ok = true;
     for path in &dirty_paths {
         if entry.session.apply_file_delta(req.vault, path).is_err() {
@@ -234,7 +240,7 @@ fn query_cached_entry(
             break;
         }
     }
-    if dirty_paths.is_empty() || !config_same || !delta_ok || links_changed || !paths_cover_vault {
+    if !delta_ok {
         return entry
             .session
             .sync_with_vault(req.vault, req.source, req.view, Some(req.path), req.search)

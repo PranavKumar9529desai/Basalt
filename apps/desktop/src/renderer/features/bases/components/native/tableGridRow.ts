@@ -64,10 +64,14 @@ export function syncTableSelectionStyles(
   editing: CellCoord | null,
   selectedPaths: readonly string[],
 ): void {
+  const hasMultiCellRange =
+    anchor !== null &&
+    focus !== null &&
+    (anchor.rowIndex !== focus.rowIndex || anchor.colIndex !== focus.colIndex);
   for (const rec of mountedRows.values()) {
     if (rec.flatIndex < 0) continue;
     rec.el.classList.toggle(
-      "bg-[var(--sat-table-selection)]",
+      "bg-[var(--sat-wash-active)]",
       rec.rowIdentity !== "" && selectedPaths.includes(rec.rowIdentity),
     );
     for (let colIndex = 0; colIndex < rec.cellEls.length; colIndex += 1) {
@@ -80,8 +84,8 @@ export function syncTableSelectionStyles(
       if (inRange) cellEl.dataset.selected = "true";
       else delete cellEl.dataset.selected;
       cellEl.classList.toggle(
-        "bg-[var(--sat-table-selection)]",
-        inRange && !isEditing,
+        "bg-[var(--sat-wash-active)]",
+        hasMultiCellRange && inRange && !isEditing,
       );
       cellEl.classList.toggle("ring-1", isFocused && !isEditing);
       cellEl.classList.toggle("ring-inset", isFocused && !isEditing);

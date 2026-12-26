@@ -76,11 +76,12 @@ describe("native Bases bulk edit bar", () => {
       edit: { kind: "set", value: { type: "text", value: "done" } },
     });
     expect(cleared).toBe(true);
-    expect(notice).toBe("Applied to 1 row.");
-    expect(
-      container.querySelector('output[aria-label="Bulk edit result"]')
-        ?.textContent,
-    ).toBe("Applied to 1 row.");
+    expect(notice).toBe("");
+    const resultOutput = container.querySelector<HTMLOutputElement>(
+      'output[aria-label="Bulk edit result"]',
+    );
+    expect(resultOutput?.hidden).toBe(true);
+    expect(resultOutput?.textContent).toBe("");
 
     handle.destroy();
     expect(container.children).toHaveLength(0);
