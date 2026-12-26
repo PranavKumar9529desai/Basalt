@@ -147,4 +147,48 @@ describe("handleFrontmatterFallback", () => {
       className: "cm-live-frontmatter",
     });
   });
+
+  it("scans only a bounded prefix without materializing the document", () => {
+    const yaml = Array.from({ length: 250 }, (_, i) => `key${i}: v`).join("\n");
+    const text = `---\n${yaml}\n---\nbody\n`;
+    const { ctx } = makeContext(text);
+    const realDoc = ctx.state.doc;
+    let maxLineRead = 0;
+    let materialized = false;
+    const boundedDoc = new Proxy(realDoc, {
+      get(target, prop) {
+        if (prop === "toString") {
+          return () => {
+            materialized = true;
+            throw new Error("materialized");
+          };
+        }
+        if (prop === "line") {
+          return (lineNumber: number) => {
+            maxLineRead = Math.max(maxLineRead, lineNumber);
+            if (lineNumber > 200) {
+              throw new Error(`scanned past bound at line ${lineNumber}`);
+            }
+            return target.line(lineNumber);
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const boundedCtx = { ...ctx, state: { doc: boundedDoc } } as typeof ctx;
+    const c = makeCollector();
+    handleFrontmatterFallback(boundedCtx, c);
+
+    expect(materialized).toBe(false);
+    expect(maxLineRead).toBeLessThanOrEqual(200);
+    expect(c.lines).toContainEqual({
+      pos: realDoc.line(200).from,
+      className: "cm-live-frontmatter",
+    });
+    expect(c.lines).not.toContainEqual({
+      pos: realDoc.line(201).from,
+      className: "cm-live-frontmatter",
+    });
+  });
 });

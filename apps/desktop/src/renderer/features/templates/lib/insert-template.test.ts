@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { findActiveMarkdownEditor } from "@workspace/editor";
-import { createTemplatesPresentation, type TemplatesPresentation } from "../store";
+import {
+  createTemplatesPresentation,
+  type TemplatesPresentation,
+} from "../store";
 import { insertTemplate } from "./commands";
 
 const { hostCall } = vi.hoisted(() => {
@@ -126,5 +129,40 @@ describe("insertTemplate strict frontmatter detection", () => {
     const { dispatches, text } = await insertInto(doc);
     expect(dispatches).toHaveLength(1);
     expect(text).toBe(`${doc}${BODY}`);
+  });
+
+  it("checks the opener without materializing the document string", async () => {
+    const doc = "---\ntitle: Mine\n---\n\nOld body";
+    const state = EditorState.create({
+      doc,
+      selection: { anchor: doc.length },
+    });
+    let materialized = false;
+    const protectedDoc = new Proxy(state.doc, {
+      get(target, prop) {
+        if (prop === "toString") {
+          return () => {
+            materialized = true;
+            throw new Error("materialized");
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const dispatches: Spec[] = [];
+    const view = {
+      state: { doc: protectedDoc, selection: state.selection },
+      dispatch: vi.fn((spec: Spec) => {
+        dispatches.push(spec);
+      }),
+    };
+    (findActiveMarkdownEditor as unknown as Mock).mockReturnValue(view);
+
+    await insertTemplate("daily.md", templates);
+
+    expect(materialized).toBe(false);
+    expect(dispatches).toHaveLength(1);
+    expect(applyAll(doc, dispatches)).toBe(`${doc}${BODY}`);
   });
 });
