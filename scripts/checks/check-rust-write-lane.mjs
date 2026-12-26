@@ -13,10 +13,10 @@
  * fixtures and tests never trigger it.
  *
  * `LEGACY_EXCEPTIONS` is deliberately exact-file and documented: those files
- * either write outside the vault (config/cache/generated code) or are the
- * already-tracked structural command callers that a later integration ticket
- * routes through `commit_delete`/`commit_rename`. Additions require a reason;
- * the plugin vault port is intentionally NOT listed (it must use the lane).
+ * write outside the vault (config/cache/generated code) or are explicit binary
+ * attachment reservation writes, never structural note/folder mutations. Additions
+ * require a reason; the plugin vault port is intentionally NOT listed (it must
+ * use the lane).
  *
  *   node scripts/checks/check-rust-write-lane.mjs [--root <dir>]
  */
@@ -37,8 +37,7 @@ const SANCTIONED = [
 ];
 
 /**
- * Exact existing callers that are not raw vault note mutations, or are legacy
- * structural command callers pending later write-lane integration tickets.
+ * Exact existing callers that are not raw vault note mutations.
  */
 export const LEGACY_EXCEPTIONS = new Map([
   [
@@ -50,24 +49,8 @@ export const LEGACY_EXCEPTIONS = new Map([
     "developer benchmark report under the temp dir; outside the vault",
   ],
   [
-    "crates/basalt-napi/src/commands/folders/move.rs",
-    "legacy folder/attachment move caller; routed through the lane in a later ticket",
-  ],
-  [
-    "crates/basalt-napi/src/commands/folders/rename.rs",
-    "legacy folder/attachment rename caller; routed through the lane in a later ticket",
-  ],
-  [
     "crates/basalt-napi/src/commands/hotkeys.rs",
     "app hotkey config file outside the vault",
-  ],
-  [
-    "crates/basalt-napi/src/commands/notes/rename.rs",
-    "legacy first-party note rename move; link rewrites already use commit_batch",
-  ],
-  [
-    "crates/basalt-napi/src/commands/notes/rename_attachments.rs",
-    "attachment relocation assets; not note content",
   ],
   [
     "crates/basalt-napi/src/core/config.rs",

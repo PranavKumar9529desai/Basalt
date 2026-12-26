@@ -97,6 +97,17 @@ fn rename_folder_rewrites_path_links_and_moves_docs() {
             .contains(&basalt_types::CompactString::from("Docs/b")),
         "external rewritten note's cached links follow the folder"
     );
+    let writes = session.self_writes.lock();
+    for p in [
+        root.join("Project"),
+        root.join("Docs"),
+        root.join("Project/a.md"),
+        root.join("Project/b.md"),
+        root.join("Docs/a.md"),
+        root.join("Docs/b.md"),
+    ] {
+        assert!(writes.contains(&p), "self-write marker for {p:?}");
+    }
 }
 
 #[test]
@@ -505,5 +516,90 @@ fn folder_rename_and_move_paths_migrate_recovery_tables_for_all_text_leaves() {
             .as_deref(),
         Some("base body")
     );
-    assert_eq!(db.pending_paths().unwrap(), vec!["Archive/Docs/data.base"]);
+    assert_eq!(
+        db.pending_paths().unwrap(),
+        vec!["Archive/Docs/data.base"]
+    );
+}
+
+#[test]
+fn move_paths_rejects_self_descendant_collision_and_rolls_back_io_failure() {
+    let (root, state) = temp_vault_with_folder();
+    std::fs::create_dir_all(root.join("Project/child")).unwrap();
+    let err = crate::commands::move_paths(
+        vec!["Project".to_string()],
+        Some("Project/child".to_string()),
+        &state,
+    )
+    .unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert!(root.join("Project/a.md").exists());
+
+    std::fs::create_dir_all(root.join("Archive")).unwrap();
+    std::fs::write(root.join("Archive/a.md"), "existing\n").unwrap();
+    let err = crate::commands::move_paths(
+        vec!["Project/a.md".to_string()],
+        Some("Archive".to_string()),
+        &state,
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("already contains"), "{err}");
+    assert_eq!(std::fs::read_to_string(root.join("Project/a.md")).unwrap(), "Self: [[Project/a.md]]\n");
+    assert_eq!(std::fs::read_to_string(root.join("Archive/a.md")).unwrap(), "existing\n");
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.md"), "secret\n").unwrap();
+        symlink(outside.path(), root.join("EscapeDir")).unwrap();
+        let err = crate::commands::move_paths(
+            vec!["EscapeDir".to_string()],
+            Some("Archive".to_string()),
+            &state,
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(outside.path().join("secret.md")).unwrap(),
+            "secret\n"
+        );
+        assert!(!root.join("Archive/EscapeDir").exists());
+
+        use std::os::unix::fs::PermissionsExt;
+        let read_only = root.join("ReadOnly");
+        std::fs::create_dir_all(&read_only).unwrap();
+        std::fs::set_permissions(&read_only, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let result = crate::commands::move_paths(
+            vec!["Project/a.md".to_string()],
+            Some("ReadOnly".to_string()),
+            &state,
+        );
+        std::fs::set_permissions(&read_only, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(result.is_err(), "move into read-only folder must fail");
+        assert!(root.join("Project/a.md").exists());
+        assert!(!root.join("ReadOnly/a.md").exists());
+        let session = state.session().unwrap();
+        assert!(session.vault.read().metadata("Project/a.md").is_some());
+        assert!(session.self_writes.lock().is_empty());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn rename_path_rejects_symlink_folder_escape_without_touching_target() {
+    use std::os::unix::fs::symlink;
+    let (root, state) = temp_vault_with_folder();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("secret.md"), "secret\n").unwrap();
+    let link = root.join("EscapeDir");
+    symlink(outside.path(), &link).unwrap();
+
+    let err = rename_path_impl(&link.to_string_lossy(), "Moved", &state).unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(outside.path().join("secret.md")).unwrap(),
+        "secret\n"
+    );
+    assert!(!root.join("Moved").exists());
 }

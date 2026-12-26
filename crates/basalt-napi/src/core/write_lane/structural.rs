@@ -29,6 +29,8 @@ use super::{
     missing_parent_dirs, read_existing, relative_from_canonical,
 };
 
+mod tree;
+
 /// One lane delete request. Defaults mirror a plugin/app note deletion: blind
 /// revision, no recovery capture, noun `note`.
 pub(crate) struct DeleteRequest {
@@ -102,6 +104,11 @@ impl RenameRequest {
         self
     }
 
+    pub(crate) fn noun(mut self, noun: &'static str) -> Self {
+        self.error_noun = noun;
+        self
+    }
+
     #[cfg(test)]
     pub(crate) fn expected(mut self, expected: ExpectedRev) -> Self {
         self.expected = expected;
@@ -135,18 +142,42 @@ fn capture_deleted_on(
     }
 }
 
-fn migrate_workspace_rename(st: &WriteState, from_rel: &str, to_rel: &str) {
+fn migrate_workspace_rename(st: &WriteState, from_rel: &str, to_rel: &str, is_folder: bool) {
     let Some(db) = st.workspace_db.read().clone() else {
         return;
     };
-    if let Err(error) = db.migrate_folder_view_move(from_rel, to_rel, false) {
+    if let Err(error) = db.migrate_folder_view_move(from_rel, to_rel, is_folder) {
         eprintln!("[folder_view] failed to migrate rename {from_rel} -> {to_rel}: {error}");
     }
     if let Err(error) = db.migrate_recovery_paths(&[(from_rel.to_string(), to_rel.to_string())]) {
         eprintln!("[recovery] failed to migrate rename {from_rel} -> {to_rel}: {error}");
     }
-    if let Err(error) = db.rekey_file_view_state(from_rel, to_rel) {
+    let rekey = if is_folder {
+        db.rekey_file_view_state_prefix(from_rel, to_rel)
+    } else {
+        db.rekey_file_view_state(from_rel, to_rel)
+    };
+    if let Err(error) = rekey {
         eprintln!("[view_state] failed to rekey rename {from_rel} -> {to_rel}: {error}");
+    }
+}
+
+/// Keep a folder visible in the tree when moving its last child out leaves it
+/// empty on disk.
+pub(super) fn record_empty_source_parent(
+    vault: &mut basalt_vault::Vault,
+    vault_root: &Path,
+    parent_rel: &str,
+) {
+    let trimmed = parent_rel.trim_matches('/');
+    if trimmed.is_empty() {
+        return;
+    }
+    let Ok(mut entries) = std::fs::read_dir(vault_root.join(trimmed)) else {
+        return;
+    };
+    if entries.next().is_none() {
+        vault.add_empty_dir(trimmed);
     }
 }
 
@@ -425,6 +456,9 @@ impl WriteState {
                     vault.upsert_asset(info);
                 }
             }
+            if let Some(parent_rel) = Path::new(&from_rel).parent().and_then(|p| p.to_str()) {
+                record_empty_source_parent(&mut vault, &vault_root, parent_rel);
+            }
             let tags = note_content
                 .as_ref()
                 .and_then(|_| vault.metadata(&to_rel).map(|meta| meta.tags.join(" ")));
@@ -469,7 +503,7 @@ impl WriteState {
             (revision_from, revision_through, tags)
         };
 
-        migrate_workspace_rename(self, &from_rel, &to_rel);
+        migrate_workspace_rename(self, &from_rel, &to_rel, false);
         if let (Some(reason), Some(content)) = (req.recovery_reason, note_content.as_deref()) {
             capture_recovery_versions_on(&self.workspace_db, &[(to_rel.as_str(), content)], reason);
         }

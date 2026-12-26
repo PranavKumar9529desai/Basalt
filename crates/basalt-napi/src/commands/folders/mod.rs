@@ -18,6 +18,7 @@ use super::common::{
 };
 use basalt_types::path_utils::resolve_creation_path;
 
+#[allow(unused_imports)]
 mod common;
 #[path = "move.rs"]
 mod mv;

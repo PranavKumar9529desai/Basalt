@@ -8,7 +8,8 @@ use chrono::Local;
 
 use crate::app_state::AppState;
 use crate::commands::assets::{extension_of, resolve_at, vault_relative_path, Request, Settings};
-use crate::commands::common::{register_self_writes, rollback_self_write};
+use crate::core::write_choke::WriteState;
+use crate::core::write_lane::RenameRequest;
 use crate::error::AppResult;
 
 /// Move assets that the renamed note owns and that the policy now files
@@ -98,54 +99,34 @@ pub(super) fn rename_attachments_for_note(
         return Ok(());
     }
 
-    // Move files on disk, then update the index once.
-    let mut moved: Vec<(String, String, AssetInfo)> = Vec::new();
+    // Move files on disk through the write lane (which rekeys the asset index,
+    // VaultDb stamps and workspace view state), then rewrite their embeds.
+    let st = WriteState::from_session(&session);
+    let mut moved: Vec<(String, String)> = Vec::new();
     for (asset, new_dir) in &candidates {
         let old_abs = vault_root.join(&asset.path);
         let new_abs = vault_root.join(new_dir).join(&asset.file_name);
-        if let Some(parent) = new_abs.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        let from_lock = session.note_write_lock(&old_abs);
+        let to_lock = session.note_write_lock(&new_abs);
+        let outcome = st.commit_rename(
+            &from_lock,
+            &to_lock,
+            RenameRequest::new(old_abs, new_abs).noun("attachment"),
+        );
+        if let Ok(outcome) = outcome {
+            moved.push((
+                asset.path.clone(),
+                outcome.to_relative_path,
+            ));
         }
-        register_self_writes(state, std::slice::from_ref(&old_abs));
-        if std::fs::rename(&old_abs, &new_abs).is_err() {
-            rollback_self_write(state, &old_abs);
-            continue;
-        }
-        moved.push((
-            asset.path.clone(),
-            vault_relative_path(&vault_root, &new_abs.to_string_lossy()).to_string(),
-            asset.clone(),
-        ));
     }
 
     if moved.is_empty() {
         return Ok(());
     }
 
-    let pairs: Vec<(String, String)> = moved
-        .iter()
-        .map(|(old, new, _)| (old.clone(), new.clone()))
-        .collect();
-    {
-        let mut vault = session.vault.write();
-        for (old, new, info) in &moved {
-            vault.remove_asset(old);
-            let mut updated = info.clone();
-            updated.path = new.clone();
-            vault.upsert_asset(updated);
-        }
-    }
-
-    if let Some(db) = state.current_workspace_db() {
-        for (old_rel, new_rel) in &pairs {
-            if let Err(error) = db.rekey_file_view_state(old_rel, new_rel) {
-                eprintln!("[view_state] failed to rekey attachment {old_rel} -> {new_rel}: {error}");
-            }
-        }
-    }
-
     // Rewrite embed targets in every note referencing a moved asset.
-    crate::commands::common::rewrite_moved_asset_embeds(state, &vault_root, &pairs)?;
+    crate::commands::common::rewrite_moved_asset_embeds(state, &vault_root, &moved)?;
 
     Ok(())
 }

@@ -6,13 +6,12 @@ use std::path::PathBuf;
 use crate::app_state::AppState;
 use crate::core::write_choke::WriteState;
 use crate::core::write_lane::{
-    BatchCommitItem, BatchCommitOptions, BatchCommitRequest, PrepareOutcome,
+    BatchCommitItem, BatchCommitOptions, BatchCommitRequest, PrepareOutcome, RenameRequest,
 };
 use crate::error::{AppError, AppResult};
 
 use super::common::{
-    canonical_vault_path, ensure_inside_vault, index_remove, index_upsert, register_self_writes,
-    rel_prefix, resolve_rename_target_name,
+    canonical_vault_path, ensure_inside_vault, rel_prefix, resolve_rename_target_name,
 };
 use super::RenamePathResult;
 use basalt_parser::{rewrite_wikilinks_path, PathRename};
@@ -26,14 +25,14 @@ mod tests;
 /// the vault consistent with itself. Notes must use [`rename_note`]; this
 /// path exists for the tree's "Rename" on folders and non-note files.
 ///
-/// Follows the write choke point contract (see the module header):
-///   1. Self-write markers for the item, its new path, and every descendant
-///      (both sides) BEFORE touching disk.
-///   2. `fs::rename`; for folders, wikilinks pointing inside the old folder
-///      are rewritten across the vault (content-diffed, only changed files
-///      written back).
-///   3. Vault cache + search index follow every moved document.
-///   4. Emits NOTHING — the frontend refreshes its own tree.
+/// 1. The structural move goes through the write lane: file renames via
+///    [`WriteState::commit_rename`], folder trees via
+///    [`WriteState::commit_tree_rename`] (per-path locks, collision/containment
+///    checks, self-write markers + rollback, workspace migrations and the
+///    vault/db/search/body-cache/notify tail).
+/// 2. For folders, wikilinks pointing inside the old folder are rewritten
+///    across the vault through one write-lane content batch.
+/// 3. Emits NOTHING — the frontend refreshes its own tree.
 pub fn rename_path(
     path: String,
     new_name: String,
@@ -91,134 +90,37 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
         )));
     }
 
-    let old_rel = VaultPath::from_fs_path(&vault_root, &old_abs)
-        .map(|v| v.into_inner())
-        .map_err(|e| AppError::Validation(e.to_string()))?;
-    let new_rel = VaultPath::from_fs_path(&vault_root, &new_abs)
-        .map(|v| v.into_inner())
-        .map_err(|e| AppError::Validation(e.to_string()))?;
-
-    // Every moved `.md` document (old → new pair).
-    let mut descendants: Vec<(String, String)> = Vec::new();
-    // Every moved asset-index row under a renamed folder (old → new pair).
-    let mut asset_descendants: Vec<(String, String)> = Vec::new();
-    if is_folder {
-        let prefix_rel = format!("{old_rel}/");
-        let session = state.session()?;
-        let vault = session.vault.read();
-        for p in vault.paths_under(&old_rel) {
-            if let Some(suffix) = p.strip_prefix(&prefix_rel) {
-                let target = format!("{new_rel}/{suffix}");
-                descendants.push((p, target));
-            }
-        }
-        for asset in vault.asset_index.iter() {
-            if let Some(suffix) = asset.path.strip_prefix(&prefix_rel) {
-                asset_descendants.push((asset.path.clone(), format!("{new_rel}/{suffix}")));
-            }
-        }
-    }
-
-    // 1. Self-writes BEFORE disk: the item, its new path, and both sides of
-    //    every descendant transition.
-    let mut self_write_paths: Vec<PathBuf> = vec![old_abs.clone(), new_abs.clone()];
-    for (old_d, new_d) in descendants.iter().chain(asset_descendants.iter()) {
-        let old_fs = match VaultPath::new(old_d) {
-            Ok(vp) => vp.to_fs_path(&vault_root),
-            Err(_) => PathBuf::from(old_d),
-        };
-        let new_fs = match VaultPath::new(new_d) {
-            Ok(vp) => vp.to_fs_path(&vault_root),
-            Err(_) => PathBuf::from(new_d),
-        };
-        self_write_paths.push(old_fs);
-        self_write_paths.push(new_fs);
-    }
-    register_self_writes(state, &self_write_paths);
-
-    // 2. Move the item.
-    std::fs::rename(&old_abs, &new_abs)
-        .map_err(|e| AppError::Io(format!("failed to rename '{}': {e}", old_abs.display())))?;
-    if let Some(db) = state.current_workspace_db() {
-        if let Err(error) = db.migrate_folder_view_move(&old_rel, &new_rel, is_folder) {
-            eprintln!("[folder_view] failed to migrate rename {old_rel} -> {new_rel}: {error}");
-        }
-        if let Err(error) = db.migrate_recovery_paths(&[(old_rel.clone(), new_rel.clone())]) {
-            eprintln!("[recovery] failed to migrate rename {old_rel} -> {new_rel}: {error}");
-        }
-        let rekey_res = if is_folder {
-            db.rekey_file_view_state_prefix(&old_rel, &new_rel)
-        } else {
-            db.rekey_file_view_state(&old_rel, &new_rel)
-        };
-        if let Err(error) = rekey_res {
-            eprintln!("[view_state] failed to rekey rename {old_rel} -> {new_rel}: {error}");
-        }
-    }
-    if let Ok(session) = state.session() {
-        session.invalidate_cached_note(&old_rel);
-        for (old_d, _) in &descendants {
-            session.invalidate_cached_note(old_d);
-        }
-    }
-
-    if is_folder {
-        if let Ok(session) = state.session() {
-            session
-                .vault
-                .write()
-                .rekey_empty_dir_prefix(&old_rel, &new_rel);
-        }
-        state.invalidate_tree_cache();
-    }
+    let session = state.session()?;
+    let st = WriteState::from_session(&session);
+    let req = RenameRequest::new(old_abs.clone(), new_abs.clone());
 
     if !is_folder {
-        // The self-write markers above suppress the watcher, so indices must
-        // be carried to the new path here (mirroring move/delete): the asset
-        // row by path key, and searchable files (PDF/Office, canvas, …)
-        // additionally in graph metadata + the search index.
-        let searchable = basalt_types::is_searchable_path(&new_abs);
-        if let Ok(session) = state.session() {
-            let mut vault = session.vault.write();
-            if let Some(mut info) = vault.asset_index.remove(&old_rel) {
-                info.file_name = target.clone();
-                info.path = new_rel.clone();
-                vault.asset_index.upsert(info);
-            }
-            if searchable {
-                if let Some(meta) = vault.metadata(&old_rel).cloned() {
-                    vault.replace_path(&old_rel, &new_rel);
-                    vault.remove_note(&old_rel);
-                    vault.add_note_metadata(&new_rel, meta);
-                }
-            }
-        }
-        if searchable {
-            index_remove(state, &old_rel);
-            if basalt_types::is_note_path(&new_abs) {
-                if let Ok(content) = std::fs::read_to_string(&new_abs) {
-                    index_upsert(state, &new_rel, &content);
-                }
-            }
-        }
+        let from_lock = session.note_write_lock(&old_abs);
+        let to_lock = session.note_write_lock(&new_abs);
+        let outcome = st.commit_rename(&from_lock, &to_lock, req.noun("file"))?;
         state.invalidate_tree_cache();
         return Ok(RenamePathResult {
-            path: new_rel,
+            path: outcome.to_relative_path,
             name: target,
             moved: Vec::new(),
             updated_files: Vec::new(),
         });
     }
 
-    // 3. Folder: find every note (anywhere) whose wikilinks point inside the
-    //    old folder, then rewrite them at their (possibly new) on-disk path.
+    // 1. Move the folder tree through the lane. The outcome reports every
+    //    moved document pair derived from the pre-move vault cache.
+    let outcome = st.commit_tree_rename(req.noun("folder"))?;
+    state.invalidate_tree_cache();
+
+    // 2. Find every note (anywhere) whose wikilinks point inside the old
+    //    folder; vault paths now carry their post-move keys, so candidates are
+    //    read and rewritten at their new on-disk paths.
     let path_rename = PathRename::new(
         &rel_prefix(&old_abs, &vault_root),
         &rel_prefix(&new_abs, &vault_root),
     );
     let mut candidates: Vec<String> = Vec::new();
     {
-        let session = state.session()?;
         let vault = session.vault.read();
         for p in vault.note_paths() {
             if !p.ends_with(".md") {
@@ -235,23 +137,14 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
     }
 
     let mut updated_files: Vec<String> = Vec::new();
-    let mut rewritten: Vec<(String, String)> = Vec::new();
-    let session = state.session()?;
-    let st = WriteState::from_session(&session);
     let mut disks: Vec<String> = Vec::with_capacity(candidates.len());
     let mut requests: Vec<BatchCommitRequest> = Vec::with_capacity(candidates.len());
     for c in &candidates {
-        // A candidate that moved is read/rewritten at its NEW path.
-        let disk = descendants
-            .iter()
-            .find(|(old_d, _)| old_d == c)
-            .map(|(_, new_d)| new_d.clone())
-            .unwrap_or_else(|| c.clone());
-        let disk_fs = match VaultPath::new(&disk) {
+        let disk_fs = match VaultPath::new(c) {
             Ok(vp) => vp.to_fs_path(&vault_root),
-            Err(_) => PathBuf::from(&disk),
+            Err(_) => PathBuf::from(c),
         };
-        disks.push(disk);
+        disks.push(c.clone());
         requests.push(BatchCommitRequest::new(disk_fs));
     }
     // Every rewrite commits in one batch: sorted per-path locks, one atomic
@@ -271,102 +164,17 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
             Ok(PrepareOutcome::Apply(next))
         }
     })?;
-    for (disk, outcome) in disks.into_iter().zip(outcomes) {
-        if let BatchCommitItem::Applied(applied) = outcome {
-            updated_files.push(disk.clone());
-            rewritten.push((disk, applied.content));
+    for (disk, item) in disks.into_iter().zip(outcomes) {
+        if let BatchCommitItem::Applied(_) = item {
+            updated_files.push(disk);
         }
     }
-
-    // 4. Cache: drop every old document, re-add at its new path. Content for
-    //    rewritten candidates comes from the rewrite pass; everything else is
-    //    read fresh (moved members unchanged by a rewrite).
-    let mut contents: Vec<(String, String, String)> = Vec::new();
-    for (old_d, new_d) in &descendants {
-        let content = if let Some((_, next)) = rewritten.iter().find(|(p, _)| p == new_d) {
-            next.clone()
-        } else {
-            let new_fs = match VaultPath::new(new_d) {
-                Ok(vp) => vp.to_fs_path(&vault_root),
-                Err(_) => PathBuf::from(new_d),
-            };
-            std::fs::read_to_string(&new_fs).unwrap_or_default()
-        };
-        contents.push((old_d.clone(), new_d.clone(), content));
-    }
-    {
-        let session = state.session()?;
-        let mut vault = session.vault.write();
-        for (old_d, _, _) in &contents {
-            vault.remove_note(old_d);
-        }
-        for (_, new_d, content) in &contents {
-            vault.add_note(new_d, content);
-        }
-        // Descendant assets (.base, media, plugin files) are not graph
-        // documents, so `contents` never sees them; rekey their rows by
-        // path prefix like `move_paths` does.
-        let prefix_rel = format!("{old_rel}/");
-        let moved_assets: Vec<String> = vault
-            .asset_index
-            .iter()
-            .filter(|asset| asset.path.starts_with(&prefix_rel))
-            .map(|asset| asset.path.clone())
-            .collect();
-        for old_asset in moved_assets {
-            if let Some(suffix) = old_asset.strip_prefix(&prefix_rel) {
-                let new_asset = format!("{new_rel}/{suffix}");
-                if let Some(mut info) = vault.asset_index.remove(&old_asset) {
-                    info.file_name = new_asset
-                        .rsplit('/')
-                        .next()
-                        .unwrap_or(&new_asset)
-                        .to_string();
-                    info.path = new_asset;
-                    vault.asset_index.upsert(info);
-                }
-            }
-        }
-    }
-
-    // 5. Search index follows every moved document. Rewritten notes were
-    //    already reindexed by the rewrite batch.
-    for (old_d, new_d, content) in &contents {
-        index_remove(state, old_d);
-        index_upsert(state, new_d, content);
-    }
-
-    // 6. Sync moved documents to VaultDb: they change key, so drop the old
-    //    one and upsert the new. Rewritten notes were already stamped by the
-    //    rewrite batch. Metadata is collected under the read guard so the
-    //    redb fsync below does not hold the vault lock.
-    if let Ok(session) = state.session() {
-        let abs_of = |rel: &str| match VaultPath::new(rel) {
-            Ok(vp) => vp.to_fs_path(&vault_root),
-            Err(_) => PathBuf::from(rel),
-        };
-        let sync_plan: Vec<(Option<String>, String, PathBuf, basalt_types::FileMetadata)> = {
-            let vault = session.vault.read();
-            let mut plan = Vec::new();
-            for (old_d, new_d, _) in &contents {
-                if let Some(meta) = vault.metadata(new_d).cloned() {
-                    plan.push((Some(old_d.clone()), new_d.clone(), abs_of(new_d), meta));
-                }
-            }
-            plan
-        };
-        for (old_d, new_d, abs, meta) in &sync_plan {
-            if let Some(old_d) = old_d {
-                state.remove_note_from_db(old_d);
-            }
-            state.sync_note_to_db(new_d, abs, meta);
-        }
-    }
+    state.invalidate_tree_cache();
 
     Ok(RenamePathResult {
-        path: new_rel,
+        path: outcome.to_relative_path,
         name: target,
-        moved: descendants,
+        moved: outcome.moved,
         updated_files,
     })
 }

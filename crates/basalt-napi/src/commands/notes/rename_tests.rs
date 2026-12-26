@@ -457,3 +457,119 @@ fn rename_note_migrates_recovery_tables_for_all_text_leaves() {
         ]
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn rename_note_io_failure_rolls_back_markers_and_preserves_state() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = basalt_types::path_utils::canonicalize(dir.path()).unwrap();
+    std::fs::write(root.join("b.md"), "I am B.\n").unwrap();
+    let state = AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        root.clone(),
+        state.generation_token(),
+    ));
+    session.vault.write().add_note("b.md", "I am B.\n");
+    *state.session.write() = Some(session.clone());
+
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let result = rename_note_impl("b.md", "renamedB", &state, None);
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert!(result.is_err(), "rename in a read-only folder must fail");
+    assert_eq!(std::fs::read_to_string(root.join("b.md")).unwrap(), "I am B.\n");
+    assert!(!root.join("renamedB.md").exists());
+    assert!(session.self_writes.lock().is_empty());
+    let vault = session.vault.read();
+    assert!(vault.metadata("b.md").is_some());
+    assert!(vault.metadata("renamedB.md").is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn rename_note_rejects_symlink_escape_without_touching_target() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let root = basalt_types::path_utils::canonicalize(dir.path()).unwrap();
+    let outside_dir = tempfile::tempdir().unwrap();
+    let outside = outside_dir.path().join("outside.md");
+    std::fs::write(&outside, "outside\n").unwrap();
+    symlink(&outside, root.join("escape.md")).unwrap();
+    let state = AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        root.clone(),
+        state.generation_token(),
+    ));
+    *state.session.write() = Some(session.clone());
+
+    let err = rename_note_impl("escape.md", "renamed", &state, None).unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&outside).unwrap(), "outside\n");
+    assert!(!root.join("renamed.md").exists());
+    assert!(session.self_writes.lock().is_empty());
+}
+
+#[test]
+fn rename_note_preserves_colliding_attachment_and_skips_relocation() {
+    use basalt_types::AssetInfo;
+    use std::collections::HashMap;
+
+    let (root, state) = temp_vault();
+    let b_str = root.join("b.md").to_string_lossy().to_string();
+    let old_dir = root.join("_attachments").join("b");
+    std::fs::create_dir_all(&old_dir).unwrap();
+    let old_asset = old_dir.join("logo.png");
+    std::fs::write(&old_asset, [1u8, 2, 3]).unwrap();
+    let new_dir = root.join("_attachments").join("renamedB");
+    std::fs::create_dir_all(&new_dir).unwrap();
+    let colliding = new_dir.join("logo.png");
+    std::fs::write(&colliding, [9u8, 9, 9]).unwrap();
+
+    state
+        .session()
+        .unwrap()
+        .vault
+        .write()
+        .asset_index
+        .upsert(AssetInfo {
+            path: "_attachments/b/logo.png".into(),
+            file_name: "logo.png".into(),
+            file_type: basalt_types::FileType::Image,
+            mime_type: "image/png".into(),
+            size_bytes: 3,
+            content_hash: "test123".into(),
+            width: None,
+            height: None,
+            embeds_by: vec!["b.md".into()],
+            linked_by: vec![],
+        });
+    let mut settings: HashMap<String, serde_json::Value> = HashMap::new();
+    settings.insert(
+        "attachmentOrganization".into(),
+        serde_json::Value::String("by_note".into()),
+    );
+    settings.insert(
+        "renameAttachmentsWithNote".into(),
+        serde_json::Value::Bool(true),
+    );
+    settings.insert(
+        "attachmentFolder".into(),
+        serde_json::Value::String("_attachments".into()),
+    );
+
+    let res = rename_note_impl(&b_str, "renamedB", &state, Some(&settings)).unwrap();
+    assert_eq!(res.name, "renamedB");
+    assert!(root.join("renamedB.md").exists());
+    assert!(!root.join("b.md").exists());
+    assert_eq!(std::fs::read(&old_asset).unwrap(), vec![1u8, 2, 3]);
+    assert_eq!(std::fs::read(&colliding).unwrap(), vec![9u8, 9, 9]);
+    let session = state.session().unwrap();
+    assert!(!session.self_writes.lock().contains(&old_asset));
+    assert!(session
+        .vault
+        .read()
+        .asset_index
+        .get("_attachments/b/logo.png")
+        .is_some());
+}

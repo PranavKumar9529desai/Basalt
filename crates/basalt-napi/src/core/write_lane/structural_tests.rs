@@ -458,3 +458,295 @@ fn rename_moves_non_note_asset_bytes_without_note_rows() {
     assert!(db.get_note_metadata("from.md").unwrap().is_none());
     assert!(db.get_note_metadata("moved.bin").unwrap().is_none());
 }
+
+fn tree_vault() -> (tempfile::TempDir, std::path::PathBuf, crate::app_state::AppState) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = basalt_types::path_utils::canonicalize(dir.path()).unwrap();
+    let state = crate::app_state::AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        root.clone(),
+        state.generation_token(),
+    ));
+    *state.session.write() = Some(session);
+    (dir, root, state)
+}
+
+#[test]
+fn tree_rename_commits_descendant_tail_workspace_and_notify() {
+    let (_dir, root, state) = tree_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let mut st = WriteState::from_session(&session);
+    let note_a = root.join("Project/a.md");
+    let lock_a = session.note_write_lock(&note_a);
+    let content_a = "---\ntags: [tree]\n---\nuniquetreetoken [[Project/a.md]]\n";
+    create_note_via_lane(&st, &lock_a, &note_a, content_a);
+    let note_b = root.join("Project/b.md");
+    let lock_b = session.note_write_lock(&note_b);
+    create_note_via_lane(&st, &lock_b, &note_b, "second note\n");
+
+    let data_base = root.join("Project/data.base");
+    std::fs::write(&data_base, "views: []\n").unwrap();
+    {
+        let mut vault = session.vault.write();
+        if let Some(info) = basalt_vault::build_asset_info(&data_base, &root) {
+            vault.upsert_asset(info);
+        }
+    }
+
+    let workspace = session.current_workspace_db().unwrap();
+    workspace
+        .save_file_view_state("Project/a.md", b"view-state")
+        .unwrap();
+    workspace
+        .patch_folder_view_state(&crate::workspace::FolderViewStatePatch {
+            path: "".to_string(),
+            manual_order: Some(vec!["Project".to_string(), "other.md".to_string()]),
+            ..Default::default()
+        })
+        .unwrap();
+    workspace
+        .patch_folder_view_state(&crate::workspace::FolderViewStatePatch {
+            path: "Project".to_string(),
+            manual_order: Some(vec![
+                "Project/a.md".to_string(),
+                "Project/b.md".to_string(),
+            ]),
+            ..Default::default()
+        })
+        .unwrap();
+    workspace
+        .capture_version(
+            "Project/a.md",
+            "snapshot body",
+            "edited",
+            1_700_000_000_000,
+            true,
+        )
+        .unwrap();
+    let rev_before = session.body_revision();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    st.notify_base_paths = Some(Arc::new(move |paths: &[String]| {
+        sink.lock().extend(paths.iter().cloned());
+    }));
+    st.self_writes.lock().clear();
+
+    let outcome = st
+        .commit_tree_rename(
+            RenameRequest::new(root.join("Project"), root.join("Docs")).noun("folder"),
+        )
+        .unwrap();
+
+    assert_eq!(outcome.to_relative_path, "Docs");
+    assert!(outcome
+        .moved
+        .contains(&("Project/a.md".to_string(), "Docs/a.md".to_string())));
+    assert!(outcome
+        .moved
+        .contains(&("Project/b.md".to_string(), "Docs/b.md".to_string())));
+    assert!(!root.join("Project").exists());
+    assert_eq!(std::fs::read_to_string(root.join("Docs/a.md")).unwrap(), content_a);
+    assert_eq!(session.body_revision(), rev_before + 1);
+    assert_eq!(session.get_cached_note("Project/a.md"), None);
+    assert_eq!(
+        session.get_cached_note("Docs/a.md").as_deref(),
+        Some(content_a)
+    );
+    {
+        let markers = st.self_writes.lock();
+        for marker in [
+            root.join("Project"),
+            root.join("Docs"),
+            root.join("Project/a.md"),
+            root.join("Project/b.md"),
+            root.join("Docs/a.md"),
+            root.join("Docs/b.md"),
+        ] {
+            assert!(markers.contains(&marker), "missing marker {marker:?}");
+        }
+    }
+    {
+        let vault = session.vault.read();
+        assert!(vault.metadata("Project/a.md").is_none());
+        let meta = vault.metadata("Docs/a.md").expect("moved note indexed");
+        assert!(meta.tags.iter().any(|tag| tag == "tree"));
+        assert!(vault.metadata("Project/b.md").is_none());
+        assert!(vault.metadata("Docs/b.md").is_some());
+        assert!(vault.asset_index.get("Project/data.base").is_none());
+        let asset = vault
+            .asset_index
+            .get("Docs/data.base")
+            .expect("descendant asset rekeyed");
+        assert_eq!(asset.file_name, "data.base");
+    }
+    assert_eq!(
+        search_paths(&session, "uniquetreetoken"),
+        vec!["Docs/a.md".to_string()]
+    );
+    let db = resolve_or_open_vault_db(&session.vault_db, &root).unwrap();
+    assert!(db.get_note_metadata("Project/a.md").unwrap().is_none());
+    assert!(db.get_note_metadata("Docs/a.md").unwrap().is_some());
+    let stamps = db.get_all_stamps().unwrap();
+    assert!(!stamps.contains_key("Project/a.md"));
+    assert!(stamps.contains_key("Docs/a.md"));
+
+    assert!(workspace.get_folder_view_state("Project").unwrap().is_none());
+    let docs_state = workspace.get_folder_view_state("Docs").unwrap().unwrap();
+    assert_eq!(
+        docs_state.manual_order,
+        ["Docs/a.md".to_string(), "Docs/b.md".to_string()]
+    );
+    assert_eq!(
+        workspace
+            .get_folder_view_state("")
+            .unwrap()
+            .unwrap()
+            .manual_order,
+        ["Docs".to_string(), "other.md".to_string()]
+    );
+    assert_eq!(
+        workspace
+            .get_file_view_state("Docs/a.md")
+            .unwrap()
+            .as_deref(),
+        Some(&b"view-state"[..])
+    );
+    assert!(workspace.get_file_view_state("Project/a.md").unwrap().is_none());
+    assert!(workspace
+        .list_recovery_versions("Project/a.md")
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        workspace
+            .get_recovery_version("Docs/a.md", 1_700_000_000_000)
+            .unwrap()
+            .as_deref(),
+        Some("snapshot body")
+    );
+    let notified = seen.lock();
+    assert!(notified.contains(&"Project".to_string()));
+    assert!(notified.contains(&"Docs".to_string()));
+    assert!(notified.contains(&"Docs/a.md".to_string()));
+}
+
+#[test]
+fn tree_rename_rejects_collision_descendant_and_rolls_back_io_failure() {
+    let (_dir, root, state) = tree_vault();
+    let session = state.session().unwrap();
+    let note = root.join("Project/a.md");
+    std::fs::create_dir_all(note.parent().unwrap()).unwrap();
+    std::fs::write(&note, "project body\n").unwrap();
+    session.vault.write().add_note("Project/a.md", "project body\n");
+    let st = WriteState::from_session(&session);
+
+    std::fs::create_dir_all(root.join("Taken")).unwrap();
+    st.self_writes.lock().clear();
+    let err = st
+        .commit_tree_rename(
+            RenameRequest::new(root.join("Project"), root.join("Taken")).noun("folder"),
+        )
+        .unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert!(note.exists());
+    assert!(st.self_writes.lock().is_empty());
+
+    let err = st
+        .commit_tree_rename(
+            RenameRequest::new(root.join("Project"), root.join("Project/Moved")).noun("folder"),
+        )
+        .unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert!(note.exists());
+    assert!(st.self_writes.lock().is_empty());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let locked = root.join("Locked");
+        std::fs::create_dir_all(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let result = st.commit_tree_rename(
+            RenameRequest::new(root.join("Project"), locked.join("Moved")).noun("folder"),
+        );
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(result.is_err(), "rename into read-only folder must fail");
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), "project body\n");
+        assert!(session.vault.read().metadata("Project/a.md").is_some());
+        assert!(st.self_writes.lock().is_empty());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn rename_and_tree_rename_reject_symlink_escape() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let root = basalt_types::path_utils::canonicalize(dir.path()).unwrap();
+    let state = crate::app_state::AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        root.clone(),
+        state.generation_token(),
+    ));
+    *state.session.write() = Some(session.clone());
+    let st = WriteState::from_session(&session);
+    let outside_dir = tempfile::tempdir().unwrap();
+    let outside_file = outside_dir.path().join("outside.md");
+    std::fs::write(&outside_file, "outside\n").unwrap();
+    symlink(&outside_file, root.join("escape.md")).unwrap();
+    let from_lock = session.note_write_lock(&root.join("escape.md"));
+    let to_lock = session.note_write_lock(&root.join("renamed.md"));
+    let err = st
+        .commit_rename(
+            &from_lock,
+            &to_lock,
+            RenameRequest::new(root.join("escape.md"), root.join("renamed.md")),
+        )
+        .unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&outside_file).unwrap(), "outside\n");
+    assert!(!root.join("renamed.md").exists());
+    assert!(st.self_writes.lock().is_empty());
+
+    let outside_tree = outside_dir.path().join("tree");
+    std::fs::create_dir_all(&outside_tree).unwrap();
+    std::fs::write(outside_tree.join("secret.md"), "secret\n").unwrap();
+    symlink(&outside_tree, root.join("escape_tree")).unwrap();
+    let err = st
+        .commit_tree_rename(
+            RenameRequest::new(root.join("escape_tree"), root.join("moved_tree")).noun("folder"),
+        )
+        .unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(outside_tree.join("secret.md")).unwrap(),
+        "secret\n"
+    );
+    assert!(!root.join("moved_tree").exists());
+    assert!(st.self_writes.lock().is_empty());
+}
+
+#[test]
+fn rename_rejects_existing_directory_target() {
+    let (_dir, root, state) = tree_vault();
+    let session = state.session().unwrap();
+    let from = root.join("inside.md");
+    std::fs::write(&from, "inside\n").unwrap();
+    session.vault.write().add_note("inside.md", "inside\n");
+    let target = root.join("taken");
+    std::fs::create_dir_all(&target).unwrap();
+    let st = WriteState::from_session(&session);
+    let from_lock = session.note_write_lock(&from);
+    let to_lock = session.note_write_lock(&target);
+    let err = st
+        .commit_rename(
+            &from_lock,
+            &to_lock,
+            RenameRequest::new(from.clone(), target.clone()),
+        )
+        .unwrap_err();
+    assert!(matches!(err, AppError::Validation(_)), "{err}");
+    assert_eq!(std::fs::read_to_string(&from).unwrap(), "inside\n");
+    assert!(target.is_dir());
+    assert!(st.self_writes.lock().is_empty());
+}
