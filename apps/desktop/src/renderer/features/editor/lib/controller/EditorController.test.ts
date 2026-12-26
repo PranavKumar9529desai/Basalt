@@ -714,6 +714,47 @@ describe("EditorController", () => {
     expect(header.getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("does not seed Properties collapse from a tab with no view state", async () => {
+    const text = "---\ntitle: x\n---\nbody";
+    const noStateTab: ViewTabInfo = {
+      id: "tab-properties-no-state",
+      path: "/v/properties-no-state.md",
+      title: "properties-no-state",
+    };
+    const { controller } = makeController(noStateTab, {
+      readFile: vi.fn().mockResolvedValue(text),
+    });
+    const { view } = makeFakeView();
+    const root = document.createElement("div");
+    root.className = "cm-frontmatter-properties";
+    const header = document.createElement("div");
+    header.className = "cm-frontmatter-properties-header";
+    root.append(header);
+    view.contentDOM.append(root);
+
+    controller.setView(view);
+    await tick();
+    await tick();
+    expect(controller.captureCurrentViewState()?.propertiesCollapsed).toBe(false);
+
+    const savedTab: ViewTabInfo = {
+      ...noStateTab,
+      viewState: {
+        type: "markdown",
+        version: 2,
+        scroll: { top: 0, anchorLine: 1, anchorOffset: 0 },
+        selection: { anchor: 0, head: 0 },
+        propertiesCollapsed: true,
+      },
+    };
+    controller.setCurrentTab(savedTab);
+    await controller.showTab(savedTab);
+    await tick();
+
+    expect(root.classList.contains("is-collapsed")).toBe(true);
+    expect(controller.captureCurrentViewState()?.propertiesCollapsed).toBe(true);
+  });
+
   it("restores the cached state (no second disk read) for a previously-shown tab", async () => {
     const { controller, io } = makeController(tabA);
     const { view, lastState } = makeFakeView();
@@ -2205,6 +2246,57 @@ describe("dirty settling after authority saves", () => {
       expect(io.saveFileWithRev).toHaveBeenCalled();
       expect(controller.getDirtyDocPaths()).toEqual([]);
       expect(controller.isDirty(tabA.id)).toBe(false);
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+      vi.useRealTimers();
+    }
+  });
+
+  it("never projects saved when an edit lands during an in-flight save", async () => {
+    vi.useFakeTimers();
+    editorControllerRegistry.clear();
+    const firstWrite = Promise.withResolvers<void>();
+    const secondWrite = Promise.withResolvers<void>();
+    let writes = 0;
+    const saveFileWithRev = vi.fn(async (_path: string, content: string) => {
+      writes += 1;
+      if (writes === 1) await firstWrite.promise;
+      if (writes === 2) await secondWrite.promise;
+      return { content, rev: `rev:${content}` };
+    });
+    const { controller, io, view, parent } = makeCasPane(
+      "pane-dirty-mid-save",
+      tabA,
+      { saveFileWithRev },
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(controller.getAppliedDocPath()).toBe(tabA.path);
+
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " first" } });
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      expect(saveFileWithRev).toHaveBeenCalledTimes(1);
+
+      // The user edits while the first write is still in flight.
+      const setSaveStatus = vi.mocked(io.setSaveStatus);
+      setSaveStatus.mockClear();
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " second" } });
+
+      firstWrite.resolve();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(saveFileWithRev).toHaveBeenCalledTimes(2);
+      expect(controller.isDirty(tabA.id)).toBe(true);
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+      expect(setSaveStatus).not.toHaveBeenCalledWith("saved");
+      expect(setSaveStatus).toHaveBeenLastCalledWith("unsaved");
+
+      secondWrite.resolve();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(controller.isDirty(tabA.id)).toBe(false);
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+      expect(setSaveStatus).toHaveBeenLastCalledWith("saved");
     } finally {
       controller.destroy();
       parent.remove();

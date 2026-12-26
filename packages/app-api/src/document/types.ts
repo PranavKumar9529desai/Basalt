@@ -25,32 +25,20 @@ export interface LeafPersistCas {
   force: boolean;
 }
 
+/** Result of persisting a document when it differs from a bare revision. */
+export interface LeafSaveResult<T> {
+  /** Revision of the written document. */
+  rev: DocumentRev;
+  /** Exact document bytes committed; defaults to the sent document. */
+  written?: T;
+}
+
 /**
  * Per-leaf adapter. Supplied once per acquire and kept current by the leaf
  * (closures over its refs). `load` reads with a revision; `persist`
  * returns the revision of the written bytes (and, when save-time rewriting
  * applies, the exact written document).
  */
-export interface LeafSaveResult<T> {
-  /** Revision of the written document. */
-  rev: DocumentRev;
-  /** Exact document bytes committed; defaults to the sent document. */
-  written?: T;
-  /** Alias for `written` when an adapter returns the persisted document. */
-  doc?: T;
-}
-
-export interface LeafSaveSettlement<T> {
-  /** Bytes now on disk (may differ from sent after linting). */
-  doc: T;
-  /** Bytes that were sent to persist. */
-  sent: T;
-  /** New revision of the written bytes. */
-  rev: DocumentRev;
-  /** True when this lease performed the write, not a sibling adoption. */
-  own: boolean;
-}
-
 export interface LeafAdapter<T> {
   /** Current in-memory document, in the shape `persist`/`fingerprint` take. */
   serialize(): T;

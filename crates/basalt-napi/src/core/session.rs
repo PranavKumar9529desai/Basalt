@@ -29,18 +29,9 @@ pub const BODY_CACHE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// Maximum note size admitted into memory cache (512 KB). Larger files bypass cache to prevent eviction thrashing.
 pub const BODY_CACHE_MAX_NOTE_BYTES: usize = 512 * 1024;
 
-fn fnv1a_u16(units: &[u16]) -> u32 {
+fn fnv1a_units<'a>(units: impl IntoIterator<Item = &'a u16>) -> u32 {
     let mut hash: u32 = 0x811c_9dc5;
     for &unit in units {
-        hash ^= u32::from(unit);
-        hash = hash.wrapping_mul(0x0100_0193);
-    }
-    hash
-}
-
-fn fnv1a_slices(slices: &[&[u16]]) -> u32 {
-    let mut hash: u32 = 0x811c_9dc5;
-    for &unit in slices.iter().flat_map(|slice| slice.iter()) {
         hash ^= u32::from(unit);
         hash = hash.wrapping_mul(0x0100_0193);
     }
@@ -54,13 +45,19 @@ fn fnv1a_slices(slices: &[&[u16]]) -> u32 {
 pub(crate) fn saved_text_fingerprint(text: &str) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
     let length = units.len();
+    let full = fnv1a_units(units.iter());
     let sample = if length <= 128 {
-        fnv1a_u16(&units)
+        full
     } else {
         let mid = length / 2 - 32;
-        fnv1a_slices(&[&units[..64], &units[mid..mid + 64], &units[length - 64..]])
+        fnv1a_units(
+            units[..64]
+                .iter()
+                .chain(units[mid..mid + 64].iter())
+                .chain(units[length - 64..].iter()),
+        )
     };
-    format!("{length}:{:x}:{sample:x}", fnv1a_u16(&units))
+    format!("{length}:{full:x}:{sample:x}")
 }
 
 /// One cached note body with the metadata derived while the bytes were in
@@ -319,11 +316,6 @@ impl VaultSession {
     }
 
     #[inline]
-    pub(crate) fn evict_cached_note(&self, path: &str) {
-        self.body_cache.invalidate(path);
-    }
-
-    #[inline]
     pub(crate) fn invalidate_cached_note(&self, path: &str) {
         self.body_cache.invalidate(path);
         self.bump_body_revision();
@@ -542,9 +534,10 @@ mod tests {
     }
 
     /// Shared parity table with the renderer's `savedTextFingerprint`
-    /// reference (`saveCas.ts`): ASCII, CJK, emoji/surrogate pairs, CRLF, BOM,
-    /// empty, the <=128 whole-text rule, and >128 head/mid/tail samples
-    /// including a midpoint that splits a surrogate pair.
+    /// reference (`packages/app-api/src/document/fingerprint.ts`): ASCII, CJK,
+    /// emoji/surrogate pairs, CRLF, BOM, empty, the <=128 whole-text rule, and
+    /// more-than-128 head/mid/tail samples including a midpoint that splits a
+    /// surrogate pair.
     #[test]
     fn saved_text_fingerprint_matches_shared_js_parity_vectors() {
         let long_ascii = "a".repeat(200);

@@ -12,8 +12,6 @@ import type {
   SaveNoteOptions,
 } from "./types";
 
-export { savedTextFingerprint } from "@workspace/app-api";
-
 export interface NoteReadPayload {
   content: string;
   rev?: string;

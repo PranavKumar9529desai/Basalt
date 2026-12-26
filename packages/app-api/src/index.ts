@@ -85,7 +85,6 @@ export {
   type LeafAdapter,
   type LeafPersistCas,
   type LeafSaveResult,
-  type LeafSaveSettlement,
 } from "./document/types";
 
 export { DocumentPath, type LeaseRecord } from "./document/documentPath";

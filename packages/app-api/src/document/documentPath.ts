@@ -30,7 +30,7 @@ function normalizePersistResult<T>(
   adapter: LeafAdapter<T>,
 ): { rev: DocumentRev; written: T; fingerprint: string } {
   if (result !== null && typeof result === "object" && "rev" in result) {
-    const written = result.written ?? result.doc ?? sent;
+    const written = result.written ?? sent;
     return {
       rev: result.rev,
       written,
@@ -275,6 +275,8 @@ export class DocumentPath {
           saved.rev,
           payload,
           true,
+          sentFingerprint,
+          saved.fingerprint,
         );
         if (this.isDetached()) return;
         if (!ownApplied) {
@@ -290,6 +292,8 @@ export class DocumentPath {
               saved.rev,
               payload,
               false,
+              sentFingerprint,
+              saved.fingerprint,
             );
             if (this.isDetached()) return;
             if (!applied) {
@@ -318,12 +322,20 @@ export class DocumentPath {
     savedRev: DocumentRev,
     sent: unknown,
     own: boolean,
+    sentFingerprint: string,
+    savedFingerprint: string,
   ): Promise<boolean> {
     const adapter = record.adapter;
     if (adapter.onSaved) {
-      // Project the pane's dirty/save status from this callback: the lease is
-      // clean unless the callback declines the written bytes.
-      record.dirty = false;
+      // Project the pane's dirty/save status from this callback. Keep a lease
+      // dirty through the callback when edits landed mid-flight (its current
+      // bytes match neither the sent nor the written document), so the pane
+      // projects "unsaved" instead of a false "saved"; a normal settlement
+      // marks clean first so the callback can project "saved".
+      record.dirty =
+        own &&
+        record.dirty &&
+        !this.matchesSettlement(adapter, sentFingerprint, savedFingerprint);
       try {
         const verdict = await adapter.onSaved(written, savedRev, { sent, own });
         if (verdict === false) {
@@ -333,6 +345,14 @@ export class DocumentPath {
       } catch (error) {
         record.dirty = true;
         throw error;
+      }
+      if (own) {
+        try {
+          record.dirty =
+            adapter.fingerprint(adapter.serialize()) !== savedFingerprint;
+        } catch {
+          record.dirty = true;
+        }
       }
       return true;
     }
@@ -345,6 +365,20 @@ export class DocumentPath {
     }
     const verdict = await adapter.apply(written, savedRev);
     return verdict !== false;
+  }
+
+  /** True when a lease's current bytes are the sent or written document. */
+  private matchesSettlement(
+    adapter: LeafAdapter<unknown>,
+    sentFingerprint: string,
+    savedFingerprint: string,
+  ): boolean {
+    try {
+      const current = adapter.fingerprint(adapter.serialize());
+      return current === sentFingerprint || current === savedFingerprint;
+    } catch {
+      return false;
+    }
   }
 
   /**

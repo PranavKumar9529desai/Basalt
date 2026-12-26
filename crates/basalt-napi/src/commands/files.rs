@@ -316,7 +316,7 @@ fn read_bundle_from_disk(
     let rev = compute_md5(&bytes);
     let fingerprint = saved_text_fingerprint(content);
     if content.len() > BODY_CACHE_MAX_NOTE_BYTES {
-        session.evict_cached_note(rel_key);
+        session.invalidate_cached_note(rel_key);
         return Ok((rev, fingerprint, BinaryBodyBytes::from(bytes)));
     }
     let content_arc: Arc<str> = Arc::from(content);

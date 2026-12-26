@@ -60,6 +60,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "foldSettingsFacet",
   "handleTagsInLine",
   "hasTaskInSelection",
+  "hasTextFrontmatterOpener",
   "headingText",
   "invalidateBlockWidgets",
   "invalidateBlockWidgetsForPaths",

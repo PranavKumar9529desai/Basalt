@@ -106,7 +106,10 @@ export {
   resolveActiveRailItem,
 } from "./rail";
 export { captureFoldInfo, foldEffectsFor } from "./preview/fold-state";
-export { bodyStart } from "./frontmatter/body-start";
+export {
+  bodyStart,
+  hasTextFrontmatterOpener,
+} from "./frontmatter/body-start";
 export type { FoldInfo } from "./preview/fold-state";
 export {
   foldAllTargets,

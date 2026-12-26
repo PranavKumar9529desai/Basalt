@@ -1,5 +1,8 @@
-import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
-import { hasFrontmatterOpener } from "@workspace/editor/pure";
+import {
+  findActiveMarkdownEditor,
+  activeNoteTitle,
+  hasTextFrontmatterOpener,
+} from "@workspace/editor";
 import type { TemplatesPresentation } from "../store";
 import { expandTemplate } from "./expand-template";
 import { splitTemplateFrontmatter } from "./split-frontmatter";
@@ -25,8 +28,7 @@ export async function insertTemplate(
 
   const doc = view.state.doc;
   const pos = view.state.selection.main.head;
-  const hasExistingFrontmatter =
-    doc.lines > 1 && hasFrontmatterOpener(`${doc.line(1).text}\n`);
+  const hasExistingFrontmatter = hasTextFrontmatterOpener(doc);
 
   if (frontmatter && !hasExistingFrontmatter && pos > 0) {
     const block = frontmatter + "\n\n";

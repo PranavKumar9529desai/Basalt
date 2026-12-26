@@ -610,7 +610,7 @@ export class EditorController {
     if (resolved.folds && !this.foldRef.has(t.path)) {
       this.foldRef.set(t.path, resolved.folds);
     }
-    if (!this.propertiesCollapse.has(t.path)) {
+    if (resolved.origin !== "none" && !this.propertiesCollapse.has(t.path)) {
       this.propertiesCollapse.set(t.path, resolved.propertiesCollapsed);
     }
     // `view.setState` mounts the frontmatter widget while `appliedDoc` still
