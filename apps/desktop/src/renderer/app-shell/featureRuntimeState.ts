@@ -20,7 +20,8 @@ import {
 } from "../features/drawing/runtime";
 import {
   bindPluginHostClient,
-  pluginEventBus,
+  createPluginEventBus,
+  installPluginEventBus,
   resetPluginClientState,
 } from "../features/plugins";
 import {
@@ -99,10 +100,13 @@ export function bindRuntimePluginState(
   app: App,
   disposables: DisposableStore,
 ): void {
+  const eventBus = createPluginEventBus();
+  installPluginEventBus(eventBus);
   const unbindPluginHostClient = bindPluginHostClient(app.plugins);
   disposables.add(() => {
     unbindPluginHostClient();
     resetPluginClientState();
-    pluginEventBus.clear();
+    eventBus.clear();
+    installPluginEventBus(null);
   });
 }

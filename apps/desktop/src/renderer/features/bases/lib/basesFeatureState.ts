@@ -44,7 +44,7 @@ export function createBasesFeatureState(): BasesFeatureState {
   return state;
 }
 
-let activeBasesState: BasesFeatureState | null = createBasesFeatureState();
+let activeBasesState: BasesFeatureState | null = null;
 
 /** Install the active vault runtime's bases state; null clears it. */
 export function installBasesFeatureState(

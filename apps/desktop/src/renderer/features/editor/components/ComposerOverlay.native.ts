@@ -36,9 +36,9 @@ export interface ComposerOverlayHandle {
   destroy(): void;
 }
 
-const SWATCH_COLORS: Record<string, string> = Object.freeze(Object.fromEntries(
-  HIGHLIGHT_COLORS.map((color) => [color.id, color.swatch]),
-));
+function swatchColor(id: string): string | undefined {
+  return HIGHLIGHT_COLORS.find((color) => color.id === id)?.swatch;
+}
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
 const MONTH_NAMES = [
@@ -267,7 +267,7 @@ export function mountComposerOverlay(): ComposerOverlayHandle {
       const dot = document.createElement("span");
       dot.className = "size-3.5 shrink-0 rounded-full";
       dot.style.backgroundColor =
-        SWATCH_COLORS[option.swatch] ?? "transparent";
+        swatchColor(option.swatch) ?? "transparent";
       dot.style.boxShadow =
         option.swatch === "default"
           ? "inset 0 0 0 1px var(--sat-layout-border)"

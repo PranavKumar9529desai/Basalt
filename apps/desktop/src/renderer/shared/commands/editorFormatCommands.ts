@@ -28,22 +28,6 @@ import {
   type EditorCommandDef,
 } from "./editorCommandContext";
 
-const highlightColorCommands: EditorCommandDef[] = HIGHLIGHT_COLORS.map(
-  (color, index): EditorCommandDef => ({
-    id: `editor:highlight-${color.id}`,
-    name: `Highlight: ${color.label}`,
-    category: "Format",
-    contextMenu: {
-      group: "editor",
-      submenu: "highlight",
-      label: color.label,
-      order: index + 1,
-      checked: (ctx: ContextMenuState) => ctx.highlightColor === color.id,
-    },
-    callback: onActiveView((view) => formatHighlight(view, color.id)),
-  }),
-);
-
 function paragraphRow(
   order: number,
   checked: (ctx: ContextMenuState) => boolean,
@@ -58,20 +42,35 @@ function paragraphRow(
   };
 }
 
-const headingCommands: EditorCommandDef[] = ([1, 2, 3, 4, 5, 6] as const).map(
-  (level): EditorCommandDef => ({
-    id: `editor:h${level}`,
-    name: `Heading ${level}`,
-    category: "Format",
-    contextMenu: paragraphRow(
-      3 + level,
-      (ctx) => ctx.blockType.kind === "heading" && ctx.blockType.level === level,
-    ),
-    callback: onActiveView((view) => setHeading(view, level)),
-  }),
-);
-
-const formatCommands: readonly EditorCommandDef[] = Object.freeze([
+export function editorFormatCommandDeclarations(): CommandDeclaration[] {
+  const highlightColorCommands: EditorCommandDef[] = HIGHLIGHT_COLORS.map(
+    (color, index): EditorCommandDef => ({
+      id: `editor:highlight-${color.id}`,
+      name: `Highlight: ${color.label}`,
+      category: "Format",
+      contextMenu: {
+        group: "editor",
+        submenu: "highlight",
+        label: color.label,
+        order: index + 1,
+        checked: (ctx: ContextMenuState) => ctx.highlightColor === color.id,
+      },
+      callback: onActiveView((view) => formatHighlight(view, color.id)),
+    }),
+  );
+  const headingCommands: EditorCommandDef[] = ([1, 2, 3, 4, 5, 6] as const).map(
+    (level): EditorCommandDef => ({
+      id: `editor:h${level}`,
+      name: `Heading ${level}`,
+      category: "Format",
+      contextMenu: paragraphRow(
+        3 + level,
+        (ctx) => ctx.blockType.kind === "heading" && ctx.blockType.level === level,
+      ),
+      callback: onActiveView((view) => setHeading(view, level)),
+    }),
+  );
+  const formatCommands: readonly EditorCommandDef[] = Object.freeze([
   {
     id: "editor:bold",
     defaultKeybinding: "CmdOrCtrl+B",
@@ -145,9 +144,9 @@ const formatCommands: readonly EditorCommandDef[] = Object.freeze([
     },
     callback: onActiveView(clearFormatting),
   },
-]);
+  ]);
 
-const paragraphCommands: readonly EditorCommandDef[] = Object.freeze([
+  const paragraphCommands: readonly EditorCommandDef[] = Object.freeze([
   {
     id: "editor:bullet-list",
     name: "Bullet list",
@@ -184,8 +183,7 @@ const paragraphCommands: readonly EditorCommandDef[] = Object.freeze([
     contextMenu: paragraphRow(11, (ctx) => ctx.blockType.kind === "quote", true),
     callback: onActiveView(toggleQuote),
   },
-]);
+  ]);
 
-export function editorFormatCommandDeclarations(): CommandDeclaration[] {
   return editorCommandDeclarations([...formatCommands, ...paragraphCommands]);
 }

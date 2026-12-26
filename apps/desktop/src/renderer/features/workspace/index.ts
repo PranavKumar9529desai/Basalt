@@ -1,12 +1,6 @@
 import "./styles/workspace.css";
 import "./dnd/dnd.css";
-import { Workspace as WorkspaceClass } from "./core/Workspace";
-import {
-  WorkspacePersistenceController,
-  createDefaultWorkspaceSnapshot,
-  hydrateWorkspaceSnapshot,
-  saveWorkspaceSnapshot,
-} from "./persistence";
+export { Workspace } from "./core/Workspace";
 
 export { WorkspaceItem, WorkspaceParent } from "./core/WorkspaceItem";
 export { WorkspaceSplit, WorkspaceRoot, type SplitDirection, type WorkspaceSplitOptions } from "./core/WorkspaceSplit";
@@ -24,15 +18,6 @@ export {
   type RibbonItemRegistration,
   type WorkspaceRibbonItem,
 } from "./core/WorkspaceRibbon";
-export const Workspace = Object.freeze(
-  Object.assign(WorkspaceClass, {
-    PersistenceController: WorkspacePersistenceController,
-    createDefaultWorkspaceSnapshot,
-    hydrateWorkspaceSnapshot,
-    saveWorkspaceSnapshot,
-  }),
-);
-export type Workspace = WorkspaceClass;
 export type {
   GetLeafOptions,
   WorkspaceOptions,

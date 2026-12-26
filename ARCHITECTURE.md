@@ -103,10 +103,18 @@ imperative `OverlayHost` with reset handlers, native plugin overlay hosts
 vendor islands only). Stage 4 deleted `LegacyViewBridge`, `reactEscapeRoot.tsx`,
 `@workspace/views`, `@fullcalendar/react`, and all first-party React/Zustand so
 `main.ts` -> `BasaltHost` and all first-party views run 100% pure imperative
-TypeScript. No module-level mutable state lives outside a host
-or vault owner (`basalt/no-module-mutable-singleton` G2 covers host/shared/
-app-shell, all non-test feature source, and first-party `packages/*`; only
-narrow documented owner refs/dev-bench instrumentation are allowlisted). Internal vault wiring retains the names `AppRuntime` /
+TypeScript. G2 `basalt/no-module-mutable-singleton` enforces no module-level
+mutable state outside a host/vault owner across non-test
+`apps/desktop/src/renderer/{app-shell,shared,features}/**` source and
+`packages/{app-api,utils,platform,commands,keybindings,icons,ui}/src` (single
+`main.ts`/`earlyIpc.ts` bootstrap, generated, and test files exempt); excluded
+heavy packages (`packages/editor`, `packages/theme`, etc.) remain outside G2.
+Frozen literals/`as const`/readonly constants pass; freeze-wrapped factory
+calls, `Object.assign` class-static mutation, unfrozen method-result state
+(e.g. `.map(...)`), and fresh mutable initializers under allowlisted symbols
+are rejected. The narrow whole-file/symbol allowlist covers only documented
+host/vault owner refs (symbol allowlist entries must be null-initialized with
+installation/disposal coverage) and dev/bench instrumentation. Internal vault wiring retains the names `AppRuntime` /
 `getRegisteredAppRuntime` (`app-shell/appRuntime.ts`) and `ViewServicesBundle` /
 `createViewServices` (`app-shell/viewServices.ts`, with `PickerServices` passed
 explicitly to native views); they are per-vault wiring behind `BasaltHost`, not

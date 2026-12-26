@@ -2322,7 +2322,7 @@ describe("basalt/no-module-mutable-singleton", () => {
         SHARED,
         declaration("const", "FROZEN_TABLE", freeze(objectCall("fromEntries", [arrayExpr()]))),
       ),
-    ).toHaveLength(0);
+    ).toHaveLength(1);
     const constAssertion = {
       type: "TSAsExpression",
       expression: objectExpr(),
@@ -2355,6 +2355,58 @@ describe("basalt/no-module-mutable-singleton", () => {
       run(
         SHARED,
         declaration("const", "FROZEN_SET", freeze(newExpr("Set"))),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("rejects Object.freeze of factory calls, Object.assign mutation, and unfrozen method-call results", () => {
+    const memberCall = (objectName, method, args = []) => ({
+      type: "CallExpression",
+      callee: {
+        type: "MemberExpression",
+        object: ident(objectName),
+        property: ident(method),
+      },
+      arguments: args,
+    });
+    for (const [label, init] of [
+      ["freeze(createBasesTableCore())", freeze(call("createBasesTableCore"))],
+      ["freeze(createAppearanceSpecs())", freeze(call("createAppearanceSpecs"))],
+      ["freeze(Object.assign(...))", freeze(objectCall("assign", [ident("Klass"), objectExpr()]))],
+      ["freeze(buildIconTargets())", freeze(call("buildIconTargets"))],
+      ["themes.map(...)", memberCall("themes", "map", [ident("toOption")])],
+      ["themes.filter(...)", memberCall("themes", "filter", [ident("keep")])],
+      ["Object.values(...)", objectCall("values", [ident("ContextKey")])],
+      ["Object.keys(...)", objectCall("keys", [ident("ContextKey")])],
+    ]) {
+      const reported = run(SHARED, declaration("const", "TABLE", init));
+      expect(reported, label).toHaveLength(1);
+      expect(reported[0].message, label).toContain("G2 module-mutable-singleton");
+    }
+    expect(
+      run(SHARED, declaration("const", "FROZEN_LITERAL", freeze(objectExpr()))),
+    ).toHaveLength(0);
+    expect(
+      run(SHARED, declaration("const", "FROZEN_ARRAY_LITERAL", freeze(arrayExpr()))),
+    ).toHaveLength(0);
+    expect(
+      run(SHARED, declaration("const", "PLAIN", ident("SOME_CONSTANT"))),
+    ).toHaveLength(0);
+  });
+
+  it("only allowlists null-initialized owner refs, not fresh mutable initializers", () => {
+    const BASES_STATE =
+      "/home/user/Basalt/apps/desktop/src/renderer/features/bases/lib/basesFeatureState.ts";
+    expect(
+      run(BASES_STATE, declaration("let", "activeBasesState", call("createBasesFeatureState"))),
+    ).toHaveLength(1);
+    expect(
+      run(BASES_STATE, declaration("let", "activeBasesState", literal(null))),
+    ).toHaveLength(0);
+    expect(
+      run(
+        BASES_STATE,
+        declaration("const", "activeBasesState", call("createBasesFeatureState")),
       ),
     ).toHaveLength(1);
   });

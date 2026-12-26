@@ -1,8 +1,9 @@
+import type { PluginViewSnapshot } from "./pluginClientState";
 import type { PluginRegistrySnapshot } from "./registry";
 import {
   createPluginClientState,
+  type PluginClientState,
   type PluginHostClientLike,
-  type PluginViewSnapshot,
 } from "./pluginClientState";
 
 export type {
@@ -10,31 +11,55 @@ export type {
   PluginViewSnapshot,
 } from "./pluginClientState";
 
-const state = createPluginClientState();
+const EMPTY_PLUGIN_REGISTRY = Object.freeze({
+  plugins: [],
+  ribbonItems: [],
+  statusBarItems: {},
+  editorExtensions: [],
+}) as unknown as PluginRegistrySnapshot;
+
+const EMPTY_PLUGIN_VIEW = Object.freeze({
+  registry: EMPTY_PLUGIN_REGISTRY,
+  plugins: EMPTY_PLUGIN_REGISTRY.plugins,
+  isLoading: false,
+  error: null,
+}) as unknown as PluginViewSnapshot;
+
+let activeState: PluginClientState | null = null;
+
+function ensureState(): PluginClientState {
+  activeState ??= createPluginClientState();
+  return activeState;
+}
 
 export function bindPluginHostClient(
   client: PluginHostClientLike | null,
 ): () => void {
-  return state.bindPluginHostClient(client);
+  if (!client) {
+    if (!activeState) return () => {};
+    return activeState.bindPluginHostClient(null);
+  }
+  return ensureState().bindPluginHostClient(client);
 }
 
 export function getPluginHostClient(): PluginHostClientLike | null {
-  return state.getPluginHostClient();
+  return activeState?.getPluginHostClient() ?? null;
 }
 
 export function subscribePluginHostClient(listener: () => void): () => void {
-  return state.subscribePluginHostClient(listener);
+  return activeState?.subscribePluginHostClient(listener) ?? (() => {});
 }
 
 export function getPluginRegistrySnapshot(): PluginRegistrySnapshot {
-  return state.getPluginRegistrySnapshot();
+  return activeState?.getPluginRegistrySnapshot() ?? EMPTY_PLUGIN_REGISTRY;
 }
 
 export function getPluginViewSnapshot(): PluginViewSnapshot {
-  return state.getPluginViewSnapshot();
+  return activeState?.getPluginViewSnapshot() ?? EMPTY_PLUGIN_VIEW;
 }
 
 /** Clear the active vault plugin-host binding and its listeners (vault close/switch). */
 export function resetPluginClientState(): void {
-  state.reset();
+  activeState?.reset();
+  activeState = null;
 }

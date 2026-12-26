@@ -42,7 +42,7 @@ export function createDrawingFeatureState(): DrawingFeatureState {
   return state;
 }
 
-let activeDrawingState: DrawingFeatureState | null = createDrawingFeatureState();
+let activeDrawingState: DrawingFeatureState | null = null;
 
 /** Install the active vault runtime's drawing state; null clears it. */
 export function installDrawingFeatureState(

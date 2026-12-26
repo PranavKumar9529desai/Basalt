@@ -28,9 +28,6 @@ interface Panel {
   trigger: HTMLElement | null;
 }
 
-const commandMetadata: Readonly<Record<string, (typeof COMMANDS)[number]>> =
-  Object.freeze(Object.fromEntries(COMMANDS.map((command) => [command.id, command])));
-
 function iconNode(node: ContextMenuDomNode): Node | null {
   let iconName: ReturnType<typeof resolveIconName>;
   if (node.type === "submenu") {
@@ -48,7 +45,9 @@ function iconNode(node: ContextMenuDomNode): Node | null {
       if (!highlight.swatch) swatch.style.boxShadow = "inset 0 0 0 1px var(--sat-layout-border)";
       return swatch;
     }
-    const metadataName = commandMetadata[node.command.id]?.icon;
+    const metadataName = COMMANDS.find(
+      (command) => command.id === node.command.id,
+    )?.icon;
     iconName = resolveIconName(node.command.icon ?? metadataName);
   }
   return iconName ? createIconSvg(iconName, { size: 16, stroke: 1.75 }) : null;

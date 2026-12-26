@@ -13,12 +13,12 @@ import {
   splitLeafImpl, splitLeafToNewLeaf, ensureSideLeafImpl, ensureSideTabsImpl, syncActiveLeafValidityImpl,
   tabsOfLeaf, walkTree, type AdjacentDirection,
 } from "./workspaceLayout";
-import type {
-  WorkspaceEventSink,
-  WorkspaceLayoutChangeKind,
-} from "./workspaceEvents";
+import type { WorkspaceEventSink, WorkspaceLayoutChangeKind } from "./workspaceEvents";
 import { WORKSPACE_SNAPSHOT_VERSION, type WorkspaceSnapshotV5 } from "../persistence/schema";
 import { emptyLeafState, ensureMainPaneOccupied } from "./emptyTab";
+import { WorkspacePersistenceController } from "../persistence/PersistenceController";
+import { createDefaultWorkspaceSnapshot, hydrateWorkspaceSnapshot } from "../persistence/hydrate";
+import { saveWorkspaceSnapshot } from "../persistence/snapshotPayload";
 
 export interface GetLeafOptions { viewType?: string; state?: Record<string, unknown>; newTab?: boolean; split?: boolean; direction?: SplitDirection; leaf?: WorkspaceLeaf; }
 export type WorkspaceSide = "main" | "left" | "right";
@@ -38,6 +38,10 @@ export interface WorkspaceOptions {
 }
 
 export class Workspace {
+  static readonly PersistenceController = WorkspacePersistenceController;
+  static readonly createDefaultWorkspaceSnapshot = createDefaultWorkspaceSnapshot;
+  static readonly hydrateWorkspaceSnapshot = hydrateWorkspaceSnapshot;
+  static readonly saveWorkspaceSnapshot = saveWorkspaceSnapshot;
   readonly containerEl: HTMLElement;
   rootSplit: WorkspaceRoot;
   leftSplit: WorkspaceSidedock;

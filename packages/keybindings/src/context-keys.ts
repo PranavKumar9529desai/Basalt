@@ -12,9 +12,12 @@ export type ContextKey = (typeof ContextKey)[keyof typeof ContextKey];
 
 export type ContextUpdate = Partial<Record<ContextKey, ContextValue>>;
 
-const CONTEXT_KEYS: readonly string[] = Object.freeze(
-  Object.values(ContextKey) as string[],
-);
+const CONTEXT_KEYS: readonly string[] = Object.freeze([
+  ContextKey.EditorFocused,
+  ContextKey.ModalOpen,
+  ContextKey.ViewMode,
+  ContextKey.EditorHasSelection,
+]);
 
 export function isContextKey(key: string): key is ContextKey {
   return CONTEXT_KEYS.includes(key);

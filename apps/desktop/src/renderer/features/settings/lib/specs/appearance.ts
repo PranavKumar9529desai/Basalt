@@ -13,10 +13,12 @@ import type { SettingItemSpec, SettingOption } from "../../types";
  * `settings/appearance-effects.ts` (mounted in the shell) — these specs
  * only describe the controls.
  */
-const themeOptions: SettingOption[] = themes.map((t) => ({
-  label: t.label,
-  value: t.id,
-}));
+function themeChoices(): SettingOption[] {
+  return themes.map((t) => ({
+    label: t.label,
+    value: t.id,
+  }));
+}
 
 const ACCENT_PRESETS: readonly SettingOption[] = Object.freeze([
   { label: "Purple", value: "#7c3aed" },
@@ -31,20 +33,14 @@ export interface AppearanceSpecsHost {
   openThemePreview(theme: ThemeId): void;
 }
 
-export function createAppearanceSpecs(
-  host?: AppearanceSpecsHost,
-): SettingItemSpec[] {
-  return [
+export const APPEARANCE_SPECS: readonly SettingItemSpec[] = Object.freeze([
     {
       name: "Theme picker",
       description: "Browse every palette as a full preview, then apply it.",
       type: "action",
       actionLabel: "Open picker",
       keywords: ["theme", "picker", "coverflow", "carousel", "preview"],
-      onAction: () => {
-        const current = host?.getTheme() as ThemeId | undefined;
-        host?.openThemePreview(current ?? "dark");
-      },
+      onAction: () => {},
     },
     {
       key: "theme",
@@ -52,7 +48,9 @@ export function createAppearanceSpecs(
       description:
         "Choose between built-in light and dark themes, or open the 3D Coverflow theme picker.",
       type: "dropdown",
-      options: themeOptions,
+      get options(): SettingOption[] {
+        return themeChoices();
+      },
       keywords: [
         "theme",
         "color scheme",
@@ -204,8 +202,22 @@ export function createAppearanceSpecs(
       step: ZOOM_BOUNDS.sliderStep,
       keywords: ["zoom", "scale", "size"],
     },
-  ];
+]);
+
+export function createAppearanceSpecs(
+  host?: AppearanceSpecsHost,
+): SettingItemSpec[] {
+  return APPEARANCE_SPECS.map((spec) =>
+    spec.name === "Theme picker"
+      ? {
+          ...spec,
+          onAction: () => {
+            const current = host?.getTheme() as ThemeId | undefined;
+            host?.openThemePreview(current ?? "dark");
+          },
+        }
+      : { ...spec },
+  );
 }
 
 /** Static specs for search indexing and tests (drawer open is host-wired). */
-export const APPEARANCE_SPECS: readonly SettingItemSpec[] = Object.freeze(createAppearanceSpecs());

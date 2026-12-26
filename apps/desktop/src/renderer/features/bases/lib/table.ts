@@ -1,31 +1,29 @@
 import { resolveIconName, type IconName } from "@workspace/icons";
 import type { BaseResult } from "../types";
 import { formatCell } from "./formatCell";
-import { createBasesTableCore } from "./tableCore";
 
-export { createBasesTableCore } from "./tableCore";
+export {
+  BASE_LAYOUT_DEFINITIONS,
+  CONJUNCTION_OPTIONS,
+  appendFilterNode,
+  collectAvailableProperties,
+  compileFilterRule,
+  createBasesTableCore,
+  formatPropertyLabel,
+  getLayoutDefinition,
+  hasInvalidFilterExpression,
+  isEditableNotePath,
+  operatorsForKind,
+  parseFilterLeaf,
+  parseFilterValue,
+  propertyDescriptor,
+  propertyKind,
+  serializeFilterGroup,
+  setFilterGroupConjunction,
+  updateFilterNode,
+  validateFilterExpression,
+} from "./tableCore";
 export type { BasesTableCore, FilterOperatorOption } from "./tableCore";
-
-const core = Object.freeze(createBasesTableCore());
-
-export const BASE_LAYOUT_DEFINITIONS = core.BASE_LAYOUT_DEFINITIONS;
-export const getLayoutDefinition = core.getLayoutDefinition;
-export const operatorsForKind = core.operatorsForKind;
-export const compileFilterRule = core.compileFilterRule;
-export const parseFilterLeaf = core.parseFilterLeaf;
-export const parseFilterValue = core.parseFilterValue;
-export const serializeFilterGroup = core.serializeFilterGroup;
-export const validateFilterExpression = core.validateFilterExpression;
-export const collectAvailableProperties = core.collectAvailableProperties;
-export const propertyDescriptor = core.propertyDescriptor;
-export const propertyKind = core.propertyKind;
-export const formatPropertyLabel = core.formatPropertyLabel;
-export const isEditableNotePath = core.isEditableNotePath;
-export const CONJUNCTION_OPTIONS = core.CONJUNCTION_OPTIONS;
-export const updateFilterNode = core.updateFilterNode;
-export const appendFilterNode = core.appendFilterNode;
-export const setFilterGroupConjunction = core.setFilterGroupConjunction;
-export const hasInvalidFilterExpression = core.hasInvalidFilterExpression;
 
 /**
  * Picker options built straight from the catalog descriptors, in catalog

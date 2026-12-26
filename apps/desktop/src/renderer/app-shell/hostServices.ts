@@ -75,12 +75,17 @@ export function createHostServices(
             : undefined,
         )
       : createNoopHostDevBridge();
+  let disposed = false;
+  let unbindEditorWasm: (() => void) | null = null;
   const wasm = createWasmRuntimeService({
     loader:
       options.wasmLoader ??
       (async () => {
         const editor = await import("../features/editor");
-        editor.bindEditorWasmRuntime(wasm);
+        if (!disposed) {
+          editor.bindEditorWasmRuntime(wasm);
+          unbindEditorWasm = () => editor.bindEditorWasmRuntime(null);
+        }
         return editor.loadEditorWasmExports();
       }),
   });
@@ -111,6 +116,9 @@ export function createHostServices(
       scopeManager.reset();
     },
     dispose(): void {
+      disposed = true;
+      unbindEditorWasm?.();
+      unbindEditorWasm = null;
       presentation.dispose();
       fileDrag.dispose();
       clipboard.dispose();

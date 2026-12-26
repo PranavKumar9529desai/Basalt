@@ -57,7 +57,7 @@ export function createCanvasFeatureState(): CanvasFeatureState {
   return state;
 }
 
-let activeCanvasState: CanvasFeatureState | null = createCanvasFeatureState();
+let activeCanvasState: CanvasFeatureState | null = null;
 
 /** Install the active vault runtime's canvas state; null clears it. */
 export function installCanvasFeatureState(

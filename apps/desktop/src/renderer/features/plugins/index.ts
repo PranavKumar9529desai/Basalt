@@ -17,6 +17,7 @@ export const pluginEventBus = Object.freeze({
   reconcile: pluginReconcile,
 });
 
+export { createPluginEventBus, installPluginEventBus } from "./lib/pluginEventBus";
 export { runPluginCommand } from "./lib/api";
 export { parsePluginPayload } from "./lib/parsePayload";
 export {

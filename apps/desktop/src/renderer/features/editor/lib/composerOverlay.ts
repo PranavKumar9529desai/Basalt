@@ -208,8 +208,7 @@ export function createComposerOverlayStore(): ComposerOverlayStore {
   return store;
 }
 
-let activeComposerStore: ComposerOverlayStore | null =
-  createComposerOverlayStore();
+let activeComposerStore: ComposerOverlayStore | null = null;
 
 /** Install the active vault runtime's composer overlay store; null clears it. */
 export function installComposerOverlayStore(

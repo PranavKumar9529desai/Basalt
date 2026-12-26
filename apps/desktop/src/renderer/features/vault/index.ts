@@ -1,15 +1,5 @@
 // Native vault feature surface (no React).
-import {
-  VaultTreeIndex as VaultTreeIndexClass,
-  createLinkKeyRules,
-} from "./lib/treeIndex";
-
-export const VaultTreeIndex = Object.freeze(
-  Object.assign(VaultTreeIndexClass, {
-    createLinkKeyRules,
-  }),
-);
-export type VaultTreeIndex = VaultTreeIndexClass;
+export { VaultTreeIndex } from "./lib/treeIndex";
 export { findVaultNode } from "./lib/findNode";
 export { decodeBinaryTree } from "./lib/binaryTree";
 export { mountBacklinksView } from "./components/BacklinksView.native";

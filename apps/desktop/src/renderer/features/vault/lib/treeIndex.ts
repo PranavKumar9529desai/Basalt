@@ -212,6 +212,7 @@ class PathNodeMap implements ReadonlyMap<string, FlatTreeNode> {
  * array and map, while the previous snapshot stays untouched.
  */
 export class VaultTreeIndex {
+  static readonly createLinkKeyRules = createLinkKeyRules;
   readonly byPath: ReadonlyMap<string, FlatTreeNode>;
   private readonly nodeCache: Map<number, FlatTreeNode>;
   private flatNodes: FlatTreeNode[] | null = null;

@@ -166,7 +166,7 @@ export function createPasteAsPickerStore(): PasteAsPickerStore {
   return store;
 }
 
-let activePasteStore: PasteAsPickerStore | null = createPasteAsPickerStore();
+let activePasteStore: PasteAsPickerStore | null = null;
 
 /** Install the active vault runtime's paste-chooser store; null clears it. */
 export function installPasteAsPickerStore(store: PasteAsPickerStore | null): void {

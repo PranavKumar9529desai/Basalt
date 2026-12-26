@@ -23,6 +23,7 @@ describe("pasteAsPicker store", () => {
   beforeEach(async () => {
     vi.resetModules();
     mod = await import("./pasteAsPicker");
+    mod.installPasteAsPickerStore(mod.createPasteAsPickerStore());
     request = makeRequest();
   });
 
@@ -70,6 +71,7 @@ describe("paste provenance", () => {
   beforeEach(async () => {
     vi.resetModules();
     mod = await import("./pasteAsPicker");
+    mod.installPasteAsPickerStore(mod.createPasteAsPickerStore());
   });
 
   it.each([
@@ -114,6 +116,7 @@ describe("paste chooser options", () => {
   beforeEach(async () => {
     vi.resetModules();
     mod = await import("./pasteAsPicker");
+    mod.installPasteAsPickerStore(mod.createPasteAsPickerStore());
   });
 
   it("names the lane the paste took", () => {
@@ -167,6 +170,7 @@ describe("paste warnings", () => {
   beforeEach(async () => {
     vi.resetModules();
     mod = await import("./pasteAsPicker");
+    mod.installPasteAsPickerStore(mod.createPasteAsPickerStore());
   });
 
   it("collapses N failed images into one line", () => {

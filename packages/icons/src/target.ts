@@ -8,7 +8,6 @@ import {
   CUSTOM_ICON_FRAMES,
   STATIC_CUSTOM_ICONS,
   customIconParts,
-  type TabNumberIconName,
 } from "./customIcons";
 import {
   DEFAULT_ICON_FRAME,
@@ -31,64 +30,73 @@ function makeTarget(
   return { name, parts, frame };
 }
 
-/**
- * Immutable name-to-geometry table. Built once from the static glyph/custom
- * registries and frozen; one name resolves to one target for DOM and
- * semantic-name validation.
- */
-function buildIconTargets(): Readonly<Record<string, IconGeometry>> {
-  const geometryTargets = new Map<string, IconGeometry>();
-  for (const [name, parts] of Object.entries(GLYPHS)) {
-    geometryTargets.set(name, makeTarget(name, parts as readonly IconPart[]));
+function customTargetFor(name: string): IconGeometry | undefined {
+  if (!Object.hasOwn(STATIC_CUSTOM_ICONS, name) && !/^tab-[1-9]$/.test(name)) {
+    return undefined;
   }
-
-  const customTargets = new Map<string, IconGeometry>();
-  for (const [name, parts] of Object.entries(STATIC_CUSTOM_ICONS)) {
-    customTargets.set(name, makeTarget(name, parts as readonly IconPart[]));
-  }
-  for (let number = 1; number <= 9; number += 1) {
-    const name = `tab-${number}` as TabNumberIconName;
-    customTargets.set(
-      name,
-      makeTarget(name, (customIconParts(name) ?? []) as readonly IconPart[]),
-    );
-  }
-
-  const targets = new Map<string, IconGeometry>();
-  for (const [name, target] of customTargets) targets.set(name, target);
-  for (const [alias, mappedName] of Object.entries(CUSTOM_ICON_ALIASES)) {
-    const target =
-      geometryTargets.get(mappedName) ?? customTargets.get(mappedName);
-    if (target && !targets.has(alias)) targets.set(alias, target);
-  }
-  for (const [semanticName, glyphName] of Object.entries(COMMAND_ICON_GLYPHS)) {
-    if (targets.has(semanticName)) continue;
-    const target =
-      geometryTargets.get(glyphName) ?? customTargets.get(glyphName);
-    if (target) targets.set(semanticName, target);
-  }
-  for (const [name, target] of geometryTargets) {
-    if (!targets.has(name)) targets.set(name, target);
-  }
-  for (const [alias, targetName] of ICON_ALIASES) {
-    if (targets.has(alias)) continue;
-    const target =
-      targets.get(targetName) ??
-      geometryTargets.get(targetName) ??
-      customTargets.get(targetName);
-    if (target) targets.set(alias, target);
-  }
-  return Object.freeze(Object.fromEntries(targets));
+  const parts = customIconParts(name);
+  return parts
+    ? makeTarget(name, parts as readonly IconPart[])
+    : undefined;
 }
 
-const TARGETS: Readonly<Record<string, IconGeometry>> = Object.freeze(
-  buildIconTargets(),
-);
+function geometryTargetFor(name: string): IconGeometry | undefined {
+  if (!Object.hasOwn(GLYPHS, name)) return undefined;
+  return makeTarget(
+    name,
+    GLYPHS[name as keyof typeof GLYPHS] as readonly IconPart[],
+  );
+}
+
+function customAliasTargetFor(name: string): IconGeometry | undefined {
+  if (!Object.hasOwn(CUSTOM_ICON_ALIASES, name)) return undefined;
+  const mappedName = CUSTOM_ICON_ALIASES[
+    name as keyof typeof CUSTOM_ICON_ALIASES
+  ];
+  return geometryTargetFor(mappedName) ?? customTargetFor(mappedName);
+}
+
+function commandGlyphTargetFor(name: string): IconGeometry | undefined {
+  if (!Object.hasOwn(COMMAND_ICON_GLYPHS, name)) return undefined;
+  const glyphName =
+    COMMAND_ICON_GLYPHS[name as keyof typeof COMMAND_ICON_GLYPHS];
+  return geometryTargetFor(glyphName) ?? customTargetFor(glyphName);
+}
+
+function directTargetFor(name: string): IconGeometry | undefined {
+  return (
+    customTargetFor(name) ??
+    customAliasTargetFor(name) ??
+    commandGlyphTargetFor(name) ??
+    geometryTargetFor(name)
+  );
+}
+
+function aliasTargetFor(
+  name: string,
+  beforeIndex: number,
+  seen: Set<string>,
+): IconGeometry | undefined {
+  if (seen.has(name)) return undefined;
+  seen.add(name);
+  for (let index = 0; index < beforeIndex; index += 1) {
+    const [alias, targetName] = ICON_ALIASES[index];
+    if (alias !== name) continue;
+    const target =
+      directTargetFor(targetName) ??
+      aliasTargetFor(targetName, index, seen);
+    if (target) return target;
+  }
+  return undefined;
+}
 
 /** Resolves any accepted icon name to its canonical geometry. */
 export function resolveIconTarget(
   name: string | undefined,
 ): IconGeometry | undefined {
-  if (!name || !Object.hasOwn(TARGETS, name)) return undefined;
-  return TARGETS[name];
+  if (!name) return undefined;
+  return (
+    directTargetFor(name) ??
+    aliasTargetFor(name, ICON_ALIASES.length, new Set())
+  );
 }

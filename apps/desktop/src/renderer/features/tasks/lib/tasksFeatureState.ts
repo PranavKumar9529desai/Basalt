@@ -45,7 +45,7 @@ export function createTasksFeatureState(): TasksFeatureState {
   return state;
 }
 
-let activeTasksState: TasksFeatureState | null = createTasksFeatureState();
+let activeTasksState: TasksFeatureState | null = null;
 
 /** Install the active vault runtime's task state; null clears it. */
 export function installTasksFeatureState(

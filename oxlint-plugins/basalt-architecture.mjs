@@ -2651,6 +2651,11 @@ const noReactInRuntimeLayers = {
  *     `Readonly*`; a `new Map()/new Set()` is still mutable)
  *   - mutable object/array initializers not frozen (`Object.freeze`) or
  *     declared `as const` / `Readonly*`
+ *   - `Object.freeze` is accepted only for literal objects/arrays; frozen
+ *     factory calls, `Object.fromEntries`/`Object.assign`, and frozen
+ *     `new Map()/new Set()` are rejected
+ *   - unfrozen method calls returning fresh mutable state (`themes.map(...)`,
+ *     `Object.values(...)`, ...)
  *   - class static mutable fields
  *   - top-level mutation statements (assignments, updates, top-level loops or
  *     side-effect calls evaluated at module load)
@@ -2663,7 +2668,9 @@ const noReactInRuntimeLayers = {
  * hand-owned state. Only documented single-owner refs (the active runtime/
  * host refs, the canonical signal scheduler), and dev/bench-only
  * instrumentation modules are allowlisted with explicit reasons — never
- * whole store families.
+ * whole store families. Symbol-level allowlist entries apply only to
+ * `let`/`var` owner refs initialized to `null`; they never exempt a fresh
+ * mutable initializer or `const` state.
  */
 const G2_ALLOWED_MODULE_STATE = new Map([
   [
@@ -2800,7 +2807,7 @@ const G2_ALLOWED_SYMBOLS = new Map([
     new Map([
       [
         "activePasteStore",
-        "single-owner active vault editor paste-chooser store ref; installed/cleared by appRuntime disposal with reset on vault reset",
+        "single-owner active vault editor paste-chooser store ref; null-initialized and installed/cleared by appRuntime disposal with reset on vault reset",
       ],
     ]),
   ],
@@ -2809,7 +2816,7 @@ const G2_ALLOWED_SYMBOLS = new Map([
     new Map([
       [
         "activeComposerStore",
-        "single-owner active vault composer overlay store ref; installed/cleared by appRuntime disposal with reset on vault reset",
+        "single-owner active vault composer overlay store ref; null-initialized and installed/cleared by appRuntime disposal with reset on vault reset",
       ],
     ]),
   ],
@@ -2820,7 +2827,7 @@ const G2_ALLOWED_SYMBOLS = new Map([
     new Map([
       [
         "activeCanvasState",
-        "single-owner active vault canvas interaction state ref; installed/cleared by appRuntime disposal with reset on vault reset",
+        "single-owner active vault canvas interaction state ref; null-initialized and installed/cleared by appRuntime disposal with reset on vault reset",
       ],
     ]),
   ],
@@ -2830,7 +2837,7 @@ const G2_ALLOWED_SYMBOLS = new Map([
     new Map([
       [
         "activeDrawingState",
-        "single-owner active vault drawing interaction state ref; installed/cleared by appRuntime disposal with reset on vault reset",
+        "single-owner active vault drawing interaction state ref; null-initialized and installed/cleared by appRuntime disposal with reset on vault reset",
       ],
     ]),
   ],
@@ -2839,7 +2846,7 @@ const G2_ALLOWED_SYMBOLS = new Map([
     new Map([
       [
         "boundRuntime",
-        "single-owner host WasmRuntimeService binding for the lazy editor chunk; bound by hostServices and cleared with bindEditorWasmRuntime(null)",
+        "single-owner host WasmRuntimeService binding for the lazy editor chunk; null-initialized, bound by hostServices loader, and cleared with bindEditorWasmRuntime(null) on host dispose",
       ],
     ]),
   ],
@@ -2888,7 +2895,7 @@ const G2_ALLOWED_SYMBOLS = new Map([
     new Map([
       [
         "activeTasksState",
-        "single-owner active vault task context/row-service state ref; installed/cleared by appRuntime disposal with reset on vault reset",
+        "single-owner active vault task context/row-service state ref; null-initialized and installed/cleared by appRuntime disposal with reset on vault reset",
       ],
     ]),
   ],
@@ -2897,7 +2904,7 @@ const G2_ALLOWED_SYMBOLS = new Map([
     new Map([
       [
         "activeBasesState",
-        "single-owner active vault bases host/click/warning state ref; installed/cleared by appRuntime disposal with reset on vault reset",
+        "single-owner active vault bases host/click/warning state ref; null-initialized and installed/cleared by appRuntime disposal with reset on vault reset",
       ],
     ]),
   ],
@@ -2905,8 +2912,8 @@ const G2_ALLOWED_SYMBOLS = new Map([
     "apps/desktop/src/renderer/features/plugins/lib/pluginClientRef.ts",
     new Map([
       [
-        "state",
-        "single active vault plugin-host client binding state; bind/unbind and reset on vault runtime disposal",
+        "activeState",
+        "single-owner active vault plugin-host client binding state ref; null-initialized, created on bind, and reset/cleared on vault runtime disposal",
       ],
     ]),
   ],
@@ -2914,8 +2921,8 @@ const G2_ALLOWED_SYMBOLS = new Map([
     "apps/desktop/src/renderer/features/plugins/lib/pluginEventBus.ts",
     new Map([
       [
-        "pluginEventBus",
-        "single renderer-global plugin event broker; handlers cleared on vault runtime disposal",
+        "activeBus",
+        "single-owner active vault plugin event broker ref; null-initialized, created/installed by appRuntime plugin binding, and cleared/uninstalled on disposal",
       ],
     ]),
   ],
@@ -3093,6 +3100,33 @@ const G2_STATELESS_CALLS = new Set([
   "Symbol",
   "deepEqual",
 ]);
+/** Calls returning a fresh mutable array/record that were previously missed by
+ * only matching factory prefixes (`themes.map(...)`, `Object.values(...)`). */
+const G2_MUTABLE_RETURN_METHODS = new Set([
+  "map",
+  "filter",
+  "slice",
+  "splice",
+  "concat",
+  "flatMap",
+  "flat",
+  "split",
+  "match",
+  "matchAll",
+  "sort",
+  "reverse",
+  "fill",
+  "copyWithin",
+  "toSorted",
+  "toReversed",
+  "toSpliced",
+  "with",
+  "keys",
+  "values",
+  "entries",
+  "getOwnPropertyNames",
+  "getOwnPropertySymbols",
+]);
 
 function g2NewExpressionViolation(init) {
   if (!init || init.type !== "NewExpression") return null;
@@ -3105,15 +3139,70 @@ function g2NewExpressionViolation(init) {
   return null;
 }
 
+function g2CallExpressionViolation(node) {
+  const name = g2CalleeName(node.callee);
+  if (typeof name !== "string") return null;
+  if (G2_STATELESS_CALLS.has(name)) return null;
+  const isObjectFactory =
+    node.callee?.type === "MemberExpression" &&
+    node.callee.object?.type === "Identifier" &&
+    node.callee.object.name === "Object" &&
+    (name === "assign" || name === "fromEntries" || name === "create");
+  if (isObjectFactory) return `Object.${name}()`;
+  if (G2_STATEFUL_CALL.test(name)) return `factory singleton "${name}()"`;
+  if (
+    (node.callee?.type === "MemberExpression" ||
+      node.callee?.type === "OptionalMemberExpression") &&
+    G2_MUTABLE_RETURN_METHODS.has(name)
+  ) {
+    return `mutable result from ".${name}()"`;
+  }
+  if (
+    node.callee?.type === "MemberExpression" &&
+    node.callee.object?.type === "Identifier" &&
+    node.callee.object.name === "Array" &&
+    (name === "from" || name === "of")
+  ) {
+    return `mutable result from "Array.${name}()"`;
+  }
+  return null;
+}
+
+function g2FrozenValueViolation(node) {
+  const inner = g2Unwrap(node.arguments?.[0]);
+  if (!inner) return "Object.freeze() without a literal argument";
+  if (inner.type === "ObjectExpression" || inner.type === "ArrayExpression") {
+    return null;
+  }
+  if (inner.type === "NewExpression") {
+    return g2NewExpressionViolation(inner);
+  }
+  if (inner.type === "CallExpression") {
+    if (isObjectFreezeCall(inner)) {
+      return g2FrozenValueViolation(inner);
+    }
+    const reason = g2CallExpressionViolation(inner);
+    if (reason) return `frozen ${reason}`;
+    const name = g2CalleeName(inner.callee);
+    if (typeof name === "string" && G2_STATELESS_CALLS.has(name)) return null;
+    return `frozen call "${name ?? "anonymous"}()" is not a literal`;
+  }
+  return null;
+}
+
 function g2InitializerViolation(init, id) {
   if (!init) return null;
-  if (isConstAssertion(init)) return null;
+  const constAsserted = isConstAssertion(init);
   const outer = init;
   const node = g2Unwrap(init);
   if (!node) return null;
 
+  if (isObjectFreezeCall(outer) || isObjectFreezeCall(node)) {
+    return g2FrozenValueViolation(node);
+  }
+
   if (node.type === "ObjectExpression" || node.type === "ArrayExpression") {
-    if (isObjectFreezeCall(outer)) return null;
+    if (constAsserted) return null;
     if (isReadonlyTypeAnnotation(id)) return null;
     const shape = node.type === "ObjectExpression" ? "object" : "array";
     return `mutable ${shape} initializer`;
@@ -3124,28 +3213,18 @@ function g2InitializerViolation(init, id) {
   }
 
   if (node.type === "CallExpression") {
-    if (isObjectFreezeCall(outer)) {
-      const frozenInner = g2Unwrap(node.arguments?.[0]);
-      if (frozenInner?.type === "NewExpression") {
-        return g2NewExpressionViolation(frozenInner);
-      }
-      return null;
-    }
-    const name = g2CalleeName(node.callee);
-    if (typeof name !== "string") return null;
-    if (G2_STATELESS_CALLS.has(name)) return null;
-    const isObjectFactory =
-      node.callee?.type === "MemberExpression" &&
-      node.callee.object?.type === "Identifier" &&
-      node.callee.object.name === "Object" &&
-      (name === "assign" || name === "fromEntries" || name === "create");
-    if (isObjectFactory || G2_STATEFUL_CALL.test(name)) {
-      const label =
-        isObjectFactory ? `Object.${name}()` : `factory singleton "${name}()"`;
-      return label;
-    }
+    return g2CallExpressionViolation(node);
   }
   return null;
+}
+
+function g2IsNullishOwnerInit(init) {
+  if (!init) return true;
+  const node = g2Unwrap(init);
+  return (
+    (node?.type === "Literal" && node.value === null) ||
+    (node?.type === "Identifier" && node.name === "undefined")
+  );
 }
 
 const noModuleMutableSingleton = {
@@ -3176,13 +3255,18 @@ const noModuleMutableSingleton = {
         for (const decl of node.declarations) {
           const name = decl.id?.name ?? "<binding>";
           if (node.kind === "let" || node.kind === "var") {
-            if (allowedSymbols?.has(name)) continue;
+            if (
+              allowedSymbols?.has(name) &&
+              g2IsNullishOwnerInit(decl.init)
+            ) {
+              continue;
+            }
             report(decl, `${node.kind} "${name}"`);
             continue;
           }
           if (node.kind !== "const") continue;
           const reason = g2InitializerViolation(decl.init, decl.id);
-          if (reason && !allowedSymbols?.has(name)) report(decl, reason);
+          if (reason) report(decl, reason);
         }
       },
       PropertyDefinition(node) {

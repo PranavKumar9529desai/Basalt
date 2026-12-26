@@ -3,12 +3,14 @@
  * The pixels are verified in the app; the state transitions are domain logic
  * and belong here (testing.md §14.6).
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComposerStepRequest } from "@workspace/editor";
 import { tableSizeOptions } from "@workspace/editor/insert";
 import {
   chooseComposerStep,
   closeComposerStep,
+  createComposerOverlayStore,
+  installComposerOverlayStore,
   commitComposerStep,
   dismissComposerStep,
   formatIsoDate,
@@ -69,6 +71,10 @@ const calendarStep = {
   surface: "calendar" as const,
   options: [],
 };
+
+beforeEach(() => {
+  installComposerOverlayStore(createComposerOverlayStore());
+});
 
 afterEach(() => {
   // Reset the module slot between tests.

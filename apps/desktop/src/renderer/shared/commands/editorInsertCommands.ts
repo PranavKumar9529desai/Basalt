@@ -38,21 +38,20 @@ function insertRow(entry: InsertEntry): CommandContextMenuConfig {
   };
 }
 
-const insertCommands: EditorCommandDef[] = insertMenuEntries().map((entry) => ({
-  id: `editor:insert-${entry.id}`,
-  name: entry.menu?.label ?? entry.label,
-  category: "Insert",
-  contextMenu: insertRow(entry),
-  callback: onActiveView((view, ...args) =>
-    invokeInsert(
-      view,
-      entry.id,
-      { kind: "menu" },
-      typeof args[0] === "string" ? args[0] : undefined,
-    ),
-  ),
-}));
-
 export function editorInsertCommandDeclarations(): CommandDeclaration[] {
+  const insertCommands: EditorCommandDef[] = insertMenuEntries().map((entry) => ({
+    id: `editor:insert-${entry.id}`,
+    name: entry.menu?.label ?? entry.label,
+    category: "Insert",
+    contextMenu: insertRow(entry),
+    callback: onActiveView((view, ...args) =>
+      invokeInsert(
+        view,
+        entry.id,
+        { kind: "menu" },
+        typeof args[0] === "string" ? args[0] : undefined,
+      ),
+    ),
+  }));
   return editorCommandDeclarations(insertCommands);
 }
