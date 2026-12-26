@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { createCommandService } from "@workspace/commands/pure";
+import { EventBus, type AppHub } from "@workspace/app-api";
 import { createAgent } from "@workspace/ui/components/ui/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "../features/workspace";
 import { mountLeafHeader } from "../shared/components/leafHeaderController";
 import { clearAppRuntime, setAppRuntime } from "../shared/actions/appRuntimeRef";
+import { createWorkspaceEventSink, ViewRegistry } from "../shared/app";
 import { createVaultPresentation } from "../shared/app/vaultPresentation";
 import { mountNativeVaultSplash } from "./hostChrome";
+import { LeafHeaderHost } from "./leafHeaderHost";
 import { mountVaultProfile } from "./vaultProfileController";
 
 describe("Native shell chrome controllers", () => {
@@ -188,6 +191,147 @@ describe("Native shell chrome controllers", () => {
     header.destroy();
     expect(header.element.parentElement).toBeNull();
     workspace.dispose();
+  });
+
+  it("mounts native leaf headers on live workspace leaves with history controls", async () => {
+    const events = new EventBus();
+    const views = new ViewRegistry();
+    views.register({
+      type: "markdown",
+      name: "Markdown",
+      canRename: true,
+      canToggleMode: true,
+    });
+    views.register({ type: "file-explorer", name: "Files" });
+    views.register({ type: "empty", name: "New tab" });
+    views.register({ type: "folder", name: "Folder" });
+    const workspace = new Workspace({
+      views,
+      events: createWorkspaceEventSink(events),
+    });
+    workspace.hydrate({
+      version: 5,
+      main: {
+        id: "pane-main",
+        type: "tabs",
+        currentTab: 0,
+        children: [
+          {
+            id: "leaf-1",
+            type: "leaf",
+            state: { type: "markdown", state: { path: "folder/sub/note.md" } },
+          },
+        ],
+      },
+      left: {
+        id: "sidedock-left",
+        type: "split",
+        direction: "vertical",
+        collapsed: false,
+        width: 280,
+        children: [],
+      },
+      right: {
+        id: "sidedock-right",
+        type: "split",
+        direction: "vertical",
+        collapsed: true,
+        width: 280,
+        children: [],
+      },
+      active: "leaf-1",
+    });
+
+    const presentation = createVaultPresentation();
+    const app = { events, views, presentation, workspace } as unknown as AppHub;
+    setAppRuntime({
+      app,
+      workspace,
+      vaultPath: "/vault",
+      flush: async () => "clean",
+      dispose: () => {},
+    } as never);
+
+    const renameNote = vi.fn(async () => ({
+      ok: true as const,
+      path: "folder/sub/updated.md",
+    }));
+    const onRevealFolder = vi.fn();
+    const host = new LeafHeaderHost({
+      app,
+      workspace,
+      renameNote,
+      onRevealFolder,
+    });
+
+    const leaf = workspace.getLeafById("leaf-1")!;
+    const header = leaf.viewHeaderEl.querySelector<HTMLElement>(
+      "[data-basalt-leaf-header]",
+    );
+    expect(header).not.toBeNull();
+    expect(host.isMounted("leaf-1")).toBe(true);
+    expect(
+      leaf.viewHeaderEl.querySelector(".view-header-fallback"),
+    ).not.toBeNull();
+
+    const back = header!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Navigate back"]',
+    )!;
+    const forward = header!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Navigate forward"]',
+    )!;
+    expect(back).not.toBeNull();
+    expect(forward).not.toBeNull();
+    expect(back.hasAttribute("data-disabled")).toBe(true);
+    expect(forward.hasAttribute("data-disabled")).toBe(true);
+
+    leaf.navigate({
+      viewType: "markdown",
+      state: { path: "folder/sub/second.md" },
+    });
+    expect(back.hasAttribute("data-disabled")).toBe(false);
+    expect(forward.hasAttribute("data-disabled")).toBe(true);
+    back.click();
+    expect(leaf.state.path).toBe("folder/sub/note.md");
+    expect(forward.hasAttribute("data-disabled")).toBe(false);
+    forward.click();
+    expect(leaf.state.path).toBe("folder/sub/second.md");
+
+    const folderButton = header!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Folder folder"]',
+    );
+    expect(folderButton).not.toBeNull();
+    folderButton!.click();
+    expect(onRevealFolder).toHaveBeenCalledWith("folder");
+
+    const explorer = workspace.ensureSideLeaf("left", "file-explorer", {});
+    expect(
+      explorer.viewHeaderEl.querySelector("[data-basalt-leaf-header]"),
+    ).toBeNull();
+    expect(host.isMounted(explorer.id)).toBe(false);
+
+    const empty = workspace.getLeaf({ viewType: "empty", newTab: true });
+    const folder = workspace.getLeaf({
+      viewType: "folder",
+      state: { path: "folder://sub" },
+      newTab: true,
+    });
+    expect(empty.viewHeaderEl.querySelector("[data-basalt-leaf-header]")).toBeNull();
+    expect(folder.viewHeaderEl.querySelector("[data-basalt-leaf-header]")).toBeNull();
+
+    host.dispose();
+    expect(host.mountedCount).toBe(0);
+    expect(
+      leaf.viewHeaderEl.querySelector("[data-basalt-leaf-header]"),
+    ).toBeNull();
+    expect(
+      leaf.viewHeaderEl.querySelector(".view-header-fallback"),
+    ).not.toBeNull();
+
+    workspace.dispose();
+    presentation.dispose();
+    views.dispose();
+    events.clear();
   });
 
   it("mounts native VaultProfile, lists vaults lazily on open, switches vault, and cleans up", async () => {

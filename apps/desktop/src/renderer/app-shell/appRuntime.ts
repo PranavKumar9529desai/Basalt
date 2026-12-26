@@ -54,6 +54,7 @@ import { flushBeforeQuit } from "../shared/actions/quitFlush";
 import { startEditorContextSync } from "../shared/actions/activeEditor";
 import { pruneLeafHistories } from "../shared/actions/workspaceLeaves";
 import { bindWorkspaceRibbon } from "./bindWorkspaceRibbon";
+import { LeafHeaderHost } from "./leafHeaderHost";
 import { applyThemeBundlePayload } from "../shared/session/themeSync";
 import {
   createHostPresentation,
@@ -596,6 +597,7 @@ export function createAppRuntime(
   }
 
   setAppRuntime(runtime);
+  disposables.add(new LeafHeaderHost({ app, workspace }));
   stopEditorContextSync = startEditorContextSync();
   return runtime;
 }
