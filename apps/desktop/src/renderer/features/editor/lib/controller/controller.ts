@@ -60,7 +60,10 @@ import { linkSurfaceConfig } from "./linkSurface";
 import { createDocChangedListener } from "./viewEvents";
 import { showPasteAsPicker } from "../pasteAsPicker";
 import { closeComposerStep, showComposerStep } from "../composerOverlay";
-import { EditorViewStateAdapter } from "../adapter/editorViewStateAdapter";
+import {
+  EditorScrollRestorer,
+  EditorViewStateAdapter,
+} from "../adapter/editorViewStateAdapter";
 import { PropertiesCollapseState } from "./propertiesCollapse";
 import { restoreFoldsInView } from "./foldRestore";
 import type {
@@ -148,6 +151,7 @@ export class EditorController {
   readonly leafId?: string;
 
   private view: EditorView | null = null;
+  private scrollRestorer: EditorScrollRestorer | null = null;
   private currentTab: ViewTabInfo | null;
   /**
    * Cached documents, keyed by DOCUMENT (the canonical path).
@@ -590,6 +594,10 @@ export class EditorController {
   /** Set the live view (called once Host reports its EditorView). */
   setView(view: EditorView) {
     this.appliedDoc = null; // New EditorView starts empty; force showTab to populate it.
+    if (this.view !== view) {
+      this.scrollRestorer?.cancel();
+      this.scrollRestorer = new EditorScrollRestorer(view);
+    }
     this.view = view;
     if (this.currentTab) void this.showTab(this.currentTab);
   }
@@ -853,6 +861,7 @@ export class EditorController {
         this.currentMode,
         this.isSourceMode(),
         this.propertiesCollapse.isCollapsed(this.currentTab.path),
+        this.scrollRestorer ?? undefined,
       );
       this.scrollRef.set(this.currentTab.id, vs.scroll.top);
       this.foldRef.set(this.currentTab.path, captureFoldInfo(this.view.state));
@@ -887,6 +896,7 @@ export class EditorController {
       this.currentMode,
       this.isSourceMode(),
       this.propertiesCollapse.isCollapsed(this.currentTab?.path),
+      this.scrollRestorer ?? undefined,
     );
   }
 
@@ -1330,11 +1340,11 @@ export class EditorController {
     this.restoreFolds(t.path);
     const memScroll = this.scrollRef.get(t.id);
     if (typeof memScroll === "number") {
-      EditorViewStateAdapter.restoreScrollTop(view, memScroll);
+      this.scrollRestorer?.restoreTop(memScroll);
     } else if (validated) {
-      EditorViewStateAdapter.restoreScroll(view, validated.scroll);
+      this.scrollRestorer?.restore(validated.scroll);
     } else {
-      EditorViewStateAdapter.restoreScrollTop(view, 0);
+      this.scrollRestorer?.restoreTop(0);
     }
   }
 
@@ -1704,6 +1714,8 @@ export class EditorController {
     this.selectionStatsScheduler.dispose();
     // Unmount: every lease flushes under CAS and unregisters.
     this.documentLeases.dispose();
+    this.scrollRestorer?.cancel();
+    this.scrollRestorer = null;
     if (this.view) cancelSubpathReveal(this.view);
     this.view?.destroy();
     this.view = this.appliedDoc = null;
