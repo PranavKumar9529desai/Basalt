@@ -296,7 +296,7 @@ export function mountPropertyCell(
       ? (() => {
           const badge = document.createElement("span");
           badge.className = cn(
-            "inline-block max-w-full truncate rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-2 py-0 sat-type-micro font-medium text-[var(--sat-text-primary)]",
+            "inline-flex h-5 max-w-full items-center truncate rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-2 sat-type-compact font-medium leading-none text-[var(--sat-text-primary)]",
             className,
           );
           badge.textContent = display;
@@ -321,7 +321,7 @@ export function mountPropertyCell(
     const btn = mountVanillaButton({
       type: "button",
       ariaLabel: `Edit ${column.name}`,
-      className: "min-w-0 max-w-full cursor-pointer truncate text-left",
+      className: "inline-flex min-w-0 max-w-full cursor-pointer items-center truncate text-left",
     });
     btn.element.appendChild(scalar);
     if (editOnClick) {

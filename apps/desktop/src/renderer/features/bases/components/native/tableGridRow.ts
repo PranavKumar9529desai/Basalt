@@ -313,7 +313,13 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
       }
       const hadEdit = editingCell.get() !== null;
       const coord: CellCoord = { rowIndex: slot.flatIndex, colIndex };
-      if ((getSelectedRowKeys?.().length ?? 0) > 0) onClearRowSelection?.();
+      const selected = getSelectedRowKeys?.() ?? [];
+      if (
+        selected.length > 0 &&
+        !(selected.length > 1 && selected.includes(key))
+      ) {
+        onClearRowSelection?.();
+      }
       editingCell.set(null);
       anchorCell.set(coord);
       focusCell.set(coord);

@@ -20,13 +20,24 @@ export interface TableGridContextMenuOptions {
 }
 
 export interface TableGridContextMenuHandle {
-  open(): void;
+  open(clientX?: number, clientY?: number): void;
   destroy(): void;
 }
 
 export function mountTableGridContextMenu(
   options: TableGridContextMenuOptions,
 ): TableGridContextMenuHandle {
+  const anchorEl = document.createElement("div");
+  anchorEl.setAttribute("aria-hidden", "true");
+  anchorEl.tabIndex = -1;
+  anchorEl.style.position = "fixed";
+  anchorEl.style.width = "0px";
+  anchorEl.style.height = "0px";
+  anchorEl.style.pointerEvents = "none";
+  anchorEl.style.left = "0px";
+  anchorEl.style.top = "0px";
+  document.body.appendChild(anchorEl);
+
   const buildItems = () => {
     const focused = options.focusCell.get();
     const focusedRow = focused
@@ -44,10 +55,24 @@ export function mountTableGridContextMenu(
     ];
   };
   const menu = mountVanillaMenu({
+    open: false,
+    modal: "pointer",
+    triggerEl: anchorEl,
+    side: "bottom",
+    align: "start",
+    sideOffset: 2,
     ariaLabel: "Table actions",
     container: options.container,
+    contentAttributes: {
+      "data-slot": "context-menu-content",
+      "aria-label": "Table actions",
+    },
     items: buildItems(),
+    onOpenChange: (open) => {
+      if (!open) menu.setOpen(false);
+    },
     onAction: (action) => {
+      menu.setOpen(false);
       if (action === "open") {
         const focused = options.focusCell.get();
         const row = focused ? options.rowAtFlat(focused.rowIndex) : undefined;
@@ -62,12 +87,16 @@ export function mountTableGridContextMenu(
     },
   });
   return {
-    open() {
-      menu.update({ items: buildItems() });
-      menu.setOpen(true);
+    open(clientX?: number, clientY?: number) {
+      if (typeof clientX === "number" && typeof clientY === "number") {
+        anchorEl.style.left = `${clientX + 2}px`;
+        anchorEl.style.top = `${clientY + 2}px`;
+      }
+      menu.update({ items: buildItems(), open: true });
     },
     destroy() {
       menu.destroy();
+      anchorEl.remove();
     },
   };
 }

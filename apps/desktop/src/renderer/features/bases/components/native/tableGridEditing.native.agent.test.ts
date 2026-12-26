@@ -223,4 +223,57 @@ describe("table grid standard selection and multi-row editing", () => {
     });
     handle.destroy();
   });
+
+  it("preserves multi-row selection across click+dblclick on a selected row and clears when clicking an unselected row", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const data = rows();
+    const onClearRowSelection = vi.fn();
+    const editor = {
+      apply: vi.fn(async () => ({ applied: [], rejected: [] })),
+      mutate: vi.fn(async () => null),
+      options: () => ({
+        editorKind: "select" as const,
+        values: [
+          { value: "todo", label: "todo" },
+          { value: "done", label: "done" },
+        ],
+        freeText: false,
+      }),
+    };
+    const handle = mountBaseTableGrid(
+      container,
+      {
+        rows: data,
+        groups: [],
+        columns: COLUMNS,
+        gridTemplateColumns: "120px 160px 120px",
+        identityProperty: "description",
+        selectedPaths: ["notes/a.md#1", "notes/b.md#1"],
+        onClearRowSelection,
+        onRowClick: vi.fn(),
+        onRefresh: vi.fn(async () => {}),
+        editor,
+      },
+      container,
+    );
+
+    const statusCellA = container.querySelector<HTMLElement>(
+      '[data-table-row="notes/a.md"] [data-cell="status"]',
+    )!;
+    // Browser dblclick sequence: click, click, dblclick on an already-selected row
+    statusCellA.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    statusCellA.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    statusCellA.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 }));
+    expect(onClearRowSelection).not.toHaveBeenCalled();
+    expect(handle.getEditingCell()).toEqual({ rowIndex: 0, colIndex: 2 });
+
+    // Plain click on an unselected row (notes/c.md#1) clears multi-row selection
+    const statusCellC = container.querySelector<HTMLElement>(
+      '[data-table-row="notes/c.md"] [data-cell="status"]',
+    )!;
+    statusCellC.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onClearRowSelection).toHaveBeenCalledTimes(1);
+    handle.destroy();
+  });
 });

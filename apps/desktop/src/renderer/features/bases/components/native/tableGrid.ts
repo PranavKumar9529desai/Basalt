@@ -404,8 +404,10 @@ export function mountBaseTableGrid(
   });
   disposables.add(() => contextMenu.destroy());
   disposables.addEventListener(scrollEl, "contextmenu", (event) => {
-    event.preventDefault();
-    contextMenu.open();
+    const mouse = event as MouseEvent;
+    mouse.preventDefault();
+    mouse.stopPropagation();
+    contextMenu.open(mouse.clientX, mouse.clientY);
   });
   disposables.addEventListener(scrollEl, "keydown", (event) => {
     handleTableGridKeyDown({
