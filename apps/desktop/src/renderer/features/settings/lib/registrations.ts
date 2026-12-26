@@ -160,6 +160,7 @@ for (const plugin of CORE_PLUGINS) {
           : plugin.id === "periodic-notes"
             ? PERIODIC_NOTES_SPECS
             : undefined;
+  if (!specs) continue;
   register({
     id: plugin.id,
     label: plugin.name,

@@ -51,7 +51,7 @@ export function mountSettingToggle(
     checked: options.checked,
     disabled: options.disabled,
     ariaLabel: options.ariaLabel,
-    className: options.className,
+    ...(options.className ? { className: options.className } : {}),
     attributes: options.ariaLabelledBy
       ? { "aria-labelledby": options.ariaLabelledBy }
       : undefined,
@@ -230,12 +230,19 @@ export function mountSettingColor(
     control: VanillaControl<VanillaToggleOptions>;
   }> = [];
 
+  const swatchBackground = (value: string): string => {
+    const trimmed = value.trim();
+    return /^(?:#|rgb\(|rgba\(|hsl\(|hsla\(|oklch\(|var\()/i.test(trimmed)
+      ? trimmed
+      : "var(--sat-surface-3)";
+  };
+
   const swatchClass = (active: boolean) =>
     cn(
       "h-6 w-6 rounded-full cursor-pointer transition-transform focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)]",
       active
         ? "scale-110 ring-2 ring-[var(--sat-accent-primary)] ring-offset-2 ring-offset-[var(--sat-surface-2)]"
-        : "hover:scale-105",
+        : "ring-1 ring-inset ring-[var(--sat-layout-border)] hover:scale-105",
     );
 
   const syncSwatches = () => {
@@ -246,7 +253,7 @@ export function mountSettingColor(
         disabled,
         className: swatchClass(active),
         attributes: {
-          style: { backgroundColor: entry.value },
+          style: { backgroundColor: swatchBackground(entry.value) },
           "data-color-swatch": entry.value,
         },
       });
@@ -261,7 +268,7 @@ export function mountSettingColor(
       disabled,
       className: swatchClass(active),
       attributes: {
-        style: { backgroundColor: option.value },
+        style: { backgroundColor: swatchBackground(option.value) },
         "data-color-swatch": option.value,
       },
       onPressedChange: () => {

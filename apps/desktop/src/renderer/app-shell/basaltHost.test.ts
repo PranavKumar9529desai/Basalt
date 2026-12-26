@@ -1045,6 +1045,19 @@ describe("settings BasaltView integration", () => {
     ]) {
       expect(sectionButton(container, id), id).not.toBeNull();
     }
+    for (const id of ["templates", "dailies", "tasks", "periodic-notes"]) {
+      expect(sectionButton(container, id), id).not.toBeNull();
+    }
+    for (const id of [
+      "backlinks",
+      "canvas",
+      "command-palette",
+      "file-recovery",
+      "graph",
+      "quick-switcher",
+    ]) {
+      expect(sectionButton(container, id), id).toBeNull();
+    }
     expect(heading(container)).toBe("General");
     expect(container.textContent).toContain("Automatic updates");
     expect(container.textContent).toContain("Graphics acceleration");
@@ -1065,7 +1078,12 @@ describe("settings BasaltView integration", () => {
     const row = container.querySelector<HTMLElement>(
       '[data-setting-key="autoUpdates"]',
     )!;
-    row.querySelector<HTMLButtonElement>('button[role="switch"]')!.click();
+    const autoUpdatesSwitch =
+      row.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+    expect(autoUpdatesSwitch.className).toContain(
+      "relative inline-block h-5 w-9",
+    );
+    autoUpdatesSwitch.click();
     await vi.waitFor(() => {
       expect(harness!.settings.writes).toContainEqual(["autoUpdates", false]);
       expect(harness!.hostPresentation.settingsData.get("autoUpdates")).toBe(

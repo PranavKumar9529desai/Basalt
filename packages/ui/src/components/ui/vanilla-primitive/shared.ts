@@ -68,7 +68,13 @@ interface StyleEntry {
 
 function stylePropertyName(property: string): string {
   const trimmed = property.trim();
-  return trimmed.startsWith("--") ? trimmed : trimmed.toLowerCase();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("--")) return trimmed;
+  const kebab = trimmed.replace(
+    /[A-Z]/g,
+    (letter) => `-${letter.toLowerCase()}`,
+  );
+  return kebab.startsWith("ms-") ? `-${kebab}` : kebab;
 }
 
 function parseStyleString(style: string): Array<[string, StyleEntry]> {
@@ -145,8 +151,10 @@ function styleToCssText(style: VanillaAttrValue | undefined): string {
   }
   if (typeof style === "string") return style.trim();
   const declarations: string[] = [];
-  for (const [property, rawValue] of Object.entries(style)) {
+  for (const [rawProperty, rawValue] of Object.entries(style)) {
     if (rawValue === null || rawValue === undefined) continue;
+    const property = stylePropertyName(rawProperty);
+    if (!property) continue;
     declarations.push(`${property}:${String(rawValue)}`);
   }
   return declarations.join(";");

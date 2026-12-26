@@ -76,6 +76,20 @@ describe("native AppearanceSection proof slice", () => {
     });
     await Promise.resolve();
 
+    const swatches = container.querySelectorAll<HTMLButtonElement>(
+      "[data-color-swatch]",
+    );
+    expect(swatches).toHaveLength(5);
+    for (const swatch of swatches) {
+      expect(
+        swatch.style.backgroundColor,
+        swatch.dataset.colorSwatch,
+      ).not.toBe("");
+      expect(swatch.getAttribute("style"), swatch.dataset.colorSwatch).toContain(
+        "background-color",
+      );
+    }
+
     const snapshot = agent.snapshot();
     const snippetToggle = snapshot.find(
       (item) => item.label === "Toggle snippet Compact",

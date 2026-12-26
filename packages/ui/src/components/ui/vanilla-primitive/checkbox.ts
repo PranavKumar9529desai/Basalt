@@ -64,7 +64,10 @@ export function mountVanillaCheckbox(
   options: VanillaCheckboxOptions = {},
 ): VanillaCheckbox {
   const state: ControlState<VanillaCheckboxOptions> = {
-    current: { className: DEFAULT_ROOT_CLASS, ...options },
+    current: {
+      ...options,
+      className: options.className ?? DEFAULT_ROOT_CLASS,
+    },
   };
   const element = document.createElement("button");
   const indicatorEl = document.createElement("span");

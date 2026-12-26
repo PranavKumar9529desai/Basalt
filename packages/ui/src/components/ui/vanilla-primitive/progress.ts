@@ -51,8 +51,8 @@ export function mountVanillaProgress(
 ): VanillaProgress {
   const state: ControlState<VanillaProgressOptions> = {
     current: {
-      className: DEFAULT_ROOT_CLASS,
       ...options,
+      className: options.className ?? DEFAULT_ROOT_CLASS,
     },
   };
   const element = document.createElement("div");

@@ -59,6 +59,7 @@ describe("native Settings content", () => {
       description: "Specs description",
       specs: [
         { key: "theme", name: "Theme choice", description: "Pick a theme", type: "dropdown", options: [{ label: "Dark", value: "dark" }, { label: "Light", value: "light" }] },
+        { key: "autoUpdates", name: "Automatic updates", description: "Install updates", type: "toggle" },
         { key: "fontSize", name: "Font size", description: "Base size", type: "slider", min: 12, max: 24, step: 1 },
       ],
     });
@@ -113,7 +114,14 @@ describe("native Settings content", () => {
     ).filter((row) => !row.hidden);
     expect(visibleRows.map((row) => row.dataset.settingKey)).toEqual(["theme"]);
 
+    const toggleEl = container.querySelector<HTMLButtonElement>(
+      'button[role="switch"]',
+    )!;
+    expect(toggleEl.className).toContain("relative inline-block h-5 w-9");
+
     controller.setActiveSection("native");
+    expect(toggleEl.isConnected).toBe(false);
+    expect(container.querySelector('button[role="switch"]')).toBeNull();
     expect(container.querySelector("h2")?.textContent).toBe("Native section");
     expect(container.textContent).toContain("Mounted natively");
     expect(container.querySelector('[data-custom-section="true"]')).not.toBeNull();

@@ -952,3 +952,61 @@ describe("vanilla switch, checkbox, slider, select, and popover agent parity", (
     root.remove();
   });
 });
+
+describe("vanilla primitive default root classes and style objects", () => {
+  it("preserves default root classes when className is explicitly undefined", () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    const sw = mountVanillaSwitch({ className: undefined });
+    const cb = mountVanillaCheckbox({ className: undefined });
+    const slider = mountVanillaSlider({ className: undefined });
+    const progress = mountVanillaProgress({ className: undefined });
+    root.append(sw.element, cb.element, slider.element, progress.element);
+
+    expect(sw.element.className).toContain("relative inline-block h-5 w-9");
+    expect(sw.thumbEl.className).toContain("absolute top-1/2 left-0");
+    expect(cb.element.className).toContain("peer h-[18px] w-[18px]");
+    expect(slider.element.className).toContain(
+      "relative flex w-full touch-none",
+    );
+    expect(progress.element.className).toContain("flex flex-col gap-1");
+
+    sw.destroy();
+    expect(sw.element.isConnected).toBe(false);
+    expect(root.contains(sw.element)).toBe(false);
+    cb.destroy();
+    slider.destroy();
+    progress.destroy();
+    root.remove();
+  });
+
+  it("normalizes camelCase style object keys to CSS properties", () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const toggle = mountVanillaToggle({
+      ariaLabel: "Accent swatch",
+      pressed: false,
+      attributes: {
+        style: { backgroundColor: "#7c3aed", fontSize: "12px" },
+      },
+    });
+    root.appendChild(toggle.element);
+
+    expect(toggle.element.getAttribute("style")).toContain("background-color");
+    expect(toggle.element.getAttribute("style")).not.toContain(
+      "backgroundcolor",
+    );
+    expect(toggle.element.style.backgroundColor).not.toBe("");
+    expect(toggle.element.style.fontSize).not.toBe("");
+
+    toggle.update({
+      attributes: { style: { backgroundColor: "#2563eb" } },
+    });
+    expect(toggle.element.style.backgroundColor).not.toBe("");
+    expect(toggle.element.getAttribute("style")).not.toContain("font-size");
+
+    toggle.destroy();
+    root.remove();
+  });
+});

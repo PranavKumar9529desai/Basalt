@@ -87,10 +87,10 @@ export function mountVanillaSlider(
   const { ariaLabel, thumbLabel, thumbLabelledBy, ...rest } = options;
   const state: ControlState<VanillaSliderOptions> = {
     current: {
-      className: DEFAULT_ROOT_CLASS,
       thumbLabel: thumbLabel ?? ariaLabel,
       thumbLabelledBy,
       ...rest,
+      className: rest.className ?? DEFAULT_ROOT_CLASS,
     },
   };
   const element = document.createElement("div");

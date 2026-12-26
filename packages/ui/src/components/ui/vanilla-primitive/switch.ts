@@ -52,7 +52,10 @@ export function mountVanillaSwitch(
   options: VanillaSwitchOptions = {},
 ): VanillaSwitch {
   const state: ControlState<VanillaSwitchOptions> = {
-    current: { className: DEFAULT_ROOT_CLASS, ...options },
+    current: {
+      ...options,
+      className: options.className ?? DEFAULT_ROOT_CLASS,
+    },
   };
   const element = document.createElement("button");
   const base = createAttributedControl(
@@ -84,6 +87,7 @@ export function mountVanillaSwitch(
     destroy() {
       thumbMount.destroy();
       base.destroy();
+      element.remove();
     },
   };
 }

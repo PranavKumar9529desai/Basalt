@@ -173,3 +173,63 @@ describe("native settings host signal projection", () => {
     expect(container.children).toHaveLength(0);
   });
 });
+
+describe("native settings controls visual state", () => {
+  it("keeps switch root layout classes and paints color swatches including Default", () => {
+    settingsData = createSettingsDataStore();
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const fields = mountSettingsFields({
+      specs: [
+        {
+          key: "autoUpdates",
+          name: "Automatic updates",
+          description: "Install updates",
+          type: "toggle",
+        },
+        {
+          key: "accentColor",
+          name: "Accent color",
+          description: "Accent color for controls",
+          type: "color",
+          options: [
+            { label: "Default", value: "" },
+            { label: "Purple", value: "#7c3aed" },
+          ],
+        },
+      ],
+      query: signal(""),
+      settingsData,
+    });
+    container.appendChild(fields.element);
+
+    const toggle = container.querySelector<HTMLButtonElement>(
+      'button[role="switch"]',
+    )!;
+    expect(toggle.className).toContain("relative inline-block h-5 w-9");
+    expect(toggle.querySelector("span")?.className).toContain(
+      "absolute top-1/2 left-0",
+    );
+
+    const swatches = container.querySelectorAll<HTMLButtonElement>(
+      "[data-color-swatch]",
+    );
+    expect(swatches).toHaveLength(2);
+    for (const swatch of swatches) {
+      expect(
+        swatch.style.backgroundColor,
+        swatch.dataset.colorSwatch,
+      ).not.toBe("");
+      expect(swatch.getAttribute("style"), swatch.dataset.colorSwatch).toContain(
+        "background-color",
+      );
+      expect(swatch.className, swatch.dataset.colorSwatch).toContain("ring-");
+    }
+    const defaultSwatch = swatches[0]!;
+    expect(defaultSwatch.style.backgroundColor).toContain("var(--sat-surface-3)");
+
+    fields.destroy();
+    expect(toggle.isConnected).toBe(false);
+    expect(container.children).toHaveLength(0);
+  });
+});
