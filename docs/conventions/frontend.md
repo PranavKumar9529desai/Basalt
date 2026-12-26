@@ -56,23 +56,6 @@ import { configureBasesHost } from "../features/bases";
 A feature may import **types only** from another feature's `types.ts`, never
 re-export them.
 
-## Layers
-
-```ts
-// ❌ vault importing editor internals
-import { useEditor } from "../../editor/hooks/useEditor";
-
-// ✅ the owning feature re-exports what the shell needs
-export { useVaultTree } from "./hooks/useVaultTree";
-
-// ✅ shared/ wires features together
-import { useVaultController } from "../features/vault";
-import { TagsView } from "../features/tags";
-```
-
-A feature may import **types only** from another feature's `types.ts`, never
-re-export them.
-
 ## Imperative workspace shell (ADR-0139, ADR-0147, amended ADR-0149/0151)
 
 `features/workspace` builds its own DOM and stays React-free and Zustand-free;
@@ -116,7 +99,7 @@ Each workspace class keeps its own file under `core/` (`WorkspaceItem.ts`,
 `WorkspaceSplit.ts`, `WorkspaceSidedock.ts`, `WorkspaceTabs.ts`,
 `WorkspaceLeaf.ts`, `WorkspaceRibbon.ts`, `Workspace.ts`), so `max-file-lines`
 stays green without a ledger entry; the only compatibility module is
-`persistence/migrateV3ToV4.ts`. The current shell/boot/ownership model is in
+`persistence/migrateToV5.ts`. The current shell/boot/ownership model is in
 [`ARCHITECTURE.md`](../../ARCHITECTURE.md) §2/§5.
 
 ## App hub and pull-on-read (ADR-0139)
@@ -305,15 +288,14 @@ export interface TabModel {
 export type SaveStatus = "saved" | "saving" | "unsaved" | "conflict";
 ```
 
-## Components
+## Modules
 
-```tsx
+```ts
 // ❌ default export
-const FileNode = memo(function FileNode(props: FileNodeProps) { ... });
-export default FileNode;
+export default function createFileNode(props: FileNodeProps) { ... }
 
 // ✅ named export
-export const FileNode = memo(function FileNode(props: FileNodeProps) { ... });
+export function createFileNode(props: FileNodeProps) { ... }
 ```
 
 Why: named exports guarantee consistent symbol names during refactors,
@@ -321,10 +303,10 @@ eliminate import alias drift, and keep automated search and IDE indexing exact.
 
 ## Comments
 
-```tsx
+```ts
 // ❌ banner + essay
 // ---------------------------------------------------------------------------
-// MarkdownLeaf — the registered "markdown" leaf type (ADR-011 Phase 2).
+// MarkdownView — the registered "markdown" view (ADR-011 Phase 2).
 //
 // Performance model:
 //   - ONE EditorView for the whole session; documents are swapped via
@@ -333,34 +315,33 @@ eliminate import alias drift, and keep automated search and IDE indexing exact.
 
 // ✅ short doc comment on the thing itself
 /**
- * Registered "markdown" leaf. One EditorView per session; documents are
+ * Registered "markdown" view. One EditorView per session; documents are
  * swapped via setState() so undo history and cursor survive tab switches.
- * Typing never re-renders React — the doc lives in CM6, not component state.
+ * Typing never touches DOM state — the doc lives in CM6, not a store.
  */
-export function MarkdownLeaf({ tab }: { tab: WorkspaceTab }) {
+export function mountMarkdownView(ctx: ViewMountContext, container: HTMLElement) {
 ```
 
-```tsx
+```ts
 // ✅ reasoning inline, ADR as provenance
 // One view + setState doc-swap keeps undo/cursor alive across tab switches
 // (rationale: ADR-011).
 
 // ❌ outsourced explanation
-// As decided in ADR-011 Phase 2, this is the registered markdown leaf.
+// As decided in ADR-011 Phase 2, this is the registered markdown view.
 ```
 
-```tsx
+```ts
 // Known-ceiling notes are plain, not prefixed theater:
 // NOTE: FIFO eviction caps memory; switch to LRU if hit rate matters.
 ```
 
 ## Lazy loading
 
-```tsx
-const SettingsPanel = lazy(() => import("./SettingsPanel"));
-<Suspense fallback={null}>
-  <SettingsPanel />
-</Suspense>;
+```ts
+// ✅ lazy UI entry: dynamic import on first mount, never a top-level import
+const { mountSettingsPanel } = await import("../features/settings");
+ctx.disposables.add(mountSettingsPanel(leaf.contentEl, ctx));
 ```
 
 ## Token economy for these docs

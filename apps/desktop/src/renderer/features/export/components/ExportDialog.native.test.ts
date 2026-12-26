@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createCommandService } from "@workspace/commands/pure";
-import { createKeybindingService } from "@workspace/keybindings/pure";
 import { createAgent } from "@workspace/ui/components/ui/agent";
 
 import type { PreviewDeps } from "../../search/types";
@@ -34,12 +32,7 @@ describe("native ExportDialog", () => {
     document.body.innerHTML = "";
   });
 
-  it("renders native fields, drives options through the agent, and restores focus on close", async () => {
-    const trigger = document.createElement("button");
-    trigger.textContent = "focus target";
-    document.body.appendChild(trigger);
-    trigger.focus();
-
+  it("renders native fields and drives options through the agent", async () => {
     useExportStore = createExportStore();
     const handle = mountExportDialog({ previewDeps, store: useExportStore });
     expect(document.querySelector('[role="dialog"][aria-label="Export as PDF"]')).toBeNull();
@@ -76,23 +69,21 @@ describe("native ExportDialog", () => {
     cancel!.click();
     expect(useExportStore.getState().isOpen).toBe(false);
     expect(document.querySelector('[role="dialog"][aria-label="Export as PDF"]')).toBeNull();
-    expect(document.activeElement).toBe(trigger);
     handle.destroy();
   });
 
-  it("closes through the optional modal keymap scope", () => {
-    const keymap = createKeybindingService({
-      commands: createCommandService(),
-    });
+  it("closes on Escape through its own dialog key handling", () => {
     useExportStore = createExportStore();
-    const handle = mountExportDialog({ previewDeps, keymap, store: useExportStore });
+    const handle = mountExportDialog({ previewDeps, store: useExportStore });
     useExportStore.getState().open("# Note", "note", "note.md");
     const event = new KeyboardEvent("keydown", {
       key: "Escape",
       bubbles: true,
       cancelable: true,
     });
-    expect(keymap.handleKeydown(event)).toBe(true);
+    document
+      .querySelector('[role="dialog"][aria-label="Export as PDF"]')!
+      .dispatchEvent(event);
     expect(useExportStore.getState().isOpen).toBe(false);
     handle.destroy();
   });

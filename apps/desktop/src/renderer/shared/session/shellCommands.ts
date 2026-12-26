@@ -1,6 +1,5 @@
 import {
   commandDeclaration,
-  COMMANDS,
   type CommandDeclaration,
 } from "@workspace/commands/pure";
 import type { IDisposable } from "@workspace/utils/pure";
@@ -17,13 +16,11 @@ import {
 import type { ContributionHost } from "../services/ContributionHost";
 import { featureOwner } from "../services/contributionHostInstance";
 
-export function registerShellCommands(
-  contributions: ContributionHost,
-): IDisposable {
+export function shellCommandDeclarations(): CommandDeclaration[] {
   const openToday = () =>
     void openPeriodicNoteAt("daily", new Date(), openNote);
 
-  const declarations: CommandDeclaration[] = [
+  return [
     commandDeclaration("dailies:open-today", {
       available: () => true,
       action: openToday,
@@ -93,10 +90,12 @@ export function registerShellCommands(
       action: () => requestDeleteActiveOrSelected(),
     }),
   ];
+}
 
-  const declaredIds = new Set<string>(declarations.map((d) => d.id));
+export function registerShellCommands(
+  contributions: ContributionHost,
+): IDisposable {
   return contributions.apply(featureOwner("shell"), {
-    commands: declarations,
-    manifest: COMMANDS.filter((entry) => declaredIds.has(entry.id)),
+    commands: shellCommandDeclarations(),
   });
 }

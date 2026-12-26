@@ -1,4 +1,5 @@
 import { DisposableStore } from "@workspace/utils/pure";
+import type { KeybindingService } from "@workspace/keybindings/pure";
 import {
   mountVanillaButton,
   type VanillaButtonOptions,
@@ -14,6 +15,7 @@ import {
   type HudHandle,
   type ZoomIndicatorSource,
 } from "./hudChrome";
+import { createOverlayKeymapScopes, type OverlayKeymapScopes } from "./overlayKeymapScopes";
 
 interface UiSdkLayerLike {
   readonly component?: string;
@@ -110,6 +112,10 @@ export interface BootErrorActions {
   onResetLayout: () => Promise<void>;
 }
 
+export interface OverlayHostOptions {
+  readonly keymap?: KeybindingService;
+}
+
 export type OverlayKind =
   | "command-palette"
   | "search"
@@ -170,9 +176,11 @@ export class OverlayHost {
   private noticeHud: HudHandle | null = null;
   private returnFocusEl: HTMLElement | null = null;
   private stopEscapeListener: (() => void) | null = null;
+  private readonly keymapScopes: OverlayKeymapScopes;
   private disposed = false;
 
-  constructor(private readonly rootEl: HTMLElement | null = null) {
+  constructor(private readonly rootEl: HTMLElement | null = null, options: OverlayHostOptions = {}) {
+    this.keymapScopes = createOverlayKeymapScopes(options.keymap);
     if (this.rootEl) {
       this.noticeHud = mountNoticeStackHud({
         container: this.rootEl,
@@ -346,6 +354,10 @@ export class OverlayHost {
             : null;
       }
       this.stack.push(entry);
+      this.keymapScopes.open(entry.id, entry.kind, (event) => {
+        if (shouldDeferEscapeToNestedSdkPopup(event)) return false;
+        return this.handleTopOverlayEscape();
+      });
     }
     if (wasEmpty && this.stack.length > 0) {
       this.attachEscapeListener();
@@ -357,6 +369,7 @@ export class OverlayHost {
     const index = this.stack.findIndex((item) => item.id === id);
     if (index < 0) return;
     this.stack.splice(index, 1);
+    this.keymapScopes.close(id);
     if (this.stack.length === 0) {
       this.detachEscapeListener();
       this.maybeRestoreFocus(options?.restoreFocus !== false);
@@ -365,7 +378,9 @@ export class OverlayHost {
   }
 
   clearOverlays(options?: { restoreFocus?: boolean }): void {
-    if (this.stack.length === 0) {
+    const hadOverlays = this.stack.length > 0;
+    this.keymapScopes.clear();
+    if (!hadOverlays) {
       this.returnFocusEl = null;
       this.detachEscapeListener();
       return;
@@ -415,6 +430,17 @@ export class OverlayHost {
     };
   }
 
+  private handleTopOverlayEscape(): boolean {
+    const top = this.getTopOverlay();
+    if (!top || top.dismissible === false) return false;
+    if (top.onEscape) {
+      top.onEscape();
+    } else {
+      this.closeOverlay(top.id);
+    }
+    return true;
+  }
+
   private attachEscapeListener(): void {
     if (this.stopEscapeListener || typeof window === "undefined") return;
     const onKeyDown = (event: Event) => {
@@ -422,15 +448,9 @@ export class OverlayHost {
       if (ke.key !== "Escape" || ke.defaultPrevented) return;
       // Let an open nested popover/menu/select/dialog consume Escape first.
       if (shouldDeferEscapeToNestedSdkPopup(ke)) return;
-      const top = this.getTopOverlay();
-      if (!top || top.dismissible === false) return;
+      if (!this.handleTopOverlayEscape()) return;
       ke.preventDefault();
       ke.stopPropagation();
-      if (top.onEscape) {
-        top.onEscape();
-      } else {
-        this.closeOverlay(top.id);
-      }
     };
     window.addEventListener("keydown", onKeyDown, true);
     this.stopEscapeListener = () => {
@@ -471,6 +491,7 @@ export class OverlayHost {
     this.transitionLabelEl = null;
     this.listeners.clear();
     this.resetHandlers.clear();
+    this.keymapScopes.dispose();
     this.disposables.dispose();
   }
 }

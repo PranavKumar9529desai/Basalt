@@ -8,6 +8,7 @@
 - **Vault:** `/tmp/basalt-bench-vault-25k` (`25,000` notes, `5,405,903` bytes, `sha256=538fcfe751519d1695d5e8540729047e7e0ef705269232d80d4ae6a32161c5ba`, see [`vault-manifest.json`](./vault-manifest.json))
 - **Launch path:** Packaged `apps/desktop/dist-packages/linux-unpacked/desktop` (`VITE_BENCH=1`, XWayland `x11`) launched silently onto Hyprland workspace `2 silent` via `hyprctl eval 'hl.exec_cmd(..., { workspace = "2 silent" })'` with no focus/workspace switching. All TTI runs report `document unfocused at layout (1=yes) = 1.0`.
 - **Result:** **trade** (per [scorecard rules](../../conventions/performance-work.md#scorecard-rules) and [review-standards Rule 1](../../conventions/review-standards.md#rule-1--full-paired-scorecard): boot TTI and retained heap are **improved**; `open_note_bundle` 1.59 MB mean (`11.47–12.33` vs `9.39–10.60` ms) and `refreshVaultTree()` p50 (`51.9–53.1` vs `46.1–47.5` ms) are **worsened**; `get_vault_tree` IPC is **mixed**)
+- **Archive scope:** these numbers are from pre-remediation Stage 4 head `a59c2404c`, not current `main` (later remediation commits include the #650 note-open readiness fix `e232db7b9`). A final packaged rerun against current `main` is still pending.
 - **Gate verdict:** unchanged (no threshold, phase, sampling rule, or assertion edited)
 
 ## Reproduction
@@ -73,7 +74,7 @@ Both `r1` and `r2` failed in `1KB/open-cold` with the archived error:
 
 `ERROR: editor did not load 1024B note in time`
 
-`t49-final-note-open-r1.md` and `t49-final-note-open-r2.md` are the archived verbatim reports. No `note-open-trace.md` is archived in this directory or listed in `sha256sum.txt`, so this README quotes no trace counters; the failure is tracked under #650 and `noteOpen.ts` requires a follow-up fix. Do not claim `note-open` / `warm-switch` numbers from this run.
+`t49-final-note-open-r1.md` and `t49-final-note-open-r2.md` are the archived verbatim reports. No `note-open-trace.md` is archived in this directory or listed in `sha256sum.txt`, so this README quotes no trace counters; the failure was tracked under #650 and fixed after this archive in `e232db7b9` (`noteOpen.ts` now awaits lazy editor-controller registration). No packaged rerun is archived yet. Do not claim `note-open` / `warm-switch` numbers from this run.
 
 Isolated XDG profiles also log the expected `host_trash_paths: Failed to move item to trash` note during fixture cleanup. Small-vault numbers are not used anywhere in this archive.
 

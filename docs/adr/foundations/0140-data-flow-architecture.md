@@ -70,7 +70,7 @@
 43. **Single indexing snapshot.** Hub owns indexing progress+settled state (selector-consumed); triplicated copies deleted; viewServices subscriptions registered on a `DisposableStore`.
 44. **Document-leaf change contract.** Canvas/Kanban/Drawing kernel subscribes per-path: reload when clean, conflict-surface when dirty, revision check before overwrite saves (the editor's CAS contract, generalized).
 45. **Stable bookmark identity.** Group ids persist across save/load; repulls dedupe by content equality; rows subscribe to their own collapsed flag.
-46. **Settings single owner.** `SettingsClient` owns values; the Zustand store is a pure projection. Mirror store, bidirectional silent `replaceAll`, and triple-seeding deleted.
+46. **Settings single owner.** `SettingsClient` owns values and per-key signals; no Zustand projection remains. Mirror store, bidirectional silent `replaceAll`, and triple-seeding deleted.
 47. **Lifecycle without timing luck.** Boot stage state pulled by query at `createApp` (no replay buffer); app runtime created in a layout effect before attach, not during render.
 48. **Tree index coherence.** Sorting client-side on the held projection (sort-only refetch deleted); node replacement rebuilds `VaultTreeIndex` in the same setter.
 49. **Folder virtual correctness.** Cursor/selection math in virtual indices against `totalCount` with targeted `ensureRange`; manual-order persistence sourced from the full tree listing, never the loaded subset.

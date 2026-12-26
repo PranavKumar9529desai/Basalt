@@ -96,7 +96,6 @@ Deep-imported non-folder modules exposed by `package.json`:
 
 - `components/benchmarkTiming.ts` — `frame`, `settle`
 - `components/preview.ts` — preview classification/truncation/cache helpers + `PickerServices` type
-- `components/vanillaStore.ts` — `createVanillaStore`
 
 ## Utilities (root barrel)
 

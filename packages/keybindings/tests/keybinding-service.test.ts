@@ -484,3 +484,85 @@ describe("KeybindingService — host factory isolation and vault reset", () => {
     expect(scopes.currentScope().name).toBe("root");
   });
 });
+
+describe("KeybindingService — modal scopes", () => {
+  it("ref-counts modalOpen across overlapping scopes and pops each scope", () => {
+    const commands = createCommandService();
+    const service = new KeybindingService({ commands });
+    try {
+      const first = service.pushModalScope("settings");
+      expect(service.getContext().modalOpen).toBe(true);
+      expect(service.getScopeManager().currentScope().isolate).toBe(true);
+      const second = service.pushModalScope("export");
+      expect(service.getContext().modalOpen).toBe(true);
+
+      first.dispose();
+      expect(service.getContext().modalOpen).toBe(true);
+      expect(service.getScopeManager().currentScope().name).toBe("export");
+
+      second.dispose();
+      expect(service.getContext().modalOpen).toBe(false);
+      expect(service.getScopeManager().currentScope().name).toBe("root");
+    } finally {
+      service.dispose();
+      commands.dispose();
+    }
+  });
+
+  it("isolates background bindings while a modal scope is open", () => {
+    const commands = createCommandService();
+    const service = new KeybindingService({ commands });
+    const background = vi.fn();
+    service.registerAction("background", background);
+    service.register({ key: "CmdOrCtrl+P", action: "background" });
+    const scope = service.pushModalScope("settings");
+    try {
+      const event = new KeyboardEvent("keydown", {
+        key: "p",
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(service.handleKeydown(event)).toBe(false);
+      expect(background).not.toHaveBeenCalled();
+    } finally {
+      scope.dispose();
+      service.dispose();
+      commands.dispose();
+    }
+  });
+
+  it("dispatches Escape through the modal scope handler", () => {
+    const commands = createCommandService();
+    const service = new KeybindingService({ commands });
+    const onEscape = vi.fn(() => true);
+    const scope = service.pushModalScope("settings", onEscape);
+    try {
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(service.handleKeydown(event)).toBe(true);
+      expect(onEscape).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(true);
+    } finally {
+      scope.dispose();
+      service.dispose();
+      commands.dispose();
+    }
+  });
+
+  it("clears modalOpen and scope depth on vault switch reset", () => {
+    const commands = createCommandService();
+    const service = new KeybindingService({ commands });
+    const scope = service.pushModalScope("settings");
+    service.resetForVaultSwitch();
+    expect(service.getContext()).toEqual({});
+    expect(service.getScopeManager().currentScope().name).toBe("root");
+    scope.dispose();
+    expect(service.getContext()).toEqual({});
+    service.dispose();
+    commands.dispose();
+  });
+});

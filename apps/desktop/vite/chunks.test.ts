@@ -190,12 +190,12 @@ describe("manual chunk boundaries", () => {
     ["/x/node_modules/@ui-sdk/core/dist/foundation/date/plain-date.js", "ui-sdk-core"],
     ["/x/node_modules/@tanstack/virtual-core/dist/index.js", "tanstack-vendor"],
     ["/x/packages/graph/src/renderer/sim.ts", undefined],
-    ["/x/features/tags/components/TagsView.tsx", undefined],
-    ["/x/features/bases/components/BasesView.tsx", undefined],
-    ["/x/features/vault/components/OutgoingLinks.tsx", undefined],
-    ["/x/features/vault/components/Backlinks.tsx", undefined],
-    ["/x/shared/hooks/useOutgoingLinks.ts", undefined],
-    ["/x/shared/hooks/useBacklinks.ts", undefined],
+    ["/x/features/tags/components/TagsView.native.ts", undefined],
+    ["/x/features/bases/components/native/basesView.ts", undefined],
+    ["/x/features/vault/components/OutgoingLinksRows.native.ts", undefined],
+    ["/x/features/vault/components/BacklinksRows.native.ts", undefined],
+    ["/x/features/tags/lib/tagRowsModel.ts", undefined],
+    ["/x/features/vault/lib/backlinkRows.ts", undefined],
     ["/vault/Basalt/apps/desktop/src/renderer/main.ts", undefined],
   ];
 

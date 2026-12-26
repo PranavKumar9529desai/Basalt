@@ -1,9 +1,5 @@
 import { createIconSvg } from "@workspace/icons";
 import {
-  ContextKey,
-  type KeybindingService,
-} from "@workspace/keybindings/pure";
-import {
   mountVanillaButton,
   mountVanillaCheckbox,
   mountVanillaDialog,
@@ -33,7 +29,6 @@ import type {
 
 export interface MountExportDialogOptions {
   previewDeps: PreviewDeps;
-  keymap?: KeybindingService;
   store?: ExportStore;
 }
 
@@ -109,15 +104,10 @@ export function mountExportDialog(
   options: MountExportDialogOptions,
 ): ExportDialogHandle {
   let previewDeps = options.previewDeps;
-  const keymap = options.keymap;
   const store = options.store ?? createExportStore();
   let destroyed = false;
   let open = false;
   let exporting = false;
-  let previousFocus: HTMLElement | null = null;
-  let scope: ReturnType<KeybindingService["pushScope"]> | null = null;
-  let scopeOff: (() => void) | null = null;
-  let modalContextSet = false;
   let featuresSignature = "";
   let noteContent: string | null = null;
   let noteName: string | null = null;
@@ -321,48 +311,6 @@ export function mountExportDialog(
   footer.append(cancelButton.element, exportButton.element);
   root.append(header, body, footer);
 
-  const captureFocus = (): void => {
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement &&
-      active !== document.body &&
-      active !== document.documentElement
-    ) {
-      previousFocus = active;
-    }
-  };
-
-  const restoreFocus = (): void => {
-    const target = previousFocus;
-    previousFocus = null;
-    if (target?.isConnected) target.focus({ preventScroll: true });
-  };
-
-  const registerScope = (): void => {
-    if (!keymap || scope) return;
-    keymap.setContext(ContextKey.ModalOpen, true);
-    modalContextSet = true;
-    scope = keymap.pushScope(undefined, "ExportDialog", true);
-    scopeOff = scope.register("Escape", () => {
-      store.getState().close();
-      return true;
-    });
-  };
-
-  const unregisterScope = (): void => {
-    if (!keymap) return;
-    scopeOff?.();
-    scopeOff = null;
-    if (scope) {
-      keymap.popScope(scope);
-      scope = null;
-    }
-    if (modalContextSet) {
-      keymap.setContext(ContextKey.ModalOpen, false);
-      modalContextSet = false;
-    }
-  };
-
   const updateExportButton = (): void => {
     exportButton.element.textContent = exporting ? "Exporting\u2026" : "Export";
     exportButton.update({ disabled: exporting || !noteContent });
@@ -400,6 +348,7 @@ export function mountExportDialog(
       "bg-[var(--sat-overlay-scrim)]",
     ),
     contentAttributes: { "aria-label": "Export as PDF" },
+    finalFocus: "none",
     onOpenChange: (nextOpen) => {
       if (!nextOpen) store.getState().close();
     },
@@ -419,17 +368,8 @@ export function mountExportDialog(
     optionsValue = state.options;
     const nextOpen = state.isOpen && Boolean(state.noteContent);
     if (nextOpen !== open) {
-      if (nextOpen) {
-        captureFocus();
-        open = true;
-        dialog.setOpen(true);
-        registerScope();
-      } else {
-        open = false;
-        dialog.setOpen(false);
-        unregisterScope();
-        restoreFocus();
-      }
+      open = nextOpen;
+      dialog.setOpen(nextOpen);
     }
     noteNameEl.textContent = state.noteName ?? "";
     fileNameInput.update({ value: state.fileName });
@@ -464,7 +404,6 @@ export function mountExportDialog(
       if (destroyed) return;
       destroyed = true;
       unsubscribe();
-      unregisterScope();
       dialog.destroy();
       destroyCheckboxes();
       closeButton.destroy();
@@ -475,10 +414,7 @@ export function mountExportDialog(
       cancelButton.destroy();
       exportButton.destroy();
       root.remove();
-      if (open) {
-        open = false;
-        restoreFocus();
-      }
+      open = false;
     },
   };
 }

@@ -1,4 +1,4 @@
-import { createCommandService } from "@workspace/commands/pure";
+import { COMMANDS, createCommandService } from "@workspace/commands/pure";
 import {
   createCommandDeclarationServices,
   createKeybindingService,
@@ -8,6 +8,7 @@ import { createContributionHost } from "../services/contributionHostInstance";
 import {
   contributeCommands,
   firstPartyCommandDeclarations,
+  validateRenderedCommandDeclarations,
 } from "./firstPartyDeclarations";
 
 describe("first-party command contribution", () => {
@@ -16,6 +17,21 @@ describe("first-party command contribution", () => {
     const ids = declarations.map((declaration) => declaration.id);
     expect(ids.length).toBeGreaterThan(0);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("validates the combined rendered declarations against the unfiltered manifest", () => {
+    expect(validateRenderedCommandDeclarations()).toEqual([]);
+    const diagnostics = validateRenderedCommandDeclarations([]);
+    expect(
+      diagnostics.filter((diagnostic) => diagnostic.code === "manifest-id-without-handler"),
+    ).toHaveLength(COMMANDS.length);
+    expect(
+      diagnostics.every(
+        (diagnostic) =>
+          diagnostic.code === "manifest-id-without-handler" ||
+          diagnostic.code === "required-default-without-declaration",
+      ),
+    ).toBe(true);
   });
 
   it("boots the whole list, resolves a declared hotkey and disposes everything", () => {

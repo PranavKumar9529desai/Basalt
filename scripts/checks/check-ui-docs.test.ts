@@ -112,4 +112,36 @@ describe("check:ui-docs", () => {
       "MISSING_ADAPTERS: no adapter modules under packages/ui/src/components/ui",
     );
   });
+
+  it("passes when zero adapter modules and zero stale docs remain", () => {
+    const root = freshRoot();
+    write(
+      root,
+      "packages/ui/src/components/ui/agent.ts",
+      "export function createAgent() {}\n",
+    );
+    expect(checkUiDocs(root)).toEqual([]);
+  });
+
+  it("reports dead README rows even when zero adapters remain", () => {
+    const root = freshRoot();
+    write(
+      root,
+      "docs/ui/adapters/README.md",
+      ["| Adapter | Exports |", "| --- | --- |", "| toggle | Toggle |", ""].join("\n"),
+    );
+    const problems = checkUiDocs(root);
+    expect(problems).toContainEqual(
+      'DEAD_ADAPTER_ROW: README row "toggle" has no adapter module',
+    );
+  });
+
+  it("reports dead per-adapter docs even when zero adapters remain", () => {
+    const root = freshRoot();
+    write(root, "docs/ui/adapters/toggle.md", "# Toggle adapter\n");
+    const problems = checkUiDocs(root);
+    expect(problems).toContainEqual(
+      "DEAD_ADAPTER_DOC: docs/ui/adapters/toggle.md has no adapter module",
+    );
+  });
 });

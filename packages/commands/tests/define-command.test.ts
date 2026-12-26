@@ -233,6 +233,36 @@ describe("command declaration validation", () => {
     ]);
   });
 
+  it("reports a required default that targets an undeclared command", () => {
+    const diagnostics = validateCommandDeclarations({
+      manifest: [row("editor:save")],
+      declarations: [declared("editor:save")],
+      keybindings: [],
+      requiredDefaults: { "editor:ghost": "CmdOrCtrl+G" },
+    });
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "required-default-without-declaration",
+        id: "editor:ghost",
+      }),
+    ]);
+  });
+
+  it("reports a missing required default keybinding", () => {
+    const diagnostics = validateCommandDeclarations({
+      manifest: [row("editor:save")],
+      declarations: [declared("editor:save")],
+      keybindings: [],
+      requiredDefaults: { "editor:save": "CmdOrCtrl+S" },
+    });
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "missing-default-keybinding",
+        id: "editor:save",
+      }),
+    ]);
+  });
+
   it("reports no diagnostics for a complete declaration", () => {
     expect(
       validateCommandDeclarations({

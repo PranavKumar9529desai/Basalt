@@ -21,19 +21,22 @@ always-loaded map is [`ARCHITECTURE.md`](../../../../ARCHITECTURE.md) §6.
 
 ## Component seam
 
-- `packages/ui/src/components/ui/*` are the React adapters over `@ui-sdk/react`;
-  apps/features must never import `@ui-sdk/*` or `@radix-ui/*` directly.
-- Imperative DOM surfaces use `packages/ui/src/components/ui/vanilla-primitive/`
-  and the semantic icon helpers (`@workspace/ui/components/icons`) rather than
-  React or hand-drawn SVG.
+- First-party controls use the framework-free vanilla primitive mounts under
+  `packages/ui/src/components/ui/vanilla-primitive/`, backed by pinned
+  `@ui-sdk/core` part bindings. apps/features must never import `@ui-sdk/*` or
+  `@radix-ui/*` directly; there are no first-party React adapters.
+- Imperative DOM surfaces use `vanilla-primitive/` and the semantic icon helpers
+  (`@workspace/ui/components/icons`) rather than React or hand-drawn SVG.
 - `packages/ui` primitives are presentational: props in, DOM out, no host
-  runtime/IPC/business state. Reuse existing adapters (`Button`, `Input`, `Dialog`,
-  `ConfirmDialog`, `Select`, `Combobox`, `Tooltip`, `ContextMenu`,
-  `DropdownMenu`, `ScrollArea`, `SearchInput`, `FileTree`, prompt/palette
-  surfaces) before adding a new control; add missing adapters in `packages/ui`
-  with docs and agent-legibility tests.
-- Keep adapter agent surfaces intact (`data-agent-*`, documented descriptors);
-  see the `basalt-ui` skill and `docs/ui/adapters/`.
+  runtime/IPC/business state. Reuse existing mounts and surfaces
+  (`mountVanillaButton`, `mountVanillaInput`, `mountVanillaDialog`,
+  `mountVanillaMenu`, `mountVanillaSelect`, `mountVanillaTooltip`,
+  `mountVanillaToggle`, `mountVanillaSegmentedControl`, prompt/palette/file-picker
+  surfaces) before adding a new control; add missing mounts in `packages/ui`
+  with README updates and agent-legibility tests.
+- Keep primitive agent surfaces intact (`data-agent-*`, documented descriptors);
+  see the `basalt-ui` skill, `packages/ui/README.md`, and the colocated
+  `vanilla-primitive/` tests.
 
 ## Themes
 

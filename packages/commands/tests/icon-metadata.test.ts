@@ -69,7 +69,6 @@ describe("command icon metadata", () => {
 
   it("gives the close actions distinct glyphs instead of one repeated X", () => {
     const closeIds = [
-      "modal:close",
       "tabs:close-active",
       "tabs:close-others",
       "tabs:close-right",

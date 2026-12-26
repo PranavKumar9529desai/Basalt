@@ -4,6 +4,7 @@
  * over `@workspace/ui/components/ui/vanilla-primitive` with zero React or
  * Zustand dependencies.
  */
+import type { KeybindingService } from "@workspace/keybindings/pure";
 import { mountVanillaButton, mountVanillaDialog, mountVanillaInput, type VanillaButtonOptions, type VanillaControl, type VanillaDialog, type VanillaInputOptions } from "@workspace/ui/components/ui/vanilla-primitive";
 import type { DisposableStore } from "@workspace/utils/pure";
 import type { PluginModalPayload, PluginNoticePayload, PluginPromptPayload } from "../features/plugins/types";
@@ -455,11 +456,17 @@ export function attachVaultPluginHosts(params: {
   readonly workspace: Workspace;
   readonly contributions: ContributionHost;
   readonly overlayHost?: OverlayHost;
+  readonly keymap?: KeybindingService;
   readonly disposables: DisposableStore;
 }): { readonly overlayHost: OverlayHost; readonly pluginUi: PluginOverlayController } {
   const { app, workspace, contributions, disposables } = params;
   const ownsOverlayHost = params.overlayHost === undefined;
-  const overlayHost = params.overlayHost ?? new OverlayHost(null);
+  const overlayHost =
+    params.overlayHost ??
+    new OverlayHost(
+      null,
+      params.keymap === undefined ? {} : { keymap: params.keymap },
+    );
   const pluginUi = createPluginOverlayController(overlayHost, {
     resolvePrompt: (promptId, value) => app.plugins.promptResult(promptId, value),
   });

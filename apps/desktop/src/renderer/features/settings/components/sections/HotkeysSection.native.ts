@@ -95,6 +95,31 @@ export function mountHotkeysSection(
   const versionSig = signal(0);
   const recordingSig = signal<string | null>(null);
   const noticeSig = signal<string | null>(null);
+  let recorderScope: ReturnType<KeybindingService["pushScope"]> | null = null;
+  const recorderScopeEffect = effect(() => {
+    const recording = recordingSig.get();
+    if (recording) {
+      if (!recorderScope) {
+        recorderScope = keymap.pushScope(
+          undefined,
+          "HotkeysRecorder",
+          true,
+        );
+      }
+      return;
+    }
+    if (recorderScope) {
+      keymap.popScope(recorderScope);
+      recorderScope = null;
+    }
+  });
+  disposables.add(() => {
+    recorderScopeEffect.dispose();
+    if (recorderScope) {
+      keymap.popScope(recorderScope);
+      recorderScope = null;
+    }
+  });
 
   const commandNames = computed(() => {
     void versionSig.get();
@@ -404,6 +429,9 @@ export function mountHotkeysSection(
       const recording = recordingSig.get();
       if (!recording) return;
       const event = raw as KeyboardEvent;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       if (event.key === "Escape") {

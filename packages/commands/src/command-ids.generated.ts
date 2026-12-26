@@ -11,7 +11,6 @@ export const COMMAND_IDS = [
   "bases:create",
   "editor:save",
   "note:rename",
-  "modal:close",
   "tabs:toggle-stacked",
   "app:new-file",
   "file:create-folder",

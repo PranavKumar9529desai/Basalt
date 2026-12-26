@@ -26,6 +26,7 @@ export {
   type DeclareCommandsOptions,
 } from "./declaration";
 export {
+  declarationKeybindings,
   validateCommandDeclarations,
   type CommandDiagnostic,
   type CommandDiagnosticCode,

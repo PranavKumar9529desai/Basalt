@@ -48,7 +48,7 @@ apps/desktop/src/renderer/
     │   ├── dnd/               # DragController (one pointer owner), hitTest.ts
     │   │                      #   + hitTestGeometry.ts, dropOverlay.ts, dnd.css
     │   ├── persistence/       # v5 snapshot: schema, hydrate, validate,
-    │   │                      #   migrateV3ToV4 (the only compatibility code),
+    │   │                      #   migrateToV5 (v3/v4 → v5 migration input),
     │   │                      #   PersistenceController, snapshotPayload
     │   ├── styles/workspace.css
     │   └── index.ts           # curated barrel (check-workspace-barrel-surface)

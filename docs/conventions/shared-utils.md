@@ -113,16 +113,19 @@ of `AppEventMap` (`shared/app/types.ts`).
 
 ```ts
 // ❌ WRONG — one-shot snapshot; the pane goes stale on every save
-const [tags, setTags] = useState(null);
-useEffect(() => {
-  void endpoints.queries.get_tag_counts().then(setTags);
-}, []);
+void endpoints.queries.get_tag_counts().then((tags) => renderTags(container, tags));
 
 // ✅ CORRECT — pull on mount, re-pull on the event that names this family
-useEffect(() => {
-  void pull();
-  return app.events.on("vault:links-changed", () => markStale());
-}, [app, pull]);
+function mountTagView(ctx: ViewMountContext, container: HTMLElement) {
+  const pull = () =>
+    void ctx.app.endpoints.queries
+      .get_tag_counts()
+      .then((tags) => renderTags(container, tags));
+  pull();
+  ctx.disposables.add(
+    ctx.app.events.on("vault:links-changed", pull),
+  );
+}
 ```
 
 A view never reaches past the hub for a derived read. `basalt/no-raw-vault-listeners` bans raw `listen("vault:…")` calls; `basalt/no-direct-vault-reads` currently checks only legacy literal `invoke`/`coreBulk` forms, so endpoint-table reads rely on this convention. See [`ARCHITECTURE.md`](../../ARCHITECTURE.md) §3 for the current ownership map.

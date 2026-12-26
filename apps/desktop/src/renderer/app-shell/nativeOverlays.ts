@@ -116,21 +116,30 @@ export function mountNativeOverlays(
     }
   });
 
-  // Command palette
+  // Command palette: register the overlay scope before the controller pushes
+  // its modal-local Escape binding so LIFO Escape reaches the palette first.
   const commandPaletteStore = host.commandPalette;
+  let commandPaletteOpen = commandPaletteStore.getState().open;
+  const closeCommandPalette = (): void =>
+    commandPaletteStore.getState().closePalette();
+  const syncCommandPaletteOverlay = (): void => {
+    commandPaletteOpen = commandPaletteStore.getState().open;
+    watchOverlay(
+      "command-palette",
+      () => commandPaletteOpen,
+      closeCommandPalette,
+    );
+  };
+  const unsubCommandPalette = commandPaletteStore.subscribe((next) => {
+    if (next.open === commandPaletteOpen) return;
+    syncCommandPaletteOverlay();
+  });
+  syncCommandPaletteOverlay();
   const commandPalette = mountCommandPalette({
     keybindingService: keymap,
     store: commandPaletteStore,
   });
   store.add(() => commandPalette.destroy());
-  let commandPaletteOpen = commandPaletteStore.getState().open;
-  watchOverlay("command-palette", () => commandPaletteOpen);
-  const unsubCommandPalette = commandPaletteStore.subscribe((next) => {
-    if (next.open === commandPaletteOpen) return;
-    commandPaletteOpen = next.open;
-    watchOverlay("command-palette", () => commandPaletteOpen);
-    if (!commandPaletteOpen) commandPaletteStore.getState().closePalette();
-  });
   store.add(() => {
     unsubCommandPalette();
     syncOverlay("command-palette", false);
@@ -149,7 +158,6 @@ export function mountNativeOverlays(
       events: app.events as unknown as SearchEventsLike,
       search: app.search,
     } satisfies SearchAppLike,
-    keymap,
     services,
   });
   store.add(() => searchModal.destroy());
@@ -157,7 +165,7 @@ export function mountNativeOverlays(
     app.search.subscribe(() => {
       const state = app.search.getState();
       syncOverlay("search", state.isSearchOpen, () =>
-        app.search.getState().closeSearch(),
+        searchModal.handleEscape(),
       );
       syncOverlay("quick-switcher", state.isSwitcherOpen, () =>
         app.search.getState().closeSwitcher(),
@@ -165,7 +173,7 @@ export function mountNativeOverlays(
     }),
   );
   syncOverlay("search", app.search.getState().isSearchOpen, () =>
-    app.search.getState().closeSearch(),
+    searchModal.handleEscape(),
   );
   syncOverlay("quick-switcher", app.search.getState().isSwitcherOpen, () =>
     app.search.getState().closeSwitcher(),
@@ -184,7 +192,6 @@ export function mountNativeOverlays(
       return createNoteFromQuery(name, { mode: openOptions?.mode });
     },
     getRecentPaths: () => [...app.recents.paths],
-    keymap,
     views: app.views as unknown as Parameters<typeof mountQuickSwitcher>[0]["views"],
   });
   store.add(() => quickSwitcher.destroy());
@@ -214,7 +221,6 @@ export function mountNativeOverlays(
   const exportStore = presentation.exportStore;
   const exportDialog = mountExportDialog({
     previewDeps,
-    keymap,
     store: exportStore,
   });
   store.add(() => exportDialog.destroy());
@@ -233,7 +239,6 @@ export function mountNativeOverlays(
   // Template picker
   const templateStore = presentation.templates.picker;
   const templatePicker = mountTemplatePicker({
-    keymap,
     presentation: presentation.templates,
   });
   store.add(() => templatePicker.destroy());

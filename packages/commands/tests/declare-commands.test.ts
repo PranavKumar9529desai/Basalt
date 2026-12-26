@@ -70,6 +70,20 @@ describe("declareCommands", () => {
     ).toThrow(/missing-default-keybinding/);
   });
 
+  it("fails loudly when a required default names an undeclared command", () => {
+    const service = new CommandService();
+    expect(() =>
+      declareCommands(
+        [declared("editor:save")],
+        { service, keybindings: makeKeybindingPort(service) },
+        {
+          manifest: COMMANDS.filter((entry) => entry.id === "editor:save"),
+          requiredDefaults: { "editor:ghost": "CmdOrCtrl+G" },
+        },
+      ),
+    ).toThrow(/required-default-without-declaration/);
+  });
+
   it("fails loudly when a declaration names an unknown icon", () => {
     const service = new CommandService();
     expect(() =>

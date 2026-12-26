@@ -8,7 +8,8 @@ export type CommandDiagnosticCode =
   | "unknown-icon"
   | "duplicate-command-id"
   | "unknown-keybinding-target"
-  | "missing-default-keybinding";
+  | "missing-default-keybinding"
+  | "required-default-without-declaration";
 
 export interface CommandDiagnostic {
   code: CommandDiagnosticCode;
@@ -21,6 +22,29 @@ export interface CommandValidationInput {
   declarations: readonly CommandDeclaration[];
   keybindings: readonly { key: string; command?: string; action?: string }[];
   requiredDefaults?: Readonly<Record<string, string>>;
+}
+
+export function declarationKeybindings(
+  declarations: readonly CommandDeclaration[],
+): { key: string; command: string; when?: string }[] {
+  return declarations.flatMap((declaration) => [
+    ...(declaration.defaultKeybinding
+      ? [
+          {
+            key: declaration.defaultKeybinding,
+            command: declaration.id,
+            ...(declaration.when ? { when: declaration.when } : {}),
+          },
+        ]
+      : []),
+    ...(declaration.defaultBindings ?? []).map((binding) => ({
+      key: binding.key,
+      command: declaration.id,
+      ...(binding.when ?? declaration.when
+        ? { when: binding.when ?? declaration.when }
+        : {}),
+    })),
+  ]);
 }
 
 export function validateCommandDeclarations(
@@ -77,7 +101,14 @@ export function validateCommandDeclarations(
   }
 
   for (const [id, key] of Object.entries(input.requiredDefaults ?? {})) {
-    if (!declared.has(id)) continue;
+    if (!declared.has(id)) {
+      diagnostics.push({
+        code: "required-default-without-declaration",
+        id,
+        message: `Required default keybinding "${key}" targets undeclared command "${id}".`,
+      });
+      continue;
+    }
     if (!input.keybindings.some((b) => b.command === id && b.key === key)) {
       diagnostics.push({
         code: "missing-default-keybinding",

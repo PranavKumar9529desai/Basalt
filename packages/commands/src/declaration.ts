@@ -8,7 +8,7 @@ import type {
   CommandMetadata,
   CommandPaletteStep,
 } from "./types";
-import { validateCommandDeclarations } from "./validation";
+import { declarationKeybindings, validateCommandDeclarations } from "./validation";
 
 export interface CommandKeybinding {
   key: string;
@@ -149,15 +149,7 @@ export function declareCommands(
   const diagnostics = validateCommandDeclarations({
     manifest: options.manifest ?? COMMANDS,
     declarations,
-    keybindings: declarations.flatMap((declaration) => [
-      ...(declaration.defaultKeybinding
-        ? [{ key: declaration.defaultKeybinding, command: declaration.id }]
-        : []),
-      ...(declaration.defaultBindings ?? []).map((binding) => ({
-        key: binding.key,
-        command: declaration.id,
-      })),
-    ]),
+    keybindings: declarationKeybindings(declarations),
     requiredDefaults: options.requiredDefaults,
   });
   if (diagnostics.length > 0) throw new InvalidCommandDeclarationsError(diagnostics);

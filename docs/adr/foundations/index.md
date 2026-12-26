@@ -2,7 +2,7 @@
 
 | ADR | Decision |
 | --- | --- |
-| [0005](0005-frontend-fundamentals.md) | Single state-driven route, Zustand one store per feature, TS owns UI / Rust owns compute — amended by [0149](0149-imperative-host-vault-runtime-app-api.md)/[0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md) |
+| [0005](0005-frontend-fundamentals.md) | Single state-driven route, no Zustand (one Signal primitive), TS owns UI / Rust owns compute — amended by [0149](0149-imperative-host-vault-runtime-app-api.md)/[0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md) |
 | [0011](0011-workbench-registry.md) | Shell renders from one viewRegistry; features and plugins contribute via registration — amended by [0149](0149-imperative-host-vault-runtime-app-api.md)/[0151](../ui-layout/0151-vanilla-ui-signals-basalt-view.md) (native `BasaltView` descriptors) |
 | [0030](0030-settings-system.md) | Registry + declarative settings, Obsidian layout parity, three persistence tiers — amended by [0152](../cache-storage/0152-workspacedb-persistence-authority.md) (Rust settings schema, host overlay) |
 | [0041](0041-clipboard-service.md) | One shared clipboard service, MIME-dispatched paste, one undo step, main-process reads — amended by [0149](0149-imperative-host-vault-runtime-app-api.md) (host-owned) |

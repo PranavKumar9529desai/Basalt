@@ -7,10 +7,10 @@ import type { IDisposable } from "@workspace/utils/pure";
  * finds the matching binding, checks its when condition, and either
  * executes a registered action or delegates to CommandService.execute().
  *
- * This is a plain TS class — no React. React integration is via
- * KeybindingProvider (DI wrapper) and KeybindingListener (mounts the
- * global keydown handler). Features set context values (editorFocused,
- * modalOpen) via setContext(); the service never imports from features.
+ * This is a plain TS class — no React. The shell mounts the single window
+ * keydown listener and forwards events to handleKeydown(); OverlayHost owns
+ * per-modal scopes via pushModalScope() (ref-counted ContextKey.ModalOpen).
+ * The service never imports from features or host runtime.
  */
 import { type CommandService } from "@workspace/commands/pure";
 import { ContextKey, type ContextUpdate, isContextKey } from "./context-keys";
@@ -20,7 +20,7 @@ import {
   matchesHotkey,
   shouldIgnoreKeyboardEvent,
 } from "./matcher";
-import { Scope, ScopeManager } from "./scope";
+import { Scope, ScopeManager, type ScopeKeyHandler } from "./scope";
 import type {
   ContextValue,
   HotkeyFileEntry,
@@ -56,6 +56,7 @@ export class KeybindingService {
   private persistenceGeneration = 0;
   private readonly commands: CommandService;
   private readonly scopes: ScopeManager;
+  private modalScopeDepth = 0;
 
   constructor(options: KeybindingServiceOptions) {
     this.commands = options.commands;
@@ -281,6 +282,37 @@ export class KeybindingService {
     return this.scopes.popScope(scope);
   }
 
+  /**
+   * Push an isolated modal scope and ref-count `ContextKey.ModalOpen` across
+   * overlapping modals. Disposing one modal leaves siblings and their scopes
+   * untouched; the context clears only after the last modal scope pops.
+   */
+  pushModalScope(name = "modal", onEscape?: ScopeKeyHandler): IDisposable {
+    const scope = this.pushScope(undefined, name, true);
+    const offEscape = onEscape ? scope.register("Escape", onEscape) : null;
+    this.modalScopeDepth += 1;
+    if (this.modalScopeDepth === 1) {
+      this.setContext(ContextKey.ModalOpen, true);
+    }
+    let disposed = false;
+    return {
+      dispose: () => {
+        if (disposed) return;
+        disposed = true;
+        offEscape?.();
+        this.popScope(scope);
+        if (this.modalScopeDepth === 0) return;
+        this.modalScopeDepth -= 1;
+        if (
+          this.modalScopeDepth === 0 &&
+          this.context[ContextKey.ModalOpen] === true
+        ) {
+          this.setContext(ContextKey.ModalOpen, false);
+        }
+      },
+    };
+  }
+
   getScopeManager(): ScopeManager {
     return this.scopes;
   }
@@ -290,6 +322,7 @@ export class KeybindingService {
   }
 
   resetForVaultSwitch(): void {
+    this.modalScopeDepth = 0;
     this.clearContext();
     this.scopes.reset();
     this.reloadPersistence();
@@ -304,6 +337,7 @@ export class KeybindingService {
     this.unbound.clear();
     this.actions.clear();
     this.context = {};
+    this.modalScopeDepth = 0;
     this.scopes.reset();
   }
 

@@ -24,8 +24,8 @@ const rules: readonly ChunkRule[] = [
   // (`__vitePreload`). Pin it first so it keeps its own micro-chunk instead of
   // being co-hosted inside a fat vendor chunk on the boot critical path.
   { name: "vite-preload", test: "vite/preload-helper", priority: 100 },
-  // Early IPC must fire as its own module script, before the entry's React
-  // graph is evaluated. Keep it out of the shared entry chunk. The boot
+  // Early IPC must fire as its own module script, before the entry graph is
+  // evaluated. Keep it out of the shared entry chunk. The boot
   // transport lives in this chunk too: earlyIpc imports it and it imports
   // platform, so pinning it elsewhere would close a static cycle.
   {

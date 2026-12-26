@@ -119,7 +119,7 @@ export class BasaltHost implements ActiveBasaltHost {
       devBridgeEnabled: options.devBridgeEnabled,
       wasmLoader: options.wasmLoader,
     });
-    this.overlayHost = new OverlayHost(this.rootEl);
+    this.overlayHost = new OverlayHost(this.rootEl, { keymap: this.services.keymap });
     this.listen = options.listen ?? platformListen;
     this.switchTimeoutMs = options.switchTimeoutMs ?? DEFAULT_VAULT_SWITCH_TIMEOUT_MS;
     this.quitTimeoutMs = options.quitTimeoutMs ?? DEFAULT_QUIT_TIMEOUT_MS;

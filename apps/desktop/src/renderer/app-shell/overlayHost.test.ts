@@ -9,8 +9,10 @@ import {
   createVaultModalStore,
   type VaultModalStore,
 } from "../features/vault/runtime";
+import { createCommandService } from "@workspace/commands/pure";
+import { createKeybindingService } from "@workspace/keybindings/pure";
 import { mountVanillaPopover } from "@workspace/ui/components/ui/vanilla-primitive";
-import { OverlayHost } from "./overlayHost";
+import { OverlayHost, type OverlayKind } from "./overlayHost";
 
 let useVaultModalStore: VaultModalStore;
 let useSettingsModalStore: SettingsModalController;
@@ -344,5 +346,94 @@ describe("OverlayHost", () => {
 
     host.dispose();
     expect(root.querySelector("[data-basalt-notice-stack]")).toBeNull();
+  });
+
+  it("owns isolated keymap scopes and ref-counted modal context for every overlay kind", () => {
+    const keymap = createKeybindingService({
+      commands: createCommandService(),
+    });
+    const background = vi.fn();
+    keymap.registerAction("background", background);
+    keymap.register({ key: "CmdOrCtrl+P", action: "background" });
+    const host = new OverlayHost(null, { keymap });
+    const kinds: OverlayKind[] = [
+      "command-palette",
+      "search",
+      "quick-switcher",
+      "settings",
+      "export",
+      "template-picker",
+      "create-task",
+      "paste-as",
+      "composer",
+      "theme-picker",
+      "file-recovery",
+      "lightbox",
+      "delete-confirm",
+      "plugin-modal",
+      "plugin-prompt",
+      "plugin-notice",
+    ];
+    try {
+      for (const kind of kinds) {
+        const id = `overlay:${kind}`;
+        host.openOverlay({ id, kind });
+        expect(keymap.getContext().modalOpen).toBe(true);
+        expect(keymap.getScopeManager().currentScope().name).toBe(
+          `overlay:${kind}`,
+        );
+        expect(keymap.getScopeManager().currentScope().isolate).toBe(true);
+        const shortcut = new KeyboardEvent("keydown", {
+          key: "p",
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        });
+        expect(keymap.handleKeydown(shortcut)).toBe(false);
+        expect(background).not.toHaveBeenCalled();
+        const escape = new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        });
+        expect(keymap.handleKeydown(escape)).toBe(true);
+        expect(host.getOverlays()).toEqual([]);
+        expect(keymap.getContext().modalOpen).toBe(false);
+        expect(keymap.getScopeManager().currentScope().name).toBe("root");
+      }
+    } finally {
+      host.dispose();
+      keymap.dispose();
+    }
+  });
+
+  it("keeps sibling modal context and scope isolation until the last overlay closes", () => {
+    const keymap = createKeybindingService({
+      commands: createCommandService(),
+    });
+    const host = new OverlayHost(null, { keymap });
+    try {
+      host.openOverlay({ id: "settings", kind: "settings" });
+      host.openOverlay({ id: "search", kind: "search" });
+      expect(keymap.getContext().modalOpen).toBe(true);
+      host.closeOverlay("settings");
+      expect(keymap.getContext().modalOpen).toBe(true);
+      expect(keymap.getScopeManager().currentScope().name).toBe(
+        "overlay:search",
+      );
+
+      // Escape closes the remaining sibling before the modal context clears.
+      const escape = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(keymap.handleKeydown(escape)).toBe(true);
+      expect(host.getOverlays()).toEqual([]);
+      expect(keymap.getContext().modalOpen).toBe(false);
+    } finally {
+      host.dispose();
+      keymap.dispose();
+    }
   });
 });

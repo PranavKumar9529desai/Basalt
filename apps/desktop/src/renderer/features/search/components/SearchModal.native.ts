@@ -1,5 +1,4 @@
 import { createIconSvg } from "@workspace/icons";
-import { ContextKey, type KeybindingService } from "@workspace/keybindings/pure";
 import { createPromptHeader, type PromptHeader } from "@workspace/ui/components/prompt";
 import {
   mountVanillaButton,
@@ -36,12 +35,13 @@ export interface MountSearchModalOptions {
   onOpen: (path: string, target?: { line?: number; mode?: LeafMode }) => void;
   previewDeps: PreviewDeps;
   app?: SearchAppLike | null;
-  keymap?: KeybindingService;
   services?: ViewServices;
 }
 
 export interface SearchModalHandle {
   update(next: Partial<Pick<MountSearchModalOptions, "onOpen" | "previewDeps">>): void;
+  /** Clear a non-empty query first, otherwise close the modal. */
+  handleEscape(): void;
   destroy(): void;
 }
 
@@ -72,13 +72,13 @@ export function mountSearchModal(
   const maybeSearch: SearchController | undefined = options.app?.search;
   let onOpen = options.onOpen;
   let previewDeps = options.previewDeps;
-  const keymap = options.keymap;
   if (!maybeSearch) {
     return {
       update(next) {
         if (next.onOpen) onOpen = next.onOpen;
         if (next.previewDeps) previewDeps = next.previewDeps;
       },
+      handleEscape() {},
       destroy() {},
     };
   }
@@ -88,11 +88,7 @@ export function mountSearchModal(
   let open = false;
   let activeQuery = search.getState().searchQuery;
   let selectedMatch: MatchRowData | undefined;
-  let previousFocus: HTMLElement | null = null;
   let focusTimer: ReturnType<typeof setTimeout> | null = null;
-  let scope: ReturnType<KeybindingService["pushScope"]> | null = null;
-  let scopeOff: (() => void) | null = null;
-  let modalContextSet = false;
   let pendingPreviewPath: string | null = null;
   let previewScheduler: RunOnceScheduler | null = null;
   let lastPreviewKey = "";
@@ -169,6 +165,7 @@ export function mountSearchModal(
       "backdrop-blur-[6px] bg-[var(--sat-overlay-scrim)]",
     ),
     contentAttributes: { "data-search-dialog": "" },
+    finalFocus: "none",
     onOpenChange: (nextOpen) => {
       if (!nextOpen) search.getState().closeSearch();
     },
@@ -177,59 +174,10 @@ export function mountSearchModal(
     },
   });
 
-  function captureFocus(): void {
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement &&
-      active !== document.body &&
-      active !== document.documentElement
-    ) {
-      previousFocus = active;
-    }
-  }
-
-  function restoreFocus(): void {
-    const target = previousFocus;
-    previousFocus = null;
-    if (target?.isConnected) target.focus({ preventScroll: true });
-  }
-
   function clearFocusTimer(): void {
     if (focusTimer !== null) {
       clearTimeout(focusTimer);
       focusTimer = null;
-    }
-  }
-
-  function registerScope(): void {
-    if (!keymap || scope) return;
-    keymap.setContext(ContextKey.ModalOpen, true);
-    modalContextSet = true;
-    scope = keymap.pushScope(undefined, "SearchModal", true);
-    scopeOff = scope.register("Escape", (event) => {
-      const input = header.inputElement;
-      if (input.value !== "") {
-        event.preventDefault();
-        clearInput();
-        return true;
-      }
-      event.preventDefault();
-      search.getState().closeSearch();
-      return true;
-    });
-  }
-
-  function unregisterScope(): void {
-    if (!keymap) return;
-    scopeOff?.();
-    scopeOff = null;
-    if (scope) {
-      keymap.popScope(scope);
-      scope = null;
-    }
-    if (modalContextSet) {
-      keymap.setContext(ContextKey.ModalOpen, false);
-      modalContextSet = false;
     }
   }
 
@@ -287,6 +235,14 @@ export function mountSearchModal(
     search.getState().closeSearch();
   }
 
+  function handleEscape(): void {
+    if (header.inputElement.value !== "") {
+      clearInput();
+      return;
+    }
+    handleClose();
+  }
+
   function openSelected(mode: LeafMode = "current"): void {
     if (!selectedMatch) return;
     onOpen(selectedMatch.file.path, {
@@ -335,13 +291,11 @@ export function mountSearchModal(
     const state = search.getState();
     if (state.isSearchOpen !== open) {
       if (state.isSearchOpen) {
-        captureFocus();
         open = true;
         activeQuery = state.searchQuery;
         header.setQuery(activeQuery);
         lastPreviewKey = "";
         dialog.setOpen(true);
-        registerScope();
         clearFocusTimer();
         focusTimer = setTimeout(() => {
           focusTimer = null;
@@ -351,7 +305,6 @@ export function mountSearchModal(
         open = false;
         cancelPreviewSchedule();
         clearFocusTimer();
-        unregisterScope();
         dialog.setOpen(false);
         preview.update({
           selectedMatch: undefined,
@@ -362,7 +315,6 @@ export function mountSearchModal(
           previewError: null,
           previewDeps,
         });
-        restoreFocus();
       }
     }
     if (!open) return;
@@ -477,6 +429,7 @@ export function mountSearchModal(
         syncFromStore();
       }
     },
+    handleEscape,
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -487,17 +440,13 @@ export function mountSearchModal(
       previewScheduler?.dispose();
       previewScheduler = null;
       clearFocusTimer();
-      unregisterScope();
       dialog.destroy();
       optionsHandle.destroy();
       closeButton.destroy();
       header.destroy();
       list.destroy();
       preview.destroy();
-      if (open) {
-        open = false;
-        restoreFocus();
-      }
+      open = false;
     },
   };
 }

@@ -299,6 +299,7 @@ export function createAppRuntime(
     workspace,
     contributions: activeContributions,
     overlayHost: options.overlayHost,
+    keymap: activeKeymap,
     disposables,
   });
   disposables.add(app.presentation.closedLeaves.track(workspace, app.events));

@@ -12,7 +12,8 @@
  *   1. every non-internal adapter has `docs/ui/adapters/<name>.md`;
  *   2. every non-internal adapter has a row in `docs/ui/adapters/README.md`;
  *   3. every identifier in a README Exports cell is exported by its source;
- *   4. every adapter path cited in a doc or the README exists.
+ *   4. every adapter path cited in a doc or the README exists;
+ *   5. stale per-adapter docs and README rows fail even with zero adapters.
  *
  * `--root` redirects every path, so fixture trees can prove each failure.
  *
@@ -102,16 +103,14 @@ function citedAdapterPaths(text: string): string[] {
 export function checkUiDocs(root: string): string[] {
   const problems: string[] = [];
   const adapters = adapterModules(root);
-  if (adapters.length === 0) {
-    if (!existsSync(path.join(root, ADAPTERS_DIR))) {
-      problems.push(`MISSING_ADAPTERS: no adapter modules under ${ADAPTERS_DIR}`);
-    }
-    return problems;
+  const hasAdaptersDir = existsSync(path.join(root, ADAPTERS_DIR));
+  if (!hasAdaptersDir) {
+    problems.push(`MISSING_ADAPTERS: no adapter modules under ${ADAPTERS_DIR}`);
   }
 
   const readmePath = path.join(root, README);
   const readme = readIfExists(readmePath);
-  if (readme === null) {
+  if (readme === null && adapters.length > 0) {
     problems.push(`MISSING_README: ${README}`);
   }
   const rows = readme === null ? [] : readmeRows(readme);
@@ -123,6 +122,15 @@ export function checkUiDocs(root: string): string[] {
         .map((entry) => entry.slice(0, -".md".length))
     : [];
   const docSet = new Set(docs);
+
+  // Dead per-adapter docs and README rows fail even when zero adapters remain.
+  for (const name of docs) {
+    if (!adapters.includes(name)) {
+      problems.push(
+        `DEAD_ADAPTER_DOC: ${DOCS_DIR}/${name}.md has no adapter module`,
+      );
+    }
+  }
 
   // 1 + 2: every adapter has a doc and a README row.
   for (const name of adapters) {

@@ -82,8 +82,7 @@ explorer lives in `app-shell/views/`), `tabs/` (types/styles/reflow geometry),
 `lightbox/`, `indexing-toast/`, `obsidian-import-toast/`, `recovery-toast/`,
 `theme-preview/`, `brand/`, `window-controls/`, `dock/` (geometry helpers),
 `sash/` (border helpers), `palette-shell/` (highlight helpers),
-`searchable-picker/` (reorder + types), `preview.ts`, `benchmarkTiming.ts`, and
-`vanillaStore.ts`.
+`searchable-picker/` (reorder + types), `preview.ts`, and `benchmarkTiming.ts`.
 
 The deleted `.tsx` React adapters listed in earlier revisions (`accordion`,
 `alert-dialog`, `autocomplete`, `badge`, `button`, `calendar`, `checkbox`,

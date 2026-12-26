@@ -1,8 +1,3 @@
-import {
-  ContextKey,
-  type KeybindingService,
-} from "@workspace/keybindings/pure";
-
 import { QuickSwitcherController } from "../lib/switcherController";
 import type { SearchController } from "../lib/searchController";
 import type { QuickSwitcherOpenOptions } from "../types";
@@ -22,8 +17,6 @@ export interface MountQuickSwitcherOptions {
   recentPaths?: string[];
   /** Optional lazy getter for recent paths, invoked once on switcher open. */
   getRecentPaths?: () => string[];
-  /** Optional host keymap for modal scope isolation. */
-  keymap?: KeybindingService;
   /** Injected view registry for row icon resolution. */
   views?: ViewRegistryLike;
 }
@@ -38,37 +31,8 @@ export function mountQuickSwitcher(
   const search = options.search;
   if (!search) return { destroy() {} };
 
-  const keymap = options.keymap;
   let controller: QuickSwitcherController | null = null;
   let destroyed = false;
-  let scope: ReturnType<KeybindingService["pushScope"]> | null = null;
-  let scopeOff: (() => void) | null = null;
-  let modalContextSet = false;
-
-  const registerScope = (): void => {
-    if (!keymap || scope) return;
-    keymap.setContext(ContextKey.ModalOpen, true);
-    modalContextSet = true;
-    scope = keymap.pushScope(undefined, "QuickSwitcher", true);
-    scopeOff = scope.register("Escape", () => {
-      search.getState().closeSwitcher();
-      return true;
-    });
-  };
-
-  const unregisterScope = (): void => {
-    if (!keymap) return;
-    scopeOff?.();
-    scopeOff = null;
-    if (scope) {
-      keymap.popScope(scope);
-      scope = null;
-    }
-    if (modalContextSet) {
-      keymap.setContext(ContextKey.ModalOpen, false);
-      modalContextSet = false;
-    }
-  };
 
   const callbacks = {
     search,
@@ -100,13 +64,11 @@ export function mountQuickSwitcher(
       getRecentPaths: callbacks.getRecentPaths,
       views: callbacks.views,
     });
-    registerScope();
   };
 
   const destroyController = (): void => {
     const current = controller;
     controller = null;
-    unregisterScope();
     current?.destroy();
   };
 

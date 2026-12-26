@@ -9,14 +9,13 @@
 
 - Status: accepted
 - Implementation correction (../../../ARCHITECTURE.md)):
-  the live `SettingsClient` API is `get/getAll/set/applyAll/onChanged` (no
-  `refresh()`/`replaceAll()`); boot/import use `applyAll`, and the manifest has
-  `boot`/`set_setting` (no `get_settings`/`get_vault_settings`/`set_vault_setting`
-  endpoints). The TS/UI adapter seam is `@ui-sdk/react` behind `packages/ui`
-  adapters, not Radix directly. **Known double-source to resolve:** TS
-  `settingScope()` (vault list, default app), Rust `SettingScope::of_key` (12-key
-  app list, default vault), and onboarding's scope map disagree for several keys;
-  see `ARCHITECTURE.md` §9 before relying on a tier.
+  the live `SettingsClient` API is `get/getAll/set/applyAll/onChanged` plus
+  per-key `signal()` (no `refresh()`/`replaceAll()`); boot/import use
+  `applyAll`, and the manifest has `boot`/`set_setting` (no
+  `get_settings`/`get_vault_settings`/`set_vault_setting` endpoints). The TS/UI
+  seam is the framework-free `vanilla-primitive/` mounts over `@ui-sdk/core`
+  in `packages/ui`; `@ui-sdk/react` and first-party React adapters are deleted
+  (ADR-0136/0151). Scope is Rust-generated and single-source.
 
 ## §1 (Settings Tab Registry) — `settingsRegistry`
 Settings tabs register dynamically; no hardcoded navigation arrays. Each section declares `id`, `label`, `group` (`options` / `core-plugins` / `community-plugins`), `icon`, `order`, optional `pluginId`, `isEnabled` predicate, optional `component` for complex sections and optional `specs: SettingItemSpec[]` for declarative rendering. Loading/enabling a core plugin calls `settingsRegistry.register(...)`; disabling it calls `unregister(id)`, and if that section was open, `activeSection` falls back to `general`. Section families: Appearance (accent color, font family, base font size, §1.B), Editor (§1.C), Files & links (§1.D), Daily notes, Templates, Tasks, Hotkeys, Core plugins, Community plugins.
@@ -25,7 +24,7 @@ Settings tabs register dynamically; no hardcoded navigation arrays. Each section
 Standard controls are declared, not hand-written: `toggle`, `text`, `number`, `dropdown`, `slider`, `button`, `button-group`, `color`. A spec declares `key` (store binding), `name`, optional ReactNode `description`, optional `heading` divider, control options (dropdown items, slider min/max/step, button specs), `keywords` for search, and optional `disabled`/`onChange`. Simple spec groups render as one rounded card of `setting-items`; complex sections (hotkeys, plugin manager) use registered components.
 
 ## §3 (Visual Primitives & Obsidian Layout Parity)
-All UI is built from modular stateless primitives styled with `--sat-*` tokens and shadcn/Radix wrappers. `SettingItem` is a two-column row — left name + description, right control widget — separated by `--sat-layout-border`; `SettingHeading` is an `h3` sub-section divider with optional description; control widgets come from `@workspace/ui` (switch, select, button/button group, text/number input, slider, color picker). No raw markup or ad-hoc colors.
+All UI is built from modular stateless vanilla primitive mounts over `@ui-sdk/core` styled with `--sat-*` tokens baked into the mounts. `SettingItem` is a two-column row — left name + description, right control widget — separated by `--sat-layout-border`; `SettingHeading` is an `h3` sub-section divider with optional description; control widgets come from `@workspace/ui` (`mountVanillaSwitch`, `mountVanillaSelect`, `mountVanillaButton`, inputs, slider, color inputs). No raw markup or ad-hoc colors.
 
 ## §4 (Navigation & Sidebar Architecture)
 The sidebar groups sections into Options, Core plugins and Community plugins, with a leading search input for real-time deep filtering. Matching items produce count badges; non-matching sections are hidden during search; the active section is accented.
@@ -39,8 +38,8 @@ Three clean tiers:
 - **Tier 2 — Vault:** `WorkspaceDb::vault_settings` table (redb, schema v2); `get_vault_settings`/`set_vault_setting`. Template folder, daily note format, attachment folder, enabled core plugins. A `.basalt/settings.json` sidecar is rejected — it would be a second durability model for the same vault.
 - **Tier 3 — Plugin:** `.basalt/plugins/<id>/data.json`, plugin storage APIs. Plugin caches and custom query presets.
 
-`DEFAULTS ⊕ app ⊕ vault` — the vault tier wins per key; only default-only keys are deleted on revert. Reactivity: frontend Zustand store updates optimistically (0 ms), writes flush to Rust in the background, and components subscribe via `useSetting(key)`.
+`DEFAULTS ⊕ app ⊕ vault` — the vault tier wins per key; only default-only keys are deleted on revert. Reactivity: `SettingsClient` updates its per-key signals and emits `settings:changed` optimistically (0 ms), writes flush to Rust in the background, and UI surfaces subscribe to `settings.onChanged`/`settings.signal(key)` with no Zustand store.
 
-**Authority (current):** `App.settings` (`SettingsClient`, ADR-0139 §2.6) is the sole frontend owner of the merged map, seeded from the boot payload (`DEFAULTS ⊕ app ⊕ vault`) when the hub is constructed. `set(key, value)` lands the value locally and emits `settings:changed` synchronously (0 ms for React readers), then persists through `set_setting`; a rejected persist restores the prior value, emits the rollback, and rethrows. `refresh()` returns the local merged values — the generated contract carries no standalone settings query, so refresh issues no `boot` RPC; a boot or import payload applies through `replaceAll`. `AppRuntime` binds the client to the Zustand settings store (`bindSettingsClient(app.settings)`) at runtime creation and unbinds on dispose, leaving `useSettingsStore` / `useSetting(key)` as a passive projection for React subscribers. Non-React runtime reads (e.g. the vault tree `fileSortOrder`) read `app.settings` directly. Session ownership and lifecycle (binding lifetime, seed/replace points) live in ADR-0139 §2.6.
+**Authority (current):** `App.settings` (`SettingsClient`, ADR-0139 §2.6, ADR-0149 §3) is the sole frontend owner of the merged map, seeded from the boot payload (`DEFAULTS ⊕ app ⊕ vault`) when the hub is constructed. `set(key, value)` lands the value locally, updates per-key signals and emits `settings:changed` synchronously (0 ms), then persists through `set_setting`; a rejected persist restores the prior value, emits the rollback, and rethrows. `applyAll` applies boot/import payloads; there is no standalone settings query. UI surfaces subscribe through `settings.onChanged`/`settings.signal(key)` or `app.events`, and runtime reads (e.g. vault tree `fileSortOrder`) read `app.settings` directly. There is no Zustand store or React hook projection. Session ownership and vault-overlay replacement live in ADR-0152.
 
 **Non-goals:** no native OS multi-window settings popout in v1 (in-app modal overlay only); no cloud sync backend (Account/License are UI placeholders); no arbitrary CSS injection sandbox until a dedicated security ADR. Plugins get styled, searchable, accessible settings from `specs` with zero React UI code; all commands remain configurable even outside their active context.

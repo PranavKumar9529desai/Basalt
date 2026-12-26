@@ -124,13 +124,9 @@ describe("native SearchModal", () => {
     }
   });
 
-  it("clears a nonempty query on Escape, closes on the second Escape, and restores focus", async () => {
+  it("clears a nonempty query on Escape and closes on the second Escape", async () => {
     const search = createSearchController();
     const { app } = makeApp(search);
-    const trigger = document.createElement("button");
-    trigger.textContent = "trigger";
-    document.body.appendChild(trigger);
-    trigger.focus();
     seedSearch(search);
     const handle = mountSearchModal({
       app,
@@ -154,7 +150,6 @@ describe("native SearchModal", () => {
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
     expect(search.getState().isSearchOpen).toBe(false);
-    expect(document.activeElement).toBe(trigger);
     handle.destroy();
   });
 

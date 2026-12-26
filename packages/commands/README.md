@@ -1,150 +1,112 @@
 # @workspace/commands — CommandService
 
-Global command registry for the Basalt workspace. Owns every executable
-command (palette actions, keybinding targets): static metadata from
-`commands.json`, runtime callbacks registered by features and the shell.
+Pure TypeScript command registry for the Basalt workspace. Owns every
+executable command (palette actions, keybinding targets): static metadata from
+`commands.json`, runtime declarations from features and the shell, validation
+against the unfiltered manifest, and pinned/recent command state.
 
-A **plain TypeScript service** — no React hooks, no context providers.
-Icons are the one React touchpoint: `registerCommand` builds an icon
-element internally via `createElement`.
-
-Depends only on `@workspace/ui` (for the shared glyph registry) and
-`@workspace/utils`; `service.ts` never imports from features or the app shell.
+No React, no host runtime, no UI imports. Icons are semantic names resolved
+through the shared pure `@workspace/icons` registry; there is no JSX or icon
+element construction here.
 
 ## Architecture
 
 ```
 packages/commands/
-├── commands.json   ← static metadata (id, name, category, icon) — source of truth for ids
-├── types.ts        ← CommandMetadata + Command types
-├── service.ts      ← CommandService class + commandService singleton
-├── icons.ts        ← icon name → shared glyph component resolver (re-exported from @workspace/ui)
-└── index.ts        ← public API barrel
+├── commands.json              ← static metadata (id, name, category, icon) — source of truth for ids
+├── types.ts                   ← CommandMetadata, Command, palette/menu types
+├── service.ts                 ← CommandService class
+├── declaration.ts             ← commandDeclaration / defineCommand / declareCommands
+├── validation.ts              ← validateCommandDeclarations diagnostics
+├── default-keybindings.ts     ← REQUIRED_DEFAULT_KEYBINDINGS (default Escape/modal bindings)
+├── command-ids.generated.ts   ← generated CommandId union (run scripts/checks/gen-command-ids.ts)
+├── menu/                      ← context-menu tree builder
+├── pinned.ts, recents.ts      ← bounded pinned/recent command stores
+├── pure.ts, index.ts          ← public barrel
+└── tests/                     ← colocated behavior tests
 ```
+
+Depends only on `@workspace/icons` and `@workspace/utils`; the package never
+imports from features, the app shell, or the host runtime.
 
 ## Public API
 
 ```ts
 import {
-  commandService, // singleton
+  COMMANDS,
   CommandService,
+  createCommandService,
+  commandDeclaration,
+  defineCommand,
+  declareCommands,
+  validateCommandDeclarations,
   type Command,
   type CommandMetadata,
-} from "@workspace/commands";
+} from "@workspace/commands/pure";
 ```
 
 ### Service methods
 
-| Method                                          | Purpose                                                                                                |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `registerCommand(id, callback?, checkCallback?)`| Attach a callback to an id declared in `commands.json`; merges JSON metadata with the runtime callback |
-| `register(cmd)`                                 | Raw registration with a complete `Command` object (bypasses the metadata lookup)                       |
-| `unregister(id)`                                | Remove a registered command                                                                            |
-| `execute(id)`                                   | Safe dual-phase execution (`checkCallback(false)` or `callback()`); returns `boolean`                  |
-| `hasCommand(id)`                                | O(1) existence check — used by the keybinding hot path                                                 |
-| `isAvailable(id)`                               | Checks if command is currently available via `checkCallback(true)`                                     |
-| `isRepeatable(id)`                              | Checks if holding shortcut allows auto-repeat (`repeatable: true`)                                     |
-| `getAllCommands()`                              | All registered commands, completely unfiltered (used by Settings -> Hotkeys UI)                        |
-| `getAvailableCommands()`                        | Commands whose `checkCallback(true)` passes (used by Command Palette)                                  |
-| `getCommands()`                                 | Backward-compatible alias to `getAvailableCommands()`                                                  |
-| `getMetadata()`                                 | Static metadata, verbatim from `commands.json`                                                         |
-## Registering Commands
+| Method | Purpose |
+| --- | --- |
+| `register(cmd)` | Register a complete `Command`; returns `IDisposable` |
+| `unregister(id)` | Remove a registered command |
+| `execute(id, ...args)` | Check availability inside `try/catch`, run action; returns `boolean` |
+| `hasCommand(id)` | O(1) existence check — used by the keybinding hot path |
+| `isAvailable(id)` | Evaluates the command's `available()` predicate safely |
+| `isRepeatable(id)` | Checks whether holding a shortcut allows auto-repeat |
+| `getAllCommands()` | All registered commands, completely unfiltered (Settings → Hotkeys) |
+| `getAvailableCommands()` | Commands whose `available()` passes (Command Palette) |
+| `getCommands()` | Alias to `getAvailableCommands()` |
+| `getRankedCommands(query)` | Palette ordering: pinned, recent, then fuzzy-ranked available commands |
+| `getPaletteStep(id)` | Returns an available command's `paletteStep` provider or inline step |
+| `registerStepProvider(id, provider)` / `unregisterStepProvider(id)` | Multi-step palette provider seam |
+
+## Declaring Commands
 
 `commands.json` is the **single source of truth** for what commands exist.
-Features and the shell attach callbacks to those ids:
+Features and the shell declare actions, availability, default keybindings and
+context-menu metadata once through `commandDeclaration`, then contribute them
+through `ContributionHost` (which owns disposal and collision checks):
 
 ```ts
-import { commandService } from "@workspace/commands";
+import {
+  commandDeclaration,
+  defineCommand,
+  type CommandDeclarationServices,
+} from "@workspace/commands/pure";
 
-// Simple registration (feature-owned, at module import time):
-commandService.registerCommand("search:open", () => {
-  useSearchStore.getState().openSearch();
+const declaration = commandDeclaration("search:open", {
+  available: () => true,
+  action: () => openSearch(),
+  defaultKeybinding: "CmdOrCtrl+Shift+F",
 });
 
-// With dual-phase checkCallback (Obsidian model):
-// - checking = true (Palette): returns whether the command is currently available
-// - checking = false (Execution): executes immediately and returns boolean
-commandService.registerCommand(
-  "tabs:close-active",
-  closeActiveTab,
-  (checking) => {
-    const hasTab = resolveActiveTab() != null;
-    if (!hasTab) return false;
-    if (checking) return true;
-    closeActiveTab();
-    return true;
-  },
-);
+const registration = defineCommand(declaration, services);
 ```
+
+`declareCommands(declarations, services, { manifest, requiredDefaults })`
+validates before registering: the combined declarations must cover every
+manifest id, every required default keybinding must target a declared command
+and exist in its declaration keybindings, and every icon name must resolve.
 
 Semantics:
 
-- **Unknown id** — `registerCommand` logs a warning and assigns default fallback
-  metadata `{ id, name: id, category: "General" }` rather than silently dropping
-  the command, ensuring dynamic or plugin commands are never dropped.
-- **Duplicate id** — both paths route through `register`, which logs a
-  warning and **overwrites** the previous registration.
-- **Icons** — `registerCommand` resolves `metadata.icon` through the
-  shared glyph registry (via `icons.ts`) and builds a React element at
-  size `meta.iconSize ?? 16`; the raw `register(cmd)` path receives
-  `icon: React.ReactNode` directly. Prefer metadata icons over passing
-  JSX in feature command definitions so `commands.json` stays authoritative.
-Commands that depend on runtime hook data are registered by the shell in
-effect cleanup patterns:
-
-```tsx
-// app-shell — commands that reach the workspace controller:
-useEffect(() => {
-  commandService.registerCommand("app:new-file", () =>
-    ws.controller.createNoteInstant(),
-  );
-  return () => commandService.unregister("app:new-file");
-}, [ws.controller]);
-```
-
-`registerCommand` returns an `IDisposable`; add it to a `DisposableStore` for
-cleanup. Its `dispose()` calls `unregister(id)`, which returns `void`.
-
-## Integration
-
-- **CommandPalette** — `apps/desktop/src/renderer/features/editor/components/CommandPalette.tsx`
-  reads `commandService.getCommands()` fresh each time the palette opens and
-  dispatches `commandService.execute(id)` on select.
-- **Keybindings** — `@workspace/keybindings` binds hotkeys to command ids.
-  Its service gates binding resolution on `commandService.hasCommand(id)`
-  and dispatches through `commandService.execute(id)`; keybinding rules live
-  in that package, not here.
-
-## Command IDs
-
-`feature:action-name` — e.g. `app:new-file`, `search:open`,
-`tabs:close-active`, `export:note`, `canvas:group-selection` (ADR-046).
-
-## Adding a New Command
-
-1. Add metadata to `packages/commands/src/commands.json`
-2. Declare the command once with its availability predicate, action and
-   optional default keybinding in the owning contribution list
-3. The declaration registers the command and its keybinding together
-
-## Types
-
-- `CommandMetadata` — static data from `commands.json`: `id`, `name`,
-  `category?`, `icon?` (icon-name string, resolved via `icons.ts`),
-  `iconSize?`
-- `Command` — metadata plus resolved `icon?: React.ReactNode`, `callback?:
-() => void | Promise<void>`, `checkCallback?: (checking: boolean) => boolean`,
-`repeatable?: boolean`, `allowPreview?: boolean`, `allowProperties?: boolean`
+- **Unfiltered manifest validation** — validation runs against the full
+  `COMMANDS` manifest; callers must not pre-filter it to declared ids, or
+  `manifest-id-without-handler` can never fire.
+- **Required defaults** — `required-default-without-declaration` covers a
+  required default whose command id is undeclared; `missing-default-keybinding`
+  covers a declared command missing its required default.
+- **Duplicate declaration** — `ContributionHost` rejects cross-owner
+  collisions; `CommandService.register` warns on overwrite.
+- **Icons** — `commandDeclaration` reads metadata from `commands.json` and
+  icon names resolve through `@workspace/icons`; `check:command-ids`,
+  `check:command-icons`, and `icon-metadata.test.ts` keep metadata and icon
+  names honest.
 
 See [ADR-090](../../docs/adr/foundations/0090-workspace-lifecycle.md) —
-hierarchical scopes and dual-phase commands: `checkCallback(checking)` separates
-palette listing queries from execution side-effects; `getAllCommands()` preserves
-customizability in settings.
+hierarchical scopes and command declarations; `getAllCommands()` keeps
+Settings → Hotkeys unfiltered.
 See [ADR-011](../../docs/adr/foundations/0011-workbench-registry.md) — registry-driven
-workbench: `commandService` is part of the architectural spine
-(`viewRegistry`/`leafRegistry`/`commandService`); features meet the shell only
-through string keys.
-
-See [ADR-046](../../docs/adr/plugins/0046-plugin-host.md) — core plugin
-architecture: command ids namespaced `x:action`; metadata in `commands.json`,
-callbacks via `commandService.registerCommand`.
+workbench: `commandService` is part of the architectural spine.

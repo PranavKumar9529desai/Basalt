@@ -24,12 +24,6 @@
     "icon": "edit"
   },
   {
-    "id": "modal:close",
-    "name": "Close active dialog",
-    "category": "Window",
-    "icon": "close"
-  },
-  {
     "id": "tabs:toggle-stacked",
     "name": "Toggle stacked tabs",
     "category": "Tabs",
