@@ -1,16 +1,19 @@
 import { EditorSelection, Transaction, type EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { isDocumentConflictError, type DocumentAuthority, type DocumentLease, type DocumentLeaseState, type DocumentRev, type LeafAdapter, type LeafPersistCas } from "@workspace/app-api";
+import {
+  isDocumentConflictError,
+  savedTextFingerprint,
+  type DocumentAuthority,
+  type DocumentLease,
+  type DocumentLeaseState,
+  type DocumentRev,
+  type LeafAdapter,
+  type LeafPersistCas,
+  type SavedTextDocument,
+} from "@workspace/app-api";
 import type { FileChangeBatch } from "@workspace/app-api";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
-import {
-  readNotePayload,
-  saveNotePayload,
-  savedTextFingerprint,
-  type CasDocTarget,
-  type CasSaveContext,
-  type NoteCasTracker,
-} from "./saveCas";
+import { readNotePayload, saveNotePayload } from "./saveCas";
 import { authorityDocumentApply } from "./viewEvents";
 import type { NoteIO } from "./types";
 
@@ -31,7 +34,6 @@ export interface MarkdownDocumentSurface {
   cachedState(path: string): EditorState | undefined;
   cachedText(path: string): string | undefined;
   cacheState(path: string, state: EditorState): void;
-  setSavedText(path: string, text: string): void;
   noteSaved(path: string): void;
   projectDirty(path: string): void;
   isDirty(path: string): boolean;
@@ -47,13 +49,6 @@ export class MarkdownLeafAdapter implements LeafAdapter<string> {
   path: string;
   private readonly io: NoteIO;
   private readonly host: MarkdownDocumentLeases;
-  /** Exact bytes the last persist committed: save-time linting can rewrite
-   *  the sent text, and the editor mirrors these back after the flush. */
-  private written: {
-    text: string;
-    rev: DocumentRev;
-    sent: string;
-  } | null = null;
 
   constructor(io: NoteIO, path: string, host: MarkdownDocumentLeases) {
     this.io = io;
@@ -65,29 +60,55 @@ export class MarkdownLeafAdapter implements LeafAdapter<string> {
     return this.host.documentText(this.path) ?? "";
   }
 
-  async load(): Promise<{ doc: string; rev: DocumentRev }> {
+  async load(): Promise<{
+    doc: string;
+    rev: DocumentRev;
+    fingerprint?: string;
+  }> {
     const payload = await readNotePayload(this.io, this.path);
-    return { doc: payload.content, rev: payload.rev ?? null };
+    return {
+      doc: payload.content,
+      rev: payload.rev ?? null,
+      ...(payload.fingerprint !== undefined
+        ? { fingerprint: payload.fingerprint }
+        : {}),
+    };
   }
 
   fingerprint(doc: string): string {
     return savedTextFingerprint(doc);
   }
 
-  async persist(doc: string, cas: LeafPersistCas): Promise<DocumentRev> {
+  async persist(
+    doc: string,
+    cas: LeafPersistCas,
+  ): Promise<{ rev: DocumentRev; written: string }> {
     const result = await saveNotePayload(this.io, this.path, doc, {
       expectedRev: cas.expected,
       force: cas.force,
     });
-    const text =
-      typeof result?.content === "string" ? result.content : doc;
-    const rev = result?.rev ?? cas.expected;
-    this.written = { text, rev, sent: doc };
-    return rev;
+    return {
+      rev: result?.rev ?? cas.expected,
+      written: typeof result?.content === "string" ? result.content : doc,
+    };
   }
 
   apply(doc: string, rev: DocumentRev): boolean {
     return this.host.applyDocument(this.path, doc, rev);
+  }
+
+  onSaved(
+    doc: string,
+    rev: DocumentRev,
+    context?: { sent: string; own: boolean },
+  ): boolean {
+    return this.host.handleSaved(
+      this.path,
+      doc,
+      rev,
+      context?.sent,
+      context?.own ?? false,
+    );
   }
 
   onConflict(state: "modified" | "deleted" | null): void {
@@ -98,21 +119,9 @@ export class MarkdownLeafAdapter implements LeafAdapter<string> {
     this.host.handleState(this.path, state);
   }
 
-  /** Move this adapter with a rename; the old written snapshot is stale. */
+  /** Move this adapter with a rename. */
   rename(to: string): void {
     this.path = to;
-    this.written = null;
-  }
-
-  /** Take the bytes committed by the last persist, once. */
-  takeWritten(): {
-    text: string;
-    rev: DocumentRev;
-    sent: string;
-  } | null {
-    const written = this.written;
-    this.written = null;
-    return written;
   }
 }
 
@@ -155,7 +164,10 @@ export class MarkdownDocumentLeases {
 
   /** Register this pane as a lease holder, seeded with the already-read disk
    *  state. A later pane on the same path inherits the shared baseline. */
-  acquire(path: string, seed: { doc: string; rev: DocumentRev; fingerprint?: string }): DocumentLease {
+  acquire(
+    path: string,
+    seed: { doc: string; rev: DocumentRev; fingerprint?: string },
+  ): DocumentLease {
     const existing = this.leases.get(path);
     if (existing) return existing;
     const adapter = new MarkdownLeafAdapter(this.surface.io, path, this);
@@ -183,6 +195,14 @@ export class MarkdownDocumentLeases {
     return this.leases.get(path)?.state();
   }
 
+  matchesSavedDoc(path: string, doc: SavedTextDocument): boolean {
+    return this.leases.get(path)?.matchesSavedDoc(doc) ?? false;
+  }
+
+  matchesSavedText(path: string, text: string): boolean {
+    return this.leases.get(path)?.matchesSavedText(text) ?? false;
+  }
+
   /** True when this pane's lease for `path` is dirty, conflicted, or deleted. */
   isDirty(path: string): boolean {
     const state = this.leases.get(path)?.state();
@@ -199,11 +219,6 @@ export class MarkdownDocumentLeases {
       }
     }
     return paths;
-  }
-
-  /** Bytes the last save of `path` committed, once. */
-  takeWritten(path: string): { text: string; rev: DocumentRev } | null {
-    return this.adapters.get(path)?.takeWritten() ?? null;
   }
 
   /** Unmount/close: flush under CAS, then unregister. */
@@ -262,9 +277,11 @@ export class MarkdownDocumentLeases {
       null;
   }
 
-  /** Apply authority bytes as a remote transaction. The selection is clamped
-   *  into the new document (no history, same shape as the sibling-broadcast
-   *  path), so a reload stays out of undo history. */
+  /**
+   * Apply authority bytes as a remote transaction. The selection is clamped
+   * into the new document (no history, same shape as the sibling-broadcast
+   * path), so a reload stays out of undo history.
+   */
   applyDocument(path: string, text: string, _rev: DocumentRev): boolean {
     const view = this.surface.appliedPath() === path
       ? this.surface.liveView()
@@ -272,7 +289,6 @@ export class MarkdownDocumentLeases {
     const state = view?.state ?? this.surface.cachedState(path);
     if (!state) return false;
     if (state.doc.toString() === text) {
-      this.surface.setSavedText(path, text);
       if (view) this.surface.cacheState(path, view.state);
       return true;
     }
@@ -298,8 +314,36 @@ export class MarkdownDocumentLeases {
     } else {
       this.surface.cacheState(path, tr.state);
     }
-    this.surface.setSavedText(path, text);
     this.surface.projectDirty(path);
+    return true;
+  }
+
+  /** One pane notification after a write settles (own write or sibling
+   *  adoption): apply the written bytes, cache, project status, emit saved. */
+  handleSaved(
+    path: string,
+    text: string,
+    rev: DocumentRev,
+    sent: string | undefined,
+    own: boolean,
+  ): boolean {
+    const view = this.surface.appliedPath() === path
+      ? this.surface.liveView()
+      : null;
+    const state = view?.state ?? this.surface.cachedState(path);
+    if (!state) return false;
+    const current = state.doc.toString();
+    if (own && sent !== undefined && current !== sent && current !== text) {
+      // Edits landed while the write was in flight: the newer text wins and
+      // the authority will re-dirty/re-save it.
+      this.projectedDirty.set(path, true);
+      this.surface.projectDirty(path);
+      return true;
+    }
+    if (!this.applyDocument(path, text, rev)) return false;
+    this.projectedDirty.set(path, false);
+    this.surface.projectDirty(path);
+    if (own) this.surface.noteSaved(path);
     return true;
   }
 
@@ -319,24 +363,6 @@ export class MarkdownDocumentLeases {
   handleState(path: string, state: DocumentLeaseState): void {
     if (state === "clean") {
       const was = this.projectedDirty.get(path) ?? false;
-      // Finalize the write here as well as in the explicit save flow: an
-      // authority-debounced autosave has no runCasSave around it. The adapter
-      // that persisted holds the exact written bytes (save-time linting).
-      const written = this.adapters.get(path)?.takeWritten();
-      if (written) {
-        this.projectedDirty.set(path, false);
-        const current = this.documentText(path);
-        this.surface.setSavedText(path, written.text);
-        if (current !== written.sent && current !== written.text) {
-          // Edits landed while the write was in flight: the newer text wins.
-          this.surface.projectDirty(path);
-          return;
-        }
-        this.applyDocument(path, written.text, written.rev);
-        this.surface.projectDirty(path);
-        this.surface.noteSaved(path);
-        return;
-      }
       if (!was) return;
       this.projectedDirty.set(path, false);
       this.surface.projectDirty(path);
@@ -359,63 +385,4 @@ export class MarkdownDocumentLeases {
     this.externalSource = undefined;
     void Promise.allSettled(leases.map((lease) => lease.release()));
   }
-}
-
-/** Controller primitives the save-flow context is assembled from. */
-export interface CasSaveHost {
-  leafId?: string;
-  io: NoteIO;
-  tracker: NoteCasTracker;
-  docTarget(path: string): CasDocTarget | null;
-  cacheDoc(path: string, state: EditorState): void;
-  cachedState(path: string): EditorState | undefined;
-  deleteCachedDoc(path: string): void;
-  isDirty(path: string): boolean;
-  markDirty(path: string): void;
-  clearDirtyAfterResolution(
-    path: string,
-    isActive: boolean,
-    emitNoteSaved: boolean,
-  ): void;
-  onConflictChange?: (conflict: boolean) => void;
-  lease(path: string): DocumentLease | undefined;
-  takeWritten(path: string): { text: string; rev: DocumentRev } | null;
-  rebase(path: string, doc: string, rev: DocumentRev): void;
-  read(path: string): Promise<{ content: string; rev?: string }>;
-}
-
-/** Assemble the runCasSave context: editor bookkeeping around one lease flush. */
-export function createCasSaveContext(host: CasSaveHost): CasSaveContext {
-  return {
-    leafId: host.leafId,
-    io: host.io,
-    cas: host.tracker,
-    getDocTarget: (path) => host.docTarget(path),
-    cacheDoc: (path, state) => host.cacheDoc(path, state),
-    getCachedState: (path) => host.cachedState(path),
-    deleteCachedDoc: (path) => host.deleteCachedDoc(path),
-    isDirtyPath: (path) => host.isDirty(path),
-    markDirty: (path) => host.markDirty(path),
-    clearDirtyAfterResolution: (path, isActive, emitNoteSaved) =>
-      host.clearDirtyAfterResolution(path, isActive, emitNoteSaved),
-    onConflictChange: host.onConflictChange,
-    flushLease: async (path, force) => {
-      const lease = host.lease(path);
-      if (!lease) return null;
-      if (force) await lease.resolveKeepMine();
-      else await lease.flush();
-      return host.takeWritten(path);
-    },
-    hasConflict: (path) => {
-      const state = host.lease(path)?.state();
-      return state === "conflict" || state === "deleted";
-    },
-    rebaseLease: (path, doc, rev) => host.rebase(path, doc, rev),
-    refreshLeaseBaseline: async (path) => {
-      const lease = host.lease(path);
-      if (!lease) return;
-      const payload = await host.read(path);
-      lease.rebase(payload.content, payload.rev ?? lease.revision());
-    },
-  };
 }

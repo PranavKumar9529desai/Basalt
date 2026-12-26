@@ -5,6 +5,12 @@ import type {
   DocumentRev,
   LeafAdapter,
 } from "./types";
+import {
+  matchesSavedDocumentFingerprint,
+  matchesSavedTextFingerprint,
+  savedTextFingerprintLength,
+  type SavedTextDocument,
+} from "./fingerprint";
 import { DocumentPath } from "./documentPath";
 import type { FileChangeBatch } from "../domain";
 
@@ -53,6 +59,35 @@ export class DocumentAuthority {
       if (entry.conflict || entry.isDirty()) dirty.push(path);
     }
     return dirty;
+  }
+
+  /** Canonical saved-text fingerprint of an open path's baseline. */
+  getSavedFingerprint(path: string): string | undefined {
+    return this.entries.get(path)?.fingerprint;
+  }
+
+  /** Length encoded in an open path's saved-text fingerprint. */
+  getSavedLength(path: string): number | undefined {
+    const fingerprint = this.entries.get(path)?.fingerprint;
+    return fingerprint === undefined
+      ? undefined
+      : savedTextFingerprintLength(fingerprint);
+  }
+
+  /** True when `text` matches an open path's canonical saved baseline. */
+  matchesSavedText(path: string, text: string): boolean {
+    return matchesSavedTextFingerprint(
+      this.entries.get(path)?.fingerprint,
+      text,
+    );
+  }
+
+  /** Doc-side saved match against an open path's canonical baseline. */
+  matchesSavedDoc(path: string, doc: SavedTextDocument): boolean {
+    return matchesSavedDocumentFingerprint(
+      this.entries.get(path)?.fingerprint,
+      doc,
+    );
   }
 
   /** Flush dirty leases for a single path, if open. */

@@ -84,13 +84,22 @@ export {
   type DocumentRev,
   type LeafAdapter,
   type LeafPersistCas,
+  type LeafSaveResult,
+  type LeafSaveSettlement,
 } from "./document/types";
 
 export { DocumentPath, type LeaseRecord } from "./document/documentPath";
 
 export { DocumentAuthority } from "./document/authority";
 
-export { stableDocumentFingerprint } from "./document/fingerprint";
+export {
+  matchesSavedDocumentFingerprint,
+  matchesSavedTextFingerprint,
+  savedTextFingerprint,
+  savedTextFingerprintLength,
+  stableDocumentFingerprint,
+  type SavedTextDocument,
+} from "./document/fingerprint";
 
 export {
   ViewStateRegistry,

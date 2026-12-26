@@ -10,12 +10,11 @@ import {
 } from "@workspace/editor";
 import { EditorView } from "@codemirror/view";
 import { subpathFlashField } from "@workspace/editor/live-preview";
-import { DocumentAuthority, ViewStateRegistry, type ViewTabInfo } from "@workspace/app-api";
+import { DocumentAuthority, savedTextFingerprint, ViewStateRegistry, type ViewTabInfo } from "@workspace/app-api";
 import type { EditorViewServices } from "../../types";
 import { createEndpointTables } from "@workspace/platform";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
-import { NoteCasTracker, savedTextFingerprint } from "./saveCas";
 import { TransportCallError } from "@workspace/platform";
 
 const conflictError = () =>
@@ -1505,9 +1504,8 @@ describe("EditorController", () => {
     }
   });
 
-  it("plain edits never run the full-text saved reconcile (ADR-0140/26)", async () => {
+  it("plain edits keep the document dirty without an immediate write", async () => {
     vi.useFakeTimers();
-    const matchesSpy = vi.spyOn(NoteCasTracker.prototype, "matchesSavedText");
     try {
       const { controller, io } = makeController(tabA, {
         readFile: vi.fn().mockResolvedValue("hello world"),
@@ -1518,21 +1516,18 @@ describe("EditorController", () => {
       const view = new EditorView({ parent });
       controller.setView(view);
       await vi.runAllTimersAsync();
-      matchesSpy.mockClear();
 
       // First edit (clean -> dirty) and a further plain edit while dirty:
-      // neither may materialize the document for a full-text fingerprint.
+      // neither may write or clear the dirty state.
       view.dispatch({ changes: { from: 0, insert: "x" } });
       expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
       view.dispatch({ changes: { from: 1, insert: "y" } });
       expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
-      expect(matchesSpy).not.toHaveBeenCalled();
       expect(io.saveFile).not.toHaveBeenCalled();
 
       controller.destroy();
       parent.remove();
     } finally {
-      matchesSpy.mockRestore();
       vi.useRealTimers();
     }
   });
@@ -1727,7 +1722,7 @@ function makeCasPane(
   document.body.appendChild(parent);
   const view = new EditorView({ parent });
   casController.setView(view);
-  return { controller: casController, io, view, parent, onConflictChange };
+  return { controller: casController, io, view, parent, onConflictChange, services };
 }
 
 describe("EditorController per-note CAS and conflict actions", () => {
@@ -1982,6 +1977,130 @@ describe("EditorController per-note CAS and conflict actions", () => {
       pane1.parent.remove();
       pane2?.controller.destroy();
       pane2?.parent.remove();
+      editorControllerRegistry.clear();
+    }
+  });
+
+  it("delivers one save settlement for lint-written bytes and emits note-saved once", async () => {
+    editorControllerRegistry.clear();
+    const saveFileWithRev = vi
+      .fn()
+      .mockResolvedValue({ content: "disk v1 linted", rev: "rev-linted" });
+    const { controller, view, parent, services } = makeCasPane(
+      "pane-cas-settlement",
+      tabA,
+      { saveFileWithRev },
+    );
+    const emit = vi.mocked(services.emitLifecycleEvent!);
+    try {
+      await vi.waitFor(() => expect(controller.getAppliedDocPath()).toBe(tabA.path));
+      emit.mockClear();
+
+      view.dispatch({ changes: { from: view.state.doc.length, insert: "   " } });
+      await controller.saveTab(tabA.id);
+
+      expect(saveFileWithRev).toHaveBeenCalledTimes(1);
+      expect(view.state.doc.toString()).toBe("disk v1 linted");
+      expect(controller.isDirty(tabA.id)).toBe(false);
+      expect(controller.getSavedFingerprint(tabA.path)).toBe(
+        savedTextFingerprint("disk v1 linted"),
+      );
+      expect(
+        emit.mock.calls.filter(([event]) => event === "workspace:note-saved"),
+      ).toHaveLength(1);
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+    }
+  });
+
+  it("shares the canonical saved fingerprint across split panes for lint-written bytes", async () => {
+    editorControllerRegistry.clear();
+    const authority = new DocumentAuthority();
+    let disk = "Initial text";
+    let revNum = 1;
+    const ioOverrides: Partial<NoteIO> = {
+      readFileWithRev: vi.fn(async () => ({ content: disk, rev: `r${revNum}` })),
+      saveFileWithRev: vi.fn(async (_path: string, content: string) => {
+        // Save-time lint rewrites the written bytes away from the sent text.
+        disk = `${content.trimEnd()} linted`;
+        revNum += 1;
+        return { content: disk, rev: `r${revNum}` };
+      }),
+    };
+    const tabA2: ViewTabInfo = { id: "tab-a-fp2", path: tabA.path, title: "a" };
+    const paneA = makeController(
+      tabA,
+      ioOverrides,
+      { documentAuthority: authority },
+      "pane-fp-a",
+    );
+    const paneB = makeController(
+      tabA2,
+      ioOverrides,
+      { documentAuthority: authority },
+      "pane-fp-b",
+    );
+    const parentA = document.createElement("div");
+    const parentB = document.createElement("div");
+    document.body.append(parentA, parentB);
+    const viewA = new EditorView({ parent: parentA });
+    const viewB = new EditorView({ parent: parentB });
+    try {
+      paneA.controller.setView(viewA);
+      paneB.controller.setView(viewB);
+      // Only pane A is broadcast-registered: pane B's only shared baseline is
+      // the canonical authority.
+      editorControllerRegistry.register("pane-fp-a", paneA.controller);
+      await vi.waitFor(() =>
+        expect(paneA.controller.getAppliedDocPath()).toBe(tabA.path),
+      );
+      await vi.waitFor(() =>
+        expect(paneB.controller.getAppliedDocPath()).toBe(tabA.path),
+      );
+
+      viewA.dispatch({
+        changes: { from: viewA.state.doc.length, insert: "   " },
+      });
+      await paneA.controller.saveTab(tabA.id);
+
+      const expected = savedTextFingerprint("Initial text linted");
+      expect(paneA.controller.getSavedFingerprint(tabA.path)).toBe(expected);
+      expect(paneB.controller.getSavedFingerprint(tabA.path)).toBe(expected);
+      expect(viewB.state.doc.toString()).toBe("Initial text linted");
+    } finally {
+      paneA.controller.destroy();
+      paneB.controller.destroy();
+      parentA.remove();
+      parentB.remove();
+      editorControllerRegistry.clear();
+    }
+  });
+
+  it("rekeys the canonical saved fingerprint and revision with a rename", async () => {
+    editorControllerRegistry.clear();
+    const readFileWithRev = vi.fn().mockResolvedValue({
+      content: "disk v1",
+      rev: "rev-1",
+      fingerprint: "6:rust-v1:rust-v1",
+    });
+    const renamedPath = "/v/a-renamed.md";
+    const { controller, parent } = makeCasPane("pane-cas-rekey", tabA, {
+      readFileWithRev,
+    });
+    try {
+      await vi.waitFor(() => expect(controller.getAppliedDocPath()).toBe(tabA.path));
+      expect(controller.getSavedFingerprint(tabA.path)).toBe("6:rust-v1:rust-v1");
+
+      controller.renameDoc(tabA.path, renamedPath);
+
+      expect(controller.getSavedFingerprint(tabA.path)).toBeUndefined();
+      expect(controller.getSavedFingerprint(renamedPath)).toBe("6:rust-v1:rust-v1");
+      expect(controller.getBaselineRev(renamedPath)).toBe("rev-1");
+    } finally {
+      controller.destroy();
+      parent.remove();
       editorControllerRegistry.clear();
     }
   });

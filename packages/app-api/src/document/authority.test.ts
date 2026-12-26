@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentAuthority } from "./authority";
+import { savedTextFingerprint } from "./fingerprint";
 import {
   DocumentConflictError,
   isDocumentConflictError,
@@ -92,6 +93,53 @@ class FakeAdapter implements LeafAdapter<Doc> {
 }
 
 const PATH = "notes/a.md";
+
+/** Saved-text document adapter used for canonical baseline query tests. */
+class TextAdapter implements LeafAdapter<string> {
+  doc: string;
+  disk: string;
+  diskRev: DocumentRev;
+  nextRev = 2;
+  /** When set, persist rewrites the sent bytes (save-time linting). */
+  written: string | null = null;
+  saves: Array<{ doc: string; cas: LeafPersistCas }> = [];
+  savedSettlements: Array<{ doc: string; rev: DocumentRev }> = [];
+  applyGate: Promise<void> | null = null;
+
+  constructor(doc = "v1", rev: DocumentRev = "r1", disk = doc) {
+    this.doc = doc;
+    this.disk = disk;
+    this.diskRev = rev;
+  }
+
+  serialize = (): string => this.doc;
+  fingerprint = savedTextFingerprint;
+  load = async (): Promise<{ doc: string; rev: DocumentRev }> => ({
+    doc: this.disk,
+    rev: this.diskRev,
+  });
+  persist = async (doc: string, cas: LeafPersistCas): Promise<{ rev: DocumentRev; written: string }> => {
+    this.saves.push({ doc, cas });
+    if (!cas.force && cas.expected !== this.diskRev) {
+      throw Object.assign(new Error("stale write"), { code: "conflict" });
+    }
+    const written = this.written ?? doc;
+    this.disk = written;
+    this.diskRev = `r${this.nextRev++}`;
+    return { rev: this.diskRev, written };
+  };
+  apply = async (doc: string, rev: DocumentRev): Promise<boolean> => {
+    if (this.applyGate) await this.applyGate;
+    this.doc = doc;
+    this.disk = doc;
+    this.diskRev = rev;
+    return true;
+  };
+  onSaved = (doc: string, rev: DocumentRev): void => {
+    this.doc = doc;
+    this.savedSettlements.push({ doc, rev });
+  };
+}
 
 async function settle(): Promise<void> {
   await Promise.resolve();
@@ -963,5 +1011,146 @@ describe("DocumentAuthority", () => {
     expect(unsubscribes).toBe(0);
     second.dispose();
     expect(unsubscribes).toBe(1);
+  });
+
+  it("exposes the canonical saved-text baseline through the lease and authority", () => {
+    const authority = makeAuthority();
+    const adapter = new TextAdapter("hello", "r1");
+    const fingerprint = savedTextFingerprint("hello");
+    const lease = authority.acquire(PATH, "leaf-a", adapter, {
+      doc: adapter.doc,
+      rev: "r1",
+      fingerprint,
+    });
+    const doc = {
+      length: 5,
+      sliceString: (from: number, to?: number) => "hello".slice(from, to),
+      toString: () => "hello",
+    };
+
+    expect(lease.getSavedFingerprint()).toBe(fingerprint);
+    expect(lease.getSavedLength()).toBe(5);
+    expect(lease.matchesSavedText("hello")).toBe(true);
+    expect(lease.matchesSavedText("hellx")).toBe(false);
+    expect(lease.matchesSavedText("hello ")).toBe(false);
+    expect(lease.matchesSavedDoc(doc)).toBe(true);
+
+    expect(authority.getSavedFingerprint(PATH)).toBe(fingerprint);
+    expect(authority.getSavedLength(PATH)).toBe(5);
+    expect(authority.matchesSavedText(PATH, "hello")).toBe(true);
+    expect(authority.matchesSavedText(PATH, "hellx")).toBe(false);
+    expect(authority.matchesSavedDoc(PATH, doc)).toBe(true);
+
+    // Same length, changed outside every sample window: only the full hash rejects.
+    const saved = "a".repeat(1000);
+    const edited = `${"a".repeat(100)}b${"a".repeat(899)}`;
+    const savedAuthority = makeAuthority();
+    const savedAdapter = new TextAdapter(saved, "r1");
+    const savedLease = savedAuthority.acquire(PATH, "leaf-a", savedAdapter, {
+      doc: savedAdapter.doc,
+      rev: "r1",
+    });
+    const editedDoc = {
+      length: edited.length,
+      sliceString: (from: number, to?: number) => edited.slice(from, to),
+      toString: () => edited,
+    };
+    expect(savedLease.matchesSavedDoc(editedDoc)).toBe(false);
+
+    expect(authority.getSavedFingerprint("missing.md")).toBeUndefined();
+    expect(authority.getSavedLength("missing.md")).toBeUndefined();
+    expect(authority.matchesSavedText("missing.md", "hello")).toBe(false);
+  });
+
+  it("rejects a saved-doc match on length or sample without materializing the doc", () => {
+    const authority = makeAuthority();
+    const adapter = new TextAdapter("hello", "r1");
+    const lease = authority.acquire(PATH, "leaf-a", adapter, {
+      doc: adapter.doc,
+      rev: "r1",
+    });
+
+    const lengthMismatch = {
+      length: 999,
+      sliceString: vi.fn(() => {
+        throw new Error("sliceString must not run on a length mismatch");
+      }),
+      toString: vi.fn(() => {
+        throw new Error("toString must not run on a length mismatch");
+      }),
+    };
+    expect(lease.matchesSavedDoc(lengthMismatch)).toBe(false);
+    expect(lengthMismatch.sliceString).not.toHaveBeenCalled();
+    expect(lengthMismatch.toString).not.toHaveBeenCalled();
+
+    const text = "xello";
+    const sampleMismatch = {
+      length: text.length,
+      sliceString: vi.fn((from: number, to?: number) => text.slice(from, to)),
+      toString: vi.fn(() => {
+        throw new Error("toString must not run on a sample mismatch");
+      }),
+    };
+    expect(lease.matchesSavedDoc(sampleMismatch)).toBe(false);
+    expect(sampleMismatch.sliceString).toHaveBeenCalled();
+    expect(sampleMismatch.toString).not.toHaveBeenCalled();
+  });
+
+  it("consumes a backend-provided fingerprint from open and external reload", async () => {
+    const authority = makeAuthority();
+    const adapter = new TextAdapter("v1", "r1");
+    adapter.load = async () => ({
+      doc: adapter.disk,
+      rev: adapter.diskRev,
+      fingerprint: adapter.disk === "v1" ? "1:rust-v1:rust-v1" : "2:rust-v2:rust-v2",
+    });
+    const lease = await authority.open(PATH, "leaf-a", adapter);
+    expect(lease.getSavedFingerprint()).toBe("1:rust-v1:rust-v1");
+
+    adapter.disk = "v2";
+    adapter.diskRev = "r2";
+    authority.notifyExternal(batch(PATH));
+    await settle();
+
+    expect(lease.getSavedFingerprint()).toBe("2:rust-v2:rust-v2");
+    expect(adapter.doc).toBe("v2");
+
+    lease.rebase("v3", "r3", "3:rust-v3:rust-v3");
+    expect(lease.getSavedFingerprint()).toBe("3:rust-v3:rust-v3");
+    expect(authority.getSavedFingerprint(PATH)).toBe("3:rust-v3:rust-v3");
+  });
+
+  it("settles a save once with lint-rewritten bytes and advances the baseline fingerprint from them", async () => {
+    const authority = makeAuthority();
+    const a = new TextAdapter("v1", "r1");
+    const b = new TextAdapter("v1", "r1");
+    a.written = "v1";
+    const leaseA = authority.acquire(PATH, "leaf-a", a, {
+      doc: a.doc,
+      rev: "r1",
+    });
+    authority.acquire(PATH, "leaf-b", b, {
+      doc: b.doc,
+      rev: "r1",
+    });
+
+    a.doc = "v1  ";
+    leaseA.mutated();
+    await leaseA.flush();
+
+    expect(a.saves.map((save) => save.doc)).toEqual(["v1  "]);
+    expect(a.savedSettlements).toEqual([{ doc: "v1", rev: "r2" }]);
+    expect(b.savedSettlements).toEqual([{ doc: "v1", rev: "r2" }]);
+    expect(b.doc).toBe("v1");
+    expect(leaseA.getSavedFingerprint()).toBe(savedTextFingerprint("v1"));
+    expect(leaseA.matchesSavedText("v1")).toBe(true);
+    expect(leaseA.matchesSavedText("v1  ")).toBe(false);
+    expect(leaseA.state()).toBe("clean");
+
+    // Rename/move carries the canonical baseline fingerprint with the path.
+    authority.rekey(PATH, "notes/renamed.md");
+    expect(leaseA.getSavedFingerprint()).toBe(savedTextFingerprint("v1"));
+    expect(authority.matchesSavedText("notes/renamed.md", "v1")).toBe(true);
+    expect(authority.getSavedFingerprint(PATH)).toBeUndefined();
   });
 });

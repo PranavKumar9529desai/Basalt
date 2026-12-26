@@ -41,7 +41,11 @@ import {
 } from "../wikilink-wasm";
 import { installPluginRuntime } from "../pluginRuntime";
 import type { KeybindingService } from "@workspace/keybindings/pure";
-import { isDocumentConflictError, type ViewTabInfo } from "@workspace/app-api";
+import {
+  isDocumentConflictError,
+  savedTextFingerprint,
+  type ViewTabInfo,
+} from "@workspace/app-api";
 import type { EditorViewServices } from "../../types";
 import type { LeafMode } from "@workspace/utils";
 import type { FoldInfo } from "@workspace/editor";
@@ -72,17 +76,14 @@ import type {
   SaveConflictCopyResult,
 } from "./types";
 import {
-  NoteCasTracker,
-  findSiblingSavedFingerprint,
   readNotePayload,
   runCasSave,
   runReloadActiveFromDisk,
   runReloadTabContent,
   runSaveConflictCopy,
-  savedTextFingerprint,
   type CasSaveContext,
 } from "./saveCas";
-import { MarkdownDocumentLeases, createCasSaveContext } from "./documentAdapter";
+import { MarkdownDocumentLeases } from "./documentAdapter";
 import { MentionLinkQueue } from "./mentionLinks";
 import { benchTrace } from "@workspace/benchmarks/openTrace";
 import { getEditorControllerRegistry } from "../registry";
@@ -172,7 +173,6 @@ export class EditorController {
    *  lives in the store; this only maps id → docKey. */
   private tabMetaRef = new Map<string, { docKey: string; docEpoch?: number }>();
   private scrollRef = new Map<string, number>();
-  private saveCas = new NoteCasTracker();
   /** This pane's leases on the canonical document authority. */
   private readonly documentLeases: MarkdownDocumentLeases;
   private readonly onConflictChange?: EditorControllerOptions["onConflictChange"];
@@ -301,7 +301,6 @@ export class EditorController {
         cachedState: (path) => this.docs.get(path),
         cachedText: (path) => this.bodyCache.get(path),
         cacheState: (path, state) => this.cacheDoc(path, state),
-        setSavedText: (path, text) => this.saveCas.setSavedText(path, text),
         noteSaved: (path) => this.services.emitLifecycleEvent?.("workspace:note-saved", { path }),
         projectDirty: (path) => this.projectDirty(path),
         isDirty: (path) => this.documentLeases.isDirty(path),
@@ -919,7 +918,7 @@ export class EditorController {
   // Undo/edit reconciliation (ADR-0140/28): reproducing the exact saved
   // bytes clears dirty + pending autosave; conflicted docs stay dirty.
   private reconcileDirtyWithSaved(docKey: string, doc: Text): boolean {
-    if (this.hasConflict(docKey) || !this.saveCas.matchesSavedDoc(docKey, doc)) return false;
+    if (this.hasConflict(docKey) || !this.documentLeases.matchesSavedDoc(docKey, doc)) return false;
     if (this.documentLeases.isDirty(docKey)) {
       // The authority's own dirty flag clears and its pending save timer
       // cancels via DocumentPath.rebase().
@@ -1010,7 +1009,6 @@ export class EditorController {
     if (docKey) {
       this.documentLeases.discard(docKey);
       this.docs.delete(docKey);
-      this.saveCas.delete(docKey);
     }
   }
 
@@ -1019,7 +1017,6 @@ export class EditorController {
   discardDocument(path: string) {
     this.documentLeases.discard(path);
     this.docs.delete(path);
-    this.saveCas.delete(path);
     this.io.invalidateNoteCache?.(path);
   }
 
@@ -1235,12 +1232,6 @@ export class EditorController {
         rev: diskPayload.rev ?? null,
         fingerprint: savedFingerprint,
       });
-      if (savedFingerprint !== undefined) {
-        this.saveCas.setSavedFingerprint(docKey, savedFingerprint);
-      } else {
-        const inherited = findSiblingSavedFingerprint(docKey, this.leafId);
-        if (inherited !== undefined) this.saveCas.setSavedFingerprint(docKey, inherited);
-      }
       const effectiveViewState = t.viewState ?? diskPayload.viewState;
       const doc = Text.of(text.split(/\r\n?|\n/));
       const validated = EditorViewStateAdapter.sanitize(
@@ -1283,8 +1274,7 @@ export class EditorController {
       this.docs.delete(from);
       this.cacheDoc(to, state);
     }
-    // Authority lease rekey transfers dirty state automatically.
-    this.saveCas.rekey(from, to);
+    // Authority lease rekey transfers the canonical baseline automatically.
     const rev = this.docRev.get(from);
     if (rev !== undefined) {
       this.docRev.delete(from);
@@ -1376,20 +1366,17 @@ export class EditorController {
   }
 
   private casSaveContext(): CasSaveContext {
-    return createCasSaveContext({
-      leafId: this.leafId,
+    return {
       io: this.io,
-      tracker: this.saveCas,
-      docTarget: (path) => {
+      getDocTarget: (path) => {
         const showing = this.appliedDoc?.docKey === path;
         const state = (showing ? this.view?.state : undefined) ?? this.docs.get(path);
         if (!state) return null;
         return { showing, isActive: showing && this.currentTab?.path === path, state, view: this.view };
       },
       cacheDoc: (path, state) => this.cacheDoc(path, state),
-      cachedState: (path) => this.docs.get(path),
       deleteCachedDoc: (path) => this.docs.delete(path),
-      isDirty: (path) => this.documentLeases.isDirty(path),
+      isDirtyPath: (path) => this.documentLeases.isDirty(path),
       markDirty: (path) => {
         this.documentLeases.lease(path)?.mutated();
         this.projectDirty(path);
@@ -1397,11 +1384,30 @@ export class EditorController {
       clearDirtyAfterResolution: (path, isActive, emitNoteSaved) =>
         this.clearDirtyAfterResolution(path, isActive, emitNoteSaved),
       onConflictChange: this.onConflictChange,
-      lease: (path) => this.documentLeases.lease(path),
-      takeWritten: (path) => this.documentLeases.takeWritten(path),
-      rebase: (path, doc, rev) => this.documentLeases.lease(path)?.rebase(doc, rev),
-      read: (path) => readNotePayload(this.io, path),
-    });
+      flushLease: async (path, force) => {
+        const lease = this.documentLeases.lease(path);
+        if (!lease) return false;
+        if (force) await lease.resolveKeepMine();
+        else await lease.flush();
+        return true;
+      },
+      hasConflict: (path) => {
+        const state = this.documentLeases.state(path);
+        return state === "conflict" || state === "deleted";
+      },
+      rebaseLease: (path, doc, rev, fingerprint) =>
+        this.documentLeases.lease(path)?.rebase(doc, rev, fingerprint),
+      refreshLeaseBaseline: async (path) => {
+        const lease = this.documentLeases.lease(path);
+        if (!lease) return;
+        const payload = await readNotePayload(this.io, path);
+        lease.rebase(
+          payload.content,
+          payload.rev ?? lease.revision(),
+          payload.fingerprint,
+        );
+      },
+    };
   }
 
   private clearDirtyAfterResolution(
@@ -1438,9 +1444,8 @@ export class EditorController {
     if (lease) lease.rebase(this.documentLeases.documentText(path) ?? "", rev);
   };
   getSavedFingerprint = (path: string): string | undefined =>
-    this.saveCas.getSavedFingerprint(path);
-  syncSavedFingerprint = (path: string, fingerprint: string): void =>
-    this.saveCas.setSavedFingerprint(path, fingerprint);
+    this.services.documentAuthority?.getSavedFingerprint(path) ??
+    this.documentLeases.lease(path)?.getSavedFingerprint();
   hasConflict = (path: string): boolean => {
     const state = this.documentLeases.state(path);
     return state === "conflict" || state === "deleted";
@@ -1611,7 +1616,6 @@ export class EditorController {
       await this.documentLeases.release(docKey);
       this.docs.delete(docKey);
       this.docRev.delete(docKey);
-      this.saveCas.delete(docKey);
     }
     evictLruDocs(
       { docs: this.docs, dirty: new Set(this.documentLeases.dirtyPaths()) },

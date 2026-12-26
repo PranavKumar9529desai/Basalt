@@ -15,7 +15,6 @@ function surfaceWithoutAuthority(): MarkdownDocumentSurface {
     cachedState: () => undefined,
     cachedText: () => undefined,
     cacheState: vi.fn(),
-    setSavedText: vi.fn(),
     noteSaved: vi.fn(),
     projectDirty: vi.fn(),
     isDirty: () => false,

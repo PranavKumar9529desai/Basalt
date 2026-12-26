@@ -1,4 +1,5 @@
 import { isConflict } from "@workspace/utils/pure";
+import type { SavedTextDocument } from "./fingerprint";
 
 /**
  * Public contract of the canonical document authority (ADR-0140/44, #510).
@@ -27,15 +28,41 @@ export interface LeafPersistCas {
 /**
  * Per-leaf adapter. Supplied once per acquire and kept current by the leaf
  * (closures over its refs). `load` reads with a revision; `persist`
- * returns the revision of the written bytes.
+ * returns the revision of the written bytes (and, when save-time rewriting
+ * applies, the exact written document).
  */
+export interface LeafSaveResult<T> {
+  /** Revision of the written document. */
+  rev: DocumentRev;
+  /** Exact document bytes committed; defaults to the sent document. */
+  written?: T;
+  /** Alias for `written` when an adapter returns the persisted document. */
+  doc?: T;
+}
+
+export interface LeafSaveSettlement<T> {
+  /** Bytes now on disk (may differ from sent after linting). */
+  doc: T;
+  /** Bytes that were sent to persist. */
+  sent: T;
+  /** New revision of the written bytes. */
+  rev: DocumentRev;
+  /** True when this lease performed the write, not a sibling adoption. */
+  own: boolean;
+}
+
 export interface LeafAdapter<T> {
   /** Current in-memory document, in the shape `persist`/`fingerprint` take. */
   serialize(): T;
-  /** Read the document currently on disk together with its revision. */
-  load(): Promise<{ doc: T; rev: DocumentRev }>;
-  /** Persist under the CAS expectation; resolves with the written revision. */
-  persist(doc: T, cas: LeafPersistCas): Promise<DocumentRev>;
+  /** Read the document currently on disk together with its revision and
+   * optional backend-computed saved-text fingerprint. */
+  load(): Promise<{ doc: T; rev: DocumentRev; fingerprint?: string }>;
+  /** Persist under the CAS expectation; resolves with the written revision,
+   * optionally carrying the exact written bytes when they differ. */
+  persist(
+    doc: T,
+    cas: LeafPersistCas,
+  ): Promise<DocumentRev | LeafSaveResult<T>>;
   /** Fingerprint used to tell an own-save echo from a real external edit. */
   fingerprint(doc: T): string;
   /**
@@ -44,6 +71,16 @@ export interface LeafAdapter<T> {
    * applied without a verdict.
    */
   apply(doc: T, rev: DocumentRev): boolean | void | Promise<boolean | void>;
+  /**
+   * One pane notification after a write settles (own write or sibling
+   * adoption), carrying the written bytes and new revision. A `false` verdict
+   * refuses the bytes (treated like a refused `apply`).
+   */
+  onSaved?(
+    doc: T,
+    rev: DocumentRev,
+    context?: { sent: T; own: boolean },
+  ): boolean | void | Promise<boolean | void>;
   /** UI only: conflict state flipped for this path. */
   onConflict?(state: Exclude<DocumentConflictState, null> | null): void;
   /** UI only: lease state changed (dirty dot, status line). */
@@ -57,6 +94,14 @@ export interface DocumentLease {
   state(): DocumentLeaseState;
   /** The shared per-path baseline revision (the next save's expectation). */
   revision(): DocumentRev;
+  /** Canonical saved-text fingerprint of the shared baseline. */
+  getSavedFingerprint(): string;
+  /** Length encoded in the baseline fingerprint, if it is a saved-text one. */
+  getSavedLength(): number | undefined;
+  /** True when `text` matches the canonical saved baseline. */
+  matchesSavedText(text: string): boolean;
+  /** Doc-side saved match: rejects on length/sample before materializing. */
+  matchesSavedDoc(doc: SavedTextDocument): boolean;
   /** Mark the document edited: re-dirties and arms the debounced save. */
   mutated(): void;
   /** Cancel the debounce and save now under CAS. */
@@ -69,7 +114,7 @@ export interface DocumentLease {
    */
   resolveReload(): Promise<void>;
   /** Refresh the shared baseline from a verified leaf read. */
-  rebase(doc: unknown, rev: DocumentRev): void;
+  rebase(doc: unknown, rev: DocumentRev, fingerprint?: string): void;
   /** Unmount: flush under CAS (unless conflicted/discarded) then unregister. */
   release(): Promise<void>;
 }

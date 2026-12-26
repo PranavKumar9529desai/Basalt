@@ -1,5 +1,10 @@
 import { RunOnceScheduler, SingleFlight } from "@workspace/utils/pure";
 import {
+  matchesSavedDocumentFingerprint,
+  matchesSavedTextFingerprint,
+  savedTextFingerprintLength,
+} from "./fingerprint";
+import {
   DocumentConflictError,
   isDocumentConflictError,
   type DocumentConflictState,
@@ -7,6 +12,7 @@ import {
   type DocumentLeaseState,
   type DocumentRev,
   type LeafAdapter,
+  type LeafSaveResult,
 } from "./types";
 
 /** One leaf registered on a path. */
@@ -16,6 +22,26 @@ export interface LeaseRecord {
   path: DocumentPath;
   dirty: boolean;
   discarded: boolean;
+}
+
+function normalizePersistResult<T>(
+  result: DocumentRev | LeafSaveResult<T>,
+  sent: T,
+  adapter: LeafAdapter<T>,
+): { rev: DocumentRev; written: T; fingerprint: string } {
+  if (result !== null && typeof result === "object" && "rev" in result) {
+    const written = result.written ?? result.doc ?? sent;
+    return {
+      rev: result.rev,
+      written,
+      fingerprint: adapter.fingerprint(written),
+    };
+  }
+  return {
+    rev: result as DocumentRev,
+    written: sent,
+    fingerprint: adapter.fingerprint(sent),
+  };
 }
 
 function conflictState(
@@ -114,12 +140,19 @@ export class DocumentPath {
       leafId: record.leafId,
       state: () => conflictState(record.path, record),
       revision: () => record.path.rev,
+      getSavedFingerprint: () => record.path.fingerprint,
+      getSavedLength: () =>
+        savedTextFingerprintLength(record.path.fingerprint),
+      matchesSavedText: (text: string) =>
+        matchesSavedTextFingerprint(record.path.fingerprint, text),
+      matchesSavedDoc: (doc) =>
+        matchesSavedDocumentFingerprint(record.path.fingerprint, doc),
       mutated: () => record.path.mutate(record),
       flush: () => record.path.flush(record, false),
       resolveKeepMine: () => record.path.flush(record, true),
       resolveReload: () => record.path.reload(record),
-      rebase: (doc: unknown, rev: DocumentRev) =>
-        record.path.rebase(record, doc, rev),
+      rebase: (doc: unknown, rev: DocumentRev, fingerprint?: string) =>
+        record.path.rebase(record, doc, rev, fingerprint),
       release: () => record.path.release(record),
     };
   }
@@ -179,13 +212,14 @@ export class DocumentPath {
       if (this.isDetached()) return;
       if (this.conflict && !force) throw new DocumentConflictError();
       const payload = record.adapter.serialize();
-      const fingerprint = record.adapter.fingerprint(payload);
+      const sentFingerprint = record.adapter.fingerprint(payload);
       const revisionAtEntry = this.revision;
       const expected = this.rev;
       await this.flights.do(this.path, async () => {
-        let savedRev: DocumentRev;
+        let saved: { rev: DocumentRev; written: unknown; fingerprint: string };
         try {
-          savedRev = await record.adapter.persist(payload, { expected, force });
+          const result = await record.adapter.persist(payload, { expected, force });
+          saved = normalizePersistResult(result, payload, record.adapter);
         } catch (error) {
           if (this.isDetached()) return;
           if (isDocumentConflictError(error)) {
@@ -202,21 +236,70 @@ export class DocumentPath {
         // path while the write was in flight: settle nothing into this one.
         if (this.isDetached()) return;
         const previousFingerprint = this.fingerprint;
-        this.rev = savedRev;
-        this.fingerprint = fingerprint;
+        this.rev = saved.rev;
+        // The baseline is what disk holds: save-time linting can rewrite the
+        // sent bytes, so the fingerprint comes from the written document.
+        this.fingerprint = saved.fingerprint;
         if (force) this.clearConflict();
         // Every lease shares this baseline but keeps its own in-memory doc:
         // a sibling at the baseline adopts the written bytes, a sibling holding
         // the same edit adopts them as a no-op, and a diverging sibling
         // surfaces as a conflict, so no next CAS write passes against the new
         // revision and silently drops this save.
-        await this.adoptSaved(
-          record,
-          payload,
-          savedRev,
-          previousFingerprint,
-          force,
+        const siblings = [...this.leases.values()].filter(
+          (candidate) =>
+            candidate !== record &&
+            !candidate.discarded &&
+            // Two leases over one adapter see the same in-memory document.
+            candidate.adapter !== record.adapter,
         );
+        // Pre-scan before applying to anyone so the conflict broadcast
+        // precedes every reload (ADR-0140 decision 44), including an earlier
+        // clean sibling.
+        const siblingConflict = siblings.some(
+          (candidate) =>
+            !this.canAdopt(
+              candidate,
+              previousFingerprint,
+              sentFingerprint,
+              force,
+            ),
+        );
+        if (siblingConflict) this.enterConflict("modified");
+        // One pane notification per lease carrying the written bytes and the
+        // new revision; the saving lease is settled even when a sibling
+        // conflicts because its write did land.
+        const ownApplied = await this.applySettlement(
+          record,
+          saved.written,
+          saved.rev,
+          payload,
+          true,
+        );
+        if (this.isDetached()) return;
+        if (!ownApplied) {
+          record.dirty = true;
+          this.enterConflict("modified");
+        }
+        if (!siblingConflict && ownApplied) {
+          for (const sibling of siblings) {
+            if (this.isDetached()) return;
+            const applied = await this.applySettlement(
+              sibling,
+              saved.written,
+              saved.rev,
+              payload,
+              false,
+            );
+            if (this.isDetached()) return;
+            if (!applied) {
+              // The leaf refused the bytes: leaving it saved-clean would hide the loss.
+              sibling.dirty = true;
+              this.enterConflict("modified");
+              break;
+            }
+          }
+        }
         if (this.isDetached()) return;
         this.refreshDirty();
         this.notifyState();
@@ -228,44 +311,40 @@ export class DocumentPath {
     }
   }
 
-  /**
-   * Fan a successful write out to the sibling leases of this path. A sibling
-   * still holding the pre-save baseline adopts the saved document so its next
-   * save cannot resurrect stale bytes; a sibling already carrying the same
-   * bytes takes them as a no-op; a diverging sibling is based on the old
-   * revision, so it conflicts instead of being overwritten by this save.
-   */
-  private async adoptSaved(
-    savedBy: LeaseRecord,
-    payload: unknown,
+  /** Deliver one write settlement to a lease's pane callback. */
+  private async applySettlement(
+    record: LeaseRecord,
+    written: unknown,
     savedRev: DocumentRev,
-    previousFingerprint: string,
-    force: boolean,
-  ): Promise<void> {
-    const siblings = [...this.leases.values()].filter(
-      (record) =>
-        record !== savedBy &&
-        !record.discarded &&
-        // Two leases over one adapter see the same in-memory document.
-        record.adapter !== savedBy.adapter,
-    );
-    // Pre-scan before applying to anyone so the conflict broadcast precedes
-    // every reload (ADR-0140 decision 44), including an earlier clean sibling.
-    if (siblings.some((record) => !this.canAdopt(record, previousFingerprint, force))) {
-      this.enterConflict("modified");
-      return;
-    }
-    for (const record of siblings) {
-      if (this.isDetached()) return;
-      const applied = await record.adapter.apply(payload, savedRev);
-      if (this.isDetached()) return;
-      if (applied === false) {
-        // The leaf refused the bytes: leaving it saved-clean would hide the loss.
+    sent: unknown,
+    own: boolean,
+  ): Promise<boolean> {
+    const adapter = record.adapter;
+    if (adapter.onSaved) {
+      // Project the pane's dirty/save status from this callback: the lease is
+      // clean unless the callback declines the written bytes.
+      record.dirty = false;
+      try {
+        const verdict = await adapter.onSaved(written, savedRev, { sent, own });
+        if (verdict === false) {
+          record.dirty = true;
+          return false;
+        }
+      } catch (error) {
         record.dirty = true;
-        this.enterConflict("modified");
-        return;
+        throw error;
       }
+      return true;
     }
+    if (own) {
+      // Other adapters already hold the serialized document; only mirror when
+      // a backend rewrote the sent bytes.
+      if (written === sent) return true;
+      const verdict = await adapter.apply(written, savedRev);
+      return verdict !== false;
+    }
+    const verdict = await adapter.apply(written, savedRev);
+    return verdict !== false;
   }
 
   /**
@@ -280,13 +359,16 @@ export class DocumentPath {
   private canAdopt(
     record: LeaseRecord,
     previousFingerprint: string,
+    sentFingerprint: string,
     force: boolean,
   ): boolean {
     try {
       const fingerprint = record.adapter.fingerprint(record.adapter.serialize());
       if (fingerprint === previousFingerprint) return !record.dirty;
       if (force) return false;
-      return fingerprint === this.fingerprint;
+      return (
+        fingerprint === sentFingerprint || fingerprint === this.fingerprint
+      );
     } catch {
       return false;
     }
@@ -348,7 +430,7 @@ export class DocumentPath {
       const entryRev = this.rev;
       const entryFingerprint = this.fingerprint;
       const adapter = this.probe;
-      let loaded: { doc: unknown; rev: DocumentRev };
+      let loaded: { doc: unknown; rev: DocumentRev; fingerprint?: string };
       try {
         loaded = await adapter.load();
       } catch {
@@ -362,7 +444,8 @@ export class DocumentPath {
         this.enterConflict("modified");
         return;
       }
-      const fingerprint = adapter.fingerprint(loaded.doc);
+      const fingerprint =
+        loaded.fingerprint ?? adapter.fingerprint(loaded.doc);
       if (fingerprint === this.fingerprint) {
         // Own-save echo or a no-op touch: only the revision moved.
         this.rev = loaded.rev;
@@ -436,7 +519,7 @@ export class DocumentPath {
       this.revision === revisionAtLoad &&
       this.rev === revAtLoad &&
       this.fingerprint === fingerprintAtLoad;
-    let loaded: { doc: unknown; rev: DocumentRev };
+    let loaded: { doc: unknown; rev: DocumentRev; fingerprint?: string };
     try {
       loaded = await record.adapter.load();
     } catch {
@@ -468,7 +551,8 @@ export class DocumentPath {
     }
     if (!stillCurrent()) return;
     this.rev = loaded.rev;
-    this.fingerprint = record.adapter.fingerprint(loaded.doc);
+    this.fingerprint =
+      loaded.fingerprint ?? record.adapter.fingerprint(loaded.doc);
     this.pendingExternal = null;
     this.clearConflict();
     for (const lease of this.leases.values()) {
@@ -481,9 +565,14 @@ export class DocumentPath {
   }
 
   /** Refresh the shared baseline from a verified leaf read (markLoaded). */
-  rebase(record: LeaseRecord, doc: unknown, rev: DocumentRev): void {
+  rebase(
+    record: LeaseRecord,
+    doc: unknown,
+    rev: DocumentRev,
+    fingerprint?: string,
+  ): void {
     this.rev = rev;
-    this.fingerprint = record.adapter.fingerprint(doc);
+    this.fingerprint = fingerprint ?? record.adapter.fingerprint(doc);
     this.clearConflict();
     this.refreshDirty();
     if (!this.isDirty()) {
