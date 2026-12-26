@@ -1,5 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canvasFileDropAt, registerCanvasFileDrop } from "./canvasDrop";
+import {
+  createCanvasFeatureState,
+  installCanvasFeatureState,
+} from "./canvasFeatureState";
 
 function makeEl(rect: {
   left: number;
@@ -18,6 +22,11 @@ function makeEl(rect: {
 describe("canvasFileDropAt", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    installCanvasFeatureState(createCanvasFeatureState());
+  });
+
+  afterEach(() => {
+    installCanvasFeatureState(null);
   });
 
   it("routes a drop inside a registered pane to its handler", () => {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   applyDarkFilter,
   installDarkCanvasColors,
@@ -8,6 +8,18 @@ import {
   setDarkCanvasMapping,
   withDarkCanvasMappingSuspended,
 } from "./darkCanvasColors";
+import {
+  createDrawingFeatureState,
+  installDrawingFeatureState,
+} from "./drawingFeatureState";
+
+beforeEach(() => {
+  installDrawingFeatureState(createDrawingFeatureState());
+});
+
+afterEach(() => {
+  installDrawingFeatureState(null);
+});
 
 /**
  * Golden values are taken verbatim from upstream's own suite at the merged

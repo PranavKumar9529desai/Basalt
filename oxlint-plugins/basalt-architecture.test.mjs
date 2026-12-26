@@ -2374,6 +2374,18 @@ describe("basalt/no-module-mutable-singleton", () => {
       ["freeze(createAppearanceSpecs())", freeze(call("createAppearanceSpecs"))],
       ["freeze(Object.assign(...))", freeze(objectCall("assign", [ident("Klass"), objectExpr()]))],
       ["freeze(buildIconTargets())", freeze(call("buildIconTargets"))],
+      ["freeze(EXISTING_MUTABLE)", freeze(ident("EXISTING_MUTABLE"))],
+      [
+        "freeze(obj.value)",
+        freeze({
+          type: "MemberExpression",
+          object: ident("obj"),
+          property: ident("value"),
+        }),
+      ],
+      ["freeze(42)", freeze(literal(42))],
+      ["freeze(Symbol())", freeze(call("Symbol"))],
+      ["freeze(new Date())", freeze(newExpr("Date"))],
       ["themes.map(...)", memberCall("themes", "map", [ident("toOption")])],
       ["themes.filter(...)", memberCall("themes", "filter", [ident("keep")])],
       ["Object.values(...)", objectCall("values", [ident("ContextKey")])],

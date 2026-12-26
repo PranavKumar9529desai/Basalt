@@ -6,11 +6,23 @@
  */
 import { createAgent } from "@workspace/ui/components/ui/agent";
 import type { ViewServices } from "@workspace/app-api";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { ViewMountContext } from "@workspace/app-api";
 import type { RunBaseWindowArgs } from "../../lib/commands";
 import type { BaseResult, BaseRow } from "../../types";
 import { configureBasesHost } from "../../lib/basesHost";
+import {
+  createBasesFeatureState,
+  installBasesFeatureState,
+} from "../../lib/basesFeatureState";
 import { createBasesView, mountBasesView } from "./basesView";
 
 function installBasesHost(services: ViewServices) {
@@ -122,9 +134,14 @@ describe("native Bases view composition", () => {
     }
   });
 
+  beforeEach(() => {
+    installBasesFeatureState(createBasesFeatureState());
+  });
+
   afterEach(() => {
     document.body.innerHTML = "";
     configureBasesHost(null);
+    installBasesFeatureState(null);
     vi.useRealTimers();
     vi.restoreAllMocks();
   });

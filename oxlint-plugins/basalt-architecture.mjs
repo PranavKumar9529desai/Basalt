@@ -3175,7 +3175,10 @@ function g2FrozenValueViolation(node) {
     return null;
   }
   if (inner.type === "NewExpression") {
-    return g2NewExpressionViolation(inner);
+    return (
+      g2NewExpressionViolation(inner) ??
+      "Object.freeze() argument is not an object/array literal"
+    );
   }
   if (inner.type === "CallExpression") {
     if (isObjectFreezeCall(inner)) {
@@ -3184,10 +3187,9 @@ function g2FrozenValueViolation(node) {
     const reason = g2CallExpressionViolation(inner);
     if (reason) return `frozen ${reason}`;
     const name = g2CalleeName(inner.callee);
-    if (typeof name === "string" && G2_STATELESS_CALLS.has(name)) return null;
     return `frozen call "${name ?? "anonymous"}()" is not a literal`;
   }
-  return null;
+  return "Object.freeze() argument is not an object/array literal";
 }
 
 function g2InitializerViolation(init, id) {
