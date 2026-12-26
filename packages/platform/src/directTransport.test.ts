@@ -405,6 +405,57 @@ describe("direct transport deadlines and shutdown", () => {
     await expect(next).resolves.toEqual({ ok: true, value: { booted: true } });
   });
 
+  it("dispatches synchronous reset-consumer requests on the replacement port", async () => {
+    const first = new ManualPort();
+    const transport = createDirectTransport({ port: first });
+    const boot = transport.send("boot", {}, { timeoutMs: 0 });
+    first.replyLast({}, { coreInstanceId: 7, vaultEpoch: 2 });
+    await expect(boot).resolves.toMatchObject({ ok: true });
+
+    const sentToReplacement: Uint8Array[] = [];
+    let started = false;
+    let startedWhenReset = false;
+    const replacement: DirectPortLike = {
+      onmessage: null,
+      onclose: null,
+      postMessage(data) {
+        sentToReplacement.push(data);
+        const request = decodeDirectFrame(data);
+        this.onmessage?.({
+          data: encodeDirectResponse(
+            request.requestId,
+            request.coreInstanceId,
+            request.vaultEpoch,
+            { records: ["urgent"] },
+          ),
+        });
+      },
+      start() {
+        started = true;
+      },
+    };
+    const refreshes: Array<ReturnType<typeof transport.send>> = [];
+    transport.onReset((reason) => {
+      if (reason !== "core-respawn") return;
+      startedWhenReset = started;
+      refreshes.push(transport.send("get_tag_records", {}, { timeoutMs: 0 }));
+    });
+
+    transport.attachPort(replacement);
+
+    expect(startedWhenReset).toBe(true);
+    expect(sentToReplacement).toHaveLength(1);
+    expect(first.sent).toHaveLength(1);
+    expect(refreshes).toHaveLength(1);
+    const request = decodeDirectFrame(sentToReplacement[0]);
+    expect(request.coreInstanceId).toBe(0);
+    expect(request.vaultEpoch).toBe(0);
+    await expect(refreshes[0]).resolves.toEqual({
+      ok: true,
+      value: { records: ["urgent"] },
+    });
+  });
+
   it("rejects a reply echoing a superseded generation", async () => {
     const port = new ManualPort();
     const transport = createDirectTransport({ port });
@@ -972,6 +1023,73 @@ describe("direct transport event frames and identity", () => {
     expect(reasons).toEqual(["event-overflow"]);
     expect(topics).toEqual([{ reason: "event-overflow" }]);
     expect(transport.droppedFrames).toBe(0);
+  });
+
+  it("accepts concurrent zero-identity replies after the first reply adopts identity", async () => {
+    const first = new ManualPort();
+    const transport = createDirectTransport({ port: first });
+    const boot = transport.send("boot", {}, { timeoutMs: 0 });
+    first.replyLast({}, { coreInstanceId: 7, vaultEpoch: 2 });
+    await expect(boot).resolves.toMatchObject({ ok: true });
+
+    const replacement = new ManualPort();
+    transport.attachPort(replacement);
+
+    const clock = transport.send("get_clock_anchor", {}, { timeoutMs: 0 });
+    const tags = transport.send("get_tag_records", {}, { timeoutMs: 0 });
+    const frames = replacement.sent.map((frame) => decodeDirectFrame(frame));
+    expect(frames).toHaveLength(2);
+    expect(
+      frames.map((frame) => [frame.coreInstanceId, frame.vaultEpoch]),
+    ).toEqual([
+      [0, 0],
+      [0, 0],
+    ]);
+
+    replacement.onmessage?.({
+      data: encodeDirectResponse(frames[0].requestId, 9, 3, { anchor: "a" }),
+    });
+    replacement.onmessage?.({
+      data: encodeDirectResponse(frames[1].requestId, 9, 3, { records: [] }),
+    });
+
+    await expect(clock).resolves.toEqual({ ok: true, value: { anchor: "a" } });
+    await expect(tags).resolves.toEqual({ ok: true, value: { records: [] } });
+    expect(transport.snapshotGeneration()).toBe(3);
+    expect(transport.pendingCount).toBe(0);
+  });
+
+  it("rejects a stale reply after another concurrent reply adopted identity", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+
+    const boot = transport.send("boot", {}, { timeoutMs: 0 });
+    const clock = transport.send("get_clock_anchor", {}, { timeoutMs: 0 });
+    const frames = port.sent.map((frame) => decodeDirectFrame(frame));
+    expect(
+      frames.map((frame) => [frame.coreInstanceId, frame.vaultEpoch]),
+    ).toEqual([
+      [0, 0],
+      [0, 0],
+    ]);
+
+    port.onmessage?.({
+      data: encodeDirectResponse(frames[0].requestId, 9, 3, { booted: true }),
+    });
+    await expect(boot).resolves.toEqual({
+      ok: true,
+      value: { booted: true },
+    });
+
+    port.onmessage?.({
+      data: encodeDirectResponse(frames[1].requestId, 8, 3, {}),
+    });
+    await expect(clock).resolves.toMatchObject({
+      ok: false,
+      error: { code: "stale_generation", endpoint: "get_clock_anchor" },
+    });
+    expect(transport.snapshotGeneration()).toBe(3);
+    expect(transport.pendingCount).toBe(0);
   });
 
   it("resets identity on HMR port replacement and adopts the new core id", async () => {

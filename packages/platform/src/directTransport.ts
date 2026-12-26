@@ -472,6 +472,14 @@ export function createDirectTransport(
       if (bootstrap || HANDSHAKE_COMMANDS.includes(entry.endpoint)) {
         coreInstanceId = frameCoreInstanceId;
         vaultEpoch = frameVaultEpoch;
+        // Other concurrent requests dispatched before identity was known carry
+        // the pre-adoption pair; bind them to the identity this reply adopted.
+        for (const pendingEntry of pending.values()) {
+          if (pendingEntry.coreInstanceId === 0) {
+            pendingEntry.coreInstanceId = frameCoreInstanceId;
+            pendingEntry.vaultEpoch = frameVaultEpoch;
+          }
+        }
         return false;
       }
     }
@@ -645,7 +653,9 @@ export function createDirectTransport(
   }
 
   function attach(next: DirectPortLike): void {
+    let replaced = false;
     if (port && port !== next) {
+      replaced = true;
       const previous = port;
       previous.onmessage = null;
       previous.onclose = null;
@@ -656,7 +666,6 @@ export function createDirectTransport(
       // reload); establish the pair from the first frame on the new port.
       coreInstanceId = 0;
       vaultEpoch = 0;
-      notifyReset("core-respawn");
     }
     port = next;
     port.onmessage = onPortMessage;
@@ -675,6 +684,9 @@ export function createDirectTransport(
     };
     port.start?.();
     for (const waiter of portWaiters) waiter.finish(null);
+    // Reset listeners may issue synchronous RPCs; the replacement port is
+    // installed, started, and wired before they run.
+    if (replaced) notifyReset("core-respawn");
   }
 
   if (port) attach(port);
