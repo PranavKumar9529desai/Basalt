@@ -120,7 +120,6 @@ export type OverlayKind =
   | "command-palette"
   | "search"
   | "quick-switcher"
-  | "settings"
   | "export"
   | "template-picker"
   | "create-task"

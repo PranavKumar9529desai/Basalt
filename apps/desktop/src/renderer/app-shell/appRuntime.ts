@@ -400,7 +400,7 @@ export function createAppRuntime(
       keymap: activeKeymap,
       getEscapeRoot,
       overlayHost: activeOverlayHost,
-      presentation: app.presentation,
+      presentation: app.presentation, hostPresentation,
     }),
   );
 

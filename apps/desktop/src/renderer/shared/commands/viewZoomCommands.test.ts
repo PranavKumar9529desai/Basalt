@@ -21,8 +21,8 @@ import {
 function settingsData() {
   return getHostPresentation().settingsData;
 }
-function settingsModal() {
-  return getHostPresentation().settingsModal;
+function zoomIndicator() {
+  return getHostPresentation().zoomIndicator;
 }
 
 describe("viewZoomCommands", () => {
@@ -30,9 +30,7 @@ describe("viewZoomCommands", () => {
     resetTestWorkspace();
     settingsData().set("zoomLevel", 100);
     settingsData().set("editorFontSize", 16);
-    settingsModal().setState({
-      zoomIndicator: { label: null, visible: false },
-    });
+    zoomIndicator().reset();
   });
 
   afterEach(() => {
@@ -42,7 +40,7 @@ describe("viewZoomCommands", () => {
   it("steps app zoom by 10% and clamps to [50, 200]", () => {
     expect(stepAppZoom(10)).toBe(110);
     expect(settingsData().getSnapshot().zoomLevel).toBe(110);
-    expect(settingsModal().getState().zoomIndicator).toEqual({
+    expect(zoomIndicator().getState()).toEqual({
       label: "110%",
       visible: true,
     });
@@ -59,14 +57,14 @@ describe("viewZoomCommands", () => {
     settingsData().set("editorFontSize", 22);
     expect(resetAppZoom()).toBe(ZOOM_BOUNDS.default);
     expect(settingsData().getSnapshot().zoomLevel).toBe(100);
-    expect(settingsModal().getState().zoomIndicator).toEqual({
+    expect(zoomIndicator().getState()).toEqual({
       label: "100%",
       visible: true,
     });
 
     expect(resetEditorFontSize()).toBe(EDITOR_FONT_SIZE_BOUNDS.default);
     expect(settingsData().getSnapshot().editorFontSize).toBe(16);
-    expect(settingsModal().getState().zoomIndicator).toEqual({
+    expect(zoomIndicator().getState()).toEqual({
       label: "16px",
       visible: true,
     });
@@ -105,7 +103,7 @@ describe("viewZoomCommands", () => {
       bypassIsolation: true,
     });
     const act = keybindingService.registerAction("test:zoom-in", action);
-    const modalScope = keybindingService.pushScope(undefined, "SettingsModal", true);
+    const modalScope = keybindingService.pushScope(undefined, "WorkspaceModal", true);
 
     try {
       const event = new KeyboardEvent("keydown", {

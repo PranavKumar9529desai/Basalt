@@ -140,7 +140,7 @@ export function mountCommunityPluginsSection(
   const header = document.createElement("div");
   header.className = "flex items-center justify-between pb-1";
   const countEl = document.createElement("span");
-  countEl.className = "sat-type-compact text-[var(--sat-text-muted)]";
+  countEl.className = "sat-type-compact tabular-nums text-[var(--sat-text-muted)]";
   bindText(
     countEl,
     () => {

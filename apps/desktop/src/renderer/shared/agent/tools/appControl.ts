@@ -151,7 +151,25 @@ export function uiState(): unknown {
   const host = getHostPresentation();
   const vault = getVaultPresentation();
   const palette = host.commandPalette.getState();
-  const settings = host.settingsModal.getState();
+  const settingsLeaf =
+    getAppRuntime()
+      ?.workspace.getAllLeaves()
+      .find((leaf) => leaf.viewType === "settings") ?? null;
+  const settingsViewState =
+    settingsLeaf?.state.viewState &&
+    typeof settingsLeaf.state.viewState === "object"
+      ? (settingsLeaf.state.viewState as Record<string, unknown>)
+      : null;
+  const settingsSection =
+    typeof settingsViewState?.activeSection === "string"
+      ? settingsViewState.activeSection
+      : typeof settingsLeaf?.state.activeSection === "string"
+        ? settingsLeaf.state.activeSection
+        : null;
+  const settingsSearchInput =
+    settingsLeaf?.contentEl.querySelector<HTMLInputElement>(
+      'input[aria-label="Search settings"]',
+    ) ?? null;
   const exportDialog = vault.exportStore.getState();
   const templatePicker = vault.templates.picker.getState();
   const taskModal = vault.taskModal.getState();
@@ -182,9 +200,9 @@ export function uiState(): unknown {
       initialStepId: palette.initialStepId,
     },
     settings: {
-      open: settings.isOpen,
-      section: settings.activeSection,
-      searchQuery: settings.searchQuery,
+      open: Boolean(settingsLeaf),
+      section: settingsSection,
+      searchQuery: settingsSearchInput?.value ?? "",
     },
     exportDialog: exportDialog.isOpen,
     templatePicker: templatePicker.isOpen,

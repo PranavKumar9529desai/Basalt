@@ -197,11 +197,6 @@ describe("mountNativeOverlays modal keybinding isolation", () => {
         closed: () => !app.search.getState().isSwitcherOpen,
       },
       {
-        kind: "settings",
-        open: () => hostPresentation.settingsModal.getState().open(),
-        closed: () => !hostPresentation.settingsModal.getState().isOpen,
-      },
-      {
         kind: "export",
         open: () =>
           app.presentation.exportStore

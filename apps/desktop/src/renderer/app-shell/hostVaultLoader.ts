@@ -77,10 +77,5 @@ export function createNativeStatusBarSources(): StatusBarSources {
 }
 
 export function createNativeZoomIndicatorSource(): ZoomIndicatorSource {
-  const modal = getHostPresentation().settingsModal;
-  return {
-    getZoomIndicator: () => modal.getState().zoomIndicator,
-    subscribe: (listener) => modal.subscribe(listener),
-    reset: () => modal.resetZoomIndicatorForTest(),
-  };
+  return getHostPresentation().zoomIndicator;
 }

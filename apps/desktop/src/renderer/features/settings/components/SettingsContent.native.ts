@@ -1,6 +1,6 @@
 /**
  * Native Settings content column (ADR-030 §3 / ADR-0151): section header and
- * native section body (declarative spec fields or a section mount) mounted
+ * native section body (declarative spec cards or a section mount) mounted
  * once per active section and swapped with clean disposal.
  */
 import type { KeybindingService } from "@workspace/keybindings/pure";
@@ -8,7 +8,6 @@ import type { EndpointTables } from "@workspace/platform";
 import {
   DisposableStore,
   effect,
-  signal,
 } from "@workspace/utils/pure";
 import {
   createSettingsRegistry,
@@ -19,9 +18,9 @@ import {
   type SettingsDataStore,
 } from "../lib/settings-data";
 import {
-  createSettingsModalStore,
-  type SettingsModalController,
-} from "../store";
+  createSettingsViewController,
+  type SettingsViewController,
+} from "../lib/settingsViewState";
 import type { SettingSectionDef } from "../types";
 import { mountSettingsFields } from "./layout/nativeLayout";
 
@@ -29,7 +28,7 @@ export interface NativeSettingsContentOptions {
   keymap?: KeybindingService;
   container?: HTMLElement;
   getEndpoints?: () => EndpointTables | null;
-  store?: SettingsModalController;
+  controller?: SettingsViewController;
   settingsData?: SettingsDataStore;
   registry?: SettingsRegistry;
 }
@@ -44,30 +43,32 @@ export function mountSettingsContent(
   options: NativeSettingsContentOptions = {},
 ): NativeSettingsContentHandle {
   const disposables = new DisposableStore();
-  const settingsModal = options.store ?? createSettingsModalStore();
-  const ownedSettingsData = options.settingsData
-    ? null
-    : createSettingsDataStore();
+  const ownedController = !options.controller;
+  const ownedSettingsData =
+    !options.settingsData && (ownedController || !options.controller)
+      ? createSettingsDataStore()
+      : null;
   const settingsData = options.settingsData ?? ownedSettingsData!;
-  const ownedRegistry = options.registry ? null : createSettingsRegistry();
+  const ownedRegistry =
+    ownedController && !options.registry ? createSettingsRegistry() : null;
   const registry = options.registry ?? ownedRegistry!;
-  if (!options.store) disposables.add(() => settingsModal.dispose());
+  const controller =
+    options.controller ??
+    createSettingsViewController({ registry, settingsData });
+  if (ownedController) disposables.add(() => controller.dispose());
   if (ownedSettingsData) disposables.add(() => ownedSettingsData.dispose());
   if (ownedRegistry) disposables.add(() => ownedRegistry.dispose());
-  const modalState = settingsModal.getState();
-  const activeSig = signal(modalState.activeSection);
-  const querySig = signal(modalState.searchQuery);
-  const settingsVersionSig = signal(0);
   let destroyed = false;
 
   const root = document.createElement("div");
+  root.setAttribute("data-settings-content", "");
   root.className =
-    "h-full flex-1 overflow-y-auto bg-[var(--sat-surface-1)]";
+    "min-h-0 flex-1 overflow-y-auto bg-[var(--sat-surface-1)]";
   const inner = document.createElement("div");
-  inner.className = "mx-auto max-w-[700px] px-10 pt-12 pb-16";
+  inner.className = "mx-auto w-full max-w-[700px] px-4 pt-8 pb-16";
   const titleEl = document.createElement("h2");
   titleEl.className =
-    "sat-type-title font-semibold text-[var(--sat-text-primary)]";
+    "sat-type-title font-semibold tracking-tight text-[var(--sat-text-primary)]";
   const descEl = document.createElement("p");
   descEl.className =
     "mt-1.5 sat-type-compact leading-relaxed text-[var(--sat-text-muted)]";
@@ -92,7 +93,21 @@ export function mountSettingsContent(
     if (section === mountedSection) return;
     mountedSection = section ?? null;
     teardownBody();
-    if (!section) return;
+    if (!section) {
+      titleEl.textContent = "Settings";
+      descEl.textContent = "";
+      descEl.hidden = true;
+      const empty = document.createElement("p");
+      empty.className = "sat-type-compact text-[var(--sat-text-muted)]";
+      empty.textContent = "No settings available.";
+      bodyEl.appendChild(empty);
+      bodyHandle = {
+        destroy() {
+          empty.remove();
+        },
+      };
+      return;
+    }
 
     titleEl.textContent = section.label;
     if (section.description) {
@@ -105,19 +120,22 @@ export function mountSettingsContent(
 
     if (section.mount) {
       bodyHandle = section.mount(bodyEl, {
-        query: querySig,
+        query: controller.searchQuery,
         keymap: options.keymap,
         container: options.container,
         getEndpoints: options.getEndpoints,
+        settingsData,
+        setActiveSection: (id) => controller.setActiveSection(id),
       });
       return;
     }
     if (section.specs) {
       const fields = mountSettingsFields({
         specs: section.specs,
-        query: querySig,
+        query: controller.searchQuery,
         container: options.container,
         getEndpoints: options.getEndpoints,
+        settingsData,
       });
       bodyEl.appendChild(fields.element);
       bodyHandle = fields;
@@ -135,30 +153,15 @@ export function mountSettingsContent(
   };
 
   const renderEffect = effect(() => {
-    void settingsVersionSig.get();
-    activeSig.get();
-    const sections = registry.getEnabled();
-    const activeId = activeSig.get();
+    const sections = controller.sections.get();
+    const activeId = controller.activeSection.get();
     const section =
       sections.find((s) => s.id === activeId) ??
-      sections.find((s) => s.id === "general");
+      sections.find((s) => s.id === "general") ??
+      sections[0];
     renderSection(section);
   });
   disposables.add(() => renderEffect.dispose());
-
-  const unsubscribeModal = settingsModal.subscribe((state, prev) => {
-    if (state.activeSection !== prev.activeSection) {
-      activeSig.set(state.activeSection);
-    }
-    if (state.searchQuery !== prev.searchQuery) {
-      querySig.set(state.searchQuery);
-    }
-  });
-  disposables.add(unsubscribeModal);
-  const unsubscribeSettings = settingsData.subscribe(() => {
-    if (!destroyed) settingsVersionSig.update((v) => v + 1);
-  });
-  disposables.add(unsubscribeSettings);
 
   return {
     element: root,

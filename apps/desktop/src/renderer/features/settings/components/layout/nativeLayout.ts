@@ -2,7 +2,7 @@
  * Native Vanilla TS + Signal settings layout builders (ADR-0151).
  * Renders groups, rows, search highlights, and spec forms once and updates
  * controls in place via signals so focus is preserved during edits and
- * live filtering.
+ * live filtering. Rows in a heading group share one unified rounded card.
  */
 import { createSpellcheck, type EndpointTables } from "@workspace/platform";
 import { mountVanillaButton } from "@workspace/ui/components/ui/vanilla-primitive";
@@ -15,7 +15,6 @@ import {
 } from "@workspace/utils/pure";
 import {
   createSettingsDataStore,
-  settingScope,
   type SettingsDataStore,
 } from "../../lib/settings-data";
 import type { SettingItemSpec } from "../../types";
@@ -30,8 +29,8 @@ import {
   type NativeControlHandle,
 } from "../controls/nativeControls";
 import {
-  createScopeBadge,
   nextSettingNameId,
+  SETTING_CARD_CLASS,
 } from "./nativeSettingRow";
 
 function appendHighlightedText(
@@ -45,19 +44,29 @@ function appendHighlightedText(
     target.textContent = text;
     return;
   }
-  const idx = text.toLowerCase().indexOf(q);
-  if (idx === -1) {
+  const lower = text.toLowerCase();
+  let cursor = 0;
+  let found = false;
+  while (cursor < text.length) {
+    const idx = lower.indexOf(q, cursor);
+    if (idx === -1) break;
+    found = true;
+    if (idx > cursor) {
+      target.appendChild(document.createTextNode(text.slice(cursor, idx)));
+    }
+    const mark = document.createElement("mark");
+    mark.className =
+      "rounded-[2px] bg-[var(--sat-wash-accent)] text-[var(--sat-text-primary)]";
+    mark.textContent = text.slice(idx, idx + q.length);
+    target.appendChild(mark);
+    cursor = idx + q.length;
+  }
+  if (!found) {
     target.textContent = text;
     return;
   }
-  if (idx > 0) target.appendChild(document.createTextNode(text.slice(0, idx)));
-  const mark = document.createElement("mark");
-  mark.className =
-    "rounded-[2px] bg-[var(--sat-accent-primary)]/20 text-[var(--sat-text-primary)]";
-  mark.textContent = text.slice(idx, idx + q.length);
-  target.appendChild(mark);
-  if (idx + q.length < text.length) {
-    target.appendChild(document.createTextNode(text.slice(idx + q.length)));
+  if (cursor < text.length) {
+    target.appendChild(document.createTextNode(text.slice(cursor)));
   }
 }
 
@@ -148,9 +157,10 @@ export function mountSettingsFields(
     const groupEl = document.createElement("div");
     if (group.heading) {
       const header = document.createElement("div");
-      header.className = "mb-3";
+      header.className = "mb-2";
       const h3 = document.createElement("h3");
-      h3.className = "sat-type-title font-semibold text-[var(--sat-text-primary)]";
+      h3.className =
+        "sat-type-body font-semibold text-[var(--sat-text-primary)]";
       h3.textContent = group.heading;
       header.appendChild(h3);
       if (group.headingDescription) {
@@ -164,7 +174,7 @@ export function mountSettingsFields(
     }
 
     const listEl = document.createElement("div");
-    listEl.className = "space-y-2";
+    listEl.className = SETTING_CARD_CLASS;
     const rowVisibleSignals: Array<() => boolean> = [];
 
     for (const spec of group.items) {
@@ -172,7 +182,7 @@ export function mountSettingsFields(
 
       const row = document.createElement("div");
       row.className = cn(
-        "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 rounded-[var(--sat-radius-lg)] bg-[var(--sat-surface-2)] px-4 py-4",
+        "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3.5",
       );
       if (spec.key) row.dataset.settingKey = spec.key;
 
@@ -196,10 +206,6 @@ export function mountSettingsFields(
       const controlWrap = document.createElement("div");
       controlWrap.className =
         "flex items-center justify-end shrink-0 gap-2 min-w-0";
-      if (spec.key) {
-        const scope = settingScope(spec.key);
-        if (scope) controlWrap.appendChild(createScopeBadge(scope));
-      }
 
       const isDisabled = () =>
         Boolean(
@@ -310,7 +316,7 @@ export function mountSettingsFields(
             type: "button",
             disabled: isDisabled(),
             className:
-              "inline-flex h-[30px] cursor-pointer items-center justify-center rounded-[6px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-3 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] disabled:cursor-not-allowed disabled:opacity-50",
+              "inline-flex h-7 cursor-pointer items-center justify-center rounded-[6px] border border-[var(--sat-layout-border-subtle)] bg-transparent px-2.5 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-wash-hover)] disabled:cursor-not-allowed disabled:opacity-50",
             onClick: () => spec.onAction?.(),
           });
           btn.element.textContent = spec.actionLabel ?? "Open";

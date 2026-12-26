@@ -6,7 +6,7 @@ const ACCUMULATOR_RESET_MS = 250;
 
 export interface WheelZoomHost {
   readonly settingsData: SettingsDataStore;
-  readonly settingsModal: { showZoomIndicator(label: string): void };
+  readonly zoomIndicator: { show(label: string): void };
 }
 
 export function stepEditorFontSize(
@@ -18,7 +18,7 @@ export function stepEditorFontSize(
     delta,
     EDITOR_FONT_SIZE_BOUNDS,
   );
-  host.settingsModal.showZoomIndicator(`${next}px`);
+  host.zoomIndicator.show(`${next}px`);
   return next;
 }
 

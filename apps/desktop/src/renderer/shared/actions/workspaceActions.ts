@@ -496,3 +496,5 @@ export async function createNoteFromQuery(
   });
   return true;
 }
+
+export { openSettings } from "./openSettings";

@@ -14,7 +14,7 @@ describe("HostPresentation.resetForVaultSwitch", () => {
   it("closes app-lifetime modals and clears vault-scoped settings data", () => {
     presentation = createHostPresentation();
     presentation.commandPalette.getState().openPalette("editor:save");
-    presentation.settingsModal.getState().open("appearance");
+    presentation.showZoomIndicator("125%");
     presentation.themePreview.setState({
       isOpen: true,
       initialThemeId: null,
@@ -29,7 +29,7 @@ describe("HostPresentation.resetForVaultSwitch", () => {
     presentation.resetForVaultSwitch();
 
     expect(presentation.commandPalette.getState().open).toBe(false);
-    expect(presentation.settingsModal.getState().isOpen).toBe(false);
+    expect(presentation.zoomIndicator.getState().visible).toBe(false);
     expect(presentation.themePreview.getState().isOpen).toBe(false);
     const values = presentation.settingsData.getSnapshot();
     expect(values.theme).toBe("nord");

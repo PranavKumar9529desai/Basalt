@@ -7,13 +7,13 @@ import {
   type SettingsDataStore,
 } from "../lib/settings-data";
 import {
-  createSettingsModalStore,
-  type SettingsModalController,
-} from "../store";
+  createSettingsViewController,
+  type SettingsViewController,
+} from "../lib/settingsViewState";
 import { mountSettingsNav } from "./SettingsNav.native";
 
 let settingsRegistry: SettingsRegistry;
-let settingsModalStore: SettingsModalController;
+let controller: SettingsViewController;
 let settingsData: SettingsDataStore;
 
 beforeAll(() => {
@@ -24,13 +24,16 @@ beforeAll(() => {
 
 beforeEach(() => {
   settingsRegistry = createSettingsRegistry();
-  settingsModalStore = createSettingsModalStore();
   settingsData = createSettingsDataStore();
+  controller = createSettingsViewController({
+    registry: settingsRegistry,
+    settingsData,
+  });
 });
 
 afterEach(() => {
+  controller.dispose();
   settingsRegistry.dispose();
-  settingsModalStore.dispose();
   settingsData.dispose();
   document.body.innerHTML = "";
 });
@@ -73,7 +76,12 @@ describe("native Settings navigation", () => {
     registerOptionsSections();
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountSettingsNav(container, { autoFocusSearch: false, store: settingsModalStore, settingsData, registry: settingsRegistry });
+    const handle = mountSettingsNav(container, {
+      autoFocusSearch: false,
+      controller,
+      settingsData,
+      registry: settingsRegistry,
+    });
 
     const alphaBtn = container.querySelector<HTMLButtonElement>(
       'button[data-section-id="alpha"]',
@@ -98,7 +106,7 @@ describe("native Settings navigation", () => {
     expect(entry).toBeDefined();
 
     alphaBtn.click();
-    expect(settingsModalStore.getState().activeSection).toBe("alpha");
+    expect(controller.activeSection.get()).toBe("alpha");
     expect(alphaBtn.getAttribute("aria-current")).toBe("true");
     expect(betaBtn.hasAttribute("aria-current")).toBe(false);
 
@@ -110,6 +118,9 @@ describe("native Settings navigation", () => {
     expect(alphaBtn.hidden).toBe(false);
     expect(betaBtn.hidden).toBe(true);
     expect(alphaBtn.textContent).toContain("1");
+    expect(alphaBtn.querySelector("span:last-child")?.className).toContain(
+      "tabular-nums",
+    );
 
     search.value = "";
     search.dispatchEvent(new Event("input", { bubbles: true }));
@@ -123,7 +134,12 @@ describe("native Settings navigation", () => {
     registerOptionsSections();
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountSettingsNav(container, { autoFocusSearch: false, store: settingsModalStore, settingsData, registry: settingsRegistry });
+    const handle = mountSettingsNav(container, {
+      autoFocusSearch: false,
+      controller,
+      settingsData,
+      registry: settingsRegistry,
+    });
 
     const gatedBtn = () =>
       container.querySelector<HTMLButtonElement>(

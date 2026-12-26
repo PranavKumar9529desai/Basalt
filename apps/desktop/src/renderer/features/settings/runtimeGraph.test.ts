@@ -26,9 +26,11 @@ const RUNTIME_EXPORTS = {
 };
 
 const INDEX_ALLOWLIST = [
+  "CreateSettingsBasaltViewOptions",
   "SettingsCommandHost",
+  "SettingsViewHost",
+  "createSettingsBasaltView",
   "installAppearanceEffects",
-  "mountSettingsModal",
   "mountThemePickerModal",
   "registerSettingsSections",
   "settingsCommandDeclarations",

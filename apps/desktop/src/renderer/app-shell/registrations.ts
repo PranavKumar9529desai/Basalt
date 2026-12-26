@@ -11,6 +11,10 @@ import type { EditorViewServices } from "../features/editor/types";
 import type { GraphSessionServiceLike } from "@workspace/app-api";
 import type { ViewDescriptorInput } from "../shared/app";
 import type { VaultPresentation } from "../shared/app/vaultPresentation";
+import {
+  getOptionalHostPresentation,
+  type HostPresentation,
+} from "../shared/app/hostPresentation";
 import { openPeriodicNoteAt } from "../shared/hooks/usePeriodicNotes";
 import {
   moveEntries,
@@ -42,6 +46,7 @@ export interface BuiltinViewRegistryOptions {
   readonly getEscapeRoot: VendorEscapeRootLoader;
   readonly overlayHost?: OverlayHost;
   readonly presentation: VaultPresentation;
+  readonly hostPresentation?: HostPresentation;
 }
 
 const openNoteVoid = (path: string, line?: number): void => {
@@ -52,6 +57,7 @@ export function createBuiltinViewDescriptors(
   options: BuiltinViewRegistryOptions,
 ): BasaltViewDescriptor[] {
   const { services, pickerServices, keymap, getEscapeRoot, overlayHost, presentation } = options;
+
   const descriptors: BasaltViewDescriptor[] = [];
 
   if (import.meta.env.DEV || __VITE_BENCH__) {
@@ -189,6 +195,32 @@ export function createBuiltinViewDescriptors(
       canRename: false,
       canToggleMode: false,
       createView: () => createEmptyTabBasaltView(),
+    },
+    {
+      type: "settings",
+      glyph: "settings",
+      name: "Settings",
+      title: "Settings",
+      placement: "both",
+      canRename: false,
+      canToggleMode: false,
+      createView: (ctx) =>
+        createLazyBasaltView("settings", async () => {
+          const mod = await import("../features/settings");
+          const hostPresentation =
+            options.hostPresentation ??
+            (ctx.app as { hostPresentation?: HostPresentation })
+              .hostPresentation ??
+            getOptionalHostPresentation();
+          if (!hostPresentation) {
+            throw new Error("Settings view requires host presentation.");
+          }
+          return mod.createSettingsBasaltView({
+            host: hostPresentation,
+            keymap: (ctx.app as { keymap?: KeybindingService }).keymap,
+            getEndpoints: () => ctx.app.endpoints,
+          });
+        }),
     },
     {
       type: "markdown",

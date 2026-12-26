@@ -1,7 +1,7 @@
 /**
  * Native structural settings primitives (ADR-0151): the Obsidian two-column
- * row (name + description left, control right) and the grouped card shared by
- * declarative specs and plugin-manager sections.
+ * row (name + description left, control right) and the unified rounded card
+ * shared by declarative specs and plugin-manager sections.
  */
 import { cn } from "@workspace/ui/lib/utils";
 
@@ -12,19 +12,13 @@ export function nextSettingNameId(prefix = "setting-name"): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function createScopeBadge(scope: "app" | "vault"): HTMLSpanElement {
-  const badge = document.createElement("span");
-  badge.className =
-    "shrink-0 select-none rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-1.5 py-0.5 sat-type-label text-[var(--sat-text-secondary)]";
-  badge.textContent = scope === "vault" ? "This vault" : "App-wide";
-  return badge;
-}
+export const SETTING_CARD_CLASS =
+  "overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border-subtle)] bg-[var(--sat-surface-2)] divide-y divide-[var(--sat-layout-border-subtle)]";
 
 export interface NativeSettingRowOptions {
   name: string;
   description?: string;
   descriptionContent?: Node;
-  scope?: "app" | "vault";
   className?: string;
 }
 
@@ -42,7 +36,7 @@ export function createNativeSettingRow(
   const nameId = nextSettingNameId();
   const row = document.createElement("div");
   row.className = cn(
-    "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 rounded-[var(--sat-radius-lg)] bg-[var(--sat-surface-2)] px-4 py-4",
+    "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3.5",
     options.className,
   );
 
@@ -72,7 +66,6 @@ export function createNativeSettingRow(
   const controlWrap = document.createElement("div");
   controlWrap.className =
     "flex items-center justify-end shrink-0 gap-2 min-w-0";
-  if (options.scope) controlWrap.appendChild(createScopeBadge(options.scope));
 
   row.append(info, controlWrap);
   return { element: row, nameId, nameEl, descriptionEl, controlWrap };
@@ -94,9 +87,10 @@ export function createNativeSettingGroup(
   const group = document.createElement("div");
   if (options.heading) {
     const header = document.createElement("div");
-    header.className = "mb-3";
+    header.className = "mb-2";
     const h3 = document.createElement("h3");
-    h3.className = "sat-type-title font-semibold text-[var(--sat-text-primary)]";
+    h3.className =
+      "sat-type-body font-semibold text-[var(--sat-text-primary)]";
     h3.textContent = options.heading;
     header.appendChild(h3);
     if (options.description) {
@@ -109,7 +103,7 @@ export function createNativeSettingGroup(
     group.appendChild(header);
   }
   const listEl = document.createElement("div");
-  listEl.className = "space-y-2";
+  listEl.className = SETTING_CARD_CLASS;
   group.appendChild(listEl);
   return { element: group, listEl };
 }

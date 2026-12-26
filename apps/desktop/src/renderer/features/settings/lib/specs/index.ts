@@ -7,6 +7,21 @@ import { GENERAL_SPECS } from "./general";
 import { TASKS_SPECS } from "./tasks";
 import { PERIODIC_NOTES_SPECS } from "./periodicNotes";
 import { TEMPLATES_SPECS } from "./templates";
+
+// Managed exclusively by the Core plugins manager; indexed here so schema
+// coverage and deep search stay complete without a dead General row.
+const CORE_PLUGIN_STATE_SPECS: readonly SettingItemSpec[] = Object.freeze([
+  {
+    key: "enabledPlugins",
+    name: "Core plugins",
+    description:
+      "Per-core-plugin enabled flags. Managed from the Core plugins manager.",
+    type: "text",
+    hidden: true,
+    keywords: ["plugin", "core", "enable", "disable"],
+  },
+]);
+
 /**
  * Aggregated declarative specs map — section id → item specs
  * (ADR-030 §2 / spec §8). Custom-component sections (hotkeys, plugin
@@ -17,6 +32,7 @@ export const CORE_SPECS: Record<string, readonly SettingItemSpec[]> = Object.fre
   appearance: APPEARANCE_SPECS,
   editor: EDITOR_SPECS,
   "files-links": FILES_LINKS_SPECS,
+  "core-plugins": CORE_PLUGIN_STATE_SPECS,
   templates: TEMPLATES_SPECS,
   dailies: DAILIES_SPECS,
   tasks: TASKS_SPECS,
@@ -42,5 +58,3 @@ export function specMatches(spec: SettingItemSpec, q: string): boolean {
     return true;
   return (spec.keywords ?? []).some((k) => k.toLowerCase().includes(q));
 }
-
-

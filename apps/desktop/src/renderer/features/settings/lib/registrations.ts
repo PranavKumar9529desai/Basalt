@@ -7,7 +7,6 @@ import { mountCommunityPluginsSection } from "../components/sections/CommunityPl
 import { mountHotkeysSection } from "../components/sections/HotkeysSection.native";
 import type { SettingsRegistry } from "./registry";
 import type { SettingsDataStore } from "./settings-data";
-import type { SettingsModalController } from "../store";
 import type { LiveThemePreviewStore } from "./liveThemePreviewCore";
 import type { CommunityPluginRoster } from "./communityPluginContext";
 import type { ReadonlySignal } from "@workspace/utils/pure";
@@ -35,7 +34,6 @@ import {
 /** Plugin-gated visibility: absent from `enabledPlugins` = enabled. */
 export interface SettingsRegistrationHost {
   readonly settingsData: SettingsDataStore;
-  readonly settingsModal: SettingsModalController;
   readonly settingsRegistry: SettingsRegistry;
   readonly themePreview: LiveThemePreviewStore;
   readonly communityRoster: { readonly roster: ReadonlySignal<CommunityPluginRoster | null> };
@@ -43,7 +41,7 @@ export interface SettingsRegistrationHost {
 
 // Options — built-in preference pages.
 export function registerSettingsSections(host: SettingsRegistrationHost): void {
-const { settingsRegistry: registry, settingsData, settingsModal, themePreview } = host;
+const { settingsRegistry: registry, settingsData, themePreview } = host;
 const existingIds = new Set(registry.getAll().map((section) => section.id));
 const register = (section: Parameters<SettingsRegistry["register"]>[0]): void => {
   if (existingIds.has(section.id)) return;
@@ -129,8 +127,8 @@ register({
     mountCorePluginsSection(container, {
       container: ctx.container,
       settingsData,
-      settingsModal,
       registry,
+      setActiveSection: ctx.setActiveSection,
     }),
 });
 

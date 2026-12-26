@@ -195,7 +195,7 @@ export function mountHotkeysSection(
 
   const scrollEl = document.createElement("div");
   scrollEl.className =
-    "h-[60vh] overflow-auto rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]";
+    "h-[60vh] overflow-auto rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border-subtle)] bg-[var(--sat-surface-2)]";
   const innerEl = document.createElement("div");
   innerEl.style.position = "relative";
   scrollEl.appendChild(innerEl);
@@ -242,7 +242,7 @@ export function mountHotkeysSection(
   const createRow = (): HTMLDivElement => {
     const el = document.createElement("div");
     el.className =
-      "absolute left-0 top-0 flex w-full items-center justify-between gap-4 border-b border-[var(--sat-layout-border)] px-3";
+      "absolute left-0 top-0 flex w-full items-center justify-between gap-4 border-b border-[var(--sat-layout-border-subtle)] px-4";
 
     const left = document.createElement("div");
     left.className = "flex min-w-0 flex-1 items-center gap-2";

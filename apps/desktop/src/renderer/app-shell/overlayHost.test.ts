@@ -1,10 +1,5 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { mountSettingsModal } from "../features/settings";
-import {
-  createSettingsModalStore,
-  type SettingsModalController,
-} from "../features/settings/runtime";
 import {
   createVaultModalStore,
   type VaultModalStore,
@@ -15,11 +10,9 @@ import { mountVanillaPopover } from "@workspace/ui/components/ui/vanilla-primiti
 import { OverlayHost, type OverlayKind } from "./overlayHost";
 
 let useVaultModalStore: VaultModalStore;
-let useSettingsModalStore: SettingsModalController;
 
 beforeEach(() => {
   useVaultModalStore = createVaultModalStore();
-  useSettingsModalStore = createSettingsModalStore();
 });
 
 function makeVaultSource() {
@@ -121,12 +114,12 @@ describe("OverlayHost", () => {
     const listener = vi.fn();
     const off = host.subscribe(listener);
 
-    host.openOverlay({ id: "settings", kind: "settings" });
+    host.openOverlay({ id: "export", kind: "export" });
     host.openOverlay({ id: "search", kind: "search", payload: { q: "abc" } });
     expect(host.getOverlays()).toHaveLength(2);
     expect(listener).toHaveBeenCalledTimes(2);
 
-    host.closeOverlay("settings");
+    host.closeOverlay("export");
     expect(host.getOverlays().map((e) => e.id)).toEqual(["search"]);
 
     host.clearOverlays();
@@ -146,7 +139,7 @@ describe("OverlayHost", () => {
 
     const host = new OverlayHost();
     const onEscapeTop = vi.fn(() => host.closeOverlay("top"));
-    host.openOverlay({ id: "bottom", kind: "settings" });
+    host.openOverlay({ id: "bottom", kind: "export" });
     host.openOverlay({ id: "top", kind: "theme-picker", onEscape: onEscapeTop });
 
     const other = document.createElement("input");
@@ -170,10 +163,10 @@ describe("OverlayHost", () => {
 
   it("lets an open nested SDK popup consume Escape before closing the top overlay", () => {
     const host = new OverlayHost();
-    const onOverlayEscape = vi.fn(() => host.closeOverlay("settings"));
+    const onOverlayEscape = vi.fn(() => host.closeOverlay("export"));
     host.openOverlay({
-      id: "settings",
-      kind: "settings",
+      id: "export",
+      kind: "export",
       onEscape: onOverlayEscape,
     });
     const trigger = document.createElement("button");
@@ -203,7 +196,7 @@ describe("OverlayHost", () => {
       expect.objectContaining({ reason: "escape-key" }),
     );
     expect(onOverlayEscape).not.toHaveBeenCalled();
-    expect(host.getOverlays().map((entry) => entry.id)).toEqual(["settings"]);
+    expect(host.getOverlays().map((entry) => entry.id)).toEqual(["export"]);
 
     // The same guard forwards a window-dispatched Escape to the nested popup.
     onPopoverOpenChange.mockClear();
@@ -220,59 +213,9 @@ describe("OverlayHost", () => {
       expect.objectContaining({ reason: "escape-key" }),
     );
     expect(onOverlayEscape).not.toHaveBeenCalled();
-    expect(host.getOverlays().map((entry) => entry.id)).toEqual(["settings"]);
+    expect(host.getOverlays().map((entry) => entry.id)).toEqual(["export"]);
 
     popover.destroy();
-    host.dispose();
-  });
-
-  it("closes a modal-only settings overlay once and restores focus once", () => {
-    const trigger = document.createElement("button");
-    trigger.textContent = "Open settings";
-    document.body.appendChild(trigger);
-    trigger.focus();
-    const focusSpy = vi.spyOn(trigger, "focus");
-
-    const host = new OverlayHost();
-    const handle = mountSettingsModal({ store: useSettingsModalStore });
-    const unsubscribe = useSettingsModalStore.subscribe((state, previous) => {
-      if (state.isOpen === previous.isOpen) return;
-      if (state.isOpen) {
-        host.openOverlay({
-          id: "settings",
-          kind: "settings",
-          onEscape: () => useSettingsModalStore.getState().close(),
-        });
-      } else {
-        host.closeOverlay("settings");
-      }
-    });
-    useSettingsModalStore.getState().open();
-    expect(host.getTopOverlay()?.id).toBe("settings");
-    expect(
-      document.querySelector('[role="dialog"][aria-label="Settings"]'),
-    ).not.toBeNull();
-    const other = document.createElement("input");
-    document.body.appendChild(other);
-    other.focus();
-
-    other.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Escape",
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
-
-    expect(useSettingsModalStore.getState().isOpen).toBe(false);
-    expect(host.getOverlays()).toEqual([]);
-    expect(document.querySelector('[role="dialog"][aria-label="Settings"]')).toBeNull();
-    expect(document.activeElement).toBe(trigger);
-    expect(focusSpy).toHaveBeenCalledTimes(1);
-
-    focusSpy.mockRestore();
-    unsubscribe();
-    handle.destroy();
     host.dispose();
   });
 
@@ -287,17 +230,23 @@ describe("OverlayHost", () => {
     const vault = makeVaultSource();
     const onOpenRecovered = vi.fn();
     const host = new OverlayHost(root);
+    let zoomIndicator = { label: null as string | null, visible: false };
+    const zoomListeners = new Set<() => void>();
+    const setZoomIndicator = (next: typeof zoomIndicator) => {
+      zoomIndicator = next;
+      for (const listener of zoomListeners) listener();
+    };
     host.registerResetHandler(() => useVaultModalStore.getState().reset());
     host.connectVaultHuds({
       vault,
       onOpenRecovered,
       zoomSource: {
-        getZoomIndicator: () => useSettingsModalStore.getState().zoomIndicator,
-        subscribe: (listener) => useSettingsModalStore.subscribe(listener),
-        reset: () =>
-          useSettingsModalStore.setState({
-            zoomIndicator: { label: null, visible: false },
-          }),
+        getZoomIndicator: () => zoomIndicator,
+        subscribe: (listener) => {
+          zoomListeners.add(listener);
+          return () => zoomListeners.delete(listener);
+        },
+        reset: () => setZoomIndicator({ label: null, visible: false }),
       },
     });
 
@@ -307,9 +256,7 @@ describe("OverlayHost", () => {
     host.notices.show({ id: "host-keep", message: "Global alert", scope: "host" });
     host.notices.show({ id: "vault-drop", message: "Saved note", scope: "vault" });
     host.notices.showRecoveryRestored("notes/restored.md");
-    useSettingsModalStore.setState({
-      zoomIndicator: { label: "130%", visible: true },
-    });
+    setZoomIndicator({ label: "130%", visible: true });
     vault.emit({
       isIndexing: true,
       progress: { total: 10, indexed: 4, percentage: 40, phase: "body" },
@@ -360,7 +307,6 @@ describe("OverlayHost", () => {
       "command-palette",
       "search",
       "quick-switcher",
-      "settings",
       "export",
       "template-picker",
       "create-task",
@@ -413,10 +359,10 @@ describe("OverlayHost", () => {
     });
     const host = new OverlayHost(null, { keymap });
     try {
-      host.openOverlay({ id: "settings", kind: "settings" });
+      host.openOverlay({ id: "export", kind: "export" });
       host.openOverlay({ id: "search", kind: "search" });
       expect(keymap.getContext().modalOpen).toBe(true);
-      host.closeOverlay("settings");
+      host.closeOverlay("export");
       expect(keymap.getContext().modalOpen).toBe(true);
       expect(keymap.getScopeManager().currentScope().name).toBe(
         "overlay:search",

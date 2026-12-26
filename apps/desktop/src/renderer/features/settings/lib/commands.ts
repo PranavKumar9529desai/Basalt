@@ -3,12 +3,11 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import type { ThemeId } from "@workspace/theme/manifest";
-import type { SettingsModalController } from "../store";
 import type { SettingsDataStore } from "./settings-data";
 import type { LiveThemePreviewStore } from "./liveThemePreviewCore";
 
 export interface SettingsCommandHost {
-  readonly settingsModal: SettingsModalController;
+  readonly openSettings?: (section?: string) => unknown;
   readonly settingsData: SettingsDataStore;
   readonly themePreview: LiveThemePreviewStore;
 }
@@ -19,7 +18,9 @@ export function settingsCommandDeclarations(
   return [
     commandDeclaration("app:open-settings", {
       available: () => true,
-      action: () => getHost().settingsModal.getState().open(),
+      action: () => {
+        getHost().openSettings?.();
+      },
       defaultKeybinding: "CmdOrCtrl+,",
     }),
     commandDeclaration("theme:open-picker", {

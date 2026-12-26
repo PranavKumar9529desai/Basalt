@@ -1,5 +1,6 @@
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import type { ReadonlySignal } from "@workspace/utils/pure";
+import type { SettingsDataStore } from "./lib/settings-data";
 
 /**
  * Settings domain types (ADR-030 / ADR-0151).
@@ -74,6 +75,10 @@ export interface SettingsSectionMountContext {
   readonly container?: HTMLElement;
   /** Injected live endpoint table for settings IO (snippets/fonts/spellcheck). */
   readonly getEndpoints?: () => import("@workspace/platform").EndpointTables | null;
+  /** Host-owned live settings projection for direct writes/subscriptions. */
+  readonly settingsData?: SettingsDataStore;
+  /** Switch the owning Settings view to another registered section. */
+  readonly setActiveSection?: (sectionId: string) => void;
 }
 
 export interface SettingsSectionHandle {

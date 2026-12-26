@@ -11,20 +11,20 @@ import {
   type HostPresentation,
 } from "../app/hostPresentation";
 
-type ZoomHost = Pick<HostPresentation, "settingsData" | "settingsModal">;
+type ZoomHost = Pick<HostPresentation, "settingsData" | "zoomIndicator">;
 
 export function stepAppZoom(
   delta: number,
   host: ZoomHost = getHostPresentation(),
 ): number {
   const next = host.settingsData.stepBounded("zoomLevel", delta, ZOOM_BOUNDS);
-  host.settingsModal.showZoomIndicator(`${next}%`);
+  host.zoomIndicator.show(`${next}%`);
   return next;
 }
 
 export function resetAppZoom(host: ZoomHost = getHostPresentation()): number {
   const next = host.settingsData.resetBounded("zoomLevel", ZOOM_BOUNDS);
-  host.settingsModal.showZoomIndicator(`${next}%`);
+  host.zoomIndicator.show(`${next}%`);
   return next;
 }
 
@@ -35,7 +35,7 @@ export function resetEditorFontSize(
     "editorFontSize",
     EDITOR_FONT_SIZE_BOUNDS,
   );
-  host.settingsModal.showZoomIndicator(`${next}px`);
+  host.zoomIndicator.show(`${next}px`);
   return next;
 }
 

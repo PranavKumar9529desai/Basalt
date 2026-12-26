@@ -7,13 +7,13 @@ import {
   type SettingsDataStore,
 } from "../lib/settings-data";
 import {
-  createSettingsModalStore,
-  type SettingsModalController,
-} from "../store";
+  createSettingsViewController,
+  type SettingsViewController,
+} from "../lib/settingsViewState";
 import { mountSettingsContent } from "./SettingsContent.native";
 
 let settingsRegistry: SettingsRegistry;
-let settingsModalStore: SettingsModalController;
+let controller: SettingsViewController;
 let settingsData: SettingsDataStore;
 
 beforeAll(() => {
@@ -24,13 +24,16 @@ beforeAll(() => {
 
 beforeEach(() => {
   settingsRegistry = createSettingsRegistry();
-  settingsModalStore = createSettingsModalStore();
   settingsData = createSettingsDataStore();
+  controller = createSettingsViewController({
+    registry: settingsRegistry,
+    settingsData,
+  });
 });
 
 afterEach(() => {
+  controller.dispose();
   settingsRegistry.dispose();
-  settingsModalStore.dispose();
   settingsData.dispose();
   document.body.innerHTML = "";
 });
@@ -90,23 +93,27 @@ describe("native Settings content", () => {
       },
     });
 
-    settingsModalStore.setState({ activeSection: "specs", searchQuery: "" });
+    controller.setActiveSection("specs");
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountSettingsContent(container, { store: settingsModalStore, settingsData, registry: settingsRegistry });
+    const handle = mountSettingsContent(container, {
+      controller,
+      settingsData,
+      registry: settingsRegistry,
+    });
 
     expect(container.querySelector("h2")?.textContent).toBe("Specs section");
     expect(container.textContent).toContain("Specs description");
     expect(container.textContent).toContain("Theme choice");
     expect(container.textContent).toContain("Font size");
 
-    settingsModalStore.getState().setSearchQuery("theme");
+    controller.setSearchQuery("theme");
     const visibleRows = Array.from(
       container.querySelectorAll<HTMLElement>('[data-setting-key]'),
     ).filter((row) => !row.hidden);
     expect(visibleRows.map((row) => row.dataset.settingKey)).toEqual(["theme"]);
 
-    settingsModalStore.getState().setActiveSection("native");
+    controller.setActiveSection("native");
     expect(container.querySelector("h2")?.textContent).toBe("Native section");
     expect(container.textContent).toContain("Mounted natively");
     expect(container.querySelector('[data-custom-section="true"]')).not.toBeNull();
@@ -116,10 +123,10 @@ describe("native Settings content", () => {
     ).toBe("theme");
 
     // The mounted native section keeps receiving live query updates.
-    settingsModalStore.getState().setSearchQuery("font");
+    controller.setSearchQuery("font");
     expect(seenQuery).toBe("font");
 
-    settingsModalStore.getState().setActiveSection("specs");
+    controller.setActiveSection("specs");
     expect(destroyedCount).toBe(1);
     expect(container.querySelector('[data-custom-section="true"]')).toBeNull();
 
@@ -135,10 +142,19 @@ describe("native Settings content", () => {
       icon: "settings",
       specs: [{ key: "fontSize", name: "Font size", description: "Base size", type: "slider", min: 12, max: 24 }],
     });
-    settingsModalStore.setState({ activeSection: "missing", searchQuery: "" });
+    controller.dispose();
+    controller = createSettingsViewController({
+      registry: settingsRegistry,
+      settingsData,
+      initialSection: "missing",
+    });
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountSettingsContent(container, { store: settingsModalStore, settingsData, registry: settingsRegistry });
+    const handle = mountSettingsContent(container, {
+      controller,
+      settingsData,
+      registry: settingsRegistry,
+    });
     expect(container.querySelector("h2")?.textContent).toBe("General");
     expect(container.textContent).toContain("Font size");
     handle.destroy();
@@ -156,10 +172,14 @@ describe("native settings host signal wiring", () => {
       icon: "settings",
       specs: [{ key: "fontSize", name: "Font size", description: "Base size", type: "slider", min: 12, max: 24 }],
     });
-    settingsModalStore.setState({ activeSection: "general", searchQuery: "" });
+    controller.setActiveSection("general");
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountSettingsContent(container, { store: settingsModalStore, settingsData, registry: settingsRegistry });
+    const handle = mountSettingsContent(container, {
+      controller,
+      settingsData,
+      registry: settingsRegistry,
+    });
     const slider = container.querySelector<HTMLInputElement>(
       'input[type="range"]',
     )!;

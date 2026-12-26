@@ -117,11 +117,11 @@ export function mountAppearanceSection(
 
   const card = document.createElement("div");
   card.className =
-    "rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-4";
+    "overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border-subtle)] bg-[var(--sat-surface-2)]";
 
   const header = document.createElement("div");
   header.className =
-    "flex items-center justify-between pb-3 border-b border-[var(--sat-layout-border)]/60";
+    "flex items-center justify-between px-4 py-3.5 border-b border-[var(--sat-layout-border-subtle)]";
 
   const titleWrap = document.createElement("div");
   const title = document.createElement("h3");
@@ -167,7 +167,7 @@ export function mountAppearanceSection(
   header.append(titleWrap, actionsWrap);
 
   const listWrap = document.createElement("div");
-  listWrap.className = "mt-3 divide-y divide-[var(--sat-layout-border)]/40";
+  listWrap.className = "divide-y divide-[var(--sat-layout-border-subtle)]";
 
   const filteredSnippets = computed<readonly SnippetItem[]>(() => {
     const q = querySig.get().trim().toLowerCase();
@@ -181,7 +181,7 @@ export function mountAppearanceSection(
 
   const emptyEl = document.createElement("p");
   emptyEl.className =
-    "py-3 sat-type-compact text-[var(--sat-text-muted)] italic";
+    "px-4 py-3 sat-type-compact text-[var(--sat-text-muted)] italic";
   bindText(
     emptyEl,
     () =>
@@ -196,7 +196,7 @@ export function mountAppearanceSection(
   disposables.add(() => emptyEffect.dispose());
 
   const snippetRows = document.createElement("div");
-  snippetRows.className = "divide-y divide-[var(--sat-layout-border)]/40";
+  snippetRows.className = "divide-y divide-[var(--sat-layout-border-subtle)]";
 
   const rowControls = new Map<
     HTMLElement,
@@ -207,7 +207,7 @@ export function mountAppearanceSection(
     key: (item) => item.id,
     create: (item) => {
       const row = document.createElement("div");
-      row.className = "flex items-center justify-between py-2.5";
+      row.className = "flex items-center justify-between px-4 py-3";
       row.dataset.snippetId = item.id;
 
       const meta = document.createElement("div");

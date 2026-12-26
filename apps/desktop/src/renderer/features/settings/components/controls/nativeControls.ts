@@ -93,7 +93,10 @@ export function mountSettingDropdown(
     disabled: options.disabled,
     ariaLabel: options.ariaLabel,
     ariaLabelledBy: options.ariaLabelledBy,
-    triggerClassName: cn("min-w-[140px]", options.className),
+    triggerClassName: cn(
+      "flex h-7 min-w-[140px] max-w-[240px] cursor-pointer items-center justify-between gap-1.5 rounded-[6px] border border-transparent bg-transparent px-2 sat-type-body text-[var(--sat-text-primary)] outline-hidden transition-colors hover:bg-[var(--sat-wash-hover)] data-[state=open]:bg-[var(--sat-wash-hover)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] data-[disabled]:pointer-events-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+      options.className,
+    ),
     container: options.container,
     items: options.options.map((opt) => ({
       value: opt.value,
@@ -338,7 +341,7 @@ export function mountSettingInput(
     value: options.value,
     ariaLabel: options.ariaLabel,
     className: cn(
-      "h-[30px] w-[160px] sat-type-body rounded-[5px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-2 text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
+      "h-8 w-[160px] sat-type-body rounded-[6px] border border-[var(--sat-layout-border-subtle)] bg-transparent px-2 text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
       options.className,
     ),
     attributes: buildAttrs(),

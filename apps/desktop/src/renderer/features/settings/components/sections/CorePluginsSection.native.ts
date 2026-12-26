@@ -25,10 +25,6 @@ import {
   type SettingsDataStore,
 } from "../../lib/settings-data";
 import {
-  createSettingsModalStore,
-  type SettingsModalController,
-} from "../../store";
-import {
   createNativeSettingGroup,
   createNativeSettingRow,
 } from "../layout/nativeSettingRow";
@@ -114,7 +110,7 @@ interface PluginRow {
 export interface MountCorePluginsSectionOptions {
   container?: HTMLElement;
   settingsData?: SettingsDataStore;
-  settingsModal?: SettingsModalController;
+  setActiveSection?: (sectionId: string) => void;
   registry?: SettingsRegistry;
 }
 
@@ -132,11 +128,8 @@ export function mountCorePluginsSection(
   const rows: PluginRow[] = [];
   const ownedSettingsData = options.settingsData ? null : createSettingsDataStore();
   const settingsData = options.settingsData ?? ownedSettingsData!;
-  const settingsModal =
-    options.settingsModal ?? createSettingsModalStore();
   const registry = options.registry ?? createSettingsRegistry();
   if (ownedSettingsData) disposables.add(() => ownedSettingsData.dispose());
-  if (!options.settingsModal) disposables.add(() => settingsModal.dispose());
   if (!options.registry) disposables.add(() => registry.dispose());
   const hostEnabled = settingsData.getSignal<Record<string, boolean>>("enabledPlugins");
   const settingsVersionSig = signal(0);
@@ -167,11 +160,11 @@ export function mountCorePluginsSection(
       type: "button",
       ariaLabel: `Open ${plugin.name} settings`,
       className:
-        "inline-flex size-7 cursor-pointer items-center justify-center rounded-[12px] text-[var(--sat-text-muted)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)]",
+        "inline-flex size-7 cursor-pointer items-center justify-center rounded-[var(--sat-radius-md)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)]",
       onClick: () => {
         const sectionId = findSectionId(plugin.id);
         if (sectionId) {
-          settingsModal.getState().setActiveSection(sectionId);
+          options.setActiveSection?.(sectionId);
         }
       },
     });

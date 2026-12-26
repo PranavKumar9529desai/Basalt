@@ -38,7 +38,8 @@ export function mountSettingsSearch(
   let destroyed = false;
 
   const root = document.createElement("div");
-  root.className = "relative flex w-full items-center";
+  root.className =
+    "relative flex w-full items-center rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border-subtle)] bg-[var(--sat-surface-2)] transition-colors focus-within:border-[var(--sat-layout-border)]";
   root.dataset.slot = "search-input";
 
   const leadingIcon = createIconSvg("search", {
@@ -58,7 +59,7 @@ export function mountSettingsSearch(
     ariaLabel: options.ariaLabel ?? "Search settings",
     value: options.value,
     className:
-      "sat-type-compact h-8 w-full rounded-[6px] bg-transparent pl-7 pr-7 text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] outline-hidden focus:outline-hidden focus-visible:ring-0",
+      "sat-type-compact h-8 w-full rounded-[var(--sat-radius-md)] bg-transparent pl-7 pr-7 text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] outline-hidden focus:outline-hidden focus-visible:ring-0",
     attributes: {
       placeholder: options.placeholder ?? "Search settings...",
       type: "text",

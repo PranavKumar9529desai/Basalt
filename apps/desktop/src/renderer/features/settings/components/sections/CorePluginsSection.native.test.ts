@@ -12,16 +12,11 @@ import {
   type SettingsDataStore,
 } from "../../lib/settings-data";
 import {
-  createSettingsModalStore,
-  type SettingsModalController,
-} from "../../store";
-import {
   CORE_PLUGINS,
   mountCorePluginsSection,
 } from "./CorePluginsSection.native";
 
 let settingsRegistry: SettingsRegistry;
-let settingsModalStore: SettingsModalController;
 let settingsData: SettingsDataStore;
 let unbindClient: (() => void) | undefined;
 
@@ -33,7 +28,6 @@ beforeAll(() => {
 
 beforeEach(() => {
   settingsRegistry = createSettingsRegistry();
-  settingsModalStore = createSettingsModalStore();
   settingsData = createSettingsDataStore();
 });
 
@@ -41,7 +35,6 @@ afterEach(() => {
   unbindClient?.();
   unbindClient = undefined;
   settingsRegistry.dispose();
-  settingsModalStore.dispose();
   settingsData.dispose();
   document.body.innerHTML = "";
 });
@@ -124,7 +117,12 @@ describe("native Core plugins settings section", () => {
 
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountCorePluginsSection(container, { settingsData, settingsModal: settingsModalStore, registry: settingsRegistry });
+    const opened: string[] = [];
+    const handle = mountCorePluginsSection(container, {
+      settingsData,
+      registry: settingsRegistry,
+      setActiveSection: (id) => opened.push(id),
+    });
     try {
       expect(container.textContent).toContain(CORE_PLUGINS[0].description);
       for (const plugin of CORE_PLUGINS) {
@@ -137,7 +135,7 @@ describe("native Core plugins settings section", () => {
       )!;
       expect(templatesGear.hidden).toBe(false);
       templatesGear.click();
-      expect(settingsModalStore.getState().activeSection).toBe("templates");
+      expect(opened.at(-1)).toBe("templates");
 
       const dailiesRow = findPluginRow(container, "Daily notes");
       dailiesRow
@@ -145,7 +143,7 @@ describe("native Core plugins settings section", () => {
           'button[aria-label="Open Daily notes settings"]',
         )!
         .click();
-      expect(settingsModalStore.getState().activeSection).toBe("dailies");
+      expect(opened.at(-1)).toBe("dailies");
 
       const backlinksGear = findPluginRow(container, "Backlinks").querySelector<HTMLButtonElement>(
         'button[aria-label="Open Backlinks settings"]',
@@ -173,7 +171,11 @@ describe("native Core plugins settings section", () => {
 
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountCorePluginsSection(container, { settingsData, settingsModal: settingsModalStore, registry: settingsRegistry });
+    const handle = mountCorePluginsSection(container, {
+      settingsData,
+      registry: settingsRegistry,
+      setActiveSection: () => {},
+    });
     try {
       const templatesRow = findPluginRow(container, "Templates");
       const templatesToggle = rowSwitch(templatesRow);

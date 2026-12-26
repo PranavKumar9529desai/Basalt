@@ -13,13 +13,6 @@ import {
 } from "./lib/settingsCore";
 
 export {
-  createSettingsModalStore,
-  type SettingsModalController,
-  type SettingsModalState,
-  type SettingsModalStore,
-  type ZoomIndicatorState,
-} from "./store";
-export {
   createSettingsDataStore,
   type SettingsDataStore,
 } from "./lib/settings-data";

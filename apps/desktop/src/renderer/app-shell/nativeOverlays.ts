@@ -21,10 +21,7 @@ import {
   visiblePasteWarnings,
 } from "../features/editor";
 import { mountExportDialog } from "../features/export";
-import {
-  mountSettingsModal,
-  mountThemePickerModal,
-} from "../features/settings";
+import { mountThemePickerModal } from "../features/settings";
 import {
   mountQuickSwitcher,
   mountSearchModal,
@@ -105,8 +102,6 @@ export function mountNativeOverlays(
     overlayHandles.clear();
     const palette = host.commandPalette.getState();
     if (palette.open) palette.closePalette();
-    const settings = host.settingsModal.getState();
-    if (settings.isOpen) settings.close();
     const preview = host.themePreview.getState();
     if (preview.isOpen) {
       if (preview.initialThemeId) preview.revert();
@@ -195,27 +190,6 @@ export function mountNativeOverlays(
     views: app.views as unknown as Parameters<typeof mountQuickSwitcher>[0]["views"],
   });
   store.add(() => quickSwitcher.destroy());
-
-  // Settings modal
-  const settingsModalStore = host.settingsModal;
-  const settingsModal = mountSettingsModal({
-    keymap,
-    getEndpoints: () => app.endpoints,
-    store: settingsModalStore,
-    settingsData: host.settingsData,
-  });
-  store.add(() => settingsModal.destroy());
-  store.add(
-    settingsModalStore.subscribe((state, prev) => {
-      if (state.isOpen === prev.isOpen) return;
-      syncOverlay("settings", state.isOpen, () =>
-        settingsModalStore.getState().close(),
-      );
-    }),
-  );
-  syncOverlay("settings", settingsModalStore.getState().isOpen, () =>
-    settingsModalStore.getState().close(),
-  );
 
   // Export dialog
   const exportStore = presentation.exportStore;

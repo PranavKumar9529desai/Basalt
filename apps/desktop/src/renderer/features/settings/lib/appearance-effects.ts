@@ -19,7 +19,7 @@ const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
 export interface AppearanceEffectsHost {
   readonly settingsData: SettingsDataStore;
-  readonly settingsModal: { showZoomIndicator(label: string): void };
+  readonly zoomIndicator: { show(label: string): void };
 }
 
 function createApplier() {

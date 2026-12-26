@@ -174,25 +174,6 @@ export const APPEARANCE_SPECS: readonly SettingItemSpec[] = Object.freeze([
       keywords: ["editor", "font", "size", "zoom"],
     },
     {
-      key: "gpuPreference",
-      name: "Graphics acceleration",
-      description:
-        'Which GPU Chromium renders with. macOS honours "Prefer discrete GPU" directly; Windows and Linux choose per app/system (Windows: Settings → Display → Graphics) because Chromium has no supported per-app override there. Takes effect after a restart.',
-      type: "dropdown",
-      options: [
-        { label: "Automatic", value: "auto" },
-        { label: "Prefer discrete GPU", value: "discrete" },
-      ],
-      keywords: [
-        "gpu",
-        "graphics",
-        "acceleration",
-        "nvidia",
-        "performance",
-        "webgl",
-      ],
-    },
-    {
       key: "zoomLevel",
       name: "Zoom level",
       description: "Adjust the scale of the entire interface.",
