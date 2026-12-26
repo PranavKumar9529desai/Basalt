@@ -67,12 +67,16 @@ const SOURCES: Record<string, string> = {
 function resolveTarget(
   target: string,
   sourcePath?: string,
-): { path: string; type: "note" } | undefined {
+): { path: string; type: "note"; leafKind: "markdown" } | undefined {
   if (!target) {
-    return sourcePath ? { path: sourcePath, type: "note" } : undefined;
+    return sourcePath
+      ? { path: sourcePath, type: "note", leafKind: "markdown" }
+      : undefined;
   }
   const key = target.endsWith(".md") ? target : `${target}.md`;
-  return SOURCES[key] !== undefined ? { path: key, type: "note" } : undefined;
+  return SOURCES[key] !== undefined
+    ? { path: key, type: "note", leafKind: "markdown" }
+    : undefined;
 }
 
 /** Stand-in for the canonical recognizer: the widget renders its result
@@ -163,6 +167,51 @@ describe("note embed decoration", () => {
     expect(report.replaces).toContainEqual(
       expect.objectContaining({ from, to: doc.length, widget: "BlockWidget" }),
     );
+  });
+
+  it("claims a plain markdown note even when its filename ends in .excalidraw.md", () => {
+    const host = makeHost({
+      findLinkTarget: () => ({
+        path: "foo.excalidraw.md",
+        type: "note",
+        leafKind: "markdown",
+      }),
+      readNoteText: async () => "# Plain prose, not a drawing",
+    });
+    const doc = "above\n![[foo.excalidraw.md]]";
+    const from = doc.indexOf("![[");
+    const { report } = testMarkdownFixture(doc, {
+      selection: 0,
+      extensions: extensionsFor(host),
+    });
+    expect(report.replaces).toContainEqual(
+      expect.objectContaining({
+        from,
+        to: doc.length,
+        widget: "BlockWidget",
+      }),
+    );
+  });
+
+  it("does not claim resolved drawing, kanban, calendar, or pending targets as note prose", () => {
+    for (const leafKind of ["drawing", "kanban", "calendar", undefined] as const) {
+      const host = makeHost({
+        findLinkTarget: () => ({
+          path: "Excalidraw/carfleet.md",
+          type: "note",
+          leafKind,
+        }),
+        readNoteText: async () => "# Shell",
+      });
+      const { report } = testMarkdownFixture("above\n![[carfleet]]", {
+        selection: 0,
+        extensions: extensionsFor(host),
+      });
+      expect(
+        report.replaces.some((entry) => entry.widget === "BlockWidget"),
+        `leafKind=${String(leafKind)} must not mount a note embed`,
+      ).toBe(false);
+    }
   });
 
   it("keeps raw source and mounts the identical widget below while the caret is inside", () => {
@@ -310,7 +359,7 @@ describe("note embed rendering", () => {
       resolveAsset,
       findLinkTarget: (target, sourcePath) =>
         target === "Media"
-          ? { path: "Media.md", type: "note" }
+          ? { path: "Media.md", type: "note", leafKind: "markdown" }
           : resolveTarget(target, sourcePath),
       readNoteText: async (path) =>
         path === "Media.md" ? "![[photo.png]]" : (SOURCES[path] ?? null),
@@ -355,11 +404,13 @@ describe("note embed rendering", () => {
     const host = makeHost({
       findLinkTarget: (target, sourcePath) => {
         if (!target) {
-          return sourcePath ? { path: sourcePath, type: "note" } : undefined;
+          return sourcePath
+            ? { path: sourcePath, type: "note", leafKind: "markdown" }
+            : undefined;
         }
         const key = target.endsWith(".md") ? target : `${target}.md`;
         return texts[key] !== undefined
-          ? { path: key, type: "note" }
+          ? { path: key, type: "note", leafKind: "markdown" }
           : undefined;
       },
       readNoteText: async (path) => texts[path] ?? null,
@@ -1054,7 +1105,11 @@ describe("note embed inner folds", () => {
     const view = mountEditor(
       "![[Target]]",
       makeHost({
-        findLinkTarget: () => ({ path: "Target.md", type: "note" }),
+        findLinkTarget: () => ({
+          path: "Target.md",
+          type: "note",
+          leafKind: "markdown",
+        }),
         readNoteText: async () => text,
       }),
     );
@@ -1268,7 +1323,9 @@ describe("note embed freshness and viewport lifecycle", () => {
     let resolved: string | undefined = "Target.md";
     const host = makeHost({
       findLinkTarget: () =>
-        resolved ? { path: resolved, type: "note" } : undefined,
+        resolved
+          ? { path: resolved, type: "note", leafKind: "markdown" as const }
+          : undefined,
       readNoteText: async (path) => texts[path] ?? null,
     });
     const view = mountEditor("above\n![[Target]]", host);

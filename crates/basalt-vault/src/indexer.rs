@@ -1616,10 +1616,9 @@ mod tests {
 
         let by_path = |p: &str| batch.notes.iter().find(|n| n.path == p).unwrap();
         assert_eq!(by_path("notes/evicted.md").title, "evicted");
-        assert_eq!(
-            by_path("notes/evicted.md").leaf_kind,
-            Some(DocumentKind::Markdown)
-        );
+        // A dataless `.md` cannot be content-classified: its kind stays pending
+        // instead of guessing markdown/drawing from the filename (ADR-044 §2.3).
+        assert_eq!(by_path("notes/evicted.md").leaf_kind, None);
         assert_eq!(by_path("boards/evicted.canvas").title, "evicted");
         assert_eq!(
             by_path("boards/evicted.canvas").leaf_kind,
@@ -1631,18 +1630,9 @@ mod tests {
             Some(DocumentKind::Drawing)
         );
         assert_eq!(by_path("drawings/evicted.excalidraw.md").title, "evicted");
-        assert_eq!(
-            by_path("drawings/evicted.excalidraw.md").leaf_kind,
-            Some(DocumentKind::Drawing)
-        );
-        assert_eq!(
-            by_path("boards/evicted.kanban.md").leaf_kind,
-            Some(DocumentKind::Kanban)
-        );
-        assert_eq!(
-            by_path("cal/evicted.calendar.md").leaf_kind,
-            Some(DocumentKind::Calendar)
-        );
+        assert_eq!(by_path("drawings/evicted.excalidraw.md").leaf_kind, None);
+        assert_eq!(by_path("boards/evicted.kanban.md").leaf_kind, None);
+        assert_eq!(by_path("cal/evicted.calendar.md").leaf_kind, None);
         assert_eq!(
             by_path("docs/evicted.pdf").leaf_kind,
             Some(DocumentKind::Markdown)
@@ -1671,7 +1661,7 @@ mod tests {
         let note = note.expect("dataless placeholder must preserve entry without opening");
         assert_eq!(note.path, "locked.md");
         assert_eq!(note.title, "locked");
-        assert_eq!(note.leaf_kind, Some(DocumentKind::Markdown));
+        assert_eq!(note.leaf_kind, None);
         assert!(note.content.is_empty());
         assert!(note.meta.is_none());
         let unreadable = unreadable.expect("dataless skip reason recorded");
@@ -1739,7 +1729,7 @@ mod tests {
         }
 
         let evicted_md = vault.metadata("evicted.md").expect("evicted.md metadata");
-        assert_eq!(evicted_md.leaf_kind, Some(DocumentKind::Markdown));
+        assert_eq!(evicted_md.leaf_kind, None);
         assert!(
             evicted_md.tags.is_empty(),
             "evicted note body must not be read for tags"
@@ -1812,7 +1802,7 @@ mod tests {
         let evicted_meta = vault
             .metadata("evicted_new.md")
             .expect("evicted_new.md must be added as placeholder");
-        assert_eq!(evicted_meta.leaf_kind, Some(DocumentKind::Markdown));
+        assert_eq!(evicted_meta.leaf_kind, None);
         assert!(
             evicted_meta.tags.is_empty(),
             "evicted_new.md must not be read during incremental reindex"

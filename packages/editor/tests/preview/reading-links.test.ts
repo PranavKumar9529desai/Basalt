@@ -232,6 +232,7 @@ describe("reading surface source scoping", () => {
     const findLinkTarget = vi.fn(() => ({
       path: "Embedded.md",
       type: "note" as const,
+      leafKind: "markdown" as const,
     }));
     const view = new EditorView({
       state: EditorState.create({

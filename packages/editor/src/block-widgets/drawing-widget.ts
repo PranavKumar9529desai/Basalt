@@ -20,11 +20,20 @@ function themeMode(): string {
 
 export const drawingBlockSpec: BlockWidgetSpec<string> = {
   id: "drawing",
-  // `probe.info` is the wikilink target, prefixed with `!` for embeds.
-  claim: (probe) =>
-    probe.node === "WikiLink" &&
-    probe.info.startsWith("!") &&
-    isDrawingPath(probe.info.slice(1)),
+  // `probe.info` is the wikilink target, prefixed with `!` for embeds. A
+  // resolved target claims by its indexed leaf kind (so a renamed drawing
+  // spelled without a drawing extension still renders); only an unresolved
+  // drawing-extension spelling keeps the missing-drawing fallback claim.
+  claim: (probe, host) => {
+    if (probe.node !== "WikiLink" || !probe.info.startsWith("!")) return false;
+    const target = probe.info.slice(1);
+    const resolved = host?.findLinkTarget?.(
+      target,
+      host.sourcePath?.() ?? undefined,
+    );
+    if (resolved) return resolved.leafKind === "drawing";
+    return isDrawingPath(target);
+  },
   // The embed starts at `!`, one position before the WikiLink node.
   span: (source) => ({ from: source.from - 1, to: source.to }),
   // The group only registers this spec when `getDrawingSvg` is injected, so a

@@ -213,8 +213,9 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         };
         let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
         if ft.is_file() {
-            // Fast scan reads no content: classify deterministically by extension
-            // (.md -> Markdown, .canvas -> Canvas, .excalidraw/.drawing.md -> Drawing, etc.).
+            // Fast scan reads no content: `.md` leaves stay unclassified until
+            // indexed metadata supplies their content kind (ADR-044 §2.3);
+            // deterministic non-`.md` extensions classify here.
             let leaf_kind = classify_document(path, None);
             insert_entry(&mut root, &parts, true, leaf_kind, None, None);
         } else if ft.is_dir() {
@@ -225,6 +226,21 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
     flatten_children(&root, "", 0, FileSortOrder::NameAsc, &mut out);
     out
 }
+
+/// Fill files whose fast-scan `leaf_kind` is pending (`.md` paths) from the
+/// indexed metadata. Existing kinds are kept; files with no indexed metadata
+/// stay `None` rather than falling back to a filename guess.
+pub fn hydrate_leaf_kinds(
+    tree: &mut [FlatTreeNode],
+    mut indexed_kind: impl FnMut(&str) -> Option<DocumentKind>,
+) {
+    for node in tree {
+        if node.kind == NodeKind::File && node.leaf_kind.is_none() {
+            node.leaf_kind = indexed_kind(&node.path);
+        }
+    }
+}
+
 /// Recursively insert `parts` (the segments of a relative path) under `node`.
 /// `leaf_kind` lands on the file node this path terminates at (ADR-044);
 /// intermediate folders always stay `None`.
@@ -535,6 +551,21 @@ mod tests {
             .collect()
     }
 
+    /// The expected fast-scan shape: content-indexed `.md` kinds are not known
+    /// before indexing (ADR-044 §2.3), so they stay `None`; deterministic
+    /// non-`.md` kinds must still match.
+    fn cold_scan_expected(tree: &[FlatTreeNode]) -> Vec<FlatTreeNode> {
+        strip_timestamps(tree)
+            .into_iter()
+            .map(|mut node| {
+                if node.kind == NodeKind::File && basalt_types::is_md_path(Path::new(&node.path)) {
+                    node.leaf_kind = None;
+                }
+                node
+            })
+            .collect()
+    }
+
     #[test]
     fn folders_come_before_files_at_root() {
         let (dir, vault) = make_vault(&["readme.md", "docs/intro.md"]);
@@ -624,7 +655,7 @@ mod tests {
 
         // Cold scan leaves mtime/ctime as None to eliminate per-file stat syscalls (ADR-038 §1).
         assert_eq!(
-            strip_timestamps(&via_vault),
+            cold_scan_expected(&via_vault),
             via_disk,
             "fast scan must emit the same tree structure as the vault index"
         );
@@ -682,9 +713,104 @@ mod tests {
         let via_vault = build_flat_tree(&vault, dir.path());
         let via_disk = fast_scan_flat_tree(dir.path());
         assert_eq!(
-            strip_timestamps(&via_vault),
+            cold_scan_expected(&via_vault),
             via_disk,
             "fast scan matches vault flat tree structure for nested directories and assets"
+        );
+    }
+
+    #[test]
+    fn fast_scan_leaves_md_pending_and_keeps_deterministic_kinds() {
+        let dir = TempDir::new().unwrap();
+        let drawing = "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n";
+        for (rel, content) in [
+            ("note.md", "# Note\n"),
+            ("Excalidraw/carfleet.md", drawing),
+            ("sketch.excalidraw.md", drawing),
+            ("foo.excalidraw.md", "# Plain prose\n"),
+            (
+                "board.kanban.md",
+                "---\nkanban-plugin: board\n---\n\n## To Do\n",
+            ),
+            (
+                "events.calendar.md",
+                "---\ncalendar-plugin: calendar\n---\n",
+            ),
+            ("board.canvas", "{\"nodes\":[],\"edges\":[]}"),
+            (
+                "sketch.excalidraw",
+                "{\"type\":\"excalidraw\",\"elements\":[]}",
+            ),
+            ("board.kanban", "---\nkanban-plugin: board\n---\n"),
+        ] {
+            let abs = dir.path().join(rel);
+            if let Some(parent) = abs.parent() {
+                fs::create_dir_all(parent).unwrap();
+            }
+            fs::write(&abs, content).unwrap();
+        }
+
+        let tree = fast_scan_flat_tree(dir.path());
+        let kind = |path: &str| tree.iter().find(|n| n.path == path).unwrap().leaf_kind;
+
+        for md in [
+            "note.md",
+            "Excalidraw/carfleet.md",
+            "sketch.excalidraw.md",
+            "foo.excalidraw.md",
+            "board.kanban.md",
+            "events.calendar.md",
+        ] {
+            assert_eq!(kind(md), None, "{md} must wait for indexed metadata");
+        }
+        assert_eq!(kind("board.canvas"), Some(DocumentKind::Canvas));
+        assert_eq!(kind("sketch.excalidraw"), Some(DocumentKind::Drawing));
+        assert_eq!(kind("board.kanban"), Some(DocumentKind::Kanban));
+    }
+
+    #[test]
+    fn warm_tree_classifies_renamed_drawing_and_hydration_matches() {
+        let dir = TempDir::new().unwrap();
+        let drawing = "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n";
+        for (rel, content) in [
+            ("Excalidraw/carfleet.md", drawing),
+            ("foo.excalidraw.md", "# Plain prose, no drawing marker\n"),
+            ("note.md", "# Note\n"),
+        ] {
+            let abs = dir.path().join(rel);
+            if let Some(parent) = abs.parent() {
+                fs::create_dir_all(parent).unwrap();
+            }
+            fs::write(&abs, content).unwrap();
+        }
+        let mut vault = Vault::new();
+        vault.add_note("Excalidraw/carfleet.md", drawing);
+        vault.add_note("foo.excalidraw.md", "# Plain prose, no drawing marker\n");
+        vault.add_note("note.md", "# Note\n");
+
+        let warm = strip_timestamps(&build_flat_tree_warm(&vault, dir.path()));
+        let warm_kind = |path: &str| warm.iter().find(|n| n.path == path).unwrap().leaf_kind;
+        assert_eq!(
+            warm_kind("Excalidraw/carfleet.md"),
+            Some(DocumentKind::Drawing)
+        );
+        assert_eq!(warm_kind("foo.excalidraw.md"), Some(DocumentKind::Markdown));
+        assert_eq!(warm_kind("note.md"), Some(DocumentKind::Markdown));
+
+        let mut fast = strip_timestamps(&fast_scan_flat_tree(dir.path()));
+        assert_eq!(
+            fast.iter()
+                .find(|n| n.path == "Excalidraw/carfleet.md")
+                .unwrap()
+                .leaf_kind,
+            None
+        );
+        hydrate_leaf_kinds(&mut fast, |path| {
+            vault.metadata(path).and_then(|meta| meta.leaf_kind)
+        });
+        assert_eq!(
+            fast, warm,
+            "hydrating the fast scan from indexed metadata must match the warm tree"
         );
     }
     #[test]

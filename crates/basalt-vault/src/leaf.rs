@@ -1,8 +1,9 @@
 //! Single document-surface classification authority (ADR-044).
 //!
-//! The extension is a fast path; for `.md`-suffixed files the content marker
-//! is the judge — a renamed drawing/board still classifies correctly, and a
-//! plain note named `foo.excalidraw.md` is markdown, not a drawing.
+//! For `.md`-suffixed files the content marker is the judge — a renamed
+//! drawing/board still classifies correctly, and a plain note named
+//! `foo.excalidraw.md` is markdown, not a drawing. Without content the kind is
+//! unknown (ADR-044 §2.3): a `.md` path never gets a provisional markdown guess.
 //!
 //! Returns `None` for any path that has no document surface (images, PDFs,
 //! JSON, binaries, ...). Nothing defaults to markdown: a non-note path is never
@@ -11,43 +12,28 @@
 use basalt_calendar::is_calendar_content;
 use basalt_drawing::is_drawing_content;
 use basalt_kanban::is_kanban_content;
-use basalt_types::{
-    is_calendar_path, is_canvas_path, is_drawing_path, is_kanban_path, is_md_path, DocumentKind,
-};
+use basalt_types::{is_canvas_path, is_drawing_path, is_kanban_path, is_md_path, DocumentKind};
 use std::path::Path;
 
 /// Classify the document surface a path opens as, or `None` if it has none.
 ///
 /// - `.md`-suffixed path with content: content markers decide (drawing, then
-///   kanban, then calendar, else markdown). No content (unindexed / fast scan):
-///   extension patterns decide (`.excalidraw.md` / `.drawing.md` -> drawing,
-///   `.kanban.md` -> kanban, `.calendar.md` -> calendar, otherwise markdown).
+///   kanban, then calendar, else markdown). Without content (unindexed / fast
+///   scan) the kind is `None` until indexed metadata supplies the content; a
+///   filename suffix is never used as a markdown/drawing guess for `.md`.
 /// - `.canvas` -> canvas, `.excalidraw` -> drawing, `.kanban` -> kanban.
 /// - Anything else -> `None`.
 pub fn classify_document(path: &Path, content: Option<&str>) -> Option<DocumentKind> {
     if is_md_path(path) {
-        return Some(match content {
-            Some(c) => {
-                if is_drawing_content(c) {
-                    DocumentKind::Drawing
-                } else if is_kanban_content(c) {
-                    DocumentKind::Kanban
-                } else if is_calendar_content(c) {
-                    DocumentKind::Calendar
-                } else {
-                    DocumentKind::Markdown
-                }
-            }
-            None => {
-                if is_drawing_path(path) {
-                    DocumentKind::Drawing
-                } else if is_kanban_path(path) {
-                    DocumentKind::Kanban
-                } else if is_calendar_path(path) {
-                    DocumentKind::Calendar
-                } else {
-                    DocumentKind::Markdown
-                }
+        return content.map(|c| {
+            if is_drawing_content(c) {
+                DocumentKind::Drawing
+            } else if is_kanban_content(c) {
+                DocumentKind::Kanban
+            } else if is_calendar_content(c) {
+                DocumentKind::Calendar
+            } else {
+                DocumentKind::Markdown
             }
         });
     }
@@ -119,12 +105,19 @@ mod tests {
     }
 
     #[test]
-    fn unindexed_md_uses_extension_hints() {
-        assert_eq!(md("notes.md", None), Some(DocumentKind::Markdown));
-        assert_eq!(md("foo.excalidraw.md", None), Some(DocumentKind::Drawing));
-        assert_eq!(md("foo.drawing.md", None), Some(DocumentKind::Drawing));
-        assert_eq!(md("board.kanban.md", None), Some(DocumentKind::Kanban));
-        assert_eq!(md("events.calendar.md", None), Some(DocumentKind::Calendar));
+    fn unindexed_md_has_no_leaf_kind() {
+        assert_eq!(md("notes.md", None), None);
+        assert_eq!(md("foo.excalidraw.md", None), None);
+        assert_eq!(md("foo.drawing.md", None), None);
+        assert_eq!(md("board.kanban.md", None), None);
+        assert_eq!(md("events.calendar.md", None), None);
+    }
+
+    #[test]
+    fn deterministic_non_md_extensions_keep_their_leaf_kind() {
+        assert_eq!(md("board.canvas", None), Some(DocumentKind::Canvas));
+        assert_eq!(md("sketch.excalidraw", None), Some(DocumentKind::Drawing));
+        assert_eq!(md("board.kanban", None), Some(DocumentKind::Kanban));
     }
 
     #[test]

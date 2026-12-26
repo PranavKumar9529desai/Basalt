@@ -225,10 +225,50 @@ describe("VaultTreeIndex", () => {
     expect(index.findLinkTarget("Excalidraw/ASGI Server.excalidraw")?.path).toBe(
       "Excalidraw/ASGI Server.excalidraw.md",
     );
+    expect(
+      index.findLinkTarget("Excalidraw/ASGI Server.excalidraw")?.leafKind,
+    ).toBe("drawing");
     expect(index.findLinkTarget("![[ASGI Server.excalidraw]]")?.path).toBeUndefined();
     expect(index.findLinkTarget("ASGI Server.excalidraw|x")?.path).toBe(
       "Excalidraw/ASGI Server.excalidraw.md",
     );
+  });
+
+  it("carries the indexed leaf kind on resolved targets", () => {
+    const nodes: FlatTreeNode[] = [
+      {
+        name: "carfleet.md",
+        path: "Excalidraw/carfleet.md",
+        kind: "file",
+        depth: 1,
+        childCount: 0,
+        leafKind: "drawing",
+        linkKeys: [
+          key("excalidraw/carfleet.md", 0),
+          key("excalidraw/carfleet", 1),
+          key("carfleet.md", 2),
+          key("carfleet", 3),
+        ],
+      },
+      {
+        name: "Note.md",
+        path: "Note.md",
+        kind: "file",
+        depth: 0,
+        childCount: 0,
+        leafKind: "markdown",
+        linkKeys: [key("note.md", 0), key("note", 1)],
+      },
+    ];
+    const index = makeIndex(nodes);
+
+    expect(index.findLinkTarget("carfleet")).toEqual({
+      type: "note",
+      path: "Excalidraw/carfleet.md",
+      name: "carfleet.md",
+      leafKind: "drawing",
+    });
+    expect(index.findLinkTarget("Note")?.leafKind).toBe("markdown");
   });
 
   it("leaves unknown spellings unresolved instead of guessing", () => {

@@ -177,7 +177,11 @@ describe("fold indicator", () => {
         blockWidgetSpecsFacet.of(noteEmbedBlockSpec),
         blockHostFacet.of({
           sourcePath: () => "Host.md",
-          findLinkTarget: () => ({ path: "Target.md", type: "note" }),
+          findLinkTarget: () => ({
+            path: "Target.md",
+            type: "note",
+            leafKind: "markdown",
+          }),
           readNoteText: async () => "# Heading\n\nbody\n\n## Next\n\nmore",
         }),
         blockWidgetKernel,

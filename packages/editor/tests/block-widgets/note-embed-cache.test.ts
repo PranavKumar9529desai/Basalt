@@ -29,7 +29,7 @@ function makeHost(overrides: Partial<BlockHost> = {}): BlockHost {
     sourcePath: () => "Host.md",
     findLinkTarget: (target) =>
       target.startsWith("Target")
-        ? { path: "Target.md", type: "note" }
+        ? { path: "Target.md", type: "note", leafKind: "markdown" }
         : undefined,
     readNoteText: async () => "# Title\n\nBody",
     ...overrides,

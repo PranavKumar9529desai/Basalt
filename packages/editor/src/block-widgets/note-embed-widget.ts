@@ -27,7 +27,6 @@ import {
 } from "./note-embed-body";
 import {
   embedBlockReason,
-  isEmbeddableNotePath,
   isNoteLikeTarget,
   NoteEmbedError,
   resolveNoteEmbedTarget,
@@ -232,7 +231,7 @@ export const noteEmbedBlockSpec: BlockWidgetSpec<NoteEmbedContent> = {
       host.sourcePath?.() ?? undefined,
     );
     if (resolved) {
-      return resolved.type === "note" && isEmbeddableNotePath(resolved.path);
+      return resolved.type === "note" && resolved.leafKind === "markdown";
     }
     // Missing note-like targets get the recoverable fallback card; media and
     // drawings keep their existing chip/card paths.

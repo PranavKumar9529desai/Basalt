@@ -95,10 +95,14 @@ export interface BlockFrontmatterHost {
 }
 
 /** Resolved link identity, as much as a block widget needs: where the target
- *  lives and whether it is a note or a folder. */
+ *  lives, whether it is a note or a folder, and its indexed leaf kind when
+ *  available. */
 export interface BlockLinkTarget {
   path: string;
   type?: "note" | "folder";
+  /** Indexed document leaf kind (`drawing`, `markdown`, `kanban`, ...); absent
+   *  until indexed metadata supplies it. */
+  leafKind?: string | null;
 }
 
 /** Options carried by a link open from widget chrome. */

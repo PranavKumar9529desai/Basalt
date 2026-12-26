@@ -131,6 +131,9 @@ export interface ViewLinkTarget {
   type: "note" | "folder";
   path: string;
   name: string;
+  /** Indexed document leaf kind for files (drawing, markdown, ...); absent
+   *  until indexed metadata supplies it. */
+  leafKind?: DocumentKind;
 }
 
 export type PasteMediaFetchMode = "all" | "ai-only" | "off";

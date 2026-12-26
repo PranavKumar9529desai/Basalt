@@ -443,6 +443,7 @@ function toLinkTarget(node: FlatTreeNode): LinkTarget {
     type: node.kind === "folder" ? "folder" : "note",
     path: node.path,
     name: node.name,
+    ...(node.leafKind !== undefined ? { leafKind: node.leafKind } : {}),
   };
 }
 

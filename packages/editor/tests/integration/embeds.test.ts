@@ -268,7 +268,9 @@ describe("note embeds in the single walk", () => {
   const host: BlockHost = {
     sourcePath: () => "Host.md",
     findLinkTarget: (target) =>
-      target === "Note" ? { path: "Note.md", type: "note" } : undefined,
+      target === "Note"
+        ? { path: "Note.md", type: "note", leafKind: "markdown" }
+        : undefined,
     readNoteText: async () => "# Note title\n\nBody",
     resolveSubpath: () => null,
   };

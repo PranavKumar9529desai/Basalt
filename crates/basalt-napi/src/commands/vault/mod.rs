@@ -119,11 +119,9 @@ pub fn get_vault_tree(
         basalt_vault::build_flat_tree_warm_sorted(&vault, Path::new(&vault_path), sort_order)
     } else {
         let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
-        for node in &mut tree {
-            if node.kind == basalt_vault::NodeKind::File && node.leaf_kind.is_none() {
-                node.leaf_kind = vault.metadata(&node.path).and_then(|m| m.leaf_kind);
-            }
-        }
+        basalt_vault::hydrate_leaf_kinds(&mut tree, |path| {
+            vault.metadata(path).and_then(|m| m.leaf_kind)
+        });
         basalt_vault::sort_flat_tree(tree, sort_order)
     };
     let source_graph_revision = vault.graph_revision();

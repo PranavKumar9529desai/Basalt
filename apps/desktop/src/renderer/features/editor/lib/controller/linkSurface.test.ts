@@ -23,7 +23,12 @@ function services(): ViewServices {
       sourcePath ? `<svg data-source="${sourcePath}">${path}</svg>` : null,
     findLinkTarget: (name: string, sourcePath?: string) =>
       sourcePath === "notes/source.md" && name === "photo.png"
-        ? { path: "notes/photo.png", name: "photo.png", type: "note" as const }
+        ? {
+            path: "notes/photo.png",
+            name: "photo.png",
+            type: "note" as const,
+            leafKind: "drawing" as const,
+          }
         : sourcePath === "notes/embedded.md" && name === "photo.png"
           ? {
               path: "notes/embedded/photo.png",
@@ -42,7 +47,12 @@ describe("linkSurfaceConfig", () => {
       "asset:///notes/source.md/photo.png",
     );
     expect(config.resolveLinkTargetKind?.("photo.png")).toBe("note");
-    expect(config.findLinkTarget?.("photo.png")?.path).toBe("notes/photo.png");
+    expect(config.findLinkTarget?.("photo.png")).toEqual({
+      path: "notes/photo.png",
+      name: "photo.png",
+      type: "note",
+      leafKind: "drawing",
+    });
     expect(await config.getDrawingSvg?.("board.excalidraw")).toBe(
       '<svg data-source="notes/source.md">board.excalidraw</svg>',
     );

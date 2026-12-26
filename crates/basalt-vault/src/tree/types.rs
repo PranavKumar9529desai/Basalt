@@ -30,8 +30,9 @@ pub struct FlatTreeNode {
     /// Number of immediate children. Always 0 for files.
     pub child_count: u32,
 
-    /// Leaf kind: extension-first deterministic classification from fast scan.
-    /// `None` for files with no document surface (images, PDFs, binaries).
+    /// Leaf kind: indexed content classification or deterministic non-`.md`
+    /// extension classification. `None` for `.md` files pending indexing and
+    /// for files with no document surface (images, PDFs, binaries).
     #[ts(optional)]
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -161,6 +161,8 @@ export interface LinkTarget {
   type: LinkTargetType;
   path: string;
   name: string;
+  /** Indexed document leaf kind for files; absent until indexed. */
+  leafKind?: DocumentKind;
 }
 
 /** One row from the unified `suggest` endpoint, as a link target. */

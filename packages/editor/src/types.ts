@@ -386,13 +386,19 @@ export interface EditorConfig {
   /** The note this surface edits: scopes relative link resolution and seeds
    *  the note-embed ancestor set. */
   sourcePath?: () => string | null;
-  /** Resolve a link target to its vault entry (note or folder), scoped to the
-   *  source note when given. Backed by the same tree index as
-   *  `resolveLinkTargetKind`. */
+  /** Resolve a link target to its vault entry (note or folder) with indexed
+   *  leaf kind when available, scoped to the source note when given. Backed by
+   *  the same tree index as `resolveLinkTargetKind`. */
   findLinkTarget?: (
     target: string,
     sourcePath?: string,
-  ) => { path: string; type?: "note" | "folder" } | undefined;
+  ) =>
+    | {
+        path: string;
+        type?: "note" | "folder";
+        leafKind?: string | null;
+      }
+    | undefined;
   /** Read a note's canonical text for note embeds: live editor buffers first,
    *  then disk. `null` when the note cannot be read. */
   readNoteText?: (path: string) => Promise<string | null>;

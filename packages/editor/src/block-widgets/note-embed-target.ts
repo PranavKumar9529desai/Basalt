@@ -67,14 +67,15 @@ export function isEmbeddableNotePath(path: string): boolean {
   );
 }
 
-/** Targets that can only mean a note: extensionless or markdown. Media and
- *  drawings keep their existing chip/card paths. */
+/** Targets that can only mean a note when no resolved leaf kind is available:
+ *  extensionless or markdown. Media and drawings keep their existing chip/card
+ *  paths. Resolved targets branch on `leafKind` instead. */
 export function isNoteLikeTarget(target: string): boolean {
   if (!target) return false;
   if (isDrawingPath(target) || isKanbanPath(target) || isCalendarPath(target)) {
     return false;
   }
-  return extensionOf(target) === "" || isMarkdownPath(target);
+  return extensionOf(target) === "" || isEmbeddableNotePath(target);
 }
 
 /** Ancestor note paths for this surface, outermost first. */
