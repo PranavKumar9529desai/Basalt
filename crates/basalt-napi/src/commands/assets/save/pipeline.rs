@@ -74,6 +74,15 @@ pub(crate) fn save_attachment_impl(
     use basalt_types::AssetInfo;
     use basalt_vault::asset_index::{compute_md5, infer_file_type, infer_mime_type};
 
+    // Attachment saves create directories, reserve/write files, and update the
+    // asset index. Hold the vault-wide structural lock shared, like lane
+    // writes, so a folder-tree rename cannot snapshot the subtree mid-write.
+    let structural_lock = state
+        .session()
+        .ok()
+        .map(|session| std::sync::Arc::clone(&session.structural_lock));
+    let _structural = structural_lock.as_deref().map(|lock| lock.read());
+
     // Determine extension. Magic bytes are authoritative: a file whose
     // *content* says PNG/JPEG/etc. is written with the content-derived ext,
     // even when the pasted name lied (e.g. a JPEG delivered as "x.png").

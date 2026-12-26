@@ -114,8 +114,9 @@ fn next_sibling_copy_path(
 ///
 /// Text leaves commit through the write lane (per-path lock, atomic write,
 /// vault/search/VaultDb updates, body-cache refresh). Binary attachments cannot
-/// ride the text lane, so they keep the canonical asset-write primitives: a
-/// self-write marker before the atomic byte copy, then an asset-index refresh.
+/// ride the text lane, so they keep the canonical asset-write primitives under
+/// the shared structural guard: a self-write marker before the atomic byte
+/// copy, then an asset-index refresh.
 pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFileResult> {
     let vault_root = canonical_vault_path(state)?;
     let src_abs = resolve_vault_path(&path, state)?;
@@ -168,8 +169,11 @@ pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFile
                 .relative_path
         }
         Err(error) => {
-            // Binary leaf: exact bytes, never lossy text.
+            // Binary leaf: exact bytes, never lossy text. Take the structural
+            // guard before the per-path lock (same order as lane writes) so a
+            // concurrent folder rename cannot move the subtree mid-write.
             let bytes = error.into_bytes();
+            let _structural = session.structural_lock.read();
             let _guard = lock.lock();
             register_self_write(state, &dst_abs);
             if let Err(write_error) = atomic_write_bytes(&dst_abs, &bytes) {

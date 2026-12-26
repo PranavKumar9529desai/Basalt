@@ -1014,3 +1014,144 @@ fn failed_file_rename_removes_created_parent_dirs_only() {
     assert!(!root.join("NewFile").exists());
     assert!(st.self_writes.lock().is_empty());
 }
+
+#[test]
+fn attachment_save_waits_for_structural_lock_and_tree_rename_rekeys_asset() {
+    use crate::commands::assets::save::save_attachment_impl;
+    use basalt_vault::attachment::Settings;
+
+    let (_dir, root, state) = tree_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let state = Arc::new(state);
+    let mut settings_map = std::collections::HashMap::new();
+    settings_map.insert(
+        "attachmentOrganization".to_string(),
+        serde_json::json!("flat"),
+    );
+    settings_map.insert(
+        "attachmentNaming".to_string(),
+        serde_json::json!("{original_name}"),
+    );
+    let settings = Settings::from_map(&settings_map);
+    let bytes = b"\x89PNG\r\n\x1a\nattachment-structural-lock";
+    let saved_path = root.join("_attachments/pic.png");
+
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let writer_root = root.clone();
+    let writer_state = Arc::clone(&state);
+    let exclusive = session.structural_lock.write();
+    let writer = std::thread::spawn(move || {
+        let result = save_attachment_impl(
+            "pic.png",
+            bytes,
+            None,
+            &settings,
+            &writer_root,
+            &writer_state,
+        );
+        done_tx.send(()).unwrap();
+        result
+    });
+    assert!(
+        done_rx
+            .recv_timeout(std::time::Duration::from_millis(100))
+            .is_err(),
+        "attachment save must wait for the exclusive structural lock"
+    );
+    assert!(
+        !saved_path.exists(),
+        "attachment directory/file must not be created while the exclusive lock is held"
+    );
+    drop(exclusive);
+
+    let saved = writer.join().unwrap().expect("attachment saved");
+    assert_eq!(saved.path, "_attachments/pic.png");
+    assert_eq!(std::fs::read(&saved_path).unwrap(), bytes);
+    assert!(session
+        .vault
+        .read()
+        .asset_index
+        .get("_attachments/pic.png")
+        .is_some());
+
+    let st = WriteState::from_session(&session);
+    st.commit_tree_rename(
+        RenameRequest::new(root.join("_attachments"), root.join("Assets")).noun("folder"),
+    )
+    .unwrap();
+
+    assert!(!root.join("_attachments").exists());
+    assert_eq!(std::fs::read(root.join("Assets/pic.png")).unwrap(), bytes);
+    let vault = session.vault.read();
+    assert!(vault.asset_index.get("_attachments/pic.png").is_none());
+    assert!(vault.asset_index.get("Assets/pic.png").is_some());
+}
+
+#[test]
+fn binary_duplicate_waits_for_structural_lock_and_tree_rename_rekeys_asset() {
+    let (_dir, root, state) = tree_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let docs = root.join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    let source = docs.join("report.pdf");
+    let bytes = b"%PDF-1.4\n\x00\xff";
+    std::fs::write(&source, bytes).unwrap();
+    if let Some(info) = basalt_vault::build_asset_info(&source, &root) {
+        session.vault.write().upsert_asset(info);
+    }
+    let state = Arc::new(state);
+    let duplicated = docs.join("report copy.pdf");
+
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let writer_state = Arc::clone(&state);
+    let exclusive = session.structural_lock.write();
+    let writer = std::thread::spawn(move || {
+        let result =
+            crate::commands::files::duplicate_file("docs/report.pdf".to_string(), &writer_state);
+        done_tx.send(()).unwrap();
+        result
+    });
+    assert!(
+        done_rx
+            .recv_timeout(std::time::Duration::from_millis(100))
+            .is_err(),
+        "binary duplicate must wait for the exclusive structural lock"
+    );
+    assert!(
+        !duplicated.exists(),
+        "binary duplicate must not write while the exclusive lock is held"
+    );
+    drop(exclusive);
+
+    let dup = writer.join().unwrap().expect("binary duplicate");
+    assert_eq!(dup.path, "docs/report copy.pdf");
+    assert_eq!(dup.name, "report copy.pdf");
+    assert_eq!(std::fs::read(&duplicated).unwrap(), bytes);
+    assert!(session
+        .vault
+        .read()
+        .asset_index
+        .get("docs/report copy.pdf")
+        .is_some());
+
+    let st = WriteState::from_session(&session);
+    st.commit_tree_rename(
+        RenameRequest::new(root.join("docs"), root.join("Archive")).noun("folder"),
+    )
+    .unwrap();
+
+    assert!(!root.join("docs").exists());
+    assert_eq!(
+        std::fs::read(root.join("Archive/report.pdf")).unwrap(),
+        bytes
+    );
+    assert_eq!(
+        std::fs::read(root.join("Archive/report copy.pdf")).unwrap(),
+        bytes
+    );
+    let vault = session.vault.read();
+    assert!(vault.asset_index.get("docs/report copy.pdf").is_none());
+    assert!(vault.asset_index.get("Archive/report copy.pdf").is_some());
+}
