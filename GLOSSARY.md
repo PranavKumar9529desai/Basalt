@@ -617,7 +617,7 @@ The raw YAML text of a base file, preserved byte-for-byte across parse and save 
 _Avoid_: source mode, block source, data-bag, base source
 
 **row source**:
-What the rows of a base view are made of: file rows (one per vault file) or task rows (one per task line in a note). The row source is base-level — every view in a base file shares it — and switching it seeds default columns only into views that still carry a default order.
+What the rows of a base view are made of: file rows (one per vault file) or task rows (one per task line in a note). Each view can override the row source (falling back to the base file's top-level `source` when unset), and switching a view's row source smart-seeds default columns and prunes incompatible sort, group, and summary entries for that view.
 _Avoid_: source mode, base source
 
 **identity property**:
@@ -1153,6 +1153,10 @@ _Avoid_: extension, addon, add-on
 **settings registry**:
 The dynamic registry of settings sections; sections register and unregister by string id, so enabling a plugin adds its settings tab and disabling it removes the tab.
 (code: `settingsRegistry` in `features/settings/lib/registry.ts`)
+
+**settings view**:
+The singleton-focused workspace leaf that presents registered settings sections, live search, and controls side-by-side with notes in the active vault.
+_Avoid_: settings modal, settings window, preferences dialog
 
 **plugin host**:
 The runtime that discovers, loads and unloads plugins.
