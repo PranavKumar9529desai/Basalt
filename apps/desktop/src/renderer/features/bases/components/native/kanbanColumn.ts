@@ -13,8 +13,9 @@ import { mountVanillaButton } from "@workspace/ui/components/ui/vanilla-primitiv
 import { stemOf } from "@workspace/utils/pure";
 import { formatCell } from "../../lib/formatCell";
 import { identityTitle, rowKey } from "../../lib/rowIdentity";
-import { ROW_PATH_DRAG_TYPE } from "../../lib/rowDrag";
 import { DisposableStore } from "@workspace/utils/pure";
+import { attachRowDragPointer } from "./rowDragPointer";
+import type { PointerDragController } from "./pointerDrag";
 import type { BaseCellValue, BaseRow } from "../../types";
 
 const ROW_HEIGHT = 46;
@@ -28,6 +29,9 @@ export interface NativeKanbanColumnInput {
   identityProperty: string;
   firstColumnId: string;
   onDropToGroup?: (rowId: string, groupValue: BaseCellValue | null) => void;
+  dragController?: PointerDragController;
+  dropRoot?: HTMLElement;
+  resolveGroupValue?: (groupId: string) => BaseCellValue | null;
   groupValue?: BaseCellValue | null;
   onOpenRow: (row: BaseRow) => void;
 }
@@ -49,8 +53,9 @@ export function mountKanbanColumn(
 
   const root = document.createElement("div");
   root.dataset.kanbanColumn = initial.columnId;
+  root.dataset.baseDropGroup = initial.columnId || "__empty__";
   root.className =
-    "flex min-h-0 w-[300px] shrink-0 flex-col gap-2 rounded-lg bg-[var(--sat-surface-3)] p-2";
+    "flex min-h-0 w-[300px] shrink-0 flex-col gap-2 rounded-lg bg-[var(--sat-surface-3)] p-2 data-[drop-target=true]:outline data-[drop-target=true]:outline-1 data-[drop-target=true]:outline-[var(--sat-accent-primary)]";
 
   const scrollEl = document.createElement("div");
   scrollEl.className = "min-h-0 flex-1 overflow-y-auto";
@@ -58,17 +63,6 @@ export function mountKanbanColumn(
   innerEl.className = "relative w-full";
   scrollEl.appendChild(innerEl);
   root.appendChild(scrollEl);
-
-  disposables.addEventListener(root, "dragover", (event) => {
-    if (current.onDropToGroup) event.preventDefault();
-  });
-  disposables.addEventListener(root, "drop", (event) => {
-    const dragEvent = event as DragEvent;
-    if (!current.onDropToGroup) return;
-    dragEvent.preventDefault();
-    const rowId = dragEvent.dataTransfer?.getData(ROW_PATH_DRAG_TYPE);
-    if (rowId) current.onDropToGroup(rowId, current.groupValue ?? null);
-  });
 
   let render = (): void => {};
   const virtualizer = new Virtualizer<HTMLDivElement, Element>({
@@ -115,12 +109,13 @@ export function mountKanbanColumn(
         continue;
       }
       rowEl.dataset.rowKey = rowKey(row);
-      const draggable = Boolean(current.onDropToGroup) && !row.is_folder;
+      const draggable =
+        Boolean(current.onDropToGroup && current.dragController) &&
+        !row.is_folder;
       const card = mountVanillaButton({
         type: "button",
         className:
           "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left",
-        attributes: { draggable },
         onClick: () => current.onOpenRow(row),
       });
       const titleText =
@@ -142,13 +137,28 @@ export function mountKanbanColumn(
       }
       card.element.appendChild(body);
       if (draggable) {
-        rowStore.addEventListener(card.element, "dragstart", (event) => {
-          const dragEvent = event as DragEvent;
-          const transfer = dragEvent.dataTransfer;
-          if (!transfer) return;
-          transfer.setData(ROW_PATH_DRAG_TYPE, rowKey(row));
-          transfer.effectAllowed = "move";
-        });
+        const rowId = rowKey(row);
+        rowStore.add(
+          attachRowDragPointer(card.element, () =>
+            current.onDropToGroup && current.dragController
+              ? {
+                  controller: current.dragController,
+                  root: current.dropRoot ?? root,
+                  scrollEl,
+                  rowId,
+                  label: titleText,
+                  onDropGroup: (groupId) => {
+                    current.onDropToGroup?.(
+                      rowId,
+                      current.resolveGroupValue
+                        ? current.resolveGroupValue(groupId)
+                        : current.groupValue ?? null,
+                    );
+                  },
+                }
+              : null,
+          ),
+        );
       }
       rowStore.add(() => card.destroy());
       rowEl.appendChild(card.element);
@@ -173,6 +183,7 @@ export function mountKanbanColumn(
       if (disposed) return;
       current = { ...next };
       root.dataset.kanbanColumn = next.columnId;
+      root.dataset.baseDropGroup = next.columnId || "__empty__";
       virtualizer.setOptions({
         ...virtualizer.options,
         count: next.rows.length,

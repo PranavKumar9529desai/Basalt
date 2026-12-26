@@ -42,9 +42,9 @@ function directionLabel(direction: BaseSort["direction"]): string {
 function createDirectionPill(
   direction: BaseSort["direction"],
   property: string,
-  label: string,
+  _label: string,
   onToggle: () => void,
-): HTMLElement {
+) {
   const button = mountVanillaButton({
     type: "button",
     ariaLabel: `Toggle sort direction for ${property} (currently ${direction === "asc" ? "ascending" : "descending"})`,
@@ -64,8 +64,7 @@ function createDirectionPill(
     "aria-label",
     `Toggle sort direction for ${property} (currently ${direction === "asc" ? "ascending" : "descending"})`,
   );
-  void label;
-  return button.element;
+  return button;
 }
 
 export function mountSortPopover(
@@ -275,7 +274,8 @@ export function mountSortPopover(
       const pill = createDirectionPill(entry.direction, entry.property, label, () =>
         toggleDirection(entry.property),
       );
-      row.appendChild(pill);
+      rowButtons.push(pill);
+      row.appendChild(pill.element);
 
       const remove = mountVanillaButton({
         type: "button",
@@ -300,13 +300,15 @@ export function mountSortPopover(
     if (!contentPicker || disposed) return;
     const result = options.result.get();
     const active = options.activeSort.get();
-    const pickerOptions = catalogPickerOptions(result).map((option) => {
-      const activeEntry = active.find((entry) => entry.property === option.id);
-      return {
-        ...option,
-        trailingDirection: activeEntry?.direction,
-      };
-    });
+    const pickerOptions = catalogPickerOptions(result)
+      .filter((option) => option.id !== "file.file" && option.id !== "file.backlinks")
+      .map((option) => {
+        const activeEntry = active.find((entry) => entry.property === option.id);
+        return {
+          ...option,
+          trailingDirection: activeEntry?.direction,
+        };
+      });
     contentPicker.update({
       options: pickerOptions,
       selectedId: undefined,

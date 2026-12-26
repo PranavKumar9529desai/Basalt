@@ -8,11 +8,9 @@ import {
   groupSegments,
   segmentsFromLoadedRows,
 } from "../../lib/sparseIndexSpace";
-import type { BaseRow, BaseResult } from "../../types";
-import {
-  mountKanbanColumn,
-  type NativeKanbanColumnHandle,
-} from "./kanbanColumn";
+import type { BaseCellValue, BaseRow, BaseResult } from "../../types";
+import { mountKanbanColumn, type NativeKanbanColumnHandle } from "./kanbanColumn";
+import { createPointerDragController } from "./pointerDrag";
 import type { GroupDropHandler } from "../../lib/rowDrag";
 
 export {
@@ -63,6 +61,7 @@ export function mountKanbanBody(
   const board = document.createElement("div");
   board.className = "flex flex-1 gap-3 overflow-x-auto";
   root.append(summary, board);
+  const dragController = createPointerDragController();
 
   const identityProperty = () =>
     current.result?.identity_property ?? "file.name";
@@ -114,6 +113,12 @@ export function mountKanbanBody(
     });
   };
 
+  const resolveGroupValue = (groupId: string): BaseCellValue | null => {
+    if (groupId === "__empty__") return null;
+    const column = buildColumns().find((entry) => entry.id === groupId);
+    return column?.group ? groupDropValue(column.group) : null;
+  };
+
   const openRow = (row: BaseRow) => {
     openBasesRow(row);
   };
@@ -143,6 +148,9 @@ export function mountKanbanBody(
         firstColumnId: firstColumnId(),
         onVisibleRangeChange: current.onVisibleRangeChange,
         onDropToGroup: current.onDropToGroup,
+        dragController,
+        dropRoot: board,
+        resolveGroupValue,
         groupValue: column.group ? groupDropValue(column.group) : null,
         onOpenRow: openRow,
       };
@@ -173,6 +181,7 @@ export function mountKanbanBody(
     destroy() {
       if (disposed) return;
       disposed = true;
+      dragController.destroy();
       for (const handle of handles.values()) handle.destroy();
       handles.clear();
       root.remove();

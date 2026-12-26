@@ -44,10 +44,12 @@ export interface BaseTableSnapshot {
 export interface BaseTableController {
   getSnapshot(): BaseTableSnapshot;
   getView(): string | undefined;
+  getSearch(): string;
   setView(next: string | undefined): void;
   setSearch(next: string): void;
   updateTab(tab: BaseTableTab): void;
   currentTab(): BaseTableTab;
+  adoptResult(next: BaseResult): void;
   refresh(): Promise<void>;
   ensureRange(startIndex: number, endIndex: number): Promise<EnsureRangeResult>;
   subscribe(listener: () => void): () => void;
@@ -105,13 +107,27 @@ export function createBaseTableController(
     sparseRows = rowsWindow.toSparseArray();
     const meta = latestPage;
     if (!result && !meta) return;
-    const base = result ?? meta!;
+    const base = meta ?? result!;
     result = {
       ...base,
       total: meta?.total ?? base.total,
       available: rowsWindow.totalCount,
       rows: rowsWindow.toDenseArray(),
     };
+  };
+
+  const adoptResult = (next: BaseResult): void => {
+    if (disposed) return;
+    queryGen += 1;
+    inFlightPages.clear();
+    rowsWindow.clear();
+    rowsWindow.setPage(0, next.rows, next.available);
+    latestPage = next;
+    windowDirty = false;
+    loading = false;
+    error = null;
+    publishWindow();
+    notify();
   };
 
   const refresh = async (): Promise<void> => {
@@ -323,10 +339,12 @@ export function createBaseTableController(
       return { result, error, loading, view, sparseRows, window: rowsWindow };
     },
     getView: () => view,
+    getSearch: () => search,
     setView,
     setSearch,
     updateTab,
     currentTab: () => tab,
+    adoptResult,
     refresh,
     ensureRange,
     subscribe(listener) {

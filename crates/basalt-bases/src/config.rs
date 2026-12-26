@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use basalt_types::canonicalize;
 pub use basalt_types::de_canonicalize;
 use serde_yaml_ng::{Mapping, Value};
 
@@ -304,7 +305,11 @@ impl BaseConfig {
     }
 
     pub fn display_name(&self, property: &str) -> Option<&str> {
-        self.display_names.get(property).map(String::as_str)
+        self.display_names
+            .get(property)
+            .or_else(|| self.display_names.get(&canonicalize(property)))
+            .or_else(|| self.display_names.get(&de_canonicalize(property)))
+            .map(String::as_str)
     }
 
     pub fn formulas(&self) -> &BTreeMap<String, String> {
@@ -704,7 +709,7 @@ fn apply_view_fields(
                     .iter()
                     .map(|item| {
                         item.as_str()
-                            .map(str::to_string)
+                            .map(canonicalize)
                             .ok_or_else(|| shape("order entries must be strings"))
                     })
                     .collect::<Result<Vec<_>, _>>()?,
@@ -731,7 +736,7 @@ fn apply_view_fields(
                     let (Some(name), Some(value)) = (name.as_str(), value.as_str()) else {
                         return Err(shape("summaries values must be strings"));
                     };
-                    parsed.insert(name.to_string(), value.to_string());
+                    parsed.insert(canonicalize(name), value.to_string());
                 }
                 parsed
             }
@@ -841,7 +846,7 @@ fn serialize(config: &BaseConfig) -> Result<Mapping, BaseConfigError> {
     if let Some(raw_properties) = raw_properties {
         for (name, _) in raw_properties {
             if let Some(name) = name.as_str() {
-                names.push(name.to_string());
+                names.push(canonicalize(name));
             }
         }
     }
@@ -850,7 +855,15 @@ fn serialize(config: &BaseConfig) -> Result<Mapping, BaseConfigError> {
     for name in names {
         let written = de_canonicalize(&name);
         let mut entry = raw_properties
-            .and_then(|mapping| get(mapping, &name))
+            .and_then(|mapping| {
+                get(mapping, &name).or_else(|| {
+                    mapping.iter().find_map(|(k, v)| {
+                        k.as_str()
+                            .filter(|raw| canonicalize(raw) == name)
+                            .map(|_| v)
+                    })
+                })
+            })
             .and_then(Value::as_mapping)
             .cloned()
             .unwrap_or_default();
@@ -1038,7 +1051,7 @@ fn parse_sort(mapping: &Mapping, index: usize) -> Result<Vec<BaseSort>, BaseConf
                 })?;
             let direction = parse_direction(entry, index, sort_index)?;
             Ok(BaseSort {
-                property: property.to_string(),
+                property: canonicalize(property),
                 direction,
             })
         })
@@ -1087,9 +1100,9 @@ fn parse_order(mapping: &Mapping, index: usize) -> Result<Option<Vec<String>>, B
         let property = entry
             .as_str()
             .ok_or_else(|| shape(format!("views[{index}].order entries must be strings")))?;
-        // Stored files use short ids for note properties; match the same
-        // spelling the frontmatter decoder produces at query time.
-        order.push(de_canonicalize(property));
+        // Stored files use short ids for note properties and `file` for the
+        // implicit file object; restore the runtime/catalog spelling.
+        order.push(canonicalize(property));
     }
     Ok(Some(order))
 }
@@ -1124,7 +1137,7 @@ pub(crate) fn parse_group_by_value(
         )?,
     };
     Ok(BaseGroupBy {
-        property: property.to_string(),
+        property: canonicalize(property),
         direction,
     })
 }
@@ -1166,7 +1179,7 @@ fn parse_display_names(raw: &Mapping) -> Result<BTreeMap<String, String>, BaseCo
             let (Some(key), Some(value)) = (key.as_str(), value.as_str()) else {
                 return Err(shape("`display` values must be strings"));
             };
-            names.insert(key.to_string(), value.to_string());
+            names.insert(canonicalize(key), value.to_string());
         }
     }
     if let Some(properties) = get(raw, "properties") {
@@ -1187,7 +1200,7 @@ fn parse_display_names(raw: &Mapping) -> Result<BTreeMap<String, String>, BaseCo
                 let display = display.as_str().ok_or_else(|| {
                     shape(format!("properties.{key}.displayName must be a string"))
                 })?;
-                names.insert(key.to_string(), display.to_string());
+                names.insert(canonicalize(key), display.to_string());
             }
         }
     }
@@ -1643,5 +1656,47 @@ properties:
         let written = plain.patch(&both).unwrap();
         let reparsed = BaseConfig::parse(&written).unwrap();
         assert_eq!(reparsed.views()[0].order, Some(vec!["status".to_string()]));
+    }
+
+    #[test]
+    fn file_alias_canonicalizes_across_order_group_sort_and_roundtrips() {
+        let source = "views:\n  - name: T\n    type: table\n    order: [file, file.name]\n    groupBy:\n      property: file\n      direction: ASC\n    sort:\n      - property: file\n        direction: DESC\n";
+        let config = BaseConfig::parse(source).unwrap();
+        let view = &config.views()[0];
+        assert_eq!(
+            view.order,
+            Some(vec!["file.file".to_string(), "file.name".to_string()])
+        );
+        assert_eq!(
+            view.group_by.as_ref().map(|g| g.property.as_str()),
+            Some("file.file")
+        );
+        assert_eq!(view.sort[0].property, "file.file");
+
+        let written = config.to_yaml().unwrap();
+        assert!(written.contains("- file\n"));
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(
+            reparsed.views()[0].order,
+            Some(vec!["file.file".to_string(), "file.name".to_string()])
+        );
+        assert_eq!(
+            reparsed.views()[0].group_by.as_ref().map(|g| g.property.as_str()),
+            Some("file.file")
+        );
+        assert_eq!(reparsed.views()[0].sort[0].property, "file.file");
+
+        let patch: BaseConfigPatch = serde_json::from_str(
+            r#"{"order":["file.file"],"group_by":{"property":"file","direction":"asc"},"sort":[{"property":"file.file","direction":"asc"}]}"#,
+        )
+        .unwrap();
+        let written = BaseConfig::parse(source).unwrap().patch(&patch).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(reparsed.views()[0].order, Some(vec!["file.file".to_string()]));
+        assert_eq!(
+            reparsed.views()[0].group_by.as_ref().map(|g| g.property.as_str()),
+            Some("file.file")
+        );
+        assert_eq!(reparsed.views()[0].sort[0].property, "file.file");
     }
 }

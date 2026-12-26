@@ -39,6 +39,9 @@ pub(super) fn resolve_field(field: &FieldRef, ctx: &EvalCtx, scope: &Scope) -> V
             // Hot path: `file.name` and friends resolve without building the
             // full file object (which materializes tags/links/frontmatter).
             if first == "file" && rest.first().is_some_and(|segment| segment == "file") {
+                if rest.len() == 1 {
+                    return file_field_value(page, "link", key_ids);
+                }
                 return walk_path(file_object(page, key_ids), &rest[1..]);
             }
             if first == "file" && rest.len() == 1 {

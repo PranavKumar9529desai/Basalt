@@ -101,19 +101,27 @@ export function mountNativePicker(
   let query = "";
   let disposed = false;
   const rowButtons: Array<{ destroy(): void }> = [];
+  let rowStore = new DisposableStore();
   const dragCleanups = new Set<() => void>();
 
   const root = document.createElement("div");
   root.className = cn("flex flex-col", current.className);
   const searchWrap = document.createElement("div");
-  searchWrap.className = "border-b border-[var(--sat-layout-border)] p-1.5";
+  searchWrap.className = "flex items-center gap-2 border-b border-[var(--sat-layout-border)] px-2.5 h-9";
+  const searchIcon = createIconSvg("search", { size: 14, className: "shrink-0 text-[var(--sat-text-muted)]" });
+  if (searchIcon) searchWrap.appendChild(searchIcon);
   const listEl = document.createElement("div");
   listEl.className = "max-h-96 overflow-y-auto px-1 py-1";
+  searchWrap.hidden =
+    (current.activeItems?.length ?? 0) + current.options.length === 0 &&
+    !current.onCreate;
 
   let inputControl: ReturnType<typeof mountVanillaInput> | null = null;
   let inputEl: HTMLInputElement | null = null;
 
   const clearRows = () => {
+    rowStore.dispose();
+    rowStore = new DisposableStore();
     for (const b of rowButtons) b.destroy();
     rowButtons.length = 0;
     for (const cleanup of dragCleanups) cleanup();
@@ -157,7 +165,7 @@ export function mountNativePicker(
       const gripIcon = createIconSvg("grip-vertical", { size: 12 });
       if (gripIcon) grip.element.appendChild(gripIcon);
       rowButtons.push(grip);
-      disposables.addEventListener(grip.element, "pointerdown", (event) => {
+      rowStore.addEventListener(grip.element, "pointerdown", (event) => {
         beginActiveReorder(event as PointerEvent, activeIndex);
       });
       row.appendChild(grip.element);
@@ -166,14 +174,11 @@ export function mountNativePicker(
     const selected = selectedFor(option, current);
     const button = mountVanillaButton({
       type: "button",
-      className:
-        "flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-start gap-2 rounded-[var(--sat-radius-sm)] px-2 sat-type-body font-normal text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]",
+      className: "flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-start gap-2 rounded-[var(--sat-radius-sm)] px-2 sat-type-body font-normal text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]",
       attributes: {
         role: "option",
-        "aria-selected": true,
-        ...(current.mode === "multi"
-          ? { "aria-checked": selected }
-          : {}),
+        "aria-selected": selected,
+        ...(current.mode === "multi" ? { "aria-checked": selected } : {}),
         "data-picker-index": activeIndex ?? -1,
         disabled: option.disabled ?? false,
       },
@@ -342,9 +347,7 @@ export function mountNativePicker(
 
     const trimmed = query.trim();
     if (current.onCreate && trimmed.length > 0) {
-      const exists = [...active, ...current.options].some(
-        (item) => item.label.trim().toLowerCase() === normalized,
-      );
+      const exists = [...active, ...current.options].some((item) => item.label.trim().toLowerCase() === normalized);
       if (!exists) {
         const create = mountVanillaButton({
           type: "button",
@@ -399,70 +402,62 @@ export function mountNativePicker(
       listEl.appendChild(button.element);
     }
   };
-
-  const totalOptionCount =
-    (current.activeItems?.length ?? 0) + current.options.length;
-  const showSearch =
-    totalOptionCount > 0 || Boolean(current.onCreate);
-  if (showSearch) {
-    inputControl = mountVanillaInput({
-      ariaLabel:
-        current.searchLabel ??
-        (current.onCreate ? "Find or create property" : "Search options"),
-      value: "",
-      className:
-        "h-7 w-full rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2 sat-type-compact text-[var(--sat-text-primary)] outline-none placeholder:text-[var(--sat-text-muted)] focus:border-[var(--sat-accent-primary)]",
-      attributes: {
-        placeholder:
-          current.searchPlaceholder ??
-          (current.onCreate ? "Find or create…" : "Search…"),
-      },
-      onValueChange: (next) => {
-        query = next;
-        inputControl?.update({ value: next });
-        renderBody();
-      },
-    });
-    inputEl = inputControl.element as HTMLInputElement;
-    bindInputChangeFallback(
-      inputEl,
-      () => query,
-      (next) => {
-        query = next;
-        inputControl?.update({ value: next });
-        renderBody();
-      },
-      disposables,
-    );
-    disposables.add(() => inputControl?.destroy());
-    disposables.addEventListener(inputEl, "keydown", (event) => {
-      const keyEvent = event as KeyboardEvent;
-      if (keyEvent.key === "Escape") {
-        keyEvent.preventDefault();
-        keyEvent.stopPropagation();
-        if (query) {
-          query = "";
-          inputControl?.update({ value: "" });
-          renderBody();
-        } else {
-          current.onEscape?.();
-        }
-      } else if (
-        keyEvent.key === "Enter" &&
-        current.onCreate &&
-        query.trim()
-      ) {
-        keyEvent.preventDefault();
-        current.onCreate(query.trim());
+  inputControl = mountVanillaInput({
+    ariaLabel:
+      current.searchLabel ??
+      (current.onCreate ? "Find or create property" : "Search options"),
+    value: "",
+    className:
+      "h-full min-w-0 flex-1 bg-transparent sat-type-compact text-[var(--sat-text-primary)] outline-none focus:outline-none focus-visible:ring-0 border-0 placeholder:text-[var(--sat-text-muted)]",
+    attributes: {
+      placeholder:
+        current.searchPlaceholder ??
+        (current.onCreate ? "Find or create…" : "Search…"),
+    },
+    onValueChange: (next) => {
+      query = next;
+      inputControl?.update({ value: next });
+      renderBody();
+    },
+  });
+  inputEl = inputControl.element as HTMLInputElement;
+  bindInputChangeFallback(
+    inputEl,
+    () => query,
+    (next) => {
+      query = next;
+      inputControl?.update({ value: next });
+      renderBody();
+    },
+    disposables,
+  );
+  disposables.add(() => inputControl?.destroy());
+  disposables.addEventListener(inputEl, "keydown", (event) => {
+    const keyEvent = event as KeyboardEvent;
+    if (keyEvent.key === "Escape") {
+      keyEvent.preventDefault();
+      keyEvent.stopPropagation();
+      if (query) {
         query = "";
         inputControl?.update({ value: "" });
         renderBody();
-        if (current.closeOnSelect ?? true) current.onClose?.();
+      } else {
+        current.onEscape?.();
       }
-    });
-    searchWrap.appendChild(inputEl);
-  }
-
+    } else if (
+      keyEvent.key === "Enter" &&
+      current.onCreate &&
+      query.trim()
+    ) {
+      keyEvent.preventDefault();
+      current.onCreate(query.trim());
+      query = "";
+      inputControl?.update({ value: "" });
+      renderBody();
+      if (current.closeOnSelect ?? true) current.onClose?.();
+    }
+  });
+  searchWrap.appendChild(inputEl);
   root.append(searchWrap, listEl);
   renderBody();
   if (current.autoFocus) {
@@ -479,9 +474,19 @@ export function mountNativePicker(
     disposables,
     update(next) {
       current = { ...next };
-      if (next.searchLabel && inputControl) {
-        inputControl.update({ ariaLabel: next.searchLabel });
-      }
+      searchWrap.hidden =
+        (current.activeItems?.length ?? 0) + current.options.length === 0 &&
+        !current.onCreate;
+      inputControl?.update({
+        ariaLabel:
+          current.searchLabel ??
+          (current.onCreate ? "Find or create property" : "Search options"),
+      });
+      inputControl?.setAttributes({
+        placeholder:
+          current.searchPlaceholder ??
+          (current.onCreate ? "Find or create…" : "Search…"),
+      });
       renderBody();
     },
     destroy() {

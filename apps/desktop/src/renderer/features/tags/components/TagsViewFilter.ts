@@ -58,7 +58,7 @@ export function mountTagsFilter(
       value,
       ariaLabel: "Filter tags",
       className:
-        "h-8 w-full rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] pl-7 pr-7 sat-type-compact text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
+        "h-8 w-full rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] pl-7 pr-7 sat-type-compact text-[var(--sat-text-primary)] outline-hidden focus:outline-hidden focus-visible:ring-0",
       attributes: { placeholder: "Filter tags…" },
       onValueChange: (nextValue) => {
         if (!disposed) callbacks.onValueChange(nextValue);

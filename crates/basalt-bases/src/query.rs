@@ -2501,7 +2501,7 @@ mod tests {
         vault.add_note("notes/a.md", "---\nstatus: done\n---\n# A");
         vault.set_ctime("notes/a.md", 1_700_000_000);
         let source =
-            "views:\n  - name: Table\n    type: table\n    order: [file.name, file.ctime]\n";
+            "views:\n  - name: Table\n    type: table\n    order: [file.name, file.ctime, file]\n";
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
         assert!(result.properties.iter().any(|p| p.id == "file.ctime"));
         let column = result
@@ -2515,6 +2515,18 @@ mod tests {
                 .get("file.ctime")
                 .is_some_and(|value| !matches!(value, TypedValue::Null)),
             "file.ctime must carry the file's creation time, got {:?}",
+            result.rows[0].cells
+        );
+        // Stored `file` (Obsidian's short spelling) resolves to the catalog's
+        // `file.file` column instead of being silently dropped.
+        assert!(
+            result.columns.iter().any(|column| column.id == "file.file"),
+            "stored file alias must resolve to the File column: {:?}",
+            result.columns.iter().map(|c| &c.id).collect::<Vec<_>>()
+        );
+        assert!(
+            matches!(result.rows[0].cells.get("file.file"), Some(TypedValue::Link { .. })),
+            "file.file must carry the file link, got {:?}",
             result.rows[0].cells
         );
     }

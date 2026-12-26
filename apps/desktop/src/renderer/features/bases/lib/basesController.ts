@@ -137,7 +137,9 @@ export function createBasesController(
   const config = createBaseConfigActions(() => ({
     path: saveTarget(),
     view: table.getView(),
+    search: table.getSearch().trim() || null,
     refresh: () => table.refresh(),
+    onQueryResult: (next) => table.adoptResult(next),
     cas: patchCas,
   }));
 
@@ -339,8 +341,10 @@ export function createBasesController(
     });
   };
 
-  const onResizeColumn = (columnId: string, width: number) => {
+  const onResizeColumn = (columnId: string, width: number, commit = true) => {
     columnSizeOverrides = { ...columnSizeOverrides, [columnId]: width };
+    notify();
+    if (!commit) return;
     const viewData = table.getSnapshot().result?.view_data ?? {};
     const persisted = columnSizesFromViewData(viewData);
     const nextSizes = {
@@ -348,7 +352,6 @@ export function createBasesController(
       ...columnSizeOverrides,
       [columnId]: width,
     };
-    notify();
     void config
       .patch({ view_data: { ...viewData, columnSize: nextSizes } })
       .catch((err: unknown) => setNotice(String(err)));
@@ -440,6 +443,10 @@ export function createBasesController(
         navKey,
         columns,
         viewData,
+        columnSizes: {
+          ...persistedColumnSizes,
+          ...columnSizeOverrides,
+        },
         gridTemplateColumns: computeGridTemplateColumns(orderedColumns, {
           ...persistedColumnSizes,
           ...columnSizeOverrides,

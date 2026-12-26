@@ -7,6 +7,7 @@ import { createIconSvg } from "@workspace/icons";
 import { reorderIds } from "@workspace/ui/components/searchable-picker";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { mountVanillaButton } from "@workspace/ui/components/ui/vanilla-primitive";
+import { reflowTiming } from "@workspace/ui/lib/reflowPlayer";
 import { createSashInteraction } from "@workspace/ui/lib/sashInteraction";
 import { cn } from "@workspace/ui/lib/utils";
 import type { BaseResult } from "../../types";
@@ -22,7 +23,7 @@ export interface RenderTableGridHeaderArgs {
   readonly sort: BaseSort[];
   readonly hasResizeHandler: boolean;
   readonly onSortColumn?: (columnId: string, nextSort: BaseSort[]) => void;
-  readonly onResizeColumn?: (columnId: string, width: number) => void;
+  readonly onResizeColumn?: (columnId: string, width: number, commit?: boolean) => void;
   readonly onReorderColumns?: (ids: string[]) => void;
   readonly dragController?: ColumnDragController;
 }
@@ -143,14 +144,22 @@ export function renderTableGridHeader(args: RenderTableGridHeaderArgs): void {
           onResizeColumn(
             column.id,
             Math.max(80, Math.round(startWidth + travelled)),
+            false,
           );
         },
         onEnd: () => {
           delete sashEl.dataset.sashActive;
+          if (travelled !== 0) {
+            onResizeColumn(
+              column.id,
+              Math.max(80, Math.round(startWidth + travelled)),
+              true,
+            );
+          }
         },
         onCancel: () => {
           delete sashEl.dataset.sashActive;
-          if (travelled !== 0) onResizeColumn(column.id, startWidth);
+          if (travelled !== 0) onResizeColumn(column.id, startWidth, false);
         },
       });
       sashEl.addEventListener("pointerdown", (event) => {
@@ -182,7 +191,7 @@ export interface TableGridHeaderControllerOptions {
     | ((columnId: string, nextSort: BaseSort[]) => void)
     | undefined;
   readonly getOnResizeColumn: () =>
-    | ((columnId: string, width: number) => void)
+    | ((columnId: string, width: number, commit?: boolean) => void)
     | undefined;
   readonly getOnReorderColumns: () =>
     | ((ids: string[]) => void)
@@ -198,13 +207,16 @@ export function mountTableGridHeader(
   options: TableGridHeaderControllerOptions,
 ): TableGridHeaderController {
   let lastSignature = "";
+  let prevOrderKey = "";
   return {
     render() {
       const cols = options.getCols();
       const sort = options.getSort();
+      const gridTemplateColumns = options.getGridTemplateColumns();
+      options.headerRow.style.gridTemplateColumns = gridTemplateColumns;
+      options.headerRow.style.columnGap = "0";
       const signature = JSON.stringify([
         cols.map((column) => [column.id, column.name]),
-        options.getGridTemplateColumns(),
         sort.map((entry) => [entry.property, entry.direction]),
         Boolean(options.getOnSortColumn()),
         Boolean(options.getOnResizeColumn()),
@@ -212,6 +224,16 @@ export function mountTableGridHeader(
       ]);
       if (signature === lastSignature) return;
       lastSignature = signature;
+      const orderKey = cols.map((column) => column.id).join("\u0000");
+      const shouldReflow = prevOrderKey !== "" && prevOrderKey !== orderKey;
+      const beforeLefts = new Map<string, number>();
+      if (shouldReflow) {
+        for (const el of options.headerRow.querySelectorAll<HTMLElement>("[data-reflow-key]")) {
+          const key = el.dataset.reflowKey;
+          if (key) beforeLefts.set(key, el.getBoundingClientRect().left);
+        }
+      }
+      prevOrderKey = orderKey;
       options.emptyEl.hidden = cols.length > 0;
       options.rootEl.hidden = cols.length === 0;
       renderTableGridHeader({
@@ -219,7 +241,7 @@ export function mountTableGridHeader(
         headerButtons: options.headerButtons,
         cols,
         committedColumns: options.getCommittedColumns(),
-        gridTemplateColumns: options.getGridTemplateColumns(),
+        gridTemplateColumns,
         sort,
         hasResizeHandler: Boolean(options.getOnResizeColumn()),
         onSortColumn: options.getOnSortColumn()
@@ -227,13 +249,32 @@ export function mountTableGridHeader(
               options.getOnSortColumn()?.(columnId, nextSort)
           : undefined,
         onResizeColumn: options.getOnResizeColumn()
-          ? (columnId, width) => options.getOnResizeColumn()?.(columnId, width)
+          ? (columnId, width, commit) =>
+              options.getOnResizeColumn()?.(columnId, width, commit)
           : undefined,
         onReorderColumns: options.getOnReorderColumns()
           ? (ids) => options.getOnReorderColumns()?.(ids)
           : undefined,
         dragController: options.getDragController(),
       });
+      if (
+        shouldReflow &&
+        beforeLefts.size > 0 &&
+        !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+      ) {
+        const { duration, easing } = reflowTiming();
+        for (const el of options.headerRow.querySelectorAll<HTMLElement>("[data-reflow-key]")) {
+          const key = el.dataset.reflowKey;
+          const oldLeft = key ? beforeLefts.get(key) : undefined;
+          if (oldLeft === undefined || typeof el.animate !== "function") continue;
+          const dx = oldLeft - el.getBoundingClientRect().left;
+          if (Math.abs(dx) < 1) continue;
+          el.animate(
+            [{ transform: `translateX(${dx}px)` }, { transform: "translateX(0px)" }],
+            { duration, easing },
+          );
+        }
+      }
     },
   };
 }

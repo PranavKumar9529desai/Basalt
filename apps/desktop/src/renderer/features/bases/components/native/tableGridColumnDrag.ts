@@ -29,15 +29,18 @@ export interface ColumnDragController {
 
 interface PendingDrag {
   readonly columnId: string;
-  fromIndex: number;
+  readonly sourceEl: HTMLElement;
+  targetIndex: number;
   readonly originIndex: number;
   readonly startX: number;
   readonly startY: number;
-  previewIds: string[];
+  readonly columnIds: string[];
   activated: boolean;
   readonly origin: { left: number; top: number; width: number; height: number };
   slots: DragSlot[];
   ghost: HTMLDivElement | null;
+  indicator: HTMLDivElement | null;
+  shield: HTMLDivElement | null;
 }
 
 const DRAG_THRESHOLD_PX = 5;
@@ -51,9 +54,28 @@ export function createColumnDragController(
   let suppressTimer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
 
-  const removeGhost = (drag: PendingDrag) => {
+  const removeOverlays = (drag: PendingDrag) => {
     drag.ghost?.remove();
     drag.ghost = null;
+    drag.indicator?.remove();
+    drag.indicator = null;
+    drag.shield?.remove();
+    drag.shield = null;
+    drag.sourceEl.style.opacity = "";
+  };
+
+  const positionIndicator = (drag: PendingDrag, targetIndex: number) => {
+    if (!drag.indicator || drag.slots.length === 0) return;
+    const clamped = Math.max(0, Math.min(drag.slots.length - 1, targetIndex));
+    const slot = drag.slots[clamped];
+    if (!slot) return;
+    // Anchor directly onto the stationary target column's leading/trailing edge.
+    const x =
+      targetIndex > drag.originIndex ? slot.start + slot.size - 1 : slot.start - 1;
+    const clampedX = Math.max(1, Math.min(window.innerWidth - 4, Math.round(x)));
+    drag.indicator.style.transform = `translate3d(${clampedX}px, ${Math.round(drag.origin.top + 4)}px, 0)`;
+    drag.indicator.style.height = `${Math.max(12, Math.round(drag.origin.height - 8))}px`;
+    drag.indicator.style.opacity = targetIndex === drag.originIndex ? "0" : "1";
   };
 
   const finishDrag = (commit: boolean, viaPointerUp = false) => {
@@ -62,7 +84,7 @@ export function createColumnDragController(
     pending = null;
     cleanup?.();
     cleanup = null;
-    removeGhost(drag);
+    removeOverlays(drag);
     if (!drag.activated) return;
     suppressClick = true;
     if (viaPointerUp) {
@@ -72,10 +94,13 @@ export function createColumnDragController(
         suppressClick = false;
       }, 0);
     }
+    const nextIds =
+      drag.targetIndex !== drag.originIndex
+        ? reorderIds(drag.columnIds, drag.originIndex, drag.targetIndex)
+        : drag.columnIds;
     const committed = options.getCommittedIds();
-    const changed =
-      drag.previewIds.join("\u0000") !== committed.join("\u0000");
-    if (commit && changed) options.onCommitOrder(drag.previewIds);
+    const changed = nextIds.join("\u0000") !== committed.join("\u0000");
+    if (commit && changed) options.onCommitOrder(nextIds);
     else if (!commit) options.onPreviewOrder(null);
   };
 
@@ -93,11 +118,12 @@ export function createColumnDragController(
       const rect = headerEl.getBoundingClientRect();
       const drag: PendingDrag = {
         columnId,
-        fromIndex,
+        sourceEl: headerEl,
+        targetIndex: fromIndex,
         originIndex: fromIndex,
         startX: event.clientX,
         startY: event.clientY,
-        previewIds: columns.map((column) => column.id),
+        columnIds: columns.map((column) => column.id),
         activated: false,
         origin: {
           left: rect.left,
@@ -107,6 +133,8 @@ export function createColumnDragController(
         },
         slots: [],
         ghost: null,
+        indicator: null,
+        shield: null,
       };
       pending = drag;
       const label =
@@ -124,23 +152,39 @@ export function createColumnDragController(
             start: slot.left,
             size: slot.width,
           }));
-          if (current.slots.length !== current.previewIds.length) {
+          if (current.slots.length !== current.columnIds.length) {
             suppressClick = true;
             finishDrag(false);
             return;
           }
           current.activated = true;
+          current.sourceEl.style.opacity = "0.45";
           const ghost = document.createElement("div");
           ghost.setAttribute("data-column-drag-ghost", current.columnId);
           ghost.setAttribute("aria-hidden", "true");
           ghost.className =
-            "pointer-events-none fixed left-0 top-0 z-[80] flex items-center truncate rounded-[var(--sat-radius-sm)] border border-[color-mix(in_oklch,var(--sat-text-primary)_8%,var(--sat-layout-border))] bg-[var(--sat-surface-3)] px-3 shadow-lg sat-type-compact font-medium text-[var(--sat-text-primary)]";
+            "pointer-events-none fixed left-0 top-0 z-[80] flex items-center truncate rounded-[var(--sat-radius-sm)] border border-[color-mix(in_oklch,var(--sat-text-primary)_10%,var(--sat-layout-border))] bg-[var(--sat-surface-3)] px-3 shadow-md sat-type-compact font-medium text-[var(--sat-text-primary)]";
           ghost.style.width = `${current.origin.width}px`;
           ghost.style.height = `${current.origin.height}px`;
-          ghost.style.opacity = "0.97";
+          ghost.style.opacity = "0.94";
           ghost.textContent = label;
           document.body.appendChild(ghost);
           current.ghost = ghost;
+
+          const shield = document.createElement("div");
+          shield.setAttribute("aria-hidden", "true");
+          shield.className = "fixed inset-0 z-[75] cursor-grabbing";
+          document.body.appendChild(shield);
+          current.shield = shield;
+
+          const indicator = document.createElement("div");
+          indicator.setAttribute("data-column-drop-indicator", "");
+          indicator.setAttribute("aria-hidden", "true");
+          indicator.className =
+            "pointer-events-none fixed left-0 top-0 z-[95] w-[3px] rounded-[var(--sat-radius-pill)] bg-[var(--sat-accent-primary)] transition-opacity duration-75";
+          document.body.appendChild(indicator);
+          current.indicator = indicator;
+          positionIndicator(current, current.targetIndex);
         }
         if (current.ghost) {
           current.ghost.style.transform = `translate3d(${current.origin.left + dx}px, ${current.origin.top}px, 0)`;
@@ -148,17 +192,10 @@ export function createColumnDragController(
         const target = targetIndexForSlots(
           current.slots,
           moveEvent.clientX,
-          current.fromIndex,
+          current.targetIndex,
         );
-        if (target !== current.fromIndex) {
-          current.previewIds = reorderIds(
-            current.previewIds,
-            current.fromIndex,
-            target,
-          );
-          current.fromIndex = target;
-          options.onPreviewOrder(current.previewIds);
-        }
+        current.targetIndex = target;
+        positionIndicator(current, target);
       };
       const onUp = () => finishDrag(true, true);
       const onCancel = () => finishDrag(false);

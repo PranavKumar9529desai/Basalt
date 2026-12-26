@@ -216,4 +216,365 @@ describe("native Bases toolbar surfaces", () => {
     handle.destroy();
     expect(container.children).toHaveLength(0);
   });
+
+  it("toggles properties from the properties picker checkbox and reflects the change in place", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const patches: ExtendedBaseConfigPatch[] = [];
+    const patchGate: { resolve: (() => void) | null } = { resolve: null };
+    const handle = mountBasesToolbar(
+      {
+        path: "notes/tasks.base",
+        result: RESULT,
+        search: "",
+        onSearch: vi.fn(),
+        onView: vi.fn(),
+        onNotice: vi.fn(),
+        patch: (change) => {
+          patches.push(change);
+          return new Promise<void>((resolve) => {
+            patchGate.resolve = resolve;
+          });
+        },
+        newItem: vi.fn(async () => ({ matched: true, partial: false })),
+        activeViewType: "table",
+        activeSort: RESULT.view_state.sort,
+        onRefresh: vi.fn(async () => {}),
+      },
+      container,
+    );
+    container.appendChild(handle.element);
+    await Promise.resolve();
+    const trigger = [...container.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Properties"),
+    )!;
+    trigger.click();
+    await Promise.resolve();
+    const findOption = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(
+        (button) => button.textContent?.trim() === label,
+      );
+    expect(findOption("Name")?.getAttribute("aria-checked")).toBe("true");
+    findOption("Name")!.click();
+    expect(patches.at(-1)).toEqual({ order: ["status"] });
+    expect(findOption("Name")?.getAttribute("aria-checked")).toBe("false");
+    expect(
+      [...document.querySelectorAll('[role="option"]')].map((option) =>
+        option.textContent?.trim(),
+      ),
+    ).toEqual(["Status", "Name"]);
+    expect(document.body.textContent).not.toContain("All properties");
+
+    handle.update({
+      path: "notes/tasks.base",
+      result: {
+        ...RESULT,
+        columns: RESULT.columns.filter((column) => column.id !== "file.name"),
+        view_state: { ...RESULT.view_state, order: ["status"] },
+      },
+      search: "",
+      onSearch: vi.fn(),
+      onView: vi.fn(),
+      onNotice: vi.fn(),
+      patch: async (change) => {
+        patches.push(change);
+      },
+      newItem: vi.fn(async () => ({ matched: true, partial: false })),
+      activeViewType: "table",
+      activeSort: RESULT.view_state.sort,
+      onRefresh: vi.fn(async () => {}),
+    });
+    patchGate.resolve?.();
+    await Promise.resolve();
+    expect(findOption("Name")?.getAttribute("aria-checked")).toBe("false");
+    expect(findOption("Status")?.getAttribute("aria-checked")).toBe("true");
+    handle.destroy();
+  });
+
+  it("renders the Group by row, filters opens a searchable property picker, and patches grouping", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const patches: ExtendedBaseConfigPatch[] = [];
+    const gates: Array<() => void> = [];
+    const patch = (change: ExtendedBaseConfigPatch) => {
+      patches.push(change);
+      return new Promise<void>((resolve) => gates.push(resolve));
+    };
+    const initial: BaseResult = {
+      ...RESULT,
+      properties: [
+        ...RESULT.properties,
+        {
+          id: "file.file",
+          label: "File",
+          kind: "link",
+          group: "file",
+          icon: "link",
+          editable: false,
+          identity: false,
+          origin: "builtin",
+        },
+      ],
+    };
+    let currentResult = initial;
+    const updateResult = (result: BaseResult) => {
+      currentResult = result;
+      handle.update({
+        path: "notes/tasks.base",
+        result: currentResult,
+        search: "",
+        onSearch: vi.fn(),
+        onView: vi.fn(),
+        onNotice: vi.fn(),
+        patch,
+        newItem: vi.fn(async () => ({ matched: true, partial: false })),
+        activeViewType: "table",
+        activeSort: currentResult.view_state.sort,
+        onRefresh: vi.fn(async () => {}),
+      });
+    };
+    const handle = mountBasesToolbar(
+      {
+        path: "notes/tasks.base",
+        result: currentResult,
+        search: "",
+        onSearch: vi.fn(),
+        onView: vi.fn(),
+        onNotice: vi.fn(),
+        patch,
+        newItem: vi.fn(async () => ({ matched: true, partial: false })),
+        activeViewType: "table",
+        activeSort: currentResult.view_state.sort,
+        onRefresh: vi.fn(async () => {}),
+      },
+      container,
+    );
+    container.appendChild(handle.element);
+    await Promise.resolve();
+
+    const groupTrigger = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.startsWith("Group"),
+    )!;
+    groupTrigger.click();
+    await Promise.resolve();
+    const groupContent = document.querySelector<HTMLElement>(
+      "[data-bases-group-popover]",
+    )!;
+    expect(groupContent).not.toBeNull();
+    expect(groupContent.textContent).toContain("Group by");
+    const propertyBtn = groupContent.querySelector<HTMLButtonElement>(
+      "button[data-bases-group-property]",
+    )!;
+    const directionBtn = groupContent.querySelector<HTMLButtonElement>(
+      "button[data-bases-group-direction]",
+    )!;
+    const removeBtn = groupContent.querySelector<HTMLButtonElement>(
+      "button[data-bases-group-remove]",
+    )!;
+    expect(propertyBtn.textContent?.trim()).toBe("Property");
+    expect(directionBtn.disabled).toBe(true);
+    expect(removeBtn.disabled).toBe(true);
+
+    propertyBtn.click();
+    await Promise.resolve();
+    const pickerContent = document.querySelector<HTMLElement>(
+      "[data-bases-group-property-picker]",
+    )!;
+    expect(pickerContent).not.toBeNull();
+    const searchInput = pickerContent.querySelector<HTMLInputElement>(
+      'input[aria-label="Group by property"]',
+    )!;
+    expect(searchInput).not.toBeNull();
+    expect(searchInput.hidden).toBe(false);
+    expect(pickerContent.textContent).not.toContain("File");
+    searchInput.value = "st";
+    searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    const options = [
+      ...pickerContent.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+    ];
+    expect(options.some((option) => option.textContent?.includes("Status"))).toBe(true);
+    expect(options.some((option) => option.textContent?.includes("Name"))).toBe(false);
+    options.find((option) => option.textContent?.includes("Status"))!.click();
+
+    expect(patches.at(-1)).toEqual({
+      group_by: { property: "status", direction: "asc" },
+    });
+    expect(propertyBtn.textContent?.trim()).toBe("Status");
+    expect(directionBtn.disabled).toBe(false);
+    expect(removeBtn.disabled).toBe(false);
+    expect(container.textContent).toContain("(Status)");
+    updateResult({
+      ...currentResult,
+      view_state: {
+        ...currentResult.view_state,
+        group_by: { property: "status", direction: "asc" },
+      },
+    });
+    gates.shift()?.();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    directionBtn.click();
+    expect(patches.at(-1)).toEqual({
+      group_by: { property: "status", direction: "desc" },
+    });
+    expect(directionBtn.textContent?.trim()).toBe("Desc");
+    updateResult({
+      ...currentResult,
+      view_state: {
+        ...currentResult.view_state,
+        group_by: { property: "status", direction: "desc" },
+      },
+    });
+    gates.shift()?.();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    removeBtn.click();
+    expect(patches.at(-1)).toEqual({ group_by: null });
+    expect(propertyBtn.textContent?.trim()).toBe("Property");
+    expect(directionBtn.disabled).toBe(true);
+    expect(removeBtn.disabled).toBe(true);
+    updateResult({
+      ...currentResult,
+      view_state: { ...currentResult.view_state, group_by: null },
+    });
+    gates.shift()?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(container.textContent).not.toContain("(Status)");
+    handle.destroy();
+  });
+
+  it("lists properties flat in active-then-alphabetical order and keeps file.file out unless active", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const patches: ExtendedBaseConfigPatch[] = [];
+    const gates: Array<() => void> = [];
+    const patch = (change: ExtendedBaseConfigPatch) => {
+      patches.push(change);
+      return new Promise<void>((resolve) => gates.push(resolve));
+    };
+    const baseProperties: BaseResult["properties"] = [
+      ...RESULT.properties,
+      {
+        id: "file.file",
+        label: "File",
+        kind: "link",
+        group: "file",
+        icon: "link",
+        editable: false,
+        identity: false,
+        origin: "builtin",
+      },
+      {
+        id: "area",
+        label: "Area",
+        kind: "text",
+        group: "frontmatter",
+        icon: "tag",
+        editable: true,
+        identity: false,
+        origin: "frontmatter",
+      },
+      {
+        id: "zeta",
+        label: "Zeta",
+        kind: "text",
+        group: "frontmatter",
+        icon: "tag",
+        editable: true,
+        identity: false,
+        origin: "frontmatter",
+      },
+    ];
+    const initial: BaseResult = {
+      ...RESULT,
+      properties: baseProperties,
+    };
+    let currentResult = initial;
+    const updateResult = (result: BaseResult) => {
+      currentResult = result;
+      handle.update({
+        path: "notes/tasks.base",
+        result: currentResult,
+        search: "",
+        onSearch: vi.fn(),
+        onView: vi.fn(),
+        onNotice: vi.fn(),
+        patch,
+        newItem: vi.fn(async () => ({ matched: true, partial: false })),
+        activeViewType: "table",
+        activeSort: currentResult.view_state.sort,
+        onRefresh: vi.fn(async () => {}),
+      });
+    };
+    const handle = mountBasesToolbar(
+      {
+        path: "notes/tasks.base",
+        result: currentResult,
+        search: "",
+        onSearch: vi.fn(),
+        onView: vi.fn(),
+        onNotice: vi.fn(),
+        patch,
+        newItem: vi.fn(async () => ({ matched: true, partial: false })),
+        activeViewType: "table",
+        activeSort: currentResult.view_state.sort,
+        onRefresh: vi.fn(async () => {}),
+      },
+      container,
+    );
+    container.appendChild(handle.element);
+    await Promise.resolve();
+    const trigger = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.startsWith("Properties"),
+    )!;
+    trigger.click();
+    await Promise.resolve();
+    const labels = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].map(
+        (option) => option.textContent?.trim(),
+      );
+    const findOption = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(
+        (option) => option.textContent?.trim() === label,
+      );
+    expect(labels()).toEqual(["Name", "Status", "Area", "Zeta"]);
+    expect(document.body.textContent).not.toContain("All properties");
+    expect(document.body.textContent).not.toContain("In view");
+
+    findOption("Name")!.click();
+    expect(patches.at(-1)).toEqual({ order: ["status"] });
+    expect(findOption("Name")?.getAttribute("aria-checked")).toBe("false");
+    expect(labels()).toEqual(["Status", "Area", "Name", "Zeta"]);
+    updateResult({
+      ...currentResult,
+      columns: currentResult.columns.filter((column) => column.id !== "file.name"),
+      view_state: { ...currentResult.view_state, order: ["status"] },
+    });
+    gates.shift()?.();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    updateResult({
+      ...currentResult,
+      columns: [
+        { id: "file.file", name: "File", kind: "link", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
+      ],
+      view_state: {
+        ...currentResult.view_state,
+        order: ["file.file", "status"],
+      },
+    });
+    expect(labels()).toEqual(["File", "Status", "Area", "Name", "Zeta"]);
+    expect(findOption("File")?.getAttribute("aria-checked")).toBe("true");
+    findOption("File")!.click();
+    expect(patches.at(-1)).toEqual({ order: ["status"] });
+    expect(findOption("File")).toBeUndefined();
+    gates.shift()?.();
+    await Promise.resolve();
+    handle.destroy();
+  });
 });

@@ -249,12 +249,19 @@ export function mountBasesToolbar(
   });
 
   const searchWrap = document.createElement("div");
-  searchWrap.className = "px-3 pt-1.5 pb-1";
+  searchWrap.className = "px-3 pt-1.5 pb-2";
+  const searchField = document.createElement("div");
+  searchField.className = "relative flex items-center";
+  const searchFieldIcon = createIconSvg("search", {
+    size: 13,
+    className:
+      "pointer-events-none absolute left-2.5 text-[var(--sat-text-muted)]",
+  });
   const searchInput = mountVanillaInput({
     ariaLabel: "Search base",
     value: initial.search,
     className:
-      "h-7 w-full rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2 sat-type-compact text-[var(--sat-text-primary)] outline-none placeholder:text-[var(--sat-text-muted)] focus:border-[var(--sat-accent-primary)]",
+      "h-7 w-full rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] pl-7 pr-7 sat-type-compact text-[var(--sat-text-primary)] outline-none focus:outline-none focus-visible:ring-0 placeholder:text-[var(--sat-text-muted)]",
     attributes: { placeholder: "Find…" },
     onValueChange: (next) => {
       if (searchSig.get() === next) return;
@@ -264,6 +271,29 @@ export function mountBasesToolbar(
     },
   });
   const searchInputEl = searchInput.element as HTMLInputElement;
+  const searchClear = mountVanillaButton({
+    type: "button",
+    ariaLabel: "Clear or close search",
+    className:
+      "absolute right-1.5 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
+    onClick: () => {
+      if (searchSig.get().length > 0) {
+        searchSig.set("");
+        searchInput.update({ value: "" });
+        current.onSearch("");
+        syncSearchToggle();
+        searchInputEl.focus();
+        return;
+      }
+      searchOpenSig.set(false);
+      syncSearchToggle();
+    },
+  });
+  const clearIcon =
+    createIconSvg("input-clear", { size: 12 }) ??
+    createIconSvg("close", { size: 12 });
+  if (clearIcon) searchClear.element.appendChild(clearIcon);
+  disposables.add(() => searchClear.destroy());
   bindInputChangeFallback(
     searchInputEl,
     () => searchSig.get(),
@@ -286,7 +316,9 @@ export function mountBasesToolbar(
       syncSearchToggle();
     }
   });
-  searchWrap.appendChild(searchInputEl);
+  if (searchFieldIcon) searchField.appendChild(searchFieldIcon);
+  searchField.append(searchInputEl, searchClear.element);
+  searchWrap.appendChild(searchField);
   disposables.add(() => searchInput.destroy());
   bindShow(
     searchWrap,
@@ -318,7 +350,7 @@ export function mountBasesToolbar(
       const nextViewType = next.activeViewType;
       if (nextViewType !== activeViewType) {
         activeViewType = nextViewType;
-        viewConfigSlot.replaceChildren(mountViewConfig());
+        viewConfig?.setViewType(nextViewType ?? next.result?.view_type ?? "cards");
       }
       syncMenuItems();
       syncSearchToggle();

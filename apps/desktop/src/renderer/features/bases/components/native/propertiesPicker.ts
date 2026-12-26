@@ -4,21 +4,21 @@
  * and formula configuration over vanilla-primitive controls.
  */
 import { createIconSvg } from "@workspace/icons";
-import type { IconName } from "@workspace/ui/components/icons";
 import {
   mountVanillaButton,
   mountVanillaInput,
   mountVanillaPopover,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import { DisposableStore, type ReadonlySignal } from "@workspace/utils/pure";
 import {
-  catalogPickerOptions,
-  formatPropertyLabel,
-  propertyDescriptor,
-} from "../../lib/table";
+  DisposableStore,
+  effect,
+  type ReadonlySignal,
+} from "@workspace/utils/pure";
+import { formatPropertyLabel, propertyDescriptor } from "../../lib/table";
 import type { BaseResult, ExtendedBaseConfigPatch } from "../../types";
 import { bindInputChangeFallback } from "./inputBridge";
 import { mountNativePicker, type NativePickerHandle } from "./picker";
+import { buildPropertiesPickerOptions } from "./propertiesPickerList";
 import { SUMMARY_AGGREGATES } from "./propertiesConstants";
 
 export interface NativePropertiesPickerOptions {
@@ -53,14 +53,31 @@ export function mountPropertiesPicker(
   let contentStore: DisposableStore | null = null;
   let contentRoot: HTMLDivElement | null = null;
   let picker: NativePickerHandle | null = null;
-
+  let optimisticOrder: string[] | null = null;
+  let pendingPatches = 0;
   const result = () => options.result.get();
-  const order = () =>
-    result()?.columns.map((column) => column.id) ?? ["file.name"];
-  const run = (change: ExtendedBaseConfigPatch) => {
-    void options.patch(change).catch((err: unknown) =>
-      options.onNotice(String(err)),
-    );
+  const savedOrder = () =>
+    result()?.view_state.order ??
+    result()?.columns.map((column) => column.id) ??
+    ["file.name"];
+  const order = () => optimisticOrder ?? savedOrder();
+  const run = (change: ExtendedBaseConfigPatch, nextOrder?: string[]) => {
+    if (nextOrder) optimisticOrder = nextOrder;
+    pendingPatches += 1;
+    syncPickerList();
+    void options
+      .patch(change)
+      .catch((err: unknown) => {
+        if (pendingPatches === 1) optimisticOrder = null;
+        options.onNotice(String(err));
+      })
+      .finally(() => {
+        pendingPatches -= 1;
+        if (pendingPatches === 0) {
+          optimisticOrder = null;
+          syncPickerList();
+        }
+      });
   };
 
   const trigger = document.createElement("button");
@@ -93,13 +110,16 @@ export function mountPropertiesPicker(
         ? currentOrder
         : [...currentOrder, id]
       : currentOrder.filter((entry) => entry !== id);
-    run({ order: nextOrder });
+    run({ order: nextOrder }, nextOrder);
   };
 
   const createProperty = (name: string) => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    if (!order().includes(trimmed)) run({ order: [...order(), trimmed] });
+    if (!order().includes(trimmed)) {
+      const nextOrder = [...order(), trimmed];
+      run({ order: nextOrder }, nextOrder);
+    }
   };
 
   const commitFormula = () => {
@@ -110,63 +130,36 @@ export function mountPropertiesPicker(
     const nextOrder = order().includes(formulaId)
       ? order()
       : [...order(), formulaId];
-    run({ formulas: { [name]: expr }, order: nextOrder });
+    run({ formulas: { [name]: expr }, order: nextOrder }, nextOrder);
     newFormulaName = "";
     newFormulaExpr = "";
     mode = "list";
     renderContent();
   };
 
-  const toActiveOption = (id: string) => ({
-    id,
-    label: formatPropertyLabel(id, result()),
-    icon: (propertyDescriptor(result(), id)?.icon ?? undefined) as
-      | IconName
-      | undefined,
-    hasSubView: true,
-  });
+  const listPickerOptions = () =>
+    buildPropertiesPickerOptions({
+      result: result(),
+      order: order(),
+      toggleProperty,
+      createProperty,
+      reorderProperties: (ids) => run({ order: [...ids] }, [...ids]),
+      openPropertyConfig,
+      showFormula: () => {
+        mode = "formula";
+        renderContent();
+      },
+      hideAll: () => run({ order: [] }, []),
+      close: () => setOpen(false),
+    });
+
+  const syncPickerList = () => {
+    if (disposed || mode !== "list" || !picker) return;
+    picker.update(listPickerOptions());
+  };
 
   const renderList = (store: DisposableStore) => {
-    const currentOrder = order();
-    const activeItems = currentOrder.map(toActiveOption);
-    const inactiveOptions = catalogPickerOptions(result())
-      .filter((option) => !currentOrder.includes(option.id))
-      .map((option) => ({ ...option, hasSubView: true }));
-    picker = mountNativePicker({
-      options: inactiveOptions,
-      mode: "multi",
-      closeOnSelect: false,
-      selectedIds: currentOrder,
-      activeItems,
-      activeLabel: "In view",
-      inactiveLabel: "All properties",
-      searchPlaceholder: "Find or create…",
-      searchLabel: "Find or create property",
-      listLabel: "Properties",
-      onToggle: (opt, nextSelected) => toggleProperty(opt.id, nextSelected),
-      onCreate: createProperty,
-      createLabel: (q) => `Add property "${q}"`,
-      onReorderActive: (ids) => run({ order: [...ids] }),
-      onDrillDown: (opt) => openPropertyConfig(opt.id),
-      footerActions: [
-        {
-          id: "add-formula",
-          label: "Add formula",
-          icon: "calculator",
-          onSelect: () => {
-            mode = "formula";
-            renderContent();
-          },
-        },
-        {
-          id: "hide-all",
-          label: "Hide all",
-          icon: "close",
-          onSelect: () => run({ order: [] }),
-        },
-      ],
-      onEscape: () => setOpen(false),
-    });
+    picker = mountNativePicker(listPickerOptions());
     store.add(() => {
       picker?.destroy();
       picker = null;
@@ -407,10 +400,14 @@ export function mountPropertiesPicker(
           "inline-flex h-6 cursor-pointer items-center rounded-[var(--sat-radius-sm)] px-2 sat-type-compact text-[var(--sat-state-danger)] hover:bg-[var(--sat-surface-3)]",
         onClick: () => {
           const name = configPropId.slice("formula.".length);
-          run({
-            formulas: { [name]: null },
-            order: order().filter((id) => id !== configPropId),
-          });
+          const nextOrder = order().filter((id) => id !== configPropId);
+          run(
+            {
+              formulas: { [name]: null },
+              order: nextOrder,
+            },
+            nextOrder,
+          );
           mode = "list";
           renderContent();
         },
@@ -473,6 +470,13 @@ export function mountPropertiesPicker(
       configPropId = "";
     }
   };
+
+  disposables.add(
+    effect(() => {
+      options.result.get();
+      syncPickerList();
+    }),
+  );
 
   disposables.add(() => {
     contentStore?.dispose();

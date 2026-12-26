@@ -11,7 +11,11 @@ import {
   mountVanillaPopover,
   mountVanillaSegmentedControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import { DisposableStore, type ReadonlySignal } from "@workspace/utils/pure";
+import {
+  DisposableStore,
+  effect,
+  type ReadonlySignal,
+} from "@workspace/utils/pure";
 import { BASE_LAYOUT_DEFINITIONS, getLayoutDefinition } from "../../lib/table";
 import type {
   BaseLayoutId,
@@ -37,6 +41,7 @@ export interface NativeViewConfigHandle {
   readonly element: HTMLElement;
   readonly disposables: DisposableStore;
   setOpen(open: boolean): void;
+  setViewType(next: string): void;
   destroy(): void;
 }
 
@@ -60,6 +65,7 @@ export function mountViewConfigPopover(
   let open = false;
   let disposed = false;
   let mode: Mode = "list";
+  let viewType = options.activeViewType;
   let targetView = "";
   let draftName = "";
   let newViewName = "";
@@ -88,9 +94,7 @@ export function mountViewConfigPopover(
 
   const paintTrigger = () => {
     const layout = getLayoutDefinition(
-      options.activeViewType ??
-        currentResult()?.view_type ??
-        options.activeViewType,
+      viewType ?? currentResult()?.view_type ?? "cards",
     );
     trigger.replaceChildren();
     const icon = createIconSvg(layout.icon, { size: 14 });
@@ -151,7 +155,7 @@ export function mountViewConfigPopover(
     root.className = "flex w-[264px] flex-col";
     const result = currentResult();
     const viewData = result?.view_data ?? {};
-    const currentLayout = getLayoutDefinition(options.activeViewType);
+    const currentLayout = getLayoutDefinition(viewType);
     const views = result?.views ?? [result?.view ?? "Default view"];
 
     const header = document.createElement("div");
@@ -354,7 +358,7 @@ export function mountViewConfigPopover(
     const res = currentResult();
     const views = res?.views ?? [res?.view ?? "Default view"];
     const view = currentView();
-    const layout = getLayoutDefinition(options.activeViewType);
+    const layout = getLayoutDefinition(viewType);
     picker = mountNativePicker({
       options: views.map((viewName) => ({
         id: viewName,
@@ -455,10 +459,30 @@ export function mountViewConfigPopover(
     trigger.remove();
   });
 
+  disposables.add(
+    effect(() => {
+      options.result.get();
+      if (disposed) return;
+      paintTrigger();
+      if (!open || !contentRoot) return;
+      const activeEl = document.activeElement;
+      if (activeEl instanceof HTMLInputElement && contentRoot.contains(activeEl)) {
+        return;
+      }
+      renderContent();
+    }).dispose,
+  );
+
   return {
     element: trigger,
     disposables,
     setOpen,
+    setViewType(next: string) {
+      if (disposed || next === viewType) return;
+      viewType = next;
+      paintTrigger();
+      if (open && contentRoot) renderContent();
+    },
     destroy() {
       if (disposed) return;
       disposed = true;

@@ -258,41 +258,33 @@ describe("native BaseTableGrid proof slice", () => {
       '[role="separator"][aria-label="Resize Status"]',
     )!;
     sash.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    expect(onResizeColumn).toHaveBeenCalledWith("status", 210);
+    expect(onResizeColumn).toHaveBeenCalledWith("status", 210, true);
     sash.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true }),
     );
-    expect(onResizeColumn).toHaveBeenCalledWith("status", 150);
+    expect(onResizeColumn).toHaveBeenCalledWith("status", 150, true);
 
     statusHeader.dispatchEvent(
       new MouseEvent("pointerdown", { button: 0, clientX: 210, clientY: 10, bubbles: true }),
     );
     window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: 10 }));
-    expect(onPreviewColumnOrder).toHaveBeenCalledWith(["status", "file.name", "done"]);
     expect(document.body.querySelector('[data-column-drag-ghost="status"]')).not.toBeNull();
+    expect(document.body.querySelector("[data-column-drop-indicator]")).not.toBeNull();
     window.dispatchEvent(new MouseEvent("pointerup", { clientX: 20, clientY: 10 }));
     expect(onReorderColumns).toHaveBeenCalledWith(["status", "file.name", "done"]);
     expect(document.body.querySelector('[data-column-drag-ghost="status"]')).toBeNull();
+    expect(document.body.querySelector("[data-column-drop-indicator]")).toBeNull();
 
-    const dataTransfer = {
-      store: new Map<string, string>(),
-      setData(kind: string, value: string) {
-        this.store.set(kind, value);
-      },
-      getData(kind: string) {
-        return this.store.get(kind) ?? "";
-      },
-      effectAllowed: "",
-    };
     const rowEl = container.querySelector<HTMLElement>('[data-table-row="notes/a.md"]')!;
-    rowEl.dispatchEvent(
-      Object.assign(new Event("dragstart", { bubbles: true }), { dataTransfer }),
-    );
-    expect(rowEl.draggable).toBe(true);
     const header = container.querySelector<HTMLElement>('[data-base-group="string:done"]')!;
-    header.dispatchEvent(
-      Object.assign(new Event("drop", { bubbles: true, cancelable: true }), { dataTransfer }),
+    header.getBoundingClientRect = () =>
+      ({ width: 300, height: 30, left: 0, top: 0, right: 300, bottom: 30, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    rowEl.dispatchEvent(
+      new MouseEvent("pointerdown", { button: 0, clientX: 10, clientY: 10, bubbles: true }),
     );
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 40, clientY: 10 }));
+    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 40, clientY: 10 }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", {
       type: "text",
       value: "done",

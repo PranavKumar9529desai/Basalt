@@ -1,17 +1,15 @@
 /**
- * Native Vanilla TS + Signal + vanilla-primitive Bases filter builder popover
- * (T38 / #637 proof slice, ADR-0151). Delegates suggestion inputs and recursive
- * group editing to sibling modules to stay under the file-size budget.
+ * Native Vanilla TS + Signals Bases filter builder popover (ADR-0151).
+ * Two explicit scopes (This view / All views), per-scope debounce with
+ * immediate-commit cancellation, invalid-state protection and agent parity.
  */
 import { createIconSvg } from "@workspace/icons";
 import {
   mountVanillaButton,
   mountVanillaPopover,
 } from "@workspace/ui/components/ui/vanilla-primitive";
-import { bindText } from "@workspace/ui/lib/dom-signals";
 import {
   DisposableStore,
-  computed,
   effect,
   signal,
   type ReadonlySignal,
@@ -49,13 +47,33 @@ export interface NativeFilterBuilderHandle {
   destroy(): void;
 }
 
+type Scope = "view" | "global";
+
+function countLeafRules(group: FilterGroupNode): number {
+  let count = 0;
+  for (const item of group.items) {
+    if (item.kind === "group") count += countLeafRules(item);
+    else count += 1;
+  }
+  return count;
+}
+
+function sameSerialized(a: FilterGroupNode, b: FilterGroupNode): boolean {
+  return (
+    JSON.stringify(serializeFilterGroup(a)) ===
+    JSON.stringify(serializeFilterGroup(b))
+  );
+}
+
 export function mountFilterBuilderPopover(
   options: NativeFilterBuilderOptions,
 ): NativeFilterBuilderHandle {
   const disposables = new DisposableStore();
   let open = Boolean(options.defaultOpen);
-  const allViewsExpanded = signal(false);
-  const thisViewExpanded = signal(true);
+  let activeScope: Scope = "view";
+  let pendingFocusRuleId: string | null = null;
+  let lastScrollTop = 0;
+  let disposed = false;
 
   const initialResult = options.result.get();
   const globalGroup = signal<FilterGroupNode>(
@@ -64,49 +82,97 @@ export function mountFilterBuilderPopover(
   const viewGroup = signal<FilterGroupNode>(
     parseFilterValue(initialResult?.view_state.filters),
   );
+  const groupFor = (scope: Scope) =>
+    scope === "global" ? globalGroup.get() : viewGroup.get();
+  const setGroupFor = (scope: Scope, group: FilterGroupNode) => {
+    if (scope === "global") globalGroup.set(group);
+    else viewGroup.set(group);
+  };
   let lastGlobalRaw = initialResult?.global_filters;
   let lastViewRaw = initialResult?.view_state.filters;
-  let patchTimer: ReturnType<typeof setTimeout> | null = null;
+  const pending: Record<Scope, ReturnType<typeof setTimeout> | null> = {
+    view: null,
+    global: null,
+  };
   let contentDisposables: DisposableStore | null = null;
   let activeContentEl: HTMLDivElement | null = null;
-  let disposed = false;
 
   disposables.add(() => {
     disposed = true;
-    if (patchTimer) clearTimeout(patchTimer);
+    for (const scope of ["view", "global"] as const) {
+      if (pending[scope]) clearTimeout(pending[scope]);
+      pending[scope] = null;
+    }
   });
 
-  const activeCount = computed(
-    () => globalGroup.get().items.length + viewGroup.get().items.length,
-  );
+  const triggerEl = document.createElement("button");
+  triggerEl.type = "button";
+  triggerEl.className =
+    "inline-flex h-6 cursor-pointer items-center gap-1 rounded-[var(--sat-radius-sm)] px-2 sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]";
+  const filterIcon = createIconSvg("filter", { size: 13 });
+  const triggerLabel = document.createElement("span");
+  triggerLabel.textContent = "Filter";
+  const countBadge = document.createElement("span");
+  countBadge.className = "sat-type-micro text-[var(--sat-text-muted)]";
+  const warnBadge = document.createElement("span");
+  warnBadge.className = "sat-type-micro text-[var(--sat-state-danger)]";
+  warnBadge.textContent = "!";
+  if (filterIcon) triggerEl.append(filterIcon);
+  triggerEl.append(triggerLabel, countBadge, warnBadge);
+
+  const updateTrigger = () => {
+    const view = viewGroup.get();
+    const global = globalGroup.get();
+    const total = countLeafRules(view) + countLeafRules(global);
+    countBadge.textContent = total > 0 ? `(${total})` : "";
+    const invalid =
+      hasInvalidFilterExpression(view) || hasInvalidFilterExpression(global);
+    warnBadge.hidden = !invalid;
+    const label = invalid
+      ? `Filter (${total}) — invalid filter not applied`
+      : total > 0
+        ? `Filter (${total})`
+        : "Filter";
+    triggerEl.setAttribute("aria-label", label);
+  };
+
+  const commit = (scope: Scope, group: FilterGroupNode) => {
+    if (disposed || hasInvalidFilterExpression(group)) return;
+    const serialized = serializeFilterGroup(group);
+    const payload: ExtendedBaseConfigPatch =
+      scope === "global"
+        ? { global_filters: serialized }
+        : { filters: serialized };
+    void options.patch(payload).catch((err: unknown) => {
+      if (!disposed) options.onNotice(String(err));
+    });
+  };
+
+  const cancelPending = (scope: Scope) => {
+    if (pending[scope]) {
+      clearTimeout(pending[scope]);
+      pending[scope] = null;
+    }
+  };
 
   const applyPatch = (
-    scope: "global" | "view",
+    scope: Scope,
     nextGroup: FilterGroupNode,
     debounce: boolean,
   ) => {
-    if (scope === "global") globalGroup.set(nextGroup);
-    else viewGroup.set(nextGroup);
+    setGroupFor(scope, nextGroup);
+    cancelPending(scope);
+    updateTrigger();
     if (hasInvalidFilterExpression(nextGroup)) return;
-    const commit = () => {
-      if (disposed) return;
-      const serialized = serializeFilterGroup(nextGroup);
-      const payload: ExtendedBaseConfigPatch =
-        scope === "global"
-          ? { global_filters: serialized }
-          : { filters: serialized };
-      void options.patch(payload).catch((err: unknown) => {
-        if (!disposed) options.onNotice(String(err));
-      });
-    };
-    if (patchTimer) clearTimeout(patchTimer);
-    if (debounce) patchTimer = setTimeout(commit, 200);
-    else commit();
+    if (debounce) {
+      pending[scope] = setTimeout(() => {
+        pending[scope] = null;
+        if (!disposed) commit(scope, groupFor(scope));
+      }, 200);
+    } else {
+      commit(scope, nextGroup);
+    }
   };
-
-  const sameSerialized = (a: FilterGroupNode, b: FilterGroupNode) =>
-    JSON.stringify(serializeFilterGroup(a)) ===
-    JSON.stringify(serializeFilterGroup(b));
 
   const resultEffect = effect(() => {
     const res = options.result.get();
@@ -114,7 +180,12 @@ export function mountFilterBuilderPopover(
     if (res?.global_filters !== lastGlobalRaw) {
       lastGlobalRaw = res?.global_filters;
       const next = parseFilterValue(res?.global_filters);
-      if (!sameSerialized(next, globalGroup.get())) {
+      const local = globalGroup.get();
+      if (
+        !pending.global &&
+        !hasInvalidFilterExpression(local) &&
+        !sameSerialized(next, local)
+      ) {
         globalGroup.set(next);
         changed = true;
       }
@@ -122,29 +193,68 @@ export function mountFilterBuilderPopover(
     if (res?.view_state.filters !== lastViewRaw) {
       lastViewRaw = res?.view_state.filters;
       const next = parseFilterValue(res?.view_state.filters);
-      if (!sameSerialized(next, viewGroup.get())) {
+      const local = viewGroup.get();
+      if (
+        !pending.view &&
+        !hasInvalidFilterExpression(local) &&
+        !sameSerialized(next, local)
+      ) {
         viewGroup.set(next);
         changed = true;
       }
     }
-    if (changed && activeContentEl) renderContent();
+    if (changed) {
+      updateTrigger();
+      renderContent();
+    }
   });
   disposables.add(() => resultEffect.dispose());
 
-  const triggerEl = document.createElement("button");
-  triggerEl.type = "button";
-  const filterIcon = createIconSvg("filter", { size: 13 });
-  const triggerLabel = document.createElement("span");
-  triggerLabel.textContent = "Filter";
-  const countBadge = document.createElement("span");
-  countBadge.className = "sat-type-micro text-[var(--sat-text-muted)]";
-  bindText(
-    countBadge,
-    () => (activeCount.get() > 0 ? `(${activeCount.get()})` : ""),
-    disposables,
-  );
-  if (filterIcon) triggerEl.append(filterIcon);
-  triggerEl.append(triggerLabel, countBadge);
+  const buildScopeTabs = (store: DisposableStore): HTMLElement => {
+    const tabs = document.createElement("div");
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Filter scopes");
+    tabs.className =
+      "flex items-center gap-1 border-b border-[var(--sat-layout-border)] px-2 py-1.5";
+    const defs: Array<{ id: Scope; label: string }> = [
+      { id: "view", label: "This view" },
+      { id: "global", label: "All views" },
+    ];
+    for (const def of defs) {
+      const group = groupFor(def.id);
+      const invalid = hasInvalidFilterExpression(group);
+      const active = activeScope === def.id;
+      const tab = mountVanillaButton({
+        type: "button",
+        className: active
+          ? "inline-flex h-6 cursor-pointer items-center gap-1 rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-2 sat-type-compact font-medium text-[var(--sat-text-primary)]"
+          : "inline-flex h-6 cursor-pointer items-center gap-1 rounded-[var(--sat-radius-sm)] px-2 sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
+        attributes: {
+          role: "tab",
+          "aria-selected": active,
+          "data-filter-scope": def.id,
+        },
+        onClick: () => {
+          if (activeScope === def.id) return;
+          activeScope = def.id;
+          renderContent();
+        },
+      });
+      const label = document.createElement("span");
+      label.textContent = `${def.label} (${countLeafRules(group)})`;
+      tab.element.appendChild(label);
+      if (invalid) {
+        const warn = document.createElement("span");
+        warn.className = "text-[var(--sat-state-danger)]";
+        warn.setAttribute("aria-label", "Invalid filter");
+        warn.textContent = "!";
+        tab.element.appendChild(warn);
+      }
+      store.add(() => tab.destroy());
+      tabs.appendChild(tab.element);
+    }
+    return tabs;
+  };
 
   const renderContent = () => {
     const content = activeContentEl;
@@ -152,70 +262,64 @@ export function mountFilterBuilderPopover(
     contentDisposables?.dispose();
     const store = new DisposableStore();
     contentDisposables = store;
+    const priorScroll = content.querySelector<HTMLElement>(".filter-scroll");
+    if (priorScroll) lastScrollTop = priorScroll.scrollTop;
     content.replaceChildren();
 
-    const wrapper = document.createElement("div");
-    wrapper.className = "flex flex-col";
-
-    const buildSection = (
-      titleText: string,
-      expandedSig: typeof allViewsExpanded,
-      scope: "global" | "view",
-      groupSig: typeof globalGroup,
-      bordered: boolean,
-    ) => {
-      const section = document.createElement("div");
-      section.className = bordered
-        ? "flex flex-col gap-1 border-b border-[var(--sat-layout-border)] px-2.5 py-2"
-        : "flex flex-col gap-1 p-2.5";
-
-      const toggleBtn = mountVanillaButton({
+    const scroll = document.createElement("div");
+    scroll.className = "filter-scroll flex max-h-[70vh] flex-col overflow-y-auto";
+    const activeGroup = groupFor(activeScope);
+    const tabBar = buildScopeTabs(store);
+    if (activeGroup.items.length > 0) {
+      const clearBtn = mountVanillaButton({
         type: "button",
         className:
-          "flex w-full cursor-pointer items-center justify-between rounded-[var(--sat-radius-sm)] px-1 py-1 sat-type-label font-medium text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)]",
-        attributes: { "aria-expanded": expandedSig.get() },
+          "ml-auto inline-flex h-5 cursor-pointer items-center rounded-[var(--sat-radius-sm)] px-1.5 sat-type-micro text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
         onClick: () => {
-          expandedSig.set(!expandedSig.get());
+          const latest = groupFor(activeScope);
+          applyPatch(activeScope, { ...latest, items: [] }, false);
           renderContent();
         },
       });
-      const label = document.createElement("span");
-      label.textContent = titleText;
-      const chev = createIconSvg(
-        expandedSig.get() ? "chevron-down" : "chevron-right",
-        { size: 12 },
-      );
-      toggleBtn.element.append(label);
-      if (chev) toggleBtn.element.append(chev);
-      store.add(() => toggleBtn.destroy());
-      section.appendChild(toggleBtn.element);
+      clearBtn.element.textContent = "Clear";
+      store.add(() => clearBtn.destroy());
+      tabBar.appendChild(clearBtn.element);
+    }
+    scroll.appendChild(tabBar);
 
-      if (expandedSig.get()) {
-        const g = groupSig.get();
-        section.appendChild(
-          renderFilterGroupEditor({
-            store,
-            group: g,
-            scope,
-            isRoot: true,
-            result: options.result.get(),
-            container: options.container,
-            listFolders: options.listFolders,
-            getLatestRoot: (s) =>
-              s === "global" ? globalGroup.get() : viewGroup.get(),
-            applyPatch,
-            rerender: renderContent,
-          }),
-        );
-      }
-      return section;
-    };
-
-    wrapper.append(
-      buildSection("All views", allViewsExpanded, "global", globalGroup, true),
-      buildSection("This view", thisViewExpanded, "view", viewGroup, false),
+    const editorHost = document.createElement("div");
+    editorHost.className = "px-2.5 py-2";
+    editorHost.appendChild(
+      renderFilterGroupEditor({
+        store,
+        group: activeGroup,
+        scope: activeScope,
+        isRoot: true,
+        result: options.result.get(),
+        container: options.container,
+        listFolders: options.listFolders,
+        getLatestRoot: groupFor,
+        applyPatch,
+        rerender: renderContent,
+        requestFocus: (ruleId) => {
+          pendingFocusRuleId = ruleId;
+        },
+      }),
     );
-    content.appendChild(wrapper);
+    scroll.appendChild(editorHost);
+    content.appendChild(scroll);
+
+    scroll.scrollTop = lastScrollTop;
+    if (pendingFocusRuleId) {
+      const rule = content.querySelector<HTMLElement>(
+        `[data-filter-rule-id="${pendingFocusRuleId}"]`,
+      );
+      const target = rule?.querySelector<HTMLElement>(
+        'input[aria-label="Filter value"]',
+      ) ?? rule?.querySelector<HTMLElement>("input, button");
+      pendingFocusRuleId = null;
+      target?.focus();
+    }
   };
 
   const popover = mountVanillaPopover({
@@ -223,10 +327,8 @@ export function mountFilterBuilderPopover(
     open,
     align: "end",
     container: options.container,
-    triggerClassName:
-      "inline-flex h-6 cursor-pointer items-center gap-1 rounded-[var(--sat-radius-sm)] px-2 sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
     className:
-      "z-50 min-w-[300px] max-w-[calc(100vw-24px)] rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-0 shadow-[var(--sat-shadow-lg)] outline-hidden",
+      "z-50 min-w-[320px] max-w-[calc(100vw-24px)] rounded-[10px] border border-[var(--sat-layout-border)] bg-[var(--sat-editor-popover-bg)] p-0 shadow-[var(--sat-shadow-lg)] outline-hidden",
     onOpenChange: (nextOpen) => {
       open = nextOpen;
       popover.setOpen(nextOpen);
@@ -248,6 +350,8 @@ export function mountFilterBuilderPopover(
     popover.destroy();
     triggerEl.remove();
   });
+
+  updateTrigger();
 
   return {
     element: triggerEl,

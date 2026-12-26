@@ -9,15 +9,14 @@ import {
   observeElementOffset,
 } from "@tanstack/virtual-core";
 import { DisposableStore } from "@workspace/utils/pure";
-import { buildCardVirtualRows, type CardVirtualRow } from "../../lib/formatCell";
+import {
+  buildCardVirtualRows,
+  formatCell,
+  type CardVirtualRow,
+} from "../../lib/formatCell";
 import { openBasesNote } from "../../lib/noteActions";
 import { rowKey } from "../../lib/rowIdentity";
-import {
-  ROW_PATH_DRAG_TYPE,
-  groupDropValue,
-  startRowDrag,
-  type GroupDropHandler,
-} from "../../lib/rowDrag";
+import { groupDropValue, type GroupDropHandler } from "../../lib/rowDrag";
 import {
   groupSegments,
   segmentsFromLoadedRows,
@@ -25,6 +24,8 @@ import {
 } from "../../lib/sparseIndexSpace";
 import type { BaseGroup, BaseRow, BaseResult } from "../../types";
 import { mountNoteCard, type NativeNoteCardHandle, type NoteCardEditor } from "./noteCard";
+import { createPointerDragController } from "./pointerDrag";
+import { attachRowDragPointer } from "./rowDragPointer";
 
 const DEFAULT_VIEWPORT_WIDTH = 800;
 const DEFAULT_VIEWPORT_HEIGHT = 600;
@@ -181,6 +182,7 @@ export function mountCardsBody(
   scrollEl.tabIndex = -1;
   scrollEl.setAttribute("aria-label", "Base contents");
   scrollEl.className = "h-full w-full overflow-auto";
+  const dragController = createPointerDragController();
   const innerEl = document.createElement("div");
   innerEl.className = "relative w-full";
   scrollEl.appendChild(innerEl);
@@ -344,8 +346,9 @@ export function mountCardsBody(
       if (vItem.kind === "header") {
         const header = document.createElement("div");
         header.dataset.baseGroup = vItem.group.id;
+        header.dataset.baseDropGroup = vItem.group.id;
         header.className =
-          "absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/80 px-4 sat-type-label text-[var(--sat-text-primary)]";
+          "absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/80 px-4 sat-type-label text-[var(--sat-text-primary)] data-[drop-target=true]:bg-[var(--sat-table-selection)] data-[drop-target=true]:outline data-[drop-target=true]:outline-1 data-[drop-target=true]:outline-[var(--sat-accent-primary)]";
         header.style.height = `${GROUP_HEADER_HEIGHT}px`;
         header.style.transform = `translateY(${virtualRow.start}px)`;
         const label = document.createElement("span");
@@ -355,19 +358,6 @@ export function mountCardsBody(
         count.className = "tabular-nums text-[var(--sat-text-faint)]";
         count.textContent = String(vItem.group.count);
         header.append(label, count);
-        if (current.onDropToGroup) {
-          renderStore.addEventListener(header, "dragover", (event) =>
-            event.preventDefault(),
-          );
-          renderStore.addEventListener(header, "drop", (event) => {
-            const dragEvent = event as DragEvent;
-            dragEvent.preventDefault();
-            const rowId = dragEvent.dataTransfer?.getData(ROW_PATH_DRAG_TYPE);
-            if (rowId) {
-              current.onDropToGroup?.(rowId, groupDropValue(vItem.group));
-            }
-          });
-        }
         innerEl.appendChild(header);
         continue;
       }
@@ -405,12 +395,29 @@ export function mountCardsBody(
         const key = rowKey(row);
         activeCards.add(key);
         cell.dataset.gridCardKey = key;
-        cell.draggable = Boolean(current.onDropToGroup);
-        if (current.onDropToGroup) {
-          renderStore.addEventListener(cell, "dragstart", (event) =>
-            startRowDrag(event as DragEvent, row),
-          );
-        }
+        renderStore.add(
+          attachRowDragPointer(cell, () =>
+            current.onDropToGroup
+              ? {
+                  controller: dragController,
+                  root,
+                  scrollEl,
+                  rowId: key,
+                  label: formatCell(row.cells["file.name"]) || row.path,
+                  onDropGroup: (groupId) => {
+                    const group =
+                      segments?.find((segment) => segment.group?.id === groupId)
+                        ?.group ??
+                      current.groups?.find((entry) => entry.id === groupId);
+                    current.onDropToGroup?.(
+                      key,
+                      group ? groupDropValue(group) : null,
+                    );
+                  },
+                }
+              : null,
+          ),
+        );
         let card = noteCards.get(key);
         const input = cardInput(row, flatIndex);
         if (card) card.update(input);
@@ -456,6 +463,7 @@ export function mountCardsBody(
       if (disposed) return;
       disposed = true;
       detachVirtualizer();
+      dragController.destroy();
       renderStore.dispose();
       for (const card of noteCards.values()) card.destroy();
       noteCards.clear();

@@ -38,6 +38,14 @@ fn resolver_matrix() {
         resolve_order(files, Some(&vec!["text".to_string()])),
         vec!["text".to_string()]
     );
+    // Stored `file` is the implicit file object and resolves to `file.file`.
+    let file_alias = vec!["file".to_string(), "file.name".to_string()];
+    assert_eq!(
+        resolve_order(files, Some(&file_alias)),
+        vec!["file.file".to_string(), "file.name".to_string()]
+    );
+    let file_canonical = vec!["file.name".to_string(), "file.file".to_string()];
+    assert_eq!(resolve_order(files, Some(&file_canonical)), file_canonical);
 }
 
 #[test]

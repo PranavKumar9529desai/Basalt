@@ -24,13 +24,26 @@ const DEFAULT_CREATED_COLUMN: BaseColumn = Object.freeze({
 });
 
 function normalizeColumnLabel(column: BaseColumn): BaseColumn {
-  if (column.id === "file.name" && (column.name === "File name" || column.name === "file.name")) {
+  if (
+    column.id === "file.name" &&
+    (column.name === "File name" || column.name === "file.name")
+  ) {
     return { ...column, name: "Title" };
   }
-  if (column.id === "file.mtime" && column.name === "file.mtime") {
+  if (
+    column.id === "file.mtime" &&
+    (column.name === "file.mtime" ||
+      column.name === "Modified time" ||
+      column.name === "Date modified")
+  ) {
     return { ...column, name: "Date modified" };
   }
-  if (column.id === "file.ctime" && column.name === "file.ctime") {
+  if (
+    column.id === "file.ctime" &&
+    (column.name === "file.ctime" ||
+      column.name === "Created time" ||
+      column.name === "Date created")
+  ) {
     return { ...column, name: "Date created" };
   }
   return column;
@@ -54,20 +67,44 @@ export function resolveListColumns(
     const extraColumns = columns.filter((column) => column.id !== identityProperty);
     return [titleColumn, ...extraColumns];
   }
-  const byId = new Map(columns.map((column) => [column.id, normalizeColumnLabel(column)]));
+  const normalized = columns.map(normalizeColumnLabel);
+  const hasExplicitDates =
+    normalized.some((column) => column.id === "file.mtime") ||
+    normalized.some((column) => column.id === "file.ctime");
+  if (hasExplicitDates) {
+    return normalized;
+  }
+  const byId = new Map(normalized.map((column) => [column.id, column]));
   const titleColumn = byId.get("file.name") ?? DEFAULT_TITLE_COLUMN;
   const modifiedColumn = byId.get("file.mtime") ?? DEFAULT_MODIFIED_COLUMN;
   const createdColumn = byId.get("file.ctime") ?? DEFAULT_CREATED_COLUMN;
-  const extraColumns = columns
-    .filter(
-      (column) =>
-        column.id !== "file.name" &&
-        column.id !== "file.mtime" &&
-        column.id !== "file.ctime",
-    )
-    .map(normalizeColumnLabel);
+  const extraColumns = normalized.filter(
+    (column) =>
+      column.id !== "file.name" &&
+      column.id !== "file.mtime" &&
+      column.id !== "file.ctime",
+  );
 
   return [titleColumn, modifiedColumn, createdColumn, ...extraColumns];
+}
+
+export function listGridTemplate(
+  columns: BaseColumn[],
+  sizes: Record<string, number> = {},
+): string {
+  return columns
+    .map((column, index) => {
+      const width = sizes[column.id];
+      if (typeof width === "number" && Number.isFinite(width) && width >= 60) {
+        return `${width}px`;
+      }
+      return index === 0
+        ? "minmax(200px, 3fr)"
+        : column.kind === "date"
+          ? "minmax(132px, 1fr)"
+          : "minmax(110px, 1fr)";
+    })
+    .join(" ");
 }
 
 export function listDataGridTemplate(columns: BaseColumn[]): string {

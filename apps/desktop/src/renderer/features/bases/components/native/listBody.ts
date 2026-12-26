@@ -1,7 +1,7 @@
 /**
- * Native Bases List layout (ADR-0151): sticky sortable header, virtualized
- * rows over `@tanstack/virtual-core`, sparse placeholders, inline property
- * editing, and keyboard/focus preservation across updates.
+ * Native Bases List layout (ADR-0151): sticky sortable/resizable/reorderable
+ * header, virtualized rows with base groups and drag-to-group drops, sparse
+ * placeholders, inline property editing and focus preservation.
  */
 import {
   Virtualizer,
@@ -9,35 +9,44 @@ import {
   observeElementOffset,
   observeElementRect,
 } from "@tanstack/virtual-core";
-import { createIconSvg } from "@workspace/icons";
-import { mountVanillaButton } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore } from "@workspace/utils/pure";
-import { stemOf } from "@workspace/utils/pure";
-import { openBasesNote } from "../../lib/noteActions";
-import { propertyEditFromOp } from "../../lib/propertyEditorController";
+import { orderColumnsByIds } from "../../lib/columnDrag";
 import { rowKey } from "../../lib/rowIdentity";
-import type { PropertyEditorActions } from "../../lib/propertyEditorController";
-import type { BaseRow, BaseResult } from "../../types";
+import { groupDropValue, type GroupDropHandler } from "../../lib/rowDrag";
 import {
-  formatListCell,
-  listHeaderGridTemplate,
-  listRowTitle,
-  nextColumnSort,
-  resolveListColumns,
-  type BaseSort,
-} from "../ListBody.helpers";
-import { mountPropertyCell, type PropertyCellHandle } from "./propertyCell";
+  groupSegments,
+  segmentsFromLoadedRows,
+  visualCountForSegments,
+  visualSlotAt,
+  type GroupSegment,
+} from "../../lib/sparseIndexSpace";
+import type { PropertyEditorActions } from "../../lib/propertyEditorController";
+import type { BaseColumn, BaseRow, BaseResult } from "../../types";
+import { listGridTemplate, resolveListColumns } from "../ListBody.helpers";
+import { mountListHeader, type ListHeaderHandle } from "./listHeader";
+import { createColumnDragController } from "./tableGridColumnDrag";
+import { createPointerDragController } from "./pointerDrag";
+import { buildListGroupHeader, buildListRow, type MountedListRow } from "./listRow";
+import type { BaseSort } from "../ListBody.helpers";
 
 const ROW_HEIGHT = 32;
+const GROUP_HEADER_HEIGHT = 30;
 
 export interface NativeListBodyInput {
   rows: BaseRow[];
   sparseRows?: readonly (BaseRow | undefined)[];
   totalCount?: number;
-  columns: BaseResult["columns"];
+  groups?: BaseResult["groups"];
+  columns: BaseColumn[];
+  columnSizes?: Record<string, number>;
   identityProperty?: string;
   sort?: BaseSort[];
+  previewColumnIds?: string[] | null;
   onSortColumn?: (columnId: string, nextSort: BaseSort[]) => void;
+  onResizeColumn?: (columnId: string, width: number, commit?: boolean) => void;
+  onPreviewColumnOrder?: (ids: string[] | null) => void;
+  onReorderColumns?: (ids: string[]) => void;
+  onDropToGroup?: GroupDropHandler;
   onOpenPath?: (path: string, event?: MouseEvent) => void;
   onOpenRow?: (row: BaseRow, event?: MouseEvent) => void;
   editor?: Pick<PropertyEditorActions, "apply" | "options">;
@@ -50,21 +59,6 @@ export interface NativeListBodyHandle {
   destroy(): void;
 }
 
-interface MountedRow {
-  el: HTMLElement;
-  store: DisposableStore;
-  handles: PropertyCellHandle[];
-  editingKey: string | null;
-  editingColId: string | null;
-  sourceRow?: BaseRow;
-}
-
-interface HeaderButton {
-  element: HTMLElement;
-  arrowHost: HTMLElement;
-  destroy(): void;
-}
-
 export function mountListBody(
   initial: NativeListBodyInput,
 ): NativeListBodyHandle {
@@ -72,16 +66,14 @@ export function mountListBody(
   let disposed = false;
   let editingCell: { key: string; colId: string } | null = null;
   let lastRange = "";
-  const rows = new Map<string, MountedRow>();
-  let headerButtons: HeaderButton[] = [];
-  let headerColumnsKey = "";
-  let rowStore = new DisposableStore();
+  const rows = new Map<string, MountedListRow>();
+  let rowSignature = "";
+  const rowStore = new DisposableStore();
 
   const root = document.createElement("div");
   root.className = "relative h-full w-full";
   const empty = document.createElement("div");
-  empty.className =
-    "h-full w-full p-4 sat-type-compact text-[var(--sat-text-muted)]";
+  empty.className = "h-full w-full p-4 sat-type-compact text-[var(--sat-text-muted)]";
   empty.textContent = "No results.";
   const scrollEl = document.createElement("div");
   scrollEl.className = "h-full overflow-auto";
@@ -95,20 +87,53 @@ export function mountListBody(
   listboxEl.className = "relative";
   scrollEl.append(headerEl, listboxEl);
 
-  const rowCount = () => {
+  const identityProperty = () =>
+    current.identityProperty ?? current.columns[0]?.id ?? "file.name";
+  const baseColumns = () =>
+    resolveListColumns(current.columns, identityProperty());
+  const displayColumns = () =>
+    orderColumnsByIds(baseColumns(), current.previewColumnIds ?? null);
+  const gridTemplate = () =>
+    listGridTemplate(displayColumns(), current.columnSizes ?? {});
+
+  let segments: GroupSegment[] = [];
+  const flatRows = (): readonly (BaseRow | undefined)[] =>
+    current.sparseRows ?? current.rows;
+  const rowAtFlat = (flatIndex: number): BaseRow | undefined =>
+    flatRows()[flatIndex];
+  const rowCount = () => visualCountForSegments(segments, false);
+  const computeSegments = () => {
+    const groups = current.groups ?? [];
     const sparseMode =
       current.sparseRows !== undefined && current.totalCount !== undefined;
-    return sparseMode ? current.totalCount! : current.rows.length;
+    if (sparseMode && current.sparseRows && current.totalCount !== undefined) {
+      segments =
+        groupSegments(groups, current.totalCount) ??
+        segmentsFromLoadedRows(
+          current.sparseRows.filter((row): row is BaseRow => row !== undefined),
+          groups,
+        );
+    } else {
+      segments = segmentsFromLoadedRows(current.rows, groups);
+    }
   };
+  computeSegments();
 
   let render = (): void => {};
   const virtualizer = new Virtualizer<HTMLDivElement, Element>({
     count: rowCount(),
     getScrollElement: () => scrollEl,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: (index) =>
+      visualSlotAt(index, segments, false)?.kind === "header"
+        ? GROUP_HEADER_HEIGHT
+        : ROW_HEIGHT,
     overscan: 8,
     initialRect: { width: 800, height: 400 },
-    observeElementRect,
+    observeElementRect: (instance, cb) =>
+      observeElementRect(instance, (rect) => {
+        if (rect.width === 0 && rect.height === 0) return;
+        cb(rect);
+      }),
     observeElementOffset,
     scrollToFn: elementScroll,
     onChange: () => render(),
@@ -116,165 +141,48 @@ export function mountListBody(
   const detachVirtualizer = virtualizer._didMount();
   virtualizer._willUpdate();
 
-  const teardownRow = (mounted: MountedRow) => {
+  const columnDrag = createColumnDragController({
+    getColumns: () => displayColumns(),
+    getCommittedIds: () => baseColumns().map((column) => column.id),
+    getHeaderRects: () =>
+      Array.from(headerEl.querySelectorAll<HTMLElement>("[data-reflow-key]"))
+        .map((el) => {
+          const id = el.dataset.reflowKey;
+          if (!id) return null;
+          const rect = el.getBoundingClientRect();
+          return { id, left: rect.left, width: rect.width };
+        })
+        .filter((rect): rect is { id: string; left: number; width: number } => rect !== null),
+    onPreviewOrder: (ids) => current.onPreviewColumnOrder?.(ids),
+    onCommitOrder: (ids) => current.onReorderColumns?.(ids),
+  });
+  const rowDrag = createPointerDragController();
+  rowStore.add(() => columnDrag.destroy());
+  rowStore.add(() => rowDrag.destroy());
+
+  const groupValueById = (groupId: string) => {
+    for (const segment of segments) {
+      if (segment.group?.id === groupId) return groupDropValue(segment.group);
+    }
+    return null;
+  };
+
+  const headerHandle: ListHeaderHandle = mountListHeader({
+    headerEl,
+    getColumns: () => displayColumns(),
+    getGridTemplate: () => gridTemplate(),
+    getSort: () => current.sort ?? [],
+    getOnSortColumn: () => current.onSortColumn,
+    getOnResizeColumn: () => current.onResizeColumn,
+    getOnReorderColumns: () => current.onReorderColumns,
+    getDragController: () => columnDrag,
+  });
+
+  const teardownRow = (mounted: MountedListRow) => {
     for (const handle of mounted.handles) handle.destroy();
     mounted.handles.length = 0;
     mounted.store.dispose();
     mounted.el.remove();
-  };
-
-  const buildRow = (
-    row: BaseRow,
-    item: { start: number; size: number },
-    virtualIndex: number,
-  ): MountedRow => {
-    const store = new DisposableStore();
-    const handles: PropertyCellHandle[] = [];
-    const key = rowKey(row);
-    const identityProperty = current.identityProperty ?? "file.name";
-    const listColumns = resolveListColumns(current.columns, identityProperty);
-    const headerGridTemplate = listHeaderGridTemplate(listColumns);
-    const el = document.createElement("div");
-    el.setAttribute("role", "option");
-    el.tabIndex = virtualIndex === 0 ? 0 : -1;
-    el.setAttribute("aria-selected", "false");
-    el.setAttribute("aria-label", listRowTitle(row, identityProperty));
-    el.dataset.rowPath = row.path;
-    el.className = "group absolute left-0 top-0 w-full transition-colors";
-    el.style.height = `${item.size}px`;
-    el.style.transform = `translateY(${item.start}px)`;
-
-    const inner = document.createElement("div");
-    inner.dataset.gridCardKey = key;
-    inner.dataset.cardSurface = "true";
-    inner.className =
-      "grid h-full w-full items-center border-b border-[var(--sat-layout-border)]/60 transition-colors hover:bg-[var(--sat-surface-3)]/70";
-    inner.style.gridTemplateColumns = headerGridTemplate;
-    inner.style.columnGap = "0";
-    el.appendChild(inner);
-
-    const openRow = (event: MouseEvent) => {
-      if (current.onOpenRow) current.onOpenRow(row, event);
-      else (current.onOpenPath ?? openBasesNote)(row.path, event);
-    };
-    store.addEventListener(el, "click", (event) => {
-      const target = event.target as HTMLElement | null;
-      if (
-        target?.closest(
-          "input, textarea, button, select, [role='combobox'], [data-property-link]",
-        )
-      ) {
-        return;
-      }
-      openRow(event as MouseEvent);
-    });
-    store.addEventListener(el, "keydown", (event) => {
-      const keyEvent = event as KeyboardEvent;
-      if (keyEvent.key !== "Enter" && keyEvent.key !== " ") return;
-      const target = keyEvent.target as HTMLElement | null;
-      if (target !== el) return;
-      keyEvent.preventDefault();
-      openRow(keyEvent as unknown as MouseEvent);
-    });
-
-    for (const column of listColumns) {
-      if (column.id === "file.name") {
-        const cell = document.createElement("div");
-        cell.className = "flex min-w-0 items-center gap-2 px-3";
-        const icon = createIconSvg("file-text", {
-          size: 14,
-          className: "shrink-0 text-[var(--sat-text-muted)]",
-        });
-        if (icon) cell.appendChild(icon);
-        const title = document.createElement("span");
-        title.className =
-          "truncate sat-type-compact text-[var(--sat-text-primary)]";
-        title.textContent = listRowTitle(row, identityProperty);
-        cell.appendChild(title);
-        inner.appendChild(cell);
-        continue;
-      }
-      if (column.id === "file.mtime" || column.id === "file.ctime") {
-        const formatted = formatListCell(row.cells[column.id]);
-        const cell = document.createElement("div");
-        cell.className = [
-          "truncate px-3 sat-type-compact tabular-nums",
-          formatted
-            ? "text-[var(--sat-text-secondary)]"
-            : "text-[var(--sat-text-faint)]",
-        ].join(" ");
-        cell.textContent = formatted || "—";
-        inner.appendChild(cell);
-        continue;
-      }
-      const isEditing =
-        editingCell?.key === key && editingCell?.colId === column.id;
-      const isIdentityCell =
-        column.id === identityProperty && identityProperty !== "file.name";
-      const cell = document.createElement("div");
-      cell.dataset.listCell = column.id;
-      cell.className = [
-        "min-w-0 truncate px-3",
-        isIdentityCell && "flex items-center gap-2",
-      ]
-        .filter(Boolean)
-        .join(" ");
-      const editor = current.editor;
-      const handle = mountPropertyCell({
-        value: row.cells[column.id],
-        column,
-        rowPath: row.path,
-        editing: isEditing,
-        onStartEdit: editor
-          ? () => {
-              editingCell = { key, colId: column.id };
-              render();
-            }
-          : undefined,
-        onCancelEdit: () => {
-          if (editingCell?.key === key && editingCell.colId === column.id) {
-            editingCell = null;
-            render();
-          }
-        },
-        onMutate: editor
-          ? async (op) => {
-              await editor.apply({
-                propertyId: column.id,
-                rowKeys: [key],
-                edit: propertyEditFromOp(op),
-              });
-            }
-          : undefined,
-        valueOptions:
-          isEditing && editor
-            ? editor.options({
-                propertyId: column.id,
-                rowKey: key,
-                currentValue: row.cells[column.id],
-              })
-            : undefined,
-        className: "text-[var(--sat-text-secondary)]",
-      });
-      handles.push(handle);
-      cell.appendChild(handle.element);
-      if (isIdentityCell) {
-        const stem = document.createElement("span");
-        stem.className =
-          "shrink-0 truncate sat-type-compact text-[var(--sat-text-faint)]";
-        stem.textContent = stemOf(row.path);
-        cell.appendChild(stem);
-      }
-      inner.appendChild(cell);
-    }
-    return {
-      el,
-      store,
-      handles,
-      editingKey: editingCell?.key ?? null,
-      editingColId: editingCell?.colId ?? null,
-      sourceRow: row,
-    };
   };
 
   render = () => {
@@ -287,80 +195,47 @@ export function mountListBody(
       return;
     }
     if (!scrollEl.isConnected) root.replaceChildren(scrollEl);
-    const sparseMode =
-      current.sparseRows !== undefined && current.totalCount !== undefined;
-    const identityProperty = current.identityProperty ?? "file.name";
-    const listColumns = resolveListColumns(current.columns, identityProperty);
-    const headerGridTemplate = listHeaderGridTemplate(listColumns);
-    headerEl.style.gridTemplateColumns = headerGridTemplate;
-    headerEl.style.columnGap = "0";
+    headerHandle.render();
+
+    const listColumns = displayColumns();
     const columnsKey = listColumns
       .map((column) => `${column.id}\u0000${column.name}`)
       .join("\u0001");
-    if (columnsKey !== headerColumnsKey) {
-      for (const button of headerButtons) button.destroy();
-      headerButtons = [];
-      headerEl.replaceChildren();
-      headerColumnsKey = columnsKey;
-      for (const column of listColumns) {
-        const button = mountVanillaButton({
-          type: "button",
-          ariaLabel: `Sort by ${column.name}`,
-          onClick: () =>
-            current.onSortColumn?.(
-              column.id,
-              nextColumnSort(current.sort ?? [], column.id),
-            ),
-        });
-        const label = document.createElement("span");
-        label.className = "truncate";
-        label.textContent = column.name;
-        const arrowHost = document.createElement("span");
-        arrowHost.className = "inline-flex shrink-0";
-        button.element.append(label, arrowHost);
-        headerEl.appendChild(button.element);
-        headerButtons.push({
-          element: button.element,
-          arrowHost,
-          destroy: () => button.destroy(),
-        });
-      }
+    const nextRowSignature = `${columnsKey}|${gridTemplate()}`;
+    if (nextRowSignature !== rowSignature) {
+      rowSignature = nextRowSignature;
+      for (const mounted of rows.values()) teardownRow(mounted);
+      rows.clear();
     }
-    const primarySort = current.sort?.[0];
-    listColumns.forEach((column, index) => {
-      const button = headerButtons[index]!;
-      const isSorted = primarySort?.property === column.id;
-      const direction = isSorted ? primarySort?.direction : undefined;
-      button.element.className = [
-        "h-8 w-full cursor-pointer justify-start gap-1 rounded-none px-3 font-medium text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
-        isSorted && "text-[var(--sat-text-primary)]",
-      ]
-        .filter(Boolean)
-        .join(" ");
-      if (direction) button.element.setAttribute("data-sort-direction", direction);
-      else button.element.removeAttribute("data-sort-direction");
-      button.arrowHost.replaceChildren();
-      if (isSorted) {
-        const arrow = createIconSvg(
-          direction === "desc" ? "chevron-down" : "chevron-up",
-          {
-            size: 12,
-            className: "shrink-0 text-[var(--sat-text-secondary)]",
-          },
-        );
-        if (arrow) button.arrowHost.appendChild(arrow);
-      }
-    });
 
     listboxEl.style.height = `${virtualizer.getTotalSize()}px`;
-    rowStore.dispose();
-    rowStore = new DisposableStore();
+    if (!listboxEl.isConnected) scrollEl.appendChild(listboxEl);
     const items = virtualizer.getVirtualItems();
     const activeKeys = new Set<string>();
+    let minFlat = Infinity;
+    let maxFlat = -1;
     for (const item of items) {
-      const row = sparseMode ? current.sparseRows![item.index] : current.rows[item.index];
+      const slot = visualSlotAt(item.index, segments, false);
+      if (slot?.kind === "header") {
+        const key = `header:${slot.group.id}`;
+        activeKeys.add(key);
+        let mounted = rows.get(key);
+        if (!mounted || mounted.sourceGroupId !== slot.group.id) {
+          if (mounted) teardownRow(mounted);
+          mounted = buildListGroupHeader(slot.group);
+          rows.set(key, mounted);
+          listboxEl.appendChild(mounted.el);
+        }
+        mounted.el.style.height = `${item.size}px`;
+        mounted.el.style.transform = `translateY(${item.start}px)`;
+        continue;
+      }
+      if (!slot || slot.kind !== "row") continue;
+      minFlat = Math.min(minFlat, slot.flatIndex);
+      maxFlat = Math.max(maxFlat, slot.flatIndex);
+      const row = rowAtFlat(slot.flatIndex);
       if (!row) {
-        const key = `placeholder:${item.index}`;
+        const key = `placeholder:${slot.flatIndex}`;
         activeKeys.add(key);
         let placeholder = rows.get(key);
         if (!placeholder || placeholder.sourceRow) {
@@ -368,9 +243,9 @@ export function mountListBody(
           const el = document.createElement("div");
           el.setAttribute("role", "option");
           el.setAttribute("aria-busy", "true");
-          el.setAttribute("aria-label", `Loading row ${item.index + 1}`);
+          el.setAttribute("aria-label", `Loading row ${slot.flatIndex + 1}`);
           el.setAttribute("aria-selected", "false");
-          el.dataset.listRowPlaceholder = String(item.index);
+          el.dataset.listRowPlaceholder = String(slot.flatIndex);
           el.className =
             "absolute left-0 top-0 w-full border-b border-[var(--sat-layout-border)]/60";
           placeholder = {
@@ -399,13 +274,47 @@ export function mountListBody(
         mounted.editingColId === editingColId &&
         mounted.sourceRow !== undefined &&
         rowKey(mounted.sourceRow) === editingKey;
-      if (mounted && !reuseEditing) {
+      const editingStateMatches =
+        mounted?.editingKey === editingKey &&
+        mounted?.editingColId === editingColId;
+      if (
+        mounted &&
+        !reuseEditing &&
+        (mounted.sourceRow !== row || !editingStateMatches)
+      ) {
         teardownRow(mounted);
         rows.delete(key);
         mounted = undefined;
       }
       if (!mounted) {
-        mounted = buildRow(row, item, item.index);
+        mounted = buildListRow({
+          row,
+          item,
+          virtualIndex: item.index,
+          columns: listColumns,
+          gridTemplate: gridTemplate(),
+          identityProperty: identityProperty(),
+          editingKey,
+          editingColId,
+          editor: current.editor,
+          rowDrag,
+          root,
+          scrollEl,
+          onDropToGroup: current.onDropToGroup,
+          groupValueById,
+          onOpenRow: current.onOpenRow,
+          onOpenPath: current.onOpenPath,
+          onStartEdit: (editKey, columnId) => {
+            editingCell = { key: editKey, colId: columnId };
+            render();
+          },
+          onCancelEdit: (editKey, columnId) => {
+            if (editingCell?.key === editKey && editingCell.colId === columnId) {
+              editingCell = null;
+              render();
+            }
+          },
+        });
         rows.set(key, mounted);
         listboxEl.appendChild(mounted.el);
       }
@@ -417,13 +326,11 @@ export function mountListBody(
       rows.delete(key);
       teardownRow(mounted);
     }
-    if (current.onVisibleRangeChange && items.length > 0) {
-      const first = items[0]!.index;
-      const last = items[items.length - 1]!.index;
-      const rangeKey = `${first}:${last}`;
+    if (current.onVisibleRangeChange && maxFlat >= minFlat && items.length > 0) {
+      const rangeKey = `${minFlat}:${maxFlat}`;
       if (rangeKey !== lastRange) {
         lastRange = rangeKey;
-        current.onVisibleRangeChange(first, last);
+        current.onVisibleRangeChange(minFlat, maxFlat);
       }
     }
   };
@@ -435,9 +342,14 @@ export function mountListBody(
     update(next) {
       if (disposed) return;
       current = { ...next };
+      computeSegments();
       virtualizer.setOptions({
         ...virtualizer.options,
         count: rowCount(),
+        estimateSize: (index) =>
+          visualSlotAt(index, segments, false)?.kind === "header"
+            ? GROUP_HEADER_HEIGHT
+            : ROW_HEIGHT,
       });
       virtualizer._willUpdate();
       virtualizer.measure();
@@ -447,11 +359,10 @@ export function mountListBody(
       if (disposed) return;
       disposed = true;
       detachVirtualizer();
+      headerHandle.destroy();
       rowStore.dispose();
       for (const mounted of rows.values()) teardownRow(mounted);
       rows.clear();
-      for (const button of headerButtons) button.destroy();
-      headerButtons = [];
       root.remove();
     },
   };

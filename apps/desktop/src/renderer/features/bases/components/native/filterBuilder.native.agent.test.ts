@@ -190,11 +190,11 @@ describe("native FilterBuilderPopover proof slice", () => {
     )!;
     input.focus();
     await vi.waitFor(() => {
-      expect(container.querySelector('[role="option"]')?.textContent).toContain(
-        "Area",
-      );
+      expect(
+        document.body.querySelector('[role="option"]')?.textContent,
+      ).toContain("Area");
     });
-    container.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    document.body.querySelector<HTMLButtonElement>('[role="option"]')!.click();
     await Promise.resolve();
     expect(JSON.stringify(patches.at(-1)?.filters)).toContain("area");
 
@@ -204,6 +204,107 @@ describe("native FilterBuilderPopover proof slice", () => {
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
     );
     expect(JSON.stringify(patches.at(-1)?.filters)).toContain("custom");
+
+    handle.destroy();
+    expect(container.children).toHaveLength(0);
+  });
+
+  it("shows scope counts, marks invalid expressions without committing stale timers, and applies fixes", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const patches: ExtendedBaseConfigPatch[] = [];
+    const handle = mountFilterBuilderPopover({
+      result: signal<BaseResult | null>(BASE_RESULT),
+      patch: async (change) => {
+        patches.push(change);
+      },
+      onNotice: vi.fn(),
+      container,
+      defaultOpen: true,
+    });
+    container.appendChild(handle.element);
+    await Promise.resolve();
+    expect(container.textContent).toContain("This view (0)");
+    expect(container.textContent).toContain("All views (0)");
+    expect(container.textContent).not.toContain("No filters in this scope.");
+
+    const addBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent?.includes("Add filter") && !b.textContent?.includes("group"),
+    )!;
+    addBtn.click();
+    expect(container.querySelectorAll("[data-filter-rule-id]")).toHaveLength(1);
+    expect(container.textContent).toContain("This view (1)");
+
+    const toExpr = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Toggle expression mode for filter 1"]',
+    )!;
+    toExpr.click();
+    const expression = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Filter expression 1"]',
+    )!;
+    expect(expression).not.toBeNull();
+    const before = patches.length;
+    vi.useFakeTimers();
+    expression.value = 'status == "done';
+    expression.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(container.querySelector('[data-filter-error]')?.textContent).toContain(
+      "Unterminated",
+    );
+    vi.advanceTimersByTime(250);
+    await Promise.resolve();
+    expect(patches.length).toBe(before);
+    expect(handle.element.getAttribute("aria-label")).toContain("invalid filter");
+
+    expression.value = 'status == "done"';
+    expression.dispatchEvent(new Event("input", { bubbles: true }));
+    vi.advanceTimersByTime(250);
+    await Promise.resolve();
+    expect(patches.at(-1)?.filters).toEqual({ and: ['status == "done"'] });
+    vi.useRealTimers();
+
+    handle.destroy();
+    expect(container.children).toHaveLength(0);
+  });
+
+  it("opens the rule property picker and applies the clicked property", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const patches: ExtendedBaseConfigPatch[] = [];
+    const handle = mountFilterBuilderPopover({
+      result: signal<BaseResult | null>(BASE_RESULT),
+      patch: async (change) => {
+        patches.push(change);
+      },
+      onNotice: vi.fn(),
+      defaultOpen: true,
+    });
+    container.appendChild(handle.element);
+    await Promise.resolve();
+
+    const parentContent = document.querySelector<HTMLElement>(
+      '[data-slot="popover-content"]',
+    )!;
+    const addBtn = [...parentContent.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent?.includes("Add filter") && !b.textContent?.includes("group"),
+    )!;
+    addBtn.click();
+    const propTrigger = parentContent.querySelector<HTMLButtonElement>(
+      'button[aria-label="Filter property 1"]',
+    )!;
+    expect(propTrigger).not.toBeNull();
+    propTrigger.click();
+    await Promise.resolve();
+
+    const option = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(
+      (b) => b.textContent?.trim() === "Status",
+    )!;
+    expect(option).toBeDefined();
+    option.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    option.click();
+    await Promise.resolve();
+    expect(JSON.stringify(patches.at(-1)?.filters)).toContain("status");
 
     handle.destroy();
     expect(container.children).toHaveLength(0);

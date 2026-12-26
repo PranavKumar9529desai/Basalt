@@ -162,10 +162,11 @@ pub fn default_order(source: BaseSource) -> Vec<String> {
 }
 
 fn canonical_id(source: BaseSource, id: &str) -> String {
-    if source == BaseSource::Tasks && id == "text" {
+    let normalized = basalt_types::canonicalize(id);
+    if source == BaseSource::Tasks && normalized == "text" {
         "description".to_string()
     } else {
-        id.to_string()
+        normalized
     }
 }
 

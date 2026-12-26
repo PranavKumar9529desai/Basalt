@@ -48,6 +48,7 @@ export interface BasesControllerState {
   navKey: string;
   columns: BaseColumn[];
   viewData: Record<string, unknown>;
+  columnSizes: Record<string, number>;
   gridTemplateColumns: string;
   previewColumnIds: string[] | null;
   groupByProp: string | null;
@@ -83,7 +84,7 @@ export interface BasesController {
   onToggleTableRowSelection: (key: string, shiftKey: boolean) => void;
   onDropToGroup: (rowId: string, groupValue: BaseCellValue | null) => void;
   onSortChange: (nextSort: BaseSort[]) => void;
-  onResizeColumn: (columnId: string, width: number) => void;
+  onResizeColumn: (columnId: string, width: number, commit?: boolean) => void;
   onPreviewColumnOrder: (ids: string[] | null) => void;
   onReorderColumns: (ids: string[]) => void;
   dispose(): void;

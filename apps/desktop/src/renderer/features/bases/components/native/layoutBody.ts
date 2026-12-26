@@ -31,6 +31,7 @@ export interface BaseLayoutRenderContext {
   sparseRows?: readonly (BaseRow | undefined)[];
   columns: BaseColumn[];
   viewData: Record<string, unknown>;
+  columnSizes: Record<string, number>;
   gridTemplateColumns: string;
   rowHeight: TableRowHeight;
   activeSort: BaseSort[];
@@ -200,10 +201,17 @@ export function mountNativeLayoutBody(
       rows: initial.visibleRows,
       sparseRows: initial.sparseRows,
       totalCount: initial.result?.available,
+      groups: initial.result?.groups ?? [],
       columns: initial.columns,
+      columnSizes: initial.columnSizes,
       identityProperty: initial.result?.identity_property,
       sort: initial.activeSort,
+      previewColumnIds: initial.previewColumnIds,
       onSortColumn: (_columnId, nextSort) => initial.onSortChange(nextSort),
+      onResizeColumn: initial.onResizeColumn,
+      onPreviewColumnOrder: initial.onPreviewColumnOrder,
+      onReorderColumns: initial.onReorderColumns,
+      onDropToGroup: initial.groupByProp ? initial.onDropToGroup : undefined,
       editor: initial.editor,
       onVisibleRangeChange: initial.ensureRange,
       onOpenPath: initial.openNote,
@@ -216,10 +224,19 @@ export function mountNativeLayoutBody(
           rows: context.visibleRows,
           sparseRows: context.sparseRows,
           totalCount: context.result?.available,
+          groups: context.result?.groups ?? [],
           columns: context.columns,
+          columnSizes: context.columnSizes,
           identityProperty: context.result?.identity_property,
           sort: context.activeSort,
+          previewColumnIds: context.previewColumnIds,
           onSortColumn: (_columnId, nextSort) => context.onSortChange(nextSort),
+          onResizeColumn: context.onResizeColumn,
+          onPreviewColumnOrder: context.onPreviewColumnOrder,
+          onReorderColumns: context.onReorderColumns,
+          onDropToGroup: context.groupByProp
+            ? context.onDropToGroup
+            : undefined,
           editor: context.editor,
           onVisibleRangeChange: context.ensureRange,
           onOpenPath: context.openNote,

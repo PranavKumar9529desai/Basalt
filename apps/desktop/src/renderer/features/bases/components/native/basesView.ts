@@ -167,6 +167,7 @@ export function mountBasesView(
       sparseRows: state.sparseRows,
       columns: state.columns,
       viewData: state.viewData,
+      columnSizes: state.columnSizes,
       gridTemplateColumns: state.gridTemplateColumns,
       rowHeight: state.rowHeight,
       activeSort: state.activeSort,

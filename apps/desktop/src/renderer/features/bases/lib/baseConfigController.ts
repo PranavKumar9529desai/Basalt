@@ -20,6 +20,7 @@ export interface BasePatchCas {
 export interface BaseConfigContext {
   path: string;
   view: string | undefined;
+  search?: string | null;
   refresh: () => Promise<void>;
   onQueryResult?: (result: BaseResult) => void;
   cas?: BasePatchCas;
@@ -56,7 +57,7 @@ export function createBaseConfigActions(
           context.view,
           change,
           undefined,
-          undefined,
+          context.search ?? null,
           expected,
         );
 

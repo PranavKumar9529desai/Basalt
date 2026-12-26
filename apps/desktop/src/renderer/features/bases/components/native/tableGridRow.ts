@@ -12,7 +12,9 @@ import type { PropertyEditorActions } from "../../lib/propertyEditorController";
 import { rowKey } from "../../lib/rowIdentity";
 import { visualSlotAt, type GroupSegment } from "../../lib/sparseIndexSpace";
 import type { BaseCellValue, BaseGroup, BaseResult, BaseRow } from "../../types";
-import { groupDropValue } from "../../lib/rowDrag";
+import { formatCell } from "../../lib/formatCell";
+import { attachRowDragPointer } from "./rowDragPointer";
+import type { PointerDragController } from "./pointerDrag";
 import { mountPropertyCell, type PropertyCellHandle } from "./propertyCell";
 
 export type NativeTableRowHeight = "short" | "medium" | "tall" | "extratall";
@@ -110,6 +112,12 @@ export interface BuildTableRowArgs {
     rowId: string,
     groupValue: BaseCellValue | null,
   ) => void;
+  readonly rowDrag?: {
+    readonly controller: PointerDragController;
+    readonly root: HTMLElement;
+    readonly scrollEl: HTMLElement;
+    readonly getGroupValue: (groupId: string) => BaseCellValue | null;
+  };
   readonly editor?: Pick<PropertyEditorActions, "apply" | "mutate" | "options">;
   readonly onTabMove: (direction: 1 | -1) => void;
   readonly renderRows: () => void;
@@ -133,6 +141,7 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
     onRowClick,
     onOpenPath,
     onDropToGroup,
+    rowDrag,
     editor,
     onTabMove,
     renderRows,
@@ -164,8 +173,9 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
   if (!slot || slot.kind === "header") {
     if (slot?.kind === "header") {
       el.dataset.baseGroup = slot.group.id;
+      el.dataset.baseDropGroup = slot.group.id;
       el.className = cn(
-        "flex w-full items-center gap-2 bg-[var(--sat-surface-3)] px-3 sat-type-label text-[var(--sat-text-primary)]",
+        "flex w-full items-center gap-2 bg-[var(--sat-surface-3)] px-3 sat-type-label text-[var(--sat-text-primary)] data-[drop-target=true]:bg-[var(--sat-table-selection)] data-[drop-target=true]:outline data-[drop-target=true]:outline-1 data-[drop-target=true]:outline-[var(--sat-accent-primary)]",
         sashBorder("bottom"),
       );
       const label = document.createElement("span");
@@ -175,20 +185,6 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
       count.className = "tabular-nums text-[var(--sat-text-faint)]";
       count.textContent = String(slot.group.count);
       el.append(label, count);
-      if (onDropToGroup) {
-        rowStore.addEventListener(el, "dragover", (event) => {
-          event.preventDefault();
-        });
-        rowStore.addEventListener(el, "drop", (event) => {
-          const dragEvent = event as DragEvent;
-          if (!onDropToGroup) return;
-          dragEvent.preventDefault();
-          const rowId = dragEvent.dataTransfer?.getData(
-            "text/basalt-row-path",
-          );
-          if (rowId) onDropToGroup(rowId, groupDropValue(slot.group));
-        });
-      }
       return { ...emptyMeta(), sourceGroup: slot.group };
     }
     el.setAttribute("role", "row");
@@ -221,14 +217,23 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
   el.style.columnGap = "0";
   el.style.padding = "0";
 
-  if (onDropToGroup && !row.is_folder) {
-    el.draggable = true;
-    rowStore.addEventListener(el, "dragstart", (event) => {
-      const dragEvent = event as DragEvent;
-      if (!onDropToGroup || row.is_folder || !dragEvent.dataTransfer) return;
-      dragEvent.dataTransfer.setData("text/basalt-row-path", key);
-      dragEvent.dataTransfer.effectAllowed = "move";
-    });
+  if (onDropToGroup && rowDrag && !row.is_folder) {
+    rowStore.add(
+      attachRowDragPointer(el, () =>
+        rowDrag && onDropToGroup
+          ? {
+              controller: rowDrag.controller,
+              root: rowDrag.root,
+              scrollEl: rowDrag.scrollEl,
+              rowId: key,
+              label: formatCell(row.cells["file.name"]) || row.path,
+              onDropGroup: (groupId) => {
+                onDropToGroup(key, rowDrag.getGroupValue(groupId));
+              },
+            }
+          : null,
+      ),
+    );
   }
 
   rowStore.addEventListener(el, "click", (event) => {

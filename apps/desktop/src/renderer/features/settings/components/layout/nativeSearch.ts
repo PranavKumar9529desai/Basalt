@@ -58,7 +58,7 @@ export function mountSettingsSearch(
     ariaLabel: options.ariaLabel ?? "Search settings",
     value: options.value,
     className:
-      "sat-type-compact h-8 w-full rounded-[6px] bg-transparent pl-7 pr-7 text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] outline-hidden focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-[var(--sat-control-focus-ring)]/40",
+      "sat-type-compact h-8 w-full rounded-[6px] bg-transparent pl-7 pr-7 text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] outline-hidden focus:outline-hidden focus-visible:ring-0",
     attributes: {
       placeholder: options.placeholder ?? "Search settings...",
       type: "text",
@@ -85,7 +85,7 @@ export function mountSettingsSearch(
     type: "button",
     ariaLabel: clearLabel,
     className:
-      "absolute right-1.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-[var(--sat-text-muted)] transition-colors hover:text-[var(--sat-text-primary)] focus-visible:ring-1 focus-visible:ring-[var(--sat-control-focus-ring)] focus-visible:outline-hidden",
+      "absolute right-1.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-[var(--sat-text-muted)] transition-colors hover:text-[var(--sat-text-primary)] focus-visible:outline-hidden focus-visible:ring-0",
     onClick: () => {
       if (inputEl.value !== "") {
         input.update({ value: "" });

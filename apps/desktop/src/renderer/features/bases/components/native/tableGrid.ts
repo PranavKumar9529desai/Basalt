@@ -34,6 +34,7 @@ import type { BaseCellValue, BaseResult, BaseRow } from "../../types";
 import type { BaseSort } from "../ListBody.helpers";
 import { mountTableGridHeader } from "./tableGridHeader";
 import { createColumnDragController } from "./tableGridColumnDrag";
+import { createTableRowDrag } from "./tableRowDrag";
 import { mountTableGridContextMenu } from "./tableGridMenu";
 import { createTableGridRangeActions } from "./tableGridRange";
 import {
@@ -62,7 +63,7 @@ export interface BaseTableGridInput {
   previewColumnIds?: string[] | null;
   selectedPaths?: readonly string[];
   onSortColumn?: (columnId: string, nextSort: BaseSort[]) => void;
-  onResizeColumn?: (columnId: string, width: number) => void;
+  onResizeColumn?: (columnId: string, width: number, commit?: boolean) => void;
   onPreviewColumnOrder?: (ids: string[] | null) => void;
   onReorderColumns?: (ids: string[]) => void;
   onRowClick: (row: BaseRow, event?: MouseEvent) => void;
@@ -163,10 +164,7 @@ export function mountBaseTableGrid(
   rootEl.className = "relative min-w-full w-max";
   const headerRow = document.createElement("div");
   headerRow.setAttribute("role", "rowgroup");
-  headerRow.className = cn(
-    "sticky top-0 z-10 grid bg-[var(--sat-surface-2)] sat-type-label font-medium text-[var(--sat-text-muted)]",
-    sashBorder("bottom"),
-  );
+  headerRow.className = cn("sticky top-0 z-10 grid bg-[var(--sat-surface-2)] sat-type-label font-medium text-[var(--sat-text-muted)]", sashBorder("bottom"));
   const dragController = createColumnDragController({
     getColumns: () => displayColumns(),
     getCommittedIds: () => props.columns.map((column) => column.id),
@@ -187,6 +185,8 @@ export function mountBaseTableGrid(
     },
   });
   disposables.add(() => dragController.destroy());
+  const rowDrag = createTableRowDrag(() => segments);
+  disposables.add(() => rowDrag.destroy());
   const emptyEl = document.createElement("div");
   emptyEl.className = "p-4 sat-type-compact text-[var(--sat-text-muted)]";
   emptyEl.textContent = "No columns to display.";
@@ -372,6 +372,7 @@ export function mountBaseTableGrid(
         onRowClick: props.onRowClick,
         onOpenPath: props.onOpenPath,
         onDropToGroup: props.onDropToGroup,
+        rowDrag: props.onDropToGroup ? rowDrag.bind(rootEl, scrollEl) : undefined,
         editor: props.editor,
         onTabMove: handleTabMove,
         renderRows,
