@@ -15,8 +15,19 @@ import { createVaultPresentation } from "../../shared/app/vaultPresentation";
 import type { App } from "../../shared/app/App";
 import { createFileDragService } from "../../shared/file-dnd/fileDragService";
 import { ViewHost } from "../viewHost";
+import { createBuiltinViewDescriptors } from "../registrations";
 import { createFileExplorerBasaltView } from "./FileExplorerBasaltView";
 import { mountFileExplorerView } from "./FileExplorerView";
+
+const workspaceActionMocks = vi.hoisted(() => ({
+  openNote: vi.fn(async (_path: string, _options?: unknown) => "opened-leaf"),
+}));
+
+vi.mock("../../shared/actions/workspaceActions", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../shared/actions/workspaceActions")>();
+  return { ...actual, openNote: workspaceActionMocks.openNote };
+});
 
 const encoder = new TextEncoder();
 
@@ -218,6 +229,55 @@ describe("createFileExplorerBasaltView on ViewHost", () => {
   afterEach(() => {
     document.body.innerHTML = "";
     vi.useRealTimers();
+  });
+
+  it("wires built-in explorer clicks and created notes to workspace openNote", async () => {
+    const h = makeHarness();
+    const descriptor = createBuiltinViewDescriptors({
+      services: {} as never,
+      getEscapeRoot: async () => {
+        throw new Error("unused");
+      },
+      presentation: h.presentation,
+    }).find((candidate) => candidate.type === "file-explorer");
+    expect(descriptor).toBeDefined();
+    h.views.register({
+      ...descriptor!,
+      title: descriptor!.name,
+    });
+    const leaf = h.workspace.getLeaf({
+      viewType: "file-explorer",
+      state: { openFolders: [] },
+      newTab: true,
+    });
+    document.body.appendChild(leaf.contentEl);
+    await h.presentation.vaultTree.refresh.refresh();
+    await vi.waitFor(() => {
+      expect(rowPaths(leaf.contentEl)).toContain("alpha.md");
+    });
+
+    workspaceActionMocks.openNote.mockClear();
+    const row = leaf.contentEl.querySelector<HTMLElement>(
+      '[data-tree-path="alpha.md"]',
+    )!;
+    row.click();
+    expect(workspaceActionMocks.openNote).toHaveBeenCalledWith("alpha.md", {
+      mode: "current",
+    });
+
+    workspaceActionMocks.openNote.mockClear();
+    const newNoteBtn = leaf.contentEl.querySelector<HTMLButtonElement>(
+      'button[aria-label="New note"]',
+    )!;
+    newNoteBtn.click();
+    await vi.waitFor(() => {
+      expect(workspaceActionMocks.openNote).toHaveBeenCalledWith("Untitled.md", {
+        renameOnOpen: true,
+        mode: "tab",
+      });
+    });
+
+    h.cleanup();
   });
 
   it("mounts from the vault-owned tree presentation, preserves Rust order, and has one refresh path", async () => {

@@ -3,7 +3,7 @@
  * Every built-in view is a `BasaltViewDescriptor` backed by a native
  * `createView` factory; heavy feature chunks load lazily on first mount.
  */
-import { IN_APP_ASSET_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/utils/pure";
+import { folderUriFor, IN_APP_ASSET_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/utils/pure";
 import type { BasaltViewDescriptor } from "@workspace/app-api";
 import type { KeybindingService } from "@workspace/keybindings/pure";
 import type { PickerServices } from "@workspace/ui/components/preview";
@@ -12,7 +12,11 @@ import type { GraphSessionServiceLike } from "@workspace/app-api";
 import type { ViewDescriptorInput } from "../shared/app";
 import type { VaultPresentation } from "../shared/app/vaultPresentation";
 import { openPeriodicNoteAt } from "../shared/hooks/usePeriodicNotes";
-import { openNote } from "../shared/actions/workspaceActions";
+import {
+  moveEntries,
+  openNote,
+  renameEntry,
+} from "../shared/actions/workspaceActions";
 import { createAssetViewBasaltView } from "./views/AssetView.native";
 import { createFileExplorerBasaltView } from "./views/FileExplorerBasaltView";
 import { createEmptyTabBasaltView } from "./views/EmptyTabView.native";
@@ -70,7 +74,41 @@ export function createBuiltinViewDescriptors(
       placement: "both",
       side: "left",
       createView: () =>
-        createFileExplorerBasaltView({ presentation }),
+        createFileExplorerBasaltView({
+          presentation,
+          onOpenNode: (node, mode) => {
+            const targetPath =
+              node.kind === "folder" ? folderUriFor(node.path) : node.path;
+            return openNote(targetPath, { mode }).catch((err) => {
+              console.error("[open] failed:", err);
+              return null;
+            });
+          },
+          onOpenCreatedNote: (note) =>
+            openNote(note.path, {
+              renameOnOpen: note.renameOnOpen,
+              mode: note.mode,
+            }).catch((err) => {
+              console.error("[open] failed:", err);
+              return null;
+            }),
+          onPathsMoved: moveEntries,
+          onRenameNode: renameEntry,
+          onRequestDelete: (items) => {
+            presentation.vaultExplorer
+              .getState()
+              .requestDelete(
+                items.map((item) => item.path),
+                items.length > 1
+                  ? `${items.length} items`
+                  : (items[0]?.name ?? "item"),
+              );
+          },
+          isBookmarked: (path) =>
+            presentation.bookmarks.service.isPathBookmarked(path),
+          onToggleBookmark: (path, type) =>
+            presentation.bookmarks.service.toggleBookmarkPath(path, type),
+        }),
     },
     {
       type: "search",
