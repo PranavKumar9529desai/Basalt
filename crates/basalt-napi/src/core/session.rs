@@ -101,6 +101,10 @@ pub struct VaultSession {
     pub vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
     pub workspace_db: Arc<RwLock<Option<crate::workspace::WorkspaceDb>>>,
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
+    /// Vault-wide structural mutation lock: lane writes/deletes/renames and
+    /// folder creation hold a shared guard; folder-tree rename holds the
+    /// exclusive guard so its snapshot/rename/tail is serialized against them.
+    pub structural_lock: Arc<RwLock<()>>,
     pub is_cancelled: Arc<AtomicBool>,
     pub indexing_source: basalt_types::GenerationSource,
     pub file_search: Mutex<HashMap<String, Arc<CancelSeq>>>,
@@ -159,6 +163,7 @@ impl VaultSession {
             vault_db: Arc::new(RwLock::new(None)),
             workspace_db: Arc::new(RwLock::new(None)),
             self_writes: Arc::new(Mutex::new(HashSet::new())),
+            structural_lock: Arc::new(RwLock::new(())),
             is_cancelled: Arc::new(AtomicBool::new(false)),
             indexing_source: basalt_types::GenerationSource::new(0),
             file_search: Mutex::new(HashMap::new()),

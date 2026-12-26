@@ -750,3 +750,267 @@ fn rename_rejects_existing_directory_target() {
     assert!(target.is_dir());
     assert!(st.self_writes.lock().is_empty());
 }
+
+#[test]
+fn tree_rename_serializes_concurrent_descendant_create() {
+    let (_dir, root, state) = tree_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let st = WriteState::from_session(&session);
+    let base = root.join("Project/a.md");
+    let base_lock = session.note_write_lock(&base);
+    create_note_via_lane(&st, &base_lock, &base, "base tree note\n");
+
+    let new_abs = root.join("Project/new.md");
+    let new_content = "uniquecreateduringrename\n";
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let creator_st = st.clone();
+    let creator_abs = new_abs.clone();
+    let creator_lock = session.note_write_lock(&new_abs);
+    let creator = std::thread::spawn(move || {
+        let mut req = CommitRequest::new(
+            creator_abs,
+            ExpectedRev::Absent,
+            false,
+            IndexPolicy::Note,
+        )
+        .recovery(crate::commands::recovery::REASON_EDITED);
+        req.touch_timestamps = true;
+        req.cache_body = true;
+        creator_st
+            .commit(&creator_lock, req, |_existing| {
+                entered_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+                Ok(new_content.to_string())
+            })
+            .unwrap();
+    });
+    entered_rx
+        .recv()
+        .expect("creator entered prepare holding the structural read guard");
+
+    let (renamed_tx, renamed_rx) = std::sync::mpsc::channel();
+    let renamer_st = st.clone();
+    let renamer_root = root.clone();
+    let renamer = std::thread::spawn(move || {
+        let outcome = renamer_st
+            .commit_tree_rename(
+                RenameRequest::new(
+                    renamer_root.join("Project"),
+                    renamer_root.join("Docs"),
+                )
+                .noun("folder"),
+            )
+            .unwrap();
+        renamed_tx.send(()).unwrap();
+        outcome
+    });
+    assert!(
+        renamed_rx
+            .recv_timeout(std::time::Duration::from_millis(100))
+            .is_err(),
+        "tree rename must wait for the in-flight descendant create"
+    );
+
+    release_tx.send(()).unwrap();
+    creator.join().unwrap();
+    let outcome = renamer.join().unwrap();
+
+    assert!(outcome
+        .moved
+        .contains(&("Project/new.md".to_string(), "Docs/new.md".to_string())));
+    assert!(!root.join("Project").exists(), "old folder must not resurrect");
+    assert_eq!(
+        std::fs::read_to_string(root.join("Docs/new.md")).unwrap(),
+        new_content
+    );
+    assert_eq!(search_paths(&session, "uniquecreateduringrename"), vec!["Docs/new.md".to_string()]);
+    assert_eq!(session.get_cached_note("Project/new.md"), None);
+    assert_eq!(session.get_cached_note("Docs/new.md").as_deref(), Some(new_content));
+    {
+        let vault = session.vault.read();
+        assert!(vault.metadata("Project/new.md").is_none());
+        assert!(vault.metadata("Docs/new.md").is_some());
+    }
+    let db = resolve_or_open_vault_db(&session.vault_db, &root).unwrap();
+    assert!(db.get_note_metadata("Project/new.md").unwrap().is_none());
+    assert!(db.get_note_metadata("Docs/new.md").unwrap().is_some());
+    let stamps = db.get_all_stamps().unwrap();
+    assert!(!stamps.contains_key("Project/new.md"));
+    assert!(stamps.contains_key("Docs/new.md"));
+}
+
+#[test]
+fn tree_rename_serializes_concurrent_descendant_write() {
+    let (_dir, root, state) = tree_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let st = WriteState::from_session(&session);
+    let note = root.join("Project/a.md");
+    let note_lock = session.note_write_lock(&note);
+    create_note_via_lane(&st, &note_lock, &note, "before writer\n");
+    let updated = "uniquewrittenduringrename\n";
+
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let writer_st = st.clone();
+    let writer_abs = note.clone();
+    let writer_lock = session.note_write_lock(&note);
+    let writer = std::thread::spawn(move || {
+        let mut req = CommitRequest::new(
+            writer_abs,
+            ExpectedRev::Blind,
+            false,
+            IndexPolicy::Note,
+        )
+        .recovery(crate::commands::recovery::REASON_EDITED);
+        req.touch_timestamps = true;
+        req.cache_body = true;
+        writer_st
+            .commit(&writer_lock, req, |_existing| {
+                entered_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+                Ok(updated.to_string())
+            })
+            .unwrap();
+    });
+    entered_rx
+        .recv()
+        .expect("writer entered prepare holding the structural read guard");
+
+    let (renamed_tx, renamed_rx) = std::sync::mpsc::channel();
+    let renamer_st = st.clone();
+    let renamer_root = root.clone();
+    let renamer = std::thread::spawn(move || {
+        let outcome = renamer_st
+            .commit_tree_rename(
+                RenameRequest::new(
+                    renamer_root.join("Project"),
+                    renamer_root.join("Docs"),
+                )
+                .noun("folder"),
+            )
+            .unwrap();
+        renamed_tx.send(()).unwrap();
+        outcome
+    });
+    assert!(
+        renamed_rx
+            .recv_timeout(std::time::Duration::from_millis(100))
+            .is_err(),
+        "tree rename must wait for the in-flight descendant write"
+    );
+
+    release_tx.send(()).unwrap();
+    writer.join().unwrap();
+    let outcome = renamer.join().unwrap();
+
+    assert!(outcome
+        .moved
+        .contains(&("Project/a.md".to_string(), "Docs/a.md".to_string())));
+    assert!(!root.join("Project").exists());
+    assert_eq!(std::fs::read_to_string(root.join("Docs/a.md")).unwrap(), updated);
+    assert_eq!(search_paths(&session, "uniquewrittenduringrename"), vec!["Docs/a.md".to_string()]);
+    {
+        let vault = session.vault.read();
+        assert!(vault.metadata("Project/a.md").is_none());
+        assert!(vault.metadata("Docs/a.md").is_some());
+    }
+    let db = resolve_or_open_vault_db(&session.vault_db, &root).unwrap();
+    assert!(db.get_note_metadata("Project/a.md").unwrap().is_none());
+    assert!(db.get_note_metadata("Docs/a.md").unwrap().is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn failed_tree_rename_removes_created_parent_dirs_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_dir, root, state) = tree_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let st = WriteState::from_session(&session);
+    let source_parent = root.join("RoParent");
+    let source = source_parent.join("Project");
+    std::fs::create_dir_all(&source).unwrap();
+    let note = source.join("a.md");
+    let content = "uniquefailedrename\n";
+    let note_lock = session.note_write_lock(&note);
+    create_note_via_lane(&st, &note_lock, &note, content);
+    st.self_writes.lock().clear();
+    let rev_before = session.body_revision();
+
+    std::fs::set_permissions(&source_parent, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let result = st.commit_tree_rename(
+        RenameRequest::new(source.clone(), root.join("New/Deep/Project")).noun("folder"),
+    );
+    assert!(result.is_err(), "rename from a read-only parent must fail");
+    assert!(note.exists());
+    assert!(!root.join("New").exists(), "newly created destination parents must be removed");
+    assert_eq!(session.body_revision(), rev_before);
+    assert!(st.self_writes.lock().is_empty());
+    assert!(session
+        .vault
+        .read()
+        .metadata("RoParent/Project/a.md")
+        .is_some());
+    assert!(session
+        .vault
+        .read()
+        .metadata("New/Deep/Project/a.md")
+        .is_none());
+    assert_eq!(
+        search_paths(&session, "uniquefailedrename"),
+        vec!["RoParent/Project/a.md".to_string()]
+    );
+    let db = resolve_or_open_vault_db(&session.vault_db, &root).unwrap();
+    assert!(db
+        .get_note_metadata("RoParent/Project/a.md")
+        .unwrap()
+        .is_some());
+    assert!(db.get_note_metadata("New/Deep/Project/a.md").unwrap().is_none());
+
+    std::fs::create_dir_all(root.join("Existing")).unwrap();
+    let result = st.commit_tree_rename(
+        RenameRequest::new(source, root.join("Existing/Nested/Project")).noun("folder"),
+    );
+    std::fs::set_permissions(&source_parent, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(result.is_err(), "rename from a read-only parent must fail");
+    assert!(root.join("Existing").is_dir(), "pre-existing parent must survive");
+    assert!(
+        !root.join("Existing/Nested").exists(),
+        "only the newly created nested parent is removed"
+    );
+    assert!(st.self_writes.lock().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn failed_file_rename_removes_created_parent_dirs_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, state) = temp_vault();
+    let session = state.session().unwrap();
+    install_stores(&root, &session);
+    let st = WriteState::from_session(&session);
+    let source_parent = root.join("RoFileParent");
+    std::fs::create_dir_all(&source_parent).unwrap();
+    let source = source_parent.join("note.md");
+    std::fs::write(&source, "file body\n").unwrap();
+    session.vault.write().add_note("RoFileParent/note.md", "file body\n");
+    let from_lock = session.note_write_lock(&source);
+    let to = root.join("NewFile/Deep/note.md");
+    let to_lock = session.note_write_lock(&to);
+    st.self_writes.lock().clear();
+
+    std::fs::set_permissions(&source_parent, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let result = st.commit_rename(
+        &from_lock,
+        &to_lock,
+        RenameRequest::new(source.clone(), to),
+    );
+    std::fs::set_permissions(&source_parent, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(result.is_err(), "file rename from a read-only parent must fail");
+    assert!(source.exists());
+    assert!(!root.join("NewFile").exists());
+    assert!(st.self_writes.lock().is_empty());
+}

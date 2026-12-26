@@ -270,6 +270,11 @@ impl WriteState {
         if requests.is_empty() {
             return Ok(Vec::new());
         }
+        let session = self.session.upgrade();
+        let structural_lock = session
+            .as_ref()
+            .map(|session| Arc::clone(&session.structural_lock));
+        let _structural = structural_lock.as_deref().map(|lock| lock.read());
         let count = requests.len();
         let vault_root = canonical_vault_root(&self.vault_path);
         let mut targets = resolve_batch_targets(requests, &vault_root)?;

@@ -325,6 +325,11 @@ impl WriteState {
     where
         F: FnOnce(Option<&[u8]>) -> AppResult<String>,
     {
+        let session = self.session.upgrade();
+        let structural_lock = session
+            .as_ref()
+            .map(|session| Arc::clone(&session.structural_lock));
+        let _structural = structural_lock.as_deref().map(|lock| lock.read());
         let vault_root = canonical_vault_root(&self.vault_path);
         let canonical_abs = canonical_write_path(&req.abs, &vault_root)?;
         let relative_path = relative_from_canonical(&canonical_abs, &vault_root)?;

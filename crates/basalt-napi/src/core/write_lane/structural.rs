@@ -8,7 +8,7 @@
 //! notification. Delete captures the removed text leaf before unlinking;
 //! rename migrates recovery/view state and leaves the moved bytes untouched.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -30,6 +30,31 @@ use super::{
 };
 
 mod tree;
+
+/// Create each missing ancestor directory, recording only the directories
+/// this call actually created so a failed rename can remove them without
+/// touching pre-existing parents.
+pub(super) fn create_missing_dirs(dirs: &[PathBuf]) -> std::io::Result<Vec<PathBuf>> {
+    let mut created = Vec::with_capacity(dirs.len());
+    for dir in dirs {
+        match std::fs::create_dir(dir) {
+            Ok(()) => created.push(dir.clone()),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => {
+                remove_created_dirs(&created);
+                return Err(error);
+            }
+        }
+    }
+    Ok(created)
+}
+
+/// Remove directories created for a rename that failed, deepest first.
+pub(super) fn remove_created_dirs(dirs: &[PathBuf]) {
+    for dir in dirs.iter().rev() {
+        let _ = std::fs::remove_dir(dir);
+    }
+}
 
 /// One lane delete request. Defaults mirror a plugin/app note deletion: blind
 /// revision, no recovery capture, noun `note`.
@@ -246,6 +271,11 @@ impl WriteState {
         lock: &Arc<Mutex<()>>,
         req: DeleteRequest,
     ) -> AppResult<DeleteOutcome> {
+        let session = self.session.upgrade();
+        let structural_lock = session
+            .as_ref()
+            .map(|session| Arc::clone(&session.structural_lock));
+        let _structural = structural_lock.as_deref().map(|lock| lock.read());
         let vault_root = canonical_vault_root(&self.vault_path);
         let canonical_abs = canonical_write_path(&req.abs, &vault_root)?;
         let relative_path = relative_from_canonical(&canonical_abs, &vault_root)?;
@@ -329,6 +359,11 @@ impl WriteState {
         to_lock: &Arc<Mutex<()>>,
         req: RenameRequest,
     ) -> AppResult<RenameOutcome> {
+        let session = self.session.upgrade();
+        let structural_lock = session
+            .as_ref()
+            .map(|session| Arc::clone(&session.structural_lock));
+        let _structural = structural_lock.as_deref().map(|lock| lock.read());
         let vault_root = canonical_vault_root(&self.vault_path);
         let from_abs = canonical_write_path(&req.from, &vault_root)?;
         let to_abs = canonical_write_path(&req.to, &vault_root)?;
@@ -411,18 +446,18 @@ impl WriteState {
                 rollback_self_write_on(&self.self_writes, path);
             }
         };
-        if !missing_parents.is_empty() {
-            if let Some(parent) = to_abs.parent() {
-                if let Err(error) = std::fs::create_dir_all(parent) {
-                    rollback_markers(&markers);
-                    return Err(AppError::Io(format!(
-                        "failed to rename {}: {error}",
-                        req.error_noun
-                    )));
-                }
+        let created_dirs = match create_missing_dirs(&missing_parents) {
+            Ok(created) => created,
+            Err(error) => {
+                rollback_markers(&markers);
+                return Err(AppError::Io(format!(
+                    "failed to rename {}: {error}",
+                    req.error_noun
+                )));
             }
-        }
+        };
         if let Err(error) = std::fs::rename(&from_abs, &to_abs) {
+            remove_created_dirs(&created_dirs);
             rollback_markers(&markers);
             return Err(AppError::Io(format!(
                 "failed to rename {}: {error}",

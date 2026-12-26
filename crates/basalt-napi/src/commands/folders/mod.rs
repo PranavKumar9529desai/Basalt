@@ -46,6 +46,8 @@ pub fn create_folder(
     parent: Option<String>, // relative folder path inside vault
     state: &AppState,
 ) -> AppResult<String> {
+    let session = state.session()?;
+    let _structural = session.structural_lock.read();
     let vault_root = canonical_vault_path(&state)?;
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
     let (_, folder_path, _) = resolve_creation_path(&parent_dir, None, &name, true)?;
@@ -73,9 +75,7 @@ pub fn create_folder(
         .map_err(|e| AppError::Io(format!("failed to create folder: {e}")))?;
 
     let rel = relative_vault_path(&folder_path, &vault_root)?;
-    if let Ok(session) = state.session() {
-        session.vault.write().add_empty_dir(&rel);
-    }
+    session.vault.write().add_empty_dir(&rel);
     state.invalidate_tree_cache();
     Ok(rel)
 }
