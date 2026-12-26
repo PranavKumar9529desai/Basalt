@@ -18,6 +18,7 @@ export interface LeafHeaderOptions {
 
 export interface LeafHeaderHandle {
   updateTab(nextTab: ViewTabInfo): void;
+  focusPendingTitle(): void;
   destroy(): void;
 }
 
@@ -63,6 +64,31 @@ export function mountLeafHeader(options: LeafHeaderOptions): LeafHeaderHandle {
   let editInput: VanillaControl<VanillaInputOptions> | null = null;
   let errorEl: HTMLDivElement | null = null;
   let modeDisposables = new DisposableStore();
+  let pendingTitleFocus: HTMLInputElement | null = null;
+
+  const tryFocusTitle = (inputEl: HTMLInputElement): boolean => {
+    if (
+      destroyed ||
+      mode !== "edit" ||
+      editInput?.element !== inputEl ||
+      !inputEl.isConnected
+    ) {
+      return false;
+    }
+    inputEl.focus();
+    if (document.activeElement !== inputEl) return false;
+    inputEl.select();
+    if (pendingTitleFocus === inputEl) pendingTitleFocus = null;
+    return true;
+  };
+
+  const focusEditInput = (inputEl: HTMLInputElement): void => {
+    pendingTitleFocus = inputEl;
+    // Initial title edit can run before the leaf attaches its DOM or before
+    // the loading gate reveals the editor body; the controller retries after
+    // mount and when loading clears.
+    tryFocusTitle(inputEl);
+  };
 
   const currentRenameEpoch = (tabId: string): number => {
     const state = renameSignal.getState();
@@ -80,6 +106,7 @@ export function mountLeafHeader(options: LeafHeaderOptions): LeafHeaderHandle {
     editWrapper?.remove();
     editWrapper = null;
     errorEl = null;
+    pendingTitleFocus = null;
   };
 
   const renderError = (): void => {
@@ -233,8 +260,7 @@ export function mountLeafHeader(options: LeafHeaderOptions): LeafHeaderHandle {
     editWrapper = wrapper;
     editInput = input;
     slot.replaceChildren(wrapper);
-    inputEl.focus();
-    inputEl.select();
+    focusEditInput(inputEl);
   };
 
   const commitInterruptedRename = (outgoingTab: ViewTabInfo): void => {
@@ -290,6 +316,10 @@ export function mountLeafHeader(options: LeafHeaderOptions): LeafHeaderHandle {
       if (mode === "display" && displayButton) {
         displayButton.element.textContent = readLiveStem(services, tab);
       }
+    },
+    focusPendingTitle(): void {
+      if (mode !== "edit" || !pendingTitleFocus) return;
+      tryFocusTitle(pendingTitleFocus);
     },
     destroy(): void {
       if (destroyed) return;

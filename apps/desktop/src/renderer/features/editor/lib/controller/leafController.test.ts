@@ -957,6 +957,10 @@ describe("Native Markdown BasaltView on ViewHost", () => {
     expect(
       leaf.contentEl.querySelector('[data-basalt-inline-title="true"]')?.textContent,
     ).toBe("renamed");
+    const loadingEl = leaf.contentEl.querySelector<HTMLElement>(
+      ".workspace-view-loading",
+    )!;
+    expect(loadingEl.hidden).toBe(true);
 
     // Reload from disk replaces buffer cleanly.
     disk.set("notes/renamed.md", { content: "# Reloaded", rev: "r9" });
@@ -979,6 +983,36 @@ describe("Native Markdown BasaltView on ViewHost", () => {
     env.host.sync();
     expect(env.host.isMounted("leaf-2")).toBe(false);
     expect(registry.has("leaf-2")).toBe(false);
+
+    env.host.dispose();
+  });
+
+  it("focuses the inline title after mount when opened with renameOnOpen", async () => {
+    const disk = new Map([["notes/fresh.md", { content: "", rev: "r0" }]]);
+    const env = makeAppEnvironment({ disk });
+    const leaf = makeFakeLeafHandle("leaf-fresh", "notes/fresh.md", true);
+    leaf.setStatePatch({ renameOnOpen: true });
+    const pane = document.createElement("div");
+    pane.append(leaf.contentEl);
+    document.body.append(pane);
+    env.leaves.push(leaf);
+    env.host.sync();
+    await Promise.resolve();
+    await vi.waitFor(() => {
+      expect(
+        leaf.contentEl.querySelector<HTMLElement>(".workspace-view-loading")
+          ?.hidden,
+      ).toBe(true);
+    });
+
+    const input = leaf.contentEl.querySelector<HTMLInputElement>(
+      'input[data-basalt-inline-title="true"]',
+    );
+    expect(input).not.toBeNull();
+    expect(input?.isConnected).toBe(true);
+    expect(document.activeElement).toBe(input);
+    expect(input?.selectionStart).toBe(0);
+    expect(input?.selectionEnd).toBe("fresh".length);
 
     env.host.dispose();
   });

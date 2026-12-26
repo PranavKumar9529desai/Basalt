@@ -1012,6 +1012,10 @@ export class EditorController {
       if (t.focusOnOpen && this.view) {
         this.focusBody(this.view.state.selection.main.head);
       }
+      // A rename rekeys this document in place: the view already renders the
+      // new path, but the leaf's loaded-path marker still names the old one.
+      // Signal ready so the leaf clears its loading overlay.
+      this.onDocumentReady?.(t.path);
       return;
     }
 

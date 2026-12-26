@@ -228,6 +228,7 @@ export class MarkdownLeafController {
     if (this.disposed) return;
     this.mounted = true;
     containerEl.replaceChildren(this.element);
+    this.header?.focusPendingTitle();
     this.requestMeasureIfReady();
   }
 
@@ -434,6 +435,7 @@ export class MarkdownLeafController {
     if (loadFailed) this.loadingEl.textContent = this.status ?? "Unable to open note";
     else if (loading) this.loadingEl.textContent = "Loading…";
     this.scrollOuterEl.hidden = loading || loadFailed;
+    if (!loading && !loadFailed) this.header?.focusPendingTitle();
   }
 
   private requestMeasureIfReady(): void {
