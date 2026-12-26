@@ -61,8 +61,10 @@ fails; bulk apply is reserved for boot/import.
 
 The workspace snapshot moves to a clean v5 schema with no legacy outer
 duplicate fields (`treeExpandedFolders`, recents) and no stale inner
-`vaultTree.expandedPaths`/`sortOrder`. `openFolders` is explorer/workspace
-presentation state; sort order comes solely from settings. All v3/v4 migration
+`vaultTree.expandedPaths`/`sortOrder`. `openFolders` and `recentFiles` live in
+the validated v5 root; `openFolders` is explorer/workspace presentation state,
+`recentFiles` is the recent-note path list, and sort order comes solely from
+settings. All v3/v4 migration (including lossless legacy outer `recentFiles`)
 lives in one explicit migration module. A corrupt or partial snapshot recovers
 to a known-good/default layout without deleting vault files.
 

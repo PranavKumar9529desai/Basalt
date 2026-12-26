@@ -14,6 +14,7 @@ export interface WorkspaceSnapshot {
   pinnedCommands?: string[];
   treeExpandedFolders?: string[];
   recentTemplates?: string[];
+  /** Legacy v3/v4 outer field; v5 stores recent files inside `tabs.root`. */
   recentFiles?: string[];
 }
 
@@ -264,6 +265,8 @@ export interface BootResult {
   vault_settings: Record<string, unknown>;
   /** Per-vault workspace state from .basalt/workspace.redb (Tier 3: vault-local) */
   workspace: WorkspaceSnapshot;
+  /** Prior durable snapshot record used as last-known-good fallback. */
+  workspace_recovery?: WorkspaceSnapshot | null;
   /** Rust boot phase durations in µs (TTI instrumentation, ADR-010). */
   timings: Record<string, number>;
   /** ADR-038: true when Tier 2 background indexing is in progress. */

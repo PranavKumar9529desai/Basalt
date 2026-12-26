@@ -230,6 +230,46 @@ describe("workspaceActions folder:// navigation", () => {
     }
   });
 
+  it("aborts a deferred openNote route when the vault switches mid-flight", async () => {
+    const runtime = getAppRuntime()!;
+    const app = runtime.app as {
+      endpoints?: { queries: Record<string, unknown> };
+    };
+    const originalEndpoints = app.endpoints;
+    let resolveClassify!: (value: {
+      ok: boolean;
+      value: { document: string; content: string };
+    }) => void;
+    app.endpoints = {
+      queries: {
+        classify_entry: () =>
+          new Promise((resolve) => {
+            resolveClassify = resolve;
+          }),
+      },
+    };
+    try {
+      const pending = openNote("projects/deferred.md", { mode: "tab" });
+      await Promise.resolve();
+      expect(typeof resolveClassify).toBe("function");
+
+      const switchedWorkspace = resetTestWorkspace();
+      resolveClassify({
+        ok: true,
+        value: { document: "markdown", content: "text" },
+      });
+
+      await expect(pending).resolves.toBeNull();
+      expect(
+        switchedWorkspace
+          .getAllLeaves()
+          .some((leaf) => leaf.state.path === "projects/deferred.md"),
+      ).toBe(false);
+    } finally {
+      app.endpoints = originalEndpoints;
+    }
+  });
+
   it("confirmDeleteEntries closes deleted leaves and prunes dead history stops", async () => {
     const workspace = getTestWorkspace();
     const surviving = workspace.getLeaf({

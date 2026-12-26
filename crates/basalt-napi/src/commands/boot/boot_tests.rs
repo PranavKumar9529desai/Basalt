@@ -17,6 +17,7 @@ fn boot_result(status: &str) -> BootResult {
         settings: Default::default(),
         vault_settings: Default::default(),
         workspace: Default::default(),
+        workspace_recovery: None,
         timings: Default::default(),
         indexing: false,
         theme_bundle: None,

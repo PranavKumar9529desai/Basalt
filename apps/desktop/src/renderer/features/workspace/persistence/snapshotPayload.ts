@@ -57,6 +57,7 @@ export interface WorkspaceSaveState {
   pinnedCommands: readonly string[];
   commandRecents: readonly string[];
   openFolders: Iterable<string>;
+  recentFiles: readonly string[];
   recentTemplates: readonly string[];
 }
 
@@ -170,8 +171,8 @@ export interface WorkspaceSavePayload {
 }
 
 /**
- * One clean v5 `save_workspace_state` payload (ADR-0152). `openFolders`
- * lives solely inside `tabs.root.openFolders`; legacy outer duplicates
+ * One clean v5 `save_workspace_state` payload (ADR-0152). `openFolders` and
+ * `recentFiles` live solely inside `tabs.root`; legacy outer duplicates
  * (`treeExpandedFolders`, `recentFiles`) and stale inner `vaultTree` are
  * omitted.
  */
@@ -189,6 +190,7 @@ export function buildWorkspaceSavePayload(
     right: input.snapshot.right,
     active: input.snapshot.active,
     openFolders: Array.from(input.openFolders),
+    recentFiles: [...input.recentFiles],
   };
   return {
     snapshot: {

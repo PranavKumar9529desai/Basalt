@@ -116,7 +116,7 @@ describe("migrateToV5", () => {
     ]);
     expect("vaultTree" in result.snapshot).toBe(false);
     expect("treeExpandedFolders" in result.snapshot).toBe(false);
-    expect("recentFiles" in result.snapshot).toBe(false);
+    expect(result.snapshot.recentFiles).toEqual(["notes/a.md"]);
     expect(validateWorkspaceSnapshot(result.snapshot).ok).toBe(true);
   });
 
@@ -129,7 +129,7 @@ describe("migrateToV5", () => {
     expect(result.snapshot.openFolders).toEqual(["notes", "projects/2026"]);
     expect("vaultTree" in result.snapshot).toBe(false);
     expect("treeExpandedFolders" in result.snapshot).toBe(false);
-    expect("recentFiles" in result.snapshot).toBe(false);
+    expect(result.snapshot.recentFiles).toEqual(["notes/a.md"]);
     expect(validateWorkspaceSnapshot(result.snapshot).ok).toBe(true);
   });
 

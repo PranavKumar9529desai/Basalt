@@ -85,6 +85,7 @@ export async function openNote(
   const route =
     routeEntrySync(targetPath, treeIndex.byPath) ??
     (await routeEntry(targetPath, treeIndex.byPath));
+  if (getAppRuntime() !== runtimeAtStart || getOptionalVaultPresentation() !== presentationAtStart) return null;
   if (route.kind === "system") {
     await openInSystem(targetPath);
     return null;
@@ -136,6 +137,7 @@ export async function openNote(
   }
 
   const runtime = getAppRuntime();
+  if (runtime !== runtimeAtStart || getOptionalVaultPresentation() !== presentationAtStart) return null;
   if (runtime) {
     if (
       mode === "current" &&

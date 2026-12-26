@@ -1,4 +1,4 @@
-import { createCommandService, getPinnedCommands, getRecentCommands, type CommandService } from "@workspace/commands/pure";
+import { createCommandService, type CommandService } from "@workspace/commands/pure";
 import { createCommandDeclarationServices, createKeybindingService, createScopeManager, type KeybindingService, type ScopeManager } from "@workspace/keybindings/pure";
 import { createHostDevBridge } from "../shared/dev/hostDevBridge";
 import type { HostDevBridge } from "../shared/dev";
@@ -34,9 +34,6 @@ import type { EditorViewServices } from "../features/editor/types";
 type WorkspacePersistenceController = InstanceType<
   typeof Workspace.PersistenceController
 >;
-type WorkspaceSaveState = Parameters<
-  typeof Workspace.saveWorkspaceSnapshot
->[0]["state"];
 import {
   expectSuccess,
   listen as platformListen,
@@ -67,6 +64,7 @@ import {
   createHostPresentation,
   type HostPresentation,
 } from "../shared/app/hostPresentation";
+import { createWorkspaceCommandsPresentation, readWorkspaceSaveState, type WorkspaceCommandsPresentation } from "../shared/commands/workspaceCommandsPresentation";
 import { getActiveBasaltHost } from "../shared/session/hostRef";
 import { registerAppViews } from "./appViews";
 import type { OverlayHost } from "./overlayHost";
@@ -97,6 +95,7 @@ export interface AppRuntime extends AppRuntimeLike, VaultRuntime {
   readonly wasm: WasmRuntimeService<unknown>;
   readonly devBridge: HostDevBridge;
   readonly hostPresentation: HostPresentation;
+  readonly workspaceCommands: WorkspaceCommandsPresentation;
   readonly disposables: DisposableStore;
   hydrate(raw: unknown): string;
   flush(options?: {
@@ -134,21 +133,6 @@ export interface CreateAppRuntimeOptions {
    * because the host owns the single quit barrier across splash and active.
    */
   manageQuitListener?: boolean;
-}
-
-/**
- * Live state the persistence feature cannot read itself: pinned commands,
- * recent commands, open folders, and recent templates. The runtime injects it
- * into the clean v5 save payload (ADR-0152).
- */
-function readWorkspaceSaveState(app: App): WorkspaceSaveState {
-  return {
-    pinnedCommands: getPinnedCommands(),
-    commandRecents: getRecentCommands(),
-    openFolders: app.presentation.vaultTree.store.getState().openFolders,
-    recentTemplates:
-      app.presentation.templates.recents.getState().recentTemplates,
-  };
 }
 
 /**
@@ -194,6 +178,7 @@ export function createAppRuntime(
   disposables.add(bindPluginHostClient(app.plugins));
 
   let workspaceRef: Workspace | null = null;
+  let workspaceCommands!: WorkspaceCommandsPresentation;
   const persistence = new Workspace.PersistenceController({
     capture: () => {
       if (!workspaceRef)
@@ -207,7 +192,7 @@ export function createAppRuntime(
         workspace: workspaceRef,
         snapshot,
         immediate,
-        state: readWorkspaceSaveState(app),
+        state: readWorkspaceSaveState(app, workspaceCommands),
         viewStates: app.viewStates,
       });
     },
@@ -227,6 +212,10 @@ export function createAppRuntime(
     },
   });
   workspaceRef = workspace;
+  workspaceCommands = createWorkspaceCommandsPresentation(() => {
+    workspace.requestSaveLayout();
+  });
+  disposables.add(workspaceCommands);
   let hydrating = false;
   disposables.add(
     app.recents.subscribe(() => {
@@ -442,6 +431,7 @@ export function createAppRuntime(
       options.boot,
       disposables,
       activeContributions,
+      workspaceCommands,
     );
   }
 
@@ -450,6 +440,7 @@ export function createAppRuntime(
       app.plugins.reset();
       pluginUi.reset();
       app.presentation.reset();
+      workspaceCommands.clearRecents();
     }),
   );
 
@@ -543,6 +534,7 @@ export function createAppRuntime(
     wasm: activeWasm,
     devBridge: activeDevBridge,
     hostPresentation,
+    workspaceCommands,
     disposables,
     vaultPath: options.vaultPath ?? null,
     get events() { return app.events; }, get recents() { return app.recents; },
@@ -556,11 +548,18 @@ export function createAppRuntime(
     hydrate(raw: unknown): string {
       hydrating = true;
       try {
+        const lastKnownGood = options.boot?.workspace_recovery ?? undefined;
         const result = Workspace.hydrateWorkspaceSnapshot(raw, {
           vaultPath: options.vaultPath ?? undefined,
+          ...(lastKnownGood !== undefined ? { lastKnownGood } : {}),
           createDefault: () => createRegistryDefaultSnapshot(app),
         });
-        app.recents.setRecents(recentsFromBoot(raw));
+        app.recents.setRecents(
+          recentsFromBoot(raw, {
+            vaultPath: options.vaultPath ?? undefined,
+            lastKnownGood,
+          }),
+        );
         if (options.vaultPath) {
           app.recents.normalizePathsForVault(options.vaultPath);
         }

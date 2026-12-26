@@ -196,6 +196,7 @@ describe("buildWorkspaceSavePayload", () => {
       pinnedCommands: ["app:open-settings"],
       commandRecents: ["workspace:quick-switcher", "unknown:command"],
       openFolders: new Set(["notes", "archive"]),
+      recentFiles: ["notes/a.md", "notes/b.md"],
       recentTemplates: ["meeting.md"],
     });
 
@@ -204,6 +205,7 @@ describe("buildWorkspaceSavePayload", () => {
     expect(payload.snapshot.tabs.root).toEqual({
       ...snapshot,
       openFolders: ["notes", "archive"],
+      recentFiles: ["notes/a.md", "notes/b.md"],
     });
     expect(payload.snapshot.pinnedCommands).toEqual(["app:open-settings"]);
     expect(payload.snapshot.commandRecents).toEqual([
@@ -223,6 +225,7 @@ describe("buildWorkspaceSavePayload", () => {
       pinnedCommands: [],
       commandRecents: [],
       openFolders: [],
+      recentFiles: [],
       recentTemplates: [],
       harvestedFileViewStates: [
         { path: "a.md", state: '{"scroll":1}' },
@@ -262,6 +265,7 @@ describe("saveWorkspaceSnapshot", () => {
         pinnedCommands: ["app:open-settings"],
         commandRecents: ["editor:save", "disabled:command"],
         openFolders: ["notes"],
+        recentFiles: ["a.md"],
         recentTemplates: [],
       },
       viewStates: {
@@ -285,7 +289,11 @@ describe("saveWorkspaceSnapshot", () => {
     };
     expect(saved.version).toBe(1);
     expect(saved.tabs.version).toBe(5);
-    expect(saved.tabs.root).toEqual({ ...snapshot, openFolders: ["notes"] });
+    expect(saved.tabs.root).toEqual({
+      ...snapshot,
+      openFolders: ["notes"],
+      recentFiles: ["a.md"],
+    });
     expect(saved.pinnedCommands).toEqual(["app:open-settings"]);
     expect(saved.commandRecents).toEqual(["editor:save", "disabled:command"]);
     expect("treeExpandedFolders" in saved).toBe(false);
@@ -330,6 +338,7 @@ describe("saveWorkspaceSnapshot", () => {
         pinnedCommands: [],
         commandRecents: [],
         openFolders: [],
+        recentFiles: [],
         recentTemplates: [],
       },
       viewStates: {
@@ -372,6 +381,7 @@ describe("saveWorkspaceSnapshot", () => {
           pinnedCommands: [],
           commandRecents: [],
           openFolders: [],
+          recentFiles: [],
           recentTemplates: [],
         },
         viewStates: {

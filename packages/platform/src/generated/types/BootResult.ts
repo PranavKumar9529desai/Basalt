@@ -29,6 +29,11 @@ settings: Record<string, unknown>,
  */
 workspace: WorkspaceSnapshot, 
 /**
+ * Prior durable workspace snapshot record from the redb recovery table,
+ * used as last-known-good layout fallback when the live layout is invalid.
+ */
+workspace_recovery?: WorkspaceSnapshot, 
+/**
  * Vault-scoped settings, Tier 2 per ADR-030 §6 (ADR-083 §2.1); empty for
  * no-vault boots. The frontend merges this over the global tier.
  */

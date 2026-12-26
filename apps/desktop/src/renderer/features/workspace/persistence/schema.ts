@@ -47,10 +47,12 @@ export type SerializedSidedock = {
 
 /**
  * Clean workspace snapshot v5 (ADR-0152):
- * - No outer duplicates (`treeExpandedFolders`, `recentFiles`).
+ * - No legacy outer duplicates (`treeExpandedFolders`, `recentFiles`).
  * - No inner `vaultTree.expandedPaths` or `vaultTree.sortOrder`.
  * - `openFolders` is explorer/workspace presentation state; sort order comes
  *   solely from settings.
+ * - `recentFiles` is the canonical v5 recent-note path list validated here;
+ *   the legacy outer snapshot field is migration input only.
  */
 export type WorkspaceSnapshotV5 = {
   version: typeof WORKSPACE_SNAPSHOT_VERSION;
@@ -59,6 +61,7 @@ export type WorkspaceSnapshotV5 = {
   right: SerializedSidedock;
   active: string | null;
   openFolders?: string[];
+  recentFiles?: string[];
 };
 
 /** Legacy v4 vault-tree slice retained strictly as migration input (`migrateToV5`). */

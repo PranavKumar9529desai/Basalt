@@ -233,10 +233,7 @@ async fn perform_set_vault(
         // tree bytes, prewarmed suggestions and installed search.
         Some(Some((note_count, known_mtimes, tree))) => {
             let settings = state.config.read().settings.clone();
-            let workspace = state
-                .current_workspace_db()
-                .and_then(|db| db.load_snapshot_or_recover().ok())
-                .unwrap_or_default();
+            let (workspace, workspace_recovery) = super::load_boot_workspace(state);
 
             let boot_result = BootResult {
                 vault_path: Some(vault_path.clone()),
@@ -246,6 +243,7 @@ async fn perform_set_vault(
                 settings,
                 vault_settings: state.vault_settings.read().clone(),
                 workspace,
+                workspace_recovery,
                 timings: HashMap::new(),
                 indexing: false,
                 theme_bundle,
@@ -317,10 +315,7 @@ async fn perform_set_vault(
             *new_session.search.write() = None;
 
             let settings = state.config.read().settings.clone();
-            let workspace = state
-                .current_workspace_db()
-                .and_then(|db| db.load_snapshot_or_recover().ok())
-                .unwrap_or_default();
+            let (workspace, workspace_recovery) = super::load_boot_workspace(state);
 
             let boot_result = BootResult {
                 vault_path: Some(vault_path.clone()),
@@ -330,6 +325,7 @@ async fn perform_set_vault(
                 settings,
                 vault_settings: state.vault_settings.read().clone(),
                 workspace,
+                workspace_recovery,
                 timings: HashMap::new(),
                 indexing: !paths.is_empty(),
                 theme_bundle,

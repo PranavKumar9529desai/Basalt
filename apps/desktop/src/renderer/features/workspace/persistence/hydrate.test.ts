@@ -170,6 +170,7 @@ describe("hydrateWorkspaceSnapshot", () => {
     expect(result.source).toBe("migrated-v4");
     expect(result.snapshot.version).toBe(5);
     expect(result.snapshot.openFolders).toEqual(["notes/v4"]);
+    expect(result.snapshot.recentFiles).toEqual(["notes/a.md"]);
     expect("vaultTree" in result.snapshot).toBe(false);
   });
 

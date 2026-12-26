@@ -1,17 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  clearRecentCommands,
   getRecentCommands,
   recordRecentCommand,
   setRecentCommands,
-  setRecentStorageAdapter,
 } from "@workspace/commands";
 import { createFakeTransport, type FakeTransport } from "../shared/app/testing";
 import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import { resolveActiveController } from "../shared/actions/activeEditor";
 import { getEditorControllerRegistry } from "../features/editor";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
-import { initWorkspaceCommandRecents } from "../shared/commands/workspaceCommandRecents";
+import type { BootResult } from "../features/vault";
 
 function fakeTransport(): FakeTransport & { queries: FakeTransport["calls"] } {
   const transport = createFakeTransport();
@@ -270,34 +268,189 @@ describe("createAppRuntime", () => {
     }
   });
 
-  it("persists command recents through the workspace save path", async () => {
+  it("persists command recents through the runtime-owned workspace save path", async () => {
     const transport = fakeTransport();
     runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
-    try {
-      runtime.hydrate(null);
-      initWorkspaceCommandRecents([], () => {
-        getAppRuntime()?.workspace.requestSaveLayout();
-      });
-      recordRecentCommand("editor:save");
-      recordRecentCommand("workspace:quick-switcher");
-      recordRecentCommand("editor:save");
+    runtime.hydrate(null);
+    recordRecentCommand("editor:save");
+    recordRecentCommand("workspace:quick-switcher");
+    recordRecentCommand("editor:save");
 
-      await expect(runtime.flush()).resolves.toBe("written");
-      const saves = transport.queries.filter(
-        (q) => q.endpoint === "save_workspace_state",
-      );
-      expect(saves).toHaveLength(1);
-      const snapshot = saves[0]!.args?.snapshot as {
-        commandRecents: string[];
-      };
-      expect(snapshot.commandRecents).toEqual([
-        "editor:save",
-        "workspace:quick-switcher",
-      ]);
-    } finally {
-      setRecentStorageAdapter(null);
-      clearRecentCommands();
-    }
+    await expect(runtime.flush()).resolves.toBe("written");
+    const saves = transport.queries.filter(
+      (q) => q.endpoint === "save_workspace_state",
+    );
+    expect(saves).toHaveLength(1);
+    const snapshot = saves[0]!.args?.snapshot as {
+      commandRecents: string[];
+    };
+    expect(snapshot.commandRecents).toEqual([
+      "editor:save",
+      "workspace:quick-switcher",
+    ]);
+  });
+
+  it("round-trips recent files through v5 save and reload", async () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
+    runtime.hydrate(null);
+    runtime.app.recents.setRecents(["notes/a.md", "notes/b.md"]);
+    runtime.persistence.schedule();
+
+    await expect(runtime.flush()).resolves.toBe("written");
+    const save = transport.queries.find(
+      (q) => q.endpoint === "save_workspace_state",
+    );
+    expect(save).toBeDefined();
+    const saved = save!.args?.snapshot as {
+      tabs: { version: number; root: { recentFiles: string[] } };
+    };
+    expect(saved.tabs.version).toBe(5);
+    expect(saved.tabs.root.recentFiles).toEqual(["notes/a.md", "notes/b.md"]);
+    expect("recentFiles" in (saved as Record<string, unknown>)).toBe(false);
+
+    runtime.dispose();
+    runtime = null;
+    runtime = createAppRuntime({
+      vaultPath: "/vault",
+      directTransport: fakeTransport(),
+      listen: transport.listen,
+    });
+    expect(runtime.hydrate(saved)).toBe("v5");
+    expect([...runtime.app.recents.paths]).toEqual(["notes/a.md", "notes/b.md"]);
+  });
+
+  it("keeps v4 legacy recentFiles through migration on boot hydration", () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
+    const v4 = {
+      version: 1,
+      tabs: {
+        version: 4,
+        tabs: [],
+        root: {
+          version: 4,
+          main: {
+            id: "pane-main",
+            type: "tabs",
+            currentTab: 0,
+            children: [
+              {
+                id: "leaf-a",
+                type: "leaf",
+                state: { type: "markdown", state: { path: "notes/a.md" } },
+              },
+            ],
+          },
+          left: {
+            id: "sidedock-left",
+            type: "split",
+            direction: "vertical",
+            collapsed: false,
+            width: 280,
+            children: [],
+          },
+          right: {
+            id: "sidedock-right",
+            type: "split",
+            direction: "vertical",
+            collapsed: true,
+            width: 300,
+            children: [],
+          },
+          active: "leaf-a",
+        },
+      },
+      recentFiles: ["notes/a.md", "notes/b.md"],
+    };
+    expect(runtime.hydrate(v4)).toBe("migrated-v4");
+    expect([...runtime.app.recents.paths]).toEqual(["notes/a.md", "notes/b.md"]);
+  });
+
+  it("boots from workspace_recovery when the live v5 layout is structurally invalid", () => {
+    const transport = fakeTransport();
+    const recovery = {
+      version: 1,
+      tabs: {
+        version: 5,
+        tabs: [],
+        root: {
+          version: 5,
+          main: {
+            id: "pane-main",
+            type: "tabs",
+            currentTab: 0,
+            children: [
+              {
+                id: "leaf-recovered",
+                type: "leaf",
+                state: { type: "markdown", state: { path: "notes/recovered.md" } },
+              },
+            ],
+          },
+          left: {
+            id: "sidedock-left",
+            type: "split",
+            direction: "vertical",
+            collapsed: false,
+            width: 280,
+            children: [],
+          },
+          right: {
+            id: "sidedock-right",
+            type: "split",
+            direction: "vertical",
+            collapsed: true,
+            width: 300,
+            children: [],
+          },
+          active: "leaf-recovered",
+          openFolders: ["notes"],
+          recentFiles: ["notes/recovered.md"],
+        },
+      },
+    };
+    const boot = {
+      vault_path: "/vault",
+      note_count: 1,
+      status: "loaded_cache",
+      tree: [],
+      settings: {},
+      vault_settings: {},
+      workspace: {
+        version: 1,
+        tabs: {
+          version: 5,
+          tabs: [],
+          root: {
+            version: 5,
+            main: { id: "broken-main" },
+            left: null,
+            right: null,
+            active: 1,
+          },
+        },
+      },
+      workspace_recovery: recovery,
+      timings: {},
+      indexing: false,
+      theme_bundle: null,
+    } as unknown as BootResult;
+    runtime = createAppRuntime({
+      vaultPath: "/vault",
+      directTransport: transport,
+      listen: transport.listen,
+      boot,
+    });
+
+    expect(runtime.hydrate(boot.workspace)).toBe("last-known-good");
+    expect(runtime.workspace.getLeafById("leaf-recovered")?.state.path).toBe(
+      "notes/recovered.md",
+    );
+    expect([...runtime.app.recents.paths]).toEqual(["notes/recovered.md"]);
+    expect(
+      [...runtime.app.presentation.vaultTree.store.getState().openFolders],
+    ).toEqual(["notes"]);
   });
 
   it("applies theme bundle updates from the hub events", () => {

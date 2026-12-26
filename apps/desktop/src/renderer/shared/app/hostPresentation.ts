@@ -38,6 +38,8 @@ export interface HostPresentation {
     client: SettingsClientLike,
     events?: SettingsEventsLike,
   ): () => void;
+  /** Close transient modals/preview and clear vault-scoped settings data. */
+  resetForVaultSwitch(): void;
   dispose(): void;
 }
 
@@ -83,6 +85,20 @@ export function createHostPresentation(): HostPresentation {
     vaultSwitch,
     bindSettingsClient(client, events): () => void {
       return settingsData.bind(client, events);
+    },
+    resetForVaultSwitch(): void {
+      const palette = commandPalette.getState();
+      if (palette.open) palette.closePalette();
+      const settings = settingsModal.getState();
+      if (settings.isOpen) settings.close();
+      const preview = themePreview.getState();
+      if (preview.isOpen) {
+        if (preview.initialThemeId) preview.revert();
+        else preview.close();
+      } else {
+        preview.close();
+      }
+      settingsData.resetForVaultSwitch();
     },
     dispose(): void {
       settingsRegistry.dispose();

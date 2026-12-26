@@ -57,12 +57,13 @@ pub fn save_workspace_state_impl(
 ) -> AppResult<()> {
     let vault_p = Path::new(vault_path);
 
+    // ADR-0152: v5 snapshots carry folder expansion in `tabs.root.openFolders`
+    // and recent files in `tabs.root.recentFiles`; migrate legacy outer recents
+    // into the canonical home before clearing the duplicate field.
+    crate::core::workspace::migrate_v5_legacy_recent_files(&mut snapshot);
     if let Some(tabs) = &mut snapshot.tabs {
         if tabs.version >= 5 {
-            // ADR-0152: v5 snapshots carry folder expansion inside `tabs.root.openFolders`
-            // and never persist legacy outer duplicate fields.
             snapshot.tree_expanded_folders.clear();
-            snapshot.recent_files.clear();
         }
         for tab in &mut tabs.tabs {
             crate::workspace::normalize_workspace_paths(vault_p, tab);

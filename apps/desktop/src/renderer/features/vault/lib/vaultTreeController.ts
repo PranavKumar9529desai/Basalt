@@ -70,7 +70,7 @@ function columnarSnapshot(
 ): VaultTreeSnapshot {
   return {
     get treeNodes(): FlatTreeNode[] {
-      return treeIndex.toFlatNodes();
+      return this.treeIndex.toFlatNodes();
     },
     treeIndex,
     visibleNodes,

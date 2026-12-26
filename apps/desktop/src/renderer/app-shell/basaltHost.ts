@@ -202,6 +202,8 @@ export class BasaltHost implements ActiveBasaltHost {
       if (!bootResult.vault_path) {
         this.settings.replaceVaultOverlay(bootResult.settings, bootResult.vault_settings);
         this.detachAndDisposeRuntime();
+        this.overlayHost.resetForVaultSwitch();
+        this.services.resetForVaultSwitch();
         await this.enterSplash();
       } else {
         const mod = await this.loadVaultModule();

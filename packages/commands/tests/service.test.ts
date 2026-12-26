@@ -1,17 +1,36 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandService, createCommandService } from "../src/service";
 import {
   clearPinnedCommands,
+  createPinnedCommandsStore,
   setPinnedCommands,
+  setPinnedStorageAdapter,
   togglePinnedCommand,
 } from "../src/pinned";
-import { clearRecentCommands, recordRecentCommand } from "../src/recents";
+import {
+  clearRecentCommands,
+  createRecentCommandsStore,
+  recordRecentCommand,
+  setRecentStorageAdapter,
+} from "../src/recents";
 
 const ids = ["test:pin-first", "test:pin-second", "test:recent", "test:alpha", "test:disabled"];
+
+let releasePins: (() => void) | null = null;
+let releaseRecents: (() => void) | null = null;
+
+beforeEach(() => {
+  releasePins = setPinnedStorageAdapter(createPinnedCommandsStore());
+  releaseRecents = setRecentStorageAdapter(createRecentCommandsStore());
+});
 
 afterEach(() => {
   clearRecentCommands();
   clearPinnedCommands();
+  releasePins?.();
+  releaseRecents?.();
+  releasePins = null;
+  releaseRecents = null;
 });
 
 describe("CommandService ranking", () => {

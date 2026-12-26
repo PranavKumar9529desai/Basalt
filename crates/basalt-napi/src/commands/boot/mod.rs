@@ -62,6 +62,7 @@ fn superseded_boot(timings: HashMap<String, u64>) -> BootResult {
         settings: Default::default(),
         vault_settings: Default::default(),
         workspace: Default::default(),
+        workspace_recovery: None,
         timings,
         indexing: false,
         theme_bundle: None,
@@ -88,6 +89,23 @@ fn log_boot_timeline(status: &str, timings: &HashMap<String, u64>) {
     eprintln!("[boot] status={status} {}", phases.join(" "));
 }
 
+/// Load the live workspace snapshot plus the durable last-known-good recovery
+/// record so the renderer can reject a structurally invalid live layout and
+/// hydrate the recovery payload instead of silently falling back to defaults.
+pub(super) fn load_boot_workspace(
+    state: &AppState,
+) -> (
+    basalt_types::WorkspaceSnapshot,
+    Option<basalt_types::WorkspaceSnapshot>,
+) {
+    let Some(db) = state.current_workspace_db() else {
+        return (basalt_types::WorkspaceSnapshot::default(), None);
+    };
+    let workspace = db.load_snapshot_or_recover().unwrap_or_default();
+    let recovery = db.load_snapshot_recovery().ok().flatten();
+    (workspace, recovery)
+}
+
 #[derive(Serialize, Clone, ts_rs::TS)]
 pub struct BootResult {
     /// Absolute path of the vault that was loaded, if any.
@@ -104,6 +122,11 @@ pub struct BootResult {
     pub settings: std::collections::HashMap<String, serde_json::Value>,
     /// Per-vault workspace state from .basalt/workspace.redb (Tier 3: vault-local)
     pub workspace: basalt_types::WorkspaceSnapshot,
+    /// Prior durable workspace snapshot record from the redb recovery table,
+    /// used as last-known-good layout fallback when the live layout is invalid.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_recovery: Option<basalt_types::WorkspaceSnapshot>,
     /// Vault-scoped settings, Tier 2 per ADR-030 §6 (ADR-083 §2.1); empty for
     /// no-vault boots. The frontend merges this over the global tier.
     #[ts(type = "Record<string, unknown>")]

@@ -6,8 +6,13 @@ import {
   setRecentStorageAdapter,
 } from "@workspace/commands/pure";
 import { initWorkspaceCommandRecents } from "./workspaceCommandRecents";
+import type { WorkspaceCommandRecentsController } from "./workspaceCommandRecents";
+
+let controller: WorkspaceCommandRecentsController | null = null;
 
 afterEach(() => {
+  controller?.dispose();
+  controller = null;
   setRecentStorageAdapter(null);
   clearRecentCommands();
 });
@@ -15,8 +20,7 @@ afterEach(() => {
 describe("workspace command recents adapter", () => {
   it("hydrates normalized history without persisting the seed", () => {
     const onPersist = vi.fn();
-
-    initWorkspaceCommandRecents(
+    controller = initWorkspaceCommandRecents(
       ["workspace:quick-switcher", "unknown:command", "workspace:quick-switcher"],
       onPersist,
     );
@@ -28,9 +32,9 @@ describe("workspace command recents adapter", () => {
     expect(onPersist).not.toHaveBeenCalled();
   });
 
-  it("persists promoted recents and clears through the adapter", () => {
+  it("persists promoted recents and clears through the runtime-owned store", () => {
     const onPersist = vi.fn();
-    initWorkspaceCommandRecents(["a", "b"], onPersist);
+    controller = initWorkspaceCommandRecents(["a", "b"], onPersist);
 
     recordRecentCommand("c");
     expect(getRecentCommands()).toEqual(["c", "a", "b"]);
@@ -46,20 +50,43 @@ describe("workspace command recents adapter", () => {
   });
 
   it("replaces the previous vault's history on re-initialization", () => {
-    initWorkspaceCommandRecents(["vault-a", "other"], () => {});
+    const first = initWorkspaceCommandRecents(["vault-a", "other"], () => {});
     recordRecentCommand("vault-a-new");
     expect(getRecentCommands()).toEqual(["vault-a-new", "vault-a", "other"]);
 
-    initWorkspaceCommandRecents(["vault-b"], () => {});
+    first.dispose();
+    controller = initWorkspaceCommandRecents(["vault-b"], () => {});
     expect(getRecentCommands()).toEqual(["vault-b"]);
   });
 
   it("caps hydrated history at one hundred entries", () => {
     const many = Array.from({ length: 120 }, (_, index) => `cmd-${index}`);
-    initWorkspaceCommandRecents(many, () => {});
+    controller = initWorkspaceCommandRecents(many, () => {});
 
     expect(getRecentCommands()).toHaveLength(100);
     expect(getRecentCommands()[0]).toBe("cmd-0");
     expect(getRecentCommands()[99]).toBe("cmd-99");
+  });
+
+  it("ignores writes after dispose and starts clean without old callbacks", () => {
+    const oldPersist = vi.fn();
+    const old = initWorkspaceCommandRecents(["old-vault"], oldPersist);
+    old.dispose();
+    controller = null;
+
+    recordRecentCommand("late-command");
+    clearRecentCommands();
+    expect(oldPersist).not.toHaveBeenCalled();
+    expect(getRecentCommands()).toEqual([]);
+
+    const newPersist = vi.fn();
+    controller = initWorkspaceCommandRecents(["new-vault"], newPersist);
+    expect(getRecentCommands()).toEqual(["new-vault"]);
+    recordRecentCommand("new-vault-next");
+    expect(newPersist).toHaveBeenLastCalledWith([
+      "new-vault-next",
+      "new-vault",
+    ]);
+    expect(oldPersist).not.toHaveBeenCalled();
   });
 });

@@ -529,7 +529,12 @@ export function createSignalStore<T extends object>(
     const previous = state.peek();
     const patch = typeof partial === "function" ? partial(previous) : partial;
     if (!patch) return;
-    state.set({ ...previous, ...patch });
+    // Preserve property descriptors so lazy getters on projected state stay
+    // lazy across updates instead of being invoked by object spread.
+    const next = {} as T;
+    Object.defineProperties(next, Object.getOwnPropertyDescriptors(previous));
+    Object.defineProperties(next, Object.getOwnPropertyDescriptors(patch));
+    state.set(next);
   };
   state.set(initializer(set, get));
 

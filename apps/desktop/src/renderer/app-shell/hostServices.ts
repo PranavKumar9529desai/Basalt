@@ -105,6 +105,7 @@ export function createHostServices(
     fileDrag,
     presentation,
     resetForVaultSwitch(): void {
+      presentation.resetForVaultSwitch();
       fileDrag.reset();
       keymap.clearContext();
       scopeManager.reset();

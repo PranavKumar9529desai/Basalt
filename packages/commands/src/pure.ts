@@ -47,6 +47,7 @@ export { REQUIRED_DEFAULT_KEYBINDINGS } from "./default-keybindings";
 export { fuzzyMatch, type FuzzyMatchResult } from "@workspace/utils/pure";
 export {
   clearRecentCommands,
+  createRecentCommandsStore,
   getRecentCommands,
   normalizeRecentCommands,
   recordRecentCommand,
@@ -54,10 +55,12 @@ export {
   setRecentStorageAdapter,
   subscribeRecentCommands,
   type RecentChangeListener,
+  type RecentCommandsStore,
   type RecentStorageAdapter,
 } from "./recents";
 export {
   clearPinnedCommands,
+  createPinnedCommandsStore,
   getPinnedCommands,
   isPinnedCommand,
   setPinnedCommands,
@@ -65,5 +68,6 @@ export {
   subscribePinnedCommands,
   togglePinnedCommand,
   type PinChangeListener,
+  type PinnedCommandsStore,
   type PinnedStorageAdapter,
 } from "./pinned";

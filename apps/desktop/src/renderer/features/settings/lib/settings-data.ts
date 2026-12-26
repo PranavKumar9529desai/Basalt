@@ -84,6 +84,8 @@ export interface SettingsDataStore {
   replaceValues(values: Record<string, unknown>): void;
   applyChanged(key: string, value: unknown): void;
   bind(client: SettingsClientLike, events?: SettingsEventsLike): () => void;
+  /** Unbind the client and drop vault-scoped values for a vault switch. */
+  resetForVaultSwitch(): void;
   dispose(): void;
 }
 
@@ -96,6 +98,12 @@ export function createSettingsDataStore(
   let boundClient: SettingsClientLike | null = null;
   let boundUnsubscribe: (() => void) | null = null;
   let disposed = false;
+
+  const detachClient = (): void => {
+    boundClient = null;
+    boundUnsubscribe?.();
+    boundUnsubscribe = null;
+  };
 
   const getSnapshot = (): Record<string, unknown> => values.peek();
 
@@ -164,14 +172,15 @@ export function createSettingsDataStore(
     replaceValues,
     applyChanged,
     bind(client: SettingsClientLike, events?: SettingsEventsLike): () => void {
-      boundUnsubscribe?.();
-      boundUnsubscribe = null;
+      detachClient();
       boundClient = client;
       const completed = createSettingsValues(client.getAll());
       client.applyAll(completed);
       replaceValues(client.getAll());
-      const handler: ChangedListener = ({ key, value }) =>
+      const handler: ChangedListener = ({ key, value }) => {
+        if (boundClient !== client) return;
         applyChanged(key, value);
+      };
       boundUnsubscribe = client.onChanged
         ? client.onChanged(handler)
         : events
@@ -179,17 +188,22 @@ export function createSettingsDataStore(
           : null;
       return () => {
         if (boundClient !== client) return;
-        boundClient = null;
-        boundUnsubscribe?.();
-        boundUnsubscribe = null;
+        detachClient();
       };
+    },
+    resetForVaultSwitch(): void {
+      if (disposed) return;
+      detachClient();
+      const appValues: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(getSnapshot())) {
+        if (settingScope(key) !== "vault") appValues[key] = value;
+      }
+      replaceValues(createSettingsValues(appValues));
     },
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      boundClient = null;
-      boundUnsubscribe?.();
-      boundUnsubscribe = null;
+      detachClient();
     },
   };
   return store;

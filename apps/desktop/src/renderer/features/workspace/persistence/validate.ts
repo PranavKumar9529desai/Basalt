@@ -243,11 +243,11 @@ export function validateWorkspaceSnapshot(value: unknown): SnapshotValidation {
         reason: "v5 snapshot must not contain legacy treeExpandedFolders",
       };
     }
-    if ("recentFiles" in value && value.recentFiles !== undefined) {
-      return {
-        ok: false,
-        reason: "v5 snapshot must not contain legacy recentFiles",
-      };
+    if (
+      value.recentFiles !== undefined &&
+      !isStringArray(value.recentFiles)
+    ) {
+      return { ok: false, reason: "recentFiles is not a string array" };
     }
     const main = validateNode(value.main, 0);
     if (!main.ok) return main;

@@ -67,6 +67,39 @@ pub enum WorkspaceDbError {
     Serialization(#[from] serde_json::Error),
 }
 
+/// Move legacy v3/v4 outer `recentFiles` into the validated v5 snapshot root
+/// (`tabs.root.recentFiles`) without dropping persisted recent-note paths.
+/// The outer field is cleared as a legacy duplicate once migrated.
+pub fn migrate_v5_legacy_recent_files(snapshot: &mut WorkspaceSnapshot) {
+    let Some(tabs) = snapshot.tabs.as_mut() else {
+        return;
+    };
+    if tabs.version < 5 {
+        return;
+    }
+    let Some(root) = tabs.root.as_mut().and_then(Value::as_object_mut) else {
+        return;
+    };
+    let root_has_recents = match root.get("recentFiles") {
+        Some(Value::Array(items)) => !items.is_empty(),
+        _ => false,
+    };
+    if !root_has_recents && !snapshot.recent_files.is_empty() {
+        root.insert(
+            "recentFiles".to_string(),
+            Value::Array(
+                snapshot
+                    .recent_files
+                    .iter()
+                    .cloned()
+                    .map(Value::String)
+                    .collect(),
+            ),
+        );
+    }
+    snapshot.recent_files.clear();
+}
+
 #[derive(Clone)]
 pub struct WorkspaceDb {
     db: Arc<Database>,
@@ -287,7 +320,8 @@ impl WorkspaceDb {
         else {
             return Ok(None);
         };
-        let decoded: WorkspaceSnapshot = serde_json::from_slice(entry.value())?;
+        let mut decoded: WorkspaceSnapshot = serde_json::from_slice(entry.value())?;
+        migrate_v5_legacy_recent_files(&mut decoded);
         Ok(Some(decoded))
     }
 
@@ -328,6 +362,25 @@ impl WorkspaceDb {
                 .filter_map(|v| v.as_str().map(String::from))
                 .collect();
         }
+        if let Some(Value::Array(arr)) = map.get("recentFiles") {
+            snapshot.recent_files = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
+        }
+        if let Some(Value::Array(arr)) = map.get("recentTemplates") {
+            snapshot.recent_templates = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
+        }
+        if let Some(Value::Array(arr)) = map.get("commandRecents") {
+            snapshot.command_recents = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
+        }
+        migrate_v5_legacy_recent_files(&mut snapshot);
         snapshot
     }
 
@@ -743,6 +796,10 @@ mod tests {
         assert_eq!(
             root.get("openFolders"),
             Some(&serde_json::json!(["notes", "projects"]))
+        );
+        assert_eq!(
+            root.get("recentFiles"),
+            Some(&serde_json::json!(["legacy.md"]))
         );
     }
 

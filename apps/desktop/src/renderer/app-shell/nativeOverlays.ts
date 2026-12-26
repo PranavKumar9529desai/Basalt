@@ -103,6 +103,17 @@ export function mountNativeOverlays(
       if (entry.open) overlayHost.closeOverlay(kind);
     }
     overlayHandles.clear();
+    const palette = host.commandPalette.getState();
+    if (palette.open) palette.closePalette();
+    const settings = host.settingsModal.getState();
+    if (settings.isOpen) settings.close();
+    const preview = host.themePreview.getState();
+    if (preview.isOpen) {
+      if (preview.initialThemeId) preview.revert();
+      else preview.close();
+    } else {
+      preview.close();
+    }
   });
 
   // Command palette

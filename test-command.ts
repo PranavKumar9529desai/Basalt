@@ -97,6 +97,7 @@ export interface ProjectSelector {
 
 export const PROJECT_SELECTORS: readonly ProjectSelector[] = [
   { key: "desktop", project: "desktop", paths: ["apps/desktop"] },
+  { key: "app-api", project: "@workspace/app-api", paths: ["packages/app-api"] },
   { key: "benchmarks", project: "@workspace/benchmarks", paths: ["packages/benchmarks"] },
   { key: "commands", project: "@workspace/commands", paths: ["packages/commands"] },
   { key: "editor", project: "@workspace/editor", paths: ["packages/editor"] },

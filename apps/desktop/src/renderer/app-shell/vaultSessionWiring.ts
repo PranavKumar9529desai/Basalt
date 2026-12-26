@@ -13,12 +13,19 @@ type SerializedWorkspaceTabs = Extract<
   { type: "tabs" }
 >;
 
-export function recentsFromBoot(raw: unknown): string[] {
-  if (!raw || typeof raw !== "object" || !("recentFiles" in raw)) return [];
-  const recentFiles = (raw as { recentFiles?: unknown }).recentFiles;
-  return Array.isArray(recentFiles)
-    ? recentFiles.filter((path): path is string => typeof path === "string")
-    : [];
+export function recentsFromBoot(
+  raw: unknown,
+  options: { vaultPath?: string; lastKnownGood?: unknown } = {},
+): string[] {
+  const hydrated = Workspace.hydrateWorkspaceSnapshot(raw, {
+    ...(options.vaultPath !== undefined && options.vaultPath !== ""
+      ? { vaultPath: options.vaultPath }
+      : {}),
+    ...(options.lastKnownGood !== undefined
+      ? { lastKnownGood: options.lastKnownGood }
+      : {}),
+  });
+  return [...(hydrated.snapshot.recentFiles ?? [])];
 }
 
 /**
@@ -84,8 +91,14 @@ export function createRegistryDefaultSnapshot(app: App): WorkspaceSnapshotV5 {
   return { ...base, left, right };
 }
 import type { ContributionHost } from "../shared/services/ContributionHost";
-import { initWorkspaceCommandRecents } from "../shared/commands/workspaceCommandRecents";
-import { initWorkspacePins } from "../shared/commands/workspacePins";
+import {
+  initWorkspaceCommandRecents,
+  type WorkspaceCommandRecentsController,
+} from "../shared/commands/workspaceCommandRecents";
+import {
+  initWorkspacePins,
+  type WorkspacePinsController,
+} from "../shared/commands/workspacePins";
 import { registerShellCommands } from "../shared/session/shellCommands";
 
 export function createVaultResetRegistry(): VaultResetRegistry {
@@ -130,12 +143,18 @@ function hydrateSessionSlice(name: string, run: () => void): void {
  * open folders, theme bundle, shell commands, sort-order reactions) inside a
  * `VaultRuntime`'s disposal scope instead of the retired `bootstrapSession`.
  */
+export interface BootCommandPresentation {
+  readonly pins: WorkspacePinsController;
+  readonly recents: WorkspaceCommandRecentsController;
+}
+
 export function wireVaultSessionFromBoot(
   app: App,
   workspace: Workspace,
   boot: BootResult,
   disposables: DisposableStore,
   contributions?: ContributionHost,
+  commands?: BootCommandPresentation,
 ): void {
   const presentation = app.presentation;
   hydrateSessionSlice("recent templates", () => {
@@ -144,21 +163,33 @@ export function wireVaultSessionFromBoot(
       .setRecents(boot.workspace?.recentTemplates ?? []);
   });
   hydrateSessionSlice("pinned commands", () => {
-    initWorkspacePins(boot.workspace?.pinnedCommands ?? [], () => {
-      workspace.requestSaveLayout();
-    });
+    const pins =
+      commands?.pins ??
+      initWorkspacePins([], () => {
+        workspace.requestSaveLayout();
+      });
+    if (!commands) disposables.add(() => pins.dispose());
+    pins.hydrate(boot.workspace?.pinnedCommands ?? []);
   });
   hydrateSessionSlice("recent commands", () => {
+    const recents =
+      commands?.recents ??
+      initWorkspaceCommandRecents([], () => {
+        workspace.requestSaveLayout();
+      });
+    if (!commands) disposables.add(() => recents.dispose());
     const ws = boot.workspace as
       | (BootResult["workspace"] & { commandRecents?: string[] })
       | undefined;
-    initWorkspaceCommandRecents(ws?.commandRecents ?? [], () => {
-      workspace.requestSaveLayout();
-    });
+    recents.hydrate(ws?.commandRecents ?? []);
   });
   hydrateSessionSlice("vault tree folders", () => {
     const hydrated = Workspace.hydrateWorkspaceSnapshot(boot.workspace, {
       vaultPath: boot.vault_path ?? undefined,
+      ...(boot.workspace_recovery !== undefined &&
+      boot.workspace_recovery !== null
+        ? { lastKnownGood: boot.workspace_recovery }
+        : {}),
     });
     presentation.vaultTree.store
       .getState()

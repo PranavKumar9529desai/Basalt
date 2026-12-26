@@ -1,21 +1,35 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearRecentCommands,
+  createRecentCommandsStore,
   getRecentCommands,
   normalizeRecentCommands,
   recordRecentCommand,
   setRecentCommands,
   setRecentStorageAdapter,
   subscribeRecentCommands,
+  type RecentCommandsStore,
 } from "../src/recents";
 
+let store: RecentCommandsStore | null = null;
+let releaseAdapter: (() => void) | null = null;
+
+function install(initial: readonly string[] = []): RecentCommandsStore {
+  store = createRecentCommandsStore(initial);
+  releaseAdapter = setRecentStorageAdapter(store);
+  return store;
+}
+
 afterEach(() => {
-  setRecentStorageAdapter(null);
-  clearRecentCommands();
+  releaseAdapter?.();
+  releaseAdapter = null;
+  store?.dispose();
+  store = null;
 });
 
 describe("recent commands", () => {
   it("moves duplicates to the front and retains only the newest hundred", () => {
+    install();
     for (let index = 0; index < 105; index++) {
       recordRecentCommand(`command-${index}`);
     }
@@ -29,6 +43,7 @@ describe("recent commands", () => {
   });
 
   it("dedupes, bounds, and preserves order through setRecentCommands", () => {
+    install();
     setRecentCommands(["a", "b", "a", "c", ...Array.from({ length: 120 }, (_, i) => `extra-${i}`)]);
 
     expect(getRecentCommands().slice(0, 3)).toEqual(["a", "b", "c"]);
@@ -37,6 +52,7 @@ describe("recent commands", () => {
   });
 
   it("clears the history and notifies subscribers", () => {
+    install();
     recordRecentCommand("cmd-1");
     const listener = vi.fn();
     const unsubscribe = subscribeRecentCommands(listener);
@@ -48,33 +64,32 @@ describe("recent commands", () => {
     unsubscribe();
   });
 
-  it("delegates reads and writes to the active storage adapter", () => {
-    let stored: string[] = ["initial-1", "initial-2"];
-    const adapter = {
-      getRecent: () => stored,
-      setRecent: (ids: string[]) => {
-        stored = [...ids];
-      },
-    };
+  it("delegates reads and writes to the active storage adapter and clears on release", () => {
     const listener = vi.fn();
+    store = createRecentCommandsStore(["initial-1", "initial-2"]);
+    releaseAdapter = setRecentStorageAdapter(store);
     const unsubscribe = subscribeRecentCommands(listener);
 
-    setRecentStorageAdapter(adapter);
-    expect(listener).toHaveBeenCalledTimes(1);
     expect(getRecentCommands()).toEqual(["initial-1", "initial-2"]);
 
     recordRecentCommand("initial-2");
-    expect(listener).toHaveBeenCalledTimes(2);
-    expect(stored).toEqual(["initial-2", "initial-1"]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.getRecent()).toEqual(["initial-2", "initial-1"]);
     expect(getRecentCommands()).toEqual(["initial-2", "initial-1"]);
 
     clearRecentCommands();
-    expect(stored).toEqual([]);
-    expect(listener).toHaveBeenCalledTimes(3);
+    expect(store.getRecent()).toEqual([]);
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    releaseAdapter();
+    expect(getRecentCommands()).toEqual([]);
+    recordRecentCommand("after-release");
+    expect(listener).toHaveBeenCalledTimes(2);
     unsubscribe();
   });
 
-  it("offers a stable snapshot over the store", () => {
+  it("offers a stable snapshot over the active owner store", () => {
+    install();
     setRecentCommands(["a", "b"]);
     expect(getRecentCommands()).toBe(getRecentCommands());
   });

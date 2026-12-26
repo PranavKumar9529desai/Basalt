@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FlatTreeNode } from "../types";
 import { columnsFromFlatNodes } from "../lib/binaryTree";
+import { VaultTreeIndex } from "../lib/treeIndex";
 import {
   createVaultTreePresentation,
   type VaultTreeChangeBatch,
@@ -242,5 +243,39 @@ describe("useVaultTreeStore columnar snapshots", () => {
     expect(after.treeIndex).toBe(before.treeIndex);
     expect(after.treeNodes).toBe(before.treeNodes);
     expect(after.visibleNodes).toBe(before.visibleNodes);
+  });
+});
+
+describe("lazy tree store projection", () => {
+  beforeEach(() => {
+    setupPresentation();
+    setActiveVaultSortOrder("name-asc");
+  });
+
+  afterEach(() => {
+    presentation.dispose();
+  });
+
+  it("never materializes FlatTreeNode[] until treeNodes is read", () => {
+    const toFlatSpy = vi.spyOn(VaultTreeIndex.prototype, "toFlatNodes");
+    try {
+      const columns = columnsFromFlatNodes([
+        { name: "docs", path: "docs", kind: "folder", depth: 0, childCount: 2, mtime: 1 },
+        { name: "a.md", path: "docs/a.md", kind: "file", depth: 1, childCount: 0, mtime: 10 },
+        { name: "b.md", path: "docs/b.md", kind: "file", depth: 1, childCount: 0, mtime: 20 },
+      ]);
+      useVaultTreeStore.getState().setTreeColumns(columns);
+      useVaultTreeStore.getState().setOpenFolders(["docs"]);
+      useVaultTreeStore.getState().applyVaultChanges(
+        batch([metadata("docs/a.md", 99)]),
+      );
+      expect(toFlatSpy).not.toHaveBeenCalled();
+
+      const nodes = useVaultTreeStore.getState().treeNodes;
+      expect(toFlatSpy).toHaveBeenCalledTimes(1);
+      expect(nodes.find((node) => node.path === "docs/a.md")?.mtime).toBe(99);
+    } finally {
+      toFlatSpy.mockRestore();
+    }
   });
 });

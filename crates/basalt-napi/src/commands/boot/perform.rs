@@ -70,6 +70,7 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
                 settings: config.settings,
                 vault_settings: Default::default(),
                 workspace: Default::default(),
+                workspace_recovery: None,
                 timings,
                 indexing: false,
                 theme_bundle: None,
@@ -102,6 +103,7 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
             settings: config.settings,
             vault_settings: Default::default(),
             workspace: Default::default(),
+            workspace_recovery: None,
             timings,
             indexing: false,
             theme_bundle: None,
@@ -219,10 +221,7 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
     if cache_present {
         // ── Mode 1: warm cache hit → background deserialization, instant boot (<100ms) ──
         let t = Instant::now();
-        let workspace = state
-            .current_workspace_db()
-            .and_then(|db| db.load_snapshot_or_recover().ok())
-            .unwrap_or_default();
+        let (workspace, workspace_recovery) = super::load_boot_workspace(state);
         phase(&mut timings, "rust:load_workspace", t);
 
         phase(&mut timings, "rust:boot_total", boot_start);
@@ -237,6 +236,7 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
             settings: config.settings,
             vault_settings: state.vault_settings.read().clone(),
             workspace,
+            workspace_recovery,
             timings,
             indexing: false,
             theme_bundle: theme_bundle.clone(),
@@ -253,10 +253,7 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
     } else {
         // ── Mode 2: cold boot (no cache) → background walk + fused indexing ──
         let t = Instant::now();
-        let workspace = state
-            .current_workspace_db()
-            .and_then(|db| db.load_snapshot_or_recover().ok())
-            .unwrap_or_default();
+        let (workspace, workspace_recovery) = super::load_boot_workspace(state);
         phase(&mut timings, "rust:load_workspace", t);
 
         phase(&mut timings, "rust:boot_total", boot_start);
@@ -269,6 +266,7 @@ pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
             settings: config.settings,
             vault_settings: state.vault_settings.read().clone(),
             workspace,
+            workspace_recovery,
             timings,
             indexing: true,
             theme_bundle,

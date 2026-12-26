@@ -111,13 +111,18 @@ describe("validateWorkspaceSnapshot (v5)", () => {
     expect(r2.ok).toBe(false);
     if (!r2.ok) expect(r2.reason).toContain("treeExpandedFolders");
 
-    const withRecents = {
-      ...validSnapshot(),
-      recentFiles: ["a.md"],
-    };
-    const r3 = validateWorkspaceSnapshot(withRecents);
-    expect(r3.ok).toBe(false);
-    if (!r3.ok) expect(r3.reason).toContain("recentFiles");
+  });
+
+  it("accepts canonical v5 recentFiles and rejects a malformed list", () => {
+    const withRecents = { ...validSnapshot(), recentFiles: ["a.md", "b.md"] };
+    const accepted = validateWorkspaceSnapshot(withRecents);
+    expect(accepted.ok).toBe(true);
+    if (accepted.ok) expect(accepted.snapshot.recentFiles).toEqual(["a.md", "b.md"]);
+
+    const bad = { ...validSnapshot(), recentFiles: ["a.md", 3] };
+    const rejected = validateWorkspaceSnapshot(bad);
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) expect(rejected.reason).toContain("recentFiles");
   });
 
   it("rejects a truncated snapshot", () => {

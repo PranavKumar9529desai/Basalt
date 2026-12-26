@@ -44,9 +44,15 @@ export interface SettingsRegistrationHost {
 // Options — built-in preference pages.
 export function registerSettingsSections(host: SettingsRegistrationHost): void {
 const { settingsRegistry: registry, settingsData, settingsModal, themePreview } = host;
+const existingIds = new Set(registry.getAll().map((section) => section.id));
+const register = (section: Parameters<SettingsRegistry["register"]>[0]): void => {
+  if (existingIds.has(section.id)) return;
+  registry.register(section);
+  existingIds.add(section.id);
+};
 const pluginEnabled = (id: string) => () =>
   (settingsData.get("enabledPlugins") as Record<string, boolean>)[id] !== false;
-registry.register({
+register({
   id: "general",
   label: "General",
   group: "options",
@@ -56,7 +62,7 @@ registry.register({
   specs: GENERAL_SPECS,
 });
 
-registry.register({
+register({
   id: "appearance",
   label: "Appearance",
   group: "options",
@@ -77,7 +83,7 @@ registry.register({
     }),
 });
 
-registry.register({
+register({
   id: "editor",
   label: "Editor",
   group: "options",
@@ -87,7 +93,7 @@ registry.register({
   specs: EDITOR_SPECS,
 });
 
-registry.register({
+register({
   id: "files-links",
   label: "Files and links",
   group: "options",
@@ -98,7 +104,7 @@ registry.register({
   specs: FILES_LINKS_SPECS,
 });
 
-registry.register({
+register({
   id: "hotkeys",
   label: "Hotkeys",
   group: "options",
@@ -112,7 +118,7 @@ registry.register({
     }),
 });
 
-registry.register({
+register({
   id: "core-plugins",
   label: "Core plugins",
   group: "options",
@@ -128,7 +134,7 @@ registry.register({
     }),
 });
 
-registry.register({
+register({
   id: "community-plugins",
   label: "Community plugins",
   group: "options",
@@ -156,7 +162,7 @@ for (const plugin of CORE_PLUGINS) {
           : plugin.id === "periodic-notes"
             ? PERIODIC_NOTES_SPECS
             : undefined;
-  registry.register({
+  register({
     id: plugin.id,
     label: plugin.name,
     group: "core-plugins",

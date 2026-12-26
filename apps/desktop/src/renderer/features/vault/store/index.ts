@@ -89,8 +89,20 @@ export function createVaultTreePresentation(
     reset: () => controller.reset(),
   });
 
-  const store: VaultTreeStore = createSignalStore<VaultTreeState>(() => ({
-    ...controller.getSnapshot(),
+  const methods: Pick<
+    VaultTreeState,
+    | "setTreeNodes"
+    | "setSortedTreeNodes"
+    | "setTreeColumns"
+    | "setTreeIndex"
+    | "applyTreeBytes"
+    | "setOpenFolders"
+    | "toggleFolder"
+    | "openFolder"
+    | "applyVaultChanges"
+    | "resetTree"
+    | "reset"
+  > = {
     setTreeNodes: (treeNodes) => controller.setTreeNodes(treeNodes),
     setSortedTreeNodes: (treeNodes) => controller.setSortedTreeNodes(treeNodes),
     setTreeColumns: (columns) => controller.setTreeColumns(columns),
@@ -102,7 +114,19 @@ export function createVaultTreePresentation(
     applyVaultChanges: (batch) => controller.applyVaultChanges(batch),
     resetTree: () => controller.resetTree(),
     reset: () => controller.reset(),
-  }));
+  };
+  const store: VaultTreeStore = createSignalStore<VaultTreeState>(() => {
+    const state = {} as VaultTreeState;
+    Object.defineProperties(
+      state,
+      Object.getOwnPropertyDescriptors(controller.getSnapshot()),
+    );
+    Object.defineProperties(
+      state,
+      Object.getOwnPropertyDescriptors(methods),
+    );
+    return state;
+  });
   const unsubscribe = controller.subscribe((snapshot) => {
     store.setState(snapshot);
   });

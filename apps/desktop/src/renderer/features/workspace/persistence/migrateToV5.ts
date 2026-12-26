@@ -26,11 +26,13 @@ export interface SnapshotMigrationOptions {
 interface ExtractedV3 {
   tabs: Record<string, unknown>;
   expandedPaths: string[] | null;
+  legacyRecentFiles: string[] | null;
 }
 
 interface ExtractedV4 {
   root: Record<string, unknown>;
   outerExpandedPaths: string[] | null;
+  legacyRecentFiles: string[] | null;
 }
 
 interface LegacyTabRow {
@@ -84,11 +86,14 @@ function extractV3(value: unknown): ExtractedV3 | null {
   const expandedPaths = isStringArray(value.treeExpandedFolders)
     ? value.treeExpandedFolders
     : null;
+  const legacyRecentFiles = isStringArray(value.recentFiles)
+    ? value.recentFiles
+    : null;
   const nested = value.tabs;
   if (isObjectRecord(nested) && nested.version === 3) {
-    return { tabs: nested, expandedPaths };
+    return { tabs: nested, expandedPaths, legacyRecentFiles };
   }
-  if (value.version === 3) return { tabs: value, expandedPaths };
+  if (value.version === 3) return { tabs: value, expandedPaths, legacyRecentFiles };
   return null;
 }
 
@@ -97,12 +102,15 @@ function extractV4(value: unknown): ExtractedV4 | null {
   const outerExpandedPaths = isStringArray(value.treeExpandedFolders)
     ? value.treeExpandedFolders
     : null;
+  const legacyRecentFiles = isStringArray(value.recentFiles)
+    ? value.recentFiles
+    : null;
   const nested = value.tabs;
   if (isObjectRecord(nested) && nested.version === 4 && isObjectRecord(nested.root)) {
-    return { root: nested.root, outerExpandedPaths };
+    return { root: nested.root, outerExpandedPaths, legacyRecentFiles };
   }
   if (value.version === 4) {
-    return { root: value, outerExpandedPaths };
+    return { root: value, outerExpandedPaths, legacyRecentFiles };
   }
   return null;
 }
@@ -364,6 +372,9 @@ function migrateV3(
   if (source.expandedPaths !== null) {
     snapshot.openFolders = normalizeOpenFolders(source.expandedPaths, vaultPath);
   }
+  if (source.legacyRecentFiles !== null) {
+    snapshot.recentFiles = [...source.legacyRecentFiles];
+  }
   return { ok: true, snapshot, source: "migrated-v3" };
 }
 
@@ -392,6 +403,9 @@ function migrateV4(
   if (expandedPaths !== null) {
     snapshot.openFolders = normalizeOpenFolders(expandedPaths, vaultPath);
   }
+  if (source.legacyRecentFiles !== null) {
+    snapshot.recentFiles = [...source.legacyRecentFiles];
+  }
   return { ok: true, snapshot, source: "migrated-v4" };
 }
 
@@ -399,7 +413,8 @@ function migrateV4(
  * Single explicit one-way v3/v4 → v5 migration module (ADR-0152).
  * Strips legacy outer duplicates (`treeExpandedFolders`, `recentFiles`) and
  * stale inner `vaultTree` (`expandedPaths`, `sortOrder`), hoisting folder
- * expansion state into `openFolders`.
+ * expansion state into `openFolders` and recent-file paths into the validated
+ * v5 snapshot `recentFiles` field.
  */
 export function migrateToV5(
   value: unknown,

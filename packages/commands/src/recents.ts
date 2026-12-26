@@ -5,17 +5,18 @@ const MAX_RECENT = 100;
 export interface RecentStorageAdapter {
   getRecent: () => string[];
   setRecent: (ids: string[]) => void;
+  subscribe?: (listener: RecentChangeListener) => () => void;
 }
 
 export type RecentChangeListener = () => void;
-const recentChangeEmitter = new Emitter<void>();
 
-function notifyListeners(): void {
-  recentChangeEmitter.fire();
+export interface RecentCommandsStore extends RecentStorageAdapter {
+  setRecent: (ids: readonly string[]) => void;
+  record: (id: string) => void;
+  clear: () => void;
+  subscribe: (listener: RecentChangeListener) => () => void;
+  dispose: () => void;
 }
-
-let activeAdapter: RecentStorageAdapter | null = null;
-let fallbackMemoryRecent: string[] = [];
 
 export function normalizeRecentCommands(ids: readonly string[]): string[] {
   const seen = new Set<string>();
@@ -29,32 +30,69 @@ export function normalizeRecentCommands(ids: readonly string[]): string[] {
   return normalized;
 }
 
-export function subscribeRecentCommands(
-  listener: RecentChangeListener,
-): () => void {
-  const sub = recentChangeEmitter.event(listener);
-  return () => {
-    sub.dispose();
+/** Owns one recent-command history and its subscriptions for a runtime. */
+export function createRecentCommandsStore(
+  initialIds: readonly string[] = [],
+): RecentCommandsStore {
+  let current = normalizeRecentCommands(initialIds);
+  const emitter = new Emitter<void>();
+  let disposed = false;
+
+  const getRecent = (): string[] => (disposed ? [] : current);
+  const setRecent = (ids: readonly string[]): void => {
+    if (disposed) return;
+    current = normalizeRecentCommands(ids);
+    emitter.fire();
+  };
+
+  return {
+    getRecent,
+    setRecent,
+    record(id: string): void {
+      const currentIds = getRecent();
+      setRecent([id, ...currentIds.filter((recentId) => recentId !== id)]);
+    },
+    clear: () => setRecent([]),
+    subscribe(listener) {
+      const subscription = emitter.event(listener);
+      return () => subscription.dispose();
+    },
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      current = [];
+      emitter.dispose();
+    },
   };
 }
 
+let activeAdapter: RecentStorageAdapter | null = null;
+
+export function subscribeRecentCommands(
+  listener: RecentChangeListener,
+): () => void {
+  const adapter = activeAdapter;
+  if (!adapter?.subscribe) return () => {};
+  return adapter.subscribe(listener);
+}
+
+/** Installs the active runtime's adapter; disposing clears only that binding. */
 export function setRecentStorageAdapter(
   adapter: RecentStorageAdapter | null,
-): void {
+): () => void {
   activeAdapter = adapter;
-  notifyListeners();
+  if (!adapter) return () => {};
+  return () => {
+    if (activeAdapter === adapter) activeAdapter = null;
+  };
 }
 
 export function getRecentCommands(): string[] {
-  if (activeAdapter) return activeAdapter.getRecent();
-  return fallbackMemoryRecent;
+  return activeAdapter ? activeAdapter.getRecent() : [];
 }
 
 export function setRecentCommands(ids: readonly string[]): void {
-  const next = normalizeRecentCommands(ids);
-  fallbackMemoryRecent = next;
-  activeAdapter?.setRecent([...next]);
-  notifyListeners();
+  activeAdapter?.setRecent(normalizeRecentCommands(ids));
 }
 
 export function recordRecentCommand(id: string): void {

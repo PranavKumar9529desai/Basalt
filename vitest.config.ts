@@ -64,6 +64,7 @@ export default defineConfig({
         test: { name: "@workspace/editor", environment: "jsdom" },
       },
 
+      "packages/app-api",
       "packages/benchmarks",
       "packages/commands",
       "packages/graph",

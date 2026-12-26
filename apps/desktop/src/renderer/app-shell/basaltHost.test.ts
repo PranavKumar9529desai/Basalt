@@ -250,6 +250,17 @@ describe("BasaltHost", () => {
     expect(host.settings.get("tabSize")).toBe("4");
     expect(host.settings.get("fileSortOrder")).toBe("name-desc");
 
+    const presentation = host.services.presentation;
+    presentation.commandPalette.getState().openPalette("editor:save");
+    presentation.settingsModal.getState().open("general");
+    presentation.themePreview.setState({
+      isOpen: true,
+      initialThemeId: null,
+      candidateThemeId: null,
+    });
+    expect(presentation.settingsData.getRaw("fileSortOrder")).toBe("name-desc");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
     const order: string[] = [];
     const origFlushAll = oldRuntime.app.documentAuthority.flushAll.bind(
       oldRuntime.app.documentAuthority,
@@ -290,6 +301,18 @@ describe("BasaltHost", () => {
     expect(host.settings.get("tabSize")).not.toBe("4");
     expect(host.overlayHost.isTransitionVisible).toBe(false);
     expect(host.getSwitchSnapshot().errorMessage).toBeNull();
+    expect(presentation.commandPalette.getState().open).toBe(false);
+    expect(presentation.settingsModal.getState().isOpen).toBe(false);
+    expect(presentation.themePreview.getState().isOpen).toBe(false);
+    expect(presentation.settingsData.getRaw("fileSortOrder")).toBe(
+      "mtime-desc",
+    );
+    expect(
+      warnSpy.mock.calls.some((call) =>
+        String(call[0]).includes("already registered"),
+      ),
+    ).toBe(false);
+    warnSpy.mockRestore();
   });
 
   it("aborts switch with actionable error when documents stay dirty after retry", async () => {
@@ -585,9 +608,20 @@ describe("BasaltHost", () => {
       return { success: true };
     });
 
+    host.services.presentation.commandPalette.getState().openPalette("editor:save");
+    host.services.presentation.settingsModal.getState().open("general");
+    host.services.presentation.settingsData.replaceValues({
+      theme: "dark",
+      fileSortOrder: "mtime-desc",
+    });
     await host.closeVault();
 
     expect(order).toEqual(["flushAll", "clear_vault"]);
+    expect(host.services.presentation.commandPalette.getState().open).toBe(false);
+    expect(host.services.presentation.settingsModal.getState().isOpen).toBe(false);
+    const splashValues = host.services.presentation.settingsData.getSnapshot();
+    expect(splashValues.theme).toBe("dark");
+    expect(splashValues.fileSortOrder).not.toBe("mtime-desc");
     expect(transport.callsTo("clear_vault")).toHaveLength(1);
     expect(host.runtime).toBeNull();
     expect(host.state.get()).toBe("splash");

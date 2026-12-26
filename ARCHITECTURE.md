@@ -258,10 +258,12 @@ app-shell/                       main.ts · BasaltHost/VaultRuntime · imperativ
   `gpu-preference.json` and `cached_splash_rgb` are derived mirrors.
 - Workspace snapshot is **v5** with one clean schema: no legacy outer
   duplicates (`treeExpandedFolders`, recents) and no stale inner
-  `vaultTree.expandedPaths`/`sortOrder`. `openFolders` is explorer/workspace
-  presentation state; sort order comes solely from settings. All v3/v4
-  migration is isolated in one module. Corrupt/partial snapshots recover to a
-  known-good/default layout without deleting vault files.
+  `vaultTree.expandedPaths`/`sortOrder`. `openFolders` and `recentFiles` live in
+  the validated v5 root; `openFolders` is explorer/workspace presentation
+  state, `recentFiles` is the recent-note path list, and sort order comes solely
+  from settings. All v3/v4 migration (including lossless legacy outer
+  `recentFiles`) is isolated in one module. Corrupt/partial snapshots recover
+  to a known-good/default layout without deleting vault files.
 - Bookmarks redb schema preserves nested groups/opaque fields, validates
   vault-relative paths, reports invalid entries/errors, and leaves legacy JSON
   untouched. Settings scope migration is explicit/lossless; bulk apply is

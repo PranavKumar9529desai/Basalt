@@ -1,4 +1,3 @@
-import { clearRecentCommands } from "@workspace/commands/pure";
 import {
   createNoteIOCache,
   createEditorStatusStore,
@@ -150,7 +149,6 @@ export function createVaultPresentation(): VaultPresentation {
       vaultExplorer.getState().reset();
       vaultTree.store.getState().reset();
       bookmarks.reset();
-      clearRecentCommands();
     },
     dispose(): void {
       noteIoCache.reset();
