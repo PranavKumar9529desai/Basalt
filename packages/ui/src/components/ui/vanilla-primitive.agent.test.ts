@@ -572,6 +572,49 @@ describe("vanilla menu, tooltip, and progress agent parity", () => {
     root.remove();
   });
 
+  it("exposes tooltip open state and setOpen through the agent surface", async () => {
+    const agent = createAgent({ allow: () => true });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.setAttribute("aria-label", "Reset zoom");
+    trigger.textContent = "120%";
+    root.appendChild(trigger);
+
+    let open = false;
+    const tooltip = mountVanillaTooltip({
+      triggerEl: trigger,
+      text: "Reset app zoom (Ctrl+0)",
+      open: false,
+      container: root,
+      onOpenChange: (next) => {
+        open = next;
+        tooltip.update({ open: next });
+      },
+    });
+    await Promise.resolve();
+
+    const entry = agent
+      .snapshot()
+      .find((item) => item.component === "tooltip");
+    expect(entry).toBeDefined();
+    expect(entry?.label).toBe("Reset zoom");
+    expect(entry?.open).toBe(false);
+    expect(entry?.actions).toEqual(["setOpen", "press"]);
+
+    const result = await agent.act({
+      steps: [{ ref: entry!.ref, action: "setOpen", args: [true] }],
+    });
+    expect(result.ok).toBe(true);
+    expect(open).toBe(true);
+    expect(tooltip.content?.hasAttribute("hidden")).toBe(false);
+
+    tooltip.destroy();
+    root.remove();
+  });
+
   it("mounts progress bar with live ARIA value updates and agent visibility", async () => {
     const agent = createAgent({ allow: () => true });
     const root = document.createElement("div");

@@ -119,7 +119,6 @@ export function mountVanillaInput(
 ): VanillaControl<VanillaInputOptions> {
   const state: ControlState<VanillaInputOptions> = { current: { ...options } };
   const element = document.createElement("input");
-  if (state.current.type) element.setAttribute("type", state.current.type);
   const input = createAttributedControl(
     "input",
     element,
@@ -146,6 +145,21 @@ export function mountVanillaInput(
     (current: AnyState) => {
       const nextValue = typeof current.value === "string" ? current.value : "";
       if (element.value !== nextValue) element.value = nextValue;
+    },
+    {
+      rootSlotProps: (s) => ({
+        disabled: Boolean(s.current.disabled),
+        readOnly: Boolean(s.current.readOnly),
+        required: Boolean(s.current.required),
+      }),
+      derivedAttributes: (s) => {
+        const attributes: VanillaAttributes = {};
+        if (s.current.disabled) attributes.disabled = true;
+        if (s.current.readOnly) attributes.readonly = true;
+        if (s.current.required) attributes.required = true;
+        if (s.current.type) attributes.type = s.current.type;
+        return attributes;
+      },
     },
   );
   if (state.current.value !== undefined) element.value = state.current.value;

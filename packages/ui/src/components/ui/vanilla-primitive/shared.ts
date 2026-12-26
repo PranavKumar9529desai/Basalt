@@ -214,15 +214,24 @@ export interface MountedSlot {
   destroy: () => void;
 }
 
+type SlotPropsSource =
+  | Record<string, unknown>
+  | (() => Record<string, unknown>);
+
 export function mountSlot(
   instance: PrimitiveInstance,
   slot: string,
-  slotProps: Record<string, unknown>,
+  slotProps: SlotPropsSource,
   element: HTMLElement,
   getAttributes: () => VanillaAttributes | undefined,
   onState?: (state: AnyState) => void,
+  getDerivedAttributes?: () => VanillaAttributes | undefined,
 ): MountedSlot {
-  const part = instance.part(slot, slotProps);
+  const dynamicProps = typeof slotProps === "function";
+  let currentSlotProps = dynamicProps
+    ? (slotProps as () => Record<string, unknown>)()
+    : slotProps;
+  const part = instance.part(slot, currentSlotProps);
   takeOwnId(part, getAttributes()?.id);
 
   const initialAttributes = new Map<string, string>();
@@ -255,12 +264,24 @@ export function mountSlot(
   };
 
   const sync = () => {
+    if (dynamicProps) {
+      const nextProps = (slotProps as () => Record<string, unknown>)();
+      if (nextProps !== currentSlotProps) {
+        currentSlotProps = nextProps;
+        instance.part(slot, currentSlotProps);
+      }
+    }
     const state = instance.get() as AnyState;
     const authorAttributes = getAttributes();
-    const primitiveAttributes = attrs(part, slotProps, state) as Record<
-      string,
-      VanillaAttrValue
-    >;
+    const renderedAttributes = attrs(
+      part,
+      currentSlotProps,
+      state,
+    ) as Record<string, VanillaAttrValue>;
+    const derivedAttributes = getDerivedAttributes?.();
+    const primitiveAttributes = derivedAttributes
+      ? { ...renderedAttributes, ...derivedAttributes }
+      : renderedAttributes;
 
     const targetAttributes = new Map<string, string>();
     const authorKeys = new Set<string>();
@@ -447,6 +468,11 @@ export function resolveControlAttributes(
  * update/setAttributes/destroy surface. `state.current` holds the latest
  * options for primitive callbacks.
  */
+export interface AttributedControlHooks<Options extends AttributeFieldOptions> {
+  rootSlotProps?: (state: ControlState<Options>) => Record<string, unknown>;
+  derivedAttributes?: (state: ControlState<Options>) => VanillaAttributes | undefined;
+}
+
 export function createAttributedControl<
   Options extends AttributeFieldOptions,
 >(
@@ -459,15 +485,19 @@ export function createAttributedControl<
     state: ControlState<Options>,
   ) => void,
   onState?: (state: AnyState) => void,
+  hooks?: AttributedControlHooks<Options>,
 ): VanillaControl<Options> {
   const instance = create(state, controlId(prefix, state.current.id));
   const mounted = mountSlot(
     instance,
     "root",
-    {},
+    hooks?.rootSlotProps ? () => hooks.rootSlotProps!(state) : {},
     element,
     () => resolveControlAttributes(state.current),
     onState,
+    hooks?.derivedAttributes
+      ? () => hooks.derivedAttributes!(state)
+      : undefined,
   );
   return {
     element,

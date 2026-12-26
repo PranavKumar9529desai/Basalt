@@ -55,19 +55,31 @@ Native controls are framework-free DOM mounts over pinned `@ui-sdk/core`
 ([ADR-0136](../../docs/adr/ui-layout/0136-ui-sdk-primitive-seam.md),
 [ADR-0151](../../docs/adr/ui-layout/0151-vanilla-ui-signals-basalt-view.md)).
 One isolated renderer adapter (`vanilla-primitive/renderer-adapter.ts`) owns
-private vendor renderer calls; callers import `@workspace/ui` and never
+private vendor renderer calls; callers import the package subpaths and never
 `@ui-sdk/*`. First-party UI has no React adapters — the old `.tsx` stub/adaptor
 files were deleted in Stage 4.
 
-| Module | Exports |
+Public package subpaths for this seam:
+
+| Export subpath | Source | Exports |
+| --- | --- | --- |
+| `@workspace/ui/components/ui/vanilla-primitive` | `src/components/ui/vanilla-primitive/index.ts` | `mountVanillaButton`, `mountVanillaInput`, `mountVanillaSegmentedControl`, `mountVanillaToggle`, `mountVanillaDialog`, `mountVanillaMenu`, `mountVanillaTooltip`, `mountVanillaPopover`, `mountVanillaSelect`, `mountVanillaSwitch`, `mountVanillaCheckbox`, `mountVanillaSlider`, `mountVanillaProgress` (+ `Vanilla*Options`/control/types, `VanillaAttributes`) — agent-visible through the vendor primitive instances |
+| `@workspace/ui/components/ui/agent` | `src/components/ui/agent.ts` | `createAgent`, `AgentComponent` — adapter door for the vendor agent factory |
+
+The remaining `src/components/ui/*.ts` modules are package-private helpers
+(not in `package.json` exports; imported by relative path inside `packages/ui`):
+
+| Internal module | Exports |
 | --- | --- |
-| `ui/vanilla-primitive/` | `mountVanillaButton`, `mountVanillaInput`, `mountVanillaSegmentedControl`, `mountVanillaToggle`, `mountVanillaDialog`, `mountVanillaMenu`, `mountVanillaTooltip`, `mountVanillaPopover`, `mountVanillaSelect`, `mountVanillaSwitch`, `mountVanillaCheckbox`, `mountVanillaSlider`, `mountVanillaProgress` (+ option/control types) — agent-visible through the vendor primitive instances |
-| `ui/agent.ts` | `createAgent`, `AgentComponent` — adapter door for the vendor agent factory |
 | `ui/button.ts` | `buttonVariants` (cva token classes) |
 | `ui/input-clear-button.ts` | `createInputClearButtonElement` (+ options) — shared clear/close disc |
 | `ui/segmented-control.ts` | `segmentedControlRootClassName`, `segmentedControlItemClassName`, `segmentedControlIndicatorClassName` (+ state/option types) |
 | `ui/toggle.ts` | `toggleClassName` (+ state/option types) |
-| `ui/popup-placement.ts` | `POPUP_PLACEMENT_DEFAULTS`, `resolvePopupPlacement`, `resolveMenuPlacement`, `resolveSelectPlacement`, `popoverContentClassName` (+ placement types) — pure placement resolvers; no vendor imports |
+| `ui/popup-placement.ts` | `POPUP_PLACEMENT_DEFAULTS`, `resolvePopupPlacement`, `resolveMenuPlacement`, `resolveSelectPlacement`, `popoverContentClassName`, `menuContentClassName`, `selectContentClassName`, `tooltipContentClassName` (+ placement and change-detail types) — pure placement/class resolvers; no vendor imports |
+
+`src/components/ui/vanilla-primitive/renderer-adapter.ts` is the private vendor
+renderer seam; `shared.ts` carries attribute merge and slot-mount lifecycle for
+mounts. Neither is exported by `package.json`.
 
 ### Feature components (folders with barrels)
 
@@ -94,8 +106,8 @@ files were deleted in Stage 4.
 
 Deep-imported non-folder modules exposed by `package.json`:
 
-- `components/benchmarkTiming.ts` — `frame`, `settle`
-- `components/preview.ts` — preview classification/truncation/cache helpers + `PickerServices` type
+- `@workspace/ui/components/benchmarkTiming` (`src/components/benchmarkTiming.ts`) — `frame`, `settle`
+- `@workspace/ui/components/preview` (`src/components/preview.ts`) — preview classification/truncation/cache helpers + `PickerServices` type
 
 ## Utilities (root barrel)
 
