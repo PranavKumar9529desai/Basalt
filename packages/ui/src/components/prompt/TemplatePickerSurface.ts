@@ -120,7 +120,6 @@ export class TemplatePickerSurface {
       items: o.items,
       selectedIndex: o.selectedIndex,
       scrollRequest: o.scrollRequest ?? null,
-      reflowEnabled: true,
       version: o.query,
     });
   }

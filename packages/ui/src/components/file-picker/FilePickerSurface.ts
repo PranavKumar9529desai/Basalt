@@ -394,7 +394,6 @@ export class FilePickerSurface {
       scrollRequest: this.nav.scrollRequest,
       extras: createView ? [createView] : [],
       emptyText: state.query ? source.emptyLabel : "No files found",
-      reflowEnabled: state.query.trim().length > 0,
       version: state.query,
     });
     if (!canCreate && this.createRow) {
