@@ -41,6 +41,8 @@ export interface NativeBasesToolbarInput {
   activeViewType?: string;
   activeSort?: BaseSort[];
   onRefresh?: () => Promise<void> | void;
+  selectedPaths?: readonly string[];
+  onClearSelection?: () => void;
 }
 
 export interface NativeBasesToolbarHandle {
@@ -66,6 +68,9 @@ export function mountBasesToolbar(
   );
   const searchSig = signal(initial.search);
   const searchOpenSig = signal(false);
+  const selectedPathsSig = signal<readonly string[]>(
+    initial.selectedPaths ?? [],
+  );
   const patchError = (err: unknown) => current.onNotice(String(err));
 
   const root = document.createElement("div");
@@ -95,8 +100,33 @@ export function mountBasesToolbar(
 
   const countEl = document.createElement("span");
   countEl.className =
-    "truncate sat-type-micro tabular-nums text-[var(--sat-text-faint)]";
+    "inline-flex min-w-0 items-center sat-type-micro tabular-nums text-[var(--sat-text-faint)]";
+  const countTextEl = document.createElement("span");
+  countTextEl.className = "truncate";
+  const countSep = document.createElement("span");
+  countSep.setAttribute("aria-hidden", "true");
+  const clearSelectionButton = mountVanillaButton({
+    type: "button",
+    ariaLabel: "Clear selection",
+    className:
+      "inline-flex cursor-pointer items-center rounded-[var(--sat-radius-sm)] px-1 sat-type-micro text-[var(--sat-text-muted)] hover:bg-[var(--sat-wash-hover)] hover:text-[var(--sat-text-primary)]",
+    onClick: () => current.onClearSelection?.(),
+  });
+  countEl.append(countTextEl, countSep, clearSelectionButton.element);
+  disposables.add(() => clearSelectionButton.destroy());
+  const hasSelection = () => selectedPathsSig.get().length > 0;
+  bindShow(countSep, hasSelection, disposables);
+  bindShow(clearSelectionButton.element, hasSelection, disposables);
+  disposables.add(
+    effect(() => {
+      const selected = hasSelection();
+      countSep.textContent = selected ? " · " : "";
+      clearSelectionButton.element.textContent = selected ? "Clear" : "";
+    }),
+  );
   const countSig = computed(() => {
+    const selected = selectedPathsSig.get();
+    if (selected.length > 0) return `${selected.length} selected`;
     const res = resultSig.get();
     if (!res) return "";
     const search = searchSig.get();
@@ -104,7 +134,7 @@ export function mountBasesToolbar(
       ? `Showing ${res.shown} of ${res.total}`
       : `${res.total} results`;
   });
-  bindText(countEl, countSig, disposables);
+  bindText(countTextEl, countSig, disposables);
   row.appendChild(countEl);
 
   const actions = document.createElement("div");
@@ -347,6 +377,7 @@ export function mountBasesToolbar(
         next.activeSort ?? next.result?.view_state.sort ?? [],
       );
       searchSig.set(next.search);
+      selectedPathsSig.set(next.selectedPaths ?? []);
       const nextViewType = next.activeViewType;
       if (nextViewType !== activeViewType) {
         activeViewType = nextViewType;

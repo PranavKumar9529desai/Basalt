@@ -4,31 +4,17 @@
  * construction, and keyboard navigation to sibling modules so every file stays
  * under the file-size budget.
  */
-import {
-  Virtualizer,
-  elementScroll,
-  observeElementOffset,
-  observeElementRect,
-} from "@tanstack/virtual-core";
+import { Virtualizer, elementScroll, observeElementOffset, observeElementRect } from "@tanstack/virtual-core";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { cn } from "@workspace/ui/lib/utils";
 import { DisposableStore, signal } from "@workspace/utils/pure";
 import type { EnsureRangeResult } from "../../lib/baseTableController";
-import { sameCellCoord } from "../../lib/cellCoord";
-import type { CellCoord } from "../../lib/cellCoord";
+import { sameCellCoord, type CellCoord } from "../../lib/cellCoord";
 import type { PropertyEditorActions } from "../../lib/propertyEditorController";
 import { orderColumnsByIds } from "../../lib/columnDrag";
 import { rowKey } from "../../lib/rowIdentity";
-import {
-  buildRowKeyIndex,
-  flatToVisualIndex,
-  groupSegments,
-  remapFlatIndexByRowKey,
-  segmentsFromLoadedRows,
-  visualCountForSegments,
-  visualSlotAt,
-  type GroupSegment,
-} from "../../lib/sparseIndexSpace";
+import { buildRowKeyIndex, flatToVisualIndex, groupSegments, remapFlatIndexByRowKey,
+  segmentsFromLoadedRows, visualCountForSegments, visualSlotAt, type GroupSegment } from "../../lib/sparseIndexSpace";
 import { isEditableNotePath } from "../../lib/table";
 import type { BaseCellValue, BaseResult, BaseRow } from "../../types";
 import type { BaseSort } from "../ListBody.helpers";
@@ -37,10 +23,7 @@ import { createColumnDragController } from "./tableGridColumnDrag";
 import { createTableRowDrag } from "./tableRowDrag";
 import { mountTableGridContextMenu } from "./tableGridMenu";
 import { createTableGridRangeActions } from "./tableGridRange";
-import {
-  handleTableGridKeyDown,
-  moveTableGridEditTab,
-} from "./tableGridKeyboard";
+import { handleTableGridKeyDown, moveTableGridEditTab } from "./tableGridKeyboard";
 import {
   GROUP_HEADER_HEIGHT,
   ROW_HEIGHT_PX,
@@ -61,7 +44,10 @@ export interface BaseTableGridInput {
   rowHeight?: NativeTableRowHeight;
   sort?: BaseSort[];
   previewColumnIds?: string[] | null;
+  identityProperty?: string;
   selectedPaths?: readonly string[];
+  onClearRowSelection?: () => void;
+  onSelectAllRows?: () => void;
   onSortColumn?: (columnId: string, nextSort: BaseSort[]) => void;
   onResizeColumn?: (columnId: string, width: number, commit?: boolean) => void;
   onPreviewColumnOrder?: (ids: string[] | null) => void;
@@ -126,10 +112,9 @@ export function mountBaseTableGrid(
   };
   computeSegments();
 
-  const rowAtFlat = (flatIndex: number): BaseRow | undefined =>
-    (props.sparseRows ?? props.rows)[flatIndex];
-  const displayColumns = () =>
-    orderColumnsByIds(props.columns, props.previewColumnIds);
+  const rowAtFlat = (flatIndex: number): BaseRow | undefined => (props.sparseRows ?? props.rows)[flatIndex];
+  const getSelectedRowKeys = () => props.selectedPaths ?? [];
+  const displayColumns = () => orderColumnsByIds(props.columns, props.previewColumnIds);
 
   const canEditCoord = (coord: CellCoord): boolean => {
     const row = rowAtFlat(coord.rowIndex);
@@ -159,6 +144,12 @@ export function mountBaseTableGrid(
   scrollEl.setAttribute("role", "grid");
   scrollEl.setAttribute("aria-label", "Base results");
   scrollEl.className = "min-h-0 flex-1 overflow-auto focus:outline-none";
+  let ignoreScrollCloseUntil = 0;
+  disposables.addEventListener(scrollEl, "scroll", () => {
+    if (!editingCell.get() || Date.now() < ignoreScrollCloseUntil) return;
+    editingCell.set(null);
+    renderRows();
+  });
 
   const rootEl = document.createElement("div");
   rootEl.className = "relative min-w-full w-max";
@@ -262,6 +253,7 @@ export function mountBaseTableGrid(
   const scrollToFlatIndex = (flatIndex: number) => {
     const visualIndex = flatToVisualIndex(flatIndex, segments, false);
     if (visualIndex !== undefined) {
+      if (editingCell.get()) ignoreScrollCloseUntil = Date.now() + 150;
       virtualizer.scrollToIndex(visualIndex, { align: "auto" });
     }
   };
@@ -368,7 +360,10 @@ export function mountBaseTableGrid(
         editingCell,
         rowAtFlat,
         canEditCoord,
+        identityProperty: props.identityProperty ?? "file.name",
+        getSelectedRowKeys,
         onToggleRowSelection: props.onToggleRowSelection,
+        onClearRowSelection: props.onClearRowSelection,
         onRowClick: props.onRowClick,
         onOpenPath: props.onOpenPath,
         onDropToGroup: props.onDropToGroup,
@@ -422,6 +417,10 @@ export function mountBaseTableGrid(
       cols: displayColumns(),
       rowAtFlat,
       canEditCoord,
+      identityProperty: props.identityProperty ?? "file.name",
+      getSelectedRowKeys,
+      onClearRowSelection: props.onClearRowSelection,
+      onSelectAllRows: props.onSelectAllRows,
       scrollToFlatIndex,
       renderRows,
       editor: props.editor,

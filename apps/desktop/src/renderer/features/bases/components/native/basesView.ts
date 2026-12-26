@@ -1,7 +1,7 @@
 /**
  * Native Bases `BasaltView` composition (ADR-0151): section shell, toolbar,
- * bulk-edit bar, notices/errors, active layout body, summary footer, and click
- * capture. Zero React imports.
+ * notices/errors, active layout body, summary footer, and click capture.
+ * Zero React imports.
  */
 import type {
   BasaltView,
@@ -11,6 +11,7 @@ import type {
 } from "@workspace/app-api";
 import { captureBasesClick } from "../../lib/noteActions";
 import { formatCell } from "../../lib/formatCell";
+import { rowKey } from "../../lib/rowIdentity";
 import {
   createBasesController,
   type BasesControllerState,
@@ -22,7 +23,6 @@ import type {
   BaseLayoutId,
   BaseRow,
 } from "../../types";
-import { mountBulkEditBar, type NativeBulkEditBarHandle } from "./bulkEditBar";
 import { mountBasesToolbar, type NativeBasesToolbarHandle } from "./toolbar";
 import {
   mountNativeLayoutBody,
@@ -131,15 +131,13 @@ export function mountBasesView(
 
   const toolbarHost = document.createElement("div");
   toolbarHost.className = "contents";
-  const bulkHost = document.createElement("div");
-  bulkHost.className = "contents";
   const messagesHost = document.createElement("div");
   messagesHost.className = "contents";
   const bodyHost = document.createElement("div");
   bodyHost.className = "contents";
   const footerHost = document.createElement("div");
   footerHost.className = "contents";
-  section.append(toolbarHost, bulkHost, messagesHost, bodyHost, footerHost);
+  section.append(toolbarHost, messagesHost, bodyHost, footerHost);
 
   let activeTab: BaseTableTab = { ...options.tab };
   let disposed = false;
@@ -150,7 +148,6 @@ export function mountBasesView(
   } | null = null;
   let loadingMode: "skeleton" | "empty" | null = null;
   let toolbar: NativeBasesToolbarHandle | null = null;
-  let bulk: NativeBulkEditBarHandle | null = null;
   let controller: ReturnType<typeof createBasesController> | null = null;
 
   const clickCapture = (event: Event) => {
@@ -188,6 +185,9 @@ export function mountBasesView(
       editor: state.propertyEditor,
       onToggleTableRowSelection: (path, shiftKey) =>
         ctrl.onToggleTableRowSelection(path, shiftKey),
+      onClearTableRowSelection: () => ctrl.setTableSelectedPaths([]),
+      onSelectAllTableRows: () =>
+        ctrl.setTableSelectedPaths(state.visibleRows.map((row) => rowKey(row))),
       onDropToGroup: (rowId, groupValue: BaseCellValue | null) =>
         ctrl.onDropToGroup(rowId, groupValue),
       onSortChange: (nextSort) => ctrl.onSortChange(nextSort),
@@ -275,6 +275,8 @@ export function mountBasesView(
         activeViewType: state.viewType,
         activeSort: state.activeSort,
         onRefresh: () => ctrl.refresh(),
+        selectedPaths: state.tableSelectedPaths,
+        onClearSelection: () => ctrl.setTableSelectedPaths([]),
       });
       toolbarHost.appendChild(toolbar.element);
     } else {
@@ -293,24 +295,9 @@ export function mountBasesView(
         activeViewType: state.viewType,
         activeSort: state.activeSort,
         onRefresh: () => ctrl.refresh(),
+        selectedPaths: state.tableSelectedPaths,
+        onClearSelection: () => ctrl.setTableSelectedPaths([]),
       });
-    }
-
-    const bulkOptions = {
-      selectedRowKeys: state.activeSelectedPaths,
-      rows: state.visibleRows,
-      columns: state.columns,
-      disabled: state.propertyEditor.isMutating,
-      apply: state.propertyEditor.apply,
-      optionsFor: state.propertyEditor.options,
-      onNotice: (message: string | null) => ctrl.setNotice(message),
-      onClearSelection: () => ctrl.setTableSelectedPaths([]),
-    };
-    if (!bulk) {
-      bulk = mountBulkEditBar(bulkOptions);
-      bulkHost.appendChild(bulk.element);
-    } else {
-      bulk.update(bulkOptions);
     }
 
     renderMessages(state.notice, state.error, state.result);
@@ -340,7 +327,7 @@ export function mountBasesView(
       layout = {
         viewType,
         navKey: state.navKey,
-        handle: mountNativeLayoutBody(bodyHost, viewType, context),
+        handle: mountNativeLayoutBody(bodyHost, viewType, context, containerEl),
       };
       return;
     }
@@ -374,8 +361,6 @@ export function mountBasesView(
       destroyLayout();
       toolbar?.destroy();
       toolbar = null;
-      bulk?.destroy();
-      bulk = null;
       controller?.dispose();
       controller = null;
       section.remove();

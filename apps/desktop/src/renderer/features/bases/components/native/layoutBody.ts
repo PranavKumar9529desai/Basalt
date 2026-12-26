@@ -52,6 +52,8 @@ export interface BaseLayoutRenderContext {
   onReorderColumns: (ids: string[]) => void;
   editor: PropertyEditorActions;
   onToggleTableRowSelection: (path: string, shiftKey: boolean) => void;
+  onClearTableRowSelection: () => void;
+  onSelectAllTableRows: () => void;
   onDropToGroup: (rowId: string, groupValue: BaseCellValue | null) => void;
   onSortChange: (nextSort: BaseSort[]) => void;
   onResizeColumn: (columnId: string, width: number) => void;
@@ -74,6 +76,7 @@ function toTableGridInput(value: BaseLayoutRenderContext): BaseTableGridInput {
     sort: value.activeSort,
     previewColumnIds: value.previewColumnIds,
     selectedPaths: value.tableSelectedPaths,
+    identityProperty: value.result?.identity_property ?? "file.name",
     onSortColumn: (_columnId, nextSort) => value.onSortChange(nextSort),
     onResizeColumn: value.onResizeColumn,
     onPreviewColumnOrder: value.onPreviewColumnOrder,
@@ -85,6 +88,8 @@ function toTableGridInput(value: BaseLayoutRenderContext): BaseTableGridInput {
     ensureRange: value.ensureRange,
     onNotice: value.onNotice,
     onToggleRowSelection: value.onToggleTableRowSelection,
+    onClearRowSelection: value.onClearTableRowSelection,
+    onSelectAllRows: value.onSelectAllTableRows,
     onDropToGroup: value.groupByProp ? value.onDropToGroup : undefined,
     onRefresh: value.refresh,
   };
@@ -93,13 +98,14 @@ function toTableGridInput(value: BaseLayoutRenderContext): BaseTableGridInput {
 function mountTable(
   host: HTMLElement,
   initial: BaseLayoutRenderContext,
+  portalContainer?: HTMLElement,
 ): NativeLayoutBodyHandle {
   let navKey = initial.navKey;
   let grid: NativeBaseTableGridHandle | null = null;
   let root = document.createElement("div");
   root.className = "flex min-h-0 flex-1 flex-col";
   host.replaceChildren(root);
-  grid = mountBaseTableGrid(root, toTableGridInput(initial));
+  grid = mountBaseTableGrid(root, toTableGridInput(initial), portalContainer);
 
   const destroyGrid = () => {
     grid?.destroy();
@@ -111,7 +117,7 @@ function mountTable(
     root.className = "flex min-h-0 flex-1 flex-col";
     host.replaceChildren(root);
     navKey = context.navKey;
-    grid = mountBaseTableGrid(root, toTableGridInput(context));
+    grid = mountBaseTableGrid(root, toTableGridInput(context), portalContainer);
   };
 
   return {
@@ -133,8 +139,9 @@ export function mountNativeLayoutBody(
   host: HTMLElement,
   viewType: BaseLayoutId,
   initial: BaseLayoutRenderContext,
+  portalContainer?: HTMLElement,
 ): NativeLayoutBodyHandle {
-  if (viewType === "table") return mountTable(host, initial);
+  if (viewType === "table") return mountTable(host, initial, portalContainer);
 
   const root = document.createElement("div");
   root.className = "min-h-0 flex-1";
@@ -158,6 +165,7 @@ export function mountNativeLayoutBody(
           ? initial.viewData.imageAspectRatio
           : 1,
       editor: initial.editor,
+      portalContainer,
       onDropToGroup: initial.groupByProp ? initial.onDropToGroup : undefined,
       onVisibleRangeChange: initial.ensureRange,
       onOpenPath: initial.openNote,
@@ -183,6 +191,7 @@ export function mountNativeLayoutBody(
               ? context.viewData.imageAspectRatio
               : 1,
           editor: context.editor,
+          portalContainer,
           onDropToGroup: context.groupByProp ? context.onDropToGroup : undefined,
           onVisibleRangeChange: context.ensureRange,
           onOpenPath: context.openNote,
@@ -213,6 +222,7 @@ export function mountNativeLayoutBody(
       onReorderColumns: initial.onReorderColumns,
       onDropToGroup: initial.groupByProp ? initial.onDropToGroup : undefined,
       editor: initial.editor,
+      portalContainer,
       onVisibleRangeChange: initial.ensureRange,
       onOpenPath: initial.openNote,
       onOpenRow: initial.openRow,
@@ -238,6 +248,7 @@ export function mountNativeLayoutBody(
             ? context.onDropToGroup
             : undefined,
           editor: context.editor,
+          portalContainer,
           onVisibleRangeChange: context.ensureRange,
           onOpenPath: context.openNote,
           onOpenRow: context.openRow,

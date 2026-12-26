@@ -9,7 +9,7 @@ import { DisposableStore, type Signal } from "@workspace/utils/pure";
 import type { CellCoord } from "../../lib/cellCoord";
 import { propertyEditFromOp } from "../../lib/propertyEditorController";
 import type { PropertyEditorActions } from "../../lib/propertyEditorController";
-import { rowKey } from "../../lib/rowIdentity";
+import { rowKey, resolveEditRowKeys } from "../../lib/rowIdentity";
 import { visualSlotAt, type GroupSegment } from "../../lib/sparseIndexSpace";
 import type { BaseCellValue, BaseGroup, BaseResult, BaseRow } from "../../types";
 import { formatCell } from "../../lib/formatCell";
@@ -109,7 +109,10 @@ export interface BuildTableRowArgs {
   readonly editingCell: Signal<CellCoord | null>;
   readonly rowAtFlat: (flatIndex: number) => BaseRow | undefined;
   readonly canEditCoord: (coord: CellCoord) => boolean;
+  readonly identityProperty?: string;
+  readonly getSelectedRowKeys?: () => readonly string[];
   readonly onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
+  readonly onClearRowSelection?: () => void;
   readonly onRowClick: (row: BaseRow, event?: MouseEvent) => void;
   readonly onOpenPath?: (path: string, event?: MouseEvent) => void;
   readonly onDropToGroup?: (
@@ -141,7 +144,10 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
     editingCell,
     rowAtFlat,
     canEditCoord,
+    identityProperty = "file.name",
+    getSelectedRowKeys,
     onToggleRowSelection,
+    onClearRowSelection,
     onRowClick,
     onOpenPath,
     onDropToGroup,
@@ -240,12 +246,38 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
     );
   }
 
+  rowStore.addEventListener(
+    el,
+    "click",
+    (event) => {
+      const mouseEvent = event as MouseEvent;
+      if (
+        !(mouseEvent.metaKey || mouseEvent.ctrlKey || mouseEvent.shiftKey) ||
+        !onToggleRowSelection
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const cell = (mouseEvent.target as HTMLElement | null)?.closest<HTMLElement>(
+        "[data-cell]",
+      );
+      const cellIndex = cell ? cellEls.indexOf(cell as HTMLDivElement) : -1;
+      if (cellIndex >= 0) {
+        const coord: CellCoord = { rowIndex: slot.flatIndex, colIndex: cellIndex };
+        anchorCell.set(coord);
+        focusCell.set(coord);
+      }
+      const hadEdit = editingCell.get() !== null;
+      editingCell.set(null);
+      onToggleRowSelection(key, mouseEvent.shiftKey);
+      if (hadEdit) renderRows();
+      else syncSelection();
+    },
+    { capture: true },
+  );
   rowStore.addEventListener(el, "click", (event) => {
     const mouseEvent = event as MouseEvent;
-    if ((mouseEvent.metaKey || mouseEvent.ctrlKey) && onToggleRowSelection) {
-      onToggleRowSelection(key, mouseEvent.shiftKey);
-      return;
-    }
     if (!(mouseEvent.target as HTMLElement).closest("[data-cell]")) {
       onRowClick(row, mouseEvent);
     }
@@ -281,12 +313,10 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
       }
       const hadEdit = editingCell.get() !== null;
       const coord: CellCoord = { rowIndex: slot.flatIndex, colIndex };
+      if ((getSelectedRowKeys?.().length ?? 0) > 0) onClearRowSelection?.();
       editingCell.set(null);
-      if (mouseEvent.shiftKey && anchorCell.get()) focusCell.set(coord);
-      else {
-        anchorCell.set(coord);
-        focusCell.set(coord);
-      }
+      anchorCell.set(coord);
+      focusCell.set(coord);
       if (hadEdit) renderRows();
       else syncSelection();
     });
@@ -306,6 +336,7 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
       rowPath: row.path,
       isFolder: row.is_folder,
       editing: isEditing,
+      editOnClick: false,
       container: portalContainer,
       onStartEdit: () => {
         const coord: CellCoord = { rowIndex: slot.flatIndex, colIndex };
@@ -321,9 +352,14 @@ export function buildTableRow(args: BuildTableRowArgs): MountedTableRow {
       },
       onMutate: editor
         ? async (op) => {
+            const rowKeys = resolveEditRowKeys({
+              selectedRowKeys: getSelectedRowKeys?.() ?? [],
+              clickedRowKey: key,
+              isIdentityColumn: column.id === identityProperty,
+            });
             await editor.apply({
               propertyId: column.id,
-              rowKeys: [key],
+              rowKeys,
               edit: propertyEditFromOp(op),
             });
           }

@@ -440,7 +440,6 @@ export function createBasesController(
         notice,
         viewType: currentViewType(),
         activeSort: result?.view_state.sort ?? [],
-        activeSelectedPaths: tableSelectedPaths,
         tableSelectedPaths,
         navKey,
         columns,

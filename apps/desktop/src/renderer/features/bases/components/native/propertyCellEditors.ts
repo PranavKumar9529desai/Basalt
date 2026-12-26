@@ -13,7 +13,10 @@ import {
 import { isTaskDateField, presetDateValue } from "../../lib/datePresets";
 import type { ValueOptions } from "../../lib/valueOptions";
 import type { BaseCellValue, BaseColumn } from "../../types";
-import { mountDatePresetPopover } from "./datePresetPopover";
+import {
+  mountDatePresetPopover,
+  type NativeDatePresetPopoverHandle,
+} from "./datePresetPopover";
 import { bindInputChangeFallback } from "./inputBridge";
 import { mountPropertySelectEditor } from "./propertySelectEditor";
 import { mountPropertySuggestionInput } from "./propertySuggestionInput";
@@ -36,6 +39,45 @@ export interface PropertyCellEditorHandle {
   destroy(): void;
 }
 
+export interface CellEditSession {
+  isFinished(): boolean;
+  commit(op?: PropertyMutationOp): boolean;
+  cancel(): boolean;
+  tab(direction: 1 | -1, op?: PropertyMutationOp): boolean;
+}
+
+export function createCellEditSession(options: {
+  readonly onMutate: (op: PropertyMutationOp) => Promise<void> | void;
+  readonly onCancelEdit?: () => void;
+  readonly onTabMove?: (direction: 1 | -1) => void;
+}): CellEditSession {
+  let finished = false;
+  let committed = false;
+  const finish = (
+    op: PropertyMutationOp | undefined,
+    after: () => void,
+  ): boolean => {
+    if (finished) return false;
+    finished = true;
+    if (op && !committed) {
+      committed = true;
+      void options.onMutate(op);
+    }
+    after();
+    return true;
+  };
+  return {
+    isFinished: () => finished,
+    commit: (op) => finish(op, () => options.onCancelEdit?.()),
+    cancel: () => finish(undefined, () => options.onCancelEdit?.()),
+    tab: (direction, op) =>
+      finish(op, () => {
+        if (options.onTabMove) options.onTabMove(direction);
+        else options.onCancelEdit?.();
+      }),
+  };
+}
+
 function toDatetimeLocalValue(raw: string): string {
   if (!raw) return "";
   const match = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
@@ -47,39 +89,23 @@ export function mountPropertyCellEditor(
 ): PropertyCellEditorHandle {
   const disposables = new DisposableStore();
   const { value, column, propType, className, valueOptions, onMutate } = options;
-  let finished = false;
-  let committed = false;
-
-  const cancel = () => {
-    if (finished) return;
-    finished = true;
-    options.onCancelEdit?.();
-  };
-  const commitAndFinish = (op?: PropertyMutationOp) => {
-    if (finished) return;
-    finished = true;
-    if (op && !committed) {
-      committed = true;
-      void onMutate(op);
-    }
-    options.onCancelEdit?.();
-  };
-  const tab = (direction: 1 | -1, op?: PropertyMutationOp) => {
-    if (finished) return;
-    finished = true;
-    if (op && !committed) {
-      committed = true;
-      void onMutate(op);
-    }
-    if (options.onTabMove) options.onTabMove(direction);
-    else options.onCancelEdit?.();
-  };
+  const session = createCellEditSession({
+    onMutate,
+    onCancelEdit: options.onCancelEdit,
+    onTabMove: options.onTabMove,
+  });
+  let datePreset: NativeDatePresetPopoverHandle | null = null;
 
   const frame = document.createElement("div");
   frame.className = "min-w-0 flex-1";
   disposables.addEventListener(frame, "click", (event) =>
     event.stopPropagation(),
   );
+
+  const setOpFor = (text: string): PropertyMutationOp => ({
+    op: "set",
+    value: parsePropertyInput(propType, text),
+  });
 
   if (valueOptions?.editorKind === "select") {
     const editor = mountPropertySelectEditor({
@@ -88,28 +114,16 @@ export function mountPropertyCellEditor(
       options: valueOptions.values,
       container: options.container,
       onCommit: (nextValue) => {
-        if (finished) return;
-        finished = true;
-        committed = true;
-        void onMutate({
-          op: "set",
-          value: parsePropertyInput(propType, nextValue),
-        });
-        options.onCancelEdit?.();
+        session.commit(setOpFor(nextValue));
       },
       onTabMove: options.onTabMove
         ? (direction, nextValue) => {
-            if (finished) return;
-            finished = true;
-            committed = true;
-            void onMutate({
-              op: "set",
-              value: parsePropertyInput(propType, nextValue),
-            });
-            options.onTabMove?.(direction);
+            session.tab(direction, setOpFor(nextValue));
           }
         : undefined,
-      onCancel: cancel,
+      onCancel: () => {
+        session.cancel();
+      },
     });
     disposables.add(() => editor.destroy());
     frame.appendChild(editor.element);
@@ -138,10 +152,7 @@ export function mountPropertyCellEditor(
           ? "datetime-local"
           : "text";
 
-  const setOp = (): PropertyMutationOp => ({
-    op: "set",
-    value: parsePropertyInput(propType, draft),
-  });
+  const setOp = (): PropertyMutationOp => setOpFor(draft);
 
   const scalarOptions =
     propType === "text" && valueOptions?.editorKind === "text"
@@ -171,24 +182,20 @@ export function mountPropertyCellEditor(
         draft = next;
       },
       onCommit: (text) => {
-        if (finished) return;
+        if (session.isFinished()) return;
         draft = text;
-        commitAndFinish({
-          op: "set",
-          value: parsePropertyInput(propType, text),
-        });
+        session.commit(setOpFor(text));
       },
       onTabMove: options.onTabMove
         ? (direction, text) => {
-            if (finished) return;
+            if (session.isFinished()) return;
             draft = text;
-            tab(direction, {
-              op: "set",
-              value: parsePropertyInput(propType, text),
-            });
+            session.tab(direction, setOpFor(text));
           }
         : undefined,
-      onEscape: cancel,
+      onEscape: () => {
+        session.cancel();
+      },
     });
     disposables.add(() => suggestion.destroy());
     disposables.addEventListener(suggestion.inputEl, "click", (event) =>
@@ -227,44 +234,56 @@ export function mountPropertyCellEditor(
       if (keyEvent.key === "Enter") {
         keyEvent.preventDefault();
         keyEvent.stopPropagation();
-        commitAndFinish(setOp());
+        session.commit(setOp());
       } else if (keyEvent.key === "Escape") {
         keyEvent.preventDefault();
         keyEvent.stopPropagation();
-        cancel();
+        session.cancel();
       } else if (keyEvent.key === "Tab" && options.onTabMove) {
         keyEvent.preventDefault();
         keyEvent.stopPropagation();
-        tab(keyEvent.shiftKey ? -1 : 1, setOp());
+        session.tab(keyEvent.shiftKey ? -1 : 1, setOp());
       }
     });
-    disposables.addEventListener(inputEl, "blur", () => {
-      if (finished) return;
-      if (
-        showDatePresets &&
-        (!document.hasFocus() || document.activeElement === document.body)
-      ) {
-        return;
+    const handleBlur = (event?: Event) => {
+      if (session.isFinished()) return;
+      if (showDatePresets) {
+        const related =
+          event instanceof FocusEvent && event.relatedTarget instanceof Node
+            ? event.relatedTarget
+            : null;
+        if (datePreset?.contains(related)) return;
+        if (datePreset?.contains(document.activeElement)) return;
       }
-      commitAndFinish(setOp());
-    });
+      session.commit(setOp());
+    };
+    disposables.addEventListener(inputEl, "blur", handleBlur);
+    disposables.addEventListener(inputEl, "focusout", handleBlur);
     inputElement = inputEl;
     focusInput = () => inputEl.focus();
   }
+
   if (showDatePresets) {
     const preset = mountDatePresetPopover({
       anchor: inputElement,
       open: true,
       columnName: column.name,
       container: options.container,
+      onOpenChange: (open, reason) => {
+        if (open) return;
+        if (reason === "escape-key") {
+          session.cancel();
+          return;
+        }
+        session.commit(setOp());
+      },
       onPick: (days) => {
-        if (finished) return;
-        draft = inputElement instanceof HTMLInputElement
-          ? inputElement.value
-          : draft;
-        finished = true;
-        committed = true;
-        void onMutate(
+        if (session.isFinished()) return;
+        draft =
+          inputElement instanceof HTMLInputElement
+            ? inputElement.value
+            : draft;
+        session.commit(
           days === null
             ? { op: "clear" }
             : {
@@ -275,9 +294,9 @@ export function mountPropertyCellEditor(
                 ),
               },
         );
-        options.onCancelEdit?.();
       },
     });
+    datePreset = preset;
     disposables.add(() => preset.destroy());
     frame.appendChild(preset.element);
   } else {

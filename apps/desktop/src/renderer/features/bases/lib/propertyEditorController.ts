@@ -1,7 +1,7 @@
 /**
  * Native Bases property mutation controller (ADR-0151): batching, refusal
  * guards, undo/redo history, and vault tag option derivation shared by table,
- * list, card, and bulk surfaces.
+ * list, card, and inline cell surfaces.
  */
 import { DisposableStore } from "@workspace/utils/pure";
 import { basename } from "@workspace/utils";
@@ -23,6 +23,7 @@ import {
 } from "./propertyMutator";
 import { pathFromRowId, rowKey } from "./rowIdentity";
 import {
+  formatBatchApplyNotice,
   propertyRefusalReason,
   type PropertyApplyRefusalCode,
 } from "./propertyRefusal";
@@ -90,6 +91,7 @@ export function createPropertyEditorController(
   let redoCount = 0;
   let isMutating = false;
   let disposed = false;
+  let lastApplyNotice: string | null = null;
 
   const changed = () => {
     if (!disposed) options.onChange?.();
@@ -162,10 +164,8 @@ export function createPropertyEditorController(
       code: PropertyApplyRefusalCode,
       message: string,
     ) => rejected.push({ rowKey: rowKeyValue, code, message });
-    const eligible: Array<{
-      rowKey: string;
-      mutation: NotePropertyMutation;
-    }> = [];
+    const requestedTotal = new Set(requestedEdits.map((entry) => entry.rowKey)).size;
+    const eligible: Array<{ rowKey: string; mutation: NotePropertyMutation }> = [];
     const rowsSnapshot = latestRows;
     const editableIds = latestEditable;
     const readOnly = editableIds ? !editableIds.has(propertyId) : false;
@@ -228,7 +228,11 @@ export function createPropertyEditorController(
     }
 
     if (eligible.length === 0) {
-      if (rejected.length > 0) onNotice?.(rejected[0]!.message);
+      const notice = formatBatchApplyNotice(0, requestedTotal, rejected);
+      if (notice) {
+        lastApplyNotice = notice;
+        onNotice?.(notice);
+      }
       return { applied: [], rejected };
     }
 
@@ -247,13 +251,21 @@ export function createPropertyEditorController(
           if (skip) refuse(entry.rowKey, skip.code, skip.message);
           else applied.push(entry.rowKey);
         }
-        if (applied.length === 0 && result.skipped.length > 0) {
-          onNotice?.(result.skipped[0]!.message);
-        }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         for (const entry of eligible) refuse(entry.rowKey, "transport", message);
-        onNotice?.(message);
+      }
+      const notice = formatBatchApplyNotice(
+        applied.length,
+        requestedTotal,
+        rejected,
+      );
+      if (notice) {
+        lastApplyNotice = notice;
+        onNotice?.(notice);
+      } else if (lastApplyNotice !== null) {
+        lastApplyNotice = null;
+        onNotice?.(null);
       }
     } finally {
       setMutating(false);
@@ -482,3 +494,5 @@ export function propertyEditFromOp(op: PropertyMutationOp): PropertyEdit {
 
 export { propertyRefusalReason } from "./propertyRefusal";
 export type { PropertyApplyRefusalCode } from "./propertyRefusal";
+export { resolveEditRowKeys } from "./resolveEditRowKeys";
+export type { ResolveEditRowKeysArgs } from "./resolveEditRowKeys";

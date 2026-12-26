@@ -27,3 +27,19 @@ const REFUSAL_REASONS: Record<PropertyApplyRefusalCode, string> = Object.freeze(
 export function propertyRefusalReason(code: PropertyApplyRefusalCode): string {
   return REFUSAL_REASONS[code];
 }
+
+export function formatBatchApplyNotice(
+  applied: number,
+  total: number,
+  refusals: readonly { readonly code: PropertyApplyRefusalCode }[],
+): string | null {
+  if (refusals.length === 0) return null;
+  const reasons = [
+    ...new Set(refusals.map((entry) => propertyRefusalReason(entry.code))),
+  ].join(", ");
+  const counts =
+    applied > 0
+      ? `Applied to ${applied} of ${total} rows; ${refusals.length} skipped`
+      : `No rows updated; ${refusals.length} skipped`;
+  return `${counts} (${reasons}).`;
+}

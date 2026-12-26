@@ -43,7 +43,6 @@ export interface BasesControllerState {
   notice: string | null;
   viewType: BaseLayoutId;
   activeSort: BaseSort[];
-  activeSelectedPaths: string[];
   tableSelectedPaths: string[];
   navKey: string;
   columns: BaseColumn[];

@@ -50,6 +50,7 @@ export interface NativeListBodyInput {
   onOpenPath?: (path: string, event?: MouseEvent) => void;
   onOpenRow?: (row: BaseRow, event?: MouseEvent) => void;
   editor?: Pick<PropertyEditorActions, "apply" | "options">;
+  portalContainer?: HTMLElement;
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
 }
 
@@ -159,6 +160,11 @@ export function mountListBody(
   const rowDrag = createPointerDragController();
   rowStore.add(() => columnDrag.destroy());
   rowStore.add(() => rowDrag.destroy());
+  rowStore.addEventListener(scrollEl, "scroll", () => {
+    if (!editingCell) return;
+    editingCell = null;
+    render();
+  });
 
   const groupValueById = (groupId: string) => {
     for (const segment of segments) {
@@ -300,6 +306,7 @@ export function mountListBody(
           rowDrag,
           root,
           scrollEl,
+          portalContainer: current.portalContainer,
           onDropToGroup: current.onDropToGroup,
           groupValueById,
           onOpenRow: current.onOpenRow,

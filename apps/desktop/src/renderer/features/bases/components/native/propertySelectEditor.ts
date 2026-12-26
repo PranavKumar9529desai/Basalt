@@ -26,7 +26,6 @@ export function mountPropertySelectEditor(
   options: NativePropertySelectEditorOptions,
 ): NativePropertySelectHandle {
   const disposables = new DisposableStore();
-  let finished = false;
   let draft = formatCell(options.value);
 
   const select = mountVanillaSelect({
@@ -41,29 +40,27 @@ export function mountPropertySelectEditor(
       label: option.label,
     })),
     onValueChange: (next) => {
-      if (finished || next === null) return;
-      finished = true;
+      if (next === null) return;
       draft = next;
       options.onCommit(next);
     },
     onOpenChange: (nextOpen) => {
-      if (!nextOpen && !finished) {
-        finished = true;
-        options.onCancel();
-      }
+      if (!nextOpen) options.onCancel();
     },
   });
 
   const handleTab = (event: Event) => {
     const keyEvent = event as KeyboardEvent;
-    if (keyEvent.key !== "Tab" || finished) return;
+    if (keyEvent.key !== "Tab") return;
     keyEvent.preventDefault();
     keyEvent.stopPropagation();
     const state = select.instance.get() as { highlighted?: string | null };
     const nextValue = state.highlighted ?? draft;
-    finished = true;
-    if (options.onTabMove) options.onTabMove(keyEvent.shiftKey ? -1 : 1, nextValue);
-    else options.onCommit(nextValue);
+    if (options.onTabMove) {
+      options.onTabMove(keyEvent.shiftKey ? -1 : 1, nextValue);
+    } else {
+      options.onCommit(nextValue);
+    }
   };
 
   const trigger = select.trigger;
@@ -72,9 +69,10 @@ export function mountPropertySelectEditor(
     event.stopPropagation(),
   );
 
-  const containerEl = options.container ?? document.body;
   let guardedContent: HTMLElement | null = null;
+  let disposed = false;
   const guardContent = () => {
+    if (disposed) return;
     const content = select.content;
     if (!content || content === guardedContent) return;
     guardedContent = content;
@@ -83,11 +81,10 @@ export function mountPropertySelectEditor(
       event.stopPropagation(),
     );
   };
-  const observer = new MutationObserver(() => guardContent());
-  observer.observe(containerEl, { childList: true });
-  disposables.add(() => observer.disconnect());
+  disposables.add(select.instance.subscribe(guardContent));
   select.setOpen(true);
   guardContent();
+  queueMicrotask(guardContent);
   disposables.add(() => select.destroy());
 
   return {
@@ -97,7 +94,7 @@ export function mountPropertySelectEditor(
       trigger.focus();
     },
     destroy() {
-      finished = true;
+      disposed = true;
       disposables.dispose();
     },
   };

@@ -62,6 +62,7 @@ export interface NativeCardsBodyInput {
   imageAspectRatio: number;
   onDropToGroup?: GroupDropHandler;
   editor?: NoteCardEditor;
+  portalContainer?: HTMLElement;
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   onOpenPath?: (path: string, event?: MouseEvent) => void;
   onOpenRow?: (row: BaseRow, event?: MouseEvent) => void;
@@ -182,7 +183,14 @@ export function mountCardsBody(
   scrollEl.tabIndex = -1;
   scrollEl.setAttribute("aria-label", "Base contents");
   scrollEl.className = "h-full w-full overflow-auto";
+  const scrollStore = new DisposableStore();
   const dragController = createPointerDragController();
+  scrollStore.add(() => dragController.destroy());
+  scrollStore.addEventListener(scrollEl, "scroll", () => {
+    for (const card of noteCards.values()) {
+      if (card.isEditing()) card.cancelEdit();
+    }
+  });
   const innerEl = document.createElement("div");
   innerEl.className = "relative w-full";
   scrollEl.appendChild(innerEl);
@@ -307,6 +315,7 @@ export function mountCardsBody(
         ? current.onOpenRow(row, event)
         : (current.onOpenPath ?? openBasesNote)(row.path, event),
     editor: current.editor,
+    portalContainer: current.portalContainer,
     tabIndex: flatIndex === 0 ? 0 : -1,
   });
 
@@ -463,6 +472,7 @@ export function mountCardsBody(
       if (disposed) return;
       disposed = true;
       detachVirtualizer();
+      scrollStore.dispose();
       dragController.destroy();
       renderStore.dispose();
       for (const card of noteCards.values()) card.destroy();

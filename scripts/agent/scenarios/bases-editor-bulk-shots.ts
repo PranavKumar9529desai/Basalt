@@ -1,11 +1,10 @@
 /**
- * Bases bulk-edit bar states (issue #374): modifier-click selection in a
- * Files-source table and in a Tasks-source table, the bulk bar over the
- * selection, and the post-apply notice after Mark done. A base query yields
- * file rows or task rows, so each row kind is driven in its native base;
- * the single-apply mixed-key path is covered by the BulkEditBar unit suite.
- * A last pair of task rows goes stale through an external edit landed
- * between selection and Mark done, pinning the composed applied/skipped
+ * Bases direct multi-row edit states (issue #681): modifier-click selection in
+ * a Files-source table and in a Tasks-source table, the toolbar selection
+ * readout, and the post-apply notice after a partial batch. In-place edits fan
+ * out across selected rows through the cell editor and controller batch path.
+ * A last pair of task rows goes stale through an external edit landed between
+ * selection and the in-place status edit, pinning the composed applied/skipped
  * notice and its read-back payload.
  * Payload assertions (bases_state, fixture bytes read back from disk) run
  * in-scenario; screenshots are the visual evidence, probes are the truth.
@@ -138,11 +137,19 @@ interface Point {
   y: number;
 }
 
-async function clickAt(point: Point, modifiers = 0): Promise<void> {
-  const base = { x: point.x, y: point.y, button: "left", clickCount: 1, modifiers };
+async function clickAt(
+  point: Point,
+  modifiers = 0,
+  clickCount = 1,
+): Promise<void> {
+  const base = { x: point.x, y: point.y, button: "left", clickCount, modifiers };
   await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...base });
   await api.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", ...base });
   await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...base });
+}
+
+async function doubleClickAt(point: Point): Promise<void> {
+  await clickAt(point, 0, 2);
 }
 
 async function centerOf(expression: string): Promise<Point | null> {
@@ -185,39 +192,67 @@ function rowCenterExpression(text: string): string {
   })()`;
 }
 
-const markDoneCenter = `(() => {
-  const bar = document.querySelector('section[aria-label="Bulk property edit"]');
-  const btn = [...(bar?.querySelectorAll("button") ?? [])].find(
-    (b) => (b.textContent ?? "").trim() === "Mark done",
+function rowCellCenterExpression(text: string, columnId: string): string {
+  return `(() => {
+    const rows = [...document.querySelectorAll('[data-table-row]')];
+    const row = rows.find((r) => (r.textContent ?? "").includes(${JSON.stringify(text)}));
+    if (!row) return null;
+    const cell = row.querySelector('[data-cell="${columnId}"]');
+    if (!cell) return null;
+    const rect = cell.getBoundingClientRect();
+    return JSON.stringify({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  })()`;
+}
+
+const doneOptionCenter = `(() => {
+  const option = [...document.querySelectorAll('[role="option"]')].find(
+    (el) => (el.textContent ?? "").trim() === "done",
   );
-  if (!btn) return null;
-  const rect = btn.getBoundingClientRect();
+  if (!option) return null;
+  const rect = option.getBoundingClientRect();
   return JSON.stringify({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 })()`;
 
 async function waitForBar(label: string): Promise<void> {
   await waitFor(
-    `${label} bulk bar shows two selected`,
+    `${label} toolbar shows two selected`,
     () =>
       api.cdp.evaluate<boolean>(`(() => {
-        const bar = document.querySelector('section[aria-label="Bulk property edit"]');
-        return Boolean(bar?.textContent?.includes("2 selected"));
+        const text = document.body.innerText;
+        return text.includes("2 selected") && text.includes("Clear");
       })()`),
     (ready) => ready,
     { timeoutMs: 15_000, intervalMs: 200 },
   );
 }
 
-async function waitForNotice(label: string): Promise<void> {
+async function waitForNoNotice(label: string): Promise<void> {
   await waitFor(
-    `${label} applied notice lands`,
+    `${label} stays silent after a clean batch`,
     () =>
       api.cdp.evaluate<boolean>(
-        `document.body.innerText.includes("Applied to 2 rows.")`,
+        `!document.body.innerText.includes("Applied to") && !document.body.innerText.includes("rows;")`,
       ),
     (ready) => ready,
     { timeoutMs: 15_000, intervalMs: 250 },
   );
+}
+
+async function editSelectedStatusDone(
+  rowText: string,
+  label: string,
+): Promise<void> {
+  const cellCenter = await findCenterByScrolling(
+    rowCellCenterExpression(rowText, "status"),
+  );
+  await doubleClickAt(cellCenter);
+  const optionCenter = await waitFor(
+    `${label} status picker opens`,
+    () => centerOf(doneOptionCenter),
+    (point) => point !== null,
+    { timeoutMs: 10_000, intervalMs: 150 },
+  );
+  await clickAt(optionCenter);
 }
 
 async function waitForStaleNotice(label: string): Promise<void> {
@@ -342,11 +377,10 @@ try {
   await clickAt(fileBCenter, 2);
   await waitForBar("files");
 
-  await capture(outFilesBar, "files bar");
+  await capture(outFilesBar, "files selection");
 
-  const filesMarkDone = await findCenterByScrolling(markDoneCenter);
-  await clickAt(filesMarkDone);
-  await waitForNotice("files");
+  await editSelectedStatusDone("bulk-shots-file-a", "files");
+  await waitForNoNotice("files");
   await waitForBytes(
     "file A frontmatter marked done",
     "_agent_fixtures/bulk-shots-file-a.md",
@@ -384,11 +418,10 @@ try {
   await clickAt(editorCenter, 2);
   await waitForBar("tasks");
 
-  await capture(outTasksBar, "tasks bar");
+  await capture(outTasksBar, "tasks selection");
 
-  const tasksMarkDone = await findCenterByScrolling(markDoneCenter);
-  await clickAt(tasksMarkDone);
-  await waitForNotice("tasks");
+  await editSelectedStatusDone("Write the spec", "tasks");
+  await waitForNoNotice("tasks");
   await waitForBytes(
     "spec task line flipped to done",
     "_agent_fixtures/bulk-shots-tasks.md",
@@ -407,16 +440,25 @@ try {
   await clickAt(staleTwoCenter, 2);
   await waitForBar("stale");
 
-  await capture(outStaleBar, "stale bar");
+  await capture(outStaleBar, "stale selection");
 
-  const staleMarkDone = await findCenterByScrolling(markDoneCenter);
+  const staleCellCenter = await findCenterByScrolling(
+    rowCellCenterExpression("Stale two", "status"),
+  );
+  await doubleClickAt(staleCellCenter);
+  const staleDoneOption = await waitFor(
+    "stale status picker opens",
+    () => centerOf(doneOptionCenter),
+    (point) => point !== null,
+    { timeoutMs: 10_000, intervalMs: 150 },
+  );
   const staleFile = path.join(marker.vaultCopy!, "_agent_fixtures/bulk-shots-stale.md");
   const staleBytes = fs.readFileSync(staleFile, "utf8");
   fs.writeFileSync(
     staleFile,
     staleBytes.replace("- [ ] Stale one", "- [ ] Stale one (edited elsewhere)"),
   );
-  await clickAt(staleMarkDone);
+  await clickAt(staleDoneOption);
   await waitForStaleNotice("stale");
   await waitForBytes(
     "stale two task line flipped to done",

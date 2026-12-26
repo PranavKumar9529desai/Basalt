@@ -28,6 +28,7 @@ export interface NativeNoteCardInput {
   readonly imageProperty?: string;
   readonly onOpen: (path: string, event?: MouseEvent) => void;
   readonly editor?: NoteCardEditor;
+  readonly portalContainer?: HTMLElement;
   readonly tabIndex?: number;
 }
 
@@ -35,6 +36,7 @@ export interface NativeNoteCardHandle {
   readonly element: HTMLElement;
   update(next: NativeNoteCardInput): void;
   isEditing(): boolean;
+  cancelEdit(): void;
   destroy(): void;
 }
 
@@ -106,6 +108,7 @@ export function mountNoteCard(
         rowPath: current.row.path,
         compact: true,
         editing,
+        container: current.portalContainer,
         onStartEdit: current.editor
           ? () => {
               editingColId = column.id;
@@ -264,6 +267,11 @@ export function mountNoteCard(
       if (editingColId === null) render();
     },
     isEditing: () => editingColId !== null,
+    cancelEdit() {
+      if (disposed || editingColId === null) return;
+      editingColId = null;
+      render();
+    },
     destroy() {
       if (disposed) return;
       disposed = true;

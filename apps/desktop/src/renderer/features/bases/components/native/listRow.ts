@@ -48,6 +48,7 @@ export interface BuildListRowArgs {
   readonly rowDrag: PointerDragController;
   readonly root: HTMLElement;
   readonly scrollEl: HTMLElement;
+  readonly portalContainer?: HTMLElement;
   readonly onDropToGroup?: GroupDropHandler;
   readonly groupValueById: (groupId: string) => BaseCellValue | null;
   readonly onOpenRow?: (row: BaseRow, event?: MouseEvent) => void;
@@ -93,6 +94,7 @@ export function buildListRow(args: BuildListRowArgs): MountedListRow {
     rowDrag,
     root,
     scrollEl,
+    portalContainer,
     onDropToGroup,
     groupValueById,
     onOpenRow,
@@ -209,6 +211,7 @@ export function buildListRow(args: BuildListRowArgs): MountedListRow {
       column,
       rowPath: row.path,
       editing: isEditing,
+      container: portalContainer,
       onStartEdit: editor ? () => onStartEdit(key, column.id) : undefined,
       onCancelEdit: () => onCancelEdit(key, column.id),
       onMutate: editor

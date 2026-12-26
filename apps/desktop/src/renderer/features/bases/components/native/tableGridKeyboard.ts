@@ -8,7 +8,7 @@ import type { Signal } from "@workspace/utils/pure";
 import type { CellCoord } from "../../lib/cellCoord";
 import type { PropertyEditorActions } from "../../lib/propertyEditorController";
 import { formatCell, resolvePropertyType } from "../../lib/formatCell";
-import { rowKey } from "../../lib/rowIdentity";
+import { rowKey, resolveEditRowKeys } from "../../lib/rowIdentity";
 import type { BaseResult, BaseRow } from "../../types";
 
 export interface TableGridKeyArgs {
@@ -20,6 +20,10 @@ export interface TableGridKeyArgs {
   readonly cols: BaseResult["columns"];
   readonly rowAtFlat: (flatIndex: number) => BaseRow | undefined;
   readonly canEditCoord: (coord: CellCoord) => boolean;
+  readonly identityProperty?: string;
+  readonly getSelectedRowKeys?: () => readonly string[];
+  readonly onClearRowSelection?: () => void;
+  readonly onSelectAllRows?: () => void;
   readonly scrollToFlatIndex: (flatIndex: number) => void;
   readonly renderRows: () => void;
   readonly editor?: Pick<PropertyEditorActions, "apply" | "mutate" | "options">;
@@ -40,6 +44,10 @@ export function handleTableGridKeyDown(args: TableGridKeyArgs): void {
     cols,
     rowAtFlat,
     canEditCoord,
+    identityProperty = "file.name",
+    getSelectedRowKeys,
+    onClearRowSelection,
+    onSelectAllRows,
     scrollToFlatIndex,
     renderRows,
     editor,
@@ -50,7 +58,15 @@ export function handleTableGridKeyDown(args: TableGridKeyArgs): void {
     onClearRange,
   } = args;
 
-  if (editingCell.get()) return;
+  if (editingCell.get()) {
+    if (keyEvent.key === "Escape") {
+      keyEvent.preventDefault();
+      keyEvent.stopPropagation();
+      editingCell.set(null);
+      renderRows();
+    }
+    return;
+  }
   const focused =
     keyEvent.target instanceof HTMLElement ? keyEvent.target : null;
   if (
@@ -80,10 +96,34 @@ export function handleTableGridKeyDown(args: TableGridKeyArgs): void {
     }
     return;
   }
+  if (mod && keyEvent.key.toLowerCase() === "a") {
+    keyEvent.preventDefault();
+    onSelectAllRows?.();
+    return;
+  }
 
   if (keyEvent.key === "Backspace" || keyEvent.key === "Delete") {
-    if (!focusCell.get()) return;
+    const fc = focusCell.get();
+    if (!fc) return;
     keyEvent.preventDefault();
+    const row = rowAtFlat(fc.rowIndex);
+    const col = cols[fc.colIndex];
+    const selected = getSelectedRowKeys?.() ?? [];
+    if (row && col && editor && selected.length > 1) {
+      const rowKeys = resolveEditRowKeys({
+        selectedRowKeys: selected,
+        clickedRowKey: rowKey(row),
+        isIdentityColumn: col.id === identityProperty,
+      });
+      if (rowKeys.length > 1) {
+        void editor.apply({
+          propertyId: col.id,
+          rowKeys,
+          edit: { kind: "clear" },
+        });
+        return;
+      }
+    }
     onClearRange?.();
     return;
   }
@@ -131,16 +171,16 @@ export function handleTableGridKeyDown(args: TableGridKeyArgs): void {
       onEnsureRange?.(fc.rowIndex);
       return;
     }
+    if (canEditCoord(fc)) {
+      editingCell.set(fc);
+      renderRows();
+      return;
+    }
     if (keyEvent.key === "Enter" && fc.colIndex === 0) {
       const row = rowAtFlat(fc.rowIndex);
       if (row) {
         onRowClick(row);
-        return;
       }
-    }
-    if (canEditCoord(fc)) {
-      editingCell.set(fc);
-      renderRows();
     }
     return;
   }
@@ -153,17 +193,22 @@ export function handleTableGridKeyDown(args: TableGridKeyArgs): void {
     if (!row || !col) return;
     keyEvent.preventDefault();
     const current = row.cells[col.id];
+    const rowKeys = resolveEditRowKeys({
+      selectedRowKeys: getSelectedRowKeys?.() ?? [],
+      clickedRowKey: rowKey(row),
+      isIdentityColumn: col.id === identityProperty,
+    });
     if (resolvePropertyType(col.kind, current) === "checkbox") {
       const checked = current?.type === "checkbox" ? current.value : false;
       void editor.apply({
         propertyId: col.id,
-        rowKeys: [rowKey(row)],
+        rowKeys,
         edit: { kind: "set", value: { type: "checkbox", value: !checked } },
       });
     } else if (col.id === "status" && rowKey(row) !== row.path) {
       void editor.apply({
         propertyId: col.id,
-        rowKeys: [rowKey(row)],
+        rowKeys,
         edit: {
           kind: "set",
           value: { type: "text", value: cycleStatus(formatCell(current)) },
@@ -174,6 +219,10 @@ export function handleTableGridKeyDown(args: TableGridKeyArgs): void {
   }
 
   if (keyEvent.key === "Escape") {
+    if ((getSelectedRowKeys?.().length ?? 0) > 0 && onClearRowSelection) {
+      onClearRowSelection();
+      return;
+    }
     anchorCell.set(null);
     focusCell.set(null);
     editingCell.set(null);

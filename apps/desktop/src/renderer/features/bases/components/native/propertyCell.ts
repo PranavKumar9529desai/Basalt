@@ -32,6 +32,7 @@ export interface MountPropertyCellOptions {
   readonly container?: HTMLElement;
   readonly className?: string;
   readonly compact?: boolean;
+  readonly editOnClick?: boolean;
   readonly onStartEdit?: () => void;
   readonly onCancelEdit?: () => void;
   readonly onMutate?: (op: PropertyMutationOp) => Promise<void> | void;
@@ -61,6 +62,7 @@ export function mountPropertyCell(
     onOpenPath,
     onTabMove,
     compact = false,
+    editOnClick = true,
     className,
   } = options;
   const canEdit =
@@ -85,8 +87,14 @@ export function mountPropertyCell(
         ),
         attributes: { "data-property-link": rowPath },
         onClick: (event) => {
-          event?.stopPropagation();
-          onOpenPath(rowPath, event as MouseEvent | undefined);
+          const mouseEvent = event as MouseEvent | undefined;
+          if (
+            mouseEvent &&
+            (mouseEvent.metaKey || mouseEvent.ctrlKey || mouseEvent.shiftKey)
+          ) {
+            return;
+          }
+          onOpenPath(rowPath, mouseEvent);
         },
       });
       btn.element.textContent = label;
@@ -102,6 +110,22 @@ export function mountPropertyCell(
   if (propType === "checkbox") {
     const wrap = document.createElement("div");
     wrap.className = cn("flex items-center", className);
+    disposables.addEventListener(
+      wrap,
+      "click",
+      (event) => {
+        const mouseEvent = event as MouseEvent;
+        if (
+          mouseEvent.metaKey ||
+          mouseEvent.ctrlKey ||
+          mouseEvent.shiftKey
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      },
+      true,
+    );
     const cb = mountVanillaCheckbox({
       checked: value?.type === "checkbox" ? value.value : false,
       disabled: !canEdit,
@@ -114,9 +138,6 @@ export function mountPropertyCell(
         });
       },
     });
-    disposables.addEventListener(cb.element, "click", (event) =>
-      event.stopPropagation(),
-    );
     disposables.add(() => cb.destroy());
     wrap.appendChild(cb.element);
     return destroyWith(wrap);
@@ -184,12 +205,19 @@ export function mountPropertyCell(
         type: "button",
         ariaLabel: `Edit ${column.name}`,
         className: "min-w-0 max-w-full cursor-pointer text-left",
-        onClick: (event) => {
-          event?.stopPropagation();
-          onStartEdit();
-        },
       });
       btn.element.appendChild(wrap);
+      if (editOnClick) {
+        disposables.addEventListener(btn.element, "click", (event) => {
+          event.stopPropagation();
+          onStartEdit();
+        });
+      } else {
+        disposables.addEventListener(btn.element, "dblclick", (event) => {
+          event.stopPropagation();
+          onStartEdit();
+        });
+      }
       disposables.add(() => btn.destroy());
       return destroyWith(btn.element);
     }
@@ -223,8 +251,14 @@ export function mountPropertyCell(
           "cursor-pointer truncate text-left sat-type-compact text-[var(--sat-accent-primary)] hover:underline",
         attributes: { "data-property-link": value.path },
         onClick: (event) => {
-          event?.stopPropagation();
-          onOpenPath(value.path, event as MouseEvent | undefined);
+          const mouseEvent = event as MouseEvent | undefined;
+          if (
+            mouseEvent &&
+            (mouseEvent.metaKey || mouseEvent.ctrlKey || mouseEvent.shiftKey)
+          ) {
+            return;
+          }
+          onOpenPath(value.path, mouseEvent);
         },
       });
       linkBtn.element.textContent = label;
@@ -288,12 +322,19 @@ export function mountPropertyCell(
       type: "button",
       ariaLabel: `Edit ${column.name}`,
       className: "min-w-0 max-w-full cursor-pointer truncate text-left",
-      onClick: (event) => {
-        event?.stopPropagation();
-        onStartEdit();
-      },
     });
     btn.element.appendChild(scalar);
+    if (editOnClick) {
+      disposables.addEventListener(btn.element, "click", (event) => {
+        event.stopPropagation();
+        onStartEdit();
+      });
+    } else {
+      disposables.addEventListener(btn.element, "dblclick", (event) => {
+        event.stopPropagation();
+        onStartEdit();
+      });
+    }
     disposables.add(() => btn.destroy());
     return destroyWith(btn.element);
   }
