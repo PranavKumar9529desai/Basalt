@@ -1,0 +1,20 @@
+{
+  "surface": "note-open",
+  "tiers": [
+    "1KB",
+    "100KB",
+    "1MB"
+  ],
+  "label": "t50-post-note-open-r1",
+  "vault": "/tmp/basalt-bench-vault-25k",
+  "port": 33951,
+  "watchedReportPath": "/tmp/basalt-pb-90228/basalt-reports/benchmarks-summary.md",
+  "reportSha256": "2eefac8109034ebc7fd4953e1eabfdbc709a9037989fedc83fc1c2252abeb14d",
+  "manifestSha256": "5da9f197f8121142c37bb7bc089ade43bc9cf68083d3efd942c4bd42861c7547",
+  "vaultManifest": {
+    "version": 1,
+    "noteCount": 25000,
+    "totalBytes": 5405903,
+    "sha256": "538fcfe751519d1695d5e8540729047e7e0ef705269232d80d4ae6a32161c5ba"
+  }
+}

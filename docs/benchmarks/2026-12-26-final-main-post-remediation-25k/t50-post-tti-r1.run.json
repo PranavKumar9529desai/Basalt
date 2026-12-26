@@ -1,0 +1,16 @@
+{
+  "surface": "tti",
+  "tiers": [],
+  "label": "t50-post-tti-r1",
+  "vault": "/tmp/basalt-bench-vault-25k",
+  "port": 40621,
+  "watchedReportPath": "/tmp/basalt-pb-88611/basalt-reports/benchmarks-summary.md",
+  "reportSha256": "9a1eebffbc0bc64b158df3c9292255dc951822866bc6f9ef845ba59b2eb0a1d6",
+  "manifestSha256": "5da9f197f8121142c37bb7bc089ade43bc9cf68083d3efd942c4bd42861c7547",
+  "vaultManifest": {
+    "version": 1,
+    "noteCount": 25000,
+    "totalBytes": 5405903,
+    "sha256": "538fcfe751519d1695d5e8540729047e7e0ef705269232d80d4ae6a32161c5ba"
+  }
+}

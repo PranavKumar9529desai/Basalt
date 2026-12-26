@@ -1,0 +1,16 @@
+{
+  "surface": "editor-typing",
+  "tiers": [],
+  "label": "t50-post-typing-r2",
+  "vault": "/tmp/basalt-bench-vault-25k",
+  "port": 42631,
+  "watchedReportPath": "/tmp/basalt-pb-99132/basalt-reports/benchmarks-summary.md",
+  "reportSha256": "901ad021ea78fd099a081a88c6c131bad63b3e80070132f49fa0006cc23f6edc",
+  "manifestSha256": "5da9f197f8121142c37bb7bc089ade43bc9cf68083d3efd942c4bd42861c7547",
+  "vaultManifest": {
+    "version": 1,
+    "noteCount": 25000,
+    "totalBytes": 5405903,
+    "sha256": "538fcfe751519d1695d5e8540729047e7e0ef705269232d80d4ae6a32161c5ba"
+  }
+}

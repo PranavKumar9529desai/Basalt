@@ -161,16 +161,21 @@ memory, IPC timing, heap attribution).
    paths), docs/ADRs updated with current truth. Verify full lint with zero
    runtime-layer suppressions, clean entry preload, packaged 25k
    TTI/typing/tab/tree/IPC/heap evidence archived on frozen final main
-   (`2de6c5926`) in
-   [`docs/benchmarks/2026-12-26-final-main-25k/`](../../benchmarks/2026-12-26-final-main-25k/README.md)
-   [measured]: packaged 25k evidence records a **trade** — smaller
-   `open_note_bundle` small/large latencies, lower `refreshVaultTree()` mean/p50
-   and retained heap vs pre-remediation Stage 4, alongside worsened
-   `editor-typing` dispatch p95 on 7/9 rows, mixed TTI webview
-   (652.80–1031.00 ms; r1 hidden-workspace frame1 wait), slightly larger
-   post-refresh heap delta (+2.529–2.533 vs +2.438–2.447 MiB), and fresh
-   post-fix `note-open`/`warm-switch` evidence (no prior paired baseline; no
-   improvement claim); pre-remediation Stage 4 snapshot remains archived at
+   (`820401fef`) in
+   [`docs/benchmarks/2026-12-26-final-main-post-remediation-25k/`](../../benchmarks/2026-12-26-final-main-post-remediation-25k/README.md)
+   [measured]: packaged 25k evidence vs previous frozen-main archive (`2de6c5926`)
+   records a **trade** — `editor-typing` dispatch p95 improved on 7/9 rows with 0
+   timeouts in both runs, but structural typing cost worsened on 8/45 metric cells
+   (ranges/key 3/9 rows, docBytes/key 4/9 rows, builds/key 1/9 row), TTI is mixed
+   (webview 680.40–1020.80 ms; r1 hidden-workspace 474.0 ms frame1 wait), tree IPC
+   mean/p50/p95, `open_note_bundle` 1.59 MB mean/p50/p95, and
+   `refreshVaultTree()` mean/p50/p95 are worse, post-GC heap before/after is
+   slightly lower (29.11/31.65 vs 29.17–29.18/31.70–31.71 MiB) with marginally
+   larger post-refresh delta (+2.537 vs +2.529–2.533 MiB), and paired
+   `note-open`/`warm-switch` ranges worsened (r1 ~2000 ms hidden-window cadence;
+   no A/B attribution); the prior frozen-main #661 snapshot remains archived at
+   [`docs/benchmarks/2026-12-26-final-main-25k/`](../../benchmarks/2026-12-26-final-main-25k/README.md),
+   the pre-remediation Stage 4 snapshot remains archived at
    [`docs/benchmarks/2026-12-26-stage4-final-25k/`](../../benchmarks/2026-12-26-stage4-final-25k/README.md),
    agent surfaces working with documented vendor limits.
 

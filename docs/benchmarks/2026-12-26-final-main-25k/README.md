@@ -9,6 +9,7 @@
 - **Vault:** `/tmp/basalt-bench-vault-25k` (`25,000` notes, `5,405,903` bytes, `sha256=538fcfe751519d1695d5e8540729047e7e0ef705269232d80d4ae6a32161c5ba`, see [`vault-manifest.json`](./vault-manifest.json))
 - **Launch path:** Packaged `apps/desktop/dist-packages/linux-unpacked/desktop` (`VITE_BENCH=1`, XWayland `x11`) launched silently onto Hyprland workspace `2 silent` via `hyprctl eval 'hl.exec_cmd("bash -lc ...", { workspace = "2 silent" })'` with no workspace switching or focusing. All TTI runs report `ws: document unfocused at layout (1=yes) = 1.0`.
 - **Result:** **trade** — final main improves `open_note_bundle` small/large means/p50s, `get_vault_tree` mean/p50, `refreshVaultTree()` mean/p50, and retained JS heap vs pre-remediation Stage 4, but `editor-typing` dispatch p95 worsened on 7/9 rows and `TTI (webview)`'s range overlaps/worsens its upper bound (r1 1031.00 ms from an off-workspace 466.8 ms frame1 wait; r2 652.80 ms); post-GC refresh heap delta is marginally larger (`+2.529–2.533` vs `+2.438–2.447` MiB). `note-open`/`warm-switch` are fresh post-fix evidence only (prior Stage 4 failed; no improvement claim).
+- **Archive scope:** superseded by the post-remediation frozen-main packaged 25k archive [`2026-12-26-final-main-post-remediation-25k/`](../2026-12-26-final-main-post-remediation-25k/README.md) built on code HEAD `820401fefe5561570e6a08d82f62464d81db4493`; this folder remains the historical `2de6c5926` snapshot.
 - **Gate verdict:** unchanged (no threshold, phase, sampling rule, or assertion edited)
 
 ## Reproduction
