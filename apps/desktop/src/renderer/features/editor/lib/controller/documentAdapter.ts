@@ -155,7 +155,7 @@ export class MarkdownDocumentLeases {
 
   /** Register this pane as a lease holder, seeded with the already-read disk
    *  state. A later pane on the same path inherits the shared baseline. */
-  acquire(path: string, seed: { doc: string; rev: DocumentRev }): DocumentLease {
+  acquire(path: string, seed: { doc: string; rev: DocumentRev; fingerprint?: string }): DocumentLease {
     const existing = this.leases.get(path);
     if (existing) return existing;
     const adapter = new MarkdownLeafAdapter(this.surface.io, path, this);

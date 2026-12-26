@@ -118,6 +118,8 @@ describe("rail controller", () => {
       });
       const controller = railControllerFor(view);
       expect(controller).toBeDefined();
+      expect(scan).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(0);
       expect(scan).toHaveBeenCalledTimes(1);
       expect(controller!.getSnapshot().items).toHaveLength(3);
       expect(controller!.getSnapshot().activeItemId).toBe("heading:1");
@@ -151,7 +153,7 @@ describe("rail controller", () => {
     }
   });
 
-  it("keeps the same controller and rescans across view.setState", () => {
+  it("keeps the same controller and rescans across view.setState", async () => {
     const view = new EditorView({
       state: EditorState.create({
         doc: "",
@@ -184,12 +186,13 @@ describe("rail controller", () => {
       }),
     );
     expect(railControllerFor(view)).toBe(controller);
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(controller!.getSnapshot().items[0].label).toBe("# After swap");
     expect(controller!.getSnapshot().activeItemId).toBe("heading:1");
     view.destroy();
   });
 
-  it("degrades to an empty snapshot when the scanner throws", () => {
+  it("degrades to an empty snapshot when the scanner throws", async () => {
     const view = new EditorView({
       state: EditorState.create({
         doc: "# Head\n",
@@ -203,6 +206,7 @@ describe("rail controller", () => {
         ],
       }),
     });
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(railControllerFor(view)!.getSnapshot()).toEqual({
       items: [],
       activeItemId: null,

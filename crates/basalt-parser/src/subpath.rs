@@ -138,9 +138,8 @@ fn body_fences(content: &str) -> Vec<(usize, usize)> {
 }
 
 fn in_fence(offset: usize, fences: &[(usize, usize)]) -> bool {
-    fences
-        .iter()
-        .any(|(start, end)| offset >= *start && offset < *end)
+    let index = fences.partition_point(|&(start, _)| start <= offset);
+    index > 0 && offset < fences[index - 1].1
 }
 
 fn leading_ws(text: &str) -> usize {
@@ -593,25 +592,69 @@ pub fn scan_outline(content: &str) -> NoteOutline {
 /// ignored.
 #[must_use]
 pub fn scan_document_items(content: &str) -> Vec<DocumentItem> {
-    let fences = body_fences(content);
-    let lines = lines(content);
-    let line_number = |offset: usize| (lines.partition_point(|line| line.start < offset) + 1) as u32;
-
-    collect_headings(content, &fences)
-        .into_iter()
-        .filter_map(|heading| {
-            let label = crate::inline_text::plain_inline_text(&heading.text);
-            if label.is_empty() {
-                return None;
+    let start = body_start(content);
+    let mut fences = fence_ranges(&content[start..]);
+    for range in &mut fences {
+        range.0 += start;
+        range.1 += start;
+    }
+    let mut out = Vec::new();
+    let mut line_no = content[..start].matches('\n').count() as u32 + 1;
+    let mut offset = start;
+    let mut lines = content[start..].split_inclusive('\n').peekable();
+    while let Some(part) = lines.next() {
+        let line_start = offset;
+        offset += part.len();
+        let current_line = line_no;
+        line_no += 1;
+        if in_fence(line_start, &fences) {
+            continue;
+        }
+        let text = part.trim_end_matches(['\r', '\n']);
+        let trimmed = text.trim_start();
+        if leading_ws(text) > 3 {
+            continue;
+        }
+        if let Some(raw) = atx_heading(trimmed) {
+            let label = crate::inline_text::plain_inline_text(raw);
+            if !label.is_empty() {
+                out.push(DocumentItem {
+                    kind: DocumentItemKind::Heading,
+                    label,
+                    depth: trimmed.chars().take_while(|c| *c == '#').count() as u32,
+                    line: current_line,
+                });
             }
-            Some(DocumentItem {
+            continue;
+        }
+        if text.trim().is_empty() {
+            continue;
+        }
+        let Some(next_part) = lines.peek() else {
+            continue;
+        };
+        if in_fence(offset, &fences) {
+            continue;
+        }
+        let next_text = next_part.trim_end_matches(['\r', '\n']);
+        let Some(depth) = setext_underline_level(next_text) else {
+            continue;
+        };
+        let label = crate::inline_text::plain_inline_text(trimmed.trim());
+        if !label.is_empty() {
+            out.push(DocumentItem {
                 kind: DocumentItemKind::Heading,
                 label,
-                depth: heading.level,
-                line: line_number(heading.line_start),
-            })
-        })
-        .collect()
+                depth,
+                line: current_line,
+            });
+        }
+        if let Some(skipped) = lines.next() {
+            offset += skipped.len();
+            line_no += 1;
+        }
+    }
+    out
 }
 
 /// 1-based line containing `offset`.

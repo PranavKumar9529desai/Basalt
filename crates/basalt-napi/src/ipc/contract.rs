@@ -565,10 +565,25 @@ macro_rules! binary_body_ep {
             handler: |$st, payload| {
                 Box::pin(async move {
                     let $a: $args = $crate::ipc::contract::parse_args(payload)?;
+                    let t0 = $crate::ipc::trace::is_enabled().then(std::time::Instant::now);
                     let res: $crate::error::AppResult<($meta, _)> = $body;
+                    let t1 = t0.map(|_| std::time::Instant::now());
                     let (meta, bytes) =
                         res.map_err(|e| $crate::ipc::contract::coded_error_of(&e))?;
                     let meta_value = $crate::ipc::contract::serialize_value(meta)?;
+                    if let (Some(start), Some(mid)) = (t0, t1) {
+                        let end = std::time::Instant::now();
+                        $crate::ipc::trace::push($crate::ipc::trace::RustIpcSpan {
+                            cmd: $name,
+                            payload_format: "binary",
+                            payload_bytes: bytes.len(),
+                            lock_wait_us: 0,
+                            disk_io_us: (mid - start).as_micros() as u64,
+                            parse_us: 0,
+                            serialize_us: (end - mid).as_micros() as u64,
+                            rust_total_us: (end - start).as_micros() as u64,
+                        });
+                    }
                     Ok((
                         meta_value,
                         $crate::ipc::contract::BinaryBodyBytes::from(bytes),

@@ -76,6 +76,7 @@ import {
   runReloadActiveFromDisk,
   runReloadTabContent,
   runSaveConflictCopy,
+  savedTextFingerprint,
   type CasSaveContext,
 } from "./saveCas";
 import { MarkdownDocumentLeases, createCasSaveContext } from "./documentAdapter";
@@ -119,6 +120,21 @@ interface EditHistoryMemento {
   selection: unknown;
   folds: unknown;
   scroll?: number;
+}
+
+type ColdLoadResult =
+  | { ok: true; state: EditorState; text: string; viewState?: unknown }
+  | { ok: false }
+  | null;
+
+interface PreparedInitialState {
+  tabId: string;
+  docKey: string;
+  docEpoch?: number;
+  state: EditorState;
+  text: string;
+  viewState?: unknown;
+  failed: boolean;
 }
 
 export class EditorController {
@@ -252,6 +268,7 @@ export class EditorController {
   private updateListener?: Extension;
   /** Monotonic load token to cancel in-flight showTab reads when a newer tab open starts. */
   private loadToken = 0;
+  private preparedInitial: PreparedInitialState | null = null;
   private hoverPopoverManager: HoverPopoverManager;
   refreshStatusStats = (): void => {
     if (this.view)
@@ -548,6 +565,27 @@ export class EditorController {
   openExternalLink = (url: string) => {
     openExternalUrl(url, this.services.endpoints!);
   };
+
+  /** Load the first document state before constructing the EditorView so the
+   *  view is created with the document instead of empty + `view.setState`. */
+  async prepareInitialState(t: ViewTabInfo): Promise<EditorState> {
+    if (t.path.startsWith("view://")) return this.initialState;
+    this.preparedInitial = null;
+    benchTrace.mark("showTab-start");
+    const token = ++this.loadToken;
+    const loaded = await this.loadColdState(t, token);
+    if (!loaded) return this.initialState;
+    this.preparedInitial = {
+      tabId: t.id,
+      docKey: t.path,
+      docEpoch: t.docEpoch,
+      state: loaded.ok ? loaded.state : this.initialState,
+      text: loaded.ok ? loaded.text : "",
+      viewState: loaded.ok ? loaded.viewState : undefined,
+      failed: !loaded.ok,
+    };
+    return loaded.ok ? loaded.state : this.initialState;
+  }
 
   /** Set the live view (called once Host reports its EditorView). */
   setView(view: EditorView) {
@@ -990,7 +1028,15 @@ export class EditorController {
     if (t.path.startsWith("view://")) return;
     this.foldPersistScheduler?.cancel();
     this.hoverPopoverManager.dismiss();
-    benchTrace.mark("showTab-start");
+    const prepared =
+      this.preparedInitial &&
+      this.preparedInitial.tabId === t.id &&
+      this.preparedInitial.docKey === t.path &&
+      (this.preparedInitial.docEpoch ?? 0) === (t.docEpoch ?? 0)
+        ? this.preparedInitial
+        : null;
+    if (prepared) this.preparedInitial = null;
+    else benchTrace.mark("showTab-start");
     const token = ++this.loadToken;
     const view = this.view;
     if (!view) return;
@@ -1016,6 +1062,33 @@ export class EditorController {
       // new path, but the leaf's loaded-path marker still names the old one.
       // Signal ready so the leaf clears its loading overlay.
       this.onDocumentReady?.(t.path);
+      return;
+    }
+
+    if (prepared) {
+      await Promise.resolve();
+      if (
+        token !== this.loadToken ||
+        this.currentTab?.id !== t.id ||
+        (this.currentTab.docEpoch ?? 0) !== (t.docEpoch ?? 0) ||
+        prepared.failed
+      ) {
+        return;
+      }
+      if (view.state !== prepared.state) view.setState(prepared.state);
+      this.appliedDoc = { tabId: t.id, docKey };
+      this.applyTabViewState(t, prepared.viewState);
+      benchTrace.mark("view.setState done");
+      queueDocStats(this.services, this.leafId, prepared.text);
+      this.applySelectionStats(prepared.state);
+      benchTrace.mark("showTab ready");
+      this.onDocumentReady?.(t.path);
+      setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
+        path: t.path,
+        title: t.title,
+      }), 0);
+      if (t.line) this.revealLine(t.line);
+      this.revealSubpathOnce(t);
       return;
     }
 
@@ -1083,6 +1156,27 @@ export class EditorController {
       return;
     }
 
+    const loaded = await this.loadColdState(t, token);
+    if (!loaded || !loaded.ok) return;
+    if (view.state !== loaded.state) view.setState(loaded.state);
+    this.appliedDoc = { tabId: t.id, docKey };
+    this.applyTabViewState(t, loaded.viewState);
+    benchTrace.mark("view.setState done");
+    queueDocStats(this.services, this.leafId, loaded.text);
+    this.applySelectionStats(loaded.state);
+    benchTrace.mark("showTab ready");
+    this.onDocumentReady?.(t.path);
+    // Notify active note changed after the note is loaded and ready
+    setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
+      path: t.path,
+      title: t.title,
+    }), 0);
+    if (t.line) this.revealLine(t.line);
+    this.revealSubpathOnce(t);
+  }
+
+  private async loadColdState(t: ViewTabInfo, token: number): Promise<ColdLoadResult> {
+    const docKey = t.path;
     const liveText = getEditorControllerRegistry()?.getLatestDocText(t.path, this.leafId);
     const isLiveDirty =
       this.services.documentAuthority?.isDirty(t.path) ??
@@ -1116,15 +1210,20 @@ export class EditorController {
         this.currentTab?.id !== t.id ||
         (this.currentTab.docEpoch ?? 0) !== (t.docEpoch ?? 0)
       ) {
-        return;
+        return null;
       }
       // One lease per open document; a sibling pane's existing lease wins.
+      // Hash the cold disk bytes once and share the fingerprint with both the
+      // pane's CAS tracker and the authority baseline.
+      const savedFingerprint =
+        liveText === undefined ? savedTextFingerprint(text) : undefined;
       this.documentLeases.acquire(docKey, {
         doc: text,
         rev: diskPayload.rev ?? null,
+        fingerprint: savedFingerprint,
       });
-      if (liveText === undefined) {
-        this.saveCas.setSavedText(docKey, diskPayload.content);
+      if (savedFingerprint !== undefined) {
+        this.saveCas.setSavedFingerprint(docKey, savedFingerprint);
       } else {
         const inherited = findSiblingSavedFingerprint(docKey, this.leafId);
         if (inherited !== undefined) this.saveCas.setSavedFingerprint(docKey, inherited);
@@ -1150,26 +1249,13 @@ export class EditorController {
       benchTrace.mark("EditorState.create done");
       this.cacheDoc(docKey, state);
       if (isLiveDirty) this.documentLeases.lease(docKey)?.mutated();
-      view.setState(state);
-      this.appliedDoc = { tabId: t.id, docKey };
-      this.applyTabViewState(t, diskPayload.viewState);
-      benchTrace.mark("view.setState done");
-      queueDocStats(this.services, this.leafId, text);
-      this.applySelectionStats(state);
-      benchTrace.mark("showTab ready");
-      this.onDocumentReady?.(t.path);
-      // Notify active note changed after the note is loaded and ready
-      setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
-        path: t.path,
-        title: t.title,
-      }), 0);
-      if (t.line) this.revealLine(t.line);
-      this.revealSubpathOnce(t);
+      return { ok: true, state, text, viewState: diskPayload.viewState };
     } catch (err) {
-      if (token !== this.loadToken) return;
+      if (token !== this.loadToken) return null;
       this.mentionLinks.cancel(t.path);
       console.error(`[EditorView] open_file failed for ${t.path}:`, err);
       this.io.setStatus(`Open error: ${String(err)}`); this.onDocumentLoadError?.(t.path);
+      return { ok: false };
     }
   }
 
@@ -1608,6 +1694,7 @@ export class EditorController {
 
   /** Release the view and timers (unmount). */
   destroy() {
+    this.preparedInitial = null;
     this.foldPersistScheduler?.cancel();
     this.hoverPopoverManager.dismiss();
     this.mentionLinks.cancelAll();

@@ -18,6 +18,7 @@ import {
   leafFromTabHeader,
   openLeafContextMenu,
   positionMenuUnderButton,
+  TabOverflowScheduler,
   updateTabOverflowBadge,
 } from "./WorkspaceMenus";
 import {
@@ -76,6 +77,7 @@ export class WorkspaceTabs extends WorkspaceParent {
   private overflowMenuEl: HTMLElement | null = null;
   private readonly overflowButtonEl: HTMLButtonElement;
   private readonly overflowBadgeEl: HTMLElement;
+  private readonly overflowBadge: TabOverflowScheduler;
   private trailingControlEl: HTMLElement | null = null;
   private contextMenuEl: HTMLElement | null = null;
   private resizeObserver: ResizeObserver | null = null;
@@ -103,6 +105,9 @@ export class WorkspaceTabs extends WorkspaceParent {
     });
     this.overflowButtonEl = overflow.button;
     this.overflowBadgeEl = overflow.badge;
+    this.overflowBadge = new TabOverflowScheduler(() =>
+      updateTabOverflowBadge(this.headerEl, this.stackedSpines(), this.overflowButtonEl, this.overflowBadgeEl, this.isInSidedock()),
+    );
     this.headerEl.append(this.innerEl, this.newTabEl, this.spacerEl, this.overflowButtonEl);
     containerEl.append(this.headerEl, this.bodyEl);
 
@@ -122,7 +127,7 @@ export class WorkspaceTabs extends WorkspaceParent {
     if (typeof ResizeObserver !== "undefined") {
       this.resizeObserver = new ResizeObserver(() => {
         if (this.stacked) this.applyStackedGeometry();
-        else this.refreshOverflowBadge();
+        else this.overflowBadge.schedule();
       });
       this.resizeObserver.observe(this.headerEl);
       this.resizeObserver.observe(this.bodyEl);
@@ -307,7 +312,7 @@ export class WorkspaceTabs extends WorkspaceParent {
       ),
     );
     this.refreshVisibility();
-    if (!this.stacked) this.refreshOverflowBadge();
+    if (!this.stacked) this.overflowBadge.schedule();
     if (this.overflowMenuEl) {
       if (this.leaves.length === 0) {
         this.closeOverflowMenu();
@@ -384,6 +389,7 @@ export class WorkspaceTabs extends WorkspaceParent {
   }
 
   dispose(): void {
+    this.overflowBadge.cancel();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.headerStore.dispose();
@@ -424,16 +430,6 @@ export class WorkspaceTabs extends WorkspaceParent {
   private applyLeafActiveState(leaf: WorkspaceLeaf, active: boolean): void {
     applyTabHeaderActiveState(leaf, active, this.stacked);
     this.applyLeafContainerState(leaf, active);
-  }
-
-  private refreshOverflowBadge(): void {
-    updateTabOverflowBadge(
-      this.headerEl,
-      this.stackedSpines(),
-      this.overflowButtonEl,
-      this.overflowBadgeEl,
-      this.isInSidedock(),
-    );
   }
 
   private onTabHeaderClick(event: MouseEvent): void {

@@ -372,6 +372,35 @@ describe("background pane tab close", () => {
 });
 
 describe("header refresh geometry phases", () => {
+  it("defers overflow-badge geometry reads until after paint and cancels on dispose", () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi
+      .spyOn(globalThis, "requestAnimationFrame")
+      .mockImplementation((cb) => {
+        frames.push(cb);
+        return frames.length;
+      });
+    const { tabs } = tabsWith(["leaf-a", "leaf-b"]);
+    const read = vi.spyOn(tabs.headerEl, "getBoundingClientRect");
+    tabs.refreshHeader();
+    tabs.refreshHeader();
+    expect(read).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+
+    frames[0]!(0);
+    expect(read).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(2);
+    frames[1]!(0);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    tabs.refreshHeader();
+    tabs.dispose();
+    frames[2]!(0);
+    frames[3]?.(0);
+    expect(read).toHaveBeenCalledTimes(1);
+    raf.mockRestore();
+  });
+
   it("does not measure the strip or rebuild the overflow menu on activation", () => {
     const { tabs } = tabsWith(["leaf-a", "leaf-b", "leaf-c"]);
     tabs.showOverflowMenu();

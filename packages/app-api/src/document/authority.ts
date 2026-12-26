@@ -75,7 +75,7 @@ export class DocumentAuthority {
     path: string,
     leafId: string,
     adapter: LeafAdapter<T>,
-    seed: { doc: T; rev: DocumentRev },
+    seed: { doc: T; rev: DocumentRev; fingerprint?: string },
     options: AcquireOptions = {},
   ): DocumentLease {
     if (this.disposed) throw new Error("DocumentAuthority is disposed");
@@ -84,7 +84,7 @@ export class DocumentAuthority {
       entry = new DocumentPath(
         path,
         adapter as LeafAdapter<unknown>,
-        seed as { doc: unknown; rev: DocumentRev },
+        seed as { doc: unknown; rev: DocumentRev; fingerprint?: string },
         options.debounceMs ?? 500,
       );
       entry.onEmpty = (empty) => {

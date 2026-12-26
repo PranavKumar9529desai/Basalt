@@ -49,38 +49,28 @@ export function mountLeafRail(view: EditorView): LeafRailHandle {
   let buttons: Array<VanillaControl<VanillaButtonOptions>> = [];
   let lastSnapshot: RailSnapshot | null = null;
   let destroyed = false;
+  let hovered = false;
+  let focused = false;
+  let cardDirty = false;
+  let cardTask: { cancel(): void } | null = null;
 
   const destroyButtons = (): void => {
     for (const button of buttons) button.destroy();
     buttons = [];
   };
 
-  const render = (snapshot: RailSnapshot): void => {
-    if (destroyed || snapshot === lastSnapshot) return;
-    lastSnapshot = snapshot;
-    const items = snapshot.items;
-    if (items.length < 2) {
-      destroyButtons();
-      ticks.replaceChildren();
-      card.replaceChildren();
-      nav.hidden = true;
-      return;
-    }
+  const cancelCardTask = (): void => {
+    if (!cardTask) return;
+    cardTask.cancel();
+    cardTask = null;
+  };
 
-    nav.hidden = false;
-    ticks.style.height = `min(${items.length * 8 + 10}px, 56vh)`;
-    ticks.style.maxHeight = "56vh";
-
-    const tickNodes: HTMLSpanElement[] = items.map((item: RailItem) => {
-      const span = document.createElement("span");
-      span.className = `${tickWidthClass(item.depth)} h-[2px] shrink-0 rounded-full bg-[var(--sat-text-faint)] opacity-45`;
-      return span;
-    });
-    ticks.replaceChildren(...tickNodes);
-
+  const buildCard = (snapshot: RailSnapshot): void => {
+    cancelCardTask();
+    cardDirty = false;
     destroyButtons();
     const rowNodes: HTMLElement[] = [];
-    for (const item of items) {
+    for (const item of snapshot.items) {
       const active = snapshot.activeItemId === item.id;
       const button = mountVanillaButton({
         type: "button",
@@ -101,6 +91,79 @@ export function mountLeafRail(view: EditorView): LeafRailHandle {
     card.replaceChildren(...rowNodes);
   };
 
+  const scheduleCard = (): void => {
+    if (cardTask) return;
+    const run = () => {
+      cardTask = null;
+      if (destroyed || !cardDirty || !lastSnapshot) return;
+      buildCard(lastSnapshot);
+    };
+    if (typeof requestIdleCallback === "function") {
+      const handle = requestIdleCallback(run, { timeout: 200 });
+      cardTask = { cancel: () => cancelIdleCallback(handle) };
+    } else {
+      const handle = setTimeout(run, 0);
+      cardTask = { cancel: () => clearTimeout(handle) };
+    }
+  };
+
+  const ensureCard = (): void => {
+    if (!cardDirty || !lastSnapshot) return;
+    buildCard(lastSnapshot);
+  };
+
+  const render = (snapshot: RailSnapshot): void => {
+    if (destroyed || snapshot === lastSnapshot) return;
+    lastSnapshot = snapshot;
+    const items = snapshot.items;
+    if (items.length < 2) {
+      cancelCardTask();
+      cardDirty = false;
+      destroyButtons();
+      ticks.replaceChildren();
+      card.replaceChildren();
+      nav.hidden = true;
+      return;
+    }
+
+    nav.hidden = false;
+    ticks.style.height = `min(${items.length * 8 + 10}px, 56vh)`;
+    ticks.style.maxHeight = "56vh";
+
+    const tickNodes: HTMLSpanElement[] = items.map((item: RailItem) => {
+      const span = document.createElement("span");
+      span.className = `${tickWidthClass(item.depth)} h-[2px] shrink-0 rounded-full bg-[var(--sat-text-faint)] opacity-45`;
+      return span;
+    });
+    ticks.replaceChildren(...tickNodes);
+
+    cancelCardTask();
+    destroyButtons();
+    card.replaceChildren();
+    cardDirty = true;
+    if (hovered || focused) buildCard(snapshot);
+    else scheduleCard();
+  };
+
+  const onPointerEnter = (): void => {
+    hovered = true;
+    ensureCard();
+  };
+  const onPointerLeave = (): void => {
+    hovered = false;
+  };
+  const onFocusIn = (): void => {
+    focused = true;
+    ensureCard();
+  };
+  const onFocusOut = (event: FocusEvent): void => {
+    focused = nav.contains(event.relatedTarget as Node | null);
+  };
+  nav.addEventListener("pointerenter", onPointerEnter);
+  nav.addEventListener("pointerleave", onPointerLeave);
+  nav.addEventListener("focusin", onFocusIn);
+  nav.addEventListener("focusout", onFocusOut);
+
   render(controller?.getSnapshot() ?? EMPTY_RAIL_SNAPSHOT);
   const unsubscribe = controller?.subscribe(() => {
     render(controller.getSnapshot());
@@ -112,6 +175,11 @@ export function mountLeafRail(view: EditorView): LeafRailHandle {
       if (destroyed) return;
       destroyed = true;
       unsubscribe?.();
+      cancelCardTask();
+      nav.removeEventListener("pointerenter", onPointerEnter);
+      nav.removeEventListener("pointerleave", onPointerLeave);
+      nav.removeEventListener("focusin", onFocusIn);
+      nav.removeEventListener("focusout", onFocusOut);
       destroyButtons();
       nav.remove();
     },

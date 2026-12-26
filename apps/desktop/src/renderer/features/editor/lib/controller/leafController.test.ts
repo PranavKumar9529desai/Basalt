@@ -334,6 +334,7 @@ function createFakeUnitHarness() {
         onDocumentReady = opts.onDocumentReady;
         const fake = {
           initialState: {} as EditorController["initialState"],
+          prepareInitialState: vi.fn(async () => fake.initialState),
           setCurrentTab: vi.fn(),
           showTab: vi.fn(() => {
             onDocumentReady?.(opts.currentTab.path);
@@ -985,6 +986,28 @@ describe("Native Markdown BasaltView on ViewHost", () => {
     expect(registry.has("leaf-2")).toBe(false);
 
     env.host.dispose();
+  });
+
+  it("constructs the initial EditorView with the loaded document without setState", async () => {
+    const noteText = "# Heading\n\nbody";
+    const disk = new Map([["notes/a.md", { content: noteText, rev: "r1" }]]);
+    const env = makeAppEnvironment({ disk });
+    const leaf = makeFakeLeafHandle("leaf-initial", "notes/a.md", true);
+    document.body.append(leaf.contentEl);
+    env.leaves.push(leaf);
+    const setState = vi.spyOn(EditorView.prototype, "setState");
+    try {
+      env.host.sync();
+      await vi.waitFor(() =>
+        expect(registry.get("leaf-initial")?.getAppliedDocPath()).toBe("notes/a.md"),
+      );
+      const ctrl = registry.get("leaf-initial")!;
+      expect(ctrl.getView()?.state.doc.toString()).toBe(noteText);
+      expect(setState).not.toHaveBeenCalled();
+    } finally {
+      setState.mockRestore();
+      env.host.dispose();
+    }
   });
 
   it("focuses the inline title after mount when opened with renameOnOpen", async () => {

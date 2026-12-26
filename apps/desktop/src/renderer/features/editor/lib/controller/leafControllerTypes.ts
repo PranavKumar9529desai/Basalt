@@ -112,3 +112,46 @@ export function bindLeafVisibility(
   }
   if (leaf.onDidBecomeHidden) add(leaf.onDidBecomeHidden(onHide));
 }
+
+/** View-state provider registration bound to the leaf's current tab. */
+export class LeafViewStateBinding {
+  private registration: IDisposable | null = null;
+  private tabId: string | null = null;
+
+  constructor(
+    private readonly services: EditorViewServices,
+    private readonly registerViewStateProvider:
+      | ((provider: ViewStateProvider) => IDisposable)
+      | undefined,
+    private readonly capture: () => unknown,
+  ) {}
+
+  register(tabId: string): void {
+    const provider: ViewStateProvider = {
+      getViewState: () => this.capture(),
+    };
+    this.registration = this.registerViewStateProvider
+      ? this.registerViewStateProvider(provider)
+      : (this.services.viewStates?.register(tabId, provider) ?? null);
+    this.tabId = tabId;
+  }
+
+  rebind(nextTabId: string, prevPath: string): void {
+    if (this.registerViewStateProvider) return;
+    if (this.tabId) {
+      this.services.viewStates?.harvestToPath(this.tabId, prevPath);
+    }
+    this.registration?.dispose();
+    this.registration = null;
+    this.register(nextTabId);
+  }
+
+  dispose(prevPath: string): void {
+    if (!this.registerViewStateProvider && this.tabId) {
+      this.services.viewStates?.harvestToPath(this.tabId, prevPath);
+    }
+    this.registration?.dispose();
+    this.registration = null;
+    this.tabId = null;
+  }
+}

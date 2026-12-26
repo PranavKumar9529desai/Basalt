@@ -937,6 +937,9 @@ describe("sash drags", () => {
     const { ws, sash } = twoPaneWorkspace();
     const paneA = ws.rootSplit.children[0] as WorkspaceTabs;
     const paneB = ws.rootSplit.children[1] as WorkspaceTabs;
+    // Strip construction-time deferred overflow-badge frames; this test counts
+    // the sash drag's own rAF throttle.
+    pending.length = 0;
 
     sash.dispatchEvent(new MouseEvent("pointerdown", { clientX: 100, bubbles: true }));
     window.dispatchEvent(new MouseEvent("pointermove", { clientX: 200 }));

@@ -57,12 +57,12 @@ export class DocumentPath {
   constructor(
     path: string,
     adapter: LeafAdapter<unknown>,
-    seed: { doc: unknown; rev: DocumentRev },
+    seed: { doc: unknown; rev: DocumentRev; fingerprint?: string },
     debounceMs: number,
   ) {
     this.path = path;
     this.rev = seed.rev;
-    this.fingerprint = adapter.fingerprint(seed.doc);
+    this.fingerprint = seed.fingerprint ?? adapter.fingerprint(seed.doc);
     this.seedAdapter = adapter;
     this.debounceMs = debounceMs;
   }

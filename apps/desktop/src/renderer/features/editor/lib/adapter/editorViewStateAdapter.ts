@@ -204,9 +204,16 @@ export class EditorViewStateAdapter {
   static restoreScrollTop(view: EditorView, top: number): void {
     if (!view.scrollDOM) return;
     nextScrollToken(view);
-    if (scrollState(view).lastTop === top) return;
+    const slot = scrollState(view);
+    if (slot.lastTop === top) return;
+    // A fresh view is already at scrollTop 0; writing it forces a synchronous
+    // layout read right after view.setState() for no visual change.
+    if (slot.lastTop === undefined && top === 0) {
+      slot.lastTop = 0;
+      return;
+    }
     view.scrollDOM.scrollTop = top;
-    scrollState(view).lastTop = top;
+    slot.lastTop = top;
   }
 
   /**
@@ -223,7 +230,9 @@ export class EditorViewStateAdapter {
     const token = nextScrollToken(view);
     const slot = scrollState(view);
     if (slot.lastTop !== scroll.top) {
-      view.scrollDOM.scrollTop = scroll.top;
+      if (!(slot.lastTop === undefined && scroll.top === 0)) {
+        view.scrollDOM.scrollTop = scroll.top;
+      }
       slot.lastTop = scroll.top;
     }
 

@@ -222,6 +222,38 @@ export function animateTabReflow(
   }
 }
 
+function runAfterPaint(callback: () => void): void {
+  if (typeof requestAnimationFrame !== "function") {
+    setTimeout(callback, 0);
+    return;
+  }
+  requestAnimationFrame(() => requestAnimationFrame(callback));
+}
+
+/** Coalesce overflow-badge rect reads to after the tab strip paints. */
+export class TabOverflowScheduler {
+  private scheduled = false;
+  private generation = 0;
+
+  constructor(private readonly update: () => void) {}
+
+  schedule(): void {
+    if (this.scheduled) return;
+    this.scheduled = true;
+    const generation = ++this.generation;
+    runAfterPaint(() => {
+      if (generation !== this.generation) return;
+      this.scheduled = false;
+      this.update();
+    });
+  }
+
+  cancel(): void {
+    this.generation += 1;
+    this.scheduled = false;
+  }
+}
+
 export function updateTabOverflowBadge(
   containerEl: HTMLElement,
   tabEls: readonly HTMLElement[],

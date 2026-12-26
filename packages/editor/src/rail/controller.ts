@@ -16,6 +16,19 @@ import {
 
 export const RAIL_DEBOUNCE_MS = 300;
 
+interface IdleTask {
+  cancel(): void;
+}
+
+function scheduleIdle(run: () => void): IdleTask {
+  if (typeof requestIdleCallback === "function") {
+    const handle = requestIdleCallback(run, { timeout: 200 });
+    return { cancel: () => cancelIdleCallback(handle) };
+  }
+  const handle = setTimeout(run, 0);
+  return { cancel: () => clearTimeout(handle) };
+}
+
 const controllersByView = new WeakMap<EditorView, RailController>();
 const controllerOwners = new WeakMap<RailController, object>();
 
@@ -31,6 +44,7 @@ export class RailController {
   private snapshot: RailSnapshot = EMPTY_RAIL_SNAPSHOT;
   private readonly listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private initialTask: IdleTask | null = null;
   private destroyed = false;
   private pinnedItemId: string | null = null;
   private pinnedAwaitingReveal = false;
@@ -40,7 +54,23 @@ export class RailController {
     private readonly view: EditorView,
     private readonly config: RailConfig,
   ) {
-    this.scanNow();
+    this.scheduleInitialScan();
+  }
+
+  /** Defer the first full-document outline scan off the note-open critical
+   *  path; the rail renders its snapshot when the idle task completes. */
+  scheduleInitialScan(): void {
+    if (this.destroyed || this.initialTask || this.timer !== null) return;
+    this.initialTask = scheduleIdle(() => {
+      this.initialTask = null;
+      if (!this.destroyed) this.scanNow();
+    });
+  }
+
+  private cancelInitialScan(): void {
+    if (!this.initialTask) return;
+    this.initialTask.cancel();
+    this.initialTask = null;
   }
 
   readonly getSnapshot = (): RailSnapshot => this.snapshot;
@@ -54,7 +84,7 @@ export class RailController {
   };
 
   scheduleScan(): void {
-    if (this.destroyed || this.timer !== null) return;
+    if (this.destroyed || this.timer !== null || this.initialTask !== null) return;
     const delay = Math.max(0, this.config.debounceMs ?? RAIL_DEBOUNCE_MS);
     this.timer = setTimeout(() => {
       this.timer = null;
@@ -64,6 +94,7 @@ export class RailController {
 
   scanNow(): void {
     if (this.destroyed) return;
+    this.cancelInitialScan();
     const text = this.view.state.doc.toString();
     let scan: DocumentItemScan = { items: [] };
     try {
@@ -131,6 +162,7 @@ export class RailController {
     this.destroyed = true;
     this.pinnedItemId = null;
     this.pinnedAwaitingReveal = false;
+    this.cancelInitialScan();
     if (this.timer !== null) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -234,7 +266,7 @@ export function railExtension(config: RailConfig): Extension {
         this.controller = existing ?? new RailController(view, config);
         controllersByView.set(view, this.controller);
         controllerOwners.set(this.controller, this);
-        if (existing) existing.scanNow();
+        if (existing) existing.scheduleInitialScan();
       }
 
       update(update: ViewUpdate): void {

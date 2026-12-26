@@ -1,5 +1,5 @@
+import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import type { ViewStateProvider } from "@workspace/app-api";
 import {
   MERMAID_APPEARANCE_EVENT,
   attachScrollHeader,
@@ -31,6 +31,7 @@ import {
   bindLeafVisibility,
   computeLeafLoadState,
   createLeafShellDom,
+  LeafViewStateBinding,
   type EditorLeafVisibilityLike,
   type MarkdownLeafControllerOptions,
 } from "./leafControllerTypes";
@@ -65,25 +66,22 @@ export class MarkdownLeafController {
 
   private readonly services: EditorViewServices;
   private readonly leaf?: EditorLeafVisibilityLike;
-  private readonly registerViewStateProvider?: (
-    provider: ViewStateProvider,
-  ) => IDisposable;
   private readonly disposables = new DisposableStore();
   private readonly loadingEl: HTMLDivElement;
   private readonly scrollOuterEl: HTMLDivElement;
   private readonly scrollInnerEl: HTMLDivElement;
   private readonly statusLine: StatusLineHandle;
   private readonly contextMenu: LeafContextMenuHost;
-  private readonly host: EditorHostHandle;
   private readonly externalSync: LeafExternalSync;
+  private readonly viewStateBinding: LeafViewStateBinding;
 
+  private host: EditorHostHandle | null = null;
+  private mountSeq = 0;
   private view: EditorView | null = null;
   private header: LeafHeaderHandle | null = null;
   private rail: LeafRailHandle | null = null;
   private scrollHeaderCleanup: (() => void) | null = null;
   private conflictBanner: ConflictBannerHandle | null = null;
-  private viewStateRegistration: IDisposable | null = null;
-  private registeredTabId: string | null = null;
   private tab: ViewTabInfo;
   private prevPath: string;
   private loadedPath: string | null = null;
@@ -100,7 +98,6 @@ export class MarkdownLeafController {
     this.leafId = options.leafId;
     this.services = options.services;
     this.leaf = options.leaf;
-    this.registerViewStateProvider = options.registerViewStateProvider;
     this.tab = options.initialTab;
     this.prevPath = options.initialTab.path;
     this.visible = options.leaf?.isVisible ? options.leaf.isVisible() : true;
@@ -171,13 +168,14 @@ export class MarkdownLeafController {
       isIndexing: () => this.services.isIndexing?.() ?? false,
     };
 
-    this.controller = options.createController
+    const controller = options.createController
       ? options.createController(controllerOptions)
       : new EditorController(controllerOptions);
+    this.controller = controller;
 
     this.externalSync = new LeafExternalSync({
       services: this.services,
-      controller: this.controller,
+      controller,
       io: this.io,
       getTab: () => this.tab,
       getView: () => this.view,
@@ -185,22 +183,40 @@ export class MarkdownLeafController {
       isActiveNow: () => this.isLeafActiveNow(),
     });
 
-    this.registerViewStateForTab(this.tab.id);
+    this.viewStateBinding = new LeafViewStateBinding(
+      this.services,
+      options.registerViewStateProvider,
+      () => controller.captureCurrentViewState(),
+    );
+    this.viewStateBinding.register(this.tab.id);
     this.syncLoadingState();
 
     const mountHost = options.mountHost ?? mountEditorHost;
-    this.host = mountHost({
-      initialState: this.controller.initialState,
-      onReady: (view) => this.handleViewReady(view),
-      className: "min-h-0 flex-1",
-    });
-    this.scrollInnerEl.append(this.host.element);
-
+    const token = ++this.mountSeq;
+    const mount = (state: EditorState): void => {
+      if (this.disposed || this.view) return;
+      const host = mountHost({
+        initialState: state,
+        onReady: (view) => this.handleViewReady(view),
+        className: "min-h-0 flex-1",
+      });
+      this.host = host;
+      this.scrollInnerEl.append(host.element);
+    };
+    void (async () => {
+      while (!this.disposed && token === this.mountSeq && !this.view) {
+        const tab = this.currentLeafTab();
+        controller.setCurrentTab(tab);
+        const state = await controller.prepareInitialState(tab);
+        if (this.disposed || token !== this.mountSeq || this.view) return;
+        const current = this.currentLeafTab();
+        if (current.id !== tab.id || current.path !== tab.path ||
+            (current.docEpoch ?? 0) !== (tab.docEpoch ?? 0)) continue;
+        mount(state);
+        return;
+      }
+    })();
     this.bindLifecycle();
-    if (!this.view) {
-      this.controller.setCurrentTab(this.tab);
-      void this.controller.showTab(this.tab);
-    }
     void this.externalSync.flushPending();
   }
 
@@ -238,7 +254,7 @@ export class MarkdownLeafController {
     const prevTab = this.tab;
     if (nextTab.id !== prevTab.id) {
       this.prevPath = prevTab.path;
-      this.rebindDirectViewStateProvider(nextTab.id);
+      this.viewStateBinding.rebind(nextTab.id, this.prevPath);
     } else if (nextTab.path !== prevTab.path) {
       this.prevPath = prevTab.path;
     }
@@ -305,15 +321,8 @@ export class MarkdownLeafController {
       this.pruneTimer = null;
     }
 
-    if (!this.registerViewStateProvider && this.registeredTabId) {
-      this.services.viewStates?.harvestToPath(
-        this.registeredTabId,
-        this.tab.path || this.prevPath,
-      );
-    }
-    this.viewStateRegistration?.dispose();
-    this.viewStateRegistration = null;
-    this.registeredTabId = null;
+    this.mountSeq += 1;
+    this.viewStateBinding.dispose(this.tab.path || this.prevPath);
 
     this.disposables.dispose();
     this.contextMenu.destroy();
@@ -333,7 +342,7 @@ export class MarkdownLeafController {
     this.controller.flushIfDirty(this.tab.id);
     if (this.dirtyCount() === 0) {
       this.controller.destroy();
-      this.host.destroy();
+      this.host?.destroy();
       this.view = null;
       return;
     }
@@ -343,7 +352,7 @@ export class MarkdownLeafController {
     void this.controller.prune().finally(() => {
       if (this.dirtyCount() === 0) {
         this.controller.destroy();
-        this.host.destroy();
+        this.host?.destroy();
         this.view = null;
       }
     });
@@ -355,31 +364,8 @@ export class MarkdownLeafController {
       : 0;
   }
 
-  private registerViewStateForTab(tabId: string): void {
-    const provider: ViewStateProvider = {
-      getViewState: () => this.controller.captureCurrentViewState(),
-    };
-    if (this.registerViewStateProvider) {
-      this.viewStateRegistration = this.registerViewStateProvider(provider);
-      this.registeredTabId = tabId;
-      return;
-    }
-    this.viewStateRegistration =
-      this.services.viewStates?.register(tabId, provider) ?? null;
-    this.registeredTabId = tabId;
-  }
-
-  private rebindDirectViewStateProvider(nextTabId: string): void {
-    if (this.registerViewStateProvider) return;
-    if (this.registeredTabId) {
-      this.services.viewStates?.harvestToPath(
-        this.registeredTabId,
-        this.prevPath,
-      );
-    }
-    this.viewStateRegistration?.dispose();
-    this.viewStateRegistration = null;
-    this.registerViewStateForTab(nextTabId);
+  private currentLeafTab(): ViewTabInfo {
+    return this.tab;
   }
 
   private handleViewReady(view: EditorView): void {

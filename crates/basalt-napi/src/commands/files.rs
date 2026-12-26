@@ -1324,5 +1324,20 @@ mod tests {
             metadata["rev"],
             serde_json::json!(compute_md5(large.as_bytes()))
         );
+
+        crate::ipc::trace::set_enabled(true);
+        crate::ipc::trace::drain();
+        let reply = rt.block_on(crate::commands::route_framed(&request("large.md")));
+        assert_eq!(decode_frame(&reply).unwrap().kind, DirectFrameKind::Response);
+        let spans = crate::ipc::trace::drain();
+        crate::ipc::trace::set_enabled(false);
+        let span = spans
+            .iter()
+            .find(|span| span.cmd == "open_note_bundle")
+            .expect("open_note_bundle trace span");
+        assert_eq!(span.payload_format, "binary");
+        assert_eq!(span.payload_bytes, large.len());
+        assert!(span.rust_total_us >= span.disk_io_us);
+        assert!(span.rust_total_us >= span.serialize_us);
     }
 }
