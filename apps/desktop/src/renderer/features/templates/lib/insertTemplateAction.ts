@@ -25,7 +25,8 @@ export async function insertTemplate(
 
   const doc = view.state.doc;
   const pos = view.state.selection.main.head;
-  const hasExistingFrontmatter = hasFrontmatterOpener(doc.toString());
+  const hasExistingFrontmatter =
+    doc.lines > 1 && hasFrontmatterOpener(`${doc.line(1).text}\n`);
 
   if (frontmatter && !hasExistingFrontmatter && pos > 0) {
     const block = frontmatter + "\n\n";
