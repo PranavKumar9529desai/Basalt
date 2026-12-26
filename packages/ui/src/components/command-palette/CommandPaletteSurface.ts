@@ -118,7 +118,6 @@ export class CommandPaletteSurface {
       selectedIndex: o.selectedIndex,
       scrollRequest: o.scrollRequest ?? null,
       emptyText: o.emptyText ?? DEFAULT_EMPTY_TEXT,
-      reflowEnabled: true,
     });
   }
 

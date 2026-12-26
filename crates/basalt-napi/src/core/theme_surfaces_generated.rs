@@ -6,12 +6,15 @@
 pub const ROOT_SURFACE_RGB: (u8, u8, u8) = (13, 14, 18);
 
 pub static BUILTIN_THEME_SURFACES: &[(&str, (u8, u8, u8))] = &[
+    ("amoled", (10, 10, 10)),
     ("dark", (18, 19, 21)),
     ("espresso", (22, 18, 15)),
     ("graphite", (21, 21, 21)),
     ("ink", (250, 250, 250)),
     ("light", (248, 250, 253)),
+    ("modus", (10, 10, 10)),
     ("paper", (250, 246, 239)),
     ("slate", (16, 22, 26)),
     ("stone", (243, 242, 237)),
+    ("vercel", (10, 10, 10)),
 ];

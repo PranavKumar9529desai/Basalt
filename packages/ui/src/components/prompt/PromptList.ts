@@ -5,7 +5,6 @@ import {
   observeElementRect,
   type VirtualItem,
 } from "@tanstack/virtual-core";
-import { ListReflow } from "../../lib/listReflow";
 import type { PromptScrollRequest } from "./PromptNav";
 
 export interface PromptRowViewState<Item> {
@@ -47,7 +46,6 @@ export interface PromptListState<Item> {
   scrollRequest?: PromptScrollRequest | null;
   extras?: readonly PromptExtraRowView[];
   emptyText?: string;
-  reflowEnabled?: boolean;
   /** Change token that updates row content even when item identities stay equal. */
   version?: string | number | null;
 }
@@ -81,7 +79,6 @@ export class PromptList<Item> {
   private readonly options: PromptListOptions<Item>;
   private readonly virtualizer: Virtualizer<HTMLDivElement, HTMLDivElement>;
   private readonly detachVirtualizer: () => void;
-  private readonly reflow = new ListReflow();
   private readonly rows = new Map<string, RowRecord<Item>>();
   private readonly extras = new Map<string, ExtraRecord>();
   private readonly wrapperIndex = new WeakMap<Element, number>();
@@ -96,9 +93,6 @@ export class PromptList<Item> {
   private selectedIndex = -1;
   private extrasList: readonly PromptExtraRowView[] = [];
   private emptyText = "No results found";
-  private reflowEnabled = true;
-  private lastReflowSignature: string | null = null;
-  private lastReflowEnabled: boolean | null = null;
   private lastScrollRequest: PromptScrollRequest | null = null;
   private lastScrollRows = -1;
   private requestControlled = true;
@@ -498,18 +492,6 @@ export class PromptList<Item> {
     } finally {
       this.patching = false;
     }
-
-    const enabledSignature = `${this.keys.join("\u0000")}|${this.reflowEnabled ? 1 : 0}`;
-    const enabled = this.reflowEnabled;
-    if (
-      enabledSignature !== this.lastReflowSignature ||
-      enabled !== this.lastReflowEnabled
-    ) {
-      this.lastReflowSignature = enabledSignature;
-      this.lastReflowEnabled = enabled;
-      this.reflow.setEnabled(enabled);
-      this.reflow.sync(this.element, this.keys);
-    }
   }
 
   update(state: PromptListState<Item>): void {
@@ -520,7 +502,6 @@ export class PromptList<Item> {
     this.selectedIndex = state.selectedIndex;
     this.lastSelectedForResize = state.selectedIndex;
     this.emptyText = emptyText;
-    this.reflowEnabled = state.reflowEnabled ?? true;
     this.extrasList = extras;
     this.forceRowUpdate = state.version !== this.rowVersion;
     this.rowVersion = state.version;
@@ -572,7 +553,6 @@ export class PromptList<Item> {
 
   destroy(): void {
     this.detachVirtualizer();
-    this.reflow.dispose();
     this.element.removeEventListener("pointermove", this.onPointerMove);
     this.element.removeEventListener("mousemove", this.onMouseMove);
     this.resizeObserver?.disconnect();

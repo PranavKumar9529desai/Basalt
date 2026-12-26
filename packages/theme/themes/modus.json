@@ -1,0 +1,15 @@
+{
+  "id": "modus",
+  "label": "Modus",
+  "mode": "dark",
+  "description": "Modus Vivendi inspired true-black dark theme with high-legibility cyan-blue accents.",
+  "seed": {
+    "hue": 242,
+    "chroma": 0.157,
+    "surfaceHue": 242,
+    "surfaceChroma": 0,
+    "surfaceProfile": "oled",
+    "fillLightness": 0.66,
+    "syntaxWarmth": -0.4
+  }
+}

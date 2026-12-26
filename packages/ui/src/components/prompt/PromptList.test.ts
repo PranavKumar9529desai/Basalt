@@ -86,7 +86,6 @@ function createList(items: readonly string[]) {
     items,
     selectedIndex: 0,
     scrollRequest: null,
-    reflowEnabled: false,
   });
   return { list, scrollTo };
 }
@@ -145,7 +144,6 @@ describe("PromptList virtualizer seam", () => {
       items: reordered,
       selectedIndex: 0,
       scrollRequest: null,
-      reflowEnabled: false,
     });
 
     expect(wrapper(list, "b").dataset.index).toBe("0");
@@ -165,7 +163,6 @@ describe("PromptList virtualizer seam", () => {
       items,
       selectedIndex: 0,
       scrollRequest: { index: 0, token: 1 },
-      reflowEnabled: false,
     });
     expect(scrollTo).not.toHaveBeenCalled();
 
@@ -173,7 +170,6 @@ describe("PromptList virtualizer seam", () => {
       items,
       selectedIndex: 15,
       scrollRequest: { index: 15, token: 2 },
-      reflowEnabled: false,
     });
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 524 }));
 
@@ -184,7 +180,6 @@ describe("PromptList virtualizer seam", () => {
       items: [],
       selectedIndex: -1,
       scrollRequest: null,
-      reflowEnabled: false,
     });
     expect(list.element.scrollTop).toBe(0);
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));

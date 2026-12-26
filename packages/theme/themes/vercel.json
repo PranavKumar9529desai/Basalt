@@ -1,0 +1,15 @@
+{
+  "id": "vercel",
+  "label": "Vercel",
+  "mode": "dark",
+  "description": "High-contrast monochrome OLED black with crisp Geist blue accents.",
+  "seed": {
+    "hue": 255,
+    "chroma": 0.185,
+    "surfaceHue": 260,
+    "surfaceChroma": 0,
+    "surfaceProfile": "oled",
+    "fillLightness": 0.6,
+    "syntaxWarmth": -0.2
+  }
+}
