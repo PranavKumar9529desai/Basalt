@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { undo } from "@codemirror/commands";
 import { foldEffect, foldedRanges } from "@codemirror/language";
-import { EditorSelection } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
   EventBus,
@@ -243,6 +243,8 @@ function makeFakeEditorHost(options: {
 function createFakeUnitHarness() {
   let reloads = 0;
   let reads = 0;
+  let readsAtControllerSetup = -1;
+  let preparedWithRead: unknown = null;
   let destroyed = 0;
   let pruneCalls = 0;
   let flushCalls = 0;
@@ -330,11 +332,18 @@ function createFakeUnitHarness() {
         parseFrontmatter: () => null,
       }),
       createController: (opts) => {
+        readsAtControllerSetup = reads;
         onConflictChange = opts.onConflictChange;
         onDocumentReady = opts.onDocumentReady;
+        const fallbackState = EditorState.create({ doc: "" });
         const fake = {
-          initialState: {} as EditorController["initialState"],
-          prepareInitialState: vi.fn(async () => fake.initialState),
+          prepareInitialState: vi.fn(
+            async (_tab: ViewTabInfo, prefetched?: Promise<unknown>) => {
+              preparedWithRead = prefetched ?? null;
+              if (prefetched) await prefetched.catch(() => undefined);
+              return fallbackState;
+            },
+          ),
           setCurrentTab: vi.fn(),
           showTab: vi.fn(() => {
             onDocumentReady?.(opts.currentTab.path);
@@ -382,6 +391,15 @@ function createFakeUnitHarness() {
     },
     get reads() {
       return reads;
+    },
+    get readsAtControllerSetup() {
+      return readsAtControllerSetup;
+    },
+    get preparedWithRead() {
+      return preparedWithRead;
+    },
+    resetReads: () => {
+      reads = 0;
     },
     get destroyed() {
       return destroyed;
@@ -475,9 +493,23 @@ describe("MarkdownLeafController external changes and lifecycle", () => {
     expect(h.reloads).toBe(0);
   });
 
+  it("starts the initial bundle read before controller setup and reuses it", async () => {
+    const h = createFakeUnitHarness();
+    h.armRead();
+    const leaf = h.createLeaf(tabA);
+    expect(h.readsAtControllerSetup).toBe(1);
+    expect(h.reads).toBe(1);
+    expect(h.preparedWithRead).not.toBeNull();
+    h.resolvePendingRead();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(h.reads).toBe(1);
+    leaf.dispose();
+  });
+
   it("skips global invalidation for unrelated batches and invalidates embedded paths", async () => {
     const h = createFakeUnitHarness();
     const leaf = h.createLeaf(tabA);
+    h.resetReads();
     h.triggerFileChanged(batchFor("embedded.md"));
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(harness.bufferInvalidations).toEqual(["embedded.md"]);
@@ -494,6 +526,7 @@ describe("MarkdownLeafController external changes and lifecycle", () => {
     const h = createFakeUnitHarness();
     h.setPaneActive(false);
     const leaf = h.createLeaf(tabA);
+    h.resetReads();
 
     h.triggerFileChanged(batchFor(tabA.path));
     h.triggerFileChanged(batchFor(tabA.path));

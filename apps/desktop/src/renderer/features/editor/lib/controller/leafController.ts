@@ -37,6 +37,7 @@ import {
 } from "./leafControllerTypes";
 import { mountLeafHeader, type LeafHeaderHandle } from "./leafHeader";
 import { mountLeafRail, type LeafRailHandle } from "./leafRail";
+import { readNotePayload } from "./saveCas";
 import type { NoteIO } from "./types";
 
 export {
@@ -132,6 +133,13 @@ export class MarkdownLeafController {
           cache: this.services.noteIoCache,
         });
 
+    const initialTab = this.tab;
+    const initialRead =
+      !initialTab.path.startsWith("view://") &&
+      getEditorControllerRegistry()?.getLatestDocText(initialTab.path, this.leafId) === undefined
+        ? readNotePayload(this.io, initialTab.path) : undefined;
+    void initialRead?.catch(() => {});
+
     this.contextMenu = createLeafContextMenuHost(
       this.services,
       options.keybindingService,
@@ -207,11 +215,15 @@ export class MarkdownLeafController {
       while (!this.disposed && token === this.mountSeq && !this.view) {
         const tab = this.currentLeafTab();
         controller.setCurrentTab(tab);
-        const state = await controller.prepareInitialState(tab);
+        const prefetched =
+          initialRead && tab.id === initialTab.id && tab.path === initialTab.path &&
+          (tab.docEpoch ?? 0) === (initialTab.docEpoch ?? 0) ? initialRead : undefined;
+        const state = await controller.prepareInitialState(tab, prefetched);
         if (this.disposed || token !== this.mountSeq || this.view) return;
         const current = this.currentLeafTab();
         if (current.id !== tab.id || current.path !== tab.path ||
             (current.docEpoch ?? 0) !== (tab.docEpoch ?? 0)) continue;
+        if (!state) continue;
         mount(state);
         return;
       }

@@ -67,6 +67,8 @@ import { closeComposerStep, showComposerStep } from "../composerOverlay";
 import {
   EditorScrollRestorer,
   EditorViewStateAdapter,
+  resolveOpenViewState,
+  type ResolvedOpenViewState,
 } from "../adapter/editorViewStateAdapter";
 import { PropertiesCollapseState } from "./propertiesCollapse";
 import { restoreFoldsInView } from "./foldRestore";
@@ -82,6 +84,7 @@ import {
   runReloadTabContent,
   runSaveConflictCopy,
   type CasSaveContext,
+  type NoteReadPayload,
 } from "./saveCas";
 import { MarkdownDocumentLeases } from "./documentAdapter";
 import { MentionLinkQueue } from "./mentionLinks";
@@ -126,24 +129,17 @@ interface EditHistoryMemento {
   scroll?: number;
 }
 
-type ColdLoadResult =
-  | { ok: true; state: EditorState; text: string; viewState?: unknown }
-  | { ok: false }
-  | null;
-
-interface PreparedInitialState {
+interface LoadedOpen {
   tabId: string;
   docKey: string;
   docEpoch?: number;
   state: EditorState;
-  text: string;
-  viewState?: unknown;
+  text: string | (() => string);
+  viewState: ResolvedOpenViewState | null;
   failed: boolean;
 }
 
 export class EditorController {
-  /** Empty-doc state for Host's one-time mount. */
-  readonly initialState: EditorState;
   readonly services: EditorViewServices;
   readonly io: NoteIO;
   readonly keybindingService: KeybindingService;
@@ -153,6 +149,7 @@ export class EditorController {
 
   private view: EditorView | null = null;
   private scrollRestorer: EditorScrollRestorer | null = null;
+  private fallbackState: EditorState | null = null;
   private currentTab: ViewTabInfo | null;
   /**
    * Cached documents, keyed by DOCUMENT (the canonical path).
@@ -272,7 +269,7 @@ export class EditorController {
   private updateListener?: Extension;
   /** Monotonic load token to cancel in-flight showTab reads when a newer tab open starts. */
   private loadToken = 0;
-  private preparedInitial: PreparedInitialState | null = null;
+  private preparedInitial: LoadedOpen | null = null;
   private hoverPopoverManager: HoverPopoverManager;
   refreshStatusStats = (): void => {
     if (this.view)
@@ -452,11 +449,6 @@ export class EditorController {
         this.updatePluginExtensions();
       });
     }
-
-    this.initialState = EditorState.create({
-      doc: "",
-      extensions: this.extensions,
-    });
   }
 
   /** Edit-mode extension groups. The constructor wires two callback-only
@@ -571,23 +563,106 @@ export class EditorController {
 
   /** Load the first document state before constructing the EditorView so the
    *  view is created with the document instead of empty + `view.setState`. */
-  async prepareInitialState(t: ViewTabInfo): Promise<EditorState> {
-    if (t.path.startsWith("view://")) return this.initialState;
+  async prepareInitialState(
+    t: ViewTabInfo,
+    prefetchedRead?: Promise<NoteReadPayload>,
+  ): Promise<EditorState | null> {
+    if (t.path.startsWith("view://")) return this.getFallbackState();
     this.preparedInitial = null;
     benchTrace.mark("showTab-start");
     const token = ++this.loadToken;
-    const loaded = await this.loadColdState(t, token);
-    if (!loaded) return this.initialState;
-    this.preparedInitial = {
-      tabId: t.id,
-      docKey: t.path,
-      docEpoch: t.docEpoch,
-      state: loaded.ok ? loaded.state : this.initialState,
-      text: loaded.ok ? loaded.text : "",
-      viewState: loaded.ok ? loaded.viewState : undefined,
-      failed: !loaded.ok,
-    };
-    return loaded.ok ? loaded.state : this.initialState;
+    const loaded = await this.loadColdState(t, token, prefetchedRead);
+    if (!loaded) return null;
+    this.preparedInitial = loaded;
+    return loaded.state;
+  }
+
+  /** Lazily memoized empty state for synthetic views and failed reads. */
+  private getFallbackState(): EditorState {
+    return (this.fallbackState ??= EditorState.create({
+      doc: "",
+      extensions: this.extensions,
+    }));
+  }
+
+  /** One currency guard for a load: superseded token, tab/path, or epoch. */
+  private isOpenCurrent(t: ViewTabInfo, token: number): boolean {
+    return (
+      token === this.loadToken &&
+      this.currentTab?.id === t.id &&
+      this.currentTab.path === t.path &&
+      (this.currentTab.docEpoch ?? 0) === (t.docEpoch ?? 0)
+    );
+  }
+
+  /** Apply tab-scoped view state resolved once for this open. */
+  private applyResolvedViewState(
+    t: ViewTabInfo,
+    resolved: ResolvedOpenViewState,
+  ): void {
+    const view = this.view;
+    if (!view) return;
+    // Seed the per-document authorities BEFORE restoring. showTab pre-applied
+    // the memento folds; without this seed `restoreFolds` saw no entry and
+    // unfolded them again on first open.
+    // A sibling tab's memento predates the live per-document state, so it
+    // cannot overwrite folds or Properties collapse already in memory.
+    if (resolved.folds && !this.foldRef.has(t.path)) {
+      this.foldRef.set(t.path, resolved.folds);
+    }
+    if (!this.propertiesCollapse.has(t.path)) {
+      this.propertiesCollapse.set(t.path, resolved.propertiesCollapsed);
+    }
+    // `view.setState` mounts the frontmatter widget while `appliedDoc` still
+    // names the outgoing document, so its first paint can inherit the previous
+    // tab's collapse. Correct it even when this tab has no saved view state.
+    this.propertiesCollapse.applyDom(
+      view.contentDOM,
+      this.propertiesCollapse.isCollapsed(t.path),
+    );
+    this.mentionLinks.apply(t.path);
+    this.setTabMode(t.viewMode ?? "edit");
+    this.restoreFolds(t.path);
+    const memScroll = this.scrollRef.get(t.id);
+    if (typeof memScroll === "number") {
+      this.scrollRestorer?.restoreTop(memScroll);
+    } else if (resolved.needsScrollRestore) {
+      this.scrollRestorer?.restore(resolved.record.scroll);
+    } else {
+      this.scrollRestorer?.restoreTop(0);
+    }
+  }
+
+  /** One finish tail for cold, prepared, and cached opens. */
+  private finishOpen(t: ViewTabInfo, loaded: LoadedOpen): void {
+    const view = this.view;
+    if (!view || loaded.failed || !loaded.viewState) return;
+    if (view.state !== loaded.state) view.setState(loaded.state);
+    this.appliedDoc = { tabId: t.id, docKey: loaded.docKey };
+    this.applyResolvedViewState(t, loaded.viewState);
+    benchTrace.mark("view.setState done");
+    this.cacheDoc(loaded.docKey, view.state);
+    queueDocStats(this.services, this.leafId, loaded.text);
+    this.applySelectionStats(loaded.state);
+    const conflicted = this.hasConflict(loaded.docKey);
+    this.onConflictChange?.(conflicted);
+    this.io.setSaveStatus(
+      conflicted
+        ? "conflict"
+        : this.documentLeases.isDirty(loaded.docKey)
+          ? "unsaved"
+          : "saved",
+    );
+    benchTrace.mark("showTab ready");
+    this.onDocumentReady?.(t.path);
+    // Notify active note changed after the note is loaded and ready
+    setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
+      path: t.path,
+      title: t.title,
+    }), 0);
+    if (t.line) this.revealLine(t.line);
+    this.revealSubpathOnce(t);
+    if (t.focusOnOpen) this.focusBody(view.state.selection.main.head);
   }
 
   /** Set the live view (called once Host reports its EditorView). */
@@ -731,7 +806,7 @@ export class EditorController {
       requestPreviewRebuild(this.view);
       // Source mode lives inside the state's compartment, so the cached copy
       // must follow the live one; the flag itself stays per tab and is
-      // re-applied on activation by `applyTabViewState`.
+      // re-applied on activation by `applyResolvedViewState`.
       if (this.appliedDoc) {
         this.cacheDoc(this.appliedDoc.docKey, this.view.state);
       }
@@ -1059,7 +1134,10 @@ export class EditorController {
     // the transient open payload (line/subpath/focus) must still be honored, or
     // jumping to a match inside the note already on screen does nothing.
     if (this.appliedDoc?.docKey === docKey && this.appliedDoc.tabId === t.id) {
-      this.applyTabViewState(t);
+      this.applyResolvedViewState(
+        t,
+        resolveOpenViewState(view.state.doc, t.viewState, undefined),
+      );
       if (t.line) this.revealLine(t.line);
       this.revealSubpathOnce(t);
       if (t.focusOnOpen && this.view) {
@@ -1074,36 +1152,15 @@ export class EditorController {
 
     if (prepared) {
       await Promise.resolve();
-      if (
-        token !== this.loadToken ||
-        this.currentTab?.id !== t.id ||
-        (this.currentTab.docEpoch ?? 0) !== (t.docEpoch ?? 0) ||
-        prepared.failed
-      ) {
-        return;
-      }
-      if (view.state !== prepared.state) view.setState(prepared.state);
-      this.appliedDoc = { tabId: t.id, docKey };
-      this.applyTabViewState(t, prepared.viewState);
-      benchTrace.mark("view.setState done");
-      queueDocStats(this.services, this.leafId, prepared.text);
-      this.applySelectionStats(prepared.state);
-      benchTrace.mark("showTab ready");
-      this.onDocumentReady?.(t.path);
-      setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
-        path: t.path,
-        title: t.title,
-      }), 0);
-      if (t.line) this.revealLine(t.line);
-      this.revealSubpathOnce(t);
+      if (!this.isOpenCurrent(t, token) || prepared.failed) return;
+      this.finishOpen(t, prepared);
       return;
     }
 
     // Leaving a different document: flush ITS unsaved edits to ITS path before
     // the view swaps. Its cache entry stays — it is keyed by that document.
-    // Leaving a different document: flush ITS unsaved edits to ITS path in the background.
-    // Its cache entry stays — it is keyed by that document. Capturing the state before
-    // the swap ensures the save persists the exact edits without blocking the incoming note.
+    // Capturing the state before the swap ensures the save persists the exact
+    // edits without blocking the incoming note.
     const outgoing = this.appliedDoc?.docKey;
 
     // A different note is about to render: clear the counts the status bar
@@ -1139,57 +1196,33 @@ export class EditorController {
       if (memento) this.historyRing.delete(docKey);
       // LRU: keep the active document newest.
       this.docs.delete(docKey);
-      this.cacheDoc(docKey, cached);
-      view.setState(cached);
-      this.appliedDoc = { tabId: t.id, docKey };
-      this.applyTabViewState(t);
-      this.cacheDoc(docKey, view.state);
-      benchTrace.mark("view.setState done");
-      queueDocStats(this.services, this.leafId, () => cached.doc.toString());
-      this.applySelectionStats(cached);
-      const conflicted = this.hasConflict(docKey);
-      this.onConflictChange?.(conflicted);
-      this.io.setSaveStatus(
-        conflicted ? "conflict" : this.documentLeases.isDirty(docKey) ? "unsaved" : "saved",
-      );
-      this.onDocumentReady?.(t.path);
-      setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
-        path: t.path,
-        title: t.title,
-      }), 0);
-      if (t.line) this.revealLine(t.line);
-      this.revealSubpathOnce(t);
-      if (t.focusOnOpen) this.focusBody(view.state.selection.main.head);
+      this.finishOpen(t, {
+        tabId: t.id,
+        docKey,
+        docEpoch: t.docEpoch,
+        state: cached,
+        text: () => cached.doc.toString(),
+        viewState: resolveOpenViewState(cached.doc, t.viewState, undefined),
+        failed: false,
+      });
       return;
     }
 
     const loaded = await this.loadColdState(t, token);
-    if (!loaded || !loaded.ok) return;
-    if (view.state !== loaded.state) view.setState(loaded.state);
-    this.appliedDoc = { tabId: t.id, docKey };
-    this.applyTabViewState(t, loaded.viewState);
-    benchTrace.mark("view.setState done");
-    queueDocStats(this.services, this.leafId, loaded.text);
-    this.applySelectionStats(loaded.state);
-    benchTrace.mark("showTab ready");
-    this.onDocumentReady?.(t.path);
-    // Notify active note changed after the note is loaded and ready
-    setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
-      path: t.path,
-      title: t.title,
-    }), 0);
-    if (t.line) this.revealLine(t.line);
-    this.revealSubpathOnce(t);
+    if (!loaded || !this.isOpenCurrent(t, token)) return;
+    this.finishOpen(t, loaded);
   }
 
-  private async loadColdState(t: ViewTabInfo, token: number): Promise<ColdLoadResult> {
+  private async loadColdState(
+    t: ViewTabInfo,
+    token: number,
+    prefetchedRead?: Promise<NoteReadPayload>,
+  ): Promise<LoadedOpen | null> {
     const docKey = t.path;
     const liveText = getEditorControllerRegistry()?.getLatestDocText(t.path, this.leafId);
     const isLiveDirty =
       this.services.documentAuthority?.isDirty(t.path) ??
       this.documentLeases.isDirty(t.path);
-    if (liveText === undefined) this.onConflictChange?.(this.hasConflict(docKey));
-    this.io.setSaveStatus(isLiveDirty ? "unsaved" : "saved");
     try {
       // Boot race: the parse runs synchronously inside EditorState.create
       // (an empty doc parses to null). Awaiting the WASM load first means no
@@ -1202,24 +1235,14 @@ export class EditorController {
               viewState: undefined,
               fingerprint: undefined,
             })
-          : readNotePayload(this.io, docKey);
+          : prefetchedRead ?? readNotePayload(this.io, docKey);
       const [diskPayload] = await Promise.all([readPromise, initFrontmatterWasm()]);
       const text = liveText ?? diskPayload.content;
       benchTrace.mark("readFile+wasm done");
       // The user may have switched tabs (or navigated this tab to another
       // document) while loading — only apply if this tab still names THIS
-      // document. Comparing the epoch, not the id: a history repoint keeps the
-      // id, so an id-only guard lets a slow read for the previous document
-      // land after the newer one and clobber it.
-      // Monotonic cancellation: if a newer showTab was initiated while loading,
-      // or the tab/epoch changed, immediately abort before parsing EditorState.
-      if (
-        token !== this.loadToken ||
-        this.currentTab?.id !== t.id ||
-        (this.currentTab.docEpoch ?? 0) !== (t.docEpoch ?? 0)
-      ) {
-        return null;
-      }
+      // document.
+      if (!this.isOpenCurrent(t, token)) return null;
       // One lease per open document; a sibling pane's existing lease wins.
       // Prefer the fingerprint Rust computed while reading the bytes; only
       // payloads without one compute the JS reference over the loaded text.
@@ -1232,34 +1255,53 @@ export class EditorController {
         rev: diskPayload.rev ?? null,
         fingerprint: savedFingerprint,
       });
-      const effectiveViewState = t.viewState ?? diskPayload.viewState;
       const doc = Text.of(text.split(/\r\n?|\n/));
-      const validated = EditorViewStateAdapter.sanitize(
+      const resolved = resolveOpenViewState(
         doc,
-        effectiveViewState,
+        t.viewState,
+        diskPayload.viewState,
       );
       let state = EditorState.create({
         doc,
         selection:
           !t.line && !t.subpath
             ? EditorSelection.single(
-                validated.selection.anchor,
-                validated.selection.head,
+                resolved.record.selection.anchor,
+                resolved.record.selection.head,
               )
             : undefined,
         extensions: this.extensions,
       });
-      state = EditorViewStateAdapter.preapplyFolds(state, validated.folds);
+      state = EditorViewStateAdapter.preapplyFolds(state, resolved.folds);
       benchTrace.mark("EditorState.create done");
       this.cacheDoc(docKey, state);
       if (isLiveDirty) this.documentLeases.lease(docKey)?.mutated();
-      return { ok: true, state, text, viewState: diskPayload.viewState };
+      return {
+        tabId: t.id,
+        docKey,
+        docEpoch: t.docEpoch,
+        state,
+        text,
+        viewState: resolved,
+        failed: false,
+      };
     } catch (err) {
-      if (token !== this.loadToken) return null;
+      if (!this.isOpenCurrent(t, token)) return null;
+      if (liveText === undefined) this.onConflictChange?.(this.hasConflict(docKey));
+      this.io.setSaveStatus(isLiveDirty ? "unsaved" : "saved");
       this.mentionLinks.cancel(t.path);
       console.error(`[EditorView] open_file failed for ${t.path}:`, err);
-      this.io.setStatus(`Open error: ${String(err)}`); this.onDocumentLoadError?.(t.path);
-      return { ok: false };
+      this.io.setStatus(`Open error: ${String(err)}`);
+      this.onDocumentLoadError?.(t.path);
+      return {
+        tabId: t.id,
+        docKey,
+        docEpoch: t.docEpoch,
+        state: this.getFallbackState(),
+        text: "",
+        viewState: null,
+        failed: true,
+      };
     }
   }
 
@@ -1290,54 +1332,6 @@ export class EditorController {
     this.services.viewStates?.rekey(from, to);
     if (this.appliedDoc?.docKey === from) {
       this.appliedDoc = { ...this.appliedDoc, docKey: to };
-    }
-  }
-
-  /** Apply tab-scoped view state to the live view. Never touches `docs`: the
-   *  document is already the right one, only the presentation differs per tab. */
-  private applyTabViewState(t: ViewTabInfo, fallbackViewState?: unknown) {
-    const view = this.view;
-    if (!view) return;
-    const rawViewState = t.viewState ?? fallbackViewState;
-    const validated =
-      rawViewState &&
-      typeof rawViewState === "object" &&
-      "type" in rawViewState &&
-      rawViewState.type === "markdown"
-        ? EditorViewStateAdapter.sanitize(view.state.doc, rawViewState)
-        : null;
-
-    // Seed the per-document authorities BEFORE restoring. showTab pre-applied
-    // the memento folds; without this seed `restoreFolds` saw no entry and
-    // unfolded them again on first open.
-    if (validated) {
-      // A sibling tab's memento predates the live per-document state, so it
-      // cannot overwrite folds or Properties collapse already in memory.
-      if (validated.folds && !this.foldRef.has(t.path)) {
-        this.foldRef.set(t.path, validated.folds);
-      }
-      if (!this.propertiesCollapse.has(t.path)) {
-        this.propertiesCollapse.set(t.path, validated.propertiesCollapsed);
-      }
-    }
-    // `view.setState` mounts the frontmatter widget while `appliedDoc` still
-    // names the outgoing document, so its first paint can inherit the previous
-    // tab's collapse. Correct it even when this tab has no saved view state.
-    this.propertiesCollapse.applyDom(
-      view.contentDOM,
-      this.propertiesCollapse.isCollapsed(t.path),
-    );
-
-    this.mentionLinks.apply(t.path);
-    this.setTabMode(t.viewMode ?? "edit");
-    this.restoreFolds(t.path);
-    const memScroll = this.scrollRef.get(t.id);
-    if (typeof memScroll === "number") {
-      this.scrollRestorer?.restoreTop(memScroll);
-    } else if (validated) {
-      this.scrollRestorer?.restore(validated.scroll);
-    } else {
-      this.scrollRestorer?.restoreTop(0);
     }
   }
 

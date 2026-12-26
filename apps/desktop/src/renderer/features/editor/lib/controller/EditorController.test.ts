@@ -13,7 +13,7 @@ import { subpathFlashField } from "@workspace/editor/live-preview";
 import { DocumentAuthority, savedTextFingerprint, ViewStateRegistry, type ViewTabInfo } from "@workspace/app-api";
 import type { EditorViewServices } from "../../types";
 import { createEndpointTables } from "@workspace/platform";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
 import { TransportCallError } from "@workspace/platform";
 
@@ -152,6 +152,7 @@ function makeController(
   ioOverrides: Partial<NoteIO> = {},
   serviceOverrides: Partial<EditorViewServices> = {},
   leafId = "leaf-test",
+  optionsOverrides: Partial<EditorControllerOptions> = {},
 ) {
   const io: NoteIO = {
     readFile: vi.fn().mockResolvedValue("disk content"),
@@ -182,6 +183,7 @@ function makeController(
     currentTab,
     setContextMenuState: () => {},
     onStatus: io.setStatus,
+    ...optionsOverrides,
   });
   return { controller, io, services };
 }
@@ -223,10 +225,15 @@ describe("EditorController", () => {
     parent.remove();
   });
 
-  it("reconfigures a real view when settings sync to line numbers on", () => {
+  it("reconfigures a real view when settings sync to line numbers on", async () => {
     let settings = { ...DEFAULT_EDITOR_SETTINGS, showLineNumbers: false };
+    const viewTab: ViewTabInfo = {
+      id: "view-settings",
+      path: "view://settings",
+      title: "settings",
+    };
     const { controller } = makeController(
-      null,
+      viewTab,
       {},
       {
         getEditorSettings: () => settings,
@@ -234,7 +241,8 @@ describe("EditorController", () => {
     );
     const parent = document.createElement("div");
     document.body.appendChild(parent);
-    const view = new EditorView({ state: controller.initialState, parent });
+    const state = await controller.prepareInitialState(viewTab);
+    const view = new EditorView({ state: state!, parent });
     controller.setView(view);
     expect(view.dom.querySelector(".cm-lineNumbers")).toBeNull();
 
@@ -246,10 +254,15 @@ describe("EditorController", () => {
     parent.remove();
   });
 
-  it("applies settings pushed through the subscription", () => {
+  it("applies settings pushed through the subscription", async () => {
     let push: ((settings: EditorSettings) => void) | undefined;
+    const viewTab: ViewTabInfo = {
+      id: "view-settings-sub",
+      path: "view://settings-sub",
+      title: "settings-sub",
+    };
     const { controller } = makeController(
-      null,
+      viewTab,
       {},
       {
         getEditorSettings: () => ({ ...DEFAULT_EDITOR_SETTINGS }),
@@ -261,7 +274,8 @@ describe("EditorController", () => {
     );
     const parent = document.createElement("div");
     document.body.appendChild(parent);
-    const view = new EditorView({ state: controller.initialState, parent });
+    const state = await controller.prepareInitialState(viewTab);
+    const view = new EditorView({ state: state!, parent });
     controller.setView(view);
     expect(view.dom.querySelector(".cm-lineNumbers")).toBeNull();
 
@@ -298,7 +312,7 @@ describe("EditorController", () => {
     });
     const parent = document.createElement("div");
     document.body.appendChild(parent);
-    const view = new EditorView({ state: controller.initialState, parent });
+    const view = new EditorView({ parent });
     controller.setView(view);
     await vi.waitFor(() =>
       expect(controller.getAppliedDocPath()).toBe(tab.path),
@@ -335,10 +349,7 @@ describe("EditorController", () => {
     );
     const hostParent = document.createElement("div");
     document.body.appendChild(hostParent);
-    const hostView = new EditorView({
-      state: host.initialState,
-      parent: hostParent,
-    });
+    const hostView = new EditorView({ parent: hostParent });
     host.setView(hostView);
     editorControllerRegistry.register("leaf-host", host);
     await vi.waitFor(() => expect(host.getAppliedDocPath()).toBe(tabA.path));
@@ -352,10 +363,7 @@ describe("EditorController", () => {
     );
     const targetParent = document.createElement("div");
     document.body.appendChild(targetParent);
-    const targetView = new EditorView({
-      state: target.initialState,
-      parent: targetParent,
-    });
+    const targetView = new EditorView({ parent: targetParent });
     target.setView(targetView);
     editorControllerRegistry.register("leaf-target", target);
     await vi.waitFor(() =>
@@ -416,7 +424,7 @@ describe("EditorController", () => {
     );
     const parent = document.createElement("div");
     document.body.appendChild(parent);
-    const view = new EditorView({ state: controller.initialState, parent });
+    const view = new EditorView({ parent });
     controller.setView(view);
     await vi.waitFor(() =>
       expect(controller.getAppliedDocPath()).toBe(tabA.path),
@@ -514,7 +522,7 @@ describe("EditorController", () => {
     });
     const parent = document.createElement("div");
     document.body.appendChild(parent);
-    const view = new EditorView({ state: controller.initialState, parent });
+    const view = new EditorView({ parent });
     controller.setView(view);
     await tick();
 
@@ -568,7 +576,7 @@ describe("EditorController", () => {
     });
     const parent = document.createElement("div");
     document.body.appendChild(parent);
-    const view = new EditorView({ state: controller.initialState, parent });
+    const view = new EditorView({ parent });
     controller.setView(view);
     await tick();
 
@@ -2115,7 +2123,7 @@ describe("EditorController per-note CAS and conflict actions", () => {
       pane.controller.destroy();
       expect(pane.controller.getAppliedDocPath()).toBeNull();
 
-      const view2 = new EditorView({ state: pane.controller.initialState, parent: parent2 });
+      const view2 = new EditorView({ parent: parent2 });
       pane.controller.setView(view2);
       await vi.waitFor(() => expect(view2.state.doc.toString()).toBe("disk v1"));
     } finally {
@@ -2444,5 +2452,450 @@ describe("note embed host capabilities", () => {
         subpath: "Heading",
       }),
     );
+  });
+});
+
+describe("EditorController note-open state machine", () => {
+  afterEach(() => {
+    editorControllerRegistry.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("cold, prepared, and cached opens produce identical finish effects", async () => {
+    vi.stubGlobal("requestAnimationFrame", vi.fn());
+    const text = "# Heading\n\nline 3\nline 4\n\n# Next";
+    const tabViewState = {
+      type: "markdown",
+      version: 2,
+      scroll: { top: 42, anchorLine: 2, anchorOffset: 0 },
+      selection: { anchor: 4, head: 4 },
+      folds: { lines: 6, folds: [{ from: 1, to: 2 }] },
+      propertiesCollapsed: true,
+      mode: "edit",
+      sourceMode: false,
+    };
+    const diskViewState = {
+      type: "markdown",
+      version: 2,
+      scroll: { top: 99, anchorLine: 4, anchorOffset: 0 },
+      selection: { anchor: 20, head: 20 },
+      folds: { lines: 6, folds: [{ from: 2, to: 3 }] },
+      propertiesCollapsed: false,
+    };
+    const tab: ViewTabInfo = {
+      id: "tab-finish",
+      path: "/v/finish.md",
+      title: "finish",
+      line: 6,
+      focusOnOpen: true,
+      viewState: tabViewState,
+    };
+
+    const run = async (kind: "cold" | "prepared" | "cached") => {
+      editorControllerRegistry.clear();
+      const readFileWithRev = vi.fn(async (path: string) => ({
+        content: path === tab.path ? text : "other note",
+        rev: "rev-1",
+        viewState: path === tab.path ? diskViewState : undefined,
+      }));
+      const queueDocStats = vi.fn();
+      const onDocumentReady = vi.fn();
+      const emitLifecycleEvent = vi.fn();
+      const setSaveStatus = vi.fn();
+      const { controller, io } = makeController(
+        tab,
+        { readFileWithRev, setSaveStatus },
+        { paneStatus: { queueDocStats } as never, emitLifecycleEvent },
+        `leaf-finish-${kind}`,
+        { onDocumentReady },
+      );
+      controller.setCurrentTab(tab);
+      let prepared: EditorState | null = null;
+      if (kind === "prepared") {
+        prepared = await controller.prepareInitialState(tab);
+        expect(prepared).not.toBeNull();
+      }
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
+      const view = prepared
+        ? new EditorView({ state: prepared, parent })
+        : new EditorView({ parent });
+      const focusBody = vi.spyOn(controller, "focusBody");
+      controller.setView(view);
+      await tick();
+      await tick();
+      if (kind === "cached") {
+        controller.setCurrentTab(tabB);
+        await controller.showTab(tabB);
+        await tick();
+        await tick();
+        queueDocStats.mockClear();
+        onDocumentReady.mockClear();
+        emitLifecycleEvent.mockClear();
+        setSaveStatus.mockClear();
+        focusBody.mockClear();
+        controller.setCurrentTab(tab);
+        await controller.showTab(tab);
+        await tick();
+        await tick();
+      }
+      const capture = controller.captureCurrentViewState();
+      const statsCall = queueDocStats.mock.calls.at(-1)?.[2];
+      const snapshot = {
+        appliedPath: controller.getAppliedDocPath(),
+        doc: view.state.doc.toString(),
+        selection: {
+          anchor: view.state.selection.main.anchor,
+          head: view.state.selection.main.head,
+        },
+        foldCount: foldedRanges(view.state).size,
+        folds: capture?.folds,
+        propertiesCollapsed: capture?.propertiesCollapsed,
+        scrollTop: view.scrollDOM.scrollTop,
+        saveStatus: setSaveStatus.mock.calls.at(-1)?.[0],
+        statsText:
+          typeof statsCall === "function" ? statsCall() : statsCall,
+        ready: onDocumentReady.mock.calls,
+        activeEvents: emitLifecycleEvent.mock.calls.filter(
+          ([event]) => event === "workspace:active-note-changed",
+        ),
+        focusCalls: focusBody.mock.calls,
+      };
+      if (kind === "cached") {
+        expect(io.readFileWithRev).toHaveBeenCalledTimes(2);
+      } else {
+        expect(io.readFileWithRev).toHaveBeenCalledTimes(1);
+      }
+      controller.destroy();
+      view.destroy();
+      parent.remove();
+      return snapshot;
+    };
+
+    const cold = await run("cold");
+    const prepared = await run("prepared");
+    const cached = await run("cached");
+
+    expect(prepared).toEqual(cold);
+    expect(cached).toEqual(cold);
+    expect(cold).toEqual({
+      appliedPath: tab.path,
+      doc: text,
+      selection: {
+        anchor: text.indexOf("# Next"),
+        head: text.indexOf("# Next"),
+      },
+      foldCount: 1,
+      folds: { lines: 6, folds: [{ from: 1, to: 5 }] },
+      propertiesCollapsed: true,
+      scrollTop: 42,
+      saveStatus: "saved",
+      statsText: text,
+      ready: [[tab.path]],
+      activeEvents: [
+        ["workspace:active-note-changed", { path: tab.path, title: tab.title }],
+      ],
+      focusCalls: [[text.indexOf("# Next")]],
+    });
+  });
+
+  it("does not apply a prepared open when the tab path changed during the handoff", async () => {
+    const onDocumentReady = vi.fn();
+    const { controller } = makeController(
+      tabA,
+      { readFileWithRev: vi.fn().mockResolvedValue({ content: "a content", rev: "r1" }) },
+      {},
+      "leaf-prepared-path",
+      { onDocumentReady },
+    );
+    controller.setCurrentTab(tabA);
+    const prepared = await controller.prepareInitialState(tabA);
+    expect(prepared).not.toBeNull();
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state: prepared!, parent });
+    const setState = vi.spyOn(view, "setState");
+    controller.setView(view);
+    controller.setCurrentTab({ ...tabA, path: "/v/stale.md", title: "stale" });
+    await tick();
+    await tick();
+
+    expect(setState).not.toHaveBeenCalled();
+    expect(controller.getAppliedDocPath()).toBeNull();
+    expect(onDocumentReady).not.toHaveBeenCalled();
+    controller.destroy();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("drops a prepared handoff when the active tab switched away before it finishes", async () => {
+    const onDocumentReady = vi.fn();
+    const { controller } = makeController(
+      tabA,
+      {
+        readFileWithRev: vi.fn(async (path: string) => ({
+          content: path === tabA.path ? "a content" : "b content",
+          rev: "r1",
+        })),
+      },
+      {},
+      "leaf-prepared-tab",
+      { onDocumentReady },
+    );
+    controller.setCurrentTab(tabA);
+    const prepared = await controller.prepareInitialState(tabA);
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state: prepared!, parent });
+    const setState = vi.spyOn(view, "setState");
+    controller.setView(view);
+    controller.setCurrentTab(tabB);
+    await tick();
+    await tick();
+
+    expect(setState).not.toHaveBeenCalled();
+    expect(controller.getAppliedDocPath()).toBeNull();
+    expect(onDocumentReady).not.toHaveBeenCalled();
+    controller.destroy();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("does not apply a cold read whose tab epoch advanced mid-read", async () => {
+    const read = Promise.withResolvers<{ content: string; rev: string }>();
+    const onDocumentReady = vi.fn();
+    const { controller } = makeController(
+      tabA,
+      { readFileWithRev: vi.fn(() => read.promise) },
+      {},
+      "leaf-epoch",
+      { onDocumentReady },
+    );
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    controller.setView(view);
+    await Promise.resolve();
+    controller.setCurrentTab({ ...tabA, docEpoch: 1 });
+    read.resolve({ content: "stale content", rev: "r1" });
+    await tick();
+    await tick();
+
+    expect(controller.getAppliedDocPath()).toBeNull();
+    expect(view.state.doc.toString()).toBe("");
+    expect(onDocumentReady).not.toHaveBeenCalled();
+    controller.destroy();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("cancels an earlier prepared read when a newer prepare starts", async () => {
+    const readA = Promise.withResolvers<{ content: string; rev: string }>();
+    const readB = Promise.withResolvers<{ content: string; rev: string }>();
+    const readFileWithRev = vi.fn((path: string) =>
+      path === tabA.path ? readA.promise : readB.promise,
+    );
+    const onDocumentReady = vi.fn();
+    const { controller } = makeController(
+      tabA,
+      { readFileWithRev },
+      {},
+      "leaf-prepared-token",
+      { onDocumentReady },
+    );
+    controller.setCurrentTab(tabA);
+    const pendingA = controller.prepareInitialState(tabA);
+    controller.setCurrentTab(tabB);
+    const pendingB = controller.prepareInitialState(tabB);
+    readB.resolve({ content: "b content", rev: "r-b" });
+    readA.resolve({ content: "a content", rev: "r-a" });
+    const [preparedA, preparedB] = await Promise.all([pendingA, pendingB]);
+
+    expect(preparedA).toBeNull();
+    expect(preparedB?.doc.toString()).toBe("b content");
+
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state: preparedB!, parent });
+    controller.setView(view);
+    await tick();
+    await tick();
+    expect(controller.getAppliedDocPath()).toBe(tabB.path);
+    expect(onDocumentReady).toHaveBeenCalledTimes(1);
+    expect(onDocumentReady).toHaveBeenCalledWith(tabB.path);
+    controller.destroy();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("awaits an early prefetched read once and never issues a second read", async () => {
+    const readFileWithRev = vi.fn().mockResolvedValue({
+      content: "disk content",
+      rev: "disk-rev",
+    });
+    const { controller, io } = makeController(
+      tabA,
+      { readFileWithRev },
+      {},
+      "leaf-prefetch",
+    );
+    controller.setCurrentTab(tabA);
+    const prefetched = Promise.resolve({
+      content: "prefetched content",
+      rev: "prefetched-rev",
+      viewState: {
+        type: "markdown",
+        selection: { anchor: 2, head: 2 },
+      },
+      fingerprint: "4:abc:abc",
+    });
+    const state = await controller.prepareInitialState(tabA, prefetched);
+
+    expect(state?.doc.toString()).toBe("prefetched content");
+    expect(io.readFileWithRev).not.toHaveBeenCalled();
+    expect(controller.getSavedFingerprint(tabA.path)).toBe("4:abc:abc");
+
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state: state!, parent });
+    const setState = vi.spyOn(view, "setState");
+    controller.setView(view);
+    await tick();
+    await tick();
+
+    expect(io.readFileWithRev).not.toHaveBeenCalled();
+    expect(setState).not.toHaveBeenCalled();
+    expect(controller.getAppliedDocPath()).toBe(tabA.path);
+    controller.destroy();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("surfaces an early prefetched read failure without a second read", async () => {
+    const readFileWithRev = vi.fn().mockResolvedValue({
+      content: "should not read",
+      rev: "r1",
+    });
+    const onDocumentLoadError = vi.fn();
+    const { controller, io } = makeController(
+      tabA,
+      { readFileWithRev, setStatus: vi.fn() },
+      {},
+      "leaf-prefetch-fail",
+      { onDocumentLoadError },
+    );
+    controller.setCurrentTab(tabA);
+    const prefetched = Promise.reject(new Error("early read failed"));
+    void prefetched.catch(() => {});
+    const state = await controller.prepareInitialState(tabA, prefetched);
+
+    expect(state?.doc.toString()).toBe("");
+    expect(io.readFileWithRev).not.toHaveBeenCalled();
+    expect(onDocumentLoadError).toHaveBeenCalledWith(tabA.path);
+    controller.destroy();
+  });
+
+  it("removes the eager initialState and lazily memoizes one fallback state", async () => {
+    const { controller, io } = makeController(
+      tabA,
+      {
+        readFile: vi.fn().mockRejectedValue(new Error("read failed")),
+        setStatus: vi.fn(),
+      },
+      {},
+      "leaf-lazy-fallback",
+    );
+    expect("initialState" in controller).toBe(false);
+    controller.setCurrentTab(tabA);
+    const failed = await controller.prepareInitialState(tabA);
+    const failedAgain = await controller.prepareInitialState(tabA);
+    const viewTab: ViewTabInfo = {
+      id: "view-tab",
+      path: "view://graph",
+      title: "graph",
+    };
+    const viewFallback = await controller.prepareInitialState(viewTab);
+
+    expect(failed?.doc.toString()).toBe("");
+    expect(failedAgain).toBe(failed);
+    expect(viewFallback).toBe(failed);
+    expect(io.readFile).toHaveBeenCalledTimes(2);
+    controller.destroy();
+  });
+
+  it("does not finish a failed prepared open or swap the fallback view", async () => {
+    const onDocumentReady = vi.fn();
+    const onDocumentLoadError = vi.fn();
+    const { controller } = makeController(
+      tabA,
+      {
+        readFile: vi.fn().mockRejectedValue(new Error("read failed")),
+        setStatus: vi.fn(),
+      },
+      {},
+      "leaf-failed-prepared",
+      { onDocumentReady, onDocumentLoadError },
+    );
+    controller.setCurrentTab(tabA);
+    const prepared = await controller.prepareInitialState(tabA);
+    expect(prepared).not.toBeNull();
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state: prepared!, parent });
+    const setState = vi.spyOn(view, "setState");
+    controller.setView(view);
+    await tick();
+    await tick();
+
+    expect(onDocumentLoadError).toHaveBeenCalledWith(tabA.path);
+    expect(controller.getAppliedDocPath()).toBeNull();
+    expect(onDocumentReady).not.toHaveBeenCalled();
+    expect(setState).not.toHaveBeenCalled();
+    controller.destroy();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("applies the saved disk view state when the tab carries none", async () => {
+    vi.stubGlobal("requestAnimationFrame", vi.fn());
+    const text = "---\ntitle: x\n---\n\n# Heading";
+    const diskViewState = {
+      type: "markdown",
+      version: 2,
+      scroll: { top: 0, anchorLine: 4, anchorOffset: 0 },
+      selection: { anchor: text.indexOf("# Heading"), head: text.indexOf("# Heading") },
+      folds: { lines: 5, folds: [{ from: 1, to: 2 }] },
+      propertiesCollapsed: true,
+    };
+    const diskTab: ViewTabInfo = {
+      id: "tab-disk-view-state",
+      path: "/v/disk-view-state.md",
+      title: "disk-view-state",
+    };
+    const { controller } = makeController(
+      diskTab,
+      {
+        readFileWithRev: vi.fn().mockResolvedValue({
+          content: text,
+          rev: "r1",
+          viewState: diskViewState,
+        }),
+      },
+      {},
+      "leaf-disk-view-state",
+    );
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    controller.setView(view);
+    await tick();
+    await tick();
+
+    expect(view.state.selection.main.head).toBe(text.indexOf("# Heading"));
+    expect(foldedRanges(view.state).size).toBe(1);
+    expect(controller.captureCurrentViewState()?.propertiesCollapsed).toBe(true);
+    controller.destroy();
+    view.destroy();
+    parent.remove();
   });
 });

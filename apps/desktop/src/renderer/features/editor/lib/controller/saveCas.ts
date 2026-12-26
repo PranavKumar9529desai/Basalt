@@ -14,15 +14,17 @@ import type {
 
 export { savedTextFingerprint } from "@workspace/app-api";
 
-export async function readNotePayload(
-  io: NoteIO,
-  path: string,
-): Promise<{
+export interface NoteReadPayload {
   content: string;
   rev?: string;
   viewState?: unknown;
   fingerprint?: string;
-}> {
+}
+
+export async function readNotePayload(
+  io: NoteIO,
+  path: string,
+): Promise<NoteReadPayload> {
   if (io.readFileWithRev) return io.readFileWithRev(path);
   return { content: await io.readFile(path), rev: undefined };
 }

@@ -1,3 +1,4 @@
+import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { ViewStateProvider } from "@workspace/app-api";
 import type { KeybindingService } from "@workspace/keybindings/pure";
@@ -49,7 +50,7 @@ export interface MarkdownLeafControllerOptions {
     isIndexing: () => boolean;
   }) => EditorController;
   readonly mountHost?: (options: {
-    initialState: EditorController["initialState"];
+    initialState: EditorState;
     onReady: (view: EditorView) => void;
     className: string;
   }) => EditorHostHandle;
