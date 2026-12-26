@@ -8,23 +8,11 @@ export {
 export { bookmarkGroupCommandDeclarations } from "./lib/commands";
 export {
   BookmarkService,
-  addBookmark,
-  attachBookmarkService,
   createBookmarkService,
-  createGroup,
-  detachBookmarkService,
   getAllGroupIds,
-  getBookmarksSnapshot,
-  isPathBookmarked,
-  loadBookmarks,
-  removeBookmark,
-  renameBookmark,
-  resetBookmarks,
-  subscribeBookmarks,
-  toggleBookmarkPath,
+  isPathBookmarkedIn,
 } from "./lib/bookmarkService";
 export type { BookmarkServiceOptions } from "./lib/bookmarkService";
-export { useBookmarksStore } from "./store";
 export type {
   BookmarkInput,
   BookmarkItem,

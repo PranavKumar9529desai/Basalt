@@ -17,6 +17,12 @@ export type {
   PluginsRuntimeController,
   PluginsRuntimeOptions,
 } from "./lib/pluginsRuntime";
+export {
+  createPluginsStore,
+  type PluginsStore,
+  type PluginsStoreDeps,
+  type PluginsState,
+} from "./store";
 
 export interface PluginsRuntimeActivation {
   readonly id: "plugins";

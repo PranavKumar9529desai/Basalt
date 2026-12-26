@@ -1,17 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { themes, themeMode, type ThemeId } from "@workspace/theme/manifest";
 
-// Mock the settings module
-vi.mock("./settings-data", () => ({
-  setSetting: vi.fn(),
-  getSetting: vi
-    .fn()
-    .mockImplementation((key: string) =>
-      key === "themeTransitionShape" ? "circle" : "",
-    ),
-  useSetting: () => undefined,
-}));
-
 // Mock the theme manifest - use the real themes from the manifest for themeMode tests
 vi.mock("@workspace/theme/manifest", () => {
   const realThemes = [
@@ -39,8 +28,19 @@ vi.mock("@workspace/theme/manifest", () => {
   };
 });
 
-import { setSetting } from "./settings-data";
-import { useLiveThemePreviewStore } from "./useLiveThemePreview";
+import { createLiveThemePreviewStore } from "./liveThemePreviewCore";
+import { applyThemeToDOM } from "./theme-transition";
+
+const setSetting = vi.fn();
+const useLiveThemePreviewStore = createLiveThemePreviewStore({
+  effects: {
+    applyTheme: (themeId) => applyThemeToDOM(themeId),
+    runTransition: (_themeId, _shape, _origin, onComplete) => onComplete(),
+    refreshEditorCaches: () => {},
+  },
+  getTransitionShape: () => "circle",
+  setTheme: (themeId) => setSetting("theme", themeId),
+});
 
 function stubStorage() {
   const store: Record<string, string> = {};

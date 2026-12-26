@@ -1,5 +1,6 @@
 import type { App } from "../app/App";
 import type { Workspace } from "../../features/workspace";
+import type { HostPresentation } from "../app/hostPresentation";
 
 /** Matches `WorkspacePersistenceController.flush()` outcomes. */
 export type AppRuntimeFlushOutcome = "clean" | "written" | "failed";
@@ -13,6 +14,7 @@ export interface AppRuntimeLike {
   readonly app: App;
   readonly workspace: Workspace;
   readonly vaultPath: string | null;
+  readonly hostPresentation?: HostPresentation;
   flush(options?: { forceHarvest?: boolean }): Promise<AppRuntimeFlushOutcome>;
   dispose(): void;
 }

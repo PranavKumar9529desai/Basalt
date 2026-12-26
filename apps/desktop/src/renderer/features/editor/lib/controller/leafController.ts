@@ -18,7 +18,6 @@ import {
   mountStatusLine,
   type StatusLineHandle,
 } from "../../components/StatusLine";
-import { useTableCursorStore } from "../../store";
 import type { SaveStatus } from "../../types";
 import { createNoteIO } from "../noteIO";
 import { getEditorControllerRegistry } from "../registry";
@@ -133,6 +132,7 @@ export class MarkdownLeafController {
           getPastePolicy: () => this.services.getPastePolicy?.(),
           refreshTree: this.services.refreshVaultTree,
           getActiveNote: this.services.getActiveNote,
+          cache: this.services.noteIoCache,
         });
 
     this.contextMenu = createLeafContextMenuHost(
@@ -153,7 +153,11 @@ export class MarkdownLeafController {
       },
       onStatus: setStatus,
       onConflictChange: (conflicted: boolean) => this.setConflict(conflicted),
-      onTableCursorChange: useTableCursorStore.getState().setTableCursor,
+      onTableCursorChange: (cursor: { inTable: boolean; row: number; col: number } | null) => {
+        const tableCursor = this.services.tableCursor;
+        if (!tableCursor) throw new Error("EditorViewServices.tableCursor is required.");
+        tableCursor.getState().setTableCursor(cursor);
+      },
       onDocumentReady: (path: string) => {
         this.failedPath = null;
         this.loadedPath = path;

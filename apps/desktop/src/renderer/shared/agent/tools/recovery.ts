@@ -5,7 +5,7 @@ import { getLiveEndpoints } from "../../session/liveEndpoints";
  * same state they draw from.
  */
 import { getAppRuntime } from "../../actions/appRuntimeRef";
-import { useVaultModalStore } from "../../../features/vault";
+import { getVaultPresentation } from "../../app/vaultPresentation";
 
 const DEFAULT_TIMEOUT_MS = 8000;
 const POLL_MS = 50;
@@ -116,9 +116,9 @@ export async function recoveryState(args: {
   diagnostics?: boolean;
 }): Promise<RecoverySnapshot & { diagnostics?: Record<string, unknown> }> {
   if (args.path) {
-    useVaultModalStore.getState().openRecovery(args.path);
+    getVaultPresentation().vaultModal.getState().openRecovery(args.path);
   }
-  if (!useVaultModalStore.getState().isRecoveryOpen) {
+  if (!getVaultPresentation().vaultModal.getState().isRecoveryOpen) {
     throw new Error(
       "recovery_state needs `path` to open File recovery while it is closed",
     );

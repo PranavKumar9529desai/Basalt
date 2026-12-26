@@ -8,6 +8,25 @@ import {
   type EditorRuntimeController,
 } from "./lib/editorRuntime";
 
+export {
+  createCommandPaletteStore,
+  createEditorStatusStore,
+  createLightboxStore,
+  createRenameSignalStore,
+  createTableCursorStore,
+  type CommandPaletteState,
+  type CommandPaletteStore,
+  type EditorStatusState,
+  type EditorStatusStore,
+  type LightboxState,
+  type LightboxStore,
+  type RenameSignalState,
+  type RenameSignalStore,
+  type TableCursorState,
+  type TableCursorStore,
+} from "./store";
+
+export { createNoteIOCache, type NoteIOCache } from "./lib/noteIOCache";
 export type { EditorRuntimeController } from "./lib/editorRuntime";
 
 export interface EditorRuntimeActivation {

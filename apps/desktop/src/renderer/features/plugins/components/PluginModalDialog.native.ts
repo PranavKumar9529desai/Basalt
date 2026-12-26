@@ -8,11 +8,15 @@ import {
 import { DIALOG_CONTENT_CLASS, DIALOG_OVERLAY_CLASS } from "@workspace/ui/lib/dialogClasses";
 import { cn } from "@workspace/ui/lib/utils";
 
-import { usePluginsStore } from "../store";
+import { createPluginsStore, type PluginsStore } from "../store";
 import type { PluginModalPayload } from "../types";
 
 export interface PluginModalDialogHandle {
   destroy(): void;
+}
+
+export interface PluginModalDialogOptions {
+  store?: PluginsStore;
 }
 
 const MODAL_CONTENT_CLASS = cn(
@@ -27,7 +31,10 @@ const PRIMARY_BUTTON_CLASS =
  * Native plugin modal dialog (ADR-0151): surfaces `ui::show_modal` payloads
  * through the vanilla dialog primitive with an OK footer action.
  */
-export function mountPluginModalDialog(): PluginModalDialogHandle {
+export function mountPluginModalDialog(
+  options: PluginModalDialogOptions = {},
+): PluginModalDialogHandle {
+  const store = options.store ?? createPluginsStore();
   let destroyed = false;
   let dialog: VanillaDialog | null = null;
   let renderedModal: PluginModalPayload | null = null;
@@ -43,7 +50,7 @@ export function mountPluginModalDialog(): PluginModalDialogHandle {
 
   const sync = (): void => {
     if (destroyed) return;
-    const modal = usePluginsStore.getState().activeModal;
+    const modal = store.getState().activeModal;
     if (!modal) {
       teardown();
       return;
@@ -62,7 +69,7 @@ export function mountPluginModalDialog(): PluginModalDialogHandle {
       },
       overlayAttributes: { "data-slot": "dialog-backdrop" },
       onOpenChange: (open) => {
-        if (!open) usePluginsStore.getState().closeModal();
+        if (!open) store.getState().closeModal();
       },
       onContentChange: (content) => {
         if (!content) return;
@@ -85,7 +92,7 @@ export function mountPluginModalDialog(): PluginModalDialogHandle {
         const ok = mountVanillaButton({
           type: "button",
           className: PRIMARY_BUTTON_CLASS,
-          onClick: () => usePluginsStore.getState().closeModal(),
+          onClick: () => store.getState().closeModal(),
         });
         ok.element.textContent = "OK";
         okButton = ok;
@@ -95,7 +102,7 @@ export function mountPluginModalDialog(): PluginModalDialogHandle {
     });
   };
 
-  const unsubscribe = usePluginsStore.subscribe(sync);
+  const unsubscribe = store.subscribe(sync);
   sync();
 
   return {

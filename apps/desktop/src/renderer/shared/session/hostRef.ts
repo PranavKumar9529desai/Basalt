@@ -9,6 +9,7 @@ import type { HostDevBridge } from "../dev";
 import type { FileDragService } from "../file-dnd/fileDragService";
 import type { ClipboardService } from "../services/clipboardService";
 import type { WasmRuntimeService } from "./wasmService";
+import type { HostPresentation } from "../app/hostPresentation";
 
 /**
  * Extended host interface visible to session helpers (`vaultSwitch`,
@@ -24,6 +25,7 @@ export interface ActiveBasaltHost extends BasaltHost {
   readonly fileDrag: FileDragService;
   readonly wasm: WasmRuntimeService<unknown>;
   readonly devBridge: HostDevBridge;
+  readonly services: { readonly presentation: HostPresentation };
   trySwitchVault(path: string): Promise<boolean>;
   createNewVault(parentPath: string, name: string): Promise<void>;
   getSwitchSnapshot(): {

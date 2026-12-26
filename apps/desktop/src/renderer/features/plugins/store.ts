@@ -1,5 +1,4 @@
-import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
-import { pluginPromptResult } from "./lib/api";
+import { createSignalStore, type SignalStore } from "@workspace/utils/pure";
 import type { PluginModalPayload, PluginPromptPayload } from "./types";
 
 interface PluginNoticeItem {
@@ -7,7 +6,7 @@ interface PluginNoticeItem {
   message: string;
 }
 
-interface PluginsStore {
+export interface PluginsState {
   notices: PluginNoticeItem[];
   activeModal: PluginModalPayload | null;
   pendingPrompt: PluginPromptPayload | null;
@@ -21,61 +20,84 @@ interface PluginsStore {
   reset: () => void;
 }
 
-let noticeCounter = 0;
+export interface PluginsStoreDeps {
+  resolvePromptResult?: (promptId: number, value: string | null) => Promise<void>;
+}
 
-export const usePluginsStore = createVanillaStore<PluginsStore>((set, get) => ({
-  notices: [],
-  activeModal: null,
-  pendingPrompt: null,
+export type PluginsStore = SignalStore<PluginsState>;
 
-  addNotice: (message, timeoutMs) => {
-    if (get().notices.some((n) => n.message === message)) return;
-    const id = `notice-${++noticeCounter}`;
-    set((state) => ({
-      notices: [...state.notices, { id, message }],
-    }));
-    const delay = timeoutMs ?? 3000;
-    setTimeout(() => {
+export function createPluginsStore(
+  deps: PluginsStoreDeps = {},
+): PluginsStore {
+  let noticeCounter = 0;
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const clearTimers = (): void => {
+    for (const timer of timers.values()) clearTimeout(timer);
+    timers.clear();
+  };
+  const store = createSignalStore<PluginsState>((set, get) => ({
+    notices: [],
+    activeModal: null,
+    pendingPrompt: null,
+
+    addNotice: (message, timeoutMs) => {
+      if (get().notices.some((n) => n.message === message)) return;
+      const id = `notice-${++noticeCounter}`;
+      set((state) => ({
+        notices: [...state.notices, { id, message }],
+      }));
+      const delay = timeoutMs ?? 3000;
+      const timer = setTimeout(() => {
+        timers.delete(id);
+        set((state) => ({
+          notices: state.notices.filter((n) => n.id !== id),
+        }));
+      }, delay);
+      timers.set(id, timer);
+    },
+
+    removeNotice: (id) => {
+      const timer = timers.get(id);
+      if (timer) {
+        clearTimeout(timer);
+        timers.delete(id);
+      }
       set((state) => ({
         notices: state.notices.filter((n) => n.id !== id),
       }));
-    }, delay);
-  },
+    },
 
-  removeNotice: (id) => {
-    set((state) => ({
-      notices: state.notices.filter((n) => n.id !== id),
-    }));
-  },
+    openModal: (modal) => {
+      set({ activeModal: modal });
+    },
 
-  openModal: (modal) => {
-    set({ activeModal: modal });
-  },
+    closeModal: () => {
+      set({ activeModal: null });
+    },
 
-  closeModal: () => {
-    set({ activeModal: null });
-  },
+    openPrompt: (prompt) => {
+      set({ pendingPrompt: prompt });
+    },
 
-  openPrompt: (prompt) => {
-    set({ pendingPrompt: prompt });
-  },
+    resolvePrompt: async (promptId, value) => {
+      if (get().pendingPrompt?.id === promptId) {
+        set({ pendingPrompt: null });
+      }
+      try {
+        await deps.resolvePromptResult?.(promptId, value);
+      } catch (err) {
+        console.error("[plugins] pluginPromptResult error:", err);
+      }
+    },
 
-  resolvePrompt: async (promptId, value) => {
-    if (get().pendingPrompt?.id === promptId) {
-      set({ pendingPrompt: null });
-    }
-    try {
-      await pluginPromptResult(promptId, value);
-    } catch (err) {
-      console.error("[plugins] pluginPromptResult error:", err);
-    }
-  },
-
-  reset: () => {
-    set({
-      notices: [],
-      activeModal: null,
-      pendingPrompt: null,
-    });
-  },
-}));
+    reset: () => {
+      clearTimers();
+      set({
+        notices: [],
+        activeModal: null,
+        pendingPrompt: null,
+      });
+    },
+  }));
+  return store;
+}

@@ -1,6 +1,6 @@
 // Lazy UI entry for the templates feature.
 export { templateCommandDeclarations } from "./lib/commands";
-export { configureTemplatePorts, type TemplatePorts } from "./lib/templatePorts";
+export type { TemplatePorts } from "./lib/templatePorts";
 export {
   DEFAULT_DATE_FORMAT,
   DEFAULT_TIME_FORMAT,
@@ -10,6 +10,5 @@ export {
   DEFAULT_YEARLY_FORMAT,
   formatDate,
 } from "./lib/date-format";
-export { useTemplatePickerStore, useTemplateRecentsStore } from "./store";
 export { mountTemplatePicker } from "./components/Picker.native";
 export * from "./periodic";

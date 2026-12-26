@@ -14,28 +14,11 @@ import {
   EditorControllerRegistry,
   installEditorControllerRegistry,
 } from "../features/editor";
-import {
-  configureTemplatePorts,
-  useTemplateRecentsStore,
-} from "../features/templates";
-import {
-  bindSettingsClient,
-  installAppearanceEffects,
-  registerSettingsSections,
-  setCommunityPluginRoster,
-} from "../features/settings";
-import {
-  configureVaultTreeEndpoints,
-  refreshVaultTree,
-  useVaultTreeStore,
-  type BootResult,
-  type FileSortOrder,
-} from "../features/vault";
+import { installAppearanceEffects, registerSettingsSections } from "../features/settings";
+import type { BootResult, FileSortOrder } from "../features/vault";
 import { bindPluginHostClient } from "../features/plugins";
-import { configureOnboardingQueries } from "../features/onboarding";
 import { configureBasesHost } from "../features/bases";
 import { setTaskContext } from "../features/tasks";
-import { activateBookmarksRuntime } from "../features/bookmarks/runtime";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
 import { createPreviewDeps } from "../shared/hooks/usePreviewDeps";
 import { mountNativeOverlays } from "./nativeOverlays";
@@ -79,8 +62,12 @@ import { flushBeforeQuit } from "../shared/actions/quitFlush";
 import { startEditorContextSync } from "../shared/actions/activeEditor";
 import { pruneLeafHistories } from "../shared/actions/workspaceLeaves";
 import { bindWorkspaceRibbon } from "./bindWorkspaceRibbon";
-import { trackClosedLeaves } from "../shared/actions/closedLeaves";
 import { applyThemeBundlePayload } from "../shared/session/themeSync";
+import {
+  createHostPresentation,
+  type HostPresentation,
+} from "../shared/app/hostPresentation";
+import { getActiveBasaltHost } from "../shared/session/hostRef";
 import { registerAppViews } from "./appViews";
 import type { OverlayHost } from "./overlayHost";
 import { attachVaultPluginHosts } from "./pluginOverlays";
@@ -89,7 +76,6 @@ import {
   createVaultResetRegistry,
   pruneRestoredLeavesFromTree,
   recentsFromBoot,
-  resetVaultScopedStores,
   wireVaultSessionFromBoot,
 } from "./vaultSessionWiring";
 export { pruneRestoredLeavesFromTree } from "./vaultSessionWiring";
@@ -110,6 +96,7 @@ export interface AppRuntime extends AppRuntimeLike, VaultRuntime {
   readonly fileDrag: FileDragService;
   readonly wasm: WasmRuntimeService<unknown>;
   readonly devBridge: HostDevBridge;
+  readonly hostPresentation: HostPresentation;
   readonly disposables: DisposableStore;
   hydrate(raw: unknown): string;
   flush(options?: {
@@ -154,12 +141,13 @@ export interface CreateAppRuntimeOptions {
  * recent commands, open folders, and recent templates. The runtime injects it
  * into the clean v5 save payload (ADR-0152).
  */
-function readWorkspaceSaveState(): WorkspaceSaveState {
+function readWorkspaceSaveState(app: App): WorkspaceSaveState {
   return {
     pinnedCommands: getPinnedCommands(),
     commandRecents: getRecentCommands(),
-    openFolders: useVaultTreeStore.getState().openFolders,
-    recentTemplates: useTemplateRecentsStore.getState().recentTemplates,
+    openFolders: app.presentation.vaultTree.store.getState().openFolders,
+    recentTemplates:
+      app.presentation.templates.recents.getState().recentTemplates,
   };
 }
 
@@ -185,6 +173,10 @@ export function createAppRuntime(
     editorControllers.clear();
   });
 
+  const host = getActiveBasaltHost();
+  const ownsHostPresentation = host?.services?.presentation === undefined;
+  const hostPresentation =
+    host?.services?.presentation ?? createHostPresentation();
   const app = createApp({
     directTransport: options.directTransport ?? getOrCreateBootTransport(),
     endpoints: options.hostEndpoints,
@@ -194,6 +186,11 @@ export function createAppRuntime(
     initialSettings: options.initialSettings,
     editorControllers,
   });
+  (app as { hostPresentation?: HostPresentation }).hostPresentation =
+    hostPresentation;
+  if (ownsHostPresentation) {
+    disposables.add(() => hostPresentation.dispose());
+  }
   disposables.add(bindPluginHostClient(app.plugins));
 
   let workspaceRef: Workspace | null = null;
@@ -210,7 +207,7 @@ export function createAppRuntime(
         workspace: workspaceRef,
         snapshot,
         immediate,
-        state: readWorkspaceSaveState(),
+        state: readWorkspaceSaveState(app),
         viewStates: app.viewStates,
       });
     },
@@ -306,8 +303,8 @@ export function createAppRuntime(
 
   disposables.add(bindWorkspaceRibbon(workspace, app.events, activeCommands));
   const drag = new DragController(workspace);
-  registerSettingsSections();
-  disposables.add(bindSettingsClient(app.settings));
+  registerSettingsSections(hostPresentation);
+  disposables.add(hostPresentation.bindSettingsClient(app.settings));
   const { overlayHost: activeOverlayHost, pluginUi } = attachVaultPluginHosts({
     app,
     workspace,
@@ -315,7 +312,7 @@ export function createAppRuntime(
     overlayHost: options.overlayHost,
     disposables,
   });
-  disposables.add(trackClosedLeaves(workspace, app.events));
+  disposables.add(app.presentation.closedLeaves.track(workspace, app.events));
 
   const viewServices = createViewServices({
     app,
@@ -325,17 +322,18 @@ export function createAppRuntime(
     clipboard: activeClipboard,
     wasm: activeWasm,
     notices: activeOverlayHost.notices,
+    hostPresentation,
   });
   disposables.add(() => viewServices.dispose());
 
   // Bind feature host ports for this vault runtime.
-  configureTemplatePorts({
+  app.presentation.templates.configurePorts({
     listTemplateNames: () =>
       app.endpoints.queries.list_templates().then(expectSuccess),
     readTemplate: (name) =>
       app.endpoints.queries.read_template({ name }).then(expectSuccess),
   });
-  configureOnboardingQueries({
+  app.presentation.onboarding.configureQueries({
     planObsidianImport: (args) =>
       app.endpoints.queries.plan_obsidian_import(args).then(expectSuccess),
     applyObsidianImport: (args) =>
@@ -343,7 +341,11 @@ export function createAppRuntime(
     dismissObsidianImport: (args) =>
       app.endpoints.queries.dismiss_obsidian_import(args).then(expectSuccess),
   });
-  configureVaultTreeEndpoints(() => app.endpoints);
+  app.presentation.vaultTree.refresh.configureEndpoints(() => app.endpoints);
+  app.presentation.bookmarks.configure({
+    getVaultPath: () => options.vaultPath ?? null,
+    getTransport: () => app.directTransport,
+  });
   configureBasesHost({
     endpoints: () => app.endpoints,
     services: viewServices.services,
@@ -358,22 +360,16 @@ export function createAppRuntime(
     }),
   });
   disposables.add(() => {
-    configureTemplatePorts(null);
-    configureOnboardingQueries(null);
-    configureVaultTreeEndpoints(null);
+    app.presentation.templates.configurePorts(null);
+    app.presentation.onboarding.configureQueries(null);
+    app.presentation.vaultTree.refresh.configureEndpoints(null);
     configureBasesHost(null);
     setTaskContext({ getActivePath: () => null });
   });
 
-  const bookmarksRuntime = activateBookmarksRuntime({
-    getVaultPath: () => options.vaultPath ?? null,
-    getTransport: () => app.directTransport,
-  });
-  disposables.add(() => bookmarksRuntime.dispose());
-
   const publishCommunityRoster = () => {
     const plugins = app.plugins;
-    setCommunityPluginRoster({
+    hostPresentation.communityRoster.set({
       plugins: [...plugins.plugins],
       isLoading: plugins.isLoading,
       error: plugins.error,
@@ -387,8 +383,8 @@ export function createAppRuntime(
   };
   publishCommunityRoster();
   disposables.add(app.plugins.subscribe(publishCommunityRoster));
-  disposables.add(() => setCommunityPluginRoster(null));
-  disposables.add(installAppearanceEffects());
+  disposables.add(() => hostPresentation.communityRoster.set(null));
+  disposables.add(installAppearanceEffects(hostPresentation));
 
   let fallbackEscapeRoot: VendorEscapeRoot | null = null;
   let fallbackEscapeRootPromise: Promise<VendorEscapeRoot> | null = null;
@@ -420,6 +416,7 @@ export function createAppRuntime(
       keymap: activeKeymap,
       getEscapeRoot,
       overlayHost: activeOverlayHost,
+      presentation: app.presentation,
     }),
   );
 
@@ -434,6 +431,7 @@ export function createAppRuntime(
       keymap: activeKeymap,
       clipboard: activeClipboard,
       vaultPath: options.vaultPath ?? null,
+      hostPresentation,
     }),
   );
 
@@ -448,22 +446,22 @@ export function createAppRuntime(
   }
 
   disposables.add(
-    resets.register(() =>
-      resetVaultScopedStores(() => {
-        app.plugins.reset();
-        pluginUi.reset();
-      }),
-    ),
+    resets.register(() => {
+      app.plugins.reset();
+      pluginUi.reset();
+      app.presentation.reset();
+    }),
   );
 
+  const tree = app.presentation.vaultTree;
   const refreshTree = () => {
-    void refreshVaultTree();
+    void tree.refresh.refresh();
   };
   const resortTreeOnComplete = () => {
     const sortOrder = (app.settings.get("fileSortOrder") ??
       "name-asc") as FileSortOrder;
     if (sortOrder.startsWith("mtime-") || sortOrder.startsWith("ctime-")) {
-      void refreshVaultTree({ sortOrder, sortOnly: true });
+      void tree.refresh.refresh({ sortOrder, sortOnly: true });
     }
   };
   const pruneRecentsForBatch = (batch: {
@@ -486,7 +484,7 @@ export function createAppRuntime(
   };
   for (const off of [
     app.events.on("vault:changed", (batch) =>
-      useVaultTreeStore.getState().applyVaultChanges(batch),
+      tree.store.getState().applyVaultChanges(batch),
     ),
     app.events.on("vault:changed", pruneRecentsForBatch),
     app.events.on("vault:reset", () => {
@@ -494,7 +492,7 @@ export function createAppRuntime(
     }),
     app.events.on("vault:reset", (payload) => {
       if (payload.generation === null || !options.vaultPath) {
-        useVaultTreeStore.getState().reset();
+        tree.store.getState().reset();
       } else {
         refreshTree();
       }
@@ -503,9 +501,9 @@ export function createAppRuntime(
       if (
         payload.stage === "ready" &&
         options.vaultPath &&
-        useVaultTreeStore.getState().treeIndex.count === 0
+        tree.store.getState().treeIndex.count === 0
       ) {
-        void refreshVaultTree();
+        void tree.refresh.refresh();
       }
     }),
     app.events.on("vault:revalidated", refreshTree),
@@ -544,6 +542,7 @@ export function createAppRuntime(
     fileDrag: activeFileDrag,
     wasm: activeWasm,
     devBridge: activeDevBridge,
+    hostPresentation,
     disposables,
     vaultPath: options.vaultPath ?? null,
     get events() { return app.events; }, get recents() { return app.recents; },
@@ -566,7 +565,10 @@ export function createAppRuntime(
           app.recents.normalizePathsForVault(options.vaultPath);
         }
         workspace.hydrate(result.snapshot);
-        pruneRestoredLeavesFromTree(workspace);
+        pruneRestoredLeavesFromTree(
+          workspace,
+          app.presentation.vaultTree.store.getState().treeIndex,
+        );
         const activeNote = workspace.getActiveNote();
         if (activeNote?.path) app.recents.pushRecent(activeNote.path);
         return result.source;

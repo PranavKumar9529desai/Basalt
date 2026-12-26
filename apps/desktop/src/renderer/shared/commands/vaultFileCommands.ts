@@ -8,7 +8,7 @@ import {
 import { expectSuccess } from "@workspace/platform";
 import { basename, dirname, type LeafMode } from "@workspace/utils/pure";
 import { joinPath } from "@workspace/utils/pure";
-import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
+import { getVaultPresentation } from "../app/vaultPresentation";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { repointPaths } from "../actions/repointPaths";
 import { openNote, revealFolder } from "../actions/workspaceActions";
@@ -21,6 +21,10 @@ import {
   withActiveNote,
 } from "./commandGuards";
 import { nextFreeName } from "./naming";
+
+async function refreshTree(): Promise<void> {
+  await getVaultPresentation().vaultTree.refresh.refresh();
+}
 
 const ROOT_FOLDER_ID = "__vault_root__" as const;
 
@@ -42,7 +46,7 @@ async function createNote(mode: LeafMode): Promise<void> {
         })
         .then(expectSuccess);
       if (!result) return;
-      await refreshVaultTree();
+      await getVaultPresentation().vaultTree.refresh.refresh();
       await openNote(result.path, { mode, renameOnOpen: true });
     },
   );
@@ -52,14 +56,14 @@ async function createFolder(): Promise<void> {
   const parent = activeParent();
   const at = (name: string) => joinPath(parent, name);
   const name = nextFreeName("New folder", (candidate) =>
-    useVaultTreeStore.getState().treeIndex.isKnownPath(at(candidate)),
+    getVaultPresentation().vaultTree.store.getState().treeIndex.isKnownPath(at(candidate)),
   );
   try {
     await getLiveEndpoints().queries
       .create_folder({ name, parent: parent || null })
       .then(expectSuccess);
-    await refreshVaultTree();
-    useVaultTreeStore.getState().openFolder(at(name));
+    await getVaultPresentation().vaultTree.refresh.refresh();
+    getVaultPresentation().vaultTree.store.getState().openFolder(at(name));
   } catch (err) {
     console.error("[vaultFileCommands] create_folder failed:", err);
   }
@@ -80,7 +84,7 @@ async function moveActiveNote(destination: string): Promise<void> {
           })
           .then(expectSuccess);
         return [{ from: source, to }];
-      }, refreshVaultTree);
+      }, refreshTree);
     },
   );
 }
@@ -106,7 +110,7 @@ function createMoveFolderStep(): CommandPaletteStep {
       const options: CommandPaletteOption[] = [
         folderOption(ROOT_FOLDER_ID, "Vault root"),
       ];
-      for (const node of useVaultTreeStore.getState().treeNodes) {
+      for (const node of getVaultPresentation().vaultTree.store.getState().treeNodes) {
         if (node.kind !== "folder" || node.path === currentFolder) continue;
         options.push(folderOption(node.path, node.path));
       }

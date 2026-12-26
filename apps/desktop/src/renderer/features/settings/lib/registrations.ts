@@ -5,8 +5,13 @@ import {
 } from "../components/sections/CorePluginsSection.native";
 import { mountCommunityPluginsSection } from "../components/sections/CommunityPluginsSection.native";
 import { mountHotkeysSection } from "../components/sections/HotkeysSection.native";
-import { settingsRegistry } from "./registry";
-import { getSetting } from "./settings-data";
+import type { SettingsRegistry } from "./registry";
+import type { SettingsDataStore } from "./settings-data";
+import type { SettingsModalController } from "../store";
+import type { LiveThemePreviewStore } from "./liveThemePreviewCore";
+import type { CommunityPluginRoster } from "./communityPluginContext";
+import type { ReadonlySignal } from "@workspace/utils/pure";
+import { createAppearanceSpecs } from "./specs/appearance";
 import {
   DAILIES_SPECS,
   EDITOR_SPECS,
@@ -28,12 +33,20 @@ import {
  */
 
 /** Plugin-gated visibility: absent from `enabledPlugins` = enabled. */
-const pluginEnabled = (id: string) => () =>
-  getSetting("enabledPlugins")[id] !== false;
+export interface SettingsRegistrationHost {
+  readonly settingsData: SettingsDataStore;
+  readonly settingsModal: SettingsModalController;
+  readonly settingsRegistry: SettingsRegistry;
+  readonly themePreview: LiveThemePreviewStore;
+  readonly communityRoster: { readonly roster: ReadonlySignal<CommunityPluginRoster | null> };
+}
 
 // Options — built-in preference pages.
-export function registerSettingsSections(): void {
-settingsRegistry.register({
+export function registerSettingsSections(host: SettingsRegistrationHost): void {
+const { settingsRegistry: registry, settingsData, settingsModal, themePreview } = host;
+const pluginEnabled = (id: string) => () =>
+  (settingsData.get("enabledPlugins") as Record<string, boolean>)[id] !== false;
+registry.register({
   id: "general",
   label: "General",
   group: "options",
@@ -43,7 +56,7 @@ settingsRegistry.register({
   specs: GENERAL_SPECS,
 });
 
-settingsRegistry.register({
+registry.register({
   id: "appearance",
   label: "Appearance",
   group: "options",
@@ -55,10 +68,16 @@ settingsRegistry.register({
       query: ctx.query,
       container: ctx.container,
       getEndpoints: ctx.getEndpoints,
+      settingsData,
+      themePreview,
+      specs: createAppearanceSpecs({
+        getTheme: () => settingsData.getRaw("theme") as string | undefined,
+        openThemePreview: (id) => themePreview.getState().open(id),
+      }),
     }),
 });
 
-settingsRegistry.register({
+registry.register({
   id: "editor",
   label: "Editor",
   group: "options",
@@ -68,7 +87,7 @@ settingsRegistry.register({
   specs: EDITOR_SPECS,
 });
 
-settingsRegistry.register({
+registry.register({
   id: "files-links",
   label: "Files and links",
   group: "options",
@@ -79,7 +98,7 @@ settingsRegistry.register({
   specs: FILES_LINKS_SPECS,
 });
 
-settingsRegistry.register({
+registry.register({
   id: "hotkeys",
   label: "Hotkeys",
   group: "options",
@@ -93,7 +112,7 @@ settingsRegistry.register({
     }),
 });
 
-settingsRegistry.register({
+registry.register({
   id: "core-plugins",
   label: "Core plugins",
   group: "options",
@@ -101,17 +120,25 @@ settingsRegistry.register({
   order: 5,
   description: "Enable and configure built-in plugins.",
   mount: (container, ctx) =>
-    mountCorePluginsSection(container, { container: ctx.container }),
+    mountCorePluginsSection(container, {
+      container: ctx.container,
+      settingsData,
+      settingsModal,
+      registry,
+    }),
 });
 
-settingsRegistry.register({
+registry.register({
   id: "community-plugins",
   label: "Community plugins",
   group: "options",
   icon: "users",
   order: 6,
   description: "Manage third-party plugins.",
-  mount: (container) => mountCommunityPluginsSection(container),
+  mount: (container) =>
+    mountCommunityPluginsSection(container, {
+      roster: host.communityRoster.roster,
+    }),
 });
 
 // ─── Core plugins — settings tabs for plugins with configurable options ──
@@ -129,7 +156,7 @@ for (const plugin of CORE_PLUGINS) {
           : plugin.id === "periodic-notes"
             ? PERIODIC_NOTES_SPECS
             : undefined;
-  settingsRegistry.register({
+  registry.register({
     id: plugin.id,
     label: plugin.name,
     group: "core-plugins",

@@ -1,51 +1,74 @@
 import { getLiveEndpoints } from "./liveEndpoints";
-import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
 import { expectSuccess } from "@workspace/platform";
 import { getOrCreateBootTransport } from "./bootTransport";
 import { flushVaultWithBarrier } from "./flushBarrier";
 import { getActiveBasaltHost } from "./hostRef";
 import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "../actions/appRuntimeRef";
+import {
+  getHostPresentation,
+  getOptionalHostPresentation,
+} from "../app/hostPresentation";
+import {
+  createVaultSwitchStore,
+  type VaultSwitchState,
+  type VaultSwitchStore,
+} from "./vaultSwitchState";
 
-export interface VaultSwitchState {
-  isSwitching: boolean;
-  targetVaultPath: string | null;
-  statusMessage: string;
-  /** Retained failure (ADR-0140/19): survives `finishSwitch`, cleared by
-   * the next attempt, a successful switch, or `dismissError`. */
-  errorMessage: string | null;
-  startSwitch: (path: string) => void;
-  setStatus: (message: string) => void;
-  setError: (message: string | null) => void;
-  dismissError: () => void;
-  finishSwitch: () => void;
-}
+export type { VaultSwitchState } from "./vaultSwitchState";
 
-export const useVaultSwitchStore = createVanillaStore<VaultSwitchState>((set) => ({
+const DEFAULT_VAULT_SWITCH_STATE: VaultSwitchState = {
   isSwitching: false,
   targetVaultPath: null,
   statusMessage: "",
   errorMessage: null,
-  startSwitch: (path: string) =>
-    set({
-      isSwitching: true,
-      targetVaultPath: path,
-      statusMessage: "Saving workspace…",
-      errorMessage: null,
-    }),
-  setStatus: (statusMessage: string) => set({ statusMessage }),
-  setError: (errorMessage: string | null) => set({ errorMessage }),
-  dismissError: () => {
-    getActiveBasaltHost()?.dismissSwitchError();
-    set({ errorMessage: null });
-  },
-  finishSwitch: () =>
-    set({ isSwitching: false, targetVaultPath: null, statusMessage: "" }),
-}));
+  startSwitch: () => {},
+  setStatus: () => {},
+  setError: () => {},
+  dismissError: () => {},
+  finishSwitch: () => {},
+};
 
 /**
- * Sync the legacy React view store from `BasaltHost`'s authoritative signal.
- * Called by `BasaltHost` on construction; returns the unsubscribe callback.
+ * Host-owned vault-switch state facade. The active `BasaltHost` owns the
+ * authoritative presentation store; this view exposes it under the legacy
+ * store-shaped API used by the host integration tests without introducing
+ * module-level mutable state.
+ */
+export const useVaultSwitchStore = {
+  getState(): VaultSwitchState {
+    return (
+      getOptionalHostPresentation()?.vaultSwitch.getState() ??
+      DEFAULT_VAULT_SWITCH_STATE
+    );
+  },
+  setState(
+    partial:
+      | Partial<VaultSwitchState>
+      | ((state: VaultSwitchState) => Partial<VaultSwitchState>),
+  ): void {
+    getOptionalHostPresentation()?.vaultSwitch.setState(partial);
+  },
+  subscribe(
+    listener: (state: VaultSwitchState, previous: VaultSwitchState) => void,
+    selectorListener?: (selected: unknown, previous: unknown) => void,
+  ): () => void {
+    const store = getOptionalHostPresentation()?.vaultSwitch;
+    if (!store) return () => {};
+    if (selectorListener) {
+      return store.subscribe(
+        listener as (state: VaultSwitchState) => unknown,
+        selectorListener,
+      );
+    }
+    return store.subscribe(listener);
+  },
+};
+
+/**
+ * Mirror `BasaltHost`'s authoritative switch signal into the host-owned
+ * presentation store. Called by `BasaltHost` on activation; returns the
+ * unsubscribe callback.
  */
 export function syncVaultSwitchStoreFromHost(
   subscribe: (
@@ -58,7 +81,7 @@ export function syncVaultSwitchStoreFromHost(
   ) => () => void,
 ): () => void {
   return subscribe((snapshot) => {
-    useVaultSwitchStore.setState({
+    getHostPresentation().vaultSwitch.setState({
       isSwitching: snapshot.isSwitching,
       targetVaultPath: snapshot.targetVaultPath,
       statusMessage: snapshot.statusMessage,
@@ -77,15 +100,20 @@ export function syncVaultSwitchStoreFromHost(
 export async function switchVaultOrchestrated(
   targetPath: string,
   onActivated?: () => Promise<unknown> | void,
+  storeOverride?: VaultSwitchStore,
 ): Promise<boolean> {
   const host = getActiveBasaltHost();
   if (host && !onActivated) {
     return host.trySwitchVault(targetPath);
   }
 
-  const store = useVaultSwitchStore.getState();
-  if (store.isSwitching) return false;
-  store.startSwitch(targetPath);
+  const store =
+    storeOverride ??
+    getOptionalHostPresentation()?.vaultSwitch ??
+    createVaultSwitchStore();
+  const state = store.getState();
+  if (state.isSwitching) return false;
+  state.startSwitch(targetPath);
 
   try {
     if (
@@ -95,7 +123,7 @@ export async function switchVaultOrchestrated(
       document.activeElement.blur();
     }
 
-    store.setStatus("Saving workspace…");
+    store.getState().setStatus("Saving workspace…");
     const runtime = getAppRuntime();
     const barrier = await flushVaultWithBarrier(runtime, {
       action: "switch vault",
@@ -108,19 +136,19 @@ export async function switchVaultOrchestrated(
     const transport =
       runtime?.app?.directTransport ?? getOrCreateBootTransport();
     transport.advanceGeneration();
-    store.setStatus("Loading vault cache…");
+    store.getState().setStatus("Loading vault cache…");
     const endpoints = runtime?.app?.endpoints ?? getLiveEndpoints();
     await endpoints.queries.set_vault({ path: targetPath }).then(expectSuccess);
     getActiveBasaltHost()?.keymap.reloadPersistence();
 
     if (onActivated) {
-      store.setStatus("Hydrating workspace…");
+      store.getState().setStatus("Hydrating workspace…");
       await onActivated();
     } else if (host) {
       await host.trySwitchVault(targetPath);
     }
 
-    useVaultSwitchStore.getState().setError(null);
+    store.getState().setError(null);
     getEditorControllerRegistry()?.notifyStatus?.(null);
     return true;
   } catch (err) {
@@ -129,10 +157,10 @@ export async function switchVaultOrchestrated(
     const failure = message.startsWith("Vault switch failed:")
       ? message
       : `Vault switch failed: ${message}`;
-    useVaultSwitchStore.getState().setError(failure);
+    store.getState().setError(failure);
     getEditorControllerRegistry()?.notifyStatus?.(failure);
     return false;
   } finally {
-    store.finishSwitch();
+    store.getState().finishSwitch();
   }
 }

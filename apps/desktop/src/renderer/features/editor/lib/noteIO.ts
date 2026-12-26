@@ -1,11 +1,9 @@
-import { SingleFlight } from "@workspace/ui";
 import {
   expectSuccess,
   materializePasteArtifact,
   materializePasteAssets,
   suggestFiles,
   toLinkSuggestions,
-  type DirectTransport,
   type EndpointTables,
   type MaterializedPasteAsset,
 } from "@workspace/platform";
@@ -15,11 +13,11 @@ import { Transaction } from "@codemirror/state";
 import { isPasteCurrent } from "./pasteAsPicker";
 import type { LinkSuggestion, SaveStatus } from "../types";
 
-import { GenerationFlight } from "./generationFlight";
 import { parseFrontmatter } from "./frontmatter";
 import { beginPaste, recordPasteOutcome } from "./pasteAsPicker";
 import { getEditorControllerRegistry } from "./registry";
-import type { NoteIO, NoteReadResult, SaveConflictCopyResult, SaveNoteOptions, SaveNoteWithRevResult } from "./controller/types";
+import { createNoteIOCache, type NoteIOCache, type NoteIoTransport } from "./noteIOCache";
+import type { NoteIO, SaveConflictCopyResult, SaveNoteOptions, SaveNoteWithRevResult } from "./controller/types";
 
 /**
  * Stateless note I/O service behind `useNoteIO`, React-free so the controller
@@ -28,64 +26,27 @@ import type { NoteIO, NoteReadResult, SaveConflictCopyResult, SaveNoteOptions, S
  * single-flight policy, with the two UI setters injected to stay pure.
  */
 
-/** Transport slice note IO rides (the hub direct transport). */
-export type NoteIoTransport = Pick<DirectTransport, "send" | "sendBytes">;
-
 function sendCmd<T>(transport: NoteIoTransport, command: string, args?: Record<string, unknown>): Promise<T> {
   return transport.send<T>(command, args).then(expectSuccess);
 }
 
-/** Single-flight dedup for task queries: one IPC round-trip per in-flight
- * query; the entry drops on settle so stale results never stick around. */
-let taskQueryFlight: SingleFlight<QueryResult> | null = null;
-
-// Constructed on first use: SingleFlight comes from a shared chunk that can
-// still be initializing when this module is evaluated through a bundle cycle.
-function tasksFlight(): SingleFlight<QueryResult> {
-  return (taskQueryFlight ??= new SingleFlight<QueryResult>());
-}
-
-function runTasksQueryOnce(query: TaskQuery, transport: NoteIoTransport): Promise<QueryResult> {
-  return tasksFlight().do(JSON.stringify(query), () =>
-    sendCmd<QueryResult>(transport, "get_tasks"),
-  );
-}
-
-let readFlight: GenerationFlight<string> | null = null;
-let readRevFlight: GenerationFlight<NoteReadResult> | null = null;
-
-export function prefetchNote(path: string, transport: NoteIoTransport): Promise<string> {
-  if (!path || path.startsWith("view://")) return Promise.resolve("");
-  return (readFlight ??= new GenerationFlight<string>()).do(path, () =>
-    sendCmd<string>(transport, "open_note", { path }),
-  );
-}
-
-export function readNoteWithRev(
-  path: string,
-  endpoints: Pick<EndpointTables, "binaryBody">,
-): Promise<NoteReadResult> {
-  if (!path || path.startsWith("view://")) {
-    return Promise.resolve({ content: "", rev: "" });
-  }
-  return (readRevFlight ??= new GenerationFlight<NoteReadResult>()).do(path, async () => {
-    const bundle = await endpoints.binaryBody.open_note_bundle({ path }).then(expectSuccess);
-    // Markdown rides as raw UTF-8 bytes on the binary-body frame; only the
-    // small metadata JSON section is decoded as JSON (viewState there).
-    const content = new TextDecoder("utf-8", { fatal: true }).decode(bundle.body);
-    const { rev, viewState } = bundle.metadata;
-    if (!viewState) return { content, rev };
-    try {
-      return { content, rev, viewState: JSON.parse(viewState) };
-    } catch {
-      return { content, rev };
-    }
+function applyAssetEmbedsWithScope(
+  notePath: string | null,
+  urlToPath: ReadonlyMap<string, string>,
+  at: number,
+  landedScope: (doc: string) => { from: number; to: number } | undefined,
+): void {
+  if (!notePath) return;
+  getEditorControllerRegistry()?.forEach((controller) => {
+    const tabPath = controller.activeTab()?.path ?? null;
+    if (tabPath !== notePath) return;
+    const view = controller.getView();
+    if (!view) return;
+    const doc = view.state.doc.toString();
+    const changes = assetEmbedChanges(doc, urlToPath, landedScope(doc));
+    if (changes.length === 0) return;
+    view.dispatch({ changes, annotations: Transaction.time.of(at) });
   });
-}
-
-export function invalidateNoteCache(path?: string): void {
-  readFlight?.invalidate(path);
-  readRevFlight?.invalidate(path);
 }
 
 /** One paste through `basalt-paste::normalize`. */
@@ -166,43 +127,6 @@ export function assetEmbedChanges(
   return changes;
 }
 
-/** Text the last rich paste actually landed, when it carried image markup.
- *  Reset by the next rich paste; absent = fall back to the whole note. */
-let lastLanded: { text: string } | null = null;
-
-/** Where the last landing sits in `doc` now, or undefined when it moved. */
-function landedScope(doc: string): { from: number; to: number } | undefined {
-  if (!lastLanded) return undefined;
-  const at = doc.indexOf(lastLanded.text);
-  if (at === -1) return undefined;
-  return { from: at, to: at + lastLanded.text.length };
-}
-
-/** Rewrite the image embeds of the live document(s) after materialization:
- * only targets whose URL produced a file, all in one undo step per pane. */
-function applyAssetEmbeds(
-  notePath: string | null,
-  urlToPath: ReadonlyMap<string, string>,
-  at: number,
-): void {
-  // No note path: cannot tell which pane the paste landed in, so rewriting
-  // every mounted editor would touch documents this paste never touched.
-  if (!notePath) return;
-  getEditorControllerRegistry()?.forEach((controller) => {
-    const tabPath = controller.activeTab()?.path ?? null;
-    if (tabPath !== notePath) return;
-    const view = controller.getView();
-    if (!view) return;
-    const doc = view.state.doc.toString();
-    const changes = assetEmbedChanges(doc, urlToPath, landedScope(doc));
-    if (changes.length === 0) return;
-    // Same `time` as the provisional insert: history merges adjacent changes
-    // stamped together, so the embed rewrite undoes with the paste rather than
-    // costing a second Cmd+Z.
-    view.dispatch({ changes, annotations: Transaction.time.of(at) });
-  });
-}
-
 interface NoteIOUi {
   /** Direct port transport (the hub transport, threaded by `useNoteIO`). */
   transport: NoteIoTransport;
@@ -220,6 +144,8 @@ interface NoteIOUi {
    *  imports the settings feature). */
   getPastePolicy?: () => Pick<PastePolicy, "pasteMediaFetch"> | undefined;
   getActiveNote?: () => { path: string; name: string } | null;
+  /** Vault-owned shared flight cache; defaults to an instance-local cache. */
+  cache?: NoteIOCache;
 }
 
 /** Build the full `NoteIO` contract with the UI setters wired in. */
@@ -231,8 +157,10 @@ export function createNoteIO({
   getPastePolicy,
   refreshTree,
   getActiveNote,
+  cache: providedCache,
 }: NoteIOUi): NoteIO {
   const tp = transport;
+  const cache = providedCache ?? createNoteIOCache();
   /**
    * Turn a paste's images into vault files, detached from the paste: the text
    * is already in the document, so the rewrite lands in a later dispatch.
@@ -257,7 +185,12 @@ export function createNoteIO({
       // A later paste owns the surface now; its document is not ours to rewrite.
       if (!isPasteCurrent(token)) return;
       if (urlToPath.size > 0) {
-        applyAssetEmbeds(notePath, urlToPath, at);
+        applyAssetEmbedsWithScope(
+          notePath,
+          urlToPath,
+          at,
+          cache.landedScope.bind(cache),
+        );
         void refreshTree?.();
       }
       if (failed > 0) recordPasteOutcome(token, { failedMedia: failed });
@@ -271,19 +204,20 @@ export function createNoteIO({
     setStatus,
     setSaveStatus,
 
-    readFile: (path: string) => prefetchNote(path, tp),
-    readFileWithRev: (path: string) => readNoteWithRev(path, endpoints),
+    readFile: (path: string) => cache.prefetchNote(path, tp),
+    readFileWithRev: (path: string) => cache.readNoteWithRev(path, endpoints),
+    invalidateNoteCache: (path?: string) => cache.invalidateNoteCache(path),
     // Invalidation runs after the write resolves (see GenerationFlight).
     saveFile: async (path: string, content: string) => {
       const written = await sendCmd<string>(tp, "save_note", { path, content });
-      invalidateNoteCache(path);
+      cache.invalidateNoteCache(path);
       return written;
     },
     saveFileWithRev: async (path: string, content: string, options?: SaveNoteOptions) => {
       const saved = await sendCmd<SaveNoteWithRevResult>(tp, "save_note_with_rev", {
         path, content, expected_rev: options?.expectedRev ?? null, force: options?.force ?? false,
       });
-      invalidateNoteCache(path);
+      cache.invalidateNoteCache(path);
       return saved;
     },
     saveConflictCopy: async (path: string, content: string) => {
@@ -320,7 +254,7 @@ export function createNoteIO({
 
     runQuery: (dql: string) => sendCmd<QueryResult>(tp, "run_query", { dql }),
 
-    runTasksQuery: (query: TaskQuery) => runTasksQueryOnce(query, tp),
+    runTasksQuery: (query: TaskQuery) => cache.runTasksQueryOnce(query, tp),
 
     /** Host file picker for the Image insert entry (ADR-0141): a native
      *  file input; the chosen bytes save back through `onPasteImage`. */
@@ -375,7 +309,7 @@ export function createNoteIO({
      *  plain-text landing is no scope: its Markdown upgrade carries the image
      *  syntax, so the whole-note fallback stays in charge until then. */
     onPasteLanded: (_span, text) => {
-      lastLanded = text.includes("![") ? { text } : null;
+      cache.setLastLanded(text.includes("![") ? text : null);
     },
 
     async onPasteHtml(
@@ -387,7 +321,7 @@ export function createNoteIO({
       // Every paste owns the provenance/warning surface; a late result from the
       // previous paste carries a stale token and is dropped.
       const token = beginPaste(sourceUrl ?? null);
-      lastLanded = null;
+      cache.clearLastLanded();
       try {
         const result = await sendCmd<NormalizePasteResult>(tp, "normalize_paste", {
           html,

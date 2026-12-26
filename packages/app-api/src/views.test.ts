@@ -10,7 +10,7 @@ function fakeView(type: string): BasaltView {
 }
 
 describe("view contracts", () => {
-  it("distinguishes native BasaltView descriptors from legacy component descriptors", () => {
+  it("distinguishes native BasaltView descriptors from metadata-only descriptors", () => {
     expect(
       isNativeViewDescriptor({
         type: "markdown",
@@ -23,7 +23,6 @@ describe("view contracts", () => {
       isNativeViewDescriptor({
         type: "markdown",
         name: "Markdown",
-        component: () => null,
       }),
     ).toBe(false);
 

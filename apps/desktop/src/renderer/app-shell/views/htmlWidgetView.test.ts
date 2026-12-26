@@ -13,18 +13,27 @@ import { createHtmlWidgetBasaltView } from "./htmlWidgetView";
 
 const mocks = vi.hoisted(() => ({
   mintWidget: vi.fn(),
-  prefetchNote: vi.fn(),
 }));
 
-vi.mock("@workspace/platform", () => ({
-  mintWidget: mocks.mintWidget,
-  createBrowserTransport: () => ({}),
-  createEndpointTables: () => ({}),
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
+  return {
+    ...actual,
+    mintWidget: mocks.mintWidget,
+    createBrowserTransport: () => ({}),
+    createEndpointTables: () => ({}),
+  };
+});
 
-vi.mock("../../features/editor", () => ({
-  prefetchNote: mocks.prefetchNote,
-}));
+function sourceTransport(content: string) {
+  return {
+    send: vi.fn(async (command: string) =>
+      command === "open_note"
+        ? { ok: true as const, value: content }
+        : { ok: true as const, value: undefined },
+    ),
+  };
+}
 
 function makeHarness() {
   const events = new EventBus();
@@ -57,7 +66,6 @@ function makeHarness() {
 describe("createHtmlWidgetBasaltView on ViewHost", () => {
   beforeEach(() => {
     mocks.mintWidget.mockReset();
-    mocks.prefetchNote.mockReset();
   });
 
   afterEach(() => {
@@ -67,7 +75,7 @@ describe("createHtmlWidgetBasaltView on ViewHost", () => {
   it("mounts as a native BasaltView using widget:// only, toggles source/reload, handles Escape, and disposes", async () => {
     const onOpenSystem = vi.fn();
     mocks.mintWidget.mockResolvedValue("widget://opaque-1/index.html");
-    mocks.prefetchNote.mockResolvedValue("<script>alert(1)</script>");
+    const transport = sourceTransport("<script>alert(1)</script>");
     const { views, workspace, host, cleanup } = makeHarness();
 
     views.register({
@@ -77,7 +85,7 @@ describe("createHtmlWidgetBasaltView on ViewHost", () => {
         createHtmlWidgetBasaltView({
           onOpenSystem,
           endpoints: () => ({}) as never,
-          transport: () => ({}) as never,
+          transport: () => transport as never,
         }),
     });
 

@@ -8,6 +8,7 @@ import {
   useVaultSwitchStore,
 } from "./vaultSwitch";
 import { setAppRuntime } from "../actions/appRuntimeRef";
+import { createHostPresentation } from "../app/hostPresentation";
 import { getTestWorkspace, resetTestWorkspace } from "../commands/testUtils";
 
 const flushMock = vi.fn<
@@ -65,6 +66,7 @@ describe("switchVaultOrchestrated", () => {
     setEditorControllerRegistryForTest(editorControllerRegistry);
     documentAuthority = new DocumentAuthority();
     setAppRuntime({
+      hostPresentation: createHostPresentation(),
       app: {
         editorControllers: editorControllerRegistry,
         documentAuthority,

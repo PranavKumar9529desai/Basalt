@@ -1,6 +1,8 @@
-import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
+import { createSignalStore, type SignalStore } from "@workspace/utils/pure";
 import {
   createOnboardingController,
+  type OnboardingController,
+  type OnboardingQueriesPort,
   type OnboardingSnapshot,
 } from "./lib/onboardingController";
 import type { AppliedSettingsReport, ObsidianImportStatus } from "./types";
@@ -13,51 +15,79 @@ export interface OnboardingState extends OnboardingSnapshot {
   reset: () => void;
 }
 
+export type OnboardingStore = SignalStore<OnboardingState>;
+
+export interface OnboardingPresentation {
+  readonly store: OnboardingStore;
+  readonly controller: OnboardingController;
+  configureQueries(port: OnboardingQueriesPort | null): void;
+  requestObsidianImport(
+    force: boolean,
+    expectedVaultPath?: string,
+  ): Promise<ObsidianImportStatus | null>;
+  applyObsidianImport(
+    onApplied: (report: AppliedSettingsReport) => void,
+  ): Promise<void>;
+  dismissObsidianImport(): Promise<void>;
+  dispose(): void;
+}
+
 /**
- * One controller bound to the zustand store port; the store actions and the
- * legacy function facade share its epoch fence.
+ * Vault-lifetime onboarding state + controller bound to an instance-local
+ * query port; no module-level controller or query table.
  */
-const controller = createOnboardingController({
-  get: () => {
-    const state = useOnboardingStore.getState();
-    return {
-      status: state.status,
-      force: state.force,
-      busy: state.busy,
-      error: state.error,
-      dontAskAgain: state.dontAskAgain,
-    };
-  },
-  update: (patch) => useOnboardingStore.setState(patch),
-});
-
-/** Zustand adapter over the pure onboarding controller. */
-export const useOnboardingStore = createVanillaStore<OnboardingState>(() => ({
-  status: null,
-  force: false,
-  busy: false,
-  error: null,
-  dontAskAgain: false,
-  setStatus: (status, force = false) => controller.setStatus(status, force),
-  setBusy: (busy) => controller.setBusy(busy),
-  setError: (error) => controller.setError(error),
-  setDontAskAgain: (dontAskAgain) => controller.setDontAskAgain(dontAskAgain),
-  reset: () => controller.reset(),
-}));
-
-export async function requestObsidianImport(
-  force: boolean,
-  expectedVaultPath?: string,
-): Promise<ObsidianImportStatus | null> {
-  return controller.requestObsidianImport(force, expectedVaultPath);
-}
-
-export async function applyObsidianImport(
-  onApplied: (report: AppliedSettingsReport) => void,
-): Promise<void> {
-  return controller.applyObsidianImport(onApplied);
-}
-
-export async function dismissObsidianImport(): Promise<void> {
-  return controller.dismissObsidianImport();
+export function createOnboardingPresentation(): OnboardingPresentation {
+  let queries: OnboardingQueriesPort | null = null;
+  let controller!: OnboardingController;
+  const store = createSignalStore<OnboardingState>(() => ({
+    status: null,
+    force: false,
+    busy: false,
+    error: null,
+    dontAskAgain: false,
+    setStatus: (status, force = false) =>
+      controller.setStatus(status, force),
+    setBusy: (busy) => controller.setBusy(busy),
+    setError: (error) => controller.setError(error),
+    setDontAskAgain: (dontAskAgain) => controller.setDontAskAgain(dontAskAgain),
+    reset: () => controller.reset(),
+  }));
+  controller = createOnboardingController(
+    {
+      get: () => {
+        const state = store.getState();
+        return {
+          status: state.status,
+          force: state.force,
+          busy: state.busy,
+          error: state.error,
+          dontAskAgain: state.dontAskAgain,
+        };
+      },
+      update: (patch) => store.setState(patch),
+    },
+    () => {
+      if (!queries) throw new Error("Onboarding queries are not configured.");
+      return queries;
+    },
+  );
+  return {
+    store,
+    controller,
+    configureQueries(port): void {
+      queries = port;
+    },
+    requestObsidianImport(force, expectedVaultPath) {
+      return controller.requestObsidianImport(force, expectedVaultPath);
+    },
+    applyObsidianImport(onApplied) {
+      return controller.applyObsidianImport(onApplied);
+    },
+    dismissObsidianImport() {
+      return controller.dismissObsidianImport();
+    },
+    dispose(): void {
+      controller.dispose();
+    },
+  };
 }

@@ -1,9 +1,4 @@
-import {
-  requestObsidianImport,
-  applyObsidianImport,
-  dismissObsidianImport,
-  useOnboardingStore,
-} from "../store";
+import type { OnboardingPresentation, OnboardingStore } from "../store";
 import type { AppliedSettingsReport } from "../types";
 
 export interface ObsidianImportTriggerOptions {
@@ -11,6 +6,8 @@ export interface ObsidianImportTriggerOptions {
   ready: boolean;
   indexingSettled: boolean;
   onApplied: (report: AppliedSettingsReport) => void;
+  onboarding?: OnboardingPresentation;
+  store?: OnboardingStore;
 }
 
 export interface ObsidianImportTriggerHandle {
@@ -30,6 +27,11 @@ export function createObsidianImportTrigger(
   initial: ObsidianImportTriggerOptions,
 ): ObsidianImportTriggerHandle {
   let current: ObsidianImportTriggerOptions = { ...initial };
+  const onboarding = initial.onboarding;
+  if (!onboarding) {
+    throw new Error("ObsidianImportTrigger requires an onboarding presentation.");
+  }
+  const store = initial.store ?? onboarding.store;
   let attemptedVault: string | null = null;
   let requestId = 0;
   let destroyed = false;
@@ -37,8 +39,8 @@ export function createObsidianImportTrigger(
   const resetForVault = (): void => {
     attemptedVault = null;
     requestId += 1;
-    useOnboardingStore.getState().setStatus(null);
-    useOnboardingStore.getState().setDontAskAgain(false);
+    onboarding.store.getState().setStatus(null);
+    onboarding.store.getState().setDontAskAgain(false);
   };
 
   const maybeRequest = (): void => {
@@ -48,9 +50,9 @@ export function createObsidianImportTrigger(
     if (!indexingSettled) return;
     attemptedVault = vaultPath;
     const id = ++requestId;
-    void requestObsidianImport(false, vaultPath).then((result) => {
+    void onboarding.requestObsidianImport(false, vaultPath).then((result) => {
       if (requestId !== id) {
-        useOnboardingStore.getState().setStatus(null);
+        onboarding.store.getState().setStatus(null);
       }
       return result;
     });
@@ -87,15 +89,15 @@ export function createObsidianImportTrigger(
     },
     apply() {
       if (destroyed) return;
-      void applyObsidianImport((report) => current.onApplied(report));
+      void onboarding.applyObsidianImport((report) => current.onApplied(report));
     },
     notNow() {
       if (destroyed) return;
-      void dismissObsidianImport();
+      void onboarding.dismissObsidianImport();
     },
     setDontAskAgain(checked) {
       if (destroyed) return;
-      useOnboardingStore.getState().setDontAskAgain(checked);
+      store.getState().setDontAskAgain(checked);
     },
     destroy() {
       if (destroyed) return;

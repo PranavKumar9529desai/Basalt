@@ -12,7 +12,15 @@ import type {
 export type { BacklinkEntry, LinkSuggestion, SaveStatus } from "../vault/types";
 export type { ViewTabInfo };
 
+import type { EditorStatusStore, LightboxStore, RenameSignalStore, TableCursorStore } from "./store";
+import type { NoteIOCache } from "./lib/noteIOCache";
+
 export interface EditorViewServices extends ViewServices {
+  noteIoCache?: NoteIOCache;
+  editorStatus?: EditorStatusStore;
+  tableCursor?: TableCursorStore;
+  renameSignal?: RenameSignalStore;
+  lightbox?: LightboxStore;
   materializeRemoteImage?: (
     url: string,
     alt: string,

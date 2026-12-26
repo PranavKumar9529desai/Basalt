@@ -1,29 +1,42 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { useVaultModalStore, useVaultTreeStore } from "./store";
+import {
+  createVaultModalStore,
+  createVaultTreePresentation,
+  type VaultModalStore,
+  type VaultTreePresentation,
+} from "./store/index";
 
-describe("useVaultModalStore", () => {
+let modal: VaultModalStore;
+let tree: VaultTreePresentation;
+
+beforeEach(() => {
+  modal = createVaultModalStore();
+  tree = createVaultTreePresentation();
+});
+
+describe("vault modal store", () => {
   it("manages recovery modal visibility", () => {
-    useVaultModalStore.getState().openRecovery("/path/to/note.md");
-    expect(useVaultModalStore.getState().isRecoveryOpen).toBe(true);
-    expect(useVaultModalStore.getState().recoveryPath).toBe("/path/to/note.md");
+    modal.getState().openRecovery("/path/to/note.md");
+    expect(modal.getState().isRecoveryOpen).toBe(true);
+    expect(modal.getState().recoveryPath).toBe("/path/to/note.md");
 
-    useVaultModalStore.getState().closeRecovery();
-    expect(useVaultModalStore.getState().isRecoveryOpen).toBe(false);
-    expect(useVaultModalStore.getState().recoveryPath).toBeNull();
+    modal.getState().closeRecovery();
+    expect(modal.getState().isRecoveryOpen).toBe(false);
+    expect(modal.getState().recoveryPath).toBeNull();
   });
 });
 
-describe("useVaultTreeStore", () => {
+describe("vault tree store", () => {
   beforeEach(() => {
-    useVaultTreeStore.getState().resetTree();
+    tree.store.getState().resetTree();
   });
 
   it("keeps state identity when opening a folder whose ancestors are already open", () => {
-    useVaultTreeStore.getState().openFolder("dir/nested");
-    const opened = useVaultTreeStore.getState();
+    tree.store.getState().openFolder("dir/nested");
+    const opened = tree.store.getState();
     expect([...opened.openFolders].sort()).toEqual(["dir", "dir/nested"]);
 
-    useVaultTreeStore.getState().openFolder("dir/nested");
-    expect(useVaultTreeStore.getState()).toBe(opened);
+    tree.store.getState().openFolder("dir/nested");
+    expect(tree.store.getState()).toBe(opened);
   });
 });

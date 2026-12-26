@@ -6,9 +6,9 @@ import {
 } from "@workspace/utils/pure";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  bindSettingsClient,
-  writeSetting,
+  createSettingsDataStore,
   type SettingsClientLike,
+  type SettingsDataStore,
 } from "../../lib/settings-data";
 import type { SettingItemSpec } from "../../types";
 import { mountSettingsFields } from "./nativeLayout";
@@ -20,10 +20,13 @@ beforeAll(() => {
 });
 
 let unbindClient: (() => void) | undefined;
+let settingsData: SettingsDataStore | undefined;
 
 afterEach(() => {
   unbindClient?.();
   unbindClient = undefined;
+  settingsData?.dispose();
+  settingsData = undefined;
   document.body.innerHTML = "";
 });
 
@@ -126,13 +129,15 @@ const TEXT_SPECS: SettingItemSpec[] = [
 describe("native settings host signal projection", () => {
   it("writes through the bound host client and exposes optimistic and rolled-back values", async () => {
     const harness = createFakeSettingsClient({ templateFolder: "Templates" });
-    unbindClient = bindSettingsClient(harness.client);
+    settingsData = createSettingsDataStore();
+    unbindClient = settingsData.bind(harness.client);
 
     const container = document.createElement("div");
     document.body.appendChild(container);
     const fields = mountSettingsFields({
       specs: TEXT_SPECS,
       query: signal(""),
+      settingsData,
     });
     container.appendChild(fields.element);
     const input = container.querySelector<HTMLInputElement>(
@@ -160,7 +165,7 @@ describe("native settings host signal projection", () => {
     });
 
     // Direct writeSetting helper also writes through the bound client.
-    writeSetting("templateFolder", "Notes");
+    settingsData.write("templateFolder", "Notes");
     expect(harness.writes).toContainEqual(["templateFolder", "Notes"]);
     expect(harness.values.templateFolder).toBe("Notes");
 

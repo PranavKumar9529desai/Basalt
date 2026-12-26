@@ -3,14 +3,15 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
-import { useExportStore } from "../store";
+import type { ExportStore } from "../store";
 
 export interface ExportCommandOptions {
   getActivePath?: () => string | null;
+  getStore: () => ExportStore;
 }
 
 export function exportCommandDeclarations(
-  options: ExportCommandOptions = {},
+  options: ExportCommandOptions,
 ): CommandDeclaration[] {
   const getActivePath = options.getActivePath ?? (() => null);
   return [
@@ -19,7 +20,8 @@ export function exportCommandDeclarations(
       action: () => {
         const view = findActiveMarkdownEditor();
         if (!view) return;
-        useExportStore
+        options
+          .getStore()
           .getState()
           .open(
             view.state.doc.toString(),

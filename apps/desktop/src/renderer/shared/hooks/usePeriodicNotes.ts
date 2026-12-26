@@ -1,7 +1,7 @@
 import { getLiveEndpoints } from "../session/liveEndpoints";
 import { expectSuccess } from "@workspace/platform";
 import { normalizePath, stemOf } from "@workspace/utils/pure";
-import { getSetting } from "../../features/settings";
+import { getHostPresentation } from "../app/hostPresentation";
 import {
   expandPeriodicTemplate,
   formatDate,
@@ -30,37 +30,37 @@ function resolvePeriodicConfig(period: Periodicity): PeriodicConfig {
     case "daily":
       return {
         enabled: true,
-        folder: getSetting("dailyNotesFolder") || "Daily",
-        format: getSetting("dailyNoteDateFormat") || DEFAULT_DATE_FORMAT,
-        template: getSetting("dailyNoteTemplate") || "",
+        folder: getHostPresentation().settingsData.get("dailyNotesFolder") || "Daily",
+        format: getHostPresentation().settingsData.get("dailyNoteDateFormat") || DEFAULT_DATE_FORMAT,
+        template: getHostPresentation().settingsData.get("dailyNoteTemplate") || "",
       };
     case "weekly":
       return {
-        enabled: getSetting("weeklyNotesEnabled") ?? true,
-        folder: getSetting("weeklyNotesFolder") || "Weekly",
-        format: getSetting("weeklyNoteFormat") || DEFAULT_WEEKLY_FORMAT,
-        template: getSetting("weeklyNoteTemplate") || "",
+        enabled: getHostPresentation().settingsData.get("weeklyNotesEnabled") ?? true,
+        folder: getHostPresentation().settingsData.get("weeklyNotesFolder") || "Weekly",
+        format: getHostPresentation().settingsData.get("weeklyNoteFormat") || DEFAULT_WEEKLY_FORMAT,
+        template: getHostPresentation().settingsData.get("weeklyNoteTemplate") || "",
       };
     case "monthly":
       return {
-        enabled: getSetting("monthlyNotesEnabled") ?? true,
-        folder: getSetting("monthlyNotesFolder") || "Monthly",
-        format: getSetting("monthlyNoteFormat") || DEFAULT_MONTHLY_FORMAT,
-        template: getSetting("monthlyNoteTemplate") || "",
+        enabled: getHostPresentation().settingsData.get("monthlyNotesEnabled") ?? true,
+        folder: getHostPresentation().settingsData.get("monthlyNotesFolder") || "Monthly",
+        format: getHostPresentation().settingsData.get("monthlyNoteFormat") || DEFAULT_MONTHLY_FORMAT,
+        template: getHostPresentation().settingsData.get("monthlyNoteTemplate") || "",
       };
     case "quarterly":
       return {
-        enabled: getSetting("quarterlyNotesEnabled") ?? true,
-        folder: getSetting("quarterlyNotesFolder") || "Quarterly",
-        format: getSetting("quarterlyNoteFormat") || DEFAULT_QUARTERLY_FORMAT,
-        template: getSetting("quarterlyNoteTemplate") || "",
+        enabled: getHostPresentation().settingsData.get("quarterlyNotesEnabled") ?? true,
+        folder: getHostPresentation().settingsData.get("quarterlyNotesFolder") || "Quarterly",
+        format: getHostPresentation().settingsData.get("quarterlyNoteFormat") || DEFAULT_QUARTERLY_FORMAT,
+        template: getHostPresentation().settingsData.get("quarterlyNoteTemplate") || "",
       };
     case "yearly":
       return {
-        enabled: getSetting("yearlyNotesEnabled") ?? true,
-        folder: getSetting("yearlyNotesFolder") || "Yearly",
-        format: getSetting("yearlyNoteFormat") || DEFAULT_YEARLY_FORMAT,
-        template: getSetting("yearlyNoteTemplate") || "",
+        enabled: getHostPresentation().settingsData.get("yearlyNotesEnabled") ?? true,
+        folder: getHostPresentation().settingsData.get("yearlyNotesFolder") || "Yearly",
+        format: getHostPresentation().settingsData.get("yearlyNoteFormat") || DEFAULT_YEARLY_FORMAT,
+        template: getHostPresentation().settingsData.get("yearlyNoteTemplate") || "",
       };
   }
 }
@@ -86,7 +86,7 @@ export async function openPeriodicNoteAt(
           name: config.template,
         })
         .then(expectSuccess);
-      const weekStartSetting = getSetting("calendarWeekStart");
+      const weekStartSetting = getHostPresentation().settingsData.get("calendarWeekStart");
       const weekStartDay = resolveWeekStart(
         weekStartSetting,
         typeof navigator !== "undefined" ? navigator.language : "en",

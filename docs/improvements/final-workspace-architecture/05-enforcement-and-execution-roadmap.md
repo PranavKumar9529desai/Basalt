@@ -15,7 +15,7 @@
    disable ban).
 3. No `useEffect` ban in `shared/`/`app-shell/`; `react/set-state-in-effect`
    turned off.
-4. No ban on module-level mutable singletons (G2 `no-module-mutable-singleton` remains pending/not yet wired; tracked as a follow-up).
+4. ~~No ban on module-level mutable singletons.~~ — **Fixed**: G2 `basalt/no-module-mutable-singleton` is implemented and wired (host/shared/app-shell/pure runtime entries; narrow documented allowlist for single-owner refs/dev-bench instrumentation).
 5. No Zustand/store-placement/cardinality enforcement.
 6. `no-mirror-store-fields` checks only four hardcoded names.
 7. `no-direct-vault-reads` checks only six literal `invoke()` strings.
@@ -33,7 +33,7 @@
 | # | Gate | Enforces |
 | --- | --- | --- |
 | G1 | `basalt/no-react-in-runtime-layers` | No React/JSX/`useEffect` in `main.ts`, host, `packages/app-api`, `shared`, `app-shell` runtime/chrome, `features/*/runtime.ts`; extended at Stage 4 to all first-party code outside the vendor-island/escape-root allowlist. |
-| G2 | `basalt/no-module-mutable-singleton` | **Pending — not yet implemented or wired.** Target: no top-level mutable `let`/Map/Set/Emitter/`create()` in host/shared/app-shell/pure runtime entries (single `main.ts` bootstrap exempt); dev/bench globals only through `HostDevBridge`. Follow-up after module-store cleanup. |
+| G2 | `basalt/no-module-mutable-singleton` | **Active.** No top-level mutable `let`/Map/Set/Emitter/`create()`/store singleton in host/shared/app-shell/pure runtime entries (single `main.ts`/`earlyIpc.ts` bootstrap exempt); explicit narrow allowlist entries carry reasons for the active runtime/host refs, canonical signal scheduler, and dev/bench instrumentation; dev/bench globals only through `HostDevBridge`. |
 | G3 | Two-entrypoint import rule + suppression ratchet | Only `features/<f>/{types.ts,runtime.ts,index.ts}` from outside; runtime React/heavy-vendor-free; lazy UI barrel has no runtime re-exports; file-level disables banned in runtime layers; shrink-only suppression ledger; target zero `no-deep-feature-imports`. |
 | G4 | Package graph check | `app-api` forbidden edges; allowed downward edges acyclic; pure leaf package entries (`utils`, `commands`, `keybindings`, `icons`, `ui` main barrel) have no transitive React/heavy imports. |
 | G5 | Eager-chunk zero-React build assertion | Production entry/eager chunks contain no React/React DOM/scheduler/`@ui-sdk/react`; only allowlisted lazy vendor chunks may contain React. Active from Stage 1 completion; final first-party React ban landed in Stage 4 (`check-ui-contract.mjs`, `check-package-dependencies.mjs`). |
@@ -43,8 +43,8 @@
 
 Enforcement lands incrementally with each stage: no new bypasses, file-level
 disables banned in runtime layers, eager zero-React gate from Stage 1
-completion, final first-party React ban in Stage 4. G2 remains a pending
-follow-up; do not cite it as an active gate until implemented and wired.
+completion, final first-party React ban in Stage 4, and G2 module-singleton
+enforcement in the module-store cleanup/remediation change.
 
 ## 3. Four-Stage Execution Roadmap
 

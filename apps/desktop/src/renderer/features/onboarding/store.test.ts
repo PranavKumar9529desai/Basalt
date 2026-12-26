@@ -17,7 +17,9 @@ vi.mock("@workspace/platform", () => ({
   },
 }));
 
-import { requestObsidianImport, useOnboardingStore } from "./store";
+import { createOnboardingPresentation, type OnboardingPresentation } from "./store";
+
+let onboarding: OnboardingPresentation;
 
 const PENDING_STATUS: ObsidianImportStatus = {
   state: "pending",
@@ -38,11 +40,16 @@ describe("useOnboardingStore.reset", () => {
     mockPlan.mockReset();
     mockApply.mockReset();
     mockDismiss.mockReset();
-    useOnboardingStore.getState().reset();
+    onboarding = createOnboardingPresentation();
+    onboarding.configureQueries({
+      planObsidianImport: (args) => mockPlan(args),
+      applyObsidianImport: (args) => mockApply(args),
+      dismissObsidianImport: (args) => mockDismiss(args),
+    });
   });
 
   it("clears all vault-scoped onboarding state", () => {
-    const store = useOnboardingStore.getState();
+    const store = onboarding.store.getState();
     store.setStatus(PENDING_STATUS, true);
     store.setBusy(true);
     store.setError("failed");
@@ -50,7 +57,7 @@ describe("useOnboardingStore.reset", () => {
 
     store.reset();
 
-    const next = useOnboardingStore.getState();
+    const next = onboarding.store.getState();
     expect(next.status).toBeNull();
     expect(next.force).toBe(false);
     expect(next.busy).toBe(false);
@@ -66,12 +73,12 @@ describe("useOnboardingStore.reset", () => {
       }),
     );
 
-    const pending = requestObsidianImport(true);
-    useOnboardingStore.getState().reset();
+    const pending = onboarding.requestObsidianImport(true);
+    onboarding.store.getState().reset();
     resolvePlan({ ok: true, value: PENDING_STATUS });
 
     expect(await pending).toBeNull();
-    expect(useOnboardingStore.getState().status).toBeNull();
-    expect(useOnboardingStore.getState().error).toBeNull();
+    expect(onboarding.store.getState().status).toBeNull();
+    expect(onboarding.store.getState().error).toBeNull();
   });
 });

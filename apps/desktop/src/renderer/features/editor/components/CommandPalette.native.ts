@@ -1,10 +1,11 @@
 import type { KeybindingService } from "@workspace/keybindings/pure";
 
 import { CommandPaletteController } from "../lib/commandPaletteController";
-import { useCommandPaletteStore } from "../store/commandPaletteStore";
+import type { CommandPaletteStore } from "../store/commandPaletteStore";
 
 export interface MountCommandPaletteOptions {
   keybindingService: KeybindingService;
+  store: CommandPaletteStore;
 }
 
 export interface CommandPaletteHandle {
@@ -15,12 +16,13 @@ export function mountCommandPalette(
   options: MountCommandPaletteOptions,
 ): CommandPaletteHandle {
   const keybindingService = options.keybindingService;
+  const store = options.store;
   let controller: CommandPaletteController | null = null;
   let destroyed = false;
 
   const createController = (): void => {
     if (destroyed || controller) return;
-    controller = new CommandPaletteController({ keybindingService });
+    controller = new CommandPaletteController({ keybindingService, store });
   };
 
   const destroyController = (): void => {
@@ -31,11 +33,11 @@ export function mountCommandPalette(
 
   const sync = (): void => {
     if (destroyed) return;
-    if (useCommandPaletteStore.getState().open) createController();
+    if (store.getState().open) createController();
     else destroyController();
   };
 
-  const unsubscribe = useCommandPaletteStore.subscribe(() => sync());
+  const unsubscribe = store.subscribe(() => sync());
   sync();
 
   return {

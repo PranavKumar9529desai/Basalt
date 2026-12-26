@@ -35,7 +35,12 @@ import {
 const editorControllerRegistry = new EditorControllerRegistry();
 setEditorControllerRegistryForTest(editorControllerRegistry);
 import type { EditorControllerOptions, NoteIO } from "./types";
-import { useEditorStatusStore } from "../../store/editorStatus";
+import {
+  createEditorStatusStore,
+  createLightboxStore,
+  createRenameSignalStore,
+  createTableCursorStore,
+} from "../../store";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
 
 // showTab awaits the frontmatter WASM loader, which can't resolve in vitest's
@@ -113,6 +118,10 @@ function makeFakeView(doc = ""): {
 
 function makeStubServices(overrides: Partial<EditorViewServices> = {}): EditorViewServices {
   return {
+    editorStatus: createEditorStatusStore(),
+    tableCursor: createTableCursorStore(),
+    lightbox: createLightboxStore(),
+    renameSignal: createRenameSignalStore(),
     endpoints: createEndpointTables({
       send: async () => ({ ok: true, value: undefined }),
       sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
@@ -1568,7 +1577,7 @@ describe("EditorController", () => {
   it("publishes selection stats to the focused editor status store", async () => {
     vi.useFakeTimers();
     try {
-      const { controller } = makeController(
+      const { controller, services } = makeController(
         tabA,
         {
           readFile: vi.fn().mockResolvedValue("hello world"),
@@ -1586,7 +1595,7 @@ describe("EditorController", () => {
       view.dispatch({ selection: { anchor: 0, head: 11 } });
       vi.advanceTimersByTime(300);
 
-      expect(useEditorStatusStore.getState().selectionStats).toEqual({
+      expect(services.editorStatus?.getState().selectionStats).toEqual({
         words: 2,
         characters: 11,
       });
@@ -1594,7 +1603,7 @@ describe("EditorController", () => {
       view.dispatch({ selection: { anchor: 3 } });
       vi.advanceTimersByTime(300);
 
-      expect(useEditorStatusStore.getState().selectionStats).toBeNull();
+      expect(services.editorStatus?.getState().selectionStats).toBeNull();
 
       controller.destroy();
       parent.remove();

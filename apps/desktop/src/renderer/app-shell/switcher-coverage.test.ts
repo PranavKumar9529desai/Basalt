@@ -10,9 +10,11 @@ import {
 import { ViewRegistry } from "../shared/app/ViewRegistry";
 import type { EditorViewServices } from "../features/editor/types";
 import { registerBuiltinViews } from "./registrations";
+import { createVaultPresentation } from "../shared/app/vaultPresentation";
 
 const builtinOptions = {
   services: {} as EditorViewServices,
+  presentation: createVaultPresentation(),
   getEscapeRoot: async () => {
     throw new Error("vendor escape root not used");
   },

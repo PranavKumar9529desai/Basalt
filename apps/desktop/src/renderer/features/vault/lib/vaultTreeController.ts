@@ -1,17 +1,12 @@
 import { RunOnceScheduler, segmentsOf } from "@workspace/utils/pure";
 import { decodeTreeColumns } from "./binaryTree";
-import { VaultTreeIndex } from "./treeIndex";
+import { VaultTreeIndex, type LinkKeyRules, type LinkKeyRulesProvider } from "./treeIndex";
 import {
   filterVisibleRows,
   VisibleTreeCache,
   type VisibleTreeCacheKey,
 } from "./visibleNodes";
-import type {
-  FileSortOrder,
-  FlatTreeNode,
-  TreeDecodeResult,
-  VaultTreeColumns,
-} from "../types";
+import type { FileSortOrder, FlatTreeNode, TreeDecodeResult, VaultTreeColumns } from "../types";
 
 /**
  * The batch fields the tree reads. Structurally compatible with the shared
@@ -42,16 +37,18 @@ export interface VaultTreeControllerOptions {
   sortOrder?: FileSortOrder;
   onRefresh?: () => void;
   refreshDelayMs?: number;
+  linkKeyRules?: LinkKeyRules | LinkKeyRulesProvider | null;
 }
 
 function emptySnapshot(
   openFolders: Set<string> = new Set(),
   treeVersion = 0,
   openFoldersVersion = 0,
+  rules?: LinkKeyRulesProvider,
 ): VaultTreeSnapshot {
   return {
     treeNodes: [],
-    treeIndex: VaultTreeIndex.empty(treeVersion),
+    treeIndex: VaultTreeIndex.empty(treeVersion, rules),
     visibleNodes: [],
     openFolders,
     treeVersion,
@@ -93,7 +90,7 @@ function columnarSnapshot(
  * - lifecycle reset/dispose
  */
 export class VaultTreeController {
-  private state: VaultTreeSnapshot = emptySnapshot();
+  private state: VaultTreeSnapshot;
   private readonly listeners = new Set<(snapshot: VaultTreeSnapshot) => void>();
   private disposed = false;
   private sortOrder: FileSortOrder;
@@ -103,10 +100,19 @@ export class VaultTreeController {
   private readonly visibleCache = new VisibleTreeCache();
   private readonly scheduler: RunOnceScheduler;
   private readonly onRefresh: () => void;
+  private linkKeyRules: LinkKeyRules | null = null;
+  private readonly linkKeyRulesProvider: LinkKeyRulesProvider;
 
   constructor(options: VaultTreeControllerOptions = {}) {
     this.sortOrder = options.sortOrder ?? "name-asc";
     this.onRefresh = options.onRefresh ?? (() => {});
+    const initialRules = options.linkKeyRules;
+    if (typeof initialRules === "function") this.linkKeyRulesProvider = initialRules;
+    else {
+      this.linkKeyRules = initialRules ?? null;
+      this.linkKeyRulesProvider = () => this.linkKeyRules;
+    }
+    this.state = emptySnapshot(undefined, 0, 0, this.linkKeyRulesProvider);
     this.scheduler = new RunOnceScheduler(() => {
       if (!this.disposed) this.onRefresh();
     }, options.refreshDelayMs ?? 200);
@@ -115,6 +121,9 @@ export class VaultTreeController {
   getSnapshot(): VaultTreeSnapshot {
     return this.state;
   }
+
+  /** Install the per-vault canonical link rules for indexes created here. */
+  setLinkKeyRules(rules: LinkKeyRules | null): void { this.linkKeyRules = rules; }
 
   get treeVersion(): number {
     return this.state.treeVersion;
@@ -177,7 +186,7 @@ export class VaultTreeController {
 
   private installLegacyNodes(treeNodes: FlatTreeNode[]): void {
     const version = this.nextTreeVersion();
-    const index = VaultTreeIndex.from(treeNodes, version);
+    const index = VaultTreeIndex.from(treeNodes, version, this.linkKeyRulesProvider);
     const openFolders = this.state.openFolders;
     const rows = filterVisibleRows(index.columns, openFolders);
     const visibleNodes = Array.from(rows, (row) => treeNodes[row]!);
@@ -236,7 +245,7 @@ export class VaultTreeController {
   setTreeColumns(columns: VaultTreeColumns): void {
     if (this.disposed) return;
     const version = this.nextTreeVersion();
-    const index = VaultTreeIndex.fromColumns(columns, version);
+    const index = VaultTreeIndex.fromColumns(columns, version, this.linkKeyRulesProvider);
     const visibleNodes = this.selectVisible(
       index,
       this.state.openFolders,
@@ -452,7 +461,7 @@ export class VaultTreeController {
     const version = this.nextTreeVersion();
     this.publish({
       treeNodes: [],
-      treeIndex: VaultTreeIndex.empty(version),
+      treeIndex: VaultTreeIndex.empty(version, this.linkKeyRulesProvider),
       visibleNodes: [],
       openFolders: this.state.openFolders,
       treeVersion: version,
@@ -467,7 +476,7 @@ export class VaultTreeController {
     this.compatTreeNodes = null;
     const version = this.nextTreeVersion();
     this.openFoldersRevision += 1;
-    this.publish(emptySnapshot(new Set(), version, this.openFoldersRevision));
+    this.publish(emptySnapshot(new Set(), version, this.openFoldersRevision, this.linkKeyRulesProvider));
   }
 
   dispose(): void {

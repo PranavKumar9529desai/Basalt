@@ -48,8 +48,8 @@ import {
   FORMAT_PASTE_MARKER,
   SOURCE_URL_PASTE_MARKER,
 } from "@workspace/editor/paste-extension";
-import { useRenameSignalStore } from "../../features/editor";
-import { getSetting, setSetting } from "../../features/settings";
+import { getHostPresentation } from "../app/hostPresentation";
+import { getVaultPresentation } from "../app/vaultPresentation";
 import {
   resolveActiveController,
   resolveActiveTab,
@@ -148,7 +148,7 @@ export function saveActiveFile(): void {
 
 export function renameActiveNote(): void {
   const tab = resolveActiveTab();
-  if (tab) useRenameSignalStore.getState().request(tab.id);
+  if (tab) getVaultPresentation().renameSignal.getState().request(tab.id);
 }
 
 const editorCommands: EditorCommandDef[] = [
@@ -199,7 +199,8 @@ const editorCommands: EditorCommandDef[] = [
     name: "Toggle line numbers",
     category: "Editor",
     callback: () => {
-      setSetting("showLineNumbers", !getSetting("showLineNumbers"));
+      const settingsData = getHostPresentation().settingsData;
+      settingsData.set("showLineNumbers", !settingsData.get("showLineNumbers"));
       // Apply immediately even if the settings subscription has not fired yet
       // (palette commands mutate the store outside the editor's render path).
       resolveActiveController()?.syncEditorSettings?.();

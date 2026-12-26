@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { useVaultExplorerStore, type ExplorerGhostNode } from "./explorer";
+import { createVaultExplorerStore, type ExplorerGhostNode, type VaultExplorerStore } from "./explorer";
+
+let useVaultExplorerStore: VaultExplorerStore;
 
 function dirtyStore(): void {
   const store = useVaultExplorerStore.getState();
@@ -30,7 +32,7 @@ function expectInitial(): void {
 
 describe("useVaultExplorerStore reset", () => {
   beforeEach(() => {
-    useVaultExplorerStore.getState().resetExplorer();
+    useVaultExplorerStore = createVaultExplorerStore();
   });
 
   it("reset clears every vault-scoped field", () => {

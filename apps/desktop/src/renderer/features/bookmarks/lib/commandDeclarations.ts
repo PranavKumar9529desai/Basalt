@@ -6,10 +6,10 @@ import type { BookmarkItem } from "../types";
 
 /** Service surface the bookmark group commands drive. */
 export interface BookmarkCommandServicePort {
-  loadBookmarks(): Promise<BookmarkItem[]>;
+  load(): Promise<BookmarkItem[]>;
   createGroup(): Promise<string>;
-  getBookmarksSnapshot(): BookmarkItem[];
-  getAllGroupIds(items: BookmarkItem[]): string[];
+  getSnapshot(): BookmarkItem[];
+  getAllGroupIds(items?: BookmarkItem[]): string[];
 }
 
 /** UI presentation port: the legacy adapter binds the zustand dock store. */
@@ -30,7 +30,7 @@ export function createBookmarkGroupCommandDeclarations(
     commandDeclaration("bookmarks:reload", {
       available: () => true,
       action: () => {
-        void service.loadBookmarks();
+        void service.load();
       },
     }),
     commandDeclaration("bookmarks:create-group", {
@@ -42,12 +42,12 @@ export function createBookmarkGroupCommandDeclarations(
     commandDeclaration("bookmarks:collapse-all", {
       available: () => true,
       action: () => {
-        const ids = service.getAllGroupIds(service.getBookmarksSnapshot());
+        const ids = service.getAllGroupIds(service.getSnapshot());
         if (ids.length > 0) {
           presentation.collapseAllGroups(ids);
           return;
         }
-        void service.loadBookmarks().then((items) => {
+        void service.load().then((items) => {
           presentation.collapseAllGroups(service.getAllGroupIds(items));
         });
       },

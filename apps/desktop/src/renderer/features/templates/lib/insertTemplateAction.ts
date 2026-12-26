@@ -1,20 +1,22 @@
 import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
 import { hasFrontmatterOpener } from "@workspace/editor/pure";
-import { useTemplateRecentsStore } from "../store";
+import type { TemplatesPresentation } from "../store";
 import { expandTemplate } from "./expand-template";
 import { splitTemplateFrontmatter } from "./split-frontmatter";
-import { requireTemplatePorts } from "./templatePorts";
 
 /**
  * Read a template and insert its expanded content into the active editor.
  * `{{title}}` resolves from the active note's first H1.
  */
-export async function insertTemplate(name: string): Promise<void> {
-  useTemplateRecentsStore.getState().recordRecent(name);
+export async function insertTemplate(
+  name: string,
+  presentation: TemplatesPresentation,
+): Promise<void> {
+  presentation.recents.getState().recordRecent(name);
   const view = findActiveMarkdownEditor();
   if (!view) return; // nothing to insert into — command stays silent
 
-  const raw = await requireTemplatePorts().readTemplate(name);
+  const raw = await presentation.readTemplate(name);
   const expanded = expandTemplate(raw, {
     title: activeNoteTitle(findActiveMarkdownEditor()),
     now: new Date(),

@@ -5,8 +5,10 @@ import {
   defineCommands,
   type CommandDeclarationServices,
 } from "@workspace/commands";
-import { configureTemplatePorts } from "./templatePorts";
-import { useTemplateRecentsStore } from "../store";
+import {
+  createTemplatesPresentation,
+  type TemplatesPresentation,
+} from "../store";
 import { templateCommandDeclarations } from "./commands";
 
 const { hostCall } = vi.hoisted(() => {
@@ -23,20 +25,25 @@ const testCommandServices: CommandDeclarationServices = {
 };
 
 describe("templates command palette step", () => {
+  let templates: TemplatesPresentation;
+
   beforeEach(() => {
-    configureTemplatePorts({
+    templates = createTemplatesPresentation({
       listTemplateNames: () =>
         hostCall("list_templates").then((value) => value as string[]),
       readTemplate: (name) =>
         hostCall("read_template", { name }).then((value) => value as string),
     });
-    useTemplateRecentsStore.getState().clearRecents();
+    templates.recents.getState().clearRecents();
     vi.clearAllMocks();
-    defineCommands(templateCommandDeclarations(), testCommandServices);
+    defineCommands(
+      templateCommandDeclarations({ getPresentation: () => templates }),
+      testCommandServices,
+    );
   });
 
   afterEach(() => {
-    configureTemplatePorts(null);
+    templates.dispose();
   });
 
   it("registers templates:insert with getPaletteStep", () => {
@@ -52,7 +59,7 @@ describe("templates command palette step", () => {
       "daily.md",
       "bug.md",
     ]);
-    useTemplateRecentsStore.getState().recordRecent("daily.md");
+    templates.recents.getState().recordRecent("daily.md");
 
     const step = commandService.getPaletteStep("templates:insert");
     const items = await step!.loadItems();

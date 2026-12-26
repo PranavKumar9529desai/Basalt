@@ -1,15 +1,18 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { FlatTreeNode } from "../types";
-import { VaultTreeIndex } from "./treeIndex";
+import { VaultTreeIndex, type LinkKeyRules } from "./treeIndex";
 import { installRealLinkKeyRules } from "./linkRulesTestUtils";
 
-beforeAll(() => installRealLinkKeyRules());
+let rules: LinkKeyRules;
+beforeAll(() => {
+  rules = installRealLinkKeyRules();
+});
 
 const findLinkTarget = (
   nodes: FlatTreeNode[],
   name: string,
   sourcePath?: string,
-) => VaultTreeIndex.from(nodes).findLinkTarget(name, sourcePath);
+) => VaultTreeIndex.from(nodes, 0, rules).findLinkTarget(name, sourcePath);
 
 const folder: FlatTreeNode = {
   path: "Projects/Active",

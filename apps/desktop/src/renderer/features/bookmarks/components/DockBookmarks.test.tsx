@@ -6,8 +6,7 @@ import {
   type DockBookmarksHandle,
   type DockBookmarksProps,
 } from "./DockBookmarks.native";
-import * as bookmarkService from "../lib/bookmarkService";
-import { attachBookmarkService, createBookmarkService, detachBookmarkService } from "../lib/bookmarkService";
+import { createBookmarksPresentation, type BookmarksPresentation } from "../runtime";
 import * as persistence from "../lib/persistence";
 import type { BookmarkGroupItem, BookmarkItem, BookmarksAppLike } from "../types";
 
@@ -41,14 +40,14 @@ function group(
   return { id, type: "group", title, ctime: 1, items };
 }
 
+let bookmarks: BookmarksPresentation;
+
 function installVault(vaultPath: string) {
-  detachBookmarkService();
-  attachBookmarkService(
-    createBookmarkService({
-      getVaultPath: () => vaultPath,
-      getTransport: () => ({ send: vi.fn() }) as never,
-    }),
-  );
+  bookmarks?.dispose();
+  bookmarks = createBookmarksPresentation({
+    getVaultPath: () => vaultPath,
+    getTransport: () => ({ send: vi.fn() }) as never,
+  });
 }
 
 const mounted: Array<{ container: HTMLDivElement; handle: DockBookmarksHandle }> =
@@ -56,10 +55,11 @@ const mounted: Array<{ container: HTMLDivElement; handle: DockBookmarksHandle }>
 
 function renderPanel(items: BookmarkItem[], app?: BookmarksAppLike) {
   vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue(items);
-  bookmarkService.resetBookmarks();
+  bookmarks.reset();
   const container = document.createElement("div");
   document.body.appendChild(container);
   const props: DockBookmarksProps = {
+    bookmarks,
     onOpenNote: vi.fn(),
     onOpenSearch: vi.fn(),
     onRevealFolder: vi.fn(),
@@ -103,7 +103,6 @@ describe("<DockBookmarks />", () => {
     vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([]);
     vi.mocked(persistence.saveBookmarksToBackend).mockResolvedValue(undefined);
     installVault("/vault-a");
-    bookmarkService.resetBookmarks();
   });
 
   afterEach(() => {
@@ -111,7 +110,7 @@ describe("<DockBookmarks />", () => {
       handle.destroy();
       container.remove();
     }
-    detachBookmarkService();
+    bookmarks?.dispose();
   });
 
   it("pulls bookmarks on mount and counts every descendant", async () => {

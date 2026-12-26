@@ -1,15 +1,11 @@
 import { beforeEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "./appRuntimeRef";
-import {
-  refreshVaultTree,
-  useVaultExplorerStore,
-  useVaultTreeStore,
-} from "../../features/vault";
 import { reconcileRestoredTabs } from "../session/reconcileRestoredTabs";
 import {
   getTestWorkspace,
   resetEmptyTestWorkspace,
+  resetTestWorkspace,
 } from "../commands/testUtils";
 import { leafTitle } from "./workspaceLeaves";
 import {
@@ -17,10 +13,15 @@ import {
   createNoteFromQuery,
   openNote,
 } from "./workspaceActions";
-import {
-  SETTINGS_DEFAULTS,
-  useSettingsStore,
-} from "../../features/settings";
+import { SETTINGS_DEFAULTS } from "../../features/settings/runtime";
+import type { LinkKeyRules } from "../../features/vault/runtime";
+
+function presentation() {
+  return getAppRuntime()!.app.presentation;
+}
+function hostPresentation() {
+  return getAppRuntime()!.hostPresentation!;
+}
 
 const { classifyEntryMock, getFileViewStateMock, trashPathsMock } = vi.hoisted(
   () => ({
@@ -35,11 +36,12 @@ const { classifyEntryMock, getFileViewStateMock, trashPathsMock } = vi.hoisted(
   }),
 );
 
+let linkRules: LinkKeyRules;
 beforeAll(async () => {
   const { installRealLinkKeyRules } = await import(
     "../../features/vault/lib/linkRulesTestUtils"
   );
-  installRealLinkKeyRules();
+  linkRules = installRealLinkKeyRules();
 });
 
 vi.mock("@workspace/platform", async (importOriginal) => {
@@ -54,20 +56,13 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-vi.mock("../../features/vault/lib/refreshTree", () => ({
-  refreshVaultTree: vi.fn(async () => undefined),
-}));
-
 vi.mock("../../features/editor", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../features/editor")>();
   return {
     ...actual,
     getEditorControllerRegistry: () => ({}),
-    prefetchNote: vi.fn(async () => {}),
   };
 });
-
-const noop = () => null;
 
 describe("workspaceActions folder:// navigation", () => {
   beforeEach(() => {
@@ -79,7 +74,11 @@ describe("workspaceActions folder:// navigation", () => {
       ok: true,
       value: { document: "markdown", content: "text" },
     }));
-    useVaultTreeStore.getState().setTreeNodes([
+    presentation().vaultTree.setLinkKeyRules(linkRules);
+    vi.spyOn(presentation().vaultTree.refresh, "refresh").mockResolvedValue(
+      undefined,
+    );
+    presentation().vaultTree.store.getState().setTreeNodes([
       {
         kind: "folder",
         name: "projects",
@@ -110,16 +109,14 @@ describe("workspaceActions folder:// navigation", () => {
       name: "Base",
       extensions: [".base"],
       dataMode: "text",
-      component: noop,
-    });
+      });
     viewRegistry.register({
       type: "markdown",
       name: "Markdown",
       extensions: [".md"],
       dataMode: "text",
       priority: "builtin",
-      component: noop,
-    });
+      });
   });
 
   it("opens folder:// in a folder tab, navigates subfolders in-place with history, and opens new tab on mode=tab", async () => {
@@ -253,7 +250,7 @@ describe("workspaceActions folder:// navigation", () => {
       state: { path: "projects/alpha.md", title: "alpha" },
       newTab: true,
     });
-    useVaultExplorerStore.getState().requestDelete(["projects/alpha.md"], "alpha");
+    presentation().vaultExplorer.getState().requestDelete(["projects/alpha.md"], "alpha");
     try {
       await expect(confirmDeleteEntries()).resolves.toBe(true);
       expect(trashPathsMock.mock.calls[0]?.[1]).toEqual(["projects/alpha.md"]);
@@ -265,7 +262,7 @@ describe("workspaceActions folder:// navigation", () => {
       expect(paths).not.toContain("projects/alpha.md");
       expect(paths).toContain("folder://projects");
     } finally {
-      useVaultExplorerStore.getState().clearDeleteConfirm();
+      presentation().vaultExplorer.getState().clearDeleteConfirm();
     }
   });
 
@@ -282,7 +279,7 @@ describe("workspaceActions folder:// navigation", () => {
       newTab: true,
     });
 
-    reconcileRestoredTabs(useVaultTreeStore.getState().treeNodes);
+    reconcileRestoredTabs(presentation().vaultTree.store.getState().treeNodes);
 
     expect(workspace.getLeafById(kept.id)).not.toBeNull();
     expect(workspace.getLeafById(gone.id)).toBeNull();
@@ -304,7 +301,7 @@ describe("workspaceActions folder:// navigation", () => {
       state: { path: "folder://projects", title: "projects" },
     });
 
-    reconcileRestoredTabs(useVaultTreeStore.getState().treeNodes);
+    reconcileRestoredTabs(presentation().vaultTree.store.getState().treeNodes);
 
     expect(workspace.getLeafById(kept.id)).toBe(kept);
     const paths = kept.history.serialize().entries.map((entry) => entry.path);
@@ -331,9 +328,24 @@ function installCreateEndpoints(
 }
 
 describe("createNoteFromQuery", () => {
+  let refreshSpy: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
-    useSettingsStore.setState({ values: { ...SETTINGS_DEFAULTS } });
-    vi.mocked(refreshVaultTree).mockClear();
+    resetTestWorkspace();
+    presentation().vaultTree.setLinkKeyRules(linkRules);
+    refreshSpy = vi
+      .spyOn(presentation().vaultTree.refresh, "refresh")
+      .mockResolvedValue(undefined);
+    hostPresentation().settingsData.replaceValues({ ...SETTINGS_DEFAULTS });
+    const viewRegistry = new ViewRegistry();
+    (getAppRuntime()!.app as { views: ViewRegistry }).views = viewRegistry;
+    viewRegistry.register({
+      type: "markdown",
+      name: "Markdown",
+      extensions: [".md"],
+      dataMode: "text",
+      priority: "builtin",
+    });
   });
 
   it("creates an unresolved target at the vault root and opens it in edit mode with the requested subpath and leaf mode", async () => {
@@ -361,7 +373,7 @@ describe("createNoteFromQuery", () => {
         .find((candidate) => candidate.state.path === "Missing.md");
       expect(leaf?.state.viewMode).toBe("edit");
       expect(leaf?.state.subpath).toBe("Heading");
-      expect(refreshVaultTree).toHaveBeenCalled();
+      expect(refreshSpy).toHaveBeenCalled();
     } finally {
       restore();
     }
@@ -375,8 +387,9 @@ describe("createNoteFromQuery", () => {
   ] as const)(
     "resolves defaultNoteLocation %s to parent %s",
     async (location, parent) => {
-      useSettingsStore.setState({
-        values: { ...SETTINGS_DEFAULTS, defaultNoteLocation: location },
+      hostPresentation().settingsData.replaceValues({
+        ...SETTINGS_DEFAULTS,
+        defaultNoteLocation: location,
       });
       const createNote = vi.fn(async () => ({
         ok: true,
@@ -443,8 +456,9 @@ describe("createNoteFromQuery", () => {
   );
 
   it("does not re-parent a source-relative target under same-folder", async () => {
-    useSettingsStore.setState({
-      values: { ...SETTINGS_DEFAULTS, defaultNoteLocation: "same-folder" },
+    hostPresentation().settingsData.replaceValues({
+      ...SETTINGS_DEFAULTS,
+      defaultNoteLocation: "same-folder",
     });
     const createNote = vi.fn(async () => ({
       ok: true,

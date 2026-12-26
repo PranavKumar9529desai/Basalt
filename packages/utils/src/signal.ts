@@ -497,6 +497,69 @@ export function effect(fn: EffectFn, options: EffectOptions = {}): EffectHandle 
   return handle;
 }
 
+/**
+ * Compatibility adapter exposing the `getState` / `setState` / `subscribe`
+ * store shape over one `Signal<T>`. State and listeners live on the signal;
+ * callers construct one instance per owner (host, vault runtime, or test).
+ */
+export interface SignalStore<T extends object> {
+  readonly state: Signal<T>;
+  getState(): T;
+  setState(
+    partial: Partial<T> | ((state: T) => Partial<T> | null | undefined),
+  ): void;
+  subscribe(listener: (state: T, previous: T) => void): Cleanup;
+  subscribe<S>(
+    selector: (state: T) => S,
+    listener: (selected: S, previous: S) => void,
+  ): Cleanup;
+}
+
+export function createSignalStore<T extends object>(
+  initializer: (
+    set: (partial: Partial<T> | ((state: T) => Partial<T>)) => void,
+    get: () => T,
+  ) => T,
+): SignalStore<T> {
+  const state = signal<T>({} as T);
+  const get = (): T => state.peek();
+  const set = (
+    partial: Partial<T> | ((current: T) => Partial<T> | null | undefined),
+  ): void => {
+    const previous = state.peek();
+    const patch = typeof partial === "function" ? partial(previous) : partial;
+    if (!patch) return;
+    state.set({ ...previous, ...patch });
+  };
+  state.set(initializer(set, get));
+
+  return {
+    state,
+    getState: get,
+    setState: set,
+    subscribe(
+      listenerOrSelector: ((state: T, previous: T) => void) | ((state: T) => unknown),
+      selectorListener?: (selected: unknown, previous: unknown) => void,
+    ): Cleanup {
+      if (typeof selectorListener === "function") {
+        const selector = listenerOrSelector as (state: T) => unknown;
+        let selected = selector(state.peek());
+        return state.subscribe((next) => {
+          const nextSelected = selector(next);
+          if (Object.is(nextSelected, selected)) return;
+          const previousSelected = selected;
+          selected = nextSelected;
+          selectorListener(nextSelected, previousSelected);
+        });
+      }
+      const listener = listenerOrSelector as (state: T, previous: T) => void;
+      return state.subscribe((next, previous) => {
+        listener(next, previous as T);
+      });
+    },
+  };
+}
+
 /** Runs `fn` without tracking any signal reads it performs. */
 export function untrack<T>(fn: () => T): T {
   const previousSubscriber = activeSubscriber;

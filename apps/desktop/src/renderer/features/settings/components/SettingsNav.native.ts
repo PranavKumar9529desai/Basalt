@@ -11,10 +11,19 @@ import {
   effect,
   signal,
 } from "@workspace/utils/pure";
-import { getEnabledSections } from "../lib/registry";
+import {
+  createSettingsRegistry,
+  type SettingsRegistry,
+} from "../lib/registry";
 import { CORE_SPECS, specMatches } from "../lib/specs";
-import { useSettingsStore } from "../lib/settings-data";
-import { useSettingsModalStore } from "../store";
+import {
+  createSettingsDataStore,
+  type SettingsDataStore,
+} from "../lib/settings-data";
+import {
+  createSettingsModalStore,
+  type SettingsModalController,
+} from "../store";
 import type { SettingSectionDef, SettingsGroup } from "../types";
 import { mountSettingsSearch } from "./layout/nativeSearch";
 
@@ -76,6 +85,9 @@ function sectionButtonClass(active: boolean): string {
 
 export interface NativeSettingsNavOptions {
   autoFocusSearch?: boolean;
+  store?: SettingsModalController;
+  settingsData?: SettingsDataStore;
+  registry?: SettingsRegistry;
 }
 
 export interface NativeSettingsNavHandle {
@@ -88,7 +100,17 @@ export function mountSettingsNav(
   options: NativeSettingsNavOptions = {},
 ): NativeSettingsNavHandle {
   const disposables = new DisposableStore();
-  const modalState = useSettingsModalStore.getState();
+  const settingsModal = options.store ?? createSettingsModalStore();
+  const ownedSettingsData = options.settingsData
+    ? null
+    : createSettingsDataStore();
+  const settingsData = options.settingsData ?? ownedSettingsData!;
+  const ownedRegistry = options.registry ? null : createSettingsRegistry();
+  const registry = options.registry ?? ownedRegistry!;
+  if (!options.store) disposables.add(() => settingsModal.dispose());
+  if (ownedSettingsData) disposables.add(() => ownedSettingsData.dispose());
+  if (ownedRegistry) disposables.add(() => ownedRegistry.dispose());
+  const modalState = settingsModal.getState();
   const activeSig = signal(modalState.activeSection);
   const querySig = signal(modalState.searchQuery);
   const settingsVersionSig = signal(0);
@@ -108,7 +130,7 @@ export function mountSettingsNav(
     clearLabel: "Clear settings search",
     autoFocus: options.autoFocusSearch ?? true,
     onValueChange: (next) => {
-      useSettingsModalStore.getState().setSearchQuery(next);
+      settingsModal.getState().setSearchQuery(next);
     },
   });
   disposables.add(() => search.destroy());
@@ -164,7 +186,7 @@ export function mountSettingsNav(
             "data-section-id": section.id,
           },
           onClick: () => {
-            useSettingsModalStore.getState().setActiveSection(section.id);
+            settingsModal.getState().setActiveSection(section.id);
           },
         });
         const iconWrap = document.createElement("span");
@@ -223,7 +245,7 @@ export function mountSettingsNav(
   const renderEffect = effect(() => {
     const settingsVersion = settingsVersionSig.get();
     void settingsVersion;
-    const sections = getEnabledSections();
+    const sections = registry.getEnabled();
     const signature = sectionSignature(sections);
     if (signature !== lastSignature) {
       lastSignature = signature;
@@ -233,7 +255,7 @@ export function mountSettingsNav(
   });
   disposables.add(() => renderEffect.dispose());
 
-  const unsubscribeModal = useSettingsModalStore.subscribe((state, prev) => {
+  const unsubscribeModal = settingsModal.subscribe((state, prev) => {
     if (state.activeSection !== prev.activeSection) {
       activeSig.set(state.activeSection);
     }
@@ -243,7 +265,7 @@ export function mountSettingsNav(
     }
   });
   disposables.add(unsubscribeModal);
-  const unsubscribeSettings = useSettingsStore.subscribe(() => {
+  const unsubscribeSettings = settingsData.subscribe(() => {
     if (!destroyed) settingsVersionSig.update((v) => v + 1);
   });
   disposables.add(unsubscribeSettings);

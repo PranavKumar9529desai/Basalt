@@ -1,16 +1,24 @@
-import { EDITOR_FONT_SIZE_BOUNDS, stepBoundedSetting } from "./settings-data";
-import { showZoomIndicator } from "../store";
+import { EDITOR_FONT_SIZE_BOUNDS } from "./settingsCore";
+import type { SettingsDataStore } from "./settings-data";
 
 const WHEEL_DELTA_THRESHOLD = 40;
 const ACCUMULATOR_RESET_MS = 250;
 
-export function stepEditorFontSize(delta: number): number {
-  const next = stepBoundedSetting(
+export interface WheelZoomHost {
+  readonly settingsData: SettingsDataStore;
+  readonly settingsModal: { showZoomIndicator(label: string): void };
+}
+
+export function stepEditorFontSize(
+  host: WheelZoomHost,
+  delta: number,
+): number {
+  const next = host.settingsData.stepBounded(
     "editorFontSize",
     delta,
     EDITOR_FONT_SIZE_BOUNDS,
   );
-  showZoomIndicator(`${next}px`);
+  host.settingsModal.showZoomIndicator(`${next}px`);
   return next;
 }
 
@@ -24,7 +32,10 @@ function normalizeWheelDeltaY(event: WheelEvent): number {
  * Attach a window-level Ctrl/Cmd+Wheel listener that adjusts `editorFontSize`
  * only when the pointer is inside a CodeMirror `.cm-editor` element.
  */
-export function attachEditorWheelZoom(target: EventTarget = window): () => void {
+export function attachEditorWheelZoom(
+  target: EventTarget,
+  host: WheelZoomHost,
+): () => void {
   let accumulatedDelta = 0;
   let lastWheelAt = 0;
 
@@ -52,7 +63,7 @@ export function attachEditorWheelZoom(target: EventTarget = window): () => void 
     if (Math.abs(accumulatedDelta) >= WHEEL_DELTA_THRESHOLD) {
       const direction = accumulatedDelta < 0 ? 1 : -1;
       accumulatedDelta = 0;
-      stepEditorFontSize(direction);
+      stepEditorFontSize(host, direction);
     }
   };
 

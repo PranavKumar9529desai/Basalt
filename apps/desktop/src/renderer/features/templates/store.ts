@@ -1,5 +1,5 @@
-import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
-import { listTemplateNames } from "./lib/templateNames";
+import { createSignalStore, type SignalStore } from "@workspace/utils/pure";
+import type { TemplatePorts } from "./lib/templatePorts";
 import {
   createTemplatePickerState,
   createTemplateRecentsState,
@@ -8,7 +8,7 @@ import {
 
 export { filterTemplates, rankTemplatesByRecents } from "./lib/templateRuntime";
 
-export interface TemplateRecentsStore {
+export interface TemplateRecentsState {
   recentTemplates: string[];
   recordRecent: (name: string) => void;
   clearRecents: () => void;
@@ -16,9 +16,36 @@ export interface TemplateRecentsStore {
   reset: () => void;
 }
 
-/** Zustand adapter over the pure template recents state machine. */
-export const useTemplateRecentsStore = createVanillaStore<TemplateRecentsStore>(
-  (set, get) => {
+export type TemplateRecentsStore = SignalStore<TemplateRecentsState>;
+
+export interface TemplatePickerState extends TemplatePickerSnapshot {
+  open: () => void;
+  close: () => void;
+  reset: () => void;
+}
+
+export type TemplatePickerStore = SignalStore<TemplatePickerState>;
+
+export interface TemplatesPresentation {
+  readonly recents: TemplateRecentsStore;
+  readonly picker: TemplatePickerStore;
+  configurePorts(ports: TemplatePorts | null): void;
+  listTemplateNames(): Promise<string[]>;
+  readTemplate(name: string): Promise<string>;
+  reset(): void;
+  dispose(): void;
+}
+
+export function createTemplatesPresentation(
+  initialPorts: TemplatePorts | null = null,
+): TemplatesPresentation {
+  let ports = initialPorts;
+  const requirePorts = (): TemplatePorts => {
+    if (!ports) throw new Error("Template ports are not configured.");
+    return ports;
+  };
+
+  const recents = createSignalStore<TemplateRecentsState>((set, get) => {
     const state = createTemplateRecentsState({
       get: () => ({ recentTemplates: get().recentTemplates }),
       update: (snapshot) => set(snapshot),
@@ -30,43 +57,58 @@ export const useTemplateRecentsStore = createVanillaStore<TemplateRecentsStore>(
       setRecents: state.setRecents,
       reset: state.reset,
     };
-  },
-);
+  });
 
-export interface TemplatePickerStore extends TemplatePickerSnapshot {
-  open: () => void;
-  close: () => void;
-  reset: () => void;
-}
-
-/** Zustand adapter over the pure picker state machine (sequence fencing). */
-export const useTemplatePickerStore = createVanillaStore<TemplatePickerStore>((set, get) => {
-  const state = createTemplatePickerState(
-    {
-      get: () => {
-        const s = get();
-        return {
-          isOpen: s.isOpen,
-          templates: s.templates,
-          isLoading: s.isLoading,
-          error: s.error,
-        };
+  const picker = createSignalStore<TemplatePickerState>((set, get) => {
+    const state = createTemplatePickerState(
+      {
+        get: () => {
+          const s = get();
+          return {
+            isOpen: s.isOpen,
+            templates: s.templates,
+            isLoading: s.isLoading,
+            error: s.error,
+          };
+        },
+        update: (patch) => set(patch),
       },
-      update: (patch) => set(patch),
-    },
-    {
-      listTemplateNames,
-      getRecentTemplates: () =>
-        useTemplateRecentsStore.getState().recentTemplates,
-    },
-  );
+      {
+        listTemplateNames: () => requirePorts().listTemplateNames(),
+        getRecentTemplates: () =>
+          recents.getState().recentTemplates,
+      },
+    );
+    return {
+      isOpen: false,
+      templates: [],
+      isLoading: false,
+      error: null,
+      open: state.open,
+      close: state.close,
+      reset: state.reset,
+    };
+  });
+
   return {
-    isOpen: false,
-    templates: [],
-    isLoading: false,
-    error: null,
-    open: state.open,
-    close: state.close,
-    reset: state.reset,
+    recents,
+    picker,
+    configurePorts(next): void {
+      ports = next;
+    },
+    listTemplateNames(): Promise<string[]> {
+      return requirePorts().listTemplateNames();
+    },
+    readTemplate(name: string): Promise<string> {
+      return requirePorts().readTemplate(name);
+    },
+    reset(): void {
+      recents.getState().reset();
+      picker.getState().reset();
+    },
+    dispose(): void {
+      recents.getState().reset();
+      picker.getState().reset();
+    },
   };
-});
+}

@@ -2,6 +2,8 @@
 import { createCommandService } from "@workspace/commands/pure";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearAppRuntime, setAppRuntime } from "../../actions/appRuntimeRef";
+import { createHostPresentation } from "../../app/hostPresentation";
+import { createVaultPresentation } from "../../app/vaultPresentation";
 import { commandExecute, uiState } from "./appControl";
 
 describe("appControl agent tools", () => {
@@ -10,8 +12,17 @@ describe("appControl agent tools", () => {
   beforeEach(() => {
     commandService = createCommandService();
     setAppRuntime({
-      app: { commands: commandService } as never,
-      workspace: {} as never,
+      app: {
+        commands: commandService,
+        presentation: createVaultPresentation(),
+      } as never,
+      hostPresentation: createHostPresentation(),
+      workspace: {
+        leftSplit: { collapsed: true, width: 0 },
+        rightSplit: { collapsed: true, width: 0 },
+        activeLeaf: null,
+        getAllLeaves: () => [],
+      } as never,
       vaultPath: "/vault",
       flush: async () => "clean",
       dispose: () => {},
@@ -68,7 +79,6 @@ describe("appControl agent tools", () => {
   });
 
   it("uiState returns compact overlay and dock snapshot", () => {
-    clearAppRuntime();
     const snap = uiState() as Record<string, unknown>;
     expect(snap).toHaveProperty("quickSwitcher");
     expect(snap).toHaveProperty("commandPalette");

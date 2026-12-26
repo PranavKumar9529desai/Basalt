@@ -20,6 +20,7 @@ import type { IngressListen } from "./eventIngress";
 import type { EditorControllersLike, FocusTargetLike } from "./types";
 import { VaultClient } from "./VaultClient";
 import { ViewRegistry } from "./ViewRegistry";
+import { createVaultPresentation, type VaultPresentation } from "./vaultPresentation";
 
 export interface CreateAppOptions {
   /**
@@ -62,6 +63,8 @@ export interface CreateAppOptions {
   devBridge?: unknown;
   /** Editor controller registry slot, filled by the wiring layer. */
   editorControllers?: EditorControllersLike;
+  /** Optional vault-lifetime presentation bundle (defaults to a fresh one). */
+  presentation?: VaultPresentation;
 }
 
 function defaultFocusTarget(): FocusTargetLike | null {
@@ -90,10 +93,12 @@ export function createApp(options: CreateAppOptions): App {
   const views = new ViewRegistry();
   const documentAuthority = new DocumentAuthority();
   const viewStates = new ViewStateRegistry();
+  const presentation = options.presentation ?? createVaultPresentation();
 
   store.add(() => views.dispose());
   store.add(() => documentAuthority.dispose());
   store.add(() => viewStates.clear());
+  store.add(() => presentation.dispose());
 
   const directTransport = options.directTransport;
   const endpoints = options.endpoints ?? createEndpointTables(directTransport);
@@ -119,6 +124,11 @@ export function createApp(options: CreateAppOptions): App {
 
   const plugins = new PluginHostClient(directTransport, events);
   store.add(() => plugins.dispose());
+  presentation.plugins.configureResolver((promptId, value) =>
+    plugins.promptResult
+      ? plugins.promptResult(promptId, value)
+      : Promise.reject(new Error("Plugin host client cannot resolve prompts.")),
+  );
 
   const search = new SearchClient(directTransport, events);
   store.add(() => search.dispose());
@@ -158,6 +168,7 @@ export function createApp(options: CreateAppOptions): App {
     graphSessions,
     search,
     tagRecords,
+    presentation,
     requestFocusCheck: () => ingress.requestFocusCheck(),
     resetIngressEpoch: (reason) => ingress.resetIngressEpoch(reason),
     dispose: () => {

@@ -2,29 +2,14 @@
 import {
   VaultTreeIndex as VaultTreeIndexClass,
   createLinkKeyRules,
-  resolveCreationTarget,
-  setLinkKeyRules,
 } from "./lib/treeIndex";
 
 export const VaultTreeIndex = Object.assign(VaultTreeIndexClass, {
   createLinkKeyRules,
-  resolveCreationTarget,
-  setLinkKeyRules,
 });
 export type VaultTreeIndex = VaultTreeIndexClass;
 export { findVaultNode } from "./lib/findNode";
 export { decodeBinaryTree } from "./lib/binaryTree";
-export {
-  refreshVaultTree,
-  configureVaultTreeEndpoints,
-} from "./lib/refreshTree";
-export {
-  setActiveVaultSortOrder,
-  useVaultModalStore,
-  useVaultTreeStore,
-} from "./store";
-export { useVaultExplorerStore } from "./store/explorer";
-export { useVaultNode } from "./hooks/useVaultNode";
 export { mountBacklinksView } from "./components/BacklinksView.native";
 export { mountOutgoingLinksView } from "./components/OutgoingLinksView.native";
 export {

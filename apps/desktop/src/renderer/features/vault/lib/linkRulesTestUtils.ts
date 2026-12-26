@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SubpathWasmExports } from "@workspace/editor/types";
-import { createLinkKeyRules, setLinkKeyRules } from "./treeIndex";
+import { createLinkKeyRules, type LinkKeyRules } from "./treeIndex";
 
 const RELATIVE_ARTIFACT =
   "apps/desktop/src/renderer/features/editor/components/frontmatter.wasm";
@@ -24,10 +24,15 @@ function artifactPath(): string {
   throw new Error(`frontmatter.wasm not found from ${process.cwd()}`);
 }
 
-export function installRealLinkKeyRules(): void {
+export function loadRealLinkKeyRules(): LinkKeyRules {
   const module = new WebAssembly.Module(readFileSync(artifactPath()));
   const instance = new WebAssembly.Instance(module, {});
-  setLinkKeyRules(
-    createLinkKeyRules(instance.exports as unknown as SubpathWasmExports),
+  return createLinkKeyRules(
+    instance.exports as unknown as SubpathWasmExports,
   );
+}
+
+/** Compatibility helper: returns the canonical rules for explicit injection. */
+export function installRealLinkKeyRules(): LinkKeyRules {
+  return loadRealLinkKeyRules();
 }

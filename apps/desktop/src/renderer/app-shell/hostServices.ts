@@ -12,6 +12,7 @@ import {
   type ScopeManager,
 } from "@workspace/keybindings/pure";
 import type { EndpointTables } from "@workspace/platform";
+import { createHostPresentation, type HostPresentation } from "../shared/app/hostPresentation";
 import { createHostDevBridge } from "../shared/dev/hostDevBridge";
 import type { HostDevBridge } from "../shared/dev";
 import { createNoopHostDevBridge } from "../shared/dev/noopDevBridge";
@@ -35,6 +36,7 @@ export interface HostServices {
   readonly devBridge: HostDevBridge;
   readonly clipboard: ClipboardService & { dispose(): void };
   readonly fileDrag: FileDragService;
+  readonly presentation: HostPresentation;
   resetForVaultSwitch(): void;
   dispose(): void;
 }
@@ -89,6 +91,7 @@ export function createHostServices(
     },
   });
   const fileDrag = createFileDragService();
+  const presentation = createHostPresentation();
 
   return {
     commands,
@@ -100,12 +103,14 @@ export function createHostServices(
     devBridge,
     clipboard,
     fileDrag,
+    presentation,
     resetForVaultSwitch(): void {
       fileDrag.reset();
       keymap.clearContext();
       scopeManager.reset();
     },
     dispose(): void {
+      presentation.dispose();
       fileDrag.dispose();
       clipboard.dispose();
       wasm.dispose();

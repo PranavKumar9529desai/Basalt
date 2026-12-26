@@ -11,8 +11,7 @@ import {
 import { DisposableStore } from "@workspace/utils/pure";
 import type { LeafMode } from "@workspace/utils";
 import type { BasaltView, ViewMountContext, ViewServices } from "@workspace/app-api";
-import * as bookmarkService from "../lib/bookmarkService";
-import { useBookmarksStore } from "../store";
+import type { BookmarksPresentation } from "../runtime";
 import type { BookmarkItem, BookmarksAppLike } from "../types";
 import {
   collectCollisionTitles,
@@ -22,6 +21,7 @@ import {
 } from "./BookmarkTree.native";
 
 export interface DockBookmarksProps {
+  bookmarks: BookmarksPresentation;
   onOpenNote: (
     path: string,
     options?: { line?: number; mode?: LeafMode },
@@ -47,6 +47,8 @@ export function mountDockBookmarks(
   initialProps: DockBookmarksProps,
 ): DockBookmarksHandle {
   let props: DockBookmarksProps = { ...initialProps };
+  const service = () => props.bookmarks.service;
+  const collapsed = () => props.bookmarks.collapsed;
   let disposed = false;
   let allCollapsed = false;
   let tree: BookmarkTreeHandle | null = null;
@@ -89,7 +91,7 @@ export function mountDockBookmarks(
   emptyEl.append(emptyTitle, emptyDetail);
 
   const pull = (): void => {
-    void bookmarkService.loadBookmarks();
+    void service().load();
   };
 
   const handleOpenItem = (
@@ -107,14 +109,14 @@ export function mountDockBookmarks(
 
   const toggleCollapseAll = (): void => {
     if (disposed) return;
-    const items = bookmarkService.getBookmarksSnapshot();
+    const items = service().getSnapshot();
     if (allCollapsed) {
-      useBookmarksStore.getState().expandAllGroups();
+      collapsed().getState().expandAllGroups();
       allCollapsed = false;
     } else {
-      useBookmarksStore
+      collapsed()
         .getState()
-        .collapseAllGroups(bookmarkService.getAllGroupIds(items));
+        .collapseAllGroups(service().getAllGroupIds(items));
       allCollapsed = true;
     }
     render();
@@ -130,7 +132,7 @@ export function mountDockBookmarks(
       ariaLabel: "New bookmark group",
       className: TOOLBAR_BUTTON_CLASS,
       onClick: () => {
-        if (!disposed) void bookmarkService.createGroup("New Group");
+        if (!disposed) void service().createGroup("New Group");
       },
     });
     const folderPlus = createIconSvg("folder-plus", { size: 14 });
@@ -173,9 +175,9 @@ export function mountDockBookmarks(
 
   const render = (): void => {
     if (disposed) return;
-    const items = bookmarkService.getBookmarksSnapshot();
+    const items = service().getSnapshot();
     const leafCount = countBookmarkLeaves(items);
-    const hasGroups = bookmarkService.getAllGroupIds(items).length > 0;
+    const hasGroups = service().getAllGroupIds(items).length > 0;
     const collisionKeys = collectCollisionTitles(items);
 
     if (leafCount > 0) {
@@ -212,6 +214,8 @@ export function mountDockBookmarks(
       collisionKeys,
       activePath: props.activePath,
       views: props.views,
+      service: props.bookmarks.service,
+      collapsed: props.bookmarks.collapsed,
     };
     if (!tree) {
       body.replaceChildren();
@@ -229,7 +233,7 @@ export function mountDockBookmarks(
     appUnsubscribers.push(
       app.events.on("vault:reset", () => {
         if (disposed) return;
-        useBookmarksStore.getState().reset();
+        props.bookmarks.reset();
         allCollapsed = false;
         render();
         pull();
@@ -241,7 +245,7 @@ export function mountDockBookmarks(
   };
 
   const start = (): void => {
-    unsubscribeBookmarks = bookmarkService.subscribeBookmarks(() => render());
+    unsubscribeBookmarks = service().subscribe(() => render());
     bindAppEvents();
     pull();
     render();
@@ -281,6 +285,7 @@ export function mountDockBookmarks(
 
 export interface CreateBookmarksBasaltViewOptions {
   readonly services: ViewServices;
+  readonly bookmarks: BookmarksPresentation;
   readonly onOpenSearch?: (query: string) => void;
 }
 
@@ -295,6 +300,7 @@ export function createBookmarksBasaltView(
     mount(containerEl: HTMLElement, ctx: ViewMountContext): void {
       const services = options.services;
       const makeProps = (): DockBookmarksProps => ({
+        bookmarks: options.bookmarks,
         app: ctx.app as unknown as BookmarksAppLike,
         activePath: services.getActiveNote?.()?.path ?? null,
         views: services.views,

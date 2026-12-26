@@ -4,20 +4,25 @@ import {
   type ReadonlySignal,
   type Signal,
 } from "@workspace/utils/pure";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { settingsRegistry } from "../../lib/registry";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createSettingsRegistry, type SettingsRegistry } from "../../lib/registry";
 import {
-  bindSettingsClient,
-  useSettingsStore,
+  createSettingsDataStore,
   type SettingsClientLike,
+  type SettingsDataStore,
 } from "../../lib/settings-data";
-import { useSettingsModalStore } from "../../store";
+import {
+  createSettingsModalStore,
+  type SettingsModalController,
+} from "../../store";
 import {
   CORE_PLUGINS,
   mountCorePluginsSection,
 } from "./CorePluginsSection.native";
 
-const originalValues = useSettingsStore.getState().values;
+let settingsRegistry: SettingsRegistry;
+let settingsModalStore: SettingsModalController;
+let settingsData: SettingsDataStore;
 let unbindClient: (() => void) | undefined;
 
 beforeAll(() => {
@@ -26,17 +31,18 @@ beforeAll(() => {
   }
 });
 
+beforeEach(() => {
+  settingsRegistry = createSettingsRegistry();
+  settingsModalStore = createSettingsModalStore();
+  settingsData = createSettingsDataStore();
+});
+
 afterEach(() => {
   unbindClient?.();
   unbindClient = undefined;
-  settingsRegistry.resetForTest();
-  useSettingsModalStore.setState({
-    isOpen: false,
-    activeSection: "general",
-    searchQuery: "",
-    zoomIndicator: { label: null, visible: false },
-  });
-  useSettingsStore.setState({ values: originalValues });
+  settingsRegistry.dispose();
+  settingsModalStore.dispose();
+  settingsData.dispose();
   document.body.innerHTML = "";
 });
 
@@ -118,7 +124,7 @@ describe("native Core plugins settings section", () => {
 
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountCorePluginsSection(container);
+    const handle = mountCorePluginsSection(container, { settingsData, settingsModal: settingsModalStore, registry: settingsRegistry });
     try {
       expect(container.textContent).toContain(CORE_PLUGINS[0].description);
       for (const plugin of CORE_PLUGINS) {
@@ -131,7 +137,7 @@ describe("native Core plugins settings section", () => {
       )!;
       expect(templatesGear.hidden).toBe(false);
       templatesGear.click();
-      expect(useSettingsModalStore.getState().activeSection).toBe("templates");
+      expect(settingsModalStore.getState().activeSection).toBe("templates");
 
       const dailiesRow = findPluginRow(container, "Daily notes");
       dailiesRow
@@ -139,7 +145,7 @@ describe("native Core plugins settings section", () => {
           'button[aria-label="Open Daily notes settings"]',
         )!
         .click();
-      expect(useSettingsModalStore.getState().activeSection).toBe("dailies");
+      expect(settingsModalStore.getState().activeSection).toBe("dailies");
 
       const backlinksGear = findPluginRow(container, "Backlinks").querySelector<HTMLButtonElement>(
         'button[aria-label="Open Backlinks settings"]',
@@ -163,11 +169,11 @@ describe("native Core plugins settings section", () => {
 
   it("writes enable toggles through the bound host client and projects host signal changes", async () => {
     const harness = createHostHarness({ templates: false, graph: false });
-    unbindClient = bindSettingsClient(harness.client);
+    unbindClient = settingsData.bind(harness.client);
 
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountCorePluginsSection(container);
+    const handle = mountCorePluginsSection(container, { settingsData, settingsModal: settingsModalStore, registry: settingsRegistry });
     try {
       const templatesRow = findPluginRow(container, "Templates");
       const templatesToggle = rowSwitch(templatesRow);

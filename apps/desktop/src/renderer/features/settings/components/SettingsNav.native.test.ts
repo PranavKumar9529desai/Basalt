@@ -1,12 +1,20 @@
 // @vitest-environment jsdom
 import { createAgent } from "@workspace/ui/components/ui/agent";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { settingsRegistry } from "../lib/registry";
-import { useSettingsStore } from "../lib/settings-data";
-import { useSettingsModalStore } from "../store";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createSettingsRegistry, type SettingsRegistry } from "../lib/registry";
+import {
+  createSettingsDataStore,
+  type SettingsDataStore,
+} from "../lib/settings-data";
+import {
+  createSettingsModalStore,
+  type SettingsModalController,
+} from "../store";
 import { mountSettingsNav } from "./SettingsNav.native";
 
-const originalValues = useSettingsStore.getState().values;
+let settingsRegistry: SettingsRegistry;
+let settingsModalStore: SettingsModalController;
+let settingsData: SettingsDataStore;
 
 beforeAll(() => {
   if (typeof Element.prototype.getAnimations !== "function") {
@@ -14,15 +22,16 @@ beforeAll(() => {
   }
 });
 
+beforeEach(() => {
+  settingsRegistry = createSettingsRegistry();
+  settingsModalStore = createSettingsModalStore();
+  settingsData = createSettingsDataStore();
+});
+
 afterEach(() => {
-  settingsRegistry.resetForTest();
-  useSettingsModalStore.setState({
-    isOpen: false,
-    activeSection: "general",
-    searchQuery: "",
-    zoomIndicator: { label: null, visible: false },
-  });
-  useSettingsStore.setState({ values: originalValues });
+  settingsRegistry.dispose();
+  settingsModalStore.dispose();
+  settingsData.dispose();
   document.body.innerHTML = "";
 });
 
@@ -54,7 +63,7 @@ function registerOptionsSections() {
     icon: "puzzle",
     pluginId: "gated",
     isEnabled: () =>
-      (useSettingsStore.getState().values.enabledPlugins as Record<string, boolean>)
+      (settingsData.getSnapshot().enabledPlugins as Record<string, boolean>)
         ?.gated !== false,
   });
 }
@@ -64,7 +73,7 @@ describe("native Settings navigation", () => {
     registerOptionsSections();
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountSettingsNav(container, { autoFocusSearch: false });
+    const handle = mountSettingsNav(container, { autoFocusSearch: false, store: settingsModalStore, settingsData, registry: settingsRegistry });
 
     const alphaBtn = container.querySelector<HTMLButtonElement>(
       'button[data-section-id="alpha"]',
@@ -89,7 +98,7 @@ describe("native Settings navigation", () => {
     expect(entry).toBeDefined();
 
     alphaBtn.click();
-    expect(useSettingsModalStore.getState().activeSection).toBe("alpha");
+    expect(settingsModalStore.getState().activeSection).toBe("alpha");
     expect(alphaBtn.getAttribute("aria-current")).toBe("true");
     expect(betaBtn.hasAttribute("aria-current")).toBe(false);
 
@@ -114,7 +123,7 @@ describe("native Settings navigation", () => {
     registerOptionsSections();
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountSettingsNav(container, { autoFocusSearch: false });
+    const handle = mountSettingsNav(container, { autoFocusSearch: false, store: settingsModalStore, settingsData, registry: settingsRegistry });
 
     const gatedBtn = () =>
       container.querySelector<HTMLButtonElement>(
@@ -122,12 +131,11 @@ describe("native Settings navigation", () => {
       );
     expect(gatedBtn()).not.toBeNull();
 
-    useSettingsStore.setState((state) => ({
-      values: {
-        ...state.values,
-        enabledPlugins: { ...(state.values.enabledPlugins as Record<string, boolean>), gated: false },
-      },
-    }));
+    const values = settingsData.getSnapshot();
+    settingsData.set("enabledPlugins", {
+      ...(values.enabledPlugins as Record<string, boolean>),
+      gated: false,
+    });
     expect(gatedBtn()).toBeNull();
 
     settingsRegistry.unregister("alpha");

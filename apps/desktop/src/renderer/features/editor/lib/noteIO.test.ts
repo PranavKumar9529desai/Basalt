@@ -35,10 +35,20 @@ import type { AssetEmbedChange } from "./noteIO";
 import {
   assetEmbedChanges,
   createNoteIO,
-  invalidateNoteCache,
-  readNoteWithRev,
   replaceIslandSentinels,
 } from "./noteIO";
+import { createNoteIOCache, type NoteIOCache } from "./noteIOCache";
+
+let cache: NoteIOCache = createNoteIOCache();
+function resetCache(): void {
+  cache = createNoteIOCache();
+}
+function readNoteWithRev(
+  path: string,
+  endpoints: Parameters<NoteIOCache["readNoteWithRev"]>[1],
+) {
+  return cache.readNoteWithRev(path, endpoints);
+}
 
 type BinaryBodyMockValue = {
   ok: true;
@@ -178,7 +188,7 @@ describe("assetEmbedChanges", () => {
 
 describe("noteIO CAS wrappers", () => {
   beforeEach(() => {
-    invalidateNoteCache();
+    resetCache();
     vi.clearAllMocks();
   });
 
@@ -221,7 +231,7 @@ describe("noteIO CAS wrappers", () => {
   });
 
   it("invalidates reads only after the write resolves, never pairing stale content with the fresh rev", async () => {
-    const io = createNoteIO({ transport: fakeTransport, endpoints: fakeEndpoints, setStatus: vi.fn(), setSaveStatus: vi.fn() });
+    const io = createNoteIO({ cache, transport: fakeTransport, endpoints: fakeEndpoints, setStatus: vi.fn(), setSaveStatus: vi.fn() });
 
     // First read flight: stays pending across the write.
     const stale = Promise.withResolvers<BinaryBodyMockValue>();
@@ -270,7 +280,7 @@ describe("noteIO CAS wrappers", () => {
 
   it("passes expected_rev and force to save_note_with_rev and refreshes tree on saveConflictCopy", async () => {
     const refreshTree = vi.fn().mockResolvedValue(undefined);
-    const io = createNoteIO({
+    const io = createNoteIO({ cache,
       transport: fakeTransport,
       endpoints: fakeEndpoints,
       setStatus: vi.fn(),
@@ -312,7 +322,7 @@ describe("noteIO CAS wrappers", () => {
   });
 
   it("surfaces a CAS conflict by code through the injected transport, never as internal", async () => {
-    const io = createNoteIO({ transport: fakeTransport, endpoints: fakeEndpoints, setStatus: vi.fn(), setSaveStatus: vi.fn() });
+    const io = createNoteIO({ cache, transport: fakeTransport, endpoints: fakeEndpoints, setStatus: vi.fn(), setSaveStatus: vi.fn() });
     queryMocks.save_note_with_rev.mockResolvedValue({
       ok: false,
       error: {
@@ -444,7 +454,7 @@ class LoopbackPort {
 
 describe("noteIO over the direct port", () => {
   beforeEach(() => {
-    invalidateNoteCache();
+    resetCache();
     vi.clearAllMocks();
   });
 

@@ -12,7 +12,8 @@ import {
   type VanillaControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { basename, DisposableStore } from "@workspace/utils/pure";
-import { prefetchNote } from "../../features/editor";
+import { createNoteIOCache } from "../../features/editor/runtime";
+import { getOptionalVaultPresentation } from "../../shared/app/vaultPresentation";
 import {
   getOrCreateBootTransport,
 } from "../../shared/session/bootTransport";
@@ -62,6 +63,7 @@ export function mountHtmlWidgetView(
   const disposables = new DisposableStore();
   const getEndpoints = options.endpoints ?? getLiveEndpoints;
   const getTransport = options.transport ?? getOrCreateBootTransport;
+  const fallbackCache = createNoteIOCache();
 
   let path = options.path;
   let onOpenSystem = options.onOpenSystem;
@@ -266,7 +268,9 @@ export function mountHtmlWidgetView(
     const targetPath = path;
     requestedSourcePath = targetPath;
     source = { status: "loading" };
-    void prefetchNote(targetPath, getTransport()).then(
+    const cache =
+      getOptionalVaultPresentation()?.noteIoCache ?? fallbackCache;
+    void cache.prefetchNote(targetPath, getTransport()).then(
       (text) => {
         if (destroyed || requestedSourcePath !== targetPath) return;
         source = { status: "ready", text };

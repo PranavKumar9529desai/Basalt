@@ -28,13 +28,19 @@ import {
   EditorControllerRegistry,
   setEditorControllerRegistryForTest,
 } from "../registry";
-import { invalidateNoteCache } from "../noteIO";
 import { EditorController } from "./controller";
 import {
   createMarkdownLeafController,
   type MarkdownLeafController,
 } from "./leafController";
 import { readNotePayload } from "./saveCas";
+import {
+  createEditorStatusStore,
+  createLightboxStore,
+  createNoteIOCache,
+  createRenameSignalStore,
+  createTableCursorStore,
+} from "../../runtime";
 
 vi.mock("../frontmatter-wasm", () => ({
   initFrontmatterWasm: vi.fn().mockResolvedValue(undefined),
@@ -264,6 +270,11 @@ function createFakeUnitHarness() {
   };
 
   const services = {
+    noteIoCache: createNoteIOCache(),
+    editorStatus: createEditorStatusStore(),
+    tableCursor: createTableCursorStore(),
+    renameSignal: createRenameSignalStore(),
+    lightbox: createLightboxStore(),
     getActiveNote: () => null,
     getPastePolicy: () => undefined,
     refreshVaultTree: async () => {},
@@ -585,7 +596,6 @@ describe("Native Markdown BasaltView on ViewHost", () => {
   let viewStates: ViewStateRegistry;
 
   beforeEach(() => {
-    invalidateNoteCache();
     registry = new EditorControllerRegistry();
     setEditorControllerRegistryForTest(registry);
     documentAuthority = new DocumentAuthority();
@@ -670,6 +680,11 @@ describe("Native Markdown BasaltView on ViewHost", () => {
 
     const leaves: Array<ReturnType<typeof makeFakeLeafHandle>> = [];
     const services = {
+      noteIoCache: createNoteIOCache(),
+      editorStatus: createEditorStatusStore(),
+      tableCursor: createTableCursorStore(),
+      renameSignal: createRenameSignalStore(),
+      lightbox: createLightboxStore(),
       endpoints,
       directTransport: transport,
       documentAuthority,

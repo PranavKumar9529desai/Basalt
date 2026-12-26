@@ -11,6 +11,7 @@ import { createTreeIndexFromNodes } from "../../features/vault/runtime";
 import type { FlatTreeNode } from "../../features/vault/types";
 import { Workspace } from "../../features/workspace";
 import { createWorkspaceEventSink, ViewRegistry } from "../../shared/app";
+import { createVaultPresentation } from "../../shared/app/vaultPresentation";
 import type { App } from "../../shared/app/App";
 import { createFileDragService } from "../../shared/file-dnd/fileDragService";
 import { ViewHost } from "../viewHost";
@@ -97,6 +98,7 @@ function makeEndpoints() {
     })),
     host_trash_paths: vi.fn(async () => ({ ok: true as const, value: [] })),
     host_clipboard_write_text: vi.fn(async () => ({ ok: true as const, value: undefined })),
+    get_vault_tree: vi.fn(async () => ({ ok: true as const, value: SAMPLE_BYTES })),
   };
   const endpoints = {
     queries: {
@@ -111,7 +113,9 @@ function makeEndpoints() {
       host_trash_paths: calls.host_trash_paths,
       host_clipboard_write_text: calls.host_clipboard_write_text,
     },
-    bulk: {},
+    bulk: {
+      get_vault_tree: calls.get_vault_tree,
+    },
   } as unknown as EndpointTables;
   return { endpoints, calls };
 }
@@ -136,12 +140,15 @@ function makeHarness(overrides?: {
   });
   const getTreeBytes = overrides?.getTreeBytes ?? vi.fn(async () => SAMPLE_BYTES);
   const { endpoints, calls } = makeEndpoints();
+  const presentation = createVaultPresentation();
+  presentation.vaultTree.refresh.configureEndpoints(() => endpoints);
   const app = {
     events,
     views,
     viewStates,
     workspace,
     endpoints,
+    presentation,
     vault: {
       vaultPath: "/vault",
       vaultName: "vault",
@@ -171,9 +178,11 @@ function makeHarness(overrides?: {
     endpoints,
     calls,
     getTreeBytes,
+    presentation,
     settingsSet,
     cleanup: () => {
       host.dispose();
+      presentation.dispose();
       workspace.dispose();
       views.dispose();
       viewStates.clear();
@@ -211,13 +220,14 @@ describe("createFileExplorerBasaltView on ViewHost", () => {
     vi.useRealTimers();
   });
 
-  it("mounts natively from columnar BTRE bytes, preserves Rust order, owns openFolders in leaf state, and handles hide/show pulls", async () => {
-    const { events, views, workspace, host, getTreeBytes, cleanup } = makeHarness();
+  it("mounts from the vault-owned tree presentation, preserves Rust order, and has one refresh path", async () => {
+    const { events, views, workspace, host, getTreeBytes, calls, presentation, cleanup } = makeHarness();
+    const refreshSpy = vi.spyOn(presentation.vaultTree.refresh, "refresh");
 
     views.register({
       type: "file-explorer",
       name: "Files",
-      createView: () => createFileExplorerBasaltView(),
+      createView: () => createFileExplorerBasaltView({ presentation }),
     });
 
     const leaf = workspace.getLeaf({
@@ -227,6 +237,7 @@ describe("createFileExplorerBasaltView on ViewHost", () => {
     });
     document.body.appendChild(leaf.contentEl);
 
+    await presentation.vaultTree.refresh.refresh();
     await vi.waitFor(() => {
       expect(rowPaths(leaf.contentEl)).toEqual([
         "zeta",
@@ -234,11 +245,13 @@ describe("createFileExplorerBasaltView on ViewHost", () => {
         "board.canvas",
       ]);
     });
-    expect(getTreeBytes).toHaveBeenCalledTimes(1);
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
+    expect(calls.get_vault_tree).toHaveBeenCalledTimes(1);
+    expect(getTreeBytes).not.toHaveBeenCalled();
     expect(leaf.contentEl.querySelector('[role="tree"][aria-label="File tree"]')).not.toBeNull();
     expect(leaf.contentEl.querySelector('[data-scroll-host="file-tree"]')).not.toBeNull();
 
-    // Expand zeta via chevron click and assert persisted leaf state.
+    // Expanding a folder mutates the shared vault tree store.
     const chevron = leaf.contentEl.querySelector<HTMLButtonElement>(
       '[data-tree-path="zeta"] [data-folder-chevron]',
     );
@@ -255,11 +268,12 @@ describe("createFileExplorerBasaltView on ViewHost", () => {
     const view = host.getMountedView(leaf.id)!;
     expect(view.getViewState?.()).toEqual({ openFolders: ["zeta"] });
 
-    // Malformed BTRE bytes keep the previous index intact.
-    getTreeBytes.mockResolvedValueOnce(new Uint8Array([1, 2, 3]));
+    // Malformed BTRE bytes keep the previous index intact, with no duplicate
+    // explorer-owned decode path.
+    calls.get_vault_tree.mockResolvedValueOnce({ ok: true as const, value: new Uint8Array([1, 2, 3]) });
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    events.emit("vault:revalidated", { generation: 1, revision: 2, previousRevision: 1 });
-    await vi.waitFor(() => expect(getTreeBytes).toHaveBeenCalledTimes(2));
+    await presentation.vaultTree.refresh.refresh();
+    expect(calls.get_vault_tree).toHaveBeenCalledTimes(2);
     expect(rowPaths(leaf.contentEl)).toEqual([
       "zeta",
       "zeta/b.md",
@@ -269,13 +283,11 @@ describe("createFileExplorerBasaltView on ViewHost", () => {
     ]);
     errSpy.mockRestore();
 
-    // Hidden view skips pulls until shown again.
-    view.onHide?.();
+    // Raw vault events are owned by the runtime tree refresh, not this view:
+    // the view adds no second listener/decode path.
     events.emit("vault:revalidated", { generation: 1, revision: 3, previousRevision: 2 });
     await Promise.resolve();
-    expect(getTreeBytes).toHaveBeenCalledTimes(2);
-    view.onShow?.();
-    await vi.waitFor(() => expect(getTreeBytes).toHaveBeenCalledTimes(3));
+    expect(calls.get_vault_tree).toHaveBeenCalledTimes(2);
 
     cleanup();
     expect(leaf.contentEl.querySelector("[data-basalt-file-explorer]")).toBeNull();

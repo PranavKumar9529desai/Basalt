@@ -1,12 +1,24 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { mountSettingsModal } from "../features/settings";
 import {
-  mountSettingsModal,
-  useSettingsModalStore,
-} from "../features/settings";
+  createSettingsModalStore,
+  type SettingsModalController,
+} from "../features/settings/runtime";
+import {
+  createVaultModalStore,
+  type VaultModalStore,
+} from "../features/vault/runtime";
 import { mountVanillaPopover } from "@workspace/ui/components/ui/vanilla-primitive";
-import { useVaultModalStore } from "../features/vault";
 import { OverlayHost } from "./overlayHost";
+
+let useVaultModalStore: VaultModalStore;
+let useSettingsModalStore: SettingsModalController;
+
+beforeEach(() => {
+  useVaultModalStore = createVaultModalStore();
+  useSettingsModalStore = createSettingsModalStore();
+});
 
 function makeVaultSource() {
   let snapshot = {
@@ -41,10 +53,6 @@ describe("OverlayHost", () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    useVaultModalStore.getState().reset();
-    useSettingsModalStore.setState({
-      zoomIndicator: { label: null, visible: false },
-    });
     document.body.innerHTML = "";
   });
 
@@ -224,7 +232,7 @@ describe("OverlayHost", () => {
     const focusSpy = vi.spyOn(trigger, "focus");
 
     const host = new OverlayHost();
-    const handle = mountSettingsModal({});
+    const handle = mountSettingsModal({ store: useSettingsModalStore });
     const unsubscribe = useSettingsModalStore.subscribe((state, previous) => {
       if (state.isOpen === previous.isOpen) return;
       if (state.isOpen) {

@@ -9,6 +9,13 @@ import {
 } from "../registry";
 import { EditorController } from "./controller";
 import type { EditorControllerOptions, NoteIO } from "./types";
+import {
+  createEditorStatusStore,
+  createLightboxStore,
+  createNoteIOCache,
+  createRenameSignalStore,
+  createTableCursorStore,
+} from "../../runtime";
 
 const editorControllerRegistry = new EditorControllerRegistry();
 let documentAuthority: DocumentAuthority;
@@ -29,6 +36,11 @@ function makeStubServices(
   overrides: Partial<ViewServices> = {},
 ): ViewServices {
   return {
+    noteIoCache: createNoteIOCache(),
+    editorStatus: createEditorStatusStore(),
+    tableCursor: createTableCursorStore(),
+    renameSignal: createRenameSignalStore(),
+    lightbox: createLightboxStore(),
     endpoints: createEndpointTables({
       send: async () => ({ ok: true, value: undefined }),
       sendBinary: async () => ({ ok: true, value: new Uint8Array() }),

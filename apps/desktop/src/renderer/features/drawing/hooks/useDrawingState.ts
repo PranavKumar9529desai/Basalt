@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  DocumentAuthority,
   stableDocumentFingerprint,
+  type DocumentAuthority,
   type LeafAdapter,
   type ViewTabInfo,
 } from "@workspace/app-api";
@@ -37,6 +37,14 @@ const EMPTY_SCENE: SceneSnapshot = {
 };
 
 const SAVE_DEBOUNCE_MS = 400;
+
+function authorityOf(viewContext?: DrawingViewContextValue | null): DocumentAuthority {
+  const authority = viewContext?.documentAuthority;
+  if (!authority) {
+    throw new Error("Drawing vendor view requires an injected DocumentAuthority");
+  }
+  return authority;
+}
 
 /** Endpoint tables resolved lazily: callbacks run long after render. */
 function queriesOf(viewContext?: DrawingViewContextValue | null) {
@@ -89,10 +97,7 @@ export function useDrawingState({ tab, viewContext }: UseDrawingStateOptions) {
 
   const viewContextRef = useRef(viewContext);
   viewContextRef.current = viewContext;
-  const fallbackAuthorityRef = useRef<DocumentAuthority | null>(null);
-  const authority =
-    viewContext?.documentAuthority ??
-    (fallbackAuthorityRef.current ??= new DocumentAuthority());
+  const authority = authorityOf(viewContext);
   const onFileChanged = viewContext?.onFileChanged;
 
   const viewModeRef = useRef(viewMode);

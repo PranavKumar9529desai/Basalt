@@ -17,7 +17,8 @@ import { editorContextSubmenus } from "./editorMenuLayout";
 import { onboardingCommandDeclarations } from "./onboardingCommands";
 import { bookmarkGroupCommandDeclarations } from "../../features/bookmarks";
 import { basesCommandDeclarations } from "../../features/bases";
-import { useCommandPaletteStore } from "../../features/editor";
+import { getHostPresentation } from "../app/hostPresentation";
+import { getVaultPresentation } from "../app/vaultPresentation";
 import { canvasCommandDeclarations } from "../../features/canvas";
 import { searchCommandDeclarations } from "../../features/search";
 import { settingsCommandDeclarations } from "../../features/settings";
@@ -35,8 +36,8 @@ export function firstPartyCommandDeclarations(): CommandDeclaration[] {
       available: () => true,
       defaultKeybinding: "CmdOrCtrl+P",
       action: (commandId) =>
-        useCommandPaletteStore
-          .getState()
+        getHostPresentation()
+          .commandPalette.getState()
           .openPalette(typeof commandId === "string" ? commandId : undefined),
     }),
     ...workspaceCommandDeclarations(),
@@ -46,15 +47,21 @@ export function firstPartyCommandDeclarations(): CommandDeclaration[] {
     ...dockCommandDeclarations(),
     ...editorCommandDeclarationsAll(),
     ...tableCommandDeclarations(),
-    ...bookmarkGroupCommandDeclarations(),
+    ...bookmarkGroupCommandDeclarations(() => getVaultPresentation().bookmarks),
     ...basesCommandDeclarations(),
     ...canvasCommandDeclarations(),
     ...searchCommandDeclarations(() => getAppRuntime()?.app.search),
-    ...settingsCommandDeclarations(),
+    ...settingsCommandDeclarations(() => getHostPresentation()),
     ...onboardingCommandDeclarations(),
-    ...exportCommandDeclarations(),
-    ...taskCommandDeclarations(),
-    ...templateCommandDeclarations(),
+    ...exportCommandDeclarations({
+      getStore: () => getVaultPresentation().exportStore,
+    }),
+    ...taskCommandDeclarations({
+      getModalStore: () => getVaultPresentation().taskModal,
+    }),
+    ...templateCommandDeclarations({
+      getPresentation: () => getVaultPresentation().templates,
+    }),
     ...viewZoomCommandDeclarations(),
   ];
   if (import.meta.env.DEV || __VITE_BENCH__) {

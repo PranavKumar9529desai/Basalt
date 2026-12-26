@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ViewRegistry } from "../app/ViewRegistry";
+import { createHostPresentation } from "../app/hostPresentation";
 import { setAppRuntime } from "./appRuntimeRef";
 import { routeEntry } from "./openEntry";
 import type { FlatTreeNode } from "../../features/vault";
@@ -32,11 +33,10 @@ vi.mock("../../features/settings", () => ({
   getSetting: () => ({}),
 }));
 
-const noop = () => null;
-
 function registerCoreViews() {
   setAppRuntime({
     app: { views: viewRegistry, endpoints: { queries: mockQueries() } } as never,
+    hostPresentation: createHostPresentation(),
     workspace: undefined as never,
     vaultPath: "/vault",
     flush: async () => "clean",
@@ -48,7 +48,6 @@ function registerCoreViews() {
     extensions: [".md"],
     dataMode: "text",
     priority: "builtin",
-    component: noop,
   });
   viewRegistry.register({
     type: "asset",
@@ -56,7 +55,6 @@ function registerCoreViews() {
     extensions: [".png", ".jpg"],
     dataMode: "binary",
     priority: "builtin",
-    component: noop,
   });
   viewRegistry.register({
     type: "kanban",
@@ -64,7 +62,6 @@ function registerCoreViews() {
     extensions: [".kanban.md"],
     dataMode: "text",
     priority: "builtin",
-    component: noop,
   });
 }
 

@@ -5,21 +5,26 @@ import {
 } from "@workspace/ui/components/prompt";
 
 import { insertTemplate } from "./commands";
-import { filterTemplates, useTemplatePickerStore } from "../store";
+import { filterTemplates, type TemplatesPresentation } from "../store";
 
 /** Imperative owner of template picker query, selection and shell. */
 export class TemplatePickerController {
+  private readonly presentation: TemplatesPresentation;
+  private readonly store: TemplatesPresentation["picker"];
   private readonly nav: PromptNav;
   private readonly surface: TemplatePickerSurface;
   private readonly unsubscribe: () => void;
   private query = "";
-  private wasOpen = useTemplatePickerStore.getState().isOpen;
+  private wasOpen: boolean;
   private syncingNav = false;
   private refreshing = false;
   private pendingRefresh = false;
   private suppressSurfaceSync = false;
 
-  constructor() {
+  constructor(presentation: TemplatesPresentation) {
+    this.presentation = presentation;
+    this.store = presentation.picker;
+    this.wasOpen = this.store.getState().isOpen;
     this.nav = new PromptNav({
       wrap: true,
       pageSize: 8,
@@ -29,7 +34,7 @@ export class TemplatePickerController {
         if (!this.syncingNav) this.refresh();
       },
     });
-    const initial = useTemplatePickerStore.getState();
+    const initial = this.store.getState();
     this.surface = createTemplatePickerSurface({
       open: initial.isOpen,
       query: this.query,
@@ -46,9 +51,7 @@ export class TemplatePickerController {
       onHoverIndex: (index) => this.nav.hover(index),
       onSelect: (name) => this.confirm(name),
     });
-    this.unsubscribe = useTemplatePickerStore.subscribe(() =>
-      this.onStoreChange(),
-    );
+    this.unsubscribe = this.store.subscribe(() => this.onStoreChange());
     this.refresh();
   }
 
@@ -57,7 +60,7 @@ export class TemplatePickerController {
   }
 
   private onStoreChange(): void {
-    const state = useTemplatePickerStore.getState();
+    const state = this.store.getState();
     if (state.isOpen !== this.wasOpen) {
       this.wasOpen = state.isOpen;
       this.query = "";
@@ -79,7 +82,7 @@ export class TemplatePickerController {
     }
     this.refreshing = true;
     try {
-      const state = useTemplatePickerStore.getState();
+      const state = this.store.getState();
       const items = this.itemsFor(state);
       this.syncingNav = true;
       try {
@@ -117,11 +120,11 @@ export class TemplatePickerController {
   }
 
   private close(): void {
-    useTemplatePickerStore.getState().close();
+    this.store.getState().close();
   }
 
   private confirmIndex(index: number): void {
-    const items = this.itemsFor(useTemplatePickerStore.getState());
+    const items = this.itemsFor(this.store.getState());
     const name = items[index];
     if (name !== undefined) this.confirm(name);
   }
@@ -132,7 +135,7 @@ export class TemplatePickerController {
     this.suppressSurfaceSync = true;
     try {
       this.close();
-      void insertTemplate(name);
+      void insertTemplate(name, this.presentation);
     } finally {
       this.suppressSurfaceSync = false;
     }

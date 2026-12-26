@@ -9,7 +9,6 @@ import {
   type ContextMenuDomNode,
 } from "../../components/contextMenuDom";
 import "../../components/contextMenuDom.css";
-import { useLightboxStore } from "../../store";
 
 export interface LeafContextMenuHost {
   setState(state: ContextMenuState | null): void;
@@ -117,7 +116,7 @@ export function createLeafContextMenuHost(
             label: "Preview Image",
             icon: "zoom-in",
             onSelect: () => {
-              useLightboxStore.getState().openLightbox(
+              services.lightbox!.getState().openLightbox(
                 [{ url: media.url, target: media.target, title: media.target }],
                 0,
               );

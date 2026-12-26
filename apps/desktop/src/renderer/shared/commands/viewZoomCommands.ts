@@ -4,27 +4,38 @@ import {
 } from "@workspace/commands/pure";
 import {
   EDITOR_FONT_SIZE_BOUNDS,
-  resetBoundedSetting,
-  showZoomIndicator,
-  stepBoundedSetting,
   ZOOM_BOUNDS,
-} from "../../features/settings";
+} from "../../features/settings/runtime";
+import {
+  getHostPresentation,
+  type HostPresentation,
+} from "../app/hostPresentation";
 
-export function stepAppZoom(delta: number): number {
-  const next = stepBoundedSetting("zoomLevel", delta, ZOOM_BOUNDS);
-  showZoomIndicator(`${next}%`);
+type ZoomHost = Pick<HostPresentation, "settingsData" | "settingsModal">;
+
+export function stepAppZoom(
+  delta: number,
+  host: ZoomHost = getHostPresentation(),
+): number {
+  const next = host.settingsData.stepBounded("zoomLevel", delta, ZOOM_BOUNDS);
+  host.settingsModal.showZoomIndicator(`${next}%`);
   return next;
 }
 
-export function resetAppZoom(): number {
-  const next = resetBoundedSetting("zoomLevel", ZOOM_BOUNDS);
-  showZoomIndicator(`${next}%`);
+export function resetAppZoom(host: ZoomHost = getHostPresentation()): number {
+  const next = host.settingsData.resetBounded("zoomLevel", ZOOM_BOUNDS);
+  host.settingsModal.showZoomIndicator(`${next}%`);
   return next;
 }
 
-export function resetEditorFontSize(): number {
-  const next = resetBoundedSetting("editorFontSize", EDITOR_FONT_SIZE_BOUNDS);
-  showZoomIndicator(`${next}px`);
+export function resetEditorFontSize(
+  host: ZoomHost = getHostPresentation(),
+): number {
+  const next = host.settingsData.resetBounded(
+    "editorFontSize",
+    EDITOR_FONT_SIZE_BOUNDS,
+  );
+  host.settingsModal.showZoomIndicator(`${next}px`);
   return next;
 }
 

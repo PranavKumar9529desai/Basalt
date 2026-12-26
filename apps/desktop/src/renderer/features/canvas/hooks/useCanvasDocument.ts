@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { Edge, ReactFlowInstance } from "@xyflow/react";
 import {
-  DocumentAuthority,
   stableDocumentFingerprint,
+  type DocumentAuthority,
   type LeafAdapter,
   type ViewTabInfo,
 } from "@workspace/app-api";
@@ -18,6 +18,14 @@ import { mapToCanvasDocument, mapToXYFlow } from "../lib/mapper";
 import type { CanvasXYNode } from "../lib/mapper";
 import type { CanvasDocument } from "../types";
 import { useCanvasDocumentLease } from "./useCanvasDocumentLease";
+
+function authorityOf(viewContext?: CanvasViewContextValue | null): DocumentAuthority {
+  const authority = viewContext?.documentAuthority;
+  if (!authority) {
+    throw new Error("Canvas vendor view requires an injected DocumentAuthority");
+  }
+  return authority;
+}
 
 /** Endpoint tables resolved lazily: callbacks run long after render. */
 function queriesOf(viewContext?: CanvasViewContextValue | null) {
@@ -63,10 +71,7 @@ export function useCanvasDocument({
   reactFlowRef.current = reactFlowInstance;
   const viewContextRef = useRef(viewContext);
   viewContextRef.current = viewContext;
-  const fallbackAuthorityRef = useRef<DocumentAuthority | null>(null);
-  const authority =
-    viewContext?.documentAuthority ??
-    (fallbackAuthorityRef.current ??= new DocumentAuthority());
+  const authority = authorityOf(viewContext);
   const onFileChanged = viewContext?.onFileChanged;
   const pendingReadyRef = useRef<{ path: string; count: number } | null>(null);
   const readyRafRef = useRef<number | null>(null);

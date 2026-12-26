@@ -1,16 +1,17 @@
-import { useVaultTreeStore } from "../store";
+import type { VaultTreeIndex } from "./treeIndex";
 import type { FlatTreeNode } from "../types";
 
 /**
- * Non-reactive O(1) lookup of a vault tree node by path from the store index.
- * Replaces O(N) linear array scans across actions, context menus, and navigation.
+ * Non-reactive O(1) lookup of a vault tree node by path in the vault-owned
+ * tree index, with an optional materialized fallback list.
  */
 export function findVaultNode(
   path: string | null | undefined,
+  treeIndex?: VaultTreeIndex | null,
   fallbackNodes?: readonly FlatTreeNode[],
 ): FlatTreeNode | undefined {
   if (!path) return undefined;
-  const indexed = useVaultTreeStore.getState().treeIndex.getByPath(path);
+  const indexed = treeIndex?.getByPath(path);
   if (indexed) return indexed;
   return fallbackNodes?.find((node) => node.path === path);
 }

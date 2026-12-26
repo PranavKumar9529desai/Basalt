@@ -242,5 +242,3 @@ export class GestureService {
     this.isAttached = false;
   }
 }
-
-export const gestureService = new GestureService();

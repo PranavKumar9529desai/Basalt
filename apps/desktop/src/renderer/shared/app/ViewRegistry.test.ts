@@ -46,7 +46,7 @@ describe("ViewRegistry", () => {
     const registry = new ViewRegistry();
     registry.register({ type: "folder", glyph: "folder" });
     registry.register({ type: "search", glyph: "search" });
-    registry.register({ type: "canvas", component: () => null });
+    registry.register({ type: "canvas" });
 
     expect(registry.getIcon("folder")).toBe("folder");
     expect(registry.getIcon("search")).toBe("search");
@@ -254,7 +254,6 @@ describe("ViewRegistry", () => {
     registry.register({
       type: "legacy-panel",
       name: "Legacy Panel",
-      component: () => null,
     });
 
     const resolved = registry.get("native-note");

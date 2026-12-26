@@ -4,15 +4,15 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands/pure";
 import { expectSuccess } from "@workspace/platform";
-import { resetSettings } from "../../features/settings";
-import { requestObsidianImport } from "../../features/onboarding";
+import { getHostPresentation } from "../app/hostPresentation";
+import { getVaultPresentation } from "../app/vaultPresentation";
 
 export function onboardingCommandDeclarations(): CommandDeclaration[] {
   return [
     commandDeclaration("onboarding:import-obsidian", {
       available: () => true,
       action: () => {
-        void requestObsidianImport(true);
+        void getVaultPresentation().onboarding.requestObsidianImport(true);
       },
     }),
     commandDeclaration("onboarding:revert-obsidian-import", {
@@ -26,7 +26,7 @@ export function onboardingCommandDeclarations(): CommandDeclaration[] {
           const report = await getLiveEndpoints().queries
             .revert_obsidian_import({ expected_generation: status.generation })
             .then(expectSuccess);
-          resetSettings(report.removed);
+          getHostPresentation().settingsData.reset(report.removed);
         } catch (error) {
           console.error("Failed to revert Obsidian settings import:", error);
         }

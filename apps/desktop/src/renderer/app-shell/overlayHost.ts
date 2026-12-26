@@ -76,7 +76,7 @@ export function hasOpenNestedSdkPopup(): boolean {
   return openDialogs.length > 1;
 }
 
-const forwardedEscapeEvents = new WeakSet<Event>();
+const FORWARDED_ESCAPE = Symbol("basaltForwardedEscape");
 
 /**
  * Yield Escape to an open nested SDK popup by dispatching the dismissal on the
@@ -87,7 +87,8 @@ const forwardedEscapeEvents = new WeakSet<Event>();
 export function shouldDeferEscapeToNestedSdkPopup(
   event: KeyboardEvent,
 ): boolean {
-  if (forwardedEscapeEvents.has(event)) return true;
+  if ((event as unknown as Record<symbol, unknown>)[FORWARDED_ESCAPE])
+    return true;
   if (!hasOpenNestedSdkPopup()) return false;
   if (typeof document !== "undefined") {
     const forwarded = new KeyboardEvent("keydown", {
@@ -96,7 +97,7 @@ export function shouldDeferEscapeToNestedSdkPopup(
       cancelable: true,
       composed: event.composed,
     });
-    forwardedEscapeEvents.add(forwarded);
+    (forwarded as unknown as Record<symbol, unknown>)[FORWARDED_ESCAPE] = true;
     document.dispatchEvent(forwarded);
   }
   event.preventDefault();

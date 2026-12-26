@@ -18,7 +18,7 @@ import { DIALOG_CONTENT_CLASS, DIALOG_OVERLAY_CLASS } from "@workspace/ui/lib/di
 import { cn } from "@workspace/ui/lib/utils";
 
 import { getTaskLine } from "../../lib/rowActions";
-import { useTaskModalStore } from "../../store";
+import { createTaskModalStore, type TaskModalStore } from "../../store";
 import {
   mountDateField,
   mountDescriptionField,
@@ -53,6 +53,7 @@ export interface CreateTaskModalOptions {
   getActivePath: () => string | null;
   /** Injected task-line reader; defaults to shell-bound context queries. */
   getTaskLine?: (path: string, line: number) => Promise<TaskLineResult>;
+  store?: TaskModalStore;
 }
 
 export interface CreateTaskModalHandle {
@@ -68,7 +69,7 @@ export function mountCreateTaskModal(
   let lastTarget: unknown = null;
   let hydrateGeneration = 0;
   let state: TaskFormState = initialFormState();
-  const store = useTaskModalStore;
+  const store = options.store ?? createTaskModalStore();
 
   let refs: TaskModalContentRefs | null = null;
 

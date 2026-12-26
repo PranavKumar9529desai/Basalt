@@ -1,9 +1,6 @@
 import { createSpellcheck, type EndpointTables } from "@workspace/platform";
 import { applyThemeBundle } from "../features/settings/runtime";
-import {
-  useVaultTreeStore,
-  type BootResult,
-} from "../features/vault";
+import type { BootResult } from "../features/vault";
 import type { SettingsClient } from "../shared/app";
 import { pruneRestoredLeavesFromTree, type AppRuntime } from "./appRuntime";
 
@@ -69,18 +66,22 @@ export function startHostTreeSeed(options: {
         raw = outcome.value;
       }
       if (options.isStale()) return;
+      const runtime = options.runtime;
+      if (!runtime) return;
+      const tree = runtime.app.presentation.vaultTree;
       if (Array.isArray(raw)) {
-        useVaultTreeStore.getState().setTreeNodes(raw);
+        tree.store.getState().setTreeNodes(raw);
       } else {
-        const decoded = useVaultTreeStore.getState().applyTreeBytes(raw);
+        const decoded = tree.store.getState().applyTreeBytes(raw);
         if (!decoded.ok) {
           console.error("[BasaltHost] tree seed decode failed:", decoded.error);
           return;
         }
       }
-      if (options.runtime) {
-        pruneRestoredLeavesFromTree(options.runtime.workspace);
-      }
+      pruneRestoredLeavesFromTree(
+        runtime.workspace,
+        tree.store.getState().treeIndex,
+      );
     } catch (err) {
       console.error("[BasaltHost] tree seed failed:", err);
     }

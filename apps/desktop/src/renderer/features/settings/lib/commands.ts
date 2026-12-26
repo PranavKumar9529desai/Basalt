@@ -3,23 +3,32 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import type { ThemeId } from "@workspace/theme/manifest";
-import { useSettingsModalStore } from "../store";
-import { useSettingsStore } from "./settings-data";
-import { useLiveThemePreviewStore } from "./useLiveThemePreview";
+import type { SettingsModalController } from "../store";
+import type { SettingsDataStore } from "./settings-data";
+import type { LiveThemePreviewStore } from "./liveThemePreviewCore";
 
-export function settingsCommandDeclarations(): CommandDeclaration[] {
+export interface SettingsCommandHost {
+  readonly settingsModal: SettingsModalController;
+  readonly settingsData: SettingsDataStore;
+  readonly themePreview: LiveThemePreviewStore;
+}
+
+export function settingsCommandDeclarations(
+  getHost: () => SettingsCommandHost,
+): CommandDeclaration[] {
   return [
     commandDeclaration("app:open-settings", {
       available: () => true,
-      action: () => useSettingsModalStore.getState().open(),
+      action: () => getHost().settingsModal.getState().open(),
       defaultKeybinding: "CmdOrCtrl+,",
     }),
     commandDeclaration("theme:open-picker", {
       available: () => true,
       action: () => {
+        const host = getHost();
         const currentTheme =
-          (useSettingsStore.getState().values.theme as ThemeId) || "dark";
-        useLiveThemePreviewStore.getState().open(currentTheme);
+          (host.settingsData.getRaw("theme") as ThemeId) || "dark";
+        host.themePreview.getState().open(currentTheme);
       },
       defaultKeybinding: "CmdOrCtrl+Shift+T",
     }),

@@ -7,7 +7,10 @@ import {
   createObsidianImportTrigger,
   type ObsidianImportTriggerHandle,
 } from "../hooks/useObsidianImport.native";
-import { useOnboardingStore } from "../store";
+import {
+  createOnboardingPresentation,
+  type OnboardingPresentation,
+} from "../store";
 import type { AppliedSettingsReport } from "../types";
 
 export interface ObsidianImportPromptOptions {
@@ -16,6 +19,7 @@ export interface ObsidianImportPromptOptions {
   indexingSettled: boolean;
   onApplied: (report: AppliedSettingsReport) => void;
   container?: HTMLElement;
+  onboarding?: OnboardingPresentation;
 }
 
 export interface ObsidianImportPromptHandle {
@@ -31,6 +35,8 @@ export function mountObsidianImportPrompt(
   initial: ObsidianImportPromptOptions,
 ): ObsidianImportPromptHandle {
   let options: ObsidianImportPromptOptions = { ...initial };
+  const onboarding = options.onboarding ?? createOnboardingPresentation();
+  const store = onboarding.store;
   let destroyed = false;
   let host: HTMLOutputElement | null = null;
   let toast: ObsidianImportToastHandle | null = null;
@@ -40,6 +46,8 @@ export function mountObsidianImportPrompt(
     ready: options.ready,
     indexingSettled: options.indexingSettled,
     onApplied: (report) => options.onApplied(report),
+    onboarding,
+    store,
   });
 
   const detachToast = (): void => {
@@ -51,7 +59,7 @@ export function mountObsidianImportPrompt(
 
   const render = (): void => {
     if (destroyed) return;
-    const state = useOnboardingStore.getState();
+    const state = store.getState();
     const status = state.status;
     if (!status || status.state !== "pending") {
       detachToast();
@@ -96,7 +104,7 @@ export function mountObsidianImportPrompt(
     });
   };
 
-  const unsubscribe = useOnboardingStore.subscribe(render);
+  const unsubscribe = store.subscribe(render);
   render();
 
   return {
@@ -117,6 +125,7 @@ export function mountObsidianImportPrompt(
       unsubscribe();
       trigger.destroy();
       detachToast();
+      if (!options.onboarding) onboarding.dispose();
     },
   };
 }

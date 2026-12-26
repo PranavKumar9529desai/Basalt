@@ -8,7 +8,7 @@ import {
 import { getActiveCommands } from "../actions/activeServices";
 import { headingText } from "@workspace/editor";
 import { resolveActiveController } from "../actions/activeEditor";
-import { getSetting, setSetting } from "../../features/settings";
+import { getHostPresentation } from "../app/hostPresentation";
 import {
   DEFAULT_DATE_FORMAT,
   DEFAULT_TIME_FORMAT,
@@ -83,7 +83,8 @@ function createHeadingPaletteStep(): CommandPaletteStep {
 }
 
 function toggleEditorSetting(key: "readableLineLength" | "spellcheck"): void {
-  setSetting(key, !getSetting(key));
+  const settingsData = getHostPresentation().settingsData;
+  settingsData.set(key, !settingsData.get(key));
   resolveActiveController()?.syncEditorSettings?.();
 }
 

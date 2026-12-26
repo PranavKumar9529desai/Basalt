@@ -28,7 +28,7 @@ import {
   statusToCheckboxChar,
 } from "@workspace/editor/task-signifiers";
 
-import { useTaskModalStore } from "../store";
+import { createTaskModalStore, type TaskModalStore } from "../store";
 
 import {
   createTaskCommandDeclarations,
@@ -103,7 +103,18 @@ function hasTaskAtCursor(): boolean {
   return hasTaskInSelection(view.state);
 }
 
-export function taskCommandDeclarations(): CommandDeclaration[] {
+export interface TaskCommandDeclarationOptions {
+  getModalStore?: () => TaskModalStore;
+}
+
+export function taskCommandDeclarations(
+  options: TaskCommandDeclarationOptions = {},
+): CommandDeclaration[] {
+  const fallbackModal = options.getModalStore
+    ? null
+    : createTaskModalStore();
+  const modalStore = (): TaskModalStore =>
+    options.getModalStore ? options.getModalStore() : fallbackModal!;
   const openEditAtCursor = () => {
     const view = findActiveMarkdownEditor();
     if (!view) return;
@@ -112,7 +123,7 @@ export function taskCommandDeclarations(): CommandDeclaration[] {
     const path = getTaskContext().getActivePath();
     if (!path) return;
     const line = view.state.doc.lineAt(marker.from).number;
-    useTaskModalStore.getState().openEdit({ path, line });
+    modalStore().getState().openEdit({ path, line });
   };
 
   const cycleStatusAtCursor = () => {
@@ -146,7 +157,7 @@ export function taskCommandDeclarations(): CommandDeclaration[] {
     hasTaskAtCursor,
     toggleDoneInSelection,
     cycleStatusAtCursor,
-    openCreate: () => useTaskModalStore.getState().openCreate(),
+    openCreate: () => modalStore().getState().openCreate(),
     openEditAtCursor,
     postponeAtCursor,
   };

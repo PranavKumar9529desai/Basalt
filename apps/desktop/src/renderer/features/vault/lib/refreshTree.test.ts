@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEndpointTables } from "@workspace/platform";
-import { configureVaultTreeEndpoints, refreshVaultTree } from "./refreshTree";
-import { useVaultTreeStore } from "../store";
+import { createVaultTreePresentation, type VaultTreePresentation } from "../store";
 import type { FlatTreeNode } from "../types";
 
 const { treeMock } = vi.hoisted(() => ({ treeMock: vi.fn() }));
@@ -83,14 +82,19 @@ const previousNodes: FlatTreeNode[] = [
 ];
 
 describe("refreshVaultTree columnar decode", () => {
+  let presentation: VaultTreePresentation;
+  let useVaultTreeStore: VaultTreePresentation["store"];
+
   beforeEach(() => {
-    configureVaultTreeEndpoints(() => createEndpointTables({} as never));
+    presentation = createVaultTreePresentation();
+    useVaultTreeStore = presentation.store;
+    presentation.refresh.configureEndpoints(() => createEndpointTables({} as never));
     useVaultTreeStore.getState().resetTree();
     treeMock.mockReset();
   });
 
   afterEach(() => {
-    configureVaultTreeEndpoints(null);
+    presentation.dispose();
   });
 
   it("decodes BTRE bytes into the columnar index", async () => {
@@ -107,7 +111,7 @@ describe("refreshVaultTree columnar decode", () => {
         },
       ]),
     });
-    await refreshVaultTree();
+    await presentation.refresh.refresh();
     const state = useVaultTreeStore.getState();
     expect(state.treeIndex.columns.paths).toEqual(["docs", "docs/new.md"]);
     expect(state.treeIndex.getByPath("docs/new.md")?.mtime).toBe(12);
@@ -124,7 +128,7 @@ describe("refreshVaultTree columnar decode", () => {
       ok: true,
       value: new Uint8Array([0x42, 0x54, 0x52, 0x45, 4, 0, 0]),
     });
-    await refreshVaultTree();
+    await presentation.refresh.refresh();
     expect(useVaultTreeStore.getState().treeIndex).toBe(before.treeIndex);
     expect(useVaultTreeStore.getState().treeNodes).toBe(before.treeNodes);
     expect(errorSpy).toHaveBeenCalledWith(

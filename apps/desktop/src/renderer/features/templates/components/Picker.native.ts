@@ -4,7 +4,7 @@ import {
 } from "@workspace/keybindings/pure";
 
 import { TemplatePickerController } from "../lib/pickerController";
-import { useTemplatePickerStore } from "../store";
+import type { TemplatesPresentation } from "../store";
 
 export interface TemplatePickerHandle {
   destroy(): void;
@@ -12,12 +12,15 @@ export interface TemplatePickerHandle {
 
 export interface MountTemplatePickerOptions {
   keymap?: KeybindingService;
+  presentation: TemplatesPresentation;
 }
 
 export function mountTemplatePicker(
-  options: MountTemplatePickerOptions = {},
+  options: MountTemplatePickerOptions,
 ): TemplatePickerHandle {
   const keymap = options.keymap;
+  const presentation = options.presentation;
+  const store = presentation.picker;
   let controller: TemplatePickerController | null = null;
   let destroyQueued = false;
   let destroyed = false;
@@ -31,7 +34,7 @@ export function mountTemplatePicker(
     modalContextSet = true;
     scope = keymap.pushScope(undefined, "TemplatePicker", true);
     scopeOff = scope.register("Escape", () => {
-      useTemplatePickerStore.getState().close();
+      store.getState().close();
       return true;
     });
   };
@@ -53,7 +56,7 @@ export function mountTemplatePicker(
   const createController = (): void => {
     if (destroyed || controller) return;
     destroyQueued = false;
-    controller = new TemplatePickerController();
+    controller = new TemplatePickerController(presentation);
     registerScope();
   };
 
@@ -66,7 +69,7 @@ export function mountTemplatePicker(
 
   const sync = (): void => {
     if (destroyed) return;
-    if (useTemplatePickerStore.getState().isOpen) {
+    if (store.getState().isOpen) {
       createController();
       return;
     }
@@ -76,11 +79,11 @@ export function mountTemplatePicker(
     queueMicrotask(() => {
       if (destroyed || !destroyQueued) return;
       destroyQueued = false;
-      if (!useTemplatePickerStore.getState().isOpen) destroyController();
+      if (!store.getState().isOpen) destroyController();
     });
   };
 
-  const unsubscribe = useTemplatePickerStore.subscribe(() => sync());
+  const unsubscribe = store.subscribe(() => sync());
   sync();
 
   return {

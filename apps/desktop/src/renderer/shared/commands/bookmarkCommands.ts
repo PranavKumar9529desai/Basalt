@@ -6,16 +6,31 @@ import {
 } from "@workspace/commands/pure";
 import { getActiveCommands } from "../actions/activeServices";
 import { basename, dirname } from "@workspace/utils/pure";
-import {
-  addBookmark,
-  createGroup,
-  getBookmarksSnapshot,
-  isPathBookmarked,
-  toggleBookmarkPath,
-  type BookmarkGroupItem,
-  type BookmarkInput,
-  type BookmarkItem,
+import type {
+  BookmarkGroupItem,
+  BookmarkInput,
+  BookmarkItem,
 } from "../../features/bookmarks";
+import { getVaultPresentation } from "../app/vaultPresentation";
+
+function bookmarksService() {
+  return getVaultPresentation().bookmarks.service;
+}
+function bookmarksSnapshot() {
+  return bookmarksService().getSnapshot();
+}
+function addBookmark(item: BookmarkInput, groupId?: string): Promise<void> {
+  return bookmarksService().addBookmark(item, groupId);
+}
+function createGroup(title: string): Promise<string> {
+  return bookmarksService().createGroup(title);
+}
+function isPathBookmarked(path: string): boolean {
+  return bookmarksService().isPathBookmarked(path);
+}
+function toggleBookmarkPath(path: string, type: "file" | "folder" = "file"): Promise<void> {
+  return bookmarksService().toggleBookmarkPath(path, type);
+}
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { resolveActiveTab } from "../actions/activeEditor";
 import { openNote, revealFolder } from "../actions/workspaceActions";
@@ -120,7 +135,7 @@ function createGroupPickerStep(input: BookmarkInput, kind: BookmarkKind): Comman
           category: "Group",
           onSelect: () => createTitleStep(input),
         },
-        ...flattenGroups(getBookmarksSnapshot()).map((group) => ({
+        ...flattenGroups(bookmarksSnapshot()).map((group) => ({
           id: group.id,
           name: group.title,
           category: "Group",
@@ -169,7 +184,7 @@ function createOpenBookmarkStep(): CommandPaletteStep {
           });
         }
       };
-      collect(getBookmarksSnapshot());
+      collect(bookmarksSnapshot());
       return options;
     },
   };

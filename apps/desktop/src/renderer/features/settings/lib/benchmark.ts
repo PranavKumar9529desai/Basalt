@@ -17,7 +17,7 @@ import type { SurfaceSpec } from "@workspace/benchmarks/spec";
 import { frame } from "@workspace/ui/components/benchmarkTiming";
 import { themes, type ThemeId } from "@workspace/theme/manifest";
 import { THEME_PICKER_MODAL_ID } from "./theme-transition";
-import { useLiveThemePreviewStore } from "./useLiveThemePreview";
+import type { LiveThemePreviewStore } from "./liveThemePreviewCore";
 
 export interface ThemeCarouselFixture {
   /** Theme the picker opens on (any id in the manifest). */
@@ -54,12 +54,12 @@ async function waitForModal(deadlineMs: number): Promise<void> {
   );
 }
 
-export const themeCarouselBenchSpec: SurfaceSpec<
-  ThemeCarouselFixture,
-  ThemeCarouselFixture
-> = {
+export function createThemeCarouselBenchSpec(
+  host: { readonly themePreview: LiveThemePreviewStore },
+): SurfaceSpec<ThemeCarouselFixture, ThemeCarouselFixture> {
+  return {
   mount: async (_h, fixture) => {
-    useLiveThemePreviewStore.getState().open(fixture.startThemeId);
+    host.themePreview.getState().open(fixture.startThemeId);
     await waitForModal(5_000);
     await frame();
     return fixture;
@@ -68,8 +68,8 @@ export const themeCarouselBenchSpec: SurfaceSpec<
   unmount: async () => {
     // revert() puts the pre-open theme back on the DOM and closes the picker;
     // close() is the belt-and-braces store reset if open() never landed.
-    useLiveThemePreviewStore.getState().revert();
-    useLiveThemePreviewStore.getState().close();
+    host.themePreview.getState().revert();
+    host.themePreview.getState().close();
     await frame();
   },
 
@@ -118,4 +118,5 @@ export const themeCarouselBenchSpec: SurfaceSpec<
       },
     },
   ],
-};
+  };
+}

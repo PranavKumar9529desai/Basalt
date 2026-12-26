@@ -10,6 +10,11 @@ import {
 } from "./lib/taskRowService";
 
 export {
+  createTaskModalStore,
+  type TaskModalState,
+  type TaskModalStore,
+} from "./store";
+export {
   createTaskCommandDeclarations,
   TASK_COMMAND_METADATA,
   type TaskCommandActions,

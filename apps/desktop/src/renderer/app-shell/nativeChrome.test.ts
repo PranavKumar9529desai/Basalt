@@ -4,6 +4,8 @@ import { createAgent } from "@workspace/ui/components/ui/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "../features/workspace";
 import { mountLeafHeader } from "../shared/components/leafHeaderController";
+import { clearAppRuntime, setAppRuntime } from "../shared/actions/appRuntimeRef";
+import { createVaultPresentation } from "../shared/app/vaultPresentation";
 import { mountNativeVaultSplash } from "./hostChrome";
 import { mountVaultProfile } from "./vaultProfileController";
 
@@ -18,6 +20,7 @@ describe("Native shell chrome controllers", () => {
   });
 
   afterEach(() => {
+    clearAppRuntime();
     document.body.innerHTML = "";
   });
 
@@ -102,6 +105,14 @@ describe("Native shell chrome controllers", () => {
       active: "leaf-1",
     });
 
+    const presentation = createVaultPresentation();
+    setAppRuntime({
+      app: { presentation } as never,
+      workspace,
+      vaultPath: "/vault",
+      flush: async () => "clean",
+      dispose: () => {},
+    });
     const leaf = workspace.getLeafById("leaf-1")!;
     const onRevealFolder = vi.fn();
     const renameNote = vi.fn(async () => ({

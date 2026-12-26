@@ -1,8 +1,13 @@
-import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
+import {
+  createSignalStore,
+  type SignalStore,
+} from "@workspace/utils/pure";
 import {
   VaultTreeController,
   type VaultTreeSnapshot,
 } from "../lib/vaultTreeController";
+import { VaultTreeRefreshController } from "../lib/refreshTree";
+import type { LinkKeyRules } from "../lib/treeIndex";
 import type {
   FileSortOrder,
   FlatTreeNode,
@@ -17,7 +22,7 @@ import type {
 export type { VaultTreeChangeBatch } from "../lib/vaultTreeController";
 import type { VaultTreeChangeBatch } from "../lib/vaultTreeController";
 
-interface VaultModalState {
+export interface VaultModalState {
   isRecoveryOpen: boolean;
   recoveryPath: string | null;
   openRecovery: (path?: string | null) => void;
@@ -25,17 +30,17 @@ interface VaultModalState {
   reset: () => void;
 }
 
-export const useVaultModalStore = createVanillaStore<VaultModalState>((set) => ({
-  isRecoveryOpen: false,
-  recoveryPath: null,
-  openRecovery: (path = null) =>
-    set({ isRecoveryOpen: true, recoveryPath: path }),
-  closeRecovery: () => set({ isRecoveryOpen: false, recoveryPath: null }),
-  reset: () => set({ isRecoveryOpen: false, recoveryPath: null }),
-}));
+export type VaultModalStore = SignalStore<VaultModalState>;
 
-export function resetVaultModalState(): void {
-  useVaultModalStore.getState().reset();
+export function createVaultModalStore(): VaultModalStore {
+  return createSignalStore<VaultModalState>((set) => ({
+    isRecoveryOpen: false,
+    recoveryPath: null,
+    openRecovery: (path = null) =>
+      set({ isRecoveryOpen: true, recoveryPath: path }),
+    closeRecovery: () => set({ isRecoveryOpen: false, recoveryPath: null }),
+    reset: () => set({ isRecoveryOpen: false, recoveryPath: null }),
+  }));
 }
 
 export interface VaultTreeState extends VaultTreeSnapshot {
@@ -47,47 +52,75 @@ export interface VaultTreeState extends VaultTreeSnapshot {
   setOpenFolders: (folders: string[] | Set<string>) => void;
   toggleFolder: (path: string) => void;
   openFolder: (path: string) => void;
-  /**
-   * Patch the held projection from one host change batch. Structural changes
-   * rescan; metadata-only changes patch each touched node's mtime in place,
-   * so a save keeps the 25k-node projection intact.
-   */
   applyVaultChanges: (batch: VaultTreeChangeBatch) => void;
   resetTree: () => void;
   reset: () => void;
 }
 
-const treeController = new VaultTreeController({
-  onRefresh: () => {
-    // Lazy import: `refreshTree` reads this store, so a static import would
-    // close an import cycle (import/no-cycle) for no benefit — the module is
-    // already in the graph wherever the tree is rendered.
-    void import("../lib/refreshTree").then(({ refreshVaultTree }) =>
-      refreshVaultTree(),
-    );
-  },
-});
+export type VaultTreeStore = SignalStore<VaultTreeState>;
 
-export function setActiveVaultSortOrder(sortOrder: FileSortOrder): void {
-  treeController.setSortOrder(sortOrder);
+/**
+ * Vault-lifetime tree presentation: one controller/read model, one coalesced
+ * refresh service, and one signal-backed store adapter.
+ */
+export interface VaultTreePresentation {
+  readonly store: VaultTreeStore;
+  readonly controller: VaultTreeController;
+  readonly refresh: VaultTreeRefreshController;
+  setLinkKeyRules(rules: LinkKeyRules | null): void;
+  setActiveSortOrder(sortOrder: FileSortOrder): void;
+  dispose(): void;
 }
 
-/** Zustand adapter over the pure vault tree controller. */
-export const useVaultTreeStore = createVanillaStore<VaultTreeState>((set) => {
-  treeController.subscribe((snapshot) => set(snapshot));
+export interface VaultTreePresentationOptions {
+  readonly refreshDelayMs?: number;
+}
+
+export function createVaultTreePresentation(
+  options: VaultTreePresentationOptions = {},
+): VaultTreePresentation {
+  let refreshController: VaultTreeRefreshController;
+  const controller = new VaultTreeController({
+    refreshDelayMs: options.refreshDelayMs,
+    onRefresh: () => refreshController.trigger(),
+  });
+  refreshController = new VaultTreeRefreshController({
+    applyTreeBytes: (data) => controller.applyTreeBytes(data),
+    reset: () => controller.reset(),
+  });
+
+  const store: VaultTreeStore = createSignalStore<VaultTreeState>(() => ({
+    ...controller.getSnapshot(),
+    setTreeNodes: (treeNodes) => controller.setTreeNodes(treeNodes),
+    setSortedTreeNodes: (treeNodes) => controller.setSortedTreeNodes(treeNodes),
+    setTreeColumns: (columns) => controller.setTreeColumns(columns),
+    setTreeIndex: (index) => controller.setTreeIndex(index),
+    applyTreeBytes: (data) => controller.applyTreeBytes(data),
+    setOpenFolders: (folders) => controller.setOpenFolders(folders),
+    toggleFolder: (path) => controller.toggleFolder(path),
+    openFolder: (path) => controller.openFolder(path),
+    applyVaultChanges: (batch) => controller.applyVaultChanges(batch),
+    resetTree: () => controller.resetTree(),
+    reset: () => controller.reset(),
+  }));
+  const unsubscribe = controller.subscribe((snapshot) => {
+    store.setState(snapshot);
+  });
+
   return {
-    ...treeController.getSnapshot(),
-    setTreeNodes: (treeNodes) => treeController.setTreeNodes(treeNodes),
-    setSortedTreeNodes: (treeNodes) =>
-      treeController.setSortedTreeNodes(treeNodes),
-    setTreeColumns: (columns) => treeController.setTreeColumns(columns),
-    setTreeIndex: (index) => treeController.setTreeIndex(index),
-    applyTreeBytes: (data) => treeController.applyTreeBytes(data),
-    setOpenFolders: (folders) => treeController.setOpenFolders(folders),
-    toggleFolder: (path) => treeController.toggleFolder(path),
-    openFolder: (path) => treeController.openFolder(path),
-    applyVaultChanges: (batch) => treeController.applyVaultChanges(batch),
-    resetTree: () => treeController.resetTree(),
-    reset: () => treeController.reset(),
+    store,
+    controller,
+    refresh: refreshController,
+    setLinkKeyRules(rules): void {
+      controller.setLinkKeyRules(rules);
+    },
+    setActiveSortOrder(sortOrder): void {
+      controller.setSortOrder(sortOrder);
+    },
+    dispose(): void {
+      unsubscribe();
+      refreshController.dispose();
+      controller.dispose();
+    },
   };
-});
+}

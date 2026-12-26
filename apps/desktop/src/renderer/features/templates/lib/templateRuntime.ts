@@ -1,5 +1,3 @@
-import { listTemplateNames as defaultListTemplateNames } from "./templateNames";
-
 /** Client-side, case-insensitive name filter — template folders are small. */
 export function filterTemplates(templates: string[], query: string): string[] {
   const q = query.trim().toLowerCase();
@@ -179,7 +177,9 @@ export function createTemplatesRuntimeController(
     },
     {
       listTemplateNames:
-        deps.listTemplateNames ?? (() => defaultListTemplateNames()),
+        deps.listTemplateNames ??
+        (() =>
+          Promise.reject(new Error("Template ports are not configured."))),
       getRecentTemplates: () => recentsSnapshot.recentTemplates,
     },
   );

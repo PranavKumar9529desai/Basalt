@@ -285,6 +285,16 @@ export class BookmarkService {
     await this.mutate((items) => renameItemInTree(items, id, title));
   }
 
+  /** Whether `path` is bookmarked in the latest snapshot. */
+  isPathBookmarked(path: string): boolean {
+    return isPathBookmarkedIn(this.getSnapshot(), path);
+  }
+
+  /** All group ids in the latest snapshot (or a supplied tree). */
+  getAllGroupIds(items: BookmarkItem[] = this.getSnapshot()): string[] {
+    return getAllGroupIds(items);
+  }
+
   async toggleBookmarkPath(
     path: string,
     type: "file" | "folder" = "file",
@@ -316,91 +326,4 @@ export function createBookmarkService(
   options: BookmarkServiceOptions = {},
 ): BookmarkService {
   return new BookmarkService(options);
-}
-
-// Legacy facade: old call sites and the temporary bridge import standalone
-// functions. All state lives on the attached/default vault-scoped service
-// instance; teardown clears the attachment and disposes the instance.
-let activeService: BookmarkService | null = null;
-
-/** Attach the active vault's service; returns a disposer for runtime teardown. */
-export function attachBookmarkService(service: BookmarkService): () => void {
-  const previous = activeService;
-  if (previous && previous !== service) previous.dispose();
-  activeService = service;
-  return () => {
-    if (activeService === service) {
-      activeService = null;
-      service.dispose();
-    }
-  };
-}
-
-/** Detach (and dispose) the active service, optionally only if it matches. */
-export function detachBookmarkService(service?: BookmarkService): void {
-  if (!activeService) return;
-  if (service && activeService !== service) return;
-  const current = activeService;
-  activeService = null;
-  current.dispose();
-}
-
-function currentService(): BookmarkService {
-  if (!activeService) activeService = new BookmarkService();
-  return activeService;
-}
-
-/** Latest published snapshot, scoped to the installed vault. */
-export function getBookmarksSnapshot(): BookmarkItem[] {
-  return activeService ? activeService.getSnapshot() : EMPTY_BOOKMARKS;
-}
-
-export function subscribeBookmarks(
-  listener: (items: BookmarkItem[]) => void,
-): () => void {
-  return currentService().subscribe(listener);
-}
-
-/** Drops the snapshot and invalidates in-flight pulls and mutations. */
-export function resetBookmarks(): void {
-  activeService?.reset();
-}
-
-/** Pulls bookmark items through the platform query and publishes them. */
-export function loadBookmarks(): Promise<BookmarkItem[]> {
-  return currentService().load();
-}
-
-/** Path check over the latest published snapshot. */
-export function isPathBookmarked(path: string): boolean {
-  return isPathBookmarkedIn(getBookmarksSnapshot(), path);
-}
-
-export async function addBookmark(
-  itemData: BookmarkInput,
-  targetGroupId?: string,
-): Promise<void> {
-  await currentService().addBookmark(itemData, targetGroupId);
-}
-
-export async function createGroup(
-  title = "New Group",
-  parentGroupId?: string,
-): Promise<string> {
-  return await currentService().createGroup(title, parentGroupId);
-}
-
-export async function removeBookmark(id: string): Promise<void> {
-  await currentService().removeBookmark(id);
-}
-
-export async function renameBookmark(id: string, title: string): Promise<void> {
-  await currentService().renameBookmark(id, title);
-}
-
-export async function toggleBookmarkPath(
-  path: string,
-  type: "file" | "folder" = "file",
-): Promise<void> {
-  await currentService().toggleBookmarkPath(path, type);
 }

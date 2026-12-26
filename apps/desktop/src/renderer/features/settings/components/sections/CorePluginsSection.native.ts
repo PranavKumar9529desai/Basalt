@@ -17,16 +17,17 @@ import {
   signal,
 } from "@workspace/utils/pure";
 import {
-  getEnabledSections,
-  settingsRegistry,
+  createSettingsRegistry,
+  type SettingsRegistry,
 } from "../../lib/registry";
 import {
-  getSetting,
-  getSettingSignal,
-  useSettingsStore,
-  writeSetting,
+  createSettingsDataStore,
+  type SettingsDataStore,
 } from "../../lib/settings-data";
-import { useSettingsModalStore } from "../../store";
+import {
+  createSettingsModalStore,
+  type SettingsModalController,
+} from "../../store";
 import {
   createNativeSettingGroup,
   createNativeSettingRow,
@@ -112,6 +113,9 @@ interface PluginRow {
 
 export interface MountCorePluginsSectionOptions {
   container?: HTMLElement;
+  settingsData?: SettingsDataStore;
+  settingsModal?: SettingsModalController;
+  registry?: SettingsRegistry;
 }
 
 export interface CorePluginsSectionHandle {
@@ -126,15 +130,23 @@ export function mountCorePluginsSection(
   const disposables = new DisposableStore();
   const root = createNativeSettingGroup();
   const rows: PluginRow[] = [];
-  const hostEnabled = getSettingSignal<Record<string, boolean>>("enabledPlugins");
+  const ownedSettingsData = options.settingsData ? null : createSettingsDataStore();
+  const settingsData = options.settingsData ?? ownedSettingsData!;
+  const settingsModal =
+    options.settingsModal ?? createSettingsModalStore();
+  const registry = options.registry ?? createSettingsRegistry();
+  if (ownedSettingsData) disposables.add(() => ownedSettingsData.dispose());
+  if (!options.settingsModal) disposables.add(() => settingsModal.dispose());
+  if (!options.registry) disposables.add(() => registry.dispose());
+  const hostEnabled = settingsData.getSignal<Record<string, boolean>>("enabledPlugins");
   const settingsVersionSig = signal(0);
   const registryVersionSig = signal(0);
 
   const currentEnabled = (): Record<string, boolean> =>
-    (hostEnabled ? hostEnabled.peek() : getSetting("enabledPlugins")) ?? {};
+    (hostEnabled ? hostEnabled.peek() : settingsData.get("enabledPlugins")) ?? {};
 
   const findSectionId = (pluginId: string): string | undefined =>
-    getEnabledSections().find((section) => section.pluginId === pluginId)?.id;
+    registry.getEnabled().find((section) => section.pluginId === pluginId)?.id;
 
   for (const plugin of CORE_PLUGINS) {
     const description = document.createElement("span");
@@ -159,7 +171,7 @@ export function mountCorePluginsSection(
       onClick: () => {
         const sectionId = findSectionId(plugin.id);
         if (sectionId) {
-          useSettingsModalStore.getState().setActiveSection(sectionId);
+          settingsModal.getState().setActiveSection(sectionId);
         }
       },
     });
@@ -176,7 +188,7 @@ export function mountCorePluginsSection(
       attributes: { "aria-labelledby": row.nameId },
       onCheckedChange: (next) => {
         const enabled = currentEnabled();
-        writeSetting("enabledPlugins", { ...enabled, [plugin.id]: next });
+        settingsData.write("enabledPlugins", { ...enabled, [plugin.id]: next });
       },
     });
 
@@ -185,11 +197,11 @@ export function mountCorePluginsSection(
     rows.push({ plugin, gearBtn, gearTooltip, toggle });
   }
 
-  const settingsUnsub = useSettingsStore.subscribe(() => {
+  const settingsUnsub = settingsData.subscribe(() => {
     settingsVersionSig.update((v) => v + 1);
   });
   disposables.add(settingsUnsub);
-  const registryUnsub = settingsRegistry.subscribe(() => {
+  const registryUnsub = registry.subscribe(() => {
     registryVersionSig.update((v) => v + 1);
   });
   disposables.add(registryUnsub);
@@ -197,8 +209,10 @@ export function mountCorePluginsSection(
   const renderEffect = effect(() => {
     void settingsVersionSig.get();
     void registryVersionSig.get();
-    const enabled = hostEnabled ? hostEnabled.get() : getSetting("enabledPlugins");
-    const sections = getEnabledSections();
+    const enabled = hostEnabled
+      ? hostEnabled.get()
+      : settingsData.get("enabledPlugins");
+    const sections = registry.getEnabled();
     for (const row of rows) {
       const section = sections.find((s) => s.pluginId === row.plugin.id);
       row.gearBtn.element.hidden = !section;

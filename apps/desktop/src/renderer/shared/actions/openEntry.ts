@@ -10,7 +10,7 @@ import { isFolderUri } from "@workspace/utils/pure";
 import type { EntryFacts, Route } from "@workspace/app-api";
 import { getAppRuntime } from "./appRuntimeRef";
 import { findVaultNode, type FlatTreeNode } from "../../features/vault";
-import { getSetting } from "../../features/settings";
+import { getHostPresentation } from "../app/hostPresentation";
 
 function lookupTreeNode(
   path: string,
@@ -19,7 +19,11 @@ function lookupTreeNode(
   if (treeNodes && "get" in treeNodes && typeof treeNodes.get === "function") {
     return treeNodes.get(path);
   }
-  return findVaultNode(path, Array.isArray(treeNodes) ? treeNodes : undefined);
+  return findVaultNode(
+    path,
+    undefined,
+    Array.isArray(treeNodes) ? treeNodes : undefined,
+  );
 }
 
 /** Indexed kind is trusted only when the path can actually be a document. */
@@ -54,7 +58,7 @@ export function routeEntrySync(
   return views.resolve(
     path,
     { document: node.leafKind, content: "text" },
-    getSetting("fileAssociations"),
+    getHostPresentation().settingsData.get("fileAssociations"),
   );
 }
 
@@ -72,7 +76,7 @@ export async function routeEntry(
   const facts = await entryFactsFor(path, treeNodes);
   const views = getAppRuntime()?.app.views;
   return views
-    ? views.resolve(path, facts, getSetting("fileAssociations"))
+    ? views.resolve(path, facts, getHostPresentation().settingsData.get("fileAssociations"))
     : { kind: "system" };
 }
 /** Hands a non-document file to the OS default handler (backend refuses executables). */

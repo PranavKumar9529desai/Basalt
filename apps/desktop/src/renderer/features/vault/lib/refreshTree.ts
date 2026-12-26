@@ -1,93 +1,108 @@
 /**
- * The one implementation of "re-fetch the vault tree".
+ * The one vault-owned implementation of "re-fetch the vault tree".
  *
- * React-free so both the `useVaultTree` hook and the store-level
- * `refreshTree` action can call it without duplicating IPC, decoding, or the
- * in-flight coalescing rule. Coalescing lives in module scope deliberately:
- * a watcher burst must produce one scan, not one per subscriber.
+ * Coalescing lives on the per-vault controller instance, so a watcher burst
+ * produces one scan while vault switches dispose the old in-flight state.
  */
 import type { EndpointTables } from "@workspace/platform";
-import { useVaultTreeStore } from "../store";
-import type { FileSortOrder } from "../types";
+import type { TreeDecodeResult, FileSortOrder } from "../types";
 
 export interface RefreshVaultTreeOptions {
   sortOrder?: FileSortOrder;
   sortOnly?: boolean;
 }
 
-let inFlight: Promise<void> | null = null;
-let pending: RefreshVaultTreeOptions | null = null;
-let endpointsProvider: (() => EndpointTables) | null = null;
-
-/** Bind the host-owned endpoint table used by tree refreshes. */
-export function configureVaultTreeEndpoints(
-  getEndpoints: (() => EndpointTables) | null,
-): void {
-  endpointsProvider = getEndpoints;
+export interface VaultTreeRefreshTarget {
+  applyTreeBytes(data: unknown): TreeDecodeResult;
+  reset(): void;
 }
 
-async function readOnce(options: RefreshVaultTreeOptions): Promise<void> {
-  const args = options.sortOrder ? { sortOrder: options.sortOrder } : {};
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const endpoints = endpointsProvider?.();
-    if (!endpoints) throw new Error("Vault tree endpoints are not configured.");
-    const outcome = await endpoints.bulk.get_vault_tree(args);
-    if (outcome.ok) {
-      const decoded = useVaultTreeStore
-        .getState()
-        .applyTreeBytes(outcome.value);
-      if (!decoded.ok) {
-        console.error("[vaultTree] get_vault_tree decode failed:", decoded.error);
+export class VaultTreeRefreshController {
+  private inFlight: Promise<void> | null = null;
+  private pending: RefreshVaultTreeOptions | null = null;
+  private endpointsProvider: (() => EndpointTables) | null = null;
+
+  constructor(private readonly target: VaultTreeRefreshTarget) {}
+
+  /** Bind the host-owned endpoint table used by tree refreshes. */
+  configureEndpoints(
+    getEndpoints: (() => EndpointTables) | null,
+  ): void {
+    this.endpointsProvider = getEndpoints;
+  }
+
+  dispose(): void {
+    this.endpointsProvider = null;
+    this.pending = null;
+    this.inFlight = null;
+  }
+
+  trigger(options: RefreshVaultTreeOptions = {}): void {
+    void this.refresh(options);
+  }
+
+  refresh(options: RefreshVaultTreeOptions = {}): Promise<void> {
+    if (this.inFlight) {
+      // Coalesce concurrent requests, preserving non-sortOnly if either request is structural.
+      this.pending = {
+        sortOrder: options.sortOrder ?? this.pending?.sortOrder,
+        sortOnly: Boolean(
+          options.sortOnly && (this.pending ? this.pending.sortOnly : true),
+        ),
+      };
+      return this.inFlight;
+    }
+
+    let currentOptions: RefreshVaultTreeOptions | null = options;
+    const run = async () => {
+      while (currentOptions) {
+        const next = currentOptions;
+        currentOptions = null;
+        this.pending = null;
+        try {
+          await this.readOnce(next);
+        } catch (err) {
+          console.error("[vaultTree] get_vault_tree failed:", err);
+        }
+        if (this.pending) {
+          currentOptions = this.pending;
+          this.pending = null;
+        }
       }
+    };
+
+    const request = run();
+    this.inFlight = request;
+    return request.finally(() => {
+      if (this.inFlight === request) this.inFlight = null;
+    });
+  }
+
+  private async readOnce(options: RefreshVaultTreeOptions): Promise<void> {
+    const args = options.sortOrder ? { sortOrder: options.sortOrder } : {};
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const endpoints = this.endpointsProvider?.();
+      if (!endpoints) {
+        throw new Error("Vault tree endpoints are not configured.");
+      }
+      const outcome = await endpoints.bulk.get_vault_tree(args);
+      if (outcome.ok) {
+        const decoded = this.target.applyTreeBytes(outcome.value);
+        if (!decoded.ok) {
+          console.error(
+            "[vaultTree] get_vault_tree decode failed:",
+            decoded.error,
+          );
+        }
+        return;
+      }
+      if (outcome.error.code === "stale_generation") continue;
+      if (outcome.error.code === "core_restarted") {
+        this.target.reset();
+        continue;
+      }
+      console.error("[vaultTree] get_vault_tree failed:", outcome.error);
       return;
     }
-    if (outcome.error.code === "stale_generation") continue;
-    if (outcome.error.code === "core_restarted") {
-      useVaultTreeStore.getState().reset();
-      continue;
-    }
-    console.error("[vaultTree] get_vault_tree failed:", outcome.error);
-    return;
-  }
-}
-
-export async function refreshVaultTree(
-  options: RefreshVaultTreeOptions = {},
-): Promise<void> {
-  if (inFlight) {
-    // Coalesce concurrent requests, preserving non-sortOnly if either request is structural.
-    pending = {
-      sortOrder: options.sortOrder ?? pending?.sortOrder,
-      sortOnly: Boolean(
-        options.sortOnly && (pending ? pending.sortOnly : true),
-      ),
-    };
-    return inFlight;
-  }
-
-  let currentOptions: RefreshVaultTreeOptions | null = options;
-  const run = async () => {
-    while (currentOptions) {
-      const next = currentOptions;
-      currentOptions = null;
-      pending = null;
-      try {
-        await readOnce(next);
-      } catch (err) {
-        console.error("[vaultTree] get_vault_tree failed:", err);
-      }
-      if (pending) {
-        currentOptions = pending;
-        pending = null;
-      }
-    }
-  };
-
-  const request = run();
-  inFlight = request;
-  try {
-    await request;
-  } finally {
-    if (inFlight === request) inFlight = null;
   }
 }

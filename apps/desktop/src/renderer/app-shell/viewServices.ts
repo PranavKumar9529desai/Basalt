@@ -23,7 +23,7 @@ import {
   pluginRuntime,
   type ExtensionSpec,
 } from "../features/editor";
-import { pluginEventBus, usePluginsStore } from "../features/plugins";
+import { pluginEventBus } from "../features/plugins";
 async function loadSearchApi() {
   return await import("../features/search/lib/searchApi");
 }
@@ -31,18 +31,12 @@ async function loadNoteToPickerCandidate() {
   return (await import("../features/search/lib/toPickerCandidate"))
     .toPickerCandidate;
 }
-import { getSetting, setSetting } from "../features/settings";
 import { editTaskRow, toggleTaskRow } from "../features/tasks";
-import {
-  VaultTreeIndex,
-  refreshVaultTree,
-  useVaultTreeStore,
-} from "../features/vault";
+import { VaultTreeIndex } from "../features/vault";
 import { openInSystem } from "../shared/actions/openEntry";
 import { repointPaths } from "../shared/actions/repointPaths";
 import {
   createNoteFromQuery,
-  findLinkTarget,
   openNote,
   renameTabNote,
   revealFolder,
@@ -52,6 +46,7 @@ import type { NoticeService } from "../shared/app/NoticeService";
 import type { ClipboardService } from "../shared/services/clipboardService";
 import type { WasmRuntimeService } from "../shared/session/wasmService";
 import { subscribeTabStructure } from "./workspaceStructureSubscription";
+import type { HostPresentation } from "../shared/app/hostPresentation";
 
 const MAX_ASSET_URL_CACHE = 2048;
 
@@ -126,6 +121,7 @@ export interface CreateViewServicesOptions {
   clipboard: ClipboardService;
   wasm: WasmRuntimeService<unknown>;
   notices?: NoticeService;
+  hostPresentation: HostPresentation;
 }
 
 /**
@@ -140,7 +136,20 @@ export function createViewServices(
   options: CreateViewServicesOptions,
 ): ViewServicesBundle {
   const assetUrlCache = createAssetUrlCache();
-  const { app, workspace, vaultPath, commands, clipboard, wasm, notices } = options;
+  const {
+    app,
+    workspace,
+    vaultPath,
+    commands,
+    clipboard,
+    wasm,
+    notices,
+    hostPresentation,
+  } = options;
+  const tree = app.presentation.vaultTree;
+  const findLinkTarget = (name: string, sourcePath?: string) =>
+    tree.store.getState().treeIndex.findLinkTarget(name, sourcePath);
+  const settingsData = hostPresentation.settingsData;
 
   const subscriptions = new DisposableStore();
   subscriptions.add(() => assetUrlCache.clear());
@@ -148,9 +157,7 @@ export function createViewServices(
   subscriptions.add(
     installSubpathResolver(
       (exports) =>
-        VaultTreeIndex.setLinkKeyRules(
-          VaultTreeIndex.createLinkKeyRules(exports),
-        ),
+        tree.setLinkKeyRules(VaultTreeIndex.createLinkKeyRules(exports)),
       wasm,
     ),
   );
@@ -176,6 +183,11 @@ export function createViewServices(
     workspace.getLeafById(tabId);
 
   const services: EditorViewServices = {
+    noteIoCache: app.presentation.noteIoCache,
+    editorStatus: app.presentation.editorStatus,
+    tableCursor: app.presentation.tableCursor,
+    renameSignal: app.presentation.renameSignal,
+    lightbox: app.presentation.lightbox,
     endpoints: app.endpoints,
     directTransport: app.directTransport,
     documentAuthority: app.documentAuthority,
@@ -207,18 +219,18 @@ export function createViewServices(
     },
     isActiveEditorLeaf,
     isIndexing: () => app.vault?.isIndexing ?? false,
-    isMermaidTrusted: () => getSetting("mermaidVaultTrust"),
+    isMermaidTrusted: () => settingsData.get("mermaidVaultTrust"),
     trustMermaidVault: () => {
-      setSetting("mermaidVaultTrust", true);
+      settingsData.set("mermaidVaultTrust", true);
     },
-    refreshVaultTree: () => refreshVaultTree(),
+    refreshVaultTree: () => tree.refresh.refresh(),
     runPathMove: async (applyMove) => {
       const capturedMoves: Array<{ from: string; to: string }> = [];
       await repointPaths(async () => {
         const moves = await applyMove();
         capturedMoves.push(...moves);
         return moves;
-      }, refreshVaultTree);
+      }, () => tree.refresh.refresh());
       for (const { from, to } of capturedMoves) {
         app.viewStates?.rekey(from, to);
       }
@@ -297,7 +309,7 @@ export function createViewServices(
       ),
     onVaultTreeChanged: (cb) =>
       trackSubscription(
-        useVaultTreeStore.subscribe((state, prev) => {
+        tree.store.subscribe((state, prev) => {
           if (state.treeIndex !== prev.treeIndex) cb();
         }),
       ),
@@ -308,10 +320,10 @@ export function createViewServices(
       void app.search.getState().openSearchWithQuery(query);
     },
     getPastePolicy: () => ({
-      defaultPasteMode: getSetting("defaultPasteMode"),
-      pastedUrlMode: getSetting("pastedUrlMode"),
-      pasteMediaFetch: normalizePasteMediaFetch(getSetting("pasteMediaFetch")),
-      pasteShowProvenance: getSetting("pasteShowProvenance"),
+      defaultPasteMode: settingsData.get("defaultPasteMode"),
+      pastedUrlMode: settingsData.get("pastedUrlMode"),
+      pasteMediaFetch: normalizePasteMediaFetch(settingsData.get("pasteMediaFetch")),
+      pasteShowProvenance: settingsData.get("pasteShowProvenance"),
     }),
     getEditorSettings: () => readEditorSettings(app.settings.getAll()),
     onEditorSettingsChanged: (cb) => {
@@ -351,7 +363,7 @@ export function createViewServices(
         });
         return;
       }
-      usePluginsStore.getState().addNotice(message, timeoutMs);
+      app.presentation.plugins.store.getState().addNotice(message, timeoutMs);
     },
     materializeRemoteImage: async (url, alt, notePath) => {
       const [asset] = await materializePasteAssets(app.endpoints, notePath, [
@@ -378,7 +390,8 @@ export function createViewServices(
       app.endpoints.queries.classify_entry({ path }).then(expectSuccess),
     onToggleTask: async (path: string, line: number, expectedLine?: string) => {
       await app.documentAuthority.flushPath(path);
-      const configuredSequence = getSetting("tasksStatusSequence")
+      const configuredSequence = settingsData
+        .get("tasksStatusSequence")
         .split(",")
         .map((status) => status.trim())
         .filter(Boolean);
@@ -402,7 +415,8 @@ export function createViewServices(
       }
       return next;
     },
-    onEditTask: editTaskRow,
+    onEditTask: (path, line) =>
+      editTaskRow(path, line, app.presentation.taskModal),
     flushNoteIfDirty: (path) => app.documentAuthority.flushPath(path),
     reloadNote: (path) => {
       app.editorControllers?.reloadPath(path);
@@ -441,7 +455,7 @@ export function createViewServices(
     findLinkTarget,
     revealFolder,
     listFolders: () => {
-      const { columns } = useVaultTreeStore.getState().treeIndex;
+      const { columns } = tree.store.getState().treeIndex;
       const folders: string[] = [];
       for (let row = 0; row < columns.count; row++) {
         if ((columns.flags[row]! & 1) !== 0) folders.push(columns.paths[row]!);

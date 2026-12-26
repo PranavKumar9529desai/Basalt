@@ -10,9 +10,18 @@ import {
   effect,
   signal,
 } from "@workspace/utils/pure";
-import { getEnabledSections } from "../lib/registry";
-import { useSettingsStore } from "../lib/settings-data";
-import { useSettingsModalStore } from "../store";
+import {
+  createSettingsRegistry,
+  type SettingsRegistry,
+} from "../lib/registry";
+import {
+  createSettingsDataStore,
+  type SettingsDataStore,
+} from "../lib/settings-data";
+import {
+  createSettingsModalStore,
+  type SettingsModalController,
+} from "../store";
 import type { SettingSectionDef } from "../types";
 import { mountSettingsFields } from "./layout/nativeLayout";
 
@@ -20,6 +29,9 @@ export interface NativeSettingsContentOptions {
   keymap?: KeybindingService;
   container?: HTMLElement;
   getEndpoints?: () => EndpointTables | null;
+  store?: SettingsModalController;
+  settingsData?: SettingsDataStore;
+  registry?: SettingsRegistry;
 }
 
 export interface NativeSettingsContentHandle {
@@ -32,7 +44,17 @@ export function mountSettingsContent(
   options: NativeSettingsContentOptions = {},
 ): NativeSettingsContentHandle {
   const disposables = new DisposableStore();
-  const modalState = useSettingsModalStore.getState();
+  const settingsModal = options.store ?? createSettingsModalStore();
+  const ownedSettingsData = options.settingsData
+    ? null
+    : createSettingsDataStore();
+  const settingsData = options.settingsData ?? ownedSettingsData!;
+  const ownedRegistry = options.registry ? null : createSettingsRegistry();
+  const registry = options.registry ?? ownedRegistry!;
+  if (!options.store) disposables.add(() => settingsModal.dispose());
+  if (ownedSettingsData) disposables.add(() => ownedSettingsData.dispose());
+  if (ownedRegistry) disposables.add(() => ownedRegistry.dispose());
+  const modalState = settingsModal.getState();
   const activeSig = signal(modalState.activeSection);
   const querySig = signal(modalState.searchQuery);
   const settingsVersionSig = signal(0);
@@ -115,7 +137,7 @@ export function mountSettingsContent(
   const renderEffect = effect(() => {
     void settingsVersionSig.get();
     activeSig.get();
-    const sections = getEnabledSections();
+    const sections = registry.getEnabled();
     const activeId = activeSig.get();
     const section =
       sections.find((s) => s.id === activeId) ??
@@ -124,7 +146,7 @@ export function mountSettingsContent(
   });
   disposables.add(() => renderEffect.dispose());
 
-  const unsubscribeModal = useSettingsModalStore.subscribe((state, prev) => {
+  const unsubscribeModal = settingsModal.subscribe((state, prev) => {
     if (state.activeSection !== prev.activeSection) {
       activeSig.set(state.activeSection);
     }
@@ -133,7 +155,7 @@ export function mountSettingsContent(
     }
   });
   disposables.add(unsubscribeModal);
-  const unsubscribeSettings = useSettingsStore.subscribe(() => {
+  const unsubscribeSettings = settingsData.subscribe(() => {
     if (!destroyed) settingsVersionSig.update((v) => v + 1);
   });
   disposables.add(unsubscribeSettings);

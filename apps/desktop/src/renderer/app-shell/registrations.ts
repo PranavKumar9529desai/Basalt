@@ -10,6 +10,7 @@ import type { PickerServices } from "@workspace/ui/components/preview";
 import type { EditorViewServices } from "../features/editor/types";
 import type { GraphSessionServiceLike } from "@workspace/app-api";
 import type { ViewDescriptorInput } from "../shared/app";
+import type { VaultPresentation } from "../shared/app/vaultPresentation";
 import { openPeriodicNoteAt } from "../shared/hooks/usePeriodicNotes";
 import { openNote } from "../shared/actions/workspaceActions";
 import { createAssetViewBasaltView } from "./views/AssetView.native";
@@ -36,6 +37,7 @@ export interface BuiltinViewRegistryOptions {
   readonly keymap?: KeybindingService;
   readonly getEscapeRoot: VendorEscapeRootLoader;
   readonly overlayHost?: OverlayHost;
+  readonly presentation: VaultPresentation;
 }
 
 const openNoteVoid = (path: string, line?: number): void => {
@@ -45,7 +47,7 @@ const openNoteVoid = (path: string, line?: number): void => {
 export function createBuiltinViewDescriptors(
   options: BuiltinViewRegistryOptions,
 ): BasaltViewDescriptor[] {
-  const { services, pickerServices, keymap, getEscapeRoot, overlayHost } = options;
+  const { services, pickerServices, keymap, getEscapeRoot, overlayHost, presentation } = options;
   const descriptors: BasaltViewDescriptor[] = [];
 
   if (import.meta.env.DEV || __VITE_BENCH__) {
@@ -67,7 +69,8 @@ export function createBuiltinViewDescriptors(
       name: "Files",
       placement: "both",
       side: "left",
-      createView: () => createFileExplorerBasaltView(),
+      createView: () =>
+        createFileExplorerBasaltView({ presentation }),
     },
     {
       type: "search",
@@ -95,6 +98,7 @@ export function createBuiltinViewDescriptors(
           const mod = await import("../features/bookmarks");
           return mod.createBookmarksBasaltView({
             services,
+            bookmarks: presentation.bookmarks,
             onOpenSearch: (query) => services.openSearch?.(query),
           });
         }),
@@ -206,18 +210,14 @@ export function createBuiltinViewDescriptors(
           resolveAssetUrl: (path) => services.resolveAsset?.(path) ?? null,
           openInSystem: services.openInSystem,
           openLightbox: (items, index) => {
-            void import("../features/editor").then((mod) => {
-              mod.useLightboxStore
-                .getState()
-                .openLightbox(
-                  items.map((item) => ({
-                    url: item.url,
-                    target: item.target,
-                    title: item.title,
-                  })),
-                  index,
-                );
-            });
+            presentation.lightbox.getState().openLightbox(
+              items.map((item) => ({
+                url: item.url,
+                target: item.target,
+                title: item.title,
+              })),
+              index,
+            );
           },
         }),
     },

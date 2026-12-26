@@ -160,7 +160,6 @@ export interface ViewDescriptorInput {
    * `@workspace/icons`), read by tab chrome and view menus.
    */
   glyph?: string;
-  component?: unknown;
   /** Optional rich preview component, rendered by `DocumentPreview`. */
   preview?: unknown;
   navigation?: boolean;

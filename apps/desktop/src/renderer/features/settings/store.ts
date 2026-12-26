@@ -1,4 +1,4 @@
-import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
+import { createSignalStore, type SignalStore } from "@workspace/utils/pure";
 
 /**
  * SettingsModalStore — the modal shell's UI state (ADR-030).
@@ -10,12 +10,12 @@ import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
  */
 const ZOOM_INDICATOR_DURATION_MS = 1200;
 
-interface ZoomIndicatorState {
+export interface ZoomIndicatorState {
   label: string | null;
   visible: boolean;
 }
 
-interface SettingsModalStore {
+export interface SettingsModalState {
   isOpen: boolean;
   activeSection: string;
   searchQuery: string;
@@ -26,8 +26,17 @@ interface SettingsModalStore {
   setSearchQuery: (query: string) => void;
 }
 
-export const useSettingsModalStore = createVanillaStore<SettingsModalStore>(
-  (set, get) => ({
+export type SettingsModalStore = SignalStore<SettingsModalState>;
+
+export interface SettingsModalController extends SettingsModalStore {
+  showZoomIndicator(label: string): void;
+  resetZoomIndicatorForTest(): void;
+  dispose(): void;
+}
+
+export function createSettingsModalStore(): SettingsModalController {
+  let zoomHideTimer: ReturnType<typeof setTimeout> | null = null;
+  const store = createSignalStore<SettingsModalState>((set, get) => ({
     isOpen: false,
     activeSection: "general",
     searchQuery: "",
@@ -42,36 +51,33 @@ export const useSettingsModalStore = createVanillaStore<SettingsModalStore>(
     close: () => set({ isOpen: false }),
     setActiveSection: (id) => set({ activeSection: id }),
     setSearchQuery: (query) => set({ searchQuery: query }),
-  }),
-);
+  }));
 
-let zoomHideTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearTimer = (): void => {
+    if (zoomHideTimer !== null) {
+      clearTimeout(zoomHideTimer);
+      zoomHideTimer = null;
+    }
+  };
 
-/**
- * Show a transient zoom feedback pill (e.g. `"120%"` or `"18px"`) that
- * auto-fades after 1200ms, resetting its timer on consecutive steps.
- */
-export function showZoomIndicator(label: string): void {
-  if (zoomHideTimer !== null) {
-    clearTimeout(zoomHideTimer);
-    zoomHideTimer = null;
-  }
-  useSettingsModalStore.setState({ zoomIndicator: { label, visible: true } });
-  zoomHideTimer = setTimeout(() => {
-    zoomHideTimer = null;
-    useSettingsModalStore.setState((state) => ({
-      zoomIndicator: { ...state.zoomIndicator, visible: false },
-    }));
-  }, ZOOM_INDICATOR_DURATION_MS);
-}
-
-/** Test-only helper to clear any pending timer and reset zoom indicator state. */
-export function resetZoomIndicatorForTest(): void {
-  if (zoomHideTimer !== null) {
-    clearTimeout(zoomHideTimer);
-    zoomHideTimer = null;
-  }
-  useSettingsModalStore.setState({
-    zoomIndicator: { label: null, visible: false },
-  });
+  return {
+    ...store,
+    showZoomIndicator(label: string): void {
+      clearTimer();
+      store.setState({ zoomIndicator: { label, visible: true } });
+      zoomHideTimer = setTimeout(() => {
+        zoomHideTimer = null;
+        store.setState((state) => ({
+          zoomIndicator: { ...state.zoomIndicator, visible: false },
+        }));
+      }, ZOOM_INDICATOR_DURATION_MS);
+    },
+    resetZoomIndicatorForTest(): void {
+      clearTimer();
+      store.setState({ zoomIndicator: { label: null, visible: false } });
+    },
+    dispose(): void {
+      clearTimer();
+    },
+  };
 }

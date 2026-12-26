@@ -1,11 +1,22 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createCommandService } from "@workspace/commands/pure";
 import { createKeybindingService } from "@workspace/keybindings/pure";
 
-import { settingsRegistry } from "../lib/registry";
-import { useSettingsModalStore } from "../store";
+import { createSettingsRegistry, type SettingsRegistry } from "../lib/registry";
+import {
+  createSettingsDataStore,
+  type SettingsDataStore,
+} from "../lib/settings-data";
+import {
+  createSettingsModalStore,
+  type SettingsModalController,
+} from "../store";
 import { mountSettingsModal } from "./SettingsModal.native";
+
+let settingsRegistry: SettingsRegistry;
+let settingsModalStore: SettingsModalController;
+let settingsData: SettingsDataStore;
 
 describe("native SettingsModal", () => {
   beforeAll(() => {
@@ -14,14 +25,16 @@ describe("native SettingsModal", () => {
     }
   });
 
+  beforeEach(() => {
+    settingsRegistry = createSettingsRegistry();
+    settingsModalStore = createSettingsModalStore();
+    settingsData = createSettingsDataStore();
+  });
+
   afterEach(() => {
-    settingsRegistry.resetForTest();
-    useSettingsModalStore.setState({
-      isOpen: false,
-      activeSection: "general",
-      searchQuery: "",
-      zoomIndicator: { label: null, visible: false },
-    });
+    settingsRegistry.dispose();
+    settingsModalStore.dispose();
+    settingsData.dispose();
     document.body.innerHTML = "";
   });
 
@@ -41,10 +54,10 @@ describe("native SettingsModal", () => {
     document.body.appendChild(trigger);
     trigger.focus();
 
-    const handle = mountSettingsModal({ keymap });
+    const handle = mountSettingsModal({ keymap, store: settingsModalStore, settingsData, registry: settingsRegistry });
     expect(document.querySelector('[role="dialog"][aria-label="Settings"]')).toBeNull();
 
-    useSettingsModalStore.getState().open();
+    settingsModalStore.getState().open();
     expect(
       document.querySelector('[role="dialog"][aria-label="Settings"]'),
     ).not.toBeNull();
@@ -67,7 +80,7 @@ describe("native SettingsModal", () => {
         cancelable: true,
       }),
     );
-    expect(useSettingsModalStore.getState().isOpen).toBe(false);
+    expect(settingsModalStore.getState().isOpen).toBe(false);
     expect(document.querySelector('[role="dialog"][aria-label="Settings"]')).toBeNull();
     handle.destroy();
   });

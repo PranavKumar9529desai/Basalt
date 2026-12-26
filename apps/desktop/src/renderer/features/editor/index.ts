@@ -31,13 +31,6 @@ export {
   subscribeComposerStep,
 } from "./lib/composerOverlay";
 export {
-  useCommandPaletteStore,
-  useEditorStatusStore,
-  useLightboxStore,
-  useRenameSignalStore,
-  useTableCursorStore,
-} from "./store";
-export {
   EditorControllerRegistry,
   getEditorControllerRegistry,
   installEditorControllerRegistry,
@@ -65,4 +58,3 @@ export {
   editFrontmatter,
   initFrontmatterWasm,
 } from "./lib/frontmatter";
-export { prefetchNote, invalidateNoteCache } from "./lib/noteIO";

@@ -2,7 +2,7 @@ import { declareForTest, testCommandService as commandService } from "./testUtil
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useVaultTreeStore, type FlatTreeNode } from "../../features/vault";
+import type { FlatTreeNode } from "../../features/vault";
 import {
   clearTestWorkspace,
   getTestWorkspace,
@@ -59,6 +59,10 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
+function treeStore() {
+  return getAppRuntime()!.app.presentation.vaultTree.store;
+}
+
 const CREATED_PATH = "projects/Untitled.md";
 const ACTIVE_NOTE = "projects/Alpha.md";
 
@@ -93,13 +97,16 @@ describe("vault file commands", () => {
       views.register({
         type: "markdown",
         name: "Markdown",
-        component: () => null,
         extensions: [".md"],
         dataMode: "text",
       });
       (runtime.app as { views: ViewRegistry }).views = views;
+      vi.spyOn(
+        runtime.app.presentation.vaultTree.refresh,
+        "refresh",
+      ).mockResolvedValue(undefined);
     }
-    useVaultTreeStore.getState().reset();
+    treeStore().getState().reset();
     vi.mocked(hostCall).mockImplementation(async (cmd: string) => {
       if (cmd === "create_untitled_note") {
         return { path: CREATED_PATH, name: "Untitled.md" };
@@ -127,7 +134,7 @@ describe("vault file commands", () => {
   });
 
   it("file:create-folder creates a unique folder in the active note's folder", async () => {
-    useVaultTreeStore
+    treeStore()
       .getState()
       .setTreeNodes([folder("projects"), folder("projects/New folder")]);
     openActiveNote();
@@ -187,7 +194,7 @@ describe("vault file commands", () => {
   });
 
   it("file:move-to-folder offers a folder step and moves the note through canonical IPC", async () => {
-    useVaultTreeStore
+    treeStore()
       .getState()
       .setTreeNodes([folder("projects"), folder("archive"), note(ACTIVE_NOTE)]);
     openActiveNote();
@@ -211,7 +218,7 @@ describe("vault file commands", () => {
   });
 
   it("file:move-to-folder repoints an open tab to the note's new path", async () => {
-    useVaultTreeStore.getState().setTreeNodes([folder("archive")]);
+    treeStore().getState().setTreeNodes([folder("archive")]);
     openActiveNote();
 
     const step = commandService.getPaletteStep("file:move-to-folder");
@@ -230,7 +237,7 @@ describe("vault file commands", () => {
     openActiveNote("projects/deep/Alpha.md");
 
     expect(commandService.execute("file:reveal-in-tree")).toBe(true);
-    const openFolders = useVaultTreeStore.getState().openFolders;
+    const openFolders = treeStore().getState().openFolders;
     expect(openFolders.has("projects")).toBe(true);
     expect(openFolders.has("projects/deep")).toBe(true);
   });

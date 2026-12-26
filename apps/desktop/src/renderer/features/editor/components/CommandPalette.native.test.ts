@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createCommandService } from "@workspace/commands/pure";
 import { createKeybindingService } from "@workspace/keybindings/pure";
 
-import { useCommandPaletteStore } from "../store/commandPaletteStore";
+import { createCommandPaletteStore } from "../store/commandPaletteStore";
 import { mountCommandPalette } from "./CommandPalette.native";
 
 describe("native CommandPalette", () => {
@@ -14,7 +14,6 @@ describe("native CommandPalette", () => {
   });
 
   afterEach(() => {
-    useCommandPaletteStore.setState({ open: false, initialStepId: null });
     document.body.innerHTML = "";
   });
 
@@ -27,10 +26,11 @@ describe("native CommandPalette", () => {
     document.body.appendChild(trigger);
     trigger.focus();
 
-    const handle = mountCommandPalette({ keybindingService });
+    const store = createCommandPaletteStore();
+    const handle = mountCommandPalette({ keybindingService, store });
     expect(document.querySelector("[data-palette]")).toBeNull();
 
-    useCommandPaletteStore.getState().openPalette();
+    store.getState().openPalette();
     const input = document.querySelector<HTMLInputElement>(
       'input[aria-controls="command-palette-results"]',
     );
@@ -39,7 +39,7 @@ describe("native CommandPalette", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(document.activeElement).toBe(input);
 
-    useCommandPaletteStore.getState().closePalette();
+    store.getState().closePalette();
     await Promise.resolve();
     await Promise.resolve();
     expect(document.querySelector("[data-palette]")).toBeNull();

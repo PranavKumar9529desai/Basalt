@@ -70,6 +70,8 @@ export interface NoteIO {
   onPasteLanded?: OnPasteLandedFn;
   onPasteFile?: (uri: string, filename: string) => Promise<string | null>;
   urlLinkFormatter?: (url: string, selectionText: string) => string | null;
+  /** Drop cached single-flight reads for a path (or all paths). */
+  invalidateNoteCache?: (path?: string) => void;
 }
 
 export interface EditorControllerOptions {

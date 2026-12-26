@@ -44,7 +44,7 @@ function declaration(id: string, action: () => void = () => {}): CommandDeclarat
 }
 
 function view(type: string): ViewDescriptor {
-  return { type, name: type, title: type, navigation: true, component: () => null };
+  return { type, name: type, title: type, navigation: true };
 }
 
 describe("ContributionHost", () => {

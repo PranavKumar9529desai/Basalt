@@ -19,8 +19,9 @@ import { Workspace } from "../../features/workspace";
 import type { FlatTreeNode } from "../../features/vault";
 import { clearAppRuntime, setAppRuntime } from "../actions/appRuntimeRef";
 import { createWorkspaceEventSink, EventBus } from "../app";
+import { createHostPresentation } from "../app/hostPresentation";
+import { createVaultPresentation } from "../app/vaultPresentation";
 import { leafPath } from "../actions/workspaceLeaves";
-import { trackClosedLeaves } from "../actions/closedLeaves";
 
 export const DEFAULT_ACTIVE_NOTE = "projects/Alpha.md";
 
@@ -100,9 +101,17 @@ export function resetTestWorkspace(): Workspace {
     },
     active: "test-leaf-main",
   });
-  trackClosedLeaves(workspace, events);
+  const presentation = createVaultPresentation();
+  presentation.closedLeaves.track(workspace, events);
+  presentation.bookmarks.configure({
+    getVaultPath: () => "/vault",
+    getTransport: () => ({}) as never,
+  });
+  const hostPresentation = createHostPresentation();
   setAppRuntime({
+    hostPresentation,
     app: {
+      presentation,
       events,
       editorControllers: editors,
       commands: testCommandService,

@@ -2,15 +2,18 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createCommandService } from "@workspace/commands/pure";
 import { createKeybindingService, createScopeManager } from "@workspace/keybindings/pure";
-import { useCommandPaletteStore } from "../features/editor";
 import { createFakeTransport } from "../shared/app/testing";
 import { createApp } from "../shared/app";
+import { createHostPresentation } from "../shared/app/hostPresentation";
 import { mountNativeOverlays } from "./nativeOverlays";
 import { OverlayHost } from "./overlayHost";
 
 describe("mountNativeOverlays command palette lifecycle", () => {
+  let hostPresentation: ReturnType<typeof createHostPresentation> | null = null;
+
   afterEach(() => {
-    useCommandPaletteStore.getState().closePalette();
+    hostPresentation?.dispose();
+    hostPresentation = null;
     document.body.innerHTML = "";
   });
 
@@ -22,6 +25,8 @@ describe("mountNativeOverlays command palette lifecycle", () => {
       focusTarget: null,
       visibilityTarget: null,
     });
+    hostPresentation = createHostPresentation();
+    const useCommandPaletteStore = hostPresentation.commandPalette;
     const overlayHost = new OverlayHost(document.body);
     const keymap = createKeybindingService({
       commands: createCommandService(),
@@ -72,6 +77,7 @@ describe("mountNativeOverlays command palette lifecycle", () => {
       overlayHost,
       previewDeps: {} as never,
       keymap,
+      hostPresentation,
     });
 
     const hasPalette = () =>

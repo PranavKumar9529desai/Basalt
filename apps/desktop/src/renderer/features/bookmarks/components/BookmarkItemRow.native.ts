@@ -11,7 +11,7 @@ import {
 import { DisposableStore } from "@workspace/utils/pure";
 import { basename, dirname, stemOf } from "@workspace/ui";
 import type { LeafMode } from "@workspace/utils";
-import * as bookmarkService from "../lib/bookmarkService";
+import type { BookmarkService } from "../lib/bookmarkService";
 import type { BookmarkItem } from "../types";
 import { createBookmarkIcon, type BookmarkViewsLike } from "./BookmarkIcon.native";
 import { attachBookmarkContextMenu } from "./BookmarkRowContextMenu";
@@ -21,6 +21,7 @@ export interface BookmarkRowOptions {
   collisionKeys?: ReadonlySet<string>;
   activePath?: string | null;
   views?: BookmarkViewsLike | null;
+  service: BookmarkService;
 }
 
 export interface BookmarkRowHandle {
@@ -110,7 +111,7 @@ export function createBookmarkItemRowElement(
     cancelled = true;
     const trimmed = value.trim();
     if (trimmed && trimmed !== displayTitle) {
-      void bookmarkService.renameBookmark(item.id, trimmed).then(
+      void options.service.renameBookmark(item.id, trimmed).then(
         finishRename,
         finishRename,
       );
@@ -248,7 +249,7 @@ export function createBookmarkItemRowElement(
       if (value === "open") options.onOpen(item);
       else if (value === "open-side") options.onOpen(item, { mode: "split" });
       else if (value === "rename") startRename();
-      else if (value === "remove") void bookmarkService.removeBookmark(item.id);
+      else if (value === "remove") void options.service.removeBookmark(item.id);
     },
   );
 

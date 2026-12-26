@@ -45,11 +45,19 @@ export interface LinkKeyRules {
   ): number;
 }
 
-let linkKeyRules: LinkKeyRules | null = null;
+export type LinkKeyRulesProvider = () => LinkKeyRules | null;
+export type LinkKeyRulesSource =
+  | LinkKeyRules
+  | LinkKeyRulesProvider
+  | null
+  | undefined;
 
-/** Install the canonical rules (boot) or clear them (tests, teardown). */
-export function setLinkKeyRules(rules: LinkKeyRules | null): void {
-  linkKeyRules = rules;
+export function linkKeyRulesProvider(
+  source?: LinkKeyRulesSource,
+): LinkKeyRulesProvider {
+  if (!source) return () => null;
+  if (typeof source === "function") return source;
+  return () => source;
 }
 
 const encoder = new TextEncoder();
@@ -211,38 +219,60 @@ export class VaultTreeIndex {
   private constructor(
     readonly columns: VaultTreeColumns,
     readonly version: number,
+    private readonly rulesProvider: LinkKeyRulesProvider,
     nodeCache?: Map<number, FlatTreeNode>,
   ) {
     this.nodeCache = nodeCache ?? new Map();
     this.byPath = new PathNodeMap(this);
   }
 
-  static empty(version = 0): VaultTreeIndex {
-    return new VaultTreeIndex(EMPTY_COLUMNS, version);
+  static empty(
+    version = 0,
+    rules?: LinkKeyRulesSource,
+  ): VaultTreeIndex {
+    return new VaultTreeIndex(
+      EMPTY_COLUMNS,
+      version,
+      linkKeyRulesProvider(rules),
+    );
   }
 
   static from(
     nodes: readonly FlatTreeNode[],
     version = 0,
+    rules?: LinkKeyRulesSource,
   ): VaultTreeIndex {
-    return new VaultTreeIndex(columnsFromFlatNodes(nodes), version);
+    return new VaultTreeIndex(
+      columnsFromFlatNodes(nodes),
+      version,
+      linkKeyRulesProvider(rules),
+    );
   }
 
   static fromColumns(
     columns: VaultTreeColumns,
     version = 0,
+    rules?: LinkKeyRulesSource,
   ): VaultTreeIndex {
-    return new VaultTreeIndex(columns, version);
+    return new VaultTreeIndex(
+      columns,
+      version,
+      linkKeyRulesProvider(rules),
+    );
   }
 
   /** Decode BTRE bytes into a fresh index; malformed payloads return the coded
    *  error and produce no partial snapshot. */
-  static decode(data: unknown, version = 0): TreeIndexDecodeResult {
+  static decode(
+    data: unknown,
+    version = 0,
+    rules?: LinkKeyRulesSource,
+  ): TreeIndexDecodeResult {
     const decoded = decodeTreeColumns(data);
     if (!decoded.ok) return { ok: false, error: decoded.error };
     return {
       ok: true,
-      index: VaultTreeIndex.fromColumns(decoded.value, version),
+      index: VaultTreeIndex.fromColumns(decoded.value, version, rules),
     };
   }
 
@@ -329,7 +359,12 @@ export class VaultTreeIndex {
       for (const row of changedRows!) nextCache.delete(row);
     }
     const nextVersion = version > this.version ? version : this.version + 1;
-    return new VaultTreeIndex(nextColumns, nextVersion, nextCache);
+    return new VaultTreeIndex(
+      nextColumns,
+      nextVersion,
+      this.rulesProvider,
+      nextCache,
+    );
   }
 
   /**
@@ -343,7 +378,8 @@ export class VaultTreeIndex {
    * Rust candidate order (directory proximity, then shortest path).
    */
   findLinkTarget(name: string, sourcePath?: string): LinkTarget | undefined {
-    const lookup = linkKeyRules?.lookup(name, sourcePath);
+    const activeRules = this.rulesProvider();
+    const lookup = activeRules?.lookup(name, sourcePath);
     if (!lookup) return undefined;
     const columns = this.columns;
     if (lookup.scope === "source") {
@@ -359,7 +395,7 @@ export class VaultTreeIndex {
     const rows = columns.linkLookupRows;
     const ranks = columns.linkLookupRanks;
     const maxRank = lookup.scope === "exact" ? EXACT_PATH_MAX_RANK : 255;
-    const rules = sourcePath ? linkKeyRules : null;
+    const rules = sourcePath ? activeRules : null;
     let bestRow = -1;
     let bestRank = 0;
     for (let index = start; index < end; index++) {
@@ -385,6 +421,20 @@ export class VaultTreeIndex {
     }
     return bestRow === -1 ? undefined : toLinkTarget(this.nodeAt(bestRow));
   }
+
+  /** Resolve a creatable note path using this index's canonical link rules. */
+  resolveCreationTarget(
+    raw: string,
+    sourcePath: string | undefined,
+    sameFolder: boolean,
+  ): { path: string; parent: string | null } | null {
+    return resolveCreationTargetWithRules(
+      this.rulesProvider(),
+      raw,
+      sourcePath,
+      sameFolder,
+    );
+  }
 }
 
 function toLinkTarget(node: FlatTreeNode): LinkTarget {
@@ -406,8 +456,18 @@ export function resolveCreationTarget(
   raw: string,
   sourcePath: string | undefined,
   sameFolder: boolean,
+  rules: LinkKeyRules | null,
 ): { path: string; parent: string | null } | null {
-  const lookup = linkKeyRules?.lookup(raw, sourcePath);
+  return resolveCreationTargetWithRules(rules, raw, sourcePath, sameFolder);
+}
+
+export function resolveCreationTargetWithRules(
+  rules: LinkKeyRules | null,
+  raw: string,
+  sourcePath: string | undefined,
+  sameFolder: boolean,
+): { path: string; parent: string | null } | null {
+  const lookup = rules?.lookup(raw, sourcePath);
   const path = lookup?.path.trim() ?? "";
   if (!lookup || !lookup.text || !path) return null;
   // `.`/`..`/`dir/` name a folder, not a note.

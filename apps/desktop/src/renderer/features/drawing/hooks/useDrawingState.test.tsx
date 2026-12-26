@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import type { FileChangeBatch } from "@workspace/app-api";
+import { DocumentAuthority, type FileChangeBatch } from "@workspace/app-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DrawingViewContextValue } from "../lib/drawingViewContext";
 import { fingerprintDrawingPayload, useDrawingState } from "./useDrawingState";
@@ -88,6 +88,7 @@ beforeEach(() => {
   };
   saveCalls = [];
   viewContext = {
+    documentAuthority: new DocumentAuthority(),
     endpoints: { queries: mockQueries() },
     showNotice: vi.fn(),
     onFileChanged: (h: (batch: FileChangeBatch) => void) => {

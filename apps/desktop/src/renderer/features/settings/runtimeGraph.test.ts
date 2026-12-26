@@ -26,26 +26,12 @@ const RUNTIME_EXPORTS = {
 };
 
 const INDEX_ALLOWLIST = [
-  "AppearanceEffects",
-  "CommunityPluginContext",
-  "EDITOR_FONT_SIZE_BOUNDS",
-  "FileSortOrder",
-  "SETTINGS_DEFAULTS",
-  "ZOOM_BOUNDS",
-  "ZoomIndicatorPill",
-  "bindSettingsClient",
-  "getSetting",
-  "mergeSettings",
-  "resetBoundedSetting",
-  "resetSettings",
-  "setSetting",
+  "SettingsCommandHost",
+  "installAppearanceEffects",
+  "mountSettingsModal",
+  "mountThemePickerModal",
+  "registerSettingsSections",
   "settingsCommandDeclarations",
-  "showZoomIndicator",
-  "stepBoundedSetting",
-  "useLiveThemePreviewStore",
-  "useSetting",
-  "useSettingsModalStore",
-  "useSettingsStore",
 ];
 
 const FORBIDDEN_SPECIFIER = new RegExp(

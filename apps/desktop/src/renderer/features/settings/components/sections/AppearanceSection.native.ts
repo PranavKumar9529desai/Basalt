@@ -27,7 +27,9 @@ import {
   createSnippetsController,
   type SnippetQueriesPort,
 } from "../../hooks/useSnippetsController";
-import { APPEARANCE_SPECS } from "../../lib/specs/appearance";
+import { createAppearanceSpecs } from "../../lib/specs/appearance";
+import type { SettingsDataStore } from "../../lib/settings-data";
+import type { LiveThemePreviewStore } from "../../lib/liveThemePreviewCore";
 import type { SettingItemSpec, SnippetItem } from "../../types";
 import { mountSettingsFields } from "../layout/nativeLayout";
 
@@ -41,6 +43,8 @@ export interface MountAppearanceSectionOptions {
   loadFonts?: () => Promise<string[]>;
   getEndpoints?: () => EndpointTables | null;
   container?: HTMLElement;
+  settingsData?: SettingsDataStore;
+  themePreview?: LiveThemePreviewStore;
 }
 
 export interface AppearanceSectionHandle {
@@ -85,14 +89,28 @@ export function mountAppearanceSection(
   const root = document.createElement("div");
   root.className = "space-y-8";
 
+  const specs =
+    options.specs ??
+    (options.settingsData && options.themePreview
+      ? createAppearanceSpecs({
+          getTheme: () =>
+            options.settingsData?.getRaw("theme") as string | undefined,
+          openThemePreview: (id) => options.themePreview?.getState().open(id),
+        })
+      : createAppearanceSpecs());
   const fields = mountSettingsFields({
-    specs: options.specs ?? APPEARANCE_SPECS,
+    specs,
     query: querySig,
-    values: options.values,
-    onWrite: options.onWrite,
+    values: options.values ?? options.settingsData?.values,
+    onWrite:
+      options.onWrite ??
+      (options.settingsData
+        ? (key, value) => options.settingsData?.write(key, value)
+        : undefined),
     loadFonts,
     getEndpoints,
     container: options.container,
+    settingsData: options.settingsData,
   });
   disposables.add(() => fields.destroy());
   root.appendChild(fields.element);

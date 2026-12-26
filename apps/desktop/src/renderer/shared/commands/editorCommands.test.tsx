@@ -17,7 +17,7 @@ import {
   testKeybindingService as keybindingService,
 } from "./testUtils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getSetting } from "../../features/settings";
+import { getHostPresentation } from "../app/hostPresentation";
 import {
   type EditorControllerRegistry,
   getEditorControllerRegistry,
@@ -140,11 +140,11 @@ describe("editor:find / editor:replace", () => {
   });
 
   it("toggles the line-number setting from the palette", () => {
-    const before = getSetting("showLineNumbers");
+    const before = getHostPresentation().settingsData.get("showLineNumbers");
     commandService.execute("editor:toggle-line-numbers");
-    expect(getSetting("showLineNumbers")).toBe(!before);
+    expect(getHostPresentation().settingsData.get("showLineNumbers")).toBe(!before);
     commandService.execute("editor:toggle-line-numbers");
-    expect(getSetting("showLineNumbers")).toBe(before);
+    expect(getHostPresentation().settingsData.get("showLineNumbers")).toBe(before);
   });
 
   it("hides guarded commands from the palette in reading mode", () => {

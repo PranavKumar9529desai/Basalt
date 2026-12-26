@@ -3,7 +3,7 @@ import { EditorView } from "@codemirror/view";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getEditorControllerRegistry } from "../../features/editor";
-import { bindSettingsClient, getSetting } from "../../features/settings";
+import { getHostPresentation } from "../app/hostPresentation";
 import { EventBus, SettingsClient } from "../app";
 import { resetTestWorkspace, unregisterTestEditor } from "./testUtils";
 import { editorNavInsertCommandDeclarations } from "./editorNavInsertCommands";
@@ -77,7 +77,8 @@ describe("editor navigation and insertion commands", () => {
       pendingCount: 0,
       droppedFrames: 0,
     } as never;
-    unbindSettings = bindSettingsClient(
+    resetTestWorkspace();
+    unbindSettings = getHostPresentation().bindSettingsClient(
       new SettingsClient(transport, new EventBus()),
     );
     declareForTest(editorNavInsertCommandDeclarations());
@@ -169,32 +170,32 @@ describe("editor navigation and insertion commands", () => {
   });
 
   it("editor:toggle-readable-line-length toggles the canonical setting and persists it", () => {
-    const before = getSetting("readableLineLength");
+    const before = getHostPresentation().settingsData.get("readableLineLength");
 
     expect(commandService.execute("editor:toggle-readable-line-length")).toBe(
       true,
     );
-    expect(getSetting("readableLineLength")).toBe(!before);
+    expect(getHostPresentation().settingsData.get("readableLineLength")).toBe(!before);
     expect(hostCall).toHaveBeenCalledWith("set_setting", {
       key: "readableLineLength",
       value: !before,
     });
 
     commandService.execute("editor:toggle-readable-line-length");
-    expect(getSetting("readableLineLength")).toBe(before);
+    expect(getHostPresentation().settingsData.get("readableLineLength")).toBe(before);
   });
 
   it("editor:toggle-spellcheck toggles the canonical setting and persists it", () => {
-    const before = getSetting("spellcheck");
+    const before = getHostPresentation().settingsData.get("spellcheck");
 
     expect(commandService.execute("editor:toggle-spellcheck")).toBe(true);
-    expect(getSetting("spellcheck")).toBe(!before);
+    expect(getHostPresentation().settingsData.get("spellcheck")).toBe(!before);
     expect(hostCall).toHaveBeenCalledWith("set_setting", {
       key: "spellcheck",
       value: !before,
     });
 
     commandService.execute("editor:toggle-spellcheck");
-    expect(getSetting("spellcheck")).toBe(before);
+    expect(getHostPresentation().settingsData.get("spellcheck")).toBe(before);
   });
 });

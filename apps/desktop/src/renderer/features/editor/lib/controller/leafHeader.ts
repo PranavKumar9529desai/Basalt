@@ -8,7 +8,6 @@ import {
 import { DisposableStore, basenameWithoutMd } from "@workspace/utils/pure";
 import type { ViewTabInfo } from "@workspace/app-api";
 import type { EditorViewServices } from "../../types";
-import { useRenameSignalStore } from "../../store";
 
 export interface LeafHeaderOptions {
   readonly slot: HTMLElement;
@@ -54,6 +53,10 @@ export function mountLeafHeader(options: LeafHeaderOptions): LeafHeaderHandle {
   let destroyed = false;
   let sourceStem = readLiveStem(services, tab);
   let spellcheck = services.getEditorSettings?.()?.spellcheck ?? true;
+  const renameSignal = services.renameSignal;
+  if (!renameSignal) {
+    throw new Error("EditorViewServices.renameSignal is required.");
+  }
 
   let displayButton: VanillaControl<VanillaButtonOptions> | null = null;
   let editWrapper: HTMLDivElement | null = null;
@@ -62,7 +65,7 @@ export function mountLeafHeader(options: LeafHeaderOptions): LeafHeaderHandle {
   let modeDisposables = new DisposableStore();
 
   const currentRenameEpoch = (tabId: string): number => {
-    const state = useRenameSignalStore.getState();
+    const state = renameSignal.getState();
     return state.tabId === tabId ? state.seq : 0;
   };
   let mountedEpoch = currentRenameEpoch(tab.id);
@@ -252,7 +255,7 @@ export function mountLeafHeader(options: LeafHeaderOptions): LeafHeaderHandle {
   }
 
   disposables.add(
-    useRenameSignalStore.subscribe((state) => {
+    renameSignal.subscribe((state) => {
       if (destroyed || state.tabId !== tab.id) return;
       if (state.seq > mountedEpoch) {
         mountedEpoch = state.seq;

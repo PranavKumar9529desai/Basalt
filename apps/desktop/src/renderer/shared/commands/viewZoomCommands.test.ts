@@ -4,10 +4,13 @@ import { createCommandService } from "@workspace/commands/pure";
 import { createKeybindingService } from "@workspace/keybindings/pure";
 import {
   EDITOR_FONT_SIZE_BOUNDS,
-  useSettingsModalStore,
-  useSettingsStore,
   ZOOM_BOUNDS,
-} from "../../features/settings";
+} from "../../features/settings/runtime";
+import { getHostPresentation } from "../app/hostPresentation";
+import {
+  clearTestWorkspace,
+  resetTestWorkspace,
+} from "./testUtils";
 import {
   resetAppZoom,
   resetEditorFontSize,
@@ -15,58 +18,55 @@ import {
   viewZoomCommandDeclarations,
 } from "./viewZoomCommands";
 
-describe("viewZoomCommands", () => {
-  const originalValues = useSettingsStore.getState().values;
+function settingsData() {
+  return getHostPresentation().settingsData;
+}
+function settingsModal() {
+  return getHostPresentation().settingsModal;
+}
 
+describe("viewZoomCommands", () => {
   beforeEach(() => {
-    useSettingsStore.setState({
-      values: { ...originalValues, zoomLevel: 100, editorFontSize: 16 },
-    });
-    useSettingsModalStore.setState({
+    resetTestWorkspace();
+    settingsData().set("zoomLevel", 100);
+    settingsData().set("editorFontSize", 16);
+    settingsModal().setState({
       zoomIndicator: { label: null, visible: false },
     });
   });
 
   afterEach(() => {
-    useSettingsStore.setState({ values: originalValues });
-    useSettingsModalStore.setState({
-      zoomIndicator: { label: null, visible: false },
-    });
+    clearTestWorkspace();
   });
 
   it("steps app zoom by 10% and clamps to [50, 200]", () => {
     expect(stepAppZoom(10)).toBe(110);
-    expect(useSettingsStore.getState().values.zoomLevel).toBe(110);
-    expect(useSettingsModalStore.getState().zoomIndicator).toEqual({
+    expect(settingsData().getSnapshot().zoomLevel).toBe(110);
+    expect(settingsModal().getState().zoomIndicator).toEqual({
       label: "110%",
       visible: true,
     });
 
-    useSettingsStore.setState({
-      values: { ...originalValues, zoomLevel: ZOOM_BOUNDS.max },
-    });
+    settingsData().set("zoomLevel", ZOOM_BOUNDS.max);
     expect(stepAppZoom(10)).toBe(ZOOM_BOUNDS.max);
 
-    useSettingsStore.setState({
-      values: { ...originalValues, zoomLevel: ZOOM_BOUNDS.min },
-    });
+    settingsData().set("zoomLevel", ZOOM_BOUNDS.min);
     expect(stepAppZoom(-10)).toBe(ZOOM_BOUNDS.min);
   });
 
   it("resets app zoom and editor font size to defaults", () => {
-    useSettingsStore.setState({
-      values: { ...originalValues, zoomLevel: 140, editorFontSize: 22 },
-    });
+    settingsData().set("zoomLevel", 140);
+    settingsData().set("editorFontSize", 22);
     expect(resetAppZoom()).toBe(ZOOM_BOUNDS.default);
-    expect(useSettingsStore.getState().values.zoomLevel).toBe(100);
-    expect(useSettingsModalStore.getState().zoomIndicator).toEqual({
+    expect(settingsData().getSnapshot().zoomLevel).toBe(100);
+    expect(settingsModal().getState().zoomIndicator).toEqual({
       label: "100%",
       visible: true,
     });
 
     expect(resetEditorFontSize()).toBe(EDITOR_FONT_SIZE_BOUNDS.default);
-    expect(useSettingsStore.getState().values.editorFontSize).toBe(16);
-    expect(useSettingsModalStore.getState().zoomIndicator).toEqual({
+    expect(settingsData().getSnapshot().editorFontSize).toBe(16);
+    expect(settingsModal().getState().zoomIndicator).toEqual({
       label: "16px",
       visible: true,
     });
@@ -87,12 +87,12 @@ describe("viewZoomCommands", () => {
     expect(byId.get("view:reset-editor-font")).toBeDefined();
 
     byId.get("view:zoom-in")?.action();
-    expect(useSettingsStore.getState().values.zoomLevel).toBe(110);
+    expect(settingsData().getSnapshot().zoomLevel).toBe(110);
     byId.get("view:zoom-out")?.action();
-    expect(useSettingsStore.getState().values.zoomLevel).toBe(100);
+    expect(settingsData().getSnapshot().zoomLevel).toBe(100);
     byId.get("view:zoom-in")?.action();
     byId.get("view:zoom-reset")?.action();
-    expect(useSettingsStore.getState().values.zoomLevel).toBe(100);
+    expect(settingsData().getSnapshot().zoomLevel).toBe(100);
   });
 
   it("executes bypassIsolation bindings even inside an isolated modal scope", () => {

@@ -26,7 +26,7 @@ interface NodeDescriptor {
 const INTERACTIVE_SELECTOR =
   'button, a[href], input, textarea, select, [role="option"], [role="menuitem"], [role="tab"], [role="treeitem"]';
 const ROW_SELECTOR = '[role="option"], [role="treeitem"], [role="tab"]';
-const CLIPPING_OVERFLOW = new Set(["hidden", "clip", "auto", "scroll"]);
+const CLIPPING_OVERFLOW: ReadonlySet<string> = new Set(["hidden", "clip", "auto", "scroll"]);
 
 function resolveSurfaceRoot(surface: string): HTMLElement | null {
   if (!(AUDIT_SURFACES as readonly string[]).includes(surface)) {

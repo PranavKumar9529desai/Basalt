@@ -3,8 +3,7 @@ import type { PluginInfo } from "../../plugins/types";
 
 /**
  * CommunityPluginRoster — the plugin manager data the "Community plugins"
- * section renders. The plugins feature owns the store; app-shell wires the
- * roster into this pure signal bridge.
+ * section renders. Host presentation owns one roster signal instance.
  */
 export interface CommunityPluginRoster {
   plugins: PluginInfo[];
@@ -14,15 +13,21 @@ export interface CommunityPluginRoster {
   togglePlugin: (id: string, enabled: boolean) => Promise<void>;
 }
 
-const rosterSignal = signal<CommunityPluginRoster | null>(null);
+export interface CommunityRosterStore {
+  readonly roster: ReadonlySignal<CommunityPluginRoster | null>;
+  set(roster: CommunityPluginRoster | null): void;
+  dispose(): void;
+}
 
-/** Reactive roster read by the native Community plugins section. */
-export const communityPluginsSignal: ReadonlySignal<CommunityPluginRoster | null> =
-  rosterSignal;
-
-/** Publish the active host plugin roster (or clear it on vault teardown). */
-export function setCommunityPluginRoster(
-  roster: CommunityPluginRoster | null,
-): void {
-  rosterSignal.set(roster);
+export function createCommunityRosterStore(): CommunityRosterStore {
+  const rosterSignal = signal<CommunityPluginRoster | null>(null);
+  return {
+    roster: rosterSignal,
+    set(roster): void {
+      rosterSignal.set(roster);
+    },
+    dispose(): void {
+      rosterSignal.set(null);
+    },
+  };
 }

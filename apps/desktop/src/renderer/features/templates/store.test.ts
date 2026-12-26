@@ -1,15 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  createTemplatesPresentation,
   rankTemplatesByRecents,
-  useTemplatePickerStore,
-  useTemplateRecentsStore,
+  type TemplatesPresentation,
 } from "./store";
 
-const { listTemplateNames } = vi.hoisted(() => ({
-  listTemplateNames: vi.fn<() => Promise<string[]>>(async () => []),
-}));
-
-vi.mock("./lib/templateNames", () => ({ listTemplateNames }));
+let useTemplatePickerStore: TemplatesPresentation["picker"];
+let useTemplateRecentsStore: TemplatesPresentation["recents"];
+let templates: TemplatesPresentation;
+const listTemplateNames = vi.fn<() => Promise<string[]>>(async () => []);
 
 function deferred<T>(): {
   promise: Promise<T>;
@@ -42,6 +41,15 @@ describe("rankTemplatesByRecents", () => {
 });
 
 describe("useTemplateRecentsStore", () => {
+  beforeEach(() => {
+    templates = createTemplatesPresentation({
+      listTemplateNames: () => listTemplateNames(),
+      readTemplate: async () => "",
+    });
+    useTemplatePickerStore = templates.picker;
+    useTemplateRecentsStore = templates.recents;
+  });
+
   it("records recent templates and caps at 10 items", () => {
     useTemplateRecentsStore.getState().clearRecents();
     expect(useTemplateRecentsStore.getState().recentTemplates).toEqual([]);
@@ -72,13 +80,18 @@ describe("useTemplateRecentsStore", () => {
 
 describe("useTemplatePickerStore", () => {
   beforeEach(() => {
-    vi.mocked(listTemplateNames).mockReset();
-    useTemplatePickerStore.getState().reset();
-    useTemplateRecentsStore.getState().clearRecents();
+    listTemplateNames.mockReset();
+    listTemplateNames.mockResolvedValue([]);
+    templates = createTemplatesPresentation({
+      listTemplateNames: () => listTemplateNames(),
+      readTemplate: async () => "",
+    });
+    useTemplatePickerStore = templates.picker;
+    useTemplateRecentsStore = templates.recents;
   });
 
   it("open loads templates ranked by recents, reset clears the picker", async () => {
-    vi.mocked(listTemplateNames).mockResolvedValue(["b.md", "a.md"]);
+    listTemplateNames.mockResolvedValue(["b.md", "a.md"]);
     useTemplatePickerStore.getState().open();
     await flushMicrotasks();
 
@@ -98,7 +111,7 @@ describe("useTemplatePickerStore", () => {
 
   it("close during a load drops the late result", async () => {
     const load = deferred<string[]>();
-    vi.mocked(listTemplateNames).mockImplementationOnce(() => load.promise);
+    listTemplateNames.mockImplementationOnce(() => load.promise);
 
     const store = useTemplatePickerStore.getState();
     store.open();
@@ -114,7 +127,7 @@ describe("useTemplatePickerStore", () => {
 
   it("reset during a load drops the late result", async () => {
     const load = deferred<string[]>();
-    vi.mocked(listTemplateNames).mockImplementationOnce(() => load.promise);
+    listTemplateNames.mockImplementationOnce(() => load.promise);
 
     useTemplatePickerStore.getState().open();
     useTemplatePickerStore.getState().reset();
@@ -130,7 +143,7 @@ describe("useTemplatePickerStore", () => {
   it("a superseded open does not overwrite a newer open", async () => {
     const first = deferred<string[]>();
     const second = deferred<string[]>();
-    vi.mocked(listTemplateNames)
+    listTemplateNames
       .mockImplementationOnce(() => first.promise)
       .mockImplementationOnce(() => second.promise);
 

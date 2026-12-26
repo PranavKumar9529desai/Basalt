@@ -11,15 +11,12 @@ import { cn } from "@workspace/ui/lib/utils";
 import {
   DisposableStore,
   effect,
-  signal,
   type ReadonlySignal,
-  type Signal,
 } from "@workspace/utils/pure";
 import {
-  getSettingSignal,
+  createSettingsDataStore,
   settingScope,
-  useSettingsStore,
-  writeSetting,
+  type SettingsDataStore,
 } from "../../lib/settings-data";
 import type { SettingItemSpec } from "../../types";
 import {
@@ -89,6 +86,7 @@ export interface NativeSettingsFieldsOptions {
   loadFonts?: () => Promise<string[]>;
   getEndpoints?: () => EndpointTables | null;
   container?: HTMLElement;
+  settingsData?: SettingsDataStore;
 }
 
 export interface NativeSettingsFieldsHandle {
@@ -125,19 +123,6 @@ function groupSpecs(specs: readonly SettingItemSpec[]): SettingGroupDef[] {
   return groups;
 }
 
-function createStoreValuesSignal(
-  disposables: DisposableStore,
-): Signal<Readonly<Record<string, unknown>>> {
-  const valuesSig = signal<Readonly<Record<string, unknown>>>(
-    useSettingsStore.getState().values,
-  );
-  const unsubscribe = useSettingsStore.subscribe((state) => {
-    valuesSig.set(state.values);
-  });
-  disposables.add(unsubscribe);
-  return valuesSig;
-}
-
 export function mountSettingsFields(
   options: NativeSettingsFieldsOptions,
 ): NativeSettingsFieldsHandle {
@@ -145,8 +130,18 @@ export function mountSettingsFields(
   const root = document.createElement("div");
   root.className = "space-y-6";
 
-  const valuesSig = options.values ?? createStoreValuesSignal(disposables);
-  const write = options.onWrite ?? writeSetting;
+  const ownedSettingsData = options.settingsData
+    ? null
+    : createSettingsDataStore();
+  const settingsData = options.settingsData ?? ownedSettingsData!;
+  if (ownedSettingsData) {
+    disposables.add(() => ownedSettingsData.dispose());
+  }
+  const valuesSig: ReadonlySignal<Readonly<Record<string, unknown>>> =
+    options.values ?? settingsData.values;
+  const write =
+    options.onWrite ?? ((key: string, value: unknown) =>
+      settingsData.write(key, value));
 
   const groups = groupSpecs(options.specs);
   for (const group of groups) {
@@ -221,7 +216,7 @@ export function mountSettingsFields(
       };
 
       const hostSignal =
-        spec.key && !options.values ? getSettingSignal(spec.key) : undefined;
+        spec.key && !options.values ? settingsData.getSignal(spec.key) : undefined;
       const initialVal = spec.key
         ? hostSignal
           ? hostSignal.get()

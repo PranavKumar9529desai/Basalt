@@ -2638,6 +2638,227 @@ const noReactInRuntimeLayers = {
   },
 };
 
+/**
+ * Rule: no-module-mutable-singleton (G2)
+ *
+ * No module-level mutable state outside a host or vault owner. Scans the
+ * host/shared/app-shell runtime layers, boot-safe feature `runtime.ts` entries,
+ * and pure contract/utility packages. Banned top-level shapes:
+ *   - `let` / `var` declarations
+ *   - mutable `Map`/`Set`/`WeakMap`/`WeakSet`, emitters, or store/signal/
+ *     controller/service/manager/cache singletons created at module scope
+ *   - top-level factory calls (`createSignalStore`, `signal`, ...)
+ *
+ * `main.ts`/`earlyIpc.ts` are the single boot bootstrap and are exempt. Only
+ * documented single-owner refs (the active runtime/host refs, the canonical
+ * signal scheduler) and dev/bench-only instrumentation modules are allowlisted
+ * with explicit reasons — never whole store families.
+ */
+const G2_ALLOWED_MODULE_STATE = new Map([
+  [
+    "apps/desktop/src/renderer/shared/actions/appRuntimeRef.ts",
+    "documented active vault-runtime reference (single host/vault owner seam)",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/session/hostRef.ts",
+    "documented active host reference (single host owner seam)",
+  ],
+  [
+    "packages/utils/src/signal.ts",
+    "synchronous signal evaluation scheduler state of the single signal primitive",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/commands/testUtils.ts",
+    "test-only command/keybinding fixture harness",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/benchmarks/tti/marks.ts",
+    "boot TTI mark recorder for the single boot measurement session",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/benchmarks/tti/report.ts",
+    "single-write TTI report latch for the boot measurement session",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/benchmarks/noteOpen.ts",
+    "dev/bench-only note-open harness run counters",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/benchmarks/services.ts",
+    "dev/bench-only bench pane and trace latches",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/commands/devBenchmarks.ts",
+    "dev/bench-only command watchdog and re-entrancy latches",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/agent/bridge.ts",
+    "dev/bench-only UI SDK agent bridge singleton",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/agent/tools/probe.ts",
+    "dev/bench-only frame probe session state",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/agent/tools/probe-ipc.ts",
+    "dev/bench-only probe IPC timeline buffer",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/agent/tools/probe-snapshot.ts",
+    "dev/bench-only probe input identity map",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/agent/tools/probe-surfaces.ts",
+    "dev/bench-only probe surface open/restore state",
+  ],
+  [
+    "apps/desktop/src/renderer/shared/agent/tools/vaultFixture.ts",
+    "dev/bench-only agent fixture seed tracker",
+  ],
+]);
+
+function g2Relative(file) {
+  for (const marker of ["/apps/", "/packages/"]) {
+    const index = file.indexOf(marker);
+    if (index !== -1) return file.slice(index + 1);
+  }
+  return file;
+}
+
+function isG2ScopedFile(file) {
+  const rel = g2Relative(file);
+  if (
+    rel === "apps/desktop/src/renderer/main.ts" ||
+    rel === "apps/desktop/src/renderer/earlyIpc.ts"
+  ) {
+    return false;
+  }
+  return (
+    rel.startsWith("apps/desktop/src/renderer/app-shell/") ||
+    rel.startsWith("apps/desktop/src/renderer/shared/") ||
+    /^apps\/desktop\/src\/renderer\/features\/[^/]+\/runtime\.ts$/.test(rel) ||
+    rel.startsWith("packages/app-api/src/") ||
+    rel.startsWith("packages/utils/src/")
+  );
+}
+
+function isTopLevelDeclaration(node) {
+  const parent = node.parent;
+  if (!parent) return true;
+  if (parent.type === "Program") return true;
+  return (
+    parent.type === "ExportNamedDeclaration" &&
+    (parent.parent === undefined || parent.parent?.type === "Program")
+  );
+}
+
+function isReadonlyTypeAnnotation(id) {
+  const annotation = id?.typeAnnotation?.typeAnnotation ?? id?.typeAnnotation;
+  if (!annotation) return false;
+  let name;
+  if (annotation.type === "TSTypeReference") {
+    name = annotation.typeName?.name ?? annotation.typeName?.right?.name;
+  } else if (annotation.type === "Identifier") {
+    name = annotation.name;
+  }
+  return (
+    typeof name === "string" &&
+    /^(?:ReadonlySet|ReadonlyMap|ReadonlyArray|Readonly)$/.test(name)
+  );
+}
+
+const G2_MUTABLE_CONTAINERS = new Set([
+  "Map",
+  "Set",
+  "WeakMap",
+  "WeakSet",
+  "EventEmitter",
+  "Emitter",
+  "EventBus",
+  "EventTarget",
+  "Subject",
+  "BehaviorSubject",
+  "ReplaySubject",
+]);
+const G2_STATELESS_CONSTRUCTORS = new Set([
+  "AbortController",
+  "AbortSignal",
+  "Date",
+  "Error",
+  "RegExp",
+  "TextDecoder",
+  "TextEncoder",
+  "URL",
+  "URLSearchParams",
+]);
+const G2_SINGLETON_CONSTRUCTOR =
+  /(?:Store|Signal|Emitter|Bus|Registry|Cache|Controller|Manager|Service|Ref|Probe|Sampler)$/;
+const G2_FACTORY_CALL = /^(?:(?:create|make)[A-Z]|signal$|computed$)/;
+
+function g2CalleeName(callee) {
+  if (!callee) return undefined;
+  if (callee.type === "Identifier") return callee.name;
+  if (callee.type === "MemberExpression" || callee.type === "OptionalMemberExpression") {
+    return callee.property?.name;
+  }
+  return undefined;
+}
+
+const noModuleMutableSingleton = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!isG2ScopedFile(file)) return {};
+    if (isTestFile(file)) return {};
+    const rel = g2Relative(file);
+    if (G2_ALLOWED_MODULE_STATE.has(rel)) return {};
+
+    const report = (node, what) => {
+      context.report({
+        node,
+        message:
+          `G2 module-mutable-singleton: top-level ${what} in ${rel}. ` +
+          `Module-level mutable state must live on the host/vault owner ` +
+          `(App/BasaltHost/VaultPresentation) and be injected/disposed; ` +
+          `only documented single-owner refs or dev/bench instrumentation ` +
+          `are allowlisted with a reason.`,
+      });
+    };
+
+    return {
+      VariableDeclaration(node) {
+        if (!isTopLevelDeclaration(node)) return;
+        for (const decl of node.declarations) {
+          if (node.kind === "let" || node.kind === "var") {
+            report(decl, `${node.kind} "${decl.id?.name ?? "<binding>"}"`);
+            continue;
+          }
+          if (node.kind !== "const") continue;
+          if (isReadonlyTypeAnnotation(decl.id)) continue;
+          const init = decl.init;
+          if (!init) continue;
+          if (init.type === "NewExpression") {
+            const name = g2CalleeName(init.callee);
+            if (
+              typeof name === "string" &&
+              !G2_STATELESS_CONSTRUCTORS.has(name) &&
+              (G2_MUTABLE_CONTAINERS.has(name) ||
+                G2_SINGLETON_CONSTRUCTOR.test(name))
+            ) {
+              report(decl, `singleton instance "new ${name}()"`);
+            }
+          } else if (init.type === "CallExpression") {
+            const name = g2CalleeName(init.callee);
+            if (typeof name === "string" && G2_FACTORY_CALL.test(name)) {
+              report(decl, `factory singleton "${name}()"`);
+            }
+          }
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -2677,5 +2898,6 @@ export default {
     "no-adhoc-icon-dom": noAdhocIconDom,
     "no-adhoc-prompt-virtualizer": noAdhocPromptVirtualizer,
     "no-react-in-runtime-layers": noReactInRuntimeLayers,
+    "no-module-mutable-singleton": noModuleMutableSingleton,
   },
 };

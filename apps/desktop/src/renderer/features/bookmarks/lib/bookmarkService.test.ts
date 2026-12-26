@@ -1,17 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  addBookmark,
-  attachBookmarkService,
   createBookmarkService,
-  createGroup,
-  detachBookmarkService,
-  getBookmarksSnapshot,
-  isPathBookmarked,
-  loadBookmarks,
-  renameBookmark,
-  resetBookmarks,
-  subscribeBookmarks,
-  toggleBookmarkPath,
+  type BookmarkService,
 } from "./bookmarkService";
 import * as persistence from "./persistence";
 import type { BookmarkItem } from "../types";
@@ -44,37 +34,35 @@ function deferred<T>() {
 }
 
 describe("bookmarkService", () => {
+  let service: BookmarkService;
+
   beforeEach(() => {
     vi.clearAllMocks();
     vaultPathRef.current = "/vault-a";
-    detachBookmarkService();
-    attachBookmarkService(
-      createBookmarkService({
-        getVaultPath: () => vaultPathRef.current,
-        getTransport: () => ({}) as never,
-      }),
-    );
-    resetBookmarks();
+    service = createBookmarkService({
+      getVaultPath: () => vaultPathRef.current,
+      getTransport: () => ({}) as never,
+    });
     vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([]);
     vi.mocked(persistence.saveBookmarksToBackend).mockResolvedValue(undefined);
   });
 
   afterEach(() => {
-    detachBookmarkService();
+    service.dispose();
   });
 
   it("publishes loaded items to subscribers and the snapshot", async () => {
     const items = [file("f1", "notes/a.md")];
     vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue(items);
     const seen: BookmarkItem[][] = [];
-    const off = subscribeBookmarks((next) => seen.push(next));
+    const off = service.subscribe((next) => seen.push(next));
 
-    const loaded = await loadBookmarks();
+    const loaded = await service.load();
 
     expect(loaded).toEqual(items);
-    expect(getBookmarksSnapshot()).toEqual(items);
+    expect(service.getSnapshot()).toEqual(items);
     expect(seen).toContainEqual(items);
-    expect(isPathBookmarked("notes/a.md")).toBe(true);
+    expect(service.isPathBookmarked("notes/a.md")).toBe(true);
     off();
   });
 
@@ -83,17 +71,17 @@ describe("bookmarkService", () => {
       file("f1", "notes/a.md"),
     ]);
 
-    await addBookmark({ type: "file", path: "notes/b.md", title: "B" });
+    await service.addBookmark({ type: "file", path: "notes/b.md", title: "B" });
 
     const saved = vi.mocked(persistence.saveBookmarksToBackend).mock
       .calls[0]?.[0];
     expect(saved).toHaveLength(2);
     expect(saved?.[1]).toMatchObject({ type: "file", path: "notes/b.md" });
-    expect(getBookmarksSnapshot()).toEqual(saved);
+    expect(service.getSnapshot()).toEqual(saved);
   });
 
   it("creates a group inside the pulled tree and returns its id", async () => {
-    const groupId = await createGroup("Work");
+    const groupId = await service.createGroup("Work");
     const saved = vi.mocked(persistence.saveBookmarksToBackend).mock
       .calls[0]?.[0];
     expect(saved).toHaveLength(1);
@@ -110,7 +98,7 @@ describe("bookmarkService", () => {
       file("f1", "notes/a.md", "Old"),
     ]);
 
-    await renameBookmark("f1", "New");
+    await service.renameBookmark("f1", "New");
     expect(
       vi.mocked(persistence.saveBookmarksToBackend).mock.calls[0]?.[0]?.[0]
         ?.title,
@@ -119,11 +107,11 @@ describe("bookmarkService", () => {
     vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([
       file("f1", "notes/a.md", "New"),
     ]);
-    await toggleBookmarkPath("notes/a.md", "file");
+    await service.toggleBookmarkPath("notes/a.md", "file");
     const lastSave = vi.mocked(persistence.saveBookmarksToBackend).mock
       .calls.at(-1)?.[0];
     expect(lastSave).toEqual([]);
-    expect(isPathBookmarked("notes/a.md")).toBe(false);
+    expect(service.isPathBookmarked("notes/a.md")).toBe(false);
   });
 
   it("discards a load that settles after a vault reset", async () => {
@@ -132,12 +120,12 @@ describe("bookmarkService", () => {
       pending.promise,
     );
 
-    const pull = loadBookmarks();
-    resetBookmarks();
+    const pull = service.load();
+    service.reset();
     pending.resolve([file("old", "old-vault.md")]);
     await pull;
 
-    expect(getBookmarksSnapshot()).toEqual([]);
+    expect(service.getSnapshot()).toEqual([]);
   });
 
   it("aborts the save when the vault changes during a mutation load", async () => {
@@ -146,24 +134,24 @@ describe("bookmarkService", () => {
       pending.promise,
     );
 
-    const mutation = addBookmark({ type: "file", path: "notes/x.md" });
+    const mutation = service.addBookmark({ type: "file", path: "notes/x.md" });
     vaultPathRef.current = "/vault-b";
     pending.resolve([file("seed", "seed.md")]);
     await mutation;
 
     expect(persistence.saveBookmarksToBackend).not.toHaveBeenCalled();
-    expect(getBookmarksSnapshot()).toEqual([]);
+    expect(service.getSnapshot()).toEqual([]);
   });
 
   it("returns a stable empty snapshot on vault mismatch (no useSyncExternalStore loop)", async () => {
     vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([
       file("f1", "notes/a.md"),
     ]);
-    await loadBookmarks();
+    await service.load();
     vaultPathRef.current = "/vault-b";
-    const first = getBookmarksSnapshot();
+    const first = service.getSnapshot();
     expect(first).toEqual([]);
-    expect(getBookmarksSnapshot()).toBe(first);
+    expect(service.getSnapshot()).toBe(first);
   });
 
   it("keeps the previous snapshot when a pull fails", async () => {
@@ -172,11 +160,11 @@ describe("bookmarkService", () => {
       .mockRejectedValueOnce(new Error("offline"));
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    await loadBookmarks();
-    const loaded = await loadBookmarks();
+    await service.load();
+    const loaded = await service.load();
 
     expect(loaded).toEqual([file("f1", "notes/a.md")]);
-    expect(getBookmarksSnapshot()).toEqual([file("f1", "notes/a.md")]);
+    expect(service.getSnapshot()).toEqual([file("f1", "notes/a.md")]);
   });
 });
 
@@ -387,19 +375,5 @@ describe("BookmarkService vault-scoped instance", () => {
     expect(resetHarness.service.getSnapshot()).toEqual([]);
   });
 
-  it("attach/detach owns the legacy facade lifecycle without lingering state", async () => {
-    const h = makeHarness("/vault-a");
-    h.setBackend([fileItem("f1", "notes/a.md", "A")]);
-    const detach = attachBookmarkService(h.service);
 
-    expect(
-      await (await import("./bookmarkService")).loadBookmarks(),
-    ).toEqual([fileItem("f1", "notes/a.md", "A")]);
-    expect(getBookmarksSnapshot()).toEqual([fileItem("f1", "notes/a.md", "A")]);
-
-    detach();
-    expect(getBookmarksSnapshot()).toEqual([]);
-    expect(h.service.getSnapshot()).toEqual([]);
-    detachBookmarkService(h.service);
-  });
 });

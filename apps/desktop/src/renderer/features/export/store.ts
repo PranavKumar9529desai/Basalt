@@ -1,9 +1,9 @@
-import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
+import { createSignalStore, type SignalStore } from "@workspace/utils/pure";
 import type { ContentFeatures, ExportOptions } from "./types";
 import { DEFAULT_EXPORT_OPTIONS } from "./types";
 import { detectFeatures, EMPTY_CONTENT_FEATURES } from "./lib/contentFeatures";
 
-interface ExportStore {
+export interface ExportState {
   isOpen: boolean;
   noteContent: string | null;
   noteName: string | null;
@@ -17,35 +17,39 @@ interface ExportStore {
   setFileName: (name: string) => void;
 }
 
-export const useExportStore = createVanillaStore<ExportStore>((set) => ({
-  isOpen: false,
-  noteContent: null,
-  noteName: null,
-  notePath: null,
-  fileName: "",
-  options: DEFAULT_EXPORT_OPTIONS,
-  contentFeatures: EMPTY_CONTENT_FEATURES,
+export type ExportStore = SignalStore<ExportState>;
 
-  open: (content, name, path) => {
-    const contentFeatures = detectFeatures(content);
-    set({
-      isOpen: true,
-      noteContent: content,
-      noteName: name,
-      notePath: path,
-      fileName: name,
-      contentFeatures,
-    });
-  },
-  close: () =>
-    set({
-      isOpen: false,
-      noteContent: null,
-      noteName: null,
-      notePath: null,
-      fileName: "",
-      contentFeatures: EMPTY_CONTENT_FEATURES,
-    }),
-  setOptions: (opts) => set((s) => ({ options: { ...s.options, ...opts } })),
-  setFileName: (name) => set({ fileName: name }),
-}));
+export function createExportStore(): ExportStore {
+  return createSignalStore<ExportState>((set) => ({
+    isOpen: false,
+    noteContent: null,
+    noteName: null,
+    notePath: null,
+    fileName: "",
+    options: DEFAULT_EXPORT_OPTIONS,
+    contentFeatures: EMPTY_CONTENT_FEATURES,
+
+    open: (content, name, path) => {
+      const contentFeatures = detectFeatures(content);
+      set({
+        isOpen: true,
+        noteContent: content,
+        noteName: name,
+        notePath: path,
+        fileName: name,
+        contentFeatures,
+      });
+    },
+    close: () =>
+      set({
+        isOpen: false,
+        noteContent: null,
+        noteName: null,
+        notePath: null,
+        fileName: "",
+        contentFeatures: EMPTY_CONTENT_FEATURES,
+      }),
+    setOptions: (opts) => set((s) => ({ options: { ...s.options, ...opts } })),
+    setFileName: (name) => set({ fileName: name }),
+  }));
+}

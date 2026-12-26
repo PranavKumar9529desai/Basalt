@@ -10,6 +10,14 @@ import {
 } from "./lib/templateRuntime";
 
 export {
+  createTemplatesPresentation,
+  type TemplatePickerState,
+  type TemplatePickerStore,
+  type TemplateRecentsState,
+  type TemplateRecentsStore,
+  type TemplatesPresentation,
+} from "./store";
+export {
   createTemplateCommandDeclarations,
   createTemplatePaletteStep,
   type TemplateCommandPorts,

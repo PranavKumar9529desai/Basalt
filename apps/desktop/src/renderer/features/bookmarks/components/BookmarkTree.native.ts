@@ -10,8 +10,8 @@ import {
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import { DisposableStore } from "@workspace/utils/pure";
 import type { LeafMode } from "@workspace/utils";
-import * as bookmarkService from "../lib/bookmarkService";
-import { useBookmarksStore } from "../store";
+import type { BookmarkService } from "../lib/bookmarkService";
+import type { BookmarksCollapsedStore } from "../lib/collapsedStore";
 import type { BookmarkGroupItem, BookmarkItem } from "../types";
 import type { BookmarkViewsLike } from "./BookmarkIcon.native";
 import {
@@ -27,6 +27,8 @@ export interface BookmarkTreeOptions {
   collisionKeys: ReadonlySet<string>;
   activePath?: string | null;
   views?: BookmarkViewsLike | null;
+  service: BookmarkService;
+  collapsed: BookmarksCollapsedStore;
 }
 
 export interface BookmarkTreeHandle {
@@ -87,7 +89,7 @@ function createBookmarkGroupRowElement(
 
   const toggleCollapse = (): void => {
     if (destroyed) return;
-    useBookmarksStore.getState().toggleGroupCollapse(group.id);
+    options.collapsed.getState().toggleGroupCollapse(group.id);
   };
 
   const finishRename = (): void => {
@@ -101,7 +103,7 @@ function createBookmarkGroupRowElement(
     cancelled = true;
     const trimmed = value.trim();
     if (trimmed && trimmed !== group.title) {
-      void bookmarkService.renameBookmark(group.id, trimmed).then(
+      void options.service.renameBookmark(group.id, trimmed).then(
         finishRename,
         finishRename,
       );
@@ -184,7 +186,7 @@ function createBookmarkGroupRowElement(
       return;
     }
 
-    const collapsedGroups = useBookmarksStore.getState().collapsedGroups;
+    const collapsedGroups = options.collapsed.getState().collapsedGroups;
     const isCollapsed = Boolean(collapsedGroups[group.id]);
     const row = document.createElement("div");
     row.className =
@@ -249,11 +251,11 @@ function createBookmarkGroupRowElement(
     ],
     (value) => {
       if (value === "new-subgroup") {
-        void bookmarkService.createGroup("New Group", group.id);
+        void options.service.createGroup("New Group", group.id);
       } else if (value === "rename") {
         startRename();
       } else if (value === "delete") {
-        void bookmarkService.removeBookmark(group.id);
+        void options.service.removeBookmark(group.id);
       }
     },
   );
@@ -263,7 +265,7 @@ function createBookmarkGroupRowElement(
     for (const handle of childHandles) handle.destroy();
     childHandles = [];
     renderHeader();
-    const collapsedGroups = useBookmarksStore.getState().collapsedGroups;
+    const collapsedGroups = options.collapsed.getState().collapsedGroups;
     const isCollapsed = Boolean(collapsedGroups[group.id]);
     if (isCollapsed) return;
     const children = document.createElement("div");
@@ -332,7 +334,7 @@ export function mountBookmarkTree(
     renderNodes(options.items, element, options, handles);
   };
 
-  const unsubscribe = useBookmarksStore.subscribe(() => render());
+  const unsubscribe = options.collapsed.subscribe(() => render());
   render();
 
   return {

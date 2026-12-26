@@ -5,7 +5,7 @@
  */
 import { TaskRowService, type TaskRowQueriesPort } from "./taskRowService";
 import { getTaskContext } from "./taskContext";
-import { useTaskModalStore } from "../store";
+import type { TaskModalStore } from "../store";
 
 const service = new TaskRowService((): TaskRowQueriesPort => {
   const queries = getTaskContext().getQueries?.();
@@ -29,6 +29,10 @@ export function toggleTaskRow(
 }
 
 /** Open the create/edit modal targeting the task at (path, line). */
-export function editTaskRow(path: string, line: number): void {
-  useTaskModalStore.getState().openEdit({ path, line });
+export function editTaskRow(
+  path: string,
+  line: number,
+  store: TaskModalStore,
+): void {
+  store.getState().openEdit({ path, line });
 }

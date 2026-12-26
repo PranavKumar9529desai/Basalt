@@ -5,7 +5,6 @@
  */
 import { getActiveCommands } from "../../actions/activeServices";
 import type { ThemeId } from "@workspace/theme/manifest";
-import { setSetting } from "../../../features/settings";
 import { createHostDevBridge, type HostDevBridge } from "../../dev";
 import { installReactCommitProbe, type ReactProbeStats } from "../../perf/reactCommitProbe";
 
@@ -236,7 +235,10 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
   // `theme:<id>` writes the same setting the theme picker writes, so the
   // cascade, the editor reconfigure and the widget rebuild are the real path.
   if (name === "theme") {
-    await frameStep(`theme:${text}`, () => setSetting("theme", text as ThemeId));
+    await frameStep(`theme:${text}`, async () => {
+      const { getHostPresentation } = await import("../../app/hostPresentation");
+      getHostPresentation().settingsData.set("theme", text as ThemeId);
+    });
     return { steps: steps.length };
   }
 

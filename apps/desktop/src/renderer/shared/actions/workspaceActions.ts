@@ -23,18 +23,13 @@ import {
   type LeafMode,
 } from "@workspace/utils/pure";
 import type { OpenNoteOptions, RenameResult } from "@workspace/app-api";
-import { getSetting } from "../../features/settings";
+import type { CreateNoteResult } from "../../features/vault";
+import { getHostPresentation } from "../app/hostPresentation";
 import {
-  VaultTreeIndex,
-  refreshVaultTree,
-  useVaultExplorerStore,
-  useVaultTreeStore,
-  type CreateNoteResult,
-} from "../../features/vault";
+  getOptionalVaultPresentation,
+  getVaultPresentation,
+} from "../app/vaultPresentation";
 import { openInSystem, routeEntry, routeEntrySync } from "./openEntry";
-import {
-  prefetchNote,
-} from "../../features/editor";
 import { resolveActiveTab } from "./activeEditor";
 import { repointPaths, type PathMove } from "./repointPaths";
 import { getAppRuntime } from "./appRuntimeRef";
@@ -44,13 +39,6 @@ import {
   pruneLeafHistories,
 } from "./workspaceLeaves";
 import type { WorkspaceLeaf } from "../../features/workspace";
-
-/**
- * Monotonic intent counter: only the newest in-place open may repoint a tab
- * after its async route/memento lookups. Explicit tab/split opens still
- * complete because they create their own leaf.
- */
-let latestOpenRequest = 0;
 
 /**
  * Open a note by path — the single entry point for wikilinks, backlinks,
@@ -65,7 +53,8 @@ export async function openNote(
   path: string,
   lineOrOptions?: number | OpenNoteOptions,
 ): Promise<string | null> {
-  const requestId = ++latestOpenRequest;
+  const presentationAtStart = getOptionalVaultPresentation();
+  const requestId = presentationAtStart?.nextOpenRequestId() ?? 0;
   const runtimeAtStart = getAppRuntime();
   const startNavigationVersions = new Map<string, number>();
   if (runtimeAtStart) {
@@ -78,7 +67,7 @@ export async function openNote(
       ? { line: lineOrOptions }
       : (lineOrOptions ?? {});
   const { line, subpath, mode = "current", renameOnOpen, sourceTabId, viewMode } = opts;
-  const { treeIndex } = useVaultTreeStore.getState();
+  const { treeIndex } = (presentationAtStart ?? getVaultPresentation()).vaultTree.store.getState();
   const targetPath = isFolderUri(path)
     ? folderUriFor(folderPathFromUri(path))
     : treeIndex.byPath.get(path)?.kind === "folder"
@@ -86,7 +75,12 @@ export async function openNote(
       : path;
   const isFolder = isFolderUri(targetPath);
   if (!isFolder && !targetPath.startsWith("view://")) {
-    void prefetchNote(targetPath, getOrCreateBootTransport()).catch(() => {});
+    const cache = getOptionalVaultPresentation()?.noteIoCache;
+    if (cache) {
+      void cache
+        .prefetchNote(targetPath, getOrCreateBootTransport())
+        .catch(() => {});
+    }
   }
   const route =
     routeEntrySync(targetPath, treeIndex.byPath) ??
@@ -143,7 +137,13 @@ export async function openNote(
 
   const runtime = getAppRuntime();
   if (runtime) {
-    if (mode === "current" && requestId !== latestOpenRequest) return null;
+    if (
+      mode === "current" &&
+      presentationAtStart &&
+      !presentationAtStart.isLatestOpenRequest(requestId)
+    ) {
+      return null;
+    }
     const workspace = runtime.workspace;
     const state: Record<string, unknown> = {
       path: targetPath,
@@ -205,16 +205,17 @@ export async function openNote(
 }
 /** Resolve a wikilink target (note or folder) against the current tree in O(1). */
 export function findLinkTarget(name: string, sourcePath?: string) {
-  return useVaultTreeStore
-    .getState()
+  return getVaultPresentation()
+    .vaultTree.store.getState()
     .treeIndex.findLinkTarget(name, sourcePath);
 }
 
 /** Reveal a path in the file explorer: select it and expand the left dock. */
 export function revealFolder(relPath: string): void {
   const parent = dirname(relPath);
-  if (parent) useVaultTreeStore.getState().openFolder(parent);
-  useVaultExplorerStore.getState().selectOne(relPath);
+  const presentation = getVaultPresentation();
+  if (parent) presentation.vaultTree.store.getState().openFolder(parent);
+  presentation.vaultExplorer.getState().selectOne(relPath);
   const runtime = getAppRuntime();
   if (runtime) {
     openDockView(runtime.workspace, "left", "file-explorer");
@@ -245,8 +246,9 @@ const UNTITLED_ENDPOINTS: Record<
 };
 
 function resolveSelectedParentFolder(): string | undefined {
-  const { selectedIds } = useVaultExplorerStore.getState();
-  const { treeIndex } = useVaultTreeStore.getState();
+  const presentation = getVaultPresentation();
+  const { selectedIds } = presentation.vaultExplorer.getState();
+  const { treeIndex } = presentation.vaultTree.store.getState();
   for (const id of selectedIds) {
     const node = treeIndex.byPath.get(id);
     if (!node) continue;
@@ -264,8 +266,8 @@ export async function createUntitledLeaf(
     expectSuccess,
   );
   if (!created) return;
-  if (parent) useVaultTreeStore.getState().openFolder(parent);
-  await refreshVaultTree();
+  if (parent) getVaultPresentation().vaultTree.store.getState().openFolder(parent);
+  await getVaultPresentation().vaultTree.refresh.refresh();
   await openNote(created.path, {
     renameOnOpen: true,
     mode: "tab",
@@ -292,7 +294,7 @@ async function renameAndRepoint(
         moves.push(...result.moved.map(([from, to]) => ({ from, to })));
       }
       return moves;
-    }, refreshVaultTree);
+    }, refreshTree);
     return { ok: true, path: result.path };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -315,7 +317,7 @@ export async function renameEntry(
           .then(expectSuccess),
   );
   if (result.ok && target.isFolder) {
-    useVaultTreeStore.getState().openFolder(result.path);
+    getVaultPresentation().vaultTree.store.getState().openFolder(result.path);
   }
   return result;
 }
@@ -370,13 +372,14 @@ export async function moveEntries(
       .then(expectSuccess);
     moved = true;
     return moves;
-  }, refreshVaultTree);
+  }, refreshTree);
   return moved;
 }
 
 export function requestDeleteActiveOrSelected(): void {
-  const { selectedIds } = useVaultExplorerStore.getState();
-  const { treeIndex } = useVaultTreeStore.getState();
+  const presentation = getVaultPresentation();
+  const { selectedIds } = presentation.vaultExplorer.getState();
+  const { treeIndex } = presentation.vaultTree.store.getState();
   const selectedItems: Array<{ path: string; name: string }> = [];
   for (const id of selectedIds) {
     const node = treeIndex.byPath.get(id);
@@ -387,7 +390,7 @@ export function requestDeleteActiveOrSelected(): void {
       selectedItems.length > 1
         ? `${selectedItems.length} items`
         : selectedItems[0]!.name;
-    useVaultExplorerStore.getState().requestDelete(
+    presentation.vaultExplorer.getState().requestDelete(
       selectedItems.map((i) => i.path),
       displayName,
     );
@@ -395,20 +398,21 @@ export function requestDeleteActiveOrSelected(): void {
   }
   const active = resolveActiveTab();
   if (active?.path && !active.path.startsWith("view://")) {
-    useVaultExplorerStore
+    presentation.vaultExplorer
       .getState()
       .requestDelete([active.path], basename(active.path));
   }
 }
 
 export async function confirmDeleteEntries(): Promise<boolean> {
-  const explorer = useVaultExplorerStore.getState();
+  const presentation = getVaultPresentation();
+  const explorer = presentation.vaultExplorer.getState();
   const paths = [...explorer.pendingDeletePaths];
   if (paths.length === 0) return false;
   explorer.setIsDeleting(true);
   try {
     await trashPaths(getLiveEndpoints(), paths);
-    await refreshVaultTree();
+    await presentation.vaultTree.refresh.refresh();
     const runtime = getAppRuntime();
     if (runtime) {
       for (const leaf of runtime.workspace.getAllLeaves()) {
@@ -432,13 +436,13 @@ export async function confirmDeleteEntries(): Promise<boolean> {
     console.error("[workspaceActions] delete failed:", err);
     return false;
   } finally {
-    useVaultExplorerStore.getState().clearDeleteConfirm();
+    presentation.vaultExplorer.getState().clearDeleteConfirm();
   }
 }
 
 /** Re-fetch the vault tree from Rust (coalesced across callers). */
 export async function refreshTree(): Promise<void> {
-  await refreshVaultTree();
+  await getVaultPresentation().vaultTree.refresh.refresh();
 }
 
 /** Create a note from a wiki/quick-switcher query through the canonical
@@ -454,11 +458,12 @@ export async function createNoteFromQuery(
     notice?: (message: string) => void;
   } = {},
 ): Promise<boolean> {
-  const resolved = VaultTreeIndex.resolveCreationTarget(
-    name,
-    options.sourcePath,
-    getSetting("defaultNoteLocation") === "same-folder",
-  );
+  const sameFolder =
+    getHostPresentation().settingsData.get("defaultNoteLocation") ===
+    "same-folder";
+  const resolved = getVaultPresentation()
+    .vaultTree.store.getState()
+    .treeIndex.resolveCreationTarget(name, options.sourcePath, sameFolder);
   if (!resolved) {
     options.notice?.(
       name.trim()
@@ -481,7 +486,7 @@ export async function createNoteFromQuery(
   }
   // The tree refresh is the existing invalidation that rebuilds unresolved
   // link/embed fallbacks in every open editor.
-  await refreshVaultTree();
+  await getVaultPresentation().vaultTree.refresh.refresh();
   await openNote(result.path, {
     mode: options.mode,
     subpath: options.subpath,

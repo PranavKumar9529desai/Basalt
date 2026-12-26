@@ -2,18 +2,8 @@
  * App-control tools: `search_modal`, `quick_switcher`, `command_palette`, `command_execute`, and `ui_state`.
  */
 import { getActiveCommands } from "../../actions/activeServices";
-import {
-  useCommandPaletteStore,
-  useLightboxStore,
-} from "../../../features/editor";
-import { useExportStore } from "../../../features/export";
-import {
-  useLiveThemePreviewStore,
-  useSettingsModalStore,
-} from "../../../features/settings";
-import { useTaskModalStore } from "../../../features/tasks";
-import { useTemplatePickerStore } from "../../../features/templates";
-import { useVaultModalStore } from "../../../features/vault";
+import { getHostPresentation } from "../../app/hostPresentation";
+import { getVaultPresentation } from "../../app/vaultPresentation";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { sidedockOfLeaf } from "../../actions/workspaceLeaves";
 
@@ -90,13 +80,14 @@ export async function quickSwitcher(args: {
 
 export function commandPalette(args: { open?: boolean }): unknown {
   const open = args.open ?? true;
-  const store = useCommandPaletteStore.getState();
+  const palette = getHostPresentation().commandPalette;
+  const store = palette.getState();
   if (open) {
     store.openPalette();
   } else {
     store.closePalette();
   }
-  return { open: useCommandPaletteStore.getState().open };
+  return { open: palette.getState().open };
 }
 
 export function commandExecute(args: {
@@ -157,14 +148,16 @@ function dockSnapshot(side: "left" | "right") {
 
 export function uiState(): unknown {
   const search = getAppRuntime()?.app.search?.getState();
-  const palette = useCommandPaletteStore.getState();
-  const settings = useSettingsModalStore.getState();
-  const exportDialog = useExportStore.getState();
-  const templatePicker = useTemplatePickerStore.getState();
-  const taskModal = useTaskModalStore.getState();
-  const themePicker = useLiveThemePreviewStore.getState();
-  const lightbox = useLightboxStore.getState();
-  const vaultModal = useVaultModalStore.getState();
+  const host = getHostPresentation();
+  const vault = getVaultPresentation();
+  const palette = host.commandPalette.getState();
+  const settings = host.settingsModal.getState();
+  const exportDialog = vault.exportStore.getState();
+  const templatePicker = vault.templates.picker.getState();
+  const taskModal = vault.taskModal.getState();
+  const themePicker = host.themePreview.getState();
+  const lightbox = vault.lightbox.getState();
+  const vaultModal = vault.vaultModal.getState();
   const focused =
     document.activeElement instanceof HTMLElement &&
     document.activeElement !== document.body

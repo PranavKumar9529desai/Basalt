@@ -7,7 +7,6 @@ import {
 import type { EditorView } from "@codemirror/view";
 import type { DocumentRev, ViewTabInfo } from "@workspace/app-api";
 import { isConflict } from "@workspace/utils";
-import { invalidateNoteCache } from "../noteIO";
 import { getEditorControllerRegistry } from "../registry";
 import type { EditorController } from "./controller";
 import type {
@@ -322,7 +321,7 @@ export async function runReloadActiveFromDisk(
 ): Promise<void> {
   if (!tab || !view) return;
   try {
-    invalidateNoteCache(tab.path);
+    ctx.io.invalidateNoteCache?.(tab.path);
     const { content: text, rev } = await readNotePayload(ctx.io, tab.path);
     if (!isCurrentTarget(tab.id, tab.path)) return;
     const state = EditorState.create({ doc: text, extensions });
@@ -352,7 +351,7 @@ export function runReloadTabContent(
 ): void {
   const view = getView();
   if (isAppliedPath(path) && view) {
-    invalidateNoteCache(path);
+    ctx.io.invalidateNoteCache?.(path);
     void readNotePayload(ctx.io, path)
       .then(({ content: text, rev }) => {
         const liveView = getView();

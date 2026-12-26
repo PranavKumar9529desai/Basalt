@@ -457,6 +457,7 @@ describe("createApp", () => {
   it("registers every built-in view with a title, glyph, and navigation flag", () => {
     const dispose = registerAppViews(app, {
       services: {} as EditorViewServices,
+      presentation: app.presentation,
       getEscapeRoot: async () => {
         throw new Error("vendor escape root not used");
       },

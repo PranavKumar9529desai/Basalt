@@ -13,7 +13,6 @@ function pluginView(type: string, extensions: string[]): ViewDescriptor {
     pluginId: "com.example.plugin",
     title: type,
     navigation: true,
-    component: () => null,
   };
 }
 
@@ -38,8 +37,7 @@ describe("startPluginExtensionSync", () => {
       dataMode: "text",
       title: "Markdown",
       navigation: true,
-      component: () => null,
-    });
+      });
     await flushMicrotasks();
     expect(sync).toHaveBeenCalledTimes(1);
     expect(sync).toHaveBeenLastCalledWith(["drawio", "tldraw"]);

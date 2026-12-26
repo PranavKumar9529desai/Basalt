@@ -9,16 +9,6 @@ import {
 import { createFakeTransport, type FakeTransport } from "../shared/app/testing";
 import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import { resolveActiveController } from "../shared/actions/activeEditor";
-import { useVaultTreeStore } from "../features/vault";
-import { useBookmarksStore } from "../features/bookmarks";
-import { usePluginsStore } from "../features/plugins";
-import {
-  useTemplatePickerStore,
-  useTemplateRecentsStore,
-} from "../features/templates";
-import { useOnboardingStore } from "../features/onboarding";
-import { useSettingsStore } from "../features/settings";
-import { useVaultExplorerStore } from "../features/vault";
 import { getEditorControllerRegistry } from "../features/editor";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
 import { initWorkspaceCommandRecents } from "../shared/commands/workspaceCommandRecents";
@@ -237,7 +227,7 @@ describe("createAppRuntime", () => {
   it("saves live vault-tree folders over the hydrated snapshot slice", async () => {
     const transport = fakeTransport();
     runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
-    useVaultTreeStore.getState().setOpenFolders(["live-folder"]);
+    runtime.app.presentation.vaultTree.store.getState().setOpenFolders(["live-folder"]);
     try {
       runtime.hydrate({
         version: 4,
@@ -276,7 +266,7 @@ describe("createAppRuntime", () => {
       expect("treeExpandedFolders" in snapshot).toBe(false);
       expect("recentFiles" in snapshot).toBe(false);
     } finally {
-      useVaultTreeStore.getState().setOpenFolders([]);
+      runtime!.app.presentation.vaultTree.store.getState().setOpenFolders([]);
     }
   });
 
@@ -367,17 +357,18 @@ describe("createAppRuntime", () => {
       initialSettings: { theme: "auto" },
     });
 
+    const hostPresentation = runtime.hostPresentation;
     await runtime.app.settings.set("fileSortOrder", "name-desc");
-    expect(useSettingsStore.getState().values.fileSortOrder).toBe(
+    expect(hostPresentation.settingsData.getSnapshot().fileSortOrder).toBe(
       "name-desc",
     );
 
     const app = runtime.app;
     runtime.dispose();
     runtime = null;
-    const projected = useSettingsStore.getState().values.theme;
+    const projected = hostPresentation.settingsData.getSnapshot().theme;
     await app.settings.set("theme", "light");
-    expect(useSettingsStore.getState().values.theme).toBe(projected);
+    expect(hostPresentation.settingsData.getSnapshot().theme).toBe(projected);
   });
 
   it("clears vault-scoped stores on vault:reset with no dock mounted", () => {
@@ -389,10 +380,11 @@ describe("createAppRuntime", () => {
         dockSearchQuery: "dock",
         isSearchOpen: true,
       });
-      useTemplateRecentsStore.getState().setRecents(["daily.md"]);
+      const presentation = runtime.app.presentation;
+      presentation.templates.recents.getState().setRecents(["daily.md"]);
       setRecentCommands(["workspace:quick-switcher", "unknown:command"]);
-      useTemplatePickerStore.setState({ isOpen: true, templates: ["daily.md"] });
-      useOnboardingStore.setState({
+      presentation.templates.picker.setState({ isOpen: true, templates: ["daily.md"] });
+      presentation.onboarding.store.setState({
         status: {
           state: "pending",
           generation: 1,
@@ -409,11 +401,11 @@ describe("createAppRuntime", () => {
         },
         busy: true,
       });
-      useVaultExplorerStore.getState().selectOne("a.md");
-      useBookmarksStore.setState({
+      presentation.vaultExplorer.getState().selectOne("a.md");
+      presentation.bookmarks.collapsed.setState({
         collapsedGroups: { g1: true },
       });
-      usePluginsStore.getState().addNotice("hello");
+      presentation.plugins.store.getState().addNotice("hello");
       runtime.app.plugins.setPlugins([
         {
           id: "p1",
@@ -433,24 +425,18 @@ describe("createAppRuntime", () => {
 
       expect(runtime.app.search.getState().searchQuery).toBe("");
       expect(runtime.app.search.getState().isSearchOpen).toBe(false);
-      expect(useTemplateRecentsStore.getState().recentTemplates).toEqual([]);
+      expect(presentation.templates.recents.getState().recentTemplates).toEqual([]);
       expect(getRecentCommands()).toEqual([]);
-      expect(useTemplatePickerStore.getState().isOpen).toBe(false);
-      expect(useTemplatePickerStore.getState().templates).toEqual([]);
-      expect(useOnboardingStore.getState().status).toBeNull();
-      expect(useOnboardingStore.getState().busy).toBe(false);
-      expect(useVaultExplorerStore.getState().selectedIds.size).toBe(0);
-      expect(useBookmarksStore.getState().collapsedGroups).toEqual({});
-      expect(usePluginsStore.getState().notices).toEqual([]);
+      expect(presentation.templates.picker.getState().isOpen).toBe(false);
+      expect(presentation.templates.picker.getState().templates).toEqual([]);
+      expect(presentation.onboarding.store.getState().status).toBeNull();
+      expect(presentation.onboarding.store.getState().busy).toBe(false);
+      expect(presentation.vaultExplorer.getState().selectedIds.size).toBe(0);
+      expect(presentation.bookmarks.collapsed.getState().collapsedGroups).toEqual({});
+      expect(presentation.plugins.store.getState().notices).toEqual([]);
       expect(runtime.app.plugins.plugins).toEqual([]);
     } finally {
       runtime.app.search.reset();
-      useTemplateRecentsStore.getState().reset();
-      useTemplatePickerStore.getState().reset();
-      useOnboardingStore.getState().reset();
-      useVaultExplorerStore.getState().reset();
-      useBookmarksStore.getState().reset();
-      usePluginsStore.getState().reset();
     }
   });
 
@@ -704,11 +690,9 @@ describe("createAppRuntime", () => {
   });
 
   it("publishes community plugin roster updates while active and unsubscribes on dispose", async () => {
-    const { communityPluginsSignal } = await import(
-      "../features/settings/lib/communityPluginContext"
-    );
     const transport = fakeTransport();
     runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
+    const communityPluginsSignal = runtime.hostPresentation.communityRoster.roster;
 
     expect(communityPluginsSignal.get()).not.toBeNull();
     transport.setResult("list_plugins", [

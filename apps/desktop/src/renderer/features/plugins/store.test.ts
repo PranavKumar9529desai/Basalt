@@ -1,20 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { promptResultMock } = vi.hoisted(() => ({
-  promptResultMock: vi.fn(),
-}));
+import { createPluginsStore, type PluginsStore } from "./store";
 
-vi.mock("./lib/api", () => ({
-  pluginPromptResult: (...args: unknown[]) => promptResultMock(...args),
-}));
-
-import { usePluginsStore } from "./store";
+const promptResultMock = vi.fn();
+let usePluginsStore: PluginsStore;
 
 describe("usePluginsStore ephemeral UI state", () => {
   beforeEach(() => {
     promptResultMock.mockReset();
     promptResultMock.mockResolvedValue(undefined);
-    usePluginsStore.getState().reset();
+    usePluginsStore = createPluginsStore({
+      resolvePromptResult: promptResultMock,
+    });
   });
 
   it("adds and removes notices", () => {

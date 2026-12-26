@@ -8,7 +8,9 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 });
 
 import { createCommandService } from "@workspace/commands/pure";
-import { useVaultTreeStore, type FlatTreeNode } from "../features/vault";
+import type { FlatTreeNode } from "../features/vault/types";
+import { createVaultPresentation } from "../shared/app/vaultPresentation";
+import { createHostPresentation } from "../shared/app/hostPresentation";
 import { EventBus, type App } from "../shared/app";
 import { VaultClient } from "../shared/app/VaultClient";
 import { createClipboardService } from "../shared/services/clipboardService";
@@ -16,17 +18,21 @@ import { createWasmRuntimeService } from "../shared/session/wasmService";
 import type { Workspace } from "../features/workspace";
 import { createViewServices } from "./viewServices";
 
+const testPresentation = createVaultPresentation();
+const testHostPresentation = createHostPresentation();
+
 function testViewServiceDeps() {
   return {
     commands: createCommandService(),
     clipboard: createClipboardService({ getEndpoints: () => ({} as never) }),
     wasm: createWasmRuntimeService(),
+    hostPresentation: testHostPresentation,
   };
 }
 
 function makeServices(vaultPath: string | null) {
   return createViewServices({
-    app: {} as App,
+    app: { presentation: testPresentation } as unknown as App,
     workspace: {} as Workspace,
     vaultPath,
     ...testViewServiceDeps(),
@@ -37,7 +43,7 @@ beforeAll(async () => {
   const { installRealLinkKeyRules } = await import(
     "../features/vault/lib/linkRulesTestUtils"
   );
-  installRealLinkKeyRules();
+  testPresentation.vaultTree.setLinkKeyRules(installRealLinkKeyRules());
 });
 
 const { mockQueries } = vi.hoisted(() => ({
@@ -116,7 +122,7 @@ describe("viewServices - resolveAsset", () => {
   ];
 
   beforeEach(() => {
-    useVaultTreeStore.getState().setTreeNodes(treeNodes);
+    testPresentation.vaultTree.store.getState().setTreeNodes(treeNodes);
   });
 
   it("returns null when vaultPath is empty", () => {
@@ -197,7 +203,7 @@ describe("viewServices - indexing gate", () => {
       events,
     );
     const bundle = createViewServices({
-      app: { events, vault } as unknown as App,
+      app: { events, vault, presentation: testPresentation } as unknown as App,
       workspace: {} as Workspace,
       vaultPath: "/vault",
       ...testViewServiceDeps(),
@@ -310,7 +316,7 @@ describe("viewServices - onTabStructureChanged", () => {
       getActiveNote: () => null,
     } as unknown as Workspace;
     const bundle = createViewServices({
-      app: { events } as unknown as App,
+      app: { events, presentation: testPresentation } as unknown as App,
       workspace,
       vaultPath: "/vault",
       ...testViewServiceDeps(),
@@ -343,7 +349,7 @@ describe("viewServices - external-only file changes and bundle disposal", () => 
       events,
     );
     const bundle = createViewServices({
-      app: { events, vault } as unknown as App,
+      app: { events, vault, presentation: testPresentation } as unknown as App,
       workspace: {} as Workspace,
       vaultPath: "/vault",
       ...testViewServiceDeps(),
@@ -459,7 +465,7 @@ describe("viewServices - ViewStateRegistry single owner", () => {
     const { ViewStateRegistry } = await import("@workspace/app-api");
     const viewStates = new ViewStateRegistry();
     const bundle = createViewServices({
-      app: { viewStates } as unknown as App,
+      app: { viewStates, presentation: testPresentation } as unknown as App,
       workspace: {} as Workspace,
       vaultPath: "/vault",
       ...testViewServiceDeps(),
@@ -481,7 +487,7 @@ describe("viewServices - ViewStateRegistry single owner", () => {
       zoom: 1.5,
     });
     const bundle = createViewServices({
-      app: { viewStates } as unknown as App,
+      app: { viewStates, presentation: testPresentation } as unknown as App,
       workspace: {} as Workspace,
       vaultPath: "/vault",
       ...testViewServiceDeps(),
@@ -505,7 +511,7 @@ describe("viewServices - ViewStateRegistry single owner", () => {
     const vault = new VaultClient({} as never, events);
     vault.setSessionInfo({ vaultPath: "/vault/one", bootReady: true });
     const bundle = createViewServices({
-      app: { vault, events } as unknown as App,
+      app: { vault, events, presentation: testPresentation } as unknown as App,
       workspace: {} as Workspace,
       vaultPath: "/vault/stale",
       ...testViewServiceDeps(),
@@ -528,7 +534,7 @@ describe("viewServices - ViewStateRegistry single owner", () => {
 
     const treeChanged = vi.fn();
     bundle.services.onVaultTreeChanged?.(treeChanged);
-    useVaultTreeStore.getState().setTreeNodes([
+    testPresentation.vaultTree.store.getState().setTreeNodes([
       {
         path: "a.md",
         name: "a.md",
@@ -540,7 +546,7 @@ describe("viewServices - ViewStateRegistry single owner", () => {
     expect(treeChanged).toHaveBeenCalledTimes(1);
 
     bundle.dispose();
-    useVaultTreeStore.getState().setTreeNodes([
+    testPresentation.vaultTree.store.getState().setTreeNodes([
       {
         path: "b.md",
         name: "b.md",

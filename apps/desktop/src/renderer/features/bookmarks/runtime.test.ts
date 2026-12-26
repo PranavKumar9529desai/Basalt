@@ -6,7 +6,6 @@ import {
   activateBookmarksRuntime,
   bookmarksRuntimeDescriptor,
 } from "./runtime";
-import { getBookmarksSnapshot } from "./lib/bookmarkService";
 
 vi.mock("./lib/persistence", () => ({
   loadBookmarksFromBackend: vi.fn(),
@@ -53,7 +52,6 @@ describe("bookmarks runtime activation", () => {
 
     await runtime.service.load();
     expect(runtime.controller.getSnapshot()).toEqual(items);
-    expect(getBookmarksSnapshot()).toEqual(items);
     expect(seen).toContainEqual(items);
 
     runtime.reset();
@@ -61,10 +59,9 @@ describe("bookmarks runtime activation", () => {
     runtime.dispose();
     runtime.dispose();
     expect(runtime.controller.getSnapshot()).toEqual([]);
-    expect(getBookmarksSnapshot()).toEqual([]);
   });
 
-  it("persists mutations through the attached active service", async () => {
+  it("persists mutations through its vault-scoped service", async () => {
     const runtime = activateBookmarksRuntime({
       getVaultPath: () => "/vault-a",
       getTransport: () => ({}) as never,

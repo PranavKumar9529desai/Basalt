@@ -20,7 +20,7 @@ import {
   type PromptKeyEvent,
 } from "@workspace/ui/components/prompt";
 
-import { useCommandPaletteStore } from "../store";
+import type { CommandPaletteStore } from "../store/commandPaletteStore";
 
 interface ActiveStep {
   commandId: string;
@@ -36,10 +36,12 @@ interface LoadedStep {
 
 export interface CommandPaletteControllerDeps {
   keybindingService: KeybindingService;
+  store: CommandPaletteStore;
 }
 
 export class CommandPaletteController {
   private readonly keybindingService: KeybindingService;
+  private readonly store: CommandPaletteStore;
   private readonly commandService: CommandService;
   private readonly nav: PromptNav;
   private readonly surface: CommandPaletteSurface;
@@ -60,6 +62,7 @@ export class CommandPaletteController {
 
   constructor(deps: CommandPaletteControllerDeps) {
     this.keybindingService = deps.keybindingService;
+    this.store = deps.store;
     this.commandService = deps.keybindingService.getCommandService();
     this.nav = new PromptNav({
       wrap: true,
@@ -73,7 +76,7 @@ export class CommandPaletteController {
         if (!this.syncingNav) this.refreshSurface();
       },
     });
-    const storeState = useCommandPaletteStore.getState();
+    const storeState = this.store.getState();
     this.surface = createPaletteSurface({
       open: storeState.open,
       query: this.query,
@@ -84,7 +87,7 @@ export class CommandPaletteController {
       emptyText: undefined,
       isLoading: false,
       onOpenChange: (open) => {
-        const store = useCommandPaletteStore.getState();
+        const store = this.store.getState();
         if (open) store.openPalette();
         else store.closePalette();
       },
@@ -99,7 +102,7 @@ export class CommandPaletteController {
       onKeyDown: (event) => this.handleKeyDown(event),
     });
     this.syncFromStore();
-    this.unsubscribeStore = useCommandPaletteStore.subscribe(() =>
+    this.unsubscribeStore = this.store.subscribe(() =>
       this.onStoreChange(),
     );
     this.unsubscribePinned = subscribePinnedCommands(() => {
@@ -148,7 +151,7 @@ export class CommandPaletteController {
   private onStoreChange(): void {
     const previousOpen = this.isOpen;
     const previousInitial = this.initialStepId;
-    const state = useCommandPaletteStore.getState();
+    const state = this.store.getState();
     if (!state.open) {
       if (previousOpen) {
         this.isOpen = false;
@@ -209,7 +212,7 @@ export class CommandPaletteController {
   }
 
   private syncFromStore(): void {
-    const state = useCommandPaletteStore.getState();
+    const state = this.store.getState();
     this.isOpen = state.open;
     this.initialStepId = state.initialStepId;
     if (!this.isOpen) {
@@ -404,11 +407,11 @@ export class CommandPaletteController {
 
   private onBack(): void {
     if (this.current()) this.popStep();
-    else useCommandPaletteStore.getState().closePalette();
+    else this.store.getState().closePalette();
   }
 
   private close(): void {
-    useCommandPaletteStore.getState().closePalette();
+    this.store.getState().closePalette();
   }
 
   private onRootSelect(item: CommandItemProps): CommandPaletteStep | undefined {

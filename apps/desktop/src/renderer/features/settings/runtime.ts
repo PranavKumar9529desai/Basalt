@@ -13,16 +13,51 @@ import {
 } from "./lib/settingsCore";
 
 export {
+  createSettingsModalStore,
+  type SettingsModalController,
+  type SettingsModalState,
+  type SettingsModalStore,
+  type ZoomIndicatorState,
+} from "./store";
+export {
+  createSettingsDataStore,
+  type SettingsDataStore,
+} from "./lib/settings-data";
+export {
+  createLiveThemePreviewStore,
+  type LiveThemePreviewDeps,
+  type LiveThemePreviewEffects,
+  type LiveThemePreviewState,
+  type LiveThemePreviewStore,
+} from "./lib/liveThemePreviewCore";
+export {
+  createSettingsRegistry,
+  type SettingsRegistry,
+} from "./lib/registry";
+export {
+  createCommunityRosterStore,
+  type CommunityPluginRoster,
+  type CommunityRosterStore,
+} from "./lib/communityPluginContext";
+export {
   applyContrastLevel,
 } from "./lib/contrast-level";
 export {
   applyThemeBundle,
   VAULT_THEME_BUNDLE_STYLE_ID,
 } from "./lib/theme-bundle";
+export {
+  EDITOR_FONT_SIZE_BOUNDS,
+  SETTINGS_DEFAULTS,
+  ZOOM_BOUNDS,
+} from "./lib/settingsCore";
 export type {
   SettingsController,
   SettingsControllerOptions,
   SettingsPersist,
+  SettingsClientLike,
+  SettingsEventsLike,
+  ThemeTransitionShape,
 } from "./lib/settingsCore";
 
 export interface SettingsRuntimeActivation {

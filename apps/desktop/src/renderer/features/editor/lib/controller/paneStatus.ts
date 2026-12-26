@@ -1,7 +1,15 @@
 import type { EditorState } from "@codemirror/state";
 import type { ViewServices } from "@workspace/app-api";
-import { useEditorStatusStore } from "../../store/editorStatus";
+import type { EditorStatusStore } from "../../store/editorStatus";
 import { computeSelectionStats } from "../selectionStats";
+
+function requireEditorStatus(services: ViewServices): EditorStatusStore {
+  const store = (services as { editorStatus?: EditorStatusStore }).editorStatus;
+  if (!store) {
+    throw new Error("EditorViewServices.editorStatus is required.");
+  }
+  return store;
+}
 
 let statsWorker: Worker | undefined;
 let statsRequestId = 0;
@@ -42,7 +50,7 @@ export function publishSelectionStats(
 ): void {
   if (liveState !== state || !leafIsActive(services, leafId)) return;
   const sel = state.selection.main;
-  useEditorStatusStore
+  requireEditorStatus(services)
     .getState()
     .setSelectionStats(
       sel.empty
@@ -62,7 +70,7 @@ export function queueDocStats(
     const text =
       typeof textOrGetter === "function" ? textOrGetter() : textOrGetter;
     requestDocumentStats(text, (stats) => {
-      if (leafIsActive(services, leafId)) useEditorStatusStore.getState().setDocStats(stats);
+      if (leafIsActive(services, leafId)) requireEditorStatus(services).getState().setDocStats(stats);
     });
   };
   if (statsDebounceTimer) clearTimeout(statsDebounceTimer);

@@ -5,7 +5,8 @@
  */
 import { pathWithoutExt } from "@workspace/utils/pure";
 import type { BacklinkEntry, BacklinkMention } from "../../features/vault";
-import { findVaultNode, useVaultTreeStore } from "../../features/vault";
+import { findVaultNode } from "../../features/vault";
+import { getOptionalVaultPresentation } from "../../shared/app/vaultPresentation";
 import { resolveActiveController } from "../../shared/actions/activeEditor";
 import { openNote } from "../../shared/actions/workspaceActions";
 import type {
@@ -136,8 +137,9 @@ export class BacklinksPanelController {
     if (!targetPath || !mention.matchText) return false;
     const controller = resolveActiveController();
     if (!controller) return false;
-    const treeNodes = useVaultTreeStore.getState().treeNodes;
-    const candidate = findVaultNode(targetPath, treeNodes);
+    const treeIndex =
+      getOptionalVaultPresentation()?.vaultTree.store.getState().treeIndex;
+    const candidate = findVaultNode(targetPath, treeIndex);
     const target = candidate?.kind === "file" ? candidate : undefined;
     if (!target) return false;
 

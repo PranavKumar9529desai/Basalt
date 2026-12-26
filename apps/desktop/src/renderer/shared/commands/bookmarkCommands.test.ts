@@ -1,17 +1,10 @@
 import { declareForTest, testCommandService as commandService } from "./testUtils";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  addBookmark,
-  attachBookmarkService,
-  createBookmarkService,
-  detachBookmarkService,
-  getBookmarksSnapshot,
-  isPathBookmarked,
-  loadBookmarks,
-  resetBookmarks,
-  type BookmarkGroupItem,
-  type BookmarkItem,
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  BookmarkGroupItem,
+  BookmarkItem,
+  BookmarkInput,
 } from "../../features/bookmarks";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
@@ -76,6 +69,25 @@ vi.mock("../../features/bookmarks/lib/persistence", async (importOriginal) => {
   };
 });
 
+function bookmarksService() {
+  return getAppRuntime()!.app.presentation.bookmarks.service;
+}
+function addBookmark(item: BookmarkInput, groupId?: string) {
+  return bookmarksService().addBookmark(item, groupId);
+}
+function isPathBookmarked(path: string) {
+  return bookmarksService().isPathBookmarked(path);
+}
+function loadBookmarks() {
+  return bookmarksService().load();
+}
+function resetBookmarks() {
+  bookmarksService().reset();
+}
+function getBookmarksSnapshot() {
+  return bookmarksService().getSnapshot();
+}
+
 function group(id: string, title: string): BookmarkGroupItem {
   return { id, type: "group", title, ctime: 1, items: [] };
 }
@@ -122,13 +134,6 @@ describe("bookmark grouping commands", () => {
       return undefined as never;
     });
     resetEmptyTestWorkspace();
-    detachBookmarkService();
-    attachBookmarkService(
-      createBookmarkService({
-        getVaultPath: () => null,
-        getTransport: () => ({}) as never,
-      }),
-    );
     // `openNote` routes through `app.views`; give the test runtime a
     // registry with a markdown view so bookmark opens land in a tab.
     const views = new ViewRegistry();
@@ -157,10 +162,6 @@ describe("bookmark grouping commands", () => {
       isSearchOpen: false,
     });
     declareForTest(bookmarksCommandDeclarations());
-  });
-
-  afterEach(() => {
-    detachBookmarkService();
   });
 
   it("hides context-dependent commands until their context exists", () => {

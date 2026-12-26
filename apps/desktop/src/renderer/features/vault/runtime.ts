@@ -13,6 +13,23 @@ import {
 import { VaultTreeIndex, type TreeIndexDecodeResult } from "./lib/treeIndex";
 import { SORT_OPTIONS, type FlatTreeNode, type SortOption } from "./types";
 
+export {
+  createVaultModalStore,
+  createVaultTreePresentation,
+  type VaultModalState,
+  type VaultModalStore,
+  type VaultTreePresentation,
+  type VaultTreePresentationOptions,
+  type VaultTreeState,
+  type VaultTreeStore,
+} from "./store";
+export {
+  createVaultExplorerStore,
+  type ExplorerGhostNode,
+  type VaultExplorerState,
+  type VaultExplorerStore,
+} from "./store/explorer";
+export type { LinkKeyRules } from "./lib/treeIndex";
 export { filterVisibleRows } from "./lib/visibleNodes";
 export { parseInlineName, resolveRenameName } from "./lib/names";
 export { parentContextFor } from "./lib/parentContext";

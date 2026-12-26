@@ -1,16 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThemeId } from "@workspace/theme/manifest";
 
-vi.mock("./settings-data", () => ({
-  setSetting: vi.fn(),
-  getSetting: vi
-    .fn()
-    .mockImplementation((key: string) =>
-      key === "themeTransitionShape" ? "circle" : "",
-    ),
-  useSetting: () => undefined,
-}));
-
 vi.mock("@workspace/theme/manifest", () => {
   const themes = [
     { id: "dark" },
@@ -23,8 +13,7 @@ vi.mock("@workspace/theme/manifest", () => {
   };
 });
 
-import { getSetting, setSetting } from "./settings-data";
-import { useLiveThemePreviewStore } from "./useLiveThemePreview";
+import { createLiveThemePreviewStore } from "./liveThemePreviewCore";
 import {
   applyThemeToDOM,
   THEME_PICKER_MODAL_ID,
@@ -33,6 +22,19 @@ import {
   THEME_TRANSITION_DURATION_MS,
   triggerCircularThemeReveal,
 } from "./theme-transition";
+const setSetting = vi.fn();
+let transitionShape = "circle";
+const useLiveThemePreviewStore = createLiveThemePreviewStore({
+  effects: {
+    applyTheme: (themeId) => applyThemeToDOM(themeId),
+    runTransition: (themeId, shape, origin, onComplete) =>
+      runThemeTransition(themeId, shape, origin, onComplete),
+    refreshEditorCaches: () => {},
+  },
+  getTransitionShape: () => transitionShape as never,
+  setTheme: (themeId) => setSetting("theme", themeId),
+});
+
 type TestViewTransitionDoc = Omit<Document, "startViewTransition"> & {
   startViewTransition?: ((callback: () => Promise<void> | void) => {
     ready?: Promise<void>;
@@ -166,9 +168,7 @@ describe("theme transition", () => {
   });
 
   it("uses linear easing when native view transition selects the star reveal shape", async () => {
-    vi.mocked(getSetting).mockImplementation((key: string) =>
-      key === "themeTransitionShape" ? "star" : "",
-    );
+    transitionShape = "star";
     const root = appendRoot();
 
     const { promise: readyPromise, resolve: transitionReadyResolve } =
@@ -211,9 +211,7 @@ describe("theme transition", () => {
       testDoc.startViewTransition = undefined;
       document.documentElement.animate = originalAnimate;
       root.remove();
-      vi.mocked(getSetting).mockImplementation((key: string) =>
-        key === "themeTransitionShape" ? "circle" : "",
-      );
+      transitionShape = "circle";
     }
   });
 

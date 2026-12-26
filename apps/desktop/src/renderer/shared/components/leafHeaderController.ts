@@ -21,7 +21,7 @@ import {
   type VanillaTooltip,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import type { RenameResult } from "@workspace/app-api";
-import { useRenameSignalStore } from "../../features/editor";
+import { getVaultPresentation } from "../app/vaultPresentation";
 import {
   type Workspace,
   type WorkspaceLeaf,
@@ -339,7 +339,7 @@ export function mountLeafHeader(
       menu.setOpen(false);
       switch (value) {
         case "rename":
-          useRenameSignalStore.getState().request(current.leaf.id);
+          getVaultPresentation().renameSignal.getState().request(current.leaf.id);
           break;
         case "toggle-pin":
           current.leaf.togglePinned();

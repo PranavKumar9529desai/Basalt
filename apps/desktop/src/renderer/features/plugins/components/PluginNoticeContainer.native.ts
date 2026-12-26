@@ -4,10 +4,11 @@ import {
   type VanillaControl,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 
-import { usePluginsStore } from "../store";
+import { createPluginsStore, type PluginsStore } from "../store";
 
 export interface PluginNoticeContainerOptions {
   container?: HTMLElement;
+  store?: PluginsStore;
 }
 
 export interface PluginNoticeContainerHandle {
@@ -24,6 +25,7 @@ const NOTICE_BUTTON_CLASS =
 export function mountPluginNoticeContainer(
   options: PluginNoticeContainerOptions = {},
 ): PluginNoticeContainerHandle {
+  const store = options.store ?? createPluginsStore();
   let destroyed = false;
   let root: HTMLOutputElement | null = null;
   let buttons: Array<VanillaControl<VanillaButtonOptions>> = [];
@@ -38,7 +40,7 @@ export function mountPluginNoticeContainer(
 
   const render = (): void => {
     if (destroyed) return;
-    const notices = usePluginsStore.getState().notices;
+    const notices = store.getState().notices;
     if (notices.length === 0) {
       teardown();
       return;
@@ -58,7 +60,7 @@ export function mountPluginNoticeContainer(
       const button = mountVanillaButton({
         type: "button",
         className: NOTICE_BUTTON_CLASS,
-        onClick: () => usePluginsStore.getState().removeNotice(notice.id),
+        onClick: () => store.getState().removeNotice(notice.id),
       });
       button.element.textContent = notice.message;
       buttons.push(button);
@@ -66,7 +68,7 @@ export function mountPluginNoticeContainer(
     }
   };
 
-  const unsubscribe = usePluginsStore.subscribe(render);
+  const unsubscribe = store.subscribe(render);
   render();
 
   return {

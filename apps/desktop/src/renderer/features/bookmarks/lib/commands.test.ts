@@ -5,10 +5,7 @@ import {
 } from "@workspace/commands";
 import type { DirectTransport } from "@workspace/platform";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as bookmarkService from "./bookmarkService";
-import { attachBookmarkService, createBookmarkService, detachBookmarkService } from "./bookmarkService";
-import { useBookmarksStore } from "../store";
-import { getBookmarksSnapshot } from "./bookmarkService";
+import { createBookmarksPresentation, type BookmarksPresentation } from "../runtime";
 import { bookmarkGroupCommandDeclarations } from "./commands";
 
 const { hostCall, transport } = vi.hoisted(() => {
@@ -29,23 +26,23 @@ const testCommandServices: CommandDeclarationServices = {
 };
 
 describe("bookmark group commands", () => {
+  let bookmarks: BookmarksPresentation;
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(hostCall).mockResolvedValue([]);
-    detachBookmarkService();
-    attachBookmarkService(
-      createBookmarkService({
-        getVaultPath: () => null,
-        getTransport: () => transport,
-      }),
+    bookmarks = createBookmarksPresentation({
+      getVaultPath: () => null,
+      getTransport: () => transport,
+    });
+    defineCommands(
+      bookmarkGroupCommandDeclarations(() => bookmarks),
+      testCommandServices,
     );
-    bookmarkService.resetBookmarks();
-    useBookmarksStore.getState().reset();
-    defineCommands(bookmarkGroupCommandDeclarations(), testCommandServices);
   });
 
   afterEach(() => {
-    detachBookmarkService();
+    bookmarks.dispose();
   });
 
   it("bookmarks:create-group adds a group and persists it to the backend", async () => {
@@ -59,7 +56,7 @@ describe("bookmark group commands", () => {
         },
       });
     });
-    const items = getBookmarksSnapshot();
+    const items = bookmarks.service.getSnapshot();
     expect(items).toHaveLength(1);
     expect(items[0]?.type).toBe("group");
     expect(items[0]?.title).toBe("New Group");
@@ -80,13 +77,13 @@ describe("bookmark group commands", () => {
 
     expect(commandService.execute("bookmarks:collapse-all")).toBe(true);
     await vi.waitFor(() => {
-      expect(useBookmarksStore.getState().collapsedGroups).toEqual({
+      expect(bookmarks.collapsed.getState().collapsedGroups).toEqual({
         g1: true,
         g2: true,
       });
     });
 
     expect(commandService.execute("bookmarks:expand-all")).toBe(true);
-    expect(useBookmarksStore.getState().collapsedGroups).toEqual({});
+    expect(bookmarks.collapsed.getState().collapsedGroups).toEqual({});
   });
 });

@@ -4,7 +4,7 @@ import {
   SETTINGS_SCHEMA,
   type SettingsKey,
 } from "../../../../../../../packages/platform/src/generated/settings-schema.generated";
-import { settingScope, useSettingsStore } from "./settings-data";
+import { settingScope } from "./settings-data";
 
 // Keys accepted by basalt-onboarding::validate::IMPORT_KEYS. The scope of
 // each is derived from the canonical Rust-generated schema — never mirrored
@@ -74,11 +74,9 @@ describe("Obsidian import scope contract", () => {
       "tabSize",
       "theme",
     ]);
-    const storeDefaults = useSettingsStore.getState().values;
     for (const [key, allowed] of Object.entries(declaredSets)) {
       expect(new Set(allowed).size, key).toBe(allowed.length);
       const generatedDefault = SETTINGS_DEFAULTS[key as SettingsKey];
-      expect(generatedDefault, key).toBe(storeDefaults[key]);
       expect(allowed, key).toContain(String(generatedDefault));
     }
   });

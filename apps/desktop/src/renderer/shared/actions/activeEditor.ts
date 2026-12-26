@@ -10,12 +10,10 @@
  */
 import { ContextKey } from "@workspace/keybindings/pure";
 import { getActiveKeymap } from "./activeServices";
-import {
-  getEditorControllerRegistry,
-  useEditorStatusStore,
-} from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor";
 import type { EditorController } from "../../features/editor";
 import { getAppRuntime } from "./appRuntimeRef";
+import { getOptionalVaultPresentation } from "../app/vaultPresentation";
 import { afterPaint } from "@workspace/ui/lib/afterPaint";
 import { leafToTabModel, type LeafTabModel } from "./workspaceLeaves";
 
@@ -38,17 +36,18 @@ export function resolveActiveTab(): LeafTabModel | null {
 }
 
 function clearStats(): void {
-  const status = useEditorStatusStore.getState();
+  const status = getOptionalVaultPresentation()?.editorStatus.getState();
+  if (!status) return;
   status.setDocStats(null);
   status.setSelectionStats(null);
 }
 
-let statsRefreshToken = 0;
-
 function scheduleStatsRefresh(): void {
-  const token = ++statsRefreshToken;
+  const presentation = getOptionalVaultPresentation();
+  if (!presentation) return;
+  const token = presentation.nextStatsRefreshToken();
   afterPaint(() => {
-    if (token !== statsRefreshToken) return;
+    if (!presentation.isLatestStatsRefreshToken(token)) return;
     const controller = resolveActiveController();
     if (controller) controller.refreshStatusStats();
   });

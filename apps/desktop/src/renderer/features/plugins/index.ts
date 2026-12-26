@@ -17,7 +17,6 @@ export {
   subscribePluginHostClient,
   type PluginHostClientLike,
 } from "./lib/pluginClientRef";
-export { usePluginsStore } from "./store";
 export { mountPluginModalDialog } from "./components/PluginModalDialog.native";
 export { mountPluginNoticeContainer } from "./components/PluginNoticeContainer.native";
 export { mountPluginPromptDialog } from "./components/PluginPromptDialog.native";

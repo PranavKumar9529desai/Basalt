@@ -3,8 +3,7 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands/pure";
 import { isNotePath } from "@workspace/utils/pure";
-import { toggleBookmarkPath } from "../../features/bookmarks";
-import { useVaultModalStore } from "../../features/vault";
+import { getVaultPresentation } from "../app/vaultPresentation";
 import { createVaultPaletteStep } from "./vaultPaletteStep";
 import { pickAndSetVault } from "../session/vaultSession";
 import { resolveActiveTab } from "../actions/activeEditor";
@@ -18,7 +17,6 @@ import {
   openDockView,
   tabsOfLeaf,
 } from "../actions/workspaceLeaves";
-import { hasClosedLeaf, reopenClosedLeaf } from "../actions/closedLeaves";
 
 function workspace() {
   return getAppRuntime()?.workspace ?? null;
@@ -77,11 +75,11 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("tabs:reopen-closed", {
       available: () => {
         const ws = workspace();
-        return ws ? hasClosedLeaf(ws) : false;
+        return ws ? getVaultPresentation().closedLeaves.has(ws) : false;
       },
       action: () => {
         const ws = workspace();
-        if (ws) reopenClosedLeaf(ws);
+        if (ws) getVaultPresentation().closedLeaves.reopen(ws);
       },
     }),
     commandDeclaration("tabs:next", {
@@ -291,7 +289,8 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
       action: () => {
         const tab = resolveActiveTab();
         if (!tab?.path) return;
-        void toggleBookmarkPath(tab.path, "file");
+        void getVaultPresentation()
+          .bookmarks.service.toggleBookmarkPath(tab.path, "file");
       },
     }),
     commandDeclaration("app:open-recent", {
@@ -318,7 +317,7 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
       available: () => true,
       action: () => {
         const tab = resolveActiveTab();
-        useVaultModalStore.getState().openRecovery(tab?.path ?? null);
+        getVaultPresentation().vaultModal.getState().openRecovery(tab?.path ?? null);
       },
     }),
     commandDeclaration("vault:pick-and-set", {

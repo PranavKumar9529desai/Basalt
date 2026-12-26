@@ -2,13 +2,13 @@ import type { SelectionStats } from "../lib/selectionStats";
 import type { LightboxImage } from "@workspace/ui/components/lightbox";
 import type { EditorView } from "@codemirror/view";
 import type { EditorSelection } from "@codemirror/state";
-import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
+import { createSignalStore, type SignalStore } from "@workspace/utils/pure";
 
 /**
  * Status-bar metrics for the focused editor: debounced document + selection
  * counts. Deliberately does NOT sync full content per keystroke.
  */
-export interface EditorStatusStore {
+export interface EditorStatusState {
   docStats: SelectionStats | null;
   selectionStats: SelectionStats | null;
   setDocStats: (stats: SelectionStats | null) => void;
@@ -16,8 +16,10 @@ export interface EditorStatusStore {
   clearStats: () => void;
 }
 
-export const useEditorStatusStore = createVanillaStore<EditorStatusStore>(
-  (set, get) => ({
+export type EditorStatusStore = SignalStore<EditorStatusState>;
+
+export function createEditorStatusStore(): EditorStatusStore {
+  return createSignalStore<EditorStatusState>((set, get) => ({
     docStats: null,
     selectionStats: null,
     setDocStats: (stats) => {
@@ -51,38 +53,42 @@ export const useEditorStatusStore = createVanillaStore<EditorStatusStore>(
       if (state.docStats === null && state.selectionStats === null) return;
       set({ docStats: null, selectionStats: null });
     },
-  }),
-);
+  }));
+}
 
-export interface TableCursorStore {
+export interface TableCursorState {
   tableCursor: { inTable: boolean; row: number; col: number } | null;
   setTableCursor: (
     state: { inTable: boolean; row: number; col: number } | null,
   ) => void;
 }
 
-export const useTableCursorStore = createVanillaStore<TableCursorStore>(
-  (set) => ({
+export type TableCursorStore = SignalStore<TableCursorState>;
+
+export function createTableCursorStore(): TableCursorStore {
+  return createSignalStore<TableCursorState>((set) => ({
     tableCursor: null,
     setTableCursor: (state) => set({ tableCursor: state }),
-  }),
-);
+  }));
+}
 
-export interface RenameSignalStore {
+export interface RenameSignalState {
   tabId: string | null;
   seq: number;
   request: (tabId: string) => void;
 }
 
-export const useRenameSignalStore = createVanillaStore<RenameSignalStore>(
-  (set, get) => ({
+export type RenameSignalStore = SignalStore<RenameSignalState>;
+
+export function createRenameSignalStore(): RenameSignalStore {
+  return createSignalStore<RenameSignalState>((set, get) => ({
     tabId: null,
     seq: 0,
     request: (tabId) => set({ tabId, seq: get().seq + 1 }),
-  }),
-);
+  }));
+}
 
-export interface LightboxStore {
+export interface LightboxState {
   isOpen: boolean;
   items: LightboxImage[];
   activeIndex: number;
@@ -99,45 +105,49 @@ export interface LightboxStore {
   setActiveIndex: (index: number) => void;
 }
 
-export const useLightboxStore = createVanillaStore<LightboxStore>((set, get) => ({
-  isOpen: false,
-  items: [],
-  activeIndex: 0,
-  sourceRect: undefined,
-  savedFocusView: null,
-  savedSelection: null,
+export type LightboxStore = SignalStore<LightboxState>;
 
-  openLightbox: (items, initialIndex, sourceRect, savedFocus) => {
-    set({
-      isOpen: true,
-      items,
-      activeIndex: initialIndex,
-      sourceRect,
-      savedFocusView: savedFocus?.view ?? null,
-      savedSelection: savedFocus?.selection ?? null,
-    });
-  },
+export function createLightboxStore(): LightboxStore {
+  return createSignalStore<LightboxState>((set, get) => ({
+    isOpen: false,
+    items: [],
+    activeIndex: 0,
+    sourceRect: undefined,
+    savedFocusView: null,
+    savedSelection: null,
 
-  closeLightbox: () => {
-    const { savedFocusView, savedSelection } = get();
-    set({
-      isOpen: false,
-      items: [],
-      activeIndex: 0,
-      sourceRect: undefined,
-      savedFocusView: null,
-      savedSelection: null,
-    });
-    if (savedFocusView && savedFocusView.dom.isConnected) {
-      savedFocusView.focus();
-      if (savedSelection) {
-        savedFocusView.dispatch({
-          selection: savedSelection,
-          scrollIntoView: true,
-        });
+    openLightbox: (items, initialIndex, sourceRect, savedFocus) => {
+      set({
+        isOpen: true,
+        items,
+        activeIndex: initialIndex,
+        sourceRect,
+        savedFocusView: savedFocus?.view ?? null,
+        savedSelection: savedFocus?.selection ?? null,
+      });
+    },
+
+    closeLightbox: () => {
+      const { savedFocusView, savedSelection } = get();
+      set({
+        isOpen: false,
+        items: [],
+        activeIndex: 0,
+        sourceRect: undefined,
+        savedFocusView: null,
+        savedSelection: null,
+      });
+      if (savedFocusView && savedFocusView.dom.isConnected) {
+        savedFocusView.focus();
+        if (savedSelection) {
+          savedFocusView.dispatch({
+            selection: savedSelection,
+            scrollIntoView: true,
+          });
+        }
       }
-    }
-  },
+    },
 
-  setActiveIndex: (index) => set({ activeIndex: index }),
-}));
+    setActiveIndex: (index) => set({ activeIndex: index }),
+  }));
+}

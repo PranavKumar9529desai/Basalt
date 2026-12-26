@@ -10,9 +10,9 @@ import type {
 } from "@workspace/app-api";
 import type { EndpointTables } from "@workspace/platform";
 import { basename, DisposableStore, type LeafMode } from "@workspace/utils/pure";
-import { decodeTreeIndex } from "../../features/vault/runtime";
 import type { FileSortOrder, FlatTreeNode } from "../../features/vault/types";
 import type { FileDragService } from "../../shared/file-dnd/fileDragService";
+import type { VaultPresentation } from "../../shared/app/vaultPresentation";
 import type { FileExplorerControllerOptions } from "./FileExplorerController";
 import {
   mountFileExplorerView,
@@ -62,6 +62,7 @@ function readFileDragFromApp(app: AppHub): FileDragService | undefined {
 }
 
 export interface CreateFileExplorerBasaltViewOptions {
+  readonly presentation: VaultPresentation;
   readonly treeSource?: FileExplorerTreeSource;
   readonly getEndpoints?: () => EndpointTables | null;
   readonly onOpenNode?: (node: FlatTreeNode, mode: LeafMode) => void | Promise<unknown>;
@@ -76,15 +77,10 @@ export interface CreateFileExplorerBasaltViewOptions {
 }
 
 export function createFileExplorerBasaltView(
-  options: CreateFileExplorerBasaltViewOptions = {},
+  options: CreateFileExplorerBasaltViewOptions,
 ): BasaltView {
   let handle: FileExplorerViewHandle | null = null;
   let localDisposables: DisposableStore | null = null;
-  let isVisible = true;
-  let dirtyWhileHidden = false;
-  let pullInFlight = false;
-  let pullQueued = false;
-  let refreshTreeFn: (() => Promise<void>) | null = null;
 
   return {
     type: "file-explorer",
@@ -94,6 +90,8 @@ export function createFileExplorerBasaltView(
       const app = ctx.app;
       const ws = readWorkspaceFromApp(app);
       const getEndpoints = options.getEndpoints ?? (() => app.endpoints);
+      const presentation = options.presentation;
+      const tree = presentation.vaultTree;
 
       let currentSortOrder = (app.settings.get<string>("fileSortOrder") ??
         "name-asc") as FileSortOrder;
@@ -101,46 +99,21 @@ export function createFileExplorerBasaltView(
         app.settings.get<boolean>("autoRevealActiveFile") ?? false,
       );
 
-      const pullTree = async (): Promise<void> => {
-        if (options.treeSource) return;
-        if (!isVisible) {
-          dirtyWhileHidden = true;
-          return;
-        }
-        if (pullInFlight) {
-          pullQueued = true;
-          return;
-        }
-        pullInFlight = true;
-        try {
-          do {
-            pullQueued = false;
-            const bytes = await app.vault.getTreeBytes(currentSortOrder);
-            const prevVersion = handle?.controller.getTreeIndex().version ?? 0;
-            const decoded = decodeTreeIndex(bytes, prevVersion + 1);
-            if (decoded.ok) {
-              handle?.controller.setTreeIndex(decoded.index);
-            } else {
-              console.error(
-                "[FileExplorerView] getTreeBytes decode failed:",
-                decoded.error,
-              );
-            }
-          } while (pullQueued && isVisible && localDisposables === store);
-        } catch (err) {
-          console.error("[FileExplorerView] getTreeBytes failed:", err);
-        } finally {
-          pullInFlight = false;
-        }
+      const treeSource: FileExplorerTreeSource = options.treeSource ?? {
+        getTreeIndex: () => tree.store.getState().treeIndex,
+        subscribe: (listener) =>
+          tree.store.subscribe((state, prev) => {
+            if (state.treeIndex === prev.treeIndex) return;
+            listener(state.treeIndex);
+          }),
       };
-      refreshTreeFn = pullTree;
 
       handle = mountFileExplorerView(containerEl, {
         vaultPath: app.vault.vaultPath,
         openFolders: readOpenFoldersFromState(ctx.leaf.state) ?? [],
         initialSortOrder: currentSortOrder,
         initialAutoReveal: currentAutoReveal,
-        treeSource: options.treeSource,
+        treeSource,
         fileDrag: options.fileDrag ?? readFileDragFromApp(app),
         prefetchMarkdown: options.prefetchMarkdown,
         getEndpoints,
@@ -155,7 +128,7 @@ export function createFileExplorerBasaltView(
         },
         onPathsMoved: options.onPathsMoved,
         onRenameNode: options.onRenameNode,
-        onRefreshTree: () => pullTree(),
+        onRefreshTree: () => tree.refresh.refresh(),
         onRequestDelete: options.onRequestDelete,
         isBookmarked: options.isBookmarked,
         onToggleBookmark: options.onToggleBookmark,
@@ -168,7 +141,8 @@ export function createFileExplorerBasaltView(
         onSortOrderChange: (order) => {
           currentSortOrder = order;
           void app.settings.set("fileSortOrder", order);
-          void pullTree();
+          tree.setActiveSortOrder(order);
+          void tree.refresh.refresh({ sortOrder: order, sortOnly: true });
         },
         onToggleAutoReveal: (nextValue) => {
           currentAutoReveal = nextValue;
@@ -195,7 +169,6 @@ export function createFileExplorerBasaltView(
           if (key === "fileSortOrder" && typeof value === "string") {
             currentSortOrder = value as FileSortOrder;
             handle?.controller.setSortOrder(currentSortOrder);
-            void pullTree();
           } else if (key === "autoRevealActiveFile") {
             currentAutoReveal = Boolean(value);
             handle?.controller.setAutoReveal(currentAutoReveal);
@@ -207,47 +180,15 @@ export function createFileExplorerBasaltView(
           handle?.controller.notifyMenuChanged();
         }),
       );
-
-      if (!options.treeSource) {
-        store.add(
-          app.events.on("vault:changed", (batch) => {
-            if (batch.truncated || batch.needsTreeRefresh) {
-              void pullTree();
-              return;
-            }
-            const patches = new Map<string, number>();
-            for (const change of batch.changes) {
-              if (change.kind === "metadata" && change.mtime != null) {
-                patches.set(change.path, Number(change.mtime));
-              }
-            }
-            if (patches.size === 0 || !handle) return;
-            const current = handle.controller.getTreeIndex();
-            const patched = current.patchMetadata(patches);
-            if (patched !== current) handle.controller.setTreeIndex(patched);
-          }),
-        );
-        store.add(app.events.on("vault:stage", () => void pullTree()));
-        store.add(app.events.on("vault:revalidated", () => void pullTree()));
-        store.add(app.events.on("vault:indexing-complete", () => void pullTree()));
-        store.add(app.events.on("vault:reset", () => void pullTree()));
-        void pullTree();
-      }
     },
     updateState(state: unknown): void {
       const nextFolders = readOpenFoldersFromState(state);
       if (nextFolders) handle?.syncFromExternal({ openFolders: nextFolders });
     },
     onShow(): void {
-      isVisible = true;
       handle?.onShow();
-      if (dirtyWhileHidden) {
-        dirtyWhileHidden = false;
-        void refreshTreeFn?.();
-      }
     },
     onHide(): void {
-      isVisible = false;
       handle?.onHide();
     },
     getViewState(): unknown {
@@ -256,7 +197,6 @@ export function createFileExplorerBasaltView(
       };
     },
     dispose(): void {
-      refreshTreeFn = null;
       localDisposables?.dispose();
       localDisposables = null;
       handle?.destroy();

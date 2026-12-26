@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { SubpathWasmExports } from "@workspace/editor/types";
 import {
   createLinkKeyRules,
-  setLinkKeyRules,
   VaultTreeIndex,
+  type LinkKeyRules,
 } from "./treeIndex";
 import { installRealLinkKeyRules } from "./linkRulesTestUtils";
 import type { FlatTreeNode, LinkKeyEntry } from "../types";
@@ -49,7 +49,26 @@ function encodeTree(
   return Uint8Array.from(parts);
 }
 
-beforeAll(() => installRealLinkKeyRules());
+let rules: LinkKeyRules;
+beforeAll(() => {
+  rules = installRealLinkKeyRules();
+});
+
+function makeIndex(
+  nodes: FlatTreeNode[],
+  version = 0,
+  sourceRules: LinkKeyRules = rules,
+) {
+  return VaultTreeIndex.from(nodes, version, sourceRules);
+}
+
+function decodeIndex(
+  bytes: unknown,
+  version = 0,
+  sourceRules: LinkKeyRules = rules,
+) {
+  return VaultTreeIndex.decode(bytes, version, sourceRules);
+}
 
 /**
  * Test fixtures carry `linkKeys` exactly as Rust ships them (BTRE v4): the
@@ -121,7 +140,7 @@ function createSampleNodes(): FlatTreeNode[] {
 describe("VaultTreeIndex", () => {
   it("indexes nodes by path and provides O(1) lookup", () => {
     const nodes = createSampleNodes();
-    const index = VaultTreeIndex.from(nodes);
+    const index = makeIndex(nodes);
 
     expect(index.getByPath("README.md")?.name).toBe("README.md");
     expect(index.getByPath("Projects/Active.md")?.path).toBe("Projects/Active.md");
@@ -132,7 +151,7 @@ describe("VaultTreeIndex", () => {
 
   it("resolves bare wikilinks without extension", () => {
     const nodes = createSampleNodes();
-    const index = VaultTreeIndex.from(nodes);
+    const index = makeIndex(nodes);
 
     const target = index.findLinkTarget("README");
     expect(target).toEqual({
@@ -144,7 +163,7 @@ describe("VaultTreeIndex", () => {
 
   it("resolves path wikilinks", () => {
     const nodes = createSampleNodes();
-    const index = VaultTreeIndex.from(nodes);
+    const index = makeIndex(nodes);
 
     const target = index.findLinkTarget("Projects/Archive/Active");
     expect(target).toEqual({
@@ -156,7 +175,7 @@ describe("VaultTreeIndex", () => {
 
   it("disambiguates duplicate note names by proximity to sourcePath", () => {
     const nodes = createSampleNodes();
-    const index = VaultTreeIndex.from(nodes);
+    const index = makeIndex(nodes);
 
     // When linking from "Projects/Overview.md", it should prefer "Projects/Active.md" over Archive
     const near = index.findLinkTarget("Active", "Projects/Overview.md");
@@ -169,7 +188,7 @@ describe("VaultTreeIndex", () => {
 
   it("resolves folder targets", () => {
     const nodes = createSampleNodes();
-    const index = VaultTreeIndex.from(nodes);
+    const index = makeIndex(nodes);
 
     const folder = index.findLinkTarget("Projects/");
     expect(folder).toEqual({
@@ -201,7 +220,7 @@ describe("VaultTreeIndex", () => {
         ],
       },
     ];
-    const index = VaultTreeIndex.from(nodes);
+    const index = makeIndex(nodes);
 
     expect(index.findLinkTarget("Excalidraw/ASGI Server.excalidraw")?.path).toBe(
       "Excalidraw/ASGI Server.excalidraw.md",
@@ -213,21 +232,21 @@ describe("VaultTreeIndex", () => {
   });
 
   it("leaves unknown spellings unresolved instead of guessing", () => {
-    const index = VaultTreeIndex.from(createSampleNodes());
+    const index = makeIndex(createSampleNodes());
     expect(index.findLinkTarget("Projects/Missing")).toBeUndefined();
     expect(index.findLinkTarget("")).toBeUndefined();
   });
 
   it("handles case-insensitivity in link queries", () => {
     const nodes = createSampleNodes();
-    const index = VaultTreeIndex.from(nodes);
+    const index = makeIndex(nodes);
 
     const target = index.findLinkTarget("readme");
     expect(target?.path).toBe("README.md");
   });
 
   it("resolves an empty target to the source note", () => {
-    const index = VaultTreeIndex.from(createSampleNodes());
+    const index = makeIndex(createSampleNodes());
     expect(index.findLinkTarget("#Heading", "Projects/Active.md")?.path).toBe(
       "Projects/Active.md",
     );
@@ -238,7 +257,7 @@ describe("VaultTreeIndex", () => {
   });
 
   it("resolves relative targets against the source folder", () => {
-    const index = VaultTreeIndex.from(createSampleNodes());
+    const index = makeIndex(createSampleNodes());
     expect(index.findLinkTarget("./Active", "Projects/Overview.md")?.path).toBe(
       "Projects/Active.md",
     );
@@ -249,7 +268,7 @@ describe("VaultTreeIndex", () => {
   });
 
   it("resolves leading-root targets exactly without suffix fallback", () => {
-    const index = VaultTreeIndex.from(createSampleNodes());
+    const index = makeIndex(createSampleNodes());
     expect(index.findLinkTarget("/Projects/Archive/Active")?.path).toBe(
       "Projects/Archive/Active.md",
     );
@@ -286,7 +305,7 @@ describe("VaultTreeIndex", () => {
         linkKeys: [key("active.md", 0), key("active", 1)],
       },
     ];
-    const index = VaultTreeIndex.from(nodes);
+    const index = makeIndex(nodes);
     expect(index.findLinkTarget("My\u00a0Note")?.path).toBe("My Note.md");
     expect(index.findLinkTarget("Cafe\u0301")?.path).toBe("Café.md");
     expect(index.findLinkTarget("Active\\|alias")?.path).toBe("Active.md");
@@ -295,7 +314,7 @@ describe("VaultTreeIndex", () => {
   });
 
   it("resolves targets under a source note from Rust-scoped paths", () => {
-    const index = VaultTreeIndex.from(createSampleNodes());
+    const index = makeIndex(createSampleNodes());
     expect(
       index.findLinkTarget("Active\\", "Projects/Archive/Old.md")?.path,
     ).toBe("Projects/Archive/Active.md");
@@ -319,7 +338,7 @@ describe("VaultTreeIndex", () => {
       childCount: 0,
       linkKeys: [key("plan", 3)],
     });
-    const index = VaultTreeIndex.from([
+    const index = makeIndex([
       node("other/plan.md", 1),
       node("other/deep/plan.md", 2),
     ]);
@@ -332,29 +351,26 @@ describe("VaultTreeIndex", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const memory = new WebAssembly.Memory({ initial: 1 });
-      setLinkKeyRules(
-        createLinkKeyRules({
-          fm_alloc: () => 8,
-          fm_ptr: () => 0,
-          fm_len: () => 0,
-          wl_alloc_selector: () => 512,
-          wl_link_lookup: () => {
-            throw new Error("RuntimeError: unreachable");
-          },
-          wl_compare_candidates: () => {
-            throw new Error("RuntimeError: unreachable");
-          },
-          memory,
-        } as unknown as SubpathWasmExports),
-      );
-      const index = VaultTreeIndex.from(createSampleNodes());
+      const trapRules = createLinkKeyRules({
+        fm_alloc: () => 8,
+        fm_ptr: () => 0,
+        fm_len: () => 0,
+        wl_alloc_selector: () => 512,
+        wl_link_lookup: () => {
+          throw new Error("RuntimeError: unreachable");
+        },
+        wl_compare_candidates: () => {
+          throw new Error("RuntimeError: unreachable");
+        },
+        memory,
+      } as unknown as SubpathWasmExports);
+      const index = makeIndex(createSampleNodes(), 0, trapRules);
       // A trap does not escape findLinkTarget: the link is unresolved until
       // a successful WASM reinit installs fresh rules.
       expect(index.findLinkTarget("README")).toBeUndefined();
       expect(index.findLinkTarget("Active", "Projects/Overview.md")).toBeUndefined();
       expect(logged).toHaveBeenCalled();
     } finally {
-      installRealLinkKeyRules();
       logged.mockRestore();
     }
   });
@@ -373,7 +389,7 @@ describe("VaultTreeIndex columnar read model", () => {
         keys: [key("projects/active", 1), key("active", 3)],
       },
     ]);
-    const decoded = VaultTreeIndex.decode(bytes, 7);
+    const decoded = decodeIndex(bytes, 7);
     expect(decoded.ok).toBe(true);
     if (!decoded.ok) return;
     expect(decoded.index.version).toBe(7);
@@ -395,7 +411,7 @@ describe("VaultTreeIndex columnar read model", () => {
       "Projects/Active.md",
     ]);
 
-    const malformed = VaultTreeIndex.decode(new Uint8Array([0, 1, 2]));
+    const malformed = decodeIndex(new Uint8Array([0, 1, 2]));
     expect(malformed).toMatchObject({
       ok: false,
       error: { code: "tree_truncated" },
@@ -408,7 +424,7 @@ describe("VaultTreeIndex columnar read model", () => {
       { path: "b.md", leafTag: 1, mtime: 20, keys: [key("b", 1)] },
       { path: "a.md", leafTag: 1, mtime: 30, keys: [key("a", 2)] },
     ]);
-    const decoded = VaultTreeIndex.decode(bytes, 1);
+    const decoded = decodeIndex(bytes, 1);
     expect(decoded.ok).toBe(true);
     if (!decoded.ok) return;
     const before = decoded.index;
@@ -444,7 +460,7 @@ describe("VaultTreeIndex columnar read model", () => {
   });
 
   it("preserves duplicate paths and exact-scope rank filtering", () => {
-    const index = VaultTreeIndex.from([
+    const index = makeIndex([
       {
         name: "dup.md",
         path: "dup.md",
@@ -482,7 +498,7 @@ describe("VaultTreeIndex columnar read model", () => {
   });
 
   it("keeps Rust-provided row order authoritative without client sorting", () => {
-    const index = VaultTreeIndex.from([
+    const index = makeIndex([
       { name: "z.md", path: "z.md", kind: "file", depth: 0, childCount: 0 },
       { name: "a.md", path: "a.md", kind: "file", depth: 0, childCount: 0 },
       { name: "m.md", path: "m.md", kind: "file", depth: 0, childCount: 0 },

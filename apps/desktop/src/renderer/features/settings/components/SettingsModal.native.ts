@@ -13,14 +13,28 @@ import {
 } from "@workspace/ui/lib/dialogClasses";
 import { cn } from "@workspace/ui/lib/utils";
 
-import { useSettingsModalStore } from "../store";
+import {
+  createSettingsModalStore,
+  type SettingsModalController,
+} from "../store";
 import type { EndpointTables } from "@workspace/platform";
+import {
+  createSettingsDataStore,
+  type SettingsDataStore,
+} from "../lib/settings-data";
+import {
+  createSettingsRegistry,
+  type SettingsRegistry,
+} from "../lib/registry";
 import { mountSettingsContent } from "./SettingsContent.native";
 import { mountSettingsNav } from "./SettingsNav.native";
 
 export interface MountSettingsModalOptions {
   keymap?: KeybindingService;
   getEndpoints?: () => EndpointTables | null;
+  store?: SettingsModalController;
+  settingsData?: SettingsDataStore;
+  registry?: SettingsRegistry;
 }
 
 export interface SettingsModalHandle {
@@ -31,7 +45,13 @@ export function mountSettingsModal(
   options: MountSettingsModalOptions = {},
 ): SettingsModalHandle {
   const keymap = options.keymap;
-  const store = useSettingsModalStore;
+  const store = options.store ?? createSettingsModalStore();
+  const ownedSettingsData = options.settingsData
+    ? null
+    : createSettingsDataStore();
+  const settingsData = options.settingsData ?? ownedSettingsData!;
+  const ownedRegistry = options.registry ? null : createSettingsRegistry();
+  const registry = options.registry ?? ownedRegistry!;
   let destroyed = false;
   let open = false;
   let navHandle: { destroy(): void } | null = null;
@@ -53,10 +73,17 @@ export function mountSettingsModal(
 
   const mountContent = (content: HTMLDivElement): void => {
     teardownContent();
-    navHandle = mountSettingsNav(content);
+    navHandle = mountSettingsNav(content, {
+      store,
+      settingsData,
+      registry,
+    });
     contentHandle = mountSettingsContent(content, {
       keymap,
       getEndpoints: options.getEndpoints,
+      store,
+      settingsData,
+      registry,
     });
     const button = mountVanillaButton({
       type: "button",
@@ -114,6 +141,9 @@ export function mountSettingsModal(
       dialog.destroy();
       teardownContent();
       open = false;
+      if (!options.store) store.dispose();
+      if (ownedSettingsData) ownedSettingsData.dispose();
+      if (ownedRegistry) ownedRegistry.dispose();
     },
   };
 }

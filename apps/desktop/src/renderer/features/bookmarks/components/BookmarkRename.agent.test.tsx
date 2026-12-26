@@ -7,8 +7,11 @@ import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
 import { expectChromeLess } from "../../../test/test-utils";
-import * as bookmarkService from "../lib/bookmarkService";
-import { attachBookmarkService, createBookmarkService, detachBookmarkService } from "../lib/bookmarkService";
+import {
+  createBookmarkService,
+  type BookmarkService,
+} from "../lib/bookmarkService";
+import { createBookmarksCollapsedStore } from "../lib/collapsedStore";
 import * as persistence from "../lib/persistence";
 import type { BookmarkItem } from "../types";
 import {
@@ -28,11 +31,17 @@ vi.mock("../lib/persistence", () => ({
 const agent = createAgent();
 
 const cleanups: Array<() => void> = [];
+let service: BookmarkService;
+const collapsed = createBookmarksCollapsedStore(() => []);
 
 function renderItem(item: BookmarkItem = fileItem): BookmarkRowHandle {
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const handle = mountBookmarkItemRow(container, { item, onOpen: vi.fn() });
+  const handle = mountBookmarkItemRow(container, {
+    item,
+    onOpen: vi.fn(),
+    service,
+  });
   cleanups.push(() => {
     handle.destroy();
     container.remove();
@@ -47,6 +56,8 @@ function renderTree(items: BookmarkItem[] = [groupItem]): BookmarkTreeHandle {
     items,
     onOpen: vi.fn(),
     collisionKeys: new Set(),
+    service,
+    collapsed,
   });
   cleanups.push(() => {
     handle.destroy();
@@ -122,20 +133,17 @@ describe("BookmarkRename agent snapshot", () => {
       groupItem,
     ]);
     vi.mocked(persistence.saveBookmarksToBackend).mockResolvedValue(undefined);
-    detachBookmarkService();
-    attachBookmarkService(
-      createBookmarkService({
-        getVaultPath: () => null,
-        getTransport: () => ({ send: vi.fn() }) as never,
-      }),
-    );
-    bookmarkService.resetBookmarks();
+    service?.dispose();
+    service = createBookmarkService({
+      getVaultPath: () => null,
+      getTransport: () => ({ send: vi.fn() }) as never,
+    });
   });
 
   afterEach(() => {
     for (const run of cleanups.splice(0)) run();
     cleanup();
-    detachBookmarkService();
+    service.dispose();
   });
 
   it("renders chrome-less bookmark rename inputs (no border, ring or fill)", async () => {

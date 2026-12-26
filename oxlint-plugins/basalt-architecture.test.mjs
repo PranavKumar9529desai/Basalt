@@ -2130,3 +2130,129 @@ describe("basalt/no-adhoc-prompt-virtualizer", () => {
     }
   });
 });
+
+describe("basalt/no-module-mutable-singleton", () => {
+  const rule = plugin.rules["no-module-mutable-singleton"];
+  const SHARED = "/home/user/Basalt/apps/desktop/src/renderer/shared/session/cache.ts";
+  const literal = (value) => ({ type: "Literal", value });
+  const ident = (name) => ({ type: "Identifier", name });
+  const run = (filename, decl) => {
+    const reported = [];
+    const context = {
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.VariableDeclaration?.(decl);
+    return reported;
+  };
+  const declaration = (kind, name, init, typeName) => ({
+    type: "VariableDeclaration",
+    kind,
+    declarations: [
+      {
+        type: "VariableDeclarator",
+        id: typeName
+          ? {
+              type: "Identifier",
+              name,
+              typeAnnotation: {
+                type: "TSTypeAnnotation",
+                typeAnnotation: {
+                  type: "TSTypeReference",
+                  typeName: ident(typeName),
+                },
+              },
+            }
+          : ident(name),
+        init,
+      },
+    ],
+  });
+
+  it("reports top-level let/var and mutable container/emitter/store singletons", () => {
+    expect(run(SHARED, declaration("let", "cache", null))).toHaveLength(1);
+    expect(run(SHARED, declaration("var", "cache", null))).toHaveLength(1);
+    for (const [name, init] of [
+      ["map", { type: "NewExpression", callee: ident("Map") }],
+      ["set", { type: "NewExpression", callee: ident("Set") }],
+      ["weak", { type: "NewExpression", callee: ident("WeakMap") }],
+      ["emitter", { type: "NewExpression", callee: ident("Emitter") }],
+      ["gestures", { type: "NewExpression", callee: ident("GestureService") }],
+    ]) {
+      const reported = run(SHARED, declaration("const", name, init));
+      expect(reported, name).toHaveLength(1);
+      expect(reported[0].message).toContain("G2 module-mutable-singleton");
+    }
+    for (const factory of [
+      "createSignalStore",
+      "signal",
+      "createPresentation",
+    ]) {
+      const reported = run(
+        SHARED,
+        declaration("const", "store", {
+          type: "CallExpression",
+          callee: ident(factory),
+        }),
+      );
+      expect(reported, factory).toHaveLength(1);
+    }
+  });
+
+  it("checks feature runtime entries, pure app-api and utils packages", () => {
+    const runtimeEntry =
+      "/home/user/Basalt/apps/desktop/src/renderer/features/notes/runtime.ts";
+    expect(run(runtimeEntry, declaration("let", "x", null))).toHaveLength(1);
+    expect(
+      run(
+        "/home/user/Basalt/packages/app-api/src/views.ts",
+        declaration("let", "x", null),
+      ),
+    ).toHaveLength(1);
+    expect(
+      run(
+        "/home/user/Basalt/packages/utils/src/paths.ts",
+        declaration("let", "x", null),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("allows immutable constants, readonly lookup collections, and local state", () => {
+    expect(
+      run(
+        SHARED,
+        declaration("const", "LIMIT", literal(10)),
+      ),
+    ).toHaveLength(0);
+    expect(
+      run(
+        SHARED,
+        declaration(
+          "const",
+          "NAMES",
+          { type: "NewExpression", callee: ident("Set") },
+          "ReadonlySet",
+        ),
+      ),
+    ).toHaveLength(0);
+    const nested = declaration("let", "local", null);
+    nested.parent = { type: "FunctionDeclaration" };
+    expect(run(SHARED, nested)).toHaveLength(0);
+  });
+
+  it("exempts bootstrap files, tests, out-of-scope feature internals, and documented refs", () => {
+    const files = [
+      "/home/user/Basalt/apps/desktop/src/renderer/main.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/earlyIpc.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/shared/session/cache.test.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/notes/lib/cache.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/shared/actions/appRuntimeRef.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/shared/session/hostRef.ts",
+      "/home/user/Basalt/packages/utils/src/signal.ts",
+    ];
+    for (const filename of files) {
+      expect(run(filename, declaration("let", "state", null)), filename).toHaveLength(0);
+    }
+  });
+});

@@ -1,14 +1,26 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { columnsFromFlatNodes } from "./binaryTree";
 import { installRealLinkKeyRules } from "./linkRulesTestUtils";
-import { VaultTreeIndex } from "./treeIndex";
+import { VaultTreeIndex, type LinkKeyRules } from "./treeIndex";
 import {
-  createVaultTreeController,
+  createVaultTreeController as createVaultTreeControllerBase,
+  type VaultTreeControllerOptions,
   type VaultTreeSnapshot,
 } from "./vaultTreeController";
 import type { FlatTreeNode } from "../types";
 
-beforeAll(() => installRealLinkKeyRules());
+let rules: LinkKeyRules;
+beforeAll(() => {
+  rules = installRealLinkKeyRules();
+});
+
+const createVaultTreeController = (
+  options: VaultTreeControllerOptions = {},
+) =>
+  createVaultTreeControllerBase({
+    ...options,
+    linkKeyRules: options.linkKeyRules ?? rules,
+  });
 
 const encoder = new TextEncoder();
 
@@ -307,7 +319,7 @@ describe("VaultTreeController columnar model", () => {
         truncated: false,
         needsTreeRefresh: false,
       });
-      const rebuilt = VaultTreeIndex.decode(TREE_BYTES, 99);
+      const rebuilt = VaultTreeIndex.decode(TREE_BYTES, 99, rules);
       expect(rebuilt.ok).toBe(true);
       if (rebuilt.ok) controller.setTreeIndex(rebuilt.index);
       expect(toFlatSpy).not.toHaveBeenCalled();

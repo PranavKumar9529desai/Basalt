@@ -10,13 +10,17 @@ import {
 import { DIALOG_CONTENT_CLASS, DIALOG_OVERLAY_CLASS } from "@workspace/ui/lib/dialogClasses";
 import { cn } from "@workspace/ui/lib/utils";
 
-import { usePluginsStore } from "../store";
+import { createPluginsStore, type PluginsStore } from "../store";
 import type { PluginPromptPayload } from "../types";
 
 const PROMPT_TIMEOUT_MS = 120_000;
 
 export interface PluginPromptDialogHandle {
   destroy(): void;
+}
+
+export interface PluginPromptDialogOptions {
+  store?: PluginsStore;
 }
 
 const PROMPT_CONTENT_CLASS = cn(
@@ -35,7 +39,10 @@ const PRIMARY_BUTTON_CLASS =
  * submit/cancel, Escape/dismiss cancellation, and the 120s auto-cancel
  * ceiling mirrored from the backend.
  */
-export function mountPluginPromptDialog(): PluginPromptDialogHandle {
+export function mountPluginPromptDialog(
+  options: PluginPromptDialogOptions = {},
+): PluginPromptDialogHandle {
+  const store = options.store ?? createPluginsStore();
   let destroyed = false;
   let dialog: VanillaDialog | null = null;
   let renderedPromptId: number | null = null;
@@ -75,7 +82,7 @@ export function mountPluginPromptDialog(): PluginPromptDialogHandle {
   const resolveCurrent = (value: string | null): void => {
     const id = renderedPromptId;
     if (id === null) return;
-    void usePluginsStore.getState().resolvePrompt(id, value);
+    void store.getState().resolvePrompt(id, value);
   };
 
   const submit = (): void => {
@@ -180,13 +187,13 @@ export function mountPluginPromptDialog(): PluginPromptDialogHandle {
     timeout = setTimeout(() => {
       timeout = null;
       const id = prompt.id;
-      void usePluginsStore.getState().resolvePrompt(id, null);
+      void store.getState().resolvePrompt(id, null);
     }, PROMPT_TIMEOUT_MS);
   };
 
   const sync = (): void => {
     if (destroyed) return;
-    const prompt = usePluginsStore.getState().pendingPrompt;
+    const prompt = store.getState().pendingPrompt;
     if (!prompt) {
       teardown();
       return;
@@ -214,7 +221,7 @@ export function mountPluginPromptDialog(): PluginPromptDialogHandle {
     buildDialog(prompt);
   };
 
-  const unsubscribe = usePluginsStore.subscribe(sync);
+  const unsubscribe = store.subscribe(sync);
   sync();
 
   return {

@@ -21,10 +21,7 @@ import {
   type ReadonlySignal,
 } from "@workspace/utils/pure";
 import type { PluginInfo, PluginStatus } from "../../../plugins/types";
-import {
-  communityPluginsSignal,
-  type CommunityPluginRoster,
-} from "../../lib/communityPluginContext";
+import type { CommunityPluginRoster } from "../../lib/communityPluginContext";
 import {
   createNativeSettingGroup,
   createNativeSettingRow,
@@ -85,7 +82,8 @@ export function mountCommunityPluginsSection(
   options: MountCommunityPluginsSectionOptions = {},
 ): CommunityPluginsSectionHandle {
   const disposables = new DisposableStore();
-  const rosterSig = options.roster ?? communityPluginsSignal;
+  const rosterSig =
+    options.roster ?? signal<CommunityPluginRoster | null>(null);
   const pluginsSig = signal<readonly PluginInfo[]>([]);
   const loadingSig = signal(false);
   const errorSig = signal<string | null>(null);

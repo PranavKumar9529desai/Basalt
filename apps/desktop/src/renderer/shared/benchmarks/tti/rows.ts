@@ -115,11 +115,11 @@ export async function deriveTti(meta: TtiBootMeta): Promise<TtiDerivation> {
   seg("loader: 'Loading vault…' visible", "pending_shown", "boot_resolved");
   seg("loader: invoke(boot) round-trip", "loader_start", "boot_resolved");
   seg(
-    "react: boot resolved → Shell committed",
+    "shell: boot resolved → Shell committed",
     "boot_resolved",
     "shell_committed",
   );
-  seg("react: boot resolved → mount effect", "boot_resolved", "mount_effect");
+  seg("shell: boot resolved → mount effect", "boot_resolved", "mount_effect");
   seg(
     "window: Shell committed → first painted frame",
     "shell_committed",
@@ -168,12 +168,12 @@ export async function deriveTti(meta: TtiBootMeta): Promise<TtiDerivation> {
     "workspace_painted",
   );
   seg(
-    "react: Shell committed → editor chunk loaded",
+    "shell: Shell committed → editor chunk loaded",
     "shell_committed",
     "editor_chunk_loaded",
   );
   seg(
-    "react: Shell committed → editor committed",
+    "shell: Shell committed → editor committed",
     "shell_committed",
     "editor_committed",
   );
@@ -183,7 +183,7 @@ export async function deriveTti(meta: TtiBootMeta): Promise<TtiDerivation> {
     "fonts_ready",
   );
   seg(
-    "react: workspace painted → editor committed",
+    "shell: workspace painted → editor committed",
     "workspace_painted",
     "editor_committed",
   );

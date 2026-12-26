@@ -1,4 +1,4 @@
-import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
+import { createSignalStore, type SignalStore } from "@workspace/utils/pure";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 
 export type ExplorerGhostNode = FileNode & {
@@ -6,7 +6,7 @@ export type ExplorerGhostNode = FileNode & {
   parentRelPath?: string;
 };
 
-interface VaultExplorerState {
+export interface VaultExplorerState {
   selectedIds: Set<string>;
   anchorId: string | null;
   focusedId: string | null;
@@ -34,70 +34,74 @@ interface VaultExplorerState {
   reset: () => void;
 }
 
-export const useVaultExplorerStore = createVanillaStore<VaultExplorerState>((set, get) => ({
-  selectedIds: new Set(),
-  anchorId: null,
-  focusedId: null,
-  cutIds: new Set(),
-  ghostNode: null,
-  renamingNode: null,
-  isDeleteConfirmOpen: false,
-  pendingDeletePaths: [],
-  pendingDeleteName: "",
-  isDeleting: false,
+export type VaultExplorerStore = SignalStore<VaultExplorerState>;
 
-  setSelection: (ids) => set({ selectedIds: new Set(ids) }),
-  selectOne: (id) =>
-    set((state) => ({
-      selectedIds:
-        state.selectedIds.size === 1 && state.selectedIds.has(id)
-          ? state.selectedIds
-          : new Set([id]),
-      anchorId: id,
-      focusedId: id,
-    })),
-  clearSelection: () => set({ selectedIds: new Set(), anchorId: null }),
-  setAnchorId: (anchorId) => set({ anchorId }),
-  setFocusedId: (focusedId) => set({ focusedId }),
-  setCutIds: (ids) => set({ cutIds: new Set(ids) }),
-  setGhostNode: (ghostNode) => set({ ghostNode }),
-  setRenamingNode: (renamingNode) => set({ renamingNode }),
-  requestDelete: (paths, displayName) =>
-    set({
-      pendingDeletePaths: paths,
-      pendingDeleteName: displayName,
-      isDeleteConfirmOpen: paths.length > 0,
-    }),
-  setDeleteConfirmOpen: (isDeleteConfirmOpen) =>
-    set(() =>
-      isDeleteConfirmOpen
-        ? { isDeleteConfirmOpen }
-        : {
-            isDeleteConfirmOpen: false,
-            pendingDeletePaths: [],
-            pendingDeleteName: "",
-          },
-    ),
-  setIsDeleting: (isDeleting) => set({ isDeleting }),
-  clearDeleteConfirm: () =>
-    set({
-      isDeleteConfirmOpen: false,
-      pendingDeletePaths: [],
-      pendingDeleteName: "",
-      isDeleting: false,
-    }),
-  resetExplorer: () =>
-    set({
-      selectedIds: new Set(),
-      anchorId: null,
-      focusedId: null,
-      cutIds: new Set(),
-      ghostNode: null,
-      renamingNode: null,
-      isDeleteConfirmOpen: false,
-      pendingDeletePaths: [],
-      pendingDeleteName: "",
-      isDeleting: false,
-    }),
-  reset: () => get().resetExplorer(),
-}));
+export function createVaultExplorerStore(): VaultExplorerStore {
+  return createSignalStore<VaultExplorerState>((set, get) => ({
+    selectedIds: new Set(),
+    anchorId: null,
+    focusedId: null,
+    cutIds: new Set(),
+    ghostNode: null,
+    renamingNode: null,
+    isDeleteConfirmOpen: false,
+    pendingDeletePaths: [],
+    pendingDeleteName: "",
+    isDeleting: false,
+
+    setSelection: (ids) => set({ selectedIds: new Set(ids) }),
+    selectOne: (id) =>
+      set((state) => ({
+        selectedIds:
+          state.selectedIds.size === 1 && state.selectedIds.has(id)
+            ? state.selectedIds
+            : new Set([id]),
+        anchorId: id,
+        focusedId: id,
+      })),
+    clearSelection: () => set({ selectedIds: new Set(), anchorId: null }),
+    setAnchorId: (anchorId) => set({ anchorId }),
+    setFocusedId: (focusedId) => set({ focusedId }),
+    setCutIds: (ids) => set({ cutIds: new Set(ids) }),
+    setGhostNode: (ghostNode) => set({ ghostNode }),
+    setRenamingNode: (renamingNode) => set({ renamingNode }),
+    requestDelete: (paths, displayName) =>
+      set({
+        pendingDeletePaths: paths,
+        pendingDeleteName: displayName,
+        isDeleteConfirmOpen: paths.length > 0,
+      }),
+    setDeleteConfirmOpen: (isDeleteConfirmOpen) =>
+      set(() =>
+        isDeleteConfirmOpen
+          ? { isDeleteConfirmOpen }
+          : {
+              isDeleteConfirmOpen: false,
+              pendingDeletePaths: [],
+              pendingDeleteName: "",
+            },
+      ),
+    setIsDeleting: (isDeleting) => set({ isDeleting }),
+    clearDeleteConfirm: () =>
+      set({
+        isDeleteConfirmOpen: false,
+        pendingDeletePaths: [],
+        pendingDeleteName: "",
+        isDeleting: false,
+      }),
+    resetExplorer: () =>
+      set({
+        selectedIds: new Set(),
+        anchorId: null,
+        focusedId: null,
+        cutIds: new Set(),
+        ghostNode: null,
+        renamingNode: null,
+        isDeleteConfirmOpen: false,
+        pendingDeletePaths: [],
+        pendingDeleteName: "",
+        isDeleting: false,
+      }),
+    reset: () => get().resetExplorer(),
+  }));
+}

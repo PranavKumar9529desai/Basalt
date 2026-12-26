@@ -1,5 +1,8 @@
-import { createVanillaStore } from "@workspace/ui/components/vanillaStore";
-import type { ReadonlySignal } from "@workspace/utils/pure";
+import {
+  signal,
+  type ReadonlySignal,
+  type Signal,
+} from "@workspace/utils/pure";
 
 import {
   applySettingsChange,
@@ -44,153 +47,150 @@ export type {
   WritingVoice,
 };
 
-/**
- * Allowlisted read-hook bridge projecting the host-owned `SettingsClient`
- * (ADR-0149 / ADR-0151) for temporary legacy React consumers until Stage 4.
- * Once bound, the host client is the only writer; no pre-bind IPC fallback
- * exists.
- */
-
-interface SettingsStore {
-  values: Record<string, unknown>;
-  set: (key: string, value: unknown) => void;
-}
-
 type ChangedListener = (payload: { key: string; value: unknown }) => void;
 
-let boundClient: SettingsClientLike | null = null;
-let boundUnsubscribe: (() => void) | null = null;
-
-export const useSettingsStore = createVanillaStore<SettingsStore>((set) => ({
-  values: { ...SETTINGS_DEFAULTS },
-  set: (key, value) => {
-    if (boundClient) {
-      void boundClient.set(key, value).catch(() => undefined);
-    } else {
-      set((state) => ({ values: { ...state.values, [key]: value } }));
-    }
-  },
-}));
-
-function applySettingsChanged(key: string, value: unknown): void {
-  useSettingsStore.setState((state) => ({
-    values: applySettingsChange(state.values, key, value),
-  }));
+/**
+ * Host-owned settings projection/controller over the canonical
+ * `SettingsClient`. One instance is created per host presentation; it owns
+ * its signal, subscription, and bound-client reference without module state.
+ */
+export interface SettingsDataStore {
+  /** Reactive settings values (defaults merged under owner values). */
+  readonly values: ReadonlySignal<Record<string, unknown>>;
+  getSnapshot(): Record<string, unknown>;
+  getAll(): Record<string, unknown>;
+  get<K extends SettingsKey>(key: K): SettingsValues[K];
+  getRaw(key: string): unknown;
+  set<K extends SettingsKey>(key: K, value: SettingsValues[K]): void;
+  write(key: string, value: unknown): void;
+  merge(values: Record<string, unknown>): void;
+  reset(keys: readonly string[]): void;
+  stepBounded(
+    key: "zoomLevel" | "editorFontSize",
+    delta: number,
+    bounds: BoundedNumericSettingSpec,
+  ): number;
+  resetBounded(
+    key: "zoomLevel" | "editorFontSize",
+    bounds: BoundedNumericSettingSpec,
+  ): number;
+  getSignal<T = unknown>(key: string): ReadonlySignal<T> | undefined;
+  subscribe(
+    listener: (
+      values: Readonly<Record<string, unknown>>,
+      previous: Readonly<Record<string, unknown>>,
+    ) => void,
+  ): () => void;
+  replaceValues(values: Record<string, unknown>): void;
+  applyChanged(key: string, value: unknown): void;
+  bind(client: SettingsClientLike, events?: SettingsEventsLike): () => void;
+  dispose(): void;
 }
 
-/**
- * Connect the projection to the owning client; returns the disposer.
- * One-time owner completion (`DEFAULTS` under client values, applied in
- * the client), then the projection snapshots the owner. Pre-bind store
- * values stay out of the owner; the store is projection-only.
- */
-export function bindSettingsClient(
-  client: SettingsClientLike,
-  events?: SettingsEventsLike,
-): () => void {
-  boundUnsubscribe?.();
-  boundUnsubscribe = null;
-  boundClient = client;
-  const completed = createSettingsValues(client.getAll());
-  client.applyAll(completed);
-  useSettingsStore.setState({ values: client.getAll() });
-  const handler: ChangedListener = ({ key, value }) =>
-    applySettingsChanged(key, value);
-  boundUnsubscribe = client.onChanged
-    ? client.onChanged(handler)
-    : events
-      ? events.on("settings:changed", handler)
-      : null;
-  return () => {
-    if (boundClient !== client) return;
-    boundClient = null;
-    boundUnsubscribe?.();
-    boundUnsubscribe = null;
+export function createSettingsDataStore(
+  initialValues: Record<string, unknown> = {},
+): SettingsDataStore {
+  const values: Signal<Record<string, unknown>> = signal(
+    createSettingsValues(initialValues),
+  );
+  let boundClient: SettingsClientLike | null = null;
+  let boundUnsubscribe: (() => void) | null = null;
+  let disposed = false;
+
+  const getSnapshot = (): Record<string, unknown> => values.peek();
+
+  const replaceValues = (next: Record<string, unknown>): void => {
+    values.set(next);
   };
-}
 
-/** Select one setting value; the component re-renders when that key changes. */
-export function useSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
-  return useSettingsStore.getState().values[key] as SettingsValues[K];
-}
+  const applyChanged = (key: string, value: unknown): void => {
+    values.update((current) => applySettingsChange(current, key, value));
+  };
 
-/** Imperative read of a single setting — for module scope / command callbacks. */
-export function getSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
-  return useSettingsStore.getState().values[key] as SettingsValues[K];
-}
-
-/**
- * Host-owned reactive signal for one setting key. Returns undefined for
- * isolated unbound tests or minimal settings-client doubles without `signal`.
- */
-export function getSettingSignal<T = unknown>(
-  key: string,
-): ReadonlySignal<T> | undefined {
-  return boundClient?.signal?.<T>(key);
-}
-
-/**
- * Write a setting value through the bound host `SettingsClient` (optimistic
- * emit + signal update, rollback on rejection). When unbound (isolated unit
- * tests), updates only the local projection with zero IPC fallback.
- */
-export function setSetting<K extends SettingsKey>(
-  key: K,
-  value: SettingsValues[K],
-) {
-  if (boundClient) {
-    void boundClient.set(key, value).catch(() => undefined);
-    return;
-  }
-  useSettingsStore.getState().set(key, value);
-}
-
-/** String-keyed write — delegates to the typed setter with unsafe casts. */
-export function writeSetting(key: string, value: unknown) {
-  setSetting(key as SettingsKey, value as never);
-}
-
-/**
- * Merge settings committed by a backend import: bound, to the owner only
- * (no persist — already committed); unbound, into the pre-bind projection.
- */
-export function mergeSettings(values: Record<string, unknown>) {
-  const normalized = mergeSettingsValues({}, values);
-  if (boundClient) {
-    boundClient.applyAll(normalized);
-  } else {
-    useSettingsStore.setState((state) => ({
-      values: mergeSettingsValues(state.values, normalized),
-    }));
-  }
-}
-
-/** Restore removed settings to defaults after backend import rollback. */
-export function resetSettings(keys: string[]) {
-  mergeSettings(settingsDefaultsForKeys(keys));
-}
-
-/** Step and clamp a numeric setting (`zoomLevel` or `editorFontSize`). */
-export function stepBoundedSetting(
-  key: "zoomLevel" | "editorFontSize",
-  delta: number,
-  bounds: BoundedNumericSettingSpec,
-): number {
-  const current = getSetting(key);
-  const next = stepBoundedValue(current, delta, bounds);
-  if (next !== current) {
-    setSetting(key, next);
-  }
-  return next;
-}
-
-/** Reset a bounded numeric setting to its default if changed. */
-export function resetBoundedSetting(
-  key: "zoomLevel" | "editorFontSize",
-  bounds: BoundedNumericSettingSpec,
-): number {
-  if (getSetting(key) !== bounds.default) {
-    setSetting(key, bounds.default);
-  }
-  return bounds.default;
+  const store: SettingsDataStore = {
+    values,
+    getSnapshot,
+    getAll: getSnapshot,
+    get<K extends SettingsKey>(key: K): SettingsValues[K] {
+      return getSnapshot()[key] as SettingsValues[K];
+    },
+    getRaw(key: string): unknown {
+      return getSnapshot()[key];
+    },
+    set<K extends SettingsKey>(key: K, value: SettingsValues[K]): void {
+      if (boundClient) {
+        void boundClient.set(key, value).catch(() => undefined);
+      } else {
+        store.applyChanged(key, value);
+      }
+    },
+    write(key: string, value: unknown): void {
+      store.set(key as SettingsKey, value as never);
+    },
+    merge(input: Record<string, unknown>): void {
+      const normalized = mergeSettingsValues({}, input);
+      if (boundClient) {
+        boundClient.applyAll(normalized);
+      } else {
+        values.update((current) =>
+          mergeSettingsValues(current, normalized),
+        );
+      }
+    },
+    reset(keys: readonly string[]): void {
+      store.merge(settingsDefaultsForKeys(keys));
+    },
+    stepBounded(key, delta, bounds): number {
+      const current = store.get(key);
+      const next = stepBoundedValue(current, delta, bounds);
+      if (next !== current) store.set(key, next);
+      return next;
+    },
+    resetBounded(key, bounds): number {
+      if (store.get(key) !== bounds.default) {
+        store.set(key, bounds.default);
+      }
+      return bounds.default;
+    },
+    getSignal<T = unknown>(key: string): ReadonlySignal<T> | undefined {
+      return boundClient?.signal?.<T>(key);
+    },
+    subscribe(listener): () => void {
+      return values.subscribe((next, previous) => {
+        if (previous === undefined) return;
+        listener(next, previous);
+      });
+    },
+    replaceValues,
+    applyChanged,
+    bind(client: SettingsClientLike, events?: SettingsEventsLike): () => void {
+      boundUnsubscribe?.();
+      boundUnsubscribe = null;
+      boundClient = client;
+      const completed = createSettingsValues(client.getAll());
+      client.applyAll(completed);
+      replaceValues(client.getAll());
+      const handler: ChangedListener = ({ key, value }) =>
+        applyChanged(key, value);
+      boundUnsubscribe = client.onChanged
+        ? client.onChanged(handler)
+        : events
+          ? events.on("settings:changed", handler)
+          : null;
+      return () => {
+        if (boundClient !== client) return;
+        boundClient = null;
+        boundUnsubscribe?.();
+        boundUnsubscribe = null;
+      };
+    },
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      boundClient = null;
+      boundUnsubscribe?.();
+      boundUnsubscribe = null;
+    },
+  };
+  return store;
 }

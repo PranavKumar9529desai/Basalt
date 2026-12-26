@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { findActiveMarkdownEditor } from "@workspace/editor";
-import { configureTemplatePorts } from "./templatePorts";
+import { createTemplatesPresentation, type TemplatesPresentation } from "../store";
 import { insertTemplate } from "./commands";
 
 const { hostCall } = vi.hoisted(() => {
@@ -49,17 +49,19 @@ function applyAll(doc: string, dispatches: Spec[]): string {
   return text;
 }
 
+let templates: TemplatesPresentation;
+
 async function insertInto(raw: string) {
   const doc = raw.replace(/\r\n/g, "\n");
   const { view, dispatches } = viewFor(doc);
   (findActiveMarkdownEditor as unknown as Mock).mockReturnValue(view);
-  await insertTemplate("daily.md");
+  await insertTemplate("daily.md", templates);
   return { dispatches, text: applyAll(doc, dispatches) };
 }
 
 describe("insertTemplate strict frontmatter detection", () => {
   beforeEach(() => {
-    configureTemplatePorts({
+    templates = createTemplatesPresentation({
       listTemplateNames: () =>
         hostCall("list_templates").then((value) => value as string[]),
       readTemplate: (name) =>
@@ -71,7 +73,7 @@ describe("insertTemplate strict frontmatter detection", () => {
   });
 
   afterEach(() => {
-    configureTemplatePorts(null);
+    templates.dispose();
   });
 
   it("keeps a canonical block and inserts only the template body", async () => {

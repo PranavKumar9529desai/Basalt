@@ -69,7 +69,8 @@
     "basalt/no-adhoc-font-size": "error",
     "basalt/no-adhoc-icon-dom": "error",
     "basalt/no-adhoc-prompt-virtualizer": "error",
-    "basalt/no-react-in-runtime-layers": "error"
+    "basalt/no-react-in-runtime-layers": "error",
+    "basalt/no-module-mutable-singleton": "error"
   },
   "ignorePatterns": [
     "node_modules/**",

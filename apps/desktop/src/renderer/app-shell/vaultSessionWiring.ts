@@ -1,25 +1,8 @@
 import type { VaultResetRegistry } from "@workspace/app-api";
-import { clearRecentCommands } from "@workspace/commands/pure";
 import type { DisposableStore, IDisposable } from "@workspace/utils/pure";
-import { useBookmarksStore } from "../features/bookmarks";
-import { useOnboardingStore } from "../features/onboarding";
-import { usePluginsStore } from "../features/plugins";
 import { applyThemeBundle } from "../features/settings/runtime";
-import {
-  useTemplatePickerStore,
-  useTemplateRecentsStore,
-} from "../features/templates";
-import {
-  refreshVaultTree,
-  setActiveVaultSortOrder,
-  useVaultExplorerStore,
-  useVaultTreeStore,
-  type BootResult,
-  type FileSortOrder,
-} from "../features/vault";
-import {
-  Workspace,
-} from "../features/workspace";
+import type { BootResult, FileSortOrder, VaultTreeIndex } from "../features/vault";
+import { Workspace } from "../features/workspace";
 import { pruneLeavesMissingFromTree } from "../shared/actions/workspaceLeaves";
 import type { App } from "../shared/app";
 
@@ -42,8 +25,11 @@ export function recentsFromBoot(raw: unknown): string[] {
  * Drop restored leaves naming paths the boot tree does not contain. An empty
  * tree skips pruning entirely.
  */
-export function pruneRestoredLeavesFromTree(workspace: Workspace): void {
-  const { columns } = useVaultTreeStore.getState().treeIndex;
+export function pruneRestoredLeavesFromTree(
+  workspace: Workspace,
+  treeIndex: VaultTreeIndex,
+): void {
+  const { columns } = treeIndex;
   if (columns.count === 0) return;
   const validPaths = new Set<string>();
   for (let row = 0; row < columns.count; row++) {
@@ -128,17 +114,6 @@ export function createVaultResetRegistry(): VaultResetRegistry {
   };
 }
 
-export function resetVaultScopedStores(resetPlugins: () => void): void {
-  resetPlugins();
-  useVaultExplorerStore.getState().reset();
-  useTemplateRecentsStore.getState().reset();
-  useTemplatePickerStore.getState().reset();
-  clearRecentCommands();
-  useOnboardingStore.getState().reset();
-  useBookmarksStore.getState().reset();
-  usePluginsStore.getState().reset();
-}
-
 function hydrateSessionSlice(name: string, run: () => void): void {
   try {
     run();
@@ -162,8 +137,9 @@ export function wireVaultSessionFromBoot(
   disposables: DisposableStore,
   contributions?: ContributionHost,
 ): void {
+  const presentation = app.presentation;
   hydrateSessionSlice("recent templates", () => {
-    useTemplateRecentsStore
+    presentation.templates.recents
       .getState()
       .setRecents(boot.workspace?.recentTemplates ?? []);
   });
@@ -184,7 +160,7 @@ export function wireVaultSessionFromBoot(
     const hydrated = Workspace.hydrateWorkspaceSnapshot(boot.workspace, {
       vaultPath: boot.vault_path ?? undefined,
     });
-    useVaultTreeStore
+    presentation.vaultTree.store
       .getState()
       .setOpenFolders(hydrated.snapshot.openFolders ?? []);
   });
@@ -194,13 +170,13 @@ export function wireVaultSessionFromBoot(
   hydrateSessionSlice("session subscriptions", () => {
     const scheduleSave = () => workspace.requestSaveLayout();
     disposables.add({
-      dispose: useTemplateRecentsStore.subscribe(
+      dispose: presentation.templates.recents.subscribe(
         (s) => s.recentTemplates,
         () => scheduleSave(),
       ),
     });
     disposables.add({
-      dispose: useVaultTreeStore.subscribe(
+      dispose: presentation.vaultTree.store.subscribe(
         (s) => s.openFolders,
         () => scheduleSave(),
       ),
@@ -210,7 +186,7 @@ export function wireVaultSessionFromBoot(
     }
     let lastSortOrder = (app.settings.get("fileSortOrder") ??
       "name-asc") as FileSortOrder;
-    setActiveVaultSortOrder(lastSortOrder);
+    presentation.vaultTree.setActiveSortOrder(lastSortOrder);
     disposables.add(
       app.settings.onChanged(({ key }) => {
         if (key !== "fileSortOrder") return;
@@ -218,8 +194,11 @@ export function wireVaultSessionFromBoot(
           "name-asc") as FileSortOrder;
         if (sortOrder === lastSortOrder) return;
         lastSortOrder = sortOrder;
-        setActiveVaultSortOrder(sortOrder);
-        void refreshVaultTree({ sortOrder, sortOnly: true });
+        presentation.vaultTree.setActiveSortOrder(sortOrder);
+        void presentation.vaultTree.refresh.refresh({
+          sortOrder,
+          sortOnly: true,
+        });
       }),
     );
   });

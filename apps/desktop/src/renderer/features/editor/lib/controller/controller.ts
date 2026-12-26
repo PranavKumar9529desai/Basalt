@@ -78,10 +78,8 @@ import {
   runSaveConflictCopy,
   type CasSaveContext,
 } from "./saveCas";
-import { invalidateNoteCache } from "../noteIO";
 import { MarkdownDocumentLeases, createCasSaveContext } from "./documentAdapter";
 import { MentionLinkQueue } from "./mentionLinks";
-import { useEditorStatusStore, useLightboxStore } from "../../store/editorStatus";
 import { benchTrace } from "@workspace/benchmarks/openTrace";
 import { getEditorControllerRegistry } from "../registry";
 import { scheduleBufferInvalidation } from "./bufferInvalidation";
@@ -508,7 +506,7 @@ export class EditorController {
       ...linkSurfaceConfig(this.services, () => this.currentTab?.path ?? null),
       onTableCursorChange,
       openImageLightbox: (items, initialIndex, sourceRect) => {
-        useLightboxStore
+        this.services.lightbox!
           .getState()
           .openLightbox(
             items,
@@ -597,7 +595,7 @@ export class EditorController {
               setFrontmatterCollapsed: (collapsed) =>
                 this.setFrontmatterCollapsed(collapsed),
               openImageLightbox: (items, initialIndex, sourceRect) => {
-                useLightboxStore.getState().openLightbox(
+                this.services.lightbox!.getState().openLightbox(
                   items,
                   initialIndex,
                   sourceRect,
@@ -972,7 +970,7 @@ export class EditorController {
     this.documentLeases.discard(path);
     this.docs.delete(path);
     this.saveCas.delete(path);
-    invalidateNoteCache(path);
+    this.io.invalidateNoteCache?.(path);
   }
 
   /**
@@ -1025,7 +1023,7 @@ export class EditorController {
     // A different note is about to render: clear the counts the status bar
     // showed for the outgoing one so they cannot describe the wrong note.
     if (leafIsActive(this.services, this.leafId)) {
-      useEditorStatusStore.getState().clearStats();
+      this.services.editorStatus!.getState().clearStats();
     }
     if (outgoing && outgoing !== docKey && this.documentLeases.isDirty(outgoing)) {
       if (this.view) this.cacheDoc(outgoing, this.view.state);

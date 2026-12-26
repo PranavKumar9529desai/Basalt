@@ -3,16 +3,15 @@
  * Keeps native views, feature stores, editor controllers, and command
  * contributions out of the eager `main.ts` -> `BasaltHost` static closure.
  */
-import { getEditorControllerRegistry, useEditorStatusStore } from "../features/editor";
+import { getEditorControllerRegistry } from "../features/editor";
 import {
   EDITOR_FONT_SIZE_BOUNDS,
-  useSettingsModalStore,
-  useSettingsStore,
   ZOOM_BOUNDS,
-} from "../features/settings";
-import { useVaultModalStore, useVaultTreeStore } from "../features/vault";
+} from "../features/settings/runtime";
 import { openNote } from "../shared/actions/workspaceActions";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
+import { getOptionalVaultPresentation } from "../shared/app/vaultPresentation";
+import { getHostPresentation } from "../shared/app/hostPresentation";
 import { syncVaultSwitchStoreFromHost } from "../shared/session/vaultSwitch";
 import { createAppRuntime } from "./appRuntime";
 import { runBootContributions } from "./contributions";
@@ -31,7 +30,7 @@ export {
 };
 
 export function resetVaultTreeStore(): void {
-  useVaultTreeStore.getState().resetTree();
+  getOptionalVaultPresentation()?.vaultTree.store.getState().resetTree();
 }
 
 export function notifyEditorStatus(message: string | null): void {
@@ -40,39 +39,48 @@ export function notifyEditorStatus(message: string | null): void {
 
 export function registerVaultOverlayReset(overlayHost: OverlayHost): () => void {
   return overlayHost.registerResetHandler(() => {
-    useVaultModalStore.getState().reset();
+    getOptionalVaultPresentation()?.vaultModal.getState().reset();
   });
 }
 
 export function createNativeStatusBarSources(): StatusBarSources {
+  const presentation = getHostPresentation();
+  const readEditorStatus = () => {
+    const runtime = getOptionalVaultPresentation();
+    return runtime?.editorStatus.getState();
+  };
   return {
     readStats: () => {
-      const state = useEditorStatusStore.getState();
-      return state.selectionStats ?? state.docStats;
+      const state = readEditorStatus();
+      return state?.selectionStats ?? state?.docStats ?? null;
     },
-    subscribeStats: (listener) => useEditorStatusStore.subscribe(listener),
+    subscribeStats: (listener) => {
+      const runtime = getOptionalVaultPresentation();
+      return runtime
+        ? runtime.editorStatus.subscribe(listener)
+        : () => {};
+    },
     readActiveNote: () => getActiveNote(),
     readZoomLevel: () => {
-      const val = useSettingsStore.getState().values.zoomLevel;
+      const val = presentation.settingsData.getRaw("zoomLevel");
       return typeof val === "number" ? val : ZOOM_BOUNDS.default;
     },
     readEditorFontSize: () => {
-      const val = useSettingsStore.getState().values.editorFontSize;
+      const val = presentation.settingsData.getRaw("editorFontSize");
       return typeof val === "number" ? val : EDITOR_FONT_SIZE_BOUNDS.default;
     },
-    subscribeSettings: (listener) => useSettingsStore.subscribe(listener),
+    subscribeSettings: (listener) =>
+      presentation.settingsData.subscribe(listener),
     defaultZoomLevel: ZOOM_BOUNDS.default,
     defaultEditorFontSize: EDITOR_FONT_SIZE_BOUNDS.default,
   };
 }
 
 export function createNativeZoomIndicatorSource(): ZoomIndicatorSource {
+  const modal = getHostPresentation().settingsModal;
   return {
-    getZoomIndicator: () => useSettingsModalStore.getState().zoomIndicator,
-    subscribe: (listener) => useSettingsModalStore.subscribe(listener),
-    reset: () =>
-      useSettingsModalStore.setState({
-        zoomIndicator: { label: null, visible: false },
-      }),
+    getZoomIndicator: () => modal.getState().zoomIndicator,
+    subscribe: (listener) => modal.subscribe(listener),
+    reset: () => modal.resetZoomIndicatorForTest(),
   };
 }

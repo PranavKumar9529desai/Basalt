@@ -14,7 +14,7 @@ import {
   type VanillaTooltip,
 } from "@workspace/ui/components/ui/vanilla-primitive";
 import type { RenameResult, ViewTabInfo } from "@workspace/app-api";
-import { useRenameSignalStore } from "../../features/editor";
+import { getVaultPresentation } from "../app/vaultPresentation";
 import { resolveActiveController } from "../actions/activeEditor";
 
 export interface LeafHeaderBreadcrumb {
@@ -52,9 +52,10 @@ export function mountLeafHeaderTitle(
   let pending = false;
   let sourceStem = "";
   let destroyed = false;
+  const renameSignal = getVaultPresentation().renameSignal;
   let mountedEpoch =
-    useRenameSignalStore.getState().tabId === current.tab.id
-      ? useRenameSignalStore.getState().seq
+    renameSignal.getState().tabId === current.tab.id
+      ? renameSignal.getState().seq
       : 0;
   let lastConsumedTabId: string | null = null;
 
@@ -287,7 +288,7 @@ export function mountLeafHeaderTitle(
     }
   };
 
-  const unsubscribeRename = useRenameSignalStore.subscribe((state) => {
+  const unsubscribeRename = renameSignal.subscribe((state) => {
     if (destroyed || !current.canEdit || isMarkdownPath(current.tab.path)) return;
     if (state.tabId === current.tab.id && state.seq > mountedEpoch) {
       mountedEpoch = state.seq;
@@ -304,7 +305,7 @@ export function mountLeafHeaderTitle(
       const prevTabId = current.tab.id;
       current = { ...current, ...next };
       if (current.tab.id !== prevTabId) {
-        const s = useRenameSignalStore.getState();
+        const s = renameSignal.getState();
         mountedEpoch = s.tabId === current.tab.id ? s.seq : 0;
         mode = "display";
         error = null;

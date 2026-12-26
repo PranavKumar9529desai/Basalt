@@ -1,25 +1,16 @@
-import { signal, type ReadonlySignal } from "@workspace/utils/pure";
+import { signal } from "@workspace/utils/pure";
 import type { SettingSectionDef, SettingsGroup } from "../types";
 
-/**
- * SettingsRegistry — dynamic settings-tab registry (ADR-030 / ADR-0151).
- *
- * Same pattern as ViewRegistry (ADR-011): sections register by string id; the
- * native sidebar and panel render whatever is registered. Signals notify the
- * nav the moment a plugin registers/unregisters its tab (enabling the
- * Obsidian behavior: enabling a core plugin adds its tab instantly, disabling
- * it removes the tab).
- *
- * Lifecycle contract:
- * - A plugin calls `settingsRegistry.register(...)` on load/enable.
- * - Disabling a plugin calls `settingsRegistry.unregister(id)` — the modal
- *   store falls back to "general" if that section was active.
- */
-const sectionsSignal = signal<readonly SettingSectionDef[]>([]);
-
-export const settingsSectionsSignal: ReadonlySignal<
-  readonly SettingSectionDef[]
-> = sectionsSignal;
+export interface SettingsRegistry {
+  readonly sectionsSignal: ReturnType<typeof signal<readonly SettingSectionDef[]>>;
+  register(section: SettingSectionDef): void;
+  unregister(id: string): void;
+  getAll(): SettingSectionDef[];
+  getEnabled(): SettingSectionDef[];
+  subscribe(listener: () => void): () => void;
+  resetForTest(): void;
+  dispose(): void;
+}
 
 function sortSections(
   sections: readonly SettingSectionDef[],
@@ -39,42 +30,48 @@ function sortSections(
   });
 }
 
-/** Imperative API — for plugin lifecycle code (module scope, effects). */
-export const settingsRegistry = {
-  register(section: SettingSectionDef): void {
-    const current = sectionsSignal.peek();
-    const exists = current.some((s) => s.id === section.id);
-    if (exists) {
-      console.warn(
-        `Settings section "${section.id}" already registered. Overwriting.`,
+/**
+ * Host-owned settings section registry (ADR-030 / ADR-0151): sections register
+ * by string id; the native sidebar and panel render whatever is registered.
+ */
+export function createSettingsRegistry(): SettingsRegistry {
+  const sectionsSignal = signal<readonly SettingSectionDef[]>([]);
+  return {
+    sectionsSignal,
+    register(section: SettingSectionDef): void {
+      const current = sectionsSignal.peek();
+      const exists = current.some((s) => s.id === section.id);
+      if (exists) {
+        console.warn(
+          `Settings section "${section.id}" already registered. Overwriting.`,
+        );
+      }
+      sectionsSignal.set([
+        ...current.filter((s) => s.id !== section.id),
+        section,
+      ]);
+    },
+    unregister(id: string): void {
+      sectionsSignal.update((current) =>
+        current.filter((s) => s.id !== id),
       );
-    }
-    sectionsSignal.set([
-      ...current.filter((s) => s.id !== section.id),
-      section,
-    ]);
-  },
-  unregister(id: string): void {
-    sectionsSignal.update((current) =>
-      current.filter((s) => s.id !== id),
-    );
-  },
-  getAll(): SettingSectionDef[] {
-    return sortSections(sectionsSignal.peek());
-  },
-  /** Subscribe to register/unregister changes; returns the disposer. */
-  subscribe(listener: () => void): () => void {
-    return sectionsSignal.subscribe(() => listener());
-  },
-  /** Reset the registry (isolated tests). */
-  resetForTest(): void {
-    sectionsSignal.set([]);
-  },
-};
-
-/** Sections in nav order: group first, then `order`, then registration order. */
-export function getEnabledSections(): SettingSectionDef[] {
-  return sortSections(sectionsSignal.get()).filter((s) =>
-    s.isEnabled ? s.isEnabled() : true,
-  );
+    },
+    getAll(): SettingSectionDef[] {
+      return sortSections(sectionsSignal.peek());
+    },
+    getEnabled(): SettingSectionDef[] {
+      return sortSections(sectionsSignal.get()).filter((s) =>
+        s.isEnabled ? s.isEnabled() : true,
+      );
+    },
+    subscribe(listener: () => void): () => void {
+      return sectionsSignal.subscribe(() => listener());
+    },
+    resetForTest(): void {
+      sectionsSignal.set([]);
+    },
+    dispose(): void {
+      sectionsSignal.set([]);
+    },
+  };
 }

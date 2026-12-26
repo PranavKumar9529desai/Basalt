@@ -47,11 +47,6 @@ export interface ViewDescriptorMetadata {
   side?: ViewSide;
   /** Primary native lifecycle factory for this view type. */
   createView?: ViewFactory;
-  /**
-   * @deprecated Legacy React component slot; unused by production views after
-   * Stage 4 and retained for legacy descriptor test fixtures.
-   */
-  component?: unknown;
   preview?: unknown;
   navigation?: boolean;
   closable?: boolean;

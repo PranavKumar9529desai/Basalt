@@ -4,7 +4,7 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands/pure";
 import type { IDisposable } from "@workspace/utils/pure";
-import { useVaultTreeStore } from "../../features/vault";
+import { getVaultPresentation } from "../app/vaultPresentation";
 import {
   createUntitledLeaf,
   openNote,
@@ -54,7 +54,7 @@ export function registerShellCommands(
         void navigatePeriodicNote(
           1,
           openNote,
-          useVaultTreeStore.getState().treeNodes,
+          getVaultPresentation().vaultTree.store.getState().treeNodes,
         ),
     }),
     commandDeclaration("periodic:prev-note", {
@@ -63,7 +63,7 @@ export function registerShellCommands(
         void navigatePeriodicNote(
           -1,
           openNote,
-          useVaultTreeStore.getState().treeNodes,
+          getVaultPresentation().vaultTree.store.getState().treeNodes,
         ),
     }),
     commandDeclaration("app:new-file", {

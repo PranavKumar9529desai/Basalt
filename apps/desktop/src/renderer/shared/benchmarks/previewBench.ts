@@ -16,7 +16,7 @@ export interface PreviewBenchMounted {
   resetSettledCount: () => void;
 }
 
-const HEAVY_TIERS = new Set<PreviewTierId>([
+const HEAVY_TIERS: ReadonlySet<PreviewTierId> = new Set<PreviewTierId>([
   "drawing",
   "markdown-heavy",
   "mixed-folder",

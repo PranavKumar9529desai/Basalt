@@ -5,7 +5,7 @@ import { createKeybindingService } from "@workspace/keybindings/pure";
 import { createAgent } from "@workspace/ui/components/ui/agent";
 
 import type { PreviewDeps } from "../../search/types";
-import { useExportStore } from "../store";
+import { createExportStore, type ExportStore } from "../store";
 import { mountExportDialog } from "./ExportDialog.native";
 
 const previewDeps: PreviewDeps = {
@@ -22,6 +22,8 @@ const previewDeps: PreviewDeps = {
 };
 
 describe("native ExportDialog", () => {
+  let useExportStore: ExportStore;
+
   beforeAll(() => {
     if (typeof Element.prototype.getAnimations !== "function") {
       Element.prototype.getAnimations = () => [];
@@ -29,7 +31,6 @@ describe("native ExportDialog", () => {
   });
 
   afterEach(() => {
-    useExportStore.getState().close();
     document.body.innerHTML = "";
   });
 
@@ -39,7 +40,8 @@ describe("native ExportDialog", () => {
     document.body.appendChild(trigger);
     trigger.focus();
 
-    const handle = mountExportDialog({ previewDeps });
+    useExportStore = createExportStore();
+    const handle = mountExportDialog({ previewDeps, store: useExportStore });
     expect(document.querySelector('[role="dialog"][aria-label="Export as PDF"]')).toBeNull();
 
     useExportStore.getState().open("# Note", "note", "note.md");
@@ -82,7 +84,8 @@ describe("native ExportDialog", () => {
     const keymap = createKeybindingService({
       commands: createCommandService(),
     });
-    const handle = mountExportDialog({ previewDeps, keymap });
+    useExportStore = createExportStore();
+    const handle = mountExportDialog({ previewDeps, keymap, store: useExportStore });
     useExportStore.getState().open("# Note", "note", "note.md");
     const event = new KeyboardEvent("keydown", {
       key: "Escape",

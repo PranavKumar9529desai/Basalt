@@ -23,7 +23,7 @@ import { cn } from "@workspace/ui/lib/utils";
 
 import type { PreviewDeps } from "../../search/types";
 import { renderAndPrint } from "../lib/pdf";
-import { useExportStore } from "../store";
+import { createExportStore, type ExportStore } from "../store";
 import type {
   ContentFeatures,
   ExportOptions,
@@ -34,6 +34,7 @@ import type {
 export interface MountExportDialogOptions {
   previewDeps: PreviewDeps;
   keymap?: KeybindingService;
+  store?: ExportStore;
 }
 
 export interface ExportDialogHandle {
@@ -109,6 +110,7 @@ export function mountExportDialog(
 ): ExportDialogHandle {
   let previewDeps = options.previewDeps;
   const keymap = options.keymap;
+  const store = options.store ?? createExportStore();
   let destroyed = false;
   let open = false;
   let exporting = false;
@@ -121,7 +123,7 @@ export function mountExportDialog(
   let noteName: string | null = null;
   let notePath: string | null = null;
   let fileNameValue = "";
-  let optionsValue: ExportOptions = useExportStore.getState().options;
+  let optionsValue: ExportOptions = store.getState().options;
 
   const root = document.createElement("div");
   root.className = "flex max-h-[80vh] flex-col overflow-hidden";
@@ -137,7 +139,7 @@ export function mountExportDialog(
     type: "button",
     ariaLabel: "Close",
     className: ICON_BUTTON_CLASS,
-    onClick: () => useExportStore.getState().close(),
+    onClick: () => store.getState().close(),
   });
   const closeIcon = createIconSvg("x", { size: 14 });
   if (closeIcon) closeButton.element.appendChild(closeIcon);
@@ -173,7 +175,7 @@ export function mountExportDialog(
       value: "",
       className: INPUT_CLASS,
       attributes: { id: "export-file-name", placeholder: "Untitled" },
-      onValueChange: (value) => useExportStore.getState().setFileName(value),
+      onValueChange: (value) => store.getState().setFileName(value),
     });
   fileSection.append(fileLabel, fileNameInput.element);
 
@@ -190,7 +192,7 @@ export function mountExportDialog(
     contentClassName: SELECT_CONTENT_CLASS,
     onValueChange: (value) => {
       if (value !== null) {
-        useExportStore.getState().setOptions({ pageSize: value as PageSize });
+        store.getState().setOptions({ pageSize: value as PageSize });
       }
     },
   });
@@ -207,7 +209,7 @@ export function mountExportDialog(
     contentClassName: SELECT_CONTENT_CLASS,
     onValueChange: (value) => {
       if (value !== null) {
-        useExportStore
+        store
           .getState()
           .setOptions({ orientation: value as PageOrientation });
       }
@@ -234,7 +236,7 @@ export function mountExportDialog(
     thumbLabel: "Font size",
     className: "relative flex flex-1 touch-none select-none items-center",
     onValueChange: (value) => {
-      useExportStore.getState().setOptions({ fontSize: value });
+      store.getState().setOptions({ fontSize: value });
     },
   });
   const fontSizeLabel = document.createElement("span");
@@ -287,7 +289,7 @@ export function mountExportDialog(
         className: CHECKBOX_CLASS,
         checked: currentOptions[def.key],
         onCheckedChange: (checked) => {
-          useExportStore.getState().setOptions({ [def.key]: checked === true });
+          store.getState().setOptions({ [def.key]: checked === true });
         },
       });
       const label = document.createElement("label");
@@ -307,7 +309,7 @@ export function mountExportDialog(
   const cancelButton = mountVanillaButton({
     type: "button",
     className: GHOST_BUTTON_CLASS,
-    onClick: () => useExportStore.getState().close(),
+    onClick: () => store.getState().close(),
   });
   cancelButton.element.textContent = "Cancel";
   const exportButton = mountVanillaButton({
@@ -342,7 +344,7 @@ export function mountExportDialog(
     modalContextSet = true;
     scope = keymap.pushScope(undefined, "ExportDialog", true);
     scopeOff = scope.register("Escape", () => {
-      useExportStore.getState().close();
+      store.getState().close();
       return true;
     });
   };
@@ -399,7 +401,7 @@ export function mountExportDialog(
     ),
     contentAttributes: { "aria-label": "Export as PDF" },
     onOpenChange: (nextOpen) => {
-      if (!nextOpen) useExportStore.getState().close();
+      if (!nextOpen) store.getState().close();
     },
     onContentChange: (content) => {
       if (content) content.appendChild(root);
@@ -409,7 +411,7 @@ export function mountExportDialog(
 
   const syncFromStore = (): void => {
     if (destroyed) return;
-    const state = useExportStore.getState();
+    const state = store.getState();
     noteContent = state.noteContent;
     noteName = state.noteName;
     notePath = state.notePath;
@@ -451,7 +453,7 @@ export function mountExportDialog(
     updateExportButton();
   };
 
-  const unsubscribe = useExportStore.subscribe(() => syncFromStore());
+  const unsubscribe = store.subscribe(() => syncFromStore());
   syncFromStore();
 
   return {

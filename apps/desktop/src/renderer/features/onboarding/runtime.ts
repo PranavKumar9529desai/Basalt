@@ -12,6 +12,12 @@ export type {
   OnboardingController,
   OnboardingSnapshot,
 } from "./lib/onboardingController";
+export {
+  createOnboardingPresentation,
+  type OnboardingPresentation,
+  type OnboardingState,
+  type OnboardingStore,
+} from "./store";
 
 function createMemoryStatePort() {
   let snapshot: OnboardingSnapshot = {

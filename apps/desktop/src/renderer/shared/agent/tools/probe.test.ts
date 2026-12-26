@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@workspace/commands/pure", () => ({
-  commandService: { execute: vi.fn(() => true) },
-}));
+vi.mock("@workspace/commands/pure", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@workspace/commands/pure")>();
+  return {
+    ...actual,
+    commandService: { execute: vi.fn(() => true) },
+  };
+});
 vi.mock("../../../features/settings", () => ({ setSetting: vi.fn() }));
 vi.mock("../../perf/reactCommitProbe", () => ({ installReactCommitProbe: vi.fn() }));
 vi.mock("./probe-ipc", () => ({

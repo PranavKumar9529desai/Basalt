@@ -3,7 +3,6 @@ import { TransportCallError, createEndpointTables } from "@workspace/platform";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useVaultTreeStore } from "../../features/vault";
 import {
   clearTestWorkspace,
   openTabForTest,
@@ -69,6 +68,10 @@ const DUPLICATE_PATH = "projects/Alpha 1.md";
 const SOURCE_BODY = "# Alpha\n\nbody";
 const NOTE_PATHS = [ACTIVE_NOTE, "projects/Beta.md", "archive/Old.md"];
 
+function treeStore() {
+  return getAppRuntime()!.app.presentation.vaultTree.store;
+}
+
 const activeNoteCommands = [
   "file:duplicate",
   "file:reveal-in-system",
@@ -103,9 +106,12 @@ describe("vault advanced commands", () => {
       };
       app.views = views;
       app.endpoints = createEndpointTables({} as never);
+      const tree = getAppRuntime()!.app.presentation.vaultTree;
+      tree.refresh.configureEndpoints(() => app.endpoints as never);
+      vi.spyOn(tree.refresh, "refresh").mockResolvedValue(undefined);
     }
-    useVaultTreeStore.getState().reset();
-    useVaultTreeStore.getState().setTreeNodes(NOTE_PATHS.map(note));
+    treeStore().getState().reset();
+    treeStore().getState().setTreeNodes(NOTE_PATHS.map(note));
     vi.mocked(hostCall).mockImplementation(async (cmd: string) => {
       if (cmd === "classify_entry") {
         return { document: "markdown", content: "text" };
@@ -133,9 +139,9 @@ describe("vault advanced commands", () => {
   });
 
   it("hides the random-note command until the vault has notes", () => {
-    useVaultTreeStore.getState().setTreeNodes([]);
+    treeStore().getState().setTreeNodes([]);
     expect(commandService.isAvailable("file:open-random-note")).toBe(false);
-    useVaultTreeStore.getState().setTreeNodes(NOTE_PATHS.map(note));
+    treeStore().getState().setTreeNodes(NOTE_PATHS.map(note));
     expect(commandService.isAvailable("file:open-random-note")).toBe(true);
   });
 
@@ -157,7 +163,7 @@ describe("vault advanced commands", () => {
 
   it("file:duplicate numbers past copies that already exist", async () => {
     openActiveNote();
-    useVaultTreeStore
+    treeStore()
       .getState()
       .setTreeNodes([
         ...NOTE_PATHS.map(note),

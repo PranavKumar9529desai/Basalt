@@ -80,9 +80,14 @@ export function registerBenchmarkEntries(): void {
     // picker modal is mounted by app-shell/Overlays, so mount fails with a clear
     // note otherwise instead of hanging `dev:bench:all`.
     load: async () => {
-      const { themeCarouselBenchSpec } =
+      const { createThemeCarouselBenchSpec } =
         await import("../../features/settings/lib/benchmark");
-      return themeCarouselBenchSpec;
+      const { getHostPresentation } = await import("../app/hostPresentation");
+      return createThemeCarouselBenchSpec({
+        get themePreview() {
+          return getHostPresentation().themePreview;
+        },
+      });
     },
   });
 

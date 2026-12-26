@@ -1,12 +1,20 @@
 // @vitest-environment jsdom
 import { signal } from "@workspace/utils/pure";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { settingsRegistry } from "../lib/registry";
-import { useSettingsStore } from "../lib/settings-data";
-import { useSettingsModalStore } from "../store";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createSettingsRegistry, type SettingsRegistry } from "../lib/registry";
+import {
+  createSettingsDataStore,
+  type SettingsDataStore,
+} from "../lib/settings-data";
+import {
+  createSettingsModalStore,
+  type SettingsModalController,
+} from "../store";
 import { mountSettingsContent } from "./SettingsContent.native";
 
-const originalValues = useSettingsStore.getState().values;
+let settingsRegistry: SettingsRegistry;
+let settingsModalStore: SettingsModalController;
+let settingsData: SettingsDataStore;
 
 beforeAll(() => {
   if (typeof Element.prototype.getAnimations !== "function") {
@@ -14,15 +22,16 @@ beforeAll(() => {
   }
 });
 
+beforeEach(() => {
+  settingsRegistry = createSettingsRegistry();
+  settingsModalStore = createSettingsModalStore();
+  settingsData = createSettingsDataStore();
+});
+
 afterEach(() => {
-  settingsRegistry.resetForTest();
-  useSettingsModalStore.setState({
-    isOpen: false,
-    activeSection: "general",
-    searchQuery: "",
-    zoomIndicator: { label: null, visible: false },
-  });
-  useSettingsStore.setState({ values: originalValues });
+  settingsRegistry.dispose();
+  settingsModalStore.dispose();
+  settingsData.dispose();
   document.body.innerHTML = "";
 });
 
@@ -81,23 +90,23 @@ describe("native Settings content", () => {
       },
     });
 
-    useSettingsModalStore.setState({ activeSection: "specs", searchQuery: "" });
+    settingsModalStore.setState({ activeSection: "specs", searchQuery: "" });
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountSettingsContent(container);
+    const handle = mountSettingsContent(container, { store: settingsModalStore, settingsData, registry: settingsRegistry });
 
     expect(container.querySelector("h2")?.textContent).toBe("Specs section");
     expect(container.textContent).toContain("Specs description");
     expect(container.textContent).toContain("Theme choice");
     expect(container.textContent).toContain("Font size");
 
-    useSettingsModalStore.getState().setSearchQuery("theme");
+    settingsModalStore.getState().setSearchQuery("theme");
     const visibleRows = Array.from(
       container.querySelectorAll<HTMLElement>('[data-setting-key]'),
     ).filter((row) => !row.hidden);
     expect(visibleRows.map((row) => row.dataset.settingKey)).toEqual(["theme"]);
 
-    useSettingsModalStore.getState().setActiveSection("native");
+    settingsModalStore.getState().setActiveSection("native");
     expect(container.querySelector("h2")?.textContent).toBe("Native section");
     expect(container.textContent).toContain("Mounted natively");
     expect(container.querySelector('[data-custom-section="true"]')).not.toBeNull();
@@ -107,10 +116,10 @@ describe("native Settings content", () => {
     ).toBe("theme");
 
     // The mounted native section keeps receiving live query updates.
-    useSettingsModalStore.getState().setSearchQuery("font");
+    settingsModalStore.getState().setSearchQuery("font");
     expect(seenQuery).toBe("font");
 
-    useSettingsModalStore.getState().setActiveSection("specs");
+    settingsModalStore.getState().setActiveSection("specs");
     expect(destroyedCount).toBe(1);
     expect(container.querySelector('[data-custom-section="true"]')).toBeNull();
 
@@ -126,10 +135,10 @@ describe("native Settings content", () => {
       icon: "settings",
       specs: [{ key: "fontSize", name: "Font size", description: "Base size", type: "slider", min: 12, max: 24 }],
     });
-    useSettingsModalStore.setState({ activeSection: "missing", searchQuery: "" });
+    settingsModalStore.setState({ activeSection: "missing", searchQuery: "" });
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountSettingsContent(container);
+    const handle = mountSettingsContent(container, { store: settingsModalStore, settingsData, registry: settingsRegistry });
     expect(container.querySelector("h2")?.textContent).toBe("General");
     expect(container.textContent).toContain("Font size");
     handle.destroy();
@@ -147,16 +156,17 @@ describe("native settings host signal wiring", () => {
       icon: "settings",
       specs: [{ key: "fontSize", name: "Font size", description: "Base size", type: "slider", min: 12, max: 24 }],
     });
-    useSettingsModalStore.setState({ activeSection: "general", searchQuery: "" });
+    settingsModalStore.setState({ activeSection: "general", searchQuery: "" });
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const handle = mountSettingsContent(container);
+    const handle = mountSettingsContent(container, { store: settingsModalStore, settingsData, registry: settingsRegistry });
     const slider = container.querySelector<HTMLInputElement>(
       'input[type="range"]',
     )!;
-    expect(slider.value).toBe(String(originalValues.fontSize));
+    const fontSize = String(settingsData.getSnapshot().fontSize);
+    expect(slider.value).toBe(fontSize);
     query.set("font");
-    expect(slider.value).toBe(String(originalValues.fontSize));
+    expect(slider.value).toBe(fontSize);
     handle.destroy();
   });
 });

@@ -16,21 +16,14 @@ import {
   mountPasteAsPicker,
   subscribeComposerStep,
   subscribePasteAsPicker,
-  useCommandPaletteStore,
-  useLightboxStore,
   getPendingPasteAs,
   dismissPasteAsPicker,
   visiblePasteWarnings,
 } from "../features/editor";
-import { mountExportDialog, useExportStore } from "../features/export";
+import { mountExportDialog } from "../features/export";
 import {
-  getSetting,
-  mergeSettings,
   mountSettingsModal,
   mountThemePickerModal,
-  useLiveThemePreviewStore,
-  useSettingsModalStore,
-  useSettingsStore,
 } from "../features/settings";
 import {
   mountQuickSwitcher,
@@ -41,22 +34,18 @@ import {
   type QuickSwitcherOpenOptions,
 } from "../features/search";
 import { mountTagColorStyles } from "../features/tags";
-import { mountCreateTaskModal, getTaskLine, useTaskModalStore } from "../features/tasks";
-import { mountTemplatePicker, useTemplatePickerStore } from "../features/templates";
+import { mountCreateTaskModal, getTaskLine } from "../features/tasks";
+import { mountTemplatePicker } from "../features/templates";
 import { mountObsidianImportPrompt } from "../features/onboarding";
-import {
-  mountFileRecoveryModal,
-  useVaultExplorerStore,
-  useVaultModalStore,
-} from "../features/vault";
+import { mountFileRecoveryModal } from "../features/vault";
 import type { App } from "../shared/app";
+import type { HostPresentation } from "../shared/app/hostPresentation";
 import type { ClipboardService } from "../shared/services/clipboardService";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
 import {
   confirmDeleteEntries,
   createNoteFromQuery,
   openNote,
-  refreshTree,
 } from "../shared/actions/workspaceActions";
 import { openInSystem } from "../shared/actions/openEntry";
 import type { OverlayHost, OverlayKind } from "./overlayHost";
@@ -69,12 +58,23 @@ export interface NativeOverlaysOptions {
   readonly keymap: KeybindingService;
   readonly clipboard?: ClipboardService;
   readonly vaultPath?: string | null;
+  readonly hostPresentation: HostPresentation;
 }
 
 export function mountNativeOverlays(
   options: NativeOverlaysOptions,
 ): () => void {
-  const { app, services, overlayHost, previewDeps, keymap, clipboard, vaultPath } = options;
+  const {
+    app,
+    services,
+    overlayHost,
+    previewDeps,
+    keymap,
+    clipboard,
+    vaultPath,
+  } = options;
+  const host = options.hostPresentation;
+  const presentation = app.presentation;
   const store = new DisposableStore();
 
   const overlayHandles = new Map<OverlayKind, { open: boolean; onEscape?: () => void }>();
@@ -106,15 +106,19 @@ export function mountNativeOverlays(
   });
 
   // Command palette
-  const commandPalette = mountCommandPalette({ keybindingService: keymap });
+  const commandPaletteStore = host.commandPalette;
+  const commandPalette = mountCommandPalette({
+    keybindingService: keymap,
+    store: commandPaletteStore,
+  });
   store.add(() => commandPalette.destroy());
-  let commandPaletteOpen = useCommandPaletteStore.getState().open;
+  let commandPaletteOpen = commandPaletteStore.getState().open;
   watchOverlay("command-palette", () => commandPaletteOpen);
-  const unsubCommandPalette = useCommandPaletteStore.subscribe((next) => {
+  const unsubCommandPalette = commandPaletteStore.subscribe((next) => {
     if (next.open === commandPaletteOpen) return;
     commandPaletteOpen = next.open;
     watchOverlay("command-palette", () => commandPaletteOpen);
-    if (!commandPaletteOpen) useCommandPaletteStore.getState().closePalette();
+    if (!commandPaletteOpen) commandPaletteStore.getState().closePalette();
   });
   store.add(() => {
     unsubCommandPalette();
@@ -175,77 +179,88 @@ export function mountNativeOverlays(
   store.add(() => quickSwitcher.destroy());
 
   // Settings modal
+  const settingsModalStore = host.settingsModal;
   const settingsModal = mountSettingsModal({
     keymap,
     getEndpoints: () => app.endpoints,
+    store: settingsModalStore,
+    settingsData: host.settingsData,
   });
   store.add(() => settingsModal.destroy());
   store.add(
-    useSettingsModalStore.subscribe((state, prev) => {
+    settingsModalStore.subscribe((state, prev) => {
       if (state.isOpen === prev.isOpen) return;
       syncOverlay("settings", state.isOpen, () =>
-        useSettingsModalStore.getState().close(),
+        settingsModalStore.getState().close(),
       );
     }),
   );
-  syncOverlay("settings", useSettingsModalStore.getState().isOpen, () =>
-    useSettingsModalStore.getState().close(),
+  syncOverlay("settings", settingsModalStore.getState().isOpen, () =>
+    settingsModalStore.getState().close(),
   );
 
   // Export dialog
+  const exportStore = presentation.exportStore;
   const exportDialog = mountExportDialog({
     previewDeps,
     keymap,
+    store: exportStore,
   });
   store.add(() => exportDialog.destroy());
   store.add(
-    useExportStore.subscribe((state, prev) => {
+    exportStore.subscribe((state, prev) => {
       if (state.isOpen === prev.isOpen) return;
       syncOverlay("export", state.isOpen, () =>
-        useExportStore.getState().close(),
+        exportStore.getState().close(),
       );
     }),
   );
-  syncOverlay("export", useExportStore.getState().isOpen, () =>
-    useExportStore.getState().close(),
+  syncOverlay("export", exportStore.getState().isOpen, () =>
+    exportStore.getState().close(),
   );
 
   // Template picker
-  const templatePicker = mountTemplatePicker({ keymap });
+  const templateStore = presentation.templates.picker;
+  const templatePicker = mountTemplatePicker({
+    keymap,
+    presentation: presentation.templates,
+  });
   store.add(() => templatePicker.destroy());
   store.add(
-    useTemplatePickerStore.subscribe((state, prev) => {
+    templateStore.subscribe((state, prev) => {
       if (state.isOpen === prev.isOpen) return;
       syncOverlay("template-picker", state.isOpen, () =>
-        useTemplatePickerStore.getState().close(),
+        templateStore.getState().close(),
       );
     }),
   );
-  syncOverlay("template-picker", useTemplatePickerStore.getState().isOpen, () =>
-    useTemplatePickerStore.getState().close(),
+  syncOverlay("template-picker", templateStore.getState().isOpen, () =>
+    templateStore.getState().close(),
   );
 
   // Create/edit task modal
+  const taskModalStore = presentation.taskModal;
   const taskModal = mountCreateTaskModal({
     getActivePath: () => getActiveNote()?.path ?? null,
     getTaskLine,
+    store: taskModalStore,
   });
   store.add(() => taskModal.destroy());
   store.add(
-    useTaskModalStore.subscribe((state, prev) => {
+    taskModalStore.subscribe((state, prev) => {
       if (state.isOpen === prev.isOpen) return;
       syncOverlay("create-task", state.isOpen, () =>
-        useTaskModalStore.getState().close(),
+        taskModalStore.getState().close(),
       );
     }),
   );
-  syncOverlay("create-task", useTaskModalStore.getState().isOpen, () =>
-    useTaskModalStore.getState().close(),
+  syncOverlay("create-task", taskModalStore.getState().isOpen, () =>
+    taskModalStore.getState().close(),
   );
 
   // Paste-as chooser and warnings
   const pastePicker = mountPasteAsPicker({
-    showProvenance: Boolean(getSetting("pasteShowProvenance")),
+    showProvenance: Boolean(host.settingsData.get("pasteShowProvenance")),
   });
   store.add(() => pastePicker.destroy());
   const syncPastePicker = () => {
@@ -256,12 +271,10 @@ export function mountNativeOverlays(
   store.add(subscribePasteAsPicker(syncPastePicker));
   syncPastePicker();
   store.add(
-    useSettingsStore.subscribe((state, prev) => {
-      if (
-        state.values.pasteShowProvenance !== prev.values.pasteShowProvenance
-      ) {
+    host.settingsData.subscribe((values, prev) => {
+      if (values.pasteShowProvenance !== prev.pasteShowProvenance) {
         pastePicker.update({
-          showProvenance: Boolean(state.values.pasteShowProvenance),
+          showProvenance: Boolean(values.pasteShowProvenance),
         });
       }
     }),
@@ -279,66 +292,69 @@ export function mountNativeOverlays(
   syncComposer();
 
   // Theme picker modal (live preview store)
+  const themePreview = host.themePreview;
   const themePicker = mountThemePickerModal({
     isOpen: false,
     initialThemeId: null,
     onSelectTheme: (id) => {
-      useLiveThemePreviewStore.getState().setCandidate(id as never);
+      themePreview.getState().setCandidate(id as never);
     },
     onCommit: (origin) => {
-      useLiveThemePreviewStore.getState().commit(origin);
+      themePreview.getState().commit(origin);
     },
     onRevert: () => {
-      useLiveThemePreviewStore.getState().revert();
+      themePreview.getState().revert();
     },
   });
   store.add(() => themePicker.destroy());
   const syncThemePicker = () => {
-    const state = useLiveThemePreviewStore.getState();
+    const state = themePreview.getState();
     themePicker.update({
       isOpen: state.isOpen,
       initialThemeId: state.initialThemeId,
     });
     syncOverlay("theme-picker", state.isOpen, () =>
-      useLiveThemePreviewStore.getState().revert(),
+      themePreview.getState().revert(),
     );
   };
-  store.add(useLiveThemePreviewStore.subscribe(syncThemePicker));
+  store.add(themePreview.subscribe(syncThemePicker));
   syncThemePicker();
 
   // File recovery modal
+  const vaultModalStore = presentation.vaultModal;
   const recoveryModal = mountFileRecoveryModal({
     open: false,
     onOpenChange: (open) => {
-      if (!open) useVaultModalStore.getState().closeRecovery();
+      if (!open) vaultModalStore.getState().closeRecovery();
     },
     initialPath: null,
     onRestored: (path) => {
       app.editorControllers?.reloadPath?.(path);
-      void refreshTree();
+      void presentation.vaultTree.refresh.refresh();
       overlayHost.notices.showRecoveryRestored(path);
     },
     getEndpoints: () => app.endpoints,
   });
   store.add(() => recoveryModal.destroy());
   const syncRecovery = () => {
-    const state = useVaultModalStore.getState();
+    const state = vaultModalStore.getState();
     recoveryModal.update({
       open: state.isRecoveryOpen,
       initialPath: state.recoveryPath,
     });
     syncOverlay("file-recovery", state.isRecoveryOpen, () =>
-      useVaultModalStore.getState().closeRecovery(),
+      vaultModalStore.getState().closeRecovery(),
     );
   };
-  store.add(useVaultModalStore.subscribe(syncRecovery));
+  store.add(vaultModalStore.subscribe(syncRecovery));
   syncRecovery();
 
   // Delete confirmation (explorer store)
+  const explorerStore = presentation.vaultExplorer;
   const deleteDialog: ConfirmDialogHandle = mountConfirmDialog({
     open: false,
     onOpenChange: (open) => {
-      if (!open) useVaultExplorerStore.getState().setDeleteConfirmOpen(false);
+      if (!open) explorerStore.getState().setDeleteConfirmOpen(false);
     },
     title: "Delete note",
     description: "",
@@ -350,7 +366,7 @@ export function mountNativeOverlays(
   });
   store.add(() => deleteDialog.destroy());
   const syncDelete = () => {
-    const state = useVaultExplorerStore.getState();
+    const state = explorerStore.getState();
     const count = state.pendingDeletePaths.length;
     deleteDialog.update({
       open: state.isDeleteConfirmOpen,
@@ -362,27 +378,28 @@ export function mountNativeOverlays(
       confirmLabel: "Delete",
       variant: "destructive",
       onOpenChange: (open) => {
-        if (!open) useVaultExplorerStore.getState().setDeleteConfirmOpen(false);
+        if (!open) explorerStore.getState().setDeleteConfirmOpen(false);
       },
       onConfirm: async () => {
         await confirmDeleteEntries();
       },
     });
     syncOverlay("delete-confirm", state.isDeleteConfirmOpen, () =>
-      useVaultExplorerStore.getState().setDeleteConfirmOpen(false),
+      explorerStore.getState().setDeleteConfirmOpen(false),
     );
   };
-  store.add(useVaultExplorerStore.subscribe(syncDelete));
+  store.add(explorerStore.subscribe(syncDelete));
   syncDelete();
 
   // Image lightbox
+  const lightboxStore = presentation.lightbox;
   const lightbox: ImageLightboxHandle = mountImageLightbox({
     open: false,
     items: [],
     activeIndex: 0,
     onIndexChange: (index) =>
-      useLightboxStore.getState().setActiveIndex(index),
-    onClose: () => useLightboxStore.getState().closeLightbox(),
+      lightboxStore.getState().setActiveIndex(index),
+    onClose: () => lightboxStore.getState().closeLightbox(),
     onOpenSystem: (target) => {
       void openInSystem(target);
     },
@@ -392,7 +409,7 @@ export function mountNativeOverlays(
   });
   store.add(() => lightbox.destroy());
   const syncLightbox = () => {
-    const state = useLightboxStore.getState();
+    const state = lightboxStore.getState();
     lightbox.update({
       open: state.isOpen,
       items: state.items,
@@ -400,10 +417,10 @@ export function mountNativeOverlays(
       sourceRect: state.sourceRect,
     });
     syncOverlay("lightbox", state.isOpen, () =>
-      useLightboxStore.getState().closeLightbox(),
+      lightboxStore.getState().closeLightbox(),
     );
   };
-  store.add(useLightboxStore.subscribe(syncLightbox));
+  store.add(lightboxStore.subscribe(syncLightbox));
   syncLightbox();
 
   // Tag color stylesheet + appearance effects
@@ -428,8 +445,9 @@ export function mountNativeOverlays(
     ready: Boolean(vaultPath),
     indexingSettled: !app.vault.indexingSnapshot.isIndexing,
     onApplied: (report) => {
-      mergeSettings(report.applied);
+      host.settingsData.merge(report.applied);
     },
+    onboarding: presentation.onboarding,
   });
   store.add(() => onboardingPrompt.destroy());
   store.add(

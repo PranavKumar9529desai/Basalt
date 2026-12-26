@@ -204,7 +204,7 @@ describe("startPluginBridge per-plugin diffing, native views, and rollback", () 
     expect(h.appliedDescriptors).toHaveLength(3);
     for (const descriptor of h.appliedDescriptors) {
       expect(typeof descriptor.createView).toBe("function");
-      expect(descriptor.component).toBeUndefined();
+      expect("component" in descriptor).toBe(false);
       expect(descriptor.pluginId).toBe("p1");
     }
 

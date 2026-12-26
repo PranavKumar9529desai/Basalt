@@ -13,7 +13,7 @@ import {
   joinPath,
   pathWithoutExt,
 } from "@workspace/utils/pure";
-import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
+import { getVaultPresentation } from "../app/vaultPresentation";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { openNote } from "../actions/workspaceActions";
@@ -32,8 +32,8 @@ function endpoints() {
 }
 
 function notePaths(): string[] {
-  return useVaultTreeStore
-    .getState()
+  return getVaultPresentation()
+    .vaultTree.store.getState()
     .treeNodes.filter(
       (node) => node.kind === "file" && isMarkdownPath(node.path),
     )
@@ -52,7 +52,7 @@ function duplicatePathOf(source: string): string {
   const stem = pathWithoutExt(fileName);
   const suffix = extension ? `.${extension}` : "";
   const at = (name: string) => joinPath(parent, name);
-  const { treeIndex } = useVaultTreeStore.getState();
+  const { treeIndex } = getVaultPresentation().vaultTree.store.getState();
   const candidate = nextFreeName(
     stem,
     (name) => treeIndex.isKnownPath(at(`${name}${suffix}`)),
@@ -75,7 +75,7 @@ async function duplicateActiveNote(): Promise<void> {
       // `save_note` is the write choke point: self-write marker, atomic disk
       // write, vault index and search update, then rollback on failure.
       await endpoints().queries.save_note({ path, content }).then(expectSuccess);
-      await refreshVaultTree();
+      await getVaultPresentation().vaultTree.refresh.refresh();
       await openNote(path, { mode: "tab" });
     },
   );

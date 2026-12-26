@@ -3,16 +3,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlatTreeNode } from "../types";
 import { columnsFromFlatNodes } from "../lib/binaryTree";
 import {
-  setActiveVaultSortOrder,
-  useVaultTreeStore,
+  createVaultTreePresentation,
   type VaultTreeChangeBatch,
+  type VaultTreePresentation,
 } from "./index";
 
-const { refreshVaultTree } = vi.hoisted(() => ({
-  refreshVaultTree: vi.fn(async () => {}),
-}));
+let presentation: VaultTreePresentation;
+let refreshSpy: () => Promise<void>;
+let useVaultTreeStore: VaultTreePresentation["store"];
 
-vi.mock("../lib/refreshTree", () => ({ refreshVaultTree }));
+function setActiveVaultSortOrder(order: "name-asc" | "mtime-desc") {
+  presentation.setActiveSortOrder(order);
+}
+
+function setupPresentation(): void {
+  presentation = createVaultTreePresentation();
+  useVaultTreeStore = presentation.store;
+  refreshSpy = vi.fn(async () => {});
+  vi.spyOn(presentation.refresh, "refresh").mockImplementation(refreshSpy);
+}
 
 function seedTree(): FlatTreeNode[] {
   const nodes: FlatTreeNode[] = [
@@ -37,13 +46,14 @@ const metadata = (path: string, mtime: number) => ({ path, kind: "metadata" as c
 describe("useVaultTreeStore applyVaultChanges", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.mocked(refreshVaultTree).mockClear();
+    setupPresentation();
     setActiveVaultSortOrder("name-asc");
     useVaultTreeStore.getState().resetTree();
     useVaultTreeStore.getState().reset();
   });
 
   afterEach(() => {
+    presentation.dispose();
     vi.useRealTimers();
   });
 
@@ -96,7 +106,7 @@ describe("useVaultTreeStore applyVaultChanges", () => {
       );
 
     await vi.advanceTimersByTimeAsync(250);
-    expect(vi.mocked(refreshVaultTree)).not.toHaveBeenCalled();
+    expect(refreshSpy).not.toHaveBeenCalled();
   });
 
   it("schedules a refresh after an effective patch under mtime sort", async () => {
@@ -108,7 +118,7 @@ describe("useVaultTreeStore applyVaultChanges", () => {
       .applyVaultChanges(batch([metadata("docs/a.md", 99)]));
 
     await vi.advanceTimersByTimeAsync(250);
-    expect(vi.mocked(refreshVaultTree)).toHaveBeenCalledTimes(1);
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
   });
 
   it("schedules no refresh after an effective patch under name sort", async () => {
@@ -119,7 +129,7 @@ describe("useVaultTreeStore applyVaultChanges", () => {
       .applyVaultChanges(batch([metadata("docs/a.md", 99)]));
 
     await vi.advanceTimersByTimeAsync(250);
-    expect(vi.mocked(refreshVaultTree)).not.toHaveBeenCalled();
+    expect(refreshSpy).not.toHaveBeenCalled();
     expect(useVaultTreeStore.getState().treeNodes[1]?.mtime).toBe(99);
   });
 
@@ -134,7 +144,7 @@ describe("useVaultTreeStore applyVaultChanges", () => {
 
     expect(useVaultTreeStore.getState().treeNodes[1]?.mtime).toBe(10);
     await vi.advanceTimersByTimeAsync(250);
-    expect(vi.mocked(refreshVaultTree)).toHaveBeenCalledTimes(1);
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
   });
 
   it("skips the patch and schedules a refresh when the batch is truncated", async () => {
@@ -146,7 +156,7 @@ describe("useVaultTreeStore applyVaultChanges", () => {
 
     expect(useVaultTreeStore.getState().treeNodes[1]?.mtime).toBe(10);
     await vi.advanceTimersByTimeAsync(250);
-    expect(vi.mocked(refreshVaultTree)).toHaveBeenCalledTimes(1);
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
   });
 
   it("reset clears the projection and cancels a pending refresh", async () => {
@@ -165,15 +175,20 @@ describe("useVaultTreeStore applyVaultChanges", () => {
     expect(state.treeIndex.getByPath("docs/a.md")).toBeUndefined();
 
     await vi.advanceTimersByTimeAsync(250);
-    expect(vi.mocked(refreshVaultTree)).not.toHaveBeenCalled();
+    expect(refreshSpy).not.toHaveBeenCalled();
   });
 });
 
 
 describe("useVaultTreeStore columnar snapshots", () => {
   beforeEach(() => {
+    setupPresentation();
     setActiveVaultSortOrder("name-asc");
     useVaultTreeStore.getState().resetTree();
+  });
+
+  afterEach(() => {
+    presentation.dispose();
   });
 
   it("publishes metadata patches as a new version and notifies subscribers", () => {

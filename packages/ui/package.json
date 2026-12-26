@@ -38,8 +38,7 @@
     "./styles/obsidian-bridge.css": "./src/styles/obsidian-bridge.css",
     "./styles/sash.css": "./src/styles/sash.css",
     "./components/benchmarkTiming": "./src/components/benchmarkTiming.ts",
-    "./components/preview": "./src/components/preview.ts",
-    "./components/vanillaStore": "./src/components/vanillaStore.ts"
+    "./components/preview": "./src/components/preview.ts"
   },
   "scripts": {
     "test": "vitest run",

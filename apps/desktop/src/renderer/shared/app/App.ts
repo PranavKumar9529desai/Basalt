@@ -17,6 +17,7 @@ import type { TagRecordsClient } from "./TagRecordsClient";
 import type { EditorControllersLike } from "./types";
 import type { VaultClient } from "./VaultClient";
 import type { ViewRegistry } from "./ViewRegistry";
+import type { VaultPresentation } from "./vaultPresentation";
 
 export interface App extends AppHub {
   readonly events: EventBus;
@@ -32,6 +33,7 @@ export interface App extends AppHub {
   readonly graphSessions: GraphClient;
   readonly search: SearchClient;
   readonly tagRecords: TagRecordsClient;
+  readonly presentation: VaultPresentation;
   readonly workspace?: unknown;
   readonly commands?: unknown;
   readonly keymap?: unknown;
